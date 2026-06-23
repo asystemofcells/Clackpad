@@ -35,10 +35,6 @@ class HorizKeebService : InputMethodService() {
     companion object {
         private const val INITIAL_REPEAT_DELAY_MS = 380L
         private const val REPEAT_INTERVAL_MS      = 95L   // ~10 Hz
-
-        // Fraction of the screen width each keyboard strip occupies. Matches the
-        // 25% grid columns in keyboard.html.
-        private const val STRIP_FRAC = 0.25
     }
 
     // ──────────────────────────────────────────────
@@ -224,10 +220,16 @@ class HorizKeebService : InputMethodService() {
     // Overlay strip windows
     // ──────────────────────────────────────────────
 
-    private fun stripParams(left: Boolean, stripW: Int): WindowManager.LayoutParams =
-        WindowManager.LayoutParams(
-            stripW,
-            WindowManager.LayoutParams.MATCH_PARENT,
+    private fun stripParams(left: Boolean): WindowManager.LayoutParams {
+        val dm = resources.displayMetrics
+        val margin = (16 * dm.density).toInt()
+        // Floating: each half is a compact block in a bottom corner, not a
+        // full-height docked strip.
+        val w = (dm.widthPixels * 0.30).toInt()
+        val h = (dm.heightPixels * 0.78).toInt()
+        return WindowManager.LayoutParams(
+            w,
+            h,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -236,20 +238,19 @@ class HorizKeebService : InputMethodService() {
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or (if (left) Gravity.LEFT else Gravity.RIGHT)
-            x = 0
-            y = 0
+            gravity = Gravity.BOTTOM or (if (left) Gravity.LEFT else Gravity.RIGHT)
+            x = margin
+            y = margin
         }
+    }
 
     private fun showOverlay() {
         if (overlayShown || !canOverlay()) return
-        val dm = resources.displayMetrics
-        val stripW = (dm.widthPixels * STRIP_FRAC).toInt()
         try {
             val l = makeKeyboardWebView("land", "left", opaque = false)
             val r = makeKeyboardWebView("land", "right", opaque = false)
-            windowManager.addView(l, stripParams(left = true, stripW = stripW))
-            windowManager.addView(r, stripParams(left = false, stripW = stripW))
+            windowManager.addView(l, stripParams(left = true))
+            windowManager.addView(r, stripParams(left = false))
             leftStrip = l
             rightStrip = r
             overlayShown = true

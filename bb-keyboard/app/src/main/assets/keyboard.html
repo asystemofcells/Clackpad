@@ -58,13 +58,18 @@ body.ime .strip{padding-top:var(--sp);}            /* reclaim status-bar gap */
 body.ime.land,
 body.ime.land .screen{background:transparent;}
 body.ime.land .cav{visibility:hidden;}             /* center belongs to the app */
-/* Give the two strips the design's dark backdrop so they read as solid
-   keyboard panels over whatever app is behind them. */
-body.ime.land .strip{
+/* Floating split halves: the strip is transparent and the rounded .card is the
+   visible panel, so each half reads as a floating block over the app. */
+body.ime.land .strip{background:transparent;padding:clamp(5px,1.2vw,10px);}
+body.ime.land .card{
   background:
     radial-gradient(circle,var(--dot) 1px,transparent 1.6px) 0 0/22px 22px,
-    linear-gradient(180deg,var(--sub2),var(--sub));
+    linear-gradient(180deg,#17131f 0%,#0e0c16 100%);
+  border-radius:clamp(16px,3.2vw,24px);
+  transition:opacity .4s var(--ease);
 }
+/* Dim to translucent when the half hasn't been touched for a moment. */
+body.ime.land.idle .card{opacity:.34;}
 
 /* IME portrait: conventional docked keyboard, keep the dark surface. */
 body.ime.port{background:linear-gradient(180deg,var(--sub2),var(--sub));}
@@ -646,6 +651,19 @@ if (bridge) {
   // Hide the preview-only chrome (layout toggle + caption) so only the
   // keyboard surface shows inside the IME.
   document.querySelectorAll('.ctl,.cap').forEach(el=>{ el.style.display='none'; });
+  // Floating landscape halves fade to translucent when not being touched.
+  if (document.body.classList.contains('land')) {
+    let idleTimer;
+    const sleep = () => document.body.classList.add('idle');
+    const wake = () => {
+      document.body.classList.remove('idle');
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(sleep, 2500);
+    };
+    ['pointerdown','touchstart','touchmove','mousedown'].forEach(ev =>
+      document.addEventListener(ev, wake, {passive:true}));
+    idleTimer = setTimeout(sleep, 2500);
+  }
 }
 
 // Wrap the existing onKeyPress to also call the bridge
