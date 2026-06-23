@@ -15,6 +15,10 @@ android {
         versionName = "0.1.0"
     }
 
+    buildFeatures {
+        aidl = true          // Shizuku user-service interface
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -40,7 +44,7 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
-    // ── Phase 2 ── Shizuku mouse control (uncomment when ready)
-    // implementation("dev.rikka.shizuku:api:13.1.5")
-    // implementation("dev.rikka.shizuku:provider:13.1.5")
+    // Shizuku — optional system-pointer control (real trackpad on supported devices)
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 }

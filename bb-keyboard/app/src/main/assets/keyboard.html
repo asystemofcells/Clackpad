@@ -591,16 +591,42 @@ function attachSwipeGesture(kb){
   let accX=0, accY=0, swipeDels=[], active=false, axis='';
   let selecting=false;            // a selection is live (after double-tap)
   let lastTapT=0, lastTapX=0, lastTapY=0;
+  let realPointer=false;          // captured per gesture (Shizuku available?)
+  // two-finger state (real-pointer scroll / pinch)
+  let multi=false, twoKind='', pinchStart=0, pinchLast=0, cx=0, cy=0;
   const ENGAGE=24, STEP=18, STEPV=26, DTAP_MS=300, DTAP_DIST=40;
 
-  function reset(){ active=false; axis=''; accX=accY=0; swipeDels=[]; }
+  function reset(){ active=false; axis=''; accX=accY=0; swipeDels=[];
+    multi=false; twoKind=''; pinchStart=pinchLast=0; }
+  function dist2(e){ const a=e.touches[0],b=e.touches[1]; return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY); }
+  function cent(e){ const a=e.touches[0],b=e.touches[1]; return [(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2]; }
 
   kb.addEventListener('touchstart',e=>{
+    realPointer = !!(cursorModeOn && bridge && bridge.pointerReady && bridge.pointerReady());
+    if(e.touches.length>=2){
+      multi=true; twoKind=''; pinchStart=pinchLast=dist2(e); const c=cent(e); cx=c[0]; cy=c[1];
+      return;
+    }
     const t=e.touches[0];
-    startX=lastX=t.clientX; startY=lastY=t.clientY; reset();
+    startX=lastX=t.clientX; startY=lastY=t.clientY;
+    active=false; axis=''; accX=accY=0; swipeDels=[];
   },{passive:true});
 
   kb.addEventListener('touchmove',e=>{
+    // ── two-finger: real-pointer scroll / pinch (cursor mode + Shizuku) ──
+    if(multi && realPointer && e.touches.length>=2){
+      const d=dist2(e), c=cent(e), dcx=c[0]-cx, dcy=c[1]-cy;
+      cx=c[0]; cy=c[1];
+      if(!twoKind){
+        if(Math.abs(d-pinchStart)>30) twoKind='pinch';
+        else if(Math.hypot(dcx,dcy)>14) twoKind='scroll';
+      }
+      if(twoKind==='scroll'){ if(bridge.padScroll) bridge.padScroll(dcx,dcy); }
+      else if(twoKind==='pinch'){ pinchLast=d; }
+      return;
+    }
+    if(multi) return;
+
     const t=e.touches[0], dx=t.clientX-lastX, dy=t.clientY-lastY;
     lastX=t.clientX; lastY=t.clientY;
     const tdx=t.clientX-startX, tdy=t.clientY-startY;
@@ -611,6 +637,8 @@ function attachSwipeGesture(kb){
     }
 
     if(cursorModeOn){
+      if(realPointer){ if(bridge.padMove) bridge.padMove(dx,dy); return; }
+      // in-field fallback
       if(axis==='v'){
         accY+=dy;
         while(Math.abs(accY)>=STEPV){ const d=accY>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); accY-=d*STEPV; }
@@ -649,16 +677,24 @@ function attachSwipeGesture(kb){
   },{passive:true});
 
   kb.addEventListener('touchend',e=>{
+    // finish a pinch once both fingers lift
+    if(multi){
+      if(twoKind==='pinch' && realPointer && pinchStart>0 && bridge.padPinch){
+        bridge.padPinch(pinchLast/pinchStart);
+      }
+      if(e.touches.length===0) reset();
+      return;
+    }
     const t=e.changedTouches[0];
     const wasTap = !active && Math.hypot(t.clientX-startX,t.clientY-startY)<ENGAGE;
     if(cursorModeOn && wasTap){
       const now=Date.now();
       if(now-lastTapT<DTAP_MS && Math.hypot(t.clientX-lastTapX,t.clientY-lastTapY)<DTAP_DIST){
-        // double-tap → select the word at the cursor
-        if(bridge&&bridge.selectWord) bridge.selectWord();
-        selecting=true; lastTapT=0;
+        // double-tap → click (real pointer) or select the word (in-field)
+        if(realPointer){ if(bridge.padClick) bridge.padClick(false); }
+        else { if(bridge&&bridge.selectWord) bridge.selectWord(); selecting=true; }
+        lastTapT=0;
       } else {
-        // single tap clears any live selection
         selecting=false; lastTapT=now; lastTapX=t.clientX; lastTapY=t.clientY;
       }
     }

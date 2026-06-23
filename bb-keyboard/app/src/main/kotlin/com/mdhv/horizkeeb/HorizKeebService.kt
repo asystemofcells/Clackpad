@@ -45,6 +45,8 @@ class HorizKeebService : InputMethodService() {
     companion object {
         private const val INITIAL_REPEAT_DELAY_MS = 380L
         private const val REPEAT_INTERVAL_MS      = 95L   // ~10 Hz
+        // WebView CSS-px → screen-px gain for the real pointer (tunable feel).
+        private const val POINTER_GAIN = 2.2f
     }
 
     // ──────────────────────────────────────────────
@@ -198,11 +200,15 @@ class HorizKeebService : InputMethodService() {
 
         /**
          * Raw trackpad delta in CSS pixels from the WebView surface.
-         * Interim behaviour: scrub the *text* cursor (DPAD) so the pad is useful
-         * without Shizuku. Phase 2 will move the system pointer instead.
+         * If Shizuku is connected, move the real system pointer; otherwise fall
+         * back to scrubbing the *text* cursor (DPAD) so the pad is still useful.
          */
         @JavascriptInterface
         fun onTrackpadDelta(dx: Float, dy: Float) {
+            if (ShizukuMouseController.ready) {
+                ShizukuMouseController.moveBy(dx * POINTER_GAIN, dy * POINTER_GAIN)
+                return
+            }
             handler.post {
                 tpAccX += dx
                 tpAccY += dy
@@ -222,14 +228,38 @@ class HorizKeebService : InputMethodService() {
         }
 
         /**
-         * Fired when the click or ⌥ alt button is tapped.
-         * Phase 2: inject a pointer click via Shizuku. For now, clear any pending
-         * trackpad drift so taps don't carry stale momentum.
+         * Fired when the click or ⌥ alt button is tapped. With Shizuku, inject a
+         * real pointer click; otherwise just clear any pending trackpad drift.
          */
         @JavascriptInterface
         fun onTrackpadClick(secondary: Boolean) {
+            if (ShizukuMouseController.ready) { ShizukuMouseController.click(secondary); return }
             handler.post { tpAccX = 0f; tpAccY = 0f }
         }
+
+        // ── Portrait cursor-mode trackpad (routes to Shizuku when ready) ──────
+
+        /** JS asks whether a real system pointer is available this gesture. */
+        @JavascriptInterface
+        fun pointerReady(): Boolean = ShizukuMouseController.ready
+
+        /** Move the real system pointer by a screen-pixel delta. */
+        @JavascriptInterface
+        fun padMove(dx: Float, dy: Float) {
+            ShizukuMouseController.moveBy(dx * POINTER_GAIN, dy * POINTER_GAIN)
+        }
+
+        /** Primary/secondary click at the current pointer position. */
+        @JavascriptInterface
+        fun padClick(secondary: Boolean) { ShizukuMouseController.click(secondary) }
+
+        /** Scroll wheel at the current pointer position. */
+        @JavascriptInterface
+        fun padScroll(dx: Float, dy: Float) { ShizukuMouseController.scroll(dx, dy) }
+
+        /** Pinch-zoom centred on the current pointer (factor>1 zooms in). */
+        @JavascriptInterface
+        fun padPinch(factor: Float) { ShizukuMouseController.pinch(factor) }
 
         /**
          * Called by JS to store a colorway selection.
@@ -246,6 +276,15 @@ class HorizKeebService : InputMethodService() {
     // ──────────────────────────────────────────────
     // IME lifecycle
     // ──────────────────────────────────────────────
+
+    override fun onCreate() {
+        super.onCreate()
+        // Best-effort: if the user has already granted Shizuku, bind the pointer
+        // service now. Harmless no-op when Shizuku is absent.
+        val dm = resources.displayMetrics
+        ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
+        ShizukuMouseController.connect(this)
+    }
 
     // Never enter landscape fullscreen "extract" mode — we manage our own UI.
     override fun onEvaluateFullscreenMode(): Boolean = false
@@ -309,6 +348,10 @@ class HorizKeebService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         populateInputView()
+        // Pointer service may have become available / authorised since onCreate.
+        val dm = resources.displayMetrics
+        ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
+        ShizukuMouseController.connect(this)
         if (isLandscape()) {
             if (canOverlay()) {
                 showOverlay()

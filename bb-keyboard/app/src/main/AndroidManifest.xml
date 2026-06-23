@@ -29,6 +29,16 @@
             android:exported="false"
             android:theme="@android:style/Theme.DeviceDefault.Light.DarkActionBar" />
 
+        <!-- Shizuku — optional system-pointer control. Injection runs in the
+             Shizuku process, so this app declares no restricted permission. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
         <service
             android:name=".HorizKeebService"
             android:label="@string/ime_name"
