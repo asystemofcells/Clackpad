@@ -136,6 +136,11 @@ class HorizKeebService : InputMethodService() {
     // IME lifecycle
     // ──────────────────────────────────────────────
 
+    // In landscape, IMEs default to fullscreen "extract" mode, which replaces our
+    // custom input view + insets with a full-screen text editor and breaks the
+    // side-strip layout. Never go fullscreen — we always draw our own view.
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
     override fun onCreateInputView(): View {
         // InputMethodService is a Service, not an Activity, so it has no
         // windowManager. resources.displayMetrics reflects the current display.
