@@ -37,9 +37,9 @@ body.ime{
   /* Keep the base flex centering; just fill the WebView and drop preview padding. */
   padding:0;gap:0;overflow:hidden;height:100vh;
 }
-/* IME: strip the phone-mockup chrome so the bare split keyboard fills the
-   WebView edge-to-edge. The key rows were being clipped because the 22:10
-   "device" frame is far taller than the IME's WebView. Preview is unaffected. */
+/* IME: strip the phone-mockup chrome so the keyboard fills the WebView
+   edge-to-edge. The 22:10 "device" frame is far taller than the WebView, so
+   without this the key rows are clipped. Preview (non-ime) is unaffected. */
 body.ime .device{
   width:100%;height:100%;max-width:none;aspect-ratio:auto;
   padding:0;border-radius:0;background:none;box-shadow:none;
@@ -51,7 +51,17 @@ body.ime .screen{
 }
 body.ime .status{display:none;}                    /* fake 9:41 / 5G / battery */
 body.ime .strip{padding-top:var(--sp);}            /* reclaim status-bar gap */
-body.ime .cav{padding-top:clamp(8px,2vh,16px);padding-bottom:clamp(6px,1.5vh,12px);}
+
+/* IME landscape: full-height side strips, transparent center reserved for the
+   live app (HorizKeebService makes only the strips touchable). Everything but
+   the two strips is see-through so the app shows in the middle. */
+body.ime.land,
+body.ime.land .screen{background:transparent;}
+body.ime.land .cav{visibility:hidden;}             /* center belongs to the app */
+
+/* IME portrait: conventional docked keyboard, keep the dark surface. */
+body.ime.port{background:linear-gradient(180deg,var(--sub2),var(--sub));}
+body.ime.port .cav{padding-top:clamp(8px,2vh,16px);padding-bottom:clamp(6px,1.5vh,12px);}
 
 /* DEVICE */
 .device{
@@ -613,6 +623,9 @@ const bridge = window.AndroidBridge || null;
 if (bridge) {
   // Running inside the Android IME WebView
   document.body.classList.add('ime');
+  // 'land' = full-height side strips with the live app in the center;
+  // 'port' = conventional docked keyboard. Passed by HorizKeebService.
+  document.body.classList.add(/mode=land/.test(location.search) ? 'land' : 'port');
   // Hide the preview-only chrome (layout toggle + caption) so only the
   // keyboard surface shows inside the IME.
   document.querySelectorAll('.ctl,.cap').forEach(el=>{ el.style.display='none'; });

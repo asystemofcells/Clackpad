@@ -1,6 +1,9 @@
 package com.mdhv.horizkeeb
 
+import android.graphics.Color
+import android.graphics.Rect
 import android.inputmethodservice.InputMethodService
+import android.inputmethodservice.InputMethodService.Insets
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -21,9 +24,18 @@ class HorizKeebService : InputMethodService() {
     private var joyRepeat: Runnable? = null
     private var currentJoyDir = ""
 
+    // True while the keyboard is rendering the full-height side-strip layout
+    // (landscape). Drives the transparent, app-through-the-center behaviour.
+    private var sideStripMode = false
+
     companion object {
         private const val INITIAL_REPEAT_DELAY_MS = 380L
         private const val REPEAT_INTERVAL_MS      = 95L   // ~10 Hz
+
+        // Fraction of the screen width each keyboard strip occupies. Must match
+        // the 25% grid columns in keyboard.html so the touchable region lines
+        // up with the visible strips.
+        private const val STRIP_FRAC = 0.25
     }
 
     // ──────────────────────────────────────────────
@@ -128,11 +140,18 @@ class HorizKeebService : InputMethodService() {
         // InputMethodService is a Service, not an Activity, so it has no
         // windowManager. resources.displayMetrics reflects the current display.
         val dm = resources.displayMetrics
-        // This is a horizontal/split keyboard: in landscape the screen is short,
-        // so it needs a larger fraction to fit the key rows + joystick + trackpad.
-        val isLandscape = dm.widthPixels > dm.heightPixels
-        val ratio = if (isLandscape) 0.62 else 0.46
-        val keyboardHeight = (dm.heightPixels * ratio).toInt()
+        sideStripMode = dm.widthPixels > dm.heightPixels
+
+        // Landscape (primary): the keyboard fills the full screen height as two
+        // edge strips, leaving the center for the live app (see onComputeInsets).
+        // Portrait: a normal docked keyboard taking ~30% of the height.
+        val keyboardHeight =
+            if (sideStripMode) dm.heightPixels
+            else (dm.heightPixels * 0.30).toInt()
+
+        // Tell the page which layout to render. In side-strip mode the page is
+        // transparent except for the two strips so the app shows through.
+        val mode = if (sideStripMode) "land" else "port"
 
         webView = WebView(this).apply {
             layoutParams = ViewGroup.LayoutParams(
@@ -149,12 +168,39 @@ class HorizKeebService : InputMethodService() {
                 useWideViewPort      = true
                 cacheMode = WebSettings.LOAD_NO_CACHE
             }
-            setBackgroundColor(0xFF07060D.toInt())
+            // Transparent in side-strip mode so the app is visible in the center;
+            // opaque dark in portrait where it's a conventional docked keyboard.
+            setBackgroundColor(if (sideStripMode) Color.TRANSPARENT else 0xFF07060D.toInt())
             webViewClient = WebViewClient()
             addJavascriptInterface(AndroidBridge(), "AndroidBridge")
-            loadUrl("file:///android_asset/keyboard.html")
+            loadUrl("file:///android_asset/keyboard.html?mode=$mode")
         }
         return webView
+    }
+
+    /**
+     * In side-strip (landscape) mode, make only the two edge strips touchable so
+     * taps in the center pass through to the app behind, and report that the IME
+     * occupies no vertical space so the app keeps its full height behind us.
+     */
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        if (!sideStripMode) return   // portrait: default docked behaviour
+
+        val dm = resources.displayMetrics
+        val w = dm.widthPixels
+        val h = dm.heightPixels
+        val stripW = (w * STRIP_FRAC).toInt()
+
+        // Don't push/resize the app — it stays full-screen behind the strips.
+        outInsets.contentTopInsets = h
+        outInsets.visibleTopInsets = h
+
+        // Only the left and right strips capture touches; the center falls
+        // through to the app underneath.
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+        outInsets.touchableRegion.set(0, 0, stripW, h)
+        outInsets.touchableRegion.union(Rect(w - stripW, 0, w, h))
     }
 
     override fun onFinishInput() {
