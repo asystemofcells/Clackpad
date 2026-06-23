@@ -8,7 +8,7 @@
 :root{
   --ink:#ECEAF6;--dim:#8E89A8;--v:#8E7BFF;--vs:rgba(142,123,255,.22);
   --dot:rgba(142,123,255,.10);--ease:cubic-bezier(.4,0,.2,1);
-  --key:clamp(26px,8vw,46px);--g:clamp(4px,1vw,7px);
+  --key:clamp(34px,11vw,56px);--g:clamp(5px,1.3vw,9px);
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 html,body{height:100%;}
@@ -39,29 +39,24 @@ body{
 /* ── KEYS ────────────────────────────────────── */
 .kpad{display:flex;gap:var(--g);align-items:flex-start;}
 .kcol{display:flex;flex-direction:column;gap:var(--g);}
+/* matte BlackBerry-Passport keycap, shared by both layouts */
 .key{
-  width:var(--key);height:var(--key);border-radius:clamp(7px,1.8vw,11px);
+  width:var(--key);height:var(--key);border-radius:clamp(9px,2.3vw,13px);
   flex-shrink:0;position:relative;
-  background:
-    radial-gradient(ellipse at 50% 25%,rgba(255,255,255,.06) 0%,transparent 60%),
-    linear-gradient(180deg,rgba(255,255,255,.13) 0%,rgba(255,255,255,.07) 35%,rgba(255,255,255,.02) 100%);
-  border:1px solid rgba(255,255,255,.10);border-bottom-color:rgba(0,0,0,.5);
-  box-shadow:
-    0 1px 0 rgba(255,255,255,.22) inset,-1px 0 0 rgba(255,255,255,.08) inset,
-    0 -1.5px 0 rgba(0,0,0,.35) inset,0 4px 0 rgba(0,0,0,.75),0 5px 10px -2px rgba(0,0,0,.55);
+  background:linear-gradient(180deg,#3b3b41 0%,#26262a 56%,#17181b 100%);
+  border:1px solid rgba(255,255,255,.05);border-top-color:rgba(255,255,255,.16);border-bottom-color:#000;
+  box-shadow:0 1px 0 rgba(255,255,255,.10) inset,0 3px 0 #000,0 5px 11px -3px rgba(0,0,0,.6);
   display:flex;align-items:center;justify-content:center;
-  color:var(--ink);font-weight:600;font-size:clamp(13px,4.4vw,18px);
+  color:#E9E9EC;font-weight:600;font-size:clamp(15px,4.8vw,20px);
   transition:transform .08s var(--ease),box-shadow .08s var(--ease);cursor:pointer;
 }
 .key:active{transform:translateY(3px);
-  box-shadow:0 .5px 0 rgba(255,255,255,.12) inset,0 -1px 0 rgba(0,0,0,.4) inset,0 1px 0 rgba(0,0,0,.7),0 1px 3px rgba(0,0,0,.4);}
-.key .ka{position:absolute;top:2px;left:5px;font-size:clamp(6px,2vw,9px);font-weight:700;color:var(--v);opacity:.7;line-height:1;}
-.key.fn{background:linear-gradient(180deg,rgba(142,123,255,.16),rgba(142,123,255,.04));
-  border-color:rgba(142,123,255,.22);border-bottom-color:rgba(0,0,0,.5);color:#CFC8F2;font-size:clamp(10px,3.2vw,13px);}
-.key.spc{background:linear-gradient(180deg,rgba(142,123,255,.40),rgba(142,123,255,.16));
-  border-color:rgba(142,123,255,.5);border-bottom-color:rgba(82,60,200,.7);color:#EDE9FF;
+  box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 1px 0 #000,0 1px 3px rgba(0,0,0,.5);}
+.key .ka{position:absolute;top:3px;left:6px;font-size:clamp(7px,2vw,10px);font-weight:700;color:#9a93c9;opacity:.78;line-height:1;}
+.key.fn{background:linear-gradient(180deg,#2d2d32,#18181c);color:#cfcfd4;font-size:clamp(11px,3.2vw,14px);}
+.key.spc{background:linear-gradient(180deg,#35353a,#202024);color:#e9e9ec;
   font-size:clamp(8px,2.6vw,11px);letter-spacing:.12em;}
-.key.on{box-shadow:0 0 0 1px var(--v),0 0 12px -2px var(--vs),0 4px 0 rgba(0,0,0,.75);}
+.key.on{box-shadow:0 0 0 1.5px var(--v),0 0 14px -2px var(--vs),0 3px 0 #000;}
 
 /* ── THUMB CLUSTER (arc) ─────────────────────── */
 .thumb{display:flex;gap:var(--g);align-items:flex-end;}
@@ -126,7 +121,7 @@ body{
 .portkb{display:none;width:100%;flex-direction:column;gap:0;
   padding:6px 5px 10px;background:linear-gradient(180deg,#0c0c0e,#070708);}
 /* inline suggestion bar */
-.sugg{display:flex;align-items:stretch;height:clamp(30px,6.2vh,42px);margin-bottom:8px;position:relative;}
+.sugg{display:flex;align-items:stretch;height:clamp(36px,10vw,46px);margin-bottom:8px;position:relative;}
 .sugg .s{flex:1;display:flex;align-items:center;justify-content:center;
   font-size:clamp(13px,4.2vw,16px);color:var(--dim);overflow:hidden;white-space:nowrap;cursor:pointer;}
 .sugg .s.best{color:var(--ink);font-weight:600;}
@@ -141,18 +136,12 @@ body{
 .prow.fret::before{content:"";position:absolute;top:0;left:3%;right:3%;height:1px;
   background:linear-gradient(90deg,transparent,rgba(184,186,196,.42) 16%,rgba(184,186,196,.42) 84%,transparent);
   box-shadow:0 1px 2px rgba(0,0,0,.6);}
-/* matte Passport keycaps (override the purple landscape style) */
-.portkb .key{
-  flex:1 1 0;max-width:clamp(30px,9.4vw,52px);height:clamp(38px,7.4vh,54px);
-  border-radius:7px;font-size:clamp(15px,5vw,20px);font-weight:600;color:#E8E8EA;
-  background:linear-gradient(180deg,#3a3a40 0%,#242428 58%,#191a1d 100%);
-  border:1px solid rgba(255,255,255,.05);border-top-color:rgba(255,255,255,.14);border-bottom-color:#000;
-  box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 2px 0 #000,0 3px 6px -2px rgba(0,0,0,.6);
-}
-.portkb .key .ka{color:#9a93c9;opacity:.7;}
-.portkb .key.fn{background:linear-gradient(180deg,#2c2c31,#19191d);color:#cfcfd4;font-size:clamp(11px,3.4vw,14px);max-width:none;}
-.portkb .key.spc{background:linear-gradient(180deg,#343439,#202024);color:#e8e8ea;flex:5;max-width:none;font-size:clamp(9px,2.8vw,11px);}
-.portkb .key.wide{flex:1.7;max-width:none;}
+/* portrait sizing only — matte look inherited from base .key */
+.portkb .key{flex:1 1 0;width:auto;max-width:clamp(34px,9.6vw,54px);height:clamp(46px,13vw,60px);
+  border-radius:9px;font-size:clamp(16px,5vw,21px);}
+.portkb .key.fn{max-width:none;font-size:clamp(11px,3.4vw,15px);}
+.portkb .key.spc{flex:4 1 0;max-width:none;}
+.portkb .key.wide{flex:1.6 1 0;max-width:none;}
 .portkb.swiping .key{pointer-events:none;}
 
 /* ── MODE SWITCHING ──────────────────────────── */
@@ -160,7 +149,7 @@ body{
 body.dock{align-items:flex-end;}
 body.single{padding:0;display:block;}
 body.single .halves{display:block;width:100%;height:100%;}
-body.single .half{width:100%;height:100%;justify-content:space-between;
+body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3vh,26px);
   border-radius:clamp(16px,3.2vw,24px);}
 
 @media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half{transition:none;}}
@@ -291,7 +280,7 @@ function mkFn(f){
   d.className='key fn';
   if(f.fn==='space') d.classList.add('spc');
   if(f.fn===SHIFT) d.classList.add('k-shift');
-  if(f.fn==='alt') d.classList.add('k-alt');
+  if(f.fn==='alt'||f.fn==='?123') d.classList.add('k-alt');
   if(f.w) d.dataset.w=f.w;
   d.textContent = f.fn==='space' ? 'SPACE' : f.fn==='alt' ? 'alt' : f.fn;
   d.addEventListener('click',()=>onFn(f.fn));
@@ -325,14 +314,19 @@ function buildPortrait(){
     pill.textContent = swipeMode==='cursor' ? '⇄ cursor' : '⇄ type'; });
   sugg.appendChild(pill);
   host.appendChild(sugg);
-  // top row carries the alt-layer number, like the BB number row
-  const NUM='1234567890';
-  const r1='QWERTYUIOP'.split('').map((c,i)=>({p:c,a:NUM[i]}));
+  // 3 rows like the Passport; alt-layer (?123) overlays numbers + symbols.
+  const r1='QWERTYUIOP'.split('').map((c,i)=>({p:c,a:'1234567890'[i]}));
+  const a2='@#$_&-+()'.split('');
+  const r2='ASDFGHJKL'.split('').map((c,i)=>({p:c,a:a2[i]})).concat([{fn:BKSP,wide:true}]);
+  const a3=['*','"',"'",':',';','!','?'];
+  const left3 =['Z','X','C','V'].map((c,i)=>({p:c,a:a3[i]}));
+  const right3=['B','N','M'].map((c,i)=>({p:c,a:a3[i+4]}));
+  // space sits centred in the bottom row — the Passport signature
+  const r3=[{fn:'?123',wide:true},{fn:SHIFT}].concat(left3,[{fn:'space'}],right3,[{fn:ENTER,wide:true}]);
   const rows=[
     {keys:r1, fret:false},
-    {keys:'ASDFGHJKL'.split('').map(c=>({p:c})), fret:true},
-    {keys:[{fn:SHIFT,wide:true}].concat('ZXCVBNM'.split('').map(c=>({p:c}))).concat([{fn:BKSP,wide:true}]), fret:true},
-    {keys:[{fn:'?123',wide:true},{p:','},{fn:'space'},{p:'.'},{fn:ENTER,wide:true}], fret:true}
+    {keys:r2, fret:true},
+    {keys:r3, fret:true}
   ];
   rows.forEach(r=>{
     const row=document.createElement('div'); row.className='prow'+(r.fret?' fret':'');

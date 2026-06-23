@@ -1,5 +1,6 @@
 package com.mdhv.horizkeeb
 
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.inputmethodservice.InputMethodService
@@ -16,6 +17,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.Toast
 
 class HorizKeebService : InputMethodService() {
@@ -31,6 +33,13 @@ class HorizKeebService : InputMethodService() {
     // Joystick key-repeat state
     private var joyRepeat: Runnable? = null
     private var currentJoyDir = ""
+
+    // The IME's input view is a stable container we repopulate on rotation.
+    private var rootContainer: FrameLayout? = null
+
+    // Trackpad → text-cursor accumulators (CSS px).
+    private var tpAccX = 0f
+    private var tpAccY = 0f
 
     companion object {
         private const val INITIAL_REPEAT_DELAY_MS = 380L
@@ -124,23 +133,37 @@ class HorizKeebService : InputMethodService() {
 
         /**
          * Raw trackpad delta in CSS pixels from the WebView surface.
-         * Phase 1: no-op — cursor in the focused app moves via joystick.
-         * Phase 2: pass to ShizukuMouseController to move the system pointer.
+         * Interim behaviour: scrub the *text* cursor (DPAD) so the pad is useful
+         * without Shizuku. Phase 2 will move the system pointer instead.
          */
         @JavascriptInterface
         fun onTrackpadDelta(dx: Float, dy: Float) {
-            // TODO Phase 2:
-            // ShizukuMouseController.moveCursor(dx.toInt(), dy.toInt())
+            handler.post {
+                tpAccX += dx
+                tpAccY += dy
+                val stepX = 22f
+                while (kotlin.math.abs(tpAccX) >= stepX) {
+                    val right = tpAccX > 0
+                    sendArrow(if (right) "E" else "W")
+                    tpAccX += if (right) -stepX else stepX
+                }
+                val stepY = 32f
+                while (kotlin.math.abs(tpAccY) >= stepY) {
+                    val down = tpAccY > 0
+                    sendArrow(if (down) "S" else "N")
+                    tpAccY += if (down) -stepY else stepY
+                }
+            }
         }
 
         /**
          * Fired when the click or ⌥ alt button is tapped.
-         * Phase 2: inject a pointer click via Shizuku.
+         * Phase 2: inject a pointer click via Shizuku. For now, clear any pending
+         * trackpad drift so taps don't carry stale momentum.
          */
         @JavascriptInterface
         fun onTrackpadClick(secondary: Boolean) {
-            // TODO Phase 2:
-            // ShizukuMouseController.performClick(secondary)
+            handler.post { tpAccX = 0f; tpAccY = 0f }
         }
     }
 
@@ -167,33 +190,49 @@ class HorizKeebService : InputMethodService() {
      * landscape fallback so something always appears.
      */
     override fun onCreateInputView(): View {
+        val c = FrameLayout(this)
+        c.layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        rootContainer = c
+        populateInputView()
+        return c
+    }
+
+    /**
+     * Fill the input-view container based on the *current* orientation. Called
+     * on creation, on every [onStartInputView], and on rotation — so the keyboard
+     * shows correctly no matter which orientation it was first created in.
+     *
+     * Landscape + overlay permission: a 1px placeholder (the visible keyboard is
+     * drawn in the two overlay windows). Otherwise a docked WebView — full-height
+     * landscape fallback, or ~40% in portrait.
+     */
+    private fun populateInputView() {
+        val c = rootContainer ?: return
+        c.removeAllViews()
         val dm = resources.displayMetrics
-        return when {
-            isLandscape() && canOverlay() ->
-                View(this).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, 1
-                    )
-                }
-            isLandscape() ->
-                makeKeyboardWebView("port", null, opaque = true).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        (dm.heightPixels * 0.62).toInt()
-                    )
-                }
-            else ->
-                makeKeyboardWebView("port", null, opaque = true).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        (dm.heightPixels * 0.30).toInt()
-                    )
-                }
+        if (isLandscape() && canOverlay()) {
+            c.addView(
+                View(this),
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
+            )
+        } else {
+            // Portrait: size to the keyboard's own content (~265dp) so there is
+            // no dead dark space above the keys. Landscape fallback: tall dock.
+            val h = if (isLandscape()) (dm.heightPixels * 0.62).toInt()
+                    else (265 * dm.density).toInt()
+            c.addView(
+                makeKeyboardWebView("port", null, opaque = true),
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h)
+            )
         }
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        populateInputView()
         if (isLandscape()) {
             if (canOverlay()) {
                 showOverlay()
@@ -205,7 +244,17 @@ class HorizKeebService : InputMethodService() {
                     Toast.LENGTH_LONG
                 ).show()
             }
+        } else {
+            hideOverlay()
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Orientation may have flipped — rebuild the docked view and re-place overlays.
+        hideOverlay()
+        populateInputView()
+        if (isInputViewShown && isLandscape() && canOverlay()) showOverlay()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -238,8 +287,8 @@ class HorizKeebService : InputMethodService() {
         val margin = (16 * dm.density).toInt()
         // Floating: each half is a compact block in a bottom corner, not a
         // full-height docked strip.
-        val w = (dm.widthPixels * 0.30).toInt()
-        val h = (dm.heightPixels * 0.78).toInt()
+        val w = (dm.widthPixels * 0.40).toInt()
+        val h = (dm.heightPixels * 0.70).toInt()
         return WindowManager.LayoutParams(
             w,
             h,
