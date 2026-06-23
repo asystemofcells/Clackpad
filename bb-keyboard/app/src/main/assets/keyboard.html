@@ -58,6 +58,13 @@ body.ime .strip{padding-top:var(--sp);}            /* reclaim status-bar gap */
 body.ime.land,
 body.ime.land .screen{background:transparent;}
 body.ime.land .cav{visibility:hidden;}             /* center belongs to the app */
+/* Give the two strips the design's dark backdrop so they read as solid
+   keyboard panels over whatever app is behind them. */
+body.ime.land .strip{
+  background:
+    radial-gradient(circle,var(--dot) 1px,transparent 1.6px) 0 0/22px 22px,
+    linear-gradient(180deg,var(--sub2),var(--sub));
+}
 
 /* IME portrait: conventional docked keyboard, keep the dark surface. */
 body.ime.port{background:linear-gradient(180deg,var(--sub2),var(--sub));}

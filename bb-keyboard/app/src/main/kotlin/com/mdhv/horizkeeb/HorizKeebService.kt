@@ -192,9 +192,11 @@ class HorizKeebService : InputMethodService() {
         val h = dm.heightPixels
         val stripW = (w * STRIP_FRAC).toInt()
 
-        // Don't push/resize the app — it stays full-screen behind the strips.
+        // Keep the app at full height behind us (don't resize/pan it), but leave
+        // visibleTopInsets at the full-screen default from super so the framework
+        // still renders the input view. Reporting an empty visible region makes
+        // the system hide the view and show the floating "show keyboard" button.
         outInsets.contentTopInsets = h
-        outInsets.visibleTopInsets = h
 
         // Only the left and right strips capture touches; the center falls
         // through to the app underneath.
