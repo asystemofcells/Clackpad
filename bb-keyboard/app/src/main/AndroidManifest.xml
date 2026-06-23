@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Full-height landscape side strips are drawn as overlay windows -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <!-- Phase 2: Shizuku pointer injection needs this -->
     <!-- <uses-permission android:name="android.permission.INJECT_EVENTS" /> -->
 
@@ -8,6 +11,17 @@
         android:label="@string/app_name"
         android:theme="@style/Theme.HorizKeeb"
         android:supportsRtl="false">
+
+        <activity
+            android:name=".SetupActivity"
+            android:label="@string/app_name"
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.Light.DarkActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <service
             android:name=".HorizKeebService"

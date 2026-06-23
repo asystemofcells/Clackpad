@@ -1,40 +1,43 @@
 package com.mdhv.horizkeeb
 
 import android.graphics.Color
-import android.graphics.Rect
+import android.graphics.PixelFormat
 import android.inputmethodservice.InputMethodService
-import android.inputmethodservice.InputMethodService.Insets
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 
 class HorizKeebService : InputMethodService() {
 
-    private lateinit var webView: WebView
     private val handler = Handler(Looper.getMainLooper())
+    private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
+
+    // Overlay strip windows used for the full-height landscape layout.
+    private var leftStrip: WebView? = null
+    private var rightStrip: WebView? = null
+    private var overlayShown = false
 
     // Joystick key-repeat state
     private var joyRepeat: Runnable? = null
     private var currentJoyDir = ""
 
-    // True while the keyboard is rendering the full-height side-strip layout
-    // (landscape). Drives the transparent, app-through-the-center behaviour.
-    private var sideStripMode = false
-
     companion object {
         private const val INITIAL_REPEAT_DELAY_MS = 380L
         private const val REPEAT_INTERVAL_MS      = 95L   // ~10 Hz
 
-        // Fraction of the screen width each keyboard strip occupies. Must match
-        // the 25% grid columns in keyboard.html so the touchable region lines
-        // up with the visible strips.
+        // Fraction of the screen width each keyboard strip occupies. Matches the
+        // 25% grid columns in keyboard.html.
         private const val STRIP_FRAC = 0.25
     }
 
@@ -136,81 +139,75 @@ class HorizKeebService : InputMethodService() {
     // IME lifecycle
     // ──────────────────────────────────────────────
 
-    // In landscape, IMEs default to fullscreen "extract" mode, which replaces our
-    // custom input view + insets with a full-screen text editor and breaks the
-    // side-strip layout. Never go fullscreen — we always draw our own view.
+    // Never enter landscape fullscreen "extract" mode — we manage our own UI.
     override fun onEvaluateFullscreenMode(): Boolean = false
 
-    override fun onCreateInputView(): View {
-        // InputMethodService is a Service, not an Activity, so it has no
-        // windowManager. resources.displayMetrics reflects the current display.
+    private fun isLandscape(): Boolean {
         val dm = resources.displayMetrics
-        sideStripMode = dm.widthPixels > dm.heightPixels
-
-        // Landscape (primary): the keyboard fills the full screen height as two
-        // edge strips, leaving the center for the live app (see onComputeInsets).
-        // Portrait: a normal docked keyboard taking ~30% of the height.
-        val keyboardHeight =
-            if (sideStripMode) dm.heightPixels
-            else (dm.heightPixels * 0.30).toInt()
-
-        // Tell the page which layout to render. In side-strip mode the page is
-        // transparent except for the two strips so the app shows through.
-        val mode = if (sideStripMode) "land" else "port"
-
-        webView = WebView(this).apply {
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                keyboardHeight
-            )
-            settings.apply {
-                javaScriptEnabled   = true
-                domStorageEnabled   = true
-                setSupportZoom(false)
-                builtInZoomControls = false
-                displayZoomControls = false
-                loadWithOverviewMode = true
-                useWideViewPort      = true
-                cacheMode = WebSettings.LOAD_NO_CACHE
-            }
-            // Transparent in side-strip mode so the app is visible in the center;
-            // opaque dark in portrait where it's a conventional docked keyboard.
-            setBackgroundColor(if (sideStripMode) Color.TRANSPARENT else 0xFF07060D.toInt())
-            webViewClient = WebViewClient()
-            addJavascriptInterface(AndroidBridge(), "AndroidBridge")
-            loadUrl("file:///android_asset/keyboard.html?mode=$mode")
-        }
-        return webView
+        return dm.widthPixels > dm.heightPixels
     }
 
+    private fun canOverlay(): Boolean = Settings.canDrawOverlays(this)
+
     /**
-     * In side-strip (landscape) mode, make only the two edge strips touchable so
-     * taps in the center pass through to the app behind, and report that the IME
-     * occupies no vertical space so the app keeps its full height behind us.
+     * In landscape with overlay permission, the visible keyboard is drawn in two
+     * full-height overlay windows (see [showOverlay]); the IME's own input view is
+     * just a 1px placeholder so the IME still counts as "shown" and keeps the
+     * InputConnection alive. Otherwise we render a normal docked keyboard:
+     * portrait ~30% height, or — if the overlay permission is missing — a docked
+     * landscape fallback so something always appears.
      */
-    override fun onComputeInsets(outInsets: Insets) {
-        super.onComputeInsets(outInsets)
-        if (!sideStripMode) return   // portrait: default docked behaviour
-
+    override fun onCreateInputView(): View {
         val dm = resources.displayMetrics
-        val w = dm.widthPixels
-        val h = dm.heightPixels
-        val stripW = (w * STRIP_FRAC).toInt()
+        return when {
+            isLandscape() && canOverlay() ->
+                View(this).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, 1
+                    )
+                }
+            isLandscape() ->
+                makeKeyboardWebView("port", null, opaque = true).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        (dm.heightPixels * 0.62).toInt()
+                    )
+                }
+            else ->
+                makeKeyboardWebView("port", null, opaque = true).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        (dm.heightPixels * 0.30).toInt()
+                    )
+                }
+        }
+    }
 
-        // Report a tiny non-zero IME inset band at the very bottom. Reporting the
-        // full height (zero inset) makes Android 14+ treat the IME as having
-        // nothing to show and abort the show (ABORT_SHOW_IME_POST_LAYOUT), so the
-        // view never appears. A few px keeps the IME "shown" while the app stays
-        // effectively full-screen behind our full-height strips.
-        val band = (4 * dm.density).toInt().coerceAtLeast(2)
-        outInsets.contentTopInsets = h - band
-        outInsets.visibleTopInsets = h - band
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        if (isLandscape()) {
+            if (canOverlay()) {
+                showOverlay()
+            } else {
+                Toast.makeText(
+                    this,
+                    "For the full-height side keyboard, allow \"Display over " +
+                        "other apps\" in Horizontal Keeb setup.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
 
-        // Only the left and right strips capture touches; the center falls
-        // through to the app underneath.
-        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
-        outInsets.touchableRegion.set(0, 0, stripW, h)
-        outInsets.touchableRegion.union(Rect(w - stripW, 0, w, h))
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        hideOverlay()
+        stopJoyRepeat()
+    }
+
+    override fun onWindowHidden() {
+        super.onWindowHidden()
+        hideOverlay()
     }
 
     override fun onFinishInput() {
@@ -218,9 +215,79 @@ class HorizKeebService : InputMethodService() {
         stopJoyRepeat()
     }
 
+    override fun onDestroy() {
+        hideOverlay()
+        super.onDestroy()
+    }
+
     // ──────────────────────────────────────────────
-    // Helpers
+    // Overlay strip windows
     // ──────────────────────────────────────────────
+
+    private fun stripParams(left: Boolean, stripW: Int): WindowManager.LayoutParams =
+        WindowManager.LayoutParams(
+            stripW,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or (if (left) Gravity.LEFT else Gravity.RIGHT)
+            x = 0
+            y = 0
+        }
+
+    private fun showOverlay() {
+        if (overlayShown || !canOverlay()) return
+        val dm = resources.displayMetrics
+        val stripW = (dm.widthPixels * STRIP_FRAC).toInt()
+        try {
+            val l = makeKeyboardWebView("land", "left", opaque = false)
+            val r = makeKeyboardWebView("land", "right", opaque = false)
+            windowManager.addView(l, stripParams(left = true, stripW = stripW))
+            windowManager.addView(r, stripParams(left = false, stripW = stripW))
+            leftStrip = l
+            rightStrip = r
+            overlayShown = true
+        } catch (e: Exception) {
+            hideOverlay()
+        }
+    }
+
+    private fun hideOverlay() {
+        leftStrip?.let { v -> runCatching { windowManager.removeView(v) }; v.destroy() }
+        rightStrip?.let { v -> runCatching { windowManager.removeView(v) }; v.destroy() }
+        leftStrip = null
+        rightStrip = null
+        overlayShown = false
+    }
+
+    // ──────────────────────────────────────────────
+    // WebView factory + helpers
+    // ──────────────────────────────────────────────
+
+    private fun makeKeyboardWebView(mode: String, side: String?, opaque: Boolean): WebView =
+        WebView(this).apply {
+            settings.apply {
+                javaScriptEnabled    = true
+                domStorageEnabled    = true
+                setSupportZoom(false)
+                builtInZoomControls  = false
+                displayZoomControls  = false
+                loadWithOverviewMode = true
+                useWideViewPort      = true
+                cacheMode = WebSettings.LOAD_NO_CACHE
+            }
+            setBackgroundColor(if (opaque) 0xFF07060D.toInt() else Color.TRANSPARENT)
+            webViewClient = WebViewClient()
+            addJavascriptInterface(AndroidBridge(), "AndroidBridge")
+            val sideParam = if (side != null) "&side=$side" else ""
+            loadUrl("file:///android_asset/keyboard.html?mode=$mode$sideParam")
+        }
 
     private fun sendArrow(direction: String) {
         val ic = currentInputConnection ?: return

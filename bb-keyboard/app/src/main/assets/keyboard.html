@@ -70,6 +70,14 @@ body.ime.land .strip{
 body.ime.port{background:linear-gradient(180deg,var(--sub2),var(--sub));}
 body.ime.port .cav{padding-top:clamp(8px,2vh,16px);padding-bottom:clamp(6px,1.5vh,12px);}
 
+/* Overlay windows: each WebView is one strip-wide and shows only its half,
+   filling the window. The center is a separate (absent) window so the app
+   shows and stays tappable there. */
+body.side-left .screen,
+body.side-right .screen{grid-template-columns:100%;}
+body.side-left .cav,body.side-left .strip-r{display:none;}
+body.side-right .cav,body.side-right .strip-l{display:none;}
+
 /* DEVICE */
 .device{
   position:relative;width:min(96vw,980px);aspect-ratio:22/10;
@@ -345,7 +353,7 @@ body.ime.port .cav{padding-top:clamp(8px,2vh,16px);padding-bottom:clamp(6px,1.5v
     <div class="status"><span>9:41</span><div class="sys"><span>5G</span><div class="bat"></div></div></div>
 
     <!-- LEFT: keyboard half + joystick -->
-    <div class="strip">
+    <div class="strip strip-l">
       <div class="card">
         <div class="kbh" id="kbL"></div>
         <div class="sep"></div>
@@ -383,7 +391,7 @@ body.ime.port .cav{padding-top:clamp(8px,2vh,16px);padding-bottom:clamp(6px,1.5v
     </div>
 
     <!-- RIGHT: keyboard half + trackpad -->
-    <div class="strip">
+    <div class="strip strip-r">
       <div class="card">
         <div class="kbh" id="kbR"></div>
         <div class="sep"></div>
@@ -630,9 +638,11 @@ const bridge = window.AndroidBridge || null;
 if (bridge) {
   // Running inside the Android IME WebView
   document.body.classList.add('ime');
-  // 'land' = full-height side strips with the live app in the center;
-  // 'port' = conventional docked keyboard. Passed by HorizKeebService.
+  // 'land' = full-height side strips; 'port' = conventional docked keyboard.
   document.body.classList.add(/mode=land/.test(location.search) ? 'land' : 'port');
+  // In the overlay windows each WebView renders only one strip.
+  if (/side=left/.test(location.search))  document.body.classList.add('side-left');
+  if (/side=right/.test(location.search)) document.body.classList.add('side-right');
   // Hide the preview-only chrome (layout toggle + caption) so only the
   // keyboard surface shows inside the IME.
   document.querySelectorAll('.ctl,.cap').forEach(el=>{ el.style.display='none'; });
