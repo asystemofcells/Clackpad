@@ -197,11 +197,14 @@ class HorizKeebService : InputMethodService() {
         val h = dm.heightPixels
         val stripW = (w * STRIP_FRAC).toInt()
 
-        // Keep the app at full height behind us (don't resize/pan it), but leave
-        // visibleTopInsets at the full-screen default from super so the framework
-        // still renders the input view. Reporting an empty visible region makes
-        // the system hide the view and show the floating "show keyboard" button.
-        outInsets.contentTopInsets = h
+        // Report a tiny non-zero IME inset band at the very bottom. Reporting the
+        // full height (zero inset) makes Android 14+ treat the IME as having
+        // nothing to show and abort the show (ABORT_SHOW_IME_POST_LAYOUT), so the
+        // view never appears. A few px keeps the IME "shown" while the app stays
+        // effectively full-screen behind our full-height strips.
+        val band = (4 * dm.density).toInt().coerceAtLeast(2)
+        outInsets.contentTopInsets = h - band
+        outInsets.visibleTopInsets = h - band
 
         // Only the left and right strips capture touches; the center falls
         // through to the app underneath.
