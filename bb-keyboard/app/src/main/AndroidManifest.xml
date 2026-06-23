@@ -23,6 +23,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".SettingsActivity"
+            android:label="Horizkeeb Settings"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.Light.DarkActionBar" />
+
         <service
             android:name=".HorizKeebService"
             android:label="@string/ime_name"

@@ -1,5 +1,6 @@
 package com.mdhv.horizkeeb
 
+import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -165,6 +166,17 @@ class HorizKeebService : InputMethodService() {
         fun onTrackpadClick(secondary: Boolean) {
             handler.post { tpAccX = 0f; tpAccY = 0f }
         }
+
+        /**
+         * Called by JS to store a colorway selection.
+         * Placeholder — the JS will call this; Kotlin stores it in prefs.
+         * The WebView applies it via CSS variable through evaluateJavascript.
+         */
+        @JavascriptInterface
+        fun setColorway(cw: String) {
+            getSharedPreferences("horizkeeb_prefs", Context.MODE_PRIVATE)
+                .edit().putString("colorway", cw).apply()
+        }
     }
 
     // ──────────────────────────────────────────────
@@ -219,10 +231,10 @@ class HorizKeebService : InputMethodService() {
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
             )
         } else {
-            // Portrait: the keyboard is a fixed 1080×714 canvas scaled to the
-            // view width, so the exact height is width × 714/1080 — no dead space.
+            // Portrait: the keyboard is a fixed 1637×490 canvas scaled to the
+            // view width, so the exact height is width × 490/1637 — no dead space.
             val h = if (isLandscape()) (dm.heightPixels * 0.62).toInt()
-                    else (dm.widthPixels * 714.0 / 1080.0).toInt()
+                    else (dm.widthPixels * 490.0 / 1637.0 * readHeightMult()).toInt()
             c.addView(
                 makeKeyboardWebView("port", null, opaque = true),
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h)
@@ -346,11 +358,30 @@ class HorizKeebService : InputMethodService() {
                 cacheMode = WebSettings.LOAD_NO_CACHE
             }
             setBackgroundColor(if (opaque) 0xFF07060D.toInt() else Color.TRANSPARENT)
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    val cw = getColorway()
+                    view.evaluateJavascript("typeof applyColorway==='function'&&applyColorway('$cw')", null)
+                }
+            }
             addJavascriptInterface(AndroidBridge(), "AndroidBridge")
             val sideParam = if (side != null) "&side=$side" else ""
             loadUrl("file:///android_asset/keyboard.html?mode=$mode$sideParam")
         }
+
+    // ──────────────────────────────────────────────
+    // SharedPreferences helpers
+    // ──────────────────────────────────────────────
+
+    /** Read the keyboard height multiplier (portrait only). Default 1.0. */
+    private fun readHeightMult(): Float =
+        getSharedPreferences("horizkeeb_prefs", Context.MODE_PRIVATE)
+            .getFloat("height_mult", 1.0f)
+
+    /** Read the saved colorway key. Default "silver". */
+    private fun getColorway(): String =
+        getSharedPreferences("horizkeeb_prefs", Context.MODE_PRIVATE)
+            .getString("colorway", "silver") ?: "silver"
 
     private fun sendArrow(direction: String) {
         val ic = currentInputConnection ?: return

@@ -5,25 +5,45 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Horizkeeb</title>
 <style>
+/* ── TOKENS ─────────────────────────────────────── */
 :root{
   --ink:#ECEAF6;--dim:#8E89A8;--v:#8E7BFF;--vs:rgba(142,123,255,.22);
   --dot:rgba(142,123,255,.10);--ease:cubic-bezier(.4,0,.2,1);
   --key:clamp(34px,11vw,56px);--g:clamp(5px,1.3vw,9px);
+  /* portrait colorway tokens */
+  --fret-bg:linear-gradient(180deg,#4e4e4e,#8a8a8a 26%,#b8b8b8 44%,#c6c6c6 50%,#a8a8a8 60%,#6e6e6e 78%,#383838);
+  --fret-txt:#1a1a1a;--fret-div:rgba(0,0,0,.28);--fret-hi:rgba(255,255,255,.32);
+  --rail-bg:linear-gradient(90deg,#727272,#4a4a4a 55%,#2a2a2a);
+  --tool-bg:linear-gradient(180deg,#1d1d20,#101012);
 }
+[data-cw=black]{
+  --fret-bg:#0a0a0a;--fret-txt:#666;--fret-div:rgba(255,255,255,.08);--fret-hi:rgba(255,255,255,.06);
+  --rail-bg:#050505;--tool-bg:#080808;
+}
+[data-cw=violet]{
+  --fret-bg:linear-gradient(180deg,#2a1f5e,#4035a8 44%,#4a3db8 50%,#3a2da0 60%,#1e1448);
+  --fret-txt:#d4ccff;--fret-div:rgba(255,255,255,.18);--fret-hi:rgba(255,255,255,.22);
+  --rail-bg:linear-gradient(90deg,#2a1f5e,#1a1240);--tool-bg:linear-gradient(180deg,#1a1040,#0c0820);
+}
+[data-cw=forest]{
+  --fret-bg:linear-gradient(180deg,#1e3a20,#3a6a3c 44%,#4a7a4c 50%,#3a6a3c 60%,#1a3020);
+  --fret-txt:#c8e8ca;--fret-div:rgba(255,255,255,.18);--fret-hi:rgba(255,255,255,.22);
+  --rail-bg:linear-gradient(90deg,#1e3a20,#0e1e10);--tool-bg:linear-gradient(180deg,#101e12,#080e08);
+}
+
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 html,body{height:100%;}
 body{
   font-family:"Inter",ui-sans-serif,system-ui,-apple-system,sans-serif;
   -webkit-font-smoothing:antialiased;color:var(--ink);user-select:none;
   -webkit-user-select:none;-webkit-tap-highlight-color:transparent;
-  /* preview backdrop only; IME modes override */
   background:radial-gradient(900px 560px at 50% 130%,#181433,transparent 55%),
              linear-gradient(180deg,#100E1B,#0C0B14);
   display:flex;align-items:flex-end;justify-content:center;gap:4vw;
   padding:14px;min-height:100%;
 }
 
-/* ── CARD / HALF ─────────────────────────────── */
+/* ── LANDSCAPE CARD / HALF ───────────────────────── */
 .half{
   display:flex;flex-direction:column;align-items:center;gap:clamp(8px,2vh,16px);
   padding:clamp(10px,2.4vw,18px);
@@ -36,10 +56,9 @@ body{
   transition:opacity .4s var(--ease);
 }
 
-/* ── KEYS ────────────────────────────────────── */
+/* ── LANDSCAPE KEYS ──────────────────────────────── */
 .kpad{display:flex;gap:var(--g);align-items:flex-start;}
 .kcol{display:flex;flex-direction:column;gap:var(--g);}
-/* matte BlackBerry-Passport keycap, shared by both layouts */
 .key{
   width:var(--key);height:var(--key);border-radius:clamp(9px,2.3vw,13px);
   flex-shrink:0;position:relative;
@@ -54,11 +73,10 @@ body{
   box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 1px 0 #000,0 1px 3px rgba(0,0,0,.5);}
 .key .ka{position:absolute;top:3px;left:6px;font-size:clamp(7px,2vw,10px);font-weight:700;color:#9a93c9;opacity:.78;line-height:1;}
 .key.fn{background:linear-gradient(180deg,#2d2d32,#18181c);color:#cfcfd4;font-size:clamp(11px,3.2vw,14px);}
-.key.spc{background:linear-gradient(180deg,#35353a,#202024);color:#e9e9ec;
-  font-size:clamp(8px,2.6vw,11px);letter-spacing:.12em;}
+.key.spc{background:linear-gradient(180deg,#35353a,#202024);color:#e9e9ec;font-size:clamp(8px,2.6vw,11px);letter-spacing:.12em;}
 .key.on{box-shadow:0 0 0 1.5px var(--v),0 0 14px -2px var(--vs),0 3px 0 #000;}
 
-/* ── THUMB CLUSTER (arc) ─────────────────────── */
+/* ── THUMB CLUSTER ───────────────────────────────── */
 .thumb{display:flex;gap:var(--g);align-items:flex-end;}
 .half.left  .thumb{transform:translateX(8%);}
 .half.right .thumb{transform:translateX(-8%);}
@@ -69,7 +87,7 @@ body{
 .half.right .thumb .key:nth-child(2){transform:translateY(5px);}
 .key[data-w="2"]{width:calc(var(--key)*1.9);}
 
-/* ── ROUND THUMBSTICK ────────────────────────── */
+/* ── THUMBSTICK ──────────────────────────────────── */
 .stick{
   width:clamp(78px,30vw,128px);aspect-ratio:1;border-radius:50%;position:relative;
   background:
@@ -95,7 +113,7 @@ body{
   transition:transform .04s linear;
 }
 
-/* ── TRACKPAD ────────────────────────────────── */
+/* ── TRACKPAD ────────────────────────────────────── */
 .trackpad{width:clamp(90px,34vw,150px);display:flex;flex-direction:column;}
 .tp-srf{
   aspect-ratio:1.4/1;border-radius:11px 11px 0 0;position:relative;overflow:hidden;touch-action:none;
@@ -114,41 +132,44 @@ body{
   font-size:clamp(7px,2vw,9px);font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);cursor:pointer;}
 .tp-btn:first-child{border-right:1px solid rgba(255,255,255,.06);}
 .tp-btn:active{transform:translateY(1px);background:rgba(142,123,255,.14);color:#B4AFDA;}
-
 .lbl{font-size:clamp(7px,2vw,9px);letter-spacing:.18em;text-transform:uppercase;color:var(--dim);opacity:.55;}
 
-/* ── PORTRAIT: BlackBerry Passport (scaled canvas) ── */
+/* ── PORTRAIT: BlackBerry Passport (1637×490 canvas) ── */
 .portkb{display:none;width:100%;background:#070707;}
 .portkb.show{display:block;}
 .bbfit{width:100%;position:relative;overflow:hidden;}
-.bbkb{position:absolute;left:0;top:0;width:1080px;height:714px;transform-origin:top left;background:#070707;}
-/* virtual toolbar */
-.bbtool{position:absolute;left:0;top:0;width:1080px;height:112px;display:flex;align-items:center;gap:14px;
-  padding:0 18px;background:linear-gradient(180deg,#1d1d20,#101012);border-bottom:2px solid #000;}
-.tbtn{display:flex;align-items:center;justify-content:center;height:74px;min-width:104px;padding:0 22px;
-  border-radius:12px;background:linear-gradient(180deg,#36363c,#1e1e22);color:#e6e6ea;
-  font-size:40px;font-weight:600;line-height:1;cursor:pointer;user-select:none;
-  border:1px solid rgba(255,255,255,.06);border-top-color:rgba(255,255,255,.16);box-shadow:0 2px 4px rgba(0,0,0,.5);}
-.tbtn:active{transform:translateY(2px);filter:brightness(.8);}
-.tbtn.on{box-shadow:0 0 0 3px #8E7BFF;color:#cfc8f2;}
-.tbtn.spacer{flex:1;background:none;border:none;box-shadow:none;pointer-events:none;min-width:0;}
-.tbtn svg{width:40px;height:40px;fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
-/* silver suggestion strip (above the keys) */
-.bbsugg{position:absolute;left:0;top:112px;width:1080px;height:96px;display:flex;align-items:stretch;
-  background:linear-gradient(180deg,#6e6e6e,#b2b2b2 30%,#c8c8c8 50%,#9a9a9a 72%,#5c5c5c);
-  border-top:1px solid #d8d8d8;border-bottom:2px solid #161616;}
-.bbsugg .s{flex:1;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;white-space:nowrap;
-  font-size:40px;font-weight:600;color:#2c2c2c;text-shadow:0 1px 0 rgba(255,255,255,.4);}
-.bbsugg .s.best{color:#000;}
-.bbsugg .s+.s{border-left:1px solid rgba(0,0,0,.28);box-shadow:inset 1px 0 0 rgba(255,255,255,.3);}
-.bbsugg .s:active{background:rgba(0,0,0,.10);}
-.bbsugg .pill{flex:0 0 auto;display:flex;align-items:center;padding:0 22px;cursor:pointer;
-  font-size:24px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#382c70;
-  border-left:1px solid rgba(0,0,0,.3);}
-/* decorative metallic frets between rows */
-.bbfret{position:absolute;left:0;width:1080px;
-  background:linear-gradient(180deg,#4e4e4e,#8a8a8a 26%,#b8b8b8 44%,#c6c6c6 50%,#a8a8a8 60%,#6e6e6e 78%,#383838);}
-/* Passport keycap (verbatim styling from the reference mockup) */
+/* Canvas is exactly 1637×490 — same as the Passport mockup */
+.bbkb{position:absolute;left:0;top:0;width:1637px;height:490px;transform-origin:top left;background:#070707;overflow:hidden;}
+
+/* Virtual toolbar (replaces the decorative lip) */
+.bbtool{position:absolute;left:0;top:0;width:1637px;height:52px;
+  display:flex;align-items:center;gap:10px;padding:0 14px;
+  background:var(--tool-bg);border-bottom:1px solid #000;}
+.tbtn{display:flex;align-items:center;justify-content:center;height:38px;min-width:92px;padding:0 18px;
+  border-radius:8px;background:linear-gradient(180deg,#36363c,#1e1e22);color:#e6e6ea;
+  font-size:32px;font-weight:600;line-height:1;cursor:pointer;user-select:none;
+  border:1px solid rgba(255,255,255,.06);border-top-color:rgba(255,255,255,.16);}
+.tbtn.active{box-shadow:0 0 0 2px #8E7BFF;color:#cfc8f2;}
+.tbtn.spacer{flex:1;background:none;border:none;pointer-events:none;min-width:0;}
+.tbtn svg{width:34px;height:34px;fill:none;stroke:#dcdcde;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
+
+/* Side rails */
+.bbrail{position:absolute;top:0;height:490px;}
+
+/* Metallic fret strips */
+.bbfret{position:absolute;left:0;width:1637px;background:var(--fret-bg);}
+
+/* Suggestion words overlaid on fret 1 */
+.bbsugg{position:absolute;left:62px;width:1513px;display:flex;align-items:stretch;pointer-events:all;}
+.bbsugg .s{
+  flex:1;display:flex;align-items:center;justify-content:center;cursor:pointer;
+  font-size:38px;font-weight:700;color:var(--fret-txt);overflow:hidden;white-space:nowrap;
+  text-shadow:0 1px 0 var(--fret-hi);}
+.bbsugg .s.best{font-size:42px;}
+.bbsugg .s+.s{border-left:1px solid var(--fret-div);}
+.bbsugg .s:active{background:rgba(0,0,0,.1);}
+
+/* Passport metallic keycap — left-hand */
 .bbk{position:absolute;border:none;cursor:pointer;font:inherit;border-radius:9px;padding:0;
   display:flex;align-items:center;justify-content:center;
   background:
@@ -159,6 +180,7 @@ body{
   box-shadow:inset 0 1.5px 0 rgba(255,255,255,.7),inset 1.5px 0 0 rgba(220,220,220,.36),
    inset 0 -1.5px 0 rgba(180,180,180,.22),inset 0 -5px 7px rgba(0,0,0,.42),0 3px 4px rgba(0,0,0,.62);
   transition:transform .06s cubic-bezier(.4,0,.2,1),filter .08s,box-shadow .08s;}
+/* Right-hand keys — mirrored bevel */
 .bbk.r{background:
    radial-gradient(98% 84% at 78% 4%,rgba(214,214,214,.48),rgba(125,125,125,.13) 34%,rgba(0,0,0,0) 60%),
    linear-gradient(180deg,rgba(235,235,235,.55),rgba(125,125,125,.14) 10%,rgba(0,0,0,0) 24%),
@@ -166,34 +188,39 @@ body{
    radial-gradient(125% 135% at 60% 32%,#424242,#343434 33%,#262626 58%,#1c1c1c 82%,#1f1f1f);
   box-shadow:inset 0 1.5px 0 rgba(255,255,255,.7),inset -1.5px 0 0 rgba(220,220,220,.36),
    inset 0 -1.5px 0 rgba(180,180,180,.22),inset 0 -5px 7px rgba(0,0,0,.42),0 3px 4px rgba(0,0,0,.62);}
-.bbk span{color:#ededed;font-size:60px;font-weight:500;line-height:1;transform:translateX(-9%);text-shadow:0 2px 2px rgba(0,0,0,.9);}
+.bbk span{color:#ededed;font-size:63px;font-weight:500;line-height:1;transform:translateX(-9%);text-shadow:0 2px 2px rgba(0,0,0,.9);}
 .bbk.r span{transform:translateX(9%);}
-.bbk svg{width:58px;height:58px;fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 2px rgba(0,0,0,.85));}
+.bbk svg{width:62px;height:62px;fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 2px rgba(0,0,0,.85));}
 .bbk.r svg{transform:translateX(6%);}
-.bbk.pressed,.bbk:active{transform:translateY(3px);filter:brightness(.72);
+.bbk.pressed{transform:translateY(3px);filter:brightness(.72);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.85),inset 0 1.5px 0 rgba(255,255,255,.18),0 1px 2px rgba(0,0,0,.5);}
+/* Trapezoidal space bar */
 .bbk.bbspace{border-radius:6px;clip-path:polygon(0 0,100% 0,91.5% 100%,8.5% 100%);
   background:linear-gradient(90deg,rgba(255,255,255,.28),rgba(0,0,0,0) 28%) top/100% 9% no-repeat,
    linear-gradient(180deg,#a6a6a6,#6e6e6e 9%,#565656 34%,#4e4e4e 64%,#454545);
   box-shadow:inset 0 2px 1px rgba(255,255,255,.4),inset 0 -3px 5px rgba(0,0,0,.5),0 3px 4px rgba(0,0,0,.5);}
-.portkb.swiping .bbk{pointer-events:none;}
-/* emoji panel overlays the key area when active */
-.bbemoji{position:absolute;left:0;top:112px;width:1080px;height:602px;display:none;flex-direction:column;background:#0c0c0e;z-index:5;}
-.bbemoji.show{display:flex;}
-.bbemoji-grid{flex:1;display:grid;grid-template-columns:repeat(9,1fr);gap:4px;overflow-y:auto;padding:10px;-webkit-overflow-scrolling:touch;}
-.bbemoji-grid .e{display:flex;align-items:center;justify-content:center;font-size:54px;height:98px;cursor:pointer;border-radius:10px;}
-.bbemoji-grid .e:active{background:rgba(142,123,255,.18);}
-.bbemoji-foot{display:flex;gap:8px;padding:8px;}
-.bbemoji-foot .tbtn{flex:1;min-width:0;}
+/* Emoji / symbol panel */
+.bbpanel{position:absolute;left:0;top:52px;width:1637px;display:none;flex-direction:column;background:#0c0c0e;z-index:5;}
+.bbpanel.show{display:flex;}
+.bbpanel-grid{flex:1;display:grid;grid-template-columns:repeat(9,1fr);gap:4px;overflow-y:auto;padding:10px;-webkit-overflow-scrolling:touch;}
+.bbpanel-grid .e{display:flex;align-items:center;justify-content:center;font-size:54px;height:98px;cursor:pointer;border-radius:10px;}
+.bbpanel-grid .e:active{background:rgba(142,123,255,.18);}
+.bbpanel-foot{display:flex;gap:8px;padding:8px;}
+.bbpanel-foot .tbtn{flex:1;min-width:0;}
+/* symbol grid */
+.bbsym-grid{flex:1;display:grid;grid-template-columns:repeat(10,1fr);gap:4px;padding:10px;overflow-y:auto;-webkit-overflow-scrolling:touch;}
+.bbsym-grid .sk{display:flex;align-items:center;justify-content:center;height:86px;
+  font-size:48px;font-weight:500;color:#e8e8ec;border-radius:9px;cursor:pointer;
+  background:linear-gradient(180deg,#2d2d32,#1a1a1e);border:1px solid rgba(255,255,255,.08);}
+.bbsym-grid .sk:active{filter:brightness(.7);}
 
-/* ── MODE SWITCHING ──────────────────────────── */
+/* Mode switching */
 body.dock{padding:0;align-items:stretch;background:#070707;}
 body.single{padding:0;display:block;}
 body.single .halves{display:block;width:100%;height:100%;}
-body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3vh,26px);
-  border-radius:clamp(16px,3.2vw,24px);}
+body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3vh,26px);border-radius:clamp(16px,3.2vw,24px);}
 
-@media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half{transition:none;}}
+@media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half,.bbk{transition:none;}}
 </style>
 </head>
 <body>
@@ -219,226 +246,319 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 <div class="portkb" id="portkb"></div>
 
 <script>
-/* ── layout data ─────────────────────────────── */
-// columns: [top, home, bottom]; a = alt-layer label
-const COLS_L = [
+/* ── landscape layout data ───────────────────────── */
+const COLS_L=[
   [{p:'Q',a:'1'},{p:'A',a:'@'},{p:'Z'}],
   [{p:'W',a:'2'},{p:'S',a:'#'},{p:'X'}],
   [{p:'E',a:'3'},{p:'D',a:'$'},{p:'C'}],
   [{p:'R',a:'4'},{p:'F',a:'%'},{p:'V'}],
   [{p:'T',a:'5'},{p:'G',a:'^'},{p:'B'}]
 ];
-const COLS_R = [
+const COLS_R=[
   [{p:'Y',a:'6'},{p:'H',a:'&'},{p:'N'}],
   [{p:'U',a:'7'},{p:'J',a:'*'},{p:'M'}],
   [{p:'I',a:'8'},{p:'K',a:'('},{p:','}],
   [{p:'O',a:'9'},{p:'L',a:')'},{p:'.'}],
   [{p:'P',a:'0'},{p:';',a:':'},{p:'/'}]
 ];
-const STAG_L = [16,6,0,8,20], STAG_R = [20,8,0,6,16];
+const STAG_L=[16,6,0,8,20], STAG_R=[20,8,0,6,16];
 const BKSP='⌫', ENTER='⏎', SHIFT='⇧';
-const THUMB_L = [{fn:'alt'},{fn:SHIFT},{fn:'space',w:2}];
-const THUMB_R = [{fn:BKSP},{fn:ENTER,w:2}];
-
+const THUMB_L=[{fn:'alt'},{fn:SHIFT},{fn:'space',w:2}];
+const THUMB_R=[{fn:BKSP},{fn:ENTER,w:2}];
 let shiftOn=false, altOn=false;
 
-/* ── bridge ──────────────────────────────────── */
-const bridge = window.AndroidBridge || null;
+/* ── bridge ──────────────────────────────────────── */
+const bridge=window.AndroidBridge||null;
 
-/* ── portrait suggestions (small bundled dictionary) ── */
-const WORDS = ("the be to of and a in that have it for not on with he as you do at this but his by from "+
+/* ── word list for portrait autocomplete ─────────── */
+const WORDS=("the be to of and a in that have it for not on with he as you do at this but his by from "+
 "they we say her she or an will my one all would there their what so up out if about who get which go "+
 "me when make can like time no just him know take people into year your good some could them see other "+
 "than then now look only come its over think also back after use two how our work first well way even "+
 "new want because any these give day most thanks hello please sorry okay yeah keyboard phone message "+
-"today tomorrow tonight really something someone everything maybe probably definitely keeb keys").split(' ');
-let curWord='', portMode=false, swipeMode='cursor', emojiOn=false;
-let keysEl, suggEl, emojiEl, emojiBtn, symBtn, shiftBtn;
-const KBW=1080, KBH=714;   // portrait canvas (scaled to fit width)
-const EMOJI = ("😀 😁 😂 🤣 😊 😇 🙂 😉 😍 😘 😗 😜 🤪 🤨 🧐 🤓 😎 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 "+
+"today tomorrow tonight really something someone everything maybe probably definitely keeb keys type").split(' ');
+
+const EMOJI=("😀 😁 😂 🤣 😊 😇 🙂 😉 😍 😘 😗 😜 🤪 🤨 🧐 🤓 😎 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 "+
 "😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 😬 🙄 😴 🤤 😪 🤐 🥴 "+
 "👍 👎 👌 ✌️ 🤞 🤟 🤘 👏 🙌 🙏 💪 👀 🔥 ✨ 🎉 🎊 ❤️ 🧡 💛 💚 💙 💜 🖤 💔 💯 ✅ ❌ ⭐ "+
 "🚀 ☀️ 🌙 ⚡ ☕ 🍕 🍔 🎮 ⌨️ 📱 💻 🎂 🐶 🐱 🦄 🌈").split(' ');
 
+const SYMS=("! @ # $ % ^ & * ( ) _ + - = [ ] { } | \\ ; : ' \" , . / < > ? ` ~ 1 2 3 4 5 6 7 8 9 0").split(' ');
+
+let curWord='', portMode=false, panelMode='none'; // none | emoji | sym
+let typedBuffer='';    // tracks typed chars for swipe-undelete
+let cursorModeOn=false;
+let suggEl=null, panelEl=null, symEl=null;
+let shiftBtn=null, symBtn=null, emojiBtn=null, cursorBtn=null;
+
+/* ── portrait canvas geometry (exact Passport proportions) ── */
+const KBW=1637, KBH=490;
+const RAIL=62;     // side rail width
+const TH=52;       // toolbar height
+// Key column left positions (verbatim from the reference mockup HTML)
+const COL_X=[62,214,366,518,670,822,974,1126,1278,1430];
+const KEY_W=138;
+// Row vertical positions
+const R1_Y=52,  R1_H=112;  // first key row
+const FR1_Y=164,FR1_H=62;  // fret 1 — suggestion strip (expanded for readability)
+const R2_Y=226, R2_H=108;  // second key row
+const FR2_Y=334,FR2_H=22;  // fret 2 — decorative
+const R3_Y=356, R3_H=96;   // third key row
+const SP_X=675, SP_Y=R3_Y+4, SP_W=291, SP_H=88; // space bar (verbatim ref offsets)
+
+/* ── autocomplete ────────────────────────────────── */
 function refreshSugg(){
-  if(!portMode) return;
-  const slots=[...document.querySelectorAll('.bbsugg .s')];
+  if(!portMode||!suggEl) return;
+  const slots=[...suggEl.querySelectorAll('.s')];
   const w=curWord.toLowerCase();
-  const top = w ? WORDS.filter(x=>x.startsWith(w) && x!==w).slice(0,3) : [];
-  slots.forEach((s,i)=>{ const word=top[i]||''; s.textContent=word; s.dataset.word=word; s.classList.toggle('best', i===0 && !!word); });
+  const top=w ? WORDS.filter(x=>x.startsWith(w)&&x!==w).slice(0,3) : [];
+  slots.forEach((s,i)=>{
+    const word=top[i]||''; s.textContent=word; s.dataset.word=word;
+    s.classList.toggle('best',i===0&&!!word);
+  });
 }
 function acceptWord(word){
   if(!word||!bridge) return;
   for(let i=0;i<curWord.length;i++) bridge.deleteBack();
-  let out = (curWord && curWord[0]!==curWord[0].toLowerCase()) ? word.charAt(0).toUpperCase()+word.slice(1) : word;
+  const out=(curWord&&curWord[0]!==curWord[0].toLowerCase())
+    ? word.charAt(0).toUpperCase()+word.slice(1) : word;
   bridge.commitText(out+' ');
+  typedBuffer=typedBuffer.slice(0,-(curWord.length))+out+' ';
   curWord=''; refreshSugg();
 }
 
-/* ── key handling ────────────────────────────── */
+/* ── key actions ─────────────────────────────────── */
 function typeChar(ch){
-  const out = altOn ? ch : (shiftOn ? ch.toUpperCase() : ch.toLowerCase());
-  if (bridge) bridge.commitText(out);
-  if (/[a-z]/i.test(out)) { curWord += out; } else { curWord=''; }
+  const out=altOn ? ch : (shiftOn ? ch.toUpperCase() : ch.toLowerCase());
+  if(bridge) bridge.commitText(out);
+  typedBuffer+=out;
+  if(/[a-z]/i.test(out)) curWord+=out; else curWord='';
   refreshSugg();
-  if (shiftOn) setShift(false);
-  if (altOn)   setAlt(false);
+  if(shiftOn) setShift(false);
+  if(altOn)   setAlt(false);
 }
 function onLetter(k){
-  const ch = altOn ? (k.a || k.p) : k.p;
+  if(panelMode!=='none') return;
+  const ch=altOn?(k.a||k.p):k.p;
   typeChar(ch);
 }
-function onFn(p){
-  switch(p){
-    case 'space': if(bridge) bridge.commitText(' '); curWord=''; refreshSugg(); break;
-    case BKSP:    if(bridge) bridge.deleteBack(); curWord=curWord.slice(0,-1); refreshSugg(); break;
-    case ENTER:   if(bridge) bridge.pressEnter(); curWord=''; refreshSugg(); break;
-    case SHIFT:   setShift(!shiftOn); break;
-    case 'alt':   setAlt(!altOn); break;
-    case '?123':  setAlt(!altOn); break;
-  }
+function doDeleteBack(){
+  if(bridge) bridge.deleteBack();
+  if(typedBuffer.length) typedBuffer=typedBuffer.slice(0,-1);
+  if(curWord.length) curWord=curWord.slice(0,-1);
+  refreshSugg();
 }
-function setShift(v){ shiftOn=v;
-  document.querySelectorAll('.key.k-shift').forEach(e=>e.classList.toggle('on',v));
-  if(shiftBtn) shiftBtn.classList.toggle('on',v);
+function onFn(fn){
+  if(fn==='space'){ if(bridge) bridge.commitText(' '); typedBuffer+=' '; curWord=''; refreshSugg(); return; }
+  if(fn===BKSP)  { doDeleteBack(); return; }
+  if(fn===ENTER)  { if(bridge) bridge.pressEnter(); typedBuffer=''; curWord=''; refreshSugg(); return; }
+  if(fn===SHIFT)  { setShift(!shiftOn); return; }
+  if(fn==='?123') { togglePanel('sym'); return; }
+  if(fn==='emoji'){ togglePanel('emoji'); return; }
+}
+function setShift(v){
+  shiftOn=v;
+  if(shiftBtn) shiftBtn.classList.toggle('active',v);
 }
 function setAlt(v){
   altOn=v;
-  if(symBtn) symBtn.classList.toggle('on',v);
-  document.querySelectorAll('.key.k-alt').forEach(e=>e.classList.toggle('on',v));
-  document.querySelectorAll('.key[data-alt]').forEach(e=>{
-    e.firstChild.textContent = v ? e.dataset.alt : e.dataset.primary;
-  });
-  document.querySelectorAll('.bbk[data-alt]').forEach(e=>{
-    const sp=e.querySelector('span'); if(sp) sp.textContent = v ? e.dataset.alt : e.dataset.primary;
+  document.querySelectorAll('.bbk[data-alt]').forEach(el=>{
+    const s=el.querySelector('span'); if(s) s.textContent=v?el.dataset.alt:el.dataset.primary;
   });
 }
+function togglePanel(mode){
+  if(panelMode===mode){ panelMode='none'; } else { panelMode=mode; }
+  const isEmoji=panelMode==='emoji', isSym=panelMode==='sym';
+  if(emojiEl) emojiEl.classList.toggle('show',isEmoji);
+  if(symEl)   symEl.classList.toggle('show',isSym);
+  if(emojiBtn) emojiBtn.classList.toggle('active',isEmoji);
+  if(symBtn)   symBtn.classList.toggle('active',isSym);
+  // hide/show keys when panel open
+  document.querySelectorAll('.bbk,.bbfret').forEach(e=>e.style.visibility=panelMode!=='none'?'hidden':'visible');
+  if(suggEl) suggEl.style.visibility=panelMode!=='none'?'hidden':'visible';
+}
+function toggleCursorMode(){
+  cursorModeOn=!cursorModeOn;
+  if(cursorBtn) cursorBtn.classList.toggle('active',cursorModeOn);
+}
+function applyColorway(cw){
+  document.documentElement.setAttribute('data-cw',cw||'');
+}
 
+/* ── colorway callable from Android bridge ────────── */
+// Called by Kotlin after page load
+window.applyColorway=applyColorway;
+
+/* ── landscape key builders ──────────────────────── */
 function mkKey(k){
-  const d=document.createElement('div');
-  d.className='key';
+  const d=document.createElement('div'); d.className='key';
   d.dataset.primary=k.p;
-  const label=document.createElement('span');   // firstChild → swapped on alt
-  label.textContent=k.p;
-  d.appendChild(label);
-  if(k.a){
-    d.dataset.alt=k.a;
-    const a=document.createElement('span'); a.className='ka'; a.textContent=k.a;
-    d.appendChild(a);
-  }
+  const lbl=document.createElement('span'); lbl.textContent=k.p; d.appendChild(lbl);
+  if(k.a){ d.dataset.alt=k.a; const a=document.createElement('span'); a.className='ka'; a.textContent=k.a; d.appendChild(a); }
   d.addEventListener('click',()=>onLetter(k));
   return d;
 }
 function mkFn(f){
-  const d=document.createElement('div');
-  d.className='key fn';
+  const d=document.createElement('div'); d.className='key fn';
   if(f.fn==='space') d.classList.add('spc');
   if(f.fn===SHIFT) d.classList.add('k-shift');
-  if(f.fn==='alt'||f.fn==='?123') d.classList.add('k-alt');
   if(f.w) d.dataset.w=f.w;
-  d.textContent = f.fn==='space' ? 'SPACE' : f.fn==='alt' ? 'alt' : f.fn;
+  d.textContent=f.fn==='space'?'SPACE':f.fn==='alt'?'alt':f.fn;
   d.addEventListener('click',()=>onFn(f.fn));
   return d;
 }
-function buildCols(host, cols, stag){
-  host.innerHTML='';
-  cols.forEach((col,i)=>{
-    const c=document.createElement('div'); c.className='kcol'; c.style.marginTop=stag[i]+'px';
-    col.forEach(k=>c.appendChild(mkKey(k)));
-    host.appendChild(c);
-  });
-}
-function buildThumb(host, arr){ host.innerHTML=''; arr.forEach(f=>host.appendChild(mkFn(f))); }
+function buildCols(host,cols,stag){ host.innerHTML=''; cols.forEach((col,i)=>{ const c=document.createElement('div'); c.className='kcol'; c.style.marginTop=stag[i]+'px'; col.forEach(k=>c.appendChild(mkKey(k))); host.appendChild(c); }); }
+function buildThumb(host,arr){ host.innerHTML=''; arr.forEach(f=>host.appendChild(mkFn(f))); }
+buildCols(document.getElementById('padL'),COLS_L,STAG_L);
+buildCols(document.getElementById('padR'),COLS_R,STAG_R);
+buildThumb(document.getElementById('thumbL'),THUMB_L);
+buildThumb(document.getElementById('thumbR'),THUMB_R);
 
-buildCols(document.getElementById('padL'), COLS_L, STAG_L);
-buildCols(document.getElementById('padR'), COLS_R, STAG_R);
-buildThumb(document.getElementById('thumbL'), THUMB_L);
-buildThumb(document.getElementById('thumbR'), THUMB_R);
+/* ── portrait: Passport key factory ─────────────── */
+const BKICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 H21 V19 H9 L3 12 Z"/><path d="M12.5 9 L17 15 M17 9 L12.5 15"/></svg>';
+const ENTERICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7 V12.5 H7"/><path d="M11 8 L6.5 12.5 L11 17"/></svg>';
 
-/* ── portrait: BlackBerry Passport (scaled canvas) ── */
-const BKICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 H21 V19 H9 L3 12 Z"/><path d="M12.5 9 L17 15 M17 9 L12.5 15"/></svg>';
-const ENTERICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7 V12.5 H7"/><path d="M11 8 L6.5 12.5 L11 17"/></svg>';
-// 10-column grid geometry (canvas units): left = PAD + col*COLW, width KEYW
-const PAD=4, COLW=108, KEYW=100;
-const colX = c => PAD + c*COLW;
-
-function mkTbtn(html, cls){
-  const d=document.createElement('div'); d.className='tbtn'+(cls?' '+cls:''); d.innerHTML=html; return d;
-}
-// a positioned Passport keycap
 function mkBBkey(opt){
   const {x,y,w,h,p,a,fn,right,icon}=opt;
   const d=document.createElement('button'); d.type='button';
   d.className='bbk'+(right?' r':'')+(fn==='space'?' bbspace':'');
-  d.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+  d.style.cssText='left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px';
   if(icon){ d.innerHTML=icon; }
   else if(fn!=='space'){ const s=document.createElement('span'); s.textContent=p; d.appendChild(s); }
   if(a){ d.dataset.primary=p; d.dataset.alt=a; }
-  d.addEventListener('click',()=>{ if(fn) onFn(fn); else onLetter({p,a}); });
+
+  // Touch state per button
+  let tid=-1, sx=0, sy=0, moved=false, pressed=false;
+  const setPress=(v)=>{ pressed=v; d.classList.toggle('pressed',v); };
+
+  d.addEventListener('touchstart',e=>{
+    if(panelMode!=='none'&&fn!==BKSP&&fn!==ENTER) return;
+    const t=e.changedTouches[0]; tid=t.identifier; sx=t.clientX; sy=t.clientY; moved=false;
+    setPress(true);
+  },{passive:true});
+
+  d.addEventListener('touchmove',e=>{
+    for(const t of e.changedTouches){
+      if(t.identifier!==tid) continue;
+      if(Math.hypot(t.clientX-sx,t.clientY-sy)>14){ moved=true; setPress(false); }
+    }
+  },{passive:true});
+
+  d.addEventListener('touchend',e=>{
+    setPress(false);
+    if(!moved){
+      if(fn) onFn(fn); else onLetter({p,a});
+    }
+    tid=-1;
+  },{passive:true});
+
+  d.addEventListener('touchcancel',()=>{ setPress(false); moved=true; tid=-1; },{passive:true});
+
+  // Mouse fallback (desktop preview)
+  d.addEventListener('mousedown',()=>setPress(true));
+  d.addEventListener('mouseup',()=>{ setPress(false); if(fn) onFn(fn); else onLetter({p,a}); });
+  d.addEventListener('mouseleave',()=>setPress(false));
+
   return d;
 }
 
+function mkTbtn(html,cls,onClick){
+  const d=document.createElement('div'); d.className='tbtn'+(cls?' '+cls:'');
+  d.innerHTML=html; if(onClick) d.addEventListener('click',onClick); return d;
+}
+
+/* ── build portrait keyboard ─────────────────────── */
 function buildPortrait(){
   const host=document.getElementById('portkb'); host.innerHTML='';
   const fit=document.createElement('div'); fit.className='bbfit';
-  const kb=document.createElement('div');  kb.className='bbkb'; kb.style.height=KBH+'px';
+  const kb=document.createElement('div'); kb.className='bbkb';
   fit.appendChild(kb); host.appendChild(fit);
 
-  // ── virtual toolbar: shift / symbols / emoji / GIF ──
+  // ── toolbar ──
   const tb=document.createElement('div'); tb.className='bbtool';
-  shiftBtn = mkTbtn('⇧');    shiftBtn.addEventListener('click',()=>setShift(!shiftOn));
-  symBtn   = mkTbtn('?123');  symBtn.addEventListener('click',()=>{ if(emojiOn) setEmoji(false); onFn('?123'); });
-  emojiBtn = mkTbtn('😊');    emojiBtn.addEventListener('click',()=>setEmoji(!emojiOn));
-  const gifBtn = mkTbtn('GIF'); gifBtn.addEventListener('click',()=>flashHint('GIF search needs internet — coming soon'));
-  tb.append(shiftBtn, symBtn, emojiBtn, gifBtn, mkTbtn('','spacer'));
+  shiftBtn  = mkTbtn('⇧','',()=>setShift(!shiftOn));
+  symBtn    = mkTbtn('?123','',()=>togglePanel('sym'));
+  emojiBtn  = mkTbtn('😊','',()=>togglePanel('emoji'));
+  const gifBtn = mkTbtn('GIF','',()=>flashMsg('GIF — coming soon'));
+  cursorBtn = mkTbtn('↖','',toggleCursorMode);
+  tb.append(shiftBtn, symBtn, emojiBtn, gifBtn, mkTbtn('','spacer'), cursorBtn);
   kb.appendChild(tb);
 
-  // ── silver suggestion strip (above the keys) ──
+  // ── side rails ──
+  const railL=document.createElement('div'); railL.className='bbrail';
+  railL.style.cssText='left:0;width:'+RAIL+'px;background:var(--rail-bg)';
+  const railR=document.createElement('div'); railR.className='bbrail';
+  railR.style.cssText='left:'+(KBW-RAIL)+'px;width:'+RAIL+'px;background:var(--rail-bg)';
+  kb.appendChild(railL); kb.appendChild(railR);
+
+  // ── fret 1: suggestion strip ──
+  const fret1=document.createElement('div'); fret1.className='bbfret';
+  fret1.style.cssText='top:'+FR1_Y+'px;height:'+FR1_H+'px';
+  kb.appendChild(fret1);
   suggEl=document.createElement('div'); suggEl.className='bbsugg';
-  for(let i=0;i<3;i++){ const s=document.createElement('div'); s.className='s';
-    s.addEventListener('click',()=>acceptWord(s.dataset.word)); suggEl.appendChild(s); }
-  const pill=document.createElement('div'); pill.className='pill'; pill.textContent='⇄ cursor';
-  pill.addEventListener('click',()=>{ swipeMode = swipeMode==='cursor'?'type':'cursor';
-    pill.textContent = swipeMode==='cursor'?'⇄ cursor':'⇄ type'; });
-  suggEl.appendChild(pill);
+  suggEl.style.cssText='top:'+FR1_Y+'px;height:'+FR1_H+'px';
+  for(let i=0;i<3;i++){
+    const s=document.createElement('div'); s.className='s';
+    s.addEventListener('click',()=>acceptWord(s.dataset.word)); suggEl.appendChild(s);
+  }
   kb.appendChild(suggEl);
 
-  // ── decorative metallic frets between the rows ──
-  [[366,22],[538,20]].forEach(([t,h])=>{ const f=document.createElement('div'); f.className='bbfret';
-    f.style.cssText=`top:${t}px;height:${h}px`; kb.appendChild(f); });
+  // ── fret 2: decorative ──
+  const fret2=document.createElement('div'); fret2.className='bbfret';
+  fret2.style.cssText='top:'+FR2_Y+'px;height:'+FR2_H+'px';
+  kb.appendChild(fret2);
 
-  // ── three Passport rows (exact mockup layout) ──
-  keysEl=document.createElement('div');   // logical group (display toggled for emoji)
-  const NUM='1234567890', A2='@#$_&-+()'.split(''), A3=['*','"',"'",':',';','!','?'];
-  const rows=[
-    {y:216,h:150,keys:'QWERTYUIOP'.split('').map((c,i)=>({p:c,a:NUM[i]}))},
-    {y:388,h:150,keys:'ASDFGHJKL'.split('').map((c,i)=>({p:c,a:A2[i]})).concat([{fn:BKSP,icon:BKICON}])},
-    {y:558,h:150,keys:null}   // row 3 built explicitly (centred space)
-  ];
-  // rows 1 & 2
-  rows.slice(0,2).forEach(r=>r.keys.forEach((k,c)=>{
-    kb.appendChild(mkBBkey({x:colX(c),y:r.y,w:KEYW,h:r.h,p:k.p,a:k.a,fn:k.fn,icon:k.icon,right:c>=5}));
-  }));
-  // row 3: Z X C V [SPACE] B N M ⏎
-  ['Z','X','C','V'].forEach((c,i)=> kb.appendChild(mkBBkey({x:colX(i),y:558,w:KEYW,h:150,p:c,a:A3[i]})));
-  kb.appendChild(mkBBkey({x:colX(4),y:560,w:colX(5)+KEYW-colX(4),h:146,fn:'space'}));
-  ['B','N','M'].forEach((c,i)=> kb.appendChild(mkBBkey({x:colX(6+i),y:558,w:KEYW,h:150,p:c,a:A3[i+4],right:true})));
-  kb.appendChild(mkBBkey({x:colX(9),y:558,w:KEYW,h:150,fn:ENTER,icon:ENTERICON,right:true}));
+  // ── row 1: Q W E R T Y U I O P ──
+  const row1=['Q','W','E','R','T','Y','U','I','O','P'];
+  const num ='1234567890'.split('');
+  row1.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X[i],y:R1_Y,w:KEY_W,h:R1_H,p:c,a:num[i],right:i>=5})));
 
-  // ── emoji panel (overlays the key area when active) ──
-  emojiEl=document.createElement('div'); emojiEl.className='bbemoji'; emojiEl.style.height=(KBH-112)+'px';
-  const grid=document.createElement('div'); grid.className='bbemoji-grid';
+  // ── row 2: A S D F G H J K L ⌫ ──
+  const row2=['A','S','D','F','G','H','J','K','L'];
+  const sym2='@#$_&-+()/'.split('');
+  row2.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X[i],y:R2_Y,w:KEY_W,h:R2_H,p:c,a:sym2[i],right:i>=5})));
+  kb.appendChild(mkBBkey({x:COL_X[9],y:R2_Y,w:KEY_W,h:R2_H,fn:BKSP,icon:BKICON,right:true}));
+
+  // ── row 3: Z X C V [SPACE] B N M ⏎ ──
+  const row3L=['Z','X','C','V'], row3R=['B','N','M'];
+  const sym3a=['*','"',"'",'!'], sym3b=[':',';','?'];
+  row3L.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X[i],y:R3_Y,w:KEY_W,h:R3_H,p:c,a:sym3a[i]})));
+  kb.appendChild(mkBBkey({x:SP_X,y:SP_Y,w:SP_W,h:SP_H,fn:'space'}));
+  row3R.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X[6+i],y:R3_Y,w:KEY_W,h:R3_H,p:c,a:sym3b[i],right:true})));
+  kb.appendChild(mkBBkey({x:COL_X[9],y:R3_Y,w:KEY_W,h:R3_H,fn:ENTER,icon:ENTERICON,right:true}));
+
+  // ── emoji panel ──
+  emojiEl=document.createElement('div'); emojiEl.className='bbpanel';
+  emojiEl.style.height=(KBH-TH)+'px';
+  const egrid=document.createElement('div'); egrid.className='bbpanel-grid';
   EMOJI.forEach(em=>{ const e=document.createElement('div'); e.className='e'; e.textContent=em;
-    e.addEventListener('click',()=>{ if(bridge) bridge.commitText(em); }); grid.appendChild(e); });
-  const foot=document.createElement('div'); foot.className='bbemoji-foot';
-  const abc=mkTbtn('ABC'); abc.addEventListener('click',()=>setEmoji(false));
-  const bk =mkTbtn(BKICON); bk.addEventListener('click',()=>onFn(BKSP));
-  foot.append(abc,bk); emojiEl.append(grid,foot);
+    e.addEventListener('click',()=>{ if(bridge) bridge.commitText(em); togglePanel('emoji'); }); egrid.appendChild(e); });
+  const efoot=document.createElement('div'); efoot.className='bbpanel-foot';
+  const eAbc=mkTbtn('ABC','',()=>togglePanel('emoji'));
+  const eSym=mkTbtn('?123','',()=>togglePanel('sym'));
+  const eCur=mkTbtn('↖ Cursor','',()=>{ toggleCursorMode(); togglePanel('emoji'); });
+  efoot.append(eAbc,eSym,eCur); emojiEl.append(egrid,efoot);
   kb.appendChild(emojiEl);
+
+  // ── symbol panel ──
+  symEl=document.createElement('div'); symEl.className='bbpanel';
+  symEl.style.height=(KBH-TH)+'px';
+  const sgrid=document.createElement('div'); sgrid.className='bbsym-grid';
+  SYMS.forEach(s=>{ const sk=document.createElement('div'); sk.className='sk'; sk.textContent=s;
+    sk.addEventListener('click',()=>{ if(bridge) bridge.commitText(s); typedBuffer+=s; curWord=''; refreshSugg(); togglePanel('sym'); }); sgrid.appendChild(sk); });
+  const sfoot=document.createElement('div'); sfoot.className='bbpanel-foot';
+  const sAbc=mkTbtn('ABC','',()=>togglePanel('sym'));
+  const sEmo=mkTbtn('😊','',()=>togglePanel('emoji'));
+  const sCur=mkTbtn('↖ Cursor','',()=>{ toggleCursorMode(); togglePanel('sym'); });
+  sfoot.append(sAbc,sEmo,sCur); symEl.append(sgrid,sfoot);
+  kb.appendChild(symEl);
+
   scalePortrait();
+
+  // ── swipe-to-delete/undelete gesture on keyboard surface ──
+  attachSwipeGesture(kb);
 }
 
-// scale the fixed 1080-wide canvas to the WebView width
 function scalePortrait(){
   const fit=document.querySelector('.bbfit'), kb=document.querySelector('.bbkb');
   if(!fit||!kb) return;
@@ -447,58 +567,91 @@ function scalePortrait(){
   fit.style.height=(KBH*s)+'px';
 }
 
-function setEmoji(v){
-  emojiOn=v;
-  document.querySelectorAll('.bbk').forEach(e=>e.style.visibility = v?'hidden':'visible');
-  if(suggEl) suggEl.style.visibility = v?'hidden':'visible';
-  document.querySelectorAll('.bbfret').forEach(e=>e.style.visibility = v?'hidden':'visible');
-  if(emojiEl) emojiEl.classList.toggle('show',v);
-  if(emojiBtn) emojiBtn.classList.toggle('on',v);
-}
-function flashHint(msg){
+function flashMsg(msg){
   if(!suggEl) return;
   const slots=[...suggEl.querySelectorAll('.s')];
   slots.forEach(s=>{s.textContent='';s.classList.remove('best');});
-  if(slots[0]){ slots[0].textContent=msg; slots[0].style.flex='3'; }
-  clearTimeout(flashHint._t); flashHint._t=setTimeout(()=>{ if(slots[0]) slots[0].style.flex=''; refreshSugg(); },2200);
+  if(slots[0]){slots[0].textContent=msg;slots[0].style.flex='3';}
+  clearTimeout(flashMsg._t); flashMsg._t=setTimeout(()=>{ if(slots[0])slots[0].style.flex=''; refreshSugg(); },2400);
 }
 
-function attachSwipe(host){
-  let startX=0,lastX=0,acc=0,active=false;
-  host.addEventListener('touchstart',e=>{ const t=e.touches[0]; startX=lastX=t.clientX; acc=0; active=false; },{passive:true});
-  host.addEventListener('touchmove',e=>{ const x=e.touches[0].clientX;
-    if(!active && Math.abs(x-startX)>14){ active=true; host.classList.add('swiping'); }
-    if(active && swipeMode==='cursor'){ acc += (x-lastX);
-      while(Math.abs(acc)>=16){ const dir=acc>0?1:-1; if(bridge&&bridge.moveCursor) bridge.moveCursor(dir); acc-=dir*16; } }
-    lastX=x;
+/* ── swipe-to-delete/undelete ────────────────────── */
+function attachSwipeGesture(kb){
+  let startX=0, lastX=0, accX=0, swipeDels=[], active=false;
+  // Threshold before swipe mode engages (screen px, compensated by scale)
+  const ENGAGE=28, STEP=20;
+
+  kb.addEventListener('touchstart',e=>{
+    startX=lastX=e.touches[0].clientX; accX=0; swipeDels=[]; active=false;
   },{passive:true});
-  const end=()=>{ if(active){ active=false; setTimeout(()=>host.classList.remove('swiping'),60); } };
-  host.addEventListener('touchend',end); host.addEventListener('touchcancel',end);
+
+  kb.addEventListener('touchmove',e=>{
+    const x=e.touches[0].clientX, dx=x-lastX;
+    lastX=x;
+    const totalDx=x-startX;
+    if(!active){
+      if(Math.abs(totalDx)<ENGAGE) return;
+      // Only engage on primarily horizontal movement
+      active=true;
+    }
+    if(cursorModeOn){
+      // Cursor mode: swipe moves text cursor
+      accX+=dx;
+      while(Math.abs(accX)>=STEP){
+        const dir=accX>0?1:-1;
+        if(bridge) bridge.moveCursor(dir);
+        accX-=dir*STEP;
+      }
+      return;
+    }
+    // Delete/undelete mode
+    accX+=dx;
+    while(accX<-STEP){
+      const ch=typedBuffer.slice(-1);
+      if(bridge) bridge.deleteBack();
+      swipeDels.push(ch||'');
+      if(typedBuffer.length) typedBuffer=typedBuffer.slice(0,-1);
+      if(curWord.length) curWord=curWord.slice(0,-1);
+      refreshSugg();
+      accX+=STEP;
+    }
+    while(accX>STEP&&swipeDels.length>0){
+      const ch=swipeDels.pop();
+      if(ch&&bridge) bridge.commitText(ch);
+      typedBuffer+=ch;
+      if(/[a-z]/i.test(ch)) curWord+=ch;
+      refreshSugg();
+      accX-=STEP;
+    }
+  },{passive:true});
+
+  kb.addEventListener('touchend',()=>{ active=false; swipeDels=[]; accX=0; },{passive:true});
+  kb.addEventListener('touchcancel',()=>{ active=false; swipeDels=[]; accX=0; },{passive:true});
 }
 
-/* ── round thumbstick → arrow keys ───────────── */
+/* ── thumbstick → arrow keys ─────────────────────── */
 (function(){
   const stick=document.getElementById('stick'), nub=document.getElementById('nub');
   let dragging=false, sx=0, sy=0, R=1, lastDir='';
-  function radius(){ return Math.max(1, stick.getBoundingClientRect().width*0.22); }
+  function radius(){ return Math.max(1,stick.getBoundingClientRect().width*0.22); }
   function emit(dir){ if(dir===lastDir) return; if(bridge){ dir?bridge.onArrowStart(dir):bridge.onArrowEnd(); } lastDir=dir; }
   function down(e){ dragging=true; R=radius(); const p=e.touches?e.touches[0]:e; sx=p.clientX; sy=p.clientY; nub.style.transition='transform .04s linear'; e.preventDefault(); }
   function move(e){ if(!dragging) return; const p=e.touches?e.touches[0]:e;
-    let dx=p.clientX-sx, dy=p.clientY-sy; const m=Math.hypot(dx,dy); if(m>R){ dx*=R/m; dy*=R/m; }
+    let dx=p.clientX-sx, dy=p.clientY-sy; const m=Math.hypot(dx,dy); if(m>R){dx*=R/m;dy*=R/m;}
     nub.style.transform='translate('+dx+'px,'+dy+'px)';
     const nx=dx/R, ny=dy/R, mag=Math.hypot(nx,ny);
-    let dir=''; if(mag>0.5) dir = Math.abs(nx)>=Math.abs(ny) ? (nx>0?'E':'W') : (ny>0?'S':'N');
+    let dir=''; if(mag>0.5) dir=Math.abs(nx)>=Math.abs(ny)?(nx>0?'E':'W'):(ny>0?'S':'N');
     emit(dir); e.preventDefault(); }
-  function up(){ if(!dragging) return; dragging=false; nub.style.transition='transform .2s var(--ease)'; nub.style.transform='translate(0,0)'; emit(''); }
+  function up(){ if(!dragging)return; dragging=false; nub.style.transition='transform .2s var(--ease)'; nub.style.transform='translate(0,0)'; emit(''); }
   stick.addEventListener('mousedown',down); stick.addEventListener('touchstart',down,{passive:false});
   document.addEventListener('mousemove',move); document.addEventListener('touchmove',move,{passive:false});
   document.addEventListener('mouseup',up); document.addEventListener('touchend',up);
 })();
 
-/* ── trackpad ────────────────────────────────── */
+/* ── trackpad ────────────────────────────────────── */
 (function(){
   const srf=document.getElementById('tpSrf'), glow=document.getElementById('tpGlow');
-  let lx=null,ly=null;
+  let lx=null, ly=null;
   function gpos(x,y){ const r=srf.getBoundingClientRect(); glow.style.left=((x-r.left)/r.width*100)+'%'; glow.style.top=((y-r.top)/r.height*100)+'%'; }
   srf.addEventListener('mouseenter',e=>{lx=e.clientX;ly=e.clientY;glow.style.opacity='1';});
   srf.addEventListener('mousemove',e=>{ gpos(e.clientX,e.clientY); if(lx!=null&&bridge) bridge.onTrackpadDelta(e.clientX-lx,e.clientY-ly); lx=e.clientX;ly=e.clientY; });
@@ -510,40 +663,37 @@ function attachSwipe(host){
   document.getElementById('tpAlt').addEventListener('click',()=>{ if(bridge) bridge.onTrackpadClick(true); });
 })();
 
-/* ── mode wiring ─────────────────────────────── */
+/* ── mode wiring ─────────────────────────────────── */
 (function(){
   const s=location.search;
   const land=/mode=land/.test(s), port=/mode=port/.test(s);
-  const side = /side=left/.test(s) ? 'left' : /side=right/.test(s) ? 'right' : null;
+  const side=/side=left/.test(s)?'left':/side=right/.test(s)?'right':null;
   const halves=document.getElementById('halves');
   const halfL=document.getElementById('halfL'), halfR=document.getElementById('halfR');
 
-  if (bridge && port){
+  if(bridge&&port){
     portMode=true;
     const pk=document.getElementById('portkb');
     halves.style.display='none';
     pk.classList.add('show');
     document.body.classList.add('dock');
-    buildPortrait();          // builds + scales to current width
+    buildPortrait();
     new ResizeObserver(scalePortrait).observe(pk);
-    addEventListener('resize', scalePortrait);
-    attachSwipe(pk);
+    addEventListener('resize',scalePortrait);
     refreshSugg();
     return;
   }
-  if (bridge && land && side){
+  if(bridge&&land&&side){
     document.body.classList.add('single');
-    if(side==='left'){ halfR.style.display='none'; }
-    else { halfL.style.display='none'; }
-    // idle → translucent
-    const target = side==='left' ? halfL : halfR;
+    if(side==='left') halfR.style.display='none'; else halfL.style.display='none';
+    const target=side==='left'?halfL:halfR;
     let t; const sleep=()=>target.style.opacity='.34';
     const wake=()=>{ target.style.opacity='1'; clearTimeout(t); t=setTimeout(sleep,2500); };
     ['pointerdown','touchstart','touchmove','mousedown'].forEach(ev=>document.addEventListener(ev,wake,{passive:true}));
     t=setTimeout(sleep,2500);
     return;
   }
-  // preview (browser): show both halves side by side
+  // browser preview: both halves visible
 })();
 </script>
 </body>

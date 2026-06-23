@@ -61,6 +61,10 @@ class SetupActivity : Activity() {
                     .showInputMethodPicker()
             }
         })
+        root.addView(Button(this).apply {
+            text = "⚙ Settings"
+            setOnClickListener { startActivity(Intent(this@SetupActivity, SettingsActivity::class.java)) }
+        })
 
         setContentView(root)
     }
