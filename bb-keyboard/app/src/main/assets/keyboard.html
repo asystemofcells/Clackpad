@@ -2,156 +2,46 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BB Split — interactive</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Horizkeeb</title>
 <style>
 :root{
-  --sub:#0C0B14;--sub2:#100E1B;
-  --dot:rgba(142,123,255,.10);
-  --glass:rgba(255,255,255,.045);--gb:rgba(142,123,255,.2);
-  --khi:rgba(255,255,255,.12);--klo:rgba(255,255,255,.02);
-  --fret:rgba(184,176,224,.16);
-  --ink:#ECEAF6;--dim:#8E89A8;
-  --v:#8E7BFF;--vs:rgba(142,123,255,.22);
-  --ease:cubic-bezier(.4,0,.2,1);
-  --g:clamp(3px,.44vw,5.5px);
-  --sp:clamp(6px,.9vw,11px);--r:8px;
-  --key:clamp(19px,3.7vw,37px);
+  --ink:#ECEAF6;--dim:#8E89A8;--v:#8E7BFF;--vs:rgba(142,123,255,.22);
+  --dot:rgba(142,123,255,.10);--ease:cubic-bezier(.4,0,.2,1);
+  --key:clamp(26px,8vw,46px);--g:clamp(4px,1vw,7px);
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 html,body{height:100%;}
 body{
-  background:
-    radial-gradient(circle,var(--dot) 1px,transparent 1.6px) 0 0/22px 22px,
-    radial-gradient(900px 560px at 50% 130%,#181433,transparent 55%),
-    linear-gradient(180deg,var(--sub2),var(--sub));
-  color:var(--ink);
   font-family:"Inter",ui-sans-serif,system-ui,-apple-system,sans-serif;
-  -webkit-font-smoothing:antialiased;
-  /* IME mode: fill WebView; preview mode: flex column */
-  display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:clamp(12px,2.2vh,24px);
-  padding:clamp(14px,3.5vw,44px);min-height:100%;
+  -webkit-font-smoothing:antialiased;color:var(--ink);user-select:none;
+  -webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+  /* preview backdrop only; IME modes override */
+  background:radial-gradient(900px 560px at 50% 130%,#181433,transparent 55%),
+             linear-gradient(180deg,#100E1B,#0C0B14);
+  display:flex;align-items:flex-end;justify-content:center;gap:4vw;
+  padding:14px;min-height:100%;
 }
-body.ime{
-  /* Keep the base flex centering; just fill the WebView and drop preview padding. */
-  padding:0;gap:0;overflow:hidden;height:100vh;
-}
-/* IME: strip the phone-mockup chrome so the keyboard fills the WebView
-   edge-to-edge. The 22:10 "device" frame is far taller than the WebView, so
-   without this the key rows are clipped. Preview (non-ime) is unaffected. */
-body.ime .device{
-  width:100%;height:100%;max-width:none;aspect-ratio:auto;
-  padding:0;border-radius:0;background:none;box-shadow:none;
-}
-body.ime .device::before{display:none;}            /* side-button nub */
-body.ime .screen{
-  position:static;inset:auto;width:100%;height:100%;
-  border-radius:0;box-shadow:none;
-}
-body.ime .status{display:none;}                    /* fake 9:41 / 5G / battery */
-body.ime .strip{padding-top:var(--sp);}            /* reclaim status-bar gap */
 
-/* IME landscape: full-height side strips, transparent center reserved for the
-   live app (HorizKeebService makes only the strips touchable). Everything but
-   the two strips is see-through so the app shows in the middle. */
-body.ime.land,
-body.ime.land .screen{background:transparent;}
-body.ime.land .cav{visibility:hidden;}             /* center belongs to the app */
-/* Floating split halves: the strip is transparent and the rounded .card is the
-   visible panel, so each half reads as a floating block over the app. */
-body.ime.land .strip{background:transparent;padding:clamp(5px,1.2vw,10px);}
-body.ime.land .card{
+/* ── CARD / HALF ─────────────────────────────── */
+.half{
+  display:flex;flex-direction:column;align-items:center;gap:clamp(8px,2vh,16px);
+  padding:clamp(10px,2.4vw,18px);
   background:
     radial-gradient(circle,var(--dot) 1px,transparent 1.6px) 0 0/22px 22px,
     linear-gradient(180deg,#17131f 0%,#0e0c16 100%);
+  border:1px solid rgba(142,123,255,.18);border-top-color:rgba(255,255,255,.12);
   border-radius:clamp(16px,3.2vw,24px);
+  box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 28px 50px -26px rgba(0,0,0,.95);
   transition:opacity .4s var(--ease);
 }
-/* Dim to translucent when the half hasn't been touched for a moment. */
-body.ime.land.idle .card{opacity:.34;}
 
-/* IME portrait: conventional docked keyboard, keep the dark surface. */
-body.ime.port{background:linear-gradient(180deg,var(--sub2),var(--sub));}
-body.ime.port .cav{padding-top:clamp(8px,2vh,16px);padding-bottom:clamp(6px,1.5vh,12px);}
-
-/* Overlay windows: each WebView is one strip-wide and shows only its half,
-   filling the window. The center is a separate (absent) window so the app
-   shows and stays tappable there. */
-body.side-left .screen,
-body.side-right .screen{grid-template-columns:100%;}
-body.side-left .cav,body.side-left .strip-r{display:none;}
-body.side-right .cav,body.side-right .strip-l{display:none;}
-
-/* DEVICE */
-.device{
-  position:relative;width:min(96vw,980px);aspect-ratio:22/10;
-  border-radius:clamp(18px,2.4vw,34px);padding:clamp(7px,.9vw,12px);
-  background:linear-gradient(155deg,#2a2640,#181520 50%,#0f0e18);
-  box-shadow:0 1.5px 0 rgba(255,255,255,.10) inset,0 -1px 0 rgba(0,0,0,.8) inset,
-             0 36px 80px -20px rgba(0,0,0,.92),0 0 0 1px rgba(0,0,0,.7);
-}
-.device::before{
-  content:"";position:absolute;right:-3px;top:28%;height:22%;width:4px;
-  background:linear-gradient(180deg,#1e1c2a,#2c2940,#1e1c2a);
-  border-radius:0 3px 3px 0;box-shadow:1px 0 0 rgba(0,0,0,.6);
-}
-
-/* SCREEN */
-.screen{
-  position:absolute;inset:clamp(7px,.9vw,12px);
-  border-radius:clamp(12px,1.8vw,24px);overflow:hidden;
-  background:
-    radial-gradient(circle,var(--dot) 1px,transparent 1.6px) 0 0/22px 22px,
-    radial-gradient(900px 560px at 50% 130%,#181433,transparent 55%),
-    linear-gradient(180deg,var(--sub2),var(--sub));
-  display:grid;grid-template-columns:25% 1fr 25%;grid-template-rows:100%;
-  isolation:isolate;box-shadow:0 0 0 1px rgba(255,255,255,.04) inset;
-}
-
-/* STATUS */
-.status{
-  position:absolute;top:0;left:0;right:0;z-index:10;
-  display:flex;align-items:center;justify-content:space-between;
-  padding:clamp(4px,.8vh,8px) clamp(12px,2vw,26px);
-  font-size:clamp(9px,.95vw,12px);letter-spacing:.04em;color:var(--dim);pointer-events:none;
-}
-.sys{display:flex;align-items:center;gap:6px;}
-.bat{width:18px;height:9px;border:1.5px solid var(--dim);border-radius:3px;opacity:.8;position:relative;}
-.bat::after{content:"";position:absolute;inset:1.5px;right:5px;background:var(--dim);border-radius:1.5px;}
-
-/* STRIPS */
-.strip{display:flex;flex-direction:column;padding:clamp(26px,4vh,40px) var(--sp) var(--sp);}
-.card{
-  flex:1;display:flex;flex-direction:column;
-  background:linear-gradient(180deg,rgba(255,255,255,.055) 0%,rgba(255,255,255,.022) 100%);
-  border:1px solid rgba(142,123,255,.18);border-top-color:rgba(255,255,255,.12);
-  border-radius:clamp(10px,1.5vw,16px);
-  box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 28px 50px -30px rgba(0,0,0,.95),inset 0 0 0 1px rgba(0,0,0,.15);
-  backdrop-filter:blur(10px);overflow:hidden;
-}
-
-/* KEYBOARD HALF */
-.kbh{
-  flex:0 0 auto;padding:var(--sp);display:flex;flex-direction:column;gap:var(--g);
-  background:rgba(0,0,0,.28);border-bottom:1px solid rgba(0,0,0,.4);
-}
-.row{display:flex;gap:var(--g);}
-.row.fret{border-top:1px solid rgba(255,255,255,.07);box-shadow:0 -1px 0 rgba(0,0,0,.5);padding-top:var(--g);}
-
-/* SEPARATOR */
-.sep{
-  flex:0 0 auto;height:1px;
-  background:linear-gradient(90deg,transparent,rgba(142,123,255,.35) 25%,rgba(142,123,255,.35) 75%,transparent);
-  box-shadow:0 1px 4px rgba(142,123,255,.08);
-}
-
-/* CONTROL ZONE */
-.czn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:var(--sp);gap:clamp(5px,.9vw,9px);}
-
-/* PHYSICAL KEYS */
+/* ── KEYS ────────────────────────────────────── */
+.kpad{display:flex;gap:var(--g);align-items:flex-start;}
+.kcol{display:flex;flex-direction:column;gap:var(--g);}
 .key{
-  width:var(--key);height:var(--key);border-radius:var(--r);
+  width:var(--key);height:var(--key);border-radius:clamp(7px,1.8vw,11px);
+  flex-shrink:0;position:relative;
   background:
     radial-gradient(ellipse at 50% 25%,rgba(255,255,255,.06) 0%,transparent 60%),
     linear-gradient(180deg,rgba(255,255,255,.13) 0%,rgba(255,255,255,.07) 35%,rgba(255,255,255,.02) 100%);
@@ -160,585 +50,293 @@ body.side-right .cav,body.side-right .strip-l{display:none;}
     0 1px 0 rgba(255,255,255,.22) inset,-1px 0 0 rgba(255,255,255,.08) inset,
     0 -1.5px 0 rgba(0,0,0,.35) inset,0 4px 0 rgba(0,0,0,.75),0 5px 10px -2px rgba(0,0,0,.55);
   display:flex;align-items:center;justify-content:center;
-  cursor:pointer;position:relative;flex-shrink:0;user-select:none;
-  transition:box-shadow .1s var(--ease);
+  color:var(--ink);font-weight:600;font-size:clamp(13px,4.4vw,18px);
+  transition:transform .08s var(--ease),box-shadow .08s var(--ease);cursor:pointer;
 }
-.key:hover{
-  background:
-    radial-gradient(ellipse at 50% 25%,rgba(255,255,255,.09) 0%,transparent 60%),
-    linear-gradient(180deg,rgba(255,255,255,.18) 0%,rgba(255,255,255,.09) 35%,rgba(255,255,255,.03) 100%);
-  box-shadow:
-    0 1.5px 0 rgba(255,255,255,.28) inset,-1px 0 0 rgba(255,255,255,.1) inset,
-    0 -1.5px 0 rgba(0,0,0,.35) inset,0 5px 0 rgba(0,0,0,.75),0 6px 12px -2px rgba(0,0,0,.55),
-    0 0 0 1px rgba(142,123,255,.22);
-}
-.key:active{
-  transform:translateY(3px);
-  box-shadow:0 .5px 0 rgba(255,255,255,.12) inset,0 -1px 0 rgba(0,0,0,.4) inset,
-             0 1px 0 rgba(0,0,0,.7),0 1px 3px rgba(0,0,0,.4);
-}
-.key[data-w="2"]{width:calc(var(--key)*2+var(--g));}
-.key[data-w="3"]{width:calc(var(--key)*3+var(--g)*2);}
-.key[data-w="4"]{width:calc(var(--key)*4+var(--g)*3);}
-.key.fn{background:linear-gradient(180deg,rgba(142,123,255,.14) 0%,rgba(142,123,255,.04) 100%);border-color:rgba(142,123,255,.22);border-bottom-color:rgba(0,0,0,.5);}
-.key.fn:hover{background:linear-gradient(180deg,rgba(142,123,255,.22) 0%,rgba(142,123,255,.08) 100%);}
-.key.spc{
-  background:linear-gradient(180deg,rgba(142,123,255,.38) 0%,rgba(142,123,255,.16) 100%);
-  border-color:rgba(142,123,255,.5);border-bottom-color:rgba(82,60,200,.7);
-  box-shadow:0 1px 0 rgba(190,180,255,.25) inset,0 -1.5px 0 rgba(0,0,0,.3) inset,
-             0 4px 0 rgba(60,40,160,.8),0 5px 12px -2px rgba(100,80,220,.35),0 0 18px -4px var(--vs);
-}
-.kp{font-size:clamp(11px,1.48vw,16px);font-weight:600;color:var(--ink);letter-spacing:.01em;transition:opacity .15s var(--ease);}
-.ka{position:absolute;top:3px;left:5px;font-size:clamp(6px,.76vw,9px);font-weight:700;color:var(--v);opacity:.72;line-height:1;transition:opacity .15s var(--ease);}
-.key.fn .kp{font-size:clamp(9px,1.04vw,12.5px);color:#CFC8F2;font-weight:600;}
-.key.spc .kp{font-size:clamp(7px,.88vw,10px);letter-spacing:.15em;text-transform:uppercase;color:#EDE9FF;}
+.key:active{transform:translateY(3px);
+  box-shadow:0 .5px 0 rgba(255,255,255,.12) inset,0 -1px 0 rgba(0,0,0,.4) inset,0 1px 0 rgba(0,0,0,.7),0 1px 3px rgba(0,0,0,.4);}
+.key .ka{position:absolute;top:2px;left:5px;font-size:clamp(6px,2vw,9px);font-weight:700;color:var(--v);opacity:.7;line-height:1;}
+.key.fn{background:linear-gradient(180deg,rgba(142,123,255,.16),rgba(142,123,255,.04));
+  border-color:rgba(142,123,255,.22);border-bottom-color:rgba(0,0,0,.5);color:#CFC8F2;font-size:clamp(10px,3.2vw,13px);}
+.key.spc{background:linear-gradient(180deg,rgba(142,123,255,.40),rgba(142,123,255,.16));
+  border-color:rgba(142,123,255,.5);border-bottom-color:rgba(82,60,200,.7);color:#EDE9FF;
+  font-size:clamp(8px,2.6vw,11px);letter-spacing:.12em;}
+.key.on{box-shadow:0 0 0 1px var(--v),0 0 12px -2px var(--vs),0 4px 0 rgba(0,0,0,.75);}
 
-/* JOYSTICK */
-.joy{
-  width:84%;aspect-ratio:1.75/1;border-radius:13px;
-  background:linear-gradient(160deg,rgba(0,0,0,.45) 0%,rgba(0,0,0,.2) 100%);
-  border:1px solid rgba(0,0,0,.6);border-top-color:rgba(255,255,255,.06);
-  box-shadow:inset 3px 3px 12px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.05),
-             0 1px 0 rgba(255,255,255,.08),0 6px 20px -10px rgba(0,0,0,.9);
-  position:relative;display:flex;align-items:center;justify-content:center;flex-shrink:0;
-}
-.joy::before{
-  content:"";position:absolute;inset:0;border-radius:13px;
+/* ── THUMB CLUSTER (arc) ─────────────────────── */
+.thumb{display:flex;gap:var(--g);align-items:flex-end;}
+.half.left  .thumb{transform:translateX(8%);}
+.half.right .thumb{transform:translateX(-8%);}
+.half.left  .thumb .key:nth-child(1){transform:rotate(-13deg);}
+.half.left  .thumb .key:nth-child(2){transform:translateY(5px);}
+.half.left  .thumb .key:nth-child(3){transform:rotate(11deg);}
+.half.right .thumb .key:nth-child(1){transform:rotate(-11deg);}
+.half.right .thumb .key:nth-child(2){transform:translateY(5px);}
+.key[data-w="2"]{width:calc(var(--key)*1.9);}
+
+/* ── ROUND THUMBSTICK ────────────────────────── */
+.stick{
+  width:clamp(78px,30vw,128px);aspect-ratio:1;border-radius:50%;position:relative;
   background:
-    radial-gradient(3px 5px at 50% 11%,rgba(142,123,255,.55),transparent),
-    radial-gradient(3px 5px at 50% 89%,rgba(142,123,255,.55),transparent),
-    radial-gradient(5px 3px at 11% 50%,rgba(142,123,255,.55),transparent),
-    radial-gradient(5px 3px at 89% 50%,rgba(142,123,255,.55),transparent);
-  pointer-events:none;
+    radial-gradient(circle at 50% 32%,rgba(255,255,255,.06),transparent 60%),
+    linear-gradient(160deg,rgba(0,0,0,.5),rgba(0,0,0,.18));
+  border:1px solid rgba(0,0,0,.6);border-top-color:rgba(255,255,255,.07);
+  box-shadow:inset 3px 4px 14px rgba(0,0,0,.75),0 1px 0 rgba(255,255,255,.08);
+  display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab;
 }
-.joy-gate{
-  width:54%;height:60%;border-radius:8px;
-  border:1.5px solid rgba(142,123,255,.28);background:rgba(0,0,0,.35);
-  box-shadow:inset 1px 1px 6px rgba(0,0,0,.7),inset 0 0 0 1px rgba(0,0,0,.3);
-  display:flex;align-items:center;justify-content:center;
-  position:relative;z-index:1;cursor:grab;
-}
-.joy-gate:active{cursor:grabbing;}
-.joy-nub{
-  width:54%;aspect-ratio:1.2/1;border-radius:6px;
+.stick::before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
   background:
-    radial-gradient(ellipse at 40% 28%,rgba(255,255,255,.45) 0%,rgba(255,255,255,.08) 45%,transparent 65%),
-    linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.04));
+    radial-gradient(4px 6px at 50% 9%,rgba(142,123,255,.5),transparent),
+    radial-gradient(4px 6px at 50% 91%,rgba(142,123,255,.5),transparent),
+    radial-gradient(6px 4px at 9% 50%,rgba(142,123,255,.5),transparent),
+    radial-gradient(6px 4px at 91% 50%,rgba(142,123,255,.5),transparent);}
+.nub{
+  width:56%;height:56%;border-radius:50%;pointer-events:none;
+  background:
+    radial-gradient(ellipse at 42% 30%,rgba(255,255,255,.5),rgba(255,255,255,.06) 55%),
+    linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.03));
   border:1px solid rgba(255,255,255,.2);border-bottom-color:rgba(0,0,0,.4);
-  box-shadow:0 1.5px 0 rgba(255,255,255,.3) inset,0 -1px 0 rgba(0,0,0,.3) inset,
-             0 3px 0 rgba(0,0,0,.7),0 4px 10px -2px rgba(0,0,0,.8),0 0 16px -4px var(--vs);
-  pointer-events:none;
+  box-shadow:0 4px 0 rgba(0,0,0,.7),0 5px 12px -2px rgba(0,0,0,.8),0 0 18px -4px var(--vs);
+  transition:transform .04s linear;
 }
 
-/* TRACKPAD */
-.tp-wrap{width:88%;display:flex;flex-direction:column;gap:0;}
+/* ── TRACKPAD ────────────────────────────────── */
+.trackpad{width:clamp(90px,34vw,150px);display:flex;flex-direction:column;}
 .tp-srf{
-  aspect-ratio:1.55/1;border-radius:10px 10px 0 0;
-  position:relative;overflow:hidden;
+  aspect-ratio:1.4/1;border-radius:11px 11px 0 0;position:relative;overflow:hidden;touch-action:none;
   background:
-    repeating-linear-gradient(0deg,rgba(255,255,255,.013) 0px,rgba(255,255,255,.013) 1px,transparent 1px,transparent 5px),
+    repeating-linear-gradient(0deg,rgba(255,255,255,.013) 0 1px,transparent 1px 5px),
     radial-gradient(circle,rgba(255,255,255,.025) 1px,transparent 1.2px) 0 0/8px 8px,
-    linear-gradient(180deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.04) 15%,rgba(255,255,255,.02) 100%);
+    linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.02));
   border:1px solid rgba(255,255,255,.10);border-bottom:1px solid rgba(0,0,0,.4);
-  box-shadow:0 1.5px 0 rgba(255,255,255,.14) inset,-1px 0 0 rgba(255,255,255,.07) inset,0 8px 22px -12px rgba(0,0,0,.9);
-  cursor:crosshair;
+  box-shadow:0 1.5px 0 rgba(255,255,255,.14) inset,0 8px 22px -12px rgba(0,0,0,.9);cursor:crosshair;
 }
-.tp-glow{
-  position:absolute;width:40%;aspect-ratio:1;
-  background:radial-gradient(ellipse,rgba(142,123,255,.24),transparent 70%);
-  border-radius:50%;transform:translate(-50%,-50%);
-  pointer-events:none;opacity:0;transition:opacity .18s ease;z-index:1;
-}
-.tp-click{display:flex;border-radius:0 0 10px 10px;border:1px solid rgba(255,255,255,.08);border-top:1px solid rgba(0,0,0,.5);overflow:hidden;}
-.tp-btn{
-  flex:1;height:clamp(13px,2vh,19px);
+.tp-glow{position:absolute;width:42%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
+  background:radial-gradient(ellipse,rgba(142,123,255,.24),transparent 70%);opacity:0;transition:opacity .18s;pointer-events:none;}
+.tp-row{display:flex;border-radius:0 0 11px 11px;overflow:hidden;border:1px solid rgba(255,255,255,.08);border-top:1px solid rgba(0,0,0,.5);}
+.tp-btn{flex:1;height:clamp(16px,3.4vh,24px);display:flex;align-items:center;justify-content:center;
   background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));
-  display:flex;align-items:center;justify-content:center;
-  font-size:clamp(5.5px,.7vw,8.5px);font-weight:600;letter-spacing:.11em;text-transform:uppercase;color:var(--dim);
-  cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.5);
-  transition:background .15s var(--ease),color .15s var(--ease);user-select:none;
-}
+  font-size:clamp(7px,2vw,9px);font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);cursor:pointer;}
 .tp-btn:first-child{border-right:1px solid rgba(255,255,255,.06);}
-.tp-btn:hover{background:rgba(142,123,255,.12);color:#B4AFDA;}
-.tp-btn:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.5);}
-.ctrl-lbl{font-size:clamp(6.5px,.8vw,9.5px);letter-spacing:.16em;text-transform:uppercase;color:var(--dim);opacity:.55;text-align:center;}
+.tp-btn:active{transform:translateY(1px);background:rgba(142,123,255,.14);color:#B4AFDA;}
 
-/* CENTER (redesigned for interactivity) */
-.cav{
-  padding:clamp(22px,4vh,44px) clamp(8px,1.4vw,16px) clamp(12px,2.5vh,20px);
-  display:flex;align-items:stretch;
-}
-.srf{
-  width:100%;display:flex;flex-direction:column;gap:clamp(5px,.9vh,8px);
-  background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02));
-  border:1px solid rgba(142,123,255,.16);border-radius:12px;
-  padding:clamp(10px,1.7vw,16px) clamp(12px,2vw,18px);
-  box-shadow:0 18px 40px -22px rgba(0,0,0,.8),0 1px 0 rgba(255,255,255,.05) inset;
-}
-.srf-hdr{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;}
-.slbl{font-size:clamp(8px,.92vw,11px);letter-spacing:.16em;text-transform:uppercase;color:var(--v);opacity:.82;}
-.mod-chips{display:flex;gap:4px;}
-.chip{
-  font-size:clamp(6px,.73vw,8.5px);font-weight:700;letter-spacing:.1em;text-transform:uppercase;
-  color:var(--dim);padding:2px 5px;border:1px solid rgba(255,255,255,.07);border-radius:4px;
-  background:rgba(0,0,0,.2);
-  transition:background .18s var(--ease),color .18s var(--ease),border-color .18s var(--ease);
-  cursor:default;user-select:none;
-}
-.chip.active{color:#EDE9FF;background:rgba(142,123,255,.25);border-color:rgba(142,123,255,.45);box-shadow:0 0 8px -2px var(--vs);}
+.lbl{font-size:clamp(7px,2vw,9px);letter-spacing:.18em;text-transform:uppercase;color:var(--dim);opacity:.55;}
 
-.text-zone{
-  flex:0 0 auto;
-  font-size:clamp(10px,1.45vw,14px);line-height:1.4;font-weight:450;
-  min-height:1.4em;max-height:2.8em;overflow:hidden;word-break:break-all;
-}
-.text-zone .caret{display:inline-block;width:1.5px;height:.9em;vertical-align:-1px;background:var(--v);box-shadow:0 0 6px var(--v);animation:blink 1.1s steps(1) infinite;margin-left:.5px;}
-@keyframes blink{50%{opacity:0;}}
+/* ── PORTRAIT DOCKED QWERTY ──────────────────── */
+.portkb{display:none;width:100%;flex-direction:column;gap:var(--g);
+  padding:clamp(6px,2vw,12px);
+  background:linear-gradient(180deg,#100E1B,#0C0B14);}
+.prow{display:flex;gap:var(--g);justify-content:center;}
 
-.cursor-zone{
-  flex:1;position:relative;border-radius:8px;
-  background:rgba(0,0,0,.18);border:1px solid rgba(142,123,255,.10);
-  overflow:hidden;min-height:40px;
-}
-.zone-hint{
-  position:absolute;bottom:5px;left:50%;transform:translateX(-50%);
-  font-size:clamp(6px,.72vw,8.5px);letter-spacing:.14em;text-transform:uppercase;
-  color:var(--dim);opacity:.22;white-space:nowrap;pointer-events:none;user-select:none;
-}
-.virt-cursor{
-  position:absolute;left:50%;top:50%;
-  width:clamp(6px,.9vw,9px);height:clamp(6px,.9vw,9px);
-  border-radius:50%;background:var(--v);
-  box-shadow:0 0 0 2.5px rgba(142,123,255,.22),0 0 12px var(--vs);
-  transform:translate(-50%,-50%);
-  pointer-events:none;z-index:2;
-  transition:box-shadow .15s ease,transform .12s ease;
-}
-.virt-cursor.clicking{
-  box-shadow:0 0 0 7px rgba(142,123,255,.18),0 0 20px var(--vs);
-  transform:translate(-50%,-50%) scale(.65);
-}
-.joy-arrow{
-  position:absolute;bottom:6px;left:7px;
-  font-size:clamp(13px,1.6vw,18px);color:var(--v);opacity:.26;
-  transition:transform .09s ease,opacity .12s ease;
-  pointer-events:none;user-select:none;line-height:1;
-  transform-origin:50% 50%;
-}
-.action-label{
-  position:absolute;bottom:6px;right:8px;
-  font-size:clamp(6px,.75vw,8.5px);font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--v);
-  opacity:0;pointer-events:none;transition:opacity .45s ease;
-}
-.action-label.flash{opacity:.78;transition:none;}
+/* ── MODE SWITCHING ──────────────────────────── */
+.portkb.show{display:flex;}
+body.dock{align-items:flex-end;}
+body.single{padding:0;display:block;}
+body.single .halves{display:block;width:100%;height:100%;}
+body.single .half{width:100%;height:100%;justify-content:space-between;
+  border-radius:clamp(16px,3.2vw,24px);}
 
-/* TOGGLE */
-.ctl{display:flex;}
-.seg{display:flex;gap:5px;background:rgba(255,255,255,.05);border:1px solid var(--gb);border-radius:999px;padding:5px;}
-.seg button{appearance:none;border:0;cursor:pointer;font:inherit;font-size:clamp(12px,1.4vw,14px);font-weight:600;color:var(--dim);background:transparent;padding:7px clamp(12px,1.9vw,20px);border-radius:999px;transition:color .22s var(--ease),background .22s var(--ease),box-shadow .22s var(--ease);}
-.seg button[aria-pressed="true"]{color:#0C0B14;background:linear-gradient(150deg,#ADA0FF,var(--v));box-shadow:0 4px 14px -4px var(--vs);}
-.seg button:focus-visible{outline:2px solid var(--v);outline-offset:2px;}
-
-/* CAPTION */
-.cap{text-align:center;max-width:min(94vw,780px);color:var(--dim);font-size:clamp(11px,1.35vw,14px);line-height:1.65;}
-.cap b{color:var(--ink);font-weight:600;}
-.pip{opacity:.4;margin:0 .45em;}
-
-@media(prefers-reduced-motion:reduce){
-  .caret{animation:none;}
-  .key,.tp-btn,.joy-nub,.seg button,.tp-srf,.chip{transition:none;}
-  .key:hover,.key:active,.tp-btn:active{transform:none;box-shadow:revert;}
-}
+@media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half{transition:none;}}
 </style>
 </head>
 <body>
 
-<div class="device">
-  <div class="screen">
-    <div class="status"><span>9:41</span><div class="sys"><span>5G</span><div class="bat"></div></div></div>
-
-    <!-- LEFT: keyboard half + joystick -->
-    <div class="strip strip-l">
-      <div class="card">
-        <div class="kbh" id="kbL"></div>
-        <div class="sep"></div>
-        <div class="czn">
-          <div class="joy">
-            <div class="joy-gate" id="joyGate">
-              <div class="joy-nub" id="joyNub"></div>
-            </div>
-          </div>
-          <div class="ctrl-lbl">joystick</div>
-        </div>
-      </div>
+<div class="halves" id="halves">
+  <section class="half left" id="halfL">
+    <div class="kpad" id="padL"></div>
+    <div class="thumb" id="thumbL"></div>
+    <div class="stick" id="stick"><div class="nub" id="nub"></div></div>
+    <div class="lbl">stick</div>
+  </section>
+  <section class="half right" id="halfR">
+    <div class="kpad" id="padR"></div>
+    <div class="thumb" id="thumbR"></div>
+    <div class="trackpad">
+      <div class="tp-srf" id="tpSrf"><div class="tp-glow" id="tpGlow"></div></div>
+      <div class="tp-row"><div class="tp-btn" id="tpClick">click</div><div class="tp-btn" id="tpAlt">&#x2325; alt</div></div>
     </div>
-
-    <!-- CENTER -->
-    <div class="cav">
-      <div class="srf">
-        <div class="srf-hdr">
-          <div class="slbl" id="slbl">Bold 9900</div>
-          <div class="mod-chips">
-            <div class="chip" id="chipShift">&#x21E7; shift</div>
-            <div class="chip" id="chipAlt">alt</div>
-          </div>
-        </div>
-        <div class="text-zone">
-          <span id="typedTxt"></span><span class="caret"></span>
-        </div>
-        <div class="cursor-zone" id="cursorZone">
-          <div class="zone-hint">trackpad moves cursor</div>
-          <div class="virt-cursor" id="virtCursor"></div>
-          <div class="joy-arrow" id="joyArrow">&#x2191;</div>
-          <div class="action-label" id="actionLabel"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- RIGHT: keyboard half + trackpad -->
-    <div class="strip strip-r">
-      <div class="card">
-        <div class="kbh" id="kbR"></div>
-        <div class="sep"></div>
-        <div class="czn">
-          <div class="tp-wrap">
-            <div class="tp-srf" id="tpSrf">
-              <div class="tp-glow" id="tpGlow"></div>
-            </div>
-            <div class="tp-click">
-              <div class="tp-btn" id="tpClick">click</div>
-              <div class="tp-btn" id="tpAlt">&#x2325; alt</div>
-            </div>
-          </div>
-          <div class="ctrl-lbl">trackpad</div>
-        </div>
-      </div>
-    </div>
-  </div>
+    <div class="lbl">trackpad</div>
+  </section>
 </div>
 
-<div class="ctl">
-  <div class="seg" role="group" aria-label="Keyboard layout">
-    <button id="bBold" aria-pressed="true">Bold 9900</button>
-    <button id="bPass" aria-pressed="false">Passport</button>
-  </div>
-</div>
-
-<p class="cap">
-  <b>Keys</b> type into center &mdash; <b>&#x21E7;</b> for shift, <b>alt</b> flips all labels to their number layer.
-  <b>Joystick:</b> drag the nub; arrow shows direction and snaps back.
-  <span class="pip">&middot;</span><b>Trackpad:</b> move mouse over surface to move the cursor; click buttons register live.
-</p>
+<div class="portkb" id="portkb"></div>
 
 <script>
-const L=(p,a)=>({t:'L',p,a:a||''});
-const F=(p,s)=>({t:'F',p,s:s||1});
-const LAYOUTS={
-  bold:{lbl:'Bold 9900',
-    L:[
-      [L('Q','#'),L('W','1'),L('E','2'),L('R','3'),L('T','(')],
-      [L('A','*'),L('S','4'),L('D','5'),L('F','6'),L('G','/')],
-      [F('alt'),L('Z','7'),L('X','8'),L('C','9'),L('V','?')],
-      [F('\u21e7'),F('space',4)]
-    ],
-    R:[
-      [L('Y','5'),L('U','6'),L('I','7'),L('O','8'),L('P','9')],
-      [L('H',':'),L('J',';'),L('K',"'"),L('L','"'),F('\u232b')],
-      [L('B','!'),L('N',','),L('M','.'),L('$','\u266a'),F('\u23ce')],
-      [F('\u23ce',4),F('\u21e7')]
-    ]
-  },
-  passport:{lbl:'Passport',
-    L:[
-      [L('Q'),L('W'),L('E'),L('R'),L('T')],
-      [L('A'),L('S'),L('D'),L('F'),L('G')],
-      [F('\u21e7'),L('Z'),L('X'),L('C'),L('V')]
-    ],
-    R:[
-      [L('Y'),L('U'),L('I'),L('O'),L('P')],
-      [L('H'),L('J'),L('K'),L('L'),F('\u232b')],
-      [L('B'),L('N'),L('M'),F('\u23ce',2)]
-    ]
-  }
-};
+/* ── layout data ─────────────────────────────── */
+// columns: [top, home, bottom]; a = alt-layer label
+const COLS_L = [
+  [{p:'Q',a:'1'},{p:'A',a:'@'},{p:'Z'}],
+  [{p:'W',a:'2'},{p:'S',a:'#'},{p:'X'}],
+  [{p:'E',a:'3'},{p:'D',a:'$'},{p:'C'}],
+  [{p:'R',a:'4'},{p:'F',a:'%'},{p:'V'}],
+  [{p:'T',a:'5'},{p:'G',a:'^'},{p:'B'}]
+];
+const COLS_R = [
+  [{p:'Y',a:'6'},{p:'H',a:'&'},{p:'N'}],
+  [{p:'U',a:'7'},{p:'J',a:'*'},{p:'M'}],
+  [{p:'I',a:'8'},{p:'K',a:'('},{p:','}],
+  [{p:'O',a:'9'},{p:'L',a:')'},{p:'.'}],
+  [{p:'P',a:'0'},{p:';',a:':'},{p:'/'}]
+];
+const STAG_L = [16,6,0,8,20], STAG_R = [20,8,0,6,16];
+const BKSP='⌫', ENTER='⏎', SHIFT='⇧';
+const THUMB_L = [{fn:'alt'},{fn:SHIFT},{fn:'space',w:2}];
+const THUMB_R = [{fn:BKSP},{fn:ENTER,w:2}];
 
-// STATE
-let shiftOn=false,altOn=false,typedText='';
-let cursorPctX=50,cursorPctY=50;
+let shiftOn=false, altOn=false;
 
-// REFS
-const joyGate=document.getElementById('joyGate');
-const joyNub=document.getElementById('joyNub');
-const tpSrf=document.getElementById('tpSrf');
-const tpGlow=document.getElementById('tpGlow');
-const virtCursor=document.getElementById('virtCursor');
-const cursorZone=document.getElementById('cursorZone');
-const joyArrow=document.getElementById('joyArrow');
-const actionLabel=document.getElementById('actionLabel');
-const chipShift=document.getElementById('chipShift');
-const chipAlt=document.getElementById('chipAlt');
-const typedTxtEl=document.getElementById('typedTxt');
-
-// KEYBOARD
-function onKeyPress(k){
-  if(k.t==='L'){
-    let ch;
-    if(altOn&&k.a){ch=k.a;setAlt(false);}
-    else{ch=shiftOn?k.p.toUpperCase():k.p.toLowerCase();if(shiftOn)setShift(false);}
-    typedText+=ch;
-  }else{
-    switch(k.p){
-      case '\u232b':typedText=typedText.slice(0,-1);break;
-      case '\u23ce':typedText+='\u21b5 ';break;
-      case 'space':typedText+=' ';break;
-      case '\u21e7':setShift(!shiftOn);break;
-      case 'alt':setAlt(!altOn);break;
-    }
-  }
-  typedTxtEl.textContent=typedText.slice(-44);
-}
-function setShift(v){shiftOn=v;chipShift.classList.toggle('active',v);}
-function setAlt(v){
-  altOn=v;chipAlt.classList.toggle('active',v);
-  document.querySelectorAll('.kbh .key[data-alt]').forEach(k=>{
-    const kpEl=k.querySelector('.kp'),kaEl=k.querySelector('.ka');
-    kpEl.style.opacity='0';
-    setTimeout(()=>{
-      kpEl.textContent=v?k.dataset.alt:k.dataset.primary;
-      if(kaEl)kaEl.style.opacity=v?'0':'';
-      kpEl.style.opacity='';
-    },80);
-  });
-}
-
-function build(rows,id){
-  const el=document.getElementById(id);el.innerHTML='';
-  rows.forEach((row,ri)=>{
-    const rowEl=document.createElement('div');
-    rowEl.className='row'+(ri>0?' fret':'');
-    row.forEach(k=>{
-      const d=document.createElement('div');
-      let cls='key';
-      if(k.t==='F'){cls+=' fn';if(k.p==='space')cls+=' spc';}
-      d.className=cls;
-      if(k.s>1)d.dataset.w=k.s;
-      d.dataset.primary=k.p;
-      if(k.a)d.dataset.alt=k.a;
-      if(k.a){const a=document.createElement('span');a.className='ka';a.textContent=k.a;d.appendChild(a);}
-      const p=document.createElement('span');p.className='kp';p.textContent=k.p;d.appendChild(p);
-      d.addEventListener('click',()=>onKeyPress(k));
-      rowEl.appendChild(d);
-    });
-    el.appendChild(rowEl);
-  });
-}
-
-// JOYSTICK
-let joyDragging=false,joyAnchorX=0,joyAnchorY=0,maxJX=0,maxJY=0;
-function joyComputeMax(){
-  const gr=joyGate.getBoundingClientRect(),nr=joyNub.getBoundingClientRect();
-  maxJX=Math.max(1,(gr.width-nr.width)/2);
-  maxJY=Math.max(1,(gr.height-nr.height)/2);
-  // Expose for the Android bridge observer, which normalises nub deltas.
-  window._maxJX=maxJX;window._maxJY=maxJY;
-}
-function joyStart(e){
-  e.preventDefault();joyComputeMax();joyDragging=true;
-  const pt=e.touches?e.touches[0]:e;
-  joyAnchorX=pt.clientX;joyAnchorY=pt.clientY;
-  joyNub.style.transition='box-shadow .15s ease';
-}
-function joyMove(e){
-  if(!joyDragging)return;e.preventDefault();
-  const pt=e.touches?e.touches[0]:e;
-  const dx=Math.max(-maxJX,Math.min(maxJX,pt.clientX-joyAnchorX));
-  const dy=Math.max(-maxJY,Math.min(maxJY,pt.clientY-joyAnchorY));
-  joyNub.style.transform='translate('+dx+'px,'+dy+'px)';
-  updateJoyArrow(dx/maxJX,dy/maxJY);
-}
-function joyEnd(){
-  if(!joyDragging)return;joyDragging=false;
-  joyNub.style.transition='transform .28s cubic-bezier(.4,0,.2,1),box-shadow .15s ease';
-  joyNub.style.transform='translate(0,0)';
-  setTimeout(()=>{if(!joyDragging)joyNub.style.transition='box-shadow .15s ease';},280);
-  updateJoyArrow(0,0);
-}
-function updateJoyArrow(nx,ny){
-  const mag=Math.sqrt(nx*nx+ny*ny);
-  if(mag<0.10){joyArrow.style.opacity='0.22';return;}
-  const deg=Math.atan2(ny,nx)*180/Math.PI+90;
-  joyArrow.style.opacity='0.72';
-  joyArrow.style.transform='rotate('+deg+'deg)';
-}
-joyGate.addEventListener('mousedown',joyStart);
-joyGate.addEventListener('touchstart',joyStart,{passive:false});
-document.addEventListener('mousemove',function(e){if(joyDragging)joyMove(e);});
-document.addEventListener('touchmove',function(e){if(joyDragging)joyMove(e);},{passive:false});
-document.addEventListener('mouseup',joyEnd);
-document.addEventListener('touchend',joyEnd);
-
-// TRACKPAD
-let tpLastX=null,tpLastY=null;
-const SENS=3.5;
-function tpGlowPos(e){
-  const r=tpSrf.getBoundingClientRect();
-  tpGlow.style.left=((e.clientX-r.left)/r.width*100)+'%';
-  tpGlow.style.top=((e.clientY-r.top)/r.height*100)+'%';
-}
-function tpMoveCursor(dx,dy){
-  const zr=cursorZone.getBoundingClientRect();
-  cursorPctX=Math.max(2,Math.min(98,cursorPctX+(dx/zr.width)*100*SENS));
-  cursorPctY=Math.max(2,Math.min(98,cursorPctY+(dy/zr.height)*100*SENS));
-  virtCursor.style.left=cursorPctX+'%';
-  virtCursor.style.top=cursorPctY+'%';
-}
-tpSrf.addEventListener('mouseenter',function(e){tpLastX=e.clientX;tpLastY=e.clientY;tpGlow.style.opacity='1';});
-tpSrf.addEventListener('mousemove',function(e){
-  tpGlowPos(e);
-  if(tpLastX!==null)tpMoveCursor(e.clientX-tpLastX,e.clientY-tpLastY);
-  tpLastX=e.clientX;tpLastY=e.clientY;
-});
-tpSrf.addEventListener('mouseleave',function(){tpLastX=null;tpLastY=null;tpGlow.style.opacity='0';});
-var tpTid=null;
-tpSrf.addEventListener('touchstart',function(e){
-  e.preventDefault();
-  var t=e.changedTouches[0];tpTid=t.identifier;
-  tpLastX=t.clientX;tpLastY=t.clientY;tpGlowPos(t);tpGlow.style.opacity='1';
-},{passive:false});
-tpSrf.addEventListener('touchmove',function(e){
-  e.preventDefault();
-  var t=Array.prototype.find.call(e.changedTouches,function(x){return x.identifier===tpTid;});
-  if(!t)return;
-  tpGlowPos(t);tpMoveCursor(t.clientX-tpLastX,t.clientY-tpLastY);
-  tpLastX=t.clientX;tpLastY=t.clientY;
-},{passive:false});
-tpSrf.addEventListener('touchend',function(){tpGlow.style.opacity='0';tpTid=null;tpLastX=null;});
-
-function flashAction(label){
-  actionLabel.textContent=label;actionLabel.classList.add('flash');
-  virtCursor.classList.add('clicking');
-  clearTimeout(actionLabel._t);clearTimeout(virtCursor._t);
-  actionLabel._t=setTimeout(function(){actionLabel.classList.remove('flash');},600);
-  virtCursor._t=setTimeout(function(){virtCursor.classList.remove('clicking');},160);
-}
-document.getElementById('tpClick').addEventListener('click',function(){flashAction('click');});
-document.getElementById('tpAlt').addEventListener('click',function(){flashAction('right click');});
-
-function render(name){
-  var lay=LAYOUTS[name];
-  build(lay.L,'kbL');build(lay.R,'kbR');
-  document.getElementById('slbl').textContent=lay.lbl;
-  document.getElementById('bBold').setAttribute('aria-pressed',String(name==='bold'));
-  document.getElementById('bPass').setAttribute('aria-pressed',String(name==='passport'));
-  if(altOn)setAlt(false);if(shiftOn)setShift(false);
-  typedText='';typedTxtEl.textContent='';
-}
-document.getElementById('bBold').onclick=function(){render('bold');};
-document.getElementById('bPass').onclick=function(){render('passport');};
-render('bold');
-
-/* ── ANDROID BRIDGE ──────────────────────────────────────── */
+/* ── bridge ──────────────────────────────────── */
 const bridge = window.AndroidBridge || null;
 
-if (bridge) {
-  // Running inside the Android IME WebView
-  document.body.classList.add('ime');
-  // 'land' = full-height side strips; 'port' = conventional docked keyboard.
-  document.body.classList.add(/mode=land/.test(location.search) ? 'land' : 'port');
-  // In the overlay windows each WebView renders only one strip.
-  if (/side=left/.test(location.search))  document.body.classList.add('side-left');
-  if (/side=right/.test(location.search)) document.body.classList.add('side-right');
-  // Hide the preview-only chrome (layout toggle + caption) so only the
-  // keyboard surface shows inside the IME.
-  document.querySelectorAll('.ctl,.cap').forEach(el=>{ el.style.display='none'; });
-  // Floating landscape halves fade to translucent when not being touched.
-  if (document.body.classList.contains('land')) {
-    let idleTimer;
-    const sleep = () => document.body.classList.add('idle');
-    const wake = () => {
-      document.body.classList.remove('idle');
-      clearTimeout(idleTimer);
-      idleTimer = setTimeout(sleep, 2500);
-    };
-    ['pointerdown','touchstart','touchmove','mousedown'].forEach(ev =>
-      document.addEventListener(ev, wake, {passive:true}));
-    idleTimer = setTimeout(sleep, 2500);
+/* ── key handling ────────────────────────────── */
+function typeChar(ch){
+  const out = altOn ? ch : (shiftOn ? ch.toUpperCase() : ch.toLowerCase());
+  if (bridge) bridge.commitText(out);
+  if (shiftOn) setShift(false);
+  if (altOn)   setAlt(false);
+}
+function onLetter(k){
+  const ch = altOn ? (k.a || k.p) : k.p;
+  typeChar(ch);
+}
+function onFn(p){
+  switch(p){
+    case 'space': if(bridge) bridge.commitText(' '); break;
+    case BKSP:    if(bridge) bridge.deleteBack(); break;
+    case ENTER:   if(bridge) bridge.pressEnter(); break;
+    case SHIFT:   setShift(!shiftOn); break;
+    case 'alt':   setAlt(!altOn); break;
   }
 }
-
-// Wrap the existing onKeyPress to also call the bridge
-const _origOnKeyPress = onKeyPress;
-window.onKeyPress = function(k) {
-  // Determine what would be sent
-  if (!bridge) { _origOnKeyPress(k); return; }
-  if (k.t === 'L') {
-    let ch;
-    if (altOn && k.a) { ch = k.a; setAlt(false); }
-    else { ch = shiftOn ? k.p.toUpperCase() : k.p.toLowerCase(); if (shiftOn) setShift(false); }
-    bridge.commitText(ch);
-  } else {
-    switch (k.p) {
-      case '\u232b': bridge.deleteBack(); break;
-      case '\u23ce': bridge.pressEnter(); break;
-      case 'space':   bridge.commitText(' '); break;
-      case '\u21e7': setShift(!shiftOn); break;
-      case 'alt':     setAlt(!altOn); break;
-    }
-  }
-};
-
-// Joystick direction → bridge
-const _origEmitOrUpdate = typeof updateJoyArrow === 'function' ? updateJoyArrow : null;
-let _lastJoyDir = '';
-function _bridgeJoy(nx, ny) {
-  if (!bridge) return;
-  const mag = Math.sqrt(nx*nx + ny*ny);
-  let dir = '';
-  if (mag > 0.28)
-    dir = Math.abs(nx) >= Math.abs(ny) ? (nx > 0 ? 'E' : 'W') : (ny > 0 ? 'S' : 'N');
-  if (dir !== _lastJoyDir) {
-    if (dir) bridge.onArrowStart(dir);
-    else     bridge.onArrowEnd();
-    _lastJoyDir = dir;
-  }
-}
-
-// Patch joyMove / joyEnd in the existing script via event re-dispatch
-// We hook into the nub transform updates via a MutationObserver on the nub
-const _joyNubEl = document.getElementById('joyNub');
-if (_joyNubEl && bridge) {
-  const _obs = new MutationObserver(() => {
-    const t = _joyNubEl.style.transform || '';
-    const m = t.match(/translate\(([\d.-]+)px,([\d.-]+)px\)/);
-    if (m) _bridgeJoy(parseFloat(m[1])/(window._maxJX||1), parseFloat(m[2])/(window._maxJY||1));
-    else   _bridgeJoy(0, 0);
+function setShift(v){ shiftOn=v; document.querySelectorAll('.key.k-shift').forEach(e=>e.classList.toggle('on',v)); }
+function setAlt(v){
+  altOn=v;
+  document.querySelectorAll('.key.k-alt').forEach(e=>e.classList.toggle('on',v));
+  document.querySelectorAll('.key[data-alt]').forEach(e=>{
+    e.firstChild.textContent = v ? e.dataset.alt : e.dataset.primary;
   });
-  _obs.observe(_joyNubEl, {attributes:true, attributeFilter:['style']});
 }
 
-// Trackpad delta → bridge
-const _tpSrfEl = document.getElementById('tpSrf');
-if (_tpSrfEl && bridge) {
-  let _tpLX=null,_tpLY=null;
-  _tpSrfEl.addEventListener('mousemove', e=>{
-    if (_tpLX!==null) bridge.onTrackpadDelta(e.clientX-_tpLX, e.clientY-_tpLY);
-    _tpLX=e.clientX;_tpLY=e.clientY;
+function mkKey(k){
+  const d=document.createElement('div');
+  d.className='key';
+  d.dataset.primary=k.p;
+  const label=document.createElement('span');   // firstChild → swapped on alt
+  label.textContent=k.p;
+  d.appendChild(label);
+  if(k.a){
+    d.dataset.alt=k.a;
+    const a=document.createElement('span'); a.className='ka'; a.textContent=k.a;
+    d.appendChild(a);
+  }
+  d.addEventListener('click',()=>onLetter(k));
+  return d;
+}
+function mkFn(f){
+  const d=document.createElement('div');
+  d.className='key fn';
+  if(f.fn==='space') d.classList.add('spc');
+  if(f.fn===SHIFT) d.classList.add('k-shift');
+  if(f.fn==='alt') d.classList.add('k-alt');
+  if(f.w) d.dataset.w=f.w;
+  d.textContent = f.fn==='space' ? 'SPACE' : f.fn==='alt' ? 'alt' : f.fn;
+  d.addEventListener('click',()=>onFn(f.fn));
+  return d;
+}
+function buildCols(host, cols, stag){
+  host.innerHTML='';
+  cols.forEach((col,i)=>{
+    const c=document.createElement('div'); c.className='kcol'; c.style.marginTop=stag[i]+'px';
+    col.forEach(k=>c.appendChild(mkKey(k)));
+    host.appendChild(c);
   });
-  _tpSrfEl.addEventListener('mouseleave',()=>{_tpLX=null;_tpLY=null;});
-  _tpSrfEl.addEventListener('touchmove',e=>{
-    e.preventDefault();
-    const t=e.changedTouches[0];
-    if(_tpLX!==null) bridge.onTrackpadDelta(t.clientX-_tpLX,t.clientY-_tpLY);
-    _tpLX=t.clientX;_tpLY=t.clientY;
-  },{passive:false});
-  _tpSrfEl.addEventListener('touchend',()=>{_tpLX=null;});
+}
+function buildThumb(host, arr){ host.innerHTML=''; arr.forEach(f=>host.appendChild(mkFn(f))); }
+
+buildCols(document.getElementById('padL'), COLS_L, STAG_L);
+buildCols(document.getElementById('padR'), COLS_R, STAG_R);
+buildThumb(document.getElementById('thumbL'), THUMB_L);
+buildThumb(document.getElementById('thumbR'), THUMB_R);
+
+/* ── portrait QWERTY ─────────────────────────── */
+function buildPortrait(){
+  const rows=[
+    'QWERTYUIOP'.split('').map(c=>({p:c})),
+    'ASDFGHJKL'.split('').map(c=>({p:c})),
+    [{fn:SHIFT}].concat('ZXCVBNM'.split('').map(c=>({p:c}))).concat([{fn:BKSP}]),
+    [{fn:'alt'},{p:','},{fn:'space',w:6},{p:'.'},{fn:ENTER}]
+  ];
+  const host=document.getElementById('portkb'); host.innerHTML='';
+  rows.forEach(r=>{
+    const row=document.createElement('div'); row.className='prow';
+    r.forEach(k=> row.appendChild(k.fn ? mkFn(k) : mkKey(k)));
+    host.appendChild(row);
+  });
 }
 
-const _tpClickEl=document.getElementById('tpClick');
-const _tpAltEl =document.getElementById('tpAlt');
-if (_tpClickEl && bridge) _tpClickEl.addEventListener('click',()=>bridge.onTrackpadClick(false));
-if (_tpAltEl   && bridge) _tpAltEl.addEventListener  ('click',()=>bridge.onTrackpadClick(true));
+/* ── round thumbstick → arrow keys ───────────── */
+(function(){
+  const stick=document.getElementById('stick'), nub=document.getElementById('nub');
+  let dragging=false, sx=0, sy=0, R=1, lastDir='';
+  function radius(){ return Math.max(1, stick.getBoundingClientRect().width*0.22); }
+  function emit(dir){ if(dir===lastDir) return; if(bridge){ dir?bridge.onArrowStart(dir):bridge.onArrowEnd(); } lastDir=dir; }
+  function down(e){ dragging=true; R=radius(); const p=e.touches?e.touches[0]:e; sx=p.clientX; sy=p.clientY; nub.style.transition='transform .04s linear'; e.preventDefault(); }
+  function move(e){ if(!dragging) return; const p=e.touches?e.touches[0]:e;
+    let dx=p.clientX-sx, dy=p.clientY-sy; const m=Math.hypot(dx,dy); if(m>R){ dx*=R/m; dy*=R/m; }
+    nub.style.transform='translate('+dx+'px,'+dy+'px)';
+    const nx=dx/R, ny=dy/R, mag=Math.hypot(nx,ny);
+    let dir=''; if(mag>0.5) dir = Math.abs(nx)>=Math.abs(ny) ? (nx>0?'E':'W') : (ny>0?'S':'N');
+    emit(dir); e.preventDefault(); }
+  function up(){ if(!dragging) return; dragging=false; nub.style.transition='transform .2s var(--ease)'; nub.style.transform='translate(0,0)'; emit(''); }
+  stick.addEventListener('mousedown',down); stick.addEventListener('touchstart',down,{passive:false});
+  document.addEventListener('mousemove',move); document.addEventListener('touchmove',move,{passive:false});
+  document.addEventListener('mouseup',up); document.addEventListener('touchend',up);
+})();
 
+/* ── trackpad ────────────────────────────────── */
+(function(){
+  const srf=document.getElementById('tpSrf'), glow=document.getElementById('tpGlow');
+  let lx=null,ly=null;
+  function gpos(x,y){ const r=srf.getBoundingClientRect(); glow.style.left=((x-r.left)/r.width*100)+'%'; glow.style.top=((y-r.top)/r.height*100)+'%'; }
+  srf.addEventListener('mouseenter',e=>{lx=e.clientX;ly=e.clientY;glow.style.opacity='1';});
+  srf.addEventListener('mousemove',e=>{ gpos(e.clientX,e.clientY); if(lx!=null&&bridge) bridge.onTrackpadDelta(e.clientX-lx,e.clientY-ly); lx=e.clientX;ly=e.clientY; });
+  srf.addEventListener('mouseleave',()=>{lx=ly=null;glow.style.opacity='0';});
+  srf.addEventListener('touchstart',e=>{const t=e.changedTouches[0];lx=t.clientX;ly=t.clientY;gpos(t.clientX,t.clientY);glow.style.opacity='1';e.preventDefault();},{passive:false});
+  srf.addEventListener('touchmove',e=>{const t=e.changedTouches[0]; gpos(t.clientX,t.clientY); if(lx!=null&&bridge) bridge.onTrackpadDelta(t.clientX-lx,t.clientY-ly); lx=t.clientX;ly=t.clientY; e.preventDefault();},{passive:false});
+  srf.addEventListener('touchend',()=>{glow.style.opacity='0';lx=ly=null;});
+  document.getElementById('tpClick').addEventListener('click',()=>{ if(bridge) bridge.onTrackpadClick(false); });
+  document.getElementById('tpAlt').addEventListener('click',()=>{ if(bridge) bridge.onTrackpadClick(true); });
+})();
+
+/* ── mode wiring ─────────────────────────────── */
+(function(){
+  const s=location.search;
+  const land=/mode=land/.test(s), port=/mode=port/.test(s);
+  const side = /side=left/.test(s) ? 'left' : /side=right/.test(s) ? 'right' : null;
+  const halves=document.getElementById('halves');
+  const halfL=document.getElementById('halfL'), halfR=document.getElementById('halfR');
+
+  if (bridge && port){
+    buildPortrait();
+    halves.style.display='none';
+    document.getElementById('portkb').classList.add('show');
+    document.body.classList.add('dock');
+    return;
+  }
+  if (bridge && land && side){
+    document.body.classList.add('single');
+    if(side==='left'){ halfR.style.display='none'; }
+    else { halfL.style.display='none'; }
+    // idle → translucent
+    const target = side==='left' ? halfL : halfR;
+    let t; const sleep=()=>target.style.opacity='.34';
+    const wake=()=>{ target.style.opacity='1'; clearTimeout(t); t=setTimeout(sleep,2500); };
+    ['pointerdown','touchstart','touchmove','mousedown'].forEach(ev=>document.addEventListener(ev,wake,{passive:true}));
+    t=setTimeout(sleep,2500);
+    return;
+  }
+  // preview (browser): show both halves side by side
+})();
 </script>
 </body>
 </html>
