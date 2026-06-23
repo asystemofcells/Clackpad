@@ -58,6 +58,19 @@ class HorizKeebService : InputMethodService() {
             }
         }
 
+        /** Move the cursor left (steps<0) or right (steps>0) by sending DPAD keys. */
+        @JavascriptInterface
+        fun moveCursor(steps: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                }
+            }
+        }
+
         /**
          * Respect the editor's IME action (Search, Go, Done …) if set;
          * fall back to a literal newline otherwise.
