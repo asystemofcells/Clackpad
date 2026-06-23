@@ -143,6 +143,27 @@ body{
 .portkb .key.spc{flex:4 1 0;max-width:none;}
 .portkb .key.wide{flex:1.6 1 0;max-width:none;}
 .portkb.swiping .key{pointer-events:none;}
+/* top toolbar: symbols / emoji / GIF / enter */
+.toolbar{display:flex;align-items:stretch;gap:6px;height:clamp(34px,8.5vw,44px);margin-bottom:7px;}
+.tool{display:flex;align-items:center;justify-content:center;gap:5px;padding:0 13px;
+  border-radius:8px;background:linear-gradient(180deg,#2d2d32,#18181c);color:#cfcfd4;
+  font-size:clamp(12px,3.4vw,15px);font-weight:600;cursor:pointer;
+  border:1px solid rgba(255,255,255,.05);border-top-color:rgba(255,255,255,.13);}
+.tool:active{transform:translateY(1px);}
+.tool.on{box-shadow:0 0 0 1.5px var(--v);color:#cfc8f2;}
+.tool.ret{flex:1;justify-content:flex-end;color:#e9e9ec;}
+.tool.ret span{font-size:clamp(15px,4.4vw,19px);}
+/* emoji panel (replaces the key rows when active) */
+.keys{display:flex;flex-direction:column;gap:0;}
+.emoji{display:none;flex-direction:column;}
+.emoji.show{display:flex;}
+.emoji-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;
+  overflow-y:auto;height:clamp(150px,46vw,228px);padding:2px;-webkit-overflow-scrolling:touch;}
+.emoji-grid .e{display:flex;align-items:center;justify-content:center;
+  font-size:clamp(20px,6.5vw,28px);height:clamp(40px,11vw,52px);cursor:pointer;border-radius:8px;}
+.emoji-grid .e:active{background:rgba(142,123,255,.16);}
+.emoji-foot{display:flex;gap:6px;margin-top:6px;}
+.emoji-foot .tool{flex:1;}
 
 /* ── MODE SWITCHING ──────────────────────────── */
 .portkb.show{display:flex;}
@@ -211,7 +232,12 @@ const WORDS = ("the be to of and a in that have it for not on with he as you do 
 "than then now look only come its over think also back after use two how our work first well way even "+
 "new want because any these give day most thanks hello please sorry okay yeah keyboard phone message "+
 "today tomorrow tonight really something someone everything maybe probably definitely keeb keys").split(' ');
-let curWord='', portMode=false, swipeMode='cursor';
+let curWord='', portMode=false, swipeMode='cursor', emojiOn=false;
+let keysEl, suggEl, emojiEl, emojiBtn, symBtn;
+const EMOJI = ("😀 😁 😂 🤣 😊 😇 🙂 😉 😍 😘 😗 😜 🤪 🤨 🧐 🤓 😎 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 "+
+"😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 😬 🙄 😴 🤤 😪 🤐 🥴 "+
+"👍 👎 👌 ✌️ 🤞 🤟 🤘 👏 🙌 🙏 💪 👀 🔥 ✨ 🎉 🎊 ❤️ 🧡 💛 💚 💙 💜 🖤 💔 💯 ✅ ❌ ⭐ "+
+"🚀 ☀️ 🌙 ⚡ ☕ 🍕 🍔 🎮 ⌨️ 📱 💻 🎂 🐶 🐱 🦄 🌈").split(' ');
 
 function refreshSugg(){
   if(!portMode) return;
@@ -254,6 +280,7 @@ function onFn(p){
 function setShift(v){ shiftOn=v; document.querySelectorAll('.key.k-shift').forEach(e=>e.classList.toggle('on',v)); }
 function setAlt(v){
   altOn=v;
+  if(symBtn) symBtn.classList.toggle('on',v);
   document.querySelectorAll('.key.k-alt').forEach(e=>e.classList.toggle('on',v));
   document.querySelectorAll('.key[data-alt]').forEach(e=>{
     e.firstChild.textContent = v ? e.dataset.alt : e.dataset.primary;
@@ -302,37 +329,74 @@ buildThumb(document.getElementById('thumbL'), THUMB_L);
 buildThumb(document.getElementById('thumbR'), THUMB_R);
 
 /* ── portrait QWERTY ─────────────────────────── */
+function mkTool(label, cls){
+  const d=document.createElement('div'); d.className='tool'+(cls?' '+cls:''); d.innerHTML=label; return d;
+}
 function buildPortrait(){
   const host=document.getElementById('portkb'); host.innerHTML='';
-  // suggestion bar + mode toggle
-  const sugg=document.createElement('div'); sugg.className='sugg';
+
+  // ── top toolbar: symbols / emoji / GIF … enter ──
+  const tb=document.createElement('div'); tb.className='toolbar';
+  symBtn   = mkTool('?123');                 symBtn.addEventListener('click',()=>{ if(emojiOn) setEmoji(false); onFn('?123'); });
+  emojiBtn = mkTool('😊');                    emojiBtn.addEventListener('click',()=>setEmoji(!emojiOn));
+  const gifBtn = mkTool('GIF');               gifBtn.addEventListener('click',()=>flashHint('GIF search needs internet — coming soon'));
+  const ret = mkTool('<span>⏎</span>','ret'); ret.addEventListener('click',()=>onFn(ENTER));
+  tb.append(symBtn, emojiBtn, gifBtn, ret);
+  host.appendChild(tb);
+
+  // ── suggestion bar + swipe-mode toggle ──
+  suggEl=document.createElement('div'); suggEl.className='sugg';
   for(let i=0;i<3;i++){ const s=document.createElement('div'); s.className='s';
-    s.addEventListener('click',()=>acceptWord(s.dataset.word)); sugg.appendChild(s); }
-  const pill=document.createElement('div'); pill.className='modepill';
-  pill.textContent='⇄ cursor';
+    s.addEventListener('click',()=>acceptWord(s.dataset.word)); suggEl.appendChild(s); }
+  const pill=document.createElement('div'); pill.className='modepill'; pill.textContent='⇄ cursor';
   pill.addEventListener('click',()=>{ swipeMode = swipeMode==='cursor' ? 'type' : 'cursor';
     pill.textContent = swipeMode==='cursor' ? '⇄ cursor' : '⇄ type'; });
-  sugg.appendChild(pill);
-  host.appendChild(sugg);
-  // 3 rows like the Passport; alt-layer (?123) overlays numbers + symbols.
+  suggEl.appendChild(pill);
+  host.appendChild(suggEl);
+
+  // ── exact Passport 3 rows; ?123 overlays numbers + symbols ──
+  keysEl=document.createElement('div'); keysEl.className='keys';
   const r1='QWERTYUIOP'.split('').map((c,i)=>({p:c,a:'1234567890'[i]}));
   const a2='@#$_&-+()'.split('');
-  const r2='ASDFGHJKL'.split('').map((c,i)=>({p:c,a:a2[i]})).concat([{fn:BKSP,wide:true}]);
+  const r2='ASDFGHJKL'.split('').map((c,i)=>({p:c,a:a2[i]}));
   const a3=['*','"',"'",':',';','!','?'];
   const left3 =['Z','X','C','V'].map((c,i)=>({p:c,a:a3[i]}));
   const right3=['B','N','M'].map((c,i)=>({p:c,a:a3[i+4]}));
-  // space sits centred in the bottom row — the Passport signature
-  const r3=[{fn:'?123',wide:true},{fn:SHIFT}].concat(left3,[{fn:'space'}],right3,[{fn:ENTER,wide:true}]);
-  const rows=[
-    {keys:r1, fret:false},
-    {keys:r2, fret:true},
-    {keys:r3, fret:true}
-  ];
-  rows.forEach(r=>{
+  // ⇧ Z X C V [space] B N M ⌫ — space centred, the Passport signature
+  const r3=[{fn:SHIFT}].concat(left3,[{fn:'space'}],right3,[{fn:BKSP}]);
+  [{keys:r1,fret:false},{keys:r2,fret:true},{keys:r3,fret:true}].forEach(r=>{
     const row=document.createElement('div'); row.className='prow'+(r.fret?' fret':'');
     r.keys.forEach(k=>{ const el = k.fn ? mkFn(k) : mkKey(k); if(k.wide) el.classList.add('wide'); row.appendChild(el); });
-    host.appendChild(row);
+    keysEl.appendChild(row);
   });
+  host.appendChild(keysEl);
+
+  // ── emoji panel (hidden until 😊) ──
+  emojiEl=document.createElement('div'); emojiEl.className='emoji';
+  const grid=document.createElement('div'); grid.className='emoji-grid';
+  EMOJI.forEach(em=>{ const e=document.createElement('div'); e.className='e'; e.textContent=em;
+    e.addEventListener('click',()=>{ if(bridge) bridge.commitText(em); }); grid.appendChild(e); });
+  const foot=document.createElement('div'); foot.className='emoji-foot';
+  const abc=mkTool('ABC'); abc.addEventListener('click',()=>setEmoji(false));
+  const bk=mkTool('⌫');   bk.addEventListener('click',()=>onFn(BKSP));
+  foot.append(abc,bk);
+  emojiEl.append(grid,foot);
+  host.appendChild(emojiEl);
+}
+
+function setEmoji(v){
+  emojiOn=v;
+  if(keysEl) keysEl.style.display = v ? 'none' : 'flex';
+  if(suggEl) suggEl.style.display = v ? 'none' : 'flex';
+  if(emojiEl) emojiEl.classList.toggle('show',v);
+  if(emojiBtn) emojiBtn.classList.toggle('on',v);
+}
+function flashHint(msg){
+  if(!suggEl) return;
+  const slots=[...suggEl.querySelectorAll('.s')];
+  slots.forEach(s=>{s.textContent='';s.classList.remove('best');});
+  if(slots[0]){ slots[0].textContent=msg; slots[0].style.flex='3'; }
+  clearTimeout(flashHint._t); flashHint._t=setTimeout(()=>{ if(slots[0]) slots[0].style.flex=''; refreshSugg(); },1800);
 }
 
 function attachSwipe(host){
