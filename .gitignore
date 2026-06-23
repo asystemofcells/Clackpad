@@ -1,0 +1,11 @@
+# Android / Gradle build artifacts
+bb-keyboard/.gradle/
+bb-keyboard/build/
+bb-keyboard/app/build/
+bb-keyboard/captures/
+bb-keyboard/.idea/
+bb-keyboard/local.properties
+
+# OS / editor
+.DS_Store
+*.iml
