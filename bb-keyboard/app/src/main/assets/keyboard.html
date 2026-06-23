@@ -339,6 +339,7 @@ function typeChar(ch){
 }
 function onLetter(k){
   if(panelMode!=='none') return;
+  if(cursorModeOn) return;   // cursor mode: the surface is a trackpad, keys don't type
   const ch=altOn?(k.a||k.p):k.p;
   typeChar(ch);
 }
@@ -575,36 +576,58 @@ function flashMsg(msg){
   clearTimeout(flashMsg._t); flashMsg._t=setTimeout(()=>{ if(slots[0])slots[0].style.flex=''; refreshSugg(); },2400);
 }
 
-/* ── swipe-to-delete/undelete ────────────────────── */
+/* ── keyboard-surface gestures ───────────────────── */
+/*
+ * Two modes, both engaged on the keyboard surface:
+ *  • normal       : swipe ← deletes chars, swipe → restores them (undelete).
+ *  • cursor mode  : in-field trackpad — swipe ↔ moves the cursor, swipe ↕ moves
+ *                   between lines, double-tap selects the word, and once a word
+ *                   is selected, swiping ↔ extends the selection.
+ * Everything is Play-Store-safe: it only drives the focused field via the
+ * InputConnection bridge, never a system pointer.
+ */
 function attachSwipeGesture(kb){
-  let startX=0, lastX=0, accX=0, swipeDels=[], active=false;
-  // Threshold before swipe mode engages (screen px, compensated by scale)
-  const ENGAGE=28, STEP=20;
+  let startX=0, startY=0, lastX=0, lastY=0;
+  let accX=0, accY=0, swipeDels=[], active=false, axis='';
+  let selecting=false;            // a selection is live (after double-tap)
+  let lastTapT=0, lastTapX=0, lastTapY=0;
+  const ENGAGE=24, STEP=18, STEPV=26, DTAP_MS=300, DTAP_DIST=40;
+
+  function reset(){ active=false; axis=''; accX=accY=0; swipeDels=[]; }
 
   kb.addEventListener('touchstart',e=>{
-    startX=lastX=e.touches[0].clientX; accX=0; swipeDels=[]; active=false;
+    const t=e.touches[0];
+    startX=lastX=t.clientX; startY=lastY=t.clientY; reset();
   },{passive:true});
 
   kb.addEventListener('touchmove',e=>{
-    const x=e.touches[0].clientX, dx=x-lastX;
-    lastX=x;
-    const totalDx=x-startX;
+    const t=e.touches[0], dx=t.clientX-lastX, dy=t.clientY-lastY;
+    lastX=t.clientX; lastY=t.clientY;
+    const tdx=t.clientX-startX, tdy=t.clientY-startY;
     if(!active){
-      if(Math.abs(totalDx)<ENGAGE) return;
-      // Only engage on primarily horizontal movement
+      if(Math.hypot(tdx,tdy)<ENGAGE) return;
       active=true;
+      axis=Math.abs(tdx)>=Math.abs(tdy)?'h':'v';
     }
+
     if(cursorModeOn){
-      // Cursor mode: swipe moves text cursor
+      if(axis==='v'){
+        accY+=dy;
+        while(Math.abs(accY)>=STEPV){ const d=accY>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); accY-=d*STEPV; }
+        return;
+      }
       accX+=dx;
       while(Math.abs(accX)>=STEP){
-        const dir=accX>0?1:-1;
-        if(bridge) bridge.moveCursor(dir);
-        accX-=dir*STEP;
+        const d=accX>0?1:-1;
+        if(selecting){ if(bridge&&bridge.selectExtend) bridge.selectExtend(d); }
+        else { if(bridge&&bridge.moveCursor) bridge.moveCursor(d); }
+        accX-=d*STEP;
       }
       return;
     }
-    // Delete/undelete mode
+
+    // ── normal mode: delete / undelete on horizontal swipe ──
+    if(axis!=='h') return;
     accX+=dx;
     while(accX<-STEP){
       const ch=typedBuffer.slice(-1);
@@ -625,8 +648,23 @@ function attachSwipeGesture(kb){
     }
   },{passive:true});
 
-  kb.addEventListener('touchend',()=>{ active=false; swipeDels=[]; accX=0; },{passive:true});
-  kb.addEventListener('touchcancel',()=>{ active=false; swipeDels=[]; accX=0; },{passive:true});
+  kb.addEventListener('touchend',e=>{
+    const t=e.changedTouches[0];
+    const wasTap = !active && Math.hypot(t.clientX-startX,t.clientY-startY)<ENGAGE;
+    if(cursorModeOn && wasTap){
+      const now=Date.now();
+      if(now-lastTapT<DTAP_MS && Math.hypot(t.clientX-lastTapX,t.clientY-lastTapY)<DTAP_DIST){
+        // double-tap → select the word at the cursor
+        if(bridge&&bridge.selectWord) bridge.selectWord();
+        selecting=true; lastTapT=0;
+      } else {
+        // single tap clears any live selection
+        selecting=false; lastTapT=now; lastTapX=t.clientX; lastTapY=t.clientY;
+      }
+    }
+    reset();
+  },{passive:true});
+  kb.addEventListener('touchcancel',()=>{ reset(); },{passive:true});
 }
 
 /* ── thumbstick → arrow keys ─────────────────────── */

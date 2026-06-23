@@ -82,6 +82,70 @@ class HorizKeebService : InputMethodService() {
         }
 
         /**
+         * In-field "trackpad": move the cursor vertically (between lines) by
+         * sending DPAD up/down. steps<0 = up, steps>0 = down.
+         */
+        @JavascriptInterface
+        fun moveCursorVert(steps: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+                repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                }
+            }
+        }
+
+        /**
+         * Double-tap-to-select: select the word surrounding the cursor by
+         * inspecting the text on each side and re-anchoring the selection.
+         * Play-Store-safe — uses only InputConnection, no system pointer.
+         */
+        @JavascriptInterface
+        fun selectWord() {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: ""
+                val after  = ic.getTextAfterCursor(64, 0)?.toString() ?: ""
+                fun isWord(c: Char) = c.isLetterOrDigit() || c == '_' || c == '\''
+                var b = before.length
+                while (b > 0 && isWord(before[b - 1])) b--
+                var a = 0
+                while (a < after.length && isWord(after[a])) a++
+                val leftLen = before.length - b   // chars before cursor in the word
+                if (leftLen == 0 && a == 0) return@post   // not on a word
+                val cursor = before.length        // absolute index of cursor in (before+after)
+                ic.setSelection(cursor - leftLen, cursor + a)
+            }
+        }
+
+        /**
+         * Extend the current selection by holding Shift while sending DPAD keys.
+         * steps<0 = extend left, steps>0 = extend right.
+         */
+        @JavascriptInterface
+        fun selectExtend(steps: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                val meta = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+                repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
+                    ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
+                    ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
+                }
+            }
+        }
+
+        /** Select all text in the focused field. */
+        @JavascriptInterface
+        fun selectAll() {
+            handler.post {
+                currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
+            }
+        }
+
+        /**
          * Respect the editor's IME action (Search, Go, Done …) if set;
          * fall back to a literal newline otherwise.
          */
