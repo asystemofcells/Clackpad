@@ -128,8 +128,11 @@ class HorizKeebService : InputMethodService() {
         // InputMethodService is a Service, not an Activity, so it has no
         // windowManager. resources.displayMetrics reflects the current display.
         val dm = resources.displayMetrics
-        // 42 % of the physical screen height gives a comfortable split-keyboard area
-        val keyboardHeight = (dm.heightPixels * 0.42).toInt()
+        // This is a horizontal/split keyboard: in landscape the screen is short,
+        // so it needs a larger fraction to fit the key rows + joystick + trackpad.
+        val isLandscape = dm.widthPixels > dm.heightPixels
+        val ratio = if (isLandscape) 0.62 else 0.46
+        val keyboardHeight = (dm.heightPixels * ratio).toInt()
 
         webView = WebView(this).apply {
             layoutParams = ViewGroup.LayoutParams(
