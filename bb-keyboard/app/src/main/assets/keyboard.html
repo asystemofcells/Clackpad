@@ -117,57 +117,77 @@ body{
 
 .lbl{font-size:clamp(7px,2vw,9px);letter-spacing:.18em;text-transform:uppercase;color:var(--dim);opacity:.55;}
 
-/* ── PORTRAIT: BlackBerry Passport ───────────── */
-.portkb{display:none;width:100%;flex-direction:column;gap:0;
-  padding:6px 5px 10px;background:linear-gradient(180deg,#0c0c0e,#070708);}
-/* inline suggestion bar */
-.sugg{display:flex;align-items:stretch;height:clamp(36px,10vw,46px);margin-bottom:8px;position:relative;}
-.sugg .s{flex:1;display:flex;align-items:center;justify-content:center;
-  font-size:clamp(13px,4.2vw,16px);color:var(--dim);overflow:hidden;white-space:nowrap;cursor:pointer;}
-.sugg .s.best{color:var(--ink);font-weight:600;}
-.sugg .s+.s{border-left:1px solid rgba(255,255,255,.06);}
-.sugg .s:active{background:rgba(142,123,255,.10);}
-.modepill{flex:0 0 auto;display:flex;align-items:center;gap:4px;padding:0 10px;margin-left:4px;
-  border-left:1px solid rgba(255,255,255,.08);font-size:clamp(8px,2.4vw,10px);
-  letter-spacing:.08em;text-transform:uppercase;color:var(--v);opacity:.85;cursor:pointer;}
-.modepill:active{opacity:.6;}
-.prow{display:flex;gap:5px;justify-content:center;}
-.prow.fret{position:relative;padding-top:8px;margin-top:5px;}
-.prow.fret::before{content:"";position:absolute;top:0;left:3%;right:3%;height:1px;
-  background:linear-gradient(90deg,transparent,rgba(184,186,196,.42) 16%,rgba(184,186,196,.42) 84%,transparent);
-  box-shadow:0 1px 2px rgba(0,0,0,.6);}
-/* portrait sizing only — matte look inherited from base .key */
-.portkb .key{flex:1 1 0;width:auto;max-width:clamp(34px,9.6vw,54px);height:clamp(46px,13vw,60px);
-  border-radius:9px;font-size:clamp(16px,5vw,21px);}
-.portkb .key.fn{max-width:none;font-size:clamp(11px,3.4vw,15px);}
-.portkb .key.spc{flex:4 1 0;max-width:none;}
-.portkb .key.wide{flex:1.6 1 0;max-width:none;}
-.portkb.swiping .key{pointer-events:none;}
-/* top toolbar: symbols / emoji / GIF / enter */
-.toolbar{display:flex;align-items:stretch;gap:6px;height:clamp(34px,8.5vw,44px);margin-bottom:7px;}
-.tool{display:flex;align-items:center;justify-content:center;gap:5px;padding:0 13px;
-  border-radius:8px;background:linear-gradient(180deg,#2d2d32,#18181c);color:#cfcfd4;
-  font-size:clamp(12px,3.4vw,15px);font-weight:600;cursor:pointer;
-  border:1px solid rgba(255,255,255,.05);border-top-color:rgba(255,255,255,.13);}
-.tool:active{transform:translateY(1px);}
-.tool.on{box-shadow:0 0 0 1.5px var(--v);color:#cfc8f2;}
-.tool.ret{flex:1;justify-content:flex-end;color:#e9e9ec;}
-.tool.ret span{font-size:clamp(15px,4.4vw,19px);}
-/* emoji panel (replaces the key rows when active) */
-.keys{display:flex;flex-direction:column;gap:0;}
-.emoji{display:none;flex-direction:column;}
-.emoji.show{display:flex;}
-.emoji-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;
-  overflow-y:auto;height:clamp(150px,46vw,228px);padding:2px;-webkit-overflow-scrolling:touch;}
-.emoji-grid .e{display:flex;align-items:center;justify-content:center;
-  font-size:clamp(20px,6.5vw,28px);height:clamp(40px,11vw,52px);cursor:pointer;border-radius:8px;}
-.emoji-grid .e:active{background:rgba(142,123,255,.16);}
-.emoji-foot{display:flex;gap:6px;margin-top:6px;}
-.emoji-foot .tool{flex:1;}
+/* ── PORTRAIT: BlackBerry Passport (scaled canvas) ── */
+.portkb{display:none;width:100%;background:#070707;}
+.portkb.show{display:block;}
+.bbfit{width:100%;position:relative;overflow:hidden;}
+.bbkb{position:absolute;left:0;top:0;width:1080px;height:714px;transform-origin:top left;background:#070707;}
+/* virtual toolbar */
+.bbtool{position:absolute;left:0;top:0;width:1080px;height:112px;display:flex;align-items:center;gap:14px;
+  padding:0 18px;background:linear-gradient(180deg,#1d1d20,#101012);border-bottom:2px solid #000;}
+.tbtn{display:flex;align-items:center;justify-content:center;height:74px;min-width:104px;padding:0 22px;
+  border-radius:12px;background:linear-gradient(180deg,#36363c,#1e1e22);color:#e6e6ea;
+  font-size:40px;font-weight:600;line-height:1;cursor:pointer;user-select:none;
+  border:1px solid rgba(255,255,255,.06);border-top-color:rgba(255,255,255,.16);box-shadow:0 2px 4px rgba(0,0,0,.5);}
+.tbtn:active{transform:translateY(2px);filter:brightness(.8);}
+.tbtn.on{box-shadow:0 0 0 3px #8E7BFF;color:#cfc8f2;}
+.tbtn.spacer{flex:1;background:none;border:none;box-shadow:none;pointer-events:none;min-width:0;}
+.tbtn svg{width:40px;height:40px;fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
+/* silver suggestion strip (above the keys) */
+.bbsugg{position:absolute;left:0;top:112px;width:1080px;height:96px;display:flex;align-items:stretch;
+  background:linear-gradient(180deg,#6e6e6e,#b2b2b2 30%,#c8c8c8 50%,#9a9a9a 72%,#5c5c5c);
+  border-top:1px solid #d8d8d8;border-bottom:2px solid #161616;}
+.bbsugg .s{flex:1;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;white-space:nowrap;
+  font-size:40px;font-weight:600;color:#2c2c2c;text-shadow:0 1px 0 rgba(255,255,255,.4);}
+.bbsugg .s.best{color:#000;}
+.bbsugg .s+.s{border-left:1px solid rgba(0,0,0,.28);box-shadow:inset 1px 0 0 rgba(255,255,255,.3);}
+.bbsugg .s:active{background:rgba(0,0,0,.10);}
+.bbsugg .pill{flex:0 0 auto;display:flex;align-items:center;padding:0 22px;cursor:pointer;
+  font-size:24px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#382c70;
+  border-left:1px solid rgba(0,0,0,.3);}
+/* decorative metallic frets between rows */
+.bbfret{position:absolute;left:0;width:1080px;
+  background:linear-gradient(180deg,#4e4e4e,#8a8a8a 26%,#b8b8b8 44%,#c6c6c6 50%,#a8a8a8 60%,#6e6e6e 78%,#383838);}
+/* Passport keycap (verbatim styling from the reference mockup) */
+.bbk{position:absolute;border:none;cursor:pointer;font:inherit;border-radius:9px;padding:0;
+  display:flex;align-items:center;justify-content:center;
+  background:
+   radial-gradient(98% 84% at 22% 4%,rgba(214,214,214,.48),rgba(125,125,125,.13) 34%,rgba(0,0,0,0) 60%),
+   linear-gradient(180deg,rgba(235,235,235,.55),rgba(125,125,125,.14) 10%,rgba(0,0,0,0) 24%),
+   linear-gradient(97deg,rgba(0,0,0,0) 66%,rgba(235,235,235,.06) 68.5%,rgba(0,0,0,.46) 71.5%,rgba(0,0,0,.80) 76.5%,rgba(8,8,8,.96) 86%,#181818 100%),
+   radial-gradient(125% 135% at 40% 32%,#424242,#343434 33%,#262626 58%,#1c1c1c 82%,#1f1f1f);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.7),inset 1.5px 0 0 rgba(220,220,220,.36),
+   inset 0 -1.5px 0 rgba(180,180,180,.22),inset 0 -5px 7px rgba(0,0,0,.42),0 3px 4px rgba(0,0,0,.62);
+  transition:transform .06s cubic-bezier(.4,0,.2,1),filter .08s,box-shadow .08s;}
+.bbk.r{background:
+   radial-gradient(98% 84% at 78% 4%,rgba(214,214,214,.48),rgba(125,125,125,.13) 34%,rgba(0,0,0,0) 60%),
+   linear-gradient(180deg,rgba(235,235,235,.55),rgba(125,125,125,.14) 10%,rgba(0,0,0,0) 24%),
+   linear-gradient(263deg,rgba(0,0,0,0) 66%,rgba(235,235,235,.06) 68.5%,rgba(0,0,0,.46) 71.5%,rgba(0,0,0,.80) 76.5%,rgba(8,8,8,.96) 86%,#181818 100%),
+   radial-gradient(125% 135% at 60% 32%,#424242,#343434 33%,#262626 58%,#1c1c1c 82%,#1f1f1f);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.7),inset -1.5px 0 0 rgba(220,220,220,.36),
+   inset 0 -1.5px 0 rgba(180,180,180,.22),inset 0 -5px 7px rgba(0,0,0,.42),0 3px 4px rgba(0,0,0,.62);}
+.bbk span{color:#ededed;font-size:60px;font-weight:500;line-height:1;transform:translateX(-9%);text-shadow:0 2px 2px rgba(0,0,0,.9);}
+.bbk.r span{transform:translateX(9%);}
+.bbk svg{width:58px;height:58px;fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 2px rgba(0,0,0,.85));}
+.bbk.r svg{transform:translateX(6%);}
+.bbk.pressed,.bbk:active{transform:translateY(3px);filter:brightness(.72);
+  box-shadow:inset 0 5px 9px rgba(0,0,0,.85),inset 0 1.5px 0 rgba(255,255,255,.18),0 1px 2px rgba(0,0,0,.5);}
+.bbk.bbspace{border-radius:6px;clip-path:polygon(0 0,100% 0,91.5% 100%,8.5% 100%);
+  background:linear-gradient(90deg,rgba(255,255,255,.28),rgba(0,0,0,0) 28%) top/100% 9% no-repeat,
+   linear-gradient(180deg,#a6a6a6,#6e6e6e 9%,#565656 34%,#4e4e4e 64%,#454545);
+  box-shadow:inset 0 2px 1px rgba(255,255,255,.4),inset 0 -3px 5px rgba(0,0,0,.5),0 3px 4px rgba(0,0,0,.5);}
+.portkb.swiping .bbk{pointer-events:none;}
+/* emoji panel overlays the key area when active */
+.bbemoji{position:absolute;left:0;top:112px;width:1080px;height:602px;display:none;flex-direction:column;background:#0c0c0e;z-index:5;}
+.bbemoji.show{display:flex;}
+.bbemoji-grid{flex:1;display:grid;grid-template-columns:repeat(9,1fr);gap:4px;overflow-y:auto;padding:10px;-webkit-overflow-scrolling:touch;}
+.bbemoji-grid .e{display:flex;align-items:center;justify-content:center;font-size:54px;height:98px;cursor:pointer;border-radius:10px;}
+.bbemoji-grid .e:active{background:rgba(142,123,255,.18);}
+.bbemoji-foot{display:flex;gap:8px;padding:8px;}
+.bbemoji-foot .tbtn{flex:1;min-width:0;}
 
 /* ── MODE SWITCHING ──────────────────────────── */
-.portkb.show{display:flex;}
-body.dock{align-items:flex-end;}
+body.dock{padding:0;align-items:stretch;background:#070707;}
 body.single{padding:0;display:block;}
 body.single .halves{display:block;width:100%;height:100%;}
 body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3vh,26px);
@@ -233,7 +253,8 @@ const WORDS = ("the be to of and a in that have it for not on with he as you do 
 "new want because any these give day most thanks hello please sorry okay yeah keyboard phone message "+
 "today tomorrow tonight really something someone everything maybe probably definitely keeb keys").split(' ');
 let curWord='', portMode=false, swipeMode='cursor', emojiOn=false;
-let keysEl, suggEl, emojiEl, emojiBtn, symBtn;
+let keysEl, suggEl, emojiEl, emojiBtn, symBtn, shiftBtn;
+const KBW=1080, KBH=714;   // portrait canvas (scaled to fit width)
 const EMOJI = ("😀 😁 😂 🤣 😊 😇 🙂 😉 😍 😘 😗 😜 🤪 🤨 🧐 🤓 😎 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 "+
 "😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 😬 🙄 😴 🤤 😪 🤐 🥴 "+
 "👍 👎 👌 ✌️ 🤞 🤟 🤘 👏 🙌 🙏 💪 👀 🔥 ✨ 🎉 🎊 ❤️ 🧡 💛 💚 💙 💜 🖤 💔 💯 ✅ ❌ ⭐ "+
@@ -241,7 +262,7 @@ const EMOJI = ("😀 😁 😂 🤣 😊 😇 🙂 😉 😍 😘 😗 😜 🤪
 
 function refreshSugg(){
   if(!portMode) return;
-  const slots=[...document.querySelectorAll('.sugg .s')];
+  const slots=[...document.querySelectorAll('.bbsugg .s')];
   const w=curWord.toLowerCase();
   const top = w ? WORDS.filter(x=>x.startsWith(w) && x!==w).slice(0,3) : [];
   slots.forEach((s,i)=>{ const word=top[i]||''; s.textContent=word; s.dataset.word=word; s.classList.toggle('best', i===0 && !!word); });
@@ -277,13 +298,19 @@ function onFn(p){
     case '?123':  setAlt(!altOn); break;
   }
 }
-function setShift(v){ shiftOn=v; document.querySelectorAll('.key.k-shift').forEach(e=>e.classList.toggle('on',v)); }
+function setShift(v){ shiftOn=v;
+  document.querySelectorAll('.key.k-shift').forEach(e=>e.classList.toggle('on',v));
+  if(shiftBtn) shiftBtn.classList.toggle('on',v);
+}
 function setAlt(v){
   altOn=v;
   if(symBtn) symBtn.classList.toggle('on',v);
   document.querySelectorAll('.key.k-alt').forEach(e=>e.classList.toggle('on',v));
   document.querySelectorAll('.key[data-alt]').forEach(e=>{
     e.firstChild.textContent = v ? e.dataset.alt : e.dataset.primary;
+  });
+  document.querySelectorAll('.bbk[data-alt]').forEach(e=>{
+    const sp=e.querySelector('span'); if(sp) sp.textContent = v ? e.dataset.alt : e.dataset.primary;
   });
 }
 
@@ -328,66 +355,103 @@ buildCols(document.getElementById('padR'), COLS_R, STAG_R);
 buildThumb(document.getElementById('thumbL'), THUMB_L);
 buildThumb(document.getElementById('thumbR'), THUMB_R);
 
-/* ── portrait QWERTY ─────────────────────────── */
-function mkTool(label, cls){
-  const d=document.createElement('div'); d.className='tool'+(cls?' '+cls:''); d.innerHTML=label; return d;
+/* ── portrait: BlackBerry Passport (scaled canvas) ── */
+const BKICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 H21 V19 H9 L3 12 Z"/><path d="M12.5 9 L17 15 M17 9 L12.5 15"/></svg>';
+const ENTERICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7 V12.5 H7"/><path d="M11 8 L6.5 12.5 L11 17"/></svg>';
+// 10-column grid geometry (canvas units): left = PAD + col*COLW, width KEYW
+const PAD=4, COLW=108, KEYW=100;
+const colX = c => PAD + c*COLW;
+
+function mkTbtn(html, cls){
+  const d=document.createElement('div'); d.className='tbtn'+(cls?' '+cls:''); d.innerHTML=html; return d;
 }
+// a positioned Passport keycap
+function mkBBkey(opt){
+  const {x,y,w,h,p,a,fn,right,icon}=opt;
+  const d=document.createElement('button'); d.type='button';
+  d.className='bbk'+(right?' r':'')+(fn==='space'?' bbspace':'');
+  d.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+  if(icon){ d.innerHTML=icon; }
+  else if(fn!=='space'){ const s=document.createElement('span'); s.textContent=p; d.appendChild(s); }
+  if(a){ d.dataset.primary=p; d.dataset.alt=a; }
+  d.addEventListener('click',()=>{ if(fn) onFn(fn); else onLetter({p,a}); });
+  return d;
+}
+
 function buildPortrait(){
   const host=document.getElementById('portkb'); host.innerHTML='';
+  const fit=document.createElement('div'); fit.className='bbfit';
+  const kb=document.createElement('div');  kb.className='bbkb'; kb.style.height=KBH+'px';
+  fit.appendChild(kb); host.appendChild(fit);
 
-  // ── top toolbar: symbols / emoji / GIF … enter ──
-  const tb=document.createElement('div'); tb.className='toolbar';
-  symBtn   = mkTool('?123');                 symBtn.addEventListener('click',()=>{ if(emojiOn) setEmoji(false); onFn('?123'); });
-  emojiBtn = mkTool('😊');                    emojiBtn.addEventListener('click',()=>setEmoji(!emojiOn));
-  const gifBtn = mkTool('GIF');               gifBtn.addEventListener('click',()=>flashHint('GIF search needs internet — coming soon'));
-  const ret = mkTool('<span>⏎</span>','ret'); ret.addEventListener('click',()=>onFn(ENTER));
-  tb.append(symBtn, emojiBtn, gifBtn, ret);
-  host.appendChild(tb);
+  // ── virtual toolbar: shift / symbols / emoji / GIF ──
+  const tb=document.createElement('div'); tb.className='bbtool';
+  shiftBtn = mkTbtn('⇧');    shiftBtn.addEventListener('click',()=>setShift(!shiftOn));
+  symBtn   = mkTbtn('?123');  symBtn.addEventListener('click',()=>{ if(emojiOn) setEmoji(false); onFn('?123'); });
+  emojiBtn = mkTbtn('😊');    emojiBtn.addEventListener('click',()=>setEmoji(!emojiOn));
+  const gifBtn = mkTbtn('GIF'); gifBtn.addEventListener('click',()=>flashHint('GIF search needs internet — coming soon'));
+  tb.append(shiftBtn, symBtn, emojiBtn, gifBtn, mkTbtn('','spacer'));
+  kb.appendChild(tb);
 
-  // ── suggestion bar + swipe-mode toggle ──
-  suggEl=document.createElement('div'); suggEl.className='sugg';
+  // ── silver suggestion strip (above the keys) ──
+  suggEl=document.createElement('div'); suggEl.className='bbsugg';
   for(let i=0;i<3;i++){ const s=document.createElement('div'); s.className='s';
     s.addEventListener('click',()=>acceptWord(s.dataset.word)); suggEl.appendChild(s); }
-  const pill=document.createElement('div'); pill.className='modepill'; pill.textContent='⇄ cursor';
-  pill.addEventListener('click',()=>{ swipeMode = swipeMode==='cursor' ? 'type' : 'cursor';
-    pill.textContent = swipeMode==='cursor' ? '⇄ cursor' : '⇄ type'; });
+  const pill=document.createElement('div'); pill.className='pill'; pill.textContent='⇄ cursor';
+  pill.addEventListener('click',()=>{ swipeMode = swipeMode==='cursor'?'type':'cursor';
+    pill.textContent = swipeMode==='cursor'?'⇄ cursor':'⇄ type'; });
   suggEl.appendChild(pill);
-  host.appendChild(suggEl);
+  kb.appendChild(suggEl);
 
-  // ── exact Passport 3 rows; ?123 overlays numbers + symbols ──
-  keysEl=document.createElement('div'); keysEl.className='keys';
-  const r1='QWERTYUIOP'.split('').map((c,i)=>({p:c,a:'1234567890'[i]}));
-  const a2='@#$_&-+()'.split('');
-  const r2='ASDFGHJKL'.split('').map((c,i)=>({p:c,a:a2[i]}));
-  const a3=['*','"',"'",':',';','!','?'];
-  const left3 =['Z','X','C','V'].map((c,i)=>({p:c,a:a3[i]}));
-  const right3=['B','N','M'].map((c,i)=>({p:c,a:a3[i+4]}));
-  // ⇧ Z X C V [space] B N M ⌫ — space centred, the Passport signature
-  const r3=[{fn:SHIFT}].concat(left3,[{fn:'space'}],right3,[{fn:BKSP}]);
-  [{keys:r1,fret:false},{keys:r2,fret:true},{keys:r3,fret:true}].forEach(r=>{
-    const row=document.createElement('div'); row.className='prow'+(r.fret?' fret':'');
-    r.keys.forEach(k=>{ const el = k.fn ? mkFn(k) : mkKey(k); if(k.wide) el.classList.add('wide'); row.appendChild(el); });
-    keysEl.appendChild(row);
-  });
-  host.appendChild(keysEl);
+  // ── decorative metallic frets between the rows ──
+  [[366,22],[538,20]].forEach(([t,h])=>{ const f=document.createElement('div'); f.className='bbfret';
+    f.style.cssText=`top:${t}px;height:${h}px`; kb.appendChild(f); });
 
-  // ── emoji panel (hidden until 😊) ──
-  emojiEl=document.createElement('div'); emojiEl.className='emoji';
-  const grid=document.createElement('div'); grid.className='emoji-grid';
+  // ── three Passport rows (exact mockup layout) ──
+  keysEl=document.createElement('div');   // logical group (display toggled for emoji)
+  const NUM='1234567890', A2='@#$_&-+()'.split(''), A3=['*','"',"'",':',';','!','?'];
+  const rows=[
+    {y:216,h:150,keys:'QWERTYUIOP'.split('').map((c,i)=>({p:c,a:NUM[i]}))},
+    {y:388,h:150,keys:'ASDFGHJKL'.split('').map((c,i)=>({p:c,a:A2[i]})).concat([{fn:BKSP,icon:BKICON}])},
+    {y:558,h:150,keys:null}   // row 3 built explicitly (centred space)
+  ];
+  // rows 1 & 2
+  rows.slice(0,2).forEach(r=>r.keys.forEach((k,c)=>{
+    kb.appendChild(mkBBkey({x:colX(c),y:r.y,w:KEYW,h:r.h,p:k.p,a:k.a,fn:k.fn,icon:k.icon,right:c>=5}));
+  }));
+  // row 3: Z X C V [SPACE] B N M ⏎
+  ['Z','X','C','V'].forEach((c,i)=> kb.appendChild(mkBBkey({x:colX(i),y:558,w:KEYW,h:150,p:c,a:A3[i]})));
+  kb.appendChild(mkBBkey({x:colX(4),y:560,w:colX(5)+KEYW-colX(4),h:146,fn:'space'}));
+  ['B','N','M'].forEach((c,i)=> kb.appendChild(mkBBkey({x:colX(6+i),y:558,w:KEYW,h:150,p:c,a:A3[i+4],right:true})));
+  kb.appendChild(mkBBkey({x:colX(9),y:558,w:KEYW,h:150,fn:ENTER,icon:ENTERICON,right:true}));
+
+  // ── emoji panel (overlays the key area when active) ──
+  emojiEl=document.createElement('div'); emojiEl.className='bbemoji'; emojiEl.style.height=(KBH-112)+'px';
+  const grid=document.createElement('div'); grid.className='bbemoji-grid';
   EMOJI.forEach(em=>{ const e=document.createElement('div'); e.className='e'; e.textContent=em;
     e.addEventListener('click',()=>{ if(bridge) bridge.commitText(em); }); grid.appendChild(e); });
-  const foot=document.createElement('div'); foot.className='emoji-foot';
-  const abc=mkTool('ABC'); abc.addEventListener('click',()=>setEmoji(false));
-  const bk=mkTool('⌫');   bk.addEventListener('click',()=>onFn(BKSP));
-  foot.append(abc,bk);
-  emojiEl.append(grid,foot);
-  host.appendChild(emojiEl);
+  const foot=document.createElement('div'); foot.className='bbemoji-foot';
+  const abc=mkTbtn('ABC'); abc.addEventListener('click',()=>setEmoji(false));
+  const bk =mkTbtn(BKICON); bk.addEventListener('click',()=>onFn(BKSP));
+  foot.append(abc,bk); emojiEl.append(grid,foot);
+  kb.appendChild(emojiEl);
+  scalePortrait();
+}
+
+// scale the fixed 1080-wide canvas to the WebView width
+function scalePortrait(){
+  const fit=document.querySelector('.bbfit'), kb=document.querySelector('.bbkb');
+  if(!fit||!kb) return;
+  const s=fit.clientWidth/KBW;
+  kb.style.transform='scale('+s+')';
+  fit.style.height=(KBH*s)+'px';
 }
 
 function setEmoji(v){
   emojiOn=v;
-  if(keysEl) keysEl.style.display = v ? 'none' : 'flex';
-  if(suggEl) suggEl.style.display = v ? 'none' : 'flex';
+  document.querySelectorAll('.bbk').forEach(e=>e.style.visibility = v?'hidden':'visible');
+  if(suggEl) suggEl.style.visibility = v?'hidden':'visible';
+  document.querySelectorAll('.bbfret').forEach(e=>e.style.visibility = v?'hidden':'visible');
   if(emojiEl) emojiEl.classList.toggle('show',v);
   if(emojiBtn) emojiBtn.classList.toggle('on',v);
 }
@@ -396,7 +460,7 @@ function flashHint(msg){
   const slots=[...suggEl.querySelectorAll('.s')];
   slots.forEach(s=>{s.textContent='';s.classList.remove('best');});
   if(slots[0]){ slots[0].textContent=msg; slots[0].style.flex='3'; }
-  clearTimeout(flashHint._t); flashHint._t=setTimeout(()=>{ if(slots[0]) slots[0].style.flex=''; refreshSugg(); },1800);
+  clearTimeout(flashHint._t); flashHint._t=setTimeout(()=>{ if(slots[0]) slots[0].style.flex=''; refreshSugg(); },2200);
 }
 
 function attachSwipe(host){
@@ -456,11 +520,13 @@ function attachSwipe(host){
 
   if (bridge && port){
     portMode=true;
-    buildPortrait();
     const pk=document.getElementById('portkb');
     halves.style.display='none';
     pk.classList.add('show');
     document.body.classList.add('dock');
+    buildPortrait();          // builds + scales to current width
+    new ResizeObserver(scalePortrait).observe(pk);
+    addEventListener('resize', scalePortrait);
     attachSwipe(pk);
     refreshSugg();
     return;

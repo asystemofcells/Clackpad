@@ -219,10 +219,10 @@ class HorizKeebService : InputMethodService() {
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
             )
         } else {
-            // Portrait: size to the keyboard's own content (toolbar + suggestions
-            // + 3 rows ≈ 312dp) so there is no dead dark space above the keys.
+            // Portrait: the keyboard is a fixed 1080×714 canvas scaled to the
+            // view width, so the exact height is width × 714/1080 — no dead space.
             val h = if (isLandscape()) (dm.heightPixels * 0.62).toInt()
-                    else (312 * dm.density).toInt()
+                    else (dm.widthPixels * 714.0 / 1080.0).toInt()
             c.addView(
                 makeKeyboardWebView("port", null, opaque = true),
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h)
