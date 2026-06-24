@@ -481,6 +481,34 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   position:absolute;left:50%;transform:translateX(-50%);
   font-size:24px;color:var(--dim);opacity:.45;white-space:nowrap;pointer-events:none;
 }
+/* ── Phase 5 — AI surfaces (only shown when CFG.aiAvailable) ── */
+.bbai-btn{position:absolute;display:flex;align-items:center;justify-content:center;
+  border-radius:14px;background:linear-gradient(180deg,#2a2350,#1a1633);
+  border:1px solid rgba(142,123,255,.5);box-shadow:0 2px 6px rgba(0,0,0,.5);z-index:6;}
+.bbai-btn svg{width:60%;height:60%;fill:var(--v);}
+.bbai-btn:active{background:rgba(142,123,255,.3);}
+.bbai-btn.on{background:var(--v);} .bbai-btn.on svg{fill:#fff;}
+.bbai-cmpl{color:var(--v)!important;font-weight:700;}
+/* tone toolbar */
+.bbai-tb{position:absolute;display:none;align-items:center;gap:14px;z-index:7;
+  background:linear-gradient(180deg,#15122a,#0d0b1c);border-bottom:1px solid rgba(142,123,255,.25);
+  padding:0 18px;overflow-x:auto;white-space:nowrap;}
+.bbai-tb.show{display:flex;}
+.bbai-chip{flex:0 0 auto;padding:12px 26px;border-radius:18px;font-size:30px;font-weight:600;
+  color:#e9e7ff;background:rgba(142,123,255,.14);border:1px solid rgba(142,123,255,.34);}
+.bbai-chip:active{background:var(--v);color:#fff;}
+/* preview sheet */
+.bbai-sheet{position:absolute;left:0;top:0;width:100%;height:100%;z-index:30;display:none;
+  flex-direction:column;background:rgba(6,5,13,.93);backdrop-filter:blur(3px);padding:40px;}
+.bbai-sheet.show{display:flex;}
+.bbai-sheet .ttl{color:var(--v);font-size:30px;font-weight:700;letter-spacing:.04em;margin-bottom:18px;}
+.bbai-sheet .body{flex:1;overflow-y:auto;color:#f2f2f5;font-size:36px;line-height:1.42;
+  background:rgba(255,255,255,.05);border-radius:18px;padding:26px;border:1px solid rgba(255,255,255,.08);}
+.bbai-sheet .body.wait{color:var(--dim);font-style:italic;}
+.bbai-row{display:flex;gap:18px;margin-top:24px;}
+.bbai-act{flex:1;padding:26px;border-radius:18px;text-align:center;font-size:34px;font-weight:700;}
+.bbai-act.ins{background:var(--v);color:#fff;}
+.bbai-act.cxl{background:rgba(255,255,255,.08);color:#cfcdd8;}
 
 @media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half,.bbk,.bbnk,.lport-key{transition:none;}}
 </style>
@@ -584,6 +612,7 @@ let typedBuffer='';
 let cursorModeOn=false;
 let chinEl=null, menuEl=null, tpadEl=null, kbPopupEl=null;
 let ribbonEl=null, numpadEl=null, clipPanelEl=null, ohHandleEl=null;
+let aiBtnEl=null, aiTbEl=null, aiSheetEl=null, aiPending='';
 let symBtn=null, emojiBtn=null, cursorBtn=null, altBtn=null;
 const keyReg=[];
 
@@ -611,6 +640,9 @@ const CFG={
   trackballChrome:'silver',  // 'silver' | 'gold' | 'rose' | 'blue'
   oneHanded:'off',           // 'off' | 'left' | 'right' — compact one-handed layout
   os7Sym:false,              // OS7-style alt-symbol glyphs printed on keycaps + toolbar alt key
+  aiAvailable:false,         // Phase 5 — on-device GenAI (Gemini Nano) usable on this device
+  aiPredict:true,            // 5a — AI next-word augmentation (when available)
+  aiComplete:false,          // 5c — sentence-complete chip (opt-in, default off)
   inputMode:'letters'        // 'letters' | 'num' — set by Kotlin on field focus
 };
 
@@ -678,7 +710,7 @@ function refreshSugg(){
   if(keyMode!=='letters'){ ribbonEl.style.display='none'; return; }
   ribbonEl.style.display='flex';
   const w=curWord.toLowerCase();
-  if(!w){ ribbonEl.innerHTML=''; return; }
+  if(!w){ ribbonEl.innerHTML=''; maybeCompleteChip(); return; }
   const cands=WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length).slice(0,3);
   if(!cands.length){ ribbonEl.innerHTML=''; return; }
   const cap=curWord[0]&&curWord[0]!==curWord[0].toLowerCase();
@@ -702,6 +734,126 @@ function refreshSugg(){
     ribbonEl.append(mkItem(disp[2],false,cands[2]), sep(), mkItem(disp[0],true,cands[0]), sep(), mkItem(disp[1],false,cands[1]));
   }
 }
+
+/* ── Phase 5 — on-device AI (Gemini Nano via ML Kit) ───────────────── */
+const AI_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.1 5.4 5.4 2.1-5.4 2.1L12 17.5l-2.1-5.4L4.5 10l5.4-2.1z"/><path d="M18.5 14.5l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z"/></svg>';
+const AI_TONES=[['rephrase','Rephrase'],['shorten','Shorten'],['formal','Formal'],['casual','Casual'],['grammar','Fix grammar']];
+
+function buildAiUi(kb){
+  // Small ✦ button at the right edge of the ribbon → toggles the tone toolbar.
+  aiBtnEl=document.createElement('div'); aiBtnEl.className='bbai-btn';
+  const bs=Math.round(RIBBON_H*0.74);
+  aiBtnEl.style.cssText='top:'+(TH+Math.round((RIBBON_H-bs)/2))+'px;left:'+(KBW-bs-14)+'px;width:'+bs+'px;height:'+bs+'px;';
+  aiBtnEl.innerHTML=AI_ICON;
+  aiBtnEl.addEventListener('click',toggleAiTb);
+  kb.appendChild(aiBtnEl);
+
+  // Tone toolbar — sits over the ribbon row when expanded.
+  aiTbEl=document.createElement('div'); aiTbEl.className='bbai-tb';
+  aiTbEl.style.cssText='left:0;top:'+TH+'px;width:'+KBW+'px;height:'+RIBBON_H+'px;';
+  AI_TONES.forEach(([k,label])=>{
+    const c=document.createElement('div'); c.className='bbai-chip'; c.textContent=label;
+    c.addEventListener('click',()=>doAiRewrite(k));
+    aiTbEl.appendChild(c);
+  });
+  kb.appendChild(aiTbEl);
+
+  // Full-keyboard preview sheet for rewrite results.
+  aiSheetEl=document.createElement('div'); aiSheetEl.className='bbai-sheet';
+  aiSheetEl.style.height=KBH+'px';
+  aiSheetEl.innerHTML='<div class="ttl">AI REWRITE</div><div class="body"></div>'+
+    '<div class="bbai-row"><div class="bbai-act cxl">Cancel</div><div class="bbai-act ins">Insert</div></div>';
+  aiSheetEl.querySelector('.cxl').addEventListener('click',hideAiSheet);
+  aiSheetEl.querySelector('.ins').addEventListener('click',insertAiResult);
+  kb.appendChild(aiSheetEl);
+
+  updateAiUi();
+}
+
+/** Show/hide every AI surface based on detected device support. No stub UI. */
+function updateAiUi(){
+  const ok=!!CFG.aiAvailable;
+  if(aiBtnEl) aiBtnEl.style.display=ok?'flex':'none';
+  if(!ok){ if(aiTbEl) aiTbEl.classList.remove('show'); if(aiBtnEl) aiBtnEl.classList.remove('on'); hideAiSheet(); }
+}
+
+function toggleAiTb(){
+  if(!CFG.aiAvailable||!aiTbEl) return;
+  const show=!aiTbEl.classList.contains('show');
+  aiTbEl.classList.toggle('show',show);
+  aiBtnEl.classList.toggle('on',show);
+}
+
+/** Selected text, else recent text before the cursor (≤500 chars) for context. */
+function aiContextText(){
+  let t='';
+  if(bridge&&bridge.textBeforeCursor) try{ t=bridge.textBeforeCursor(500)||''; }catch(e){}
+  if(!t) t=typedBuffer.slice(-500);
+  return t.trim();
+}
+
+function doAiRewrite(tone){
+  if(!CFG.aiAvailable||!bridge||!bridge.aiRewrite) return;
+  const text=aiContextText();
+  if(!text){ return; }
+  aiPending=text;
+  showAiSheet(null);
+  try{ bridge.aiRewrite(text,tone); }catch(e){ onAiError('unavailable'); }
+}
+
+function showAiSheet(result){
+  if(!aiSheetEl) return;
+  const body=aiSheetEl.querySelector('.body');
+  if(result==null){ body.classList.add('wait'); body.textContent='Thinking on-device…'; }
+  else { body.classList.remove('wait'); body.textContent=result; }
+  aiSheetEl.dataset.result=result==null?'':result;
+  aiSheetEl.classList.add('show');
+}
+function hideAiSheet(){ if(aiSheetEl){ aiSheetEl.classList.remove('show'); aiSheetEl.dataset.result=''; } }
+
+function insertAiResult(){
+  const out=aiSheetEl&&aiSheetEl.dataset.result;
+  if(!out||!bridge){ hideAiSheet(); return; }
+  // Replace the context we sent: delete it, commit the rewrite.
+  const n=(aiPending||'').length;
+  for(let i=0;i<n;i++) bridge.deleteBack();
+  bridge.commitText(out);
+  typedBuffer=typedBuffer.slice(0,Math.max(0,typedBuffer.length-n))+out;
+  curWord=''; aiPending='';
+  if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('action');
+  hideAiSheet(); refreshSugg();
+}
+
+/** 5c — show a single "Complete →" chip at end-of-sentence (opt-in). */
+function maybeCompleteChip(){
+  // 5c uses Smart Reply, which runs broadly — gate on the opt-in only, not on
+  // Gemini-Nano availability (that gates the 5b rewrite tools).
+  if(!CFG.aiComplete||!ribbonEl) return;
+  const t=typedBuffer.replace(/\s+$/,'');
+  if(!/[.!?]$|[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]$/u.test(t)) return;
+  const chip=document.createElement('div');
+  chip.className='bbrbn-item primary bbai-cmpl'; chip.textContent='Complete →';
+  chip.addEventListener('click',requestComplete);
+  ribbonEl.append(chip);
+}
+function requestComplete(){
+  if(!bridge||!bridge.aiComplete) return;
+  if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('suggest');
+  try{ bridge.aiComplete(aiContextText()); }catch(e){}
+}
+
+/* ── async callbacks invoked from Kotlin (jsCall) ── */
+window.onAiSupport=function(ok){ CFG.aiAvailable=(ok===true||ok==='true'); updateAiUi(); refreshSugg(); };
+window.onAiRewrite=function(text){ showAiSheet(text||''); };
+window.onAiError=function(msg){ if(aiSheetEl){ const b=aiSheetEl.querySelector('.body'); b.classList.add('wait'); b.textContent='Couldn’t rewrite: '+(msg||'try again'); } };
+window.onAiComplete=function(arr){
+  let list=[]; try{ list=JSON.parse(arr)||[]; }catch(e){}
+  if(!list.length||!bridge) return;
+  const out=(typedBuffer.endsWith(' ')?'':' ')+list[0];
+  bridge.commitText(out); typedBuffer+=out; curWord='';
+  if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('suggest');
+  refreshSugg();
+};
 
 function acceptWord(word){
   if(!word||!bridge) return;
@@ -1005,6 +1157,7 @@ function buildPortrait(){
   keyReg.length=0;
   numpadEl=null;   // canvas is being rebuilt; buildNumpad() will create fresh
   ribbonEl=null; clipPanelEl=null; ohHandleEl=null;
+  aiBtnEl=null; aiTbEl=null; aiSheetEl=null;
   const host=document.getElementById('portkb'); host.innerHTML='';
   const fit=document.createElement('div'); fit.className='bbfit';
   const kb=document.createElement('div'); kb.className='bbkb';
@@ -1055,6 +1208,9 @@ function buildPortrait(){
   ribbonEl.style.cssText='left:0;top:'+TH+'px;width:'+KBW+'px;height:'+RIBBON_H+'px;';
   ribbonEl.style.display='none';
   kb.appendChild(ribbonEl);
+
+  /* ── Phase 5 — AI surfaces (revealed only when CFG.aiAvailable) ── */
+  buildAiUi(kb);
 
   /* ── expandable feature menu (5 items: Clipboard, Emoji, One-handed, Theme, GIF) ── */
   menuEl=document.createElement('div'); menuEl.className='bbmenu'; menuEl.style.height=KBH+'px';

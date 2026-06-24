@@ -31,6 +31,8 @@ class HorizKeebService : InputMethodService() {
     // Overlay strip windows used for the full-height landscape layout.
     private var leftStrip: WebView? = null
     private var rightStrip: WebView? = null
+    /** The docked portrait/landscape keyboard WebView — target for async JS pushes. */
+    private var mainView: WebView? = null
     private var overlayShown = false
 
     // Joystick key-repeat state
@@ -356,6 +358,41 @@ class HorizKeebService : InputMethodService() {
                 }
             }
         }
+
+        // ── Phase 5 — on-device AI bridge (all inference on-device, nothing logged) ──
+
+        /** Cached: whether GenAI rewrite/tone is available on this device. */
+        @JavascriptInterface
+        fun aiSupported(): Boolean = AiEngine.isSupported(this@HorizKeebService)
+
+        /** Re-run the async capability check; result pushed to JS onAiSupport(bool). */
+        @JavascriptInterface
+        fun aiRequestSupport() {
+            AiEngine.get(this@HorizKeebService).checkSupport { ok -> jsCall("onAiSupport", ok.toString()) }
+        }
+
+        /** Up to [n] chars of text before the cursor — AI context. On-device only. */
+        @JavascriptInterface
+        fun textBeforeCursor(n: Int): String =
+            currentInputConnection?.getTextBeforeCursor(n.coerceIn(1, 2000), 0)?.toString() ?: ""
+
+        /** 5b — rewrite/tone the text; result pushed to onAiRewrite / onAiError. */
+        @JavascriptInterface
+        fun aiRewrite(text: String, tone: String) {
+            val e = AiEngine.get(this@HorizKeebService)
+            if (tone == "grammar")
+                e.proofread(text, { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+            else
+                e.rewrite(text, tone, { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+        }
+
+        /** 5c — sentence-complete suggestions; result pushed to onAiComplete(jsonArray). */
+        @JavascriptInterface
+        fun aiComplete(context: String) {
+            AiEngine.get(this@HorizKeebService).smartReply(context) { list ->
+                jsCall("onAiComplete", jsonStringArray(list))
+            }
+        }
     }
 
     // ──────────────────────────────────────────────
@@ -416,10 +453,21 @@ class HorizKeebService : InputMethodService() {
     }
 
     private fun jsonStringArray(items: List<String>): String =
-        items.joinToString(",", "[", "]") { s ->
-            "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\""
+        items.joinToString(",", "[", "]") { jsStr(it) }
+
+    /** JSON-encode a single string (with surrounding quotes) for JS injection. */
+    private fun jsStr(s: String): String =
+        "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"")
+            .replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\""
+
+    /** Call a JS global function on the docked keyboard with one pre-encoded arg. */
+    private fun jsCall(fn: String, arg: String) {
+        handler.post {
+            mainView?.let { v ->
+                runCatching { v.evaluateJavascript("typeof $fn==='function'&&$fn($arg)", null) }
+            }
         }
+    }
 
     // Never enter landscape fullscreen "extract" mode — we manage our own UI.
     override fun onEvaluateFullscreenMode(): Boolean = false
@@ -469,19 +517,26 @@ class HorizKeebService : InputMethodService() {
             // same proportion (LANDPORT_CANVAS_H, kept in sync with keyboard.html
             // buildLandPort()). No overlay permission required — always docked.
             val h = (dm.widthPixels * LANDPORT_CANVAS_H / 3200.0).toInt()
-            c.addView(
-                makeKeyboardWebView("landport", null, opaque = true),
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h)
-            )
+            mainView = makeKeyboardWebView("landport", null, opaque = true)
+            c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
         } else {
             // Portrait: the keyboard is a 1637-wide canvas scaled to the view
             // width; its height grows with the fret/chin settings (see
             // portraitCanvasHeight, kept in sync with keyboard.html computeLayout).
             val h = (dm.widthPixels * portraitCanvasHeight() / 1637.0).toInt()
-            c.addView(
-                makeKeyboardWebView("port", null, opaque = true),
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h)
-            )
+            mainView = makeKeyboardWebView("port", null, opaque = true)
+            c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
+        }
+        // Phase 5: resolve on-device AI support in the background; when it lands,
+        // re-push config so the keyboard reveals its AI surfaces (no stub UI until then).
+        AiEngine.get(this).checkSupport { ok -> if (ok) handler.post { pushConfig() } }
+    }
+
+    /** Re-apply the current config JSON to the docked keyboard (e.g. after AI check). */
+    private fun pushConfig() {
+        val v = mainView ?: return
+        runCatching {
+            v.evaluateJavascript("typeof applyConfig==='function'&&applyConfig(${buildConfigJson()})", null)
         }
     }
 
@@ -676,13 +731,18 @@ class HorizKeebService : InputMethodService() {
         val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
         val oneHanded    = (p.getString("one_handed", "off") ?: "off")
         val os7Sym       = p.getBoolean("os7_sym", false)
+        val aiAvailable  = AiEngine.isSupported(this)
+        val aiPredict    = p.getBoolean("ai_predict", true)
+        val aiComplete   = p.getBoolean("ai_complete", false)
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
             """"puncRow":$puncRow,"symRow":$symRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
-            """"oneHanded":"$oneHanded","os7Sym":$os7Sym,"inputMode":"$currentInputMode"}"""
+            """"oneHanded":"$oneHanded","os7Sym":$os7Sym,""" +
+            """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
+            """"inputMode":"$currentInputMode"}"""
     }
 
     private fun sendArrow(direction: String) {

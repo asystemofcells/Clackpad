@@ -80,46 +80,7 @@ class SettingsActivity : Activity() {
         }
         titleRow.addView(backBtn); titleRow.addView(titleView)
         root.addView(titleRow)
-
-        // ── Live preview ─────────────────────────────────────────────────────────
-        root.addView(sectionLabel("Live Preview", d))
-        val testField = EditText(this).apply {
-            hint = "Type here to test typing, auto-cap, double-space…"
-            setTextColor(FG); setHintTextColor(Color.parseColor("#666677")); textSize = 16f
-            setBackgroundColor(Color.parseColor("#16141F"))
-            setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
-                        InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            isFocusable = true; isFocusableInTouchMode = true
-            // The on-screen IME would cover the preview; we type via the preview only.
-            showSoftInputOnFocus = false
-        }
-        root.addView(testField, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).also { it.bottomMargin = gap8 })
-
-        val pv = WebView(this).apply {
-            settings.apply {
-                javaScriptEnabled = true; domStorageEnabled = true
-                setSupportZoom(false); builtInZoomControls = false; displayZoomControls = false
-                loadWithOverviewMode = true; useWideViewPort = true
-                cacheMode = WebSettings.LOAD_NO_CACHE
-            }
-            setBackgroundColor(0xFF07060D.toInt())
-            addJavascriptInterface(PreviewBridge(testField), "AndroidBridge")
-            webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView, url: String) {
-                    previewReady = true
-                    refreshPreview()
-                }
-            }
-            loadUrl("file:///android_asset/keyboard.html?mode=port")
-        }
-        preview = pv
-        // Tall enough for a typical keyboard incl. extra rows; canvas scales to width.
-        val pvH = (resources.displayMetrics.heightPixels * 0.34).toInt()
-        root.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, pvH))
-        root.addView(hintText("Changes below update this preview live. Tap keys to test.", d))
+        root.addView(hintText("Every change below updates the live keyboard docked at the bottom — what you see is what you type.", d))
 
         // ── Key Height ─────────────────────────────────────────────────────────
         root.addView(divider(d))
@@ -279,10 +240,103 @@ class SettingsActivity : Activity() {
         root.addView(switchRow("Vibrate on keypress", "vibrate_on", true, prefs, d))
         root.addView(hintText("Short haptic tap feedback on each keypress.", d))
 
-        val scroll = ScrollView(this)
-        scroll.setBackgroundColor(BG)
-        scroll.addView(root)
-        setContentView(scroll)
+        // ── On-Device AI (Phase 5) ───────────────────────────────────────────────
+        root.addView(divider(d))
+        root.addView(sectionLabel("On-Device AI", d))
+        val aiStatus = TextView(this).apply {
+            text = "Checking device support…"; textSize = 13f
+            setTextColor(Color.parseColor("#9A93C0")); setPadding(0, 0, 0, (8*d).toInt())
+        }
+        root.addView(aiStatus)
+        AiEngine.get(this).checkSupport { ok ->
+            runOnUiThread {
+                aiStatus.text = if (ok)
+                    "Gemini Nano is available on this device — rewrite & tone tools are on."
+                else
+                    "Gemini Nano isn't available on this chipset. Smart complete still works; " +
+                        "rewrite/tone tools stay hidden. Predictions use the on-device dictionary."
+                aiStatus.setTextColor(if (ok) ACCENT else Color.parseColor("#9A93C0"))
+                notifyChanged()
+            }
+        }
+        root.addView(switchRow("AI next-word predictions", "ai_predict", true, prefs, d))
+        root.addView(hintText("Augments suggestions with on-device AI when supported; falls back to the dictionary otherwise.", d))
+        root.addView(switchRow("Smart sentence complete", "ai_complete", false, prefs, d))
+        root.addView(hintText("Shows a “Complete →” chip at the end of a sentence. Off by default.", d))
+        root.addView(hintText("All AI runs entirely on your device. No text is ever sent off-device, logged, or shared.", d))
+
+        // ── Scrollable options (above) + docked WYSIWYG preview (below) ───────────
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(BG)
+            isFillViewport = true
+            addView(root)
+        }
+
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BG)
+        }
+        outer.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        outer.addView(buildPreviewDock(d))
+        setContentView(outer)
+    }
+
+    /** The always-visible WYSIWYG keyboard preview docked at the bottom of Settings. */
+    private fun buildPreviewDock(d: Float): View {
+        val gap8 = (8 * d).toInt()
+        val dock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#0A0912"))
+            setPadding((14*d).toInt(), gap8, (14*d).toInt(), gap8)
+            // subtle top hairline
+            val border = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#0A0912"))
+                setStroke((1*d).toInt(), Color.parseColor("#262238"))
+            }
+            background = border
+        }
+        dock.addView(TextView(this).apply {
+            text = "LIVE PREVIEW"; textSize = 10f; setTextColor(Color.parseColor("#7A6FB0"))
+            letterSpacing = 0.18f; setTypeface(null, Typeface.BOLD)
+            setPadding(0, 0, 0, gap8 / 2)
+        })
+        val testField = EditText(this).apply {
+            hint = "Type here to feel it — colours, rows, auto-cap, double-space…"
+            setTextColor(FG); setHintTextColor(Color.parseColor("#666677")); textSize = 15f
+            setBackgroundColor(Color.parseColor("#16141F"))
+            setPadding((12*d).toInt(), (10*d).toInt(), (12*d).toInt(), (10*d).toInt())
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                        InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            isFocusable = true; isFocusableInTouchMode = true
+            showSoftInputOnFocus = false
+            maxLines = 2
+        }
+        dock.addView(testField, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).also { it.bottomMargin = gap8 })
+
+        val pv = WebView(this).apply {
+            settings.apply {
+                javaScriptEnabled = true; domStorageEnabled = true
+                setSupportZoom(false); builtInZoomControls = false; displayZoomControls = false
+                loadWithOverviewMode = true; useWideViewPort = true
+                cacheMode = WebSettings.LOAD_NO_CACHE
+            }
+            setBackgroundColor(0xFF07060D.toInt())
+            addJavascriptInterface(PreviewBridge(this@SettingsActivity, testField), "AndroidBridge")
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    previewReady = true
+                    refreshPreview()
+                }
+            }
+            loadUrl("file:///android_asset/keyboard.html?mode=port")
+        }
+        preview = pv
+        val pvH = (resources.displayMetrics.heightPixels * 0.32).toInt()
+        dock.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, pvH))
+        return dock
     }
 
     override fun onDestroy() {
@@ -294,37 +348,8 @@ class SettingsActivity : Activity() {
     // ── live preview plumbing ────────────────────────────────────────────────────
 
     /** Build the same config JSON the IME service sends to keyboard.html. */
-    private fun buildConfigJson(): String {
-        val p = prefs
-        val cw           = (p.getString("colorway", "black") ?: "black")
-        val fretCw       = (p.getString("fret_colorway", "silver") ?: "silver")
-        val rails        = p.getBoolean("rails_on", false)
-        val fretH        = p.getInt("fret_h", 28)
-        val keyH         = p.getFloat("key_h", 1.0f)
-        val chinOn       = p.getBoolean("chin_on", false)
-        val chinH        = p.getInt("chin_h", 64)
-        val chinText     = (p.getString("chin_text", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
-        val padOn        = p.getBoolean("toolbar_pad", false)
-        val autocap      = p.getBoolean("autocap_on", true)
-        val dblspace     = p.getBoolean("dblspace_on", true)
-        val longpress    = p.getInt("longpress_ms", 300)
-        val puncRow      = p.getBoolean("punc_row", false)
-        val symRow       = p.getBoolean("sym_row", false)
-        val popup        = p.getBoolean("popup_on", true)
-        val vibrate      = p.getBoolean("vibrate_on", true)
-        val trackpadMode = (p.getString("trackpad_mode", "optical") ?: "optical")
-        val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
-        val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
-        val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
-        val os7Sym       = p.getBoolean("os7_sym", false)
-        return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
-            """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$padOn,""" +
-            """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
-            """"puncRow":$puncRow,"symRow":$symRow,"popup":$popup,"vibrate":$vibrate,""" +
-            """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
-            """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","os7Sym":$os7Sym,""" +
-            """"inputMode":"letters"}"""
-    }
+    private fun buildConfigJson(): String =
+        KbConfig.buildPreviewJson(prefs, AiEngine.isSupported(this))
 
     private fun refreshPreview() {
         val pv = preview ?: return
@@ -332,47 +357,6 @@ class SettingsActivity : Activity() {
         pv.evaluateJavascript(
             "typeof applyConfig==='function' && applyConfig(${buildConfigJson()})", null
         )
-    }
-
-    /** Minimal JS→Kotlin bridge that routes typing into the preview test field. */
-    inner class PreviewBridge(private val field: EditText) {
-        private fun ui(block: () -> Unit) = runOnUiThread(block)
-
-        @JavascriptInterface fun commitText(text: String) = ui {
-            val s = field.selectionStart.coerceAtLeast(0)
-            val e = field.selectionEnd.coerceAtLeast(0)
-            field.text.replace(minOf(s, e), maxOf(s, e), text)
-            field.setSelection((minOf(s, e) + text.length).coerceAtMost(field.text.length))
-        }
-        @JavascriptInterface fun deleteBack() = ui {
-            val s = field.selectionStart
-            if (s > 0) { field.text.delete(s - 1, s) }
-        }
-        @JavascriptInterface fun pressEnter() = commitText("\n")
-        @JavascriptInterface fun pointerReady(): Boolean = false
-        @JavascriptInterface fun vibrate(type: String = "key") = ui {
-            val v = getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator ?: return@ui
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
-                v.vibrate(android.os.VibrationEffect.createOneShot(10, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
-            else @Suppress("DEPRECATION") v.vibrate(10)
-        }
-        // No-ops for the rest of the bridge surface in preview mode.
-        @JavascriptInterface fun moveCursor(steps: Int) {}
-        @JavascriptInterface fun moveCursorVert(steps: Int) {}
-        @JavascriptInterface fun selectWord() {}
-        @JavascriptInterface fun selectExtend(steps: Int) {}
-        @JavascriptInterface fun selectAll() {}
-        @JavascriptInterface fun onArrowStart(direction: String) {}
-        @JavascriptInterface fun onArrowEnd() {}
-        @JavascriptInterface fun onTrackpadDelta(dx: Float, dy: Float) {}
-        @JavascriptInterface fun onTrackpadClick(secondary: Boolean) {}
-        @JavascriptInterface fun padMove(dx: Float, dy: Float) {}
-        @JavascriptInterface fun padClick(secondary: Boolean) {}
-        @JavascriptInterface fun padScroll(dx: Float, dy: Float) {}
-        @JavascriptInterface fun padPinch(factor: Float) {}
-        @JavascriptInterface fun setColorway(cw: String) {}
-        @JavascriptInterface fun openSettings() {}
-        @JavascriptInterface fun startVoice() {}
     }
 
     // ── helpers ────────────────────────────────────────────────────────────────

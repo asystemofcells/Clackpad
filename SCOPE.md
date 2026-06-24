@@ -39,15 +39,15 @@ auto-expands to the full side-strip layout.
 - [x] **Clipboard manager** — on-device recent clips, tap to paste (shipped).
 - [x] **One-handed / float mode** — shift split to one side (shipped; needs the
       6c tuning: ~65% width, persist side, landscape auto-expands full).
-- [ ] **Iconify toolbar icons** — replace hand-drawn SVGs with a consistent set
-      from iconify (bundled SVGs, no network).
+- [x] **Iconify toolbar icons** — replaced hand-drawn SVGs with the Lucide set
+      (bundled inline, no network).
 
 ## New product asks
 
-- **Immersive WYSIWYG Settings** — keyboard preview docked at the bottom of the
-  Settings screen; changes apply live so you see what you configure. This same
-  preview is the **home screen** (`SetupActivity`), preview **on by default**,
-  styled to sell. Add a quick **fly-through / tutorial** for new users.
+- [x] **Immersive WYSIWYG Settings** — keyboard preview docked at the bottom of
+  the Settings screen; changes apply live. The same preview is the **home
+  screen** (`SetupActivity`), on by default, styled to sell, with a 5-step
+  first-run **fly-through** (re-openable via the Tour button).
 - **OS7-style symbols opt-in** — optional BlackBerry-OS7-style symbol glyphs on
   the keycaps; enabling it also surfaces a **symbols key** in the
   trackpad / digital-buttons row.
@@ -62,6 +62,14 @@ auto-expands to the full side-strip layout.
 ---
 
 ## Phase 5 — On-Device AI Layer (ML Kit GenAI / Gemini Nano)
+
+> **Status:** scaffolding + 5b/5c implemented. `AiEngine.kt` does real ML Kit
+> capability detection (chipset pre-check + `checkFeatureStatus`), 5b Rewrite/
+> Tone + Fix-grammar via `genai-rewriting`/`genai-proofreading`, and 5c via
+> `smart-reply`. All AI UI in keyboard.html gates on `CFG.aiAvailable` (no stub
+> UI on unsupported devices). 5a still uses the classical dictionary (no stable
+> ML Kit next-word API; AICore generic inference is the future drop-in). On-device
+> inference is untestable in CI — verify on a Gemini-Nano phone before release.
 
 **Prerequisites**
 - Runtime device-support check via ML Kit GenAI SDK

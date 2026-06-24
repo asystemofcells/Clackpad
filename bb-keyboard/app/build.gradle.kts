@@ -47,4 +47,14 @@ dependencies {
     // Shizuku — optional system-pointer control (real trackpad on supported devices)
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+
+    // Phase 5 — on-device AI. All inference runs on-device; nothing is transmitted.
+    // Smart Reply (5c) is a classic on-device model that runs on essentially any
+    // device. GenAI Rewriting/Proofreading (5b) are backed by Gemini Nano and only
+    // activate on supported chipsets (Snapdragon 8 Elite, Dimensity 9400, Exynos
+    // 2500); on everything else AiEngine reports unsupported and the UI hides.
+    implementation("com.google.mlkit:smart-reply:17.0.4")
+    implementation("com.google.mlkit:genai-rewriting:1.0.0-beta1")
+    implementation("com.google.mlkit:genai-proofreading:1.0.0-beta1")
+    implementation("com.google.guava:guava:33.2.1-android")
 }
