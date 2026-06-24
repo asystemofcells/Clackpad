@@ -1,4 +1,4 @@
-package com.mdhv.horizkeeb
+package com.clackpad.ime
 
 import android.app.Activity
 import android.content.Context
@@ -28,7 +28,7 @@ import android.widget.TextView
 /**
  * Settings screen for Horizkeeb.
  * Fully programmatic UI — no XML layouts.
- * Stores prefs in SharedPreferences("horizkeeb_prefs").
+ * Stores prefs in SharedPreferences("clackpad_prefs").
  *
  * A live keyboard preview sits at the top: it renders the real keyboard.html
  * with the current settings and types into a test field, so every option
@@ -36,7 +36,7 @@ import android.widget.TextView
  */
 class SettingsActivity : Activity() {
 
-    private val PREFS  = "horizkeeb_prefs"
+    private val PREFS  = "clackpad_prefs"
     private val BG     = Color.parseColor("#0C0B14")
     private val FG     = Color.parseColor("#E9E9EC")
     private val ACCENT = Color.parseColor("#8E7BFF")
@@ -75,7 +75,7 @@ class SettingsActivity : Activity() {
             setPadding(0, 0, gap8, 0); setOnClickListener { finish() }
         }
         val titleView = TextView(this).apply {
-            text = "Horizkeeb Settings"; textSize = 20f; setTextColor(FG)
+            text = "Clackpad Settings"; textSize = 20f; setTextColor(FG)
             setTypeface(null, Typeface.BOLD)
         }
         titleRow.addView(backBtn); titleRow.addView(titleView)
@@ -237,14 +237,11 @@ class SettingsActivity : Activity() {
         ), prefs, d))
         root.addView(hintText("Surface finish of the optical trackpad.", d))
 
-        // ── Predictions ─────────────────────────────────────────────────────────
+        // Haptics intensity
         root.addView(divider(d))
-        root.addView(sectionLabel("Predictions", d))
-        root.addView(radioPicker("sugg_mode", "bar", listOf(
-            "bar"  to "Suggestion bar — chips in toolbar (Default)",
-            "fret" to "Classic fret — words float above keys"
-        ), prefs, d))
-        root.addView(hintText("Bar: tap a word chip in the toolbar strip. Fret: flick up on a key to accept the prediction shown above it.", d))
+        root.addView(sectionLabel("Haptics Intensity", d))
+        root.addView(intSeekRow("Intensity", "haptics_intensity_int", 0, 10, 7, prefs, d,
+            hint = "0 = off · 10 = maximum. Scales all vibration primitives."))
 
         // ── Bottom chin ────────────────────────────────────────────────────────
         root.addView(divider(d))
@@ -315,7 +312,6 @@ class SettingsActivity : Activity() {
         val vibrate      = p.getBoolean("vibrate_on", true)
         val trackpadMode = (p.getString("trackpad_mode", "optical") ?: "optical")
         val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
-        val suggMode     = (p.getString("sugg_mode", "bar") ?: "bar")
         val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
         val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
@@ -323,7 +319,7 @@ class SettingsActivity : Activity() {
             """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
             """"puncRow":$puncRow,"symRow":$symRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
-            """"suggMode":"$suggMode","trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
+            """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"inputMode":"letters"}"""
     }
 
@@ -351,7 +347,7 @@ class SettingsActivity : Activity() {
         }
         @JavascriptInterface fun pressEnter() = commitText("\n")
         @JavascriptInterface fun pointerReady(): Boolean = false
-        @JavascriptInterface fun vibrate() = ui {
+        @JavascriptInterface fun vibrate(type: String = "key") = ui {
             val v = getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator ?: return@ui
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
                 v.vibrate(android.os.VibrationEffect.createOneShot(10, android.os.VibrationEffect.DEFAULT_AMPLITUDE))

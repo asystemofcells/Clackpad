@@ -228,11 +228,6 @@ body{
 .bbfret{position:absolute;background:var(--fret-bg);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(0,0,0,.42);}
 
-/* Floating prediction words on the frets */
-.fretw{position:absolute;display:flex;align-items:center;justify-content:center;
-  font-weight:600;color:var(--fret-txt);white-space:nowrap;overflow:hidden;pointer-events:none;}
-.fretw.best{font-weight:800;color:var(--fret-best);}
-
 /* Bottom chin — engraved label, centred both axes */
 .bbchin{position:absolute;left:0;width:1637px;background:var(--chin-bg);
   display:flex;align-items:center;justify-content:center;
@@ -424,6 +419,35 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .lport-tpad-glow{position:absolute;width:50%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
   background:radial-gradient(ellipse,rgba(142,123,255,.28),transparent 70%);opacity:0;transition:opacity .16s;pointer-events:none;}
 
+/* ── Suggestion ribbon (Phase 2) ── */
+.bbrbn{
+  position:absolute;display:flex;align-items:stretch;
+  background:
+    radial-gradient(circle,rgba(142,123,255,.04) 1px,transparent 1.3px) 0 0/14px 14px,
+    linear-gradient(180deg,rgba(255,255,255,.04) 0%,rgba(255,255,255,.01) 100%);
+  border-bottom:1px solid rgba(255,255,255,.06);
+  overflow:hidden;
+}
+.bbrbn-item{
+  flex:1;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;color:var(--dim);font-size:30px;font-weight:500;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  padding:0 18px;pointer-events:auto;border-radius:6px;margin:6px 4px;
+  transition:background .08s;
+}
+.bbrbn-item.primary{
+  color:#fff;font-weight:600;
+  background:rgba(142,123,255,.10);
+  border:1px solid rgba(142,123,255,.20);
+  border-radius:6px;
+}
+.bbrbn-item:active,.bbrbn-item:not(.empty):hover{background:rgba(142,123,255,.18);}
+.bbrbn-sep{width:1px;align-self:stretch;background:rgba(255,255,255,.07);margin:10px 0;}
+.bbrbn-swipe-hint{
+  position:absolute;left:50%;transform:translateX(-50%);
+  font-size:24px;color:var(--dim);opacity:.45;white-space:nowrap;pointer-events:none;
+}
+
 @media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half,.bbk,.bbnk,.lport-key{transition:none;}}
 </style>
 </head>
@@ -524,8 +548,8 @@ let keyMode='letters';
 let emojiPage=0;
 let typedBuffer='';
 let cursorModeOn=false;
-let fretEl=null, chinEl=null, menuEl=null, tpadEl=null, kbPopupEl=null;
-let suggBarEl=null, numpadEl=null;
+let chinEl=null, menuEl=null, tpadEl=null, kbPopupEl=null;
+let ribbonEl=null, numpadEl=null;
 let symBtn=null, emojiBtn=null, cursorBtn=null;
 const keyReg=[];
 
@@ -549,7 +573,6 @@ const CFG={
   vibrate:true,       // haptic on keypress
   trackpadMode:'optical',    // 'optical' | 'trackball'
   trackballColor:'#8E7BFF',
-  suggMode:'bar',            // 'bar' (conventional strip) | 'fret' (classic flick-up)
   trackpadColorway:'dark',   // 'dark' | 'steel' | 'violet'
   trackballChrome:'silver',  // 'silver' | 'gold' | 'rose' | 'blue'
   inputMode:'letters'        // 'letters' | 'num' — set by Kotlin on field focus
@@ -560,6 +583,7 @@ const CFG={
  * the formula in sync with HorizKeebService.portraitCanvasHeight(). */
 const KBW=1637;
 const TH=114;   // toolbar height
+const RIBBON_H=56;
 const LIP=20;   // bright metallic top lip
 const BEZEL=40; // dark metallic bottom bezel
 const RAIL=62;  // side rail width when enabled
@@ -584,7 +608,7 @@ function computeLayout(){
   R2H_CUR = Math.round(108*kh);
   R3H_CUR = Math.round(112*kh);
 
-  LIP_Y=TH; CASE_TOP=TH;
+  LIP_Y=TH+RIBBON_H; CASE_TOP=TH+RIBBON_H;
 
   /* Optional sym row sits directly after the metallic lip; FR1 fret separates it from QWERTY */
   SYM_ROW_H = CFG.symRow ? Math.round(88*kh) : 0;
@@ -612,64 +636,34 @@ function computeLayout(){
 }
 computeLayout();
 
-/* ── BlackBerry flick-up prediction ──────────────────
- * Words float in the fret gap above the key of their NEXT letter;
- * flicking up on that key inserts the word. */
 function refreshSugg(){
-  if(!portMode) return;
-  /* ── suggestion bar mode ──────────────────────────── */
-  if(CFG.suggMode==='bar'){
-    if(fretEl) fretEl.innerHTML='';
-    keyReg.forEach(k=>k.predict='');
-    if(!suggBarEl) return;
-    suggBarEl.innerHTML='';
-    if(keyMode!=='letters') return;
-    const w=curWord.toLowerCase();
-    if(!w) return;
-    const cands=WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length).slice(0,8);
-    if(!cands.length) return;
-    const cap=curWord[0]&&curWord[0]!==curWord[0].toLowerCase();
-    cands.forEach((word,i)=>{
-      const disp=cap?word.charAt(0).toUpperCase()+word.slice(1):word;
-      const chip=document.createElement('div');
-      chip.className='bbsugg-chip'+(i===0?' best':'');
-      chip.textContent=disp;
-      chip.addEventListener('click',()=>acceptWord(word));
-      suggBarEl.appendChild(chip);
-    });
-    return;
-  }
-  /* ── classic fret mode ────────────────────────────── */
-  if(!fretEl) return;
-  if(suggBarEl) suggBarEl.innerHTML='';
-  fretEl.innerHTML='';
-  keyReg.forEach(k=>k.predict='');
-  if(keyMode!=='letters') return;
+  if(!portMode||!ribbonEl) return;
+  ribbonEl.innerHTML='';
+  if(keyMode!=='letters'){ ribbonEl.style.display='none'; return; }
+  ribbonEl.style.display='flex';
   const w=curWord.toLowerCase();
-  if(!w) return;
-  const cands=WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
-  if(!cands.length) return;
-  const best=cands[0];
+  if(!w){ ribbonEl.innerHTML=''; return; }
+  const cands=WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length).slice(0,3);
+  if(!cands.length){ ribbonEl.innerHTML=''; return; }
   const cap=curWord[0]&&curWord[0]!==curWord[0].toLowerCase();
-  const used={};
-  const ffs=Math.max(18, Math.min(36, Math.round(CFG.fretH*0.78)));
-  for(const word of cands){
-    const nc=word[w.length]; if(!nc) continue;
-    const key=nc.toUpperCase();
-    if(used[key]) continue;
-    const reg=keyReg.find(k=>k.p===key && !k.isPunc && !k.isSym);
-    if(!reg) continue;
-    used[key]=1; reg.predict=word;
-    const disp=cap?word.charAt(0).toUpperCase()+word.slice(1):word;
-    const gapY=reg.row===1?FR1_Y:reg.row===2?FR2_Y:FR3_Y;
-    const lbl=document.createElement('div');
-    lbl.className='fretw'+(word===best?' best':'');
-    lbl.style.cssText='font-size:'+ffs+'px;';
-    const cx=reg.x+KEY_W_CUR/2, ww=Math.min(340,Math.max(140,disp.length*ffs*0.64+40));
-    const left=Math.max(RAIL_CUR+4, Math.min(KBW-RAIL_CUR-ww-4, cx-ww/2));
-    lbl.style.cssText+='left:'+left+'px;top:'+gapY+'px;width:'+ww+'px;height:'+CFG.fretH+'px';
-    fretEl.appendChild(lbl);
-    lbl.textContent=disp;
+  const disp=cands.map(c=>cap?c.charAt(0).toUpperCase()+c.slice(1):c);
+  const mkItem=(text,isPrimary,word)=>{
+    const el=document.createElement('div');
+    el.className='bbrbn-item'+(isPrimary?' primary':'')+(text?'':' empty');
+    if(text) el.textContent=text;
+    if(word) el.addEventListener('click',()=>{
+      acceptWord(word);
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
+    });
+    return el;
+  };
+  const sep=()=>{ const s=document.createElement('div'); s.className='bbrbn-sep'; return s; };
+  if(cands.length===1){
+    ribbonEl.append(mkItem('',false,null), sep(), mkItem(disp[0],true,cands[0]), sep(), mkItem('',false,null));
+  } else if(cands.length===2){
+    ribbonEl.append(mkItem('',false,null), sep(), mkItem(disp[0],true,cands[0]), sep(), mkItem(disp[1],false,cands[1]));
+  } else {
+    ribbonEl.append(mkItem(disp[2],false,cands[2]), sep(), mkItem(disp[0],true,cands[0]), sep(), mkItem(disp[1],false,cands[1]));
   }
 }
 
@@ -679,6 +673,7 @@ function acceptWord(word){
   const out=(curWord&&curWord[0]!==curWord[0].toLowerCase())
     ?word.charAt(0).toUpperCase()+word.slice(1):word;
   bridge.commitText(out+' ');
+  if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
   typedBuffer=typedBuffer.slice(0,-(curWord.length))+out+' ';
   curWord=''; checkAutoCap(); refreshSugg();
 }
@@ -767,8 +762,7 @@ function setMode(mode){
     if(numpadEl) numpadEl.classList.add('show');
     if(symBtn)   symBtn.classList.remove('active');
     if(emojiBtn) emojiBtn.classList.remove('active');
-    if(suggBarEl) suggBarEl.innerHTML='';
-    if(fretEl)   fretEl.innerHTML='';
+    if(ribbonEl) ribbonEl.innerHTML='';
     return;
   }
   if(numpadEl) numpadEl.classList.remove('show');
@@ -867,7 +861,7 @@ function showKeyPopup(x,y,w,h,ch){
   if(!kbPopupEl) return;
   const pw=Math.round(w*1.3), ph=Math.round(h*1.1);
   kbPopupEl.style.left=Math.round(x+w/2-pw/2)+'px';
-  kbPopupEl.style.top=Math.max(TH+LIP,Math.round(y-ph+16))+'px';
+  kbPopupEl.style.top=Math.max(TH+RIBBON_H+LIP,Math.round(y-ph+16))+'px';
   kbPopupEl.style.width=pw+'px';
   kbPopupEl.style.height=ph+'px';
   kbPopupEl.querySelector('span').textContent=ch;
@@ -875,7 +869,6 @@ function showKeyPopup(x,y,w,h,ch){
 }
 function hideKeyPopup(){ if(kbPopupEl) kbPopupEl.style.display='none'; }
 
-const FLICK=30;
 function mkBBkey(opt){
   const {x,y,w,h,p,a,fn,right,icon,row,col,slot,isPunc,isSym}=opt;
   const d=document.createElement('button'); d.type='button';
@@ -887,7 +880,7 @@ function mkBBkey(opt){
 
   let reg=null;
   if(!fn&&p){
-    reg={el:d,p:p,a:a,x:x,row:row,col:col,slot:slot,predict:'',isPunc:!!isPunc,isSym:!!isSym,
+    reg={el:d,p:p,a:a,x:x,row:row,col:col,slot:slot,isPunc:!!isPunc,isSym:!!isSym,
       setGlyph:(g,emoji)=>{ if(span) span.textContent=g; d.classList.toggle('glyph',!!emoji); }};
     keyReg.push(reg);
   }
@@ -909,14 +902,10 @@ function mkBBkey(opt){
     clearHold();
     const dx=lx-sx, dy=ly-sy;
     if(Math.hypot(dx,dy)<14){
-      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate();
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
       if(fn) onFn(fn);
       else if(reg) pressKey(reg, held);
       return;
-    }
-    if(reg&&reg.predict&&keyMode==='letters'&&!cursorModeOn&&dy<-FLICK&&Math.abs(dy)>Math.abs(dx)){
-      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate();
-      acceptWord(reg.predict);
     }
   }
   d.addEventListener('touchstart',e=>{
@@ -961,16 +950,17 @@ function closeMenu(){ if(menuEl) menuEl.classList.remove('show'); }
 
 /* ── build portrait keyboard ─────────────────────── */
 function buildPortrait(){
+  glideCanvas=null; glideCtx=null; clearGlideTrail();
   keyReg.length=0;
   numpadEl=null;   // canvas is being rebuilt; buildNumpad() will create fresh
-  suggBarEl=null;
+  ribbonEl=null;
   const host=document.getElementById('portkb'); host.innerHTML='';
   const fit=document.createElement('div'); fit.className='bbfit';
   const kb=document.createElement('div'); kb.className='bbkb';
   kb.style.height=KBH+'px';
   fit.appendChild(kb); host.appendChild(fit);
 
-  /* ── Gboard-style icon toolbar (left | dead-centred tpad/sugg | right) ── */
+  /* ── Gboard-style icon toolbar (left | dead-centred tpad | right) ── */
   const tb=document.createElement('div'); tb.className='bbtool';
   const tbL=document.createElement('div'); tbL.className='bbtool-l';
   const tbC=document.createElement('div'); tbC.className='bbtool-c';
@@ -983,11 +973,6 @@ function buildPortrait(){
   const gearBtn=mkTicon(IC.gear,()=>{ if(bridge&&bridge.openSettings) bridge.openSettings(); });
   const micBtn =mkTicon(IC.mic,()=>{ if(bridge&&bridge.startVoice) bridge.startVoice(); else flashMsg('Voice — coming soon'); });
 
-  /* Suggestion bar — shown in bar mode, hidden in fret mode */
-  const suggBar=document.createElement('div'); suggBar.className='bbsugg';
-  if(CFG.suggMode==='bar') suggBar.style.display='flex';
-  suggBarEl=suggBar;
-
   tbL.append(menuBtn,shiftBtn,symBtn,emojiBtn);
 
   if(CFG.toolbarPad){
@@ -999,15 +984,19 @@ function buildPortrait(){
     } else {
       tpadEl.innerHTML='<div class="bbtpad-glow"></div><div class="bbtpad-lbl">TRACKPAD</div>';
     }
-    tbC.append(tpadEl, suggBar);
+    tbC.append(tpadEl);
     attachToolbarPad(tpadEl);
-  } else {
-    tbC.append(suggBar);
   }
 
   tbR.append(gearBtn,micBtn);
   tb.append(tbL, tbC, tbR);
   kb.appendChild(tb);
+
+  // Suggestion ribbon — full-width strip below toolbar
+  ribbonEl=document.createElement('div'); ribbonEl.className='bbrbn';
+  ribbonEl.style.cssText='left:0;top:'+TH+'px;width:'+KBW+'px;height:'+RIBBON_H+'px;';
+  ribbonEl.style.display='none';
+  kb.appendChild(ribbonEl);
 
   /* ── expandable feature menu (5 items: Clipboard, Emoji, One-handed, Theme, GIF) ── */
   menuEl=document.createElement('div'); menuEl.className='bbmenu'; menuEl.style.height=KBH+'px';
@@ -1061,12 +1050,6 @@ function buildPortrait(){
     kb.appendChild(fr);
   });
 
-  /* ── floating prediction labels + punct chips ── */
-  fretEl=document.createElement('div'); fretEl.className='bbfrets';
-  fretEl.style.cssText='position:absolute;left:0;top:0;width:'+KBW+'px;height:'+KBH+'px';
-  /* CSS handles pointer-events: .fretw=none, .punc=auto */
-  kb.appendChild(fretEl);
-
   /* ── key press popup bubble ── */
   kbPopupEl=document.createElement('div'); kbPopupEl.className='bbk-popup';
   kbPopupEl.appendChild(document.createElement('span'));
@@ -1118,6 +1101,9 @@ function buildPortrait(){
     kb.appendChild(chinEl);
   }
 
+  if(!glideCanvas) initGlideCanvas(kb);
+  else kb.appendChild(glideCanvas);
+
   repaintKeys(); checkAutoCap(); setShift(shiftOn); scalePortrait(); attachSwipeGesture(kb);
 }
 
@@ -1161,12 +1147,12 @@ function buildNumpad(){
     if(k.fn==='abc'){
       btn.addEventListener('click',()=>setMode('letters'));
     } else if(k.fn==='bksp'){
-      btn.addEventListener('click',()=>{ doDeleteBack(); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate(); });
+      btn.addEventListener('click',()=>{ doDeleteBack(); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del'); });
     } else {
       btn.addEventListener('click',()=>{
         if(bridge) bridge.commitText(k.p);
         typedBuffer+=k.p;
-        if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate();
+        if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
       });
     }
     numpadEl.appendChild(btn);
@@ -1220,13 +1206,7 @@ function buildLandPort(){
   const lpGear=mkTicon(IC.gear,()=>{ if(bridge&&bridge.openSettings) bridge.openSettings(); });
   const lpMic=mkTicon(IC.mic,()=>{ if(bridge&&bridge.startVoice) bridge.startVoice(); });
 
-  const lpSugg=document.createElement('div'); lpSugg.className='bbsugg';
-  if(CFG.suggMode==='bar') lpSugg.style.display='flex';
-  lpSugg.style.cssText+='flex:1;max-width:'+(CW-20)+'px;';
-  suggBarEl=lpSugg;
-
   tbL2.append(lpShift,lpSym,lpEm);
-  tbC2.append(lpSugg);
   tbR2.append(lpGear,lpMic);
   tb.append(tbL2,tbC2,tbR2);
   cv.appendChild(tb);
@@ -1278,7 +1258,7 @@ function buildLandPort(){
   const spb=document.createElement('button'); spb.type='button'; spb.className='lport-key spc';
   spb.style.cssText='position:absolute;left:'+(CGX+16)+'px;top:'+(R3Y+4)+'px;width:'+SPW+'px;height:'+SPH+'px;border-radius:6px;clip-path:polygon(0 0,100% 0,92% 100%,8% 100%);';
   spb.innerHTML='<span>SPACE</span>';
-  spb.addEventListener('click',()=>{ if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate(); onFn('space'); });
+  spb.addEventListener('click',()=>{ if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); onFn('space'); });
   cv.appendChild(spb);
 
   /* ── fret rows at centre (spans whole gap) ── */
@@ -1327,7 +1307,7 @@ function mkLPKey(opt){
   else{ span=document.createElement('span'); span.textContent=p||''; d.appendChild(span); }
   let reg=null;
   if(!fn&&p){
-    reg={el:d,p:p,a:a,x:x,row:row,col:col,slot:slot,predict:'',isPunc:false,isSym:false,
+    reg={el:d,p:p,a:a,x:x,row:row,col:col,slot:slot,isPunc:false,isSym:false,
       setGlyph:(g,emoji)=>{ if(span) span.textContent=g; d.classList.toggle('glyph',!!emoji); }};
     keyReg.push(reg);
   }
@@ -1336,7 +1316,7 @@ function mkLPKey(opt){
   function fire2(lx2,ly2){
     const dx=lx2-sx2,dy=ly2-sy2;
     if(Math.hypot(dx,dy)<14){
-      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate();
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
       if(fn) onFn(fn); else if(reg) pressKey(reg,held2);
     }
   }
@@ -1394,12 +1374,124 @@ function attachToolbarPad(el){
 }
 
 function flashMsg(msg){
-  if(!fretEl) return;
-  fretEl.innerHTML='';
-  const lbl=document.createElement('div'); lbl.className='fretw best';
-  lbl.style.cssText='left:0;top:'+FR1_Y+'px;width:'+KBW+'px;height:'+CFG.fretH+'px;font-size:34px';
-  lbl.textContent=msg; fretEl.appendChild(lbl);
+  if(!ribbonEl) return;
+  ribbonEl.innerHTML='';
+  ribbonEl.style.display='flex';
+  const lbl=document.createElement('div');
+  lbl.className='bbrbn-swipe-hint';
+  lbl.style.cssText='position:relative;left:0;transform:none;flex:1;font-size:28px;';
+  lbl.textContent=msg; ribbonEl.appendChild(lbl);
   clearTimeout(flashMsg._t); flashMsg._t=setTimeout(refreshSugg,1800);
+}
+
+/* ── Glide / swipe-to-type (Phase 3) ── */
+let glideCanvas=null, glideCtx=null;
+let glidePath=[], glideVisited=[], glideActive=false;
+
+function initGlideCanvas(kb){
+  glideCanvas=document.createElement('canvas');
+  glideCanvas.width=KBW; glideCanvas.height=KBH;
+  glideCanvas.style.cssText='position:absolute;left:0;top:0;width:'+KBW+'px;height:'+KBH+'px;pointer-events:none;z-index:25;';
+  glideCtx=glideCanvas.getContext('2d');
+  kb.appendChild(glideCanvas);
+}
+
+function drawGlideTrail(){
+  if(!glideCtx||glidePath.length<2) return;
+  const ctx=glideCtx;
+  ctx.clearRect(0,0,KBW,KBH);
+  const n=glidePath.length;
+  for(let i=1;i<n;i++){
+    const alpha=0.18+0.52*(i/n);
+    ctx.beginPath();
+    ctx.moveTo(glidePath[i-1].x,glidePath[i-1].y);
+    ctx.lineTo(glidePath[i].x,glidePath[i].y);
+    ctx.strokeStyle='rgba(142,123,255,'+alpha+')';
+    ctx.lineWidth=Math.max(6, 20*(i/n));
+    ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.stroke();
+  }
+  const last=glidePath[n-1];
+  ctx.beginPath();
+  ctx.arc(last.x,last.y,16,0,Math.PI*2);
+  ctx.fillStyle='rgba(142,123,255,0.45)';
+  ctx.fill();
+}
+
+function clearGlideTrail(){
+  if(glideCtx) glideCtx.clearRect(0,0,KBW,KBH);
+  glidePath=[]; glideVisited=[]; glideActive=false;
+}
+
+function nearestKeyAt(cx,cy){
+  let best=null,bestD=Infinity;
+  for(const reg of keyReg){
+    if(reg.isPunc||reg.isSym) continue;
+    const kcy=reg.row===1?R1_Y+R1H_CUR/2:reg.row===2?R2_Y+R2H_CUR/2:R3_Y+R3H_CUR/2;
+    const kcx=reg.x+KEY_W_CUR/2;
+    const d=Math.hypot(cx-kcx,cy-kcy);
+    if(d<bestD){bestD=d;best=reg;}
+  }
+  return (bestD<KEY_W_CUR*1.1)?best:null;
+}
+
+function decodeGlide(visited){
+  if(visited.length<2) return [];
+  const start=visited[0].p.toLowerCase();
+  const end=visited[visited.length-1].p.toLowerCase();
+  function score(word){
+    const wl=word.toLowerCase();
+    if(wl[0]!==start||wl[wl.length-1]!==end) return 0;
+    let vi=0,matches=0;
+    for(let wi=0;wi<wl.length;wi++){
+      const c=wl[wi].toUpperCase();
+      while(vi<visited.length&&visited[vi].p!==c) vi++;
+      if(vi<visited.length&&visited[vi].p===c){matches++;vi++;}
+    }
+    return matches/Math.max(wl.length,visited.length);
+  }
+  const results=WORDS
+    .filter(w=>w.length>=2&&w[0]===start&&w[w.length-1]===end)
+    .map(w=>({w,s:score(w)}))
+    .filter(x=>x.s>0.45)
+    .sort((a,b)=>b.s-a.s)
+    .slice(0,3)
+    .map(x=>x.w);
+  return results;
+}
+
+function showGlideRibbon(cands){
+  if(!ribbonEl||!cands.length) return;
+  ribbonEl.innerHTML='';
+  ribbonEl.style.display='flex';
+  const cap=shiftOn||typedBuffer.length===0||/[.!?]\s$/.test(typedBuffer)||/\n$/.test(typedBuffer);
+  const mkGItem=(word,isPrimary)=>{
+    const text=cap?word.charAt(0).toUpperCase()+word.slice(1):word;
+    const el=document.createElement('div');
+    el.className='bbrbn-item'+(isPrimary?' primary':'');
+    el.textContent=text;
+    el.addEventListener('click',()=>commitGlideWord(word,cap));
+    return el;
+  };
+  const sep=()=>{ const s=document.createElement('div'); s.className='bbrbn-sep'; return s; };
+  if(cands.length===1){
+    ribbonEl.append(mkGItem(cands[0],true));
+  } else if(cands.length===2){
+    ribbonEl.append(mkGItem(cands[0],true), sep(), mkGItem(cands[1],false));
+  } else {
+    ribbonEl.append(mkGItem(cands[1],false), sep(), mkGItem(cands[0],true), sep(), mkGItem(cands[2],false));
+  }
+}
+
+function commitGlideWord(word,cap){
+  if(!word||!bridge) return;
+  const out=cap?word.charAt(0).toUpperCase()+word.slice(1):word;
+  bridge.commitText(out+' ');
+  typedBuffer+=out+' '; curWord='';
+  if(shiftOn) setShift(false);
+  checkAutoCap();
+  if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('swipe');
+  refreshSugg();
 }
 
 /* ── keyboard-surface swipe gestures ─────────────── */
@@ -1409,6 +1501,7 @@ function attachSwipeGesture(kb){
   let selecting=false, lastTapT=0, lastTapX=0, lastTapY=0, realPointer=false;
   let multi=false, twoKind='', pinchStart=0, pinchLast=0, cx=0, cy=0;
   const ENGAGE=24, STEP=18, STEPV=26, DTAP_MS=300, DTAP_DIST=40;
+  let glideStartKey=null, glideLastKey=null;
   function reset(){ active=false; axis=''; accX=accY=0; swipeDels=[]; multi=false; twoKind=''; pinchStart=pinchLast=0; }
   function dist2(e){ const a=e.touches[0],b=e.touches[1]; return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY); }
   function cent(e){ const a=e.touches[0],b=e.touches[1]; return [(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2]; }
@@ -1417,6 +1510,12 @@ function attachSwipeGesture(kb){
     realPointer=!!(cursorModeOn&&bridge&&bridge.pointerReady&&bridge.pointerReady());
     if(e.touches.length>=2){ multi=true; twoKind=''; pinchStart=pinchLast=dist2(e); const c=cent(e); cx=c[0]; cy=c[1]; return; }
     const t=e.touches[0]; startX=lastX=t.clientX; startY=lastY=t.clientY; active=false; axis=''; accX=accY=0; swipeDels=[];
+    if(!cursorModeOn){
+      const rect2=kb.getBoundingClientRect();
+      const scale2=rect2.width/KBW;
+      const cx2=(t.clientX-rect2.left)/scale2, cy2=(t.clientY-rect2.top)/scale2;
+      if(cy2>TH+RIBBON_H){ glidePath=[{x:cx2,y:cy2}]; glideActive=false; glideVisited=[]; const k=nearestKeyAt(cx2,cy2); if(k){glideStartKey=k;glideVisited=[k];} }
+    }
   },{passive:true});
 
   kb.addEventListener('touchmove',e=>{
@@ -1430,6 +1529,20 @@ function attachSwipeGesture(kb){
     if(multi) return;
     const t=e.touches[0], dx=t.clientX-lastX, dy=t.clientY-lastY;
     lastX=t.clientX; lastY=t.clientY;
+    if(!cursorModeOn&&!multi&&glideStartKey){
+      const rect3=kb.getBoundingClientRect();
+      const scale3=rect3.width/KBW;
+      const cx3=(t.clientX-rect3.left)/scale3, cy3=(t.clientY-rect3.top)/scale3;
+      if(cy3>TH+RIBBON_H){
+        glidePath.push({x:cx3,y:cy3});
+        const kk=nearestKeyAt(cx3,cy3);
+        if(kk&&(glideVisited.length===0||glideVisited[glideVisited.length-1].p!==kk.p)){
+          glideVisited.push(kk);
+          if(glideVisited.length>=2) glideActive=true;
+        }
+        if(glideActive) drawGlideTrail();
+      }
+    }
     const tdx=t.clientX-startX, tdy=t.clientY-startY;
     if(!active){ if(Math.hypot(tdx,tdy)<ENGAGE) return; active=true; axis=Math.abs(tdx)>=Math.abs(tdy)?'h':'v'; }
     if(cursorModeOn){
@@ -1458,6 +1571,14 @@ function attachSwipeGesture(kb){
         lastTapT=0;
       } else { selecting=false; lastTapT=now; lastTapX=t.clientX; lastTapY=t.clientY; }
     }
+    if(glideActive&&glideVisited.length>=2&&!cursorModeOn){
+      const cands=decodeGlide(glideVisited);
+      clearGlideTrail();
+      if(cands.length) showGlideRibbon(cands);
+    } else if(glideStartKey){
+      clearGlideTrail();
+    }
+    glideStartKey=null;
     reset();
   },{passive:true});
   kb.addEventListener('touchcancel',()=>reset(),{passive:true});

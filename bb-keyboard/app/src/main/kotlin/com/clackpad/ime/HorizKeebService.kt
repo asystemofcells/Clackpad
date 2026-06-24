@@ -1,4 +1,4 @@
-package com.mdhv.horizkeeb
+package com.clackpad.ime
 
 import android.content.Context
 import android.content.Intent
@@ -273,7 +273,7 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun setColorway(cw: String) {
-            getSharedPreferences("horizkeeb_prefs", Context.MODE_PRIVATE)
+            getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
                 .edit().putString("colorway", cw).apply()
         }
 
@@ -294,16 +294,36 @@ class HorizKeebService : InputMethodService() {
             }
         }
 
-        /** Short haptic tap on keypress. */
+        /** Rich haptic feedback with per-type intensity and composition. */
         @JavascriptInterface
-        fun vibrate() {
+        fun vibrate(type: String = "key") {
             handler.post {
                 val v = getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator ?: return@post
+                val intensity = prefs().getInt("haptics_intensity_int", 7).toFloat() / 10f
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    val hasComp = v.areAllPrimitivesSupported(
+                        android.os.VibrationEffect.Composition.PRIMITIVE_CLICK,
+                        android.os.VibrationEffect.Composition.PRIMITIVE_TICK
+                    )
+                    if (hasComp && intensity > 0f) {
+                        val comp = android.os.VibrationEffect.startComposition()
+                        when (type) {
+                            "del"     -> comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_TICK, intensity * 0.7f)
+                            "action"  -> { comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_CLICK, intensity); comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, intensity * 0.5f, 30) }
+                            "suggest" -> { comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_CLICK, intensity); comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, intensity * 0.4f, 20) }
+                            "swipe"   -> comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_SPIN, intensity * 0.6f)
+                            else      -> comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_CLICK, intensity * 0.6f)
+                        }
+                        v.vibrate(comp.compose())
+                        return@post
+                    }
+                }
+                if (intensity <= 0f) return@post
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    v.vibrate(android.os.VibrationEffect.createOneShot(10, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                    val ms = when (type) { "del" -> 7L; "action" -> 18L; "suggest" -> 14L; "swipe" -> 22L; else -> 10L }
+                    v.vibrate(android.os.VibrationEffect.createOneShot(ms, (intensity * 180).toInt().coerceIn(1, 255)))
                 } else {
-                    @Suppress("DEPRECATION")
-                    v.vibrate(10)
+                    @Suppress("DEPRECATION") v.vibrate(10)
                 }
             }
         }
@@ -524,15 +544,15 @@ class HorizKeebService : InputMethodService() {
 
     /** Read the keyboard height multiplier (portrait only). Default 1.0. */
     private fun readHeightMult(): Float =
-        getSharedPreferences("horizkeeb_prefs", Context.MODE_PRIVATE)
+        getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
             .getFloat("height_mult", 1.0f)
 
     /** Read the saved colorway key. Default "black" (all-black is the default look). */
     private fun getColorway(): String =
-        getSharedPreferences("horizkeeb_prefs", Context.MODE_PRIVATE)
+        getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
             .getString("colorway", "black") ?: "black"
 
-    private fun prefs() = getSharedPreferences("horizkeeb_prefs", Context.MODE_PRIVATE)
+    private fun prefs() = getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
 
     /**
      * Portrait canvas height in 1637-wide design units. MUST match
@@ -553,8 +573,8 @@ class HorizKeebService : InputMethodService() {
         val keyRows= 332.0 + (if (puncRow) 80.0 else 0.0) + (if (symRow) 88.0 else 0.0)
         // 3 base frets + 1 extra fret above the punc row when shown
         val frets  = 3 + (if (puncRow) 1 else 0)
-        // TH(114) + LIP(20) + frets*fretH + keyRows*keyH + BEZEL(40) + chin
-        return 174.0 + frets * fretH + keyH * keyRows + (if (chinOn) chinH else 0)
+        // TH(114) + RIBBON_H(56) + LIP(20) + frets*fretH + keyRows*keyH + BEZEL(40) + chin
+        return 230.0 + frets * fretH + keyH * keyRows + (if (chinOn) chinH else 0)
     }
 
     /** JSON config pushed to keyboard.html via applyConfig(). */
@@ -579,7 +599,6 @@ class HorizKeebService : InputMethodService() {
         val trackpadMode = (p.getString("trackpad_mode", "optical") ?: "optical")
         val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF")
                               .replace("\"", "")
-        val suggMode     = (p.getString("sugg_mode", "bar") ?: "bar")
         val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
         val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
@@ -587,7 +606,7 @@ class HorizKeebService : InputMethodService() {
             """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
             """"puncRow":$puncRow,"symRow":$symRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
-            """"suggMode":"$suggMode","trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
+            """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"inputMode":"$currentInputMode"}"""
     }
 

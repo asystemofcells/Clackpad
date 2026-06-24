@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.mdhv.horizkeeb"
+    namespace = "com.clackpad.ime"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.mdhv.horizkeeb"
+        applicationId = "com.clackpad.ime"
         minSdk = 28          // Android 9 — covers RedMagic 11 Pro
         targetSdk = 34
         versionCode = 1

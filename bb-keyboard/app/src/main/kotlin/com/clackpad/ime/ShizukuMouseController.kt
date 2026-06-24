@@ -1,4 +1,4 @@
-package com.mdhv.horizkeeb
+package com.clackpad.ime
 
 import android.content.ComponentName
 import android.content.Context
@@ -26,7 +26,7 @@ object ShizukuMouseController {
     @Volatile private var binding = false
     private var screenW = 0
     private var screenH = 0
-    private var packageName: String = "com.mdhv.horizkeeb"
+    private var packageName: String = "com.clackpad.ime"
 
     val ready: Boolean get() = service != null
 

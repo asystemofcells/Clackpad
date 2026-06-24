@@ -27,7 +27,7 @@
 
         <activity
             android:name=".SettingsActivity"
-            android:label="Horizkeeb Settings"
+            android:label="Clackpad Settings"
             android:exported="false"
             android:theme="@android:style/Theme.DeviceDefault.Light.DarkActionBar" />
 

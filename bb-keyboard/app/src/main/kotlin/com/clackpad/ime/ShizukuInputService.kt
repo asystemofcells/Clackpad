@@ -1,4 +1,4 @@
-package com.mdhv.horizkeeb
+package com.clackpad.ime
 
 import android.os.SystemClock
 import android.view.InputDevice
