@@ -1,6 +1,7 @@
 package com.mdhv.horizkeeb
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -14,6 +15,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -271,6 +273,23 @@ class HorizKeebService : InputMethodService() {
             getSharedPreferences("horizkeeb_prefs", Context.MODE_PRIVATE)
                 .edit().putString("colorway", cw).apply()
         }
+
+        /** Open the Horizkeeb settings screen from the toolbar gear / Resize. */
+        @JavascriptInterface
+        fun openSettings() {
+            val i = Intent(this@HorizKeebService, SettingsActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(i)
+        }
+
+        /** Best-effort: hand off to the system voice-typing IME, if present. */
+        @JavascriptInterface
+        fun startVoice() {
+            runCatching {
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.showInputMethodPicker()
+            }
+        }
     }
 
     // ──────────────────────────────────────────────
@@ -334,10 +353,11 @@ class HorizKeebService : InputMethodService() {
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
             )
         } else {
-            // Portrait: the keyboard is a fixed 1637×490 canvas scaled to the
-            // view width, so the exact height is width × 490/1637 — no dead space.
+            // Portrait: the keyboard is a 1637-wide canvas scaled to the view
+            // width; its height grows with the fret/chin settings (see
+            // portraitCanvasHeight, kept in sync with keyboard.html computeLayout).
             val h = if (isLandscape()) (dm.heightPixels * 0.62).toInt()
-                    else (dm.widthPixels * 490.0 / 1637.0 * readHeightMult()).toInt()
+                    else (dm.widthPixels * portraitCanvasHeight() / 1637.0 * readHeightMult()).toInt()
             c.addView(
                 makeKeyboardWebView("port", null, opaque = true),
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h)
@@ -467,8 +487,12 @@ class HorizKeebService : InputMethodService() {
             setBackgroundColor(if (opaque) 0xFF07060D.toInt() else Color.TRANSPARENT)
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
-                    val cw = getColorway()
-                    view.evaluateJavascript("typeof applyColorway==='function'&&applyColorway('$cw')", null)
+                    val cfg = buildConfigJson()
+                    view.evaluateJavascript(
+                        "typeof applyConfig==='function'?applyConfig($cfg):" +
+                            "(typeof applyColorway==='function'&&applyColorway('${getColorway()}'))",
+                        null
+                    )
                 }
             }
             addJavascriptInterface(AndroidBridge(), "AndroidBridge")
@@ -489,6 +513,35 @@ class HorizKeebService : InputMethodService() {
     private fun getColorway(): String =
         getSharedPreferences("horizkeeb_prefs", Context.MODE_PRIVATE)
             .getString("colorway", "silver") ?: "silver"
+
+    private fun prefs() = getSharedPreferences("horizkeeb_prefs", Context.MODE_PRIVATE)
+
+    /**
+     * Portrait canvas height in 1637-wide design units. MUST match
+     * keyboard.html computeLayout(): TH=120, R1=112, R2=108, R3=120, PAD=14,
+     * three fret gaps of fretH, plus the chin when enabled.
+     */
+    private fun portraitCanvasHeight(): Double {
+        val p = prefs()
+        val fretH = p.getInt("fret_h", 48)
+        val chinOn = p.getBoolean("chin_on", false)
+        val chinH = p.getInt("chin_h", 64)
+        return 474.0 + 3 * fretH + if (chinOn) chinH else 0
+    }
+
+    /** JSON config pushed to keyboard.html via applyConfig(). */
+    private fun buildConfigJson(): String {
+        val p = prefs()
+        val cw = (p.getString("colorway", "silver") ?: "silver")
+        val rails = p.getBoolean("rails_on", false)
+        val fretH = p.getInt("fret_h", 48)
+        val chinOn = p.getBoolean("chin_on", false)
+        val chinH = p.getInt("chin_h", 64)
+        val chinText = (p.getString("chin_text", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        val pad = p.getBoolean("toolbar_pad", false)
+        return """{"colorway":"$cw","rails":$rails,"fretH":$fretH,"chin":$chinOn,""" +
+            """"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad}"""
+    }
 
     private fun sendArrow(direction: String) {
         val ic = currentInputConnection ?: return
