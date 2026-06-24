@@ -26,7 +26,7 @@ import android.widget.TextView
  */
 class SettingsActivity : Activity() {
 
-    private val PREFS = "horizkeeb_prefs"
+    private val PREFS  = "horizkeeb_prefs"
     private val BG     = Color.parseColor("#0C0B14")
     private val FG     = Color.parseColor("#E9E9EC")
     private val ACCENT = Color.parseColor("#8E7BFF")
@@ -40,182 +40,167 @@ class SettingsActivity : Activity() {
         val gap  = (14 * d).toInt()
         val gap8 = (8  * d).toInt()
 
-        // ── root scroll container ──────────────────────────────────────────
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(BG)
             setPadding(pad, pad, pad, pad)
         }
 
-        // ── title row with back arrow ──────────────────────────────────────
+        // ── title row ──────────────────────────────────────────────────────────
         val titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, gap)
         }
         val backBtn = Button(this).apply {
-            text = "←"
-            textSize = 18f
-            setTextColor(ACCENT)
-            setBackgroundColor(Color.TRANSPARENT)
-            minWidth = 0
-            minimumWidth = 0
-            setPadding(0, 0, gap8, 0)
-            setOnClickListener { finish() }
+            text = "←"; textSize = 18f; setTextColor(ACCENT)
+            setBackgroundColor(Color.TRANSPARENT); minWidth = 0; minimumWidth = 0
+            setPadding(0, 0, gap8, 0); setOnClickListener { finish() }
         }
         val titleView = TextView(this).apply {
-            text = "Horizkeeb Settings"
-            textSize = 20f
-            setTextColor(FG)
+            text = "Horizkeeb Settings"; textSize = 20f; setTextColor(FG)
             setTypeface(null, Typeface.BOLD)
         }
-        titleRow.addView(backBtn)
-        titleRow.addView(titleView)
+        titleRow.addView(backBtn); titleRow.addView(titleView)
         root.addView(titleRow)
-
-        // ── divider ───────────────────────────────────────────────────────
         root.addView(divider(d))
 
-        // ── Height Multiplier section ──────────────────────────────────────
-        root.addView(sectionLabel("Keyboard Height", d))
-
-        // Seek bar row: label + seekbar + value label
-        val heightRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        // ── Key Height ─────────────────────────────────────────────────────────
+        root.addView(sectionLabel("Key Height", d))
+        val keyHeightRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, gap8, 0, gap8)
         }
-
-        val savedMult = prefs.getFloat("height_mult", 1.0f)
-        // Map float → int progress: progress = round((mult - 0.8) / 0.05)
-        val initProgress = ((savedMult - 0.8f) / 0.05f).toInt().coerceIn(0, 34)
-
-        val multLabel = TextView(this).apply {
-            text = "%.1f×".format(savedMult)
-            textSize = 15f
-            setTextColor(ACCENT)
-            minWidth = (48 * d).toInt()
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        val savedKeyH = prefs.getFloat("key_h", 1.0f)
+        val initKeyHProgress = ((savedKeyH - 0.8f) / 0.05f).toInt().coerceIn(0, 14)
+        val keyHLabel = TextView(this).apply {
+            text = "%.1f×".format(savedKeyH); textSize = 15f; setTextColor(ACCENT)
+            minWidth = (48 * d).toInt(); gravity = Gravity.END or Gravity.CENTER_VERTICAL
         }
-
-        val seekBar = SeekBar(this).apply {
-            max = 34
-            progress = initProgress
-            // Tint
+        val keyHSeek = SeekBar(this).apply {
+            max = 14; progress = initKeyHProgress
             progressTintList = android.content.res.ColorStateList.valueOf(ACCENT)
             thumbTintList    = android.content.res.ColorStateList.valueOf(ACCENT)
         }
-        seekBar.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-
-        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
-                val mult = 0.8f + progress * 0.05f
-                multLabel.text = "%.1f×".format(mult)
-                if (fromUser) {
-                    prefs.edit().putFloat("height_mult", mult).apply()
-                }
+        keyHSeek.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        keyHSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
+                val v = 0.8f + p * 0.05f; keyHLabel.text = "%.1f×".format(v)
+                if (fromUser) prefs.edit().putFloat("key_h", v).apply()
             }
             override fun onStartTrackingTouch(sb: SeekBar) {}
             override fun onStopTrackingTouch(sb: SeekBar) {
-                val mult = 0.8f + sb.progress * 0.05f
-                prefs.edit().putFloat("height_mult", mult).apply()
+                prefs.edit().putFloat("key_h", 0.8f + sb.progress * 0.05f).apply()
             }
         })
+        keyHeightRow.addView(keyHSeek)
+        keyHeightRow.addView(TextView(this).apply { text = " "; minWidth = (8*d).toInt() })
+        keyHeightRow.addView(keyHLabel)
+        root.addView(keyHeightRow)
+        root.addView(hintText("Range 0.8× – 1.5×  ·  Default 1.0×  ·  Makes all key rows taller.", d))
 
-        heightRow.addView(seekBar)
-        heightRow.addView(TextView(this).apply {
-            text = " "
-            minWidth = (8 * d).toInt()
-        })
-        heightRow.addView(multLabel)
-        root.addView(heightRow)
-
-        val heightHint = TextView(this).apply {
-            text = "Range 0.8× – 2.5×  ·  Default 1.0×"
-            textSize = 12f
-            setTextColor(Color.parseColor("#888899"))
-            setPadding(0, 0, 0, gap)
-        }
-        root.addView(heightHint)
-
-        // ── divider ───────────────────────────────────────────────────────
+        // ── Fret Height ────────────────────────────────────────────────────────
         root.addView(divider(d))
+        root.addView(sectionLabel("Fret Bars", d))
+        root.addView(intSeekRow("Fret height", "fret_h", 12, 80, 28, prefs, d,
+            hint = "Height of the silver prediction bars between rows (default 28)."))
 
-        // ── Colorway section ───────────────────────────────────────────────
+        // ── Colorway ───────────────────────────────────────────────────────────
+        root.addView(divider(d))
         root.addView(sectionLabel("Colorway", d))
-
         val savedColorway = prefs.getString("colorway", "silver") ?: "silver"
-
         data class ColorOption(val key: String, val label: String)
-        val options = listOf(
+        val cwOptions = listOf(
             ColorOption("silver", "Silver — Default"),
             ColorOption("black",  "Full Black"),
             ColorOption("violet", "Violet"),
             ColorOption("forest", "Forest")
         )
-
-        val radioGroup = RadioGroup(this).apply {
-            orientation = RadioGroup.VERTICAL
-            setPadding(0, gap8, 0, gap)
-        }
-
-        options.forEach { opt ->
+        val cwGroup = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL; setPadding(0, gap8, 0, gap) }
+        cwOptions.forEach { opt ->
             val rb = RadioButton(this).apply {
-                id      = View.generateViewId()
-                text    = opt.label
-                tag     = opt.key
-                textSize = 15f
-                setTextColor(FG)
-                buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+                id = View.generateViewId(); text = opt.label; tag = opt.key; textSize = 15f
+                setTextColor(FG); buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
                 isChecked = (opt.key == savedColorway)
             }
-            radioGroup.addView(rb)
+            cwGroup.addView(rb)
         }
-
-        radioGroup.setOnCheckedChangeListener { group, checkedId ->
+        cwGroup.setOnCheckedChangeListener { group, checkedId ->
             val rb = group.findViewById<RadioButton>(checkedId)
             val key = rb?.tag as? String ?: return@setOnCheckedChangeListener
             prefs.edit().putString("colorway", key).apply()
         }
+        root.addView(cwGroup)
+        root.addView(hintText("Themes keys, rails and frets together.", d))
 
-        root.addView(radioGroup)
-
-        val cwHint = TextView(this).apply {
-            text = "Themes the keys, side rails and frets together."
-            textSize = 12f
-            setTextColor(Color.parseColor("#888899"))
-            setPadding(0, 0, 0, gap)
-        }
-        root.addView(cwHint)
-
-        // ── Layout extras ──────────────────────────────────────────────────
+        // ── Layout extras ──────────────────────────────────────────────────────
         root.addView(divider(d))
         root.addView(sectionLabel("Layout", d))
-
         root.addView(switchRow("Side rails", "rails_on", false, prefs, d))
-        root.addView(switchRow("Toolbar trackpad", "toolbar_pad", false, prefs, d))
-        root.addView(
-            intSeekRow(
-                "Fret height", "fret_h", 28, 96, 44, prefs, d,
-                hint = "Height of the prediction frets between rows."
-            )
-        )
+        root.addView(hintText("When off, keys stretch edge-to-edge.", d))
+        root.addView(switchRow("Punctuation row", "punc_row", false, prefs, d))
+        root.addView(hintText("Optional row of 10 punctuation keys below the Z row.", d))
 
-        // ── Bottom chin ────────────────────────────────────────────────────
+        // ── Toolbar trackpad ───────────────────────────────────────────────────
         root.addView(divider(d))
-        root.addView(sectionLabel("Bottom chin", d))
+        root.addView(sectionLabel("Toolbar Trackpad", d))
+        root.addView(switchRow("Show toolbar trackpad", "toolbar_pad", false, prefs, d))
 
+        val padModeGroup = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL; setPadding(0, gap8, 0, gap) }
+        val savedPadMode = prefs.getString("trackpad_mode", "optical") ?: "optical"
+        listOf("optical" to "Optical (flat pad)", "trackball" to "Trackball (round sphere)").forEach { (key, label) ->
+            val rb = RadioButton(this).apply {
+                id = View.generateViewId(); text = label; tag = key; textSize = 15f
+                setTextColor(FG); buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+                isChecked = (key == savedPadMode)
+            }
+            padModeGroup.addView(rb)
+        }
+        padModeGroup.setOnCheckedChangeListener { group, checkedId ->
+            val rb = group.findViewById<RadioButton>(checkedId)
+            val key = rb?.tag as? String ?: return@setOnCheckedChangeListener
+            prefs.edit().putString("trackpad_mode", key).apply()
+        }
+        root.addView(padModeGroup)
+
+        // Trackball color picker (preset swatches)
+        root.addView(sectionLabel("Trackball Color", d))
+        val savedTbColor = prefs.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF"
+        data class Swatch(val hex: String, val label: String)
+        val swatches = listOf(
+            Swatch("#8E7BFF", "Violet (Default)"),
+            Swatch("#6e6e6e", "Classic Grey"),
+            Swatch("#E53935", "Red"),
+            Swatch("#1E88E5", "Blue"),
+            Swatch("#43A047", "Green"),
+            Swatch("#F9A825", "Gold")
+        )
+        val tbColorGroup = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL; setPadding(0, gap8, 0, gap) }
+        swatches.forEach { sw ->
+            val rb = RadioButton(this).apply {
+                id = View.generateViewId(); text = sw.label; tag = sw.hex; textSize = 15f
+                setTextColor(FG); buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+                isChecked = (sw.hex.equals(savedTbColor, ignoreCase = true))
+            }
+            tbColorGroup.addView(rb)
+        }
+        tbColorGroup.setOnCheckedChangeListener { group, checkedId ->
+            val rb = group.findViewById<RadioButton>(checkedId)
+            val hex = rb?.tag as? String ?: return@setOnCheckedChangeListener
+            prefs.edit().putString("trackball_color", hex).apply()
+        }
+        root.addView(tbColorGroup)
+
+        // ── Bottom chin ────────────────────────────────────────────────────────
+        root.addView(divider(d))
+        root.addView(sectionLabel("Bottom Chin", d))
         root.addView(switchRow("Show bottom chin", "chin_on", false, prefs, d))
         val chinEdit = EditText(this).apply {
             setText(prefs.getString("chin_text", "") ?: "")
-            hint = "Chin text (e.g. your name)"
-            setTextColor(FG)
-            setHintTextColor(Color.parseColor("#666677"))
-            textSize = 15f
+            hint = "Chin text (e.g. your name)"; setTextColor(FG)
+            setHintTextColor(Color.parseColor("#666677")); textSize = 15f
             addTextChangedListener(object : TextWatcher {
-                override fun afterTextChanged(s: Editable?) {
-                    prefs.edit().putString("chin_text", s?.toString() ?: "").apply()
-                }
+                override fun afterTextChanged(s: Editable?) { prefs.edit().putString("chin_text", s?.toString() ?: "").apply() }
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             })
@@ -223,18 +208,13 @@ class SettingsActivity : Activity() {
         root.addView(chinEdit)
         root.addView(intSeekRow("Chin height", "chin_h", 36, 120, 64, prefs, d, hint = null))
 
-        // ── Typing ─────────────────────────────────────────────────────────
+        // ── Typing ─────────────────────────────────────────────────────────────
         root.addView(divider(d))
         root.addView(sectionLabel("Typing", d))
-
         root.addView(switchRow("Auto-capitalize sentences", "autocap_on", true, prefs, d))
         root.addView(switchRow("Double-space inserts period", "dblspace_on", true, prefs, d))
-        root.addView(
-            intSeekRow(
-                "Long-press to capitalize (ms)", "longpress_ms", 150, 600, 300, prefs, d,
-                hint = "Hold a key this long to type its capital letter."
-            )
-        )
+        root.addView(intSeekRow("Long-press to capitalize (ms)", "longpress_ms", 150, 600, 300, prefs, d,
+            hint = "Hold a key this long to type its capital letter."))
 
         val scroll = ScrollView(this)
         scroll.setBackgroundColor(BG)
@@ -242,34 +222,34 @@ class SettingsActivity : Activity() {
         setContentView(scroll)
     }
 
-    // ── helpers ────────────────────────────────────────────────────────────
+    // ── helpers ────────────────────────────────────────────────────────────────
 
     private fun sectionLabel(title: String, d: Float): TextView {
         val gap = (10 * d).toInt()
         return TextView(this).apply {
-            text = title
-            textSize = 13f
-            setTextColor(ACCENT)
+            text = title; textSize = 13f; setTextColor(ACCENT)
             setTypeface(null, Typeface.BOLD)
-            setPadding(0, gap, 0, gap)
-            isAllCaps = true
-            letterSpacing = 0.12f
+            setPadding(0, gap, 0, gap); isAllCaps = true; letterSpacing = 0.12f
         }
     }
+
+    private fun hintText(msg: String, d: Float): TextView =
+        TextView(this).apply {
+            text = msg; textSize = 12f
+            setTextColor(Color.parseColor("#888899"))
+            setPadding(0, 0, 0, (6 * d).toInt())
+        }
 
     private fun switchRow(
         label: String, key: String, def: Boolean,
         prefs: android.content.SharedPreferences, d: Float
     ): View {
         val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, (8 * d).toInt(), 0, (8 * d).toInt())
         }
         val tv = TextView(this).apply {
-            text = label
-            textSize = 15f
-            setTextColor(FG)
+            text = label; textSize = 15f; setTextColor(FG)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val sw = Switch(this).apply {
@@ -288,31 +268,22 @@ class SettingsActivity : Activity() {
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val cur = prefs.getInt(key, def)
         val head = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, (8 * d).toInt(), 0, 0)
         }
         val tv = TextView(this).apply {
-            text = label
-            textSize = 15f
-            setTextColor(FG)
+            text = label; textSize = 15f; setTextColor(FG)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val valTv = TextView(this).apply {
-            text = cur.toString()
-            textSize = 15f
-            setTextColor(ACCENT)
-        }
+        val valTv = TextView(this).apply { text = cur.toString(); textSize = 15f; setTextColor(ACCENT) }
         head.addView(tv); head.addView(valTv)
         val seek = SeekBar(this).apply {
-            this.max = max - min
-            progress = (cur - min).coerceIn(0, max - min)
+            this.max = max - min; progress = (cur - min).coerceIn(0, max - min)
             progressTintList = android.content.res.ColorStateList.valueOf(ACCENT)
-            thumbTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            thumbTintList    = android.content.res.ColorStateList.valueOf(ACCENT)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
-                    val v = min + p
-                    valTv.text = v.toString()
+                    val v = min + p; valTv.text = v.toString()
                     if (fromUser) prefs.edit().putInt(key, v).apply()
                 }
                 override fun onStartTrackingTouch(sb: SeekBar) {}
@@ -322,22 +293,16 @@ class SettingsActivity : Activity() {
             })
         }
         wrap.addView(head); wrap.addView(seek)
-        if (hint != null) wrap.addView(TextView(this).apply {
-            text = hint
-            textSize = 12f
-            setTextColor(Color.parseColor("#888899"))
-            setPadding(0, 0, 0, (6 * d).toInt())
-        })
+        if (hint != null) wrap.addView(hintText(hint, d))
         return wrap
     }
 
-    private fun divider(d: Float): android.view.View {
-        return android.view.View(this).apply {
+    private fun divider(d: Float): android.view.View =
+        android.view.View(this).apply {
             setBackgroundColor(Color.parseColor("#2A2840"))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 (1 * d).toInt().coerceAtLeast(1)
             ).also { it.setMargins(0, (6 * d).toInt(), 0, (6 * d).toInt()) }
         }
-    }
 }

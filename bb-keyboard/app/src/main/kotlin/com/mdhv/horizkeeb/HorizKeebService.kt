@@ -357,7 +357,7 @@ class HorizKeebService : InputMethodService() {
             // width; its height grows with the fret/chin settings (see
             // portraitCanvasHeight, kept in sync with keyboard.html computeLayout).
             val h = if (isLandscape()) (dm.heightPixels * 0.62).toInt()
-                    else (dm.widthPixels * portraitCanvasHeight() / 1637.0 * readHeightMult()).toInt()
+                    else (dm.widthPixels * portraitCanvasHeight() / 1637.0).toInt()
             c.addView(
                 makeKeyboardWebView("port", null, opaque = true),
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h)
@@ -518,33 +518,45 @@ class HorizKeebService : InputMethodService() {
 
     /**
      * Portrait canvas height in 1637-wide design units. MUST match
-     * keyboard.html computeLayout(): TH=104, LIP=20, R1=112, R2=108, R3=112,
-     * BEZEL=40, three fret bars of fretH, plus the chin when enabled.
+     * keyboard.html computeLayout():
+     *   TH=114, LIP=20, BEZEL=40, three fret bars of fretH,
+     *   key rows scaled by keyH (R1=112, R2=108, R3=112),
+     *   optional punc row (80*keyH), optional chin.
      */
     private fun portraitCanvasHeight(): Double {
         val p = prefs()
-        val fretH = p.getInt("fret_h", 44)
+        val fretH  = p.getInt("fret_h", 28)
+        val keyH   = p.getFloat("key_h", 1.0f).toDouble()
         val chinOn = p.getBoolean("chin_on", false)
-        val chinH = p.getInt("chin_h", 64)
-        return 496.0 + 3 * fretH + if (chinOn) chinH else 0
+        val chinH  = p.getInt("chin_h", 64)
+        val puncRow= p.getBoolean("punc_row", false)
+        val keyRows= 332.0 + (if (puncRow) 80.0 else 0.0)
+        // TH(114) + LIP(20) + 3*fretH + keyRows*keyH + BEZEL(40) + chin
+        return 174.0 + 3.0 * fretH + keyH * keyRows + (if (chinOn) chinH else 0)
     }
 
     /** JSON config pushed to keyboard.html via applyConfig(). */
     private fun buildConfigJson(): String {
         val p = prefs()
-        val cw = (p.getString("colorway", "silver") ?: "silver")
-        val rails = p.getBoolean("rails_on", false)
-        val fretH = p.getInt("fret_h", 44)
-        val chinOn = p.getBoolean("chin_on", false)
-        val chinH = p.getInt("chin_h", 64)
-        val chinText = (p.getString("chin_text", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
-        val pad = p.getBoolean("toolbar_pad", false)
-        val autocap = p.getBoolean("autocap_on", true)
-        val dblspace = p.getBoolean("dblspace_on", true)
-        val longpress = p.getInt("longpress_ms", 300)
-        return """{"colorway":"$cw","rails":$rails,"fretH":$fretH,"chin":$chinOn,""" +
-            """"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
-            """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress}"""
+        val cw           = (p.getString("colorway", "silver") ?: "silver")
+        val rails        = p.getBoolean("rails_on", false)
+        val fretH        = p.getInt("fret_h", 28)
+        val keyH         = p.getFloat("key_h", 1.0f)
+        val chinOn       = p.getBoolean("chin_on", false)
+        val chinH        = p.getInt("chin_h", 64)
+        val chinText     = (p.getString("chin_text", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        val pad          = p.getBoolean("toolbar_pad", false)
+        val autocap      = p.getBoolean("autocap_on", true)
+        val dblspace     = p.getBoolean("dblspace_on", true)
+        val longpress    = p.getInt("longpress_ms", 300)
+        val puncRow      = p.getBoolean("punc_row", false)
+        val trackpadMode = (p.getString("trackpad_mode", "optical") ?: "optical")
+        val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF")
+                              .replace("\"", "")
+        return """{"colorway":"$cw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
+            """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
+            """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
+            """"puncRow":$puncRow,"trackpadMode":"$trackpadMode","trackballColor":"$tbColor"}"""
     }
 
     private fun sendArrow(direction: String) {

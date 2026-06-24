@@ -18,7 +18,7 @@
   --fret-txt:#1a1a1a;--fret-best:#0a6b1e;
   --tool-bg:#101012;--tool-ic:#cfcfd4;--tool-chip:rgba(255,255,255,.10);
   --chin-bg:#0d0d10;--chin-txt:#cfcfcf;
-  --key-tint:transparent;          /* silver = no tint */
+  --key-tint:transparent;
 }
 [data-cw=black]{
   --lip:linear-gradient(180deg,#3a3a3a,#222 60%,#111);
@@ -75,8 +75,6 @@ body{
   box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 28px 50px -26px rgba(0,0,0,.95);
   transition:opacity .4s var(--ease);
 }
-
-/* ── LANDSCAPE KEYS ──────────────────────────────── */
 .kpad{display:flex;gap:var(--g);align-items:flex-start;}
 .kcol{display:flex;flex-direction:column;gap:var(--g);}
 .key{
@@ -95,8 +93,6 @@ body{
 .key.fn{background:linear-gradient(180deg,#2d2d32,#18181c);color:#cfcfd4;font-size:clamp(11px,3.2vw,14px);}
 .key.spc{background:linear-gradient(180deg,#35353a,#202024);color:#e9e9ec;font-size:clamp(8px,2.6vw,11px);letter-spacing:.12em;}
 .key.on{box-shadow:0 0 0 1.5px var(--v),0 0 14px -2px var(--vs),0 3px 0 #000;}
-
-/* ── THUMB CLUSTER ───────────────────────────────── */
 .thumb{display:flex;gap:var(--g);align-items:flex-end;}
 .half.left  .thumb{transform:translateX(8%);}
 .half.right .thumb{transform:translateX(-8%);}
@@ -133,7 +129,7 @@ body{
   transition:transform .04s linear;
 }
 
-/* ── TRACKPAD ────────────────────────────────────── */
+/* ── LANDSCAPE TRACKPAD ──────────────────────────── */
 .trackpad{width:clamp(90px,34vw,150px);display:flex;flex-direction:column;}
 .tp-srf{
   aspect-ratio:1.4/1;border-radius:11px 11px 0 0;position:relative;overflow:hidden;touch-action:none;
@@ -154,68 +150,89 @@ body{
 .tp-btn:active{transform:translateY(1px);background:rgba(142,123,255,.14);color:#B4AFDA;}
 .lbl{font-size:clamp(7px,2vw,9px);letter-spacing:.18em;text-transform:uppercase;color:var(--dim);opacity:.55;}
 
-/* ── PORTRAIT: BlackBerry Passport (1637×490 canvas) ── */
+/* ── PORTRAIT ────────────────────────────────────── */
 .portkb{display:none;width:100%;background:#070707;}
 .portkb.show{display:block;}
 .bbfit{width:100%;position:relative;overflow:hidden;}
-/* Canvas width is 1637; height is computed from config (see JS). */
-.bbkb{position:absolute;left:0;top:0;width:1637px;height:490px;transform-origin:top left;background:#070707;overflow:hidden;}
+.bbkb{position:absolute;left:0;top:0;width:1637px;transform-origin:top left;background:#070707;overflow:hidden;}
 
 /* Gboard-style icon toolbar */
-.bbtool{position:absolute;left:0;top:0;width:1637px;height:120px;
-  display:flex;align-items:center;gap:0;padding:0 24px;
+.bbtool{position:absolute;left:0;top:0;width:1637px;height:114px;
+  display:flex;align-items:center;gap:0;padding:0 18px;
   background:var(--tool-bg);border-bottom:1px solid rgba(0,0,0,.6);z-index:6;}
 .ticon{flex:1;display:flex;align-items:center;justify-content:center;height:100%;
   cursor:pointer;color:var(--tool-ic);user-select:none;}
-.ticon svg{width:54px;height:54px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
-.ticon .chip{width:84px;height:84px;border-radius:50%;background:var(--tool-chip);
+.ticon svg{width:52px;height:52px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.ticon .chip{width:82px;height:82px;border-radius:50%;background:var(--tool-chip);
   display:flex;align-items:center;justify-content:center;}
 .ticon.active{color:var(--v);}
 .ticon.active svg{stroke:var(--v);}
 .ticon:active{filter:brightness(.7);}
 
-/* Metallic case pieces (restore the Passport beauty) */
+/* BB Optical Trackpad (portrait toolbar) */
+.bbtpad{
+  flex:3; height:82px; margin:0 14px; border-radius:14px;
+  position:relative; overflow:hidden; touch-action:none; cursor:crosshair;
+  background:
+    radial-gradient(ellipse 88% 56% at 50% 38%, rgba(255,255,255,.08), transparent 65%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.013) 0 1px, transparent 1px 4px),
+    linear-gradient(175deg, #1e1e28, #0c0c14);
+  border:1.5px solid rgba(255,255,255,.16);
+  border-bottom-color:rgba(0,0,0,.62);
+  border-right-color:rgba(0,0,0,.42);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.10), inset 0 -3px 10px rgba(0,0,0,.62), 0 3px 14px rgba(0,0,0,.6);
+}
+/* BB Trackball mode */
+.bbtpad.bb-trackball{
+  flex:0 0 88px; width:88px; height:88px; margin:0 18px;
+  border-radius:50%; overflow:visible;
+  background:
+    radial-gradient(circle at 36% 28%, rgba(255,255,255,.56), transparent 34%),
+    radial-gradient(circle at 50% 50%, var(--tb-c,#8E7BFF) 0%, rgba(0,0,0,.82) 82%);
+  border:2px solid rgba(255,255,255,.22);
+  box-shadow:
+    inset 2px 3px 8px rgba(255,255,255,.20),
+    inset 0 -5px 12px rgba(0,0,0,.75),
+    0 5px 20px rgba(0,0,0,.85),
+    0 0 0 4px rgba(0,0,0,.38),
+    0 0 0 7px rgba(255,255,255,.06),
+    0 0 0 11px rgba(0,0,0,.22);
+}
+.bbtpad-glow{position:absolute;width:50%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
+  background:radial-gradient(ellipse,rgba(142,123,255,.28),transparent 70%);opacity:0;transition:opacity .16s;pointer-events:none;}
+.bbtpad-lbl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  color:var(--tool-ic);opacity:.32;font-size:28px;letter-spacing:.10em;pointer-events:none;font-weight:600;}
+
+/* Metallic case pieces */
 .bblip{position:absolute;left:0;width:1637px;background:var(--lip);}
 .bbbezel{position:absolute;left:0;width:1637px;background:var(--bezel);}
-.bbrail{position:absolute;}                      /* side rails (optional) */
+.bbrail{position:absolute;}
 .bbfret{position:absolute;background:var(--fret-bg);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.25),inset 0 -1px 0 rgba(0,0,0,.4);}
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(0,0,0,.42);}
 
-/* Floating prediction words on the frets (BlackBerry flick-up) */
+/* Floating prediction words on the frets */
 .fretw{position:absolute;display:flex;align-items:center;justify-content:center;
-  font-size:38px;font-weight:600;color:var(--fret-txt);white-space:nowrap;overflow:hidden;
-  pointer-events:none;}
+  font-weight:600;color:var(--fret-txt);white-space:nowrap;overflow:hidden;pointer-events:none;}
 .fretw.best{font-weight:800;color:var(--fret-best);}
-/* Tappable quick-punctuation chips (shown on the top fret between words) */
+/* Quick-punctuation chips on the top fret (between words) */
 .punc{position:absolute;display:flex;align-items:center;justify-content:center;
-  font-size:40px;font-weight:700;color:var(--fret-txt);pointer-events:auto;cursor:pointer;}
+  font-weight:700;color:var(--fret-txt);pointer-events:auto;cursor:pointer;}
 .punc:active{filter:brightness(.7);}
 
-/* Bottom chin (optional) */
+/* Bottom chin */
 .bbchin{position:absolute;left:0;width:1637px;background:var(--chin-bg);
   display:flex;align-items:center;justify-content:center;
   color:var(--chin-txt);font-size:38px;font-weight:600;letter-spacing:.02em;
   border-top:1px solid rgba(0,0,0,.6);}
 
-/* Toolbar trackpad (optional) — sits centred in the toolbar row */
-.bbtpad{flex:2.4;height:78px;margin:0 18px;border-radius:14px;position:relative;overflow:hidden;
-  touch-action:none;cursor:crosshair;
-  background:
-    repeating-linear-gradient(0deg,rgba(255,255,255,.02) 0 1px,transparent 1px 6px),
-    linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.02));
-  border:1px solid rgba(255,255,255,.12);box-shadow:0 1px 0 rgba(255,255,255,.10) inset;}
-.bbtpad-lbl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-  color:var(--tool-ic);opacity:.5;font-size:30px;letter-spacing:.1em;pointer-events:none;}
-.bbtpad-glow{position:absolute;width:54%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
-  background:radial-gradient(ellipse,rgba(142,123,255,.30),transparent 70%);opacity:0;transition:opacity .16s;pointer-events:none;}
-
-/* Expandable feature menu (Gboard "Hold and drag to customise") */
+/* Expandable feature menu */
 .bbmenu{position:absolute;left:0;top:0;width:1637px;display:none;flex-direction:column;
   background:#0b0b0d;z-index:9;padding:0 40px 34px;}
 .bbmenu.show{display:flex;}
-.bbmenu-top{display:flex;align-items:center;height:120px;gap:0;}
-.bbmenu-hint{text-align:center;color:#d6d6dc;font-size:42px;font-weight:600;padding:30px 0 24px;}
-.bbmenu-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;}
+.bbmenu-top{display:flex;align-items:center;height:114px;gap:0;}
+.bbmenu-hint{text-align:center;color:#d6d6dc;font-size:42px;font-weight:600;padding:28px 0 22px;}
+.bbmenu-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;}
 .bbmenu-cell{background:#26262b;border-radius:20px;padding:34px 8px 26px;
   display:flex;flex-direction:column;align-items:center;gap:18px;cursor:pointer;color:#e6e6ea;}
 .bbmenu-cell:active{background:#34343a;}
@@ -254,10 +271,10 @@ body{
   background:linear-gradient(90deg,rgba(255,255,255,.28),rgba(0,0,0,0) 28%) top/100% 9% no-repeat,
    linear-gradient(180deg,#a6a6a6,#6e6e6e 9%,#565656 34%,#4e4e4e 64%,#454545);
   box-shadow:inset 0 2px 1px rgba(255,255,255,.4),inset 0 -3px 5px rgba(0,0,0,.5),0 3px 4px rgba(0,0,0,.5);}
-/* Emoji glyphs sit on the same keys — smaller, no text-shadow tweak needed */
+/* Punc row keys — slightly dimmer face */
+.bbk.bbpunc span{font-size:58px;color:#d8d8d8;}
 .bbk.glyph span{font-size:52px;}
 
-/* Mode switching */
 body.dock{padding:0;align-items:stretch;background:#070707;}
 body.single{padding:0;display:block;}
 body.single .halves{display:block;width:100%;height:100%;}
@@ -289,7 +306,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 <div class="portkb" id="portkb"></div>
 
 <script>
-/* ── landscape layout data ───────────────────────── */
+/* ── landscape layout ───────────────────────── */
 const COLS_L=[
   [{p:'Q',a:'1'},{p:'A',a:'@'},{p:'Z'}],
   [{p:'W',a:'2'},{p:'S',a:'#'},{p:'X'}],
@@ -308,18 +325,42 @@ const STAG_L=[16,6,0,8,20], STAG_R=[20,8,0,6,16];
 const BKSP='⌫', ENTER='⏎', SHIFT='⇧';
 const THUMB_L=[{fn:'alt'},{fn:SHIFT},{fn:'space',w:2}];
 const THUMB_R=[{fn:BKSP},{fn:ENTER,w:2}];
-let shiftOn=false, altOn=false;
+let shiftOn=false, altOn=false, shiftBtn=null;
 
 /* ── bridge ──────────────────────────────────────── */
 const bridge=window.AndroidBridge||null;
 
-/* ── word list for portrait autocomplete ─────────── */
-const WORDS=("the be to of and a in that have it for not on with he as you do at this but his by from "+
+/* ── word list (sorted roughly by frequency) ──────── */
+const WORDS=("the of and a to in is it that have for on are with he was as at be this but his by from "+
 "they we say her she or an will my one all would there their what so up out if about who get which go "+
 "me when make can like time no just him know take people into year your good some could them see other "+
 "than then now look only come its over think also back after use two how our work first well way even "+
-"new want because any these give day most thanks hello please sorry okay yeah keyboard phone message "+
-"today tomorrow tonight really something someone everything maybe probably definitely keeb keys type").split(' ');
+"new want because any these give day most us great between need large often turn "+
+"hand high place end where show fact while small number off always those close "+
+"leave never us free point story earth grew turn mean run keep eye never land "+
+"life let above every near add food children side feet car walk white sea night "+
+"began grow river four carry state once book hear stop late miss set list most "+
+"think seem together later open home old live every both under last before until "+
+"thanks hello please sorry okay yeah right sure fine cool great awesome nice done "+
+"keyboard phone message today tomorrow tonight really something someone everything "+
+"nothing maybe probably definitely actually especially important different possible "+
+"another whether example usually however around question answer together should "+
+"love like hate feel think hope need want see hear know find make take come go "+
+"send reply forward call back later soon morning afternoon evening night week "+
+"monday tuesday wednesday thursday friday saturday sunday january february march "+
+"april may june july august september october november december "+
+"meeting schedule email appointment address number password account "+
+"home work office school restaurant hotel airport station city street road "+
+"yes no okay absolutely definitely certainly perhaps maybe really truly very much "+
+"also additionally furthermore however although therefore because since while "+
+"happy sad angry worried excited nervous tired hungry thirsty cold warm hot "+
+"beautiful wonderful amazing fantastic terrible awful horrible perfect excellent "+
+"quickly slowly carefully suddenly finally recently simply clearly nearly usually "+
+"think believe remember forget understand explain describe decide choose prefer "+
+"running working making coming going having being doing seeing feeling looking "+
+"better worse best worst same different similar familiar strange interesting easy "+
+"keeb keys type press enter delete shift space emoji symbol punctuation letter "+
+"word text character string input output result error success message data file").split(/\s+/);
 
 const EMOJI=("😀 😁 😂 🤣 😊 😇 🙂 😉 😍 😘 😗 😜 🤪 🤨 🧐 🤓 😎 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 "+
 "😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 😬 🙄 😴 🤤 😪 🤐 🥴 "+
@@ -328,144 +369,188 @@ const EMOJI=("😀 😁 😂 🤣 😊 😇 🙂 😉 😍 😘 😗 😜 🤪 �
 
 const SYMS=("! @ # $ % ^ & * ( ) _ + - = [ ] { } | \\ ; : ' \" , . / < > ? ` ~ 1 2 3 4 5 6 7 8 9 0").split(' ');
 
+/* Punctuation keys shown both as quick chips on the fret AND as the optional punc row */
+const PUNC_CHARS=[',','.','?','!',"'",':',';','-','@','#'];
+
 let curWord='', portMode=false;
-let keyMode='letters';      // letters | sym | emoji
+let keyMode='letters';
 let emojiPage=0;
-let typedBuffer='';         // tracks typed chars for swipe-undelete
+let typedBuffer='';
 let cursorModeOn=false;
 let fretEl=null, chinEl=null, menuEl=null, tpadEl=null;
 let symBtn=null, emojiBtn=null, cursorBtn=null;
-const keyReg=[];            // {el,row,col,p,a,setGlyph} per typed key
+const keyReg=[];
 
-/* ── runtime config (mirrors Kotlin prefs; defaults match SettingsActivity) ── */
+/* ── runtime config ── */
 const CFG={
   colorway:'silver',
-  rails:false,        // side rails optional, off by default
-  fretH:44,           // fret-bar height in canvas units (adjustable)
-  chin:false,         // bottom chin optional
+  rails:false,
+  fretH:28,           // fret-bar height in canvas units — default matches reference thickness
+  chin:false,
   chinText:'',
-  chinH:64,           // chin height in canvas units
-  toolbarPad:false,   // trackpad in the toolbar row
-  autocap:true,       // auto-capitalise at sentence start
-  dblspace:true,      // double-space inserts a period
-  longpressMs:300     // hold time to capitalise a letter
+  chinH:64,
+  toolbarPad:false,
+  autocap:true,
+  dblspace:true,
+  longpressMs:300,
+  keyH:1.0,           // per-row key height multiplier (0.8–1.5)
+  puncRow:false,      // optional punctuation key row below row 3
+  trackpadMode:'optical',    // 'optical' | 'trackball'
+  trackballColor:'#8E7BFF'
 };
 
-/* ── portrait canvas geometry (1637-wide design units) ───────
- * Height is derived from CFG so frets/chin can resize. Keep the
- * formula in sync with HorizKeebService.portraitCanvasHeight(). */
+/* ── portrait canvas geometry ─────────────────────────
+ * All vars are DERIVED from CFG by computeLayout(). Keep
+ * the formula in sync with HorizKeebService.portraitCanvasHeight(). */
 const KBW=1637;
-const TH=104;       // toolbar height (room for icons)
-const LIP=20;       // bright metallic top lip of the case
-const BEZEL=40;     // dark metallic bottom bezel
-const RAIL=62;      // side rail width
-const R1_H=112, R2_H=108, R3_H=112;   // key row heights
-const COL_X=[62,214,366,518,670,822,974,1126,1278,1430];
-const KEY_W=138;
-// Layout filled in by computeLayout().
+const TH=114;   // toolbar height
+const LIP=20;   // bright metallic top lip
+const BEZEL=40; // dark metallic bottom bezel
+const RAIL=62;  // side rail width when enabled
+
+/* Computed per applyConfig / computeLayout(): */
+let RAIL_CUR=62, KEY_W_CUR=138;
+let COL_X_CUR=[62,214,366,518,670,822,974,1126,1278,1430];
+let R1H_CUR=112, R2H_CUR=108, R3H_CUR=112;
+let PUNC_ROW_H=0, PUNC_Y=0;
 let R1_Y,R2_Y,R3_Y,FR1_Y,FR2_Y,FR3_Y,SP_X,SP_Y,SP_W,SP_H,LIP_Y,BEZEL_Y,CASE_TOP,KBH;
+
 function computeLayout(){
-  const fh=CFG.fretH;
-  LIP_Y=TH;            CASE_TOP=TH;
-  FR1_Y=LIP_Y+LIP;     R1_Y=FR1_Y+fh;
-  FR2_Y=R1_Y+R1_H;     R2_Y=FR2_Y+fh;
-  FR3_Y=R2_Y+R2_H;     R3_Y=FR3_Y+fh;
-  SP_X=675; SP_Y=R3_Y+4; SP_W=291; SP_H=R3_H-8;
-  BEZEL_Y=R3_Y+R3_H;
-  KBH=BEZEL_Y+BEZEL+(CFG.chin?CFG.chinH:0);
+  const fh=CFG.fretH, kh=CFG.keyH||1.0;
+  const COL_GAP=14;
+
+  RAIL_CUR = CFG.rails ? RAIL : 0;
+  const usable = KBW - 2*RAIL_CUR;
+  KEY_W_CUR = Math.floor((usable - 9*COL_GAP) / 10);
+  COL_X_CUR = Array.from({length:10},(_,i)=>RAIL_CUR + i*(KEY_W_CUR+COL_GAP));
+
+  R1H_CUR = Math.round(112*kh);
+  R2H_CUR = Math.round(108*kh);
+  R3H_CUR = Math.round(112*kh);
+
+  LIP_Y=TH; CASE_TOP=TH;
+  FR1_Y=LIP_Y+LIP;
+  R1_Y=FR1_Y+fh;
+  FR2_Y=R1_Y+R1H_CUR;
+  R2_Y=FR2_Y+fh;
+  FR3_Y=R2_Y+R2H_CUR;
+  R3_Y=FR3_Y+fh;
+
+  /* Space bar: fills the gap between col3-right and col6-left (same as reference) */
+  const halfGap=Math.round(COL_GAP*1.3);
+  SP_X=COL_X_CUR[3]+KEY_W_CUR+halfGap;
+  SP_W=COL_X_CUR[6]-Math.round(COL_GAP*0.6)-SP_X;
+  SP_Y=R3_Y+4; SP_H=R3H_CUR-8;
+
+  PUNC_ROW_H = CFG.puncRow ? Math.round(80*kh) : 0;
+  PUNC_Y = R3_Y + R3H_CUR;
+
+  BEZEL_Y = PUNC_Y + PUNC_ROW_H;
+  KBH = BEZEL_Y + BEZEL + (CFG.chin ? CFG.chinH : 0);
 }
 computeLayout();
 
 /* ── BlackBerry flick-up prediction ──────────────────
- * Each candidate word floats in the fret gap above the key of its NEXT
- * letter; flicking up on that key inserts the word. */
+ * Words float in the fret gap above the key of their NEXT letter;
+ * flicking up on that key inserts the word. */
 function refreshSugg(){
   if(!portMode||!fretEl) return;
   fretEl.innerHTML='';
   keyReg.forEach(k=>k.predict='');
   if(keyMode!=='letters') return;
   const w=curWord.toLowerCase();
-  if(!w){ renderPunctBar(); return; }   // between words → quick punctuation
-  const cands=WORDS.filter(x=>x.startsWith(w)&&x!==w);
+  if(!w){ renderPunctBar(); return; }
+  const cands=WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
   if(!cands.length){ renderPunctBar(); return; }
-  const best=cands[0], used={};
-  const cap = curWord[0]!==curWord[0].toLowerCase();
+  const best=cands[0];
+  const cap=curWord[0]&&curWord[0]!==curWord[0].toLowerCase();
+  const used={};
+  const ffs=Math.max(18, Math.min(36, Math.round(CFG.fretH*0.78)));
   for(const word of cands){
     const nc=word[w.length]; if(!nc) continue;
     const key=nc.toUpperCase();
     if(used[key]) continue;
-    const reg=keyReg.find(k=>k.p===key);
+    /* Only show on row 1-3 keys (skip punc row) */
+    const reg=keyReg.find(k=>k.p===key && !k.isPunc);
     if(!reg) continue;
     used[key]=1; reg.predict=word;
-    const disp = cap ? word.charAt(0).toUpperCase()+word.slice(1) : word;
-    const gapY = reg.row===1?FR1_Y : reg.row===2?FR2_Y : FR3_Y;
+    const disp=cap?word.charAt(0).toUpperCase()+word.slice(1):word;
+    const gapY=reg.row===1?FR1_Y:reg.row===2?FR2_Y:FR3_Y;
     const lbl=document.createElement('div');
     lbl.className='fretw'+(word===best?' best':'');
-    lbl.textContent=disp;
-    const cx=reg.x+KEY_W/2, ww=Math.min(320,Math.max(150,disp.length*30+44));
-    let left=Math.max(8,Math.min(KBW-ww-8,cx-ww/2));
-    lbl.style.cssText='left:'+left+'px;top:'+gapY+'px;width:'+ww+'px;height:'+CFG.fretH+'px';
+    lbl.style.cssText='font-size:'+ffs+'px;';
+    const cx=reg.x+KEY_W_CUR/2, ww=Math.min(340,Math.max(140,disp.length*ffs*0.64+40));
+    const left=Math.max(RAIL_CUR+4, Math.min(KBW-RAIL_CUR-ww-4, cx-ww/2));
+    lbl.style.cssText+='left:'+left+'px;top:'+gapY+'px;width:'+ww+'px;height:'+CFG.fretH+'px';
     fretEl.appendChild(lbl);
+    lbl.textContent=disp;
   }
 }
-// Quick-punctuation chips across the top fret, tappable, shown between words.
+
 function renderPunctBar(){
-  const n=PUNC.length, gap=8, avail=KBW-2*RAIL-gap*2, cw=avail/n;
-  PUNC.forEach((ch,i)=>{
-    const c=document.createElement('div'); c.className='punc'; c.textContent=ch;
-    c.style.cssText='left:'+(RAIL+gap+i*cw)+'px;top:'+FR1_Y+'px;width:'+cw+'px;height:'+CFG.fretH+'px';
-    c.addEventListener('click',()=>{ if(bridge) bridge.commitText(ch); typedBuffer+=ch; curWord='';
-      checkAutoCap(); refreshSugg(); });
+  if(!fretEl) return;
+  const n=PUNC_CHARS.length, gap=8, avail=KBW-2*RAIL_CUR-gap*2, cw=avail/n;
+  const ffs=Math.max(18, Math.min(40, Math.round(CFG.fretH*0.80)));
+  PUNC_CHARS.forEach((ch,i)=>{
+    const c=document.createElement('div'); c.className='punc';
+    c.style.cssText='left:'+(RAIL_CUR+gap+i*cw)+'px;top:'+FR1_Y+'px;width:'+cw+'px;height:'+CFG.fretH+'px;font-size:'+ffs+'px';
+    c.textContent=ch;
+    c.addEventListener('click',()=>{
+      if(bridge) bridge.commitText(ch);
+      typedBuffer+=ch; curWord=''; checkAutoCap(); refreshSugg();
+    });
     fretEl.appendChild(c);
   });
 }
+
 function acceptWord(word){
   if(!word||!bridge) return;
   for(let i=0;i<curWord.length;i++) bridge.deleteBack();
   const out=(curWord&&curWord[0]!==curWord[0].toLowerCase())
-    ? word.charAt(0).toUpperCase()+word.slice(1) : word;
+    ?word.charAt(0).toUpperCase()+word.slice(1):word;
   bridge.commitText(out+' ');
   typedBuffer=typedBuffer.slice(0,-(curWord.length))+out+' ';
   curWord=''; checkAutoCap(); refreshSugg();
 }
 
 /* ── key actions ─────────────────────────────────── */
-const N_KEYS=()=>keyReg.length;
+const N_KEYS=()=>keyReg.filter(r=>!r.isPunc).length;
 function glyphFor(reg){
-  if(keyMode==='sym')   return SYMS[reg.slot % SYMS.length] || '';
-  if(keyMode==='emoji') return EMOJI[(emojiPage*N_KEYS()+reg.slot) % EMOJI.length] || '';
-  return reg.p.toUpperCase();   // Passport keycaps are always uppercase
+  if(keyMode==='sym')   return SYMS[reg.slot%SYMS.length]||'';
+  if(keyMode==='emoji') return EMOJI[(emojiPage*N_KEYS()+reg.slot)%EMOJI.length]||'';
+  return reg.p.toUpperCase();
 }
-const PUNC=[',','.','?','!',"'",':',';','-'];
 function repaintKeys(){
   keyReg.forEach(reg=>{
+    if(reg.isPunc) return;  // punc row always shows its own char
     const g=glyphFor(reg);
     reg.setGlyph(g, keyMode==='emoji');
   });
 }
 function typeChar(ch, forceUpper){
-  const out=(forceUpper||shiftOn) ? ch.toUpperCase() : ch.toLowerCase();
+  const out=/[a-zA-Z]/.test(ch)?((forceUpper||shiftOn)?ch.toUpperCase():ch.toLowerCase()):ch;
   if(bridge) bridge.commitText(out);
   typedBuffer+=out;
-  if(/[a-z]/i.test(out)) curWord+=out; else curWord='';
-  if(shiftOn) setShift(false);   // consume one-shot shift
+  if(/[a-z]/i.test(out)) curWord+=out.toLowerCase(); else curWord='';
+  if(shiftOn) setShift(false);
   refreshSugg();
 }
 function pressKey(reg, forceUpper){
-  if(cursorModeOn) return;   // keyboard surface is a trackpad in cursor mode
+  if(cursorModeOn) return;
+  if(reg.isPunc){
+    if(bridge) bridge.commitText(reg.p);
+    typedBuffer+=reg.p; curWord=''; checkAutoCap(); refreshSugg(); return;
+  }
   if(keyMode==='letters'){ typeChar(reg.p, forceUpper); return; }
-  // sym / emoji: commit the glyph shown on this key, stay in the panel
   const g=glyphFor(reg);
   if(g&&bridge) bridge.commitText(g);
   typedBuffer+=g; curWord=''; refreshSugg();
 }
-// Auto-capitalise at the start of the field and after sentence punctuation.
 function checkAutoCap(){
   if(!CFG.autocap) return;
   const t=typedBuffer;
-  if(t.length===0 || /[.!?]\s$/.test(t) || /\n$/.test(t)){ if(!shiftOn) setShift(true); }
+  if(t.length===0||/[.!?]\s$/.test(t)||/\n$/.test(t)){ if(!shiftOn) setShift(true); }
 }
-// Landscape key entry (split layout still uses {p,a} descriptors).
 function onLetter(k){
   if(cursorModeOn) return;
   const ch=altOn?(k.a||k.p):k.p;
@@ -482,8 +567,7 @@ function doDeleteBack(){
 }
 function onFn(fn){
   if(fn==='space'){
-    // double-space → ". " (replace the trailing space)
-    if(CFG.dblspace && /\S\s$/.test(typedBuffer)){
+    if(CFG.dblspace&&/\S\s$/.test(typedBuffer)){
       if(bridge){ bridge.deleteBack(); bridge.commitText('. '); }
       typedBuffer=typedBuffer.slice(0,-1)+'. '; curWord='';
       checkAutoCap(); refreshSugg(); return;
@@ -492,27 +576,21 @@ function onFn(fn){
     checkAutoCap(); refreshSugg(); return;
   }
   if(fn===BKSP)  { doDeleteBack(); return; }
-  if(fn===ENTER)  { if(bridge) bridge.pressEnter(); typedBuffer=''; curWord=''; checkAutoCap(); refreshSugg(); return; }
-  if(fn===SHIFT)  { setShift(!shiftOn); repaintKeys(); return; }
+  if(fn===ENTER) { if(bridge) bridge.pressEnter(); typedBuffer=''; curWord=''; checkAutoCap(); refreshSugg(); return; }
+  if(fn===SHIFT) { setShift(!shiftOn); repaintKeys(); return; }
 }
 function setShift(v){
   shiftOn=v;
   if(shiftBtn) shiftBtn.classList.toggle('active',v);
 }
-function setAlt(v){
-  altOn=v;
-  document.querySelectorAll('.bbk[data-alt]').forEach(el=>{
-    const s=el.querySelector('span'); if(s) s.textContent=v?el.dataset.alt:el.dataset.primary;
-  });
-}
-/* Symbols/emoji render on the SAME keys (no separate panel). */
+function setAlt(v){ altOn=v; }
 function setMode(mode){
-  const pages=Math.max(1,Math.ceil(EMOJI.length/N_KEYS()));
+  const pages=Math.max(1,Math.ceil(EMOJI.length/Math.max(1,N_KEYS())));
   if(mode==='emoji'){
-    if(keyMode==='emoji'){ emojiPage=(emojiPage+1)%pages; }   // re-tap pages emoji
+    if(keyMode==='emoji'){ emojiPage=(emojiPage+1)%pages; }
     else { keyMode='emoji'; emojiPage=0; }
   } else if(mode==='sym'){
-    keyMode = (keyMode==='sym') ? 'letters' : 'sym';           // re-tap returns to letters
+    keyMode=(keyMode==='sym')?'letters':'sym';
   } else {
     keyMode='letters';
   }
@@ -528,14 +606,11 @@ function applyColorway(cw){
   CFG.colorway=cw||'silver';
   document.documentElement.setAttribute('data-cw',CFG.colorway);
 }
-/* Full config push from Kotlin. Accepts an object OR a JSON string. */
 function applyConfig(cfg){
   try{ if(typeof cfg==='string') cfg=JSON.parse(cfg); if(cfg) Object.assign(CFG,cfg); }catch(e){}
   applyColorway(CFG.colorway);
   if(portMode){ computeLayout(); buildPortrait(); scalePortrait(); refreshSugg(); }
 }
-
-/* ── callable from Android bridge after page load ──── */
 window.applyColorway=applyColorway;
 window.applyConfig=applyConfig;
 
@@ -567,8 +642,6 @@ buildThumb(document.getElementById('thumbR'),THUMB_R);
 /* ── portrait: Passport key factory ─────────────── */
 const BKICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 H21 V19 H9 L3 12 Z"/><path d="M12.5 9 L17 15 M17 9 L12.5 15"/></svg>';
 const ENTERICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7 V12.5 H7"/><path d="M11 8 L6.5 12.5 L11 17"/></svg>';
-
-/* Gboard-style toolbar / menu icons (24×24 line art) */
 const SVG=s=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+s+'</svg>';
 const IC={
   menu:  SVG('<rect x="4" y="4" width="6" height="6" rx="1.4"/><rect x="14" y="4" width="6" height="6" rx="1.4"/><rect x="4" y="14" width="6" height="6" rx="1.4"/><rect x="14" y="14" width="6" height="6" rx="1.4"/>'),
@@ -580,24 +653,22 @@ const IC={
   mic:   SVG('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11 a7 7 0 0 0 14 0 M12 18 v3 M9 21 h6"/>'),
   clip:  SVG('<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4 a3 2 0 0 1 6 0 M9 10 h6 M9 14 h6"/>'),
   hand:  SVG('<path d="M7 11 V6.5 a1.5 1.5 0 0 1 3 0 V11 M10 11 V5 a1.5 1.5 0 0 1 3 0 V11 M13 11 V6 a1.5 1.5 0 0 1 3 0 V13 c0 4-2.5 7-6 7 -2.5 0-4-1.2-5.5-4 L4 14 a1.4 1.4 0 0 1 2.4-1.4 L7 13.5"/>'),
-  cursor:SVG('<path d="M12 5 v14 M9 7 l3 -2 3 2 M9 17 l3 2 3 -2 M5 12 h14 M7 9 l-2 3 2 3 M17 9 l2 3 -2 3"/>'),
-  resize:SVG('<path d="M4 9 V5 h4 M20 9 V5 h-4 M4 15 v4 h4 M20 15 v4 h-4"/>'),
   undo:  SVG('<path d="M9 7 L4 12 L9 17 M4 12 H15 a5 5 0 0 1 0 10 H11"/>')
 };
 
-const FLICK=30;     // upward flick distance (screen px) to accept a fret word
+const FLICK=30;
 function mkBBkey(opt){
-  const {x,y,w,h,p,a,fn,right,icon,row,col,slot}=opt;
+  const {x,y,w,h,p,a,fn,right,icon,row,col,slot,isPunc}=opt;
   const d=document.createElement('button'); d.type='button';
-  d.className='bbk'+(right?' r':'')+(fn==='space'?' bbspace':'');
+  d.className='bbk'+(right?' r':'')+(fn==='space'?' bbspace':'')+(isPunc?' bbpunc':'');
   d.style.cssText='left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px';
   let span=null;
   if(icon){ d.innerHTML=icon; }
   else { span=document.createElement('span'); span.textContent=p||''; d.appendChild(span); }
 
   let reg=null;
-  if(!fn && p){
-    reg={el:d,p:p,a:a,x:x,row:row,col:col,slot:slot,predict:'',
+  if(!fn&&p){
+    reg={el:d,p:p,a:a,x:x,row:row,col:col,slot:slot,predict:'',isPunc:!!isPunc,
       setGlyph:(g,emoji)=>{ if(span) span.textContent=g; d.classList.toggle('glyph',!!emoji); }};
     keyReg.push(reg);
   }
@@ -606,7 +677,7 @@ function mkBBkey(opt){
   const setPress=v=>d.classList.toggle('pressed',v);
   function startHold(){
     held=false;
-    if(reg && keyMode==='letters'){
+    if(reg&&keyMode==='letters'&&!reg.isPunc){
       holdT=setTimeout(()=>{ held=true; setPress(true); }, CFG.longpressMs||300);
     }
   }
@@ -616,12 +687,10 @@ function mkBBkey(opt){
     const dx=lx-sx, dy=ly-sy;
     if(Math.hypot(dx,dy)<14){
       if(fn) onFn(fn);
-      else if(reg) pressKey(reg, held);   // long-press → capitalise
+      else if(reg) pressKey(reg, held);
       return;
     }
-    // flick up on a key that has a word above it → accept that word
-    if(reg && reg.predict && keyMode==='letters' && !cursorModeOn
-       && dy<-FLICK && Math.abs(dy)>Math.abs(dx)){
+    if(reg&&reg.predict&&keyMode==='letters'&&!cursorModeOn&&dy<-FLICK&&Math.abs(dy)>Math.abs(dx)){
       acceptWord(reg.predict);
     }
   }
@@ -642,7 +711,6 @@ function mkBBkey(opt){
     fire(); tid=-1;
   },{passive:true});
   d.addEventListener('touchcancel',()=>{ setPress(false); clearHold(); touchFired=true; tid=-1; },{passive:true});
-  // Mouse fallback (desktop preview) — skipped after a real touch (synthetic events).
   d.addEventListener('mousedown',e=>{ if(touchFired) return; sx=lx=e.clientX; sy=ly=e.clientY; setPress(true); startHold(); });
   d.addEventListener('mouseup',e=>{ if(touchFired) return; setPress(false); lx=e.clientX; ly=e.clientY; fire(); });
   d.addEventListener('mouseleave',()=>{ setPress(false); clearHold(); });
@@ -652,18 +720,16 @@ function mkBBkey(opt){
 function mkTicon(content,onClick,opts){
   opts=opts||{};
   const d=document.createElement('div'); d.className='ticon'+(opts.cls?' '+opts.cls:'');
-  const inner=opts.text ? content : content;
-  d.innerHTML = opts.chip ? '<span class="chip">'+inner+'</span>' : inner;
-  if(opts.text && !opts.chip){ d.firstChild&&0; d.style.fontSize='34px'; d.style.fontWeight='700'; }
+  d.innerHTML=opts.chip?'<span class="chip">'+content+'</span>':content;
+  if(opts.text&&!opts.chip){ d.style.fontSize='34px'; d.style.fontWeight='700'; }
   if(onClick) d.addEventListener('click',onClick);
   return d;
 }
 const CW_ORDER=['silver','black','violet','forest'];
 function cycleColorway(){
   const i=CW_ORDER.indexOf(CFG.colorway);
-  const next=CW_ORDER[(i+1)%CW_ORDER.length];
-  applyColorway(next);
-  if(bridge&&bridge.setColorway) bridge.setColorway(next);
+  applyColorway(CW_ORDER[(i+1)%CW_ORDER.length]);
+  if(bridge&&bridge.setColorway) bridge.setColorway(CFG.colorway);
 }
 function openMenu(){ if(menuEl) menuEl.classList.add('show'); }
 function closeMenu(){ if(menuEl) menuEl.classList.remove('show'); }
@@ -677,48 +743,54 @@ function buildPortrait(){
   kb.style.height=KBH+'px';
   fit.appendChild(kb); host.appendChild(fit);
 
-  // ── Gboard-style icon toolbar ──
+  /* ── Gboard-style icon toolbar ── */
   const tb=document.createElement('div'); tb.className='bbtool';
-  const menuBtn = mkTicon(IC.menu, openMenu, {chip:true});
-  shiftBtn      = mkTicon(IC.shift, ()=>{ setShift(!shiftOn); repaintKeys(); });
-  symBtn        = mkTicon('<span style="font-size:34px;font-weight:700">?123</span>', ()=>setMode('sym'));
-  emojiBtn      = mkTicon(IC.emoji, ()=>setMode('emoji'));
-  const gearBtn = mkTicon(IC.gear, ()=>{ if(bridge&&bridge.openSettings) bridge.openSettings(); });
-  const palBtn  = mkTicon(IC.palette, cycleColorway);
-  const micBtn  = mkTicon(IC.mic, ()=>{ if(bridge&&bridge.startVoice) bridge.startVoice(); else flashMsg('Voice — coming soon'); });
-  tb.append(menuBtn, shiftBtn, symBtn, emojiBtn);
+  const menuBtn=mkTicon(IC.menu,openMenu,{chip:true});
+  shiftBtn =mkTicon(IC.shift,()=>{ setShift(!shiftOn); repaintKeys(); });
+  symBtn   =mkTicon('<span style="font-size:34px;font-weight:700">?123</span>',()=>setMode('sym'));
+  emojiBtn =mkTicon(IC.emoji,()=>setMode('emoji'));
+  const gearBtn=mkTicon(IC.gear,()=>{ if(bridge&&bridge.openSettings) bridge.openSettings(); });
+  const palBtn =mkTicon(IC.palette,cycleColorway);
+  const micBtn =mkTicon(IC.mic,()=>{ if(bridge&&bridge.startVoice) bridge.startVoice(); else flashMsg('Voice — coming soon'); });
+  tb.append(menuBtn,shiftBtn,symBtn,emojiBtn);
   if(CFG.toolbarPad){
-    tpadEl=document.createElement('div'); tpadEl.className='bbtpad';
-    tpadEl.innerHTML='<div class="bbtpad-glow"></div><div class="bbtpad-lbl">TRACKPAD</div>';
-    tb.append(tpadEl, gearBtn, micBtn);
+    tpadEl=document.createElement('div');
+    const isTrackball=CFG.trackpadMode==='trackball';
+    tpadEl.className='bbtpad'+(isTrackball?' bb-trackball':'');
+    if(isTrackball){
+      tpadEl.style.setProperty('--tb-c', CFG.trackballColor||'#8E7BFF');
+    } else {
+      tpadEl.innerHTML='<div class="bbtpad-glow"></div><div class="bbtpad-lbl">TRACKPAD</div>';
+    }
+    tb.append(tpadEl,gearBtn,micBtn);
     attachToolbarPad(tpadEl);
   } else {
-    tb.append(gearBtn, palBtn, micBtn);
+    tb.append(gearBtn,palBtn,micBtn);
   }
   kb.appendChild(tb);
 
-  // ── expandable feature menu (Gboard "Hold and drag to customise") ──
+  /* ── expandable feature menu (5 items: Clipboard, Emoji, One-handed, Theme, GIF) ── */
   menuEl=document.createElement('div'); menuEl.className='bbmenu'; menuEl.style.height=KBH+'px';
   const mtop=document.createElement('div'); mtop.className='bbmenu-top';
-  mtop.append(mkTicon(IC.back, closeMenu, {chip:true}));
+  mtop.append(mkTicon(IC.back,closeMenu,{chip:true}));
   const hint=document.createElement('div'); hint.className='bbmenu-hint'; hint.textContent='Quick features';
   const grid=document.createElement('div'); grid.className='bbmenu-grid';
   const cells=[
-    {ic:IC.clip,  t:'Clipboard',   on:()=>{ closeMenu(); flashMsg('Clipboard — coming soon'); }},
-    {ic:IC.emoji, t:'Emoji',       on:()=>{ closeMenu(); setMode('emoji'); }},
-    {ic:IC.hand,  t:'One-handed',  on:()=>{ closeMenu(); flashMsg('One-handed — coming soon'); }},
-    {ic:IC.cursor,t:'Text editing',on:()=>{ closeMenu(); toggleCursorMode(); }},
-    {ic:'<span style="font-size:34px;font-weight:700">?123</span>',t:'Symbols',on:()=>{ closeMenu(); setMode('sym'); }},
-    {ic:IC.resize,t:'Resize',      on:()=>{ closeMenu(); if(bridge&&bridge.openSettings) bridge.openSettings(); }},
-    {ic:IC.palette,t:'Theme',      on:()=>{ cycleColorway(); }},
-    {ic:'<span style="font-size:30px;font-weight:700;line-height:64px">GIF</span>', t:'GIF', on:()=>{ closeMenu(); flashMsg('GIF — coming soon'); }}
+    {ic:IC.clip,   t:'Clipboard',  on:()=>{ closeMenu(); flashMsg('Clipboard — coming soon'); }},
+    {ic:IC.emoji,  t:'Emoji',      on:()=>{ closeMenu(); setMode('emoji'); }},
+    {ic:IC.hand,   t:'One-handed', on:()=>{ closeMenu(); flashMsg('One-handed — coming soon'); }},
+    {ic:IC.palette,t:'Theme',      on:()=>{ closeMenu(); cycleColorway(); }},
+    {ic:'<span style="font-size:30px;font-weight:700;line-height:64px">GIF</span>',
+      t:'GIF', on:()=>{ closeMenu(); flashMsg('GIF — coming soon'); }}
   ];
-  cells.forEach(c=>{ const cell=document.createElement('div'); cell.className='bbmenu-cell';
-    cell.innerHTML=c.ic+'<span>'+c.t+'</span>'; cell.addEventListener('click',c.on); grid.appendChild(cell); });
+  cells.forEach(c=>{
+    const cell=document.createElement('div'); cell.className='bbmenu-cell';
+    cell.innerHTML=c.ic+'<span>'+c.t+'</span>'; cell.addEventListener('click',c.on); grid.appendChild(cell);
+  });
   menuEl.append(mtop,hint,grid);
   kb.appendChild(menuEl);
 
-  // ── metallic case: bright top lip + dark bottom bezel ──
+  /* ── metallic lip + bezel ── */
   const lip=document.createElement('div'); lip.className='bblip';
   lip.style.cssText='top:'+LIP_Y+'px;height:'+LIP+'px';
   kb.appendChild(lip);
@@ -726,47 +798,58 @@ function buildPortrait(){
   bezel.style.cssText='top:'+BEZEL_Y+'px;height:'+BEZEL+'px';
   kb.appendChild(bezel);
 
-  // ── side rails (optional) ──
+  /* ── side rails (optional) ── */
   if(CFG.rails){
     const caseH=BEZEL_Y+BEZEL-CASE_TOP;
-    const railL=document.createElement('div'); railL.className='bbrail';
-    railL.style.cssText='left:0;top:'+CASE_TOP+'px;height:'+caseH+'px;width:'+RAIL+'px;background:var(--rail-bg)';
-    const railR=document.createElement('div'); railR.className='bbrail';
-    railR.style.cssText='left:'+(KBW-RAIL)+'px;top:'+CASE_TOP+'px;height:'+caseH+'px;width:'+RAIL+'px;background:var(--rail-bg)';
-    kb.appendChild(railL); kb.appendChild(railR);
+    [[0,RAIL],[KBW-RAIL,RAIL]].forEach(([lft,w])=>{
+      const r=document.createElement('div'); r.className='bbrail';
+      r.style.cssText='left:'+lft+'px;top:'+CASE_TOP+'px;height:'+caseH+'px;width:'+w+'px;background:var(--rail-bg)';
+      kb.appendChild(r);
+    });
   }
 
-  // ── silver fret bars between rows (decorative; words float on them) ──
+  /* ── silver fret bars (stretch between rails or edge-to-edge) ── */
   [FR1_Y,FR2_Y,FR3_Y].forEach(fy=>{
     const fr=document.createElement('div'); fr.className='bbfret';
-    fr.style.cssText='left:'+RAIL+'px;width:'+(KBW-2*RAIL)+'px;top:'+fy+'px;height:'+CFG.fretH+'px';
+    fr.style.cssText='left:'+RAIL_CUR+'px;width:'+(KBW-2*RAIL_CUR)+'px;top:'+fy+'px;height:'+CFG.fretH+'px';
     kb.appendChild(fr);
   });
 
-  // ── floating prediction labels + punctuation chips live here ──
+  /* ── floating prediction labels + punct chips ── */
   fretEl=document.createElement('div'); fretEl.className='bbfrets';
-  fretEl.style.cssText='position:absolute;left:0;top:0;width:'+KBW+'px;height:'+KBH+'px;pointer-events:none';
+  fretEl.style.cssText='position:absolute;left:0;top:0;width:'+KBW+'px;height:'+KBH+'px';
+  /* CSS handles pointer-events: .fretw=none, .punc=auto */
   kb.appendChild(fretEl);
 
-  // ── rows (slot indices feed sym/emoji glyphs) ──
+  /* ── key rows ── */
   let slot=0;
   const row1=['Q','W','E','R','T','Y','U','I','O','P'];
   const num ='1234567890'.split('');
-  row1.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X[i],y:R1_Y,w:KEY_W,h:R1_H,p:c,a:num[i],right:i>=5,row:1,col:i,slot:slot++})));
+  row1.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R1_Y,w:KEY_W_CUR,h:R1H_CUR,p:c,a:num[i],right:i>=5,row:1,col:i,slot:slot++})));
 
   const row2=['A','S','D','F','G','H','J','K','L'];
   const sym2='@#$_&-+()/'.split('');
-  row2.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X[i],y:R2_Y,w:KEY_W,h:R2_H,p:c,a:sym2[i],right:i>=5,row:2,col:i,slot:slot++})));
-  kb.appendChild(mkBBkey({x:COL_X[9],y:R2_Y,w:KEY_W,h:R2_H,fn:BKSP,icon:BKICON,right:true}));
+  row2.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R2_Y,w:KEY_W_CUR,h:R2H_CUR,p:c,a:sym2[i],right:i>=5,row:2,col:i,slot:slot++})));
+  kb.appendChild(mkBBkey({x:COL_X_CUR[9],y:R2_Y,w:KEY_W_CUR,h:R2H_CUR,fn:BKSP,icon:BKICON,right:true}));
 
   const row3L=['Z','X','C','V'], row3R=['B','N','M'];
   const sym3a=['*','"',"'",'!'], sym3b=[':',';','?'];
-  row3L.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X[i],y:R3_Y,w:KEY_W,h:R3_H,p:c,a:sym3a[i],row:3,col:i,slot:slot++})));
+  row3L.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:sym3a[i],row:3,col:i,slot:slot++})));
   kb.appendChild(mkBBkey({x:SP_X,y:SP_Y,w:SP_W,h:SP_H,fn:'space'}));
-  row3R.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X[6+i],y:R3_Y,w:KEY_W,h:R3_H,p:c,a:sym3b[i],right:true,row:3,col:6+i,slot:slot++})));
-  kb.appendChild(mkBBkey({x:COL_X[9],y:R3_Y,w:KEY_W,h:R3_H,fn:ENTER,icon:ENTERICON,right:true}));
+  row3R.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[6+i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:sym3b[i],right:true,row:3,col:6+i,slot:slot++})));
+  kb.appendChild(mkBBkey({x:COL_X_CUR[9],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,fn:ENTER,icon:ENTERICON,right:true}));
 
-  // ── bottom chin (optional, custom text) ──
+  /* ── optional punctuation key row ── */
+  if(CFG.puncRow){
+    PUNC_CHARS.forEach((ch,i)=>{
+      kb.appendChild(mkBBkey({
+        x:COL_X_CUR[i], y:PUNC_Y, w:KEY_W_CUR, h:PUNC_ROW_H,
+        p:ch, right:i>=5, row:4, col:i, slot:slot++, isPunc:true
+      }));
+    });
+  }
+
+  /* ── bottom chin (optional) ── */
   if(CFG.chin){
     chinEl=document.createElement('div'); chinEl.className='bbchin';
     chinEl.style.cssText='top:'+(BEZEL_Y+BEZEL)+'px;height:'+CFG.chinH+'px';
@@ -774,11 +857,7 @@ function buildPortrait(){
     kb.appendChild(chinEl);
   }
 
-  repaintKeys();
-  checkAutoCap();      // capitalise at the start of a fresh field
-  setShift(shiftOn);
-  scalePortrait();
-  attachSwipeGesture(kb);
+  repaintKeys(); checkAutoCap(); setShift(shiftOn); scalePortrait(); attachSwipeGesture(kb);
 }
 
 function scalePortrait(){
@@ -789,8 +868,6 @@ function scalePortrait(){
   fit.style.height=(KBH*s)+'px';
 }
 
-// In-field cursor control from the toolbar trackpad. Keyboard keeps typing +
-// delete/undelete; this strip drives the cursor (or the real pointer if ready).
 function attachToolbarPad(el){
   const glow=el.querySelector('.bbtpad-glow');
   let lx=null, ly=null, ax=0, ay=0, moved=false, sx=0, sy=0;
@@ -812,147 +889,80 @@ function attachToolbarPad(el){
     if(!moved){ const ready=bridge&&bridge.pointerReady&&bridge.pointerReady();
       if(ready&&bridge.padClick) bridge.padClick(false); }
     lx=ly=null;
-  },{passive:false});
+  });
 }
 
 function flashMsg(msg){
   if(!fretEl) return;
   fretEl.innerHTML='';
   const lbl=document.createElement('div'); lbl.className='fretw best';
-  lbl.textContent=msg;
-  lbl.style.cssText='left:0;top:'+FR1_Y+'px;width:'+KBW+'px;height:'+CFG.fretH+'px';
-  fretEl.appendChild(lbl);
+  lbl.style.cssText='left:0;top:'+FR1_Y+'px;width:'+KBW+'px;height:'+CFG.fretH+'px;font-size:34px';
+  lbl.textContent=msg; fretEl.appendChild(lbl);
   clearTimeout(flashMsg._t); flashMsg._t=setTimeout(refreshSugg,1800);
 }
 
-/* ── keyboard-surface gestures ───────────────────── */
-/*
- * Two modes, both engaged on the keyboard surface:
- *  • normal       : swipe ← deletes chars, swipe → restores them (undelete).
- *  • cursor mode  : in-field trackpad — swipe ↔ moves the cursor, swipe ↕ moves
- *                   between lines, double-tap selects the word, and once a word
- *                   is selected, swiping ↔ extends the selection.
- * Everything is Play-Store-safe: it only drives the focused field via the
- * InputConnection bridge, never a system pointer.
- */
+/* ── keyboard-surface swipe gestures ─────────────── */
 function attachSwipeGesture(kb){
   let startX=0, startY=0, lastX=0, lastY=0;
   let accX=0, accY=0, swipeDels=[], active=false, axis='';
-  let selecting=false;            // a selection is live (after double-tap)
-  let lastTapT=0, lastTapX=0, lastTapY=0;
-  let realPointer=false;          // captured per gesture (Shizuku available?)
-  // two-finger state (real-pointer scroll / pinch)
+  let selecting=false, lastTapT=0, lastTapX=0, lastTapY=0, realPointer=false;
   let multi=false, twoKind='', pinchStart=0, pinchLast=0, cx=0, cy=0;
   const ENGAGE=24, STEP=18, STEPV=26, DTAP_MS=300, DTAP_DIST=40;
-
-  function reset(){ active=false; axis=''; accX=accY=0; swipeDels=[];
-    multi=false; twoKind=''; pinchStart=pinchLast=0; }
+  function reset(){ active=false; axis=''; accX=accY=0; swipeDels=[]; multi=false; twoKind=''; pinchStart=pinchLast=0; }
   function dist2(e){ const a=e.touches[0],b=e.touches[1]; return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY); }
   function cent(e){ const a=e.touches[0],b=e.touches[1]; return [(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2]; }
 
   kb.addEventListener('touchstart',e=>{
-    realPointer = !!(cursorModeOn && bridge && bridge.pointerReady && bridge.pointerReady());
-    if(e.touches.length>=2){
-      multi=true; twoKind=''; pinchStart=pinchLast=dist2(e); const c=cent(e); cx=c[0]; cy=c[1];
-      return;
-    }
-    const t=e.touches[0];
-    startX=lastX=t.clientX; startY=lastY=t.clientY;
-    active=false; axis=''; accX=accY=0; swipeDels=[];
+    realPointer=!!(cursorModeOn&&bridge&&bridge.pointerReady&&bridge.pointerReady());
+    if(e.touches.length>=2){ multi=true; twoKind=''; pinchStart=pinchLast=dist2(e); const c=cent(e); cx=c[0]; cy=c[1]; return; }
+    const t=e.touches[0]; startX=lastX=t.clientX; startY=lastY=t.clientY; active=false; axis=''; accX=accY=0; swipeDels=[];
   },{passive:true});
 
   kb.addEventListener('touchmove',e=>{
-    // ── two-finger: real-pointer scroll / pinch (cursor mode + Shizuku) ──
-    if(multi && realPointer && e.touches.length>=2){
-      const d=dist2(e), c=cent(e), dcx=c[0]-cx, dcy=c[1]-cy;
-      cx=c[0]; cy=c[1];
-      if(!twoKind){
-        if(Math.abs(d-pinchStart)>30) twoKind='pinch';
-        else if(Math.hypot(dcx,dcy)>14) twoKind='scroll';
-      }
+    if(multi&&realPointer&&e.touches.length>=2){
+      const d=dist2(e),c=cent(e),dcx=c[0]-cx,dcy=c[1]-cy; cx=c[0]; cy=c[1];
+      if(!twoKind){ if(Math.abs(d-pinchStart)>30) twoKind='pinch'; else if(Math.hypot(dcx,dcy)>14) twoKind='scroll'; }
       if(twoKind==='scroll'){ if(bridge.padScroll) bridge.padScroll(dcx,dcy); }
       else if(twoKind==='pinch'){ pinchLast=d; }
       return;
     }
     if(multi) return;
-
     const t=e.touches[0], dx=t.clientX-lastX, dy=t.clientY-lastY;
     lastX=t.clientX; lastY=t.clientY;
     const tdx=t.clientX-startX, tdy=t.clientY-startY;
-    if(!active){
-      if(Math.hypot(tdx,tdy)<ENGAGE) return;
-      active=true;
-      axis=Math.abs(tdx)>=Math.abs(tdy)?'h':'v';
-    }
-
+    if(!active){ if(Math.hypot(tdx,tdy)<ENGAGE) return; active=true; axis=Math.abs(tdx)>=Math.abs(tdy)?'h':'v'; }
     if(cursorModeOn){
       if(realPointer){ if(bridge.padMove) bridge.padMove(dx,dy); return; }
-      // in-field fallback
-      if(axis==='v'){
-        accY+=dy;
-        while(Math.abs(accY)>=STEPV){ const d=accY>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); accY-=d*STEPV; }
-        return;
-      }
+      if(axis==='v'){ accY+=dy; while(Math.abs(accY)>=STEPV){ const d=accY>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); accY-=d*STEPV; } return; }
       accX+=dx;
-      while(Math.abs(accX)>=STEP){
-        const d=accX>0?1:-1;
-        if(selecting){ if(bridge&&bridge.selectExtend) bridge.selectExtend(d); }
-        else { if(bridge&&bridge.moveCursor) bridge.moveCursor(d); }
-        accX-=d*STEP;
-      }
+      while(Math.abs(accX)>=STEP){ const d=accX>0?1:-1;
+        if(selecting){ if(bridge&&bridge.selectExtend) bridge.selectExtend(d); } else { if(bridge&&bridge.moveCursor) bridge.moveCursor(d); }
+        accX-=d*STEP; }
       return;
     }
-
-    // ── normal mode: delete / undelete on horizontal swipe ──
     if(axis!=='h') return;
     accX+=dx;
-    while(accX<-STEP){
-      const ch=typedBuffer.slice(-1);
-      if(bridge) bridge.deleteBack();
-      swipeDels.push(ch||'');
-      if(typedBuffer.length) typedBuffer=typedBuffer.slice(0,-1);
-      if(curWord.length) curWord=curWord.slice(0,-1);
-      refreshSugg();
-      accX+=STEP;
-    }
-    while(accX>STEP&&swipeDels.length>0){
-      const ch=swipeDels.pop();
-      if(ch&&bridge) bridge.commitText(ch);
-      typedBuffer+=ch;
-      if(/[a-z]/i.test(ch)) curWord+=ch;
-      refreshSugg();
-      accX-=STEP;
-    }
+    while(accX<-STEP){ if(bridge) bridge.deleteBack(); swipeDels.push(typedBuffer.slice(-1)||''); if(typedBuffer.length) typedBuffer=typedBuffer.slice(0,-1); if(curWord.length) curWord=curWord.slice(0,-1); refreshSugg(); accX+=STEP; }
+    while(accX>STEP&&swipeDels.length>0){ const ch=swipeDels.pop(); if(ch&&bridge) bridge.commitText(ch); typedBuffer+=ch; if(/[a-z]/i.test(ch)) curWord+=ch; refreshSugg(); accX-=STEP; }
   },{passive:true});
 
   kb.addEventListener('touchend',e=>{
-    // finish a pinch once both fingers lift
-    if(multi){
-      if(twoKind==='pinch' && realPointer && pinchStart>0 && bridge.padPinch){
-        bridge.padPinch(pinchLast/pinchStart);
-      }
-      if(e.touches.length===0) reset();
-      return;
-    }
+    if(multi){ if(twoKind==='pinch'&&realPointer&&pinchStart>0&&bridge.padPinch) bridge.padPinch(pinchLast/pinchStart); if(e.touches.length===0) reset(); return; }
     const t=e.changedTouches[0];
-    const wasTap = !active && Math.hypot(t.clientX-startX,t.clientY-startY)<ENGAGE;
-    if(cursorModeOn && wasTap){
+    const wasTap=!active&&Math.hypot(t.clientX-startX,t.clientY-startY)<ENGAGE;
+    if(cursorModeOn&&wasTap){
       const now=Date.now();
-      if(now-lastTapT<DTAP_MS && Math.hypot(t.clientX-lastTapX,t.clientY-lastTapY)<DTAP_DIST){
-        // double-tap → click (real pointer) or select the word (in-field)
-        if(realPointer){ if(bridge.padClick) bridge.padClick(false); }
-        else { if(bridge&&bridge.selectWord) bridge.selectWord(); selecting=true; }
+      if(now-lastTapT<DTAP_MS&&Math.hypot(t.clientX-lastTapX,t.clientY-lastTapY)<DTAP_DIST){
+        if(realPointer){ if(bridge.padClick) bridge.padClick(false); } else { if(bridge&&bridge.selectWord) bridge.selectWord(); selecting=true; }
         lastTapT=0;
-      } else {
-        selecting=false; lastTapT=now; lastTapX=t.clientX; lastTapY=t.clientY;
-      }
+      } else { selecting=false; lastTapT=now; lastTapX=t.clientX; lastTapY=t.clientY; }
     }
     reset();
   },{passive:true});
-  kb.addEventListener('touchcancel',()=>{ reset(); },{passive:true});
+  kb.addEventListener('touchcancel',()=>reset(),{passive:true});
 }
 
-/* ── thumbstick → arrow keys ─────────────────────── */
+/* ── thumbstick ──────────────────────────────────── */
 (function(){
   const stick=document.getElementById('stick'), nub=document.getElementById('nub');
   let dragging=false, sx=0, sy=0, R=1, lastDir='';
@@ -971,7 +981,7 @@ function attachSwipeGesture(kb){
   document.addEventListener('mouseup',up); document.addEventListener('touchend',up);
 })();
 
-/* ── trackpad ────────────────────────────────────── */
+/* ── landscape trackpad ──────────────────────────── */
 (function(){
   const srf=document.getElementById('tpSrf'), glow=document.getElementById('tpGlow');
   let lx=null, ly=null;
@@ -1016,7 +1026,6 @@ function attachSwipeGesture(kb){
     t=setTimeout(sleep,2500);
     return;
   }
-  // browser preview: both halves visible
 })();
 </script>
 </body>
