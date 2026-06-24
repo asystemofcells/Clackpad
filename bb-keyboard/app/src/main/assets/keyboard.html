@@ -429,11 +429,12 @@ function mkBBkey(opt){
   if(a){ d.dataset.primary=p; d.dataset.alt=a; }
 
   // Touch state per button
-  let tid=-1, sx=0, sy=0, moved=false, pressed=false;
+  let tid=-1, sx=0, sy=0, moved=false, pressed=false, touchFired=false;
   const setPress=(v)=>{ pressed=v; d.classList.toggle('pressed',v); };
 
   d.addEventListener('touchstart',e=>{
     if(panelMode!=='none'&&fn!==BKSP&&fn!==ENTER) return;
+    touchFired=false;            // fresh gesture; suppress synthetic mouse events below
     const t=e.changedTouches[0]; tid=t.identifier; sx=t.clientX; sy=t.clientY; moved=false;
     setPress(true);
   },{passive:true});
@@ -447,17 +448,19 @@ function mkBBkey(opt){
 
   d.addEventListener('touchend',e=>{
     setPress(false);
+    touchFired=true;             // a real touch handled this tap
     if(!moved){
       if(fn) onFn(fn); else onLetter({p,a});
     }
     tid=-1;
   },{passive:true});
 
-  d.addEventListener('touchcancel',()=>{ setPress(false); moved=true; tid=-1; },{passive:true});
+  d.addEventListener('touchcancel',()=>{ setPress(false); moved=true; touchFired=true; tid=-1; },{passive:true});
 
-  // Mouse fallback (desktop preview)
-  d.addEventListener('mousedown',()=>setPress(true));
-  d.addEventListener('mouseup',()=>{ setPress(false); if(fn) onFn(fn); else onLetter({p,a}); });
+  // Mouse fallback (desktop preview only). On touchscreens the browser
+  // synthesises mouse events after touchend — ignore them so keys don't fire twice.
+  d.addEventListener('mousedown',()=>{ if(touchFired) return; setPress(true); });
+  d.addEventListener('mouseup',()=>{ if(touchFired) return; setPress(false); if(fn) onFn(fn); else onLetter({p,a}); });
   d.addEventListener('mouseleave',()=>setPress(false));
 
   return d;
@@ -485,11 +488,11 @@ function buildPortrait(){
   tb.append(shiftBtn, symBtn, emojiBtn, gifBtn, mkTbtn('','spacer'), cursorBtn);
   kb.appendChild(tb);
 
-  // ── side rails ──
+  // ── side rails (start below the toolbar so they don't cover its end buttons) ──
   const railL=document.createElement('div'); railL.className='bbrail';
-  railL.style.cssText='left:0;width:'+RAIL+'px;background:var(--rail-bg)';
+  railL.style.cssText='left:0;top:'+TH+'px;height:'+(KBH-TH)+'px;width:'+RAIL+'px;background:var(--rail-bg)';
   const railR=document.createElement('div'); railR.className='bbrail';
-  railR.style.cssText='left:'+(KBW-RAIL)+'px;width:'+RAIL+'px;background:var(--rail-bg)';
+  railR.style.cssText='left:'+(KBW-RAIL)+'px;top:'+TH+'px;height:'+(KBH-TH)+'px;width:'+RAIL+'px;background:var(--rail-bg)';
   kb.appendChild(railL); kb.appendChild(railR);
 
   // ── fret 1: suggestion strip ──
