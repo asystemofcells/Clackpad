@@ -3,6 +3,8 @@
 
     <!-- Full-height landscape side strips are drawn as overlay windows -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Haptic feedback on keypress -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Phase 2: Shizuku pointer injection needs this -->
     <!-- <uses-permission android:name="android.permission.INJECT_EVENTS" /> -->

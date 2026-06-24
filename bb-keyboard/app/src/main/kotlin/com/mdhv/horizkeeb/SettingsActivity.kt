@@ -138,6 +138,8 @@ class SettingsActivity : Activity() {
         root.addView(sectionLabel("Layout", d))
         root.addView(switchRow("Side rails", "rails_on", false, prefs, d))
         root.addView(hintText("When off, keys stretch edge-to-edge.", d))
+        root.addView(switchRow("Symbol / number row", "sym_row", false, prefs, d))
+        root.addView(hintText("Adds 1 2 3 4 5 6 7 8 9 0 above QWERTY. Long-press for ! @ # $ % …", d))
         root.addView(switchRow("Punctuation row", "punc_row", false, prefs, d))
         root.addView(hintText("Optional row of 10 punctuation keys below the Z row.", d))
 
@@ -215,6 +217,10 @@ class SettingsActivity : Activity() {
         root.addView(switchRow("Double-space inserts period", "dblspace_on", true, prefs, d))
         root.addView(intSeekRow("Long-press to capitalize (ms)", "longpress_ms", 150, 600, 300, prefs, d,
             hint = "Hold a key this long to type its capital letter."))
+        root.addView(switchRow("Key press popup", "popup_on", true, prefs, d))
+        root.addView(hintText("Shows a floating bubble above each key when tapped.", d))
+        root.addView(switchRow("Vibrate on keypress", "vibrate_on", true, prefs, d))
+        root.addView(hintText("Short haptic tap feedback on each keypress.", d))
 
         val scroll = ScrollView(this)
         scroll.setBackgroundColor(BG)

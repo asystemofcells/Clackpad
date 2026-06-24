@@ -290,6 +290,20 @@ class HorizKeebService : InputMethodService() {
                 imm.showInputMethodPicker()
             }
         }
+
+        /** Short haptic tap on keypress. */
+        @JavascriptInterface
+        fun vibrate() {
+            handler.post {
+                val v = getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator ?: return@post
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    v.vibrate(android.os.VibrationEffect.createOneShot(10, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                } else {
+                    @Suppress("DEPRECATION")
+                    v.vibrate(10)
+                }
+            }
+        }
     }
 
     // ──────────────────────────────────────────────
@@ -530,7 +544,9 @@ class HorizKeebService : InputMethodService() {
         val chinOn = p.getBoolean("chin_on", false)
         val chinH  = p.getInt("chin_h", 64)
         val puncRow= p.getBoolean("punc_row", false)
-        val keyRows= 332.0 + (if (puncRow) 80.0 else 0.0)
+        val symRow = p.getBoolean("sym_row", false)
+        // R1(112)+R2(108)+R3(112)=332; punc +80; sym +88 (all scaled by keyH)
+        val keyRows= 332.0 + (if (puncRow) 80.0 else 0.0) + (if (symRow) 88.0 else 0.0)
         // TH(114) + LIP(20) + 3*fretH + keyRows*keyH + BEZEL(40) + chin
         return 174.0 + 3.0 * fretH + keyH * keyRows + (if (chinOn) chinH else 0)
     }
@@ -550,13 +566,17 @@ class HorizKeebService : InputMethodService() {
         val dblspace     = p.getBoolean("dblspace_on", true)
         val longpress    = p.getInt("longpress_ms", 300)
         val puncRow      = p.getBoolean("punc_row", false)
+        val symRow       = p.getBoolean("sym_row", false)
+        val popup        = p.getBoolean("popup_on", true)
+        val vibrate      = p.getBoolean("vibrate_on", true)
         val trackpadMode = (p.getString("trackpad_mode", "optical") ?: "optical")
         val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF")
                               .replace("\"", "")
         return """{"colorway":"$cw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
-            """"puncRow":$puncRow,"trackpadMode":"$trackpadMode","trackballColor":"$tbColor"}"""
+            """"puncRow":$puncRow,"symRow":$symRow,"popup":$popup,"vibrate":$vibrate,""" +
+            """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor"}"""
     }
 
     private fun sendArrow(direction: String) {
