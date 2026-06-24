@@ -196,8 +196,8 @@ class SettingsActivity : Activity() {
         root.addView(switchRow("Toolbar trackpad", "toolbar_pad", false, prefs, d))
         root.addView(
             intSeekRow(
-                "Fret height", "fret_h", 28, 96, 48, prefs, d,
-                hint = "Height of the word-prediction gaps above each row."
+                "Fret height", "fret_h", 28, 96, 44, prefs, d,
+                hint = "Height of the prediction frets between rows."
             )
         )
 
@@ -222,6 +222,19 @@ class SettingsActivity : Activity() {
         }
         root.addView(chinEdit)
         root.addView(intSeekRow("Chin height", "chin_h", 36, 120, 64, prefs, d, hint = null))
+
+        // ── Typing ─────────────────────────────────────────────────────────
+        root.addView(divider(d))
+        root.addView(sectionLabel("Typing", d))
+
+        root.addView(switchRow("Auto-capitalize sentences", "autocap_on", true, prefs, d))
+        root.addView(switchRow("Double-space inserts period", "dblspace_on", true, prefs, d))
+        root.addView(
+            intSeekRow(
+                "Long-press to capitalize (ms)", "longpress_ms", 150, 600, 300, prefs, d,
+                hint = "Hold a key this long to type its capital letter."
+            )
+        )
 
         val scroll = ScrollView(this)
         scroll.setBackgroundColor(BG)

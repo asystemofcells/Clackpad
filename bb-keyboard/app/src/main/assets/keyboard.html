@@ -10,29 +10,44 @@
   --ink:#ECEAF6;--dim:#8E89A8;--v:#8E7BFF;--vs:rgba(142,123,255,.22);
   --dot:rgba(142,123,255,.10);--ease:cubic-bezier(.4,0,.2,1);
   --key:clamp(34px,11vw,56px);--g:clamp(5px,1.3vw,9px);
-  /* portrait colorway tokens */
-  --fret-txt:#cfcfd6;--fret-best:#7CE38B;
+  /* portrait colorway tokens — silver = authentic Passport metal */
+  --lip:linear-gradient(180deg,#cfcfcf,#a6a6a6 55%,#6a6a6a 85%,#3a3a3a);
+  --bezel:linear-gradient(180deg,#3f3f3f,#2d2d2d 60%,#202020);
   --rail-bg:linear-gradient(90deg,#727272,#4a4a4a 55%,#2a2a2a);
+  --fret-bg:linear-gradient(180deg,#4e4e4e,#8a8a8a 26%,#b8b8b8 44%,#c6c6c6 50%,#a8a8a8 60%,#6e6e6e 78%,#383838);
+  --fret-txt:#1a1a1a;--fret-best:#0a6b1e;
   --tool-bg:#101012;--tool-ic:#cfcfd4;--tool-chip:rgba(255,255,255,.10);
-  --chin-bg:#0d0d10;--chin-txt:#9a9aa6;
+  --chin-bg:#0d0d10;--chin-txt:#cfcfcf;
   --key-tint:transparent;          /* silver = no tint */
 }
 [data-cw=black]{
-  --fret-txt:#888;--fret-best:#5CCB6B;
-  --rail-bg:#050505;--tool-bg:#080808;--tool-chip:rgba(255,255,255,.06);
+  --lip:linear-gradient(180deg,#3a3a3a,#222 60%,#111);
+  --bezel:linear-gradient(180deg,#1a1a1a,#0d0d0d);
+  --rail-bg:linear-gradient(90deg,#1c1c1c,#0d0d0d 55%,#050505);
+  --fret-bg:linear-gradient(180deg,#1c1c1c,#2c2c2c 50%,#151515);
+  --fret-txt:#d2d2d2;--fret-best:#6fe08a;
+  --tool-bg:#080808;--tool-chip:rgba(255,255,255,.06);
   --chin-bg:#060608;
-  --key-tint:rgba(0,0,0,.5);
+  --key-tint:rgba(0,0,0,.42);
 }
 [data-cw=violet]{
-  --fret-txt:#cfc6ff;--fret-best:#9DF0AA;
-  --rail-bg:linear-gradient(90deg,#2a1f5e,#1a1240);--tool-bg:#150e34;--tool-ic:#d4ccff;--tool-chip:rgba(142,123,255,.18);
-  --chin-bg:#120b2c;--chin-txt:#b4abe6;
-  --key-tint:rgba(110,86,255,.20);
+  --lip:linear-gradient(180deg,#b9acff,#6a57c8 60%,#3a2d80);
+  --bezel:linear-gradient(180deg,#2a1f5e,#160f38);
+  --rail-bg:linear-gradient(90deg,#5a4ba8,#2a1f5e 55%,#160f38);
+  --fret-bg:linear-gradient(180deg,#3a2d80,#6a5bd0 44%,#7e70e0 50%,#5a4bc0 60%,#2a1f5e);
+  --fret-txt:#f3f0ff;--fret-best:#b6ffc2;
+  --tool-bg:#150e34;--tool-ic:#d4ccff;--tool-chip:rgba(142,123,255,.18);
+  --chin-bg:#120b2c;--chin-txt:#d4ccff;
+  --key-tint:rgba(110,86,255,.22);
 }
 [data-cw=forest]{
-  --fret-txt:#c8e8ca;--fret-best:#A8F0AC;
-  --rail-bg:linear-gradient(90deg,#1e3a20,#0e1e10);--tool-bg:#0d1a0e;--tool-ic:#c8e8ca;--tool-chip:rgba(80,170,90,.18);
-  --chin-bg:#0a160b;--chin-txt:#a6cfa8;
+  --lip:linear-gradient(180deg,#a9d8ab,#4f8a52 60%,#244a26);
+  --bezel:linear-gradient(180deg,#1e3a20,#0e1e10);
+  --rail-bg:linear-gradient(90deg,#3a6a3c,#1e3a20 55%,#0e1e10);
+  --fret-bg:linear-gradient(180deg,#244a26,#4a8a4c 44%,#5aa05c 50%,#3a6a3c 60%,#1e3a20);
+  --fret-txt:#eefaef;--fret-best:#d6ffd8;
+  --tool-bg:#0d1a0e;--tool-ic:#c8e8ca;--tool-chip:rgba(80,170,90,.18);
+  --chin-bg:#0a160b;--chin-txt:#c8e8ca;
   --key-tint:rgba(60,150,70,.22);
 }
 
@@ -159,14 +174,22 @@ body{
 .ticon.active svg{stroke:var(--v);}
 .ticon:active{filter:brightness(.7);}
 
-/* Side rails (optional) */
-.bbrail{position:absolute;}
+/* Metallic case pieces (restore the Passport beauty) */
+.bblip{position:absolute;left:0;width:1637px;background:var(--lip);}
+.bbbezel{position:absolute;left:0;width:1637px;background:var(--bezel);}
+.bbrail{position:absolute;}                      /* side rails (optional) */
+.bbfret{position:absolute;background:var(--fret-bg);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25),inset 0 -1px 0 rgba(0,0,0,.4);}
 
-/* Floating prediction words in the gaps above each row (BlackBerry flick-up) */
+/* Floating prediction words on the frets (BlackBerry flick-up) */
 .fretw{position:absolute;display:flex;align-items:center;justify-content:center;
-  font-size:40px;font-weight:700;color:var(--fret-txt);white-space:nowrap;overflow:hidden;
-  pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.8);}
-.fretw.best{color:var(--fret-best);}
+  font-size:38px;font-weight:600;color:var(--fret-txt);white-space:nowrap;overflow:hidden;
+  pointer-events:none;}
+.fretw.best{font-weight:800;color:var(--fret-best);}
+/* Tappable quick-punctuation chips (shown on the top fret between words) */
+.punc{position:absolute;display:flex;align-items:center;justify-content:center;
+  font-size:40px;font-weight:700;color:var(--fret-txt);pointer-events:auto;cursor:pointer;}
+.punc:active{filter:brightness(.7);}
 
 /* Bottom chin (optional) */
 .bbchin{position:absolute;left:0;width:1637px;background:var(--chin-bg);
@@ -318,32 +341,38 @@ const keyReg=[];            // {el,row,col,p,a,setGlyph} per typed key
 const CFG={
   colorway:'silver',
   rails:false,        // side rails optional, off by default
-  fretH:48,           // fret-gap height in canvas units (adjustable)
+  fretH:44,           // fret-bar height in canvas units (adjustable)
   chin:false,         // bottom chin optional
   chinText:'',
   chinH:64,           // chin height in canvas units
-  toolbarPad:false    // trackpad in the toolbar row
+  toolbarPad:false,   // trackpad in the toolbar row
+  autocap:true,       // auto-capitalise at sentence start
+  dblspace:true,      // double-space inserts a period
+  longpressMs:300     // hold time to capitalise a letter
 };
 
 /* ── portrait canvas geometry (1637-wide design units) ───────
  * Height is derived from CFG so frets/chin can resize. Keep the
  * formula in sync with HorizKeebService.portraitCanvasHeight(). */
 const KBW=1637;
-const TH=120;       // toolbar height (room for icons)
+const TH=104;       // toolbar height (room for icons)
+const LIP=20;       // bright metallic top lip of the case
+const BEZEL=40;     // dark metallic bottom bezel
 const RAIL=62;      // side rail width
-const R1_H=112, R2_H=108, R3_H=120;   // key row heights
-const PAD_B=14;     // bottom padding
+const R1_H=112, R2_H=108, R3_H=112;   // key row heights
 const COL_X=[62,214,366,518,670,822,974,1126,1278,1430];
 const KEY_W=138;
-// Layout filled in by computeLayout(): row Y, fret-gap Y, space bar, KBH.
-let R1_Y,R2_Y,R3_Y,FR1_Y,FR2_Y,FR3_Y,SP_X,SP_Y,SP_W,SP_H,KBH;
+// Layout filled in by computeLayout().
+let R1_Y,R2_Y,R3_Y,FR1_Y,FR2_Y,FR3_Y,SP_X,SP_Y,SP_W,SP_H,LIP_Y,BEZEL_Y,CASE_TOP,KBH;
 function computeLayout(){
   const fh=CFG.fretH;
-  FR1_Y=TH;            R1_Y=FR1_Y+fh;
+  LIP_Y=TH;            CASE_TOP=TH;
+  FR1_Y=LIP_Y+LIP;     R1_Y=FR1_Y+fh;
   FR2_Y=R1_Y+R1_H;     R2_Y=FR2_Y+fh;
   FR3_Y=R2_Y+R2_H;     R3_Y=FR3_Y+fh;
   SP_X=675; SP_Y=R3_Y+4; SP_W=291; SP_H=R3_H-8;
-  KBH=R3_Y+R3_H+(CFG.chin?CFG.chinH:0)+PAD_B;
+  BEZEL_Y=R3_Y+R3_H;
+  KBH=BEZEL_Y+BEZEL+(CFG.chin?CFG.chinH:0);
 }
 computeLayout();
 
@@ -356,9 +385,9 @@ function refreshSugg(){
   keyReg.forEach(k=>k.predict='');
   if(keyMode!=='letters') return;
   const w=curWord.toLowerCase();
-  if(!w) return;
+  if(!w){ renderPunctBar(); return; }   // between words → quick punctuation
   const cands=WORDS.filter(x=>x.startsWith(w)&&x!==w);
-  if(!cands.length) return;
+  if(!cands.length){ renderPunctBar(); return; }
   const best=cands[0], used={};
   const cap = curWord[0]!==curWord[0].toLowerCase();
   for(const word of cands){
@@ -379,6 +408,17 @@ function refreshSugg(){
     fretEl.appendChild(lbl);
   }
 }
+// Quick-punctuation chips across the top fret, tappable, shown between words.
+function renderPunctBar(){
+  const n=PUNC.length, gap=8, avail=KBW-2*RAIL-gap*2, cw=avail/n;
+  PUNC.forEach((ch,i)=>{
+    const c=document.createElement('div'); c.className='punc'; c.textContent=ch;
+    c.style.cssText='left:'+(RAIL+gap+i*cw)+'px;top:'+FR1_Y+'px;width:'+cw+'px;height:'+CFG.fretH+'px';
+    c.addEventListener('click',()=>{ if(bridge) bridge.commitText(ch); typedBuffer+=ch; curWord='';
+      checkAutoCap(); refreshSugg(); });
+    fretEl.appendChild(c);
+  });
+}
 function acceptWord(word){
   if(!word||!bridge) return;
   for(let i=0;i<curWord.length;i++) bridge.deleteBack();
@@ -386,7 +426,7 @@ function acceptWord(word){
     ? word.charAt(0).toUpperCase()+word.slice(1) : word;
   bridge.commitText(out+' ');
   typedBuffer=typedBuffer.slice(0,-(curWord.length))+out+' ';
-  curWord=''; refreshSugg();
+  curWord=''; checkAutoCap(); refreshSugg();
 }
 
 /* ── key actions ─────────────────────────────────── */
@@ -394,29 +434,36 @@ const N_KEYS=()=>keyReg.length;
 function glyphFor(reg){
   if(keyMode==='sym')   return SYMS[reg.slot % SYMS.length] || '';
   if(keyMode==='emoji') return EMOJI[(emojiPage*N_KEYS()+reg.slot) % EMOJI.length] || '';
-  return shiftOn ? reg.p.toUpperCase() : reg.p.toLowerCase();
+  return reg.p.toUpperCase();   // Passport keycaps are always uppercase
 }
+const PUNC=[',','.','?','!',"'",':',';','-'];
 function repaintKeys(){
   keyReg.forEach(reg=>{
     const g=glyphFor(reg);
     reg.setGlyph(g, keyMode==='emoji');
   });
 }
-function typeChar(ch){
-  const out=shiftOn ? ch.toUpperCase() : ch.toLowerCase();
+function typeChar(ch, forceUpper){
+  const out=(forceUpper||shiftOn) ? ch.toUpperCase() : ch.toLowerCase();
   if(bridge) bridge.commitText(out);
   typedBuffer+=out;
   if(/[a-z]/i.test(out)) curWord+=out; else curWord='';
+  if(shiftOn) setShift(false);   // consume one-shot shift
   refreshSugg();
-  if(shiftOn) setShift(false);
 }
-function pressKey(reg){
+function pressKey(reg, forceUpper){
   if(cursorModeOn) return;   // keyboard surface is a trackpad in cursor mode
-  if(keyMode==='letters'){ typeChar(reg.p); return; }
+  if(keyMode==='letters'){ typeChar(reg.p, forceUpper); return; }
   // sym / emoji: commit the glyph shown on this key, stay in the panel
   const g=glyphFor(reg);
   if(g&&bridge) bridge.commitText(g);
   typedBuffer+=g; curWord=''; refreshSugg();
+}
+// Auto-capitalise at the start of the field and after sentence punctuation.
+function checkAutoCap(){
+  if(!CFG.autocap) return;
+  const t=typedBuffer;
+  if(t.length===0 || /[.!?]\s$/.test(t) || /\n$/.test(t)){ if(!shiftOn) setShift(true); }
 }
 // Landscape key entry (split layout still uses {p,a} descriptors).
 function onLetter(k){
@@ -434,9 +481,18 @@ function doDeleteBack(){
   refreshSugg();
 }
 function onFn(fn){
-  if(fn==='space'){ if(bridge) bridge.commitText(' '); typedBuffer+=' '; curWord=''; refreshSugg(); return; }
+  if(fn==='space'){
+    // double-space → ". " (replace the trailing space)
+    if(CFG.dblspace && /\S\s$/.test(typedBuffer)){
+      if(bridge){ bridge.deleteBack(); bridge.commitText('. '); }
+      typedBuffer=typedBuffer.slice(0,-1)+'. '; curWord='';
+      checkAutoCap(); refreshSugg(); return;
+    }
+    if(bridge) bridge.commitText(' '); typedBuffer+=' '; curWord='';
+    checkAutoCap(); refreshSugg(); return;
+  }
   if(fn===BKSP)  { doDeleteBack(); return; }
-  if(fn===ENTER)  { if(bridge) bridge.pressEnter(); typedBuffer=''; curWord=''; refreshSugg(); return; }
+  if(fn===ENTER)  { if(bridge) bridge.pressEnter(); typedBuffer=''; curWord=''; checkAutoCap(); refreshSugg(); return; }
   if(fn===SHIFT)  { setShift(!shiftOn); repaintKeys(); return; }
 }
 function setShift(v){
@@ -472,9 +528,9 @@ function applyColorway(cw){
   CFG.colorway=cw||'silver';
   document.documentElement.setAttribute('data-cw',CFG.colorway);
 }
-/* Full config push from Kotlin (JSON string). Rebuilds the portrait layout. */
-function applyConfig(json){
-  try{ Object.assign(CFG, JSON.parse(json)); }catch(e){}
+/* Full config push from Kotlin. Accepts an object OR a JSON string. */
+function applyConfig(cfg){
+  try{ if(typeof cfg==='string') cfg=JSON.parse(cfg); if(cfg) Object.assign(CFG,cfg); }catch(e){}
   applyColorway(CFG.colorway);
   if(portMode){ computeLayout(); buildPortrait(); scalePortrait(); refreshSugg(); }
 }
@@ -546,11 +602,23 @@ function mkBBkey(opt){
     keyReg.push(reg);
   }
 
-  let tid=-1, sx=0, sy=0, lx=0, ly=0, touchFired=false;
+  let tid=-1, sx=0, sy=0, lx=0, ly=0, touchFired=false, held=false, holdT=0;
   const setPress=v=>d.classList.toggle('pressed',v);
+  function startHold(){
+    held=false;
+    if(reg && keyMode==='letters'){
+      holdT=setTimeout(()=>{ held=true; setPress(true); }, CFG.longpressMs||300);
+    }
+  }
+  function clearHold(){ clearTimeout(holdT); }
   function fire(){
+    clearHold();
     const dx=lx-sx, dy=ly-sy;
-    if(Math.hypot(dx,dy)<14){ if(fn) onFn(fn); else if(reg) pressKey(reg); return; }
+    if(Math.hypot(dx,dy)<14){
+      if(fn) onFn(fn);
+      else if(reg) pressKey(reg, held);   // long-press → capitalise
+      return;
+    }
     // flick up on a key that has a word above it → accept that word
     if(reg && reg.predict && keyMode==='letters' && !cursorModeOn
        && dy<-FLICK && Math.abs(dy)>Math.abs(dx)){
@@ -560,12 +628,12 @@ function mkBBkey(opt){
   d.addEventListener('touchstart',e=>{
     touchFired=false;
     const t=e.changedTouches[0]; tid=t.identifier; sx=lx=t.clientX; sy=ly=t.clientY;
-    setPress(true);
+    setPress(true); startHold();
   },{passive:true});
   d.addEventListener('touchmove',e=>{
     for(const t of e.changedTouches){ if(t.identifier!==tid) continue;
       lx=t.clientX; ly=t.clientY;
-      if(Math.hypot(lx-sx,ly-sy)>14) setPress(false); }
+      if(Math.hypot(lx-sx,ly-sy)>14){ setPress(false); clearHold(); } }
   },{passive:true});
   d.addEventListener('touchend',e=>{
     setPress(false); touchFired=true;
@@ -573,11 +641,11 @@ function mkBBkey(opt){
     if(t){ lx=t.clientX; ly=t.clientY; }
     fire(); tid=-1;
   },{passive:true});
-  d.addEventListener('touchcancel',()=>{ setPress(false); touchFired=true; tid=-1; },{passive:true});
+  d.addEventListener('touchcancel',()=>{ setPress(false); clearHold(); touchFired=true; tid=-1; },{passive:true});
   // Mouse fallback (desktop preview) — skipped after a real touch (synthetic events).
-  d.addEventListener('mousedown',e=>{ if(touchFired) return; sx=lx=e.clientX; sy=ly=e.clientY; setPress(true); });
+  d.addEventListener('mousedown',e=>{ if(touchFired) return; sx=lx=e.clientX; sy=ly=e.clientY; setPress(true); startHold(); });
   d.addEventListener('mouseup',e=>{ if(touchFired) return; setPress(false); lx=e.clientX; ly=e.clientY; fire(); });
-  d.addEventListener('mouseleave',()=>setPress(false));
+  d.addEventListener('mouseleave',()=>{ setPress(false); clearHold(); });
   return d;
 }
 
@@ -650,16 +718,32 @@ function buildPortrait(){
   menuEl.append(mtop,hint,grid);
   kb.appendChild(menuEl);
 
-  // ── side rails (optional, below the toolbar) ──
+  // ── metallic case: bright top lip + dark bottom bezel ──
+  const lip=document.createElement('div'); lip.className='bblip';
+  lip.style.cssText='top:'+LIP_Y+'px;height:'+LIP+'px';
+  kb.appendChild(lip);
+  const bezel=document.createElement('div'); bezel.className='bbbezel';
+  bezel.style.cssText='top:'+BEZEL_Y+'px;height:'+BEZEL+'px';
+  kb.appendChild(bezel);
+
+  // ── side rails (optional) ──
   if(CFG.rails){
+    const caseH=BEZEL_Y+BEZEL-CASE_TOP;
     const railL=document.createElement('div'); railL.className='bbrail';
-    railL.style.cssText='left:0;top:'+TH+'px;height:'+(KBH-TH)+'px;width:'+RAIL+'px;background:var(--rail-bg)';
+    railL.style.cssText='left:0;top:'+CASE_TOP+'px;height:'+caseH+'px;width:'+RAIL+'px;background:var(--rail-bg)';
     const railR=document.createElement('div'); railR.className='bbrail';
-    railR.style.cssText='left:'+(KBW-RAIL)+'px;top:'+TH+'px;height:'+(KBH-TH)+'px;width:'+RAIL+'px;background:var(--rail-bg)';
+    railR.style.cssText='left:'+(KBW-RAIL)+'px;top:'+CASE_TOP+'px;height:'+caseH+'px;width:'+RAIL+'px;background:var(--rail-bg)';
     kb.appendChild(railL); kb.appendChild(railR);
   }
 
-  // ── floating prediction labels live here (above the keys) ──
+  // ── silver fret bars between rows (decorative; words float on them) ──
+  [FR1_Y,FR2_Y,FR3_Y].forEach(fy=>{
+    const fr=document.createElement('div'); fr.className='bbfret';
+    fr.style.cssText='left:'+RAIL+'px;width:'+(KBW-2*RAIL)+'px;top:'+fy+'px;height:'+CFG.fretH+'px';
+    kb.appendChild(fr);
+  });
+
+  // ── floating prediction labels + punctuation chips live here ──
   fretEl=document.createElement('div'); fretEl.className='bbfrets';
   fretEl.style.cssText='position:absolute;left:0;top:0;width:'+KBW+'px;height:'+KBH+'px;pointer-events:none';
   kb.appendChild(fretEl);
@@ -685,12 +769,13 @@ function buildPortrait(){
   // ── bottom chin (optional, custom text) ──
   if(CFG.chin){
     chinEl=document.createElement('div'); chinEl.className='bbchin';
-    chinEl.style.cssText='top:'+(KBH-PAD_B-CFG.chinH)+'px;height:'+CFG.chinH+'px';
+    chinEl.style.cssText='top:'+(BEZEL_Y+BEZEL)+'px;height:'+CFG.chinH+'px';
     chinEl.textContent=CFG.chinText||'';
     kb.appendChild(chinEl);
   }
 
   repaintKeys();
+  checkAutoCap();      // capitalise at the start of a fresh field
   setShift(shiftOn);
   scalePortrait();
   attachSwipeGesture(kb);

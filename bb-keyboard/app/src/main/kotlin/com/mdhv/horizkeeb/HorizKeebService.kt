@@ -518,15 +518,15 @@ class HorizKeebService : InputMethodService() {
 
     /**
      * Portrait canvas height in 1637-wide design units. MUST match
-     * keyboard.html computeLayout(): TH=120, R1=112, R2=108, R3=120, PAD=14,
-     * three fret gaps of fretH, plus the chin when enabled.
+     * keyboard.html computeLayout(): TH=104, LIP=20, R1=112, R2=108, R3=112,
+     * BEZEL=40, three fret bars of fretH, plus the chin when enabled.
      */
     private fun portraitCanvasHeight(): Double {
         val p = prefs()
-        val fretH = p.getInt("fret_h", 48)
+        val fretH = p.getInt("fret_h", 44)
         val chinOn = p.getBoolean("chin_on", false)
         val chinH = p.getInt("chin_h", 64)
-        return 474.0 + 3 * fretH + if (chinOn) chinH else 0
+        return 496.0 + 3 * fretH + if (chinOn) chinH else 0
     }
 
     /** JSON config pushed to keyboard.html via applyConfig(). */
@@ -534,13 +534,17 @@ class HorizKeebService : InputMethodService() {
         val p = prefs()
         val cw = (p.getString("colorway", "silver") ?: "silver")
         val rails = p.getBoolean("rails_on", false)
-        val fretH = p.getInt("fret_h", 48)
+        val fretH = p.getInt("fret_h", 44)
         val chinOn = p.getBoolean("chin_on", false)
         val chinH = p.getInt("chin_h", 64)
         val chinText = (p.getString("chin_text", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
         val pad = p.getBoolean("toolbar_pad", false)
+        val autocap = p.getBoolean("autocap_on", true)
+        val dblspace = p.getBoolean("dblspace_on", true)
+        val longpress = p.getInt("longpress_ms", 300)
         return """{"colorway":"$cw","rails":$rails,"fretH":$fretH,"chin":$chinOn,""" +
-            """"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad}"""
+            """"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
+            """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress}"""
     }
 
     private fun sendArrow(direction: String) {
