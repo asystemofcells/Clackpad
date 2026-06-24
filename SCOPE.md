@@ -21,33 +21,43 @@ Clackpad is a tactile, physical-style split QWERTY Android keyboard
 
 ## Landscape design (canonical — see scratchpad `dz/` design zips, 2026-06-24)
 
-Landscape is a **bottom-docked split keyboard** (keys occupy the bottom; the
-user's app fills everything above). Left half = QWERT/ASDFG/ZXCV, right half =
-YUIOP/HJKL⌫/BNM⏎, with a **center console** in the gap between them:
+Landscape is a **short bottom-docked split keyboard** (compact rows — keep it
+low; no toolbar). Left half = QWERT/ASDFG/ZXCV+**space** (space is the 5th key on
+row 3), right half = YUIOP/HJKL⌫/BNM⏎. The **center console** is a MacBook
+Touch-Bar-style strip with three parts:
 
-- **Left of console:** a square **trackpad** (rounded square pad).
-- **Middle:** a **horizontally-scrolling strip** — word suggestions in text
-  mode, emoji in emoji mode (centered item is the primary/bold).
-- **Right of console:** a **mode toggle** `‹ T ›` (text) / `‹ 😀 ›` (emoji) on
-  top, and a box below showing a **text cursor** (text mode) or **Left Click /
-  Right Click** labels (trackpad/emoji mode).
+- **Left:** a rounded-square **trackpad** (labelled), which **pops/enlarges on
+  engagement** for finer control. Trackball variant supported.
+- **Middle:** the **contextual content strip** — word suggestions in text mode,
+  scrolling emoji in emoji mode (centred item primary/bold). Its content is
+  driven by the switcher.
+- **Right:** the **switcher** `‹ T ›` / `‹ 😀 ›` (top) that changes what the
+  middle shows, and **below it a persistent Left Click / Right Click box** so the
+  user never has to reach into the middle: **left = select** (or mouse-left in
+  Shizuku/cursor mode), **right = options**.
 
-NOT full-height side strips (superseded), NOT the portrait canvas stretched wide.
+NOT full-height side strips (superseded), NOT the portrait canvas stretched wide,
+NOT a tall keyboard, NO toolbar, NO space bar inside the console (rebuilt
+2026-06-24). `LANDPORT_CANVAS_H` in HorizKeebService must match buildLandPort().
 
 ## Portrait additions (canonical — design zips, 2026-06-24)
 
 The portrait top is **two bands, no Gboard toolbar**:
 
-1. **Suggestion strip** (top) — a horizontally-scrollable strip of candidates;
-   the centered one is primary/bold, neighbours dimmer, edges fade. At rest it
-   shows common starters so it reads as intentional. **Emoji shows in this same
-   strip** (scrolling emoji) when emoji mode is toggled — the QWERTY keys stay
-   visible rather than being replaced by an emoji grid.
+1. **Suggestion strip** (top) — a horizontally-scrollable strip with **dock
+   magnification**: the candidate nearest the centre is largest, the others scale
+   and fade progressively toward the edges. It sits on a **gradient that fades
+   black→transparent** (the keyboard body is transparent above the keys; the keys
+   get their own opaque backdrop) so the app/wallpaper shows through — an
+   immersive, more-spacious feel. At rest it shows common starters.
+   **Emoji mode:** the magnified strip scrolls emoji **and the key grid becomes
+   an emoji category picker** (Smileys/Hands/Animals/Food/Activity/Travel/
+   Objects/Symbols/Flags); picking a category scrolls the strip to it.
 2. **Function strip** (below) — the "black strip with the trackball in the
    middle": the function keys **shift / ?123 / emoji / menu / settings / mic**
    live on its **left**, the **violet glowing trackball orb** sits **dead-centre**
-   (a cursor nub — drag to move the caret), and **`alt`** sits at the **right
-   end**. This strip REPLACES the old Gboard-style icon toolbar.
+   (a cursor nub — drag to move the caret; **pops/enlarges on engagement**), and
+   **`alt`** sits at the **right end**. Replaces the old Gboard toolbar.
 
 Then the metallic QWERTY. (Rebuilt 2026-06-24 to match the reference after the
 first cut wrongly kept the Gboard toolbar, defaulted the strip to emoji, and

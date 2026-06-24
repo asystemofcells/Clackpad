@@ -164,10 +164,14 @@ body{
 .lbl{font-size:clamp(7px,2vw,9px);letter-spacing:.18em;text-transform:uppercase;color:var(--dim);opacity:.55;}
 
 /* ── PORTRAIT ────────────────────────────────────── */
-.portkb{display:none;width:100%;background:#070707;}
+.portkb{display:none;width:100%;background:transparent;}
 .portkb.show{display:block;}
 .bbfit{width:100%;position:relative;overflow:hidden;}
-.bbkb{position:absolute;left:0;top:0;width:1637px;transform-origin:top left;background:#070707;overflow:hidden;}
+/* Immersive: the keyboard body is transparent so the suggestion strip can fade
+   to reveal the app/wallpaper behind it. The keys area gets its own opaque
+   backdrop (.bbcasebg) so only the strip is see-through. */
+.bbkb{position:absolute;left:0;top:0;width:1637px;transform-origin:top left;background:transparent;overflow:hidden;}
+.bbcasebg{position:absolute;left:0;width:1637px;background:#070707;z-index:0;}
 
 /* Gboard-style icon toolbar */
 .bbtool{position:absolute;left:0;top:0;width:1637px;height:114px;
@@ -224,8 +228,8 @@ body{
 /* Function strip (reference design): icons left · trackball orb centred · alt right.
    Replaces the old Gboard toolbar in portrait. */
 .bbfstrip{position:absolute;left:0;width:1637px;display:flex;align-items:center;
-  background:var(--tool-bg);border-bottom:1px solid rgba(0,0,0,.55);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);z-index:6;padding:0 14px;}
+  background:linear-gradient(180deg,rgba(8,8,11,.90),rgba(7,7,9,.98));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);z-index:6;padding:0 14px;}
 .bbf-l{display:flex;align-items:center;height:100%;}
 .bbf-l .fi{width:96px;height:100%;display:flex;align-items:center;justify-content:center;
   color:var(--tool-ic);cursor:pointer;user-select:none;}
@@ -237,6 +241,16 @@ body{
   font-size:32px;font-weight:700;color:var(--tool-ic);letter-spacing:.05em;
   cursor:pointer;user-select:none;opacity:.92;}
 .bbfstrip .falt.active{color:var(--v);opacity:1;}
+
+/* Emoji category picker — replaces the key grid in emoji mode */
+.bbemojicats{position:absolute;left:0;width:1637px;display:none;align-items:center;
+  justify-content:space-between;z-index:7;background:#070707;padding:0 26px;}
+.bbemojicats.show{display:flex;}
+.bbecat{flex:1;display:flex;align-items:center;justify-content:center;height:96px;margin:0 4px;
+  border-radius:18px;font-size:56px;line-height:1;cursor:pointer;opacity:.55;
+  transition:transform .1s,opacity .1s,background .1s;}
+.bbecat.active{opacity:1;background:rgba(142,123,255,.16);box-shadow:inset 0 0 0 2px rgba(142,123,255,.42);transform:translateY(-2px) scale(1.04);}
+.bbecat:active{background:rgba(142,123,255,.26);}
 
 /* Metallic case pieces */
 .bblip{position:absolute;left:0;width:1637px;background:var(--lip);}
@@ -451,8 +465,9 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .lport-lip{position:absolute;background:var(--lip);}
 .lport-bezel{position:absolute;background:var(--bezel);}
 .lport-div{position:absolute;width:2px;background:rgba(255,255,255,.06);}
-.lport-center{position:absolute;background:#080810;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;}
-.lport-tpad{border-radius:22px;position:relative;overflow:hidden;touch-action:none;cursor:crosshair;
+.lport-center{position:absolute;background:#040407;}
+.lport-tpad{border-radius:26px;position:relative;overflow:hidden;touch-action:none;cursor:crosshair;
+  transition:transform .14s cubic-bezier(.34,1.56,.64,1),box-shadow .14s;transform-origin:center;
   background:
     radial-gradient(ellipse 88% 56% at 50% 38%,rgba(255,255,255,.08),transparent 65%),
     repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 4px),
@@ -461,12 +476,16 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   border:1.5px solid rgba(255,255,255,.16);
   box-shadow:inset 0 1.5px 0 rgba(255,255,255,.10),inset 0 -3px 10px rgba(0,0,0,.62),0 3px 14px rgba(0,0,0,.6);}
 .lport-tball{border-radius:50%;overflow:visible;touch-action:none;cursor:crosshair;
+  transition:transform .14s cubic-bezier(.34,1.56,.64,1),box-shadow .14s;transform-origin:center;
   background:
     radial-gradient(circle at 36% 28%,rgba(255,255,255,.56),transparent 34%),
     radial-gradient(circle at 50% 50%,var(--tb-c,#8E7BFF) 0%,rgba(0,0,0,.82) 82%);
   border:2px solid rgba(255,255,255,.22);
   box-shadow:inset 2px 3px 8px rgba(255,255,255,.20),inset 0 -5px 12px rgba(0,0,0,.75),
     0 5px 20px rgba(0,0,0,.85),0 0 0 4px rgba(0,0,0,.38),var(--tb-chrome-shadow),0 0 0 11px rgba(0,0,0,.22);}
+/* pop-out on engagement — easier to use, finer control */
+.lport-tpad.engaged{transform:scale(1.05);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.14),inset 0 -3px 12px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.7),0 0 0 2px rgba(142,123,255,.4);}
+.lport-tball.engaged{transform:scale(1.12);}
 .lport-tpad-glow{position:absolute;width:50%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
   background:radial-gradient(ellipse,rgba(142,123,255,.28),transparent 70%);opacity:0;transition:opacity .16s;pointer-events:none;}
 /* ── landscape centre console (design 2026-06-24): trackpad · scroll strip · mode/click cluster ── */
@@ -497,11 +516,10 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 
 /* ── Suggestion ribbon (Phase 2) ── */
 .bbrbn{
-  position:absolute;display:flex;align-items:stretch;
-  background:
-    radial-gradient(circle,rgba(142,123,255,.04) 1px,transparent 1.3px) 0 0/14px 14px,
-    linear-gradient(180deg,rgba(255,255,255,.04) 0%,rgba(255,255,255,.01) 100%);
-  border-bottom:1px solid rgba(255,255,255,.06);
+  position:absolute;display:flex;align-items:stretch;z-index:2;
+  /* immersive: fade from transparent (top, reveals app) to dark (bottom, blends
+     into the function strip) so the magnified candidates float over the content */
+  background:linear-gradient(180deg,rgba(7,7,7,0) 0%,rgba(7,7,7,.35) 55%,rgba(7,7,7,.9) 100%);
   overflow:hidden;
 }
 .bbrbn-item{
@@ -519,21 +537,28 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 }
 .bbrbn-item:active,.bbrbn-item:not(.empty):hover{background:rgba(142,123,255,.18);}
 .bbrbn-sep{width:1px;align-self:stretch;background:rgba(255,255,255,.07);margin:10px 0;}
-/* scrolling suggestion/emoji strip (design 2026-06-24) */
+/* scrolling suggestion/emoji strip with dock magnification (design 2026-06-24) */
 .bbrbn.sc{display:block;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
-  -webkit-mask-image:linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);
-  mask-image:linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);}
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);}
 .bbrbn.sc::-webkit-scrollbar{display:none;}
-.bbrbn-sc{display:inline-flex;align-items:center;height:100%;vertical-align:top;cursor:pointer;
-  color:var(--dim);opacity:.5;font-size:30px;font-weight:500;padding:0 24px;white-space:nowrap;}
-.bbrbn-sc.pri{color:#fff;opacity:1;font-weight:700;font-size:34px;}
-.bbrbn-sc.emo{font-size:42px;padding:0 18px;}
+/* Items are bottom-aligned and scale from a bottom baseline (centre item largest,
+   neighbours progressively smaller) — JS applyMag() sets per-item transform. */
+.bbrbn-sc{display:inline-flex;align-items:flex-end;height:100%;vertical-align:bottom;cursor:pointer;
+  color:#cfcdda;opacity:.5;font-size:46px;font-weight:600;padding:0 18px 10px;white-space:nowrap;
+  transform-origin:center bottom;will-change:transform;line-height:1;
+  text-shadow:0 2px 6px rgba(0,0,0,.7);}
+.bbrbn-sc.pri{color:#fff;opacity:1;font-weight:700;}
+.bbrbn-sc.emo{font-size:58px;padding:0 14px 10px;}
 /* violet trackball orb centred above the spacebar */
-.bborb{position:absolute;border-radius:50%;z-index:5;touch-action:none;cursor:crosshair;
+.bborb{position:absolute;border-radius:50%;z-index:8;touch-action:none;cursor:crosshair;
+  transition:transform .12s cubic-bezier(.34,1.56,.64,1),box-shadow .12s;
   background:radial-gradient(circle at 36% 30%,rgba(255,255,255,.85),transparent 42%),
     radial-gradient(circle at 50% 55%,var(--v) 0%,#3a2f86 60%,#140f33 100%);
   box-shadow:0 0 14px 3px rgba(142,123,255,.55),inset 0 -3px 8px rgba(0,0,0,.6),inset 0 2px 4px rgba(255,255,255,.4);}
-.bborb:active{box-shadow:0 0 22px 6px rgba(142,123,255,.85),inset 0 -3px 8px rgba(0,0,0,.6);}
+/* pop-out on engagement (drag) — bigger target, finer control */
+.bborb.engaged{transform:translate(-50%,-50%) scale(1.7);
+  box-shadow:0 0 30px 10px rgba(142,123,255,.9),inset 0 -3px 10px rgba(0,0,0,.6),inset 0 2px 5px rgba(255,255,255,.5);}
 .bbrbn-swipe-hint{
   position:absolute;left:50%;transform:translateX(-50%);
   font-size:24px;color:var(--dim);opacity:.45;white-space:nowrap;pointer-events:none;
@@ -656,6 +681,21 @@ const EMOJI=("😀 😁 😂 🤣 😊 😇 🙂 😉 😍 😘 😗 😜 🤪 �
 
 const SYMS=("! @ # $ % ^ & * ( ) _ + - = [ ] { } | \\ ; : ' \" , . / < > ? ` ~ 1 2 3 4 5 6 7 8 9 0").split(' ');
 
+/* Emoji categories — the key grid becomes a category picker in emoji mode; the
+   chosen category's emoji scroll (magnified) in the strip above. */
+const EMOJI_CATS=[
+  {ic:'😀',list:("😀 😁 😂 🤣 😊 😇 🙂 🙃 😉 😍 🥰 😘 😗 😜 🤪 🤨 🧐 🤓 😎 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 😬 🙄 😴 🤤 😪 🥴 😵 🤐").split(' ')},
+  {ic:'👍',list:("👍 👎 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 👋 🤚 🖐️ ✋ 🖖 👏 🙌 🙏 🤝 💪 🦾 👀 🫶 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 💯 ✨").split(' ')},
+  {ic:'🐱',list:("🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦄 🐴 🦋 🐌 🐝 🐢 🐙 🐬 🐳 🐟 🌵 🌲 🌴 🌸 🌺 🌻 🌹 🍀 🍁").split(' ')},
+  {ic:'🍔',list:("🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥑 🍔 🍟 🍕 🌭 🥪 🌮 🌯 🍜 🍝 🍣 🍦 🍩 🍪 🎂 🍰 🍫 🍬 🍭 ☕ 🍺").split(' ')},
+  {ic:'⚽',list:("⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏸 🥅 🏒 🏑 🏏 ⛳ 🏹 🎣 🥊 🥋 🎽 ⛸️ 🛹 🎿 🏂 🏋️ 🤸 ⛹️ 🚴 🏆 🥇 🥈 🥉 🎮 🎲 🎯 🎸 🎺 🎮").split(' ')},
+  {ic:'✈️',list:("🚗 🚕 🚙 🚌 🚓 🚑 🚒 🚜 🏍️ 🚲 ✈️ 🚀 🛸 🚁 ⛵ 🚤 🛳️ ⚓ 🚦 🗺️ 🗽 🗼 🏰 🎡 🎢 🎠 🏖️ 🏝️ 🏔️ 🌋 🗻 🏕️ 🌅 🌄 🌇 🌃 🌉 🌌").split(' ')},
+  {ic:'💡',list:("⌚ 📱 💻 ⌨️ 🖥️ 🖨️ 🖱️ 💽 💾 📷 📸 🎥 📺 📻 🎙️ ⏰ 💡 🔦 🔋 🔌 💵 💰 🛒 🔧 🔨 🧰 🔑 🔒 📌 📎 ✂️ 📝 📚 📖 ✏️ 🖊️ 📅 📦").split(' ')},
+  {ic:'❤️',list:("❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 ✅ ❌ ⭐ 🌟 🔥 💥 💫 ⚡ ☀️ 🌙 ⭐ ♻️ ✔️ ➕ ➖ ❓ ❗ 💲 🔔 🎵").split(' ')},
+  {ic:'🚩',list:("🚩 🏁 🏳️ 🏴 🏳️‍🌈 🇺🇸 🇬🇧 🇨🇦 🇮🇳 🇯🇵 🇰🇷 🇨🇳 🇫🇷 🇩🇪 🇮🇹 🇪🇸 🇧🇷 🇲🇽 🇦🇺 🇷🇺 🇿🇦 🇳🇬 🇪🇬 🇸🇦 🇦🇪 🇸🇬 🇮🇩 🇹🇭").split(' ')}
+];
+let emojiCat=0;
+
 /* 6d — bundled second-language dictionaries (romanized, on-device, no network). */
 const WORDS_HI=("hai hain ho hoon tha thi the kya kyun kaise kahan kaun kab nahi nahin haan "+
 "main mujhe mera meri mere tum tumhara aap aapka hum hamara woh yeh kuch sab bahut thoda "+
@@ -677,7 +717,7 @@ const SYM_ALT  =['!','@','#','$','%','^','&','*','(',')'];
 let curWord='', portMode=false;
 let keyMode='letters';
 let lpStripEl=null, lpClickBoxEl=null, lpModeTogEl=null, landStripMode='text', landPortActive=false;
-let portEmoji=false, orbEl=null;   // portrait: emoji-in-strip flag + trackball orb
+let portEmoji=false, orbEl=null, emojiCatEl=null;   // portrait: emoji-in-strip flag + trackball orb + category picker
 let emojiPage=0;
 let typedBuffer='';
 let cursorModeOn=false;
@@ -730,8 +770,8 @@ const RIBBON_H=56;
  * sync with HorizKeebService.portraitCanvasHeight()):
  *   SUGG_H — top scrolling word/emoji suggestion strip
  *   FUNC_H — function strip: shift/123/emoji/menu/settings/mic · orb · alt */
-const SUGG_H=66;
-const FUNC_H=(114+56)-SUGG_H;   // = 104
+const SUGG_H=92;
+const FUNC_H=(114+56)-SUGG_H;   // = 78
 const LIP=20;   // bright metallic top lip
 const BEZEL=40; // dark metallic bottom bezel
 const RAIL=62;  // side rail width when enabled
@@ -784,22 +824,44 @@ function computeLayout(){
 }
 computeLayout();
 
+/* Dock magnification: the candidate nearest the strip centre is largest, the
+   others scale + fade progressively toward the edges. Recomputed on scroll. */
+function applyMag(strip){
+  if(!strip||!strip.classList.contains('sc')) return;
+  const vc=strip.scrollLeft+strip.clientWidth/2;
+  const R=Math.max(160,strip.clientWidth*0.46);  // falloff radius
+  let best=null,bestD=1e9;
+  const kids=strip.children;
+  for(let i=0;i<kids.length;i++){
+    const it=kids[i];
+    const ic=it.offsetLeft+it.offsetWidth/2;
+    const d=Math.abs(ic-vc);
+    const f=Math.max(0,1-d/R);                    // 1 at centre → 0 at radius
+    const sc=0.46+0.74*f*f;                        // 0.46 … 1.20 (dramatic dock curve)
+    it.style.transform='scale('+sc.toFixed(3)+')';
+    it.style.opacity=(0.28+0.72*f).toFixed(3);
+    if(d<bestD){bestD=d;best=it;}
+  }
+  for(let i=0;i<kids.length;i++) kids[i].classList.toggle('pri',kids[i]===best);
+}
 function refreshSugg(){
   if(landPortActive){ updateLandStrip(); return; }
   if(!portMode||!ribbonEl) return;
   ribbonEl.innerHTML='';
   if(keyMode!=='letters'){ ribbonEl.className='bbrbn'; ribbonEl.style.display='none'; return; }
   ribbonEl.style.display='block';
-  // Emoji-in-strip: keys stay QWERTY; the ribbon scrolls emoji.
+  // Emoji mode: magnified emoji from the selected category scroll in the strip;
+  // the key grid shows the category picker (see emojiCatEl / setMode('emoji')).
   if(portEmoji){
     ribbonEl.className='bbrbn sc';
-    EMOJI.slice(0,90).forEach(e=>{
+    const list=(EMOJI_CATS[emojiCat]||EMOJI_CATS[0]).list;
+    list.forEach(e=>{
       const it=document.createElement('div'); it.className='bbrbn-sc emo'; it.textContent=e;
       it.addEventListener('click',()=>{ if(bridge) bridge.commitText(e); typedBuffer+=e; curWord='';
         if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
       ribbonEl.appendChild(it);
     });
-    ribbonEl.scrollLeft=0; return;
+    ribbonEl.scrollLeft=0; applyMag(ribbonEl); return;
   }
   const w=curWord.toLowerCase();
   // At rest (nothing typed) show common starters so the strip reads as intentional,
@@ -829,6 +891,7 @@ function refreshSugg(){
   const pri=ribbonEl.querySelector('.pri');
   if(pri) ribbonEl.scrollLeft=pri.offsetLeft-(ribbonEl.clientWidth-pri.offsetWidth)/2;
   else ribbonEl.scrollLeft=0;
+  applyMag(ribbonEl);
 }
 
 /* 6a — code-aware quick symbols + long-press variants */
@@ -969,11 +1032,12 @@ window.onAiComplete=function(arr){
 function attachOrb(el){
   let active=false,lx=0,ly=0,ax=0,ay=0; const HX=20,HY=30;
   el.addEventListener('pointerdown',e=>{ active=true; lx=e.clientX; ly=e.clientY; ax=ay=0;
+    el.classList.add('engaged');
     try{el.setPointerCapture(e.pointerId);}catch(_){} if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); e.preventDefault(); },{passive:false});
   el.addEventListener('pointermove',e=>{ if(!active) return; ax+=e.clientX-lx; ay+=e.clientY-ly; lx=e.clientX; ly=e.clientY;
     while(Math.abs(ax)>=HX){ const d=ax>0?1:-1; if(bridge&&bridge.moveCursor) bridge.moveCursor(d); ax-=d*HX; }
     while(Math.abs(ay)>=HY){ const d=ay>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); ay-=d*HY; } });
-  const end=()=>{active=false;}; el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end);
+  const end=()=>{active=false; el.classList.remove('engaged');}; el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end);
 }
 
 function acceptWord(word){
@@ -1108,13 +1172,16 @@ function setMode(mode){
   }
   if(numpadEl) numpadEl.classList.remove('show');
   if(mode==='emoji'){
-    // Portrait: emoji live in the scrolling strip; the QWERTY keys stay put.
+    // Portrait: emoji scroll (magnified) in the strip; the key grid becomes the
+    // emoji category picker (bbemojicats) while emoji mode is on.
     portEmoji=!portEmoji; if(portEmoji) keyMode='letters';
     if(symBtn)   symBtn.classList.remove('active');
     if(emojiBtn) emojiBtn.classList.toggle('active',portEmoji);
+    if(emojiCatEl) emojiCatEl.classList.toggle('show',portEmoji);
     repaintKeys(); refreshSugg(); return;
   }
   portEmoji=false;
+  if(emojiCatEl) emojiCatEl.classList.remove('show');
   if(mode==='sym'){ keyMode=(keyMode==='sym')?'letters':'sym'; }
   else { keyMode='letters'; }
   if(symBtn)   symBtn.classList.toggle('active',keyMode==='sym');
@@ -1312,19 +1379,25 @@ function buildPortrait(){
   keyReg.length=0;
   numpadEl=null;   // canvas is being rebuilt; buildNumpad() will create fresh
   ribbonEl=null; clipPanelEl=null; ohHandleEl=null;
-  aiBtnEl=null; aiTbEl=null; aiSheetEl=null; orbEl=null;
+  aiBtnEl=null; aiTbEl=null; aiSheetEl=null; orbEl=null; emojiCatEl=null;
   const host=document.getElementById('portkb'); host.innerHTML='';
   const fit=document.createElement('div'); fit.className='bbfit';
   const kb=document.createElement('div'); kb.className='bbkb';
   kb.style.height=KBH+'px';
   fit.appendChild(kb); host.appendChild(fit);
 
+  /* ── opaque backdrop behind the keys (the strip above stays see-through) ── */
+  const casebg=document.createElement('div'); casebg.className='bbcasebg';
+  casebg.style.cssText='top:'+CASE_TOP+'px;height:'+(KBH-CASE_TOP)+'px;';
+  kb.appendChild(casebg);
+
   /* ── Reference layout: top suggestion strip, then function strip ── */
 
-  // Row A — scrolling word/emoji suggestion strip (top).
+  // Row A — scrolling word/emoji suggestion strip (top), with dock magnification.
   ribbonEl=document.createElement('div'); ribbonEl.className='bbrbn';
   ribbonEl.style.cssText='left:0;top:0;width:'+KBW+'px;height:'+SUGG_H+'px;';
   ribbonEl.style.display='none';
+  ribbonEl.addEventListener('scroll',()=>applyMag(ribbonEl),{passive:true});
   kb.appendChild(ribbonEl);
 
   // Row B — function strip: icons left · trackball orb centred · alt right.
@@ -1442,6 +1515,18 @@ function buildPortrait(){
   kb.appendChild(mkBBkey({x:SP_X,y:SP_Y,w:SP_W,h:SP_H,fn:'space'}));
   row3R.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[6+i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:sym3b[i],right:true,row:3,col:6+i,slot:slot++})));
   kb.appendChild(mkBBkey({x:COL_X_CUR[9],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,fn:ENTER,icon:ENTERICON,right:true}));
+
+  /* ── emoji category picker (covers the key grid in emoji mode) ── */
+  emojiCatEl=document.createElement('div'); emojiCatEl.className='bbemojicats'+(portEmoji?' show':'');
+  emojiCatEl.style.cssText='top:'+(LIP_Y+LIP)+'px;height:'+(BEZEL_Y-(LIP_Y+LIP))+'px;';
+  EMOJI_CATS.forEach((cat,i)=>{
+    const b=document.createElement('div'); b.className='bbecat'+(i===emojiCat?' active':''); b.textContent=cat.ic;
+    b.addEventListener('click',()=>{ emojiCat=i;
+      Array.prototype.forEach.call(emojiCatEl.children,(x,j)=>x.classList.toggle('active',j===i));
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); refreshSugg(); });
+    emojiCatEl.appendChild(b);
+  });
+  kb.appendChild(emojiCatEl);
 
   /* ── optional punctuation key row ── */
   if(CFG.puncRow){
@@ -1618,15 +1703,16 @@ function buildLandPort(){
   const LW=3200, CW=1560, HW=(LW-CW)/2;  // HW=820, CW=1560 (console ~49%)
   const CGX=HW, RX=HW+CW;                // centre gap left=820, right half=2380
 
-  const THL=96, LIPL=12, FRL=16;
-  const R1HL=176, R2HL=170, R3HL=176, BEZELL=22;
+  // No toolbar (faithful to the reference) — compact rows keep the bar short.
+  const LIPL=10, FRL=14;
+  const R1HL=140, R2HL=136, R3HL=140, BEZELL=18;
   const LP=14, KGAP=10;
   // 5-col key width (rows 1-2)
   const KW5=Math.floor((HW-2*LP-4*KGAP)/5);
-  // 4-col key width (row 3 — extended to fill the half-width)
+  // Row 3 left = Z X C V + space (5 cols); right = B N M + enter (4 cols)
   const KW4=Math.floor((HW-2*LP-3*KGAP)/4);
 
-  const LIPY=THL;
+  const LIPY=0;
   const FR1Y=LIPY+LIPL, R1Y=FR1Y+FRL;
   const FR2Y=R1Y+R1HL,  R2Y=FR2Y+FRL;
   const FR3Y=R2Y+R2HL,  R3Y=FR3Y+FRL;
@@ -1638,24 +1724,6 @@ function buildLandPort(){
 
   const cv=document.createElement('div'); cv.className='lport-cv';
   cv.style.width=LW+'px'; cv.style.height=LKH+'px';
-
-  /* ── slim toolbar (spans full LW, centre panel is transparent) ── */
-  const tb=document.createElement('div'); tb.className='lport-tb';
-  tb.style.cssText='width:'+LW+'px;height:'+THL+'px;padding:0 14px;gap:0;';
-  const tbL2=document.createElement('div'); tbL2.style.cssText='display:flex;align-items:center;';
-  const tbC2=document.createElement('div'); tbC2.style.cssText='position:absolute;left:50%;transform:translateX(-50%);height:'+THL+'px;width:'+CW+'px;display:flex;align-items:center;justify-content:center;';
-  const tbR2=document.createElement('div'); tbR2.style.cssText='display:flex;align-items:center;margin-left:auto;';
-
-  const lpShift=mkTicon(IC.shift,()=>{ setShift(!shiftOn); repaintKeys(); });
-  const lpSym=mkTicon('<span style="font-size:28px;font-weight:700">?123</span>',()=>setMode('sym'));
-  const lpEm=mkTicon(IC.emoji,()=>{ landStripMode=(landStripMode==='emoji'?'text':'emoji'); updateLandStrip(); updateLandClickBox(); });
-  const lpGear=mkTicon(IC.gear,()=>{ if(bridge&&bridge.openSettings) bridge.openSettings(); });
-  const lpMic=mkTicon(IC.mic,()=>{ if(bridge&&bridge.startVoice) bridge.startVoice(); });
-
-  tbL2.append(lpShift,lpSym,lpEm);
-  tbR2.append(lpGear,lpMic);
-  tb.append(tbL2,tbC2,tbR2);
-  cv.appendChild(tb);
 
   /* ── metallic lip (each half) ── */
   [{x:0,w:HW},{x:RX,w:HW}].forEach(({x,w})=>{
@@ -1690,45 +1758,38 @@ function buildLandPort(){
   cPanel.style.cssText='left:'+CGX+'px;top:'+cTop+'px;width:'+CW+'px;height:'+cH+'px;display:block;background:#06060c;';
   cv.appendChild(cPanel);
 
-  const PADIN=22, COLG=22;
-  const TPW=Math.round(CW*0.24);                 // trackpad column
-  const RCW=Math.round(CW*0.24);                 // right cluster column
+  const PADIN=26, COLG=26;
+  const TPW=Math.round(CW*0.27);                 // trackpad column
+  const RCW=Math.round(CW*0.27);                 // right cluster column
   const MIDX=CGX+PADIN+TPW+COLG;                 // middle (strip) start
   const MIDW=CW-2*PADIN-TPW-RCW-2*COLG;          // middle width
   const RCX=CGX+CW-PADIN-RCW;                     // right cluster x
 
-  /* trackpad / trackball (left column, full console height) */
+  /* trackpad / trackball (left column, full console height; pops on engage) */
   const isTrackball=CFG.trackpadMode==='trackball';
   const lpTpad=document.createElement('div');
   lpTpad.className=isTrackball?'lport-tball':'lport-tpad';
   if(isTrackball){
-    const tbSz=Math.min(TPW, cH-40);
+    const tbSz=Math.min(TPW, cH-30);
     lpTpad.style.cssText='position:absolute;left:'+(CGX+PADIN+(TPW-tbSz)/2)+'px;top:'+(cTop+(cH-tbSz)/2)+'px;width:'+tbSz+'px;height:'+tbSz+'px;';
     lpTpad.style.setProperty('--tb-c',CFG.trackballColor||'#8E7BFF');
   } else {
-    lpTpad.style.cssText='position:absolute;left:'+(CGX+PADIN)+'px;top:'+(cTop+10)+'px;width:'+TPW+'px;height:'+(cH-20)+'px;';
+    lpTpad.style.cssText='position:absolute;left:'+(CGX+PADIN)+'px;top:'+(cTop+12)+'px;width:'+TPW+'px;height:'+(cH-24)+'px;';
     lpTpad.innerHTML='<div class="lport-tpad-glow"></div><div class="lport-tplabel">Trackpad</div>';
   }
   attachLandPad(lpTpad);
   cv.appendChild(lpTpad);
 
-  /* scrolling strip (middle, upper) + SPACE (middle, lower) */
-  const stripH=Math.round(cH*0.56);
+  /* contextual content strip (middle) — Touch-Bar style, vertically centred.
+     Text mode = word suggestions; emoji mode = scrolling emoji. */
   lpStripEl=document.createElement('div'); lpStripEl.className='lport-strip';
-  lpStripEl.style.cssText='left:'+MIDX+'px;top:'+(cTop+6)+'px;width:'+MIDW+'px;height:'+stripH+'px;';
+  lpStripEl.style.cssText='left:'+MIDX+'px;top:'+cTop+'px;width:'+MIDW+'px;height:'+cH+'px;';
   cv.appendChild(lpStripEl);
 
-  const SPY=cTop+stripH+10, SPH=cH-stripH-20;
-  const spb=document.createElement('button'); spb.type='button'; spb.className='lport-key spc';
-  spb.style.cssText='position:absolute;left:'+MIDX+'px;top:'+SPY+'px;width:'+MIDW+'px;height:'+SPH+'px;border-radius:8px;clip-path:polygon(0 0,100% 0,94% 100%,6% 100%);';
-  spb.innerHTML='<span>SPACE</span>';
-  spb.addEventListener('click',()=>{ if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); onFn('space'); });
-  cv.appendChild(spb);
-
-  /* right cluster: mode toggle (top) + click box (bottom) */
-  const togH=Math.round(cH*0.30);
+  /* right cluster: content switcher (top) + Left/Right click (below) */
+  const togH=Math.round(cH*0.42);
   lpModeTogEl=document.createElement('div'); lpModeTogEl.className='lport-modetog';
-  lpModeTogEl.style.cssText='left:'+RCX+'px;top:'+(cTop+10)+'px;width:'+RCW+'px;height:'+togH+'px;';
+  lpModeTogEl.style.cssText='left:'+RCX+'px;top:'+cTop+'px;width:'+RCW+'px;height:'+togH+'px;';
   const arL=document.createElement('div'); arL.className='mt-ar'; arL.textContent='‹';
   const togIco=document.createElement('div'); togIco.className='mt-ico';
   const arR=document.createElement('div'); arR.className='mt-ar'; arR.textContent='›';
@@ -1739,7 +1800,7 @@ function buildLandPort(){
   cv.appendChild(lpModeTogEl);
 
   lpClickBoxEl=document.createElement('div'); lpClickBoxEl.className='lport-clickbox';
-  lpClickBoxEl.style.cssText='left:'+RCX+'px;top:'+(cTop+20+togH)+'px;width:'+RCW+'px;height:'+(cH-togH-40)+'px;';
+  lpClickBoxEl.style.cssText='left:'+RCX+'px;top:'+(cTop+togH+14)+'px;width:'+RCW+'px;height:'+(cH-togH-14)+'px;';
   cv.appendChild(lpClickBoxEl);
 
   /* ── fret rows at centre (spans whole gap) ── */
@@ -1760,8 +1821,10 @@ function buildLandPort(){
   ['A','S','D','F','G'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lx(i,KW5),y:R2Y,w:KW5,h:R2HL,p:c,a:R2S[i],row:2,col:i,slot:slot++})));
   ['H','J','K','L'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rx(i,KW5),y:R2Y,w:KW5,h:R2HL,p:c,a:R2S[5+i],row:2,col:5+i,slot:slot++,right:true})));
   cv.appendChild(mkLPKey({x:rx(4,KW5),y:R2Y,w:KW5,h:R2HL,fn:BKSP,icon:BKICON,right:true}));
-  // Row 3: Z-V (wider, 4 keys fill left half) / B-M + Enter (wider, 4 keys fill right half)
-  ['Z','X','C','V'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lx(i,KW4),y:R3Y,w:KW4,h:R3HL,p:c,a:['*','"',"'",'!'][i],row:3,col:i,slot:slot++})));
+  // Row 3 left: Z X C V + SPACE (space is the 5th key, trapezoid — per reference)
+  ['Z','X','C','V'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lx(i,KW5),y:R3Y,w:KW5,h:R3HL,p:c,a:['*','"',"'",'!'][i],row:3,col:i,slot:slot++})));
+  cv.appendChild(mkLPKey({x:lx(4,KW5),y:R3Y,w:KW5,h:R3HL,fn:'space'}));
+  // Row 3 right: B N M + Enter (4 keys fill right half)
   ['B','N','M'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rx(i,KW4),y:R3Y,w:KW4,h:R3HL,p:c,a:[':',';','?'][i],row:3,col:6+i,slot:slot++,right:true})));
   cv.appendChild(mkLPKey({x:rx(3,KW4),y:R3Y,w:KW4,h:R3HL,fn:ENTER,icon:ENTERICON,right:true}));
 
@@ -1816,15 +1879,24 @@ function centerLandStrip(){
 function updateLandClickBox(){
   if(!lpClickBoxEl) return;
   lpClickBoxEl.innerHTML='';
-  if(landStripMode==='text'){
-    // text mode: a blinking caret echo
-    const c=document.createElement('div'); c.className='caret'; lpClickBoxEl.appendChild(c);
-  } else {
-    const mk=(label,secondary)=>{ const b=document.createElement('div'); b.className='lport-clickbtn'; b.textContent=label;
-      b.addEventListener('click',()=>{ if(bridge){ if(bridge.pointerReady&&bridge.pointerReady()) bridge.padClick(secondary); else bridge.onTrackpadClick(secondary); } });
-      return b; };
-    lpClickBoxEl.append(mk('Left Click',false), mk('Right Click',true));
+  // Always present (per design): left = select / mouse-left, right = options.
+  const mk=(label,secondary)=>{ const b=document.createElement('div'); b.className='lport-clickbtn'; b.textContent=label;
+    b.addEventListener('click',()=>{
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
+      if(secondary){ openLandOptions(); return; }
+      if(bridge){ if(bridge.pointerReady&&bridge.pointerReady()) bridge.padClick(false); else if(bridge.onTrackpadClick) bridge.onTrackpadClick(false); }
+    });
+    return b; };
+  lpClickBoxEl.append(mk('Left Click',false), mk('Right Click',true));
+}
+/* Right-click → options. In pointer (Shizuku) mode it's a real secondary click;
+   otherwise it opens the quick-feature menu (symbols, settings, etc.). */
+function openLandOptions(){
+  if(bridge&&bridge.pointerReady&&bridge.pointerReady()){
+    if(bridge.padClick) bridge.padClick(true); else if(bridge.onTrackpadClick) bridge.onTrackpadClick(true);
+    return;
   }
+  if(bridge&&bridge.openSettings) bridge.openSettings();
 }
 
 function scaleLandPort(){
@@ -1873,7 +1945,7 @@ function attachLandPad(el){
   const STEP=18,STEPV=26;
   function gpos(x,y){ if(glow){const r=el.getBoundingClientRect();glow.style.left=(x-r.left)+'px';glow.style.top=(y-r.top)+'px';} }
   el.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; lx2=t.clientX; ly2=t.clientY; ax2=ay2=0;
-    if(glow)glow.style.opacity='1'; gpos(t.clientX,t.clientY); e.preventDefault(); },{passive:false});
+    el.classList.add('engaged'); if(glow)glow.style.opacity='1'; gpos(t.clientX,t.clientY); e.preventDefault(); },{passive:false});
   el.addEventListener('touchmove',e=>{ const t=e.changedTouches[0]; const dx=t.clientX-lx2,dy=t.clientY-ly2;
     lx2=t.clientX; ly2=t.clientY; gpos(lx2,ly2);
     const ready=bridge&&bridge.pointerReady&&bridge.pointerReady();
@@ -1882,7 +1954,8 @@ function attachLandPad(el){
     while(Math.abs(ax2)>=STEP){const s=ax2>0?1:-1;if(bridge&&bridge.moveCursor)bridge.moveCursor(s);ax2-=s*STEP;}
     while(Math.abs(ay2)>=STEPV){const s=ay2>0?1:-1;if(bridge&&bridge.moveCursorVert)bridge.moveCursorVert(s);ay2-=s*STEPV;}
     e.preventDefault(); },{passive:false});
-  el.addEventListener('touchend',()=>{ if(glow)glow.style.opacity='0'; lx2=ly2=null; });
+  el.addEventListener('touchend',()=>{ el.classList.remove('engaged'); if(glow)glow.style.opacity='0'; lx2=ly2=null; });
+  el.addEventListener('touchcancel',()=>{ el.classList.remove('engaged'); if(glow)glow.style.opacity='0'; lx2=ly2=null; });
   el.addEventListener('click',()=>{ const ready=bridge&&bridge.pointerReady&&bridge.pointerReady();
     if(ready&&bridge.padClick)bridge.padClick(false); });
 }

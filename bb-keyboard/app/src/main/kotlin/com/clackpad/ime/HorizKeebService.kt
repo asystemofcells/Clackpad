@@ -60,7 +60,7 @@ class HorizKeebService : InputMethodService() {
         private const val POINTER_GAIN = 2.2f
         // Landscape split-keyboard canvas height in 3200-wide design units.
         // MUST match keyboard.html buildLandPort() LKH.
-        private const val LANDPORT_CANVAS_H = 700.0
+        private const val LANDPORT_CANVAS_H = 486.0
         // Separator used to serialise the on-device clipboard history list.
         private const val CLIP_SEP = "\u0001"
     }
@@ -535,7 +535,9 @@ class HorizKeebService : InputMethodService() {
             // width; its height grows with the fret/chin settings (see
             // portraitCanvasHeight, kept in sync with keyboard.html computeLayout).
             val h = (dm.widthPixels * portraitCanvasHeight() / 1637.0).toInt()
-            mainView = makeKeyboardWebView("port", null, opaque = true)
+            // Transparent so the immersive suggestion strip can fade to reveal the
+            // app/wallpaper behind it (the keys get their own opaque backdrop in CSS).
+            mainView = makeKeyboardWebView("port", null, opaque = false)
             c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
         }
         // Phase 5: resolve on-device AI support in the background; when it lands,
