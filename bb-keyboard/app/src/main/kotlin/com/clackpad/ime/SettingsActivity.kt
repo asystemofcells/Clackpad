@@ -196,6 +196,8 @@ class SettingsActivity : Activity() {
         root.addView(hintText("Adds 1 2 3 4 5 6 7 8 9 0 above QWERTY. Long-press for ! @ # $ % …", d))
         root.addView(switchRow("Punctuation row", "punc_row", false, prefs, d))
         root.addView(hintText("Optional row of 10 punctuation keys below the Z row (with its own fret).", d))
+        root.addView(switchRow("Keycap symbols (OS7 style)", "os7_sym", false, prefs, d))
+        root.addView(hintText("Prints each key's alt symbol in the corner, and adds an \"alt\" key to the toolbar to type them.", d))
 
         // ── Toolbar trackpad ───────────────────────────────────────────────────
         root.addView(divider(d))
@@ -314,12 +316,13 @@ class SettingsActivity : Activity() {
         val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
         val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
         val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
+        val os7Sym       = p.getBoolean("os7_sym", false)
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$padOn,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
             """"puncRow":$puncRow,"symRow":$symRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
-            """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
+            """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","os7Sym":$os7Sym,""" +
             """"inputMode":"letters"}"""
     }
 

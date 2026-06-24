@@ -675,13 +675,14 @@ class HorizKeebService : InputMethodService() {
         val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
         val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
         val oneHanded    = (p.getString("one_handed", "off") ?: "off")
+        val os7Sym       = p.getBoolean("os7_sym", false)
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
             """"puncRow":$puncRow,"symRow":$symRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
-            """"oneHanded":"$oneHanded","inputMode":"$currentInputMode"}"""
+            """"oneHanded":"$oneHanded","os7Sym":$os7Sym,"inputMode":"$currentInputMode"}"""
     }
 
     private fun sendArrow(direction: String) {
