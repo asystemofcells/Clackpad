@@ -40,6 +40,9 @@ class HorizKeebService : InputMethodService() {
     // The IME's input view is a stable container we repopulate on rotation.
     private var rootContainer: FrameLayout? = null
 
+    // Input mode detected from the focused field's inputType.
+    private var currentInputMode = "letters"
+
     // Trackpad → text-cursor accumulators (CSS px).
     private var tpAccX = 0f
     private var tpAccY = 0f
@@ -381,6 +384,13 @@ class HorizKeebService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // Detect number/phone fields → auto-switch to numpad.
+        val cls = (info?.inputType ?: 0) and android.text.InputType.TYPE_MASK_CLASS
+        currentInputMode = when (cls) {
+            android.text.InputType.TYPE_CLASS_NUMBER,
+            android.text.InputType.TYPE_CLASS_PHONE -> "num"
+            else -> "letters"
+        }
         populateInputView()
         // Pointer service may have become available / authorised since onCreate.
         val dm = resources.displayMetrics
@@ -575,11 +585,16 @@ class HorizKeebService : InputMethodService() {
         val trackpadMode = (p.getString("trackpad_mode", "optical") ?: "optical")
         val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF")
                               .replace("\"", "")
+        val suggMode     = (p.getString("sugg_mode", "bar") ?: "bar")
+        val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
+        val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
             """"puncRow":$puncRow,"symRow":$symRow,"popup":$popup,"vibrate":$vibrate,""" +
-            """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor"}"""
+            """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
+            """"suggMode":"$suggMode","trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
+            """"inputMode":"$currentInputMode"}"""
     }
 
     private fun sendArrow(direction: String) {

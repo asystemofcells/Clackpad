@@ -217,6 +217,35 @@ class SettingsActivity : Activity() {
             "#F9A825" to "Gold"
         ), prefs, d, caseInsensitive = true))
 
+        // Trackball chrome ring
+        root.addView(sectionLabel("Trackball Chrome Ring", d))
+        root.addView(radioPicker("trackball_chrome", "silver", listOf(
+            "silver" to "Silver (Default)",
+            "gold"   to "Gold",
+            "rose"   to "Rose Gold",
+            "blue"   to "Cobalt Blue"
+        ), prefs, d))
+        root.addView(hintText("Colour of the chrome ring surrounding the trackball.", d))
+
+        // Trackpad surface colorway
+        root.addView(divider(d))
+        root.addView(sectionLabel("Trackpad Surface", d))
+        root.addView(radioPicker("trackpad_colorway", "dark", listOf(
+            "dark"   to "Dark (Default)",
+            "steel"  to "Steel",
+            "violet" to "Violet"
+        ), prefs, d))
+        root.addView(hintText("Surface finish of the optical trackpad.", d))
+
+        // ── Predictions ─────────────────────────────────────────────────────────
+        root.addView(divider(d))
+        root.addView(sectionLabel("Predictions", d))
+        root.addView(radioPicker("sugg_mode", "bar", listOf(
+            "bar"  to "Suggestion bar — chips in toolbar (Default)",
+            "fret" to "Classic fret — words float above keys"
+        ), prefs, d))
+        root.addView(hintText("Bar: tap a word chip in the toolbar strip. Fret: flick up on a key to accept the prediction shown above it.", d))
+
         // ── Bottom chin ────────────────────────────────────────────────────────
         root.addView(divider(d))
         root.addView(sectionLabel("Bottom Chin", d))
@@ -286,11 +315,16 @@ class SettingsActivity : Activity() {
         val vibrate      = p.getBoolean("vibrate_on", true)
         val trackpadMode = (p.getString("trackpad_mode", "optical") ?: "optical")
         val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
+        val suggMode     = (p.getString("sugg_mode", "bar") ?: "bar")
+        val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
+        val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$padOn,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
             """"puncRow":$puncRow,"symRow":$symRow,"popup":$popup,"vibrate":$vibrate,""" +
-            """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor"}"""
+            """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
+            """"suggMode":"$suggMode","trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
+            """"inputMode":"letters"}"""
     }
 
     private fun refreshPreview() {

@@ -209,7 +209,7 @@ body{
     inset 0 -5px 12px rgba(0,0,0,.75),
     0 5px 20px rgba(0,0,0,.85),
     0 0 0 4px rgba(0,0,0,.38),
-    0 0 0 7px rgba(255,255,255,.06),
+    var(--tb-chrome-shadow),
     0 0 0 11px rgba(0,0,0,.22);
 }
 .bbtpad-glow{position:absolute;width:50%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
@@ -311,7 +311,58 @@ body.single{padding:0;display:block;}
 body.single .halves{display:block;width:100%;height:100%;}
 body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3vh,26px);border-radius:clamp(16px,3.2vw,24px);}
 
-@media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half,.bbk{transition:none;}}
+/* ── Suggestion bar inside toolbar ── */
+.bbsugg{flex:3;height:72px;margin:0 8px;overflow-x:auto;display:none;align-items:center;gap:12px;padding:0 6px;scrollbar-width:none;}
+.bbsugg::-webkit-scrollbar{display:none;}
+.bbsugg-chip{flex-shrink:0;height:54px;padding:0 28px;border-radius:27px;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);
+  display:flex;align-items:center;cursor:pointer;pointer-events:auto;
+  color:var(--tool-ic);font-size:32px;font-weight:500;white-space:nowrap;}
+.bbsugg-chip:active{background:rgba(142,123,255,.22);}
+.bbsugg-chip.best{color:var(--v);border-color:rgba(142,123,255,.38);}
+
+/* ── Numpad overlay ── */
+.bbnumpad{position:absolute;display:none;z-index:14;background:#090909;
+  box-sizing:border-box;padding:14px;grid-template-columns:repeat(3,1fr);gap:14px;}
+.bbnumpad.show{display:grid;}
+.bbnk{border:none;cursor:pointer;font:inherit;border-radius:10px;
+  display:flex;align-items:center;justify-content:center;padding:0;
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   radial-gradient(62% 30% at 50% 7%,rgba(255,255,255,.32),transparent 70%),
+   radial-gradient(135% 150% at 50% 30%,#4a4a4a,#393939 30%,#2a2a2a 55%,#1d1d1d 80%,#181818);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.78),inset 0 -2px 0 rgba(170,170,170,.20),
+   inset 0 -7px 9px rgba(0,0,0,.46),0 1px 1px rgba(255,255,255,.06),
+   0 4px 5px rgba(0,0,0,.66),0 7px 12px -3px rgba(0,0,0,.55);
+  transition:transform .06s cubic-bezier(.4,0,.2,1),filter .08s;}
+.bbnk:active{transform:translateY(3px);filter:brightness(.72);
+  box-shadow:inset 0 5px 9px rgba(0,0,0,.85),inset 0 1.5px 0 rgba(255,255,255,.18);}
+.bbnk span{color:#f2f2f2;font-size:80px;font-weight:500;line-height:1;text-shadow:0 2px 3px rgba(0,0,0,.92);}
+.bbnk.fn{background:linear-gradient(180deg,#2d2d32,#18181c);color:#cfcfd4;}
+.bbnk svg{width:66px;height:66px;fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 2px rgba(0,0,0,.85));}
+
+/* ── Trackpad surface colorways ── */
+:root{--tb-chrome-shadow:0 0 0 7px rgba(255,255,255,.06);}
+[data-tpad=steel] .bbtpad:not(.bb-trackball){
+  background:
+    radial-gradient(ellipse 88% 56% at 50% 38%,rgba(255,255,255,.18),transparent 65%),
+    repeating-linear-gradient(0deg,rgba(255,255,255,.032) 0 1px,transparent 1px 4px),
+    repeating-linear-gradient(90deg,rgba(255,255,255,.022) 0 1px,transparent 1px 4px),
+    linear-gradient(175deg,#3a3a46,#2a2a32);
+  border-color:rgba(255,255,255,.28);}
+[data-tpad=violet] .bbtpad:not(.bb-trackball){
+  background:
+    radial-gradient(ellipse 88% 56% at 50% 38%,rgba(142,123,255,.24),transparent 65%),
+    repeating-linear-gradient(0deg,rgba(142,123,255,.025) 0 1px,transparent 1px 4px),
+    repeating-linear-gradient(90deg,rgba(142,123,255,.018) 0 1px,transparent 1px 4px),
+    linear-gradient(175deg,#1c1820,#110e1c);
+  border-color:rgba(142,123,255,.32);}
+/* ── Trackball chrome ring colorways ── */
+[data-tb-chrome=gold]{--tb-chrome-shadow:0 0 0 7px rgba(200,155,30,.40);}
+[data-tb-chrome=rose]{--tb-chrome-shadow:0 0 0 7px rgba(220,130,160,.36);}
+[data-tb-chrome=blue]{--tb-chrome-shadow:0 0 0 7px rgba(80,140,220,.40);}
+
+@media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half,.bbk,.bbnk{transition:none;}}
 </style>
 </head>
 <body>
@@ -412,6 +463,7 @@ let emojiPage=0;
 let typedBuffer='';
 let cursorModeOn=false;
 let fretEl=null, chinEl=null, menuEl=null, tpadEl=null, kbPopupEl=null;
+let suggBarEl=null, numpadEl=null;
 let symBtn=null, emojiBtn=null, cursorBtn=null;
 const keyReg=[];
 
@@ -434,7 +486,11 @@ const CFG={
   popup:true,         // key-press bubble popup
   vibrate:true,       // haptic on keypress
   trackpadMode:'optical',    // 'optical' | 'trackball'
-  trackballColor:'#8E7BFF'
+  trackballColor:'#8E7BFF',
+  suggMode:'bar',            // 'bar' (conventional strip) | 'fret' (classic flick-up)
+  trackpadColorway:'dark',   // 'dark' | 'steel' | 'violet'
+  trackballChrome:'silver',  // 'silver' | 'gold' | 'rose' | 'blue'
+  inputMode:'letters'        // 'letters' | 'num' — set by Kotlin on field focus
 };
 
 /* ── portrait canvas geometry ─────────────────────────
@@ -498,7 +554,32 @@ computeLayout();
  * Words float in the fret gap above the key of their NEXT letter;
  * flicking up on that key inserts the word. */
 function refreshSugg(){
-  if(!portMode||!fretEl) return;
+  if(!portMode) return;
+  /* ── suggestion bar mode ──────────────────────────── */
+  if(CFG.suggMode==='bar'){
+    if(fretEl) fretEl.innerHTML='';
+    keyReg.forEach(k=>k.predict='');
+    if(!suggBarEl) return;
+    suggBarEl.innerHTML='';
+    if(keyMode!=='letters') return;
+    const w=curWord.toLowerCase();
+    if(!w) return;
+    const cands=WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length).slice(0,8);
+    if(!cands.length) return;
+    const cap=curWord[0]&&curWord[0]!==curWord[0].toLowerCase();
+    cands.forEach((word,i)=>{
+      const disp=cap?word.charAt(0).toUpperCase()+word.slice(1):word;
+      const chip=document.createElement('div');
+      chip.className='bbsugg-chip'+(i===0?' best':'');
+      chip.textContent=disp;
+      chip.addEventListener('click',()=>acceptWord(word));
+      suggBarEl.appendChild(chip);
+    });
+    return;
+  }
+  /* ── classic fret mode ────────────────────────────── */
+  if(!fretEl) return;
+  if(suggBarEl) suggBarEl.innerHTML='';
   fretEl.innerHTML='';
   keyReg.forEach(k=>k.predict='');
   if(keyMode!=='letters') return;
@@ -514,7 +595,6 @@ function refreshSugg(){
     const nc=word[w.length]; if(!nc) continue;
     const key=nc.toUpperCase();
     if(used[key]) continue;
-    /* Only show on row 1-3 letter keys (skip punc/sym rows) */
     const reg=keyReg.find(k=>k.p===key && !k.isPunc && !k.isSym);
     if(!reg) continue;
     used[key]=1; reg.predict=word;
@@ -618,6 +698,18 @@ function setShift(v){
 }
 function setAlt(v){ altOn=v; }
 function setMode(mode){
+  if(mode==='num'){
+    if(keyMode==='num') return;
+    keyMode='num';
+    buildNumpad();
+    if(numpadEl) numpadEl.classList.add('show');
+    if(symBtn)   symBtn.classList.remove('active');
+    if(emojiBtn) emojiBtn.classList.remove('active');
+    if(suggBarEl) suggBarEl.innerHTML='';
+    if(fretEl)   fretEl.innerHTML='';
+    return;
+  }
+  if(numpadEl) numpadEl.classList.remove('show');
   const pages=Math.max(1,Math.ceil(EMOJI.length/Math.max(1,N_KEYS())));
   if(mode==='emoji'){
     if(keyMode==='emoji'){ emojiPage=(emojiPage+1)%pages; }
@@ -643,14 +735,27 @@ function applyFretColorway(fc){
   CFG.fretColorway=fc||'silver';
   document.documentElement.setAttribute('data-fret',CFG.fretColorway);
 }
+function applyTrackpadColorway(tc){
+  CFG.trackpadColorway=tc||'dark';
+  document.documentElement.setAttribute('data-tpad',CFG.trackpadColorway);
+}
+function applyTrackballChrome(cr){
+  CFG.trackballChrome=cr||'silver';
+  document.documentElement.setAttribute('data-tb-chrome',CFG.trackballChrome);
+}
 function applyConfig(cfg){
   try{ if(typeof cfg==='string') cfg=JSON.parse(cfg); if(cfg) Object.assign(CFG,cfg); }catch(e){}
   applyColorway(CFG.colorway);
   applyFretColorway(CFG.fretColorway);
+  applyTrackpadColorway(CFG.trackpadColorway);
+  applyTrackballChrome(CFG.trackballChrome);
   if(portMode){ computeLayout(); buildPortrait(); scalePortrait(); refreshSugg(); }
+  if(CFG.inputMode&&CFG.inputMode!=='letters') setMode(CFG.inputMode);
 }
 window.applyColorway=applyColorway;
 window.applyFretColorway=applyFretColorway;
+window.applyTrackpadColorway=applyTrackpadColorway;
+window.applyTrackballChrome=applyTrackballChrome;
 window.applyConfig=applyConfig;
 
 /* ── landscape key builders ──────────────────────── */
@@ -795,6 +900,8 @@ function closeMenu(){ if(menuEl) menuEl.classList.remove('show'); }
 /* ── build portrait keyboard ─────────────────────── */
 function buildPortrait(){
   keyReg.length=0;
+  numpadEl=null;   // canvas is being rebuilt; buildNumpad() will create fresh
+  suggBarEl=null;
   const host=document.getElementById('portkb'); host.innerHTML='';
   const fit=document.createElement('div'); fit.className='bbfit';
   const kb=document.createElement('div'); kb.className='bbkb';
@@ -809,7 +916,11 @@ function buildPortrait(){
   emojiBtn =mkTicon(IC.emoji,()=>setMode('emoji'));
   const gearBtn=mkTicon(IC.gear,()=>{ if(bridge&&bridge.openSettings) bridge.openSettings(); });
   const micBtn =mkTicon(IC.mic,()=>{ if(bridge&&bridge.startVoice) bridge.startVoice(); else flashMsg('Voice — coming soon'); });
-  /* Quick colour-switcher removed from the toolbar — it now lives inside the menu (Theme). */
+  /* Suggestion bar — shown in bar mode, hidden in fret mode */
+  const suggBar=document.createElement('div'); suggBar.className='bbsugg';
+  if(CFG.suggMode==='bar') suggBar.style.display='flex';
+  suggBarEl=suggBar;
+
   tb.append(menuBtn,shiftBtn,symBtn,emojiBtn);
   if(CFG.toolbarPad){
     tpadEl=document.createElement('div');
@@ -820,10 +931,10 @@ function buildPortrait(){
     } else {
       tpadEl.innerHTML='<div class="bbtpad-glow"></div><div class="bbtpad-lbl">TRACKPAD</div>';
     }
-    tb.append(tpadEl,gearBtn,micBtn);
+    tb.append(tpadEl,suggBar,gearBtn,micBtn);
     attachToolbarPad(tpadEl);
   } else {
-    tb.append(gearBtn,micBtn);
+    tb.append(suggBar,gearBtn,micBtn);
   }
   kb.appendChild(tb);
 
@@ -945,6 +1056,50 @@ function scalePortrait(){
   const s=fit.clientWidth/KBW;
   kb.style.transform='scale('+s+')';
   fit.style.height=(KBH*s)+'px';
+}
+
+function buildNumpad(){
+  const kbEl=document.querySelector('.bbkb');
+  if(!kbEl) return;
+  if(!numpadEl){
+    numpadEl=document.createElement('div');
+    numpadEl.className='bbnumpad';
+    kbEl.appendChild(numpadEl);
+  }
+  numpadEl.style.top=FR1_Y+'px';
+  numpadEl.style.height=(BEZEL_Y-FR1_Y)+'px';
+  numpadEl.style.left=RAIL_CUR+'px';
+  numpadEl.style.width=(KBW-2*RAIL_CUR)+'px';
+  numpadEl.innerHTML='';
+  const NPKEYS=[
+    {p:'1'},{p:'2'},{p:'3'},
+    {p:'4'},{p:'5'},{p:'6'},
+    {p:'7'},{p:'8'},{p:'9'},
+    {p:'ABC',fn:'abc'},{p:'0'},{p:'⌫',fn:'bksp',icon:BKICON}
+  ];
+  NPKEYS.forEach(k=>{
+    const btn=document.createElement('button');
+    btn.type='button'; btn.className='bbnk'+(k.fn==='abc'?' fn':'');
+    if(k.icon){
+      btn.innerHTML=k.icon;
+      const svg=btn.querySelector('svg');
+      if(svg){ svg.style.width='66px'; svg.style.height='66px'; }
+    } else {
+      const sp=document.createElement('span'); sp.textContent=k.p; btn.appendChild(sp);
+    }
+    if(k.fn==='abc'){
+      btn.addEventListener('click',()=>setMode('letters'));
+    } else if(k.fn==='bksp'){
+      btn.addEventListener('click',()=>{ doDeleteBack(); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate(); });
+    } else {
+      btn.addEventListener('click',()=>{
+        if(bridge) bridge.commitText(k.p);
+        typedBuffer+=k.p;
+        if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate();
+      });
+    }
+    numpadEl.appendChild(btn);
+  });
 }
 
 function attachToolbarPad(el){
