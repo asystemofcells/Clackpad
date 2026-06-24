@@ -547,14 +547,17 @@ class HorizKeebService : InputMethodService() {
         val symRow = p.getBoolean("sym_row", false)
         // R1(112)+R2(108)+R3(112)=332; punc +80; sym +88 (all scaled by keyH)
         val keyRows= 332.0 + (if (puncRow) 80.0 else 0.0) + (if (symRow) 88.0 else 0.0)
-        // TH(114) + LIP(20) + 3*fretH + keyRows*keyH + BEZEL(40) + chin
-        return 174.0 + 3.0 * fretH + keyH * keyRows + (if (chinOn) chinH else 0)
+        // 3 base frets + 1 extra fret above the punc row when shown
+        val frets  = 3 + (if (puncRow) 1 else 0)
+        // TH(114) + LIP(20) + frets*fretH + keyRows*keyH + BEZEL(40) + chin
+        return 174.0 + frets * fretH + keyH * keyRows + (if (chinOn) chinH else 0)
     }
 
     /** JSON config pushed to keyboard.html via applyConfig(). */
     private fun buildConfigJson(): String {
         val p = prefs()
         val cw           = (p.getString("colorway", "silver") ?: "silver")
+        val fretCw       = (p.getString("fret_colorway", "silver") ?: "silver")
         val rails        = p.getBoolean("rails_on", false)
         val fretH        = p.getInt("fret_h", 28)
         val keyH         = p.getFloat("key_h", 1.0f)
@@ -572,7 +575,7 @@ class HorizKeebService : InputMethodService() {
         val trackpadMode = (p.getString("trackpad_mode", "optical") ?: "optical")
         val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF")
                               .replace("\"", "")
-        return """{"colorway":"$cw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
+        return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
             """"puncRow":$puncRow,"symRow":$symRow,"popup":$popup,"vibrate":$vibrate,""" +
