@@ -52,6 +52,11 @@ class HorizKeebService : InputMethodService() {
         private const val REPEAT_INTERVAL_MS      = 95L   // ~10 Hz
         // WebView CSS-px → screen-px gain for the real pointer (tunable feel).
         private const val POINTER_GAIN = 2.2f
+        // Landscape split-keyboard canvas height in 3200-wide design units.
+        // MUST match keyboard.html buildLandPort() LKH.
+        private const val LANDPORT_CANVAS_H = 700.0
+        // Separator used to serialise the on-device clipboard history list.
+        private const val CLIP_SEP = "\u0001"
     }
 
     // ──────────────────────────────────────────────
@@ -277,6 +282,30 @@ class HorizKeebService : InputMethodService() {
                 .edit().putString("colorway", cw).apply()
         }
 
+        /** Persist the one-handed mode ("off" | "left" | "right"). */
+        @JavascriptInterface
+        fun setOneHanded(mode: String) {
+            prefs().edit().putString("one_handed", mode).apply()
+        }
+
+        /** Recent clipboard entries as a JSON array of strings (newest first). */
+        @JavascriptInterface
+        fun clipHistory(): String = jsonStringArray(clipHistory.toList())
+
+        /** Remove a single clip from the on-device history. */
+        @JavascriptInterface
+        fun clipDelete(text: String) {
+            clipHistory.remove(text)
+            saveClipHistory()
+        }
+
+        /** Clear the entire on-device clipboard history. */
+        @JavascriptInterface
+        fun clipClear() {
+            clipHistory.clear()
+            saveClipHistory()
+        }
+
         /** Open the Horizkeeb settings screen from the toolbar gear / Resize. */
         @JavascriptInterface
         fun openSettings() {
@@ -340,7 +369,57 @@ class HorizKeebService : InputMethodService() {
         val dm = resources.displayMetrics
         ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
         ShizukuMouseController.connect(this)
+        loadClipHistory()
+        registerClipListener()
     }
+
+    // ──────────────────────────────────────────────
+    // Clipboard history (Phase 5) — fully on-device.
+    // ──────────────────────────────────────────────
+
+    private val clipHistory = ArrayDeque<String>()
+    private var clipListener: android.content.ClipboardManager.OnPrimaryClipChangedListener? = null
+
+    private fun clipManager(): android.content.ClipboardManager? =
+        getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+
+    private fun loadClipHistory() {
+        val raw = prefs().getString("clip_history", "") ?: ""
+        clipHistory.clear()
+        raw.split(CLIP_SEP).filter { it.isNotEmpty() }.take(20).forEach { clipHistory.add(it) }
+    }
+
+    private fun saveClipHistory() {
+        prefs().edit().putString("clip_history", clipHistory.joinToString(CLIP_SEP)).apply()
+    }
+
+    private fun pushClip(text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        clipHistory.remove(t)
+        clipHistory.addFirst(t)
+        while (clipHistory.size > 20) clipHistory.removeLast()
+        saveClipHistory()
+    }
+
+    private fun registerClipListener() {
+        val cm = clipManager() ?: return
+        // Seed with whatever is on the clipboard right now.
+        cm.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.coerceToText(this)?.toString()?.let { pushClip(it) }
+        clipListener = android.content.ClipboardManager.OnPrimaryClipChangedListener {
+            runCatching {
+                clipManager()?.primaryClip?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)?.coerceToText(this)?.toString()?.let { pushClip(it) }
+            }
+        }.also { cm.addPrimaryClipChangedListener(it) }
+    }
+
+    private fun jsonStringArray(items: List<String>): String =
+        items.joinToString(",", "[", "]") { s ->
+            "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"")
+                .replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\""
+        }
 
     // Never enter landscape fullscreen "extract" mode — we manage our own UI.
     override fun onEvaluateFullscreenMode(): Boolean = false
@@ -384,17 +463,21 @@ class HorizKeebService : InputMethodService() {
         val c = rootContainer ?: return
         c.removeAllViews()
         val dm = resources.displayMetrics
-        if (isLandscape() && canOverlay()) {
+        if (isLandscape()) {
+            // Landscape: docked split keyboard (two thumb halves + centre trackpad).
+            // The 3200-wide canvas is scaled to the view width; height follows the
+            // same proportion (LANDPORT_CANVAS_H, kept in sync with keyboard.html
+            // buildLandPort()). No overlay permission required — always docked.
+            val h = (dm.widthPixels * LANDPORT_CANVAS_H / 3200.0).toInt()
             c.addView(
-                View(this),
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
+                makeKeyboardWebView("landport", null, opaque = true),
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h)
             )
         } else {
             // Portrait: the keyboard is a 1637-wide canvas scaled to the view
             // width; its height grows with the fret/chin settings (see
             // portraitCanvasHeight, kept in sync with keyboard.html computeLayout).
-            val h = if (isLandscape()) (dm.heightPixels * 0.62).toInt()
-                    else (dm.widthPixels * portraitCanvasHeight() / 1637.0).toInt()
+            val h = (dm.widthPixels * portraitCanvasHeight() / 1637.0).toInt()
             c.addView(
                 makeKeyboardWebView("port", null, opaque = true),
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h)
@@ -416,20 +499,9 @@ class HorizKeebService : InputMethodService() {
         val dm = resources.displayMetrics
         ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
         ShizukuMouseController.connect(this)
-        if (isLandscape()) {
-            if (canOverlay()) {
-                showOverlay()
-            } else {
-                Toast.makeText(
-                    this,
-                    "For the full-height side keyboard, allow \"Display over " +
-                        "other apps\" in Horizontal Keeb setup.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        } else {
-            hideOverlay()
-        }
+        // Landscape is now drawn as a docked split keyboard (see populateInputView);
+        // no overlay window is used for the keyboard itself.
+        hideOverlay()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -437,7 +509,6 @@ class HorizKeebService : InputMethodService() {
         // Orientation may have flipped — rebuild the docked view and re-place overlays.
         hideOverlay()
         populateInputView()
-        if (isInputViewShown && isLandscape() && canOverlay()) showOverlay()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -458,6 +529,8 @@ class HorizKeebService : InputMethodService() {
 
     override fun onDestroy() {
         hideOverlay()
+        clipListener?.let { l -> runCatching { clipManager()?.removePrimaryClipChangedListener(l) } }
+        clipListener = null
         super.onDestroy()
     }
 
@@ -601,13 +674,14 @@ class HorizKeebService : InputMethodService() {
                               .replace("\"", "")
         val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
         val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
+        val oneHanded    = (p.getString("one_handed", "off") ?: "off")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
             """"puncRow":$puncRow,"symRow":$symRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
-            """"inputMode":"$currentInputMode"}"""
+            """"oneHanded":"$oneHanded","inputMode":"$currentInputMode"}"""
     }
 
     private fun sendArrow(direction: String) {

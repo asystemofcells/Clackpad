@@ -340,6 +340,36 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbnk.fn{background:linear-gradient(180deg,#2d2d32,#18181c);color:#cfcfd4;}
 .bbnk svg{width:66px;height:66px;fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 2px rgba(0,0,0,.85));}
 
+/* ── Clipboard panel (Phase 5) ── */
+.bbclip{position:absolute;display:none;z-index:15;background:#0b0b0d;
+  box-sizing:border-box;padding:18px 22px;flex-direction:column;gap:14px;overflow-y:auto;}
+.bbclip.show{display:flex;}
+.bbclip-top{display:flex;align-items:center;justify-content:space-between;flex:0 0 auto;}
+.bbclip-title{color:#d6d6dc;font-size:34px;font-weight:600;}
+.bbclip-clear{color:var(--v);font-size:28px;font-weight:600;cursor:pointer;padding:6px 14px;border-radius:10px;
+  background:rgba(142,123,255,.12);border:1px solid rgba(142,123,255,.28);}
+.bbclip-clear:active{background:rgba(142,123,255,.28);}
+.bbclip-empty{color:var(--dim);font-size:30px;text-align:center;padding:60px 0;opacity:.7;}
+.bbclip-item{display:flex;align-items:center;gap:14px;background:linear-gradient(180deg,#1c1c24,#141419);
+  border:1px solid rgba(255,255,255,.08);border-top-color:rgba(255,255,255,.14);border-radius:16px;
+  padding:18px 20px;cursor:pointer;color:#e6e6ee;}
+.bbclip-item:active{background:linear-gradient(180deg,#26263a,#1a1a26);}
+.bbclip-text{flex:1;font-size:30px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+.bbclip-del{flex:0 0 auto;width:54px;height:54px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+  color:var(--dim);font-size:38px;line-height:1;background:rgba(255,255,255,.05);}
+.bbclip-del:active{background:rgba(255,80,80,.22);color:#ffb4b4;}
+
+/* ── One-handed handle (Phase 6) ── */
+.bboh-handle{position:absolute;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  z-index:18;background:linear-gradient(180deg,rgba(20,20,28,.9),rgba(10,10,16,.9));}
+.bboh-handle.show{display:flex;}
+.bboh-btn{width:64px;height:64px;border-radius:16px;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(180deg,#26262e,#17171d);border:1px solid rgba(255,255,255,.10);
+  color:var(--v);cursor:pointer;}
+.bboh-btn:active{background:#2e2e40;}
+.bboh-btn svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}
+
 /* ── Trackpad surface colorways ── */
 :root{--tb-chrome-shadow:0 0 0 7px rgba(255,255,255,.06);}
 [data-tpad=steel] .bbtpad:not(.bb-trackball){
@@ -549,7 +579,7 @@ let emojiPage=0;
 let typedBuffer='';
 let cursorModeOn=false;
 let chinEl=null, menuEl=null, tpadEl=null, kbPopupEl=null;
-let ribbonEl=null, numpadEl=null;
+let ribbonEl=null, numpadEl=null, clipPanelEl=null, ohHandleEl=null;
 let symBtn=null, emojiBtn=null, cursorBtn=null;
 const keyReg=[];
 
@@ -575,6 +605,7 @@ const CFG={
   trackballColor:'#8E7BFF',
   trackpadColorway:'dark',   // 'dark' | 'steel' | 'violet'
   trackballChrome:'silver',  // 'silver' | 'gold' | 'rose' | 'blue'
+  oneHanded:'off',           // 'off' | 'left' | 'right' — compact one-handed layout
   inputMode:'letters'        // 'letters' | 'num' — set by Kotlin on field focus
 };
 
@@ -953,7 +984,7 @@ function buildPortrait(){
   glideCanvas=null; glideCtx=null; clearGlideTrail();
   keyReg.length=0;
   numpadEl=null;   // canvas is being rebuilt; buildNumpad() will create fresh
-  ribbonEl=null;
+  ribbonEl=null; clipPanelEl=null; ohHandleEl=null;
   const host=document.getElementById('portkb'); host.innerHTML='';
   const fit=document.createElement('div'); fit.className='bbfit';
   const kb=document.createElement('div'); kb.className='bbkb';
@@ -1005,9 +1036,9 @@ function buildPortrait(){
   const hint=document.createElement('div'); hint.className='bbmenu-hint'; hint.textContent='Quick features';
   const grid=document.createElement('div'); grid.className='bbmenu-grid';
   const cells=[
-    {ic:IC.clip,   t:'Clipboard',  on:()=>{ closeMenu(); flashMsg('Clipboard — coming soon'); }},
+    {ic:IC.clip,   t:'Clipboard',  on:()=>{ closeMenu(); showClipboard(); }},
     {ic:IC.emoji,  t:'Emoji',      on:()=>{ closeMenu(); setMode('emoji'); }},
-    {ic:IC.hand,   t:'One-handed', on:()=>{ closeMenu(); flashMsg('One-handed — coming soon'); }},
+    {ic:IC.hand,   t:'One-handed', on:()=>{ closeMenu(); setOneHanded(CFG.oneHanded==='off'?'right':'off'); }},
     {ic:IC.palette,t:'Theme',      on:()=>{ closeMenu(); cycleColorway(); }},
     {ic:'<span style="font-size:38px;font-weight:800;letter-spacing:-.02em;color:var(--v)">GIF</span>',
       t:'GIF', on:()=>{ closeMenu(); flashMsg('GIF — coming soon'); }}
@@ -1110,9 +1141,94 @@ function buildPortrait(){
 function scalePortrait(){
   const fit=document.querySelector('.bbfit'), kb=document.querySelector('.bbkb');
   if(!fit||!kb) return;
-  const s=fit.clientWidth/KBW;
-  kb.style.transform='scale('+s+')';
-  fit.style.height=(KBH*s)+'px';
+  const baseS=fit.clientWidth/KBW;
+  fit.style.height=(KBH*baseS)+'px';
+  kb.style.transformOrigin='top left';
+  if(CFG.oneHanded==='left'||CFG.oneHanded==='right'){
+    const OH=0.80;
+    const s=baseS*OH;
+    const scaledW=KBW*s, scaledH=KBH*s;
+    const left=(CFG.oneHanded==='right')?(fit.clientWidth-scaledW):0;
+    const top=(KBH*baseS)-scaledH;   // pin to the bottom of the full-height window
+    kb.style.transform='translate('+left+'px,'+top+'px) scale('+s+')';
+    positionOneHandedHandle(fit,scaledW,scaledH,top);
+  } else {
+    kb.style.transform='scale('+baseS+')';
+    if(ohHandleEl) ohHandleEl.classList.remove('show');
+  }
+}
+
+/* ── One-handed compact mode (Phase 6) ── */
+function setOneHanded(mode){
+  CFG.oneHanded=mode;
+  if(bridge&&bridge.setOneHanded) bridge.setOneHanded(mode);
+  scalePortrait();
+}
+function ensureOneHandedHandle(fit){
+  if(ohHandleEl&&ohHandleEl.parentNode===fit) return ohHandleEl;
+  ohHandleEl=document.createElement('div'); ohHandleEl.className='bboh-handle';
+  const swap=document.createElement('div'); swap.className='bboh-btn';
+  swap.innerHTML='<svg viewBox="0 0 24 24"><path d="M8 7 L4 11 L8 15"/><path d="M4 11 H20"/><path d="M16 9 L20 13 L16 17"/><path d="M20 13 H4"/></svg>';
+  swap.addEventListener('click',()=>setOneHanded(CFG.oneHanded==='right'?'left':'right'));
+  const expand=document.createElement('div'); expand.className='bboh-btn';
+  expand.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 9 V5 H8"/><path d="M20 9 V5 H16"/><path d="M4 15 V19 H8"/><path d="M20 15 V19 H16"/></svg>';
+  expand.addEventListener('click',()=>setOneHanded('off'));
+  ohHandleEl.append(swap,expand);
+  fit.appendChild(ohHandleEl);
+  return ohHandleEl;
+}
+function positionOneHandedHandle(fit,scaledW,scaledH,top){
+  const h=ensureOneHandedHandle(fit);
+  const gutterW=Math.max(60, fit.clientWidth-scaledW);
+  const gx=(CFG.oneHanded==='right')?0:scaledW;
+  h.style.position='absolute';
+  h.style.left=gx+'px'; h.style.top=top+'px';
+  h.style.width=gutterW+'px'; h.style.height=scaledH+'px';
+  h.classList.add('show');
+}
+
+/* ── Clipboard panel (Phase 5) — fully on-device ── */
+function showClipboard(){
+  const kbEl=document.querySelector('.bbkb'); if(!kbEl) return;
+  if(!clipPanelEl){ clipPanelEl=document.createElement('div'); clipPanelEl.className='bbclip'; kbEl.appendChild(clipPanelEl); }
+  clipPanelEl.style.top=TH+'px';
+  clipPanelEl.style.left=RAIL_CUR+'px';
+  clipPanelEl.style.width=(KBW-2*RAIL_CUR)+'px';
+  clipPanelEl.style.height=(BEZEL_Y-TH)+'px';
+  buildClipboard();
+  clipPanelEl.classList.add('show');
+}
+function hideClipboard(){ if(clipPanelEl) clipPanelEl.classList.remove('show'); }
+function buildClipboard(){
+  if(!clipPanelEl) return;
+  let clips=[];
+  try{ clips=JSON.parse((bridge&&bridge.clipHistory)?bridge.clipHistory():'[]')||[]; }catch(e){ clips=[]; }
+  clipPanelEl.innerHTML='';
+  const top=document.createElement('div'); top.className='bbclip-top';
+  const title=document.createElement('div'); title.className='bbclip-title'; title.textContent='Clipboard';
+  const right=document.createElement('div'); right.style.cssText='display:flex;gap:12px;align-items:center;';
+  const clear=document.createElement('div'); clear.className='bbclip-clear'; clear.textContent='Clear all';
+  clear.addEventListener('click',()=>{ if(bridge&&bridge.clipClear) bridge.clipClear(); buildClipboard(); });
+  const done=document.createElement('div'); done.className='bbclip-clear'; done.textContent='Done';
+  done.addEventListener('click',hideClipboard);
+  right.append(clear,done); top.append(title,right); clipPanelEl.appendChild(top);
+  if(!clips.length){
+    const e=document.createElement('div'); e.className='bbclip-empty';
+    e.textContent='Nothing copied yet. Text you copy will show up here.';
+    clipPanelEl.appendChild(e); return;
+  }
+  clips.forEach(txt=>{
+    const item=document.createElement('div'); item.className='bbclip-item';
+    const t=document.createElement('div'); t.className='bbclip-text'; t.textContent=txt;
+    const del=document.createElement('div'); del.className='bbclip-del'; del.textContent='×';
+    item.addEventListener('click',()=>{
+      if(bridge) bridge.commitText(txt);
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
+      hideClipboard();
+    });
+    del.addEventListener('click',e=>{ e.stopPropagation(); if(bridge&&bridge.clipDelete) bridge.clipDelete(txt); buildClipboard(); });
+    item.append(t,del); clipPanelEl.appendChild(item);
+  });
 }
 
 function buildNumpad(){
@@ -1172,8 +1288,8 @@ function buildLandPort(){
   const LW=3200, CW=480, HW=(LW-CW)/2;  // HW=1360, CW=480
   const CGX=HW, RX=HW+CW;                // centre gap left=1360, right half=1840
 
-  const THL=86, LIPL=12, FRL=18;
-  const R1HL=86, R2HL=82, R3HL=86, BEZELL=24;
+  const THL=96, LIPL=12, FRL=16;
+  const R1HL=176, R2HL=170, R3HL=176, BEZELL=22;
   const LP=14, KGAP=10;
   // 5-col key width (rows 1-2)
   const KW5=Math.floor((HW-2*LP-4*KGAP)/5);
