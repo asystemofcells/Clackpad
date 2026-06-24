@@ -1,6 +1,7 @@
-# Horizontal Keeb — Android IME
+# Clackpad — Android IME
 
-Split BlackBerry keyboard (Bold 9900 / Passport) with rectangular joystick and trackpad.
+A tactile, physical-style split QWERTY keyboard with metallic keycaps, a
+prediction "fret" strip, an optional joystick and an optical trackpad/trackball.
 Built as an Android InputMethodService backed by a WebView.
 
 ## Architecture
@@ -100,10 +101,10 @@ Shizuku binder → IWindowManager (hidden API) → injectInputEvent(MotionEvent)
 
 | Layout    | Rows | Notes |
 |-----------|------|-------|
-| Bold 9900 | 4    | Alt layer (numbers/symbols) on every key face; tap `alt` to flip |
-| Passport  | 3    | Letters only; cleaner, more room for joystick + trackpad |
+| 4-row     | 4    | Alt layer (numbers/symbols) on every key face; tap `alt` to flip |
+| 3-row     | 3    | Letters only; cleaner, more room for joystick + trackpad |
 
-Toggle with **Bold** / **Passport** in the center bar.
+Toggle with the **4-row** / **3-row** option in the center bar.
 
 ---
 

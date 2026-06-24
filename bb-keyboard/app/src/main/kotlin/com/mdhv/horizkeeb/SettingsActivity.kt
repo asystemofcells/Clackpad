@@ -166,12 +166,12 @@ class SettingsActivity : Activity() {
         root.addView(divider(d))
         root.addView(sectionLabel("Keys & Case Colour", d))
         val caseOptions = listOf(
-            "silver" to "Silver — Default",
-            "black"  to "Full Black",
+            "black"  to "Full Black — Default",
+            "silver" to "Silver",
             "violet" to "Violet",
             "forest" to "Forest"
         )
-        root.addView(radioPicker("colorway", "silver", caseOptions, prefs, d))
+        root.addView(radioPicker("colorway", "black", caseOptions, prefs, d))
         root.addView(hintText("Themes the keys, lip, bezel, rails, toolbar and chin.", d))
 
         // ── Fret Colour (independent) ────────────────────────────────────────────
@@ -268,7 +268,7 @@ class SettingsActivity : Activity() {
     /** Build the same config JSON the IME service sends to keyboard.html. */
     private fun buildConfigJson(): String {
         val p = prefs
-        val cw           = (p.getString("colorway", "silver") ?: "silver")
+        val cw           = (p.getString("colorway", "black") ?: "black")
         val fretCw       = (p.getString("fret_colorway", "silver") ?: "silver")
         val rails        = p.getBoolean("rails_on", false)
         val fretH        = p.getInt("fret_h", 28)

@@ -31,7 +31,7 @@ class SetupActivity : Activity() {
             setPadding(pad, pad, pad, pad)
         }
         root.addView(TextView(this).apply {
-            text = "Horizontal Keeb"
+            text = "Clackpad"
             textSize = 22f
         })
         status = TextView(this).apply {
@@ -55,7 +55,7 @@ class SetupActivity : Activity() {
             }
         })
         root.addView(Button(this).apply {
-            text = "3 · Switch to BB Split"
+            text = "3 · Switch to Clackpad"
             setOnClickListener {
                 (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
                     .showInputMethodPicker()

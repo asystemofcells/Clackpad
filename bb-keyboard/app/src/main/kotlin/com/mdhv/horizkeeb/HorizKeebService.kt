@@ -523,10 +523,10 @@ class HorizKeebService : InputMethodService() {
         getSharedPreferences("horizkeeb_prefs", Context.MODE_PRIVATE)
             .getFloat("height_mult", 1.0f)
 
-    /** Read the saved colorway key. Default "silver". */
+    /** Read the saved colorway key. Default "black" (all-black is the default look). */
     private fun getColorway(): String =
         getSharedPreferences("horizkeeb_prefs", Context.MODE_PRIVATE)
-            .getString("colorway", "silver") ?: "silver"
+            .getString("colorway", "black") ?: "black"
 
     private fun prefs() = getSharedPreferences("horizkeeb_prefs", Context.MODE_PRIVATE)
 
@@ -556,7 +556,7 @@ class HorizKeebService : InputMethodService() {
     /** JSON config pushed to keyboard.html via applyConfig(). */
     private fun buildConfigJson(): String {
         val p = prefs()
-        val cw           = (p.getString("colorway", "silver") ?: "silver")
+        val cw           = (p.getString("colorway", "black") ?: "black")
         val fretCw       = (p.getString("fret_colorway", "silver") ?: "silver")
         val rails        = p.getBoolean("rails_on", false)
         val fretH        = p.getInt("fret_h", 28)
