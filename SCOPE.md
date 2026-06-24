@@ -36,13 +36,22 @@ NOT full-height side strips (superseded), NOT the portrait canvas stretched wide
 
 ## Portrait additions (canonical — design zips, 2026-06-24)
 
-- Suggestion ribbon becomes a **horizontally-scrollable strip** with many
-  candidates; the centered one is primary/bold, neighbours dimmer, edges fade.
-- **Emoji shows in that same strip** (scrolling emoji) — the QWERTY keys stay
-  visible rather than being replaced by an emoji grid.
-- A small **violet glowing trackball orb** sits centered just above the spacebar
-  (a cursor nub).
-- `alt` (OS7) sits at the right end of the strip row.
+The portrait top is **two bands, no Gboard toolbar**:
+
+1. **Suggestion strip** (top) — a horizontally-scrollable strip of candidates;
+   the centered one is primary/bold, neighbours dimmer, edges fade. At rest it
+   shows common starters so it reads as intentional. **Emoji shows in this same
+   strip** (scrolling emoji) when emoji mode is toggled — the QWERTY keys stay
+   visible rather than being replaced by an emoji grid.
+2. **Function strip** (below) — the "black strip with the trackball in the
+   middle": the function keys **shift / ?123 / emoji / menu / settings / mic**
+   live on its **left**, the **violet glowing trackball orb** sits **dead-centre**
+   (a cursor nub — drag to move the caret), and **`alt`** sits at the **right
+   end**. This strip REPLACES the old Gboard-style icon toolbar.
+
+Then the metallic QWERTY. (Rebuilt 2026-06-24 to match the reference after the
+first cut wrongly kept the Gboard toolbar, defaulted the strip to emoji, and
+mis-placed the orb against the T key.)
 
 ## Baseline items (do before/around the phases — needed regardless)
 
