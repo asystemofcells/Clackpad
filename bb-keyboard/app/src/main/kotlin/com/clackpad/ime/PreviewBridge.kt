@@ -48,6 +48,10 @@ class PreviewBridge(private val act: Activity, private val field: EditText) {
     @JavascriptInterface fun padScroll(dx: Float, dy: Float) {}
     @JavascriptInterface fun padPinch(factor: Float) {}
     @JavascriptInterface fun setColorway(cw: String) {}
+    @JavascriptInterface fun setOneHanded(mode: String) {}
+    @JavascriptInterface fun setCodeMode(on: Boolean) {}
+    @JavascriptInterface fun clipDelete(text: String) {}
+    @JavascriptInterface fun clipClear() {}
     @JavascriptInterface fun openSettings() {}
     @JavascriptInterface fun startVoice() {}
     // AI bridge surface — preview never has a live model.

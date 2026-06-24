@@ -2,6 +2,8 @@ package com.clackpad.ime
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -265,6 +267,47 @@ class SettingsActivity : Activity() {
         root.addView(hintText("Shows a “Complete →” chip at the end of a sentence. Off by default.", d))
         root.addView(hintText("All AI runs entirely on your device. No text is ever sent off-device, logged, or shared.", d))
 
+        // ── Languages & Input (Phase 6) ──────────────────────────────────────────
+        root.addView(divider(d))
+        root.addView(sectionLabel("Second Language", d))
+        root.addView(radioPicker("lang2", "off", listOf(
+            "off" to "English only",
+            "hi"  to "English + Hindi (romanized)",
+            "es"  to "English + Spanish"
+        ), prefs, d))
+        root.addView(hintText("Suggestions interleave both languages, ranked by likelihood. On-device dictionaries only.", d))
+
+        root.addView(divider(d))
+        root.addView(sectionLabel("Code Mode", d))
+        root.addView(hintText("Auto-enables in IDE/terminal apps: a quick code-symbol strip plus long-press variants (F→false, T→true, N→null…). Toggle manually anytime from the keyboard's ⊞ menu → Code.", d))
+
+        root.addView(divider(d))
+        root.addView(sectionLabel("Snippets", d))
+        val snipEdit = EditText(this).apply {
+            setText(prefs.getString("snippets", "") ?: "")
+            hint = "/addr=221B Baker Street, London\n/sig=Sent from Clackpad"
+            setTextColor(FG); setHintTextColor(Color.parseColor("#555566")); textSize = 15f
+            setBackgroundColor(Color.parseColor("#16141F"))
+            setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3
+            addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(s: Editable?) {
+                    prefs.edit().putString("snippets", s?.toString() ?: "").apply(); notifyChanged()
+                }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            })
+        }
+        root.addView(snipEdit)
+        root.addView(hintText("One per line as shortcut=expansion. Type the shortcut then space to expand. Stored on-device only.", d))
+
+        // ── About ─────────────────────────────────────────────────────────────────
+        root.addView(divider(d))
+        root.addView(sectionLabel("About", d))
+        root.addView(hintText("Clackpad · on-device keyboard. Privacy: no keystrokes leave your device; nothing is collected, stored, or shared. AI features run entirely on-device.", d))
+        root.addView(stepLink("Privacy policy", "https://mdhv.xyz/clackpad/privacy", d))
+
         // ── Scrollable options (above) + docked WYSIWYG preview (below) ───────────
         val scroll = ScrollView(this).apply {
             setBackgroundColor(BG)
@@ -360,6 +403,14 @@ class SettingsActivity : Activity() {
     }
 
     // ── helpers ────────────────────────────────────────────────────────────────
+
+    private fun stepLink(label: String, url: String, d: Float): TextView = TextView(this).apply {
+        text = "$label  ↗"; textSize = 15f; setTextColor(ACCENT)
+        setPadding(0, (4*d).toInt(), 0, (10*d).toInt())
+        setOnClickListener {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+    }
 
     private fun sectionLabel(title: String, d: Float): TextView {
         val gap = (10 * d).toInt()

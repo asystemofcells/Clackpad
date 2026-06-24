@@ -2,7 +2,6 @@ package com.clackpad.ime
 
 import android.content.Context
 import android.os.Build
-import android.util.Log
 import com.google.common.util.concurrent.FutureCallback
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.MoreExecutors
@@ -228,7 +227,6 @@ class AiEngine private constructor(appContext: Context) {
     }
 
     companion object {
-        private const val TAG = "AiEngine"
         @Volatile private var instance: AiEngine? = null
         @Volatile private var cachedSupported = false
 

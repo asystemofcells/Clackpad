@@ -19,26 +19,36 @@ Clackpad is a tactile, physical-style split QWERTY Android keyboard
   user-facing strings, and no "fret" as a prediction-UI term.
 - Play Store data safety: **No data collected. No data shared.**
 
-## Landscape design (canonical — see scratchpad `land.png`)
+## Landscape design (canonical — see scratchpad `dz/` design zips, 2026-06-24)
 
-Landscape is **two full-height side strips pinned to the left and right screen
-edges, with the user's app visible in the centre** (the immersive console look):
+Landscape is a **bottom-docked split keyboard** (keys occupy the bottom; the
+user's app fills everything above). Left half = QWERT/ASDFG/ZXCV, right half =
+YUIOP/HJKL⌫/BNM⏎, with a **center console** in the gap between them:
 
-- **Left strip:** QWERT / ASDFG / ZXCV (5-col left half) + alt/shift/SPACE +
-  a large **joystick** below.
-- **Right strip:** YUIOP / HJKL+⌫ / BNM+⏎ (right half) + shift/⏎ + a large
-  **trackpad** (CLICK / ALT) below.
-- **Centre:** the app shows through (requires the two overlay windows).
+- **Left of console:** a square **trackpad** (rounded square pad).
+- **Middle:** a **horizontally-scrolling strip** — word suggestions in text
+  mode, emoji in emoji mode (centered item is the primary/bold).
+- **Right of console:** a **mode toggle** `‹ T ›` (text) / `‹ 😀 ›` (emoji) on
+  top, and a box below showing a **text cursor** (text mode) or **Left Click /
+  Right Click** labels (trackpad/emoji mode).
 
-NOT a bottom-docked bar, and NOT the portrait canvas stretched wide. Per Phase
-6c, one-handed compact mode is a *portrait* feature; rotating to landscape
-auto-expands to the full side-strip layout.
+NOT full-height side strips (superseded), NOT the portrait canvas stretched wide.
+
+## Portrait additions (canonical — design zips, 2026-06-24)
+
+- Suggestion ribbon becomes a **horizontally-scrollable strip** with many
+  candidates; the centered one is primary/bold, neighbours dimmer, edges fade.
+- **Emoji shows in that same strip** (scrolling emoji) — the QWERTY keys stay
+  visible rather than being replaced by an emoji grid.
+- A small **violet glowing trackball orb** sits centered just above the spacebar
+  (a cursor nub).
+- `alt` (OS7) sits at the right end of the strip row.
 
 ## Baseline items (do before/around the phases — needed regardless)
 
 - [x] **Clipboard manager** — on-device recent clips, tap to paste (shipped).
-- [x] **One-handed / float mode** — shift split to one side (shipped; needs the
-      6c tuning: ~65% width, persist side, landscape auto-expands full).
+- [x] **One-handed / float mode** — shift split to one side at ~65% width, side
+      persisted (6c tuning applied); landscape uses the docked split.
 - [x] **Iconify toolbar icons** — replaced hand-drawn SVGs with the Lucide set
       (bundled inline, no network).
 
@@ -98,7 +108,13 @@ auto-expands to the full side-strip layout.
 **Data handling:** all on-device; no logging/persist/transmit; keep the data
 safety form's "no data collected / shared" true after implementation.
 
-## Phase 6 — Supplementary Features (after Phase 5)
+## Phase 6 — Supplementary Features
+
+> **Status:** implemented. 6a code-aware (auto-detect IDE/terminal packages +
+> manual ⊞→Code toggle; code-symbol strip; long-press F→false/T→true/N→null…).
+> 6b snippets (shortcut=expansion, auto-expand on space; editor in Settings).
+> 6c one-handed compact at ~65% width, side persisted. 6d dual-language
+> interleaved suggestions with bundled romanized Hindi + Spanish lists.
 
 - **6a. Code-aware mode** — detect `currentInputEditorInfo.packageName` for known
   IDE/terminal apps (`com.termux`, `com.github.code`, `com.microsoft.vscode`).
@@ -115,6 +131,12 @@ safety form's "no data collected / shared" true after implementation.
   dictionaries. Start English + Hindi (Spanish secondary).
 
 ## Phase 7 — Compliance & Store Prep
+
+> **Status:** docs written (`docs/privacy.md`, `docs/data-safety.md`); privacy
+> policy linked in Settings → About (host at mdhv.xyz/clackpad/privacy before
+> submission). Build hygiene: no input-text logging anywhere; `lintDebug` clean
+> (no SecurityDetector findings). minSdk 28; Composition haptics guarded by
+> SDK_INT ≥ S.
 
 - **7.1 Privacy policy** — explicit: no keystrokes off-device; nothing
   collected/stored/shared; AI runs on-device. Host at a stable URL

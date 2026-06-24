@@ -452,6 +452,31 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
     0 5px 20px rgba(0,0,0,.85),0 0 0 4px rgba(0,0,0,.38),var(--tb-chrome-shadow),0 0 0 11px rgba(0,0,0,.22);}
 .lport-tpad-glow{position:absolute;width:50%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
   background:radial-gradient(ellipse,rgba(142,123,255,.28),transparent 70%);opacity:0;transition:opacity .16s;pointer-events:none;}
+/* ── landscape centre console (design 2026-06-24): trackpad · scroll strip · mode/click cluster ── */
+.lport-tplabel{position:absolute;left:0;bottom:14px;width:100%;text-align:center;
+  font-size:24px;letter-spacing:.22em;color:rgba(255,255,255,.34);pointer-events:none;text-transform:uppercase;}
+.lport-strip{position:absolute;display:flex;align-items:center;gap:54px;overflow-x:auto;overflow-y:hidden;
+  scroll-snap-type:x mandatory;padding:0 40px;box-sizing:border-box;-webkit-overflow-scrolling:touch;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);}
+.lport-strip::-webkit-scrollbar{display:none;}
+.lport-sitem{flex:0 0 auto;scroll-snap-align:center;font-size:40px;font-weight:500;color:var(--dim);
+  opacity:.5;white-space:nowrap;cursor:pointer;line-height:1;padding:8px 4px;}
+.lport-sitem.pri{color:#f4f3ff;opacity:1;font-weight:700;font-size:46px;}
+.lport-sitem.emo{font-size:60px;}
+.lport-modetog{position:absolute;display:flex;align-items:center;justify-content:space-between;
+  background:#13131c;border:1px solid rgba(255,255,255,.10);border-radius:16px;padding:0 14px;}
+.lport-modetog .mt-ico{font-size:40px;font-weight:700;color:#f2f2f5;}
+.lport-modetog .mt-ar{font-size:34px;color:var(--v);padding:0 6px;cursor:pointer;}
+.lport-clickbox{position:absolute;display:flex;background:#0d0d15;border:1px solid rgba(255,255,255,.08);
+  border-radius:16px;overflow:hidden;}
+.lport-clickbtn{flex:1;display:flex;align-items:flex-end;justify-content:center;padding-bottom:14px;
+  font-size:22px;color:rgba(255,255,255,.5);cursor:pointer;}
+.lport-clickbtn:active{background:rgba(142,123,255,.22);}
+.lport-clickbtn+.lport-clickbtn{border-left:1px solid rgba(255,255,255,.08);}
+.lport-clickbox .caret{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:2px;height:46%;background:var(--v);animation:lpcaret 1.1s steps(1) infinite;}
+@keyframes lpcaret{50%{opacity:0;}}
 
 /* ── Suggestion ribbon (Phase 2) ── */
 .bbrbn{
@@ -477,6 +502,21 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 }
 .bbrbn-item:active,.bbrbn-item:not(.empty):hover{background:rgba(142,123,255,.18);}
 .bbrbn-sep{width:1px;align-self:stretch;background:rgba(255,255,255,.07);margin:10px 0;}
+/* scrolling suggestion/emoji strip (design 2026-06-24) */
+.bbrbn.sc{display:block;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);}
+.bbrbn.sc::-webkit-scrollbar{display:none;}
+.bbrbn-sc{display:inline-flex;align-items:center;height:100%;vertical-align:top;cursor:pointer;
+  color:var(--dim);opacity:.5;font-size:30px;font-weight:500;padding:0 24px;white-space:nowrap;}
+.bbrbn-sc.pri{color:#fff;opacity:1;font-weight:700;font-size:34px;}
+.bbrbn-sc.emo{font-size:42px;padding:0 18px;}
+/* violet trackball orb centred above the spacebar */
+.bborb{position:absolute;border-radius:50%;z-index:5;touch-action:none;cursor:crosshair;
+  background:radial-gradient(circle at 36% 30%,rgba(255,255,255,.85),transparent 42%),
+    radial-gradient(circle at 50% 55%,var(--v) 0%,#3a2f86 60%,#140f33 100%);
+  box-shadow:0 0 14px 3px rgba(142,123,255,.55),inset 0 -3px 8px rgba(0,0,0,.6),inset 0 2px 4px rgba(255,255,255,.4);}
+.bborb:active{box-shadow:0 0 22px 6px rgba(142,123,255,.85),inset 0 -3px 8px rgba(0,0,0,.6);}
 .bbrbn-swipe-hint{
   position:absolute;left:50%;transform:translateX(-50%);
   font-size:24px;color:var(--dim);opacity:.45;white-space:nowrap;pointer-events:none;
@@ -599,6 +639,18 @@ const EMOJI=("😀 😁 😂 🤣 😊 😇 🙂 😉 😍 😘 😗 😜 🤪 �
 
 const SYMS=("! @ # $ % ^ & * ( ) _ + - = [ ] { } | \\ ; : ' \" , . / < > ? ` ~ 1 2 3 4 5 6 7 8 9 0").split(' ');
 
+/* 6d — bundled second-language dictionaries (romanized, on-device, no network). */
+const WORDS_HI=("hai hain ho hoon tha thi the kya kyun kaise kahan kaun kab nahi nahin haan "+
+"main mujhe mera meri mere tum tumhara aap aapka hum hamara woh yeh kuch sab bahut thoda "+
+"accha theek bohot pyaar dost ghar paani khana kaam din raat aaj kal abhi phir bhi aur ya "+
+"lekin agar toh matlab samajh raha rahi rahe karo karna kiya gaya jaana aana dekho suno bolo "+
+"shukriya dhanyavaad namaste bhai didi yaar zindagi dil khush pareshan jaldi dhire").split(' ');
+const WORDS_ES=("el la los las un una unos unas de en que es son está están por para con sin "+
+"como pero porque cuando donde quien cual muy mucho poco bien mal gracias hola adios "+
+"hoy ayer mañana ahora siempre nunca tambien aqui alli esto eso casa agua comida trabajo "+
+"amigo amor familia dia noche bueno malo grande pequeño hacer tener poder querer saber decir").split(' ');
+let WORDS2=[];
+
 /* Punctuation keys shown both as quick chips on the fret AND as the optional punc row */
 const PUNC_CHARS=[',','.','?','!',"'",':',';','-','@','#'];
 /* Symbol/number row above QWERTY */
@@ -607,6 +659,8 @@ const SYM_ALT  =['!','@','#','$','%','^','&','*','(',')'];
 
 let curWord='', portMode=false;
 let keyMode='letters';
+let lpStripEl=null, lpClickBoxEl=null, lpModeTogEl=null, landStripMode='text', landPortActive=false;
+let portEmoji=false, orbEl=null;   // portrait: emoji-in-strip flag + trackball orb
 let emojiPage=0;
 let typedBuffer='';
 let cursorModeOn=false;
@@ -643,6 +697,9 @@ const CFG={
   aiAvailable:false,         // Phase 5 — on-device GenAI (Gemini Nano) usable on this device
   aiPredict:true,            // 5a — AI next-word augmentation (when available)
   aiComplete:false,          // 5c — sentence-complete chip (opt-in, default off)
+  codeMode:false,            // 6a — code-aware mode (symbol strip + code long-press variants)
+  lang2:'off',               // 6d — second language for dual suggestions ('off'|'hi'|'es')
+  snippets:[],               // 6b — [{k:'/addr',v:'…'}] text shortcuts, on-device only
   inputMode:'letters'        // 'letters' | 'num' — set by Kotlin on field focus
 };
 
@@ -705,34 +762,61 @@ function computeLayout(){
 computeLayout();
 
 function refreshSugg(){
+  if(landPortActive){ updateLandStrip(); return; }
   if(!portMode||!ribbonEl) return;
   ribbonEl.innerHTML='';
-  if(keyMode!=='letters'){ ribbonEl.style.display='none'; return; }
-  ribbonEl.style.display='flex';
-  const w=curWord.toLowerCase();
-  if(!w){ ribbonEl.innerHTML=''; maybeCompleteChip(); return; }
-  const cands=WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length).slice(0,3);
-  if(!cands.length){ ribbonEl.innerHTML=''; return; }
-  const cap=curWord[0]&&curWord[0]!==curWord[0].toLowerCase();
-  const disp=cands.map(c=>cap?c.charAt(0).toUpperCase()+c.slice(1):c);
-  const mkItem=(text,isPrimary,word)=>{
-    const el=document.createElement('div');
-    el.className='bbrbn-item'+(isPrimary?' primary':'')+(text?'':' empty');
-    if(text) el.textContent=text;
-    if(word) el.addEventListener('click',()=>{
-      acceptWord(word);
-      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
+  if(keyMode!=='letters'){ ribbonEl.className='bbrbn'; ribbonEl.style.display='none'; return; }
+  ribbonEl.style.display='block';
+  // Emoji-in-strip: keys stay QWERTY; the ribbon scrolls emoji.
+  if(portEmoji){
+    ribbonEl.className='bbrbn sc';
+    EMOJI.slice(0,90).forEach(e=>{
+      const it=document.createElement('div'); it.className='bbrbn-sc emo'; it.textContent=e;
+      it.addEventListener('click',()=>{ if(bridge) bridge.commitText(e); typedBuffer+=e; curWord='';
+        if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
+      ribbonEl.appendChild(it);
     });
-    return el;
-  };
-  const sep=()=>{ const s=document.createElement('div'); s.className='bbrbn-sep'; return s; };
-  if(cands.length===1){
-    ribbonEl.append(mkItem('',false,null), sep(), mkItem(disp[0],true,cands[0]), sep(), mkItem('',false,null));
-  } else if(cands.length===2){
-    ribbonEl.append(mkItem('',false,null), sep(), mkItem(disp[0],true,cands[0]), sep(), mkItem(disp[1],false,cands[1]));
-  } else {
-    ribbonEl.append(mkItem(disp[2],false,cands[2]), sep(), mkItem(disp[0],true,cands[0]), sep(), mkItem(disp[1],false,cands[1]));
+    ribbonEl.scrollLeft=0; return;
   }
+  const w=curWord.toLowerCase();
+  const cands=w?suggestWords(w).slice(0,12):[];
+  if(!CFG.codeMode && !cands.length){ ribbonEl.className='bbrbn'; ribbonEl.style.display='flex'; maybeCompleteChip(); return; }
+  // Scrolling strip. In code mode it leads with quick code symbols (6a).
+  ribbonEl.className='bbrbn sc';
+  if(CFG.codeMode){
+    CODE_SYMS.forEach(s=>{
+      const it=document.createElement('div'); it.className='bbrbn-sc'; it.style.opacity='.92'; it.textContent=s;
+      it.addEventListener('click',()=>{ if(bridge) bridge.commitText(s); typedBuffer+=s; curWord='';
+        if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); refreshSugg(); });
+      ribbonEl.appendChild(it);
+    });
+    if(cands.length){ const sp=document.createElement('div'); sp.className='bbrbn-sep'; sp.style.cssText='display:inline-block;width:1px;height:60%;margin:0 10px;vertical-align:middle;'; ribbonEl.appendChild(sp); }
+  }
+  const cap=curWord[0]&&curWord[0]!==curWord[0].toLowerCase();
+  const mid=Math.floor(cands.length/2);
+  cands.forEach((c,i)=>{
+    const disp=cap?c.charAt(0).toUpperCase()+c.slice(1):c;
+    const it=document.createElement('div'); it.className='bbrbn-sc'+(i===mid?' pri':''); it.textContent=disp;
+    it.addEventListener('click',()=>{ acceptWord(c); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); });
+    ribbonEl.appendChild(it);
+  });
+  const pri=ribbonEl.querySelector('.pri');
+  if(pri) ribbonEl.scrollLeft=pri.offsetLeft-(ribbonEl.clientWidth-pri.offsetWidth)/2;
+  else ribbonEl.scrollLeft=0;
+}
+
+/* 6a — code-aware quick symbols + long-press variants */
+const CODE_SYMS=['{','}','[',']','(',')',';',':','/','\\','`','=','<','>','&','|','!','_','"',"'"];
+const CODE_VARS={f:'false',t:'true',n:'null',u:'undefined',c:'const',l:'let',r:'return',i:'import',e:'export'};
+
+/** Candidate words for prefix [w] — dual-language interleave when enabled (6d). */
+function suggestWords(w){
+  const en=WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
+  if(!CFG.lang2||CFG.lang2==='off'||typeof WORDS2==='undefined'||!WORDS2.length) return en;
+  const xx=WORDS2.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
+  const out=[]; const n=Math.max(en.length,xx.length);
+  for(let i=0;i<n;i++){ if(en[i])out.push(en[i]); if(xx[i])out.push(xx[i]); }  // interleave by rank
+  return out;
 }
 
 /* ── Phase 5 — on-device AI (Gemini Nano via ML Kit) ───────────────── */
@@ -855,6 +939,17 @@ window.onAiComplete=function(arr){
   refreshSugg();
 };
 
+/** Trackball orb: drag to nudge the text cursor (reuses the IME cursor bridge). */
+function attachOrb(el){
+  let active=false,lx=0,ly=0,ax=0,ay=0; const HX=20,HY=30;
+  el.addEventListener('pointerdown',e=>{ active=true; lx=e.clientX; ly=e.clientY; ax=ay=0;
+    try{el.setPointerCapture(e.pointerId);}catch(_){} if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); e.preventDefault(); },{passive:false});
+  el.addEventListener('pointermove',e=>{ if(!active) return; ax+=e.clientX-lx; ay+=e.clientY-ly; lx=e.clientX; ly=e.clientY;
+    while(Math.abs(ax)>=HX){ const d=ax>0?1:-1; if(bridge&&bridge.moveCursor) bridge.moveCursor(d); ax-=d*HX; }
+    while(Math.abs(ay)>=HY){ const d=ay>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); ay-=d*HY; } });
+  const end=()=>{active=false;}; el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end);
+}
+
 function acceptWord(word){
   if(!word||!bridge) return;
   for(let i=0;i<curWord.length;i++) bridge.deleteBack();
@@ -900,6 +995,12 @@ function pressKey(reg, forceUpper){
     typedBuffer+=ch; curWord=''; checkAutoCap(); refreshSugg(); return;
   }
   if(keyMode==='letters'){
+    // 6a — code-aware long-press: F→false, T→true, N→null, U→undefined, …
+    if(CFG.codeMode&&forceUpper&&CODE_VARS[reg.p.toLowerCase()]){
+      const v=CODE_VARS[reg.p.toLowerCase()];
+      if(bridge) bridge.commitText(v); typedBuffer+=v; curWord='';
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); refreshSugg(); return;
+    }
     // OS7 alt layer: commit the keycap's corner symbol, one-shot.
     if(altOn&&reg.a){
       if(bridge) bridge.commitText(reg.a);
@@ -930,8 +1031,27 @@ function doDeleteBack(){
   if(curWord.length) curWord=curWord.slice(0,-1);
   refreshSugg();
 }
+/** 6b — if typedBuffer ends with a snippet shortcut, return {k,v}. */
+function matchSnippet(buf){
+  if(!CFG.snippets||!CFG.snippets.length) return null;
+  for(const s of CFG.snippets){
+    if(s&&s.k&&buf.endsWith(s.k)){
+      const before=buf.charAt(buf.length-s.k.length-1);
+      if(!before||/[\s.,;:!?(]/.test(before)||s.k[0]==='/'||s.k[0]==='@') return s;
+    }
+  }
+  return null;
+}
 function onFn(fn){
   if(fn==='space'){
+    const snip=matchSnippet(typedBuffer);
+    if(snip&&bridge){
+      for(let i=0;i<snip.k.length;i++) bridge.deleteBack();
+      bridge.commitText(snip.v+' ');
+      typedBuffer=typedBuffer.slice(0,-snip.k.length)+snip.v+' '; curWord='';
+      if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('action');
+      checkAutoCap(); refreshSugg(); return;
+    }
     if(CFG.dblspace&&/\S\s$/.test(typedBuffer)){
       if(bridge){ bridge.deleteBack(); bridge.commitText('. '); }
       typedBuffer=typedBuffer.slice(0,-1)+'. '; curWord='';
@@ -961,17 +1081,18 @@ function setMode(mode){
     return;
   }
   if(numpadEl) numpadEl.classList.remove('show');
-  const pages=Math.max(1,Math.ceil(EMOJI.length/Math.max(1,N_KEYS())));
   if(mode==='emoji'){
-    if(keyMode==='emoji'){ emojiPage=(emojiPage+1)%pages; }
-    else { keyMode='emoji'; emojiPage=0; }
-  } else if(mode==='sym'){
-    keyMode=(keyMode==='sym')?'letters':'sym';
-  } else {
-    keyMode='letters';
+    // Portrait: emoji live in the scrolling strip; the QWERTY keys stay put.
+    portEmoji=!portEmoji; if(portEmoji) keyMode='letters';
+    if(symBtn)   symBtn.classList.remove('active');
+    if(emojiBtn) emojiBtn.classList.toggle('active',portEmoji);
+    repaintKeys(); refreshSugg(); return;
   }
+  portEmoji=false;
+  if(mode==='sym'){ keyMode=(keyMode==='sym')?'letters':'sym'; }
+  else { keyMode='letters'; }
   if(symBtn)   symBtn.classList.toggle('active',keyMode==='sym');
-  if(emojiBtn) emojiBtn.classList.toggle('active',keyMode==='emoji');
+  if(emojiBtn) emojiBtn.classList.remove('active');
   repaintKeys(); refreshSugg();
 }
 function toggleCursorMode(){
@@ -996,6 +1117,7 @@ function applyTrackballChrome(cr){
 }
 function applyConfig(cfg){
   try{ if(typeof cfg==='string') cfg=JSON.parse(cfg); if(cfg) Object.assign(CFG,cfg); }catch(e){}
+  WORDS2 = CFG.lang2==='hi'?WORDS_HI : CFG.lang2==='es'?WORDS_ES : [];   // 6d
   applyColorway(CFG.colorway);
   applyFretColorway(CFG.fretColorway);
   applyTrackpadColorway(CFG.trackpadColorway);
@@ -1154,10 +1276,11 @@ function closeMenu(){ if(menuEl) menuEl.classList.remove('show'); }
 /* ── build portrait keyboard ─────────────────────── */
 function buildPortrait(){
   glideCanvas=null; glideCtx=null; clearGlideTrail();
+  landPortActive=false;
   keyReg.length=0;
   numpadEl=null;   // canvas is being rebuilt; buildNumpad() will create fresh
   ribbonEl=null; clipPanelEl=null; ohHandleEl=null;
-  aiBtnEl=null; aiTbEl=null; aiSheetEl=null;
+  aiBtnEl=null; aiTbEl=null; aiSheetEl=null; orbEl=null;
   const host=document.getElementById('portkb'); host.innerHTML='';
   const fit=document.createElement('div'); fit.className='bbfit';
   const kb=document.createElement('div'); kb.className='bbkb';
@@ -1223,6 +1346,8 @@ function buildPortrait(){
     {ic:IC.emoji,  t:'Emoji',      on:()=>{ closeMenu(); setMode('emoji'); }},
     {ic:IC.hand,   t:'One-handed', on:()=>{ closeMenu(); setOneHanded(CFG.oneHanded==='off'?'right':'off'); }},
     {ic:IC.palette,t:'Theme',      on:()=>{ closeMenu(); cycleColorway(); }},
+    {ic:'<span style="font-size:30px;font-weight:800;color:var(--v)">&lt;/&gt;</span>',
+      t:'Code', on:()=>{ closeMenu(); CFG.codeMode=!CFG.codeMode; if(bridge&&bridge.setCodeMode) bridge.setCodeMode(CFG.codeMode); flashMsg(CFG.codeMode?'Code mode on':'Code mode off'); refreshSugg(); }},
     {ic:'<span style="font-size:38px;font-weight:800;letter-spacing:-.02em;color:var(--v)">GIF</span>',
       t:'GIF', on:()=>{ closeMenu(); flashMsg('GIF — coming soon'); }}
   ];
@@ -1297,6 +1422,11 @@ function buildPortrait(){
   row3R.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[6+i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:sym3b[i],right:true,row:3,col:6+i,slot:slot++})));
   kb.appendChild(mkBBkey({x:COL_X_CUR[9],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,fn:ENTER,icon:ENTERICON,right:true}));
 
+  /* ── violet trackball orb, centred just above the QWERTY (drag = move cursor) ── */
+  const orbD=58; orbEl=document.createElement('div'); orbEl.className='bborb';
+  orbEl.style.cssText='left:'+(Math.round(KBW/2-orbD/2))+'px;top:'+(R1_Y-Math.round(orbD*0.55))+'px;width:'+orbD+'px;height:'+orbD+'px;';
+  attachOrb(orbEl); kb.appendChild(orbEl);
+
   /* ── optional punctuation key row ── */
   if(CFG.puncRow){
     PUNC_CHARS.forEach((ch,i)=>{
@@ -1328,7 +1458,7 @@ function scalePortrait(){
   fit.style.height=(KBH*baseS)+'px';
   kb.style.transformOrigin='top left';
   if(CFG.oneHanded==='left'||CFG.oneHanded==='right'){
-    const OH=0.80;
+    const OH=0.65;   // 6c — compact one-handed width (~65%)
     const s=baseS*OH;
     const scaledW=KBW*s, scaledH=KBH*s;
     const left=(CFG.oneHanded==='right')?(fit.clientWidth-scaledW):0;
@@ -1462,14 +1592,15 @@ function buildNumpad(){
  * Single full-width canvas split:  [left 5-col] | [center trackpad] | [right 5-col]
  * Landscape height is driven by compressed row heights so the keyboard stays narrow. */
 function buildLandPort(){
-  keyReg.length=0;
+  keyReg.length=0; landPortActive=true;
+  lpStripEl=null; lpClickBoxEl=null; lpModeTogEl=null;
   const host=document.getElementById('portkb'); host.innerHTML='';
   const fit=document.createElement('div'); fit.className='lport-fit';
   host.appendChild(fit);
 
-  // Canvas geometry
-  const LW=3200, CW=480, HW=(LW-CW)/2;  // HW=1360, CW=480
-  const CGX=HW, RX=HW+CW;                // centre gap left=1360, right half=1840
+  // Canvas geometry — wide centre console (design 2026-06-24)
+  const LW=3200, CW=1560, HW=(LW-CW)/2;  // HW=820, CW=1560 (console ~49%)
+  const CGX=HW, RX=HW+CW;                // centre gap left=820, right half=2380
 
   const THL=96, LIPL=12, FRL=16;
   const R1HL=176, R2HL=170, R3HL=176, BEZELL=22;
@@ -1501,7 +1632,7 @@ function buildLandPort(){
 
   const lpShift=mkTicon(IC.shift,()=>{ setShift(!shiftOn); repaintKeys(); });
   const lpSym=mkTicon('<span style="font-size:28px;font-weight:700">?123</span>',()=>setMode('sym'));
-  const lpEm=mkTicon(IC.emoji,()=>setMode('emoji'));
+  const lpEm=mkTicon(IC.emoji,()=>{ landStripMode=(landStripMode==='emoji'?'text':'emoji'); updateLandStrip(); updateLandClickBox(); });
   const lpGear=mkTicon(IC.gear,()=>{ if(bridge&&bridge.openSettings) bridge.openSettings(); });
   const lpMic=mkTicon(IC.mic,()=>{ if(bridge&&bridge.startVoice) bridge.startVoice(); });
 
@@ -1537,33 +1668,68 @@ function buildLandPort(){
   div2.style.cssText='left:'+(RX-2)+'px;top:'+LIPY+'px;height:'+(BEZELY+BEZELL-LIPY)+'px;';
   cv.appendChild(div1); cv.appendChild(div2);
 
-  /* ── centre panel: trackpad + spacebar ── */
+  /* ── centre panel backdrop ── */
   const cPanel=document.createElement('div'); cPanel.className='lport-center';
-  cPanel.style.cssText='left:'+CGX+'px;top:'+(LIPY+LIPL)+'px;width:'+CW+'px;height:'+(BEZELY-LIPY-LIPL)+'px;';
+  const cTop=LIPY+LIPL, cBot=BEZELY, cH=cBot-cTop;
+  cPanel.style.cssText='left:'+CGX+'px;top:'+cTop+'px;width:'+CW+'px;height:'+cH+'px;display:block;background:#06060c;';
+  cv.appendChild(cPanel);
 
-  const tpadSz=Math.min(CW-60, BEZELY-LIPY-LIPL-R3HL-FRL-24);
+  const PADIN=22, COLG=22;
+  const TPW=Math.round(CW*0.24);                 // trackpad column
+  const RCW=Math.round(CW*0.24);                 // right cluster column
+  const MIDX=CGX+PADIN+TPW+COLG;                 // middle (strip) start
+  const MIDW=CW-2*PADIN-TPW-RCW-2*COLG;          // middle width
+  const RCX=CGX+CW-PADIN-RCW;                     // right cluster x
+
+  /* trackpad / trackball (left column, full console height) */
   const isTrackball=CFG.trackpadMode==='trackball';
   const lpTpad=document.createElement('div');
   lpTpad.className=isTrackball?'lport-tball':'lport-tpad';
-  lpTpad.style.cssText='width:'+tpadSz+'px;height:'+tpadSz+'px;';
-  if(isTrackball) lpTpad.style.setProperty('--tb-c',CFG.trackballColor||'#8E7BFF');
-  else lpTpad.innerHTML='<div class="lport-tpad-glow"></div>';
+  if(isTrackball){
+    const tbSz=Math.min(TPW, cH-40);
+    lpTpad.style.cssText='position:absolute;left:'+(CGX+PADIN+(TPW-tbSz)/2)+'px;top:'+(cTop+(cH-tbSz)/2)+'px;width:'+tbSz+'px;height:'+tbSz+'px;';
+    lpTpad.style.setProperty('--tb-c',CFG.trackballColor||'#8E7BFF');
+  } else {
+    lpTpad.style.cssText='position:absolute;left:'+(CGX+PADIN)+'px;top:'+(cTop+10)+'px;width:'+TPW+'px;height:'+(cH-20)+'px;';
+    lpTpad.innerHTML='<div class="lport-tpad-glow"></div><div class="lport-tplabel">Trackpad</div>';
+  }
   attachLandPad(lpTpad);
-  cPanel.appendChild(lpTpad);
-  cv.appendChild(cPanel);
+  cv.appendChild(lpTpad);
 
-  /* ── spacebar (centre bottom of gap) ── */
-  const SPW=CW-32, SPH=R3HL-8;
+  /* scrolling strip (middle, upper) + SPACE (middle, lower) */
+  const stripH=Math.round(cH*0.56);
+  lpStripEl=document.createElement('div'); lpStripEl.className='lport-strip';
+  lpStripEl.style.cssText='left:'+MIDX+'px;top:'+(cTop+6)+'px;width:'+MIDW+'px;height:'+stripH+'px;';
+  cv.appendChild(lpStripEl);
+
+  const SPY=cTop+stripH+10, SPH=cH-stripH-20;
   const spb=document.createElement('button'); spb.type='button'; spb.className='lport-key spc';
-  spb.style.cssText='position:absolute;left:'+(CGX+16)+'px;top:'+(R3Y+4)+'px;width:'+SPW+'px;height:'+SPH+'px;border-radius:6px;clip-path:polygon(0 0,100% 0,92% 100%,8% 100%);';
+  spb.style.cssText='position:absolute;left:'+MIDX+'px;top:'+SPY+'px;width:'+MIDW+'px;height:'+SPH+'px;border-radius:8px;clip-path:polygon(0 0,100% 0,94% 100%,6% 100%);';
   spb.innerHTML='<span>SPACE</span>';
   spb.addEventListener('click',()=>{ if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); onFn('space'); });
   cv.appendChild(spb);
 
+  /* right cluster: mode toggle (top) + click box (bottom) */
+  const togH=Math.round(cH*0.30);
+  lpModeTogEl=document.createElement('div'); lpModeTogEl.className='lport-modetog';
+  lpModeTogEl.style.cssText='left:'+RCX+'px;top:'+(cTop+10)+'px;width:'+RCW+'px;height:'+togH+'px;';
+  const arL=document.createElement('div'); arL.className='mt-ar'; arL.textContent='‹';
+  const togIco=document.createElement('div'); togIco.className='mt-ico';
+  const arR=document.createElement('div'); arR.className='mt-ar'; arR.textContent='›';
+  arL.addEventListener('click',()=>cycleLandStrip(-1));
+  arR.addEventListener('click',()=>cycleLandStrip(1));
+  togIco.addEventListener('click',()=>cycleLandStrip(1));
+  lpModeTogEl.append(arL,togIco,arR);
+  cv.appendChild(lpModeTogEl);
+
+  lpClickBoxEl=document.createElement('div'); lpClickBoxEl.className='lport-clickbox';
+  lpClickBoxEl.style.cssText='left:'+RCX+'px;top:'+(cTop+20+togH)+'px;width:'+RCW+'px;height:'+(cH-togH-40)+'px;';
+  cv.appendChild(lpClickBoxEl);
+
   /* ── fret rows at centre (spans whole gap) ── */
   [FR1Y,FR2Y,FR3Y].forEach(fy=>{
     const fr=document.createElement('div'); fr.className='lport-fret';
-    fr.style.cssText='left:'+CGX+'px;width:'+CW+'px;top:'+fy+'px;height:'+FRL+'px;opacity:.18;';
+    fr.style.cssText='left:'+CGX+'px;width:'+CW+'px;top:'+fy+'px;height:'+FRL+'px;opacity:.10;';
     cv.appendChild(fr);
   });
 
@@ -1584,8 +1750,65 @@ function buildLandPort(){
   cv.appendChild(mkLPKey({x:rx(3,KW4),y:R3Y,w:KW4,h:R3HL,fn:ENTER,icon:ENTERICON,right:true}));
 
   repaintKeys(); checkAutoCap(); setShift(shiftOn);
+  updateLandStrip(); updateLandClickBox();
   fit.appendChild(cv);
   scaleLandPort();
+}
+
+/* ── landscape centre-console strip + cluster ───────────────────── */
+function landStripModes(){ return ['text','emoji']; }
+function cycleLandStrip(dir){
+  const m=landStripModes(); let i=m.indexOf(landStripMode);
+  i=(i+dir+m.length)%m.length; landStripMode=m[i];
+  if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
+  updateLandStrip(); updateLandClickBox();
+}
+function updateLandStrip(){
+  if(!lpStripEl) return;
+  lpStripEl.innerHTML='';
+  if(lpModeTogEl){ const ic=lpModeTogEl.querySelector('.mt-ico'); if(ic) ic.textContent=(landStripMode==='emoji'?'😀':'T'); }
+  if(landStripMode==='emoji'){
+    EMOJI.slice(0,60).forEach(e=>{
+      const it=document.createElement('div'); it.className='lport-sitem emo'; it.textContent=e;
+      it.addEventListener('click',()=>{ if(bridge){bridge.commitText(e);} typedBuffer+=e; curWord=''; if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
+      lpStripEl.appendChild(it);
+    });
+    lpStripEl.scrollLeft=0;
+    return;
+  }
+  const w=curWord.toLowerCase();
+  let cands=w?suggestWords(w).slice(0,12):[];
+  if(!cands.length){ // idle hint words so the strip never looks broken
+    cands=w?[curWord]:['the','and','you','that','have'];
+  }
+  const cap=curWord[0]&&curWord[0]!==curWord[0].toLowerCase();
+  const mid=Math.floor(cands.length/2);
+  cands.forEach((c,i)=>{
+    const disp=cap?c.charAt(0).toUpperCase()+c.slice(1):c;
+    const it=document.createElement('div'); it.className='lport-sitem'+(i===mid?' pri':''); it.textContent=disp;
+    if(w&&c!==curWord) it.addEventListener('click',()=>{ acceptWord(c); });
+    lpStripEl.appendChild(it);
+  });
+  centerLandStrip();
+}
+/** Scroll the primary (or middle) item to the centre of the strip viewport. */
+function centerLandStrip(){
+  if(!lpStripEl) return;
+  const pri=lpStripEl.querySelector('.pri')||lpStripEl.children[Math.floor(lpStripEl.childElementCount/2)];
+  if(pri) lpStripEl.scrollLeft=pri.offsetLeft-(lpStripEl.clientWidth-pri.offsetWidth)/2;
+}
+function updateLandClickBox(){
+  if(!lpClickBoxEl) return;
+  lpClickBoxEl.innerHTML='';
+  if(landStripMode==='text'){
+    // text mode: a blinking caret echo
+    const c=document.createElement('div'); c.className='caret'; lpClickBoxEl.appendChild(c);
+  } else {
+    const mk=(label,secondary)=>{ const b=document.createElement('div'); b.className='lport-clickbtn'; b.textContent=label;
+      b.addEventListener('click',()=>{ if(bridge){ if(bridge.pointerReady&&bridge.pointerReady()) bridge.padClick(secondary); else bridge.onTrackpadClick(secondary); } });
+      return b; };
+    lpClickBoxEl.append(mk('Left Click',false), mk('Right Click',true));
+  }
 }
 
 function scaleLandPort(){

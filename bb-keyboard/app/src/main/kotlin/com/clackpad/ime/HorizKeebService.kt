@@ -44,6 +44,10 @@ class HorizKeebService : InputMethodService() {
 
     // Input mode detected from the focused field's inputType.
     private var currentInputMode = "letters"
+    private var currentCodeMode = false
+    private val CODE_PACKAGES = listOf(
+        "termux", "com.github", "vscode", "code.dev", "jetbrains", "android.studio",
+        "com.google.android.apps.nbu", "com.server", "ssh", "juno", "spck", "acode", "quoda")
 
     // Trackpad → text-cursor accumulators (CSS px).
     private var tpAccX = 0f
@@ -288,6 +292,13 @@ class HorizKeebService : InputMethodService() {
         @JavascriptInterface
         fun setOneHanded(mode: String) {
             prefs().edit().putString("one_handed", mode).apply()
+        }
+
+        /** 6a — persist the manual code-mode toggle. */
+        @JavascriptInterface
+        fun setCodeMode(on: Boolean) {
+            currentCodeMode = on
+            prefs().edit().putBoolean("code_mode_manual", on).apply()
         }
 
         /** Recent clipboard entries as a JSON array of strings (newest first). */
@@ -549,6 +560,10 @@ class HorizKeebService : InputMethodService() {
             android.text.InputType.TYPE_CLASS_PHONE -> "num"
             else -> "letters"
         }
+        // 6a — code-aware: auto-enable code mode in known IDE/terminal apps.
+        val pkg = info?.packageName ?: ""
+        val codeAuto = CODE_PACKAGES.any { pkg.contains(it) }
+        currentCodeMode = codeAuto || prefs().getBoolean("code_mode_manual", false)
         populateInputView()
         // Pointer service may have become available / authorised since onCreate.
         val dm = resources.displayMetrics
@@ -734,6 +749,8 @@ class HorizKeebService : InputMethodService() {
         val aiAvailable  = AiEngine.isSupported(this)
         val aiPredict    = p.getBoolean("ai_predict", true)
         val aiComplete   = p.getBoolean("ai_complete", false)
+        val lang2        = (p.getString("lang2", "off") ?: "off")
+        val snippets     = snippetsJson(p.getString("snippets", "") ?: "")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
@@ -742,7 +759,21 @@ class HorizKeebService : InputMethodService() {
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHanded":"$oneHanded","os7Sym":$os7Sym,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
+            """"codeMode":$currentCodeMode,"lang2":"$lang2","snippets":$snippets,""" +
             """"inputMode":"$currentInputMode"}"""
+    }
+
+    /** Parse the "shortcut=expansion" lines pref into a JSON array for keyboard.html (6b). */
+    private fun snippetsJson(raw: String): String {
+        if (raw.isBlank()) return "[]"
+        val items = raw.lines().mapNotNull { line ->
+            val i = line.indexOf('=')
+            if (i <= 0) return@mapNotNull null
+            val k = line.substring(0, i).trim(); val v = line.substring(i + 1).trim()
+            if (k.isEmpty() || v.isEmpty()) null
+            else """{"k":${jsStr(k)},"v":${jsStr(v)}}"""
+        }
+        return items.joinToString(",", "[", "]")
     }
 
     private fun sendArrow(direction: String) {
