@@ -182,9 +182,9 @@ body{
 .ticon.active svg{stroke:var(--v);}
 .ticon:active{filter:brightness(.7);}
 
-/* BB Optical Trackpad (portrait toolbar) */
+/* BB Optical Trackpad (portrait toolbar) — squircle, dead-centred via .bbtool-c */
 .bbtpad{
-  flex:3; height:82px; margin:0 14px; border-radius:14px;
+  flex:0 0 82px; width:82px; height:82px; border-radius:22px;
   position:relative; overflow:hidden; touch-action:none; cursor:crosshair;
   background:
     radial-gradient(ellipse 88% 56% at 50% 38%, rgba(255,255,255,.08), transparent 65%),
@@ -196,9 +196,13 @@ body{
   border-right-color:rgba(0,0,0,.42);
   box-shadow:inset 0 1.5px 0 rgba(255,255,255,.10), inset 0 -3px 10px rgba(0,0,0,.62), 0 3px 14px rgba(0,0,0,.6);
 }
+/* Toolbar 3-region layout: left icons | absolute-centred tpad/suggbar | right icons */
+.bbtool-l{display:flex;align-items:center;}
+.bbtool-c{position:absolute;left:50%;transform:translateX(-50%);height:100%;display:flex;align-items:center;gap:14px;pointer-events:auto;}
+.bbtool-r{display:flex;align-items:center;margin-left:auto;}
 /* BB Trackball mode */
 .bbtpad.bb-trackball{
-  flex:0 0 88px; width:88px; height:88px; margin:0 18px;
+  flex:0 0 88px; width:88px; height:88px;
   border-radius:50%; overflow:visible;
   background:
     radial-gradient(circle at 36% 28%, rgba(255,255,255,.56), transparent 34%),
@@ -362,7 +366,65 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 [data-tb-chrome=rose]{--tb-chrome-shadow:0 0 0 7px rgba(220,130,160,.36);}
 [data-tb-chrome=blue]{--tb-chrome-shadow:0 0 0 7px rgba(80,140,220,.40);}
 
-@media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half,.bbk,.bbnk{transition:none;}}
+/* ── Landscape portrait-split keyboard ── */
+.lport-fit{width:100%;position:relative;overflow:hidden;}
+.lport-cv{position:absolute;left:0;top:0;transform-origin:top left;background:#070707;overflow:hidden;}
+.lport-tb{position:absolute;left:0;top:0;display:flex;align-items:center;
+  background:var(--tool-bg);border-bottom:1px solid rgba(0,0,0,.6);z-index:6;}
+.lport-key{position:absolute;border:none;cursor:pointer;font:inherit;border-radius:10px;padding:0;
+  display:flex;align-items:center;justify-content:center;
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   radial-gradient(62% 30% at 30% 7%,rgba(255,255,255,.34),transparent 70%),
+   radial-gradient(98% 84% at 22% 4%,rgba(220,220,220,.50),rgba(125,125,125,.13) 34%,transparent 60%),
+   radial-gradient(135% 150% at 40% 30%,#4a4a4a,#393939 30%,#2a2a2a 55%,#1d1d1d 80%,#181818);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.78),inset 1.5px 0 0 rgba(225,225,225,.40),
+   inset 0 -2px 0 rgba(170,170,170,.20),inset 0 -7px 9px rgba(0,0,0,.46),
+   0 1px 1px rgba(255,255,255,.06),0 4px 5px rgba(0,0,0,.66);
+  transition:transform .06s cubic-bezier(.4,0,.2,1),filter .08s;}
+.lport-key.r{background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   radial-gradient(62% 30% at 70% 7%,rgba(255,255,255,.34),transparent 70%),
+   radial-gradient(98% 84% at 78% 4%,rgba(220,220,220,.50),rgba(125,125,125,.13) 34%,transparent 60%),
+   radial-gradient(135% 150% at 60% 30%,#4a4a4a,#393939 30%,#2a2a2a 55%,#1d1d1d 80%,#181818);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.78),inset -1.5px 0 0 rgba(225,225,225,.40),
+   inset 0 -2px 0 rgba(170,170,170,.20),inset 0 -7px 9px rgba(0,0,0,.46),
+   0 1px 1px rgba(255,255,255,.06),0 4px 5px rgba(0,0,0,.66);}
+.lport-key span{color:#f2f2f2;font-size:54px;font-weight:500;line-height:1;pointer-events:none;text-shadow:0 2px 3px rgba(0,0,0,.92);}
+.lport-key.fn{background:linear-gradient(180deg,#2d2d32,#18181c);color:#cfcfd4;}
+.lport-key.spc{border-radius:6px;clip-path:polygon(0 0,100% 0,92% 100%,8% 100%);
+  background:linear-gradient(90deg,rgba(255,255,255,.28),transparent 28%) top/100% 9% no-repeat,
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(180deg,#a6a6a6,#6e6e6e 9%,#565656 34%,#4e4e4e 64%,#454545);
+  box-shadow:inset 0 2px 1px rgba(255,255,255,.4),0 3px 4px rgba(0,0,0,.5);}
+.lport-key.spc span{font-size:28px;letter-spacing:.12em;color:#e9e9ec;}
+.lport-key svg{width:54px;height:54px;fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 2px rgba(0,0,0,.85));}
+.lport-key.pressed{transform:translateY(3px);filter:brightness(.72);}
+.lport-fret{position:absolute;background:var(--fret-bg);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(0,0,0,.42);}
+.lport-lip{position:absolute;background:var(--lip);}
+.lport-bezel{position:absolute;background:var(--bezel);}
+.lport-div{position:absolute;width:2px;background:rgba(255,255,255,.06);}
+.lport-center{position:absolute;background:#080810;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;}
+.lport-tpad{border-radius:22px;position:relative;overflow:hidden;touch-action:none;cursor:crosshair;
+  background:
+    radial-gradient(ellipse 88% 56% at 50% 38%,rgba(255,255,255,.08),transparent 65%),
+    repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 4px),
+    repeating-linear-gradient(90deg,rgba(255,255,255,.013) 0 1px,transparent 1px 4px),
+    linear-gradient(175deg,#1e1e28,#0c0c14);
+  border:1.5px solid rgba(255,255,255,.16);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.10),inset 0 -3px 10px rgba(0,0,0,.62),0 3px 14px rgba(0,0,0,.6);}
+.lport-tball{border-radius:50%;overflow:visible;touch-action:none;cursor:crosshair;
+  background:
+    radial-gradient(circle at 36% 28%,rgba(255,255,255,.56),transparent 34%),
+    radial-gradient(circle at 50% 50%,var(--tb-c,#8E7BFF) 0%,rgba(0,0,0,.82) 82%);
+  border:2px solid rgba(255,255,255,.22);
+  box-shadow:inset 2px 3px 8px rgba(255,255,255,.20),inset 0 -5px 12px rgba(0,0,0,.75),
+    0 5px 20px rgba(0,0,0,.85),0 0 0 4px rgba(0,0,0,.38),var(--tb-chrome-shadow),0 0 0 11px rgba(0,0,0,.22);}
+.lport-tpad-glow{position:absolute;width:50%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
+  background:radial-gradient(ellipse,rgba(142,123,255,.28),transparent 70%);opacity:0;transition:opacity .16s;pointer-events:none;}
+
+@media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half,.bbk,.bbnk,.lport-key{transition:none;}}
 </style>
 </head>
 <body>
@@ -908,20 +970,26 @@ function buildPortrait(){
   kb.style.height=KBH+'px';
   fit.appendChild(kb); host.appendChild(fit);
 
-  /* ── Gboard-style icon toolbar ── */
+  /* ── Gboard-style icon toolbar (left | dead-centred tpad/sugg | right) ── */
   const tb=document.createElement('div'); tb.className='bbtool';
+  const tbL=document.createElement('div'); tbL.className='bbtool-l';
+  const tbC=document.createElement('div'); tbC.className='bbtool-c';
+  const tbR=document.createElement('div'); tbR.className='bbtool-r';
+
   const menuBtn=mkTicon(IC.menu,openMenu,{chip:true});
   shiftBtn =mkTicon(IC.shift,()=>{ setShift(!shiftOn); repaintKeys(); });
   symBtn   =mkTicon('<span style="font-size:34px;font-weight:700">?123</span>',()=>setMode('sym'));
   emojiBtn =mkTicon(IC.emoji,()=>setMode('emoji'));
   const gearBtn=mkTicon(IC.gear,()=>{ if(bridge&&bridge.openSettings) bridge.openSettings(); });
   const micBtn =mkTicon(IC.mic,()=>{ if(bridge&&bridge.startVoice) bridge.startVoice(); else flashMsg('Voice — coming soon'); });
+
   /* Suggestion bar — shown in bar mode, hidden in fret mode */
   const suggBar=document.createElement('div'); suggBar.className='bbsugg';
   if(CFG.suggMode==='bar') suggBar.style.display='flex';
   suggBarEl=suggBar;
 
-  tb.append(menuBtn,shiftBtn,symBtn,emojiBtn);
+  tbL.append(menuBtn,shiftBtn,symBtn,emojiBtn);
+
   if(CFG.toolbarPad){
     tpadEl=document.createElement('div');
     const isTrackball=CFG.trackpadMode==='trackball';
@@ -931,11 +999,14 @@ function buildPortrait(){
     } else {
       tpadEl.innerHTML='<div class="bbtpad-glow"></div><div class="bbtpad-lbl">TRACKPAD</div>';
     }
-    tb.append(tpadEl,suggBar,gearBtn,micBtn);
+    tbC.append(tpadEl, suggBar);
     attachToolbarPad(tpadEl);
   } else {
-    tb.append(suggBar,gearBtn,micBtn);
+    tbC.append(suggBar);
   }
+
+  tbR.append(gearBtn,micBtn);
+  tb.append(tbL, tbC, tbR);
   kb.appendChild(tb);
 
   /* ── expandable feature menu (5 items: Clipboard, Emoji, One-handed, Theme, GIF) ── */
@@ -1102,6 +1173,202 @@ function buildNumpad(){
   });
 }
 
+/* ── landscape portrait-split keyboard ─────────────────────────────────────
+ * Single full-width canvas split:  [left 5-col] | [center trackpad] | [right 5-col]
+ * Landscape height is driven by compressed row heights so the keyboard stays narrow. */
+function buildLandPort(){
+  keyReg.length=0;
+  const host=document.getElementById('portkb'); host.innerHTML='';
+  const fit=document.createElement('div'); fit.className='lport-fit';
+  host.appendChild(fit);
+
+  // Canvas geometry
+  const LW=3200, CW=480, HW=(LW-CW)/2;  // HW=1360, CW=480
+  const CGX=HW, RX=HW+CW;                // centre gap left=1360, right half=1840
+
+  const THL=86, LIPL=12, FRL=18;
+  const R1HL=86, R2HL=82, R3HL=86, BEZELL=24;
+  const LP=14, KGAP=10;
+  // 5-col key width (rows 1-2)
+  const KW5=Math.floor((HW-2*LP-4*KGAP)/5);
+  // 4-col key width (row 3 — extended to fill the half-width)
+  const KW4=Math.floor((HW-2*LP-3*KGAP)/4);
+
+  const LIPY=THL;
+  const FR1Y=LIPY+LIPL, R1Y=FR1Y+FRL;
+  const FR2Y=R1Y+R1HL,  R2Y=FR2Y+FRL;
+  const FR3Y=R2Y+R2HL,  R3Y=FR3Y+FRL;
+  const BEZELY=R3Y+R3HL;
+  const LKH=BEZELY+BEZELL;
+
+  const lx=(col,kw)=>LP+col*(kw+KGAP);
+  const rx=(col,kw)=>RX+LP+col*(kw+KGAP);
+
+  const cv=document.createElement('div'); cv.className='lport-cv';
+  cv.style.width=LW+'px'; cv.style.height=LKH+'px';
+
+  /* ── slim toolbar (spans full LW, centre panel is transparent) ── */
+  const tb=document.createElement('div'); tb.className='lport-tb';
+  tb.style.cssText='width:'+LW+'px;height:'+THL+'px;padding:0 14px;gap:0;';
+  const tbL2=document.createElement('div'); tbL2.style.cssText='display:flex;align-items:center;';
+  const tbC2=document.createElement('div'); tbC2.style.cssText='position:absolute;left:50%;transform:translateX(-50%);height:'+THL+'px;width:'+CW+'px;display:flex;align-items:center;justify-content:center;';
+  const tbR2=document.createElement('div'); tbR2.style.cssText='display:flex;align-items:center;margin-left:auto;';
+
+  const lpShift=mkTicon(IC.shift,()=>{ setShift(!shiftOn); repaintKeys(); });
+  const lpSym=mkTicon('<span style="font-size:28px;font-weight:700">?123</span>',()=>setMode('sym'));
+  const lpEm=mkTicon(IC.emoji,()=>setMode('emoji'));
+  const lpGear=mkTicon(IC.gear,()=>{ if(bridge&&bridge.openSettings) bridge.openSettings(); });
+  const lpMic=mkTicon(IC.mic,()=>{ if(bridge&&bridge.startVoice) bridge.startVoice(); });
+
+  const lpSugg=document.createElement('div'); lpSugg.className='bbsugg';
+  if(CFG.suggMode==='bar') lpSugg.style.display='flex';
+  lpSugg.style.cssText+='flex:1;max-width:'+(CW-20)+'px;';
+  suggBarEl=lpSugg;
+
+  tbL2.append(lpShift,lpSym,lpEm);
+  tbC2.append(lpSugg);
+  tbR2.append(lpGear,lpMic);
+  tb.append(tbL2,tbC2,tbR2);
+  cv.appendChild(tb);
+
+  /* ── metallic lip (each half) ── */
+  [{x:0,w:HW},{x:RX,w:HW}].forEach(({x,w})=>{
+    const el=document.createElement('div'); el.className='lport-lip';
+    el.style.cssText='left:'+x+'px;width:'+w+'px;top:'+LIPY+'px;height:'+LIPL+'px;';
+    cv.appendChild(el);
+  });
+  /* ── fret bars (each half) ── */
+  [FR1Y,FR2Y,FR3Y].forEach(fy=>{
+    [{x:0,w:HW},{x:RX,w:HW}].forEach(({x,w})=>{
+      const fr=document.createElement('div'); fr.className='lport-fret';
+      fr.style.cssText='left:'+x+'px;width:'+w+'px;top:'+fy+'px;height:'+FRL+'px;';
+      cv.appendChild(fr);
+    });
+  });
+  /* ── bezels ── */
+  [{x:0,w:HW},{x:RX,w:HW}].forEach(({x,w})=>{
+    const bz=document.createElement('div'); bz.className='lport-bezel';
+    bz.style.cssText='left:'+x+'px;width:'+w+'px;top:'+BEZELY+'px;height:'+BEZELL+'px;';
+    cv.appendChild(bz);
+  });
+  /* ── centre dividers ── */
+  const div1=document.createElement('div'); div1.className='lport-div';
+  div1.style.cssText='left:'+HW+'px;top:'+LIPY+'px;height:'+(BEZELY+BEZELL-LIPY)+'px;';
+  const div2=document.createElement('div'); div2.className='lport-div';
+  div2.style.cssText='left:'+(RX-2)+'px;top:'+LIPY+'px;height:'+(BEZELY+BEZELL-LIPY)+'px;';
+  cv.appendChild(div1); cv.appendChild(div2);
+
+  /* ── centre panel: trackpad + spacebar ── */
+  const cPanel=document.createElement('div'); cPanel.className='lport-center';
+  cPanel.style.cssText='left:'+CGX+'px;top:'+(LIPY+LIPL)+'px;width:'+CW+'px;height:'+(BEZELY-LIPY-LIPL)+'px;';
+
+  const tpadSz=Math.min(CW-60, BEZELY-LIPY-LIPL-R3HL-FRL-24);
+  const isTrackball=CFG.trackpadMode==='trackball';
+  const lpTpad=document.createElement('div');
+  lpTpad.className=isTrackball?'lport-tball':'lport-tpad';
+  lpTpad.style.cssText='width:'+tpadSz+'px;height:'+tpadSz+'px;';
+  if(isTrackball) lpTpad.style.setProperty('--tb-c',CFG.trackballColor||'#8E7BFF');
+  else lpTpad.innerHTML='<div class="lport-tpad-glow"></div>';
+  attachLandPad(lpTpad);
+  cPanel.appendChild(lpTpad);
+  cv.appendChild(cPanel);
+
+  /* ── spacebar (centre bottom of gap) ── */
+  const SPW=CW-32, SPH=R3HL-8;
+  const spb=document.createElement('button'); spb.type='button'; spb.className='lport-key spc';
+  spb.style.cssText='position:absolute;left:'+(CGX+16)+'px;top:'+(R3Y+4)+'px;width:'+SPW+'px;height:'+SPH+'px;border-radius:6px;clip-path:polygon(0 0,100% 0,92% 100%,8% 100%);';
+  spb.innerHTML='<span>SPACE</span>';
+  spb.addEventListener('click',()=>{ if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate(); onFn('space'); });
+  cv.appendChild(spb);
+
+  /* ── fret rows at centre (spans whole gap) ── */
+  [FR1Y,FR2Y,FR3Y].forEach(fy=>{
+    const fr=document.createElement('div'); fr.className='lport-fret';
+    fr.style.cssText='left:'+CGX+'px;width:'+CW+'px;top:'+fy+'px;height:'+FRL+'px;opacity:.18;';
+    cv.appendChild(fr);
+  });
+
+  /* ── key rows ── */
+  let slot=0;
+  const R1N='1234567890'.split('');
+  const R2S='@#$_&-+()/'.split('');
+  // Row 1: Q-T / Y-P
+  ['Q','W','E','R','T'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lx(i,KW5),y:R1Y,w:KW5,h:R1HL,p:c,a:R1N[i],row:1,col:i,slot:slot++})));
+  ['Y','U','I','O','P'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rx(i,KW5),y:R1Y,w:KW5,h:R1HL,p:c,a:R1N[5+i],row:1,col:5+i,slot:slot++,right:true})));
+  // Row 2: A-G / H-L + Bksp
+  ['A','S','D','F','G'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lx(i,KW5),y:R2Y,w:KW5,h:R2HL,p:c,a:R2S[i],row:2,col:i,slot:slot++})));
+  ['H','J','K','L'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rx(i,KW5),y:R2Y,w:KW5,h:R2HL,p:c,a:R2S[5+i],row:2,col:5+i,slot:slot++,right:true})));
+  cv.appendChild(mkLPKey({x:rx(4,KW5),y:R2Y,w:KW5,h:R2HL,fn:BKSP,icon:BKICON,right:true}));
+  // Row 3: Z-V (wider, 4 keys fill left half) / B-M + Enter (wider, 4 keys fill right half)
+  ['Z','X','C','V'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lx(i,KW4),y:R3Y,w:KW4,h:R3HL,p:c,a:['*','"',"'",'!'][i],row:3,col:i,slot:slot++})));
+  ['B','N','M'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rx(i,KW4),y:R3Y,w:KW4,h:R3HL,p:c,a:[':',';','?'][i],row:3,col:6+i,slot:slot++,right:true})));
+  cv.appendChild(mkLPKey({x:rx(3,KW4),y:R3Y,w:KW4,h:R3HL,fn:ENTER,icon:ENTERICON,right:true}));
+
+  repaintKeys(); checkAutoCap(); setShift(shiftOn);
+  fit.appendChild(cv);
+  scaleLandPort();
+}
+
+function scaleLandPort(){
+  const fit=document.querySelector('.lport-fit'), cv=document.querySelector('.lport-cv');
+  if(!fit||!cv) return;
+  const s=fit.clientWidth/3200;
+  cv.style.transform='scale('+s+')';
+  fit.style.height=(parseInt(cv.style.height)*s)+'px';
+}
+
+function mkLPKey(opt){
+  const {x,y,w,h,p,a,fn,right,icon,row,col,slot}=opt;
+  const d=document.createElement('button'); d.type='button';
+  d.className='lport-key'+(right?' r':'')+(fn==='space'?' spc':(fn?' fn':''));
+  d.style.cssText='position:absolute;left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px;';
+  let span=null;
+  if(icon){ d.innerHTML=icon; const sv=d.querySelector('svg'); if(sv){sv.style.width='54px';sv.style.height='54px';} }
+  else{ span=document.createElement('span'); span.textContent=p||''; d.appendChild(span); }
+  let reg=null;
+  if(!fn&&p){
+    reg={el:d,p:p,a:a,x:x,row:row,col:col,slot:slot,predict:'',isPunc:false,isSym:false,
+      setGlyph:(g,emoji)=>{ if(span) span.textContent=g; d.classList.toggle('glyph',!!emoji); }};
+    keyReg.push(reg);
+  }
+  let sx2=0,sy2=0,tid2=-1,tfired=false,held2=false,holdT2=0;
+  const setP=v=>d.classList.toggle('pressed',v);
+  function fire2(lx2,ly2){
+    const dx=lx2-sx2,dy=ly2-sy2;
+    if(Math.hypot(dx,dy)<14){
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate();
+      if(fn) onFn(fn); else if(reg) pressKey(reg,held2);
+    }
+  }
+  d.addEventListener('touchstart',e=>{ tfired=false; const t=e.changedTouches[0]; tid2=t.identifier; sx2=t.clientX; sy2=t.clientY; setP(true); if(reg&&keyMode==='letters') holdT2=setTimeout(()=>{held2=true;},CFG.longpressMs||300); },{passive:true});
+  d.addEventListener('touchend',e=>{ setP(false); tfired=true; clearTimeout(holdT2); const t=[...e.changedTouches].find(t=>t.identifier===tid2)||e.changedTouches[0]; if(t) fire2(t.clientX,t.clientY); held2=false; tid2=-1; },{passive:true});
+  d.addEventListener('touchcancel',()=>{ setP(false); clearTimeout(holdT2); held2=false; },{passive:true});
+  d.addEventListener('mousedown',e=>{ if(tfired)return; sx2=e.clientX; sy2=e.clientY; setP(true); });
+  d.addEventListener('mouseup',e=>{ if(tfired)return; setP(false); fire2(e.clientX,e.clientY); });
+  d.addEventListener('mouseleave',()=>setP(false));
+  return d;
+}
+
+function attachLandPad(el){
+  const glow=el.querySelector('.lport-tpad-glow');
+  let lx2=null,ly2=null,ax2=0,ay2=0;
+  const STEP=18,STEPV=26;
+  function gpos(x,y){ if(glow){const r=el.getBoundingClientRect();glow.style.left=(x-r.left)+'px';glow.style.top=(y-r.top)+'px';} }
+  el.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; lx2=t.clientX; ly2=t.clientY; ax2=ay2=0;
+    if(glow)glow.style.opacity='1'; gpos(t.clientX,t.clientY); e.preventDefault(); },{passive:false});
+  el.addEventListener('touchmove',e=>{ const t=e.changedTouches[0]; const dx=t.clientX-lx2,dy=t.clientY-ly2;
+    lx2=t.clientX; ly2=t.clientY; gpos(lx2,ly2);
+    const ready=bridge&&bridge.pointerReady&&bridge.pointerReady();
+    if(ready){ if(bridge.padMove) bridge.padMove(dx,dy); e.preventDefault(); return; }
+    ax2+=dx; ay2+=dy;
+    while(Math.abs(ax2)>=STEP){const s=ax2>0?1:-1;if(bridge&&bridge.moveCursor)bridge.moveCursor(s);ax2-=s*STEP;}
+    while(Math.abs(ay2)>=STEPV){const s=ay2>0?1:-1;if(bridge&&bridge.moveCursorVert)bridge.moveCursorVert(s);ay2-=s*STEPV;}
+    e.preventDefault(); },{passive:false});
+  el.addEventListener('touchend',()=>{ if(glow)glow.style.opacity='0'; lx2=ly2=null; });
+  el.addEventListener('click',()=>{ const ready=bridge&&bridge.pointerReady&&bridge.pointerReady();
+    if(ready&&bridge.padClick)bridge.padClick(false); });
+}
+
 function attachToolbarPad(el){
   const glow=el.querySelector('.bbtpad-glow');
   let lx=null, ly=null, ax=0, ay=0, moved=false, sx=0, sy=0;
@@ -1247,6 +1514,18 @@ function attachSwipeGesture(kb){
     buildPortrait();
     new ResizeObserver(scalePortrait).observe(pk);
     addEventListener('resize',scalePortrait);
+    refreshSugg();
+    return;
+  }
+  if(bridge&&/mode=landport/.test(s)){
+    portMode=false;
+    const pk=document.getElementById('portkb');
+    halves.style.display='none';
+    pk.classList.add('show');
+    document.body.classList.add('dock');
+    buildLandPort();
+    new ResizeObserver(scaleLandPort).observe(pk);
+    addEventListener('resize',scaleLandPort);
     refreshSugg();
     return;
   }

@@ -445,39 +445,33 @@ class HorizKeebService : InputMethodService() {
     // Overlay strip windows
     // ──────────────────────────────────────────────
 
-    private fun stripParams(left: Boolean): WindowManager.LayoutParams {
+    /** Layout params for the full-width landscape portrait-split overlay. */
+    private fun landParams(): WindowManager.LayoutParams {
         val dm = resources.displayMetrics
-        val margin = (16 * dm.density).toInt()
-        // Floating: each half is a compact block in a bottom corner, not a
-        // full-height docked strip.
-        val w = (dm.widthPixels * 0.40).toInt()
-        val h = (dm.heightPixels * 0.70).toInt()
+        // Canvas design width is 3200; derive keyboard height from the same
+        // proportions as portrait (landscape canvas aspect ≈ 3200:LKH ≈ 3200:450).
+        val w = dm.widthPixels
+        val h = (w * 450.0 / 3200.0).toInt().coerceAtLeast(180)
         return WindowManager.LayoutParams(
-            w,
-            h,
+            w, h,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.BOTTOM or (if (left) Gravity.LEFT else Gravity.RIGHT)
-            x = margin
-            y = margin
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         }
     }
 
     private fun showOverlay() {
         if (overlayShown || !canOverlay()) return
         try {
-            val l = makeKeyboardWebView("land", "left", opaque = false)
-            val r = makeKeyboardWebView("land", "right", opaque = false)
-            windowManager.addView(l, stripParams(left = true))
-            windowManager.addView(r, stripParams(left = false))
-            leftStrip = l
-            rightStrip = r
+            val kbView = makeKeyboardWebView("landport", null, opaque = false)
+            windowManager.addView(kbView, landParams())
+            leftStrip = kbView
+            // rightStrip stays null — single-view landscape
             overlayShown = true
         } catch (e: Exception) {
             hideOverlay()
