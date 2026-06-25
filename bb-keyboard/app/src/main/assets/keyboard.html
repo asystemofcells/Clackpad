@@ -489,11 +489,13 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   border:2px solid rgba(255,255,255,.22);
   box-shadow:inset 2px 3px 8px rgba(255,255,255,.20),inset 0 -5px 12px rgba(0,0,0,.75),
     0 5px 20px rgba(0,0,0,.85),0 0 0 4px rgba(0,0,0,.38),var(--tb-chrome-shadow),0 0 0 11px rgba(0,0,0,.22);}
-/* Landscape: the pad/ball is FIXED and inset (physical-keyboard feel) — it does
-   NOT grow on engagement (unlike the portrait orb). Engagement only lights it. */
+/* Landscape: the pad/ball POPS OUT on engagement — it expands to fill most of the
+   console (set via inline geometry in attachLandPad) so there's far more finger
+   room than a thumb-sized target, giving fine cursor control (user req 2026-06-25).
+   It floats above the strip/cluster while engaged. */
 .lport-tpad{box-shadow:inset 0 3px 10px rgba(0,0,0,.85),inset 0 -2px 6px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.07),0 1px 0 rgba(255,255,255,.05);}
-.lport-tpad.engaged{transform:none;box-shadow:inset 0 3px 12px rgba(0,0,0,.9),inset 0 0 0 2px var(--vs),inset 0 -2px 6px rgba(0,0,0,.5);}
-.lport-tball.engaged{transform:none;box-shadow:inset 2px 3px 8px rgba(255,255,255,.20),inset 0 -5px 12px rgba(0,0,0,.75),0 0 0 4px rgba(0,0,0,.38),var(--tb-chrome-shadow),0 0 18px 4px var(--vs);}
+.lport-tpad.engaged{z-index:50;box-shadow:inset 0 3px 14px rgba(0,0,0,.9),inset 0 0 0 2px var(--vs),0 12px 40px rgba(0,0,0,.7);}
+.lport-tball.engaged{z-index:50;box-shadow:inset 2px 3px 8px rgba(255,255,255,.20),inset 0 -5px 12px rgba(0,0,0,.75),0 0 0 4px rgba(0,0,0,.38),var(--tb-chrome-shadow),0 0 26px 8px var(--vs),0 12px 40px rgba(0,0,0,.7);}
 .lport-tpad-glow{position:absolute;width:50%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
   background:radial-gradient(ellipse,rgba(142,123,255,.28),transparent 70%);opacity:0;transition:opacity .16s;pointer-events:none;}
 /* ── landscape centre console (design 2026-06-24): trackpad · scroll strip · mode/click cluster ── */
@@ -1542,13 +1544,15 @@ function buildPortrait(){
   // sticky symbol layer (faces swap) so you can hold it and type many symbols.
   altBtn=document.createElement('div'); altBtn.className='falt'; altBtn.textContent='alt';
   (function(){
-    let downT=0;
-    const down=e=>{ e.preventDefault(); downT=Date.now(); altHeld=true; altUsed=false; setAlt(true); };
+    let downT=0, wasOn=false;
+    const down=e=>{ e.preventDefault(); downT=Date.now(); wasOn=altOn; altHeld=true; altUsed=false; setAlt(true); };
     const up=e=>{ e.preventDefault();
       const quick=(Date.now()-downT)<260;
       altHeld=false;
-      // Quick tap with no symbol typed → leave the layer on as a one-shot.
-      // Otherwise (a real hold, or a symbol already typed) → turn the layer off.
+      // Already on when tapped again → toggle OFF (this was the stuck-on bug).
+      if(wasOn){ setAlt(false); return; }
+      // Fresh engage: quick tap with no symbol typed → leave on as a one-shot;
+      // a real hold (or a symbol already typed) → turn the layer off on release.
       if(!(quick&&!altUsed)) setAlt(false);
     };
     altBtn.addEventListener('pointerdown',down);
@@ -1928,7 +1932,14 @@ function buildLandPort(){
     lpTpad.style.cssText='position:absolute;left:'+padLeft+'px;top:'+padTop+'px;width:'+padSz+'px;height:'+padSz+'px;';
     lpTpad.innerHTML='<div class="lport-tpad-glow"></div><div class="lport-tplabel">Trackpad</div>';
   }
-  attachLandPad(lpTpad);
+  // Resting (base) geometry + the much-larger ENGAGED geometry the pad pops to on
+  // touch: the optical pad fills nearly the whole console; the ball grows to a big
+  // centred circle. Far more finger travel than a thumb-sized pad = fine control.
+  const baseGeom={l:padLeft,t:padTop,w:padSz,h:padSz};
+  const engGeom=isTrackball
+    ? (function(){ const s=cH-12; return {l:CGX+(CW-s)/2,t:cTop+6,w:s,h:s}; })()
+    : {l:CGX+PADIN,t:cTop+6,w:CW-2*PADIN,h:cH-12};
+  attachLandPad(lpTpad,{base:baseGeom,eng:engGeom});
   cv.appendChild(lpTpad);
 
   /* contextual content strip (middle) — Touch-Bar style, vertically centred.
@@ -2110,16 +2121,18 @@ function mkLPKey(opt){
   return d;
 }
 
-function attachLandPad(el){
+function attachLandPad(el,geom){
   const glow=el.querySelector('.lport-tpad-glow');
   let lx2=null,ly2=null,ax2=0,ay2=0,rect=null;
   const STEP=18,STEPV=26;
   // Cache the rect at touchstart — calling getBoundingClientRect() on every move
   // forces a synchronous layout each frame, which showed up as a flicker (2026-06-25).
   function gpos(x,y){ if(glow&&rect){glow.style.left=(x-rect.left)+'px';glow.style.top=(y-rect.top)+'px';} }
+  function setGeom(g){ if(!g)return; el.style.left=g.l+'px'; el.style.top=g.t+'px'; el.style.width=g.w+'px'; el.style.height=g.h+'px'; }
   el.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; lx2=t.clientX; ly2=t.clientY; ax2=ay2=0;
-    rect=el.getBoundingClientRect();
-    el.classList.add('engaged'); if(glow)glow.style.opacity='1'; gpos(t.clientX,t.clientY); e.preventDefault(); },{passive:false});
+    el.classList.add('engaged'); if(geom)setGeom(geom.eng);   // POP to the large surface first…
+    rect=el.getBoundingClientRect();                          // …then cache the enlarged rect
+    if(glow)glow.style.opacity='1'; gpos(t.clientX,t.clientY); e.preventDefault(); },{passive:false});
   el.addEventListener('touchmove',e=>{ const t=e.changedTouches[0]; const dx=t.clientX-lx2,dy=t.clientY-ly2;
     lx2=t.clientX; ly2=t.clientY; gpos(lx2,ly2);
     const ready=bridge&&bridge.pointerReady&&bridge.pointerReady();
@@ -2128,8 +2141,8 @@ function attachLandPad(el){
     while(Math.abs(ax2)>=STEP){const s=ax2>0?1:-1;if(bridge&&bridge.moveCursor)bridge.moveCursor(s);ax2-=s*STEP;}
     while(Math.abs(ay2)>=STEPV){const s=ay2>0?1:-1;if(bridge&&bridge.moveCursorVert)bridge.moveCursorVert(s);ay2-=s*STEPV;}
     e.preventDefault(); },{passive:false});
-  el.addEventListener('touchend',()=>{ el.classList.remove('engaged'); if(glow)glow.style.opacity='0'; lx2=ly2=null; });
-  el.addEventListener('touchcancel',()=>{ el.classList.remove('engaged'); if(glow)glow.style.opacity='0'; lx2=ly2=null; });
+  el.addEventListener('touchend',()=>{ el.classList.remove('engaged'); if(geom)setGeom(geom.base); if(glow)glow.style.opacity='0'; lx2=ly2=null; });
+  el.addEventListener('touchcancel',()=>{ el.classList.remove('engaged'); if(geom)setGeom(geom.base); if(glow)glow.style.opacity='0'; lx2=ly2=null; });
   el.addEventListener('click',()=>{ const ready=bridge&&bridge.pointerReady&&bridge.pointerReady();
     if(ready&&bridge.padClick)bridge.padClick(false); });
 }
