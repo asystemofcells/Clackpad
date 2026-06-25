@@ -232,15 +232,14 @@ body{
 .bbfstrip{position:absolute;left:0;width:1637px;display:flex;align-items:center;
   background:linear-gradient(180deg,rgba(8,8,11,.90),rgba(7,7,9,.98));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.05);z-index:6;}
-.bbf-l{display:flex;align-items:center;height:100%;justify-content:space-between;}
-.bbf-l .fi{width:74px;height:100%;display:flex;align-items:center;justify-content:center;
+/* Function-strip icons are positioned absolutely on the SAME column grid as the
+   keys below (set inline at build time), so their spacing matches the keys. */
+.bbfstrip .fi{position:absolute;display:flex;align-items:center;justify-content:center;
   color:var(--tool-ic);cursor:pointer;user-select:none;}
-.bbf-l .fi svg{width:60px;height:60px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
-.bbf-l .fi .f123{font-size:40px;font-weight:700;letter-spacing:-.02em;}
-.bbf-l .fi.active{color:var(--v);} .bbf-l .fi.active svg{stroke:var(--v);}
-.bbf-l .fi:active{filter:brightness(.6);}
-/* little grey separator dashes between the function-strip icons */
-.bbf-l .fsep{width:2px;height:36px;flex:0 0 auto;border-radius:1px;background:rgba(255,255,255,.16);align-self:center;}
+.bbfstrip .fi svg{width:60px;height:60px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
+.bbfstrip .fi .f123{font-size:40px;font-weight:700;letter-spacing:-.02em;}
+.bbfstrip .fi.active{color:var(--v);} .bbfstrip .fi.active svg{stroke:var(--v);}
+.bbfstrip .fi:active{filter:brightness(.6);}
 /* right cluster: ctrl + alt, styled like keys with key-spacing */
 .bbf-r{position:absolute;right:24px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:14px;}
 .bbf-r .fkey{font-size:40px;font-weight:700;color:var(--tool-ic);letter-spacing:.04em;
@@ -250,7 +249,7 @@ body{
   box-shadow:0 2px 4px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08);
   cursor:pointer;user-select:none;opacity:.94;touch-action:none;}
 .bbf-r .fkey.active{color:#fff;background:var(--v);border-color:var(--v);opacity:1;box-shadow:0 0 14px 2px var(--vs);}
-.bbf-r .fkey.caps,.bbf-l .fi.caps{color:var(--v);}
+.bbf-r .fkey.caps,.bbfstrip .fi.caps{color:var(--v);}
 
 /* Emoji category picker — fills the key grid in emoji mode (icons sit ON the keys,
    instead of the alphabet) as a grid of large tiles. */
@@ -347,6 +346,8 @@ body{
 /* Punc row keys — slightly dimmer face */
 .bbk.bbpunc span{font-size:58px;color:#d8d8d8;}
 .bbk.glyph span{font-size:52px;}
+/* Active emoji-category key (emoji mode) — violet glow + ring */
+.bbk.ecatactive{box-shadow:inset 0 0 0 2px var(--v),0 0 14px 1px var(--vs);}
 
 /* Key press popup bubble */
 .bbk-popup{position:absolute;display:none;align-items:center;justify-content:center;
@@ -1217,11 +1218,41 @@ function glyphFor(reg){
   return reg.p.toUpperCase();
 }
 function repaintKeys(){
+  if(portEmoji){ paintEmojiMode(); return; }
   keyReg.forEach(reg=>{
     if(reg.isPunc||reg.isSym) return;  // punc/sym rows always show their own chars
+    if(reg.el) reg.el.classList.remove('ecatactive');
     const g=glyphFor(reg);
     reg.setGlyph(g, keyMode==='emoji');
   });
+}
+/* Emoji mode: the keyboard itself becomes the picker — the category icons
+   replace the letters on the TOP row (tap to switch category, the active one
+   glows), and the rest of the keys carry tappable emoji from that category.
+   Backspace/shift/enter/space keep working as the function keys. */
+function paintEmojiMode(){
+  const cats=EMOJI_CATS;
+  const list=(cats[emojiCat]||cats[0]).list;
+  let ei=0;
+  keyReg.forEach(reg=>{
+    if(reg.isPunc||reg.isSym) return;
+    reg._cat=null; reg._emoji=null;
+    if(reg.row===1 && reg.col<cats.length){           // top row → category tabs
+      reg._cat=reg.col;
+      reg.setGlyph(cats[reg.col].ic, true);
+      if(reg.el) reg.el.classList.toggle('ecatactive', reg.col===emojiCat);
+    } else {                                           // other keys → tappable emoji
+      const e=list[ei++]||'';
+      reg._emoji=e;
+      reg.setGlyph(e, true);
+      if(reg.el) reg.el.classList.remove('ecatactive');
+    }
+  });
+}
+function setEmojiCat(i){
+  emojiCat=i;
+  if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
+  paintEmojiMode(); refreshSugg();
 }
 function typeChar(ch, forceUpper){
   const out=/[a-zA-Z]/.test(ch)?((forceUpper||shiftOn)?ch.toUpperCase():ch.toLowerCase()):ch;
@@ -1234,6 +1265,14 @@ function typeChar(ch, forceUpper){
 }
 function pressKey(reg, forceUpper){
   if(cursorModeOn) return;
+  if(portEmoji){                                   // emoji mode: keys are cats/emoji
+    if(reg._cat!=null){ setEmojiCat(reg._cat); return; }
+    if(reg._emoji){
+      if(bridge) bridge.commitText(reg._emoji); typedBuffer+=reg._emoji; curWord='';
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
+    }
+    return;
+  }
   if(reg.isPunc){
     fixLoneI();
     if(bridge) bridge.commitText(reg.p);
@@ -1416,12 +1455,12 @@ function setMode(mode){
   }
   if(numpadEl) numpadEl.classList.remove('show');
   if(mode==='emoji'){
-    // Portrait: emoji scroll (magnified) in the strip; the key grid becomes the
-    // emoji category picker (bbemojicats) while emoji mode is on.
+    // Portrait emoji mode: the keys themselves become the picker — category
+    // icons replace the top-row letters, the rest of the keys carry emoji, and
+    // the strip mirrors the selected category (see paintEmojiMode/repaintKeys).
     portEmoji=!portEmoji; if(portEmoji) keyMode='letters';
     if(symBtn)   symBtn.classList.remove('active');
     if(emojiBtn) emojiBtn.classList.toggle('active',portEmoji);
-    if(emojiCatEl) emojiCatEl.classList.toggle('show',portEmoji);
     repaintKeys(); refreshSugg(); return;
   }
   portEmoji=false;
@@ -1606,7 +1645,7 @@ function mkBBkey(opt){
     if(fn==='space' && Math.abs(dx)>=28 && Math.abs(dx)>Math.abs(dy)){
       typePunct(dx>0?',':'.'); return;
     }
-    if(altGestureFire(reg, dist, held)) return;
+    if(!portEmoji && altGestureFire(reg, dist, held)) return;
     if(dist<14){
       if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
       if(fn) onFn(fn);
@@ -1688,10 +1727,9 @@ function buildPortrait(){
   ribbonEl.addEventListener('scroll',()=>applyMag(ribbonEl),{passive:true});
   kb.appendChild(ribbonEl);
 
-  // Row B — function strip: icons left · trackball orb centred · alt right.
+  // Row B — function strip: icons + cursor pad + ctrl/alt, all on the key grid.
   const fstrip=document.createElement('div'); fstrip.className='bbfstrip';
   fstrip.style.cssText='top:'+SUGG_H+'px;height:'+FUNC_H+'px;';
-  const fL=document.createElement('div'); fL.className='bbf-l';
 
   shiftBtn =mkFicon(IC.shift,null);
   (function(){
@@ -1715,11 +1753,16 @@ function buildPortrait(){
   const menuBtn=mkFicon(IC.menu,openMenu);
   const gearBtn=mkFicon(IC.gear,()=>{ if(bridge&&bridge.openSettings) bridge.openSettings(); });
   const micBtn =mkFicon(IC.mic,()=>{ if(bridge&&bridge.startVoice) bridge.startVoice(); else flashMsg('Voice — coming soon'); });
-  [shiftBtn,symBtn,emojiBtn,menuBtn,gearBtn,micBtn].forEach(b=>fL.appendChild(b));
-  // Spread the icons across the left keyset zone (left of the spacebar) so they sit
-  // on the same grid pitch as the keys below, rather than bunched at the edge.
-  fL.style.width=SP_X+'px';
-  fstrip.appendChild(fL);
+  // Place each control on a key column so the strip shares the keys' grid pitch:
+  // left keys → shift ?123 emoji menu ; centre (over the space gap) → cursor pad ;
+  // right keys → settings mic ; far edge → ctrl alt.
+  const placeFi=(el,col)=>{
+    el.style.left=COL_X_CUR[col]+'px'; el.style.width=KEY_W_CUR+'px';
+    el.style.top='0'; el.style.height='100%';
+    fstrip.appendChild(el);
+  };
+  placeFi(shiftBtn,0); placeFi(symBtn,1); placeFi(emojiBtn,2); placeFi(menuBtn,3);
+  placeFi(gearBtn,6);  placeFi(micBtn,7);
 
   // Cursor control — dead-centre of the function strip (drag = move cursor). It
   // reflects the trackpad/trackball setting and can be turned off (portCursor).
@@ -1876,17 +1919,10 @@ function buildPortrait(){
   row3R.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[6+i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:sym3b[i],right:true,row:3,col:6+i,slot:slot++})));
   kb.appendChild(mkBBkey({x:COL_X_CUR[9],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,fn:ENTER,icon:ENTERICON,right:true}));
 
-  /* ── emoji category picker (covers the key grid in emoji mode) ── */
-  emojiCatEl=document.createElement('div'); emojiCatEl.className='bbemojicats'+(portEmoji?' show':'');
-  emojiCatEl.style.cssText='top:'+(LIP_Y+LIP)+'px;height:'+(BEZEL_Y-(LIP_Y+LIP))+'px;';
-  EMOJI_CATS.forEach((cat,i)=>{
-    const b=document.createElement('div'); b.className='bbecat'+(i===emojiCat?' active':''); b.textContent=cat.ic;
-    b.addEventListener('click',()=>{ emojiCat=i;
-      Array.prototype.forEach.call(emojiCatEl.children,(x,j)=>x.classList.toggle('active',j===i));
-      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); refreshSugg(); });
-    emojiCatEl.appendChild(b);
-  });
-  kb.appendChild(emojiCatEl);
+  /* Emoji mode paints category icons + emojis directly onto the keys (see
+     paintEmojiMode); no separate overlay panel. If we're entering the build
+     already in emoji mode, paint it now. */
+  if(portEmoji) paintEmojiMode();
 
   /* ── optional punctuation key row ── */
   if(CFG.puncRow){
