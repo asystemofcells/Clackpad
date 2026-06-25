@@ -10,6 +10,29 @@ import android.content.SharedPreferences
  * live inputMode and AI-availability flags.
  */
 object KbConfig {
+    /**
+     * Portrait canvas height in 1637-wide design units — identical formula to
+     * HorizKeebService.portraitCanvasHeight(), so the Settings/home preview docks
+     * at the exact height & shape of the real IME (WYSIWYG).
+     */
+    fun portraitCanvasHeight(p: SharedPreferences): Double {
+        val fretH   = p.getInt("fret_h", 28)
+        val keyH    = p.getFloat("key_h", 1.0f).toDouble()
+        val chinOn  = p.getBoolean("chin_on", false)
+        val chinH   = p.getInt("chin_h", 64)
+        val puncRow = p.getBoolean("punc_row", false)
+        val symRow  = p.getBoolean("sym_row", false)
+        val adpRow  = p.getBoolean("adaptive_row", false)
+        val pro     = p.getBoolean("pro_unlocked", false)
+        val chinShown = chinOn || !pro
+        val keyRows = 332.0 +
+            (if (adpRow) 84.0 else 0.0) +
+            (if (symRow) 88.0 else 0.0) +
+            (if (puncRow) 80.0 else 0.0)
+        val frets = 3 + (if (adpRow) 1 else 0) + (if (symRow) 1 else 0) + (if (puncRow) 1 else 0)
+        return 230.0 + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
+    }
+
     fun buildPreviewJson(p: SharedPreferences, aiAvailable: Boolean = false): String {
         val cw           = (p.getString("colorway", "black") ?: "black")
         val fretCw       = (p.getString("fret_colorway", "silver") ?: "silver")
@@ -31,16 +54,23 @@ object KbConfig {
         val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
         val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
         val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
-        val os7Sym       = p.getBoolean("os7_sym", false)
+        val altGlyphs    = p.getBoolean("os7_sym", false)
+        val suggSize     = p.getFloat("sugg_size", 1.0f)
+        val adaptiveRow  = p.getBoolean("adaptive_row", false)
+        val portCursor   = (p.getString("port_cursor", "orb") ?: "orb")
+        val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\"", "")
+        val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
+        val proUnlocked  = p.getBoolean("pro_unlocked", false)
         val aiPredict    = p.getBoolean("ai_predict", true)
         val aiComplete   = p.getBoolean("ai_complete", false)
         val lang2        = (p.getString("lang2", "off") ?: "off")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$padOn,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
-            """"puncRow":$puncRow,"symRow":$symRow,"popup":$popup,"vibrate":$vibrate,""" +
+            """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
-            """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","os7Sym":$os7Sym,""" +
+            """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +
+            """"suggSize":$suggSize,"portCursor":"$portCursor","primaryColor":"$primaryColor","glowColor":"$glowColor","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"lang2":"$lang2",""" +
             """"inputMode":"letters"}"""

@@ -125,6 +125,12 @@ class SettingsActivity : Activity() {
         root.addView(intSeekRow("Fret height", "fret_h", 12, 80, 28, prefs, d,
             hint = "Height of the metallic prediction bars between rows (default 28)."))
 
+        // ── Suggestions ──────────────────────────────────────────────────────────
+        root.addView(divider(d))
+        root.addView(sectionLabel("Suggestions", d))
+        root.addView(floatSeekRow("Suggestion size", "sugg_size", 0.8f, 1.6f, 0.05f, 1.0f, prefs, d,
+            hint = "Scales the magnified word/emoji strip. The strip always scrolls — bigger is easier to tap."))
+
         // ── Keys & Case Colour ───────────────────────────────────────────────────
         root.addView(divider(d))
         root.addView(sectionLabel("Keys & Case Colour", d))
@@ -150,6 +156,28 @@ class SettingsActivity : Activity() {
         root.addView(radioPicker("fret_colorway", "silver", fretOptions, prefs, d))
         root.addView(hintText("The fret bars keep their own colour — set independently of the keys.", d))
 
+        // ── Glyph & Glow Colour ───────────────────────────────────────────────────
+        root.addView(divider(d))
+        root.addView(sectionLabel("Glyph Colour", d))
+        root.addView(radioPicker("primary_color", "#f2f2f2", listOf(
+            "#f2f2f2" to "White (Default)",
+            "#E9E4FF" to "Soft Lilac",
+            "#CFE8FF" to "Ice Blue",
+            "#FFE6B0" to "Warm Amber",
+            "#BFF3C8" to "Mint"
+        ), prefs, d, caseInsensitive = true))
+        root.addView(hintText("The global colour of letters, numbers and symbols printed on the keycaps.", d))
+
+        root.addView(sectionLabel("Glow / Accent Colour", d))
+        root.addView(radioPicker("glow_color", "#8E7BFF", listOf(
+            "#8E7BFF" to "Violet (Default)",
+            "#5AA0FF" to "Blue",
+            "#36C58F" to "Green",
+            "#FF7AB6" to "Pink",
+            "#FFA43D" to "Amber"
+        ), prefs, d, caseInsensitive = true))
+        root.addView(hintText("Secondary colour for suggestions, the trackball orb, highlights and glows.", d))
+
         // ── Layout extras ──────────────────────────────────────────────────────
         root.addView(divider(d))
         root.addView(sectionLabel("Layout", d))
@@ -159,8 +187,10 @@ class SettingsActivity : Activity() {
         root.addView(hintText("Adds 1 2 3 4 5 6 7 8 9 0 above QWERTY. Long-press for ! @ # $ % …", d))
         root.addView(switchRow("Punctuation row", "punc_row", false, prefs, d))
         root.addView(hintText("Optional row of 10 punctuation keys below the Z row (with its own fret).", d))
-        root.addView(switchRow("Keycap symbols (OS7 style)", "os7_sym", false, prefs, d))
-        root.addView(hintText("Prints each key's alt symbol in the corner, and adds an \"alt\" key to the toolbar to type them.", d))
+        root.addView(switchRow("Adaptive row", "adaptive_row", false, prefs, d))
+        root.addView(hintText("A single context row above QWERTY that switches between numbers, code symbols and punctuation depending on the field (each row gets its own fret).", d))
+        root.addView(switchRow("Keycap alt symbols", "os7_sym", false, prefs, d))
+        root.addView(hintText("Prints each key's alt symbol in the corner. Hold the \"alt\" key to swap the faces and type the symbols in place.", d))
 
         // ── Toolbar trackpad ───────────────────────────────────────────────────
         root.addView(divider(d))
@@ -201,6 +231,16 @@ class SettingsActivity : Activity() {
             "violet" to "Violet"
         ), prefs, d))
         root.addView(hintText("Surface finish of the optical trackpad.", d))
+
+        // ── Portrait Cursor ───────────────────────────────────────────────────────
+        root.addView(divider(d))
+        root.addView(sectionLabel("Portrait Cursor", d))
+        root.addView(radioPicker("port_cursor", "orb", listOf(
+            "orb" to "Trackball orb (default)",
+            "pad" to "Inset optical pad",
+            "off" to "Off (no cursor control)"
+        ), prefs, d))
+        root.addView(hintText("The cursor control centred in the portrait function strip. It grows when you touch it for fine control, and follows your trackball colour. Choose Off to hide it.", d))
 
         // Haptics intensity
         root.addView(divider(d))
@@ -302,6 +342,13 @@ class SettingsActivity : Activity() {
         root.addView(snipEdit)
         root.addView(hintText("One per line as shortcut=expansion. Type the shortcut then space to expand. Stored on-device only.", d))
 
+        // ── Pro ─────────────────────────────────────────────────────────────────
+        root.addView(divider(d))
+        root.addView(sectionLabel("Clackpad Pro", d))
+        root.addView(hintText("Clackpad is free forever. A one-time $1 Pro unlock removes the small \"mdhv.xyz\" mark on the keyboard chin. Everything else stays free.", d))
+        root.addView(switchRow("Remove mdhv.xyz watermark (Pro)", "pro_unlocked", false, prefs, d))
+        root.addView(hintText("Store builds gate this behind the one-time $1 in-app purchase.", d))
+
         // ── About ─────────────────────────────────────────────────────────────────
         root.addView(divider(d))
         root.addView(sectionLabel("About", d))
@@ -377,9 +424,26 @@ class SettingsActivity : Activity() {
             loadUrl("file:///android_asset/keyboard.html?mode=port")
         }
         preview = pv
-        val pvH = (resources.displayMetrics.heightPixels * 0.32).toInt()
-        dock.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, pvH))
+        // WYSIWYG: size the preview to the EXACT shape of the docked IME — the
+        // keyboard is a 1637-wide canvas scaled to the view width, so the height
+        // follows width * portraitCanvasHeight()/1637 (same as the service).
+        dock.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, previewHeightPx()))
         return dock
+    }
+
+    /** Current docked-preview height in px, matching the real IME proportions. */
+    private fun previewHeightPx(): Int {
+        val sidePad = (14 * resources.displayMetrics.density).toInt() * 2  // dock h-padding
+        val w = resources.displayMetrics.widthPixels - sidePad
+        return (w * KbConfig.portraitCanvasHeight(prefs) / 1637.0).toInt().coerceAtLeast(120)
+    }
+
+    /** Re-size the docked preview when a setting changes its canvas height. */
+    private fun resizePreview() {
+        val pv = preview ?: return
+        val lp = pv.layoutParams ?: return
+        val h = previewHeightPx()
+        if (lp.height != h) { lp.height = h; pv.layoutParams = lp }
     }
 
     override fun onDestroy() {
@@ -397,6 +461,7 @@ class SettingsActivity : Activity() {
     private fun refreshPreview() {
         val pv = preview ?: return
         if (!previewReady) return
+        resizePreview()
         pv.evaluateJavascript(
             "typeof applyConfig==='function' && applyConfig(${buildConfigJson()})", null
         )
@@ -502,6 +567,45 @@ class SettingsActivity : Activity() {
                 override fun onStartTrackingTouch(sb: SeekBar) {}
                 override fun onStopTrackingTouch(sb: SeekBar) {
                     prefs.edit().putInt(key, min + sb.progress).apply(); notifyChanged()
+                }
+            })
+        }
+        wrap.addView(head); wrap.addView(seek)
+        if (hint != null) wrap.addView(hintText(hint, d))
+        return wrap
+    }
+
+    /** SeekBar bound to a Float pref over [min,max] in [step] increments. */
+    private fun floatSeekRow(
+        label: String, key: String, min: Float, max: Float, step: Float, def: Float,
+        prefs: android.content.SharedPreferences, d: Float, hint: String?
+    ): View {
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val steps = Math.round((max - min) / step)
+        val cur = prefs.getFloat(key, def)
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (8 * d).toInt(), 0, 0)
+        }
+        val tv = TextView(this).apply {
+            text = label; textSize = 15f; setTextColor(FG)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val valTv = TextView(this).apply { text = "%.2f×".format(cur); textSize = 15f; setTextColor(ACCENT) }
+        head.addView(tv); head.addView(valTv)
+        val seek = SeekBar(this).apply {
+            this.max = steps
+            progress = Math.round((cur - min) / step).coerceIn(0, steps)
+            progressTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            thumbTintList    = android.content.res.ColorStateList.valueOf(ACCENT)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
+                    val v = min + p * step; valTv.text = "%.2f×".format(v)
+                    if (fromUser) { prefs.edit().putFloat(key, v).apply(); notifyChanged() }
+                }
+                override fun onStartTrackingTouch(sb: SeekBar) {}
+                override fun onStopTrackingTouch(sb: SeekBar) {
+                    prefs.edit().putFloat(key, min + sb.progress * step).apply(); notifyChanged()
                 }
             })
         }

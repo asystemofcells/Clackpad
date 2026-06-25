@@ -154,7 +154,10 @@ class SetupActivity : Activity() {
             loadUrl("file:///android_asset/keyboard.html?mode=port")
         }
         preview = pv
-        val pvH = (resources.displayMetrics.heightPixels * 0.34).toInt()
+        // WYSIWYG: match the docked IME shape (1637-wide canvas scaled to width).
+        val sidePad = (14 * d).toInt() * 2
+        val pvW = resources.displayMetrics.widthPixels - sidePad
+        val pvH = (pvW * KbConfig.portraitCanvasHeight(prefs()) / 1637.0).toInt().coerceAtLeast(120)
         dock.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, pvH))
         return dock
     }

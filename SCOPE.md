@@ -55,13 +55,43 @@ The portrait top is **two bands, no Gboard toolbar**:
    Objects/Symbols/Flags); picking a category scrolls the strip to it.
 2. **Function strip** (below) — the "black strip with the trackball in the
    middle": the function keys **shift / ?123 / emoji / menu / settings / mic**
-   live on its **left**, the **violet glowing trackball orb** sits **dead-centre**
-   (a cursor nub — drag to move the caret; **pops/enlarges on engagement**), and
-   **`alt`** sits at the **right end**. Replaces the old Gboard toolbar.
+   live on its **left** (large, well-spaced icons), the **glowing cursor control**
+   sits **dead-centre** and **`alt`** sits at the **right end**. Replaces the old
+   Gboard toolbar.
 
 Then the metallic QWERTY. (Rebuilt 2026-06-24 to match the reference after the
 first cut wrongly kept the Gboard toolbar, defaulted the strip to emoji, and
 mis-placed the orb against the T key.)
+
+### Portrait refinements (2026-06-25)
+
+- **Cursor control is configurable** (`portCursor` = `orb` | `pad` | `off`): the
+  centre control is the violet trackball **orb** (tinted by the trackball colour)
+  or an **inset optical pad**, or hidden. It **pops/enlarges on engagement** for
+  precision (portrait control grows; landscape pad stays fixed/inset — physical
+  feel).
+- **Suggestions** always scroll and have a **tunable size** (`suggSize`).
+- **Each optional extra row gets its own fret** above it: an **adaptive row**
+  (numbers / code symbols / punctuation by context), the number/symbol row, and
+  the punctuation row.
+- **alt is hold-to-type**: holding `alt` swaps the keycap faces (the corner symbol
+  becomes the big glyph, the letter drops to the corner) so you can hold it and
+  type the alternates; a quick tap is a one-shot.
+- **Colour options**: a global **glyph colour** (alphabets/numbers/symbols) and a
+  secondary **glow/accent colour** (suggestions, orb, highlights).
+- **WYSIWYG preview** docks at the exact width-derived height/shape of the real
+  IME (Settings + home screen), and resizes live as rows/chin change.
+
+### Landscape refinements (2026-06-25)
+
+- **Shorter keys** (rows 108/104/108 in the 3200-wide canvas; `LANDPORT_CANVAS_H`
+  = 390) so landscape keys aren't taller than portrait.
+- The **centre console is framed in chrome** (top/bottom/side bars in the fret
+  material) — no faint frets running across it.
+- The console shows **multiple rows** of content and the switcher cycles
+  **text / emoji / stickers / GIF**.
+- **Space on both thumbs**: left row 3 = `Z X C V ␣`, right row 3 = `␣ B N M ⏎`.
+- The trackpad/trackball is **fixed and inset** (does not grow on engage).
 
 ## Baseline items (do before/around the phases — needed regardless)
 
@@ -77,9 +107,13 @@ mis-placed the orb against the T key.)
   the Settings screen; changes apply live. The same preview is the **home
   screen** (`SetupActivity`), on by default, styled to sell, with a 5-step
   first-run **fly-through** (re-openable via the Tour button).
-- **OS7-style symbols opt-in** — optional BlackBerry-OS7-style symbol glyphs on
-  the keycaps; enabling it also surfaces a **symbols key** in the
-  trackpad / digital-buttons row.
+- [x] **Keycap alt symbols opt-in** — optional alt-symbol glyphs printed in each
+  keycap corner; holding `alt` swaps the faces so the symbols can be typed in
+  place. (Generic naming — no third-party-OS references, for legal hygiene.)
+- [x] **Clackpad Pro ($1 one-time)** — the keyboard chin carries a small
+  `mdhv.xyz` watermark by default; a one-time $1 Pro unlock (`proUnlocked`)
+  removes it. Everything else is free forever. (Play Billing wiring is a
+  follow-up; the `pro_unlocked` flag + watermark logic are in place.)
 
 ## Completed phases
 

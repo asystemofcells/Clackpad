@@ -8,6 +8,7 @@
 /* ── TOKENS ─────────────────────────────────────── */
 :root{
   --ink:#ECEAF6;--dim:#8E89A8;--v:#8E7BFF;--vs:rgba(142,123,255,.22);
+  --glyph:#f2f2f2;   /* global keycap glyph colour (alphabets/numbers/symbols) */
   --dot:rgba(142,123,255,.10);--ease:cubic-bezier(.4,0,.2,1);
   --key:clamp(34px,11vw,56px);--g:clamp(5px,1.3vw,9px);
   /* CASE colorway tokens (data-cw) — silver = authentic Passport metal */
@@ -230,16 +231,17 @@ body{
 .bbfstrip{position:absolute;left:0;width:1637px;display:flex;align-items:center;
   background:linear-gradient(180deg,rgba(8,8,11,.90),rgba(7,7,9,.98));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.05);z-index:6;padding:0 14px;}
-.bbf-l{display:flex;align-items:center;height:100%;}
-.bbf-l .fi{width:96px;height:100%;display:flex;align-items:center;justify-content:center;
+.bbf-l{display:flex;align-items:center;height:100%;gap:22px;}
+.bbf-l .fi{width:84px;height:100%;display:flex;align-items:center;justify-content:center;
   color:var(--tool-ic);cursor:pointer;user-select:none;}
-.bbf-l .fi svg{width:50px;height:50px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
-.bbf-l .fi .f123{font-size:32px;font-weight:700;letter-spacing:-.02em;}
+.bbf-l .fi svg{width:62px;height:62px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
+.bbf-l .fi .f123{font-size:40px;font-weight:700;letter-spacing:-.02em;}
 .bbf-l .fi.active{color:var(--v);} .bbf-l .fi.active svg{stroke:var(--v);}
 .bbf-l .fi:active{filter:brightness(.6);}
-.bbfstrip .falt{position:absolute;right:36px;top:50%;transform:translateY(-50%);
-  font-size:32px;font-weight:700;color:var(--tool-ic);letter-spacing:.05em;
-  cursor:pointer;user-select:none;opacity:.92;}
+.bbfstrip .falt{position:absolute;right:40px;top:50%;transform:translateY(-50%);
+  font-size:40px;font-weight:700;color:var(--tool-ic);letter-spacing:.05em;
+  padding:8px 18px;border-radius:14px;border:1.5px solid rgba(255,255,255,.14);
+  cursor:pointer;user-select:none;opacity:.92;touch-action:none;}
 .bbfstrip .falt.active{color:var(--v);opacity:1;}
 
 /* Emoji category picker — replaces the key grid in emoji mode */
@@ -266,6 +268,8 @@ body{
   color:rgba(255,255,255,.14);
   text-shadow:0 1px 0 rgba(255,255,255,.08),0 -1px 0 rgba(0,0,0,.80);
   border-top:1px solid rgba(0,0,0,.6);}
+.bbchin.bbwatermark{text-transform:none;font-size:26px;font-weight:600;letter-spacing:.16em;
+  color:rgba(255,255,255,.20);}
 
 /* Expandable feature menu */
 .bbmenu{position:absolute;left:0;top:0;width:1637px;height:100%;display:none;flex-direction:column;
@@ -311,8 +315,8 @@ body{
   box-shadow:inset 0 2px 0 rgba(255,255,255,.78),inset -1.5px 0 0 rgba(225,225,225,.40),
    inset 0 -2px 0 rgba(170,170,170,.20),inset 0 -7px 9px rgba(0,0,0,.46),
    0 1px 1px rgba(255,255,255,.06),0 4px 5px rgba(0,0,0,.66),0 7px 12px -3px rgba(0,0,0,.55);}
-.bbk span{color:#f2f2f2;font-size:63px;font-weight:500;line-height:1;transform:translateX(-9%);text-shadow:0 2px 3px rgba(0,0,0,.92),0 0 1px rgba(0,0,0,.6);}
-/* OS7-style alt-symbol printed in the keycap corner */
+.bbk span{color:var(--glyph);font-size:63px;font-weight:500;line-height:1;transform:translateX(-9%);text-shadow:0 2px 3px rgba(0,0,0,.92),0 0 1px rgba(0,0,0,.6);}
+/* Alt-symbol printed in the keycap corner */
 .bbk .bbka{position:absolute;top:9px;right:13px;left:auto;transform:none;
   font-size:30px;font-weight:700;color:var(--v);opacity:.82;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.8);}
 .bbk.r .bbka{right:auto;left:13px;}
@@ -371,7 +375,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   transition:transform .06s cubic-bezier(.4,0,.2,1),filter .08s;}
 .bbnk:active{transform:translateY(3px);filter:brightness(.72);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.85),inset 0 1.5px 0 rgba(255,255,255,.18);}
-.bbnk span{color:#f2f2f2;font-size:80px;font-weight:500;line-height:1;text-shadow:0 2px 3px rgba(0,0,0,.92);}
+.bbnk span{color:var(--glyph);font-size:80px;font-weight:500;line-height:1;text-shadow:0 2px 3px rgba(0,0,0,.92);}
 .bbnk.fn{background:linear-gradient(180deg,#2d2d32,#18181c);color:#cfcfd4;}
 .bbnk svg{width:66px;height:66px;fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 2px rgba(0,0,0,.85));}
 
@@ -450,7 +454,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   box-shadow:inset 0 2px 0 rgba(255,255,255,.78),inset -1.5px 0 0 rgba(225,225,225,.40),
    inset 0 -2px 0 rgba(170,170,170,.20),inset 0 -7px 9px rgba(0,0,0,.46),
    0 1px 1px rgba(255,255,255,.06),0 4px 5px rgba(0,0,0,.66);}
-.lport-key span{color:#f2f2f2;font-size:54px;font-weight:500;line-height:1;pointer-events:none;text-shadow:0 2px 3px rgba(0,0,0,.92);}
+.lport-key span{color:var(--glyph);font-size:46px;font-weight:500;line-height:1;pointer-events:none;text-shadow:0 2px 3px rgba(0,0,0,.92);}
 .lport-key.fn{background:linear-gradient(180deg,#2d2d32,#18181c);color:#cfcfd4;}
 .lport-key.spc{border-radius:6px;clip-path:polygon(0 0,100% 0,92% 100%,8% 100%);
   background:linear-gradient(90deg,rgba(255,255,255,.28),transparent 28%) top/100% 9% no-repeat,
@@ -483,23 +487,32 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   border:2px solid rgba(255,255,255,.22);
   box-shadow:inset 2px 3px 8px rgba(255,255,255,.20),inset 0 -5px 12px rgba(0,0,0,.75),
     0 5px 20px rgba(0,0,0,.85),0 0 0 4px rgba(0,0,0,.38),var(--tb-chrome-shadow),0 0 0 11px rgba(0,0,0,.22);}
-/* pop-out on engagement — easier to use, finer control */
-.lport-tpad.engaged{transform:scale(1.05);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.14),inset 0 -3px 12px rgba(0,0,0,.7),0 10px 30px rgba(0,0,0,.7),0 0 0 2px rgba(142,123,255,.4);}
-.lport-tball.engaged{transform:scale(1.12);}
+/* Landscape: the pad/ball is FIXED and inset (physical-keyboard feel) — it does
+   NOT grow on engagement (unlike the portrait orb). Engagement only lights it. */
+.lport-tpad{box-shadow:inset 0 3px 10px rgba(0,0,0,.85),inset 0 -2px 6px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.07),0 1px 0 rgba(255,255,255,.05);}
+.lport-tpad.engaged{transform:none;box-shadow:inset 0 3px 12px rgba(0,0,0,.9),inset 0 0 0 2px var(--vs),inset 0 -2px 6px rgba(0,0,0,.5);}
+.lport-tball.engaged{transform:none;box-shadow:inset 2px 3px 8px rgba(255,255,255,.20),inset 0 -5px 12px rgba(0,0,0,.75),0 0 0 4px rgba(0,0,0,.38),var(--tb-chrome-shadow),0 0 18px 4px var(--vs);}
 .lport-tpad-glow{position:absolute;width:50%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
   background:radial-gradient(ellipse,rgba(142,123,255,.28),transparent 70%);opacity:0;transition:opacity .16s;pointer-events:none;}
 /* ── landscape centre console (design 2026-06-24): trackpad · scroll strip · mode/click cluster ── */
 .lport-tplabel{position:absolute;left:0;bottom:14px;width:100%;text-align:center;
   font-size:24px;letter-spacing:.22em;color:rgba(255,255,255,.34);pointer-events:none;text-transform:uppercase;}
-.lport-strip{position:absolute;display:flex;align-items:center;gap:54px;overflow-x:auto;overflow-y:hidden;
-  scroll-snap-type:x mandatory;padding:0 40px;box-sizing:border-box;-webkit-overflow-scrolling:touch;scrollbar-width:none;
-  -webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);
-  mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);}
+/* Multi-row contextual content: suggestions/emoji/stickers/GIF wrap into several
+   rows and scroll vertically inside the console (design 2026-06-25). */
+.lport-strip{position:absolute;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;
+  gap:6px 30px;overflow-x:hidden;overflow-y:auto;padding:10px 26px;box-sizing:border-box;
+  -webkit-overflow-scrolling:touch;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(180deg,transparent,#000 12%,#000 88%,transparent);
+  mask-image:linear-gradient(180deg,transparent,#000 12%,#000 88%,transparent);}
 .lport-strip::-webkit-scrollbar{display:none;}
-.lport-sitem{flex:0 0 auto;scroll-snap-align:center;font-size:40px;font-weight:500;color:var(--dim);
-  opacity:.5;white-space:nowrap;cursor:pointer;line-height:1;padding:8px 4px;}
-.lport-sitem.pri{color:#f4f3ff;opacity:1;font-weight:700;font-size:46px;}
-.lport-sitem.emo{font-size:60px;}
+.lport-sticker{flex:0 0 auto;width:120px;height:120px;border-radius:18px;display:flex;
+  align-items:center;justify-content:center;font-size:74px;cursor:pointer;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);}
+.lport-sticker:active{background:var(--vs);}
+.lport-sitem{flex:0 0 auto;scroll-snap-align:center;font-size:calc(40px*var(--sugg,1));font-weight:500;color:var(--dim);
+  opacity:.55;white-space:nowrap;cursor:pointer;line-height:1;padding:6px 4px;}
+.lport-sitem.pri{color:#f4f3ff;opacity:1;font-weight:700;font-size:calc(46px*var(--sugg,1));}
+.lport-sitem.emo{font-size:calc(56px*var(--sugg,1));}
 .lport-modetog{position:absolute;display:flex;align-items:center;justify-content:space-between;
   background:#13131c;border:1px solid rgba(255,255,255,.10);border-radius:16px;padding:0 14px;}
 .lport-modetog .mt-ico{font-size:40px;font-weight:700;color:#f2f2f5;}
@@ -545,20 +558,31 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 /* Items are bottom-aligned and scale from a bottom baseline (centre item largest,
    neighbours progressively smaller) — JS applyMag() sets per-item transform. */
 .bbrbn-sc{display:inline-flex;align-items:flex-end;height:100%;vertical-align:bottom;cursor:pointer;
-  color:#cfcdda;opacity:.5;font-size:46px;font-weight:600;padding:0 18px 10px;white-space:nowrap;
+  color:#cfcdda;opacity:.5;font-size:calc(48px*var(--sugg,1));font-weight:600;padding:0 20px 10px;white-space:nowrap;
   transform-origin:center bottom;will-change:transform;line-height:1;
   text-shadow:0 2px 6px rgba(0,0,0,.7);}
 .bbrbn-sc.pri{color:#fff;opacity:1;font-weight:700;}
-.bbrbn-sc.emo{font-size:58px;padding:0 14px 10px;}
-/* violet trackball orb centred above the spacebar */
+.bbrbn-sc.emo{font-size:calc(60px*var(--sugg,1));padding:0 16px 10px;}
+/* violet trackball orb centred above the spacebar (tinted by --tb-c) */
 .bborb{position:absolute;border-radius:50%;z-index:8;touch-action:none;cursor:crosshair;
   transition:transform .12s cubic-bezier(.34,1.56,.64,1),box-shadow .12s;
   background:radial-gradient(circle at 36% 30%,rgba(255,255,255,.85),transparent 42%),
-    radial-gradient(circle at 50% 55%,var(--v) 0%,#3a2f86 60%,#140f33 100%);
-  box-shadow:0 0 14px 3px rgba(142,123,255,.55),inset 0 -3px 8px rgba(0,0,0,.6),inset 0 2px 4px rgba(255,255,255,.4);}
-/* pop-out on engagement (drag) — bigger target, finer control */
-.bborb.engaged{transform:translate(-50%,-50%) scale(1.7);
-  box-shadow:0 0 30px 10px rgba(142,123,255,.9),inset 0 -3px 10px rgba(0,0,0,.6),inset 0 2px 5px rgba(255,255,255,.5);}
+    radial-gradient(circle at 50% 55%,var(--tb-c,var(--v)) 0%,#3a2f86 60%,#140f33 100%);
+  box-shadow:0 0 14px 3px var(--vs),inset 0 -3px 8px rgba(0,0,0,.6),inset 0 2px 4px rgba(255,255,255,.4);}
+/* pop-out on engagement (drag) — bigger target, finer control (portrait only) */
+.bborb.engaged{transform:translate(-50%,-50%) scale(1.9);
+  box-shadow:0 0 34px 12px var(--v),inset 0 -3px 10px rgba(0,0,0,.6),inset 0 2px 5px rgba(255,255,255,.5);}
+/* inset optical pad cursor variant (portCursor='pad') */
+.bborbpad{position:absolute;border-radius:16px;z-index:8;touch-action:none;cursor:crosshair;overflow:hidden;
+  transition:transform .12s cubic-bezier(.34,1.56,.64,1),box-shadow .12s;
+  background:
+    radial-gradient(ellipse 88% 56% at 50% 38%,rgba(255,255,255,.06),transparent 65%),
+    repeating-linear-gradient(0deg,rgba(255,255,255,.02) 0 1px,transparent 1px 5px),
+    linear-gradient(175deg,#1c1c26,#0a0a12);
+  border:1.5px solid rgba(255,255,255,.12);
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06),0 1px 0 rgba(255,255,255,.05);}
+.bborbpad.engaged{transform:translate(-50%,-50%) scale(1.45);
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.7),0 0 0 2px var(--vs),0 8px 22px rgba(0,0,0,.6);}
 .bbrbn-swipe-hint{
   position:absolute;left:50%;transform:translateX(-50%);
   font-size:24px;color:var(--dim);opacity:.45;white-space:nowrap;pointer-events:none;
@@ -638,6 +662,7 @@ const BKSP='⌫', ENTER='⏎', SHIFT='⇧';
 const THUMB_L=[{fn:'alt'},{fn:SHIFT},{fn:'space',w:2}];
 const THUMB_R=[{fn:BKSP},{fn:ENTER,w:2}];
 let shiftOn=false, altOn=false, shiftBtn=null;
+let altHeld=false, altUsed=false;   // alt: held = type many symbols; tapped = one-shot
 
 /* ── bridge ──────────────────────────────────────── */
 const bridge=window.AndroidBridge||null;
@@ -713,6 +738,17 @@ const PUNC_CHARS=[',','.','?','!',"'",':',';','-','@','#'];
 /* Symbol/number row above QWERTY */
 const SYM_CHARS=['1','2','3','4','5','6','7','8','9','0'];
 const SYM_ALT  =['!','@','#','$','%','^','&','*','(',')'];
+/* Adaptive row presets — picked by context (number field / code mode / default). */
+const ADP_NUM =[['1','!'],['2','@'],['3','#'],['4','$'],['5','%'],['6','^'],['7','&'],['8','*'],['9','('],['0',')']];
+const ADP_CODE=[['(',')'],[')','('],['{','}'],['}','{'],['[',']'],[']','['],['<','>'],['>','<'],[';',':'],['/','\\']];
+const ADP_PUNC=[[',',';'],['.',':'],['?','¿'],['!','¡'],["'",'"'],['"',"'"],['-','_'],['/','\\'],['@','#'],['&','*']];
+/** Pick the adaptive row's characters from the current context. */
+function adaptiveChars(){
+  const src = (CFG.inputMode==='num') ? ADP_NUM
+            : (CFG.codeMode)          ? ADP_CODE
+            :                           ADP_PUNC;
+  return src.map(([p,a])=>({p:p,a:a}));
+}
 
 let curWord='', portMode=false;
 let keyMode='letters';
@@ -750,7 +786,13 @@ const CFG={
   trackpadColorway:'dark',   // 'dark' | 'steel' | 'violet'
   trackballChrome:'silver',  // 'silver' | 'gold' | 'rose' | 'blue'
   oneHanded:'off',           // 'off' | 'left' | 'right' — compact one-handed layout
-  os7Sym:false,              // OS7-style alt-symbol glyphs printed on keycaps + toolbar alt key
+  altGlyphs:false,           // print each key's alt symbol in the corner + enable hold-alt symbol layer
+  suggSize:1.0,              // suggestion/emoji strip text scale (0.8–1.6) — tunable for legibility
+  adaptiveRow:false,         // single context-adaptive extra row (numbers/punct/code) above QWERTY
+  portCursor:'orb',          // portrait cursor control: 'orb' | 'pad' | 'off'
+  primaryColor:'#f2f2f2',    // global glyph colour (alphabets, numbers, symbols on keycaps)
+  glowColor:'#8E7BFF',       // secondary accent / glow colour (suggestions, orb, highlights)
+  proUnlocked:false,         // $1 one-time Pro — removes the mdhv.xyz chin watermark
   aiAvailable:false,         // Phase 5 — on-device GenAI (Gemini Nano) usable on this device
   aiPredict:true,            // 5a — AI next-word augmentation (when available)
   aiComplete:false,          // 5c — sentence-complete chip (opt-in, default off)
@@ -781,6 +823,7 @@ let RAIL_CUR=62, KEY_W_CUR=138;
 let COL_X_CUR=[62,214,366,518,670,822,974,1126,1278,1430];
 let R1H_CUR=112, R2H_CUR=108, R3H_CUR=112;
 let PUNC_ROW_H=0, PUNC_Y=0, SYM_ROW_H=0, SYM_Y=0, FR4_Y=0;
+let ADP_ROW_H=0, ADP_Y=0, FR_ADP_Y=0, FR_SYM_Y=0;
 let R1_Y,R2_Y,R3_Y,FR1_Y,FR2_Y,FR3_Y,SP_X,SP_Y,SP_W,SP_H,LIP_Y,BEZEL_Y,CASE_TOP,KBH;
 
 function computeLayout(){
@@ -798,10 +841,18 @@ function computeLayout(){
 
   LIP_Y=TH+RIBBON_H; CASE_TOP=TH+RIBBON_H;
 
-  /* Optional sym row sits directly after the metallic lip; FR1 fret separates it from QWERTY */
+  /* Optional extra rows stack below the lip, each with its OWN fret above it so it
+     never looks "out of place": [lip] · adaptive row · sym row · [FR1] · QWERTY. */
+  ADP_ROW_H = CFG.adaptiveRow ? Math.round(84*kh) : 0;
   SYM_ROW_H = CFG.symRow ? Math.round(88*kh) : 0;
-  SYM_Y = LIP_Y + LIP;
-  FR1_Y = SYM_Y + SYM_ROW_H;   // fret between sym (or lip) and QWERTY
+  let topY = LIP_Y + LIP;
+  FR_ADP_Y = topY;                                  // fret above adaptive row
+  ADP_Y    = topY + (CFG.adaptiveRow ? fh : 0);
+  topY     = ADP_Y + ADP_ROW_H;
+  FR_SYM_Y = topY;                                  // fret above sym/number row
+  SYM_Y    = topY + (CFG.symRow ? fh : 0);
+  topY     = SYM_Y + SYM_ROW_H;
+  FR1_Y = topY;                // fret directly above QWERTY (always present)
   R1_Y=FR1_Y+fh;
   FR2_Y=R1_Y+R1H_CUR;
   R2_Y=FR2_Y+fh;
@@ -820,8 +871,12 @@ function computeLayout(){
   PUNC_Y = FR4_Y + (CFG.puncRow ? fh : 0);
 
   BEZEL_Y = PUNC_Y + PUNC_ROW_H;
-  KBH = BEZEL_Y + BEZEL + (CFG.chin ? CFG.chinH : 0);
+  KBH = BEZEL_Y + BEZEL + (chinShown() ? CFG.chinH : 0);
 }
+/* Free builds always carry the "mdhv.xyz" chin watermark; a one-time $1 Pro
+   unlock removes it (then the chin is whatever the user configured). */
+function chinShown(){ return !!CFG.chin || !CFG.proUnlocked; }
+function chinLabel(){ return CFG.proUnlocked ? (CFG.chinText||'') : 'mdhv.xyz'; }
 computeLayout();
 
 /* Dock magnification: the candidate nearest the strip centre is largest, the
@@ -1091,10 +1146,13 @@ function pressKey(reg, forceUpper){
       if(bridge) bridge.commitText(v); typedBuffer+=v; curWord='';
       if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); refreshSugg(); return;
     }
-    // OS7 alt layer: commit the keycap's corner symbol, one-shot.
+    // Alt layer: commit the keycap's corner symbol. Sticky while alt is physically
+    // held (type many), one-shot when alt was tapped.
     if(altOn&&reg.a){
       if(bridge) bridge.commitText(reg.a);
-      typedBuffer+=reg.a; curWord=''; setAlt(false); checkAutoCap(); refreshSugg(); return;
+      typedBuffer+=reg.a; curWord=''; altUsed=true;
+      if(!altHeld) setAlt(false);
+      checkAutoCap(); refreshSugg(); return;
     }
     typeChar(reg.p, forceUpper); return;
   }
@@ -1158,7 +1216,7 @@ function setShift(v){
   shiftOn=v;
   if(shiftBtn) shiftBtn.classList.toggle('active',v);
 }
-function setAlt(v){ altOn=v; if(altBtn) altBtn.classList.toggle('active',v); }
+function setAlt(v){ altOn=v; if(altBtn) altBtn.classList.toggle('active',v); repaintKeys(); }
 function setMode(mode){
   if(mode==='num'){
     if(keyMode==='num') return;
@@ -1208,6 +1266,24 @@ function applyTrackballChrome(cr){
   CFG.trackballChrome=cr||'silver';
   document.documentElement.setAttribute('data-tb-chrome',CFG.trackballChrome);
 }
+/** Parse #rgb / #rrggbb → "r,g,b" for building rgba() glows. */
+function hexRGB(hex){
+  let h=(hex||'').replace('#','').trim();
+  if(h.length===3) h=h.split('').map(c=>c+c).join('');
+  if(h.length!==6) return '142,123,255';
+  const n=parseInt(h,16);
+  return ((n>>16)&255)+','+((n>>8)&255)+','+(n&255);
+}
+/** Primary glyph colour + secondary glow/accent colour (item 15). */
+function applyColors(){
+  const root=document.documentElement.style;
+  root.setProperty('--glyph', CFG.primaryColor||'#f2f2f2');
+  const g=CFG.glowColor||'#8E7BFF', rgb=hexRGB(g);
+  root.setProperty('--v', g);
+  root.setProperty('--vs', 'rgba('+rgb+',.22)');
+  root.setProperty('--dot', 'rgba('+rgb+',.10)');
+  root.setProperty('--sugg', String(Math.max(0.7,Math.min(1.8, CFG.suggSize||1.0))));
+}
 function applyConfig(cfg){
   try{ if(typeof cfg==='string') cfg=JSON.parse(cfg); if(cfg) Object.assign(CFG,cfg); }catch(e){}
   WORDS2 = CFG.lang2==='hi'?WORDS_HI : CFG.lang2==='es'?WORDS_ES : [];   // 6d
@@ -1215,13 +1291,16 @@ function applyConfig(cfg){
   applyFretColorway(CFG.fretColorway);
   applyTrackpadColorway(CFG.trackpadColorway);
   applyTrackballChrome(CFG.trackballChrome);
+  applyColors();
   if(portMode){ computeLayout(); buildPortrait(); scalePortrait(); refreshSugg(); }
+  else if(landPortActive){ buildLandPort(); }
   if(CFG.inputMode&&CFG.inputMode!=='letters') setMode(CFG.inputMode);
 }
 window.applyColorway=applyColorway;
 window.applyFretColorway=applyFretColorway;
 window.applyTrackpadColorway=applyTrackpadColorway;
 window.applyTrackballChrome=applyTrackballChrome;
+window.applyColors=applyColors;
 window.applyConfig=applyConfig;
 
 /* ── landscape key builders ──────────────────────── */
@@ -1290,16 +1369,30 @@ function mkBBkey(opt){
 
   let reg=null;
   if(!fn&&p){
-    // OS7-style alt-symbol printed in the keycap corner (letters mode only)
+    // Alt-symbol printed in the keycap corner (letters mode). While the alt layer is
+    // engaged the faces swap: the symbol becomes the big glyph and the letter drops
+    // to the corner — so holding alt shows/types the alternate characters in place.
     let altEl=null;
     if(a&&!isPunc&&!isSym){
       altEl=document.createElement('span'); altEl.className='bbka'; altEl.textContent=a;
-      altEl.style.display=(CFG.os7Sym&&keyMode==='letters')?'block':'none';
+      altEl.style.display=(CFG.altGlyphs&&keyMode==='letters')?'block':'none';
       d.appendChild(altEl);
     }
+    const paintFaces=()=>{
+      if(keyMode!=='letters'){ if(altEl) altEl.style.display='none'; return; }
+      if(altOn&&a){
+        if(span) span.textContent=a;            // symbol becomes the primary face
+        if(altEl){ altEl.textContent=p; altEl.style.display='block'; }  // letter to corner
+      } else {
+        if(span) span.textContent=p.toUpperCase();
+        if(altEl){ altEl.textContent=a; altEl.style.display=CFG.altGlyphs?'block':'none'; }
+      }
+    };
     reg={el:d,p:p,a:a,x:x,row:row,col:col,slot:slot,isPunc:!!isPunc,isSym:!!isSym,altEl:altEl,
-      setGlyph:(g,emoji)=>{ if(span) span.textContent=g; d.classList.toggle('glyph',!!emoji);
-        if(altEl) altEl.style.display=(CFG.os7Sym&&keyMode==='letters')?'block':'none'; }};
+      paintFaces:paintFaces,
+      setGlyph:(g,emoji)=>{ d.classList.toggle('glyph',!!emoji);
+        if(keyMode==='letters'&&!emoji){ paintFaces(); }
+        else { if(span) span.textContent=g; if(altEl) altEl.style.display='none'; } }};
     keyReg.push(reg);
   }
 
@@ -1414,14 +1507,41 @@ function buildPortrait(){
   fL.append(shiftBtn,symBtn,emojiBtn,menuBtn,gearBtn,micBtn);
   fstrip.appendChild(fL);
 
-  // Trackball orb — dead-centre of the function strip (drag = move cursor).
-  const orbD=60; orbEl=document.createElement('div'); orbEl.className='bborb';
-  orbEl.style.cssText='left:50%;top:50%;width:'+orbD+'px;height:'+orbD+'px;transform:translate(-50%,-50%);';
-  attachOrb(orbEl); fstrip.appendChild(orbEl);
+  // Cursor control — dead-centre of the function strip (drag = move cursor). It
+  // reflects the trackpad/trackball setting and can be turned off (portCursor).
+  if((CFG.portCursor||'orb')!=='off'){
+    orbEl=document.createElement('div');
+    if(CFG.portCursor==='pad'){
+      // small inset optical pad (squircle) — same surface colourway as elsewhere
+      orbEl.className='bborbpad';
+      const ow=Math.round(FUNC_H*1.5), oh=Math.round(FUNC_H*0.62);
+      orbEl.style.cssText='left:50%;top:50%;width:'+ow+'px;height:'+oh+'px;transform:translate(-50%,-50%);';
+    } else {
+      // violet glowing trackball orb (default) — tinted by the trackball colour
+      const orbD=Math.round(FUNC_H*0.86); orbEl.className='bborb';
+      orbEl.style.cssText='left:50%;top:50%;width:'+orbD+'px;height:'+orbD+'px;transform:translate(-50%,-50%);';
+      orbEl.style.setProperty('--tb-c',CFG.trackballColor||CFG.glowColor||'#8E7BFF');
+    }
+    attachOrb(orbEl); fstrip.appendChild(orbEl);
+  }
 
-  // alt — symbol shift, at the strip's right end (always present, per reference).
+  // alt — symbol shift, at the strip's right end. Tap = one-shot; press-and-hold =
+  // sticky symbol layer (faces swap) so you can hold it and type many symbols.
   altBtn=document.createElement('div'); altBtn.className='falt'; altBtn.textContent='alt';
-  altBtn.addEventListener('click',()=>setAlt(!altOn));
+  (function(){
+    let downT=0;
+    const down=e=>{ e.preventDefault(); downT=Date.now(); altHeld=true; altUsed=false; setAlt(true); };
+    const up=e=>{ e.preventDefault();
+      const quick=(Date.now()-downT)<260;
+      altHeld=false;
+      // Quick tap with no symbol typed → leave the layer on as a one-shot.
+      // Otherwise (a real hold, or a symbol already typed) → turn the layer off.
+      if(!(quick&&!altUsed)) setAlt(false);
+    };
+    altBtn.addEventListener('pointerdown',down);
+    altBtn.addEventListener('pointerup',up);
+    altBtn.addEventListener('pointercancel',()=>{ altHeld=false; setAlt(false); });
+  })();
   fstrip.appendChild(altBtn);
 
   kb.appendChild(fstrip);
@@ -1476,7 +1596,9 @@ function buildPortrait(){
 
   /* ── silver fret bars (stretch between rails or edge-to-edge) ── */
   const fretRows=[FR1_Y,FR2_Y,FR3_Y];
-  if(CFG.puncRow) fretRows.push(FR4_Y);   // fret above the punctuation row
+  if(CFG.adaptiveRow) fretRows.push(FR_ADP_Y);  // fret above the adaptive row
+  if(CFG.symRow)      fretRows.push(FR_SYM_Y);  // fret above the sym/number row
+  if(CFG.puncRow)     fretRows.push(FR4_Y);     // fret above the punctuation row
   fretRows.forEach(fy=>{
     const fr=document.createElement('div'); fr.className='bbfret';
     fr.style.cssText='left:'+RAIL_CUR+'px;width:'+(KBW-2*RAIL_CUR)+'px;top:'+fy+'px;height:'+CFG.fretH+'px';
@@ -1488,8 +1610,19 @@ function buildPortrait(){
   kbPopupEl.appendChild(document.createElement('span'));
   kb.appendChild(kbPopupEl);
 
-  /* ── optional symbol/number row (above QWERTY, no fret before it) ── */
+  /* ── optional adaptive row (context: numbers / code symbols / punctuation) ── */
   let slot=0;
+  if(CFG.adaptiveRow){
+    const ad=adaptiveChars();
+    ad.forEach((c,i)=>{
+      kb.appendChild(mkBBkey({
+        x:COL_X_CUR[i], y:ADP_Y, w:KEY_W_CUR, h:ADP_ROW_H,
+        p:c.p, a:c.a, right:i>=5, row:0, col:i, slot:i, isSym:true
+      }));
+    });
+  }
+
+  /* ── optional symbol/number row (above QWERTY, own fret via FR_SYM_Y) ── */
   if(CFG.symRow){
     SYM_CHARS.forEach((ch,i)=>{
       kb.appendChild(mkBBkey({
@@ -1538,11 +1671,11 @@ function buildPortrait(){
     });
   }
 
-  /* ── bottom chin (optional) ── */
-  if(CFG.chin){
-    chinEl=document.createElement('div'); chinEl.className='bbchin';
+  /* ── bottom chin (custom text when Pro, else the mdhv.xyz watermark) ── */
+  if(chinShown()){
+    chinEl=document.createElement('div'); chinEl.className='bbchin'+(CFG.proUnlocked?'':' bbwatermark');
     chinEl.style.cssText='top:'+(BEZEL_Y+BEZEL)+'px;height:'+CFG.chinH+'px';
-    chinEl.textContent=CFG.chinText||'';
+    chinEl.textContent=chinLabel();
     kb.appendChild(chinEl);
   }
 
@@ -1703,14 +1836,14 @@ function buildLandPort(){
   const LW=3200, CW=1560, HW=(LW-CW)/2;  // HW=820, CW=1560 (console ~49%)
   const CGX=HW, RX=HW+CW;                // centre gap left=820, right half=2380
 
-  // No toolbar (faithful to the reference) — compact rows keep the bar short.
+  // No toolbar (faithful to the reference). Shorter rows than before so the
+  // landscape keys aren't taller than their portrait counterpart (item 10).
   const LIPL=10, FRL=14;
-  const R1HL=140, R2HL=136, R3HL=140, BEZELL=18;
+  const R1HL=108, R2HL=104, R3HL=108, BEZELL=18;
   const LP=14, KGAP=10;
-  // 5-col key width (rows 1-2)
+  // 5-col key width — both halves row 3 now carry a space (left: ZXCV+space;
+  // right: space+BNM+enter) so the canvas is symmetric (item 14).
   const KW5=Math.floor((HW-2*LP-4*KGAP)/5);
-  // Row 3 left = Z X C V + space (5 cols); right = B N M + enter (4 cols)
-  const KW4=Math.floor((HW-2*LP-3*KGAP)/4);
 
   const LIPY=0;
   const FR1Y=LIPY+LIPL, R1Y=FR1Y+FRL;
@@ -1803,10 +1936,16 @@ function buildLandPort(){
   lpClickBoxEl.style.cssText='left:'+RCX+'px;top:'+(cTop+togH+14)+'px;width:'+RCW+'px;height:'+(cH-togH-14)+'px;';
   cv.appendChild(lpClickBoxEl);
 
-  /* ── fret rows at centre (spans whole gap) ── */
-  [FR1Y,FR2Y,FR3Y].forEach(fy=>{
+  /* ── centre console chrome frame ── the console is FRAMED in the same chrome as
+     the frets (top + bottom bars), instead of faint frets running across it. ── */
+  [cTop, cBot-FRL].forEach(fy=>{
     const fr=document.createElement('div'); fr.className='lport-fret';
-    fr.style.cssText='left:'+CGX+'px;width:'+CW+'px;top:'+fy+'px;height:'+FRL+'px;opacity:.10;';
+    fr.style.cssText='left:'+CGX+'px;width:'+CW+'px;top:'+fy+'px;height:'+FRL+'px;';
+    cv.appendChild(fr);
+  });
+  [CGX, RX-FRL].forEach(fx=>{
+    const fr=document.createElement('div'); fr.className='lport-fret';
+    fr.style.cssText='left:'+fx+'px;width:'+FRL+'px;top:'+cTop+'px;height:'+(cBot-cTop)+'px;';
     cv.appendChild(fr);
   });
 
@@ -1821,12 +1960,13 @@ function buildLandPort(){
   ['A','S','D','F','G'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lx(i,KW5),y:R2Y,w:KW5,h:R2HL,p:c,a:R2S[i],row:2,col:i,slot:slot++})));
   ['H','J','K','L'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rx(i,KW5),y:R2Y,w:KW5,h:R2HL,p:c,a:R2S[5+i],row:2,col:5+i,slot:slot++,right:true})));
   cv.appendChild(mkLPKey({x:rx(4,KW5),y:R2Y,w:KW5,h:R2HL,fn:BKSP,icon:BKICON,right:true}));
-  // Row 3 left: Z X C V + SPACE (space is the 5th key, trapezoid — per reference)
+  // Row 3 left: Z X C V + SPACE (space is the 5th key, inner edge — per reference)
   ['Z','X','C','V'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lx(i,KW5),y:R3Y,w:KW5,h:R3HL,p:c,a:['*','"',"'",'!'][i],row:3,col:i,slot:slot++})));
   cv.appendChild(mkLPKey({x:lx(4,KW5),y:R3Y,w:KW5,h:R3HL,fn:'space'}));
-  // Row 3 right: B N M + Enter (4 keys fill right half)
-  ['B','N','M'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rx(i,KW4),y:R3Y,w:KW4,h:R3HL,p:c,a:[':',';','?'][i],row:3,col:6+i,slot:slot++,right:true})));
-  cv.appendChild(mkLPKey({x:rx(3,KW4),y:R3Y,w:KW4,h:R3HL,fn:ENTER,icon:ENTERICON,right:true}));
+  // Row 3 right: SPACE (inner edge, mirrors the left) + B N M + Enter
+  cv.appendChild(mkLPKey({x:rx(0,KW5),y:R3Y,w:KW5,h:R3HL,fn:'space',right:true}));
+  ['B','N','M'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rx(1+i,KW5),y:R3Y,w:KW5,h:R3HL,p:c,a:[':',';','?'][i],row:3,col:6+i,slot:slot++,right:true})));
+  cv.appendChild(mkLPKey({x:rx(4,KW5),y:R3Y,w:KW5,h:R3HL,fn:ENTER,icon:ENTERICON,right:true}));
 
   repaintKeys(); checkAutoCap(); setShift(shiftOn);
   updateLandStrip(); updateLandClickBox();
@@ -1835,46 +1975,59 @@ function buildLandPort(){
 }
 
 /* ── landscape centre-console strip + cluster ───────────────────── */
-function landStripModes(){ return ['text','emoji']; }
+/* The console hosts multiple content kinds; the switcher cycles through them and
+   the middle fills with MULTIPLE ROWS of that content (item 12). */
+const LAND_STRIP_ICONS={text:'T',emoji:'😀',stickers:'🦄',gif:'GIF'};
+function landStripModes(){ return ['text','emoji','stickers','gif']; }
 function cycleLandStrip(dir){
   const m=landStripModes(); let i=m.indexOf(landStripMode);
   i=(i+dir+m.length)%m.length; landStripMode=m[i];
   if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
   updateLandStrip(); updateLandClickBox();
 }
+const LAND_STICKERS=("🦄 🐶 🐱 🐼 🦊 🐸 🐵 🐙 🦋 🌈 ⭐ 🔥 💧 🍀 🌸 🎉 🎈 🎁 💎 👑 🚀 ⚡ ❤️ 💜 💙 💚 ✨ 🌟").split(' ');
 function updateLandStrip(){
   if(!lpStripEl) return;
   lpStripEl.innerHTML='';
-  if(lpModeTogEl){ const ic=lpModeTogEl.querySelector('.mt-ico'); if(ic) ic.textContent=(landStripMode==='emoji'?'😀':'T'); }
+  lpStripEl.scrollTop=0;
+  if(lpModeTogEl){ const ic=lpModeTogEl.querySelector('.mt-ico'); if(ic) ic.textContent=LAND_STRIP_ICONS[landStripMode]||'T'; }
+
   if(landStripMode==='emoji'){
-    EMOJI.slice(0,60).forEach(e=>{
+    EMOJI.forEach(e=>{
       const it=document.createElement('div'); it.className='lport-sitem emo'; it.textContent=e;
       it.addEventListener('click',()=>{ if(bridge){bridge.commitText(e);} typedBuffer+=e; curWord=''; if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
       lpStripEl.appendChild(it);
     });
-    lpStripEl.scrollLeft=0;
     return;
   }
+  if(landStripMode==='stickers'){
+    LAND_STICKERS.forEach(s=>{
+      const it=document.createElement('div'); it.className='lport-sticker'; it.textContent=s;
+      it.addEventListener('click',()=>{ if(bridge){bridge.commitText(s);} typedBuffer+=s; curWord=''; if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
+      lpStripEl.appendChild(it);
+    });
+    return;
+  }
+  if(landStripMode==='gif'){
+    const note=document.createElement('div'); note.className='lport-sitem';
+    note.style.opacity='.7'; note.textContent='GIF search — coming soon';
+    lpStripEl.appendChild(note);
+    return;
+  }
+  // text mode — multiple rows of word suggestions
   const w=curWord.toLowerCase();
-  let cands=w?suggestWords(w).slice(0,12):[];
+  let cands=w?suggestWords(w).slice(0,24):[];
   if(!cands.length){ // idle hint words so the strip never looks broken
-    cands=w?[curWord]:['the','and','you','that','have'];
+    cands=w?[curWord]:['the','and','you','that','have','for','with','this','what','your','from','they'];
   }
   const cap=curWord[0]&&curWord[0]!==curWord[0].toLowerCase();
-  const mid=Math.floor(cands.length/2);
+  const mid=0;
   cands.forEach((c,i)=>{
     const disp=cap?c.charAt(0).toUpperCase()+c.slice(1):c;
     const it=document.createElement('div'); it.className='lport-sitem'+(i===mid?' pri':''); it.textContent=disp;
     if(w&&c!==curWord) it.addEventListener('click',()=>{ acceptWord(c); });
     lpStripEl.appendChild(it);
   });
-  centerLandStrip();
-}
-/** Scroll the primary (or middle) item to the centre of the strip viewport. */
-function centerLandStrip(){
-  if(!lpStripEl) return;
-  const pri=lpStripEl.querySelector('.pri')||lpStripEl.children[Math.floor(lpStripEl.childElementCount/2)];
-  if(pri) lpStripEl.scrollLeft=pri.offsetLeft-(lpStripEl.clientWidth-pri.offsetWidth)/2;
 }
 function updateLandClickBox(){
   if(!lpClickBoxEl) return;

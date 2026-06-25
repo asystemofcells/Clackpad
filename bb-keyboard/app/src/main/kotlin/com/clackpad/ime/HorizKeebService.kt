@@ -59,8 +59,9 @@ class HorizKeebService : InputMethodService() {
         // WebView CSS-px → screen-px gain for the real pointer (tunable feel).
         private const val POINTER_GAIN = 2.2f
         // Landscape split-keyboard canvas height in 3200-wide design units.
-        // MUST match keyboard.html buildLandPort() LKH.
-        private const val LANDPORT_CANVAS_H = 486.0
+        // MUST match keyboard.html buildLandPort() LKH:
+        // LIPL(10)+FRL(14)+R1(108)+FRL(14)+R2(104)+FRL(14)+R3(108)+BEZELL(18) = 390.
+        private const val LANDPORT_CANVAS_H = 390.0
         // Separator used to serialise the on-device clipboard history list.
         private const val CLIP_SEP = "\u0001"
     }
@@ -708,18 +709,25 @@ class HorizKeebService : InputMethodService() {
      */
     private fun portraitCanvasHeight(): Double {
         val p = prefs()
-        val fretH  = p.getInt("fret_h", 28)
-        val keyH   = p.getFloat("key_h", 1.0f).toDouble()
-        val chinOn = p.getBoolean("chin_on", false)
-        val chinH  = p.getInt("chin_h", 64)
-        val puncRow= p.getBoolean("punc_row", false)
-        val symRow = p.getBoolean("sym_row", false)
-        // R1(112)+R2(108)+R3(112)=332; punc +80; sym +88 (all scaled by keyH)
-        val keyRows= 332.0 + (if (puncRow) 80.0 else 0.0) + (if (symRow) 88.0 else 0.0)
-        // 3 base frets + 1 extra fret above the punc row when shown
-        val frets  = 3 + (if (puncRow) 1 else 0)
+        val fretH   = p.getInt("fret_h", 28)
+        val keyH    = p.getFloat("key_h", 1.0f).toDouble()
+        val chinOn  = p.getBoolean("chin_on", false)
+        val chinH   = p.getInt("chin_h", 64)
+        val puncRow = p.getBoolean("punc_row", false)
+        val symRow  = p.getBoolean("sym_row", false)
+        val adpRow  = p.getBoolean("adaptive_row", false)
+        val pro     = p.getBoolean("pro_unlocked", false)
+        // Free builds always carry the mdhv.xyz chin watermark.
+        val chinShown = chinOn || !pro
+        // R1(112)+R2(108)+R3(112)=332; adaptive +84; sym +88; punc +80 (all *keyH)
+        val keyRows = 332.0 +
+            (if (adpRow) 84.0 else 0.0) +
+            (if (symRow) 88.0 else 0.0) +
+            (if (puncRow) 80.0 else 0.0)
+        // 3 base frets + one extra fret above each optional row that's shown
+        val frets = 3 + (if (adpRow) 1 else 0) + (if (symRow) 1 else 0) + (if (puncRow) 1 else 0)
         // TH(114) + RIBBON_H(56) + LIP(20) + frets*fretH + keyRows*keyH + BEZEL(40) + chin
-        return 230.0 + frets * fretH + keyH * keyRows + (if (chinOn) chinH else 0)
+        return 230.0 + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
     }
 
     /** JSON config pushed to keyboard.html via applyConfig(). */
@@ -747,7 +755,13 @@ class HorizKeebService : InputMethodService() {
         val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
         val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
         val oneHanded    = (p.getString("one_handed", "off") ?: "off")
-        val os7Sym       = p.getBoolean("os7_sym", false)
+        val altGlyphs    = p.getBoolean("os7_sym", false)
+        val suggSize     = p.getFloat("sugg_size", 1.0f)
+        val adaptiveRow  = p.getBoolean("adaptive_row", false)
+        val portCursor   = (p.getString("port_cursor", "orb") ?: "orb")
+        val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\"", "")
+        val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
+        val proUnlocked  = p.getBoolean("pro_unlocked", false)
         val aiAvailable  = AiEngine.isSupported(this)
         val aiPredict    = p.getBoolean("ai_predict", true)
         val aiComplete   = p.getBoolean("ai_complete", false)
@@ -756,10 +770,11 @@ class HorizKeebService : InputMethodService() {
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
-            """"puncRow":$puncRow,"symRow":$symRow,"popup":$popup,"vibrate":$vibrate,""" +
+            """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
-            """"oneHanded":"$oneHanded","os7Sym":$os7Sym,""" +
+            """"oneHanded":"$oneHanded","altGlyphs":$altGlyphs,"suggSize":$suggSize,""" +
+            """"portCursor":"$portCursor","primaryColor":"$primaryColor","glowColor":"$glowColor","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","snippets":$snippets,""" +
             """"inputMode":"$currentInputMode"}"""
