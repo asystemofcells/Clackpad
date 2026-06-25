@@ -730,8 +730,8 @@ class HorizKeebService : InputMethodService() {
             (if (puncRow) 80.0 else 0.0)
         // 3 base frets + one extra fret above each optional row that's shown
         val frets = 3 + (if (adpRow) 1 else 0) + (if (symRow) 1 else 0) + (if (puncRow) 1 else 0)
-        // TH(114) + RIBBON_H(56) + LIP(20) + frets*fretH + keyRows*keyH + BEZEL(40) + chin
-        return 230.0 + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
+        // SUGG_H(112) + FUNC_H(118) + LIP(20) + frets*fretH + keyRows*keyH + BEZEL(40) + chin
+        return 290.0 + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
     }
 
     /** JSON config pushed to keyboard.html via applyConfig(). */
@@ -766,6 +766,7 @@ class HorizKeebService : InputMethodService() {
         val altGesture   = (p.getString("alt_gesture", "doubletap") ?: "doubletap")
         val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\"", "")
         val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
+        val glyphBright  = p.getFloat("glyph_bright", 1.0f)
         val proUnlocked  = p.getBoolean("pro_unlocked", false)
         val aiAvailable  = AiEngine.isSupported(this)
         val aiPredict    = p.getBoolean("ai_predict", true)
@@ -779,7 +780,7 @@ class HorizKeebService : InputMethodService() {
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHanded":"$oneHanded","altGlyphs":$altGlyphs,"suggSize":$suggSize,""" +
-            """"portCursor":"$portCursor","altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","proUnlocked":$proUnlocked,""" +
+            """"portCursor":"$portCursor","altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","snippets":$snippets,""" +
             """"inputMode":"$currentInputMode"}"""

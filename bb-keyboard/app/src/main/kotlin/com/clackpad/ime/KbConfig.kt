@@ -61,6 +61,7 @@ object KbConfig {
         val altGesture   = (p.getString("alt_gesture", "doubletap") ?: "doubletap")
         val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\"", "")
         val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
+        val glyphBright  = p.getFloat("glyph_bright", 1.0f)
         val proUnlocked  = p.getBoolean("pro_unlocked", false)
         val aiPredict    = p.getBoolean("ai_predict", true)
         val aiComplete   = p.getBoolean("ai_complete", false)
@@ -71,7 +72,7 @@ object KbConfig {
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +
-            """"suggSize":$suggSize,"portCursor":"$portCursor","altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","proUnlocked":$proUnlocked,""" +
+            """"suggSize":$suggSize,"portCursor":"$portCursor","altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"lang2":"$lang2",""" +
             """"inputMode":"letters"}"""

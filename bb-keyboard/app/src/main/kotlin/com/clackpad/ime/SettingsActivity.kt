@@ -167,6 +167,8 @@ class SettingsActivity : Activity() {
             "#BFF3C8" to "Mint"
         ), prefs, d, caseInsensitive = true))
         root.addView(hintText("The global colour of letters, numbers and symbols printed on the keycaps.", d))
+        root.addView(floatSeekRow("Glyph brightness", "glyph_bright", 0.3f, 1.0f, 0.05f, 1.0f, prefs, d,
+            "Dim or brighten the letters/numbers printed on the keys."))
 
         root.addView(sectionLabel("Glow / Accent Colour", d))
         root.addView(radioPicker("glow_color", "#8E7BFF", listOf(

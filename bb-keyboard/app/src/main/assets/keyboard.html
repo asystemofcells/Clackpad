@@ -9,6 +9,7 @@
 :root{
   --ink:#ECEAF6;--dim:#8E89A8;--v:#8E7BFF;--vs:rgba(142,123,255,.22);
   --glyph:#f2f2f2;   /* global keycap glyph colour (alphabets/numbers/symbols) */
+  --glyph-a:1;       /* keycap glyph brightness (opacity 0.3–1.0, user-adjustable) */
   --dot:rgba(142,123,255,.10);--ease:cubic-bezier(.4,0,.2,1);
   --key:clamp(34px,11vw,56px);--g:clamp(5px,1.3vw,9px);
   /* CASE colorway tokens (data-cw) — silver = authentic Passport metal */
@@ -246,14 +247,19 @@ body{
   cursor:pointer;user-select:none;opacity:.94;touch-action:none;}
 .bbfstrip .falt.active{color:var(--v);opacity:1;}
 
-/* Emoji category picker — replaces the key grid in emoji mode */
-.bbemojicats{position:absolute;left:0;width:1637px;display:none;align-items:center;
-  justify-content:space-between;z-index:7;background:#070707;padding:0 26px;}
-.bbemojicats.show{display:flex;}
-.bbecat{flex:1;display:flex;align-items:center;justify-content:center;height:96px;margin:0 4px;
-  border-radius:18px;font-size:56px;line-height:1;cursor:pointer;opacity:.55;
+/* Emoji category picker — fills the key grid in emoji mode (icons sit ON the keys,
+   instead of the alphabet) as a grid of large tiles. */
+.bbemojicats{position:absolute;left:0;width:1637px;display:none;z-index:7;background:#070707;
+  box-sizing:border-box;padding:16px 22px;
+  grid-template-columns:repeat(5,1fr);grid-auto-rows:1fr;gap:14px;}
+.bbemojicats.show{display:grid;}
+.bbecat{display:flex;align-items:center;justify-content:center;
+  border-radius:20px;font-size:70px;line-height:1;cursor:pointer;opacity:.62;
+  background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));
+  border:1px solid rgba(255,255,255,.07);
   transition:transform .1s,opacity .1s,background .1s;}
-.bbecat.active{opacity:1;background:rgba(142,123,255,.16);box-shadow:inset 0 0 0 2px rgba(142,123,255,.42);transform:translateY(-2px) scale(1.04);}
+.bbecat.active{opacity:1;background:rgba(142,123,255,.18);box-shadow:inset 0 0 0 2px rgba(142,123,255,.5);transform:scale(1.03);}
+.bbecat:active{background:rgba(142,123,255,.28);}
 .bbecat:active{background:rgba(142,123,255,.26);}
 
 /* Metallic case pieces */
@@ -317,13 +323,13 @@ body{
   box-shadow:inset 0 2px 0 rgba(255,255,255,.78),inset -1.5px 0 0 rgba(225,225,225,.40),
    inset 0 -2px 0 rgba(170,170,170,.20),inset 0 -7px 9px rgba(0,0,0,.46),
    0 1px 1px rgba(255,255,255,.06),0 4px 5px rgba(0,0,0,.66),0 7px 12px -3px rgba(0,0,0,.55);}
-.bbk span{color:var(--glyph);font-size:63px;font-weight:500;line-height:1;transform:translateX(-9%);text-shadow:0 2px 3px rgba(0,0,0,.92),0 0 1px rgba(0,0,0,.6);}
+.bbk span{color:var(--glyph);opacity:var(--glyph-a,1);font-size:63px;font-weight:500;line-height:1;transform:translateX(-9%);text-shadow:0 2px 3px rgba(0,0,0,.92),0 0 1px rgba(0,0,0,.6);}
 /* Alt-symbol printed in the keycap corner */
 .bbk .bbka{position:absolute;top:9px;right:13px;left:auto;transform:none;
   font-size:30px;font-weight:700;color:var(--v);opacity:.82;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.8);}
 .bbk.r .bbka{right:auto;left:13px;}
 .bbk.r span{transform:translateX(9%);}
-.bbk svg{width:62px;height:62px;fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 2px rgba(0,0,0,.85));}
+.bbk svg{width:62px;height:62px;opacity:var(--glyph-a,1);fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 2px rgba(0,0,0,.85));}
 .bbk.r svg{transform:translateX(6%);}
 .bbk.pressed{transform:translateY(3px);filter:brightness(.72);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.85),inset 0 1.5px 0 rgba(255,255,255,.18),0 1px 2px rgba(0,0,0,.5);}
@@ -377,7 +383,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   transition:transform .06s cubic-bezier(.4,0,.2,1),filter .08s;}
 .bbnk:active{transform:translateY(3px);filter:brightness(.72);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.85),inset 0 1.5px 0 rgba(255,255,255,.18);}
-.bbnk span{color:var(--glyph);font-size:80px;font-weight:500;line-height:1;text-shadow:0 2px 3px rgba(0,0,0,.92);}
+.bbnk span{color:var(--glyph);opacity:var(--glyph-a,1);font-size:80px;font-weight:500;line-height:1;text-shadow:0 2px 3px rgba(0,0,0,.92);}
 .bbnk.fn{background:linear-gradient(180deg,#2d2d32,#18181c);color:#cfcfd4;}
 .bbnk svg{width:66px;height:66px;fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 2px rgba(0,0,0,.85));}
 
@@ -456,7 +462,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   box-shadow:inset 0 2px 0 rgba(255,255,255,.78),inset -1.5px 0 0 rgba(225,225,225,.40),
    inset 0 -2px 0 rgba(170,170,170,.20),inset 0 -7px 9px rgba(0,0,0,.46),
    0 1px 1px rgba(255,255,255,.06),0 4px 5px rgba(0,0,0,.66);}
-.lport-key span{color:var(--glyph);font-size:46px;font-weight:500;line-height:1;pointer-events:none;text-shadow:0 2px 3px rgba(0,0,0,.92);}
+.lport-key span{color:var(--glyph);opacity:var(--glyph-a,1);font-size:46px;font-weight:500;line-height:1;pointer-events:none;text-shadow:0 2px 3px rgba(0,0,0,.92);}
 .lport-key.fn{background:linear-gradient(180deg,#2d2d32,#18181c);color:#cfcfd4;}
 .lport-key.spc{border-radius:6px;clip-path:polygon(0 0,100% 0,92% 100%,8% 100%);
   background:linear-gradient(90deg,rgba(255,255,255,.28),transparent 28%) top/100% 9% no-repeat,
@@ -575,16 +581,25 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbrbn-sc.pri{color:#fff;opacity:1;font-weight:700;}
 .bbrbn-sc.emo{font-size:calc(76px*var(--sugg,1));padding:0 18px 10px;opacity:1;}
 /* violet trackball orb centred above the spacebar (tinted by --tb-c) */
-.bborb{position:absolute;border-radius:50%;z-index:8;touch-action:none;cursor:crosshair;
+.bborb{position:absolute;border-radius:50%;z-index:8;touch-action:none;cursor:crosshair;overflow:hidden;
   transform:translate(-50%,-50%);
-  transition:transform .12s cubic-bezier(.34,1.56,.64,1),box-shadow .12s;
+  transition:transform .13s cubic-bezier(.34,1.56,.64,1),box-shadow .13s;
   background:radial-gradient(circle at 36% 30%,rgba(255,255,255,.85),transparent 42%),
     radial-gradient(circle at 50% 55%,var(--tb-c,var(--v)) 0%,#3a2f86 60%,#140f33 100%);
   box-shadow:0 0 14px 3px var(--vs),inset 0 -3px 8px rgba(0,0,0,.6),inset 0 2px 4px rgba(255,255,255,.4);}
-/* pop-out on engagement (drag) — much bigger target, finer control (portrait). The
-   base transform lives in CSS (NOT inline) so this .engaged scale isn't overridden. */
-.bborb.engaged{transform:translate(-50%,-50%) scale(2.6);z-index:40;
+/* pop-out on engagement (drag) — a much bigger target (≥2× the old pop) for fine
+   control. Base transform lives in CSS (NOT inline) so this scale isn't overridden. */
+.bborb.engaged{transform:translate(-50%,-50%) scale(4.6);z-index:40;
   box-shadow:0 0 40px 14px var(--v),inset 0 -3px 10px rgba(0,0,0,.6),inset 0 2px 5px rgba(255,255,255,.5);}
+/* dot-grid that blooms around the finger on the enlarged pad/orb (mask follows touch) */
+.padgrid{position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
+  color:var(--tb-c,var(--v));
+  background-image:radial-gradient(circle, currentColor 0.9px, transparent 1.1px);
+  background-size:6px 6px;background-position:center;
+  -webkit-mask:radial-gradient(circle at var(--mx,50%) var(--my,50%),#000 0%,#000 12%,rgba(0,0,0,.25) 30%,transparent 48%);
+          mask:radial-gradient(circle at var(--mx,50%) var(--my,50%),#000 0%,#000 12%,rgba(0,0,0,.25) 30%,transparent 48%);
+  transition:opacity .13s;}
+.bborb.engaged .padgrid,.bborbpad.engaged .padgrid{opacity:.95;}
 /* inset optical pad cursor variant (portCursor='pad') — a SQUARE pad */
 .bborbpad{position:absolute;border-radius:16px;z-index:8;touch-action:none;cursor:crosshair;overflow:hidden;
   transform:translate(-50%,-50%);
@@ -595,7 +610,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
     linear-gradient(175deg,#1c1c26,#0a0a12);
   border:1.5px solid rgba(255,255,255,.12);
   box-shadow:inset 0 2px 6px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06),0 1px 0 rgba(255,255,255,.05);}
-.bborbpad.engaged{transform:translate(-50%,-50%) scale(3.0);z-index:40;
+.bborbpad.engaged{transform:translate(-50%,-50%) scale(5.0);z-index:40;
   box-shadow:inset 0 2px 8px rgba(0,0,0,.7),0 0 0 2px var(--vs),0 10px 30px rgba(0,0,0,.7);}
 .bbrbn-swipe-hint{
   position:absolute;left:50%;transform:translateX(-50%);
@@ -806,6 +821,7 @@ const CFG={
   portCursor:'pad',          // cursor control: 'pad' (default) | 'orb' | 'off'
   altGesture:'doubletap',    // quick alt-glyph gesture: 'doubletap' | 'swipe' | 'hold' | 'off'
   primaryColor:'#f2f2f2',    // global glyph colour (alphabets, numbers, symbols on keycaps)
+  glyphBright:1.0,           // keycap glyph brightness (opacity 0.3–1.0)
   glowColor:'#8E7BFF',       // secondary accent / glow colour (suggestions, orb, highlights)
   proUnlocked:false,         // $1 one-time Pro — removes the mdhv.xyz chin watermark
   aiAvailable:false,         // Phase 5 — on-device GenAI (Gemini Nano) usable on this device
@@ -821,14 +837,14 @@ const CFG={
  * All vars are DERIVED from CFG by computeLayout(). Keep
  * the formula in sync with HorizKeebService.portraitCanvasHeight(). */
 const KBW=1637;
-const TH=114;   // toolbar height
-const RIBBON_H=56;
-/* Reference portrait top bands (sum = TH+RIBBON_H so the canvas height stays in
- * sync with HorizKeebService.portraitCanvasHeight()):
- *   SUGG_H — top scrolling word/emoji suggestion strip
- *   FUNC_H — function strip: shift/123/emoji/menu/settings/mic · orb · alt */
-const SUGG_H=92;
-const FUNC_H=(114+56)-SUGG_H;   // = 78
+/* Portrait top bands (their sum is the case-top offset; keep
+ * HorizKeebService.portraitCanvasHeight() in sync = 60 + SUGG_H + FUNC_H + LIP + BEZEL):
+ *   SUGG_H — top scrolling word/emoji suggestion strip (taller so emoji aren't cropped)
+ *   FUNC_H — function/action strip (~1.5×): shift/123/emoji/menu/settings/mic · pad · alt */
+const SUGG_H=112;
+const FUNC_H=118;
+const TH=SUGG_H;        // legacy alias: top of the function strip
+const RIBBON_H=FUNC_H;  // legacy alias
 const LIP=20;   // bright metallic top lip
 const BEZEL=40; // dark metallic bottom bezel
 const RAIL=62;  // side rail width when enabled
@@ -1100,11 +1116,25 @@ window.onAiComplete=function(arr){
 
 /** Trackball orb: drag to nudge the text cursor (reuses the IME cursor bridge). */
 function attachOrb(el){
-  let active=false,lx=0,ly=0,ax=0,ay=0; const HX=20,HY=30;
+  let active=false,lx=0,ly=0,ax=0,ay=0,rect=null; const HX=20,HY=30;
+  // dot-grid child that blooms around the finger when the pad/orb is enlarged
+  let grid=el.querySelector('.padgrid');
+  if(!grid){ grid=document.createElement('div'); grid.className='padgrid'; el.appendChild(grid); }
+  function bloom(cx,cy){
+    if(!rect||!rect.width) return;
+    const fx=Math.max(0,Math.min(1,(cx-rect.left)/rect.width));
+    const fy=Math.max(0,Math.min(1,(cy-rect.top)/rect.height));
+    grid.style.setProperty('--mx',(fx*100).toFixed(1)+'%');
+    grid.style.setProperty('--my',(fy*100).toFixed(1)+'%');
+  }
   el.addEventListener('pointerdown',e=>{ active=true; lx=e.clientX; ly=e.clientY; ax=ay=0;
     el.classList.add('engaged');
+    // recompute after the pop so the bloom maps to the enlarged surface
+    requestAnimationFrame(()=>{ rect=el.getBoundingClientRect(); bloom(e.clientX,e.clientY); });
+    rect=el.getBoundingClientRect(); bloom(e.clientX,e.clientY);
     try{el.setPointerCapture(e.pointerId);}catch(_){} if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); e.preventDefault(); },{passive:false});
   el.addEventListener('pointermove',e=>{ if(!active) return; ax+=e.clientX-lx; ay+=e.clientY-ly; lx=e.clientX; ly=e.clientY;
+    rect=el.getBoundingClientRect(); bloom(e.clientX,e.clientY);
     while(Math.abs(ax)>=HX){ const d=ax>0?1:-1; if(bridge&&bridge.moveCursor) bridge.moveCursor(d); ax-=d*HX; }
     while(Math.abs(ay)>=HY){ const d=ay>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); ay-=d*HY; } });
   const end=()=>{active=false; el.classList.remove('engaged');}; el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end);
@@ -1146,15 +1176,19 @@ function typeChar(ch, forceUpper){
 function pressKey(reg, forceUpper){
   if(cursorModeOn) return;
   if(reg.isPunc){
+    fixLoneI();
     if(bridge) bridge.commitText(reg.p);
     typedBuffer+=reg.p; curWord=''; checkAutoCap(); refreshSugg(); return;
   }
   if(reg.isSym){
+    fixLoneI();
     const ch=(forceUpper&&reg.a)?reg.a:reg.p;
     if(bridge) bridge.commitText(ch);
     typedBuffer+=ch; curWord=''; checkAutoCap(); refreshSugg(); return;
   }
   if(keyMode==='letters'){
+    // apostrophe / punctuation as a key's alt glyph closes a lone "i" → "I"
+    if(altOn&&reg.a&&!/[a-z]/i.test(reg.a)) fixLoneI();
     // 6a — code-aware long-press: F→false, T→true, N→null, U→undefined, …
     if(CFG.codeMode&&forceUpper&&CODE_VARS[reg.p.toLowerCase()]){
       const v=CODE_VARS[reg.p.toLowerCase()];
@@ -1215,8 +1249,21 @@ function realBefore(n){
 }
 function checkAutoCap(){
   if(!CFG.autocap) return;
-  const t=realBefore(3);
-  if(t.length===0||/[.!?]\s$/.test(t)||/\n$/.test(t)){ if(!shiftOn) setShift(true); }
+  // Use our synchronous local buffer (NOT textBeforeCursor — commitText is async,
+  // so the field read would be stale and miss the just-typed "." or space).
+  const t=typedBuffer;
+  if(t.length===0||/[.!?]["')\]]?\s$/.test(t)||/\n$/.test(t)){ if(!shiftOn) setShift(true); }
+}
+/** Auto-capitalise a lone "i" → "I" when the word is being closed. */
+function fixLoneI(){
+  if(!CFG.autocap) return false;
+  if(curWord==='i'){
+    if(bridge){ bridge.deleteBack(); bridge.commitText('I'); }
+    if(typedBuffer) typedBuffer=typedBuffer.slice(0,-1)+'I';
+    curWord='I';
+    return true;
+  }
+  return false;
 }
 function onLetter(k){
   if(cursorModeOn) return;
@@ -1253,7 +1300,9 @@ function onFn(fn){
       if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('action');
       checkAutoCap(); refreshSugg(); return;
     }
-    if(CFG.dblspace&&/[^\s.!?]\s$/.test(realBefore(2))){
+    fixLoneI();
+    // double-space → ". " (uses the synchronous local buffer, not the async field)
+    if(CFG.dblspace&&/[^\s.!?]\s$/.test(typedBuffer)){
       if(bridge){ bridge.deleteBack(); bridge.commitText('. '); }
       typedBuffer=typedBuffer.replace(/\s$/,'')+'. '; curWord='';
       checkAutoCap(); refreshSugg(); return;
@@ -1331,6 +1380,7 @@ function hexRGB(hex){
 function applyColors(){
   const root=document.documentElement.style;
   root.setProperty('--glyph', CFG.primaryColor||'#f2f2f2');
+  root.setProperty('--glyph-a', String(Math.max(0.3,Math.min(1.0, CFG.glyphBright!=null?CFG.glyphBright:1.0))));
   const g=CFG.glowColor||'#8E7BFF', rgb=hexRGB(g);
   root.setProperty('--v', g);
   root.setProperty('--vs', 'rgba('+rgb+',.22)');
