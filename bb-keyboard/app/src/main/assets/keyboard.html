@@ -269,6 +269,20 @@ body{
 .bblip{position:absolute;left:0;width:1637px;background:var(--lip);}
 .bbbezel{position:absolute;left:0;width:1637px;background:var(--bezel);}
 .bbrail{position:absolute;}
+/* one-handed wide rail (tap to cycle width, long-press to flip side) */
+.bboh-rail{position:absolute;z-index:9;cursor:pointer;touch-action:none;
+  display:flex;align-items:center;justify-content:center;
+  background:
+    repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 2px,transparent 2px 16px),
+    linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,.18));
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);}
+.bboh-rail:active{background:
+    repeating-linear-gradient(0deg,rgba(255,255,255,.07) 0 2px,transparent 2px 16px),
+    linear-gradient(90deg,rgba(142,123,255,.20),rgba(142,123,255,.06));}
+.bboh-lbl{display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none;
+  transform:rotate(180deg);writing-mode:vertical-rl;}
+.bboh-x{color:var(--v);font-size:46px;font-weight:800;text-shadow:0 0 12px var(--vs);}
+.bboh-hint{color:#9a93c0;font-size:24px;opacity:.7;letter-spacing:.04em;}
 .bbfret{position:absolute;background:var(--fret-bg);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(0,0,0,.42);}
 
@@ -281,6 +295,10 @@ body{
   border-top:1px solid rgba(0,0,0,.6);}
 .bbchin.bbwatermark{text-transform:none;font-size:26px;font-weight:600;letter-spacing:.16em;
   color:rgba(255,255,255,.20);}
+/* occasional discovery tip flashed on the chin */
+.bbchin.bbchin-tip{text-transform:none;font-size:24px;font-weight:600;letter-spacing:.05em;
+  color:var(--v);text-shadow:0 0 10px var(--vs);animation:chinFlash 1.3s ease-in-out infinite;}
+@keyframes chinFlash{0%,100%{opacity:.5}50%{opacity:1}}
 
 /* Expandable feature menu */
 .bbmenu{position:absolute;left:0;top:0;width:1637px;height:100%;display:none;flex-direction:column;
@@ -411,6 +429,22 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbclip-del{flex:0 0 auto;width:54px;height:54px;border-radius:12px;display:flex;align-items:center;justify-content:center;
   color:var(--dim);font-size:38px;line-height:1;background:rgba(255,255,255,.05);}
 .bbclip-del:active{background:rgba(255,80,80,.22);color:#ffb4b4;}
+/* coverflow: horizontally-scrolling clipboard cards, centre one magnified */
+.bbclip-flow{flex:1;display:block;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);}
+.bbclip-flow::-webkit-scrollbar{display:none;}
+.bbclip-card{display:inline-flex;flex-direction:column;justify-content:space-between;vertical-align:middle;
+  white-space:normal;box-sizing:border-box;width:300px;height:84%;margin:0 14px;padding:22px 22px 16px;cursor:pointer;
+  border-radius:22px;background:linear-gradient(180deg,#20202c,#15151c);
+  border:1px solid rgba(255,255,255,.09);border-top-color:rgba(255,255,255,.16);
+  box-shadow:0 8px 24px rgba(0,0,0,.5);transform-origin:center center;will-change:transform;
+  transition:opacity .1s;}
+.bbclip-card.pri{border-color:rgba(142,123,255,.5);box-shadow:0 10px 30px rgba(0,0,0,.6),0 0 0 1px var(--vs);}
+.bbclip-ctext{color:#e6e6ee;font-size:30px;line-height:1.3;overflow:hidden;
+  display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;}
+.bbclip-cfoot{display:flex;align-items:center;justify-content:space-between;margin-top:14px;}
+.bbclip-clen{color:#8a84a8;font-size:22px;}
 
 /* ── One-handed handle (Phase 6) ── */
 .bboh-handle{position:absolute;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;
@@ -845,7 +879,8 @@ const CFG={
   trackballColor:'#8E7BFF',
   trackpadColorway:'dark',   // 'dark' | 'steel' | 'violet'
   trackballChrome:'silver',  // 'silver' | 'gold' | 'rose' | 'blue'
-  oneHanded:'off',           // 'off' | 'left' | 'right' — compact one-handed layout
+  oneHandMult:0,             // one-handed side rail: 0 (off) | 2 | 3 | 4 (× width)
+  oneHandSide:'right',       // which side the wide rail sits on: 'left' | 'right'
   altGlyphs:false,           // print each key's alt symbol in the corner + enable hold-alt symbol layer
   suggSize:1.0,              // suggestion/emoji strip text scale (0.8–1.6) — tunable for legibility
   adaptiveRow:false,         // single context-adaptive extra row (numbers/punct/code) above QWERTY
@@ -879,9 +914,10 @@ let TH=112, RIBBON_H=118;   // legacy aliases (kept in sync in computeLayout)
 const LIP=20;   // bright metallic top lip
 const BEZEL=40; // dark metallic bottom bezel
 const RAIL=62;  // side rail width when enabled
+const OH_UNIT=120;  // one-handed rail base width; rail = oneHandMult × this
 
 /* Computed per applyConfig / computeLayout(): */
-let RAIL_CUR=62, KEY_W_CUR=138;
+let RAIL_CUR=62, KEY_W_CUR=138, OH_W=0, KEY_AREA_L=0, KEY_AREA_W=1637;
 let COL_X_CUR=[62,214,366,518,670,822,974,1126,1278,1430];
 let R1H_CUR=112, R2H_CUR=108, R3H_CUR=112;
 let PUNC_ROW_H=0, PUNC_Y=0, SYM_ROW_H=0, SYM_Y=0, FR4_Y=0;
@@ -901,9 +937,15 @@ function computeLayout(){
   TH=SUGG_H; RIBBON_H=FUNC_H;
 
   RAIL_CUR = CFG.rails ? RAIL : 0;
-  const usable = KBW - 2*RAIL_CUR;
+  // One-handed: a wide rail (2/3/4 × a base unit) on one side pushes the keys
+  // toward the other thumb. Asymmetric padding shifts + narrows the key grid.
+  OH_W = (CFG.oneHandMult>0) ? CFG.oneHandMult*OH_UNIT : 0;
+  const leftPad  = RAIL_CUR + (OH_W && CFG.oneHandSide==='left'  ? OH_W : 0);
+  const rightPad = RAIL_CUR + (OH_W && CFG.oneHandSide==='right' ? OH_W : 0);
+  const usable = KBW - leftPad - rightPad;
   KEY_W_CUR = Math.floor((usable - 9*COL_GAP) / 10);
-  COL_X_CUR = Array.from({length:10},(_,i)=>RAIL_CUR + i*(KEY_W_CUR+COL_GAP));
+  COL_X_CUR = Array.from({length:10},(_,i)=>leftPad + i*(KEY_W_CUR+COL_GAP));
+  KEY_AREA_L = leftPad; KEY_AREA_W = usable;
 
   R1H_CUR = Math.round(112*kh);
   R2H_CUR = Math.round(108*kh);
@@ -947,6 +989,26 @@ function computeLayout(){
    unlock removes it (then the chin is whatever the user configured). */
 function chinShown(){ return true; }   // always show the engraved chin for now
 function chinLabel(){ return 'BALIGA'; }   // fixed, uppercase (editable later with Pro)
+/* Occasional discovery tips flashed on the always-present chin (item 4c). */
+let chinTipTimer=null, chinTipIdx=0;
+const CHIN_TIPS=[
+  'Swipe the spacebar ▸ comma   ◂ period',
+  'Tap ⊞ for clipboard, emoji & themes',
+  'Scrub left–right across the keys to clear',
+  'Tap the side rail to go one-handed',
+  'Clackpad Settings live in your app drawer',
+  'Long-press a key for its alt symbol'
+];
+function startChinTips(el){
+  if(chinTipTimer){ clearInterval(chinTipTimer); chinTipTimer=null; }
+  const base=chinLabel();
+  chinTipTimer=setInterval(()=>{
+    if(!el.isConnected){ clearInterval(chinTipTimer); chinTipTimer=null; return; }
+    const tip=CHIN_TIPS[chinTipIdx++%CHIN_TIPS.length];
+    el.classList.add('bbchin-tip'); el.textContent=tip;
+    setTimeout(()=>{ if(el.isConnected){ el.classList.remove('bbchin-tip'); el.textContent=base; } }, 4500);
+  }, 17000);
+}
 computeLayout();
 
 /* Dock magnification: the candidate nearest the strip centre is largest, the
@@ -1760,6 +1822,7 @@ function buildPortrait(){
   const kb=document.createElement('div'); kb.className='bbkb';
   kb.style.height=KBH+'px';
   fit.appendChild(kb); host.appendChild(fit);
+  attachScrubClear(kb);   // wipe back-and-forth across the keys to clear the field
 
   /* ── opaque backdrop behind the keys (the strip above stays see-through) ── */
   const casebg=document.createElement('div'); casebg.className='bbcasebg';
@@ -1799,18 +1862,16 @@ function buildPortrait(){
   symBtn   =mkFicon('<span class="f123">?123</span>',()=>setMode('sym'));
   emojiBtn =mkFicon(IC.emoji,()=>setMode('emoji'));
   const menuBtn=mkFicon(IC.menu,openMenu);
-  const gearBtn=mkFicon(IC.gear,()=>{ if(bridge&&bridge.openSettings) bridge.openSettings(); });
-  const micBtn =mkFicon(IC.mic,()=>{ if(bridge&&bridge.startVoice) bridge.startVoice(); else flashMsg('Voice — coming soon'); });
   // Place each control on a key column so the strip shares the keys' grid pitch:
   // left keys → shift ?123 emoji menu ; centre (over the space gap) → cursor pad ;
-  // right keys → settings mic ; far edge → ctrl alt.
+  // far edge → ctrl alt. (Mic/voice and the gear/settings icon were removed — voice
+  // isn't ready and Settings is reached from the app / occasional tips.)
   const placeFi=(el,col)=>{
     el.style.left=COL_X_CUR[col]+'px'; el.style.width=KEY_W_CUR+'px';
     el.style.top='0'; el.style.height='100%';
     fstrip.appendChild(el);
   };
   placeFi(shiftBtn,0); placeFi(symBtn,1); placeFi(emojiBtn,2); placeFi(menuBtn,3);
-  placeFi(gearBtn,6);  placeFi(micBtn,7);
 
   // Cursor control — dead-centre of the function strip (drag = move cursor). It
   // reflects the trackpad/trackball setting and can be turned off (portCursor).
@@ -1819,15 +1880,16 @@ function buildPortrait(){
     // Both variants are SQUARE and centred; the base translate is in CSS so the
     // engage pop-out scale actually applies. They pop out big on touch for precision.
     const sz=Math.round(FUNC_H*0.94);
+    const cx=Math.round(KEY_AREA_L+KEY_AREA_W/2);   // centre over the key grid (one-hand aware)
     if(CFG.portCursor==='orb'){
       // violet glowing trackball orb — tinted by the trackball colour
       orbEl.className='bborb'+(CFG.trackballLively?' lively':'');
-      orbEl.style.cssText='left:50%;top:50%;width:'+sz+'px;height:'+sz+'px;';
+      orbEl.style.cssText='left:'+cx+'px;top:50%;width:'+sz+'px;height:'+sz+'px;';
       orbEl.style.setProperty('--tb-c',CFG.trackballColor||CFG.glowColor||'#8E7BFF');
     } else {
       // square inset optical pad (default) — same surface colourway as elsewhere
       orbEl.className='bborbpad';
-      orbEl.style.cssText='left:50%;top:50%;width:'+sz+'px;height:'+sz+'px;';
+      orbEl.style.cssText='left:'+cx+'px;top:50%;width:'+sz+'px;height:'+sz+'px;';
     }
     attachOrb(orbEl); fstrip.appendChild(orbEl);
   }
@@ -1864,7 +1926,7 @@ function buildPortrait(){
   placeFk(ctrlBtn,8); placeFk(altBtn,9);
 
   // Faint separators between adjacent controls within each run (skip the centre gap).
-  [[0,1],[1,2],[2,3],[6,7],[7,8],[8,9]].forEach(([a,b])=>{
+  [[0,1],[1,2],[2,3],[8,9]].forEach(([a,b])=>{
     const sep=document.createElement('div'); sep.className='fsep';
     sep.style.left=Math.round((COL_X_CUR[a]+KEY_W_CUR+COL_X_CUR[b])/2)+'px';
     fstrip.appendChild(sep);
@@ -1886,15 +1948,13 @@ function buildPortrait(){
   mtop.append(mkTicon(IC.back,closeMenu,{chip:true}));
   const hint=document.createElement('div'); hint.className='bbmenu-hint'; hint.textContent='Quick features';
   const grid=document.createElement('div'); grid.className='bbmenu-grid';
+  // Code mode is now fully contextual (auto-on in IDE/terminal apps) — no manual
+  // toggle. GIF is removed until it's real. Voice/mic removed from the strip too.
   const cells=[
     {ic:IC.clip,   t:'Clipboard',  on:()=>{ closeMenu(); showClipboard(); }},
     {ic:IC.emoji,  t:'Emoji',      on:()=>{ closeMenu(); setMode('emoji'); }},
-    {ic:IC.hand,   t:'One-handed', on:()=>{ closeMenu(); setOneHanded(CFG.oneHanded==='off'?'right':'off'); }},
-    {ic:IC.palette,t:'Theme',      on:()=>{ closeMenu(); cycleColorway(); }},
-    {ic:'<span style="font-size:30px;font-weight:800;color:var(--v)">&lt;/&gt;</span>',
-      t:'Code', on:()=>{ closeMenu(); CFG.codeMode=!CFG.codeMode; if(bridge&&bridge.setCodeMode) bridge.setCodeMode(CFG.codeMode); flashMsg(CFG.codeMode?'Code mode on':'Code mode off'); refreshSugg(); }},
-    {ic:'<span style="font-size:38px;font-weight:800;letter-spacing:-.02em;color:var(--v)">GIF</span>',
-      t:'GIF', on:()=>{ closeMenu(); flashMsg('GIF — coming soon'); }}
+    {ic:IC.hand,   t:'One-handed', on:()=>{ closeMenu(); cycleOneHand(); }},
+    {ic:IC.palette,t:'Theme',      on:()=>{ closeMenu(); cycleColorway(); }}
   ];
   cells.forEach(c=>{
     const cell=document.createElement('div'); cell.className='bbmenu-cell';
@@ -1923,6 +1983,23 @@ function buildPortrait(){
       r.style.cssText='left:'+lft+'px;top:'+CASE_TOP+'px;height:'+caseH+'px;width:'+w+'px;background:var(--rail-bg)';
       kb.appendChild(r);
     });
+  }
+
+  /* ── one-handed wide rail (tap = cycle width, long-press = flip side) ── */
+  if(OH_W>0){
+    const caseH=BEZEL_Y+BEZEL-CASE_TOP;
+    const railL=(CFG.oneHandSide==='left')?0:(KBW-OH_W);
+    const rail=document.createElement('div'); rail.className='bboh-rail';
+    rail.style.cssText='left:'+railL+'px;top:'+CASE_TOP+'px;height:'+caseH+'px;width:'+OH_W+'px;';
+    const lbl=document.createElement('div'); lbl.className='bboh-lbl';
+    lbl.innerHTML='<span class="bboh-x">'+CFG.oneHandMult+'×</span><span class="bboh-hint">tap&nbsp;·&nbsp;hold to flip</span>';
+    rail.appendChild(lbl);
+    let lpT=0,longed=false;
+    const startLP=()=>{ longed=false; lpT=setTimeout(()=>{ longed=true; flipOneHandSide(); },480); };
+    rail.addEventListener('pointerdown',e=>{ e.preventDefault(); startLP(); });
+    rail.addEventListener('pointerup',e=>{ e.preventDefault(); clearTimeout(lpT); if(!longed) cycleOneHand(); });
+    rail.addEventListener('pointercancel',()=>clearTimeout(lpT));
+    kb.appendChild(rail);
   }
 
   /* ── silver fret bars (stretch between rails or edge-to-edge) ── */
@@ -2003,6 +2080,7 @@ function buildPortrait(){
     chinEl.style.cssText='top:'+(BEZEL_Y+BEZEL)+'px;height:'+CFG.chinH+'px';
     chinEl.textContent=chinLabel();
     kb.appendChild(chinEl);
+    startChinTips(chinEl);
   }
 
   if(!glideCanvas) initGlideCanvas(kb);
@@ -2017,47 +2095,24 @@ function scalePortrait(){
   const baseS=fit.clientWidth/KBW;
   fit.style.height=(KBH*baseS)+'px';
   kb.style.transformOrigin='top left';
-  if(CFG.oneHanded==='left'||CFG.oneHanded==='right'){
-    const OH=0.65;   // 6c — compact one-handed width (~65%)
-    const s=baseS*OH;
-    const scaledW=KBW*s, scaledH=KBH*s;
-    const left=(CFG.oneHanded==='right')?(fit.clientWidth-scaledW):0;
-    const top=(KBH*baseS)-scaledH;   // pin to the bottom of the full-height window
-    kb.style.transform='translate('+left+'px,'+top+'px) scale('+s+')';
-    positionOneHandedHandle(fit,scaledW,scaledH,top);
-  } else {
-    kb.style.transform='scale('+baseS+')';
-    if(ohHandleEl) ohHandleEl.classList.remove('show');
-  }
+  kb.style.transform='scale('+baseS+')';
 }
 
-/* ── One-handed compact mode (Phase 6) ── */
-function setOneHanded(mode){
-  CFG.oneHanded=mode;
-  if(bridge&&bridge.setOneHanded) bridge.setOneHanded(mode);
-  scalePortrait();
+/* ── One-handed side rail ── width is baked into the layout (computeLayout), so
+   changing it rebuilds the keyboard. Cycle 0→2→3→4→0; long-press flips side. */
+function setOneHand(mult,side){
+  CFG.oneHandMult=mult; if(side) CFG.oneHandSide=side;
+  if(bridge&&bridge.setOneHand) bridge.setOneHand(mult, CFG.oneHandSide);
+  if(portMode){ computeLayout(); buildPortrait(); scalePortrait(); refreshSugg(); }
 }
-function ensureOneHandedHandle(fit){
-  if(ohHandleEl&&ohHandleEl.parentNode===fit) return ohHandleEl;
-  ohHandleEl=document.createElement('div'); ohHandleEl.className='bboh-handle';
-  const swap=document.createElement('div'); swap.className='bboh-btn';
-  swap.innerHTML='<svg viewBox="0 0 24 24"><path d="M8 7 L4 11 L8 15"/><path d="M4 11 H20"/><path d="M16 9 L20 13 L16 17"/><path d="M20 13 H4"/></svg>';
-  swap.addEventListener('click',()=>setOneHanded(CFG.oneHanded==='right'?'left':'right'));
-  const expand=document.createElement('div'); expand.className='bboh-btn';
-  expand.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 9 V5 H8"/><path d="M20 9 V5 H16"/><path d="M4 15 V19 H8"/><path d="M20 15 V19 H16"/></svg>';
-  expand.addEventListener('click',()=>setOneHanded('off'));
-  ohHandleEl.append(swap,expand);
-  fit.appendChild(ohHandleEl);
-  return ohHandleEl;
+function cycleOneHand(){
+  const next={0:2,2:3,3:4,4:0}[CFG.oneHandMult||0];
+  setOneHand(next, CFG.oneHandSide);
+  flashMsg(next? ('One-handed '+next+'× · '+CFG.oneHandSide) : 'One-handed off');
 }
-function positionOneHandedHandle(fit,scaledW,scaledH,top){
-  const h=ensureOneHandedHandle(fit);
-  const gutterW=Math.max(60, fit.clientWidth-scaledW);
-  const gx=(CFG.oneHanded==='right')?0:scaledW;
-  h.style.position='absolute';
-  h.style.left=gx+'px'; h.style.top=top+'px';
-  h.style.width=gutterW+'px'; h.style.height=scaledH+'px';
-  h.classList.add('show');
+function flipOneHandSide(){
+  setOneHand(CFG.oneHandMult||2, CFG.oneHandSide==='right'?'left':'right');
+  if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
 }
 
 /* ── Clipboard panel (Phase 5) — fully on-device ── */
@@ -2090,18 +2145,30 @@ function buildClipboard(){
     e.textContent='Nothing copied yet. Text you copy will show up here.';
     clipPanelEl.appendChild(e); return;
   }
+  // Coverflow: horizontally-scrolling preview cards, the centred one magnified.
+  const flow=document.createElement('div'); flow.className='bbclip-flow sc';
   clips.forEach(txt=>{
-    const item=document.createElement('div'); item.className='bbclip-item';
-    const t=document.createElement('div'); t.className='bbclip-text'; t.textContent=txt;
+    const card=document.createElement('div'); card.className='bbclip-card';
+    const t=document.createElement('div'); t.className='bbclip-ctext'; t.textContent=txt;
+    const foot=document.createElement('div'); foot.className='bbclip-cfoot';
+    const len=document.createElement('div'); len.className='bbclip-clen'; len.textContent=txt.length+' chars';
     const del=document.createElement('div'); del.className='bbclip-del'; del.textContent='×';
-    item.addEventListener('click',()=>{
+    foot.append(len,del);
+    card.append(t,foot);
+    card.addEventListener('click',()=>{
       if(bridge) bridge.commitText(txt);
       if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
       hideClipboard();
     });
     del.addEventListener('click',e=>{ e.stopPropagation(); if(bridge&&bridge.clipDelete) bridge.clipDelete(txt); buildClipboard(); });
-    item.append(t,del); clipPanelEl.appendChild(item);
+    flow.appendChild(card);
   });
+  clipPanelEl.appendChild(flow);
+  flow.addEventListener('scroll',()=>applyMag(flow),{passive:true});
+  padStripEnds(flow);
+  const firstCard=flow.querySelector('.bbclip-card');
+  if(firstCard) centerStripOn(flow,firstCard);
+  applyMag(flow);
 }
 
 function buildNumpad(){
@@ -2614,6 +2681,48 @@ function attachToolbarPad(el){
   });
 }
 
+/* ── Scrub-to-clear ── wipe the keyboard left-right a few times (like cleaning it)
+   to clear the whole field. An Undo chip restores it for a few seconds. */
+function attachScrubClear(kb){
+  let id=-1,lastX=0,dir=0,reversals=0,t0=0,segStart=0;
+  const SEG=46, NEED=4, WIN=1300;
+  kb.addEventListener('pointerdown',e=>{ id=e.pointerId; lastX=segStart=e.clientX; dir=0; reversals=0; t0=Date.now(); },{passive:true});
+  kb.addEventListener('pointermove',e=>{
+    if(e.pointerId!==id) return;
+    const x=e.clientX, d=x-lastX; lastX=x;
+    if(Math.abs(d)<4) return;
+    const nd=d>0?1:-1;
+    if(dir===0){ dir=nd; segStart=x; return; }
+    if(nd!==dir){
+      if(Math.abs(x-segStart)>=SEG){
+        if(Date.now()-t0>WIN){ reversals=0; t0=Date.now(); }
+        reversals++; dir=nd; segStart=x;
+        if(reversals>=NEED){ reversals=0; id=-1; scrubClear(); }
+      }
+    }
+  },{passive:true});
+  const end=()=>{ id=-1; dir=0; reversals=0; };
+  kb.addEventListener('pointerup',end); kb.addEventListener('pointercancel',end);
+}
+function scrubClear(){
+  if(!bridge||!bridge.clearField) return;
+  let old=''; try{ old=bridge.clearField()||''; }catch(e){}
+  typedBuffer=''; curWord=''; checkAutoCap();
+  if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('action');
+  showUndoFlash(old);
+}
+function showUndoFlash(old){
+  if(!ribbonEl) return;
+  ribbonEl.className='bbrbn'; ribbonEl.innerHTML=''; ribbonEl.style.display='flex';
+  const lbl=document.createElement('div'); lbl.className='bbrbn-swipe-hint';
+  lbl.style.cssText='position:relative;left:0;transform:none;flex:1;font-size:28px;';
+  lbl.textContent='Cleared';
+  const undo=document.createElement('div'); undo.className='bbrbn-item primary';
+  undo.style.cssText='flex:0 0 auto;margin:6px 4px;'; undo.textContent='Undo';
+  undo.addEventListener('click',()=>{ if(old&&bridge){ bridge.commitText(old); typedBuffer=old; } refreshSugg(); });
+  ribbonEl.append(lbl,undo);
+  clearTimeout(flashMsg._t); flashMsg._t=setTimeout(refreshSugg,4000);
+}
 function flashMsg(msg){
   if(!ribbonEl) return;
   ribbonEl.innerHTML='';

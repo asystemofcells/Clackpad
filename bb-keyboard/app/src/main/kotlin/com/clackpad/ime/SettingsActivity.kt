@@ -186,6 +186,13 @@ class SettingsActivity : Activity() {
         ), prefs, d))
         gKeys.addView(hintText("“Centre console” keeps the trackpad/strip/clicks grouped in the middle. “Linear” lays everything out in one row: trackball, left keys, suggestions/emoji, right keys, then a far-right column with the switcher, ctrl/alt and click buttons.", d))
 
+        gKeys.addView(sectionLabel("One-handed", d))
+        gKeys.addView(radioPicker("one_hand_side", "right", listOf(
+            "right" to "Rail on the right",
+            "left"  to "Rail on the left"
+        ), prefs, d))
+        gKeys.addView(hintText("Turn it on from the keyboard's ⊞ menu → One-handed. A wide rail on the chosen side shifts the keys toward your thumb — tap the rail to cycle 2×/3×/4× width, long-press it to flip sides.", d))
+
         // ════════════════════════════════════════════════════════════════════════
         //  GROUP 2 — Appearance
         // ════════════════════════════════════════════════════════════════════════

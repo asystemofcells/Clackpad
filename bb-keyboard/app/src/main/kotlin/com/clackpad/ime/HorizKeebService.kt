@@ -1,5 +1,9 @@
 package com.clackpad.ime
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -317,17 +321,25 @@ class HorizKeebService : InputMethodService() {
                 .edit().putString("colorway", cw).apply()
         }
 
-        /** Persist the one-handed mode ("off" | "left" | "right"). */
+        /** Persist the one-handed side rail: width multiplier + side. */
         @JavascriptInterface
-        fun setOneHanded(mode: String) {
-            prefs().edit().putString("one_handed", mode).apply()
+        fun setOneHand(mult: Int, side: String) {
+            prefs().edit().putInt("one_hand_mult", mult).putString("one_hand_side", side).apply()
         }
 
-        /** 6a — persist the manual code-mode toggle. */
+        /** Scrub-to-clear: select-all + delete the whole field, returning the old
+            text so the keyboard can offer an Undo. */
         @JavascriptInterface
-        fun setCodeMode(on: Boolean) {
-            currentCodeMode = on
-            prefs().edit().putBoolean("code_mode_manual", on).apply()
+        fun clearField(): String {
+            val ic = currentInputConnection ?: return ""
+            val old = runCatching {
+                ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString()
+            }.getOrNull() ?: ""
+            ic.beginBatchEdit()
+            ic.performContextMenuAction(android.R.id.selectAll)
+            ic.commitText("", 1)
+            ic.endBatchEdit()
+            return old
         }
 
         /** Recent clipboard entries as a JSON array of strings (newest first). */
@@ -550,6 +562,45 @@ class HorizKeebService : InputMethodService() {
         lastGlyphPush = -1f
     }
 
+    // ──────────────────────────────────────────────
+    // Occasional discovery tips in the notification shade (rate-limited; the chin
+    // also flashes tips). Best-effort: silently skips if notifications are blocked.
+    // ──────────────────────────────────────────────
+    private val TIP_NOTIFS = listOf(
+        "Swipe the spacebar right for a comma, left for a period.",
+        "Scrub left–right across the keys to clear the whole field.",
+        "Tap the side rail to switch to one-handed typing.",
+        "Long-press a key to type its alternate symbol.",
+        "Open Clackpad Settings to theme keys, add rows, and more."
+    )
+    private fun maybeShowTipNotification() {
+        val p = prefs()
+        val count = p.getInt("tip_notif_count", 0)
+        if (count >= TIP_NOTIFS.size) return
+        val now = System.currentTimeMillis()
+        if (now - p.getLong("tip_notif_last", 0L) < 24L * 60 * 60 * 1000) return
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val chId = "clackpad_tips"
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(
+                NotificationChannel(chId, "Clackpad tips", NotificationManager.IMPORTANCE_LOW))
+        }
+        val pi = PendingIntent.getActivity(this, 0,
+            Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE)
+        val tip = TIP_NOTIFS[count]
+        val n = Notification.Builder(this, chId)
+            .setSmallIcon(android.R.drawable.ic_menu_edit)
+            .setContentTitle("Clackpad tip")
+            .setContentText(tip)
+            .setStyle(Notification.BigTextStyle().bigText(tip))
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        runCatching { nm.notify(7001, n) }
+        p.edit().putInt("tip_notif_count", count + 1).putLong("tip_notif_last", now).apply()
+    }
+
     // Never enter landscape fullscreen "extract" mode — we manage our own UI.
     override fun onEvaluateFullscreenMode(): Boolean = false
 
@@ -632,10 +683,10 @@ class HorizKeebService : InputMethodService() {
             android.text.InputType.TYPE_CLASS_PHONE -> "num"
             else -> "letters"
         }
-        // 6a — code-aware: auto-enable code mode in known IDE/terminal apps.
+        // 6a — code-aware: code mode is now purely contextual (auto-on in known
+        // IDE/terminal apps); there's no manual toggle.
         val pkg = info?.packageName ?: ""
-        val codeAuto = CODE_PACKAGES.any { pkg.contains(it) }
-        currentCodeMode = codeAuto || prefs().getBoolean("code_mode_manual", false)
+        currentCodeMode = CODE_PACKAGES.any { pkg.contains(it) }
         populateInputView()
         // Pointer service may have become available / authorised since onCreate.
         val dm = resources.displayMetrics
@@ -645,6 +696,7 @@ class HorizKeebService : InputMethodService() {
         // no overlay window is used for the keyboard itself.
         hideOverlay()
         startAmbientGlyph()
+        maybeShowTipNotification()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -835,7 +887,8 @@ class HorizKeebService : InputMethodService() {
                               .replace("\"", "")
         val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
         val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
-        val oneHanded    = (p.getString("one_handed", "off") ?: "off")
+        val oneHandMult  = p.getInt("one_hand_mult", 0)
+        val oneHandSide  = (p.getString("one_hand_side", "right") ?: "right")
         val altGlyphs    = p.getBoolean("os7_sym", false)
         val suggSize     = p.getFloat("sugg_size", 1.0f)
         val adaptiveRow  = p.getBoolean("adaptive_row", false)
@@ -859,7 +912,7 @@ class HorizKeebService : InputMethodService() {
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
-            """"oneHanded":"$oneHanded","altGlyphs":$altGlyphs,"suggSize":$suggSize,""" +
+            """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,""" +
             """"portCursor":"$portCursor","padBloom":"$padBloom","ambientGlyph":$ambientGlyph,"altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","snippets":$snippets,""" +
