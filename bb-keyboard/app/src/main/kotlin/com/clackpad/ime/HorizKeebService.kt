@@ -778,6 +778,8 @@ class HorizKeebService : InputMethodService() {
         val dblspace     = p.getBoolean("dblspace_on", true)
         val autocorrect  = p.getBoolean("autocorrect_on", true)
         val longpress    = p.getInt("longpress_ms", 300)
+        val dblTapMs     = p.getInt("dbltap_ms", 300)
+        val tbLively     = p.getBoolean("trackball_lively", false)
         val puncRow      = p.getBoolean("punc_row", false)
         val symRow       = p.getBoolean("sym_row", false)
         val popup        = p.getBoolean("popup_on", true)
@@ -804,7 +806,8 @@ class HorizKeebService : InputMethodService() {
         val snippets     = snippetsJson(p.getString("snippets", "") ?: "")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
-            """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,""" +
+            """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
+            """"trackballLively":$tbLively,""" +
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +

@@ -28,8 +28,17 @@
         <activity
             android:name=".SettingsActivity"
             android:label="Clackpad Settings"
-            android:exported="false"
-            android:theme="@android:style/Theme.DeviceDefault.Light.DarkActionBar" />
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.Light.DarkActionBar">
+            <!-- Accept Clackpad config files opened from a file manager -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" android:mimeType="application/json" />
+                <data android:scheme="file" android:mimeType="application/json" />
+            </intent-filter>
+        </activity>
 
         <!-- Shizuku — optional system-pointer control. Injection runs in the
              Shizuku process, so this app declares no restricted permission. -->

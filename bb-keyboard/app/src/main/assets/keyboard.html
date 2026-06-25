@@ -607,6 +607,9 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
           mask:radial-gradient(circle at var(--mx,50%) var(--my,50%),#000 0%,#000 8%,rgba(0,0,0,.35) 26%,transparent 46%);
   transition:opacity .14s;}
 .padbloom.show{opacity:.85;}
+/* "Lively" trackball — the colour continuously shifts instead of staying static */
+@keyframes tbHue{from{filter:hue-rotate(0deg);}to{filter:hue-rotate(360deg);}}
+.bborb.lively,.lport-tball.lively{animation:tbHue 6s linear infinite;}
 /* inset optical pad cursor variant (portCursor='pad') — a SQUARE pad */
 .bborbpad{position:absolute;border-radius:16px;z-index:8;touch-action:none;cursor:crosshair;overflow:hidden;
   transform:translate(-50%,-50%);
@@ -815,6 +818,7 @@ const CFG={
   dblspace:true,
   autocorrect:true,   // auto-replace obvious spelling mistakes on space
   longpressMs:300,
+  dblTapMs:300,        // double-tap detection window (ms) for alt/shift gestures
   keyH:1.0,           // per-row key height multiplier (0.8–1.5)
   puncRow:false,      // optional punctuation key row below row 3
   symRow:false,       // optional number/symbol row above QWERTY
@@ -1290,7 +1294,7 @@ function altGestureFire(reg, dist, held){
   if(ag==='doubletap'){
     if(dist>=14) return false;
     const now=Date.now();
-    if(reg._lt && (now-reg._lt)<320){            // 2nd quick tap → replace letter with alt
+    if(reg._lt && (now-reg._lt)<(CFG.dblTapMs||300)){   // 2nd quick tap → replace letter with alt
       reg._lt=0;
       if(bridge) bridge.deleteBack();
       if(typedBuffer) typedBuffer=typedBuffer.slice(0,-1);
@@ -1680,7 +1684,7 @@ function buildPortrait(){
   (function(){
     let downT=0, wasOn=false, lastTap=0;
     const down=e=>{ e.preventDefault();
-      if(Date.now()-lastTap<320){ lastTap=0; setCapsLock(!capsLock); shiftHeld=true; return; }  // double-tap → caps lock
+      if(Date.now()-lastTap<(CFG.dblTapMs||300)){ lastTap=0; setCapsLock(!capsLock); shiftHeld=true; return; }  // double-tap → caps lock
       lastTap=Date.now(); downT=Date.now(); wasOn=shiftOn; shiftHeld=true; shiftUsed=false;
       if(!shiftOn) setShift(true); repaintKeys(); };
     const up=e=>{ e.preventDefault(); shiftHeld=false;
@@ -1713,7 +1717,7 @@ function buildPortrait(){
     const sz=Math.round(FUNC_H*0.94);
     if(CFG.portCursor==='orb'){
       // violet glowing trackball orb — tinted by the trackball colour
-      orbEl.className='bborb';
+      orbEl.className='bborb'+(CFG.trackballLively?' lively':'');
       orbEl.style.cssText='left:50%;top:50%;width:'+sz+'px;height:'+sz+'px;';
       orbEl.style.setProperty('--tb-c',CFG.trackballColor||CFG.glowColor||'#8E7BFF');
     } else {
@@ -2123,8 +2127,11 @@ function buildLandPort(){
   const isTrackball=(CFG.portCursor||'orb')==='orb';
   const lpTpad=document.createElement('div');
   lpTpad.className=isTrackball?'lport-tball':'lport-tpad';
-  const padSz=Math.min(TPW, cH-24);               // SQUARE side
+  // The round trackball gets extra inset so its chrome ring/glow never touches the
+  // console edges; the flat pad can fill more of the column.
+  const padSz=isTrackball?Math.min(TPW-28, cH-40):Math.min(TPW, cH-24);
   const padLeft=CGX+PADIN+(TPW-padSz)/2, padTop=cTop+(cH-padSz)/2;
+  if(isTrackball&&CFG.trackballLively) lpTpad.classList.add('lively');
   if(isTrackball){
     lpTpad.style.cssText='position:absolute;left:'+padLeft+'px;top:'+padTop+'px;width:'+padSz+'px;height:'+padSz+'px;';
     lpTpad.style.setProperty('--tb-c',CFG.trackballColor||'#8E7BFF');
@@ -2476,24 +2483,30 @@ function decodeGlide(visited){
   const results=WORDS
     .filter(w=>w.length>=2&&w[0]===start&&w[w.length-1]===end)
     .map(w=>({w,s:score(w)}))
-    .filter(x=>x.s>0.45)
+    .filter(x=>x.s>0.4)
     .sort((a,b)=>b.s-a.s)
-    .slice(0,3)
+    .slice(0,4)
     .map(x=>x.w);
   return results;
 }
 
 function showGlideRibbon(cands){
   if(!ribbonEl||!cands.length) return;
+  ribbonEl.className='bbrbn';   // clean (non-scrolling) chips so they render reliably
   ribbonEl.innerHTML='';
   ribbonEl.style.display='flex';
-  const cap=shiftOn||typedBuffer.length===0||/[.!?]\s$/.test(typedBuffer)||/\n$/.test(typedBuffer);
+  const cap=shiftOn||capsLock||typedBuffer.length===0||/[.!?]\s$/.test(typedBuffer)||/\n$/.test(typedBuffer);
   const mkGItem=(word,isPrimary)=>{
     const text=cap?word.charAt(0).toUpperCase()+word.slice(1):word;
     const el=document.createElement('div');
     el.className='bbrbn-item'+(isPrimary?' primary':'');
     el.textContent=text;
-    el.addEventListener('click',()=>commitGlideWord(word,cap));
+    // tapping an alternative swaps it for the word glide just auto-typed
+    el.addEventListener('click',()=>{
+      if(lastGlideOut&&bridge){ for(let i=0;i<lastGlideOut.length+1;i++) bridge.deleteBack();
+        typedBuffer=typedBuffer.slice(0,-(lastGlideOut.length+1)); }
+      commitGlideWord(word,cap);
+    });
     return el;
   };
   const sep=()=>{ const s=document.createElement('div'); s.className='bbrbn-sep'; return s; };
@@ -2506,11 +2519,12 @@ function showGlideRibbon(cands){
   }
 }
 
+let lastGlideOut='';
 function commitGlideWord(word,cap){
   if(!word||!bridge) return;
   const out=cap?word.charAt(0).toUpperCase()+word.slice(1):word;
   bridge.commitText(out+' ');
-  typedBuffer+=out+' '; curWord='';
+  typedBuffer+=out+' '; curWord=''; lastGlideOut=out;
   if(shiftOn&&!capsLock&&!shiftHeld) setShift(false);
   checkAutoCap();
   if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('swipe');
@@ -2597,7 +2611,13 @@ function attachSwipeGesture(kb){
     if(glideActive&&glideVisited.length>=2&&!cursorModeOn){
       const cands=decodeGlide(glideVisited);
       clearGlideTrail();
-      if(cands.length) showGlideRibbon(cands);
+      if(cands.length){
+        // auto-type the best match immediately (real glide-typing); alternatives
+        // stay in the strip so you can tap a different word to swap it in.
+        const cap=shiftOn||capsLock||typedBuffer.length===0||/[.!?]\s$/.test(typedBuffer)||/\n$/.test(typedBuffer);
+        commitGlideWord(cands[0],cap);
+        if(cands.length>1) showGlideRibbon(cands);
+      }
     } else if(glideStartKey){
       clearGlideTrail();
     }

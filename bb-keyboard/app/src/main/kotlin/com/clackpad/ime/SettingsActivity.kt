@@ -203,6 +203,10 @@ class SettingsActivity : Activity() {
             "off"       to "Off (use the alt key only)"
         ), prefs, d))
         root.addView(hintText("How to type a key's alt symbol (its corner glyph) without the alt key. Double-tap and swipe leave long-press free for CAPS; choosing Long-press maps it to the alt symbol instead.", d))
+        root.addView(intSeekRow("Long-press hold (ms)", "longpress_ms", 150, 600, 300, prefs, d,
+            hint = "How long to hold a key before the long-press action fires."))
+        root.addView(intSeekRow("Double-tap window (ms)", "dbltap_ms", 150, 500, 300, prefs, d,
+            hint = "Max gap between two taps to count as a double-tap (alt gesture & shift caps-lock)."))
 
         // ── Trackpad & cursor ──────────────────────────────────────────────────
         // One control drives the cursor in BOTH orientations: the centred control
@@ -218,6 +222,8 @@ class SettingsActivity : Activity() {
 
         // Trackball color picker (preset swatches)
         root.addView(sectionLabel("Trackball Colour", d))
+        root.addView(switchRow("Lively colour (shifting)", "trackball_lively", false, prefs, d))
+        root.addView(hintText("Continuously cycles the trackball/orb colour instead of a static hue.", d))
         root.addView(radioPicker("trackball_color", "#8E7BFF", listOf(
             "#8E7BFF" to "Violet (Default)",
             "#6e6e6e" to "Classic Grey",
@@ -282,8 +288,6 @@ class SettingsActivity : Activity() {
         root.addView(hintText("Tap space twice in the preview to end a sentence with “. ”.", d))
         root.addView(switchRow("Auto-replace spelling mistakes", "autocorrect_on", true, prefs, d))
         root.addView(hintText("Fixes obvious typos on space (e.g. “teh” → “the”). On by default.", d))
-        root.addView(intSeekRow("Long-press to capitalize (ms)", "longpress_ms", 150, 600, 300, prefs, d,
-            hint = "Hold a key this long to type its capital letter."))
         root.addView(switchRow("Key press popup", "popup_on", true, prefs, d))
         root.addView(hintText("Shows a floating bubble above each key when tapped.", d))
         root.addView(switchRow("Vibrate on keypress", "vibrate_on", true, prefs, d))
@@ -352,7 +356,14 @@ class SettingsActivity : Activity() {
         // ── Pro ─────────────────────────────────────────────────────────────────
         root.addView(divider(d))
         root.addView(sectionLabel("Clackpad Pro", d))
-        root.addView(hintText("Clackpad is free forever. A small \"mdhv.xyz\" mark sits on the keyboard chin; a one-time $1 Pro unlock to remove it is coming soon.", d))
+        root.addView(hintText("Clackpad is free forever. A small engraved “BALIGA” mark sits on the keyboard chin; making it customisable is coming with Pro.", d))
+
+        // ── Backup & Restore ────────────────────────────────────────────────────
+        root.addView(divider(d))
+        root.addView(sectionLabel("Backup & Restore", d))
+        root.addView(actionButton("Save configuration to file", d) { exportConfig() })
+        root.addView(actionButton("Load configuration from file", d) { importConfigPick() })
+        root.addView(hintText("Saves a local copy of all your settings as a .json file, or loads one to restore them. You can also open a saved Clackpad config from your Files app to apply it.", d))
 
         // ── About ─────────────────────────────────────────────────────────────────
         root.addView(divider(d))
@@ -376,7 +387,107 @@ class SettingsActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         outer.addView(buildPreviewDock(d))
         setContentView(outer)
+
+        // If launched by opening a Clackpad config file, import it.
+        if (intent?.action == Intent.ACTION_VIEW) intent?.data?.let { importConfigFrom(it) }
     }
+
+    // ── Backup & restore (save/load all settings as a portable .json) ────────────
+    private val REQ_EXPORT = 4801
+    private val REQ_IMPORT = 4802
+
+    /** A simple full-width action button used in the settings list. */
+    private fun actionButton(label: String, d: Float, onTap: () -> Unit): View =
+        Button(this).apply {
+            text = label
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#2A2350"))
+            textSize = 16f
+            val m = (10 * d).toInt()
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = m }
+            setOnClickListener { onTap() }
+        }
+
+    /** Serialize every saved preference (with its type) to a portable JSON string. */
+    private fun configJson(): String {
+        val prefsObj = org.json.JSONObject()
+        for ((k, v) in prefs.all) {
+            val item = org.json.JSONObject()
+            when (v) {
+                is Boolean -> { item.put("t", "b"); item.put("v", v) }
+                is Int     -> { item.put("t", "i"); item.put("v", v) }
+                is Float   -> { item.put("t", "f"); item.put("v", v.toDouble()) }
+                is Long    -> { item.put("t", "l"); item.put("v", v) }
+                is String  -> { item.put("t", "s"); item.put("v", v) }
+                else -> continue
+            }
+            prefsObj.put(k, item)
+        }
+        return org.json.JSONObject()
+            .put("clackpad_config", 1)
+            .put("prefs", prefsObj)
+            .toString(2)
+    }
+
+    private fun exportConfig() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "clackpad-config.json")
+        }
+        try { startActivityForResult(intent, REQ_EXPORT) }
+        catch (e: Exception) { toast("Couldn't open the file picker.") }
+    }
+
+    private fun importConfigPick() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        try { startActivityForResult(intent, REQ_IMPORT) }
+        catch (e: Exception) { toast("Couldn't open the file picker.") }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != Activity.RESULT_OK) return
+        val uri = data?.data ?: return
+        when (requestCode) {
+            REQ_EXPORT -> try {
+                contentResolver.openOutputStream(uri)?.use { it.write(configJson().toByteArray()) }
+                toast("Settings saved.")
+            } catch (e: Exception) { toast("Save failed.") }
+            REQ_IMPORT -> importConfigFrom(uri)
+        }
+    }
+
+    private fun importConfigFrom(uri: Uri) {
+        try {
+            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return
+            val root = org.json.JSONObject(text)
+            val o = root.optJSONObject("prefs") ?: run { toast("Not a Clackpad config."); return }
+            val e = prefs.edit()
+            for (k in o.keys()) {
+                val it = o.getJSONObject(k)
+                when (it.getString("t")) {
+                    "b" -> e.putBoolean(k, it.getBoolean("v"))
+                    "i" -> e.putInt(k, it.getInt("v"))
+                    "f" -> e.putFloat(k, it.getDouble("v").toFloat())
+                    "l" -> e.putLong(k, it.getLong("v"))
+                    "s" -> e.putString(k, it.getString("v"))
+                }
+            }
+            e.apply()
+            toast("Settings restored.")
+            recreate()
+        } catch (e: Exception) { toast("Couldn't read that config file.") }
+    }
+
+    private fun toast(msg: String) =
+        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
 
     /** The always-visible WYSIWYG keyboard preview docked at the bottom of Settings. */
     private fun buildPreviewDock(d: Float): View {
