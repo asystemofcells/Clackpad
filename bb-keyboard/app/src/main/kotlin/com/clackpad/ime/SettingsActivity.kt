@@ -345,9 +345,7 @@ class SettingsActivity : Activity() {
         // ── Pro ─────────────────────────────────────────────────────────────────
         root.addView(divider(d))
         root.addView(sectionLabel("Clackpad Pro", d))
-        root.addView(hintText("Clackpad is free forever. A one-time $1 Pro unlock removes the small \"mdhv.xyz\" mark on the keyboard chin. Everything else stays free.", d))
-        root.addView(switchRow("Remove mdhv.xyz watermark (Pro)", "pro_unlocked", false, prefs, d))
-        root.addView(hintText("Store builds gate this behind the one-time $1 in-app purchase.", d))
+        root.addView(hintText("Clackpad is free forever. A small \"mdhv.xyz\" mark sits on the keyboard chin; a one-time $1 Pro unlock to remove it is coming soon.", d))
 
         // ── About ─────────────────────────────────────────────────────────────────
         root.addView(divider(d))
