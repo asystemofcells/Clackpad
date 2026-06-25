@@ -280,6 +280,8 @@ class SettingsActivity : Activity() {
         root.addView(hintText("Try it in the preview: the first letter and letters after . ! ? capitalize.", d))
         root.addView(switchRow("Double-space inserts period", "dblspace_on", true, prefs, d))
         root.addView(hintText("Tap space twice in the preview to end a sentence with “. ”.", d))
+        root.addView(switchRow("Auto-replace spelling mistakes", "autocorrect_on", true, prefs, d))
+        root.addView(hintText("Fixes obvious typos on space (e.g. “teh” → “the”). On by default.", d))
         root.addView(intSeekRow("Long-press to capitalize (ms)", "longpress_ms", 150, 600, 300, prefs, d,
             hint = "Hold a key this long to type its capital letter."))
         root.addView(switchRow("Key press popup", "popup_on", true, prefs, d))

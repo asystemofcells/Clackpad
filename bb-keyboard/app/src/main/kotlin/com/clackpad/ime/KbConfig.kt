@@ -45,6 +45,7 @@ object KbConfig {
         val padOn        = p.getBoolean("toolbar_pad", false)
         val autocap      = p.getBoolean("autocap_on", true)
         val dblspace     = p.getBoolean("dblspace_on", true)
+        val autocorrect  = p.getBoolean("autocorrect_on", true)
         val longpress    = p.getInt("longpress_ms", 300)
         val puncRow      = p.getBoolean("punc_row", false)
         val symRow       = p.getBoolean("sym_row", false)
@@ -68,7 +69,7 @@ object KbConfig {
         val lang2        = (p.getString("lang2", "off") ?: "off")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$padOn,""" +
-            """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
+            """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,""" +
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +

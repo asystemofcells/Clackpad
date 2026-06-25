@@ -117,6 +117,30 @@ class HorizKeebService : InputMethodService() {
         }
 
         /**
+         * Ctrl+<letter> command from the on-screen ctrl key — copy/paste/cut/
+         * select-all/undo/redo. Sent as a hardware-style key event with CTRL meta.
+         */
+        @JavascriptInterface
+        fun keyCombo(ch: String) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val code = when (ch.lowercase().firstOrNull()) {
+                    'a' -> KeyEvent.KEYCODE_A
+                    'c' -> KeyEvent.KEYCODE_C
+                    'v' -> KeyEvent.KEYCODE_V
+                    'x' -> KeyEvent.KEYCODE_X
+                    'z' -> KeyEvent.KEYCODE_Z
+                    'y' -> KeyEvent.KEYCODE_Y
+                    else -> return@post
+                }
+                val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+                val t = android.os.SystemClock.uptimeMillis()
+                ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
+                ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+            }
+        }
+
+        /**
          * Double-tap-to-select: select the word surrounding the cursor by
          * inspecting the text on each side and re-anchoring the selection.
          * Play-Store-safe — uses only InputConnection, no system pointer.
@@ -730,8 +754,12 @@ class HorizKeebService : InputMethodService() {
             (if (puncRow) 80.0 else 0.0)
         // 3 base frets + one extra fret above each optional row that's shown
         val frets = 3 + (if (adpRow) 1 else 0) + (if (symRow) 1 else 0) + (if (puncRow) 1 else 0)
-        // SUGG_H(112) + FUNC_H(118) + LIP(20) + frets*fretH + keyRows*keyH + BEZEL(40) + chin
-        return 290.0 + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
+        // Top bands: SUGG_H grows with suggSize (matches keyboard.html computeLayout),
+        // FUNC_H=118. base = SUGG_H + FUNC_H + LIP(20) + BEZEL(40).
+        val ss = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
+        val suggH = Math.round(110.0 * ss)
+        val topBands = suggH + 118 + 20 + 40
+        return topBands + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
     }
 
     /** JSON config pushed to keyboard.html via applyConfig(). */
@@ -748,6 +776,7 @@ class HorizKeebService : InputMethodService() {
         val pad          = p.getBoolean("toolbar_pad", false)
         val autocap      = p.getBoolean("autocap_on", true)
         val dblspace     = p.getBoolean("dblspace_on", true)
+        val autocorrect  = p.getBoolean("autocorrect_on", true)
         val longpress    = p.getInt("longpress_ms", 300)
         val puncRow      = p.getBoolean("punc_row", false)
         val symRow       = p.getBoolean("sym_row", false)
@@ -775,7 +804,7 @@ class HorizKeebService : InputMethodService() {
         val snippets     = snippetsJson(p.getString("snippets", "") ?: "")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
-            """"autocap":$autocap,"dblspace":$dblspace,"longpressMs":$longpress,""" +
+            """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,""" +
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
