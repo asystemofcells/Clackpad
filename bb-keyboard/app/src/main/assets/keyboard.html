@@ -2079,17 +2079,36 @@ function buildLandPortLinear(){
     const fr=document.createElement('div'); fr.className='lport-fret';
     fr.style.cssText='left:'+x+'px;width:'+w+'px;top:'+fy+'px;height:'+FRL+'px;'; cv.appendChild(fr); }); });
 
+  // far-LEFT column: trackball/pad (top) + ctrl/alt row (bottom)
+  const modH=84, tbAreaH=colH-modH-10;
   const isTB=(CFG.portCursor||'orb')==='orb';
   const lpTpad=document.createElement('div'); lpTpad.className=isTB?'lport-tball':'lport-tpad';
-  const tsz=isTB?Math.min(TBW-28,colH-20):Math.min(TBW,colH);
-  const tL=xTB+(TBW-tsz)/2, tT=colY+(colH-tsz)/2;
+  const tsz=isTB?Math.min(TBW-28,tbAreaH-12):Math.min(TBW,tbAreaH);
+  const tL=xTB+(TBW-tsz)/2, tT=colY+(tbAreaH-tsz)/2;
   lpTpad.style.cssText='position:absolute;left:'+tL+'px;top:'+tT+'px;width:'+tsz+'px;height:'+tsz+'px;';
   if(isTB){ lpTpad.style.setProperty('--tb-c',CFG.trackballColor||'#8E7BFF'); if(CFG.trackballLively) lpTpad.classList.add('lively'); }
   else lpTpad.innerHTML='<div class="lport-tpad-glow"></div><div class="lport-tplabel">Trackpad</div>';
-  const engGeom=isTB?(function(){const s=colH;return{l:Math.max(6,xTB+TBW/2-s/2),t:colY,w:s,h:s};})()
-                    :{l:xTB,t:colY,w:TBW,h:colH};
+  const engGeom=isTB?(function(){const s=tbAreaH;return{l:Math.max(6,xTB+TBW/2-s/2),t:colY,w:s,h:s};})()
+                    :{l:xTB,t:colY,w:TBW,h:tbAreaH};
   attachLandPad(lpTpad,{base:{l:tL,t:tT,w:tsz,h:tsz},eng:engGeom});
   cv.appendChild(lpTpad);
+  // ctrl + alt under the trackball
+  const modTop=colY+tbAreaH+10, lHalf=Math.round((TBW-8)/2);
+  lpCtrlBtn=document.createElement('div'); lpCtrlBtn.className='lport-alt'; lpCtrlBtn.textContent='ctrl';
+  lpCtrlBtn.style.cssText='left:'+xTB+'px;top:'+modTop+'px;width:'+lHalf+'px;height:'+modH+'px;';
+  lpCtrlBtn.classList.toggle('active',ctrlOn);
+  lpCtrlBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); setCtrl(!ctrlOn); });
+  cv.appendChild(lpCtrlBtn);
+  lpAltBtn=document.createElement('div'); lpAltBtn.className='lport-alt'; lpAltBtn.textContent='alt';
+  lpAltBtn.style.cssText='left:'+(xTB+lHalf+8)+'px;top:'+modTop+'px;width:'+lHalf+'px;height:'+modH+'px;';
+  lpAltBtn.classList.toggle('active',altOn);
+  (function(){ let downT=0, wasOn=false;
+    lpAltBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); downT=Date.now(); wasOn=altOn; altHeld=true; altUsed=false; setAlt(true); });
+    lpAltBtn.addEventListener('pointerup',e=>{ e.preventDefault(); const quick=(Date.now()-downT)<260; altHeld=false;
+      if(wasOn){ setAlt(false); return; } if(!(quick&&!altUsed)) setAlt(false); });
+    lpAltBtn.addEventListener('pointercancel',()=>{ altHeld=false; setAlt(false); });
+  })();
+  cv.appendChild(lpAltBtn);
 
   let slot=0; const R1N='1234567890'.split(''), R2S='@#$_&-+()/'.split('');
   ['Q','W','E','R','T'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lxk(i),y:R1Y,w:KWL,h:R1HL,p:c,a:R1N[i],row:1,col:i,slot:slot++})));
@@ -2107,9 +2126,10 @@ function buildLandPortLinear(){
   lpStripEl.style.cssText='left:'+xSUG+'px;top:'+colY+'px;width:'+SUGW+'px;height:'+colH+'px;';
   cv.appendChild(lpStripEl);
 
-  const togH=Math.round(colH*0.30), modH=Math.round(colH*0.24);
+  // far-RIGHT column: content switcher (top) + Left/Right click (below)
+  const togH2=Math.round(colH*0.34);
   lpModeTogEl=document.createElement('div'); lpModeTogEl.className='lport-modetog';
-  lpModeTogEl.style.cssText='left:'+xFR+'px;top:'+colY+'px;width:'+FRW+'px;height:'+togH+'px;';
+  lpModeTogEl.style.cssText='left:'+xFR+'px;top:'+colY+'px;width:'+FRW+'px;height:'+togH2+'px;';
   const arL=document.createElement('div'); arL.className='mt-ar'; arL.textContent='‹';
   const togIco=document.createElement('div'); togIco.className='mt-ico';
   const arR=document.createElement('div'); arR.className='mt-ar'; arR.textContent='›';
@@ -2118,23 +2138,7 @@ function buildLandPortLinear(){
   togIco.addEventListener('click',()=>cycleLandStrip(1));
   lpModeTogEl.append(arL,togIco,arR); cv.appendChild(lpModeTogEl);
 
-  const modTop=colY+togH+10, halfW=Math.round((FRW-8)/2);
-  lpCtrlBtn=document.createElement('div'); lpCtrlBtn.className='lport-alt'; lpCtrlBtn.textContent='ctrl';
-  lpCtrlBtn.style.cssText='left:'+xFR+'px;top:'+modTop+'px;width:'+halfW+'px;height:'+modH+'px;';
-  lpCtrlBtn.classList.toggle('active',ctrlOn);
-  lpCtrlBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); setCtrl(!ctrlOn); });
-  cv.appendChild(lpCtrlBtn);
-  lpAltBtn=document.createElement('div'); lpAltBtn.className='lport-alt'; lpAltBtn.textContent='alt';
-  lpAltBtn.style.cssText='left:'+(xFR+halfW+8)+'px;top:'+modTop+'px;width:'+halfW+'px;height:'+modH+'px;';
-  lpAltBtn.classList.toggle('active',altOn);
-  (function(){ let downT=0, wasOn=false;
-    lpAltBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); downT=Date.now(); wasOn=altOn; altHeld=true; altUsed=false; setAlt(true); });
-    lpAltBtn.addEventListener('pointerup',e=>{ e.preventDefault(); const quick=(Date.now()-downT)<260; altHeld=false;
-      if(wasOn){ setAlt(false); return; } if(!(quick&&!altUsed)) setAlt(false); });
-    lpAltBtn.addEventListener('pointercancel',()=>{ altHeld=false; setAlt(false); });
-  })();
-  cv.appendChild(lpAltBtn);
-  const clkTop=modTop+modH+10;
+  const clkTop=colY+togH2+12;
   lpClickBoxEl=document.createElement('div'); lpClickBoxEl.className='lport-clickbox';
   lpClickBoxEl.style.cssText='left:'+xFR+'px;top:'+clkTop+'px;width:'+FRW+'px;height:'+(colY+colH-clkTop)+'px;';
   cv.appendChild(lpClickBoxEl);
