@@ -240,16 +240,15 @@ body{
 .bbfstrip .fi .f123{font-size:40px;font-weight:700;letter-spacing:-.02em;}
 .bbfstrip .fi.active{color:var(--v);} .bbfstrip .fi.active svg{stroke:var(--v);}
 .bbfstrip .fi:active{filter:brightness(.6);}
-/* right cluster: ctrl + alt, styled like keys with key-spacing */
-.bbf-r{position:absolute;right:24px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:14px;}
-.bbf-r .fkey{font-size:40px;font-weight:700;color:var(--tool-ic);letter-spacing:.04em;
-  min-width:104px;text-align:center;padding:14px 22px;border-radius:14px;
+/* ctrl + alt — styled like keys, positioned per column at build time */
+.bbfstrip .fkey{font-size:40px;font-weight:700;color:var(--tool-ic);letter-spacing:.04em;
+  width:110px;box-sizing:border-box;text-align:center;padding:14px 0;border-radius:14px;
   border:1.5px solid rgba(255,255,255,.18);
   background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02));
   box-shadow:0 2px 4px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08);
   cursor:pointer;user-select:none;opacity:.94;touch-action:none;}
-.bbf-r .fkey.active{color:#fff;background:var(--v);border-color:var(--v);opacity:1;box-shadow:0 0 14px 2px var(--vs);}
-.bbf-r .fkey.caps,.bbfstrip .fi.caps{color:var(--v);}
+.bbfstrip .fkey.active{color:#fff;background:var(--v);border-color:var(--v);opacity:1;box-shadow:0 0 14px 2px var(--vs);}
+.bbfstrip .fkey.caps,.bbfstrip .fi.caps{color:var(--v);}
 
 /* Emoji category picker — fills the key grid in emoji mode (icons sit ON the keys,
    instead of the alphabet) as a grid of large tiles. */
@@ -1784,8 +1783,8 @@ function buildPortrait(){
     attachOrb(orbEl); fstrip.appendChild(orbEl);
   }
 
-  // Right cluster: ctrl + alt, both styled like keys.
-  const fR=document.createElement('div'); fR.className='bbf-r';
+  // ctrl + alt, styled like keys and placed on the two rightmost key columns so
+  // they sit apart (key-spacing) instead of as a cramped pair.
   // ctrl — command modifier (copy/paste/cut/select-all/undo/redo via Ctrl+key).
   ctrlBtn=document.createElement('div'); ctrlBtn.className='fkey fctrl'; ctrlBtn.textContent='ctrl';
   ctrlBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); setCtrl(!ctrlOn); });
@@ -1804,8 +1803,16 @@ function buildPortrait(){
     altBtn.addEventListener('pointerup',up);
     altBtn.addEventListener('pointercancel',()=>{ altHeld=false; setAlt(false); });
   })();
-  fR.append(ctrlBtn,altBtn);
-  fstrip.appendChild(fR);
+  // Centre each modifier in its column (boxes are narrower than a key, leaving a
+  // generous gap between ctrl and alt).
+  const FKW=110;
+  const placeFk=(el,col)=>{
+    el.style.position='absolute';
+    el.style.left=(COL_X_CUR[col]+Math.round((KEY_W_CUR-FKW)/2))+'px';
+    el.style.top='50%'; el.style.transform='translateY(-50%)';
+    fstrip.appendChild(el);
+  };
+  placeFk(ctrlBtn,8); placeFk(altBtn,9);
 
   kb.appendChild(fstrip);
 
