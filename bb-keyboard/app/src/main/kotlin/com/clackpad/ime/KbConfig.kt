@@ -57,7 +57,8 @@ object KbConfig {
         val altGlyphs    = p.getBoolean("os7_sym", false)
         val suggSize     = p.getFloat("sugg_size", 1.0f)
         val adaptiveRow  = p.getBoolean("adaptive_row", false)
-        val portCursor   = (p.getString("port_cursor", "orb") ?: "orb")
+        val portCursor   = (p.getString("port_cursor", "pad") ?: "pad")
+        val altGesture   = (p.getString("alt_gesture", "doubletap") ?: "doubletap")
         val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\"", "")
         val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
         val proUnlocked  = p.getBoolean("pro_unlocked", false)
@@ -70,7 +71,7 @@ object KbConfig {
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +
-            """"suggSize":$suggSize,"portCursor":"$portCursor","primaryColor":"$primaryColor","glowColor":"$glowColor","proUnlocked":$proUnlocked,""" +
+            """"suggSize":$suggSize,"portCursor":"$portCursor","altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"lang2":"$lang2",""" +
             """"inputMode":"letters"}"""

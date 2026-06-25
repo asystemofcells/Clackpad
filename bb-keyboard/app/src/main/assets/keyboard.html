@@ -576,15 +576,18 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbrbn-sc.emo{font-size:calc(76px*var(--sugg,1));padding:0 18px 10px;opacity:1;}
 /* violet trackball orb centred above the spacebar (tinted by --tb-c) */
 .bborb{position:absolute;border-radius:50%;z-index:8;touch-action:none;cursor:crosshair;
+  transform:translate(-50%,-50%);
   transition:transform .12s cubic-bezier(.34,1.56,.64,1),box-shadow .12s;
   background:radial-gradient(circle at 36% 30%,rgba(255,255,255,.85),transparent 42%),
     radial-gradient(circle at 50% 55%,var(--tb-c,var(--v)) 0%,#3a2f86 60%,#140f33 100%);
   box-shadow:0 0 14px 3px var(--vs),inset 0 -3px 8px rgba(0,0,0,.6),inset 0 2px 4px rgba(255,255,255,.4);}
-/* pop-out on engagement (drag) — bigger target, finer control (portrait only) */
-.bborb.engaged{transform:translate(-50%,-50%) scale(1.9);
-  box-shadow:0 0 34px 12px var(--v),inset 0 -3px 10px rgba(0,0,0,.6),inset 0 2px 5px rgba(255,255,255,.5);}
-/* inset optical pad cursor variant (portCursor='pad') */
+/* pop-out on engagement (drag) — much bigger target, finer control (portrait). The
+   base transform lives in CSS (NOT inline) so this .engaged scale isn't overridden. */
+.bborb.engaged{transform:translate(-50%,-50%) scale(2.6);z-index:40;
+  box-shadow:0 0 40px 14px var(--v),inset 0 -3px 10px rgba(0,0,0,.6),inset 0 2px 5px rgba(255,255,255,.5);}
+/* inset optical pad cursor variant (portCursor='pad') — a SQUARE pad */
 .bborbpad{position:absolute;border-radius:16px;z-index:8;touch-action:none;cursor:crosshair;overflow:hidden;
+  transform:translate(-50%,-50%);
   transition:transform .12s cubic-bezier(.34,1.56,.64,1),box-shadow .12s;
   background:
     radial-gradient(ellipse 88% 56% at 50% 38%,rgba(255,255,255,.06),transparent 65%),
@@ -592,8 +595,8 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
     linear-gradient(175deg,#1c1c26,#0a0a12);
   border:1.5px solid rgba(255,255,255,.12);
   box-shadow:inset 0 2px 6px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06),0 1px 0 rgba(255,255,255,.05);}
-.bborbpad.engaged{transform:translate(-50%,-50%) scale(1.45);
-  box-shadow:inset 0 2px 8px rgba(0,0,0,.7),0 0 0 2px var(--vs),0 8px 22px rgba(0,0,0,.6);}
+.bborbpad.engaged{transform:translate(-50%,-50%) scale(3.0);z-index:40;
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.7),0 0 0 2px var(--vs),0 10px 30px rgba(0,0,0,.7);}
 .bbrbn-swipe-hint{
   position:absolute;left:50%;transform:translateX(-50%);
   font-size:24px;color:var(--dim);opacity:.45;white-space:nowrap;pointer-events:none;
@@ -800,7 +803,8 @@ const CFG={
   altGlyphs:false,           // print each key's alt symbol in the corner + enable hold-alt symbol layer
   suggSize:1.0,              // suggestion/emoji strip text scale (0.8–1.6) — tunable for legibility
   adaptiveRow:false,         // single context-adaptive extra row (numbers/punct/code) above QWERTY
-  portCursor:'orb',          // portrait cursor control: 'orb' | 'pad' | 'off'
+  portCursor:'pad',          // cursor control: 'pad' (default) | 'orb' | 'off'
+  altGesture:'doubletap',    // quick alt-glyph gesture: 'doubletap' | 'swipe' | 'hold' | 'off'
   primaryColor:'#f2f2f2',    // global glyph colour (alphabets, numbers, symbols on keycaps)
   glowColor:'#8E7BFF',       // secondary accent / glow colour (suggestions, orb, highlights)
   proUnlocked:false,         // $1 one-time Pro — removes the mdhv.xyz chin watermark
@@ -1171,6 +1175,37 @@ function pressKey(reg, forceUpper){
   if(g&&bridge) bridge.commitText(g);
   typedBuffer+=g; curWord=''; refreshSugg();
 }
+/** Type a key's alt (corner) symbol directly. */
+function typeAlt(reg){
+  if(!reg||!reg.a) return false;
+  if(bridge) bridge.commitText(reg.a);
+  typedBuffer+=reg.a; curWord='';
+  if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+  checkAutoCap(); refreshSugg();
+  return true;
+}
+/** Resolve the configurable alt-symbol gesture (double-tap / swipe / long-press).
+   Returns true if it consumed the gesture (typed the alt glyph). Shared by the
+   portrait and landscape key handlers. `dist` is the touch travel, `held` the
+   long-press flag. */
+function altGestureFire(reg, dist, held){
+  if(!reg||!reg.a||keyMode!=='letters') return false;
+  const ag=CFG.altGesture||'doubletap';
+  if(ag==='swipe'){ return dist>=24 ? typeAlt(reg) : false; }
+  if(ag==='hold'){  return held ? typeAlt(reg) : false; }
+  if(ag==='doubletap'){
+    if(dist>=14) return false;
+    const now=Date.now();
+    if(reg._lt && (now-reg._lt)<320){            // 2nd quick tap → replace letter with alt
+      reg._lt=0;
+      if(bridge) bridge.deleteBack();
+      if(typedBuffer) typedBuffer=typedBuffer.slice(0,-1);
+      return typeAlt(reg);
+    }
+    reg._lt=now;                                  // 1st tap → let the normal letter type
+  }
+  return false;
+}
 /** Read the real text just before the cursor (falls back to our local buffer).
    Using the live field keeps auto-cap/double-space correct even after the cursor
    is moved with the trackpad or the host app edits the text. */
@@ -1432,8 +1467,9 @@ function mkBBkey(opt){
   function clearHold(){ clearTimeout(holdT); }
   function fire(){
     clearHold();
-    const dx=lx-sx, dy=ly-sy;
-    if(Math.hypot(dx,dy)<14){
+    const dx=lx-sx, dy=ly-sy, dist=Math.hypot(dx,dy);
+    if(altGestureFire(reg, dist, held)) return;
+    if(dist<14){
       if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
       if(fn) onFn(fn);
       else if(reg) pressKey(reg, held);
@@ -1530,18 +1566,20 @@ function buildPortrait(){
 
   // Cursor control — dead-centre of the function strip (drag = move cursor). It
   // reflects the trackpad/trackball setting and can be turned off (portCursor).
-  if((CFG.portCursor||'orb')!=='off'){
+  if((CFG.portCursor||'pad')!=='off'){
     orbEl=document.createElement('div');
-    if(CFG.portCursor==='pad'){
-      // small inset optical pad (squircle) — same surface colourway as elsewhere
-      orbEl.className='bborbpad';
-      const ow=Math.round(FUNC_H*1.5), oh=Math.round(FUNC_H*0.62);
-      orbEl.style.cssText='left:50%;top:50%;width:'+ow+'px;height:'+oh+'px;transform:translate(-50%,-50%);';
-    } else {
-      // violet glowing trackball orb (default) — tinted by the trackball colour
-      const orbD=Math.round(FUNC_H*0.86); orbEl.className='bborb';
-      orbEl.style.cssText='left:50%;top:50%;width:'+orbD+'px;height:'+orbD+'px;transform:translate(-50%,-50%);';
+    // Both variants are SQUARE and centred; the base translate is in CSS so the
+    // engage pop-out scale actually applies. They pop out big on touch for precision.
+    const sz=Math.round(FUNC_H*0.94);
+    if(CFG.portCursor==='orb'){
+      // violet glowing trackball orb — tinted by the trackball colour
+      orbEl.className='bborb';
+      orbEl.style.cssText='left:50%;top:50%;width:'+sz+'px;height:'+sz+'px;';
       orbEl.style.setProperty('--tb-c',CFG.trackballColor||CFG.glowColor||'#8E7BFF');
+    } else {
+      // square inset optical pad (default) — same surface colourway as elsewhere
+      orbEl.className='bborbpad';
+      orbEl.style.cssText='left:50%;top:50%;width:'+sz+'px;height:'+sz+'px;';
     }
     attachOrb(orbEl); fstrip.appendChild(orbEl);
   }
@@ -2130,8 +2168,9 @@ function mkLPKey(opt){
   let sx2=0,sy2=0,tid2=-1,tfired=false,held2=false,holdT2=0;
   const setP=v=>d.classList.toggle('pressed',v);
   function fire2(lx2,ly2){
-    const dx=lx2-sx2,dy=ly2-sy2;
-    if(Math.hypot(dx,dy)<14){
+    const dx=lx2-sx2,dy=ly2-sy2, dist=Math.hypot(dx,dy);
+    if(altGestureFire(reg, dist, held2)) return;
+    if(dist<14){
       if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
       if(fn) onFn(fn); else if(reg) pressKey(reg,held2);
     }

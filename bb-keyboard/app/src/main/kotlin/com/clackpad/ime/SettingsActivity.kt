@@ -192,14 +192,24 @@ class SettingsActivity : Activity() {
         root.addView(switchRow("Keycap alt symbols", "os7_sym", false, prefs, d))
         root.addView(hintText("Prints each key's alt symbol in the corner. Hold the \"alt\" key to swap the faces and type the symbols in place.", d))
 
+        // ── Alt-symbol gesture ──────────────────────────────────────────────────
+        root.addView(sectionLabel("Alt Symbol Gesture", d))
+        root.addView(radioPicker("alt_gesture", "doubletap", listOf(
+            "doubletap" to "Double-tap a key",
+            "swipe"     to "Swipe/flick on a key",
+            "hold"      to "Long-press a key",
+            "off"       to "Off (use the alt key only)"
+        ), prefs, d))
+        root.addView(hintText("How to type a key's alt symbol (its corner glyph) without the alt key. Double-tap and swipe leave long-press free for CAPS; choosing Long-press maps it to the alt symbol instead.", d))
+
         // ── Trackpad & cursor ──────────────────────────────────────────────────
         // One control drives the cursor in BOTH orientations: the centred control
         // in the portrait function strip AND the landscape console trackpad.
         root.addView(divider(d))
         root.addView(sectionLabel("Trackpad & Cursor", d))
-        root.addView(radioPicker("port_cursor", "orb", listOf(
+        root.addView(radioPicker("port_cursor", "pad", listOf(
+            "pad" to "Optical pad (flat, default)",
             "orb" to "Trackball orb (round sphere)",
-            "pad" to "Optical pad (flat)",
             "off" to "Off (portrait only — hide it)"
         ), prefs, d))
         root.addView(hintText("Drag to move the text cursor. In portrait it sits centred in the function strip and grows when you touch it; in landscape it's the square pad/ball in the centre console. “Off” hides the portrait control.", d))

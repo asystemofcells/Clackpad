@@ -363,10 +363,14 @@ class HorizKeebService : InputMethodService() {
                 }
                 if (intensity <= 0f) return@post
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    val ms = when (type) { "del" -> 7L; "action" -> 18L; "suggest" -> 14L; "swipe" -> 22L; else -> 10L }
-                    v.vibrate(android.os.VibrationEffect.createOneShot(ms, (intensity * 180).toInt().coerceIn(1, 255)))
+                    // Scale BOTH duration and amplitude by intensity — many devices ignore
+                    // amplitude (fixed motor), so duration is what makes the slider felt.
+                    val base = when (type) { "del" -> 8L; "action" -> 20L; "suggest" -> 16L; "swipe" -> 24L; else -> 12L }
+                    val ms = (base * (0.5f + 1.5f * intensity)).toLong().coerceAtLeast(4L)
+                    val amp = (intensity * 255).toInt().coerceIn(1, 255)
+                    v.vibrate(android.os.VibrationEffect.createOneShot(ms, amp))
                 } else {
-                    @Suppress("DEPRECATION") v.vibrate(10)
+                    @Suppress("DEPRECATION") v.vibrate((12 * (0.5f + 1.5f * intensity)).toLong().coerceAtLeast(4L))
                 }
             }
         }
@@ -758,7 +762,8 @@ class HorizKeebService : InputMethodService() {
         val altGlyphs    = p.getBoolean("os7_sym", false)
         val suggSize     = p.getFloat("sugg_size", 1.0f)
         val adaptiveRow  = p.getBoolean("adaptive_row", false)
-        val portCursor   = (p.getString("port_cursor", "orb") ?: "orb")
+        val portCursor   = (p.getString("port_cursor", "pad") ?: "pad")
+        val altGesture   = (p.getString("alt_gesture", "doubletap") ?: "doubletap")
         val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\"", "")
         val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
         val proUnlocked  = p.getBoolean("pro_unlocked", false)
@@ -774,7 +779,7 @@ class HorizKeebService : InputMethodService() {
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHanded":"$oneHanded","altGlyphs":$altGlyphs,"suggSize":$suggSize,""" +
-            """"portCursor":"$portCursor","primaryColor":"$primaryColor","glowColor":"$glowColor","proUnlocked":$proUnlocked,""" +
+            """"portCursor":"$portCursor","altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","snippets":$snippets,""" +
             """"inputMode":"$currentInputMode"}"""
