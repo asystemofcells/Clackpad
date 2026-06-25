@@ -236,18 +236,18 @@ body{
    keys below (set inline at build time), so their spacing matches the keys. */
 .bbfstrip .fi{position:absolute;display:flex;align-items:center;justify-content:center;
   color:var(--tool-ic);cursor:pointer;user-select:none;}
-.bbfstrip .fi svg{width:60px;height:60px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
-.bbfstrip .fi .f123{font-size:40px;font-weight:700;letter-spacing:-.02em;}
+.bbfstrip .fi svg{width:70px;height:70px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
+.bbfstrip .fi .f123{font-size:46px;font-weight:700;letter-spacing:-.02em;}
+/* faint grey separators between adjacent function-strip controls */
+.fsep{position:absolute;width:2px;border-radius:1px;background:rgba(255,255,255,.16);
+  top:50%;transform:translateY(-50%);height:42px;z-index:5;pointer-events:none;}
 .bbfstrip .fi.active{color:var(--v);} .bbfstrip .fi.active svg{stroke:var(--v);}
 .bbfstrip .fi:active{filter:brightness(.6);}
-/* ctrl + alt — styled like keys, positioned per column at build time */
-.bbfstrip .fkey{font-size:40px;font-weight:700;color:var(--tool-ic);letter-spacing:.04em;
-  width:110px;box-sizing:border-box;text-align:center;padding:14px 0;border-radius:14px;
-  border:1.5px solid rgba(255,255,255,.18);
-  background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02));
-  box-shadow:0 2px 4px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08);
-  cursor:pointer;user-select:none;opacity:.94;touch-action:none;}
-.bbfstrip .fkey.active{color:#fff;background:var(--v);border-color:var(--v);opacity:1;box-shadow:0 0 14px 2px var(--vs);}
+/* ctrl + alt — plain text controls (no boxes), positioned per column at build time */
+.bbfstrip .fkey{font-size:38px;font-weight:600;color:var(--tool-ic);letter-spacing:.02em;
+  width:110px;box-sizing:border-box;text-align:center;padding:10px 0;
+  cursor:pointer;user-select:none;opacity:.9;touch-action:none;}
+.bbfstrip .fkey.active{color:#fff;opacity:1;text-shadow:0 0 12px var(--vs);}
 .bbfstrip .fkey.caps,.bbfstrip .fi.caps{color:var(--v);}
 
 /* Emoji category picker — fills the key grid in emoji mode (icons sit ON the keys,
@@ -580,11 +580,13 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 /* Items are bottom-aligned and scale from a bottom baseline (centre item largest,
    neighbours progressively smaller) — JS applyMag() sets per-item transform. */
 .bbrbn-sc{display:inline-flex;align-items:flex-end;height:100%;vertical-align:bottom;cursor:pointer;
-  color:#cfcdda;opacity:.55;font-size:calc(50px*var(--sugg,1));font-weight:600;padding:0 22px 8px;white-space:nowrap;
+  color:#cfcdda;opacity:.55;font-size:calc(50px*var(--sugg,1));font-weight:600;padding:0 22px 26px;white-space:nowrap;
   transform-origin:center bottom;will-change:transform;line-height:1;
   text-shadow:0 2px 6px rgba(0,0,0,.7);}
 .bbrbn-sc.pri{color:#fff;opacity:1;font-weight:700;}
-.bbrbn-sc.emo{font-size:calc(60px*var(--sugg,1));padding:0 18px 8px;opacity:1;}
+.bbrbn-sc.emo{font-size:calc(60px*var(--sugg,1));padding:0 18px 22px;opacity:1;}
+/* leading/trailing spacers so any item (incl. the first/last) can scroll to centre */
+.bbrbn-sc.spc{pointer-events:none;padding:0;}
 /* violet trackball orb centred above the spacebar (tinted by --tb-c) */
 .bborb{position:absolute;border-radius:50%;z-index:8;touch-action:none;cursor:crosshair;overflow:hidden;
   transform:translate(-50%,-50%);
@@ -622,6 +624,20 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   box-shadow:inset 0 2px 6px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06),0 1px 0 rgba(255,255,255,.05);}
 .bborbpad.engaged{transform:translate(-50%,-50%) scale(2.4);z-index:40;
   box-shadow:inset 0 2px 8px rgba(0,0,0,.7),0 0 0 2px var(--vs),0 10px 30px rgba(0,0,0,.7);}
+/* "pad" bloom mode — a bigger gridlined trackpad whose dot-grid blooms WITHIN it
+   (instead of across the whole keyboard) */
+.bborbpad.padmode.engaged{transform:translate(-50%,-50%) scale(3.2);}
+.bborbpad.padmode::after{content:'';position:absolute;inset:0;pointer-events:none;opacity:0;
+  color:var(--tb-c,var(--v));
+  background-image:
+    radial-gradient(circle, currentColor 1.4px, transparent 2px),
+    repeating-linear-gradient(0deg,rgba(255,255,255,.12) 0 1px,transparent 1px 18px),
+    repeating-linear-gradient(90deg,rgba(255,255,255,.12) 0 1px,transparent 1px 18px);
+  background-size:18px 18px,100% 100%,100% 100%;background-position:center;
+  -webkit-mask:radial-gradient(circle at var(--mx,50%) var(--my,50%),#000 0%,#000 20%,transparent 56%);
+          mask:radial-gradient(circle at var(--mx,50%) var(--my,50%),#000 0%,#000 20%,transparent 56%);
+  transition:opacity .14s;}
+.bborbpad.padmode.engaged::after{opacity:.95;}
 .bbrbn-swipe-hint{
   position:absolute;left:50%;transform:translateX(-50%);
   font-size:24px;color:var(--dim);opacity:.45;white-space:nowrap;pointer-events:none;
@@ -834,6 +850,8 @@ const CFG={
   suggSize:1.0,              // suggestion/emoji strip text scale (0.8–1.6) — tunable for legibility
   adaptiveRow:false,         // single context-adaptive extra row (numbers/punct/code) above QWERTY
   portCursor:'pad',          // cursor control: 'pad' (default) | 'orb' | 'off'
+  padBloom:'keyboard',       // dot-grid bloom scope: 'keyboard' (whole kb) | 'pad' (gridlined pad)
+  ambientGlyph:false,        // ambient-light-reactive glyph brightness (sensor-driven)
   altGesture:'doubletap',    // quick alt-glyph gesture: 'doubletap' | 'swipe' | 'hold' | 'off'
   primaryColor:'#f2f2f2',    // global glyph colour (alphabets, numbers, symbols on keycaps)
   glyphBright:1.0,           // keycap glyph brightness (opacity 0.3–1.0)
@@ -876,8 +894,10 @@ function computeLayout(){
   // Top bands: the suggestion strip grows with suggSize so large emoji/words can't
   // be cropped; the action strip is fixed (~1.5× the old toolbar).
   const ss=Math.max(1,Math.min(1.7,CFG.suggSize||1.0));
-  SUGG_H=Math.round(110*ss);
-  FUNC_H=118;
+  // Strip height tracks the (scaled) content tightly so big sizes don't leave a
+  // huge empty band at the top; a small fixed gap below sits above the func row.
+  SUGG_H=Math.round(62*ss)+44;
+  FUNC_H=138;                                       // ~17% taller action/trackpad row
   TH=SUGG_H; RIBBON_H=FUNC_H;
 
   RAIL_CUR = CFG.rails ? RAIL : 0;
@@ -939,6 +959,7 @@ function applyMag(strip){
   const kids=strip.children;
   for(let i=0;i<kids.length;i++){
     const it=kids[i];
+    if(it.classList.contains('spc')) continue;    // skip the centring spacers
     const ic=it.offsetLeft+it.offsetWidth/2;
     const d=Math.abs(ic-vc);
     const f=Math.max(0,1-d/R);                    // 1 at centre → 0 at radius
@@ -947,7 +968,22 @@ function applyMag(strip){
     it.style.opacity=(0.28+0.72*f).toFixed(3);
     if(d<bestD){bestD=d;best=it;}
   }
-  for(let i=0;i<kids.length;i++) kids[i].classList.toggle('pri',kids[i]===best);
+  for(let i=0;i<kids.length;i++) kids[i].classList.toggle('pri',kids[i]===best&&!kids[i].classList.contains('spc'));
+}
+/* Wrap a scrolling strip with half-width spacers at both ends so ANY item — the
+   first and last included — can be scrolled to the centre (so scrolling works in
+   both directions, not just rightward). */
+function padStripEnds(strip){
+  const half=Math.max(0,Math.round(strip.clientWidth/2)-40);
+  const mk=()=>{ const s=document.createElement('div'); s.className='bbrbn-sc spc';
+    s.style.width=half+'px'; s.style.flex='0 0 '+half+'px'; return s; };
+  strip.insertBefore(mk(),strip.firstChild);
+  strip.appendChild(mk());
+}
+/* Scroll the strip so element [el] is horizontally centred. */
+function centerStripOn(strip,el){
+  if(!strip||!el) return;
+  strip.scrollLeft=el.offsetLeft+el.offsetWidth/2-strip.clientWidth/2;
 }
 function refreshSugg(){
   if(landPortActive){ updateLandStrip(); return; }
@@ -960,13 +996,14 @@ function refreshSugg(){
   if(portEmoji){
     ribbonEl.className='bbrbn sc';
     const list=(EMOJI_CATS[emojiCat]||EMOJI_CATS[0]).list;
+    let firstEmo=null;
     list.forEach(e=>{
       const it=document.createElement('div'); it.className='bbrbn-sc emo'; it.textContent=e;
       it.addEventListener('click',()=>{ if(bridge) bridge.commitText(e); typedBuffer+=e; curWord='';
         if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
-      ribbonEl.appendChild(it);
+      ribbonEl.appendChild(it); if(!firstEmo) firstEmo=it;
     });
-    ribbonEl.scrollLeft=0; applyMag(ribbonEl); return;
+    padStripEnds(ribbonEl); centerStripOn(ribbonEl,firstEmo); applyMag(ribbonEl); return;
   }
   const w=curWord.toLowerCase();
   // At rest (nothing typed) show common starters so the strip reads as intentional,
@@ -993,9 +1030,9 @@ function refreshSugg(){
     it.addEventListener('click',()=>{ acceptWord(c); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); });
     ribbonEl.appendChild(it);
   });
+  padStripEnds(ribbonEl);
   const pri=ribbonEl.querySelector('.pri');
-  if(pri) ribbonEl.scrollLeft=pri.offsetLeft-(ribbonEl.clientWidth-pri.offsetWidth)/2;
-  else ribbonEl.scrollLeft=0;
+  if(pri) centerStripOn(ribbonEl,pri); else ribbonEl.scrollLeft=0;
   applyMag(ribbonEl);
 }
 
@@ -1177,20 +1214,25 @@ window.onAiComplete=function(arr){
 /** Trackball orb: drag to nudge the text cursor (reuses the IME cursor bridge). */
 function attachOrb(el){
   let active=false,lx=0,ly=0,ax=0,ay=0,rect=null; const HX=20,HY=30;
-  // the dot-grid blooms on a full-keyboard overlay (padBloomEl) — large precision
-  // field that never crops; the radial mask follows the finger.
+  // Two bloom scopes (CFG.padBloom): 'keyboard' → the dot-grid blooms on a
+  // full-keyboard overlay (padBloomEl, never crops); 'pad' → the bloom + gridlines
+  // live INSIDE the (enlarged) pad. The mask follows the finger either way.
+  const padMode=(CFG.padBloom||'keyboard')==='pad';
+  if(padMode) el.classList.add('padmode');
+  const target=padMode?el:padBloomEl;
   function bloom(cx,cy){
-    if(!padBloomEl||!rect||!rect.width) return;
+    if(!target||!rect||!rect.width) return;
     const fx=Math.max(0,Math.min(1,(cx-rect.left)/rect.width));
     const fy=Math.max(0,Math.min(1,(cy-rect.top)/rect.height));
-    padBloomEl.style.setProperty('--mx',(fx*100).toFixed(1)+'%');
-    padBloomEl.style.setProperty('--my',(fy*100).toFixed(1)+'%');
+    target.style.setProperty('--mx',(fx*100).toFixed(1)+'%');
+    target.style.setProperty('--my',(fy*100).toFixed(1)+'%');
   }
   el.addEventListener('pointerdown',e=>{ active=true; lx=e.clientX; ly=e.clientY; ax=ay=0;
     el.classList.add('engaged');
-    if(padBloomEl){ rect=padBloomEl.getBoundingClientRect(); padBloomEl.classList.add('show'); bloom(e.clientX,e.clientY); }
+    if(target){ rect=target.getBoundingClientRect(); if(!padMode) target.classList.add('show'); bloom(e.clientX,e.clientY); }
     try{el.setPointerCapture(e.pointerId);}catch(_){} if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); e.preventDefault(); },{passive:false});
   el.addEventListener('pointermove',e=>{ if(!active) return; ax+=e.clientX-lx; ay+=e.clientY-ly; lx=e.clientX; ly=e.clientY;
+    if(padMode) rect=el.getBoundingClientRect();   // pad grew on engage — re-read
     bloom(e.clientX,e.clientY);
     while(Math.abs(ax)>=HX){ const d=ax>0?1:-1; if(bridge&&bridge.moveCursor) bridge.moveCursor(d); ax-=d*HX; }
     while(Math.abs(ay)>=HY){ const d=ay>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); ay-=d*HY; } });
@@ -1527,6 +1569,13 @@ window.applyTrackpadColorway=applyTrackpadColorway;
 window.applyTrackballChrome=applyTrackballChrome;
 window.applyColors=applyColors;
 window.applyConfig=applyConfig;
+/* Live glyph-brightness override (used by the ambient-light sensor in the IME
+   service). Clamped to 0.3–1.0. Does not persist; CFG.glyphBright is the base. */
+function setGlyphBright(v){
+  const b=Math.max(0.3,Math.min(1.0,parseFloat(v)||1.0));
+  document.documentElement.style.setProperty('--glyph-a',String(b));
+}
+window.setGlyphBright=setGlyphBright;
 
 /* ── landscape key builders ──────────────────────── */
 function mkKey(k){
@@ -1813,6 +1862,13 @@ function buildPortrait(){
     fstrip.appendChild(el);
   };
   placeFk(ctrlBtn,8); placeFk(altBtn,9);
+
+  // Faint separators between adjacent controls within each run (skip the centre gap).
+  [[0,1],[1,2],[2,3],[6,7],[7,8],[8,9]].forEach(([a,b])=>{
+    const sep=document.createElement('div'); sep.className='fsep';
+    sep.style.left=Math.round((COL_X_CUR[a]+KEY_W_CUR+COL_X_CUR[b])/2)+'px';
+    fstrip.appendChild(sep);
+  });
 
   kb.appendChild(fstrip);
 

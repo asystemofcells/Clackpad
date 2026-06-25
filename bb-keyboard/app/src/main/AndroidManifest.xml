@@ -40,6 +40,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".TypingGameActivity"
+            android:label="Typing Speed Test"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.Light.DarkActionBar" />
+
         <!-- Shizuku — optional system-pointer control. Injection runs in the
              Shizuku process, so this app declares no restricted permission. -->
         <provider

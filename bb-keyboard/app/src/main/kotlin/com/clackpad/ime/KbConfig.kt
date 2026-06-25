@@ -30,7 +30,10 @@ object KbConfig {
             (if (symRow) 88.0 else 0.0) +
             (if (puncRow) 80.0 else 0.0)
         val frets = 3 + (if (adpRow) 1 else 0) + (if (symRow) 1 else 0) + (if (puncRow) 1 else 0)
-        return 230.0 + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
+        // Top bands match HorizKeebService: SUGG_H(62*ss+44) + FUNC_H(138) + LIP(20) + BEZEL(40)
+        val ss = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
+        val topBands = Math.round(62.0 * ss) + 44 + 138 + 20 + 40
+        return topBands + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
     }
 
     fun buildPreviewJson(p: SharedPreferences, aiAvailable: Boolean = false): String {
@@ -62,6 +65,8 @@ object KbConfig {
         val suggSize     = p.getFloat("sugg_size", 1.0f)
         val adaptiveRow  = p.getBoolean("adaptive_row", false)
         val portCursor   = (p.getString("port_cursor", "pad") ?: "pad")
+        val padBloom     = (p.getString("pad_bloom", "keyboard") ?: "keyboard")
+        val ambientGlyph = p.getBoolean("ambient_glyph", false)
         val altGesture   = (p.getString("alt_gesture", "doubletap") ?: "doubletap")
         val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\"", "")
         val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
@@ -76,7 +81,7 @@ object KbConfig {
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +
-            """"suggSize":$suggSize,"portCursor":"$portCursor","altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"proUnlocked":$proUnlocked,""" +
+            """"suggSize":$suggSize,"portCursor":"$portCursor","padBloom":"$padBloom","ambientGlyph":$ambientGlyph,"altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"lang2":"$lang2",""" +
             """"inputMode":"letters"}"""

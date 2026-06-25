@@ -5,6 +5,10 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
@@ -509,6 +513,43 @@ class HorizKeebService : InputMethodService() {
         }
     }
 
+    // ──────────────────────────────────────────────
+    // Ambient-light-reactive glyph brightness (optional). When enabled we read the
+    // light sensor and push a live --glyph-a override to the keyboard (dim room →
+    // softer glyphs, bright room → full). Never persisted; CFG.glyphBright is base.
+    // ──────────────────────────────────────────────
+    private val sensorManager by lazy { getSystemService(Context.SENSOR_SERVICE) as? SensorManager }
+    private var lightSensor: Sensor? = null
+    private var lightListener: SensorEventListener? = null
+    private var lastGlyphPush = -1f
+
+    private fun startAmbientGlyph() {
+        if (!prefs().getBoolean("ambient_glyph", false)) return
+        if (lightListener != null) return
+        val sm = sensorManager ?: return
+        val sensor = sm.getDefaultSensor(Sensor.TYPE_LIGHT) ?: return
+        lightSensor = sensor
+        lightListener = object : SensorEventListener {
+            override fun onSensorChanged(e: SensorEvent) {
+                val lux = e.values.firstOrNull() ?: return
+                // log-ish map: ~0 lux → 0.5, ~600+ lux → 1.0
+                val b = (0.5f + (Math.log10((lux + 1.0)) / Math.log10(601.0)).toFloat() * 0.5f)
+                    .coerceIn(0.5f, 1.0f)
+                if (Math.abs(b - lastGlyphPush) < 0.03f) return
+                lastGlyphPush = b
+                jsCall("setGlyphBright", b.toString())
+            }
+            override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+        }
+        sm.registerListener(lightListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
+    private fun stopAmbientGlyph() {
+        lightListener?.let { l -> runCatching { sensorManager?.unregisterListener(l) } }
+        lightListener = null
+        lastGlyphPush = -1f
+    }
+
     // Never enter landscape fullscreen "extract" mode — we manage our own UI.
     override fun onEvaluateFullscreenMode(): Boolean = false
 
@@ -603,6 +644,7 @@ class HorizKeebService : InputMethodService() {
         // Landscape is now drawn as a docked split keyboard (see populateInputView);
         // no overlay window is used for the keyboard itself.
         hideOverlay()
+        startAmbientGlyph()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -616,11 +658,13 @@ class HorizKeebService : InputMethodService() {
         super.onFinishInputView(finishingInput)
         hideOverlay()
         stopJoyRepeat()
+        stopAmbientGlyph()
     }
 
     override fun onWindowHidden() {
         super.onWindowHidden()
         hideOverlay()
+        stopAmbientGlyph()
     }
 
     override fun onFinishInput() {
@@ -630,6 +674,7 @@ class HorizKeebService : InputMethodService() {
 
     override fun onDestroy() {
         hideOverlay()
+        stopAmbientGlyph()
         clipListener?.let { l -> runCatching { clipManager()?.removePrimaryClipChangedListener(l) } }
         clipListener = null
         super.onDestroy()
@@ -754,11 +799,11 @@ class HorizKeebService : InputMethodService() {
             (if (puncRow) 80.0 else 0.0)
         // 3 base frets + one extra fret above each optional row that's shown
         val frets = 3 + (if (adpRow) 1 else 0) + (if (symRow) 1 else 0) + (if (puncRow) 1 else 0)
-        // Top bands: SUGG_H grows with suggSize (matches keyboard.html computeLayout),
-        // FUNC_H=118. base = SUGG_H + FUNC_H + LIP(20) + BEZEL(40).
+        // Top bands: SUGG_H tracks suggSize tightly (matches keyboard.html
+        // computeLayout), FUNC_H=138. base = SUGG_H + FUNC_H + LIP(20) + BEZEL(40).
         val ss = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
-        val suggH = Math.round(110.0 * ss)
-        val topBands = suggH + 118 + 20 + 40
+        val suggH = Math.round(62.0 * ss) + 44
+        val topBands = suggH + 138 + 20 + 40
         return topBands + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
     }
 
@@ -795,6 +840,8 @@ class HorizKeebService : InputMethodService() {
         val suggSize     = p.getFloat("sugg_size", 1.0f)
         val adaptiveRow  = p.getBoolean("adaptive_row", false)
         val portCursor   = (p.getString("port_cursor", "pad") ?: "pad")
+        val padBloom     = (p.getString("pad_bloom", "keyboard") ?: "keyboard")
+        val ambientGlyph = p.getBoolean("ambient_glyph", false)
         val altGesture   = (p.getString("alt_gesture", "doubletap") ?: "doubletap")
         val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\"", "")
         val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
@@ -813,7 +860,7 @@ class HorizKeebService : InputMethodService() {
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHanded":"$oneHanded","altGlyphs":$altGlyphs,"suggSize":$suggSize,""" +
-            """"portCursor":"$portCursor","altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"proUnlocked":$proUnlocked,""" +
+            """"portCursor":"$portCursor","padBloom":"$padBloom","ambientGlyph":$ambientGlyph,"altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","snippets":$snippets,""" +
             """"inputMode":"$currentInputMode"}"""

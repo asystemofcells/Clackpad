@@ -58,6 +58,11 @@ class SettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // The docked live preview IS the keyboard here — never raise the system IME
+        // on top of it (the test field types via PreviewBridge, not the soft keyboard).
+        window.setSoftInputMode(
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
         val d = resources.displayMetrics.density
         val pad  = (20 * d).toInt()
         val gap  = (14 * d).toInt()
@@ -86,12 +91,26 @@ class SettingsActivity : Activity() {
         }
         titleRow.addView(backBtn); titleRow.addView(titleView)
         root.addView(titleRow)
-        root.addView(hintText("Tap a group to expand it. Every change updates the live keyboard docked at the bottom — what you see is what you type.", d))
+        // Hero banner — reserved space for the app logo (drop-in once provided).
+        root.addView(heroBanner(d))
+        root.addView(hintText("Pick a section. Every change updates the live keyboard docked at the bottom — what you see is what you type.", d))
+
+        // Tab bar (horizontally scrollable icon chips) + the active pane holder.
+        tabBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        root.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(tabBar)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (4*d).toInt(); bottomMargin = (10*d).toInt() }
+        })
+        contentHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(contentHolder)
 
         // ════════════════════════════════════════════════════════════════════════
         //  GROUP 1 — Keys & Layout
         // ════════════════════════════════════════════════════════════════════════
-        val gKeys = group(root, "Keys & Layout", "grp_keys", true, d)
+        val gKeys = group("Keys & Layout", "⌨", d)
 
         // ── Key Height ─────────────────────────────────────────────────────────
         gKeys.addView(sectionLabel("Key Height", d))
@@ -170,7 +189,7 @@ class SettingsActivity : Activity() {
         // ════════════════════════════════════════════════════════════════════════
         //  GROUP 2 — Appearance
         // ════════════════════════════════════════════════════════════════════════
-        val gLook = group(root, "Appearance", "grp_look", false, d)
+        val gLook = group("Appearance", "🎨", d)
 
         // ── Keys & Case Colour ───────────────────────────────────────────────────
         gLook.addView(sectionLabel("Keys & Case Colour", d))
@@ -207,6 +226,8 @@ class SettingsActivity : Activity() {
         gLook.addView(hintText("The global colour of letters, numbers and symbols printed on the keycaps.", d))
         gLook.addView(floatSeekRow("Glyph brightness", "glyph_bright", 0.3f, 1.0f, 0.05f, 1.0f, prefs, d,
             "Dim or brighten the letters/numbers printed on the keys."))
+        gLook.addView(switchRow("Ambient-light brightness", "ambient_glyph", false, prefs, d))
+        gLook.addView(hintText("Uses the device light sensor to auto-adjust glyph brightness — softer in a dark room, brighter in daylight. Overrides the slider live while typing.", d))
 
         gLook.addView(sectionLabel("Glow / Accent Colour", d))
         gLook.addView(radioPicker("glow_color", "#8E7BFF", listOf(
@@ -247,7 +268,7 @@ class SettingsActivity : Activity() {
         // ════════════════════════════════════════════════════════════════════════
         // One control drives the cursor in BOTH orientations: the centred control
         // in the portrait function strip AND the landscape console trackpad.
-        val gTrack = group(root, "Trackpad & Cursor", "grp_track", false, d)
+        val gTrack = group("Trackpad", "🖱", d)
 
         gTrack.addView(sectionLabel("Cursor Control", d))
         gTrack.addView(radioPicker("port_cursor", "pad", listOf(
@@ -256,6 +277,13 @@ class SettingsActivity : Activity() {
             "off" to "Off (portrait only — hide it)"
         ), prefs, d))
         gTrack.addView(hintText("Drag to move the text cursor. In portrait it sits centred in the function strip and grows when you touch it; in landscape it's the square pad/ball in the centre console. “Off” hides the portrait control.", d))
+
+        gTrack.addView(sectionLabel("Precision Bloom", d))
+        gTrack.addView(radioPicker("pad_bloom", "keyboard", listOf(
+            "keyboard" to "Whole-keyboard dot grid (default)",
+            "pad"      to "Gridlined trackpad (bloom inside the pad)"
+        ), prefs, d))
+        gTrack.addView(hintText("When you engage the cursor: “Whole-keyboard” blooms a dot grid across the entire keyboard; “Gridlined trackpad” enlarges the pad and shows gridlines with the bloom contained inside it.", d))
 
         // Trackball color picker (preset swatches)
         gTrack.addView(sectionLabel("Trackball Colour", d))
@@ -292,7 +320,7 @@ class SettingsActivity : Activity() {
         // ════════════════════════════════════════════════════════════════════════
         //  GROUP 4 — Typing & Text
         // ════════════════════════════════════════════════════════════════════════
-        val gType = group(root, "Typing & Text", "grp_type", false, d)
+        val gType = group("Typing", "✏", d)
 
         gType.addView(sectionLabel("Typing", d))
         gType.addView(switchRow("Auto-capitalize sentences", "autocap_on", true, prefs, d))
@@ -338,7 +366,7 @@ class SettingsActivity : Activity() {
         // ════════════════════════════════════════════════════════════════════════
         //  GROUP 5 — Feedback
         // ════════════════════════════════════════════════════════════════════════
-        val gFeed = group(root, "Feedback", "grp_feed", false, d)
+        val gFeed = group("Feedback", "📳", d)
 
         gFeed.addView(switchRow("Key press popup", "popup_on", true, prefs, d))
         gFeed.addView(hintText("Shows a floating bubble above each key when tapped.", d))
@@ -352,7 +380,7 @@ class SettingsActivity : Activity() {
         // ════════════════════════════════════════════════════════════════════════
         //  GROUP 6 — On-Device AI
         // ════════════════════════════════════════════════════════════════════════
-        val gAi = group(root, "On-Device AI", "grp_ai", false, d)
+        val gAi = group("AI", "✨", d)
 
         val aiStatus = TextView(this).apply {
             text = "Checking device support…"; textSize = 13f
@@ -379,7 +407,7 @@ class SettingsActivity : Activity() {
         // ════════════════════════════════════════════════════════════════════════
         //  GROUP 7 — Advanced
         // ════════════════════════════════════════════════════════════════════════
-        val gAdv = group(root, "Advanced", "grp_adv", false, d)
+        val gAdv = group("Advanced", "⚙", d)
 
         // ── Backup & Restore ────────────────────────────────────────────────────
         gAdv.addView(sectionLabel("Backup & Restore", d))
@@ -395,7 +423,15 @@ class SettingsActivity : Activity() {
         gAdv.addView(sectionLabel("About", d))
         gAdv.addView(hintText("Clackpad · on-device keyboard. Privacy: no keystrokes leave your device; nothing is collected, stored, or shared. AI features run entirely on-device.", d))
         gAdv.addView(stepLink("Privacy policy", "https://mdhv.xyz/clackpad/privacy", d))
+        gAdv.addView(stepLink("Developer — mdhv.xyz", "https://mdhv.xyz", d))
         gAdv.addView(hintText("Icons: Streamline “Sharp” set by Streamline (CC BY 4.0).", d))
+
+        // ── Typing test ──────────────────────────────────────────────────────────
+        gAdv.addView(sectionLabel("Typing Speed Test", d))
+        gAdv.addView(actionButton("Open typing test", d) {
+            startActivity(Intent(this, TypingGameActivity::class.java))
+        })
+        gAdv.addView(hintText("A quick game to measure your words-per-minute and accuracy with Clackpad.", d))
 
         // ── Scrollable options (above) + docked WYSIWYG preview (below) ───────────
         val scroll = ScrollView(this).apply {
@@ -418,44 +454,90 @@ class SettingsActivity : Activity() {
     }
 
     /**
-     * A collapsible settings group. Adds a tappable header (with a caret) to
-     * [parent] and returns an empty container the caller fills with that group's
-     * rows. Open/closed state persists in [prefKey].
+     * Hero banner reserving a prominent space for the app logo. If a logo drawable
+     * named "hero_logo" exists it's shown; otherwise a styled placeholder wordmark.
      */
-    private fun group(
-        parent: LinearLayout, title: String, prefKey: String, defOpen: Boolean, d: Float
-    ): LinearLayout {
-        parent.addView(divider(d))
-        val open = prefs.getBoolean(prefKey, defOpen)
-        val caret = TextView(this).apply {
-            text = if (open) "▾" else "▸"; textSize = 16f; setTextColor(ACCENT)
-            setPadding(0, 0, (12 * d).toInt(), 0)
-        }
-        val titleTv = TextView(this).apply {
-            text = title; textSize = 17f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
-            letterSpacing = 0.02f
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, (12 * d).toInt(), 0, (12 * d).toInt())
-            isClickable = true; isFocusable = true
-            addView(caret); addView(titleTv)
-        }
-        val body = LinearLayout(this).apply {
+    private fun heroBanner(d: Float): View {
+        val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            visibility = if (open) View.VISIBLE else View.GONE
-            setPadding((4 * d).toInt(), 0, 0, (6 * d).toInt())
+            gravity = Gravity.CENTER
+            setPadding((16*d).toInt(), (22*d).toInt(), (16*d).toInt(), (22*d).toInt())
+            val bg = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 18 * d
+                colors = intArrayOf(Color.parseColor("#241F3E"), Color.parseColor("#15121F"))
+                orientation = android.graphics.drawable.GradientDrawable.Orientation.TL_BR
+            }
+            background = bg
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, (140 * d).toInt()
+            ).apply { topMargin = (6*d).toInt(); bottomMargin = (6*d).toInt() }
         }
-        header.setOnClickListener {
-            val nowOpen = body.visibility != View.VISIBLE
-            body.visibility = if (nowOpen) View.VISIBLE else View.GONE
-            caret.text = if (nowOpen) "▾" else "▸"
-            prefs.edit().putBoolean(prefKey, nowOpen).apply()
+        val logoId = resources.getIdentifier("hero_logo", "drawable", packageName)
+        if (logoId != 0) {
+            box.addView(android.widget.ImageView(this).apply {
+                setImageResource(logoId)
+                adjustViewBounds = true
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, (96 * d).toInt())
+            })
+        } else {
+            box.addView(TextView(this).apply {
+                text = "Clackpad"; textSize = 30f; setTextColor(FG)
+                setTypeface(null, Typeface.BOLD); letterSpacing = 0.02f
+            })
+            box.addView(TextView(this).apply {
+                text = "the tactile split keyboard"; textSize = 13f
+                setTextColor(Color.parseColor("#9A93C0")); setPadding(0,(4*d).toInt(),0,0)
+            })
         }
-        parent.addView(header)
-        parent.addView(body)
-        return body
+        return box
+    }
+
+    // ── Tabbed sections ──────────────────────────────────────────────────────
+    private lateinit var tabBar: LinearLayout
+    private lateinit var contentHolder: LinearLayout
+    private val panes = mutableListOf<LinearLayout>()
+    private val chips = mutableListOf<TextView>()
+    private var density = 1f
+
+    private fun styleChip(c: TextView, active: Boolean) {
+        val d = density
+        c.setTextColor(if (active) Color.WHITE else Color.parseColor("#B9B2D8"))
+        c.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 20 * d
+            setColor(if (active) ACCENT else Color.parseColor("#1B1830"))
+            if (!active) setStroke((1 * d).toInt(), Color.parseColor("#2A2640"))
+        }
+    }
+
+    private fun selectTab(i: Int) {
+        panes.forEachIndexed { idx, p -> p.visibility = if (idx == i) View.VISIBLE else View.GONE }
+        chips.forEachIndexed { idx, c -> styleChip(c, idx == i) }
+    }
+
+    /**
+     * A settings section presented as an icon tab. Adds a chip to the tab bar and
+     * returns an (initially hidden) pane the caller fills; the first one shows.
+     */
+    private fun group(title: String, icon: String, d: Float): LinearLayout {
+        density = d
+        val idx = panes.size
+        val chip = TextView(this).apply {
+            text = "$icon  $title"; textSize = 14f; isAllCaps = false
+            setPadding((18 * d).toInt(), (10 * d).toInt(), (18 * d).toInt(), (10 * d).toInt())
+            isClickable = true; setOnClickListener { selectTab(idx) }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = (8 * d).toInt() }
+        }
+        styleChip(chip, idx == 0)
+        tabBar.addView(chip); chips.add(chip)
+        val pane = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (idx == 0) View.VISIBLE else View.GONE
+        }
+        contentHolder.addView(pane); panes.add(pane)
+        return pane
     }
 
     // ── Backup & restore (save/load all settings as a portable .json) ────────────

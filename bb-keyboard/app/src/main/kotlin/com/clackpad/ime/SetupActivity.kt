@@ -71,17 +71,18 @@ class SetupActivity : Activity() {
         // ── Setup steps ──────────────────────────────────────────────────────
         scrollInner.addView(sectionLabel("Get set up", d))
         status = TextView(this).apply { setTextColor(DIM); textSize = 13f; setPadding(0, 0, 0, gap) }
-        scrollInner.addView(stepButton("1 · Enable Clackpad", ACCENT, d) {
+        scrollInner.addView(checklistRow("Enable Clackpad", d, { imeEnabled() }) {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         })
-        scrollInner.addView(stepButton("2 · Switch to Clackpad", ACCENT, d) {
+        scrollInner.addView(checklistRow("Switch to Clackpad", d, { imeSelected() }) {
             (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
         })
-        scrollInner.addView(stepButton("3 · Allow display over other apps", null, d) {
+        scrollInner.addView(checklistRow("Allow display over other apps", d, { Settings.canDrawOverlays(this) }) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         })
-        scrollInner.addView(hintText("Step 3 powers the full-height landscape side strips with your app in the centre.", d))
-        scrollInner.addView(stepButton("4 · Enable system pointer (Shizuku, optional)", null, d) {
+        scrollInner.addView(hintText("Powers the full-height landscape side strips with your app in the centre.", d))
+        scrollInner.addView(checklistRow("Enable system pointer (Shizuku, optional)", d,
+            { ShizukuMouseController.available() && ShizukuMouseController.hasPermission() }) {
             if (!ShizukuMouseController.available())
                 android.widget.Toast.makeText(this,
                     "Install and start Shizuku first, then tap again. Without it, cursor mode still works inside the text field.",
@@ -228,10 +229,51 @@ class SetupActivity : Activity() {
             append("    ·    Pointer: ")
             append(when { shizukuOk -> "ready ✓"; shizuku -> "installed"; else -> "optional" })
         }
+        checkRefreshers.forEach { it() }
         refreshPreview()
     }
 
     override fun onDestroy() { preview?.let { runCatching { it.destroy() } }; preview = null; super.onDestroy() }
+
+    // ── setup checklist ──────────────────────────────────────────────────────
+    private val checkRefreshers = mutableListOf<() -> Unit>()
+
+    private fun imeEnabled(): Boolean =
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+            .enabledInputMethodList.any { it.packageName == packageName }
+
+    private fun imeSelected(): Boolean =
+        (Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: "")
+            .contains(packageName)
+
+    /** A tappable checklist row whose tickbox reflects [done] (refreshed onResume). */
+    private fun checklistRow(label: String, d: Float, done: () -> Boolean, onClick: () -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#16141F")); cornerRadius = 14*d
+                setStroke((1*d).toInt(), Color.parseColor("#2A2640"))
+            }
+            setPadding((16*d).toInt(), (15*d).toInt(), (16*d).toInt(), (15*d).toInt())
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.bottomMargin = (8*d).toInt(); layoutParams = lp
+            isClickable = true; setOnClickListener { onClick() }
+        }
+        val tick = TextView(this).apply { textSize = 20f; setPadding(0, 0, (14*d).toInt(), 0) }
+        val lbl = TextView(this).apply {
+            text = label; textSize = 15f; setTextColor(FG)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        row.addView(tick); row.addView(lbl)
+        val refresh = {
+            val ok = done()
+            tick.text = if (ok) "☑" else "☐"
+            tick.setTextColor(if (ok) ACCENT else Color.parseColor("#6E6790"))
+            lbl.setTextColor(if (ok) DIM else FG)
+        }
+        refresh(); checkRefreshers.add(refresh)
+        return row
+    }
 
     // ── small view helpers ───────────────────────────────────────────────────
     private fun prefs() = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
