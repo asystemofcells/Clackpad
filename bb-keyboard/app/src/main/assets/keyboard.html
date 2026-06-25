@@ -520,6 +520,12 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .lport-sitem.emo{font-size:calc(74px*var(--sugg,1));opacity:1;padding:6px 10px;}
 .lport-modetog{position:absolute;display:flex;align-items:center;justify-content:space-between;
   background:#13131c;border:1px solid rgba(255,255,255,.10);border-radius:16px;padding:0 14px;}
+.lport-alt{position:absolute;display:flex;align-items:center;justify-content:center;
+  background:#13131c;border:1px solid rgba(255,255,255,.12);border-radius:16px;
+  font-size:38px;font-weight:700;letter-spacing:.04em;color:var(--tool-ic);
+  cursor:pointer;user-select:none;touch-action:none;}
+.lport-alt.active{color:#fff;background:var(--v);border-color:var(--v);box-shadow:0 0 16px 2px var(--vs);}
+.lport-alt:active{filter:brightness(1.2);}
 .lport-modetog .mt-ico{font-size:40px;font-weight:700;color:#f2f2f5;}
 .lport-modetog .mt-ar{font-size:34px;color:var(--v);padding:0 6px;cursor:pointer;}
 .lport-clickbox{position:absolute;display:flex;background:#0d0d15;border:1px solid rgba(255,255,255,.08);
@@ -757,7 +763,7 @@ function adaptiveChars(){
 
 let curWord='', portMode=false;
 let keyMode='letters';
-let lpStripEl=null, lpClickBoxEl=null, lpModeTogEl=null, landStripMode='text', landPortActive=false;
+let lpStripEl=null, lpClickBoxEl=null, lpModeTogEl=null, lpAltBtn=null, landStripMode='text', landPortActive=false;
 let portEmoji=false, orbEl=null, emojiCatEl=null;   // portrait: emoji-in-strip flag + trackball orb + category picker
 let emojiPage=0;
 let typedBuffer='';
@@ -1228,7 +1234,7 @@ function setShift(v){
   shiftOn=v;
   if(shiftBtn) shiftBtn.classList.toggle('active',v);
 }
-function setAlt(v){ altOn=v; if(altBtn) altBtn.classList.toggle('active',v); repaintKeys(); }
+function setAlt(v){ altOn=v; if(altBtn) altBtn.classList.toggle('active',v); if(lpAltBtn) lpAltBtn.classList.toggle('active',v); repaintKeys(); }
 function setMode(mode){
   if(mode==='num'){
     if(keyMode==='num') return;
@@ -1844,7 +1850,7 @@ function buildNumpad(){
  * Landscape height is driven by compressed row heights so the keyboard stays narrow. */
 function buildLandPort(){
   keyReg.length=0; landPortActive=true;
-  lpStripEl=null; lpClickBoxEl=null; lpModeTogEl=null;
+  lpStripEl=null; lpClickBoxEl=null; lpModeTogEl=null; lpAltBtn=null;
   const host=document.getElementById('portkb'); host.innerHTML='';
   const fit=document.createElement('div'); fit.className='lport-fit';
   host.appendChild(fit);
@@ -1856,9 +1862,11 @@ function buildLandPort(){
   // No toolbar (faithful to the reference). Shorter rows than before so the
   // landscape keys aren't taller than their portrait counterpart (item 10).
   const LIPL=10, FRL=14;
-  // Taller rows → taller centre console → a bigger SQUARE trackpad (user request
-  // 2026-06-25). LKH below MUST equal HorizKeebService.LANDPORT_CANVAS_H.
-  const R1HL=128, R2HL=124, R3HL=128, BEZELL=18;
+  // SLIM rows — landscape only works if it stays short. The trackpad pops out big
+  // on engage, so the resting console doesn't need to be tall. Key heights here
+  // track the portrait rows so the keys feel the same in both orientations.
+  // LKH below MUST equal HorizKeebService.LANDPORT_CANVAS_H.
+  const R1HL=108, R2HL=104, R3HL=108, BEZELL=18;
   const LP=14, KGAP=10;
   // 5-col key width — both halves row 3 now carry a space (left: ZXCV+space;
   // right: space+BNM+enter) so the canvas is symmetric (item 14).
@@ -1948,10 +1956,11 @@ function buildLandPort(){
   lpStripEl.style.cssText='left:'+MIDX+'px;top:'+cTop+'px;width:'+MIDW+'px;height:'+cH+'px;';
   cv.appendChild(lpStripEl);
 
-  /* right cluster: content switcher (top) + Left/Right click (below) */
+  /* right cluster: [content switcher | alt] (top) + Left/Right click (below) */
   const togH=Math.round(cH*0.42);
+  const altW=Math.round(RCW*0.30), tgGap=12, tgW=RCW-altW-tgGap;
   lpModeTogEl=document.createElement('div'); lpModeTogEl.className='lport-modetog';
-  lpModeTogEl.style.cssText='left:'+RCX+'px;top:'+cTop+'px;width:'+RCW+'px;height:'+togH+'px;';
+  lpModeTogEl.style.cssText='left:'+RCX+'px;top:'+cTop+'px;width:'+tgW+'px;height:'+togH+'px;';
   const arL=document.createElement('div'); arL.className='mt-ar'; arL.textContent='‹';
   const togIco=document.createElement('div'); togIco.className='mt-ico';
   const arR=document.createElement('div'); arR.className='mt-ar'; arR.textContent='›';
@@ -1960,6 +1969,21 @@ function buildLandPort(){
   togIco.addEventListener('click',()=>cycleLandStrip(1));
   lpModeTogEl.append(arL,togIco,arR);
   cv.appendChild(lpModeTogEl);
+
+  // alt — symbol shift for landscape, beside the content switcher. Tap to arm a
+  // one-shot, tap again to disengage, or hold to type several symbols in a row.
+  lpAltBtn=document.createElement('div'); lpAltBtn.className='lport-alt'; lpAltBtn.textContent='alt';
+  lpAltBtn.style.cssText='left:'+(RCX+tgW+tgGap)+'px;top:'+cTop+'px;width:'+altW+'px;height:'+togH+'px;';
+  lpAltBtn.classList.toggle('active',altOn);
+  (function(){
+    let downT=0, wasOn=false;
+    lpAltBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); downT=Date.now(); wasOn=altOn; altHeld=true; altUsed=false; setAlt(true); });
+    lpAltBtn.addEventListener('pointerup',e=>{ e.preventDefault(); const quick=(Date.now()-downT)<260; altHeld=false;
+      if(wasOn){ setAlt(false); return; }
+      if(!(quick&&!altUsed)) setAlt(false); });
+    lpAltBtn.addEventListener('pointercancel',()=>{ altHeld=false; setAlt(false); });
+  })();
+  cv.appendChild(lpAltBtn);
 
   lpClickBoxEl=document.createElement('div'); lpClickBoxEl.className='lport-clickbox';
   lpClickBoxEl.style.cssText='left:'+RCX+'px;top:'+(cTop+togH+14)+'px;width:'+RCW+'px;height:'+(cH-togH-14)+'px;';

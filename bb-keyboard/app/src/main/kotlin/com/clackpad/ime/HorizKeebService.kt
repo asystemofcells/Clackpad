@@ -60,8 +60,8 @@ class HorizKeebService : InputMethodService() {
         private const val POINTER_GAIN = 2.2f
         // Landscape split-keyboard canvas height in 3200-wide design units.
         // MUST match keyboard.html buildLandPort() LKH:
-        // LIPL(10)+FRL(14)+R1(128)+FRL(14)+R2(124)+FRL(14)+R3(128)+BEZELL(18) = 450.
-        private const val LANDPORT_CANVAS_H = 450.0
+        // LIPL(10)+FRL(14)+R1(108)+FRL(14)+R2(104)+FRL(14)+R3(108)+BEZELL(18) = 390.
+        private const val LANDPORT_CANVAS_H = 390.0
         // Separator used to serialise the on-device clipboard history list.
         private const val CLIP_SEP = "\u0001"
     }
@@ -615,9 +615,9 @@ class HorizKeebService : InputMethodService() {
     private fun landParams(): WindowManager.LayoutParams {
         val dm = resources.displayMetrics
         // Canvas design width is 3200; derive keyboard height from the same
-        // proportions as portrait (landscape canvas aspect ≈ 3200:LKH ≈ 3200:450).
+        // proportions as the JS canvas (aspect 3200:LANDPORT_CANVAS_H).
         val w = dm.widthPixels
-        val h = (w * 450.0 / 3200.0).toInt().coerceAtLeast(180)
+        val h = (w * LANDPORT_CANVAS_H / 3200.0).toInt().coerceAtLeast(180)
         return WindowManager.LayoutParams(
             w, h,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
