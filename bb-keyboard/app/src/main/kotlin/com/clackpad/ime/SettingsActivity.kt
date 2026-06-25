@@ -192,14 +192,17 @@ class SettingsActivity : Activity() {
         root.addView(switchRow("Keycap alt symbols", "os7_sym", false, prefs, d))
         root.addView(hintText("Prints each key's alt symbol in the corner. Hold the \"alt\" key to swap the faces and type the symbols in place.", d))
 
-        // ── Toolbar trackpad ───────────────────────────────────────────────────
+        // ── Trackpad & cursor ──────────────────────────────────────────────────
+        // One control drives the cursor in BOTH orientations: the centred control
+        // in the portrait function strip AND the landscape console trackpad.
         root.addView(divider(d))
-        root.addView(sectionLabel("Toolbar Trackpad", d))
-        root.addView(switchRow("Show toolbar trackpad", "toolbar_pad", false, prefs, d))
-        root.addView(radioPicker("trackpad_mode", "optical", listOf(
-            "optical"   to "Optical (flat pad)",
-            "trackball" to "Trackball (round sphere)"
+        root.addView(sectionLabel("Trackpad & Cursor", d))
+        root.addView(radioPicker("port_cursor", "orb", listOf(
+            "orb" to "Trackball orb (round sphere)",
+            "pad" to "Optical pad (flat)",
+            "off" to "Off (portrait only — hide it)"
         ), prefs, d))
+        root.addView(hintText("Drag to move the text cursor. In portrait it sits centred in the function strip and grows when you touch it; in landscape it's the square pad/ball in the centre console. “Off” hides the portrait control.", d))
 
         // Trackball color picker (preset swatches)
         root.addView(sectionLabel("Trackball Colour", d))
@@ -231,16 +234,6 @@ class SettingsActivity : Activity() {
             "violet" to "Violet"
         ), prefs, d))
         root.addView(hintText("Surface finish of the optical trackpad.", d))
-
-        // ── Portrait Cursor ───────────────────────────────────────────────────────
-        root.addView(divider(d))
-        root.addView(sectionLabel("Portrait Cursor", d))
-        root.addView(radioPicker("port_cursor", "orb", listOf(
-            "orb" to "Trackball orb (default)",
-            "pad" to "Inset optical pad",
-            "off" to "Off (no cursor control)"
-        ), prefs, d))
-        root.addView(hintText("The cursor control centred in the portrait function strip. It grows when you touch it for fine control, and follows your trackball colour. Choose Off to hide it.", d))
 
         // Haptics intensity
         root.addView(divider(d))

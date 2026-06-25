@@ -60,8 +60,8 @@ class HorizKeebService : InputMethodService() {
         private const val POINTER_GAIN = 2.2f
         // Landscape split-keyboard canvas height in 3200-wide design units.
         // MUST match keyboard.html buildLandPort() LKH:
-        // LIPL(10)+FRL(14)+R1(108)+FRL(14)+R2(104)+FRL(14)+R3(108)+BEZELL(18) = 390.
-        private const val LANDPORT_CANVAS_H = 390.0
+        // LIPL(10)+FRL(14)+R1(128)+FRL(14)+R2(124)+FRL(14)+R3(128)+BEZELL(18) = 450.
+        private const val LANDPORT_CANVAS_H = 450.0
         // Separator used to serialise the on-device clipboard history list.
         private const val CLIP_SEP = "\u0001"
     }

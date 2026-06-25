@@ -238,10 +238,12 @@ body{
 .bbf-l .fi .f123{font-size:40px;font-weight:700;letter-spacing:-.02em;}
 .bbf-l .fi.active{color:var(--v);} .bbf-l .fi.active svg{stroke:var(--v);}
 .bbf-l .fi:active{filter:brightness(.6);}
-.bbfstrip .falt{position:absolute;right:40px;top:50%;transform:translateY(-50%);
-  font-size:40px;font-weight:700;color:var(--tool-ic);letter-spacing:.05em;
-  padding:8px 18px;border-radius:14px;border:1.5px solid rgba(255,255,255,.14);
-  cursor:pointer;user-select:none;opacity:.92;touch-action:none;}
+.bbfstrip .falt{position:absolute;right:36px;top:50%;transform:translateY(-50%);
+  font-size:48px;font-weight:700;color:var(--tool-ic);letter-spacing:.05em;
+  min-width:120px;text-align:center;
+  padding:16px 30px;border-radius:18px;border:1.5px solid rgba(255,255,255,.18);
+  background:rgba(255,255,255,.04);
+  cursor:pointer;user-select:none;opacity:.94;touch-action:none;}
 .bbfstrip .falt.active{color:var(--v);opacity:1;}
 
 /* Emoji category picker — replaces the key grid in emoji mode */
@@ -509,10 +511,11 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   align-items:center;justify-content:center;font-size:74px;cursor:pointer;
   background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);}
 .lport-sticker:active{background:var(--vs);}
-.lport-sitem{flex:0 0 auto;scroll-snap-align:center;font-size:calc(40px*var(--sugg,1));font-weight:500;color:var(--dim);
-  opacity:.55;white-space:nowrap;cursor:pointer;line-height:1;padding:6px 4px;}
-.lport-sitem.pri{color:#f4f3ff;opacity:1;font-weight:700;font-size:calc(46px*var(--sugg,1));}
-.lport-sitem.emo{font-size:calc(56px*var(--sugg,1));}
+.lport-sitem{flex:0 0 auto;scroll-snap-align:center;font-size:calc(48px*var(--sugg,1));font-weight:500;color:var(--dim);
+  opacity:.6;white-space:nowrap;cursor:pointer;line-height:1;padding:6px 4px;}
+.lport-sitem.pri{color:#f4f3ff;opacity:1;font-weight:700;font-size:calc(56px*var(--sugg,1));}
+/* emoji are full-colour glyphs — never dim them (fixes the "dulled" middle). */
+.lport-sitem.emo{font-size:calc(74px*var(--sugg,1));opacity:1;padding:6px 10px;}
 .lport-modetog{position:absolute;display:flex;align-items:center;justify-content:space-between;
   background:#13131c;border:1px solid rgba(255,255,255,.10);border-radius:16px;padding:0 14px;}
 .lport-modetog .mt-ico{font-size:40px;font-weight:700;color:#f2f2f5;}
@@ -558,11 +561,11 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 /* Items are bottom-aligned and scale from a bottom baseline (centre item largest,
    neighbours progressively smaller) — JS applyMag() sets per-item transform. */
 .bbrbn-sc{display:inline-flex;align-items:flex-end;height:100%;vertical-align:bottom;cursor:pointer;
-  color:#cfcdda;opacity:.5;font-size:calc(48px*var(--sugg,1));font-weight:600;padding:0 20px 10px;white-space:nowrap;
+  color:#cfcdda;opacity:.55;font-size:calc(56px*var(--sugg,1));font-weight:600;padding:0 22px 10px;white-space:nowrap;
   transform-origin:center bottom;will-change:transform;line-height:1;
   text-shadow:0 2px 6px rgba(0,0,0,.7);}
 .bbrbn-sc.pri{color:#fff;opacity:1;font-weight:700;}
-.bbrbn-sc.emo{font-size:calc(60px*var(--sugg,1));padding:0 16px 10px;}
+.bbrbn-sc.emo{font-size:calc(76px*var(--sugg,1));padding:0 18px 10px;opacity:1;}
 /* violet trackball orb centred above the spacebar (tinted by --tb-c) */
 .bborb{position:absolute;border-radius:50%;z-index:8;touch-action:none;cursor:crosshair;
   transition:transform .12s cubic-bezier(.34,1.56,.64,1),box-shadow .12s;
@@ -1160,9 +1163,16 @@ function pressKey(reg, forceUpper){
   if(g&&bridge) bridge.commitText(g);
   typedBuffer+=g; curWord=''; refreshSugg();
 }
+/** Read the real text just before the cursor (falls back to our local buffer).
+   Using the live field keeps auto-cap/double-space correct even after the cursor
+   is moved with the trackpad or the host app edits the text. */
+function realBefore(n){
+  try{ if(bridge&&bridge.textBeforeCursor){ const s=bridge.textBeforeCursor(n); if(s!=null) return s; } }catch(e){}
+  return typedBuffer.slice(-n);
+}
 function checkAutoCap(){
   if(!CFG.autocap) return;
-  const t=typedBuffer;
+  const t=realBefore(3);
   if(t.length===0||/[.!?]\s$/.test(t)||/\n$/.test(t)){ if(!shiftOn) setShift(true); }
 }
 function onLetter(k){
@@ -1200,9 +1210,9 @@ function onFn(fn){
       if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('action');
       checkAutoCap(); refreshSugg(); return;
     }
-    if(CFG.dblspace&&/\S\s$/.test(typedBuffer)){
+    if(CFG.dblspace&&/[^\s.!?]\s$/.test(realBefore(2))){
       if(bridge){ bridge.deleteBack(); bridge.commitText('. '); }
-      typedBuffer=typedBuffer.slice(0,-1)+'. '; curWord='';
+      typedBuffer=typedBuffer.replace(/\s$/,'')+'. '; curWord='';
       checkAutoCap(); refreshSugg(); return;
     }
     if(bridge) bridge.commitText(' '); typedBuffer+=' '; curWord='';
@@ -1842,7 +1852,9 @@ function buildLandPort(){
   // No toolbar (faithful to the reference). Shorter rows than before so the
   // landscape keys aren't taller than their portrait counterpart (item 10).
   const LIPL=10, FRL=14;
-  const R1HL=108, R2HL=104, R3HL=108, BEZELL=18;
+  // Taller rows → taller centre console → a bigger SQUARE trackpad (user request
+  // 2026-06-25). LKH below MUST equal HorizKeebService.LANDPORT_CANVAS_H.
+  const R1HL=128, R2HL=124, R3HL=128, BEZELL=18;
   const LP=14, KGAP=10;
   // 5-col key width — both halves row 3 now carry a space (left: ZXCV+space;
   // right: space+BNM+enter) so the canvas is symmetric (item 14).
@@ -1891,7 +1903,7 @@ function buildLandPort(){
   /* ── centre panel backdrop ── */
   const cPanel=document.createElement('div'); cPanel.className='lport-center';
   const cTop=LIPY+LIPL, cBot=BEZELY, cH=cBot-cTop;
-  cPanel.style.cssText='left:'+CGX+'px;top:'+cTop+'px;width:'+CW+'px;height:'+cH+'px;display:block;background:#06060c;';
+  cPanel.style.cssText='left:'+CGX+'px;top:'+cTop+'px;width:'+CW+'px;height:'+cH+'px;display:block;background:#0d0d14;';
   cv.appendChild(cPanel);
 
   const PADIN=26, COLG=26;
@@ -1901,16 +1913,19 @@ function buildLandPort(){
   const MIDW=CW-2*PADIN-TPW-RCW-2*COLG;          // middle width
   const RCX=CGX+CW-PADIN-RCW;                     // right cluster x
 
-  /* trackpad / trackball (left column, full console height; pops on engage) */
-  const isTrackball=CFG.trackpadMode==='trackball';
+  /* trackpad / trackball (left column; a SQUARE that fills the console height and
+     pops on engage). Style follows the single Trackpad/cursor setting (portCursor):
+     orb → trackball sphere, otherwise → optical pad. */
+  const isTrackball=(CFG.portCursor||'orb')==='orb';
   const lpTpad=document.createElement('div');
   lpTpad.className=isTrackball?'lport-tball':'lport-tpad';
+  const padSz=Math.min(TPW, cH-24);               // SQUARE side
+  const padLeft=CGX+PADIN+(TPW-padSz)/2, padTop=cTop+(cH-padSz)/2;
   if(isTrackball){
-    const tbSz=Math.min(TPW, cH-30);
-    lpTpad.style.cssText='position:absolute;left:'+(CGX+PADIN+(TPW-tbSz)/2)+'px;top:'+(cTop+(cH-tbSz)/2)+'px;width:'+tbSz+'px;height:'+tbSz+'px;';
+    lpTpad.style.cssText='position:absolute;left:'+padLeft+'px;top:'+padTop+'px;width:'+padSz+'px;height:'+padSz+'px;';
     lpTpad.style.setProperty('--tb-c',CFG.trackballColor||'#8E7BFF');
   } else {
-    lpTpad.style.cssText='position:absolute;left:'+(CGX+PADIN)+'px;top:'+(cTop+12)+'px;width:'+TPW+'px;height:'+(cH-24)+'px;';
+    lpTpad.style.cssText='position:absolute;left:'+padLeft+'px;top:'+padTop+'px;width:'+padSz+'px;height:'+padSz+'px;';
     lpTpad.innerHTML='<div class="lport-tpad-glow"></div><div class="lport-tplabel">Trackpad</div>';
   }
   attachLandPad(lpTpad);
@@ -2097,10 +2112,13 @@ function mkLPKey(opt){
 
 function attachLandPad(el){
   const glow=el.querySelector('.lport-tpad-glow');
-  let lx2=null,ly2=null,ax2=0,ay2=0;
+  let lx2=null,ly2=null,ax2=0,ay2=0,rect=null;
   const STEP=18,STEPV=26;
-  function gpos(x,y){ if(glow){const r=el.getBoundingClientRect();glow.style.left=(x-r.left)+'px';glow.style.top=(y-r.top)+'px';} }
+  // Cache the rect at touchstart — calling getBoundingClientRect() on every move
+  // forces a synchronous layout each frame, which showed up as a flicker (2026-06-25).
+  function gpos(x,y){ if(glow&&rect){glow.style.left=(x-rect.left)+'px';glow.style.top=(y-rect.top)+'px';} }
   el.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; lx2=t.clientX; ly2=t.clientY; ax2=ay2=0;
+    rect=el.getBoundingClientRect();
     el.classList.add('engaged'); if(glow)glow.style.opacity='1'; gpos(t.clientX,t.clientY); e.preventDefault(); },{passive:false});
   el.addEventListener('touchmove',e=>{ const t=e.changedTouches[0]; const dx=t.clientX-lx2,dy=t.clientY-ly2;
     lx2=t.clientX; ly2=t.clientY; gpos(lx2,ly2);
