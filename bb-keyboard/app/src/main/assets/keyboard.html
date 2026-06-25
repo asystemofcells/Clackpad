@@ -819,6 +819,7 @@ const CFG={
   autocorrect:true,   // auto-replace obvious spelling mistakes on space
   longpressMs:300,
   dblTapMs:300,        // double-tap detection window (ms) for alt/shift gestures
+  landLayout:'console',// landscape arrangement: 'console' | 'linear'
   keyH:1.0,           // per-row key height multiplier (0.8–1.5)
   puncRow:false,      // optional punctuation key row below row 3
   symRow:false,       // optional number/symbol row above QWERTY
@@ -2044,7 +2045,107 @@ function buildNumpad(){
 /* ── landscape portrait-split keyboard ─────────────────────────────────────
  * Single full-width canvas split:  [left 5-col] | [center trackpad] | [right 5-col]
  * Landscape height is driven by compressed row heights so the keyboard stays narrow. */
+/* Alternative landscape layout (user option): a single row of columns —
+   trackball/pad · left keyset · suggestions/emoji · right keyset · far-right column
+   (content switcher + ctrl/alt + Left/Right click). */
+function buildLandPortLinear(){
+  keyReg.length=0; landPortActive=true;
+  lpStripEl=null; lpClickBoxEl=null; lpModeTogEl=null; lpAltBtn=null; lpCtrlBtn=null;
+  const host=document.getElementById('portkb'); host.innerHTML='';
+  const fit=document.createElement('div'); fit.className='lport-fit'; host.appendChild(fit);
+
+  const LW=3200, LIPL=10, FRL=14, R1HL=108, R2HL=104, R3HL=108, BEZELL=18;
+  const LIPY=0, FR1Y=LIPY+LIPL, R1Y=FR1Y+FRL, FR2Y=R1Y+R1HL, R2Y=FR2Y+FRL,
+        FR3Y=R2Y+R2HL, R3Y=FR3Y+FRL, BEZELY=R3Y+R3HL, LKH=BEZELY+BEZELL;   // = 390
+  const colY=R1Y, colH=BEZELY-R1Y;
+
+  const PAD=26, GAP=20, KGAP=10, TBW=300, SUGW=470, FRW=338;
+  const KWL=Math.floor((LW-2*PAD-4*GAP-TBW-SUGW-FRW-8*KGAP)/10);
+  const leftW=5*KWL+4*KGAP;
+  const xTB=PAD, xL=xTB+TBW+GAP, xSUG=xL+leftW+GAP, xR=xSUG+SUGW+GAP, xFR=xR+leftW+GAP;
+  const lxk=c=>xL+c*(KWL+KGAP), rxk=c=>xR+c*(KWL+KGAP);
+
+  const cv=document.createElement('div'); cv.className='lport-cv';
+  cv.style.width=LW+'px'; cv.style.height=LKH+'px';
+  const cPanel=document.createElement('div'); cPanel.className='lport-center';
+  cPanel.style.cssText='left:0;top:0;width:'+LW+'px;height:'+LKH+'px;background:#070707;';
+  cv.appendChild(cPanel);
+
+  const lip=document.createElement('div'); lip.className='lport-lip';
+  lip.style.cssText='left:0;width:'+LW+'px;top:'+LIPY+'px;height:'+LIPL+'px;'; cv.appendChild(lip);
+  const bz=document.createElement('div'); bz.className='lport-bezel';
+  bz.style.cssText='left:0;width:'+LW+'px;top:'+BEZELY+'px;height:'+BEZELL+'px;'; cv.appendChild(bz);
+  [FR1Y,FR2Y,FR3Y].forEach(fy=>{ [{x:xL,w:leftW},{x:xR,w:leftW}].forEach(({x,w})=>{
+    const fr=document.createElement('div'); fr.className='lport-fret';
+    fr.style.cssText='left:'+x+'px;width:'+w+'px;top:'+fy+'px;height:'+FRL+'px;'; cv.appendChild(fr); }); });
+
+  const isTB=(CFG.portCursor||'orb')==='orb';
+  const lpTpad=document.createElement('div'); lpTpad.className=isTB?'lport-tball':'lport-tpad';
+  const tsz=isTB?Math.min(TBW-28,colH-20):Math.min(TBW,colH);
+  const tL=xTB+(TBW-tsz)/2, tT=colY+(colH-tsz)/2;
+  lpTpad.style.cssText='position:absolute;left:'+tL+'px;top:'+tT+'px;width:'+tsz+'px;height:'+tsz+'px;';
+  if(isTB){ lpTpad.style.setProperty('--tb-c',CFG.trackballColor||'#8E7BFF'); if(CFG.trackballLively) lpTpad.classList.add('lively'); }
+  else lpTpad.innerHTML='<div class="lport-tpad-glow"></div><div class="lport-tplabel">Trackpad</div>';
+  const engGeom=isTB?(function(){const s=colH;return{l:Math.max(6,xTB+TBW/2-s/2),t:colY,w:s,h:s};})()
+                    :{l:xTB,t:colY,w:TBW,h:colH};
+  attachLandPad(lpTpad,{base:{l:tL,t:tT,w:tsz,h:tsz},eng:engGeom});
+  cv.appendChild(lpTpad);
+
+  let slot=0; const R1N='1234567890'.split(''), R2S='@#$_&-+()/'.split('');
+  ['Q','W','E','R','T'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lxk(i),y:R1Y,w:KWL,h:R1HL,p:c,a:R1N[i],row:1,col:i,slot:slot++})));
+  ['A','S','D','F','G'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lxk(i),y:R2Y,w:KWL,h:R2HL,p:c,a:R2S[i],row:2,col:i,slot:slot++})));
+  ['Z','X','C','V'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lxk(i),y:R3Y,w:KWL,h:R3HL,p:c,a:['*','"',"'",'!'][i],row:3,col:i,slot:slot++})));
+  cv.appendChild(mkLPKey({x:lxk(4),y:R3Y,w:KWL,h:R3HL,fn:'space'}));
+  ['Y','U','I','O','P'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rxk(i),y:R1Y,w:KWL,h:R1HL,p:c,a:R1N[5+i],row:1,col:5+i,slot:slot++,right:true})));
+  ['H','J','K','L'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rxk(i),y:R2Y,w:KWL,h:R2HL,p:c,a:R2S[5+i],row:2,col:5+i,slot:slot++,right:true})));
+  cv.appendChild(mkLPKey({x:rxk(4),y:R2Y,w:KWL,h:R2HL,fn:BKSP,icon:BKICON,right:true}));
+  cv.appendChild(mkLPKey({x:rxk(0),y:R3Y,w:KWL,h:R3HL,fn:'space',right:true}));
+  ['B','N','M'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rxk(1+i),y:R3Y,w:KWL,h:R3HL,p:c,a:[':',';','?'][i],row:3,col:6+i,slot:slot++,right:true})));
+  cv.appendChild(mkLPKey({x:rxk(4),y:R3Y,w:KWL,h:R3HL,fn:ENTER,icon:ENTERICON,right:true}));
+
+  lpStripEl=document.createElement('div'); lpStripEl.className='lport-strip';
+  lpStripEl.style.cssText='left:'+xSUG+'px;top:'+colY+'px;width:'+SUGW+'px;height:'+colH+'px;';
+  cv.appendChild(lpStripEl);
+
+  const togH=Math.round(colH*0.30), modH=Math.round(colH*0.24);
+  lpModeTogEl=document.createElement('div'); lpModeTogEl.className='lport-modetog';
+  lpModeTogEl.style.cssText='left:'+xFR+'px;top:'+colY+'px;width:'+FRW+'px;height:'+togH+'px;';
+  const arL=document.createElement('div'); arL.className='mt-ar'; arL.textContent='‹';
+  const togIco=document.createElement('div'); togIco.className='mt-ico';
+  const arR=document.createElement('div'); arR.className='mt-ar'; arR.textContent='›';
+  arL.addEventListener('click',()=>cycleLandStrip(-1));
+  arR.addEventListener('click',()=>cycleLandStrip(1));
+  togIco.addEventListener('click',()=>cycleLandStrip(1));
+  lpModeTogEl.append(arL,togIco,arR); cv.appendChild(lpModeTogEl);
+
+  const modTop=colY+togH+10, halfW=Math.round((FRW-8)/2);
+  lpCtrlBtn=document.createElement('div'); lpCtrlBtn.className='lport-alt'; lpCtrlBtn.textContent='ctrl';
+  lpCtrlBtn.style.cssText='left:'+xFR+'px;top:'+modTop+'px;width:'+halfW+'px;height:'+modH+'px;';
+  lpCtrlBtn.classList.toggle('active',ctrlOn);
+  lpCtrlBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); setCtrl(!ctrlOn); });
+  cv.appendChild(lpCtrlBtn);
+  lpAltBtn=document.createElement('div'); lpAltBtn.className='lport-alt'; lpAltBtn.textContent='alt';
+  lpAltBtn.style.cssText='left:'+(xFR+halfW+8)+'px;top:'+modTop+'px;width:'+halfW+'px;height:'+modH+'px;';
+  lpAltBtn.classList.toggle('active',altOn);
+  (function(){ let downT=0, wasOn=false;
+    lpAltBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); downT=Date.now(); wasOn=altOn; altHeld=true; altUsed=false; setAlt(true); });
+    lpAltBtn.addEventListener('pointerup',e=>{ e.preventDefault(); const quick=(Date.now()-downT)<260; altHeld=false;
+      if(wasOn){ setAlt(false); return; } if(!(quick&&!altUsed)) setAlt(false); });
+    lpAltBtn.addEventListener('pointercancel',()=>{ altHeld=false; setAlt(false); });
+  })();
+  cv.appendChild(lpAltBtn);
+  const clkTop=modTop+modH+10;
+  lpClickBoxEl=document.createElement('div'); lpClickBoxEl.className='lport-clickbox';
+  lpClickBoxEl.style.cssText='left:'+xFR+'px;top:'+clkTop+'px;width:'+FRW+'px;height:'+(colY+colH-clkTop)+'px;';
+  cv.appendChild(lpClickBoxEl);
+
+  repaintKeys(); checkAutoCap(); setShift(shiftOn);
+  updateLandStrip(); updateLandClickBox();
+  fit.appendChild(cv); scaleLandPort();
+}
+
 function buildLandPort(){
+  if((CFG.landLayout||'console')==='linear'){ buildLandPortLinear(); return; }
   keyReg.length=0; landPortActive=true;
   lpStripEl=null; lpClickBoxEl=null; lpModeTogEl=null; lpAltBtn=null;
   const host=document.getElementById('portkb'); host.innerHTML='';

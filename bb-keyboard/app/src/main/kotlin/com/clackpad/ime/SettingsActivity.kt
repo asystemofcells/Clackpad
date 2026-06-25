@@ -208,6 +208,15 @@ class SettingsActivity : Activity() {
         root.addView(intSeekRow("Double-tap window (ms)", "dbltap_ms", 150, 500, 300, prefs, d,
             hint = "Max gap between two taps to count as a double-tap (alt gesture & shift caps-lock)."))
 
+        // ── Landscape layout ─────────────────────────────────────────────────────
+        root.addView(divider(d))
+        root.addView(sectionLabel("Landscape Layout", d))
+        root.addView(radioPicker("land_layout", "console", listOf(
+            "console" to "Centre console (default)",
+            "linear"  to "Linear — trackball · keys · suggestions · keys · extras"
+        ), prefs, d))
+        root.addView(hintText("“Centre console” keeps the trackpad/strip/clicks grouped in the middle. “Linear” lays everything out in one row: trackball, left keys, suggestions/emoji, right keys, then a far-right column with the switcher, ctrl/alt and click buttons.", d))
+
         // ── Trackpad & cursor ──────────────────────────────────────────────────
         // One control drives the cursor in BOTH orientations: the centred control
         // in the portrait function strip AND the landscape console trackpad.
