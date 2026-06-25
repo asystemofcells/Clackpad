@@ -32,7 +32,11 @@ import android.widget.TextView
  * Fully programmatic UI — no XML layouts.
  * Stores prefs in SharedPreferences("clackpad_prefs").
  *
- * A live keyboard preview sits at the top: it renders the real keyboard.html
+ * Settings are segregated into collapsible groups (Keys & Layout, Appearance,
+ * Trackpad & Cursor, Typing & Text, Feedback, On-Device AI, Advanced) so the
+ * screen reads as a tidy menu rather than one long scroll.
+ *
+ * A live keyboard preview sits at the bottom: it renders the real keyboard.html
  * with the current settings and types into a test field, so every option
  * (colours, rows, auto-cap, double-space, popup, …) can be felt before use.
  */
@@ -82,11 +86,15 @@ class SettingsActivity : Activity() {
         }
         titleRow.addView(backBtn); titleRow.addView(titleView)
         root.addView(titleRow)
-        root.addView(hintText("Every change below updates the live keyboard docked at the bottom — what you see is what you type.", d))
+        root.addView(hintText("Tap a group to expand it. Every change updates the live keyboard docked at the bottom — what you see is what you type.", d))
+
+        // ════════════════════════════════════════════════════════════════════════
+        //  GROUP 1 — Keys & Layout
+        // ════════════════════════════════════════════════════════════════════════
+        val gKeys = group(root, "Keys & Layout", "grp_keys", true, d)
 
         // ── Key Height ─────────────────────────────────────────────────────────
-        root.addView(divider(d))
-        root.addView(sectionLabel("Key Height", d))
+        gKeys.addView(sectionLabel("Key Height", d))
         val keyHeightRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, gap8, 0, gap8)
@@ -116,36 +124,67 @@ class SettingsActivity : Activity() {
         keyHeightRow.addView(keyHSeek)
         keyHeightRow.addView(TextView(this).apply { text = " "; minWidth = (8*d).toInt() })
         keyHeightRow.addView(keyHLabel)
-        root.addView(keyHeightRow)
-        root.addView(hintText("Range 0.8× – 1.5×  ·  Default 1.0×  ·  Makes all key rows taller.", d))
+        gKeys.addView(keyHeightRow)
+        gKeys.addView(hintText("Range 0.8× – 1.5×  ·  Default 1.0×  ·  Makes all key rows taller.", d))
 
         // ── Fret Height ────────────────────────────────────────────────────────
-        root.addView(divider(d))
-        root.addView(sectionLabel("Fret Bars", d))
-        root.addView(intSeekRow("Fret height", "fret_h", 12, 80, 28, prefs, d,
+        gKeys.addView(sectionLabel("Fret Bars", d))
+        gKeys.addView(intSeekRow("Fret height", "fret_h", 12, 80, 28, prefs, d,
             hint = "Height of the metallic prediction bars between rows (default 28)."))
 
-        // ── Suggestions ──────────────────────────────────────────────────────────
-        root.addView(divider(d))
-        root.addView(sectionLabel("Suggestions", d))
-        root.addView(floatSeekRow("Suggestion size", "sugg_size", 0.8f, 1.6f, 0.05f, 1.0f, prefs, d,
-            hint = "Scales the magnified word/emoji strip. The strip always scrolls — bigger is easier to tap."))
+        // ── Layout extras ──────────────────────────────────────────────────────
+        gKeys.addView(sectionLabel("Extra Rows & Rails", d))
+        gKeys.addView(switchRow("Side rails", "rails_on", false, prefs, d))
+        gKeys.addView(hintText("When off, keys stretch edge-to-edge.", d))
+        gKeys.addView(switchRow("Symbol / number row", "sym_row", false, prefs, d))
+        gKeys.addView(hintText("Adds 1 2 3 4 5 6 7 8 9 0 above QWERTY. Long-press for ! @ # $ % …", d))
+        gKeys.addView(switchRow("Punctuation row", "punc_row", false, prefs, d))
+        gKeys.addView(hintText("Optional row of 10 punctuation keys below the Z row (with its own fret).", d))
+        gKeys.addView(switchRow("Adaptive row", "adaptive_row", false, prefs, d))
+        gKeys.addView(hintText("A single context row above QWERTY that switches between numbers, code symbols and punctuation depending on the field (each row gets its own fret).", d))
+        gKeys.addView(switchRow("Keycap alt symbols", "os7_sym", false, prefs, d))
+        gKeys.addView(hintText("Prints each key's alt symbol in the corner. Hold the \"alt\" key to swap the faces and type the symbols in place.", d))
+
+        // ── Alt-symbol gesture ──────────────────────────────────────────────────
+        gKeys.addView(sectionLabel("Alt Symbol Gesture", d))
+        gKeys.addView(radioPicker("alt_gesture", "doubletap", listOf(
+            "doubletap" to "Double-tap a key",
+            "swipe"     to "Swipe/flick on a key",
+            "hold"      to "Long-press a key",
+            "off"       to "Off (use the alt key only)"
+        ), prefs, d))
+        gKeys.addView(hintText("How to type a key's alt symbol (its corner glyph) without the alt key. Double-tap and swipe leave long-press free for CAPS; choosing Long-press maps it to the alt symbol instead.", d))
+        gKeys.addView(intSeekRow("Long-press hold (ms)", "longpress_ms", 150, 600, 300, prefs, d,
+            hint = "How long to hold a key before the long-press action fires."))
+        gKeys.addView(intSeekRow("Double-tap window (ms)", "dbltap_ms", 150, 500, 300, prefs, d,
+            hint = "Max gap between two taps to count as a double-tap (alt gesture & shift caps-lock)."))
+
+        // ── Landscape layout ─────────────────────────────────────────────────────
+        gKeys.addView(sectionLabel("Landscape Layout", d))
+        gKeys.addView(radioPicker("land_layout", "console", listOf(
+            "console" to "Centre console (default)",
+            "linear"  to "Linear — trackball · keys · suggestions · keys · extras"
+        ), prefs, d))
+        gKeys.addView(hintText("“Centre console” keeps the trackpad/strip/clicks grouped in the middle. “Linear” lays everything out in one row: trackball, left keys, suggestions/emoji, right keys, then a far-right column with the switcher, ctrl/alt and click buttons.", d))
+
+        // ════════════════════════════════════════════════════════════════════════
+        //  GROUP 2 — Appearance
+        // ════════════════════════════════════════════════════════════════════════
+        val gLook = group(root, "Appearance", "grp_look", false, d)
 
         // ── Keys & Case Colour ───────────────────────────────────────────────────
-        root.addView(divider(d))
-        root.addView(sectionLabel("Keys & Case Colour", d))
+        gLook.addView(sectionLabel("Keys & Case Colour", d))
         val caseOptions = listOf(
             "black"  to "Full Black — Default",
             "silver" to "Silver",
             "violet" to "Violet",
             "forest" to "Forest"
         )
-        root.addView(radioPicker("colorway", "black", caseOptions, prefs, d))
-        root.addView(hintText("Themes the keys, lip, bezel, rails, toolbar and chin.", d))
+        gLook.addView(radioPicker("colorway", "black", caseOptions, prefs, d))
+        gLook.addView(hintText("Themes the keys, lip, bezel, rails, toolbar and chin.", d))
 
         // ── Fret Colour (independent) ────────────────────────────────────────────
-        root.addView(divider(d))
-        root.addView(sectionLabel("Fret Colour", d))
+        gLook.addView(sectionLabel("Fret Colour", d))
         val fretOptions = listOf(
             "silver" to "Silver — Default",
             "black"  to "Black",
@@ -153,125 +192,40 @@ class SettingsActivity : Activity() {
             "forest" to "Forest",
             "gold"   to "Gold"
         )
-        root.addView(radioPicker("fret_colorway", "silver", fretOptions, prefs, d))
-        root.addView(hintText("The fret bars keep their own colour — set independently of the keys.", d))
+        gLook.addView(radioPicker("fret_colorway", "silver", fretOptions, prefs, d))
+        gLook.addView(hintText("The fret bars keep their own colour — set independently of the keys.", d))
 
         // ── Glyph & Glow Colour ───────────────────────────────────────────────────
-        root.addView(divider(d))
-        root.addView(sectionLabel("Glyph Colour", d))
-        root.addView(radioPicker("primary_color", "#f2f2f2", listOf(
+        gLook.addView(sectionLabel("Glyph Colour", d))
+        gLook.addView(radioPicker("primary_color", "#f2f2f2", listOf(
             "#f2f2f2" to "White (Default)",
             "#E9E4FF" to "Soft Lilac",
             "#CFE8FF" to "Ice Blue",
             "#FFE6B0" to "Warm Amber",
             "#BFF3C8" to "Mint"
         ), prefs, d, caseInsensitive = true))
-        root.addView(hintText("The global colour of letters, numbers and symbols printed on the keycaps.", d))
-        root.addView(floatSeekRow("Glyph brightness", "glyph_bright", 0.3f, 1.0f, 0.05f, 1.0f, prefs, d,
+        gLook.addView(hintText("The global colour of letters, numbers and symbols printed on the keycaps.", d))
+        gLook.addView(floatSeekRow("Glyph brightness", "glyph_bright", 0.3f, 1.0f, 0.05f, 1.0f, prefs, d,
             "Dim or brighten the letters/numbers printed on the keys."))
 
-        root.addView(sectionLabel("Glow / Accent Colour", d))
-        root.addView(radioPicker("glow_color", "#8E7BFF", listOf(
+        gLook.addView(sectionLabel("Glow / Accent Colour", d))
+        gLook.addView(radioPicker("glow_color", "#8E7BFF", listOf(
             "#8E7BFF" to "Violet (Default)",
             "#5AA0FF" to "Blue",
             "#36C58F" to "Green",
             "#FF7AB6" to "Pink",
             "#FFA43D" to "Amber"
         ), prefs, d, caseInsensitive = true))
-        root.addView(hintText("Secondary colour for suggestions, the trackball orb, highlights and glows.", d))
+        gLook.addView(hintText("Secondary colour for suggestions, the trackball orb, highlights and glows.", d))
 
-        // ── Layout extras ──────────────────────────────────────────────────────
-        root.addView(divider(d))
-        root.addView(sectionLabel("Layout", d))
-        root.addView(switchRow("Side rails", "rails_on", false, prefs, d))
-        root.addView(hintText("When off, keys stretch edge-to-edge.", d))
-        root.addView(switchRow("Symbol / number row", "sym_row", false, prefs, d))
-        root.addView(hintText("Adds 1 2 3 4 5 6 7 8 9 0 above QWERTY. Long-press for ! @ # $ % …", d))
-        root.addView(switchRow("Punctuation row", "punc_row", false, prefs, d))
-        root.addView(hintText("Optional row of 10 punctuation keys below the Z row (with its own fret).", d))
-        root.addView(switchRow("Adaptive row", "adaptive_row", false, prefs, d))
-        root.addView(hintText("A single context row above QWERTY that switches between numbers, code symbols and punctuation depending on the field (each row gets its own fret).", d))
-        root.addView(switchRow("Keycap alt symbols", "os7_sym", false, prefs, d))
-        root.addView(hintText("Prints each key's alt symbol in the corner. Hold the \"alt\" key to swap the faces and type the symbols in place.", d))
-
-        // ── Alt-symbol gesture ──────────────────────────────────────────────────
-        root.addView(sectionLabel("Alt Symbol Gesture", d))
-        root.addView(radioPicker("alt_gesture", "doubletap", listOf(
-            "doubletap" to "Double-tap a key",
-            "swipe"     to "Swipe/flick on a key",
-            "hold"      to "Long-press a key",
-            "off"       to "Off (use the alt key only)"
-        ), prefs, d))
-        root.addView(hintText("How to type a key's alt symbol (its corner glyph) without the alt key. Double-tap and swipe leave long-press free for CAPS; choosing Long-press maps it to the alt symbol instead.", d))
-        root.addView(intSeekRow("Long-press hold (ms)", "longpress_ms", 150, 600, 300, prefs, d,
-            hint = "How long to hold a key before the long-press action fires."))
-        root.addView(intSeekRow("Double-tap window (ms)", "dbltap_ms", 150, 500, 300, prefs, d,
-            hint = "Max gap between two taps to count as a double-tap (alt gesture & shift caps-lock)."))
-
-        // ── Landscape layout ─────────────────────────────────────────────────────
-        root.addView(divider(d))
-        root.addView(sectionLabel("Landscape Layout", d))
-        root.addView(radioPicker("land_layout", "console", listOf(
-            "console" to "Centre console (default)",
-            "linear"  to "Linear — trackball · keys · suggestions · keys · extras"
-        ), prefs, d))
-        root.addView(hintText("“Centre console” keeps the trackpad/strip/clicks grouped in the middle. “Linear” lays everything out in one row: trackball, left keys, suggestions/emoji, right keys, then a far-right column with the switcher, ctrl/alt and click buttons.", d))
-
-        // ── Trackpad & cursor ──────────────────────────────────────────────────
-        // One control drives the cursor in BOTH orientations: the centred control
-        // in the portrait function strip AND the landscape console trackpad.
-        root.addView(divider(d))
-        root.addView(sectionLabel("Trackpad & Cursor", d))
-        root.addView(radioPicker("port_cursor", "pad", listOf(
-            "pad" to "Optical pad (flat, default)",
-            "orb" to "Trackball orb (round sphere)",
-            "off" to "Off (portrait only — hide it)"
-        ), prefs, d))
-        root.addView(hintText("Drag to move the text cursor. In portrait it sits centred in the function strip and grows when you touch it; in landscape it's the square pad/ball in the centre console. “Off” hides the portrait control.", d))
-
-        // Trackball color picker (preset swatches)
-        root.addView(sectionLabel("Trackball Colour", d))
-        root.addView(switchRow("Lively colour (shifting)", "trackball_lively", false, prefs, d))
-        root.addView(hintText("Continuously cycles the trackball/orb colour instead of a static hue.", d))
-        root.addView(radioPicker("trackball_color", "#8E7BFF", listOf(
-            "#8E7BFF" to "Violet (Default)",
-            "#6e6e6e" to "Classic Grey",
-            "#E53935" to "Red",
-            "#1E88E5" to "Blue",
-            "#43A047" to "Green",
-            "#F9A825" to "Gold"
-        ), prefs, d, caseInsensitive = true))
-
-        // Trackball chrome ring
-        root.addView(sectionLabel("Trackball Chrome Ring", d))
-        root.addView(radioPicker("trackball_chrome", "silver", listOf(
-            "silver" to "Silver (Default)",
-            "gold"   to "Gold",
-            "rose"   to "Rose Gold",
-            "blue"   to "Cobalt Blue"
-        ), prefs, d))
-        root.addView(hintText("Colour of the chrome ring surrounding the trackball.", d))
-
-        // Trackpad surface colorway
-        root.addView(divider(d))
-        root.addView(sectionLabel("Trackpad Surface", d))
-        root.addView(radioPicker("trackpad_colorway", "dark", listOf(
-            "dark"   to "Dark (Default)",
-            "steel"  to "Steel",
-            "violet" to "Violet"
-        ), prefs, d))
-        root.addView(hintText("Surface finish of the optical trackpad.", d))
-
-        // Haptics intensity
-        root.addView(divider(d))
-        root.addView(sectionLabel("Haptics Intensity", d))
-        root.addView(intSeekRow("Intensity", "haptics_intensity_int", 0, 10, 7, prefs, d,
-            hint = "0 = off · 10 = maximum. Scales all vibration primitives."))
+        // ── Suggestions ──────────────────────────────────────────────────────────
+        gLook.addView(sectionLabel("Suggestions", d))
+        gLook.addView(floatSeekRow("Suggestion size", "sugg_size", 0.8f, 1.6f, 0.05f, 1.0f, prefs, d,
+            hint = "Scales the magnified word/emoji strip. The strip always scrolls — bigger is easier to tap."))
 
         // ── Bottom chin ────────────────────────────────────────────────────────
-        root.addView(divider(d))
-        root.addView(sectionLabel("Bottom Chin", d))
-        root.addView(switchRow("Show bottom chin", "chin_on", false, prefs, d))
+        gLook.addView(sectionLabel("Bottom Chin", d))
+        gLook.addView(switchRow("Show bottom chin", "chin_on", false, prefs, d))
         val chinEdit = EditText(this).apply {
             setText(prefs.getString("chin_text", "") ?: "")
             hint = "Engraved chin text (e.g. your name)"; setTextColor(FG)
@@ -284,65 +238,84 @@ class SettingsActivity : Activity() {
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             })
         }
-        root.addView(chinEdit)
-        root.addView(hintText("Shown all-caps with a subtle engraved look, centred on the chin.", d))
-        root.addView(intSeekRow("Chin height", "chin_h", 36, 120, 64, prefs, d, hint = null))
+        gLook.addView(chinEdit)
+        gLook.addView(hintText("Shown all-caps with a subtle engraved look, centred on the chin.", d))
+        gLook.addView(intSeekRow("Chin height", "chin_h", 36, 120, 64, prefs, d, hint = null))
 
-        // ── Typing ─────────────────────────────────────────────────────────────
-        root.addView(divider(d))
-        root.addView(sectionLabel("Typing", d))
-        root.addView(switchRow("Auto-capitalize sentences", "autocap_on", true, prefs, d))
-        root.addView(hintText("Try it in the preview: the first letter and letters after . ! ? capitalize.", d))
-        root.addView(switchRow("Double-space inserts period", "dblspace_on", true, prefs, d))
-        root.addView(hintText("Tap space twice in the preview to end a sentence with “. ”.", d))
-        root.addView(switchRow("Auto-replace spelling mistakes", "autocorrect_on", true, prefs, d))
-        root.addView(hintText("Fixes obvious typos on space (e.g. “teh” → “the”). On by default.", d))
-        root.addView(switchRow("Key press popup", "popup_on", true, prefs, d))
-        root.addView(hintText("Shows a floating bubble above each key when tapped.", d))
-        root.addView(switchRow("Vibrate on keypress", "vibrate_on", true, prefs, d))
-        root.addView(hintText("Short haptic tap feedback on each keypress.", d))
+        // ════════════════════════════════════════════════════════════════════════
+        //  GROUP 3 — Trackpad & Cursor
+        // ════════════════════════════════════════════════════════════════════════
+        // One control drives the cursor in BOTH orientations: the centred control
+        // in the portrait function strip AND the landscape console trackpad.
+        val gTrack = group(root, "Trackpad & Cursor", "grp_track", false, d)
 
-        // ── On-Device AI (Phase 5) ───────────────────────────────────────────────
-        root.addView(divider(d))
-        root.addView(sectionLabel("On-Device AI", d))
-        val aiStatus = TextView(this).apply {
-            text = "Checking device support…"; textSize = 13f
-            setTextColor(Color.parseColor("#9A93C0")); setPadding(0, 0, 0, (8*d).toInt())
-        }
-        root.addView(aiStatus)
-        AiEngine.get(this).checkSupport { ok ->
-            runOnUiThread {
-                aiStatus.text = if (ok)
-                    "Gemini Nano is available on this device — rewrite & tone tools are on."
-                else
-                    "Gemini Nano isn't available on this chipset. Smart complete still works; " +
-                        "rewrite/tone tools stay hidden. Predictions use the on-device dictionary."
-                aiStatus.setTextColor(if (ok) ACCENT else Color.parseColor("#9A93C0"))
-                notifyChanged()
-            }
-        }
-        root.addView(switchRow("AI next-word predictions", "ai_predict", true, prefs, d))
-        root.addView(hintText("Augments suggestions with on-device AI when supported; falls back to the dictionary otherwise.", d))
-        root.addView(switchRow("Smart sentence complete", "ai_complete", false, prefs, d))
-        root.addView(hintText("Shows a “Complete →” chip at the end of a sentence. Off by default.", d))
-        root.addView(hintText("All AI runs entirely on your device. No text is ever sent off-device, logged, or shared.", d))
+        gTrack.addView(sectionLabel("Cursor Control", d))
+        gTrack.addView(radioPicker("port_cursor", "pad", listOf(
+            "pad" to "Optical pad (flat, default)",
+            "orb" to "Trackball orb (round sphere)",
+            "off" to "Off (portrait only — hide it)"
+        ), prefs, d))
+        gTrack.addView(hintText("Drag to move the text cursor. In portrait it sits centred in the function strip and grows when you touch it; in landscape it's the square pad/ball in the centre console. “Off” hides the portrait control.", d))
+
+        // Trackball color picker (preset swatches)
+        gTrack.addView(sectionLabel("Trackball Colour", d))
+        gTrack.addView(switchRow("Lively colour (shifting)", "trackball_lively", false, prefs, d))
+        gTrack.addView(hintText("Continuously cycles the trackball/orb colour instead of a static hue.", d))
+        gTrack.addView(radioPicker("trackball_color", "#8E7BFF", listOf(
+            "#8E7BFF" to "Violet (Default)",
+            "#6e6e6e" to "Classic Grey",
+            "#E53935" to "Red",
+            "#1E88E5" to "Blue",
+            "#43A047" to "Green",
+            "#F9A825" to "Gold"
+        ), prefs, d, caseInsensitive = true))
+
+        // Trackball chrome ring
+        gTrack.addView(sectionLabel("Trackball Chrome Ring", d))
+        gTrack.addView(radioPicker("trackball_chrome", "silver", listOf(
+            "silver" to "Silver (Default)",
+            "gold"   to "Gold",
+            "rose"   to "Rose Gold",
+            "blue"   to "Cobalt Blue"
+        ), prefs, d))
+        gTrack.addView(hintText("Colour of the chrome ring surrounding the trackball.", d))
+
+        // Trackpad surface colorway
+        gTrack.addView(sectionLabel("Trackpad Surface", d))
+        gTrack.addView(radioPicker("trackpad_colorway", "dark", listOf(
+            "dark"   to "Dark (Default)",
+            "steel"  to "Steel",
+            "violet" to "Violet"
+        ), prefs, d))
+        gTrack.addView(hintText("Surface finish of the optical trackpad.", d))
+
+        // ════════════════════════════════════════════════════════════════════════
+        //  GROUP 4 — Typing & Text
+        // ════════════════════════════════════════════════════════════════════════
+        val gType = group(root, "Typing & Text", "grp_type", false, d)
+
+        gType.addView(sectionLabel("Typing", d))
+        gType.addView(switchRow("Auto-capitalize sentences", "autocap_on", true, prefs, d))
+        gType.addView(hintText("Try it in the preview: the first letter and letters after . ! ? capitalize.", d))
+        gType.addView(switchRow("Double-space inserts period", "dblspace_on", true, prefs, d))
+        gType.addView(hintText("Tap space twice in the preview to end a sentence with “. ”.", d))
+        gType.addView(switchRow("Auto-replace spelling mistakes", "autocorrect_on", true, prefs, d))
+        gType.addView(hintText("Fixes obvious typos on space (e.g. “teh” → “the”). On by default.", d))
+        gType.addView(hintText("Tip: the spacebar is full-width — pull it RIGHT for a comma, LEFT for a period.", d))
 
         // ── Languages & Input (Phase 6) ──────────────────────────────────────────
-        root.addView(divider(d))
-        root.addView(sectionLabel("Second Language", d))
-        root.addView(radioPicker("lang2", "off", listOf(
+        gType.addView(sectionLabel("Second Language", d))
+        gType.addView(radioPicker("lang2", "off", listOf(
             "off" to "English only",
             "hi"  to "English + Hindi (romanized)",
             "es"  to "English + Spanish"
         ), prefs, d))
-        root.addView(hintText("Suggestions interleave both languages, ranked by likelihood. On-device dictionaries only.", d))
+        gType.addView(hintText("Suggestions interleave both languages, ranked by likelihood. On-device dictionaries only.", d))
 
-        root.addView(divider(d))
-        root.addView(sectionLabel("Code Mode", d))
-        root.addView(hintText("Auto-enables in IDE/terminal apps: a quick code-symbol strip plus long-press variants (F→false, T→true, N→null…). Toggle manually anytime from the keyboard's ⊞ menu → Code.", d))
+        gType.addView(sectionLabel("Code Mode", d))
+        gType.addView(hintText("Auto-enables in IDE/terminal apps: a quick code-symbol strip plus long-press variants (F→false, T→true, N→null…). Toggle manually anytime from the keyboard's ⊞ menu → Code.", d))
 
-        root.addView(divider(d))
-        root.addView(sectionLabel("Snippets", d))
+        gType.addView(sectionLabel("Snippets", d))
         val snipEdit = EditText(this).apply {
             setText(prefs.getString("snippets", "") ?: "")
             hint = "/addr=221B Baker Street, London\n/sig=Sent from Clackpad"
@@ -359,27 +332,70 @@ class SettingsActivity : Activity() {
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             })
         }
-        root.addView(snipEdit)
-        root.addView(hintText("One per line as shortcut=expansion. Type the shortcut then space to expand. Stored on-device only.", d))
+        gType.addView(snipEdit)
+        gType.addView(hintText("One per line as shortcut=expansion. Type the shortcut then space to expand. Stored on-device only.", d))
 
-        // ── Pro ─────────────────────────────────────────────────────────────────
-        root.addView(divider(d))
-        root.addView(sectionLabel("Clackpad Pro", d))
-        root.addView(hintText("Clackpad is free forever. A small engraved “BALIGA” mark sits on the keyboard chin; making it customisable is coming with Pro.", d))
+        // ════════════════════════════════════════════════════════════════════════
+        //  GROUP 5 — Feedback
+        // ════════════════════════════════════════════════════════════════════════
+        val gFeed = group(root, "Feedback", "grp_feed", false, d)
+
+        gFeed.addView(switchRow("Key press popup", "popup_on", true, prefs, d))
+        gFeed.addView(hintText("Shows a floating bubble above each key when tapped.", d))
+        gFeed.addView(switchRow("Vibrate on keypress", "vibrate_on", true, prefs, d))
+        gFeed.addView(hintText("Short haptic tap feedback on each keypress.", d))
+
+        gFeed.addView(sectionLabel("Haptics Intensity", d))
+        gFeed.addView(intSeekRow("Intensity", "haptics_intensity_int", 0, 10, 7, prefs, d,
+            hint = "0 = off · 10 = maximum. Scales all vibration primitives."))
+
+        // ════════════════════════════════════════════════════════════════════════
+        //  GROUP 6 — On-Device AI
+        // ════════════════════════════════════════════════════════════════════════
+        val gAi = group(root, "On-Device AI", "grp_ai", false, d)
+
+        val aiStatus = TextView(this).apply {
+            text = "Checking device support…"; textSize = 13f
+            setTextColor(Color.parseColor("#9A93C0")); setPadding(0, 0, 0, (8*d).toInt())
+        }
+        gAi.addView(aiStatus)
+        AiEngine.get(this).checkSupport { ok ->
+            runOnUiThread {
+                aiStatus.text = if (ok)
+                    "Gemini Nano is available on this device — rewrite & tone tools are on."
+                else
+                    "Gemini Nano isn't available on this chipset. Smart complete still works; " +
+                        "rewrite/tone tools stay hidden. Predictions use the on-device dictionary."
+                aiStatus.setTextColor(if (ok) ACCENT else Color.parseColor("#9A93C0"))
+                notifyChanged()
+            }
+        }
+        gAi.addView(switchRow("AI next-word predictions", "ai_predict", true, prefs, d))
+        gAi.addView(hintText("Augments suggestions with on-device AI when supported; falls back to the dictionary otherwise.", d))
+        gAi.addView(switchRow("Smart sentence complete", "ai_complete", false, prefs, d))
+        gAi.addView(hintText("Shows a “Complete →” chip at the end of a sentence. Off by default.", d))
+        gAi.addView(hintText("All AI runs entirely on your device. No text is ever sent off-device, logged, or shared.", d))
+
+        // ════════════════════════════════════════════════════════════════════════
+        //  GROUP 7 — Advanced
+        // ════════════════════════════════════════════════════════════════════════
+        val gAdv = group(root, "Advanced", "grp_adv", false, d)
 
         // ── Backup & Restore ────────────────────────────────────────────────────
-        root.addView(divider(d))
-        root.addView(sectionLabel("Backup & Restore", d))
-        root.addView(actionButton("Save configuration to file", d) { exportConfig() })
-        root.addView(actionButton("Load configuration from file", d) { importConfigPick() })
-        root.addView(hintText("Saves a local copy of all your settings as a .json file, or loads one to restore them. You can also open a saved Clackpad config from your Files app to apply it.", d))
+        gAdv.addView(sectionLabel("Backup & Restore", d))
+        gAdv.addView(actionButton("Save configuration to file", d) { exportConfig() })
+        gAdv.addView(actionButton("Load configuration from file", d) { importConfigPick() })
+        gAdv.addView(hintText("Saves a local copy of all your settings as a .json file, or loads one to restore them. You can also open a saved Clackpad config from your Files app to apply it.", d))
+
+        // ── Pro ─────────────────────────────────────────────────────────────────
+        gAdv.addView(sectionLabel("Clackpad Pro", d))
+        gAdv.addView(hintText("Clackpad is free forever. A small engraved “BALIGA” mark sits on the keyboard chin; making it customisable is coming with Pro.", d))
 
         // ── About ─────────────────────────────────────────────────────────────────
-        root.addView(divider(d))
-        root.addView(sectionLabel("About", d))
-        root.addView(hintText("Clackpad · on-device keyboard. Privacy: no keystrokes leave your device; nothing is collected, stored, or shared. AI features run entirely on-device.", d))
-        root.addView(stepLink("Privacy policy", "https://mdhv.xyz/clackpad/privacy", d))
-        root.addView(hintText("Icons: Streamline “Sharp” set by Streamline (CC BY 4.0).", d))
+        gAdv.addView(sectionLabel("About", d))
+        gAdv.addView(hintText("Clackpad · on-device keyboard. Privacy: no keystrokes leave your device; nothing is collected, stored, or shared. AI features run entirely on-device.", d))
+        gAdv.addView(stepLink("Privacy policy", "https://mdhv.xyz/clackpad/privacy", d))
+        gAdv.addView(hintText("Icons: Streamline “Sharp” set by Streamline (CC BY 4.0).", d))
 
         // ── Scrollable options (above) + docked WYSIWYG preview (below) ───────────
         val scroll = ScrollView(this).apply {
@@ -399,6 +415,47 @@ class SettingsActivity : Activity() {
 
         // If launched by opening a Clackpad config file, import it.
         if (intent?.action == Intent.ACTION_VIEW) intent?.data?.let { importConfigFrom(it) }
+    }
+
+    /**
+     * A collapsible settings group. Adds a tappable header (with a caret) to
+     * [parent] and returns an empty container the caller fills with that group's
+     * rows. Open/closed state persists in [prefKey].
+     */
+    private fun group(
+        parent: LinearLayout, title: String, prefKey: String, defOpen: Boolean, d: Float
+    ): LinearLayout {
+        parent.addView(divider(d))
+        val open = prefs.getBoolean(prefKey, defOpen)
+        val caret = TextView(this).apply {
+            text = if (open) "▾" else "▸"; textSize = 16f; setTextColor(ACCENT)
+            setPadding(0, 0, (12 * d).toInt(), 0)
+        }
+        val titleTv = TextView(this).apply {
+            text = title; textSize = 17f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+            letterSpacing = 0.02f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (12 * d).toInt(), 0, (12 * d).toInt())
+            isClickable = true; isFocusable = true
+            addView(caret); addView(titleTv)
+        }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (open) View.VISIBLE else View.GONE
+            setPadding((4 * d).toInt(), 0, 0, (6 * d).toInt())
+        }
+        header.setOnClickListener {
+            val nowOpen = body.visibility != View.VISIBLE
+            body.visibility = if (nowOpen) View.VISIBLE else View.GONE
+            caret.text = if (nowOpen) "▾" else "▸"
+            prefs.edit().putBoolean(prefKey, nowOpen).apply()
+        }
+        parent.addView(header)
+        parent.addView(body)
+        return body
     }
 
     // ── Backup & restore (save/load all settings as a portable .json) ────────────

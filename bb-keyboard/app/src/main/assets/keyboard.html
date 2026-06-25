@@ -231,8 +231,8 @@ body{
    Replaces the old Gboard toolbar in portrait. */
 .bbfstrip{position:absolute;left:0;width:1637px;display:flex;align-items:center;
   background:linear-gradient(180deg,rgba(8,8,11,.90),rgba(7,7,9,.98));
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);z-index:6;padding:0 14px;}
-.bbf-l{display:flex;align-items:center;height:100%;gap:10px;}
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);z-index:6;}
+.bbf-l{display:flex;align-items:center;height:100%;justify-content:space-between;}
 .bbf-l .fi{width:74px;height:100%;display:flex;align-items:center;justify-content:center;
   color:var(--tool-ic);cursor:pointer;user-select:none;}
 .bbf-l .fi svg{width:60px;height:60px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
@@ -1274,6 +1274,14 @@ function pressKey(reg, forceUpper){
   if(g&&bridge) bridge.commitText(g);
   typedBuffer+=g; curWord=''; refreshSugg();
 }
+/** Commit a punctuation char (used by the spacebar pull-gesture: right→',' left→'.'). */
+function typePunct(ch){
+  fixLoneI();
+  if(bridge) bridge.commitText(ch);
+  typedBuffer+=ch; curWord='';
+  if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
+  checkAutoCap(); refreshSugg();
+}
 /** Type a key's alt (corner) symbol directly. */
 function typeAlt(reg){
   if(!reg||!reg.a) return false;
@@ -1594,6 +1602,10 @@ function mkBBkey(opt){
   function fire(){
     clearHold();
     const dx=lx-sx, dy=ly-sy, dist=Math.hypot(dx,dy);
+    // Spacebar pull-gesture: drag right → comma, drag left → period.
+    if(fn==='space' && Math.abs(dx)>=28 && Math.abs(dx)>Math.abs(dy)){
+      typePunct(dx>0?',':'.'); return;
+    }
     if(altGestureFire(reg, dist, held)) return;
     if(dist<14){
       if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
@@ -1703,10 +1715,10 @@ function buildPortrait(){
   const menuBtn=mkFicon(IC.menu,openMenu);
   const gearBtn=mkFicon(IC.gear,()=>{ if(bridge&&bridge.openSettings) bridge.openSettings(); });
   const micBtn =mkFicon(IC.mic,()=>{ if(bridge&&bridge.startVoice) bridge.startVoice(); else flashMsg('Voice — coming soon'); });
-  [shiftBtn,symBtn,emojiBtn,menuBtn,gearBtn,micBtn].forEach((b,i)=>{
-    if(i){ const sep=document.createElement('div'); sep.className='fsep'; fL.appendChild(sep); }
-    fL.appendChild(b);
-  });
+  [shiftBtn,symBtn,emojiBtn,menuBtn,gearBtn,micBtn].forEach(b=>fL.appendChild(b));
+  // Spread the icons across the left keyset zone (left of the spacebar) so they sit
+  // on the same grid pitch as the keys below, rather than bunched at the edge.
+  fL.style.width=SP_X+'px';
   fstrip.appendChild(fL);
 
   // Cursor control — dead-centre of the function strip (drag = move cursor). It
@@ -1858,14 +1870,9 @@ function buildPortrait(){
   const row3L=['Z','X','C','V'], row3R=['B','N','M'];
   const sym3a=['*','"',"'",'!'], sym3b=[':',';','?'];
   row3L.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:sym3a[i],row:3,col:i,slot:slot++})));
-  // comma (left of space) · spacebar · period (right of space) — Gboard-style
-  {
-    const cw=Math.round(KEY_W_CUR*0.62), gp=14;
-    const spx=SP_X+cw+gp, spRight=SP_X+SP_W, perX=spRight-cw, spw=perX-gp-spx;
-    kb.appendChild(mkBBkey({x:SP_X,y:SP_Y,w:cw,h:SP_H,p:',',isPunc:true,row:3,col:-1,slot:slot++}));
-    kb.appendChild(mkBBkey({x:spx,y:SP_Y,w:spw,h:SP_H,fn:'space'}));
-    kb.appendChild(mkBBkey({x:perX,y:SP_Y,w:cw,h:SP_H,p:'.',isPunc:true,row:3,col:-2,slot:slot++}));
-  }
+  // full-width spacebar — pull RIGHT inserts a comma, pull LEFT inserts a period
+  // (the swipe gesture is handled in mkBBkey's fire()).
+  kb.appendChild(mkBBkey({x:SP_X,y:SP_Y,w:SP_W,h:SP_H,fn:'space'}));
   row3R.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[6+i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:sym3b[i],right:true,row:3,col:6+i,slot:slot++})));
   kb.appendChild(mkBBkey({x:COL_X_CUR[9],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,fn:ENTER,icon:ENTERICON,right:true}));
 
