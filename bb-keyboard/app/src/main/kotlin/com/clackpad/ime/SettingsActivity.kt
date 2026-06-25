@@ -352,6 +352,7 @@ class SettingsActivity : Activity() {
         root.addView(sectionLabel("About", d))
         root.addView(hintText("Clackpad · on-device keyboard. Privacy: no keystrokes leave your device; nothing is collected, stored, or shared. AI features run entirely on-device.", d))
         root.addView(stepLink("Privacy policy", "https://mdhv.xyz/clackpad/privacy", d))
+        root.addView(hintText("Icons: Streamline “Sharp” set by Streamline (CC BY 4.0).", d))
 
         // ── Scrollable options (above) + docked WYSIWYG preview (below) ───────────
         val scroll = ScrollView(this).apply {

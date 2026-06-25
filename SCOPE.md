@@ -98,8 +98,10 @@ mis-placed the orb against the T key.)
 - [x] **Clipboard manager** — on-device recent clips, tap to paste (shipped).
 - [x] **One-handed / float mode** — shift split to one side at ~65% width, side
       persisted (6c tuning applied); landscape uses the docked split.
-- [x] **Iconify toolbar icons** — replaced hand-drawn SVGs with the Lucide set
-      (bundled inline, no network).
+- [x] **Iconify toolbar icons** — bundled inline (no network). Now the
+      **Streamline "Sharp"** set (Iconify `streamline-sharp`, CC BY 4.0; credited
+      in Settings → About). Sharp 1.5-stroke glyphs; the mic is drawn to match
+      (no microphone in the free set).
 
 ## New product asks
 
