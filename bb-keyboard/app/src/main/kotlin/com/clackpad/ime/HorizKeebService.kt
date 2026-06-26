@@ -499,6 +499,10 @@ class HorizKeebService : InputMethodService() {
             soundIds["clack"] = sp.load(this, R.raw.snd_clack, 1)
             soundIds["thock"] = sp.load(this, R.raw.snd_thock, 1)
             soundIds["tick"]  = sp.load(this, R.raw.snd_tick, 1)
+            // Synthesized mechanical-switch profiles (generated to cache on demand).
+            for ((name, path) in KeySoundSynth.ensureFiles(this)) {
+                soundIds[name] = sp.load(path, 1)
+            }
         }
     }
 

@@ -6,6 +6,10 @@ import android.content.Intent
 import android.net.Uri
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.SoundPool
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
@@ -393,17 +397,10 @@ class SettingsActivity : Activity() {
             hint = "0 = off · 10 = maximum. Scales all vibration primitives."))
 
         gFeed.addView(sectionLabel("Key Click Sound", d))
-        gFeed.addView(radioPicker("key_sound", "off", listOf(
-            "off"    to "Silent (default)",
-            "clack"  to "Clack — sharp & bright",
-            "thock"  to "Thock — deep & mechanical",
-            "tick"   to "Tick — soft & subtle",
-            "system" to "System keypress sound",
-            "custom" to "My own sound…"
-        ), prefs, d))
-        gFeed.addView(hintText("A click on every keypress (independent of vibration). The mechanical “thock” sounds closest to a physical board.", d))
+        gFeed.addView(hintText("Tap a tile to choose; tap ▶ to preview. Mechanical-switch sounds are synthesized on-device — nothing downloaded or bundled.", d))
+        gFeed.addView(buildSoundTiles(d))
         gFeed.addView(actionButton("Choose custom sound file", d) { pickKeySound() })
-        gFeed.addView(hintText("Pick a short audio clip (≈ under 500 KB / a second or two). It's copied on-device and used when “My own sound” is selected.", d))
+        gFeed.addView(hintText("For the “Custom” tile: pick a short clip (≈ under 500 KB / a second or two). It's copied on-device.", d))
 
         // ════════════════════════════════════════════════════════════════════════
         //  GROUP 6 — On-Device AI
@@ -772,9 +769,113 @@ class SettingsActivity : Activity() {
         if (lp.height != h) { lp.height = h; pv.layoutParams = lp }
     }
 
+    // ── Key-sound preview tiles (Pentastic-style) ────────────────────────────
+    private var previewPool: SoundPool? = null
+    private val previewIds = HashMap<String, Int>()
+    private val soundTiles = HashMap<String, View>()
+
+    /** Tap-to-select sound tiles with a ▶ preview, laid out two per row. */
+    private fun buildSoundTiles(d: Float): View {
+        previewPool = SoundPool.Builder().setMaxStreams(2)
+            .setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            .build()
+        previewPool?.let { sp ->
+            previewIds["clack"] = sp.load(this, R.raw.snd_clack, 1)
+            previewIds["thock"] = sp.load(this, R.raw.snd_thock, 1)
+            previewIds["tick"]  = sp.load(this, R.raw.snd_tick, 1)
+            for ((n, p) in KeySoundSynth.ensureFiles(this)) previewIds[n] = sp.load(p, 1)
+            prefs.getString("key_sound_custom", null)?.let { cp ->
+                if (java.io.File(cp).exists()) previewIds["custom"] = sp.load(cp, 1)
+            }
+        }
+        // value → label ; null preview = no ▶ (Off)
+        val tiles = listOf(
+            "off" to "Silent", "blue" to "Cherry Blue", "brown" to "Cherry Brown",
+            "red" to "Cherry Red", "black" to "Cherry Black", "thock" to "Thock",
+            "tick" to "Tick", "clack" to "Clack", "system" to "System", "custom" to "Custom…"
+        )
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        var row: LinearLayout? = null
+        tiles.forEachIndexed { i, (value, label) ->
+            if (i % 2 == 0) {
+                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                grid.addView(row, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (8*d).toInt() })
+            }
+            row!!.addView(soundTile(value, label, d), LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { if (i % 2 == 0) rightMargin = (8*d).toInt() })
+        }
+        return grid
+    }
+
+    private fun soundTile(value: String, label: String, d: Float): View {
+        val selected = (prefs.getString("key_sound", "off") ?: "off") == value
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding((16*d).toInt(), (16*d).toInt(), (12*d).toInt(), (16*d).toInt())
+            isClickable = true
+            setOnClickListener {
+                prefs.edit().putString("key_sound", value).apply()
+                notifyChanged(); refreshSoundTiles()
+                if (value != "off") previewSound(value)
+            }
+        }
+        val lbl = TextView(this).apply {
+            text = label; textSize = 15f; setTextColor(FG)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        card.addView(lbl)
+        if (value != "off") {
+            card.addView(TextView(this).apply {
+                text = "▶"; textSize = 18f; setTextColor(ACCENT)
+                setPadding((10*d).toInt(), 0, (6*d).toInt(), 0)
+                isClickable = true
+                setOnClickListener { previewSound(value) }
+            })
+        }
+        soundTiles[value] = card
+        styleSoundTile(card, selected, d)
+        return card
+    }
+
+    private fun styleSoundTile(card: View, selected: Boolean, d: Float) {
+        card.background = GradientDrawable().apply {
+            cornerRadius = 16 * d
+            setColor(if (selected) Color.parseColor("#2A2350") else Color.parseColor("#16141F"))
+            setStroke((if (selected) 2 else 1).times((1*d).toInt()),
+                if (selected) ACCENT else Color.parseColor("#2A2640"))
+        }
+    }
+
+    private fun refreshSoundTiles() {
+        val cur = prefs.getString("key_sound", "off") ?: "off"
+        val d = resources.displayMetrics.density
+        soundTiles.forEach { (value, card) -> styleSoundTile(card, value == cur, d) }
+    }
+
+    private fun previewSound(value: String) {
+        when (value) {
+            "off" -> {}
+            "system" -> (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+                ?.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, 0.6f)
+            "custom" -> {
+                val cp = prefs.getString("key_sound_custom", null)
+                if (cp == null || !java.io.File(cp).exists()) { toast("No custom sound chosen yet."); return }
+                if (previewIds["custom"] == null) previewIds["custom"] = previewPool?.load(cp, 1) ?: 0
+                previewIds["custom"]?.let { if (it != 0) previewPool?.play(it, .9f, .9f, 1, 0, 1f) }
+            }
+            else -> previewIds[value]?.let { if (it != 0) previewPool?.play(it, .9f, .9f, 1, 0, 1f) }
+        }
+    }
+
     override fun onDestroy() {
         preview?.let { runCatching { it.destroy() } }
         preview = null
+        runCatching { previewPool?.release() }; previewPool = null
         super.onDestroy()
     }
 
