@@ -389,43 +389,22 @@ class HorizKeebService : InputMethodService() {
                 playKeySound(type)
                 if (!prefs().getBoolean("vibrate_on", true)) return@post
                 val lvl = prefs().getInt("haptics_intensity_int", 7)
-                if (lvl <= 0) return@post                       // 0 = fully off, no buzz
-                val intensity = lvl / 10f
                 val v = getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator ?: return@post
-
+                if (lvl <= 0) { runCatching { v.cancel() }; return@post }   // 0 = fully off
+                val intensity = lvl / 10f
+                // Grade by DURATION (felt on every motor — many LRAs ignore amplitude and
+                // composition scale, which is why the slider seemed dead), plus amplitude
+                // when the device actually supports it.
                 val O = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
-                // Prefer amplitude control — it actually grades the slider. Many motors
-                // ignore the composition primitive scale, so it felt the same at 1 and 10.
-                if (O && v.hasAmplitudeControl()) {
-                    val base = when (type) { "del" -> 9L; "action" -> 22L; "suggest" -> 16L; "swipe" -> 26L; else -> 13L }
-                    // perceptual curve: amp ~ intensity^1.3 so low end is clearly softer
-                    val amp = (Math.pow(intensity.toDouble(), 1.3).toFloat() * 255).toInt().coerceIn(1, 255)
-                    v.vibrate(android.os.VibrationEffect.createOneShot(base, amp))
-                    return@post
-                }
-                // Composition (Android 12+ LRAs without amplitude API) — scale the primitives.
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
-                    v.areAllPrimitivesSupported(
-                        android.os.VibrationEffect.Composition.PRIMITIVE_CLICK,
-                        android.os.VibrationEffect.Composition.PRIMITIVE_TICK)) {
-                    val comp = android.os.VibrationEffect.startComposition()
-                    when (type) {
-                        "del"     -> comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_TICK, intensity * 0.7f)
-                        "action"  -> { comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_CLICK, intensity); comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, intensity * 0.5f, 30) }
-                        "suggest" -> { comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_CLICK, intensity); comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, intensity * 0.4f, 20) }
-                        "swipe"   -> comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_SPIN, intensity * 0.6f)
-                        else      -> comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_CLICK, intensity * 0.6f)
-                    }
-                    v.vibrate(comp.compose())
-                    return@post
-                }
-                // Last resort: duration only (no amplitude motor) — scale the length.
+                val base = when (type) { "del" -> 9L; "action" -> 22L; "suggest" -> 16L; "swipe" -> 26L; else -> 13L }
+                val ms = (base * (0.25f + 1.9f * intensity)).toLong().coerceAtLeast(3L)
                 if (O) {
-                    val base = when (type) { "del" -> 8L; "action" -> 20L; "suggest" -> 16L; "swipe" -> 24L; else -> 12L }
-                    val ms = (base * (0.3f + 1.7f * intensity)).toLong().coerceAtLeast(3L)
-                    v.vibrate(android.os.VibrationEffect.createOneShot(ms, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                    val amp = if (v.hasAmplitudeControl())
+                        (Math.pow(intensity.toDouble(), 1.2).toFloat() * 255).toInt().coerceIn(1, 255)
+                    else android.os.VibrationEffect.DEFAULT_AMPLITUDE
+                    v.vibrate(android.os.VibrationEffect.createOneShot(ms, amp))
                 } else {
-                    @Suppress("DEPRECATION") v.vibrate((12 * (0.3f + 1.7f * intensity)).toLong().coerceAtLeast(3L))
+                    @Suppress("DEPRECATION") v.vibrate(ms)
                 }
             }
         }
@@ -930,7 +909,7 @@ class HorizKeebService : InputMethodService() {
         // computeLayout), FUNC_H=138. base = SUGG_H + FUNC_H + LIP(20) + BEZEL(40).
         val ss = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
         val suggH = Math.round(62.0 * ss) + 44
-        val topBands = suggH + 138 + 20 + 40
+        val topBands = suggH + 138 + 40   // top lip removed
         return topBands + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
     }
 

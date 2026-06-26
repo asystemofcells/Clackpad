@@ -398,6 +398,20 @@ body{
 .bbkb.sharp .bbk.letterkey.r span{transform:none;}
 .bbkb.sharp .bbk.letterkey.pressed{transform:translateY(3px);filter:brightness(.7);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.88),inset 0 1.5px 0 rgba(255,255,255,.16),0 1px 2px rgba(0,0,0,.5);}
+/* "Angled" keycap — slanted parallelogram silhouette (BlackBerry Passport look).
+   clip-path drives the angled shape; depth comes from the inner gradients + a
+   drop-shadow filter (which follows the clipped silhouette, unlike box-shadow). */
+.bbkb.angled .bbk.letterkey,.bbkb.angled .bbk.letterkey.r{
+  border-radius:6px;clip-path:polygon(8% 0,100% 0,92% 100%,0 100%);
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(180deg,rgba(255,255,255,.30),rgba(255,255,255,0) 14%),
+   linear-gradient(108deg,rgba(255,255,255,.10) 0,rgba(255,255,255,0) 30%,rgba(0,0,0,.30) 52%,rgba(0,0,0,.72) 72%,rgba(8,8,8,.96) 100%),
+   linear-gradient(180deg,#43434c,#27272d 52%,#161619);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.55),inset 0 -2px 4px rgba(0,0,0,.7);
+  filter:drop-shadow(0 4px 5px rgba(0,0,0,.6)) drop-shadow(0 8px 10px rgba(0,0,0,.4));}
+.bbkb.angled .bbk.letterkey span,.bbkb.angled .bbk.letterkey.r span{transform:none;}
+.bbkb.angled .bbk.letterkey.pressed{transform:translateY(3px);filter:brightness(.7) drop-shadow(0 2px 3px rgba(0,0,0,.6));}
 /* Trapezoidal space bar */
 .bbk.bbspace{border-radius:6px;clip-path:polygon(0 0,100% 0,91.5% 100%,8.5% 100%);
   background:linear-gradient(90deg,rgba(255,255,255,.28),rgba(0,0,0,0) 28%) top/100% 9% no-repeat,
@@ -1024,7 +1038,7 @@ function computeLayout(){
      never looks "out of place": [lip] · adaptive row · sym row · [FR1] · QWERTY. */
   ADP_ROW_H = CFG.adaptiveRow ? Math.round(84*kh) : 0;
   SYM_ROW_H = CFG.symRow ? Math.round(88*kh) : 0;
-  let topY = LIP_Y + LIP;
+  let topY = LIP_Y;            // top metallic lip removed — rows start right below the strip
   FR_ADP_Y = topY;                                  // fret above adaptive row
   ADP_Y    = topY + (CFG.adaptiveRow ? fh : 0);
   topY     = ADP_Y + ADP_ROW_H;
@@ -1946,7 +1960,7 @@ function buildPortrait(){
   aiBtnEl=null; aiTbEl=null; aiSheetEl=null; orbEl=null; emojiCatEl=null; padBloomEl=null;
   const host=document.getElementById('portkb'); host.innerHTML='';
   const fit=document.createElement('div'); fit.className='bbfit';
-  const kb=document.createElement('div'); kb.className='bbkb'+(CFG.keyStyle==='sharp'?' sharp':'');
+  const kb=document.createElement('div'); kb.className='bbkb'+((CFG.keyStyle&&CFG.keyStyle!=='soft')?(' '+CFG.keyStyle):'');
   kb.style.height=KBH+'px';
   fit.appendChild(kb); host.appendChild(fit);
   attachScrubClear(kb);   // wipe back-and-forth across the keys to clear the field
@@ -2088,10 +2102,7 @@ function buildPortrait(){
   /* The ⊞ feature menu was removed — Clipboard / One-handed / Theme now live
      directly on the function strip (Emoji was redundant with the emoji icon). */
 
-  /* ── metallic lip + bezel ── */
-  const lip=document.createElement('div'); lip.className='bblip';
-  lip.style.cssText='top:'+LIP_Y+'px;height:'+LIP+'px';
-  kb.appendChild(lip);
+  /* ── metallic bezel (top lip removed per design) ── */
   const bezel=document.createElement('div'); bezel.className='bbbezel';
   bezel.style.cssText='top:'+BEZEL_Y+'px;height:'+BEZEL+'px';
   kb.appendChild(bezel);
@@ -2822,10 +2833,16 @@ function attachToolbarPad(el){
 function attachScrubClear(kb){
   let id=-1,lastX=0,dir=0,reversals=0,t0=0,segStart=0;
   const SEG=46, NEED=4, WIN=1300;
-  kb.addEventListener('pointerdown',e=>{ id=e.pointerId; lastX=segStart=e.clientX; dir=0; reversals=0; t0=Date.now(); },{passive:true});
+  kb.addEventListener('pointerdown',e=>{
+    // Only ever scrub when the gesture STARTS on a key — never on the trackpad,
+    // toolbar or suggestion strip (that was tripping delete/undo while panning).
+    const onKey=e.target&&e.target.closest&&e.target.closest('.bbk.letterkey');
+    if(!onKey){ id=-1; return; }
+    id=e.pointerId; lastX=segStart=e.clientX; dir=0; reversals=0; t0=Date.now();
+  },{passive:true});
   kb.addEventListener('pointermove',e=>{
     if(e.pointerId!==id) return;
-    if(orbEngaged||cursorModeOn){ reversals=0; return; }   // ignore trackpad/cursor drags
+    if(orbEngaged||cursorModeOn){ id=-1; reversals=0; return; }   // ignore trackpad/cursor drags
     const x=e.clientX, d=x-lastX; lastX=x;
     if(Math.abs(d)<4) return;
     const nd=d>0?1:-1;

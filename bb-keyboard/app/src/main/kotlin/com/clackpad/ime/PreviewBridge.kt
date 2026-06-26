@@ -28,10 +28,22 @@ class PreviewBridge(private val act: Activity, private val field: EditText) {
     @JavascriptInterface fun pointerReady(): Boolean = false
     @JavascriptInterface fun clipHistory(): String = "[]"
     @JavascriptInterface fun vibrate(type: String = "key") = ui {
+        // Honour the same haptics settings as the real keyboard so the preview
+        // reflects the slider (0 = silent).
+        val p = act.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        if (!p.getBoolean("vibrate_on", true)) return@ui
+        val lvl = p.getInt("haptics_intensity_int", 7)
+        if (lvl <= 0) return@ui
         val v = act.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator ?: return@ui
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
-            v.vibrate(android.os.VibrationEffect.createOneShot(10, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
-        else @Suppress("DEPRECATION") v.vibrate(10)
+        val intensity = lvl / 10f
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            val base = if (type == "del") 9L else 13L
+            val ms = (base * (0.25f + 1.9f * intensity)).toLong().coerceAtLeast(3L)
+            val amp = if (v.hasAmplitudeControl())
+                (Math.pow(intensity.toDouble(), 1.2).toFloat() * 255).toInt().coerceIn(1, 255)
+            else android.os.VibrationEffect.DEFAULT_AMPLITUDE
+            v.vibrate(android.os.VibrationEffect.createOneShot(ms, amp))
+        } else @Suppress("DEPRECATION") v.vibrate((13 * (0.25f + 1.9f * intensity)).toLong().coerceAtLeast(3L))
     }
     @JavascriptInterface fun textBeforeCursor(n: Int): String {
         val s = field.selectionStart.coerceIn(0, field.text.length)

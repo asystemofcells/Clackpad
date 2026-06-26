@@ -32,7 +32,7 @@ object KbConfig {
         val frets = 3 + (if (adpRow) 1 else 0) + (if (symRow) 1 else 0) + (if (puncRow) 1 else 0)
         // Top bands match HorizKeebService: SUGG_H(62*ss+44) + FUNC_H(138) + LIP(20) + BEZEL(40)
         val ss = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
-        val topBands = Math.round(62.0 * ss) + 44 + 138 + 20 + 40
+        val topBands = Math.round(62.0 * ss) + 44 + 138 + 40   // top lip removed
         return topBands + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
     }
 
