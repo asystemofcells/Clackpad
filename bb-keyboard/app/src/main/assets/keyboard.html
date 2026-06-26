@@ -1232,13 +1232,13 @@ function closestWord(w){
   for(const x of WORDS){ if(x.length>=3&&within1(w,x)) return x; }
   return null;
 }
-/** Correct the word just typed (curWord) on a word boundary. Conservative:
-   known typos, or a single edit away from a common word the user didn't type. */
+/** Correct the word just typed (curWord) on a word boundary. CONSERVATIVE: only
+   the explicit known-typo map — no edit-distance guessing, which was mangling
+   valid words (e.g. "like" → a wrong near-word) and desyncing the buffer. */
 function autocorrectWord(){
   if(!CFG.autocorrect) return;
   const w=curWord; if(!w||w.length<2||!/^[a-z]+$/.test(w)) return;
-  let fix=TYPO[w];
-  if(!fix){ if(WORDS.indexOf(w)!==-1) return; const c=closestWord(w); if(c) fix=c; }
+  const fix=TYPO[w];
   if(!fix||fix===w) return;
   // preserve a leading capital (sentence start / proper-ish)
   const wasCap=shiftOn||capsLock;
@@ -2478,7 +2478,7 @@ function buildLandPortLinear(){
 
   repaintKeys(); checkAutoCap(); setShift(shiftOn);
   updateLandStrip(); updateLandClickBox();
-  fit.appendChild(cv); scaleLandPort();
+  fit.appendChild(cv); attachLandSwipeDelete(cv); scaleLandPort();
 }
 
 function buildLandPort(){
@@ -2668,7 +2668,7 @@ function buildLandPort(){
 
   repaintKeys(); checkAutoCap(); setShift(shiftOn);
   updateLandStrip(); updateLandClickBox();
-  fit.appendChild(cv);
+  fit.appendChild(cv); attachLandSwipeDelete(cv);
   scaleLandPort();
 }
 
@@ -3019,6 +3019,31 @@ function commitGlideWord(word,cap){
 }
 
 /* ── keyboard-surface swipe gestures ─────────────── */
+/* Landscape swipe-to-delete: a horizontal wipe that STARTS on a key deletes
+   left / restores right (mirrors the portrait gesture). Gated to keys so the
+   centre console / trackpad never triggers it. */
+function attachLandSwipeDelete(cv){
+  let sx=0,sy=0,lastX=0,active=false,axis='',acc=0,dels=[],onKey=false,tid=-1;
+  const ENGAGE=22,STEP=20;
+  cv.addEventListener('touchstart',e=>{
+    const t=e.changedTouches[0]; tid=t.identifier; sx=lastX=t.clientX; sy=t.clientY;
+    active=false; axis=''; acc=0; dels=[];
+    onKey=!!(e.target&&e.target.closest&&e.target.closest('.lport-key'));
+  },{passive:true});
+  cv.addEventListener('touchmove',e=>{
+    if(!onKey) return;
+    const t=[...e.changedTouches].find(x=>x.identifier===tid); if(!t) return;
+    const dx=t.clientX-lastX; lastX=t.clientX;
+    const tdx=t.clientX-sx, tdy=t.clientY-sy;
+    if(!active){ if(Math.hypot(tdx,tdy)<ENGAGE) return; active=true; axis=Math.abs(tdx)>=Math.abs(tdy)?'h':'v'; }
+    if(axis!=='h') return;
+    acc+=dx;
+    while(acc<-STEP){ if(bridge) bridge.deleteBack(); dels.push(typedBuffer.slice(-1)||''); if(typedBuffer.length) typedBuffer=typedBuffer.slice(0,-1); if(curWord.length) curWord=curWord.slice(0,-1); refreshSugg(); acc+=STEP; }
+    while(acc>STEP&&dels.length>0){ const ch=dels.pop(); if(ch&&bridge) bridge.commitText(ch); typedBuffer+=ch; if(/[a-z]/i.test(ch)) curWord+=ch; refreshSugg(); acc-=STEP; }
+  },{passive:true});
+  const end=()=>{ active=false; axis=''; acc=0; dels=[]; onKey=false; tid=-1; };
+  cv.addEventListener('touchend',end); cv.addEventListener('touchcancel',end);
+}
 function attachSwipeGesture(kb){
   let startX=0, startY=0, lastX=0, lastY=0;
   let accX=0, accY=0, swipeDels=[], active=false, axis='', startedInKeys=false;
