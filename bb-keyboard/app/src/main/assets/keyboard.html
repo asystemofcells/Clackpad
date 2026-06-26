@@ -381,6 +381,23 @@ body{
 .bbk.r svg{transform:translateX(6%);}
 .bbk.pressed{transform:translateY(3px);filter:brightness(.72);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.85),inset 0 1.5px 0 rgba(255,255,255,.18),0 1px 2px rgba(0,0,0,.5);}
+/* "Sharp" keycap variant — chiselled / faceted look (letter keys only). Crisp
+   corners, a hard top-edge specular, and a strong angular dark facet down the
+   right side, matching the reference passport-style key render. */
+.bbkb.sharp .bbk.letterkey,.bbkb.sharp .bbk.letterkey.r{
+  border-radius:5px;
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(180deg,rgba(255,255,255,.30),rgba(255,255,255,0) 13%),
+   linear-gradient(123deg,rgba(255,255,255,.07) 0,rgba(0,0,0,0) 40%,rgba(0,0,0,.42) 56%,rgba(0,0,0,.80) 74%,rgba(8,8,8,.96) 100%),
+   linear-gradient(180deg,#41414a,#26262c 52%,#17171b);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.6),inset 1px 0 0 rgba(255,255,255,.14),
+   inset 0 -2px 5px rgba(0,0,0,.72),
+   0 2px 3px rgba(0,0,0,.7),0 6px 11px -4px rgba(0,0,0,.62);}
+.bbkb.sharp .bbk.letterkey span{transform:none;}
+.bbkb.sharp .bbk.letterkey.r span{transform:none;}
+.bbkb.sharp .bbk.letterkey.pressed{transform:translateY(3px);filter:brightness(.7);
+  box-shadow:inset 0 5px 9px rgba(0,0,0,.88),inset 0 1.5px 0 rgba(255,255,255,.16),0 1px 2px rgba(0,0,0,.5);}
 /* Trapezoidal space bar */
 .bbk.bbspace{border-radius:6px;clip-path:polygon(0 0,100% 0,91.5% 100%,8.5% 100%);
   background:linear-gradient(90deg,rgba(255,255,255,.28),rgba(0,0,0,0) 28%) top/100% 9% no-repeat,
@@ -891,6 +908,7 @@ let portEmoji=false, orbEl=null, emojiCatEl=null, padBloomEl=null;   // portrait
 let emojiPage=0;
 let typedBuffer='';
 let cursorModeOn=false;
+let orbEngaged=false;   // true while the cursor pad/orb is being dragged (suppresses scrub-clear)
 let chinEl=null, menuEl=null, tpadEl=null, kbPopupEl=null;
 let ribbonEl=null, numpadEl=null, clipPanelEl=null, ohHandleEl=null;
 let aiBtnEl=null, aiTbEl=null, aiSheetEl=null, aiPending='';
@@ -933,6 +951,7 @@ const CFG={
   ambientGlyph:false,        // ambient-light-reactive glyph brightness (sensor-driven)
   modSymbols:false,          // ctrl/alt labels: false = text (BB-style), true = Mac glyphs ⌃/⌥
   keySound:'off',            // key click sound: 'off'|'clack'|'thock'|'tick'|'system'|'custom'
+  keyStyle:'soft',           // LETTER keycap shape: 'soft' (rounded, default) | 'sharp' (chiselled)
   autoPair:true,             // auto-insert closing bracket/quote, cursor between
   listContinue:true,         // continue bullet/number lists on Enter
   altGesture:'doubletap',    // quick alt-glyph gesture: 'doubletap' | 'swipe' | 'hold' | 'off'
@@ -1340,7 +1359,7 @@ function attachOrb(el){
     target.style.setProperty('--mx',(fx*100).toFixed(1)+'%');
     target.style.setProperty('--my',(fy*100).toFixed(1)+'%');
   }
-  el.addEventListener('pointerdown',e=>{ active=true; lx=e.clientX; ly=e.clientY; ax=ay=0;
+  el.addEventListener('pointerdown',e=>{ active=true; orbEngaged=true; lx=e.clientX; ly=e.clientY; ax=ay=0;
     el.classList.add('engaged');
     const target=tgt();
     if(target){ rect=target.getBoundingClientRect(); if(!padMode) target.classList.add('show'); bloom(e.clientX,e.clientY); }
@@ -1350,7 +1369,7 @@ function attachOrb(el){
     bloom(e.clientX,e.clientY);
     while(Math.abs(ax)>=HX){ const d=ax>0?1:-1; if(bridge&&bridge.moveCursor) bridge.moveCursor(d); ax-=d*HX; }
     while(Math.abs(ay)>=HY){ const d=ay>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); ay-=d*HY; } });
-  const end=()=>{active=false; el.classList.remove('engaged'); if(padBloomEl) padBloomEl.classList.remove('show'); };
+  const end=()=>{active=false; orbEngaged=false; el.classList.remove('engaged'); if(padBloomEl) padBloomEl.classList.remove('show'); };
   el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end);
 }
 
@@ -1807,7 +1826,8 @@ function hideKeyPopup(){ if(kbPopupEl) kbPopupEl.style.display='none'; }
 function mkBBkey(opt){
   const {x,y,w,h,p,a,fn,right,icon,row,col,slot,isPunc,isSym}=opt;
   const d=document.createElement('button'); d.type='button';
-  d.className='bbk'+(right?' r':'')+(fn==='space'?' bbspace':'')+(isPunc?' bbpunc':'');
+  const isLetter=!fn&&!!p&&!isPunc&&!isSym;   // alphabetic keys get the soft/sharp style
+  d.className='bbk'+(right?' r':'')+(fn==='space'?' bbspace':'')+(isPunc?' bbpunc':'')+(isLetter?' letterkey':'');
   d.style.cssText='left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px';
   let span=null;
   if(icon){ d.innerHTML=icon; }
@@ -1926,7 +1946,7 @@ function buildPortrait(){
   aiBtnEl=null; aiTbEl=null; aiSheetEl=null; orbEl=null; emojiCatEl=null; padBloomEl=null;
   const host=document.getElementById('portkb'); host.innerHTML='';
   const fit=document.createElement('div'); fit.className='bbfit';
-  const kb=document.createElement('div'); kb.className='bbkb';
+  const kb=document.createElement('div'); kb.className='bbkb'+(CFG.keyStyle==='sharp'?' sharp':'');
   kb.style.height=KBH+'px';
   fit.appendChild(kb); host.appendChild(fit);
   attachScrubClear(kb);   // wipe back-and-forth across the keys to clear the field
@@ -2805,6 +2825,7 @@ function attachScrubClear(kb){
   kb.addEventListener('pointerdown',e=>{ id=e.pointerId; lastX=segStart=e.clientX; dir=0; reversals=0; t0=Date.now(); },{passive:true});
   kb.addEventListener('pointermove',e=>{
     if(e.pointerId!==id) return;
+    if(orbEngaged||cursorModeOn){ reversals=0; return; }   // ignore trackpad/cursor drags
     const x=e.clientX, d=x-lastX; lastX=x;
     if(Math.abs(d)<4) return;
     const nd=d>0?1:-1;

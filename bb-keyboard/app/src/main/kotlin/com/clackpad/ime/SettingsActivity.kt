@@ -217,6 +217,13 @@ class SettingsActivity : Activity() {
         gLook.addView(radioPicker("colorway", "black", caseOptions, prefs, d))
         gLook.addView(hintText("Themes the keys, lip, bezel, rails, toolbar and chin.", d))
 
+        gLook.addView(sectionLabel("Keycap Shape", d))
+        gLook.addView(radioPicker("key_style", "soft", listOf(
+            "soft"  to "Soft — rounded, domed (default)",
+            "sharp" to "Sharp — chiselled, faceted"
+        ), prefs, d))
+        gLook.addView(hintText("Applies to the letter keys only. “Sharp” gives crisp corners and an angular bevel, closer to a physical passport keyboard.", d))
+
         // ── Fret Colour (independent) ────────────────────────────────────────────
         gLook.addView(sectionLabel("Fret Colour", d))
         val fretOptions = listOf(

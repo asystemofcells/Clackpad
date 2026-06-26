@@ -71,6 +71,7 @@ object KbConfig {
         val ambientGlyph = p.getBoolean("ambient_glyph", false)
         val modSymbols   = p.getBoolean("mod_symbols", false)
         val keySound     = (p.getString("key_sound", "off") ?: "off")
+        val keyStyle     = (p.getString("key_style", "soft") ?: "soft")
         val autoPair     = p.getBoolean("auto_pair", true)
         val listContinue = p.getBoolean("list_continue", true)
         val altGesture   = (p.getString("alt_gesture", "doubletap") ?: "doubletap")
@@ -87,7 +88,7 @@ object KbConfig {
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +
-            """"suggSize":$suggSize,"portCursor":"$portCursor","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"proUnlocked":$proUnlocked,""" +
+            """"suggSize":$suggSize,"portCursor":"$portCursor","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"lang2":"$lang2",""" +
             """"inputMode":"letters"}"""
