@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+  html,body{margin:0;padding:0;}
+  .bar{position:relative;width:1280px;height:360px;background:#0a0a0c;display:flex;align-items:center;padding-left:46px;box-sizing:border-box;}
+  .icon{position:relative;width:300px;height:300px;flex:0 0 auto;}
+  .key{position:absolute;left:6px;top:4px;width:288px;height:236px;border-radius:30px;--kt:rgba(0,0,0,.74);
+    background:
+     linear-gradient(var(--kt),var(--kt)),
+     linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,0) 14%),
+     linear-gradient(104deg,rgba(0,0,0,0) 60%,rgba(255,255,255,.22) 63%,rgba(0,0,0,.50) 67%,rgba(0,0,0,.88) 83%,#0b0b0b 100%),
+     linear-gradient(180deg,#3c3c44,#24242a 55%,#141418);
+    box-shadow:inset 0 4px 0 rgba(255,255,255,.6),inset 3px 0 0 rgba(255,255,255,.10),
+     inset 0 -5px 11px rgba(0,0,0,.7),0 3px 4px rgba(0,0,0,.7),0 10px 18px -6px rgba(0,0,0,.6);
+    display:flex;align-items:center;justify-content:center;}
+  .key svg{width:150px;height:150px;margin-left:-16px;
+    filter:drop-shadow(0 0 12px rgba(255,255,255,.85)) drop-shadow(0 0 5px rgba(255,255,255,.95)) drop-shadow(0 4px 6px rgba(0,0,0,.6));}
+  .key svg line{stroke:#fff;stroke-width:9.2;stroke-linecap:butt;}
+  .fret{position:absolute;left:6px;right:6px;bottom:20px;height:40px;border-radius:9px;
+    background:linear-gradient(180deg,#c8c8c8,#b0b0b0 48%,#969696 58%,#787878);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -1px 0 rgba(0,0,0,.45),0 4px 9px rgba(0,0,0,.5);}
+  .word{margin-left:44px;color:#f2f2f2;font-family:Arial,Helvetica,sans-serif;font-weight:700;
+    font-size:148px;letter-spacing:-2px;line-height:1;text-shadow:0 3px 8px rgba(0,0,0,.6);}
+</style></head><body>
+  <div class="bar">
+    <div class="icon">
+      <div class="key"><svg viewBox="0 0 100 100">
+        <line x1="50" y1="50" x2="50" y2="8"/>
+        <line x1="50" y1="50" x2="89.9" y2="37"/>
+        <line x1="50" y1="50" x2="74.7" y2="84"/>
+        <line x1="50" y1="50" x2="25.3" y2="84"/>
+        <line x1="50" y1="50" x2="10.1" y2="37"/>
+      </svg></div>
+      <div class="fret"></div>
+    </div>
+    <div class="word">Clackpad</div>
+  </div>
+</body></html>
