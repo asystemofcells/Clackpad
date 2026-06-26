@@ -70,16 +70,26 @@ class SettingsActivity : Activity() {
     // ── sections ─────────────────────────────────────────────────────────────
     private data class Section(val id: String, val title: String, val icon: String)
     private val SECTIONS = listOf(
-        Section("setup",      "Get Set up",   "setup"),
-        Section("keys",       "Keys & Layout","keys"),
-        Section("appearance", "Appearance",   "appearance"),
-        Section("trackpad",   "Trackpad",     "trackpad"),
-        Section("typing",     "Typing",       "typing"),
-        Section("feedback",   "Feedback",     "feedback"),
-        Section("ai",         "AI",           "ai"),
-        Section("advanced",   "Advanced",     "advanced"),
-        Section("about",      "About",        "about")
+        Section("setup",      "Get Set up",   "ic_setup"),
+        Section("keys",       "Keys & Layout","ic_keys"),
+        Section("appearance", "Appearance",   "ic_appearance"),
+        Section("trackpad",   "Trackpad",     "ic_trackpad"),
+        Section("typing",     "Typing",       "ic_typing"),
+        Section("feedback",   "Feedback",     "ic_feedback"),
+        Section("ai",         "AI",           "ic_ai"),
+        Section("advanced",   "Advanced",     "ic_advanced"),
+        Section("about",      "About",        "ic_about")
     )
+
+    /** An ImageView showing a (Streamline) vector drawable, tinted [color]. */
+    private fun iconView(resName: String, sizeDp: Int, color: Int, d: Float): ImageView {
+        val id = resources.getIdentifier(resName, "drawable", packageName)
+        return ImageView(this).apply {
+            if (id != 0) setImageResource(id)
+            setColorFilter(color)
+            layoutParams = LinearLayout.LayoutParams((sizeDp*d).toInt(), (sizeDp*d).toInt())
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -106,11 +116,30 @@ class SettingsActivity : Activity() {
         outer.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         outer.addView(buildPreviewDock(d))
-        setContentView(outer)
+
+        val root = android.widget.FrameLayout(this).apply { setBackgroundColor(BG) }
+        root.addView(outer)
+        rootFrame = root
+        setContentView(root)
 
         showHome()
 
         if (intent?.action == Intent.ACTION_VIEW) intent?.data?.let { importConfigFrom(it) }
+        // First-run fly-through.
+        if (!prefs.getBoolean("tutorial_seen", false)) root.post { showTutorial(false) }
+    }
+
+    private var rootFrame: android.widget.FrameLayout? = null
+
+    override fun onResume() {
+        super.onResume()
+        // Setup state changes outside the app (granting permissions, switching IME),
+        // so refresh ticks and re-render whatever's on screen.
+        when (currentSection) {
+            null     -> showHome()
+            "setup"  -> showSection("setup")
+        }
+        refreshPreview()
     }
 
     override fun onBackPressed() {
@@ -131,6 +160,9 @@ class SettingsActivity : Activity() {
             letterSpacing = 0.08f; gravity = Gravity.CENTER
             setPadding(0, (10*d).toInt(), 0, (26*d).toInt())
         })
+        // Until the keyboard is enabled & selected, surface the to-dos as an open
+        // checklist; once done it disappears and lives only in Get Set up.
+        if (!setupComplete()) contentHolder.addView(homeSetupCard(d))
         SECTIONS.forEach { s ->
             contentHolder.addView(homeRow(s, d))
         }
@@ -146,10 +178,8 @@ class SettingsActivity : Activity() {
             }
             setOnClickListener { showSection(s.id) }
         }
-        row.addView(LineIcon(this, key = s.icon).apply {
-            strokeColor = FG
-            layoutParams = LinearLayout.LayoutParams((26*d).toInt(), (26*d).toInt())
-                .apply { rightMargin = (18*d).toInt() }
+        row.addView(iconView(s.icon, 26, FG, d).apply {
+            (layoutParams as LinearLayout.LayoutParams).rightMargin = (18*d).toInt()
         })
         row.addView(TextView(this).apply {
             text = s.title; textSize = 18f; setTextColor(FG)
@@ -201,25 +231,153 @@ class SettingsActivity : Activity() {
     //  SECTION BUILDERS
     // ════════════════════════════════════════════════════════════════════════
     private fun buildSetup(d: Float) {
-        add(hint("Three quick steps and you're clacking. Try anything on the live keyboard docked below.", d))
-        add(sectionHeader("1 · Enable Clackpad", d))
-        add(actionButton("Open keyboard settings", d) {
-            runCatching { startActivity(Intent(AndroidSettings.ACTION_INPUT_METHOD_SETTINGS)) }
+        add(TextView(this).apply {
+            text = "The tactile split keyboard — metallic keycaps, a joystick & optical trackpad, glide typing, and on-device AI. Nothing you type ever leaves your phone."
+            textSize = 14f; setTextColor(SUB); setPadding(0, (4*d).toInt(), 0, (8*d).toInt())
         })
-        add(hint("Turn on “Clackpad” in your phone's on-screen keyboard list.", d))
-        add(sectionHeader("2 · Switch to Clackpad", d))
-        add(actionButton("Choose Clackpad now", d) {
-            (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
-        })
-        add(hint("Pick Clackpad from the input-method switcher.", d))
-        add(sectionHeader("3 · Make it yours", d))
-        add(hint("Head into Appearance for colours and keycap shapes, Keys & Layout for extra rows and gestures, then Trackpad to tune the cursor.", d))
+        add(sectionHeader("Setup", d))
+        setupRows(d).forEach { add(it) }
+        add(statusLine(d))
+        add(actionButton("↻  Replay the tour", d) { showTutorial(true) })
+
+        add(sectionHeader("Make it yours", d))
         add(carSelect("Quick theme", "colorway", "black", listOf(
             Opt("black","Full Black", swatch = 0xFF161616.toInt()),
             Opt("silver","Silver", swatch = 0xFFC9C9C9.toInt()),
             Opt("violet","Violet", swatch = 0xFF8E7BFF.toInt()),
             Opt("forest","Forest", swatch = 0xFF3F7D56.toInt())
-        ), d, "Themes the keys, bezel, rails, toolbar and chin."))
+        ), d, "Appearance has more colours & keycap shapes; Keys & Layout adds rows and gestures; Trackpad tunes the cursor."))
+    }
+
+    // ── onboarding checklist (folded in from the old landing) ─────────────────
+    private fun imeEnabled(): Boolean =
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+            .enabledInputMethodList.any { it.packageName == packageName }
+
+    private fun imeSelected(): Boolean =
+        (AndroidSettings.Secure.getString(contentResolver, AndroidSettings.Secure.DEFAULT_INPUT_METHOD) ?: "")
+            .contains(packageName)
+
+    /** Essentials done = keyboard enabled and selected. Overlay/pointer are optional. */
+    private fun setupComplete(): Boolean = imeEnabled() && imeSelected()
+
+    private fun setupRows(d: Float): List<View> = listOf(
+        checklistRow("Enable Clackpad", imeEnabled(), d) {
+            runCatching { startActivity(Intent(AndroidSettings.ACTION_INPUT_METHOD_SETTINGS)) }
+        },
+        checklistRow("Switch to Clackpad", imeSelected(), d) {
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
+        },
+        checklistRow("Allow display over other apps", AndroidSettings.canDrawOverlays(this), d) {
+            runCatching { startActivity(Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+        },
+        checklistRow("Enable system pointer (Shizuku, optional)",
+            ShizukuMouseController.available() && ShizukuMouseController.hasPermission(), d) {
+            if (!ShizukuMouseController.available())
+                toast("Install and start Shizuku first, then tap again. Cursor mode still works inside the text field without it.")
+            else ShizukuMouseController.requestPermission()
+        }
+    )
+
+    private fun statusLine(d: Float): View = TextView(this).apply {
+        val ok = AndroidSettings.canDrawOverlays(this@SettingsActivity)
+        val shizuku = ShizukuMouseController.available()
+        val shizukuOk = shizuku && ShizukuMouseController.hasPermission()
+        text = "Display-over-apps: " + (if (ok) "granted ✓" else "not granted") +
+            "    ·    Pointer: " + (if (shizukuOk) "ready ✓" else if (shizuku) "installed" else "optional")
+        textSize = 12f; setTextColor(SUB); setPadding(0, (8*d).toInt(), 0, (4*d).toInt())
+    }
+
+    /** A tappable checklist row whose tick reflects [done] (re-rendered onResume). */
+    private fun checklistRow(label: String, done: Boolean, d: Float, onClick: () -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0F0F16")); cornerRadius = 14*d
+                setStroke((1*d).toInt(), Color.parseColor("#23202F"))
+            }
+            setPadding((16*d).toInt(), (15*d).toInt(), (16*d).toInt(), (15*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (8*d).toInt() }
+            isClickable = true; setOnClickListener { onClick() }
+        }
+        row.addView(TextView(this).apply {
+            text = if (done) "☑" else "☐"; textSize = 20f
+            setTextColor(if (done) ACCENT else Color.parseColor("#6E6790"))
+            setPadding(0, 0, (14*d).toInt(), 0)
+        })
+        row.addView(TextView(this).apply {
+            text = label; textSize = 15f; setTextColor(if (done) SUB else FG)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        return row
+    }
+
+    /** Open “Get set up” checklist shown on the home until the essentials are done. */
+    private fun homeSetupCard(d: Float): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, (16*d).toInt())
+        }
+        box.addView(sectionHeader("Get set up", d))
+        setupRows(d).take(3).forEach { box.addView(it) }
+        return box
+    }
+
+    // ── first-run fly-through (folded in from the old landing) ────────────────
+    private val tour = listOf(
+        "Welcome to Clackpad" to "A split QWERTY built for thumbs — feel every key with real, layered haptics.",
+        "Glide to type" to "Swipe across letters to glide-type whole words. The on-device decoder figures out the rest.",
+        "Joystick & trackpad" to "A precision joystick and an optical trackpad move the cursor — even a real pointer with Shizuku.",
+        "On-device AI" to "On supported phones, rewrite & tone tools and smart complete run with Gemini Nano — 100% on-device.",
+        "Make it yours" to "Open any section to theme the keycaps, add rows and gestures, and feel it live in the docked preview."
+    )
+
+    private fun showTutorial(forceFromStart: Boolean) {
+        val root = rootFrame ?: return
+        val d = density
+        val overlay = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#E6000000")); isClickable = true
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((26*d).toInt(), (26*d).toInt(), (26*d).toInt(), (26*d).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#15122A")); cornerRadius = 22*d
+                setStroke((1*d).toInt(), ACCENT)
+            }
+        }
+        val title = TextView(this).apply { textSize = 22f; setTextColor(FG); setTypeface(null, Typeface.BOLD) }
+        val body = TextView(this).apply { textSize = 15f; setTextColor(SUB); setPadding(0, (12*d).toInt(), 0, (20*d).toInt()) }
+        val dots = TextView(this).apply { textSize = 13f; setTextColor(ACCENT) }
+        val next = Button(this).apply {
+            text = "Next"; isAllCaps = false; setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { setColor(Color.parseColor("#241F45")); cornerRadius = 14*d
+                setStroke((1*d).toInt(), ACCENT) }
+            setPadding((22*d).toInt(), (12*d).toInt(), (22*d).toInt(), (12*d).toInt())
+        }
+        card.addView(title); card.addView(body)
+        val foot = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        foot.addView(dots, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        foot.addView(next)
+        card.addView(foot)
+        overlay.addView(card, android.widget.FrameLayout.LayoutParams(
+            (resources.displayMetrics.widthPixels * 0.86).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        root.addView(overlay)
+
+        var i = 0
+        fun render() {
+            title.text = tour[i].first; body.text = tour[i].second
+            dots.text = "${i + 1} / ${tour.size}"
+            next.text = if (i == tour.lastIndex) "Done" else "Next"
+        }
+        next.setOnClickListener {
+            if (i == tour.lastIndex) { prefs.edit().putBoolean("tutorial_seen", true).apply(); root.removeView(overlay) }
+            else { i++; render() }
+        }
+        render()
     }
 
     private fun buildKeys(d: Float) {
@@ -231,10 +389,10 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("Alt Symbol Gesture", d))
         add(carSelect(null, "alt_gesture", "doubletap", listOf(
-            Opt("doubletap","Double Tap", icon = "gesture_doubletap"),
-            Opt("swipe","Swipe / Flick", icon = "gesture_swipe"),
-            Opt("hold","Long Press", icon = "gesture_hold"),
-            Opt("off","Off", icon = "power")
+            Opt("doubletap","Double Tap", icon = "ic_tap"),
+            Opt("swipe","Swipe / Flick", icon = "ic_swipe"),
+            Opt("hold","Long Press", icon = "ic_hold"),
+            Opt("off","Off", icon = "ic_power", danger = true)
         ), d, "Type a key's alt symbol without the alt key. Double-tap / Swipe leave long-press free for CAPS; choosing Long Press maps it to the alt symbol instead."))
 
         add(intSlider("Long-press hold (ms)", "longpress_ms", 150, 600, 300, d, "How long to hold a key before the long-press action fires."))
@@ -248,8 +406,8 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("One-handed", d))
         add(carSelect(null, "one_hand_side", "right", listOf(
-            Opt("left","Rail on Left", icon = "hand_left"),
-            Opt("right","Rail on Right", icon = "hand_right")
+            Opt("left","Rail on Left", seg = "◀ Left"),
+            Opt("right","Rail on Right", seg = "Right ▶")
         ), d, "Turn it on from the keyboard's one-handed icon; the rail shifts keys toward your thumb. Tap to cycle 2×/3×/4×, long-press to flip."))
 
         add(sectionHeader("Modifier Labels", d))
@@ -274,9 +432,9 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("Keycap Shape", d))
         add(carSelect(null, "key_style", "soft", listOf(
-            Opt("soft","Soft", icon = "shape_soft"),
-            Opt("sharp","Sharp", icon = "shape_sharp"),
-            Opt("angled","Angled", icon = "shape_angled")
+            Opt("soft","Soft", seg = "Soft"),
+            Opt("sharp","Sharp", seg = "Sharp"),
+            Opt("angled","Angled", seg = "Angled")
         ), d, "Letter keys only. Sharp gives crisp faceted corners; Angled cuts a mirrored sculpted facet into each glossy keycap."))
 
         add(sectionHeader("Fret Colour", d))
@@ -327,15 +485,15 @@ class SettingsActivity : Activity() {
     private fun buildTrackpad(d: Float) {
         add(sectionHeader("Cursor Control", d))
         add(carSelect(null, "port_cursor", "pad", listOf(
-            Opt("pad","Optical Pad", icon = "cursor_pad"),
-            Opt("orb","Trackball Orb", icon = "cursor_orb"),
-            Opt("off","Off", icon = "power")
+            Opt("pad","Optical Pad", icon = "ic_mouse"),
+            Opt("orb","Trackball Orb", icon = "ic_orb"),
+            Opt("off","Off", icon = "ic_power", danger = true)
         ), d, "Drag to move the text cursor. In portrait it sits centred in the function strip; in landscape it's the console pad. “Off” hides the portrait control."))
 
         add(sectionHeader("Precision Bloom", d))
         add(carSelect(null, "pad_bloom", "keyboard", listOf(
-            Opt("keyboard","Whole Keyboard", icon = "bloom_kb"),
-            Opt("pad","Gridlined Pad", icon = "bloom_pad")
+            Opt("keyboard","Whole Keyboard", seg = "Keyboard"),
+            Opt("pad","Gridlined Pad", seg = "Pad")
         ), d, "When you engage the cursor: bloom a dot grid across the whole keyboard, or enlarge the pad with gridlines and keep the bloom inside it."))
 
         add(boolCar("Lively trackball colour", "trackball_lively", false, d, "Continuously cycles the trackball hue instead of a static colour."))
@@ -472,23 +630,23 @@ class SettingsActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams((sz*d).toInt(), (sz*d).toInt())
             })
         } else {
-            box.addView(LineIcon(this, key = "keys").apply {
-                strokeColor = FG
-                layoutParams = LinearLayout.LayoutParams((sz*d).toInt(), (sz*d).toInt())
-            })
+            box.addView(iconView("ic_keys", sz, FG, d))
         }
         return box
     }
 
     private data class Opt(
         val value: String, val label: String,
-        val icon: String? = null, val swatch: Int? = null, val seg: String? = null
+        val icon: String? = null, val swatch: Int? = null, val seg: String? = null,
+        val danger: Boolean = false
     )
 
     /**
-     * Car-button exclusive select: a row of physical-looking segments. The chosen
-     * segment is tinted red and its full label shown beneath. Writes [key] as a
-     * String pref unless [onPick] is supplied (then the caller persists).
+     * Car-button exclusive select (per the mockups): a flat dark bar of physical
+     * segments split by tall metallic dividers. The chosen segment's glyph lights
+     * up bright white — or red for a destructive “Off” — and its name shows
+     * beneath. No highlight box. Writes [key] as a String pref unless [onPick] is
+     * supplied (then the caller persists the derived value).
      */
     private fun carSelect(
         sectionTitle: String?, key: String, def: String, options: List<Opt>,
@@ -499,65 +657,54 @@ class SettingsActivity : Activity() {
         if (sectionTitle != null) wrap.addView(sectionHeader(sectionTitle, d))
         if (hintText != null) wrap.addView(hint(hintText, d))
 
-        val saved = prefs.getString(key, def) ?: def
-        fun matches(v: String) = if (caseInsensitive) v.equals(saved, true) else v == saved
-
         val labelBelow = TextView(this).apply {
-            textSize = 14f; setTextColor(SUB); gravity = Gravity.CENTER
-            setPadding(0, (10*d).toInt(), 0, 0)
+            textSize = 14f; setTextColor(FG); gravity = Gravity.CENTER
+            setPadding(0, (12*d).toInt(), 0, 0)
         }
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = GradientDrawable().apply { cornerRadius = 16*d; setColor(SEG) }
-            setPadding((6*d).toInt(), (6*d).toInt(), (6*d).toInt(), (6*d).toInt())
+            background = GradientDrawable().apply { cornerRadius = 14*d; setColor(Color.parseColor("#161616")) }
+            setPadding((2*d).toInt(), (6*d).toInt(), (2*d).toInt(), (6*d).toInt())
         }
-        val segViews = ArrayList<Pair<String, LinearLayout>>()
+        // a tall metallic divider (looks like a little fret between buttons)
+        fun divider() = View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(
+                Color.parseColor("#1c1c1c"), Color.parseColor("#8c8c8c"), Color.parseColor("#1c1c1c")))
+            layoutParams = LinearLayout.LayoutParams((1.5f*d).toInt().coerceAtLeast(1), (48*d).toInt())
+                .apply { gravity = Gravity.CENTER_VERTICAL }
+        }
+        val segViews = ArrayList<Triple<String, LinearLayout, Boolean>>()
         options.forEachIndexed { i, opt ->
-            if (i > 0) container.addView(View(this).apply {
-                setBackgroundColor(Color.parseColor("#26232F"))
-                layoutParams = LinearLayout.LayoutParams((1*d).toInt().coerceAtLeast(1),
-                    (40*d).toInt()).apply { gravity = Gravity.CENTER_VERTICAL }
-            })
+            if (i > 0) container.addView(divider())
             val seg = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                minimumHeight = (62*d).toInt(); isClickable = true
+                minimumHeight = (66*d).toInt(); isClickable = true
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 setPadding((4*d).toInt(), (10*d).toInt(), (4*d).toInt(), (10*d).toInt())
             }
-            // content: icon, swatch, or short text
             when {
-                opt.icon != null -> seg.addView(LineIcon(this, key = opt.icon).apply {
-                    layoutParams = LinearLayout.LayoutParams((30*d).toInt(), (30*d).toInt())
-                })
+                opt.icon != null -> seg.addView(iconView(opt.icon, 34, SUB, d))
                 opt.swatch != null -> seg.addView(View(this).apply {
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL; setColor(opt.swatch)
-                        setStroke((1*d).toInt(), 0x44FFFFFF)
-                    }
-                    layoutParams = LinearLayout.LayoutParams((26*d).toInt(), (26*d).toInt())
+                    background = swatchBg(opt.swatch, false, d)
+                    layoutParams = LinearLayout.LayoutParams((28*d).toInt(), (28*d).toInt())
                 })
                 else -> seg.addView(TextView(this).apply {
-                    text = opt.seg ?: opt.label; textSize = 15f; setTextColor(FG)
-                    gravity = Gravity.CENTER
+                    text = opt.seg ?: opt.label; textSize = 16f; setTextColor(SUB); gravity = Gravity.CENTER
                 })
             }
             container.addView(seg)
-            segViews.add(opt.value to seg)
+            segViews.add(Triple(opt.value, seg, opt.danger))
         }
 
         fun restyle() {
             val cur = prefs.getString(key, def) ?: def
-            segViews.forEach { (value, seg) ->
+            segViews.forEachIndexed { idx, (value, seg, danger) ->
                 val sel = if (caseInsensitive) value.equals(cur, true) else value == cur
-                seg.background = GradientDrawable().apply {
-                    cornerRadius = 12*d; setColor(if (sel) SEGSEL else Color.TRANSPARENT)
-                }
-                val tint = if (sel) RED else SUB
-                val child = seg.getChildAt(0)
-                when (child) {
-                    is LineIcon -> child.strokeColor = tint
-                    is TextView -> child.setTextColor(if (sel) FG else SUB)
-                    else -> if (sel) child.alpha = 1f else child.alpha = 0.7f  // swatch
+                val tint = if (sel) (if (danger) RED else FG) else SUB
+                when (val child = seg.getChildAt(0)) {
+                    is ImageView -> child.setColorFilter(tint)
+                    is TextView -> child.setTextColor(tint)
+                    else -> child.background = swatchBg(options[idx].swatch ?: 0, sel, d)
                 }
             }
             labelBelow.text = options.firstOrNull {
@@ -565,10 +712,8 @@ class SettingsActivity : Activity() {
             }?.label ?: ""
         }
 
-        segViews.forEach { (value, seg) ->
+        segViews.forEach { (value, seg, _) ->
             seg.setOnClickListener {
-                // Always persist the string so restyle() reflects the pick; onPick
-                // mirrors it into a derived pref (e.g. a boolean) when supplied.
                 prefs.edit().putString(key, value).apply()
                 onPick?.invoke(value)
                 restyle(); notifyChanged()
@@ -579,8 +724,13 @@ class SettingsActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = (8*d).toInt() })
         wrap.addView(labelBelow)
-        wrap.addView(spacer(d, 8))
+        wrap.addView(spacer(d, 10))
         return wrap
+    }
+
+    private fun swatchBg(color: Int, selected: Boolean, d: Float) = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL; setColor(color)
+        setStroke(((if (selected) 2.5f else 1f)*d).toInt(), if (selected) Color.WHITE else 0x44FFFFFF)
     }
 
     /** Inline boolean rendered as a compact On/Off car button. */
@@ -623,19 +773,24 @@ class SettingsActivity : Activity() {
         return wrap
     }
 
-    /** Multiselect preview cards for the independent layout flags. */
+    /**
+     * Multiselect preview cards for the independent layout flags. Each card is a
+     * SQUARE real snapshot of that detail on the actual keyboard (pre-rendered
+     * from keyboard.html); tap to toggle, the selected card lights its border.
+     */
     private fun rowsRailsCards(d: Float): View {
-        data class Card(val key: String, val label: String, val glyphs: List<String>)
+        data class Card(val key: String, val label: String, val img: String)
         val cards = listOf(
-            Card("rails_on", "SIDE RAILS", listOf("▕","O","P")),
-            Card("sym_row",  "NUMBERS",    listOf("1","2","3")),
-            Card("punc_row", "PUNCTUATION",listOf(",",".","?")),
-            Card("adaptive_row","ADAPTIVE", listOf("1","#",",")),
-            Card("os7_sym",  "ALT GLYPHS", listOf("Q","W","E"))
+            Card("rails_on",   "SIDE RAILS",  "card_rails"),
+            Card("sym_row",    "NUMBERS",     "card_numbers"),
+            Card("punc_row",   "PUNCTUATION", "card_punctuation"),
+            Card("adaptive_row","ADAPTIVE",   "card_adaptive"),
+            Card("os7_sym",    "ALT GLYPHS",  "card_altglyph")
         )
+        val side = (132*d).toInt()
         val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
-            setPadding(0, (8*d).toInt(), 0, (4*d).toInt()) }
+            setPadding(0, (10*d).toInt(), 0, (4*d).toInt()) }
         cards.forEach { card ->
             val outer = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
@@ -644,27 +799,34 @@ class SettingsActivity : Activity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { rightMargin = (12*d).toInt() }
             }
-            val preview = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-                setPadding((12*d).toInt(), (16*d).toInt(), (12*d).toInt(), (16*d).toInt())
+            val frame = android.widget.FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(side, side)
             }
-            card.glyphs.forEach { g ->
-                preview.addView(miniKeycap(g, d), LinearLayout.LayoutParams(
-                    (34*d).toInt(), (40*d).toInt()).apply { rightMargin = (5*d).toInt() })
+            val imgId = resources.getIdentifier(card.img, "drawable", packageName)
+            val img = ImageView(this).apply {
+                if (imgId != 0) setImageResource(imgId)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                background = GradientDrawable().apply { cornerRadius = 16*d; setColor(Color.parseColor("#0A0A0F")) }
             }
-            outer.addView(preview)
-            outer.addView(TextView(this).apply {
+            val border = View(this)
+            frame.addView(img, android.widget.FrameLayout.LayoutParams(side, side))
+            frame.addView(border, android.widget.FrameLayout.LayoutParams(side, side))
+            outer.addView(frame)
+            val cap = TextView(this).apply {
                 text = card.label; textSize = 11f; setTextColor(SUB)
                 letterSpacing = 0.06f; gravity = Gravity.CENTER
                 setPadding(0, (8*d).toInt(), 0, 0)
-            })
+            }
+            outer.addView(cap)
             fun restyle() {
                 val on = prefs.getBoolean(card.key, false)
-                preview.background = GradientDrawable().apply {
-                    cornerRadius = 14*d; setColor(CARD)
-                    setStroke(((if (on) 2 else 1)*d).toInt(), if (on) ACCENT else Color.parseColor("#2A2738"))
+                border.background = GradientDrawable().apply {
+                    cornerRadius = 16*d; setColor(Color.TRANSPARENT)
+                    setStroke(((if (on) 2.5f else 1f)*d).toInt(), if (on) ACCENT else Color.parseColor("#2A2738"))
                 }
-                preview.alpha = if (on) 1f else 0.55f
+                img.alpha = if (on) 1f else 0.5f
+                cap.setTextColor(if (on) ACCENT else SUB)
             }
             outer.setOnClickListener {
                 prefs.edit().putBoolean(card.key, !prefs.getBoolean(card.key, false)).apply()
@@ -675,15 +837,6 @@ class SettingsActivity : Activity() {
         }
         scroller.addView(rowv)
         return scroller
-    }
-
-    /** A small metallic keycap used inside the preview cards. */
-    private fun miniKeycap(glyph: String, d: Float): View = TextView(this).apply {
-        text = glyph; textSize = 15f; setTextColor(Color.parseColor("#EDEDED")); gravity = Gravity.CENTER
-        background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0xFF4A4A52.toInt(), 0xFF2C2C33.toInt(), 0xFF161619.toInt())).apply {
-            cornerRadius = 6*d; setStroke((1*d).toInt(), 0x33FFFFFF)
-        }
     }
 
     private fun spacer(d: Float, dp: Int) = View(this).apply {
