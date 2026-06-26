@@ -9,6 +9,12 @@ on:
       - 'bb-keyboard/**'
       - '.github/workflows/build-apk-release.yml'
 
+# Supersede in-flight runs on the same branch so a re-push doesn't queue behind a
+# stale build (and lets a transient-failure re-trigger take over cleanly).
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
