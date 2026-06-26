@@ -459,12 +459,16 @@ class SettingsActivity : Activity() {
         gAdv.addView(stepLink("Developer — mdhv.xyz", "https://mdhv.xyz", d))
         gAdv.addView(hintText("Icons: Streamline “Sharp” set by Streamline (CC BY 4.0).", d))
 
-        // ── Typing test ──────────────────────────────────────────────────────────
-        gAdv.addView(sectionLabel("Typing Speed Test", d))
-        gAdv.addView(actionButton("Open typing test", d) {
+        // ── Games ──────────────────────────────────────────────────────────────
+        gAdv.addView(sectionLabel("Play", d))
+        gAdv.addView(actionButton("Clackpad Culture — typing game", d) {
+            startActivity(Intent(this, GameActivity::class.java))
+        })
+        gAdv.addView(hintText("A microscope typing-survival game where the keyboard is the controller: type microbe names to lyse them, aim with the trackpad, hold space for an antibiotic pulse.", d))
+        gAdv.addView(actionButton("Plain typing speed test", d) {
             startActivity(Intent(this, TypingGameActivity::class.java))
         })
-        gAdv.addView(hintText("A quick game to measure your words-per-minute and accuracy with Clackpad.", d))
+        gAdv.addView(hintText("A no-frills benchmark for your words-per-minute and accuracy with Clackpad.", d))
 
         // ── Scrollable options (above) + docked WYSIWYG preview (below) ───────────
         val scroll = ScrollView(this).apply {

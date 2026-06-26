@@ -50,6 +50,14 @@
             android:exported="false"
             android:theme="@android:style/Theme.DeviceDefault.Light.DarkActionBar" />
 
+        <activity
+            android:name=".GameActivity"
+            android:label="Clackpad Culture"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+
         <!-- Shizuku — optional system-pointer control. Injection runs in the
              Shizuku process, so this app declares no restricted permission. -->
         <provider
