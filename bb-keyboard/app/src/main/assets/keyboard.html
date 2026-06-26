@@ -398,20 +398,22 @@ body{
 .bbkb.sharp .bbk.letterkey.r span{transform:none;}
 .bbkb.sharp .bbk.letterkey.pressed{transform:translateY(3px);filter:brightness(.7);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.88),inset 0 1.5px 0 rgba(255,255,255,.16),0 1px 2px rgba(0,0,0,.5);}
-/* "Angled" keycap — slanted parallelogram silhouette (BlackBerry Passport look).
-   clip-path drives the angled shape; depth comes from the inner gradients + a
-   drop-shadow filter (which follows the clipped silhouette, unlike box-shadow). */
+/* "Angled" keycap — a rectangular glossy black cap with a sharp dark facet cut
+   into the RIGHT side (sculpted/chiselled look); all keys share the same facet
+   direction. Letter sits on the main face, left of the wedge. */
 .bbkb.angled .bbk.letterkey,.bbkb.angled .bbk.letterkey.r{
-  border-radius:6px;clip-path:polygon(8% 0,100% 0,92% 100%,0 100%);
+  border-radius:7px;
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
-   linear-gradient(180deg,rgba(255,255,255,.30),rgba(255,255,255,0) 14%),
-   linear-gradient(108deg,rgba(255,255,255,.10) 0,rgba(255,255,255,0) 30%,rgba(0,0,0,.30) 52%,rgba(0,0,0,.72) 72%,rgba(8,8,8,.96) 100%),
-   linear-gradient(180deg,#43434c,#27272d 52%,#161619);
-  box-shadow:inset 0 2px 0 rgba(255,255,255,.55),inset 0 -2px 4px rgba(0,0,0,.7);
-  filter:drop-shadow(0 4px 5px rgba(0,0,0,.6)) drop-shadow(0 8px 10px rgba(0,0,0,.4));}
-.bbkb.angled .bbk.letterkey span,.bbkb.angled .bbk.letterkey.r span{transform:none;}
-.bbkb.angled .bbk.letterkey.pressed{transform:translateY(3px);filter:brightness(.7) drop-shadow(0 2px 3px rgba(0,0,0,.6));}
+   linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,0) 15%),
+   linear-gradient(104deg,rgba(0,0,0,0) 59%,rgba(255,255,255,.22) 62%,rgba(0,0,0,.50) 66%,rgba(0,0,0,.86) 82%,#0b0b0b 100%),
+   linear-gradient(180deg,#3c3c44,#24242a 55%,#141418);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.6),inset 2px 0 0 rgba(255,255,255,.10),
+   inset 0 -3px 6px rgba(0,0,0,.7),
+   0 2px 3px rgba(0,0,0,.7),0 6px 11px -4px rgba(0,0,0,.6);}
+.bbkb.angled .bbk.letterkey span,.bbkb.angled .bbk.letterkey.r span{transform:translateX(-12%);}
+.bbkb.angled .bbk.letterkey.pressed{transform:translateY(3px);filter:brightness(.72);
+  box-shadow:inset 0 5px 9px rgba(0,0,0,.88),inset 0 1.5px 0 rgba(255,255,255,.16),0 1px 2px rgba(0,0,0,.5);}
 /* Trapezoidal space bar */
 .bbk.bbspace{border-radius:6px;clip-path:polygon(0 0,100% 0,91.5% 100%,8.5% 100%);
   background:linear-gradient(90deg,rgba(255,255,255,.28),rgba(0,0,0,0) 28%) top/100% 9% no-repeat,
@@ -3008,7 +3010,7 @@ function commitGlideWord(word,cap){
 /* ── keyboard-surface swipe gestures ─────────────── */
 function attachSwipeGesture(kb){
   let startX=0, startY=0, lastX=0, lastY=0;
-  let accX=0, accY=0, swipeDels=[], active=false, axis='';
+  let accX=0, accY=0, swipeDels=[], active=false, axis='', startedInKeys=false;
   let selecting=false, lastTapT=0, lastTapX=0, lastTapY=0, realPointer=false;
   let multi=false, twoKind='', pinchStart=0, pinchLast=0, cx=0, cy=0;
   const ENGAGE=24, STEP=18, STEPV=26, DTAP_MS=300, DTAP_DIST=40;
@@ -3020,12 +3022,13 @@ function attachSwipeGesture(kb){
   kb.addEventListener('touchstart',e=>{
     realPointer=!!(cursorModeOn&&bridge&&bridge.pointerReady&&bridge.pointerReady());
     if(e.touches.length>=2){ multi=true; twoKind=''; pinchStart=pinchLast=dist2(e); const c=cent(e); cx=c[0]; cy=c[1]; return; }
-    const t=e.touches[0]; startX=lastX=t.clientX; startY=lastY=t.clientY; active=false; axis=''; accX=accY=0; swipeDels=[];
+    const t=e.touches[0]; startX=lastX=t.clientX; startY=lastY=t.clientY; active=false; axis=''; accX=accY=0; swipeDels=[]; startedInKeys=false;
     if(!cursorModeOn){
       const rect2=kb.getBoundingClientRect();
       const scale2=rect2.width/KBW;
       const cx2=(t.clientX-rect2.left)/scale2, cy2=(t.clientY-rect2.top)/scale2;
-      if(cy2>TH+RIBBON_H){ glidePath=[{x:cx2,y:cy2}]; glideActive=false; glideVisited=[]; const k=nearestKeyAt(cx2,cy2); if(k){glideStartKey=k;glideVisited=[k];} }
+      startedInKeys = cy2>(TH+RIBBON_H);   // only swipe-delete when started over the keys, not the strip/pad
+      if(startedInKeys){ glidePath=[{x:cx2,y:cy2}]; glideActive=false; glideVisited=[]; const k=nearestKeyAt(cx2,cy2); if(k){glideStartKey=k;glideVisited=[k];} }
     }
   },{passive:true});
 
@@ -3066,6 +3069,7 @@ function attachSwipeGesture(kb){
       return;
     }
     if(axis!=='h') return;
+    if(!startedInKeys||orbEngaged) return;   // swipe-to-delete only from the key grid, never the trackpad/strip
     accX+=dx;
     while(accX<-STEP){ if(bridge) bridge.deleteBack(); swipeDels.push(typedBuffer.slice(-1)||''); if(typedBuffer.length) typedBuffer=typedBuffer.slice(0,-1); if(curWord.length) curWord=curWord.slice(0,-1); refreshSugg(); accX+=STEP; }
     while(accX>STEP&&swipeDels.length>0){ const ch=swipeDels.pop(); if(ch&&bridge) bridge.commitText(ch); typedBuffer+=ch; if(/[a-z]/i.test(ch)) curWord+=ch; refreshSugg(); accX-=STEP; }

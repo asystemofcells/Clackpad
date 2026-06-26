@@ -221,9 +221,9 @@ class SettingsActivity : Activity() {
         gLook.addView(radioPicker("key_style", "soft", listOf(
             "soft"   to "Soft — rounded, domed (default)",
             "sharp"  to "Sharp — chiselled, faceted",
-            "angled" to "Angled — slanted, Passport-style"
+            "angled" to "Angled — sculpted right facet"
         ), prefs, d))
-        gLook.addView(hintText("Applies to the letter keys only. “Sharp” gives crisp corners and an angular bevel; “Angled” slants the keycap like a physical BlackBerry Passport keyboard.", d))
+        gLook.addView(hintText("Applies to the letter keys only. “Sharp” gives crisp corners and an angular bevel; “Angled” cuts a dark facet into the right side of each glossy keycap for a chiselled, sculpted look.", d))
 
         // ── Fret Colour (independent) ────────────────────────────────────────────
         gLook.addView(sectionLabel("Fret Colour", d))
