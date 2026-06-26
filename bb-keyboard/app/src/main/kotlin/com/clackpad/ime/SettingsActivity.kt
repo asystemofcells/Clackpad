@@ -663,14 +663,14 @@ class SettingsActivity : Activity() {
         }
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = GradientDrawable().apply { cornerRadius = 14*d; setColor(Color.parseColor("#161616")) }
-            setPadding((2*d).toInt(), (6*d).toInt(), (2*d).toInt(), (6*d).toInt())
+            background = GradientDrawable().apply { cornerRadius = 16*d; setColor(Color.parseColor("#161616")) }
+            setPadding((2*d).toInt(), (8*d).toInt(), (2*d).toInt(), (8*d).toInt())
         }
         // a tall metallic divider (looks like a little fret between buttons)
         fun divider() = View(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(
-                Color.parseColor("#1c1c1c"), Color.parseColor("#8c8c8c"), Color.parseColor("#1c1c1c")))
-            layoutParams = LinearLayout.LayoutParams((1.5f*d).toInt().coerceAtLeast(1), (48*d).toInt())
+                Color.parseColor("#2a2a2a"), Color.parseColor("#b6b6b6"), Color.parseColor("#2a2a2a")))
+            layoutParams = LinearLayout.LayoutParams((2*d).toInt().coerceAtLeast(2), (56*d).toInt())
                 .apply { gravity = Gravity.CENTER_VERTICAL }
         }
         val segViews = ArrayList<Triple<String, LinearLayout, Boolean>>()
@@ -678,12 +678,12 @@ class SettingsActivity : Activity() {
             if (i > 0) container.addView(divider())
             val seg = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                minimumHeight = (66*d).toInt(); isClickable = true
+                minimumHeight = (80*d).toInt(); isClickable = true
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                setPadding((4*d).toInt(), (10*d).toInt(), (4*d).toInt(), (10*d).toInt())
+                setPadding((4*d).toInt(), (12*d).toInt(), (4*d).toInt(), (12*d).toInt())
             }
             when {
-                opt.icon != null -> seg.addView(iconView(opt.icon, 34, SUB, d))
+                opt.icon != null -> seg.addView(iconView(opt.icon, 38, SUB, d))
                 opt.swatch != null -> seg.addView(View(this).apply {
                     background = swatchBg(opt.swatch, false, d)
                     layoutParams = LinearLayout.LayoutParams((28*d).toInt(), (28*d).toInt())
@@ -781,11 +781,11 @@ class SettingsActivity : Activity() {
     private fun rowsRailsCards(d: Float): View {
         data class Card(val key: String, val label: String, val img: String)
         val cards = listOf(
-            Card("rails_on",   "SIDE RAILS",  "card_rails"),
-            Card("sym_row",    "NUMBERS",     "card_numbers"),
-            Card("punc_row",   "PUNCTUATION", "card_punctuation"),
-            Card("adaptive_row","ADAPTIVE",   "card_adaptive"),
-            Card("os7_sym",    "ALT GLYPHS",  "card_altglyph")
+            Card("rails_on",   "Side rails",  "card_rails"),
+            Card("sym_row",    "Numbers",     "card_numbers"),
+            Card("punc_row",   "Punctuation", "card_punctuation"),
+            Card("adaptive_row","Adaptive",   "card_adaptive"),
+            Card("os7_sym",    "Alt glyphs",  "card_altglyph")
         )
         val side = (132*d).toInt()
         val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
@@ -814,9 +814,8 @@ class SettingsActivity : Activity() {
             frame.addView(border, android.widget.FrameLayout.LayoutParams(side, side))
             outer.addView(frame)
             val cap = TextView(this).apply {
-                text = card.label; textSize = 11f; setTextColor(SUB)
-                letterSpacing = 0.06f; gravity = Gravity.CENTER
-                setPadding(0, (8*d).toInt(), 0, 0)
+                text = card.label; textSize = 13f; setTextColor(SUB)
+                gravity = Gravity.CENTER; setPadding(0, (9*d).toInt(), 0, 0)
             }
             outer.addView(cap)
             fun restyle() {
@@ -843,43 +842,37 @@ class SettingsActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (dp*d).toInt())
     }
 
-    /** Float slider (thin track, accent thumb) bound to a Float pref. */
+    /** Float slider bound to a Float pref. */
     private fun floatSlider(
         label: String, key: String, min: Float, max: Float, step: Float, def: Float,
         d: Float, hintText: String?
     ): View {
-        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
-            setPadding(0, (12*d).toInt(), 0, (6*d).toInt()) }
-        wrap.addView(TextView(this).apply {
-            text = label.uppercase(); textSize = 13f; setTextColor(FG)
-            setTypeface(null, Typeface.BOLD); letterSpacing = 0.08f
-        })
-        if (hintText != null) wrap.addView(hint(hintText, d))
         val steps = Math.round((max - min) / step)
-        val cur = prefs.getFloat(key, def)
-        val seek = SeekBar(this).apply {
-            this.max = steps; progress = Math.round((cur - min) / step).coerceIn(0, steps)
-            progressTintList = android.content.res.ColorStateList.valueOf(ACCENT)
-            thumbTintList    = android.content.res.ColorStateList.valueOf(ACCENT)
-            setPadding(0, (10*d).toInt(), 0, (4*d).toInt())
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
-                    if (fromUser) { prefs.edit().putFloat(key, min + p * step).apply(); notifyChanged() }
-                }
-                override fun onStartTrackingTouch(sb: SeekBar) {}
-                override fun onStopTrackingTouch(sb: SeekBar) {
-                    prefs.edit().putFloat(key, min + sb.progress * step).apply(); notifyChanged()
-                }
-            })
+        val cur = Math.round((prefs.getFloat(key, def) - min) / step).coerceIn(0, steps)
+        val defP = Math.round((def - min) / step).coerceIn(0, steps)
+        return sliderRow(label, hintText, steps, cur, defP, d) { p ->
+            prefs.edit().putFloat(key, min + p * step).apply(); notifyChanged()
         }
-        wrap.addView(seek)
-        return wrap
     }
 
     /** Int slider bound to an Int pref. */
     private fun intSlider(
         label: String, key: String, min: Int, max: Int, def: Int, d: Float, hintText: String?
     ): View {
+        val cur = (prefs.getInt(key, def) - min).coerceIn(0, max - min)
+        return sliderRow(label, hintText, max - min, cur, (def - min).coerceIn(0, max - min), d) { p ->
+            prefs.edit().putInt(key, min + p).apply(); notifyChanged()
+        }
+    }
+
+    /**
+     * A slider matching the mockup: thin track, a violet vertical-pill thumb, and
+     * a small tick marking the default value. [onSet] receives the 0..[max] step.
+     */
+    private fun sliderRow(
+        label: String, hintText: String?, max: Int, cur: Int, defProg: Int,
+        d: Float, onSet: (Int) -> Unit
+    ): View {
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
             setPadding(0, (12*d).toInt(), 0, (6*d).toInt()) }
         wrap.addView(TextView(this).apply {
@@ -887,23 +880,43 @@ class SettingsActivity : Activity() {
             setTypeface(null, Typeface.BOLD); letterSpacing = 0.08f
         })
         if (hintText != null) wrap.addView(hint(hintText, d))
-        val cur = prefs.getInt(key, def)
+
+        val pill = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE; cornerRadius = 6*d; setColor(ACCENT)
+            setSize((11*d).toInt(), (26*d).toInt())
+        }
+        val frame = android.widget.FrameLayout(this).apply {
+            setPadding(0, (12*d).toInt(), 0, (8*d).toInt())
+        }
+        // default-value tick (sits behind the seekbar so the thumb covers it on default)
+        val tick = View(this).apply {
+            setBackgroundColor(Color.parseColor("#B9B2D8"))
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                (2*d).toInt().coerceAtLeast(2), (15*d).toInt(), Gravity.CENTER_VERTICAL or Gravity.START)
+        }
         val seek = SeekBar(this).apply {
-            this.max = max - min; progress = (cur - min).coerceIn(0, max - min)
+            this.max = max; progress = cur
             progressTintList = android.content.res.ColorStateList.valueOf(ACCENT)
-            thumbTintList    = android.content.res.ColorStateList.valueOf(ACCENT)
-            setPadding(0, (10*d).toInt(), 0, (4*d).toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#3A3550"))
+            thumb = pill; thumbOffset = 0
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
-                    if (fromUser) { prefs.edit().putInt(key, min + p).apply(); notifyChanged() }
-                }
+                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) { if (fromUser) onSet(p) }
                 override fun onStartTrackingTouch(sb: SeekBar) {}
-                override fun onStopTrackingTouch(sb: SeekBar) {
-                    prefs.edit().putInt(key, min + sb.progress).apply(); notifyChanged()
-                }
+                override fun onStopTrackingTouch(sb: SeekBar) = onSet(sb.progress)
             })
         }
-        wrap.addView(seek)
+        frame.addView(tick)
+        frame.addView(seek, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+        // position the default tick along the track once the seekbar is measured
+        seek.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val avail = seek.width - seek.paddingLeft - seek.paddingRight
+            if (avail > 0) {
+                val frac = if (max == 0) 0f else defProg.toFloat() / max
+                tick.translationX = seek.paddingLeft + frac * avail - (1*d)
+            }
+        }
+        wrap.addView(frame)
         return wrap
     }
 
