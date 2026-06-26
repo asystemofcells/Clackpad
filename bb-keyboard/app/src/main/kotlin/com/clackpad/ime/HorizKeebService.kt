@@ -388,36 +388,44 @@ class HorizKeebService : InputMethodService() {
             handler.post {
                 playKeySound(type)
                 if (!prefs().getBoolean("vibrate_on", true)) return@post
+                val lvl = prefs().getInt("haptics_intensity_int", 7)
+                if (lvl <= 0) return@post                       // 0 = fully off, no buzz
+                val intensity = lvl / 10f
                 val v = getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator ?: return@post
-                val intensity = prefs().getInt("haptics_intensity_int", 7).toFloat() / 10f
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                    val hasComp = v.areAllPrimitivesSupported(
-                        android.os.VibrationEffect.Composition.PRIMITIVE_CLICK,
-                        android.os.VibrationEffect.Composition.PRIMITIVE_TICK
-                    )
-                    if (hasComp && intensity > 0f) {
-                        val comp = android.os.VibrationEffect.startComposition()
-                        when (type) {
-                            "del"     -> comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_TICK, intensity * 0.7f)
-                            "action"  -> { comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_CLICK, intensity); comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, intensity * 0.5f, 30) }
-                            "suggest" -> { comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_CLICK, intensity); comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, intensity * 0.4f, 20) }
-                            "swipe"   -> comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_SPIN, intensity * 0.6f)
-                            else      -> comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_CLICK, intensity * 0.6f)
-                        }
-                        v.vibrate(comp.compose())
-                        return@post
-                    }
+
+                val O = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+                // Prefer amplitude control — it actually grades the slider. Many motors
+                // ignore the composition primitive scale, so it felt the same at 1 and 10.
+                if (O && v.hasAmplitudeControl()) {
+                    val base = when (type) { "del" -> 9L; "action" -> 22L; "suggest" -> 16L; "swipe" -> 26L; else -> 13L }
+                    // perceptual curve: amp ~ intensity^1.3 so low end is clearly softer
+                    val amp = (Math.pow(intensity.toDouble(), 1.3).toFloat() * 255).toInt().coerceIn(1, 255)
+                    v.vibrate(android.os.VibrationEffect.createOneShot(base, amp))
+                    return@post
                 }
-                if (intensity <= 0f) return@post
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    // Scale BOTH duration and amplitude by intensity — many devices ignore
-                    // amplitude (fixed motor), so duration is what makes the slider felt.
+                // Composition (Android 12+ LRAs without amplitude API) — scale the primitives.
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                    v.areAllPrimitivesSupported(
+                        android.os.VibrationEffect.Composition.PRIMITIVE_CLICK,
+                        android.os.VibrationEffect.Composition.PRIMITIVE_TICK)) {
+                    val comp = android.os.VibrationEffect.startComposition()
+                    when (type) {
+                        "del"     -> comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_TICK, intensity * 0.7f)
+                        "action"  -> { comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_CLICK, intensity); comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, intensity * 0.5f, 30) }
+                        "suggest" -> { comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_CLICK, intensity); comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, intensity * 0.4f, 20) }
+                        "swipe"   -> comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_SPIN, intensity * 0.6f)
+                        else      -> comp.addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_CLICK, intensity * 0.6f)
+                    }
+                    v.vibrate(comp.compose())
+                    return@post
+                }
+                // Last resort: duration only (no amplitude motor) — scale the length.
+                if (O) {
                     val base = when (type) { "del" -> 8L; "action" -> 20L; "suggest" -> 16L; "swipe" -> 24L; else -> 12L }
-                    val ms = (base * (0.5f + 1.5f * intensity)).toLong().coerceAtLeast(4L)
-                    val amp = (intensity * 255).toInt().coerceIn(1, 255)
-                    v.vibrate(android.os.VibrationEffect.createOneShot(ms, amp))
+                    val ms = (base * (0.3f + 1.7f * intensity)).toLong().coerceAtLeast(3L)
+                    v.vibrate(android.os.VibrationEffect.createOneShot(ms, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
                 } else {
-                    @Suppress("DEPRECATION") v.vibrate((12 * (0.5f + 1.5f * intensity)).toLong().coerceAtLeast(4L))
+                    @Suppress("DEPRECATION") v.vibrate((12 * (0.3f + 1.7f * intensity)).toLong().coerceAtLeast(3L))
                 }
             }
         }
@@ -499,10 +507,6 @@ class HorizKeebService : InputMethodService() {
             soundIds["clack"] = sp.load(this, R.raw.snd_clack, 1)
             soundIds["thock"] = sp.load(this, R.raw.snd_thock, 1)
             soundIds["tick"]  = sp.load(this, R.raw.snd_tick, 1)
-            // Synthesized mechanical-switch profiles (generated to cache on demand).
-            for ((name, path) in KeySoundSynth.ensureFiles(this)) {
-                soundIds[name] = sp.load(path, 1)
-            }
         }
     }
 

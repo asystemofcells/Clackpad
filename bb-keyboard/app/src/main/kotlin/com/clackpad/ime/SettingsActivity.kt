@@ -785,16 +785,14 @@ class SettingsActivity : Activity() {
             previewIds["clack"] = sp.load(this, R.raw.snd_clack, 1)
             previewIds["thock"] = sp.load(this, R.raw.snd_thock, 1)
             previewIds["tick"]  = sp.load(this, R.raw.snd_tick, 1)
-            for ((n, p) in KeySoundSynth.ensureFiles(this)) previewIds[n] = sp.load(p, 1)
             prefs.getString("key_sound_custom", null)?.let { cp ->
                 if (java.io.File(cp).exists()) previewIds["custom"] = sp.load(cp, 1)
             }
         }
         // value → label ; null preview = no ▶ (Off)
         val tiles = listOf(
-            "off" to "Silent", "blue" to "Cherry Blue", "brown" to "Cherry Brown",
-            "red" to "Cherry Red", "black" to "Cherry Black", "thock" to "Thock",
-            "tick" to "Tick", "clack" to "Clack", "system" to "System", "custom" to "Custom…"
+            "off" to "Silent", "thock" to "Thock", "clack" to "Clack",
+            "tick" to "Tick", "system" to "System", "custom" to "Custom…"
         )
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         var row: LinearLayout? = null
