@@ -19,10 +19,24 @@ android {
         aidl = true          // Shizuku user-service interface
     }
 
+    signingConfigs {
+        // Sign every debug build with one committed keystore so installs update
+        // in place. Without this, CI generates a fresh debug key each run and the
+        // changed signature makes Android reject the update ("App not installed"),
+        // forcing an uninstall/reinstall. A debug keystore is not a secret.
+        getByName("debug") {
+            storeFile = file("clackpad-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
             isDebuggable = true
+            signingConfig = signingConfigs.getByName("debug")
         }
         release {
             isMinifyEnabled = false
