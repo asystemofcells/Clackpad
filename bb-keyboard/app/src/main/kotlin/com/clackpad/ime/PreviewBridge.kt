@@ -33,8 +33,22 @@ class PreviewBridge(private val act: Activity, private val field: EditText) {
             v.vibrate(android.os.VibrationEffect.createOneShot(10, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
         else @Suppress("DEPRECATION") v.vibrate(10)
     }
+    @JavascriptInterface fun textBeforeCursor(n: Int): String {
+        val s = field.selectionStart.coerceIn(0, field.text.length)
+        return field.text.subSequence((s - n).coerceAtLeast(0), s).toString()
+    }
+    @JavascriptInterface fun textAfterCursor(n: Int): String {
+        val e = field.selectionEnd.coerceIn(0, field.text.length)
+        return field.text.subSequence(e, (e + n).coerceAtMost(field.text.length)).toString()
+    }
+    @JavascriptInterface fun clearField(): String {
+        val old = field.text.toString(); ui { field.setText("") }; return old
+    }
+    @JavascriptInterface fun setOneHand(mult: Int, side: String) {}
     // No-ops for the rest of the bridge surface in preview mode.
-    @JavascriptInterface fun moveCursor(steps: Int) {}
+    @JavascriptInterface fun moveCursor(steps: Int) = ui {
+        val p = (field.selectionStart + steps).coerceIn(0, field.text.length); field.setSelection(p)
+    }
     @JavascriptInterface fun moveCursorVert(steps: Int) {}
     @JavascriptInterface fun selectWord() {}
     @JavascriptInterface fun selectExtend(steps: Int) {}

@@ -13,6 +13,9 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.SoundPool
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
@@ -377,10 +380,14 @@ class HorizKeebService : InputMethodService() {
             }
         }
 
-        /** Rich haptic feedback with per-type intensity and composition. */
+        /** Rich haptic feedback with per-type intensity and composition. Also
+            plays the selected key click sound (JS calls this when either haptics
+            or a key sound is enabled). */
         @JavascriptInterface
         fun vibrate(type: String = "key") {
             handler.post {
+                playKeySound(type)
+                if (!prefs().getBoolean("vibrate_on", true)) return@post
                 val v = getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator ?: return@post
                 val intensity = prefs().getInt("haptics_intensity_int", 7).toFloat() / 10f
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
@@ -432,6 +439,11 @@ class HorizKeebService : InputMethodService() {
         fun textBeforeCursor(n: Int): String =
             currentInputConnection?.getTextBeforeCursor(n.coerceIn(1, 2000), 0)?.toString() ?: ""
 
+        /** Up to [n] chars of text after the cursor (auto-pair overtype detection). */
+        @JavascriptInterface
+        fun textAfterCursor(n: Int): String =
+            currentInputConnection?.getTextAfterCursor(n.coerceIn(1, 2000), 0)?.toString() ?: ""
+
         /** 5b — rewrite/tone the text; result pushed to onAiRewrite / onAiError. */
         @JavascriptInterface
         fun aiRewrite(text: String, tone: String) {
@@ -464,6 +476,55 @@ class HorizKeebService : InputMethodService() {
         ShizukuMouseController.connect(this)
         loadClipHistory()
         registerClipListener()
+        initSounds()
+    }
+
+    // ──────────────────────────────────────────────
+    // Key click sounds (selectable; optional custom file). Built-ins are tiny
+    // bundled WAVs; "system" uses the OS keypress effect; "custom" loads the
+    // user's file (size/duration capped at import time in Settings).
+    // ──────────────────────────────────────────────
+    private var soundPool: SoundPool? = null
+    private val soundIds = HashMap<String, Int>()
+    private var customSoundId = 0
+    private var customSoundPath: String? = null
+
+    private fun initSounds() {
+        soundPool = SoundPool.Builder().setMaxStreams(4)
+            .setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            .build()
+        soundPool?.let { sp ->
+            soundIds["clack"] = sp.load(this, R.raw.snd_clack, 1)
+            soundIds["thock"] = sp.load(this, R.raw.snd_thock, 1)
+            soundIds["tick"]  = sp.load(this, R.raw.snd_tick, 1)
+        }
+    }
+
+    private fun ensureCustomSound() {
+        val path = prefs().getString("key_sound_custom", null)
+        if (path == customSoundPath) return
+        customSoundPath = path
+        if (customSoundId != 0) { soundPool?.unload(customSoundId); customSoundId = 0 }
+        if (path != null && java.io.File(path).exists()) {
+            customSoundId = soundPool?.load(path, 1) ?: 0
+        }
+    }
+
+    private fun playKeySound(type: String) {
+        // Only the per-key press makes the click; modifiers/suggest stay silent.
+        if (type != "key" && type != "del") return
+        val choice = prefs().getString("key_sound", "off") ?: "off"
+        if (choice == "off") return
+        if (choice == "system") {
+            (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+                ?.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, 0.6f)
+            return
+        }
+        val sp = soundPool ?: return
+        val id = if (choice == "custom") { ensureCustomSound(); customSoundId } else soundIds[choice] ?: 0
+        if (id != 0) sp.play(id, 0.9f, 0.9f, 1, 0, 1f)
     }
 
     // ──────────────────────────────────────────────
@@ -727,6 +788,7 @@ class HorizKeebService : InputMethodService() {
     override fun onDestroy() {
         hideOverlay()
         stopAmbientGlyph()
+        runCatching { soundPool?.release() }; soundPool = null
         clipListener?.let { l -> runCatching { clipManager()?.removePrimaryClipChangedListener(l) } }
         clipListener = null
         super.onDestroy()
@@ -895,6 +957,10 @@ class HorizKeebService : InputMethodService() {
         val portCursor   = (p.getString("port_cursor", "pad") ?: "pad")
         val padBloom     = (p.getString("pad_bloom", "keyboard") ?: "keyboard")
         val ambientGlyph = p.getBoolean("ambient_glyph", false)
+        val modSymbols   = p.getBoolean("mod_symbols", false)
+        val keySound     = (p.getString("key_sound", "off") ?: "off")
+        val autoPair     = p.getBoolean("auto_pair", true)
+        val listContinue = p.getBoolean("list_continue", true)
         val altGesture   = (p.getString("alt_gesture", "doubletap") ?: "doubletap")
         val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\"", "")
         val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
@@ -913,7 +979,7 @@ class HorizKeebService : InputMethodService() {
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,""" +
-            """"portCursor":"$portCursor","padBloom":"$padBloom","ambientGlyph":$ambientGlyph,"altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"proUnlocked":$proUnlocked,""" +
+            """"portCursor":"$portCursor","padBloom":"$padBloom","ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","snippets":$snippets,""" +
             """"inputMode":"$currentInputMode"}"""

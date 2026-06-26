@@ -191,7 +191,11 @@ class SettingsActivity : Activity() {
             "right" to "Rail on the right",
             "left"  to "Rail on the left"
         ), prefs, d))
-        gKeys.addView(hintText("Turn it on from the keyboard's ⊞ menu → One-handed. A wide rail on the chosen side shifts the keys toward your thumb — tap the rail to cycle 2×/3×/4× width, long-press it to flip sides.", d))
+        gKeys.addView(hintText("Turn it on from the keyboard's One-handed icon. A wide rail on the chosen side shifts the keys toward your thumb — tap the rail to cycle 2×/3×/4× width, long-press it to flip sides.", d))
+
+        gKeys.addView(sectionLabel("Modifier labels", d))
+        gKeys.addView(switchRow("Mac-style ⌃ / ⌥ symbols", "mod_symbols", false, prefs, d))
+        gKeys.addView(hintText("Off (default) shows plain “ctrl” / “alt” text, like BlackBerry's labelled keys. On shows the Mac control (⌃) and option (⌥) glyphs.", d))
 
         // ════════════════════════════════════════════════════════════════════════
         //  GROUP 2 — Appearance
@@ -337,6 +341,10 @@ class SettingsActivity : Activity() {
         gType.addView(switchRow("Auto-replace spelling mistakes", "autocorrect_on", true, prefs, d))
         gType.addView(hintText("Fixes obvious typos on space (e.g. “teh” → “the”). On by default.", d))
         gType.addView(hintText("Tip: the spacebar is full-width — pull it RIGHT for a comma, LEFT for a period.", d))
+        gType.addView(switchRow("Auto-close brackets", "auto_pair", true, prefs, d))
+        gType.addView(hintText("Typing ( [ { drops in the matching ) ] } and puts the cursor between them; typing the closer when it's already next just steps over it.", d))
+        gType.addView(switchRow("Continue lists", "list_continue", true, prefs, d))
+        gType.addView(hintText("Press Enter inside a bullet (-, *, •) or numbered (1.) list and the next marker is added automatically; an empty marker ends the list.", d))
 
         // ── Languages & Input (Phase 6) ──────────────────────────────────────────
         gType.addView(sectionLabel("Second Language", d))
@@ -383,6 +391,19 @@ class SettingsActivity : Activity() {
         gFeed.addView(sectionLabel("Haptics Intensity", d))
         gFeed.addView(intSeekRow("Intensity", "haptics_intensity_int", 0, 10, 7, prefs, d,
             hint = "0 = off · 10 = maximum. Scales all vibration primitives."))
+
+        gFeed.addView(sectionLabel("Key Click Sound", d))
+        gFeed.addView(radioPicker("key_sound", "off", listOf(
+            "off"    to "Silent (default)",
+            "clack"  to "Clack — sharp & bright",
+            "thock"  to "Thock — deep & mechanical",
+            "tick"   to "Tick — soft & subtle",
+            "system" to "System keypress sound",
+            "custom" to "My own sound…"
+        ), prefs, d))
+        gFeed.addView(hintText("A click on every keypress (independent of vibration). The mechanical “thock” sounds closest to a physical board.", d))
+        gFeed.addView(actionButton("Choose custom sound file", d) { pickKeySound() })
+        gFeed.addView(hintText("Pick a short audio clip (≈ under 500 KB / a second or two). It's copied on-device and used when “My own sound” is selected.", d))
 
         // ════════════════════════════════════════════════════════════════════════
         //  GROUP 6 — On-Device AI
@@ -550,6 +571,38 @@ class SettingsActivity : Activity() {
     // ── Backup & restore (save/load all settings as a portable .json) ────────────
     private val REQ_EXPORT = 4801
     private val REQ_IMPORT = 4802
+    private val REQ_KEYSOUND = 4803
+    private val MAX_KEYSOUND_BYTES = 512 * 1024  // ~half a MB cap (bounds duration)
+
+    private fun pickKeySound() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "audio/*"
+        }
+        try { startActivityForResult(intent, REQ_KEYSOUND) }
+        catch (e: Exception) { toast("Couldn't open the file picker.") }
+    }
+
+    private fun importKeySound(uri: Uri) {
+        try {
+            val size = contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+            if (size in 1..MAX_KEYSOUND_BYTES || size == -1L) {
+                val out = java.io.File(filesDir, "keysound.snd")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    out.outputStream().use { o ->
+                        var total = 0L; val buf = ByteArray(8192); var n: Int
+                        while (input.read(buf).also { n = it } > 0) {
+                            total += n
+                            if (total > MAX_KEYSOUND_BYTES) { o.close(); out.delete(); toast("That clip is too large (max ~500 KB)."); return }
+                            o.write(buf, 0, n)
+                        }
+                    }
+                }
+                prefs.edit().putString("key_sound_custom", out.absolutePath).putString("key_sound", "custom").apply()
+                toast("Custom key sound set.")
+                recreate()
+            } else toast("That clip is too large (max ~500 KB).")
+        } catch (e: Exception) { toast("Couldn't read that audio file.") }
+    }
 
     /** A simple full-width action button used in the settings list. */
     private fun actionButton(label: String, d: Float, onTap: () -> Unit): View =
@@ -616,6 +669,7 @@ class SettingsActivity : Activity() {
                 toast("Settings saved.")
             } catch (e: Exception) { toast("Save failed.") }
             REQ_IMPORT -> importConfigFrom(uri)
+            REQ_KEYSOUND -> importKeySound(uri)
         }
     }
 
