@@ -453,7 +453,7 @@ class SettingsActivity : Activity() {
             Opt("#CFE8FF","Ice Blue", swatch = 0xFFCFE8FF.toInt()),
             Opt("#FFE6B0","Warm Amber", swatch = 0xFFFFE6B0.toInt()),
             Opt("#BFF3C8","Mint", swatch = 0xFFBFF3C8.toInt())
-        ), d, "Colour of letters, numbers and symbols printed on the keycaps.", caseInsensitive = true))
+        ), d, "Colour of letters, numbers and symbols printed on the keycaps.", caseInsensitive = true, picker = true))
         add(floatSlider("Glyph brightness", "glyph_bright", 0.3f, 1.0f, 0.05f, 1.0f, d, "Dim or brighten the printed glyphs."))
         add(boolCar("Ambient-light brightness", "ambient_glyph", false, d,
             "Auto-adjusts glyph brightness from the light sensor — softer in the dark, brighter in daylight."))
@@ -465,9 +465,18 @@ class SettingsActivity : Activity() {
             Opt("#36C58F","Green", swatch = 0xFF36C58F.toInt()),
             Opt("#FF7AB6","Pink", swatch = 0xFFFF7AB6.toInt()),
             Opt("#FFA43D","Amber", swatch = 0xFFFFA43D.toInt())
-        ), d, "Secondary colour for suggestions, the trackball orb, highlights and glows.", caseInsensitive = true))
+        ), d, "Secondary colour for suggestions, the trackball orb, highlights and glows.", caseInsensitive = true, picker = true))
 
         add(floatSlider("Suggestion size", "sugg_size", 0.8f, 1.6f, 0.05f, 1.0f, d, "Scales the magnified word/emoji strip."))
+
+        add(sectionHeader("CAPS-lock Light", d))
+        add(boolCar("Show CAPS indicator", "caps_bar", true, d, "A soft-plastic LED tab under the spacebar that glows when caps-lock is on."))
+        add(carSelect(null, "caps_color", "#3DA5FF", listOf(
+            Opt("#3DA5FF","Blue", swatch = 0xFF3DA5FF.toInt()),
+            Opt("#54E0B0","Green", swatch = 0xFF54E0B0.toInt()),
+            Opt("#FF6B7A","Red", swatch = 0xFFFF6B7A.toInt()),
+            Opt("#FFFFFF","White", swatch = 0xFFFFFFFF.toInt())
+        ), d, "Colour the CAPS light glows.", caseInsensitive = true, picker = true))
 
         add(sectionHeader("Bottom Chin", d))
         add(boolCar("Show bottom chin", "chin_on", false, d, null))
@@ -479,6 +488,12 @@ class SettingsActivity : Activity() {
             setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
             addTextChangedListener(simpleWatcher { prefs.edit().putString("chin_text", it).apply(); notifyChanged() })
         })
+        add(carSelect("Chin background", "chin_bg", "", listOf(
+            Opt("","Default", swatch = 0xFF0D0D10.toInt()),
+            Opt("linear-gradient(180deg,#241F3E,#0f0c1a)","Violet", swatch = 0xFF241F3E.toInt()),
+            Opt("linear-gradient(180deg,#143026,#08140f)","Forest", swatch = 0xFF143026.toInt()),
+            Opt("linear-gradient(180deg,#2a2a30,#101014)","Steel", swatch = 0xFF2A2A30.toInt())
+        ), d, "Colour or gradient behind the engraved chin text. Tap Custom for any solid colour.", picker = true))
         add(intSlider("Chin height", "chin_h", 36, 120, 64, d, null))
     }
 
@@ -506,22 +521,18 @@ class SettingsActivity : Activity() {
             Opt("#1E88E5","Blue", swatch = 0xFF1E88E5.toInt()),
             Opt("#43A047","Green", swatch = 0xFF43A047.toInt()),
             Opt("#F9A825","Gold", swatch = 0xFFF9A825.toInt())
-        ), d, null, caseInsensitive = true))
+        ), d, "The ball/joystick fill colour.", caseInsensitive = true, picker = true))
 
-        add(sectionHeader("Trackball Chrome Ring", d))
-        add(carSelect(null, "trackball_chrome", "silver", listOf(
-            Opt("silver","Silver", swatch = 0xFFC9C9C9.toInt()),
-            Opt("gold","Gold", swatch = 0xFFD4AF37.toInt()),
-            Opt("rose","Rose Gold", swatch = 0xFFE8B4B8.toInt()),
-            Opt("blue","Cobalt", swatch = 0xFF4A6FA5.toInt())
-        ), d, "Colour of the chrome ring around the trackball."))
-
-        add(sectionHeader("Trackpad Surface", d))
-        add(carSelect(null, "trackpad_colorway", "dark", listOf(
-            Opt("dark","Dark", swatch = 0xFF15131F.toInt()),
-            Opt("steel","Steel", swatch = 0xFF6B7280.toInt()),
-            Opt("violet","Violet", swatch = 0xFF8E7BFF.toInt())
-        ), d, "Surface finish of the optical trackpad."))
+        // One picker drives both the trackpad surface tint and the trackball's
+        // chrome ring/frame (replaces the separate, hard-to-see ring + surface).
+        add(sectionHeader("Trackpad & Trackball Frame", d))
+        add(carSelect(null, "pad_tint", "", listOf(
+            Opt("","Default", swatch = 0xFFC9C9C9.toInt()),
+            Opt("#D4AF37","Gold", swatch = 0xFFD4AF37.toInt()),
+            Opt("#E8B4B8","Rose", swatch = 0xFFE8B4B8.toInt()),
+            Opt("#4A6FA5","Cobalt", swatch = 0xFF4A6FA5.toInt()),
+            Opt("#8E7BFF","Violet", swatch = 0xFF8E7BFF.toInt())
+        ), d, "Tints the trackpad surface and the ring around the trackball. Default is bright silver; tap Custom for any colour.", caseInsensitive = true, picker = true))
     }
 
     private fun buildTyping(d: Float) {
@@ -651,7 +662,7 @@ class SettingsActivity : Activity() {
     private fun carSelect(
         sectionTitle: String?, key: String, def: String, options: List<Opt>,
         d: Float, hintText: String?, caseInsensitive: Boolean = false,
-        onPick: ((String) -> Unit)? = null
+        picker: Boolean = false, onPick: ((String) -> Unit)? = null
     ): View {
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         if (sectionTitle != null) wrap.addView(sectionHeader(sectionTitle, d))
@@ -661,17 +672,21 @@ class SettingsActivity : Activity() {
             textSize = 14f; setTextColor(FG); gravity = Gravity.CENTER
             setPadding(0, (12*d).toInt(), 0, 0)
         }
+        // Pitch-black bar so the buttons pop out; dividers are metallic pills that
+        // match the chosen fret colour + finish, sitting on the black gaps.
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = GradientDrawable().apply { cornerRadius = 16*d; setColor(Color.parseColor("#161616")) }
-            setPadding((2*d).toInt(), (8*d).toInt(), (2*d).toInt(), (8*d).toInt())
+            background = GradientDrawable().apply { cornerRadius = 16*d; setColor(Color.parseColor("#000000")) }
+            setPadding((5*d).toInt(), (9*d).toInt(), (5*d).toInt(), (9*d).toInt())
         }
-        // a tall metallic divider (looks like a little fret between buttons)
+        val pillColors = fretPillColors(prefs.getString("fret_colorway", "silver") ?: "silver")
+        // a fully-rounded metallic pill divider (~70% of the button height)
         fun divider() = View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(
-                Color.parseColor("#2a2a2a"), Color.parseColor("#b6b6b6"), Color.parseColor("#2a2a2a")))
-            layoutParams = LinearLayout.LayoutParams((2*d).toInt().coerceAtLeast(2), (56*d).toInt())
-                .apply { gravity = Gravity.CENTER_VERTICAL }
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, pillColors).apply {
+                cornerRadius = 3*d
+            }
+            layoutParams = LinearLayout.LayoutParams((5*d).toInt().coerceAtLeast(4), (54*d).toInt())
+                .apply { gravity = Gravity.CENTER_VERTICAL; marginStart = (4*d).toInt(); marginEnd = (4*d).toInt() }
         }
         val segViews = ArrayList<Triple<String, LinearLayout, Boolean>>()
         options.forEachIndexed { i, opt ->
@@ -681,6 +696,11 @@ class SettingsActivity : Activity() {
                 minimumHeight = (80*d).toInt(); isClickable = true
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 setPadding((4*d).toInt(), (12*d).toInt(), (4*d).toInt(), (12*d).toInt())
+                // subtle raised dark card so each button stands off the black bar
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(Color.parseColor("#1d1d1f"), Color.parseColor("#141416"), Color.parseColor("#0c0c0e"))).apply {
+                    cornerRadius = 11*d
+                }
             }
             when {
                 opt.icon != null -> seg.addView(iconView(opt.icon, 38, SUB, d))
@@ -695,24 +715,67 @@ class SettingsActivity : Activity() {
             container.addView(seg)
             segViews.add(Triple(opt.value, seg, opt.danger))
         }
+        val presetValues = options.map { it.value }
+        // Optional "custom colour" segment that opens the HSV picker.
+        if (picker) {
+            container.addView(divider())
+            val seg = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                minimumHeight = (80*d).toInt(); isClickable = true
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setPadding((4*d).toInt(), (12*d).toInt(), (4*d).toInt(), (12*d).toInt())
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(Color.parseColor("#1d1d1f"), Color.parseColor("#141416"), Color.parseColor("#0c0c0e"))).apply { cornerRadius = 11*d }
+            }
+            val sw = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams((28*d).toInt(), (28*d).toInt())
+            }
+            seg.addView(sw)
+            seg.addView(TextView(this).apply {
+                text = "Custom"; textSize = 11f; setTextColor(SUB); gravity = Gravity.CENTER
+                setPadding(0, (5*d).toInt(), 0, 0)
+            })
+            container.addView(seg)
+            seg.setOnClickListener {
+                val curC = runCatching { Color.parseColor(prefs.getString(key, def) ?: def) }.getOrDefault(ACCENT)
+                ColorPickerDialog.show(this, curC) { c ->
+                    prefs.edit().putString(key, String.format("#%06X", 0xFFFFFF and c)).apply()
+                    onPick?.invoke(prefs.getString(key, def) ?: def)
+                    showSection(currentSection ?: return@show)   // re-render to reflect the pick
+                }
+            }
+            segViews.add(Triple("__custom__", seg, false))
+        }
 
+        fun isCustom(cur: String) = picker && presetValues.none {
+            if (caseInsensitive) it.equals(cur, true) else it == cur
+        }
         fun restyle() {
             val cur = prefs.getString(key, def) ?: def
+            val custom = isCustom(cur)
             segViews.forEachIndexed { idx, (value, seg, danger) ->
-                val sel = if (caseInsensitive) value.equals(cur, true) else value == cur
+                val sel = if (value == "__custom__") custom
+                          else if (caseInsensitive) value.equals(cur, true) else value == cur
                 val tint = if (sel) (if (danger) RED else FG) else SUB
                 when (val child = seg.getChildAt(0)) {
                     is ImageView -> child.setColorFilter(tint)
                     is TextView -> child.setTextColor(tint)
-                    else -> child.background = swatchBg(options[idx].swatch ?: 0, sel, d)
+                    else -> {
+                        val col = if (value == "__custom__")
+                            runCatching { Color.parseColor(cur) }.getOrDefault(Color.GRAY)
+                        else options[idx].swatch ?: 0
+                        child.background = swatchBg(col, sel, d)
+                    }
                 }
             }
-            labelBelow.text = options.firstOrNull {
-                if (caseInsensitive) it.value.equals(cur, true) else it.value == cur
-            }?.label ?: ""
+            labelBelow.text = if (custom) "Custom  $cur"
+                else options.firstOrNull {
+                    if (caseInsensitive) it.value.equals(cur, true) else it.value == cur
+                }?.label ?: ""
         }
 
         segViews.forEach { (value, seg, _) ->
+            if (value == "__custom__") return@forEach   // its own handler opens the picker
             seg.setOnClickListener {
                 prefs.edit().putString(key, value).apply()
                 onPick?.invoke(value)
@@ -726,6 +789,16 @@ class SettingsActivity : Activity() {
         wrap.addView(labelBelow)
         wrap.addView(spacer(d, 10))
         return wrap
+    }
+
+    /** Vertical metallic gradient for the car-button divider pills, matching the
+     *  keyboard's fret colourways (silver / black / violet / forest / gold). */
+    private fun fretPillColors(fretCw: String): IntArray = when (fretCw) {
+        "black"  -> intArrayOf(0xFF3a3a3a.toInt(), 0xFF2a2a2a.toInt(), 0xFF151515.toInt())
+        "violet" -> intArrayOf(0xFF8e80f0.toInt(), 0xFF6a5bd0.toInt(), 0xFF3a2d80.toInt())
+        "forest" -> intArrayOf(0xFF6cba6e.toInt(), 0xFF4a8a4c.toInt(), 0xFF244a26.toInt())
+        "gold"   -> intArrayOf(0xFFfbe89a.toInt(), 0xFFd4ad48.toInt(), 0xFF8a6b22.toInt())
+        else     -> intArrayOf(0xFFe2e2e2.toInt(), 0xFFb0b0b0.toInt(), 0xFF6e6e6e.toInt()) // silver
     }
 
     private fun swatchBg(color: Int, selected: Boolean, d: Float) = GradientDrawable().apply {

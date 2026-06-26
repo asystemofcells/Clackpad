@@ -327,6 +327,19 @@ body{
   color:var(--v);text-shadow:0 0 10px var(--vs);animation:chinFlash 1.3s ease-in-out infinite;}
 @keyframes chinFlash{0%,100%{opacity:.5}50%{opacity:1}}
 
+/* CAPS-lock indicator: a soft-grey plastic tab flush under the spacebar, rounded
+   at the bottom, with an LED behind it that lights up when caps-lock is on. */
+.bbcaps{position:absolute;z-index:8;border-radius:0 0 10px 10px;
+  background:linear-gradient(180deg,#3a3a42,#2a2a30 55%,#202026);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10),inset 0 -3px 6px rgba(0,0,0,.55),0 2px 4px rgba(0,0,0,.6);
+  overflow:hidden;transition:box-shadow .14s,background .14s;}
+.bbcaps::after{content:"";position:absolute;inset:18% 16% 26% 16%;border-radius:6px;
+  background:rgba(255,255,255,.04);transition:background .14s,box-shadow .14s;}
+.bbcaps.on{background:linear-gradient(180deg,#3a3a42,#262630 55%,#1c1c24);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10),inset 0 -3px 6px rgba(0,0,0,.55),0 2px 4px rgba(0,0,0,.6),0 0 16px 1px var(--caps-glow);}
+.bbcaps.on::after{background:var(--caps);
+  box-shadow:0 0 12px 2px var(--caps-glow),0 0 4px 1px var(--caps);}
+
 /* Expandable feature menu */
 .bbmenu{position:absolute;left:0;top:0;width:1637px;height:100%;display:none;flex-direction:column;
   background:#0b0b0d;z-index:9;padding:0 40px 34px;overflow-y:auto;}
@@ -542,7 +555,10 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bboh-btn svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}
 
 /* ── Trackpad surface colorways ── */
-:root{--tb-chrome-shadow:0 0 0 7px rgba(255,255,255,.06);}
+/* Default chrome ring made clearly visible (was nearly transparent). */
+:root{--tb-chrome-shadow:0 0 0 7px rgba(210,210,220,.30);}
+/* Unified pad/ball tint (set by padTint) — colours the optical-pad border. */
+.bbtpad:not(.bb-trackball){border-color:var(--tpad-tint, rgba(255,255,255,.18));}
 [data-tpad=steel] .bbtpad:not(.bb-trackball){
   background:
     radial-gradient(ellipse 88% 56% at 50% 38%,rgba(255,255,255,.18),transparent 65%),
@@ -936,7 +952,8 @@ let emojiPage=0;
 let typedBuffer='';
 let cursorModeOn=false;
 let orbEngaged=false;   // true while the cursor pad/orb is being dragged (suppresses scrub-clear)
-let chinEl=null, menuEl=null, tpadEl=null, kbPopupEl=null;
+let chinEl=null, menuEl=null, tpadEl=null, kbPopupEl=null, capsBarEl=null;
+function updateCapsBar(){ if(capsBarEl) capsBarEl.classList.toggle('on', !!capsLock); }
 let ribbonEl=null, numpadEl=null, clipPanelEl=null, ohHandleEl=null;
 let aiBtnEl=null, aiTbEl=null, aiSheetEl=null, aiPending='';
 let symBtn=null, emojiBtn=null, cursorBtn=null, altBtn=null;
@@ -985,6 +1002,10 @@ const CFG={
   primaryColor:'#f2f2f2',    // global glyph colour (alphabets, numbers, symbols on keycaps)
   glyphBright:1.0,           // keycap glyph brightness (opacity 0.3–1.0)
   glowColor:'#8E7BFF',       // secondary accent / glow colour (suggestions, orb, highlights)
+  capsBar:true,              // soft-plastic CAPS-lock LED bar below the spacebar
+  capsColor:'#3DA5FF',       // colour the CAPS bar glows when caps-lock is on
+  chinBg:'',                 // custom chin background: '' = colourway default, else hex / CSS gradient / url(...)
+  padTint:'',                // unified trackpad-surface + trackball-ring tint ('' = preset/default)
   proUnlocked:false,         // $1 one-time Pro — removes the mdhv.xyz chin watermark
   aiAvailable:false,         // Phase 5 — on-device GenAI (Gemini Nano) usable on this device
   aiPredict:true,            // 5a — AI next-word augmentation (when available)
@@ -1694,8 +1715,9 @@ function setShift(v){
   shiftOn=v;
   if(!v) capsLock=false;                       // dropping shift clears caps-lock
   if(shiftBtn){ shiftBtn.classList.toggle('active',v); shiftBtn.classList.toggle('caps',capsLock); }
+  updateCapsBar();
 }
-function setCapsLock(v){ capsLock=v; shiftOn=v; if(shiftBtn){ shiftBtn.classList.toggle('active',v); shiftBtn.classList.toggle('caps',v); } repaintKeys(); }
+function setCapsLock(v){ capsLock=v; shiftOn=v; if(shiftBtn){ shiftBtn.classList.toggle('active',v); shiftBtn.classList.toggle('caps',v); } updateCapsBar(); repaintKeys(); }
 function setAlt(v){ altOn=v; if(altBtn) altBtn.classList.toggle('active',v); if(lpAltBtn) lpAltBtn.classList.toggle('active',v); repaintKeys(); }
 function setCtrl(v){ ctrlOn=v; if(ctrlBtn) ctrlBtn.classList.toggle('active',v); if(lpCtrlBtn) lpCtrlBtn.classList.toggle('active',v); }
 function setMode(mode){
@@ -1765,6 +1787,17 @@ function applyColors(){
   root.setProperty('--vs', 'rgba('+rgb+',.22)');
   root.setProperty('--dot', 'rgba('+rgb+',.10)');
   root.setProperty('--sugg', String(Math.max(0.7,Math.min(1.8, CFG.suggSize||1.0))));
+  // CAPS-lock LED colour
+  const caps=CFG.capsColor||'#3DA5FF', crgb=hexRGB(caps);
+  root.setProperty('--caps', caps);
+  root.setProperty('--caps-glow', 'rgba('+crgb+',.85)');
+  // custom chin background (colour / gradient / url) — falls back to colourway default
+  if(CFG.chinBg) root.setProperty('--chin-bg', CFG.chinBg); else root.removeProperty('--chin-bg');
+  // unified trackpad-surface + trackball-ring tint
+  if(CFG.padTint){ const pr=hexRGB(CFG.padTint);
+    root.setProperty('--tb-chrome-shadow','0 0 0 8px rgba('+pr+',.60),0 0 18px 2px rgba('+pr+',.30)');
+    root.setProperty('--tpad-tint','rgba('+pr+',.55)');
+  } else { root.removeProperty('--tb-chrome-shadow'); root.removeProperty('--tpad-tint'); }
 }
 function applyConfig(cfg){
   try{ if(typeof cfg==='string') cfg=JSON.parse(cfg); if(cfg) Object.assign(CFG,cfg); }catch(e){}
@@ -2204,6 +2237,17 @@ function buildPortrait(){
   kb.appendChild(mkBBkey({x:SP_X,y:SP_Y,w:SP_W,h:SP_H,fn:'space'}));
   row3R.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[6+i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:sym3b[i],right:true,row:3,col:6+i,slot:slot++})));
   kb.appendChild(mkBBkey({x:COL_X_CUR[9],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,fn:ENTER,icon:ENTERICON,right:true}));
+
+  /* CAPS-lock LED tab — flush under the spacebar, centred on it, hanging into
+     the bezel above the chin. Lights up (capsColor) when caps-lock is on. */
+  capsBarEl=null;
+  if(CFG.capsBar!==false){
+    const cw=Math.round(SP_W*0.34), cx=Math.round(SP_X+(SP_W-cw)/2);
+    const cy=SP_Y+SP_H, ch=Math.min(26, Math.max(14, BEZEL+SP_Y+SP_H<BEZEL_Y? BEZEL : 22));
+    capsBarEl=document.createElement('div'); capsBarEl.className='bbcaps'+(capsLock?' on':'');
+    capsBarEl.style.cssText='left:'+cx+'px;top:'+cy+'px;width:'+cw+'px;height:'+ch+'px;';
+    kb.appendChild(capsBarEl);
+  }
 
   /* Emoji mode paints category icons + emojis directly onto the keys (see
      paintEmojiMode); no separate overlay panel. If we're entering the build
