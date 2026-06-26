@@ -179,6 +179,14 @@ body{
 .bbcasebg{position:absolute;left:0;width:1637px;z-index:0;
   background:
     radial-gradient(120% 70% at 50% 0%,rgba(255,255,255,.05),transparent 60%),
+    #0a0a0c;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.07),
+             inset 0 -40px 50px -30px rgba(0,0,0,.85);}
+/* The curved-down side edges only exist when the side rails are on; without rails
+   the keys go flat edge-to-edge (no rounded cheeks). */
+.bbcasebg.railed{
+  background:
+    radial-gradient(120% 70% at 50% 0%,rgba(255,255,255,.05),transparent 60%),
     linear-gradient(90deg,rgba(0,0,0,.85) 0,rgba(0,0,0,0) 7%,rgba(0,0,0,0) 93%,rgba(0,0,0,.85) 100%),
     #0a0a0c;
   box-shadow:inset 0 2px 0 rgba(255,255,255,.07),
@@ -1915,15 +1923,18 @@ function buildPortrait(){
   attachScrubClear(kb);   // wipe back-and-forth across the keys to clear the field
 
   /* ── opaque backdrop behind the keys (the strip above stays see-through) ── */
-  const casebg=document.createElement('div'); casebg.className='bbcasebg';
+  const casebg=document.createElement('div');
+  casebg.className='bbcasebg'+(CFG.rails?' railed':'');
   casebg.style.cssText='top:'+CASE_TOP+'px;height:'+(KBH-CASE_TOP)+'px;';
   kb.appendChild(casebg);
-  /* curved-down side cheeks for the extended-keyboard depth look */
-  ['l','r'].forEach(s=>{
-    const ch=document.createElement('div'); ch.className='bbcheek '+s;
-    ch.style.cssText='top:'+CASE_TOP+'px;height:'+(KBH-CASE_TOP)+'px;';
-    kb.appendChild(ch);
-  });
+  /* curved-down side cheeks for the extended-keyboard depth look — only with rails */
+  if(CFG.rails){
+    ['l','r'].forEach(s=>{
+      const ch=document.createElement('div'); ch.className='bbcheek '+s;
+      ch.style.cssText='top:'+CASE_TOP+'px;height:'+(KBH-CASE_TOP)+'px;';
+      kb.appendChild(ch);
+    });
+  }
 
   /* ── Reference layout: top suggestion strip, then function strip ── */
 
