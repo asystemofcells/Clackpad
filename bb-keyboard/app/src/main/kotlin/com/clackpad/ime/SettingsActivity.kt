@@ -812,43 +812,103 @@ class SettingsActivity : Activity() {
         return grid
     }
 
+    // Per-sound visual identity: a two/three-stop gradient + a little waveform
+    // shape, so each tile reads at a glance (Pentastic-style rich cards).
+    private fun soundGradientColors(value: String): IntArray = when (value) {
+        "off"    -> intArrayOf(0xFF3A3A44.toInt(), 0xFF1B1B22.toInt())
+        "blue"   -> intArrayOf(0xFF5B9BFF.toInt(), 0xFF1E3A8A.toInt())
+        "brown"  -> intArrayOf(0xFFC68A5B.toInt(), 0xFF5C3A21.toInt())
+        "red"    -> intArrayOf(0xFFFF6B6B.toInt(), 0xFF7A1E1E.toInt())
+        "black"  -> intArrayOf(0xFF52525C.toInt(), 0xFF131318.toInt())
+        "thock"  -> intArrayOf(0xFF2EC2B0.toInt(), 0xFF0E4D47.toInt())
+        "tick"   -> intArrayOf(0xFFA7ADC2.toInt(), 0xFF3A3E4D.toInt())
+        "clack"  -> intArrayOf(0xFFB07CFF.toInt(), 0xFF4A2E7A.toInt())
+        "system" -> intArrayOf(0xFF778292.toInt(), 0xFF2A2E38.toInt())
+        "custom" -> intArrayOf(0xFFFF7AB6.toInt(), 0xFF8E7BFF.toInt(), 0xFF5AA0FF.toInt())
+        else     -> intArrayOf(0xFF6E7787.toInt(), 0xFF2A2E38.toInt())
+    }
+    // Waveform bar heights (% of max) — clicky switches spike, linear ones decay.
+    private fun wavePattern(value: String): IntArray = when (value) {
+        "off"    -> intArrayOf(16, 16, 16, 16, 16, 16, 16)
+        "blue"   -> intArrayOf(28, 95, 40, 90, 34, 78, 26)
+        "brown"  -> intArrayOf(34, 70, 92, 62, 48, 36, 26)
+        "red"    -> intArrayOf(42, 80, 56, 44, 34, 26, 20)
+        "black"  -> intArrayOf(54, 90, 72, 56, 44, 34, 26)
+        "thock"  -> intArrayOf(28, 56, 95, 70, 44, 30, 22)
+        "tick"   -> intArrayOf(24, 58, 34, 26, 22, 20, 18)
+        "clack"  -> intArrayOf(34, 92, 44, 86, 38, 30, 24)
+        "system" -> intArrayOf(30, 62, 46, 40, 34, 30, 26)
+        "custom" -> intArrayOf(40, 72, 50, 86, 56, 78, 46)
+        else     -> intArrayOf(30, 62, 46, 40, 34, 30, 26)
+    }
+
     private fun soundTile(value: String, label: String, d: Float): View {
         val selected = (prefs.getString("key_sound", "off") ?: "off") == value
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding((16*d).toInt(), (16*d).toInt(), (12*d).toInt(), (16*d).toInt())
+            orientation = LinearLayout.VERTICAL
+            setPadding((14*d).toInt(), (14*d).toInt(), (14*d).toInt(), (12*d).toInt())
             isClickable = true
+            minimumHeight = (104*d).toInt()
             setOnClickListener {
                 prefs.edit().putString("key_sound", value).apply()
                 notifyChanged(); refreshSoundTiles()
                 if (value != "off") previewSound(value)
             }
         }
-        val lbl = TextView(this).apply {
-            text = label; textSize = 15f; setTextColor(FG)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        // waveform graphic (white translucent bars, bottom-aligned)
+        val wave = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, (44*d).toInt())
         }
-        card.addView(lbl)
+        val maxH = 44f * d
+        wavePattern(value).forEach { h ->
+            wave.addView(View(this).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = 3 * d
+                    setColor(if (value == "off") 0x33FFFFFF else 0xC8FFFFFF.toInt())
+                }
+                layoutParams = LinearLayout.LayoutParams((5*d).toInt(), (maxH * h / 100f).toInt())
+                    .apply { rightMargin = (4*d).toInt() }
+            })
+        }
+        card.addView(wave)
+        // label + play affordance
+        val foot = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (10*d).toInt(), 0, 0)
+        }
+        foot.addView(TextView(this).apply {
+            text = label; textSize = 14f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
         if (value != "off") {
-            card.addView(TextView(this).apply {
-                text = "▶"; textSize = 18f; setTextColor(ACCENT)
-                setPadding((10*d).toInt(), 0, (6*d).toInt(), 0)
+            foot.addView(TextView(this).apply {
+                text = "▶"; textSize = 16f; setTextColor(Color.WHITE)
+                setPadding((10*d).toInt(), (4*d).toInt(), (10*d).toInt(), (4*d).toInt())
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL; setColor(0x33FFFFFF)
+                }
                 isClickable = true
                 setOnClickListener { previewSound(value) }
             })
         }
+        card.addView(foot)
         soundTiles[value] = card
         styleSoundTile(card, selected, d)
         return card
     }
 
     private fun styleSoundTile(card: View, selected: Boolean, d: Float) {
-        card.background = GradientDrawable().apply {
-            cornerRadius = 16 * d
-            setColor(if (selected) Color.parseColor("#2A2350") else Color.parseColor("#16141F"))
-            setStroke((if (selected) 2 else 1).times((1*d).toInt()),
-                if (selected) ACCENT else Color.parseColor("#2A2640"))
+        val value = soundTiles.entries.firstOrNull { it.value === card }?.key ?: "off"
+        card.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR, soundGradientColors(value)
+        ).apply {
+            cornerRadius = 18 * d
+            if (selected) setStroke((3*d).toInt(), Color.WHITE)
+            else setStroke((1*d).toInt(), 0x33FFFFFF)
         }
+        card.alpha = if (selected) 1f else 0.82f
     }
 
     private fun refreshSoundTiles() {
