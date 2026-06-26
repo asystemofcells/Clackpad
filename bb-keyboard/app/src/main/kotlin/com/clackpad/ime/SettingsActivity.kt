@@ -432,9 +432,9 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("Keycap Shape", d))
         add(carSelect(null, "key_style", "soft", listOf(
-            Opt("soft","Soft", seg = "Soft"),
-            Opt("sharp","Sharp", seg = "Sharp"),
-            Opt("angled","Angled", seg = "Angled")
+            Opt("soft","Soft", icon = "ic_shape_soft"),
+            Opt("sharp","Sharp", icon = "ic_shape_sharp"),
+            Opt("angled","Angled", icon = "ic_shape_angled")
         ), d, "Letter keys only. Sharp gives crisp faceted corners; Angled cuts a mirrored sculpted facet into each glossy keycap."))
 
         add(sectionHeader("Fret Colour", d))
@@ -727,14 +727,7 @@ class SettingsActivity : Activity() {
                 background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                     intArrayOf(Color.parseColor("#1d1d1f"), Color.parseColor("#141416"), Color.parseColor("#0c0c0e"))).apply { cornerRadius = 11*d }
             }
-            val sw = View(this).apply {
-                layoutParams = LinearLayout.LayoutParams((28*d).toInt(), (28*d).toInt())
-            }
-            seg.addView(sw)
-            seg.addView(TextView(this).apply {
-                text = "Custom"; textSize = 11f; setTextColor(SUB); gravity = Gravity.CENTER
-                setPadding(0, (5*d).toInt(), 0, 0)
-            })
+            seg.addView(iconView("ic_dropper", 32, SUB, d))
             container.addView(seg)
             seg.setOnClickListener {
                 val curC = runCatching { Color.parseColor(prefs.getString(key, def) ?: def) }.getOrDefault(ACCENT)
@@ -756,16 +749,14 @@ class SettingsActivity : Activity() {
             segViews.forEachIndexed { idx, (value, seg, danger) ->
                 val sel = if (value == "__custom__") custom
                           else if (caseInsensitive) value.equals(cur, true) else value == cur
-                val tint = if (sel) (if (danger) RED else FG) else SUB
+                // the eyedropper shows the chosen colour when a custom value is active
+                val tint = if (value == "__custom__" && sel)
+                        runCatching { Color.parseColor(cur) }.getOrDefault(FG)
+                    else if (sel) (if (danger) RED else FG) else SUB
                 when (val child = seg.getChildAt(0)) {
                     is ImageView -> child.setColorFilter(tint)
                     is TextView -> child.setTextColor(tint)
-                    else -> {
-                        val col = if (value == "__custom__")
-                            runCatching { Color.parseColor(cur) }.getOrDefault(Color.GRAY)
-                        else options[idx].swatch ?: 0
-                        child.background = swatchBg(col, sel, d)
-                    }
+                    else -> child.background = swatchBg(options[idx].swatch ?: 0, sel, d)
                 }
             }
             labelBelow.text = if (custom) "Custom  $cur"
