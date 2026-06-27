@@ -56,6 +56,9 @@ class HorizKeebService : InputMethodService() {
     // Input mode detected from the focused field's inputType.
     private var currentInputMode = "letters"
     private var currentCodeMode = false
+    // Orientation the docked WebView was last built for — so we only rebuild on a
+    // real flip, not on every input restart (which would reload & flash).
+    private var builtLandscape: Boolean? = null
     private val CODE_PACKAGES = listOf(
         "termux", "com.github", "vscode", "code.dev", "jetbrains", "android.studio",
         "com.google.android.apps.nbu", "com.server", "ssh", "juno", "spck", "acode", "quoda")
@@ -709,6 +712,7 @@ class HorizKeebService : InputMethodService() {
             mainView = makeKeyboardWebView("port", null, opaque = false)
             c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
         }
+        builtLandscape = isLandscape()
         // Phase 5: resolve on-device AI support in the background; when it lands,
         // re-push config so the keyboard reveals its AI surfaces (no stub UI until then).
         AiEngine.get(this).checkSupport { ok -> if (ok) handler.post { pushConfig() } }
@@ -735,7 +739,19 @@ class HorizKeebService : InputMethodService() {
         // IDE/terminal apps); there's no manual toggle.
         val pkg = info?.packageName ?: ""
         currentCodeMode = CODE_PACKAGES.any { pkg.contains(it) }
-        populateInputView()
+        // Reuse the existing docked WebView across input restarts (e.g. pressing
+        // "send" restarts the field) — rebuilding it reloaded the page and caused a
+        // visible flash. Only rebuild on first show or a real orientation flip;
+        // otherwise just re-apply config (mode/code) and clear the field buffer.
+        if (mainView == null || builtLandscape != isLandscape()) {
+            populateInputView()
+        } else {
+            // Reused view: just nudge mode/buffer in JS — no reload, no DOM rebuild.
+            runCatching {
+                mainView?.evaluateJavascript(
+                    "typeof onFieldStart==='function'&&onFieldStart('$currentInputMode',$currentCodeMode)", null)
+            }
+        }
         // Pointer service may have become available / authorised since onCreate.
         val dm = resources.displayMetrics
         ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)

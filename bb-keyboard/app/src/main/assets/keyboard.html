@@ -1994,8 +1994,31 @@ function applyConfig(cfg){
   applyColors();
   if(portMode){ computeLayout(); buildPortrait(); scalePortrait(); refreshSugg(); }
   else if(landPortActive){ buildLandPort(); }
-  if(CFG.inputMode&&CFG.inputMode!=='letters') setMode(CFG.inputMode);
+  // Switch to/from the numpad as the focused field type changes (round-trip, so
+  // reusing the WebView across fields lands in the right mode without a reload).
+  if(CFG.inputMode==='num'){ if(keyMode!=='num') setMode('num'); }
+  else if(keyMode==='num'){ setMode('letters'); }
 }
+/** Called by the service when a field (re)gains focus — clear the local typing
+ *  buffer so autocap/suggestions start clean without reloading the keyboard. */
+function resetForNewField(){
+  typedBuffer=''; curWord=''; glidePath=[]; glideVisited=[];
+  if(typeof clearGlideTrail==='function') clearGlideTrail();
+  if(typeof checkAutoCap==='function') checkAutoCap();
+  if(typeof refreshSugg==='function') refreshSugg();
+}
+window.resetForNewField=resetForNewField;
+
+/** Lightweight per-field update (NO full rebuild) used when the docked WebView is
+ *  reused across input restarts — only flips the numpad / code mode if the field
+ *  type actually changed, then resets the buffer. Avoids the on-send flash. */
+function onFieldStart(mode, code){
+  CFG.codeMode = !!code;
+  if(mode==='num'){ if(keyMode!=='num') setMode('num'); }
+  else if(keyMode==='num'){ setMode('letters'); }
+  resetForNewField();
+}
+window.onFieldStart=onFieldStart;
 window.applyColorway=applyColorway;
 window.applyFretColorway=applyFretColorway;
 window.applyTrackpadColorway=applyTrackpadColorway;
