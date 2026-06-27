@@ -1176,23 +1176,32 @@ class SettingsActivity : Activity() {
         // dividers are full-height metallic pills with NO dark gap flanking them —
         // the colour butts straight up to the pill.
         val isColourRow = options.any { it.swatch != null }
-        fun divider(): View {
-            if (isColourRow) {
-                // a slim full-height metallic pill; colours meet it directly
-                return View(this).apply {
-                    background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, pillColors)
-                    layoutParams = LinearLayout.LayoutParams(pillW, LinearLayout.LayoutParams.MATCH_PARENT)
-                }
-            }
+        // The SAME seated metallic pill as every other car-button. On colour rows
+        // the area flanking the pill is filled with the neighbouring colours (not
+        // dark) so the colour butts straight up to the pill — no grey/dark strip.
+        fun divider(leftCol: Int?, rightCol: Int?): View {
             val fr = android.widget.FrameLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(pillW, LinearLayout.LayoutParams.MATCH_PARENT)
             }
-            fr.addView(View(this).apply {   // full-height black dividing line
-                setBackgroundColor(Color.BLACK)
-                layoutParams = android.widget.FrameLayout.LayoutParams(
-                    lineT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL)
-            })
-            fr.addView(View(this).apply {   // metallic pill on top, black-outlined
+            if (isColourRow && leftCol != null && rightCol != null) {
+                fr.addView(View(this).apply {   // left segment's colour
+                    setBackgroundColor(darken(leftCol, 0.20f))
+                    layoutParams = android.widget.FrameLayout.LayoutParams(
+                        pillW/2, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START)
+                })
+                fr.addView(View(this).apply {   // right segment's colour
+                    setBackgroundColor(darken(rightCol, 0.20f))
+                    layoutParams = android.widget.FrameLayout.LayoutParams(
+                        pillW - pillW/2, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
+                })
+            } else {
+                fr.addView(View(this).apply {   // full-height black dividing line
+                    setBackgroundColor(Color.BLACK)
+                    layoutParams = android.widget.FrameLayout.LayoutParams(
+                        lineT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL)
+                })
+            }
+            fr.addView(View(this).apply {   // metallic seated pill on top, black-outlined
                 background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, pillColors).apply {
                     cornerRadius = pillW/2f; setStroke(lineT, Color.BLACK)
                 }
@@ -1203,7 +1212,7 @@ class SettingsActivity : Activity() {
         }
         val segViews = ArrayList<Triple<String, LinearLayout, Boolean>>()
         options.forEachIndexed { i, opt ->
-            if (i > 0) container.addView(divider())
+            if (i > 0) container.addView(divider(options[i-1].swatch, opt.swatch))
             val seg = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 minimumHeight = (80*d).toInt(); isClickable = true
@@ -1223,7 +1232,7 @@ class SettingsActivity : Activity() {
         val presetValues = options.map { it.value }
         // Optional "custom colour" segment that opens the HSV picker.
         if (picker) {
-            container.addView(divider())
+            container.addView(divider(options.lastOrNull()?.swatch, options.lastOrNull()?.swatch))
             val seg = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 minimumHeight = (80*d).toInt(); isClickable = true
@@ -1457,8 +1466,9 @@ class SettingsActivity : Activity() {
             val snapId = resources.getIdentifier("keycap_$key", "drawable", packageName)
             if (snapId != 0) frame.addView(android.widget.ImageView(this).apply {
                 setImageResource(snapId)
-                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                val pad = (8*d).toInt(); setPadding(pad, pad, pad, pad)
+                // the snapshot already carries the keyboard's dark deck, so fill the
+                // whole tile with it (CENTER_CROP) — reads as a real keyboard crop.
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
                 layoutParams = android.widget.FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER)
             }) else frame.addView(keyCluster(key, sel, d).apply {

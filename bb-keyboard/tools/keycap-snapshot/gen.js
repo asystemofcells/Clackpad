@@ -30,21 +30,26 @@ function pageHtml(shape) {
   // 2x2 cluster: Q W (left/right) over A S (left/right). Keys are normally
   // position:absolute in the real layout; here we lay them in a static grid.
   const cls = shape === 'soft' ? 'bbkb' : 'bbkb ' + shape;
+  // --key-tint matches the BLACK case colourway ([data-cw=black]) so the caps
+  // read truly black like the real keyboard (not the bare metallic grey base).
+  // The deck is the keyboard's near-black surface with a soft vignette, so each
+  // tile looks like an actual crop of the keyboard — same vibe as the row tiles.
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-:root{--key-tint:rgba(0,0,0,0);--glyph:#f2f2f2;--glyph-a:1;--v:#c4c4cc;--vs:rgba(142,123,255,.5);}
+:root{--key-tint:rgba(0,0,0,.74);--glyph:#f2f2f2;--glyph-a:1;--v:#c4c4cc;--vs:rgba(142,123,255,.5);}
 *{margin:0;padding:0;box-sizing:border-box;}
-html,body{background:transparent;}
-.wrap{display:inline-block;padding:24px;}
-.grid{display:grid;grid-template-columns:152px 152px;grid-gap:14px;}
-.bbk{position:relative!important;width:152px;height:142px;}
+html,body{background:#ffffff;}
+.deck{display:inline-block;padding:52px 48px;
+  background:radial-gradient(120% 120% at 50% 36%,#1c1c20,#0d0d0f 70%,#070708);}
+.grid{display:grid;grid-template-columns:158px 158px;grid-gap:16px;}
+.bbk{position:relative!important;width:158px;height:146px;}
 ${KEYCSS}
 </style></head><body>
-<div class="wrap"><div class="${cls}"><div class="grid">
+<div class="deck ${cls}"><div class="grid">
   <div class="bbk letterkey"><span>Q</span></div>
   <div class="bbk letterkey r"><span>W</span></div>
   <div class="bbk letterkey"><span>A</span></div>
   <div class="bbk letterkey r"><span>S</span></div>
-</div></div></div>
+</div></div>
 </body></html>`;
 }
 
@@ -52,17 +57,16 @@ if (!fs.existsSync(OUT)) fs.mkdirSync(OUT, { recursive: true });
 const tmp = path.join(__dirname, '.tmp');
 if (!fs.existsSync(tmp)) fs.mkdirSync(tmp, { recursive: true });
 
-// Cluster is 2*152 + 14 gap + 2*20 pad = 358 wide, 2*142 + 14 + 40 = 338 tall.
-// Give the window generous head/foot room; headless centres differently than the
-// CSS box, so we crop to content afterwards.
-const W = 380, H = 420, SCALE = 3;
+// Oversized white canvas; the dark deck floats inside it and we crop to the deck
+// afterwards (headless doesn't honour window height reliably). The tile reads as
+// a real crop of the keyboard. CENTER_CROP in the picker fills the tile.
+const W = 600, H = 560, SCALE = 3;
 for (const shape of SHAPES) {
   const htmlFile = path.join(tmp, `cap_${shape}.html`);
   const outFile = path.join(OUT, `keycap_${shape}.png`);
   fs.writeFileSync(htmlFile, pageHtml(shape));
   execFileSync(CHROME, [
     '--headless', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
-    '--default-background-color=00000000',
     `--force-device-scale-factor=${SCALE}`,
     `--window-size=${W},${H}`,
     `--screenshot=${outFile}`,
@@ -71,23 +75,27 @@ for (const shape of SHAPES) {
   console.log('wrote', outFile);
 }
 
-// Trim transparent borders to a tight, uniform bounding box across all shapes so
-// every tile is centred identically. Done with PIL (no extra npm deps).
+// Crop each tile to its dark deck (everything that isn't the white backdrop),
+// using a uniform bbox across shapes so tiles are identical in size/centre.
 const cropPy = `
 import glob, os
 from PIL import Image
 files = sorted(glob.glob(os.path.join(${JSON.stringify(OUT)}, 'keycap_*.png')))
-imgs = [(f, Image.open(f).convert('RGBA')) for f in files]
-# union bbox of all caps so the crop is consistent shape-to-shape
-boxes = [im.getbbox() for _, im in imgs]
-l = min(b[0] for b in boxes); t = min(b[1] for b in boxes)
-r = max(b[2] for b in boxes); b = max(b[3] for b in boxes)
-m = 18
-for f, im in imgs:
-    L = max(0, l - m); T = max(0, t - m)
-    R = min(im.width, r + m); B = min(im.height, b + m)
-    im.crop((L, T, R, B)).save(f)
-    print('cropped', os.path.basename(f), R-L, 'x', B-T)
+def deck_bbox(im):
+    px = im.convert('RGB').load(); W,H = im.size
+    xs=[]; ys=[]
+    for y in range(0,H,2):
+        for x in range(0,W,2):
+            r,g,b = px[x,y]
+            if r<235 or g<235 or b<235:  # not the white backdrop
+                xs.append(x); ys.append(y)
+    return (min(xs),min(ys),max(xs)+1,max(ys)+1)
+boxes=[(f,Image.open(f),) for f in files]
+bbs=[deck_bbox(im) for _,im in boxes]
+l=min(b[0] for b in bbs); t=min(b[1] for b in bbs)
+r=max(b[2] for b in bbs); bo=max(b[3] for b in bbs)
+for f,im in boxes:
+    im.crop((l,t,r,bo)).save(f); print('tile',os.path.basename(f),(r-l),'x',(bo-t))
 `;
 execFileSync('python3', ['-c', cropPy], { stdio: ['ignore', 'inherit', 'inherit'] });
 console.log('done');
