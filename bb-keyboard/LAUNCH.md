@@ -37,6 +37,22 @@ cd bb-keyboard
 `applicationId` is `com.clackpad.ime`, `versionCode` 1, `versionName` 0.9.0.
 Bump `versionCode` for every upload (`app/build.gradle.kts`).
 
+### Or build the signed AAB in CI (no local build)
+
+Add these **repo secrets** (Settings → Secrets and variables → Actions):
+
+| secret | value |
+| --- | --- |
+| `CLACKPAD_KEYSTORE_BASE64` | `base64 -w0 clackpad-upload.jks` |
+| `CLACKPAD_KEYSTORE_PASSWORD` | keystore password |
+| `CLACKPAD_KEY_ALIAS` | `clackpad` |
+| `CLACKPAD_KEY_PASSWORD` | key password |
+
+Then run the **"Build Signed Release AAB"** workflow (Actions tab →
+Run workflow). Download `clackpad-release-aab` from the run's Artifacts and
+upload it to the Play Console. The signed `.aab` is kept as a private workflow
+artifact, not a public release.
+
 ## 3. Play Console — app setup
 
 1. Create the app (Category: Tools; free with in‑app purchases).
