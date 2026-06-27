@@ -260,7 +260,7 @@ body{
 /* Function-strip icons are positioned absolutely on the SAME column grid as the
    keys below (set inline at build time), so their spacing matches the keys. */
 .bbfstrip .fi{position:absolute;display:flex;align-items:center;justify-content:center;
-  color:var(--tool-ic);cursor:pointer;user-select:none;}
+  color:var(--tool-ic);cursor:pointer;user-select:none;touch-action:none;}
 .bbfstrip .fi svg{width:70px;height:70px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
 .bbfstrip .fi .f123{font-size:46px;font-weight:700;letter-spacing:-.02em;}
 /* faint grey separators between adjacent function-strip controls */
@@ -1023,7 +1023,7 @@ function updateCapsBar(){ if(capsBarEl) capsBarEl.classList.toggle('on', !!capsL
 let ribbonEl=null, numpadEl=null, clipPanelEl=null, ohHandleEl=null;
 let aiBtnEl=null, aiTbEl=null, aiSheetEl=null, aiPending='';
 let symBtn=null, emojiBtn=null, cursorBtn=null, altBtn=null;
-let ctrlOn=false, ctrlBtn=null;   // ctrl modifier for copy/paste/select-all/undo…
+let ctrlOn=false, ctrlBtn=null, ctrlHeld=false, ctrlUsed=false;   // ctrl modifier for copy/paste/select-all/undo…
 const keyReg=[];
 
 /* ── runtime config ── */
@@ -1630,11 +1630,15 @@ function pressKey(reg, forceUpper){
     if(bridge) bridge.commitText(ch);
     typedBuffer+=ch; curWord=''; checkAutoCap(); refreshSugg(); return;
   }
-  // ctrl modifier: a letter becomes a command (Ctrl+C/V/X/A/Z/Y …) sent to the field
+  // ctrl modifier: a letter becomes a command (Ctrl+C/V/X/A/Z/Y …) sent to the field.
+  // While ctrl is physically held, stay engaged so several combos fire in a row;
+  // a one-shot tap clears after this key.
   if(ctrlOn&&reg.p&&/[a-z]/i.test(reg.p)){
     if(bridge&&bridge.keyCombo) bridge.keyCombo(reg.p.toLowerCase());
     if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
-    setCtrl(false); return;
+    ctrlUsed=true;
+    if(!ctrlHeld) setCtrl(false);
+    return;
   }
   if(keyMode==='letters'){
     // apostrophe / punctuation as a key's alt glyph closes a lone "i" → "I"
@@ -2234,7 +2238,10 @@ function buildPortrait(){
     };
     shiftBtn.addEventListener('pointerdown',down);
     shiftBtn.addEventListener('pointerup',up);
-    shiftBtn.addEventListener('pointercancel',()=>{ shiftHeld=false; if(!capsLock){setShift(false);repaintKeys();} });
+    // Don't drop shift on pointercancel — a second finger landing on a key used to
+    // cancel the shift pointer and break "hold shift + type". Keep shift engaged;
+    // it clears after the next key (one-shot) or when tapped again.
+    shiftBtn.addEventListener('pointercancel',()=>{});
   })();
   symBtn   =mkFicon('<span class="f123">?123</span>',()=>setMode('sym'));
   emojiBtn =mkFicon(IC.emoji,()=>setMode('emoji'));
@@ -2289,7 +2296,23 @@ function buildPortrait(){
   const modCls='fkey'+(modSym?' modsym':'');
   // ctrl — command modifier (copy/paste/cut/select-all/undo/redo via Ctrl+key).
   ctrlBtn=document.createElement('div'); ctrlBtn.className=modCls+' fctrl'; ctrlBtn.textContent=modSym?'⌃':'ctrl';
-  ctrlBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); setCtrl(!ctrlOn); });
+  // Hold-capable like alt: hold ctrl and press several keys (c, a, v…) in a row;
+  // a quick tap is a one-shot for the next key. Mirrors the alt behaviour so
+  // chords work without lifting between keys.
+  (function(){
+    let downT=0, wasOn=false;
+    const down=e=>{ e.preventDefault(); downT=Date.now(); wasOn=ctrlOn; ctrlHeld=true; ctrlUsed=false; setCtrl(true); };
+    const up=e=>{ e.preventDefault();
+      const quick=(Date.now()-downT)<260;
+      ctrlHeld=false;
+      if(wasOn){ setCtrl(false); return; }            // tap again → off
+      if(!(quick&&!ctrlUsed)) setCtrl(false);          // hold (used or long) ends on release; clean quick tap = one-shot
+    };
+    ctrlBtn.addEventListener('pointerdown',down);
+    ctrlBtn.addEventListener('pointerup',up);
+    // Keep ctrl engaged through a second-finger pointercancel so chords survive.
+    ctrlBtn.addEventListener('pointercancel',()=>{});
+  })();
   // alt — symbol shift. Tap = one-shot; tap again = off; hold = type many symbols.
   altBtn=document.createElement('div'); altBtn.className=modCls+' falt'; altBtn.textContent=modSym?'⌥':'alt';
   (function(){
