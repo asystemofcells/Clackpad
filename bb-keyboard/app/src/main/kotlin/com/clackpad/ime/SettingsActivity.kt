@@ -827,74 +827,85 @@ class SettingsActivity : Activity() {
         (Color.blue(c)  * (1 - f)).toInt().coerceIn(0,255))
 
     /**
-     * Trackball-colour selector rendered as actual orbs (material honesty):
-     * glossy glowing spheres for the live colours, plus matte marble balls like a
-     * physical mouse trackball, plus an eyedropper orb for any custom colour.
+     * Trackball-colour selector presented like a material library in a 3D tool:
+     * each option is a lit preview sphere sitting on a small studio "stage" tile
+     * (soft floor + contact shadow), in a grid. Glossy colour materials cast a
+     * coloured glow; matte marble materials cast a dark ground shadow. The last
+     * tile is an eyedropper for any custom colour. (Material honesty throughout.)
      */
     private fun orbPicker(key: String, def: String, d: Float): View {
         val presets = listOf("#8E7BFF","#6e6e6e","#E53935","#1E88E5","#43A047","#F9A825",
                              "marble:pearl","marble:onyx")
-        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
-            setPadding(0, (10*d).toInt(), 0, (6*d).toInt()) }
+        val items = presets + listOf("__pick__")
         val cur = prefs.getString(key, def) ?: def
         fun choose(v: String) { prefs.edit().putString(key, v).apply(); notifyChanged(); showSection(currentSection ?: return) }
 
-        presets.forEach { v ->
-            val sel = v.equals(cur, true)
-            rowv.addView(orbCell(v, sel, d) { choose(v) })
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val perRow = 4
+        var row: LinearLayout? = null
+        items.forEachIndexed { i, v ->
+            if (i % perRow == 0) {
+                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                grid.addView(row, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (10*d).toInt() })
+            }
+            val isCustom = v == "__pick__"
+            val sel = if (isCustom) presets.none { it.equals(cur, true) } else v.equals(cur, true)
+            val tile = materialTile(if (isCustom && sel) cur else v, sel, isCustom, d) {
+                if (isCustom) {
+                    val init = runCatching { Color.parseColor(cur) }.getOrDefault(ACCENT)
+                    ColorPickerDialog.show(this, init) { c -> choose(String.format("#%06X", 0xFFFFFF and c)) }
+                } else choose(v)
+            }
+            row!!.addView(tile, LinearLayout.LayoutParams(0, (88*d).toInt(), 1f)
+                .apply { if (i % perRow != perRow - 1) rightMargin = (10*d).toInt() })
         }
-        // custom eyedropper orb (active when current isn't a preset)
-        val customSel = presets.none { it.equals(cur, true) }
-        rowv.addView(orbCell(if (customSel) cur else "__pick__", customSel, d, dropper = true) {
-            val init = runCatching { Color.parseColor(cur) }.getOrDefault(ACCENT)
-            ColorPickerDialog.show(this, init) { c -> choose(String.format("#%06X", 0xFFFFFF and c)) }
-        })
-        scroller.addView(rowv)
-        return scroller
+        return grid
     }
 
-    private fun orbCell(value: String, selected: Boolean, d: Float, dropper: Boolean = false,
-                        onTap: () -> Unit): View {
-        val box = (60*d).toInt(); val orbSz = (48*d).toInt()
-        val fr = android.widget.FrameLayout(this).apply {
-            isClickable = true
-            layoutParams = LinearLayout.LayoutParams(box, box).apply { rightMargin = (10*d).toInt() }
-            setOnClickListener { onTap() }
-        }
+    /** One material-preview tile: studio backdrop + lit sphere + contact shadow. */
+    private fun materialTile(value: String, selected: Boolean, custom: Boolean, d: Float,
+                             onTap: () -> Unit): View {
+        val orbSz = (46*d).toInt()
+        val fr = android.widget.FrameLayout(this).apply { isClickable = true; setOnClickListener { onTap() } }
         val marble = value.startsWith("marble")
-        val baseColor = runCatching { Color.parseColor(if (value == "__pick__") "#2A2A33" else value) }.getOrDefault(0xFF2A2A33.toInt())
-        if (marble) {
-            // matte ball → a real dark drop shadow cast below it
-            fr.addView(View(this).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL; gradientType = GradientDrawable.RADIAL_GRADIENT
-                    colors = intArrayOf(0x77000000, Color.TRANSPARENT); gradientRadius = box / 2.1f
-                }
-                translationY = 6 * d
-                layoutParams = android.widget.FrameLayout.LayoutParams(box, box)
-            })
-        } else if (value != "__pick__") {
-            // glossy ball → a coloured glow it casts
-            fr.addView(View(this).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL; gradientType = GradientDrawable.RADIAL_GRADIENT
-                    colors = intArrayOf((baseColor and 0x00FFFFFF) or 0x77000000, Color.TRANSPARENT)
-                    gradientRadius = box / 2f
-                }
-                layoutParams = android.widget.FrameLayout.LayoutParams(box, box)
-            })
-        }
-        // the orb itself
+        val baseColor = runCatching { Color.parseColor(if (value == "__pick__") "#2A2A33" else value) }
+            .getOrDefault(0xFF2A2A33.toInt())
+        // studio backdrop (soft top light → darker floor)
         fr.addView(View(this).apply {
-            background = orbDrawable(value, baseColor, selected, d)
-            layoutParams = android.widget.FrameLayout.LayoutParams(orbSz, orbSz, Gravity.CENTER)
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFF2B2B33.toInt(), 0xFF17171C.toInt(), 0xFF0E0E12.toInt())).apply {
+                cornerRadius = 14*d
+                setStroke(((if (selected) 2.5f else 1f)*d).toInt(),
+                    if (selected) ACCENT else Color.parseColor("#2A2738"))
+            }
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         })
-        if (dropper) {
-            fr.addView(iconView("ic_dropper", 24, Color.WHITE, d).apply {
-                (layoutParams as android.widget.FrameLayout.LayoutParams).gravity = Gravity.CENTER
-            })
-        }
+        // glossy → coloured glow; marble/custom → dark contact shadow on the floor
+        fr.addView(View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; gradientType = GradientDrawable.RADIAL_GRADIENT
+                colors = if (!marble && !custom)
+                    intArrayOf((baseColor and 0x00FFFFFF) or 0x88000000.toInt(), Color.TRANSPARENT)
+                else intArrayOf(0x88000000.toInt(), Color.TRANSPARENT)
+                gradientRadius = 26*d
+            }
+            layoutParams = android.widget.FrameLayout.LayoutParams((52*d).toInt(), (20*d).toInt(),
+                Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = (12*d).toInt() }
+        })
+        // the lit material sphere, resting just above the shadow
+        fr.addView(View(this).apply {
+            background = orbDrawable(value, baseColor, false, d)
+            layoutParams = android.widget.FrameLayout.LayoutParams(orbSz, orbSz, Gravity.CENTER).apply {
+                topMargin = -(6*d).toInt()
+            }
+        })
+        if (custom) fr.addView(iconView("ic_dropper", 22, Color.WHITE, d).apply {
+            (layoutParams as android.widget.FrameLayout.LayoutParams).gravity = Gravity.CENTER
+            (layoutParams as android.widget.FrameLayout.LayoutParams).topMargin = -(6*d).toInt()
+        })
         return fr
     }
 
