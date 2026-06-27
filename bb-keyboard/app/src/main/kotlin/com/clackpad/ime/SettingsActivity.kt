@@ -592,8 +592,8 @@ class SettingsActivity : Activity() {
                 "#1E88E5" to "Blue", "#43A047" to "Green", "#F9A825" to "Gold",
                 "marble:pearl" to "Pearl", "marble:onyx" to "Onyx")
         else
-            listOf("#C9C9C9" to "Silver", "#6e6e6e" to "Graphite", "#1E88E5" to "Blue",
-                "#43A047" to "Green", "#8E7BFF" to "Violet", "#D4AF37" to "Gold")
+            listOf("#1c1c1c" to "Black", "#3a3a3a" to "Dark Grey", "#C9C9C9" to "Silver",
+                "#1E88E5" to "Blue", "#43A047" to "Green", "#8E7BFF" to "Violet", "#D4AF37" to "Gold")
         val rings = listOf("#C9C9C9" to "Silver", "#D4AF37" to "Gold", "#E8B4B8" to "Rose",
             "#4A6FA5" to "Cobalt", "#43A047" to "Forest", "#8E7BFF" to "Violet")
         val list = if (ring) rings else colours
@@ -649,15 +649,12 @@ class SettingsActivity : Activity() {
                 })
             }
         } else {
+            // Straight-on (orthogonal) flat pad; the ring is a rounded-rect FRAME
+            // drawn by the same drawable — never a circle.
             val tint = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#C9C9C9") }.getOrDefault(0xFFC9C9C9.toInt())
-            if (ringColor != null) fr.addView(View(this).apply {   // soft oval halo ring (no box)
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL
-                    setColor(Color.TRANSPARENT); setStroke((strokeW*0.8f).toInt().coerceAtLeast((3*d).toInt()), ringColor) }
-                layoutParams = android.widget.FrameLayout.LayoutParams(sizePx, (sizePx*0.9f).toInt(), Gravity.CENTER)
-            })
             fr.addView(View(this).apply {
-                background = PerspectivePad(tint, d)
-                layoutParams = android.widget.FrameLayout.LayoutParams((sizePx*0.92f).toInt(), (sizePx*0.72f).toInt(), Gravity.CENTER)
+                background = PerspectivePad(tint, d, ringColor)
+                layoutParams = android.widget.FrameLayout.LayoutParams(sizePx, (sizePx*0.86f).toInt(), Gravity.CENTER)
             })
         }
         if (custom) fr.addView(iconView("ic_dropper", 18, Color.WHITE, d).apply {
@@ -1430,8 +1427,7 @@ class SettingsActivity : Activity() {
             else           -> { setGradientCenter(0.42f, 0.36f)
                 colors = intArrayOf(lighten(baseColor, 0.55f), baseColor, darken(baseColor, 0.30f)) }
         }
-        // No white selection ring — selection is shown by size + glow only.
-        setStroke((1*d).toInt(), 0x33FFFFFF)
+        // No ring/border at all — the bare sphere reads cleaner.
     }
 
     /** Inline boolean rendered as a compact On/Off car button. */

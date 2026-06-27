@@ -776,6 +776,10 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbrbn-sc.fixed{align-items:center;opacity:1!important;transform:none!important;
   min-width:calc(60px*var(--sugg,1));justify-content:center;padding:0 6px;
   font-size:calc(44px*var(--sugg,1));}
+/* digit centred above a key column */
+.bbrbn-numkey{color:#dcdce6;font-weight:600;font-size:calc(46px*var(--sugg,1));line-height:1;
+  cursor:pointer;text-shadow:0 2px 5px rgba(0,0,0,.7);}
+.bbrbn-numkey:active{color:var(--v);}
 /* leading/trailing spacers so any item (incl. the first/last) can scroll to centre */
 .bbrbn-sc.spc{pointer-events:none;padding:0;}
 /* violet trackball orb centred above the spacebar (tinted by --tb-c) */
@@ -1023,7 +1027,7 @@ let emojiPage=0;
 let typedBuffer='';
 let cursorModeOn=false;
 let orbEngaged=false;   // true while the cursor pad/orb is being dragged (suppresses scrub-clear)
-let chinEl=null, menuEl=null, tpadEl=null, kbPopupEl=null, capsBarEl=null;
+let chinEl=null, menuEl=null, tpadEl=null, kbPopupEl=null, capsBarEl=null, caseBgEl=null;
 function updateCapsBar(){ if(capsBarEl) capsBarEl.classList.toggle('on', !!capsLock); }
 let ribbonEl=null, numpadEl=null, clipPanelEl=null, ohHandleEl=null;
 let aiBtnEl=null, aiTbEl=null, aiSheetEl=null, aiPending='';
@@ -1252,8 +1256,9 @@ function refreshSugg(){
   if(!portMode||!ribbonEl) return;
   ribbonEl.innerHTML='';
   ribbonEl.onscroll=null;   // clear any emoji infinite-wrap handler from a prior mode
-  // Symbol layout → the strip becomes a tappable numbers row (words don't apply).
-  if(keyMode==='sym'){ renderCharStrip(NUM_STRIP); return; }
+  ribbonEl.style.position='';
+  // Symbol layout → numbers sit ABOVE each key column (1 over Q … 0 over P).
+  if(keyMode==='sym'){ renderNumberRow(); return; }
   if(keyMode!=='letters'){ ribbonEl.className='bbrbn'; ribbonEl.style.display='none'; return; }
   ribbonEl.style.display='block';
   // User chose to keep punctuation in the strip instead of word suggestions.
@@ -1271,10 +1276,13 @@ function refreshSugg(){
       it.addEventListener('click',()=>{ if(bridge) bridge.commitText(e); typedBuffer+=e; curWord=''; fbKey(); });
       ribbonEl.appendChild(it);
     });
-    ribbonEl.scrollLeft=0;     // packed from the left
-    ribbonEl.onscroll=()=>{    // seamless infinite wrap rightward (blocks identical)
-      const blockW=ribbonEl.scrollWidth/REPS;
-      if(ribbonEl.scrollLeft > blockW*(REPS-2)) ribbonEl.scrollLeft -= blockW;
+    // Start a few blocks in so there's content to the LEFT (scroll both ways);
+    // blocks are identical so the wrap is seamless and feels infinite.
+    requestAnimationFrame(()=>{ const bw=ribbonEl.scrollWidth/REPS; ribbonEl.scrollLeft=bw*3; });
+    ribbonEl.onscroll=()=>{
+      const bw=ribbonEl.scrollWidth/REPS;
+      if(ribbonEl.scrollLeft > bw*(REPS-2)) ribbonEl.scrollLeft -= bw*2;
+      else if(ribbonEl.scrollLeft < bw)     ribbonEl.scrollLeft += bw*2;
     };
     applyMag(ribbonEl); return;
   }
@@ -1327,6 +1335,20 @@ function renderCharStrip(chars){
     ribbonEl.appendChild(it);
   });
   ribbonEl.scrollLeft=0;
+}
+
+/** Numbers row: each digit sits centred above its key column (1→Q … 0→P). */
+function renderNumberRow(){
+  if(!ribbonEl) return;
+  ribbonEl.className='bbrbn'; ribbonEl.style.display='block'; ribbonEl.style.position='relative';
+  NUM_STRIP.forEach((ch,i)=>{
+    if(COL_X_CUR[i]==null) return;
+    const x=COL_X_CUR[i]+KEY_W_CUR/2;
+    const it=document.createElement('div'); it.className='bbrbn-numkey'; it.textContent=ch;
+    it.style.cssText='position:absolute;left:'+x+'px;top:50%;transform:translate(-50%,-50%);';
+    it.addEventListener('click',()=>{ if(bridge) bridge.commitText(ch); typedBuffer+=ch; curWord=''; fbKey(); });
+    ribbonEl.appendChild(it);
+  });
 }
 
 /* 6a — code-aware quick symbols + long-press variants */
@@ -1970,6 +1992,7 @@ function applyColors(){
   // element itself; the CSS var stays the colourway default for the empty case.
   root.removeProperty('--chin-bg');
   applyChinSkin(chinEl);
+  applyChinSkin(caseBgEl);
   // Cursor colour (orb body / pad surface) + ring (frame around either). Shared by
   // whichever device is active. Empty ring falls back to the default silver ring.
   const ring = CFG.cursorRing||CFG.padTint||'';
@@ -2056,6 +2079,11 @@ function applyConfig(cfg){
 function resetForNewField(){
   typedBuffer=''; curWord=''; glidePath=[]; glideVisited=[];
   if(typeof clearGlideTrail==='function') clearGlideTrail();
+  // Clear any sticky shift / caps-lock so they don't carry into a fresh field;
+  // checkAutoCap() then re-enables shift only if the (empty) field wants a capital.
+  shiftHeld=false;
+  if(capsLock && typeof setCapsLock==='function') setCapsLock(false);
+  if(typeof setShift==='function') setShift(false);
   if(typeof checkAutoCap==='function') checkAutoCap();
   if(typeof refreshSugg==='function') refreshSugg();
 }
@@ -2276,6 +2304,8 @@ function buildPortrait(){
   casebg.className='bbcasebg'+(CFG.rails?' railed':'');
   casebg.style.cssText='top:'+CASE_TOP+'px;height:'+(KBH-CASE_TOP)+'px;';
   kb.appendChild(casebg);
+  caseBgEl=casebg;
+  applyChinSkin(caseBgEl);   // a chin skin (leather/carbon/glass/…) clothes the whole case
   /* curved-down side cheeks for the extended-keyboard depth look — only with rails */
   if(CFG.rails){
     ['l','r'].forEach(s=>{

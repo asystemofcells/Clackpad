@@ -4,24 +4,25 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 
 /**
- * A small cinematic preview of the optical trackpad seen in perspective — a
- * receding trapezoid surface tinted by [tint], with a faint converging grid and
- * a soft contact shadow. Used in the frame/surface colour picker so each option
- * reads as the actual pad rather than a flat swatch.
+ * The actual optical trackpad seen straight-on (orthogonal) — a flat rounded
+ * square tinted by [tint], with a soft top sheen and a faint dot/line grid, just
+ * like the real `.bborbpad`. Optional [ringColor] draws a rounded-rect frame
+ * around it (the ring), never a circle.
  */
-class PerspectivePad(private val tint: Int, private val d: Float) : Drawable() {
+class PerspectivePad(
+    private val tint: Int,
+    private val d: Float,
+    private val ringColor: Int? = null
+) : Drawable() {
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeWidth = 1.2f * d
-    }
-    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66000000 }
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f * d }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     private fun lighten(c: Int, f: Float) = Color.rgb(
         (Color.red(c) + (255 - Color.red(c)) * f).toInt().coerceIn(0, 255),
@@ -33,45 +34,41 @@ class PerspectivePad(private val tint: Int, private val d: Float) : Drawable() {
         (Color.blue(c) * (1 - f)).toInt().coerceIn(0, 255))
 
     override fun draw(c: Canvas) {
-        val b = bounds
-        val w = b.width().toFloat(); val h = b.height().toFloat()
-        val topY = b.top + h * 0.34f; val botY = b.top + h * 0.82f
-        val topL = b.left + w * 0.30f; val topR = b.left + w * 0.70f
-        val botL = b.left + w * 0.12f; val botR = b.left + w * 0.88f
-
-        // contact shadow under the pad
-        c.drawOval(RectF(botL, botY - 5 * d, botR, botY + 11 * d), shadow)
-
-        val path = Path().apply {
-            moveTo(topL, topY); lineTo(topR, topY); lineTo(botR, botY); lineTo(botL, botY); close()
-        }
-        // surface gradient (top lighter, foot darker) so it reads as a lit plane
-        fill.shader = LinearGradient(0f, topY, 0f, botY,
-            lighten(tint, 0.28f), darken(tint, 0.34f), Shader.TileMode.CLAMP)
-        c.drawPath(path, fill)
+        val b = bundsInset()
+        val r = 10f * d
+        // body — straight-on, soft top-to-bottom sheen of the tint over a dark base
+        fill.shader = LinearGradient(0f, b.top, 0f, b.bottom,
+            lighten(tint, 0.16f), darken(tint, 0.40f), Shader.TileMode.CLAMP)
+        c.drawRoundRect(b, r, r, fill)
         fill.shader = null
-
-        // converging perspective grid
-        c.save(); c.clipPath(path)
-        line.color = 0x33FFFFFF
-        for (i in 1..3) {
-            val t = i / 4f
-            val y = topY + (botY - topY) * t
-            val lx = topL + (botL - topL) * t; val rx = topR + (botR - topR) * t
-            c.drawLine(lx, y, rx, y, line)
-        }
-        for (i in 1..3) {
-            val t = i / 4f
-            val tx = topL + (topR - topL) * t; val bx = botL + (botR - botL) * t
-            c.drawLine(tx, topY, bx, botY, line)
-        }
+        // top specular sheen
+        fill.shader = LinearGradient(0f, b.top, 0f, b.top + b.height() * 0.5f,
+            0x55FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+        c.drawRoundRect(RectF(b.left, b.top, b.right, b.top + b.height() * 0.5f), r, r, fill)
+        fill.shader = null
+        // faint grid
+        c.save(); c.clipRect(b)
+        line.color = 0x22FFFFFF
+        var x = b.left + b.width() / 5f
+        while (x < b.right) { c.drawLine(x, b.top, x, b.bottom, line); x += b.width() / 5f }
+        var y = b.top + b.height() / 4f
+        while (y < b.bottom) { c.drawLine(b.left, y, b.right, y, line); y += b.height() / 4f }
         c.restore()
+        // inner edge
+        line.color = 0x33FFFFFF; line.strokeWidth = 1f * d
+        c.drawRoundRect(b, r, r, line)
+        // ring frame (rounded rect, never a circle)
+        ringColor?.let {
+            ring.color = it; ring.strokeWidth = 3.2f * d
+            val o = 3f * d
+            c.drawRoundRect(RectF(bounds.left + o, bounds.top + o, bounds.right - o, bounds.bottom - o),
+                r + o, r + o, ring)
+        }
+    }
 
-        // crisp top edge highlight + overall border
-        line.color = 0x66FFFFFF; line.strokeWidth = 1.6f * d
-        c.drawLine(topL, topY, topR, topY, line)
-        line.color = 0x55FFFFFF; line.strokeWidth = 1.2f * d
-        c.drawPath(path, line)
+    private fun bundsInset(): RectF {
+        val pad = if (ringColor != null) 8f * d else 2f * d
+        return RectF(bounds.left + pad, bounds.top + pad, bounds.right - pad, bounds.bottom - pad)
     }
 
     override fun setAlpha(alpha: Int) {}
