@@ -11,7 +11,12 @@ import android.widget.EditText
  * the real keyboard can be felt without enabling the IME. Everything beyond
  * text editing and a tiny haptic is a no-op in preview mode.
  */
-class PreviewBridge(private val act: Activity, private val field: EditText) {
+class PreviewBridge(
+    private val act: Activity,
+    private val field: EditText,
+    // Vertical trackpad/trackball drag scrolls the settings list (one step per call).
+    private val onScrollStep: ((Int) -> Unit)? = null
+) {
     private fun ui(block: () -> Unit) = act.runOnUiThread(block)
 
     @JavascriptInterface fun commitText(text: String) = ui {
@@ -61,7 +66,9 @@ class PreviewBridge(private val act: Activity, private val field: EditText) {
     @JavascriptInterface fun moveCursor(steps: Int) = ui {
         val p = (field.selectionStart + steps).coerceIn(0, field.text.length); field.setSelection(p)
     }
-    @JavascriptInterface fun moveCursorVert(steps: Int) {}
+    // In the live preview a vertical pad drag scrolls the settings instead of
+    // moving a (single-line) text caret — lets you browse settings from the pad.
+    @JavascriptInterface fun moveCursorVert(steps: Int) { onScrollStep?.let { cb -> ui { cb(steps) } } }
     @JavascriptInterface fun selectWord() {}
     @JavascriptInterface fun selectExtend(steps: Int) {}
     @JavascriptInterface fun selectAll() {}
@@ -71,7 +78,9 @@ class PreviewBridge(private val act: Activity, private val field: EditText) {
     @JavascriptInterface fun onTrackpadClick(secondary: Boolean) {}
     @JavascriptInterface fun padMove(dx: Float, dy: Float) {}
     @JavascriptInterface fun padClick(secondary: Boolean) {}
-    @JavascriptInterface fun padScroll(dx: Float, dy: Float) {}
+    @JavascriptInterface fun padScroll(dx: Float, dy: Float) {
+        onScrollStep?.let { cb -> ui { cb((dy / 16f).toInt()) } }
+    }
     @JavascriptInterface fun padPinch(factor: Float) {}
     @JavascriptInterface fun setColorway(cw: String) {}
     @JavascriptInterface fun setOneHanded(mode: String) {}

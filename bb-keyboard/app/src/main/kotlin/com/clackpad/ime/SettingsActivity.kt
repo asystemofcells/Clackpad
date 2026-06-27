@@ -1762,7 +1762,10 @@ class SettingsActivity : Activity() {
                 cacheMode = WebSettings.LOAD_NO_CACHE
             }
             setBackgroundColor(0xFF07060D.toInt())
-            addJavascriptInterface(PreviewBridge(this@SettingsActivity, testField), "AndroidBridge")
+            addJavascriptInterface(PreviewBridge(this@SettingsActivity, testField) { steps ->
+                // Scroll the settings list from the docked trackpad/trackball.
+                (contentHolder.parent as? ScrollView)?.smoothScrollBy(0, (steps * 22 * density).toInt())
+            }, "AndroidBridge")
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
                     previewReady = true; refreshPreview()
