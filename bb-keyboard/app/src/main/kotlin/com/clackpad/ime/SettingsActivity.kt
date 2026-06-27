@@ -465,8 +465,21 @@ class SettingsActivity : Activity() {
         add(carSelect(null, "key_style", "soft", listOf(
             Opt("soft","Soft", icon = "ic_shape_soft"),
             Opt("sharp","Sharp", icon = "ic_shape_sharp"),
-            Opt("angled","Angled", icon = "ic_shape_angled")
-        ), d, "Letter keys only. Sharp gives crisp faceted corners; Angled cuts a mirrored sculpted facet into each glossy keycap."))
+            Opt("angled","Angled", icon = "ic_shape_angled"),
+            Opt("candy","Candy", seg = "Candy"),
+            Opt("jellybean","Jellybean", seg = "Jelly"),
+            Opt("blocky","Blocky", seg = "Block")
+        ), d, "Letter keys only. Soft/Sharp/Angled are the chiselled caps; Candy = glossy Palm-style pills, Jellybean = domed BlackBerry caps, Blocky = flat Android chiclets. Watch it live below."))
+
+        add(sectionHeader("Glide Trail", d))
+        add(carSelect(null, "glide_color", "", listOf(
+            Opt("","Match glow", swatch = ACCENT),
+            Opt("#FF5CA2","Pink", swatch = 0xFFFF5CA2.toInt()),
+            Opt("#3DA5FF","Blue", swatch = 0xFF3DA5FF.toInt()),
+            Opt("#43A047","Green", swatch = 0xFF43A047.toInt()),
+            Opt("#F9A825","Gold", swatch = 0xFFF9A825.toInt())
+        ), d, "Colour of the swipe/glide trail. Tap the eyedropper for any colour.", caseInsensitive = true, picker = true))
+        add(floatSlider("Trail length", "glide_len", 0.4f, 2.0f, 0.1f, 1.0f, d, "Short comet ↔ long ribbon."))
 
         add(sectionHeader("Fret Colour", d))
         add(carSelect(null, "fret_colorway", "silver", listOf(

@@ -438,6 +438,49 @@ body{
 .bbkb.angled .bbk.letterkey.r span{transform:translateX(12%);}    /* mirror: main face on the right */
 .bbkb.angled .bbk.letterkey.pressed{transform:translateY(3px);filter:brightness(.72);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.88),inset 0 1.5px 0 rgba(255,255,255,.16),0 1px 2px rgba(0,0,0,.5);}
+
+/* "Candy" — glossy pill caps, à la Palm Tungsten: fully rounded, a big wet
+   highlight up top and a soft lower sheen, like a boiled sweet. */
+.bbkb.candy .bbk.letterkey,.bbkb.candy .bbk.letterkey.r{
+  border-radius:999px;
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   radial-gradient(80% 46% at 50% 10%,rgba(255,255,255,.85),rgba(255,255,255,0) 72%),
+   radial-gradient(120% 90% at 50% 120%,rgba(255,255,255,.20),rgba(255,255,255,0) 55%),
+   linear-gradient(180deg,#4f4f59,#34343c 52%,#1c1c22);
+  box-shadow:inset 0 3px 2px rgba(255,255,255,.7),inset 0 -6px 10px rgba(0,0,0,.5),
+   0 3px 4px rgba(0,0,0,.6),0 7px 13px -3px rgba(0,0,0,.55);}
+.bbkb.candy .bbk.letterkey span,.bbkb.candy .bbk.letterkey.r span{transform:none;}
+.bbkb.candy .bbk.letterkey.pressed{transform:translateY(3px);filter:brightness(.78);
+  box-shadow:inset 0 6px 10px rgba(0,0,0,.7),inset 0 2px 0 rgba(255,255,255,.25),0 1px 2px rgba(0,0,0,.5);}
+
+/* "Jellybean" — BlackBerry-Curve domed caps: generous rounded rectangle with a
+   smooth pillow dome and a bright top-edge highlight. */
+.bbkb.jellybean .bbk.letterkey,.bbkb.jellybean .bbk.letterkey.r{
+  border-radius:24px;
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   radial-gradient(95% 70% at 50% 0%,rgba(255,255,255,.55),rgba(255,255,255,0) 60%),
+   radial-gradient(120% 120% at 50% 38%,#52525c,#3a3a42 46%,#26262d 78%,#1b1b21);
+  box-shadow:inset 0 3px 1px rgba(255,255,255,.72),inset 0 -5px 9px rgba(0,0,0,.42),
+   0 2px 3px rgba(0,0,0,.6),0 6px 12px -3px rgba(0,0,0,.55);}
+.bbkb.jellybean .bbk.letterkey span,.bbkb.jellybean .bbk.letterkey.r span{transform:none;}
+.bbkb.jellybean .bbk.letterkey.pressed{transform:translateY(3px);filter:brightness(.76);
+  box-shadow:inset 0 6px 10px rgba(0,0,0,.7),inset 0 2px 0 rgba(255,255,255,.22),0 1px 2px rgba(0,0,0,.5);}
+
+/* "Blocky" — flat, near-square chiclets (Android QWERTY): tiny radius, matte
+   face, subtle top sheen, minimal bevel. */
+.bbkb.blocky .bbk.letterkey,.bbkb.blocky .bbk.letterkey.r{
+  border-radius:4px;
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,0) 16%),
+   linear-gradient(180deg,#3a3a40,#2a2a30 55%,#1d1d22);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.30),inset 0 -2px 4px rgba(0,0,0,.5),
+   0 2px 3px rgba(0,0,0,.6),0 4px 7px -3px rgba(0,0,0,.5);}
+.bbkb.blocky .bbk.letterkey span,.bbkb.blocky .bbk.letterkey.r span{transform:none;}
+.bbkb.blocky .bbk.letterkey.pressed{transform:translateY(2px);filter:brightness(.74);
+  box-shadow:inset 0 4px 7px rgba(0,0,0,.78),inset 0 1px 0 rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.5);}
 /* Trapezoidal space bar */
 .bbk.bbspace{border-radius:6px;clip-path:polygon(0 0,100% 0,91.5% 100%,8.5% 100%);
   background:linear-gradient(90deg,rgba(255,255,255,.28),rgba(0,0,0,0) 28%) top/100% 9% no-repeat,
@@ -1017,7 +1060,9 @@ const CFG={
   ambientGlyph:false,        // ambient-light-reactive glyph brightness (sensor-driven)
   modSymbols:false,          // ctrl/alt labels: false = text (BB-style), true = Mac glyphs ⌃/⌥
   keySound:'off',            // key click sound: 'off'|'clack'|'thock'|'tick'|'system'|'custom'
-  keyStyle:'soft',           // LETTER keycap shape: 'soft' (rounded, default) | 'sharp' (chiselled)
+  keyStyle:'soft',           // LETTER keycap shape: soft | sharp | angled | candy | jellybean | blocky
+  glideColor:'',             // glide-trail colour ('' = follow the glow colour)
+  glideLen:1.0,              // glide-trail length multiplier (0.4 short comet … 2.0 long ribbon)
   autoPair:true,             // auto-insert closing bracket/quote, cursor between
   listContinue:true,         // continue bullet/number lists on Enter
   altGesture:'doubletap',    // quick alt-glyph gesture: 'doubletap' | 'swipe' | 'hold' | 'off'
@@ -3100,13 +3145,14 @@ function drawGlideTrail(){
   if(!glideCtx||glidePath.length<2) return;
   const ctx=glideCtx;
   ctx.clearRect(0,0,KBW,KBH);
+  const rgb=hexRGB(CFG.glideColor||CFG.glowColor||'#8E7BFF');
   const n=glidePath.length;
   for(let i=1;i<n;i++){
     const alpha=0.18+0.52*(i/n);
     ctx.beginPath();
     ctx.moveTo(glidePath[i-1].x,glidePath[i-1].y);
     ctx.lineTo(glidePath[i].x,glidePath[i].y);
-    ctx.strokeStyle='rgba(142,123,255,'+alpha+')';
+    ctx.strokeStyle='rgba('+rgb+','+alpha+')';
     ctx.lineWidth=Math.max(6, 20*(i/n));
     ctx.lineCap='round'; ctx.lineJoin='round';
     ctx.stroke();
@@ -3114,7 +3160,7 @@ function drawGlideTrail(){
   const last=glidePath[n-1];
   ctx.beginPath();
   ctx.arc(last.x,last.y,16,0,Math.PI*2);
-  ctx.fillStyle='rgba(142,123,255,0.45)';
+  ctx.fillStyle='rgba('+rgb+',0.45)';
   ctx.fill();
 }
 
@@ -3268,6 +3314,10 @@ function attachSwipeGesture(kb){
       const cx3=(t.clientX-rect3.left)/scale3, cy3=(t.clientY-rect3.top)/scale3;
       if(cy3>TH+RIBBON_H){
         glidePath.push({x:cx3,y:cy3});
+        // Trim to a configurable comet length (only affects the visual trail,
+        // not glideVisited which drives decoding).
+        const cap=Math.round(40*Math.max(0.4,Math.min(2.0,CFG.glideLen||1.0)));
+        if(glidePath.length>cap) glidePath.splice(0, glidePath.length-cap);
         const kk=nearestKeyAt(cx3,cy3);
         if(kk&&(glideVisited.length===0||glideVisited[glideVisited.length-1].p!==kk.p)){
           glideVisited.push(kk);
