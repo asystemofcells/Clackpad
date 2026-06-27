@@ -521,7 +521,7 @@ class SettingsActivity : Activity() {
             Opt("#1E88E5","Blue", swatch = 0xFF1E88E5.toInt()),
             Opt("#43A047","Green", swatch = 0xFF43A047.toInt()),
             Opt("#F9A825","Gold", swatch = 0xFFF9A825.toInt())
-        ), d, "The ball/joystick fill colour.", caseInsensitive = true, picker = true))
+        ), d, "The ball/joystick fill colour.", caseInsensitive = true, picker = true, luminous = true))
 
         // One picker drives both the trackpad surface tint and the trackball's
         // chrome ring/frame (replaces the separate, hard-to-see ring + surface).
@@ -660,7 +660,7 @@ class SettingsActivity : Activity() {
     private fun carSelect(
         sectionTitle: String?, key: String, def: String, options: List<Opt>,
         d: Float, hintText: String?, caseInsensitive: Boolean = false,
-        picker: Boolean = false, onPick: ((String) -> Unit)? = null
+        picker: Boolean = false, luminous: Boolean = false, onPick: ((String) -> Unit)? = null
     ): View {
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         if (sectionTitle != null) wrap.addView(sectionHeader(sectionTitle, d))
@@ -754,8 +754,9 @@ class SettingsActivity : Activity() {
                           else if (caseInsensitive) value.equals(cur, true) else value == cur
                 val opt = if (value == "__custom__") null else options.getOrNull(idx)
                 if (opt?.swatch != null) {
-                    // entire button filled with the colour; selected gets a white ring
-                    seg.background = colourSegBg(opt.swatch, sel, d)
+                    // entire button filled with the colour; selected gets a white ring.
+                    // trackball uses a luminous orb finish (material honesty).
+                    seg.background = colourSegBg(opt.swatch, sel, d, luminous)
                 } else {
                     // the eyedropper shows the chosen colour when a custom value is active
                     val tint = if (value == "__custom__" && sel)
@@ -806,12 +807,31 @@ class SettingsActivity : Activity() {
         setStroke(((if (selected) 2.5f else 1f)*d).toInt(), if (selected) Color.WHITE else 0x44FFFFFF)
     }
 
-    /** Whole-button colour fill for colour car-selects; selected gets a white ring. */
-    private fun colourSegBg(color: Int, selected: Boolean, d: Float) = GradientDrawable().apply {
-        setColor(color); cornerRadius = 9*d
-        if (selected) setStroke((3*d).toInt(), Color.WHITE)
-        else setStroke((1*d).toInt(), 0x22FFFFFF)
+    /**
+     * Whole-button colour fill for colour car-selects; selected gets a white ring.
+     * [luminous] gives a glossy radial "orb" finish so the trackball-colour buttons
+     * read like the actual trackball (material honesty).
+     */
+    private fun colourSegBg(color: Int, selected: Boolean, d: Float, luminous: Boolean = false): GradientDrawable {
+        val g = if (luminous) GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(lighten(color, 0.60f), color, darken(color, 0.34f))).apply {
+                    gradientType = GradientDrawable.RADIAL_GRADIENT
+                    setGradientCenter(0.40f, 0.33f)
+                    gradientRadius = 72 * d
+                }
+                else GradientDrawable().apply { setColor(color) }
+        g.cornerRadius = 9 * d
+        if (selected) g.setStroke((3*d).toInt(), Color.WHITE) else g.setStroke((1*d).toInt(), 0x22FFFFFF)
+        return g
     }
+    private fun lighten(c: Int, f: Float): Int = Color.rgb(
+        (Color.red(c)   + (255 - Color.red(c))   * f).toInt().coerceIn(0,255),
+        (Color.green(c) + (255 - Color.green(c)) * f).toInt().coerceIn(0,255),
+        (Color.blue(c)  + (255 - Color.blue(c))  * f).toInt().coerceIn(0,255))
+    private fun darken(c: Int, f: Float): Int = Color.rgb(
+        (Color.red(c)   * (1 - f)).toInt().coerceIn(0,255),
+        (Color.green(c) * (1 - f)).toInt().coerceIn(0,255),
+        (Color.blue(c)  * (1 - f)).toInt().coerceIn(0,255))
 
     /** Inline boolean rendered as a compact On/Off car button. */
     private fun boolCar(label: String, key: String, def: Boolean, d: Float, hintText: String?): View {
