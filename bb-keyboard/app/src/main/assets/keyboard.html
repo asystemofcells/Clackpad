@@ -1864,14 +1864,71 @@ function applyColors(){
   const caps=CFG.capsColor||'#3DA5FF', crgb=hexRGB(caps);
   root.setProperty('--caps', caps);
   root.setProperty('--caps-glow', 'rgba('+crgb+',.85)');
-  // custom chin background (colour / gradient / url) — falls back to colourway default
-  if(CFG.chinBg) root.setProperty('--chin-bg', CFG.chinBg); else root.removeProperty('--chin-bg');
+  // Chin skin (texture token / colour / gradient / image url) is applied on the
+  // element itself; the CSS var stays the colourway default for the empty case.
+  root.removeProperty('--chin-bg');
+  applyChinSkin(chinEl);
   // unified trackpad-surface + trackball-ring tint
   if(CFG.padTint){ const pr=hexRGB(CFG.padTint);
     root.setProperty('--tb-chrome-shadow','0 0 0 8px rgba('+pr+',.60),0 0 18px 2px rgba('+pr+',.30)');
     root.setProperty('--tpad-tint','rgba('+pr+',.55)');
   } else { root.removeProperty('--tb-chrome-shadow'); root.removeProperty('--tpad-tint'); }
 }
+
+/* ── Chin skins ───────────────────────────────────────────────────────────
+ * chinBg may be: '' (colourway default), a texture token below, a raw colour /
+ * CSS gradient, or url(data:…) for a custom image. Textures are layered CSS so
+ * they need backgroundSize/Position, hence they're applied on the element. */
+const CHIN_SKINS={
+  leather:{
+    bg:'radial-gradient(rgba(255,255,255,.025) 1px, transparent 1.5px),'
+      +'radial-gradient(rgba(0,0,0,.30) 1px, transparent 1.5px),'
+      +'linear-gradient(180deg,#3a2a22,#231711)',
+    size:'7px 7px, 11px 11px, 100% 100%', pos:'0 0, 3px 5px, 0 0', txt:'#e8dccf'},
+  carbon:{
+    bg:'repeating-linear-gradient(45deg,#1e1e22 0 4px,#15151a 4px 8px),'
+      +'repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 4px,rgba(0,0,0,.14) 4px 8px)',
+    size:'', pos:'', txt:'#e6e6ee'},
+  metal:{
+    bg:'repeating-linear-gradient(90deg,rgba(255,255,255,.06) 0 1px,transparent 1px 4px),'
+      +'linear-gradient(180deg,#3d4046,#23262b 55%,#15171a)',
+    size:'', pos:'', txt:'#f0f2f5'},
+  glass:{
+    // frosted glass over a faint green "internals" board (traces + solder pads)
+    bg:'linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.02) 35%,rgba(255,255,255,.09)),'
+      +'radial-gradient(rgba(210,230,220,.20) 1.5px, transparent 2px),'
+      +'repeating-linear-gradient(90deg,rgba(110,200,160,.12) 0 2px,transparent 2px 22px),'
+      +'repeating-linear-gradient(0deg,rgba(110,200,160,.10) 0 2px,transparent 2px 16px),'
+      +'linear-gradient(180deg,#0c1612,#070b09)',
+    size:'100% 100%, 18px 18px, auto, auto, 100% 100%', pos:'', txt:'#dff3ea'}
+};
+function chinFretBg(){
+  const M={silver:['#e2e2e2','#b0b0b0','#6e6e6e'],black:['#3a3a3a','#2a2a2a','#151515'],
+    violet:['#8e80f0','#6a5bd0','#3a2d80'],forest:['#6cba6e','#4a8a4c','#244a26'],
+    gold:['#fbe89a','#d4ad48','#8a6b22']};
+  const c=M[CFG.fretColorway||'silver']||M.silver;
+  return {bg:'linear-gradient(180deg,'+c[0]+','+c[1]+' 50%,'+c[2]+')',
+    txt:(CFG.fretColorway==='silver'||CFG.fretColorway==='gold')?'#1a1a1a':'#ffffff'};
+}
+function applyChinSkin(el){
+  if(!el) return;
+  el.style.backgroundSize=''; el.style.backgroundPosition='';
+  el.style.backgroundColor=''; el.style.color=''; el.style.textShadow='';
+  const v=CFG.chinBg||'';
+  if(!v){ el.style.background=''; return; }               // colourway default (CSS var)
+  const sk = v==='fret' ? chinFretBg() : CHIN_SKINS[v];
+  if(sk){
+    el.style.background=sk.bg;
+    if(sk.size) el.style.backgroundSize=sk.size;
+    if(sk.pos)  el.style.backgroundPosition=sk.pos;
+    if(sk.txt){ el.style.color=sk.txt; }
+    el.style.textShadow='0 1px 2px rgba(0,0,0,.55)';
+    return;
+  }
+  el.style.background=v;                                  // raw colour / gradient / url(data:…)
+  if(v.indexOf('url(')===0) el.style.backgroundSize='cover', el.style.backgroundPosition='center';
+}
+
 function applyConfig(cfg){
   try{ if(typeof cfg==='string') cfg=JSON.parse(cfg); if(cfg) Object.assign(CFG,cfg); }catch(e){}
   WORDS2 = CFG.lang2==='hi'?WORDS_HI : CFG.lang2==='es'?WORDS_ES : [];   // 6d
@@ -2350,6 +2407,7 @@ function buildPortrait(){
     chinEl.style.cssText='top:'+(BEZEL_Y+BEZEL)+'px;height:'+CFG.chinH+'px';
     chinEl.textContent=chinLabel();
     kb.appendChild(chinEl);
+    applyChinSkin(chinEl);
     startChinTips(chinEl);
   }
 

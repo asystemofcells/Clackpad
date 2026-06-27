@@ -94,6 +94,10 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Play Billing for the one-time Pro unlock; refreshes the screen on change.
+        billing = BillingManager(this) { _ ->
+            runOnUiThread { notifyChanged(); if (currentSection == "advanced") showSection("advanced") }
+        }.also { runCatching { it.start() } }
         // The docked preview IS the keyboard here — never raise the system IME.
         window.setSoftInputMode(
             android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
@@ -131,6 +135,7 @@ class SettingsActivity : Activity() {
 
     private var rootFrame: android.widget.FrameLayout? = null
     private var asteriskField: AsteriskField? = null
+    private var billing: BillingManager? = null
 
     override fun onResume() {
         super.onResume()
@@ -514,12 +519,20 @@ class SettingsActivity : Activity() {
             setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
             addTextChangedListener(simpleWatcher { prefs.edit().putString("chin_text", it).apply(); notifyChanged() })
         })
-        add(carSelect("Chin background", "chin_bg", "", listOf(
-            Opt("","Default", swatch = 0xFF0D0D10.toInt()),
-            Opt("linear-gradient(180deg,#241F3E,#0f0c1a)","Violet", swatch = 0xFF241F3E.toInt()),
-            Opt("linear-gradient(180deg,#143026,#08140f)","Forest", swatch = 0xFF143026.toInt()),
-            Opt("linear-gradient(180deg,#2a2a30,#101014)","Steel", swatch = 0xFF2A2A30.toInt())
-        ), d, "Colour or gradient behind the engraved chin text. Tap Custom for any solid colour.", picker = true))
+        add(carSelect("Chin skin", "chin_bg", "", listOf(
+            Opt("","Default",    swatch = 0xFF0D0D10.toInt()),
+            Opt("leather","Leather", swatch = 0xFF3A2A22.toInt()),
+            Opt("carbon","Carbon",   swatch = 0xFF1E1E22.toInt()),
+            Opt("metal","Metal",     swatch = 0xFF3D4046.toInt()),
+            Opt("glass","Glass",     swatch = 0xFF0C2018.toInt()),
+            Opt("fret","Fret-match", swatch = 0xFFB0B0B0.toInt())
+        ), d, "Skin behind the engraved chin text — leather, carbon fibre, brushed metal, glass (shows the internals), or matched to your fret colour. Tap the eyedropper for any solid colour. Watch it live in the preview below.", picker = true))
+        add(actionButton("🖼  Use a custom image…", d) { pickChinImage() })
+        if ((prefs.getString("chin_bg", "") ?: "").startsWith("url(")) {
+            add(actionButton("Clear chin image", d) {
+                prefs.edit().putString("chin_bg", "").apply(); notifyChanged(); showSection("appearance")
+            })
+        }
         add(intSlider("Chin height", "chin_h", 36, 120, 64, d, null))
     }
 
@@ -629,8 +642,62 @@ class SettingsActivity : Activity() {
             startActivity(Intent(this, TypingGameActivity::class.java))
         })
 
+        buildProSection(d)
+    }
+
+    /** Clackpad Pro — one-time unlock. Lists perks; shows Unlock (with live price)
+     *  or an "unlocked" state, plus Restore. The whole keyboard stays free. */
+    private fun buildProSection(d: Float) {
         add(sectionHeader("Clackpad Pro", d))
-        add(hint("Clackpad is free forever. A small engraved “BALIGA” mark sits on the chin; customising it is coming with Pro.", d))
+        val pro = prefs.getBoolean("pro_unlocked", false)
+        add(hint("Clackpad is free forever — every key, gesture, the trackpad and glide typing. Pro is a one-time unlock that makes it yours and supports development.", d))
+
+        val perks = listOf(
+            "Hide the chin watermark — or engrave your own name",
+            "Custom chin skins & your own background image",
+            "Custom colours everywhere (keys, glow, trackball, caps LED)",
+            "Custom key-press sounds",
+            "Marble & glowing trackball finishes",
+            "On-device AI tools where supported"
+        )
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = 16*d
+                colors = intArrayOf(0xFF241F45.toInt(), 0xFF15131F.toInt())
+                orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                setStroke((1*d).toInt(), ACCENT)
+            }
+            setPadding((18*d).toInt(), (16*d).toInt(), (18*d).toInt(), (16*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (6*d).toInt() }
+        }
+        card.addView(TextView(this).apply {
+            text = if (pro) "Clackpad Pro — unlocked ✓" else "Clackpad Pro"
+            textSize = 19f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+        })
+        perks.forEach { p ->
+            card.addView(TextView(this).apply {
+                text = "•  $p"; textSize = 14f; setTextColor(if (pro) FG else SUB)
+                setPadding(0, (7*d).toInt(), 0, 0)
+            })
+        }
+        add(card)
+
+        if (pro) {
+            add(hint("Thank you for supporting Clackpad ♥", d))
+            return
+        }
+        val price = billing?.priceText ?: "$4.99"
+        add(actionButton("Unlock Clackpad Pro — $price  ·  one-time", d) {
+            val ok = billing?.launchPurchase(this) ?: false
+            if (!ok) toast("Pro will be purchasable once the app is live on Play. Hang tight!")
+        })
+        add(stepLink("Restore purchase", "", d).apply {
+            text = "Restore purchase"
+            setOnClickListener { billing?.queryOwned(); toast("Checking your purchases…") }
+        })
     }
 
     private fun buildAbout(d: Float) {
@@ -1280,7 +1347,36 @@ class SettingsActivity : Activity() {
     private val REQ_EXPORT = 4801
     private val REQ_IMPORT = 4802
     private val REQ_KEYSOUND = 4803
+    private val REQ_CHINIMG = 4804
     private val MAX_KEYSOUND_BYTES = 512 * 1024
+
+    private fun pickChinImage() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
+        }
+        try { startActivityForResult(intent, REQ_CHINIMG) }
+        catch (e: Exception) { toast("Couldn't open the image picker.") }
+    }
+
+    /** Downscale the chosen image to chin proportions and store it as a data-URI
+     *  in chin_bg so the keyboard can paint it directly (stays on-device). */
+    private fun importChinImage(uri: Uri) {
+        try {
+            val src = contentResolver.openInputStream(uri)?.use {
+                android.graphics.BitmapFactory.decodeStream(it)
+            } ?: run { toast("Couldn't read that image."); return }
+            // Target ~ keyboard-chin aspect; keep it light (max width 900px).
+            val maxW = 900
+            val scale = if (src.width > maxW) maxW.toFloat() / src.width else 1f
+            val bmp = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(
+                src, (src.width * scale).toInt(), (src.height * scale).toInt(), true) else src
+            val baos = java.io.ByteArrayOutputStream()
+            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, baos)
+            val b64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
+            prefs.edit().putString("chin_bg", "url(data:image/jpeg;base64,$b64)").apply()
+            notifyChanged(); toast("Chin image set."); showSection("appearance")
+        } catch (e: Exception) { toast("Couldn't use that image.") }
+    }
 
     private fun pickKeySound() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -1357,6 +1453,7 @@ class SettingsActivity : Activity() {
             } catch (e: Exception) { toast("Save failed.") }
             REQ_IMPORT -> importConfigFrom(uri)
             REQ_KEYSOUND -> importKeySound(uri)
+            REQ_CHINIMG -> importChinImage(uri)
         }
     }
 
@@ -1623,6 +1720,7 @@ class SettingsActivity : Activity() {
         preview?.let { runCatching { it.destroy() } }
         preview = null
         runCatching { previewPool?.release() }; previewPool = null
+        runCatching { billing?.end() }; billing = null
         super.onDestroy()
     }
 

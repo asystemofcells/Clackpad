@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Occasional discovery tips in the notification shade (best-effort) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Google Play Billing — one-time Clackpad Pro unlock -->
+    <uses-permission android:name="com.android.vending.BILLING" />
 
     <!-- Phase 2: Shizuku pointer injection needs this -->
     <!-- <uses-permission android:name="android.permission.INJECT_EVENTS" /> -->

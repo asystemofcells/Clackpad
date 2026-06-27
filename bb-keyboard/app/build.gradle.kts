@@ -12,7 +12,7 @@ android {
         minSdk = 28          // Android 9 — covers RedMagic 11 Pro
         targetSdk = 34
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.9.0"
     }
 
     buildFeatures {
@@ -30,6 +30,18 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        // Release signing for the Play upload key. Secrets are supplied via env
+        // (CLACKPAD_KEYSTORE / _PASSWORD / _ALIAS / _KEY_PASSWORD) so nothing
+        // sensitive is committed. See LAUNCH.md. Falls back silently if unset.
+        create("release") {
+            val ksPath = System.getenv("CLACKPAD_KEYSTORE")
+            if (ksPath != null && file(ksPath).exists()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("CLACKPAD_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("CLACKPAD_KEY_ALIAS")
+                keyPassword = System.getenv("CLACKPAD_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -44,6 +56,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Use the release upload key when its env keystore is present;
+            // otherwise leave unsigned (CI debug-APK flow is unaffected).
+            if (System.getenv("CLACKPAD_KEYSTORE") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -71,4 +88,7 @@ dependencies {
     implementation("com.google.mlkit:genai-rewriting:1.0.0-beta1")
     implementation("com.google.mlkit:genai-proofreading:1.0.0-beta1")
     implementation("com.google.guava:guava:33.2.1-android")
+
+    // Google Play Billing — one-time "Clackpad Pro" unlock.
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
 }
