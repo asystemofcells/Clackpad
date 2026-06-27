@@ -964,6 +964,12 @@ let curWord='', portMode=false;
 let keyMode='letters';
 let lpStripEl=null, lpClickBoxEl=null, lpModeTogEl=null, lpAltBtn=null, lpCtrlBtn=null, landStripMode='text', landPortActive=false;
 let portEmoji=false, orbEl=null, emojiCatEl=null, padBloomEl=null;   // portrait: emoji flag + cursor orb + category picker + dot-grid bloom overlay
+// What the suggestion strip carries while typing letters: word suggestions
+// (default) or a fixed punctuation row. Lets people opt out of so-so word
+// prediction and keep punctuation handy instead. (Symbol mode shows numbers.)
+let stripMode='words';
+const NUM_STRIP=['1','2','3','4','5','6','7','8','9','0'];
+const PUNC_STRIP=[',','.','?','!',"'",'"',':',';','-','—','/','@','#','&','*','(',')','+','=','%'];
 let emojiPage=0;
 let typedBuffer='';
 let cursorModeOn=false;
@@ -1182,8 +1188,12 @@ function refreshSugg(){
   if(landPortActive){ updateLandStrip(); return; }
   if(!portMode||!ribbonEl) return;
   ribbonEl.innerHTML='';
+  // Symbol layout → the strip becomes a tappable numbers row (words don't apply).
+  if(keyMode==='sym'){ renderCharStrip(NUM_STRIP); return; }
   if(keyMode!=='letters'){ ribbonEl.className='bbrbn'; ribbonEl.style.display='none'; return; }
   ribbonEl.style.display='block';
+  // User chose to keep punctuation in the strip instead of word suggestions.
+  if(stripMode==='punct'&&!portEmoji){ renderCharStrip(PUNC_STRIP); return; }
   // Emoji mode: magnified emoji from the selected category scroll in the strip;
   // the key grid shows the category picker (see emojiCatEl / setMode('emoji')).
   if(portEmoji){
@@ -1227,6 +1237,25 @@ function refreshSugg(){
   const pri=ribbonEl.querySelector('.pri');
   if(pri) centerStripOn(ribbonEl,pri); else ribbonEl.scrollLeft=0;
   applyMag(ribbonEl);
+}
+
+/** Render a horizontal, magnified strip of single characters (numbers / punctuation).
+ *  Tapping a char commits it (with comma auto-space), keeping the letter keys live. */
+function renderCharStrip(chars){
+  if(!ribbonEl) return;
+  ribbonEl.style.display='block';
+  ribbonEl.className='bbrbn sc';
+  let first=null;
+  chars.forEach(ch=>{
+    const it=document.createElement('div'); it.className='bbrbn-sc'; it.textContent=ch;
+    it.addEventListener('click',()=>{
+      if(bridge) bridge.commitText(ch);
+      typedBuffer+=ch; curWord=''; autoSpaceComma(ch);
+      fbKey(); checkAutoCap();
+    });
+    ribbonEl.appendChild(it); if(!first) first=it;
+  });
+  padStripEnds(ribbonEl); if(first) centerStripOn(ribbonEl,first); applyMag(ribbonEl);
 }
 
 /* 6a — code-aware quick symbols + long-press variants */
@@ -2101,17 +2130,24 @@ function buildPortrait(){
   // emoji icon, so it's dropped): Clipboard · One-handed · Theme.
   const clipBtn=mkFicon(IC.clip,()=>showClipboard());
   const handBtn=mkFicon(IC.hand,()=>cycleOneHand());
-  const themeBtn=mkFicon(IC.palette,()=>cycleColorway());
+  // Punctuation strip toggle (replaces the old theme/palette icon — theming lives
+  // in Settings → Appearance). Tap to swap word suggestions for a punctuation row.
+  const punctBtn=mkFicon('<span class="f123">.,?</span>',()=>{
+    stripMode=(stripMode==='punct')?'words':'punct';
+    punctBtn.classList.toggle('active',stripMode==='punct');
+    refreshSugg();
+  });
   // Place each control on a key column so the strip shares the keys' grid pitch:
   // left → shift ?123 emoji clipboard ; centre → cursor pad ; right → one-handed
-  // theme ; far edge → ctrl alt.
+  // punctuation ; far edge → ctrl alt.
   const placeFi=(el,col)=>{
     el.style.left=COL_X_CUR[col]+'px'; el.style.width=KEY_W_CUR+'px';
     el.style.top='0'; el.style.height='100%';
     fstrip.appendChild(el);
   };
   placeFi(shiftBtn,0); placeFi(symBtn,1); placeFi(emojiBtn,2); placeFi(clipBtn,3);
-  placeFi(handBtn,6);  placeFi(themeBtn,7);
+  placeFi(handBtn,6);  placeFi(punctBtn,7);
+  punctBtn.classList.toggle('active',stripMode==='punct');
 
   // Cursor control — dead-centre of the function strip (drag = move cursor). It
   // reflects the trackpad/trackball setting and can be turned off (portCursor).
@@ -2352,7 +2388,8 @@ function showClipboard(){
   clipPanelEl.style.top=TH+'px';
   clipPanelEl.style.left=RAIL_CUR+'px';
   clipPanelEl.style.width=(KBW-2*RAIL_CUR)+'px';
-  clipPanelEl.style.height=(BEZEL_Y-TH)+'px';
+  // Extend over the bezel + chin so the BALIGA chin disappears while browsing clips.
+  clipPanelEl.style.height=(KBH-TH)+'px';
   buildClipboard();
   clipPanelEl.classList.add('show');
 }
@@ -2370,38 +2407,49 @@ function buildClipboard(){
   const done=document.createElement('div'); done.className='bbclip-btn primary'; done.textContent='Done';
   done.addEventListener('click',hideClipboard);
   right.append(clear,done); top.append(title,right); clipPanelEl.appendChild(top);
-  // Simple, reliable vertical list — newest first. Tap a row to paste, × to forget.
-  const list=document.createElement('div'); list.className='bbclip-list';
+  // Coverflow: horizontally-scrolling preview cards, the centred one magnified.
+  const flow=document.createElement('div'); flow.className='bbclip-flow sc';
   if(!clips.length){
-    // Empty state: how-to cards so the feature explains itself.
+    // Empty state: how-to sample cards so the feature explains itself.
     const SAMPLES=[
       ['How it works','Copy text in any app — it lands here automatically, newest first.'],
-      ['Paste','Tap a row to drop that text straight into what you\'re typing.'],
-      ['Tidy up','Hit × on a row to forget it, or “Clear all” to wipe the history.']
+      ['Paste','Tap a card to drop that text straight into what you\'re typing.'],
+      ['Tidy up','Hit × on a card to forget it, or “Clear all” to wipe the history.']
     ];
     SAMPLES.forEach(([h,b])=>{
-      const card=document.createElement('div'); card.className='bbclip-item sample';
-      const wrap=document.createElement('div'); wrap.style.flex='1';
+      const card=document.createElement('div'); card.className='bbclip-card sample';
       const hd=document.createElement('div'); hd.className='bbclip-shdr'; hd.textContent=h;
       const t=document.createElement('div'); t.className='bbclip-stip'; t.textContent=b;
-      wrap.append(hd,t); card.appendChild(wrap); list.appendChild(card);
+      card.append(hd,t); flow.appendChild(card);
     });
-    clipPanelEl.appendChild(list); return;
+    clipPanelEl.appendChild(flow);
+    flow.addEventListener('scroll',()=>applyMag(flow),{passive:true});
+    padStripEnds(flow);
+    const f0=flow.querySelector('.bbclip-card'); if(f0) centerStripOn(flow,f0);
+    applyMag(flow); return;
   }
   clips.forEach(txt=>{
-    const item=document.createElement('div'); item.className='bbclip-item';
-    const t=document.createElement('div'); t.className='bbclip-text'; t.textContent=txt;
+    const card=document.createElement('div'); card.className='bbclip-card';
+    const t=document.createElement('div'); t.className='bbclip-ctext'; t.textContent=txt;
+    const foot=document.createElement('div'); foot.className='bbclip-cfoot';
+    const len=document.createElement('div'); len.className='bbclip-clen'; len.textContent=txt.length+' chars';
     const del=document.createElement('div'); del.className='bbclip-del'; del.textContent='×';
-    item.append(t,del);
-    item.addEventListener('click',()=>{
+    foot.append(len,del);
+    card.append(t,foot);
+    card.addEventListener('click',()=>{
       if(bridge) bridge.commitText(txt);
       if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
       hideClipboard();
     });
     del.addEventListener('click',e=>{ e.stopPropagation(); if(bridge&&bridge.clipDelete) bridge.clipDelete(txt); buildClipboard(); });
-    list.appendChild(item);
+    flow.appendChild(card);
   });
-  clipPanelEl.appendChild(list);
+  clipPanelEl.appendChild(flow);
+  flow.addEventListener('scroll',()=>applyMag(flow),{passive:true});
+  padStripEnds(flow);
+  const firstCard=flow.querySelector('.bbclip-card');
+  if(firstCard) centerStripOn(flow,firstCard);
+  applyMag(flow);
 }
 
 function buildNumpad(){
