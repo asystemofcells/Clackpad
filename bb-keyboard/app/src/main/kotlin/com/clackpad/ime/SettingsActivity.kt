@@ -562,16 +562,103 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Trackball Colour", d))
         add(orbPicker("trackball_color", "#8E7BFF", d))
 
-        // One picker drives both the trackpad surface tint and the trackball's
-        // chrome ring/frame (replaces the separate, hard-to-see ring + surface).
-        add(sectionHeader("Trackpad & Trackball Frame", d))
-        add(carSelect(null, "pad_tint", "", listOf(
-            Opt("","Default", swatch = 0xFFC9C9C9.toInt()),
-            Opt("#D4AF37","Gold", swatch = 0xFFD4AF37.toInt()),
-            Opt("#E8B4B8","Rose", swatch = 0xFFE8B4B8.toInt()),
-            Opt("#4A6FA5","Cobalt", swatch = 0xFF4A6FA5.toInt()),
-            Opt("#8E7BFF","Violet", swatch = 0xFF8E7BFF.toInt())
-        ), d, "Tints the trackpad surface and the ring around the trackball. Default is bright silver; tap Custom for any colour.", caseInsensitive = true, picker = true))
+        // One picker drives both the optical-pad surface and the trackball's ring.
+        // Each option is a little perspective render of whichever you're using, so
+        // it reads cinematically instead of as a flat swatch.
+        val isOrb = (prefs.getString("port_cursor", "pad") ?: "pad") == "orb"
+        add(sectionHeader(if (isOrb) "Trackball Frame" else "Optical Pad Colour", d))
+        add(hint(if (isOrb) "Tints the ring around the trackball. Tap the eyedropper for any colour."
+                 else "Colours the optical pad surface. Tap the eyedropper for any colour.", d))
+        add(frameCards(d))
+    }
+
+    /**
+     * Frame / surface colour picker shown as a horizontal strip of cinematic
+     * perspective previews — the optical pad (when the pad cursor is active) or
+     * the trackball + ring (when the orb is active), each rendered in the colour.
+     */
+    private fun frameCards(d: Float): View {
+        val opts = listOf("" to "Silver", "#D4AF37" to "Gold", "#E8B4B8" to "Rose",
+            "#4A6FA5" to "Cobalt", "#43A047" to "Forest", "#8E7BFF" to "Violet")
+        val cur = prefs.getString("pad_tint", "") ?: ""
+        val isOrb = (prefs.getString("port_cursor", "pad") ?: "pad") == "orb"
+        val orbVal = prefs.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF"
+        val orbColor = runCatching { Color.parseColor(if (orbVal.startsWith("#")) orbVal else "#8E7BFF") }
+            .getOrDefault(ACCENT)
+        fun tintOf(v: String) = if (v.isEmpty()) 0xFFC9C9C9.toInt()
+            else runCatching { Color.parseColor(v) }.getOrDefault(0xFFC9C9C9.toInt())
+        fun choose(v: String) { prefs.edit().putString("pad_tint", v).apply(); notifyChanged(); showSection("trackpad") }
+
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (10*d).toInt(), 0, (4*d).toInt()) }
+        opts.forEach { (v, label) ->
+            rowv.addView(frameTile(tintOf(v), label, v.equals(cur, true), isOrb, orbVal, orbColor, d, false) { choose(v) })
+        }
+        val customSel = cur.isNotEmpty() && opts.none { it.first.equals(cur, true) }
+        rowv.addView(frameTile(if (customSel) tintOf(cur) else 0xFF2A2A33.toInt(), "Custom",
+            customSel, isOrb, orbVal, orbColor, d, true) {
+            val init = runCatching { Color.parseColor(if (cur.isNotEmpty()) cur else "#C9C9C9") }.getOrDefault(ACCENT)
+            ColorPickerDialog.show(this, init) { c -> choose(String.format("#%06X", 0xFFFFFF and c)) }
+        })
+        scroller.addView(rowv)
+        return scroller
+    }
+
+    private fun frameTile(tint: Int, label: String, sel: Boolean, isOrb: Boolean,
+                          orbVal: String, orbColor: Int, d: Float, custom: Boolean, onTap: () -> Unit): View {
+        val tile = (118*d).toInt()
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; isClickable = true
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = (12*d).toInt() }
+            setOnClickListener { onTap() }
+        }
+        val frame = android.widget.FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = 16*d
+                colors = intArrayOf(0xFF2B2B33.toInt(), 0xFF141418.toInt())
+                orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                setStroke(((if (sel) 2.5f else 1f)*d).toInt(), if (sel) ACCENT else Color.parseColor("#2A2738"))
+            }
+            clipToOutline = true
+            layoutParams = LinearLayout.LayoutParams(tile, tile)
+        }
+        if (isOrb) {
+            // tinted ring + the lit trackball sitting in it
+            val ringSz = (82*d).toInt()
+            frame.addView(View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT)
+                    setStroke((7*d).toInt(), tint)
+                }
+                layoutParams = android.widget.FrameLayout.LayoutParams(ringSz, ringSz, Gravity.CENTER)
+            })
+            val orbSz = (56*d).toInt()
+            frame.addView(View(this).apply {
+                background = orbDrawable(if (custom) "__pick__" else orbVal, orbColor, false, d)
+                layoutParams = android.widget.FrameLayout.LayoutParams(orbSz, orbSz, Gravity.CENTER)
+            })
+        } else {
+            frame.addView(View(this).apply {
+                background = PerspectivePad(tint, d)
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            })
+        }
+        if (custom) frame.addView(iconView("ic_dropper", 18, Color.WHITE, d).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                (18*d).toInt(), (18*d).toInt(), Gravity.END or Gravity.BOTTOM).apply {
+                setMargins(0, 0, (8*d).toInt(), (8*d).toInt())
+            }
+        })
+        outer.addView(frame)
+        outer.addView(TextView(this).apply {
+            text = label; textSize = 13f; gravity = Gravity.CENTER
+            setTextColor(if (sel) ACCENT else SUB); setPadding(0, (9*d).toInt(), 0, 0)
+        })
+        return outer
     }
 
     private fun buildTyping(d: Float) {
