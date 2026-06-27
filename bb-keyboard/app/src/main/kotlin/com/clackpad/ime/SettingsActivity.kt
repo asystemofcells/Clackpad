@@ -1166,7 +1166,18 @@ class SettingsActivity : Activity() {
             clipToOutline = true
         }
         val pillColors = fretPillColors(prefs.getString("fret_colorway", "silver") ?: "silver")
+        // A colour row (any swatch option) fills each segment edge-to-edge, so its
+        // dividers are full-height metallic pills with NO dark gap flanking them —
+        // the colour butts straight up to the pill.
+        val isColourRow = options.any { it.swatch != null }
         fun divider(): View {
+            if (isColourRow) {
+                // a slim full-height metallic pill; colours meet it directly
+                return View(this).apply {
+                    background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, pillColors)
+                    layoutParams = LinearLayout.LayoutParams(pillW, LinearLayout.LayoutParams.MATCH_PARENT)
+                }
+            }
             val fr = android.widget.FrameLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(pillW, LinearLayout.LayoutParams.MATCH_PARENT)
             }
@@ -1195,11 +1206,7 @@ class SettingsActivity : Activity() {
             }
             when {
                 opt.icon != null -> seg.addView(iconView(opt.icon, 38, SUB, d))
-                // A round colour swatch "icon" centred in the segment (never a
-                // full-bleed colour box) — consistent with the icon/text segments.
-                opt.swatch != null -> seg.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams((32*d).toInt(), (32*d).toInt())
-                })
+                opt.swatch != null -> { /* whole segment is filled with the colour in restyle() */ }
                 else -> seg.addView(TextView(this).apply {
                     text = opt.seg ?: opt.label; textSize = 16f; setTextColor(SUB); gravity = Gravity.CENTER
                 })
@@ -1241,13 +1248,10 @@ class SettingsActivity : Activity() {
                           else if (caseInsensitive) value.equals(cur, true) else value == cur
                 val opt = if (value == "__custom__") null else options.getOrNull(idx)
                 if (opt?.swatch != null) {
-                    // a round colour swatch icon — selected grows + gets a white ring
-                    // and a soft glow of its own colour. The segment bar stays neutral.
-                    val sz = ((if (sel) 40 else 30) * d).toInt()
-                    (seg.getChildAt(0))?.apply {
-                        layoutParams = LinearLayout.LayoutParams(sz, sz)
-                        background = swatchGlow(opt.swatch, sel, d, luminous)
-                    }
+                    // whole segment filled edge-to-edge with the colour (selected gets
+                    // a glossy sheen, others dimmed). Colour rows use full-height pill
+                    // dividers so no grey strip flanks the colour.
+                    seg.background = colourSegBg(opt.swatch, sel, d, luminous)
                 } else {
                     // the eyedropper shows the chosen colour when a custom value is active
                     val tint = if (value == "__custom__" && sel)
@@ -1296,26 +1300,6 @@ class SettingsActivity : Activity() {
     private fun swatchBg(color: Int, selected: Boolean, d: Float) = GradientDrawable().apply {
         shape = GradientDrawable.OVAL; setColor(color)
         setStroke(((if (selected) 2.5f else 1f)*d).toInt(), if (selected) Color.WHITE else 0x44FFFFFF)
-    }
-
-    /**
-     * A round colour-swatch icon for the car-button segments. Selected grows, gets
-     * a glossy sheen + bright white ring; unselected is a flatter, dimmer dot.
-     * [luminous] gives a glassy orb highlight (used for trackball/trackpad colours).
-     */
-    private fun swatchGlow(color: Int, selected: Boolean, d: Float, luminous: Boolean): GradientDrawable {
-        val g = GradientDrawable().apply { shape = GradientDrawable.OVAL }
-        if (luminous || selected) {
-            g.gradientType = GradientDrawable.RADIAL_GRADIENT
-            g.setGradientCenter(0.38f, 0.30f)
-            g.gradientRadius = 22 * d
-            g.colors = intArrayOf(lighten(color, if (selected) 0.65f else 0.40f), color, darken(color, 0.30f))
-        } else {
-            g.colors = intArrayOf(darken(color, 0.06f), darken(color, 0.30f))
-            g.orientation = GradientDrawable.Orientation.TOP_BOTTOM
-        }
-        g.setStroke(((if (selected) 2.6f else 1f) * d).toInt(), if (selected) Color.WHITE else 0x55000000)
-        return g
     }
 
     /**

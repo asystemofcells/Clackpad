@@ -97,12 +97,20 @@ class HorizKeebService : InputMethodService() {
             }
         }
 
-        /** Delete the character immediately before the cursor. */
+        /**
+         * Delete backwards. If there's a SELECTION (e.g. a fully-selected URL in a
+         * browser bar), delete the whole selection — deleteSurroundingText ignores
+         * selections, which is why backspace appeared dead there. Otherwise delete
+         * the single character before the cursor.
+         */
         @JavascriptInterface
         fun deleteBack() {
             lastSelfEditMs = System.currentTimeMillis()
             handler.post {
-                currentInputConnection?.deleteSurroundingText(1, 0)
+                val ic = currentInputConnection ?: return@post
+                val sel = ic.getSelectedText(0)
+                if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
+                else ic.deleteSurroundingText(1, 0)
             }
         }
 
