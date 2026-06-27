@@ -101,23 +101,23 @@ class SettingsActivity : Activity() {
         density = resources.displayMetrics.density
         val d = density
 
+        // Transparent so the animated asterisk backdrop shows through on the home.
         contentHolder = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(BG)
             setPadding((22*d).toInt(), (20*d).toInt(), (22*d).toInt(), (18*d).toInt())
         }
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(BG); isFillViewport = true
-            addView(contentHolder)
+            isFillViewport = true; addView(contentHolder)
         }
-        val outer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(BG)
-        }
+        val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         outer.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         outer.addView(buildPreviewDock(d))
 
         val root = android.widget.FrameLayout(this).apply { setBackgroundColor(BG) }
+        asteriskField = AsteriskField(this)
+        root.addView(asteriskField, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(outer)
         rootFrame = root
         setContentView(root)
@@ -130,6 +130,7 @@ class SettingsActivity : Activity() {
     }
 
     private var rootFrame: android.widget.FrameLayout? = null
+    private var asteriskField: AsteriskField? = null
 
     override fun onResume() {
         super.onResume()
@@ -142,6 +143,8 @@ class SettingsActivity : Activity() {
         refreshPreview()
     }
 
+    override fun onPause() { asteriskField?.stop(); super.onPause() }
+
     override fun onBackPressed() {
         if (currentSection != null) showHome() else super.onBackPressed()
     }
@@ -150,6 +153,7 @@ class SettingsActivity : Activity() {
     private fun showHome() {
         currentSection = null
         val d = density
+        asteriskField?.apply { visibility = View.VISIBLE; start() }
         contentHolder.removeAllViews()
         contentHolder.scrollToTop()
 
@@ -190,6 +194,7 @@ class SettingsActivity : Activity() {
     private fun showSection(id: String) {
         currentSection = id
         val d = density
+        asteriskField?.apply { stop(); visibility = View.GONE }
         contentHolder.removeAllViews()
         contentHolder.scrollToTop()
 
