@@ -1394,10 +1394,32 @@ function closestWord(w){
 /** Correct the word just typed (curWord) on a word boundary. CONSERVATIVE: only
    the explicit known-typo map — no edit-distance guessing, which was mangling
    valid words (e.g. "like" → a wrong near-word) and desyncing the buffer. */
+/* Fat-finger correction: keyboard-adjacency map (which keys neighbour each). */
+const KEY_ADJ={q:'wa',w:'qes',e:'wrd',r:'etf',t:'ryg',y:'tuh',u:'yij',i:'uok',o:'ipl',p:'ol',
+  a:'qwsz',s:'awedxz',d:'serfcx',f:'drtgvc',g:'ftyhbv',h:'gyujbn',j:'huikmn',k:'jiolm',l:'kop',
+  z:'asx',x:'zsdc',c:'xdfv',v:'cfgb',b:'vghn',n:'bhjm',m:'njk'};
+let WORD_SET=null;
+function wordSet(){ if(!WORD_SET) WORD_SET=new Set(WORDS); return WORD_SET; }
+/** same length, exactly one char differs AND that swap is an adjacent key. */
+function isAdjSub(a,b){
+  if(a.length!==b.length) return false;
+  let diff=-1;
+  for(let i=0;i<a.length;i++){ if(a[i]!==b[i]){ if(diff>=0) return false; diff=i; } }
+  if(diff<0) return false;
+  return (KEY_ADJ[a[diff]]||'').indexOf(b[diff])>=0;
+}
+/** Nearest real word reachable by a single adjacent-key slip (frequency-ordered). */
+function fatFingerFix(w){
+  for(const x of WORDS){ if(x.length===w.length && isAdjSub(w,x)) return x; }
+  return null;
+}
 function autocorrectWord(){
   if(!CFG.autocorrect) return;
   const w=curWord; if(!w||w.length<2||!/^[a-z]+$/.test(w)) return;
-  const fix=TYPO[w];
+  // 1) explicit typo map; 2) fat-finger adjacent-key slip (only if the typed word
+  //    isn't itself a real word — never mangle a valid word).
+  let fix=TYPO[w];
+  if((!fix||fix===w) && w.length>=3 && !wordSet().has(w)) fix=fatFingerFix(w);
   if(!fix||fix===w) return;
   // Preserve the casing the user ACTUALLY typed (curWord is lower-cased, so read
   // the original from the buffer). Fixes losing the auto-capital at sentence

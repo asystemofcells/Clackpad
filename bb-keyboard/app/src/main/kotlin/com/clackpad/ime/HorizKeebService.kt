@@ -494,6 +494,9 @@ class HorizKeebService : InputMethodService() {
             soundIds["clack"] = sp.load(this, R.raw.snd_clack, 1)
             soundIds["thock"] = sp.load(this, R.raw.snd_thock, 1)
             soundIds["tick"]  = sp.load(this, R.raw.snd_tick, 1)
+            soundIds["click"] = sp.load(this, R.raw.snd_click, 1)
+            soundIds["type"]  = sp.load(this, R.raw.snd_type, 1)
+            soundIds["soft"]  = sp.load(this, R.raw.snd_soft, 1)
         }
     }
 

@@ -1996,13 +1996,17 @@ class SettingsActivity : Activity() {
             previewIds["clack"] = sp.load(this, R.raw.snd_clack, 1)
             previewIds["thock"] = sp.load(this, R.raw.snd_thock, 1)
             previewIds["tick"]  = sp.load(this, R.raw.snd_tick, 1)
+            previewIds["click"] = sp.load(this, R.raw.snd_click, 1)
+            previewIds["type"]  = sp.load(this, R.raw.snd_type, 1)
+            previewIds["soft"]  = sp.load(this, R.raw.snd_soft, 1)
             prefs.getString("key_sound_custom", null)?.let { cp ->
                 if (java.io.File(cp).exists()) previewIds["custom"] = sp.load(cp, 1)
             }
         }
         soundTiles.clear(); soundCaps.clear()
         val tiles = listOf(
-            "off" to "Silent", "thock" to "Thock", "clack" to "Clack",
+            "off" to "Silent", "thock" to "Thock", "click" to "Clicky",
+            "type" to "Typewriter", "soft" to "Soft", "clack" to "Clack",
             "tick" to "Tick", "system" to "System", "custom" to "Custom"
         )
         val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
@@ -2019,6 +2023,9 @@ class SettingsActivity : Activity() {
     private fun soundGradientColors(value: String): IntArray = when (value) {
         "off"    -> intArrayOf(0xFF3A3A44.toInt(), 0xFF1B1B22.toInt())
         "thock"  -> intArrayOf(0xFF2EC2B0.toInt(), 0xFF0E4D47.toInt())
+        "click"  -> intArrayOf(0xFF5AA0FF.toInt(), 0xFF1E3A66.toInt())
+        "type"   -> intArrayOf(0xFFE0A23C.toInt(), 0xFF6A4A12.toInt())
+        "soft"   -> intArrayOf(0xFF8FB3A0.toInt(), 0xFF31403A.toInt())
         "tick"   -> intArrayOf(0xFFA7ADC2.toInt(), 0xFF3A3E4D.toInt())
         "clack"  -> intArrayOf(0xFFB07CFF.toInt(), 0xFF4A2E7A.toInt())
         "system" -> intArrayOf(0xFF778292.toInt(), 0xFF2A2E38.toInt())
@@ -2028,6 +2035,9 @@ class SettingsActivity : Activity() {
     private fun wavePattern(value: String): IntArray = when (value) {
         "off"    -> intArrayOf(16, 16, 16, 16, 16, 16, 16)
         "thock"  -> intArrayOf(28, 56, 95, 70, 44, 30, 22)
+        "click"  -> intArrayOf(20, 96, 30, 24, 20, 18, 16)
+        "type"   -> intArrayOf(30, 88, 50, 70, 40, 60, 34)
+        "soft"   -> intArrayOf(22, 40, 30, 24, 20, 18, 16)
         "tick"   -> intArrayOf(24, 58, 34, 26, 22, 20, 18)
         "clack"  -> intArrayOf(34, 92, 44, 86, 38, 30, 24)
         "system" -> intArrayOf(30, 62, 46, 40, 34, 30, 26)
