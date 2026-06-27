@@ -514,14 +514,7 @@ class SettingsActivity : Activity() {
         add(boolCar("Lively trackball colour", "trackball_lively", false, d, "Continuously cycles the trackball hue instead of a static colour."))
 
         add(sectionHeader("Trackball Colour", d))
-        add(carSelect(null, "trackball_color", "#8E7BFF", listOf(
-            Opt("#8E7BFF","Violet", swatch = 0xFF8E7BFF.toInt()),
-            Opt("#6e6e6e","Grey", swatch = 0xFF6E6E6E.toInt()),
-            Opt("#E53935","Red", swatch = 0xFFE53935.toInt()),
-            Opt("#1E88E5","Blue", swatch = 0xFF1E88E5.toInt()),
-            Opt("#43A047","Green", swatch = 0xFF43A047.toInt()),
-            Opt("#F9A825","Gold", swatch = 0xFFF9A825.toInt())
-        ), d, "The ball/joystick fill colour.", caseInsensitive = true, picker = true, luminous = true))
+        add(orbPicker("trackball_color", "#8E7BFF", d))
 
         // One picker drives both the trackpad surface tint and the trackball's
         // chrome ring/frame (replaces the separate, hard-to-see ring + surface).
@@ -832,6 +825,94 @@ class SettingsActivity : Activity() {
         (Color.red(c)   * (1 - f)).toInt().coerceIn(0,255),
         (Color.green(c) * (1 - f)).toInt().coerceIn(0,255),
         (Color.blue(c)  * (1 - f)).toInt().coerceIn(0,255))
+
+    /**
+     * Trackball-colour selector rendered as actual orbs (material honesty):
+     * glossy glowing spheres for the live colours, plus matte marble balls like a
+     * physical mouse trackball, plus an eyedropper orb for any custom colour.
+     */
+    private fun orbPicker(key: String, def: String, d: Float): View {
+        val presets = listOf("#8E7BFF","#6e6e6e","#E53935","#1E88E5","#43A047","#F9A825",
+                             "marble:pearl","marble:onyx")
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (10*d).toInt(), 0, (6*d).toInt()) }
+        val cur = prefs.getString(key, def) ?: def
+        fun choose(v: String) { prefs.edit().putString(key, v).apply(); notifyChanged(); showSection(currentSection ?: return) }
+
+        presets.forEach { v ->
+            val sel = v.equals(cur, true)
+            rowv.addView(orbCell(v, sel, d) { choose(v) })
+        }
+        // custom eyedropper orb (active when current isn't a preset)
+        val customSel = presets.none { it.equals(cur, true) }
+        rowv.addView(orbCell(if (customSel) cur else "__pick__", customSel, d, dropper = true) {
+            val init = runCatching { Color.parseColor(cur) }.getOrDefault(ACCENT)
+            ColorPickerDialog.show(this, init) { c -> choose(String.format("#%06X", 0xFFFFFF and c)) }
+        })
+        scroller.addView(rowv)
+        return scroller
+    }
+
+    private fun orbCell(value: String, selected: Boolean, d: Float, dropper: Boolean = false,
+                        onTap: () -> Unit): View {
+        val box = (60*d).toInt(); val orbSz = (48*d).toInt()
+        val fr = android.widget.FrameLayout(this).apply {
+            isClickable = true
+            layoutParams = LinearLayout.LayoutParams(box, box).apply { rightMargin = (10*d).toInt() }
+            setOnClickListener { onTap() }
+        }
+        val marble = value.startsWith("marble")
+        val baseColor = runCatching { Color.parseColor(if (value == "__pick__") "#2A2A33" else value) }.getOrDefault(0xFF2A2A33.toInt())
+        if (marble) {
+            // matte ball → a real dark drop shadow cast below it
+            fr.addView(View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL; gradientType = GradientDrawable.RADIAL_GRADIENT
+                    colors = intArrayOf(0x77000000, Color.TRANSPARENT); gradientRadius = box / 2.1f
+                }
+                translationY = 6 * d
+                layoutParams = android.widget.FrameLayout.LayoutParams(box, box)
+            })
+        } else if (value != "__pick__") {
+            // glossy ball → a coloured glow it casts
+            fr.addView(View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL; gradientType = GradientDrawable.RADIAL_GRADIENT
+                    colors = intArrayOf((baseColor and 0x00FFFFFF) or 0x77000000, Color.TRANSPARENT)
+                    gradientRadius = box / 2f
+                }
+                layoutParams = android.widget.FrameLayout.LayoutParams(box, box)
+            })
+        }
+        // the orb itself
+        fr.addView(View(this).apply {
+            background = orbDrawable(value, baseColor, selected, d)
+            layoutParams = android.widget.FrameLayout.LayoutParams(orbSz, orbSz, Gravity.CENTER)
+        })
+        if (dropper) {
+            fr.addView(iconView("ic_dropper", 24, Color.WHITE, d).apply {
+                (layoutParams as android.widget.FrameLayout.LayoutParams).gravity = Gravity.CENTER
+            })
+        }
+        return fr
+    }
+
+    private fun orbDrawable(value: String, baseColor: Int, selected: Boolean, d: Float) = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        gradientType = GradientDrawable.RADIAL_GRADIENT
+        gradientRadius = 46 * d              // wide enough that the colour fills the sphere
+        when (value) {
+            "marble:pearl" -> { setGradientCenter(0.40f, 0.34f)
+                colors = intArrayOf(0xFFFAFAFE.toInt(), 0xFFD2D2DC.toInt(), 0xFF9C9CA8.toInt()) }
+            "marble:onyx"  -> { setGradientCenter(0.40f, 0.34f)
+                colors = intArrayOf(0xFF5A5A66.toInt(), 0xFF2A2A32.toInt(), 0xFF101014.toInt()) }
+            "__pick__"     -> { setColor(Color.parseColor("#1A1A22")); gradientType = GradientDrawable.LINEAR_GRADIENT }
+            else           -> { setGradientCenter(0.42f, 0.36f)
+                colors = intArrayOf(lighten(baseColor, 0.55f), baseColor, darken(baseColor, 0.30f)) }
+        }
+        if (selected) setStroke((3*d).toInt(), Color.WHITE) else setStroke((1*d).toInt(), 0x33FFFFFF)
+    }
 
     /** Inline boolean rendered as a compact On/Off car button. */
     private fun boolCar(label: String, key: String, def: Boolean, d: Float, hintText: String?): View {
