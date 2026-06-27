@@ -571,10 +571,8 @@ class SettingsActivity : Activity() {
         add(intSlider("Haptics intensity", "haptics_intensity_int", 0, 10, 7, d, "0 = off · 10 = maximum. Scales all vibration."))
 
         add(sectionHeader("Key Click Sound", d))
-        add(hint("Tap a tile to choose; tap ▶ to preview. Nothing is downloaded or bundled beyond the built-in clips.", d))
+        add(hint("Tap a tile to choose; tap ▶ to preview. Tap Custom (paperclip) to load your own short clip (≈ under 500 KB) — copied on-device.", d))
         add(buildSoundTiles(d))
-        add(actionButton("Choose custom sound file", d) { pickKeySound() })
-        add(hint("Custom tile: pick a short clip (≈ under 500 KB). It's copied on-device.", d))
     }
 
     private fun buildAi(d: Float) {
@@ -682,7 +680,7 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(Color.parseColor("#212124"), Color.parseColor("#161618"))).apply { cornerRadius = 16*d }
-            setPadding((3*d).toInt(), (8*d).toInt(), (3*d).toInt(), (8*d).toInt())
+            clipToOutline = true
         }
         val pillColors = fretPillColors(prefs.getString("fret_colorway", "silver") ?: "silver")
         fun divider(): View {
@@ -714,10 +712,7 @@ class SettingsActivity : Activity() {
             }
             when {
                 opt.icon != null -> seg.addView(iconView(opt.icon, 38, SUB, d))
-                opt.swatch != null -> seg.addView(View(this).apply {
-                    background = swatchBg(opt.swatch, false, d)
-                    layoutParams = LinearLayout.LayoutParams((28*d).toInt(), (28*d).toInt())
-                })
+                opt.swatch != null -> { /* whole segment is filled with the colour in restyle() */ }
                 else -> seg.addView(TextView(this).apply {
                     text = opt.seg ?: opt.label; textSize = 16f; setTextColor(SUB); gravity = Gravity.CENTER
                 })
@@ -757,14 +752,20 @@ class SettingsActivity : Activity() {
             segViews.forEachIndexed { idx, (value, seg, danger) ->
                 val sel = if (value == "__custom__") custom
                           else if (caseInsensitive) value.equals(cur, true) else value == cur
-                // the eyedropper shows the chosen colour when a custom value is active
-                val tint = if (value == "__custom__" && sel)
-                        runCatching { Color.parseColor(cur) }.getOrDefault(FG)
-                    else if (sel) (if (danger) RED else FG) else SUB
-                when (val child = seg.getChildAt(0)) {
-                    is ImageView -> child.setColorFilter(tint)
-                    is TextView -> child.setTextColor(tint)
-                    else -> child.background = swatchBg(options[idx].swatch ?: 0, sel, d)
+                val opt = if (value == "__custom__") null else options.getOrNull(idx)
+                if (opt?.swatch != null) {
+                    // entire button filled with the colour; selected gets a white ring
+                    seg.background = colourSegBg(opt.swatch, sel, d)
+                } else {
+                    // the eyedropper shows the chosen colour when a custom value is active
+                    val tint = if (value == "__custom__" && sel)
+                            runCatching { Color.parseColor(cur) }.getOrDefault(FG)
+                        else if (sel) (if (danger) RED else FG) else SUB
+                    when (val child = seg.getChildAt(0)) {
+                        is ImageView -> child.setColorFilter(tint)
+                        is TextView -> child.setTextColor(tint)
+                        else -> {}
+                    }
                 }
             }
             labelBelow.text = if (custom) "Custom  $cur"
@@ -803,6 +804,13 @@ class SettingsActivity : Activity() {
     private fun swatchBg(color: Int, selected: Boolean, d: Float) = GradientDrawable().apply {
         shape = GradientDrawable.OVAL; setColor(color)
         setStroke(((if (selected) 2.5f else 1f)*d).toInt(), if (selected) Color.WHITE else 0x44FFFFFF)
+    }
+
+    /** Whole-button colour fill for colour car-selects; selected gets a white ring. */
+    private fun colourSegBg(color: Int, selected: Boolean, d: Float) = GradientDrawable().apply {
+        setColor(color); cornerRadius = 9*d
+        if (selected) setStroke((3*d).toInt(), Color.WHITE)
+        else setStroke((1*d).toInt(), 0x22FFFFFF)
     }
 
     /** Inline boolean rendered as a compact On/Off car button. */
@@ -1209,7 +1217,8 @@ class SettingsActivity : Activity() {
     // ── Key-sound preview tiles (Pentastic-style) ────────────────────────────
     private var previewPool: SoundPool? = null
     private val previewIds = HashMap<String, Int>()
-    private val soundTiles = HashMap<String, View>()
+    private val soundTiles = HashMap<String, android.widget.FrameLayout>()
+    private val soundCaps = HashMap<String, TextView>()
 
     private fun buildSoundTiles(d: Float): View {
         previewPool = SoundPool.Builder().setMaxStreams(2)
@@ -1225,25 +1234,21 @@ class SettingsActivity : Activity() {
                 if (java.io.File(cp).exists()) previewIds["custom"] = sp.load(cp, 1)
             }
         }
+        soundTiles.clear(); soundCaps.clear()
         val tiles = listOf(
             "off" to "Silent", "thock" to "Thock", "clack" to "Clack",
-            "tick" to "Tick", "system" to "System", "custom" to "Custom…"
+            "tick" to "Tick", "system" to "System", "custom" to "Custom"
         )
-        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        var row: LinearLayout? = null
-        tiles.forEachIndexed { i, (value, label) ->
-            if (i % 2 == 0) {
-                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                grid.addView(row, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = (8*d).toInt() })
-            }
-            row!!.addView(soundTile(value, label, d), LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-            ).apply { if (i % 2 == 0) rightMargin = (8*d).toInt() })
-        }
-        return grid
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (10*d).toInt(), 0, (4*d).toInt()) }
+        tiles.forEach { (value, label) -> rowv.addView(soundTile(value, label, d)) }
+        scroller.addView(rowv)
+        return scroller
     }
+
+    private fun customUploaded(): Boolean =
+        prefs.getString("key_sound_custom", null)?.let { java.io.File(it).exists() } == true
 
     private fun soundGradientColors(value: String): IntArray = when (value) {
         "off"    -> intArrayOf(0xFF3A3A44.toInt(), 0xFF1B1B22.toInt())
@@ -1264,72 +1269,101 @@ class SettingsActivity : Activity() {
         else     -> intArrayOf(30, 62, 46, 40, 34, 30, 26)
     }
 
+    /**
+     * A sound tile in the same idiom as the rows & rails preview cards: a square
+     * tile (gradient + waveform, or a paperclip for Custom) with the label below,
+     * a selected accent border, and dimming when unselected. The ▶ preview shows
+     * only when there's something to play (and for Custom, only after an upload).
+     */
     private fun soundTile(value: String, label: String, d: Float): View {
-        val selected = (prefs.getString("key_sound", "off") ?: "off") == value
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((14*d).toInt(), (14*d).toInt(), (14*d).toInt(), (12*d).toInt())
-            isClickable = true; minimumHeight = (104*d).toInt()
-            setOnClickListener {
-                prefs.edit().putString("key_sound", value).apply()
-                notifyChanged(); refreshSoundTiles()
-                if (value != "off") previewSound(value)
-            }
-        }
-        val wave = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
+        val side = (128*d).toInt()
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            isClickable = true
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, (44*d).toInt())
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = (12*d).toInt() }
         }
-        val maxH = 44f * d
-        wavePattern(value).forEach { h ->
-            wave.addView(View(this).apply {
-                background = GradientDrawable().apply {
-                    cornerRadius = 3 * d
-                    setColor(if (value == "off") 0x33FFFFFF else 0xC8FFFFFF.toInt())
+        val frame = android.widget.FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(side, side)
+        }
+        // base fill: colourful gradient for built-ins, dark for Custom
+        frame.addView(View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                if (value == "custom") intArrayOf(0xFF1A1A22.toInt(), 0xFF101016.toInt())
+                else soundGradientColors(value)).apply { cornerRadius = 16*d }
+            layoutParams = android.widget.FrameLayout.LayoutParams(side, side)
+        })
+        // content: paperclip for Custom; waveform otherwise
+        if (value == "custom") {
+            frame.addView(iconView("ic_clip", 44, Color.parseColor("#CFCFE0"), d).apply {
+                (layoutParams as android.widget.FrameLayout.LayoutParams).gravity = Gravity.CENTER
+            })
+        } else {
+            frame.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
+                val maxH = 46f * d
+                wavePattern(value).forEach { h ->
+                    addView(View(this@SettingsActivity).apply {
+                        background = GradientDrawable().apply { cornerRadius = 3*d
+                            setColor(if (value == "off") 0x33FFFFFF else 0xC8FFFFFF.toInt()) }
+                        layoutParams = LinearLayout.LayoutParams((5*d).toInt(), (maxH*h/100f).toInt())
+                            .apply { rightMargin = (4*d).toInt() }
+                    })
                 }
-                layoutParams = LinearLayout.LayoutParams((5*d).toInt(), (maxH * h / 100f).toInt())
-                    .apply { rightMargin = (4*d).toInt() }
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, (46*d).toInt(), Gravity.CENTER)
             })
         }
-        card.addView(wave)
-        val foot = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, (10*d).toInt(), 0, 0)
-        }
-        foot.addView(TextView(this).apply {
-            text = label; textSize = 14f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        if (value != "off") {
-            foot.addView(TextView(this).apply {
-                text = "▶"; textSize = 16f; setTextColor(Color.WHITE)
-                setPadding((10*d).toInt(), (4*d).toInt(), (10*d).toInt(), (4*d).toInt())
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x33FFFFFF) }
+        // ▶ preview — hidden for Silent, and for Custom until a clip is loaded
+        val canPlay = value != "off" && (value != "custom" || customUploaded())
+        if (canPlay) {
+            frame.addView(TextView(this).apply {
+                text = "▶"; textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x55000000) }
+                val s = (30*d).toInt()
+                layoutParams = android.widget.FrameLayout.LayoutParams(s, s,
+                    Gravity.BOTTOM or Gravity.END).apply { setMargins(0,0,(8*d).toInt(),(8*d).toInt()) }
                 isClickable = true; setOnClickListener { previewSound(value) }
             })
         }
-        card.addView(foot)
-        soundTiles[value] = card
-        styleSoundTile(card, selected, d)
-        return card
+        // selected-border overlay (styled in styleSoundTile)
+        frame.addView(View(this).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(side, side)
+        })
+        outer.addView(frame)
+        val cap = TextView(this).apply {
+            text = label; textSize = 13f; gravity = Gravity.CENTER
+            setPadding(0, (8*d).toInt(), 0, 0)
+        }
+        outer.addView(cap)
+        outer.setOnClickListener {
+            if (value == "custom" && !customUploaded()) { pickKeySound(); return@setOnClickListener }
+            prefs.edit().putString("key_sound", value).apply()
+            notifyChanged(); refreshSoundTiles()
+            if (value != "off") previewSound(value)
+        }
+        soundTiles[value] = frame; soundCaps[value] = cap
+        styleSoundTile(value, (prefs.getString("key_sound","off") ?: "off") == value, d)
+        return outer
     }
 
-    private fun styleSoundTile(card: View, selected: Boolean, d: Float) {
-        val value = soundTiles.entries.firstOrNull { it.value === card }?.key ?: "off"
-        card.background = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR, soundGradientColors(value)
-        ).apply {
-            cornerRadius = 18 * d
-            if (selected) setStroke((3*d).toInt(), Color.WHITE) else setStroke((1*d).toInt(), 0x33FFFFFF)
+    private fun styleSoundTile(value: String, selected: Boolean, d: Float) {
+        val frame = soundTiles[value] ?: return
+        val border = frame.getChildAt(frame.childCount - 1)
+        border.background = GradientDrawable().apply {
+            cornerRadius = 16*d; setColor(Color.TRANSPARENT)
+            setStroke(((if (selected) 3f else 1f)*d).toInt(),
+                if (selected) ACCENT else Color.parseColor("#2A2738"))
         }
-        card.alpha = if (selected) 1f else 0.82f
+        frame.alpha = if (selected) 1f else 0.55f
+        soundCaps[value]?.setTextColor(if (selected) ACCENT else SUB)
     }
 
     private fun refreshSoundTiles() {
         val cur = prefs.getString("key_sound", "off") ?: "off"
         val d = resources.displayMetrics.density
-        soundTiles.forEach { (value, card) -> styleSoundTile(card, value == cur, d) }
+        soundTiles.keys.forEach { value -> styleSoundTile(value, value == cur, d) }
     }
 
     private fun previewSound(value: String) {
