@@ -998,7 +998,7 @@ const CFG={
   longpressMs:300,
   dblTapMs:300,        // double-tap detection window (ms) for alt/shift gestures
   landLayout:'console',// landscape arrangement: 'console' | 'linear'
-  keyH:1.0,           // per-row key height multiplier (0.8–1.5)
+  keyH:1.2,           // per-row key height multiplier (0.8–1.5; 1.2 = comfortable default)
   puncRow:false,      // optional punctuation key row below row 3
   symRow:false,       // optional number/symbol row above QWERTY
   popup:true,         // key-press bubble popup
@@ -1009,7 +1009,7 @@ const CFG={
   trackballChrome:'silver',  // 'silver' | 'gold' | 'rose' | 'blue'
   oneHandMult:0,             // one-handed side rail: 0 (off) | 2 | 3 | 4 (× width)
   oneHandSide:'right',       // which side the wide rail sits on: 'left' | 'right'
-  altGlyphs:false,           // print each key's alt symbol in the corner + enable hold-alt symbol layer
+  altGlyphs:true,            // print each key's alt symbol in the corner + enable hold-alt symbol layer (on by default)
   suggSize:1.0,              // suggestion/emoji strip text scale (0.8–1.6) — tunable for legibility
   adaptiveRow:false,         // single context-adaptive extra row (numbers/punct/code) above QWERTY
   portCursor:'pad',          // cursor control: 'pad' (default) | 'orb' | 'off'

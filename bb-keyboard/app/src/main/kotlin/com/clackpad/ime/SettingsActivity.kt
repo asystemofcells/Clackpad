@@ -407,7 +407,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun buildKeys(d: Float) {
-        add(floatSlider("Key Height", "key_h", 0.8f, 1.5f, 0.05f, 1.0f, d, "Makes all key rows taller"))
+        add(floatSlider("Key Height", "key_h", 0.8f, 1.5f, 0.05f, 1.2f, d, "Makes all key rows taller"))
         add(intSlider("Fret Bar Height", "fret_h", 12, 80, 28, d, "Height of the separators between key rows"))
 
         add(sectionHeader("Extra Rows & Rails", d))
@@ -1096,13 +1096,13 @@ class SettingsActivity : Activity() {
      * from keyboard.html); tap to toggle, the selected card lights its border.
      */
     private fun rowsRailsCards(d: Float): View {
-        data class Card(val key: String, val label: String, val img: String)
+        data class Card(val key: String, val label: String, val img: String, val def: Boolean = false)
         val cards = listOf(
             Card("rails_on",   "Side rails",  "card_rails"),
             Card("sym_row",    "Numbers",     "card_numbers"),
             Card("punc_row",   "Punctuation", "card_punctuation"),
             Card("adaptive_row","Adaptive",   "card_adaptive"),
-            Card("os7_sym",    "Alt glyphs",  "card_altglyph")
+            Card("os7_sym",    "Alt glyphs",  "card_altglyph", def = true)
         )
         val side = (132*d).toInt()
         val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
@@ -1136,7 +1136,7 @@ class SettingsActivity : Activity() {
             }
             outer.addView(cap)
             fun restyle() {
-                val on = prefs.getBoolean(card.key, false)
+                val on = prefs.getBoolean(card.key, card.def)
                 border.background = GradientDrawable().apply {
                     cornerRadius = 16*d; setColor(Color.TRANSPARENT)
                     setStroke(((if (on) 2.5f else 1f)*d).toInt(), if (on) ACCENT else Color.parseColor("#2A2738"))
@@ -1145,7 +1145,7 @@ class SettingsActivity : Activity() {
                 cap.setTextColor(if (on) ACCENT else SUB)
             }
             outer.setOnClickListener {
-                prefs.edit().putBoolean(card.key, !prefs.getBoolean(card.key, false)).apply()
+                prefs.edit().putBoolean(card.key, !prefs.getBoolean(card.key, card.def)).apply()
                 restyle(); notifyChanged()
             }
             restyle()

@@ -17,7 +17,7 @@ object KbConfig {
      */
     fun portraitCanvasHeight(p: SharedPreferences): Double {
         val fretH   = p.getInt("fret_h", 28)
-        val keyH    = p.getFloat("key_h", 1.0f).toDouble()
+        val keyH    = p.getFloat("key_h", 1.2f).toDouble()
         val chinOn  = p.getBoolean("chin_on", false)
         val chinH   = p.getInt("chin_h", 64)
         val puncRow = p.getBoolean("punc_row", false)
@@ -41,7 +41,7 @@ object KbConfig {
         val fretCw       = (p.getString("fret_colorway", "silver") ?: "silver")
         val rails        = p.getBoolean("rails_on", false)
         val fretH        = p.getInt("fret_h", 28)
-        val keyH         = p.getFloat("key_h", 1.0f)
+        val keyH         = p.getFloat("key_h", 1.2f)
         val chinOn       = p.getBoolean("chin_on", false)
         val chinH        = p.getInt("chin_h", 64)
         val chinText     = (p.getString("chin_text", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
@@ -61,7 +61,7 @@ object KbConfig {
         val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
         val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
         val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
-        val altGlyphs    = p.getBoolean("os7_sym", false)
+        val altGlyphs    = p.getBoolean("os7_sym", true)
         val suggSize     = p.getFloat("sugg_size", 1.0f)
         val adaptiveRow  = p.getBoolean("adaptive_row", false)
         val portCursor   = (p.getString("port_cursor", "pad") ?: "pad")
