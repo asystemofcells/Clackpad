@@ -1290,7 +1290,13 @@ function refreshSugg(){
   // At rest (nothing typed) show common starters so the strip reads as intentional,
   // matching the populated reference design rather than an empty bar.
   const REST=['the','and','you','that','have','for','with','this'];
-  const cands=w?suggestWords(w).slice(0,12):REST;
+  let cands=w?suggestWords(w).slice(0,12):REST;
+  // Fat-finger: offer the nearest adjacent-key word as a tappable suggestion
+  // (NON-destructive — never auto-replaces) when what's typed isn't a known word.
+  if(w && w.length>=3 && !wordSet().has(w)){
+    const ff=fatFingerFix(w);
+    if(ff && cands.indexOf(ff)<0) cands=[ff].concat(cands).slice(0,12);
+  }
   if(!CFG.codeMode && !cands.length){ ribbonEl.className='bbrbn'; ribbonEl.style.display='flex'; maybeCompleteChip(); return; }
   // Scrolling strip. In code mode it leads with quick code symbols (6a).
   ribbonEl.className='bbrbn sc';
@@ -1416,10 +1422,11 @@ function fatFingerFix(w){
 function autocorrectWord(){
   if(!CFG.autocorrect) return;
   const w=curWord; if(!w||w.length<2||!/^[a-z]+$/.test(w)) return;
-  // 1) explicit typo map; 2) fat-finger adjacent-key slip (only if the typed word
-  //    isn't itself a real word — never mangle a valid word).
+  // ONLY the explicit known-typo map auto-replaces. The fat-finger adjacent-key
+  // guess is disabled here because the suggestion dictionary is too small to tell
+  // a real word (e.g. "not", "must") from a typo, so it mangled valid words.
+  // Fat-finger now only *suggests* (see fatFingerSuggest used by refreshSugg).
   let fix=TYPO[w];
-  if((!fix||fix===w) && w.length>=3 && !wordSet().has(w)) fix=fatFingerFix(w);
   if(!fix||fix===w) return;
   // Preserve the casing the user ACTUALLY typed (curWord is lower-cased, so read
   // the original from the buffer). Fixes losing the auto-capital at sentence
@@ -2014,7 +2021,12 @@ function applyColors(){
   // element itself; the CSS var stays the colourway default for the empty case.
   root.removeProperty('--chin-bg');
   applyChinSkin(chinEl);
-  applyChinSkin(caseBgEl);
+  // Only TEXTURES / images clothe the whole case; a plain colour stays on the
+  // chin strip alone. Reverting clears the case so it always applies.
+  const cv=CFG.chinBg||'';
+  const isTex=(cv==='fret')||(cv.indexOf('url(')===0)||(typeof CHIN_SKINS!=='undefined'&&!!CHIN_SKINS[cv]);
+  if(isTex) applyChinSkin(caseBgEl);
+  else if(caseBgEl){ caseBgEl.style.background=''; caseBgEl.style.backgroundSize=''; caseBgEl.style.backgroundPosition=''; }
   // Cursor colour (orb body / pad surface) + ring (frame around either). Shared by
   // whichever device is active. Empty ring falls back to the default silver ring.
   const ring = CFG.cursorRing||CFG.padTint||'';
@@ -2327,7 +2339,10 @@ function buildPortrait(){
   casebg.style.cssText='top:'+CASE_TOP+'px;height:'+(KBH-CASE_TOP)+'px;';
   kb.appendChild(casebg);
   caseBgEl=casebg;
-  applyChinSkin(caseBgEl);   // a chin skin (leather/carbon/glass/…) clothes the whole case
+  // Only a TEXTURE/image clothes the whole case; a plain colour stays on the chin.
+  { const cv=CFG.chinBg||'';
+    const isTex=(cv==='fret')||(cv.indexOf('url(')===0)||(typeof CHIN_SKINS!=='undefined'&&!!CHIN_SKINS[cv]);
+    if(isTex) applyChinSkin(caseBgEl); }
   /* curved-down side cheeks for the extended-keyboard depth look — only with rails */
   if(CFG.rails){
     ['l','r'].forEach(s=>{
