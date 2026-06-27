@@ -570,33 +570,23 @@ class SettingsActivity : Activity() {
             val isOrb = (prefs.getString("port_cursor", "pad") ?: "pad") == "orb"
             if (isOrb) add(boolCar("Lively trackball colour", "trackball_lively", false, d,
                 "Continuously cycles the trackball hue instead of a static colour."))
-            add(sectionHeader(if (isOrb) "Trackball — Colour & Ring" else "Optical Pad — Colour & Ring", d))
-            add(hint("A plus-shaped picker: slide LEFT/RIGHT for the ${if (isOrb) "ball" else "pad"} colour, UP/DOWN for the ring. The centred one is your pick.", d))
-            add(cursorCrossPicker(isOrb, d))
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(actionButton("🎨 Custom colour", d) {
-                val init = runCatching { Color.parseColor(prefs.getString("cursor_color", "#8E7BFF")) }.getOrDefault(ACCENT)
-                ColorPickerDialog.show(this, init) { c ->
-                    prefs.edit().putString("cursor_color", String.format("#%06X", 0xFFFFFF and c)).apply()
-                    notifyChanged(); reRenderSection() }
-            }.apply { (layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f; rightMargin = (6*d).toInt() } })
-            row.addView(actionButton("⭕ Custom ring", d) {
-                val init = runCatching { Color.parseColor(prefs.getString("cursor_ring", "#C9C9C9")) }.getOrDefault(0xFFC9C9C9.toInt())
-                ColorPickerDialog.show(this, init) { c ->
-                    prefs.edit().putString("cursor_ring", String.format("#%06X", 0xFFFFFF and c)).apply()
-                    notifyChanged(); reRenderSection() }
-            }.apply { (layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f; leftMargin = (6*d).toInt() } })
-            add(row)
+            val noun = if (isOrb) "Trackball" else "Optical Pad"
+            add(sectionHeader("$noun Colour", d))
+            add(hint("Scroll the strip — the centred ${if (isOrb) "ball" else "pad"} is your pick. The last tile (eyedropper) is any custom colour.", d))
+            add(cursorCoverflow(isOrb, ring = false, d))
+            add(sectionHeader("$noun Ring", d))
+            add(hint("Scroll for the ring/frame colour around the ${if (isOrb) "ball" else "pad"}.", d))
+            add(cursorCoverflow(isOrb, ring = true, d))
         }
     }
 
     /**
-     * Plus-shaped 2-D picker: the horizontal arm cycles the cursor COLOUR, the
-     * vertical arm cycles the RING. The centre shows the live combination, large
-     * and glowing; arms fall off (coverflow) toward the edges. Tap an arm cell to
-     * step that axis. Writes cursor_color / cursor_ring.
+     * A horizontal coverflow strip of cursor previews (orb or pad). Scroll it —
+     * the centred tile magnifies and becomes the pick; the last tile is an
+     * eyedropper for any custom colour. Used for both the cursor colour and the
+     * ring colour (ring=true renders the device in a neutral colour with the ring).
      */
-    private fun cursorCrossPicker(isOrb: Boolean, d: Float): View {
+    private fun cursorCoverflow(isOrb: Boolean, ring: Boolean, d: Float): View {
         val colours = if (isOrb)
             listOf("#8E7BFF" to "Violet", "#6e6e6e" to "Graphite", "#E53935" to "Red",
                 "#1E88E5" to "Blue", "#43A047" to "Green", "#F9A825" to "Gold",
@@ -606,167 +596,152 @@ class SettingsActivity : Activity() {
                 "#43A047" to "Green", "#8E7BFF" to "Violet", "#D4AF37" to "Gold")
         val rings = listOf("#C9C9C9" to "Silver", "#D4AF37" to "Gold", "#E8B4B8" to "Rose",
             "#4A6FA5" to "Cobalt", "#43A047" to "Forest", "#8E7BFF" to "Violet")
+        val list = if (ring) rings else colours
+        val key = if (ring) "cursor_ring" else "cursor_color"
+        val cur = prefs.getString(key, "") ?: ""
 
-        val curC = prefs.getString("cursor_color", "") ?: ""
-        val curR = prefs.getString("cursor_ring", "") ?: ""
-        var ci = colours.indexOfFirst { it.first.equals(curC, true) }.let { if (it < 0) 0 else it }
-        var ri = rings.indexOfFirst { it.first.equals(curR, true) }.let { if (it < 0) 0 else it }
-        fun wrap(i: Int, n: Int) = ((i % n) + n) % n
-        fun colourAt(off: Int) = colours[wrap(ci + off, colours.size)]
-        fun ringAt(off: Int) = rings[wrap(ri + off, rings.size)]
-        fun ringColor(off: Int) = runCatching { Color.parseColor(ringAt(off).first) }.getOrDefault(0xFFC9C9C9.toInt())
-        fun setColour(off: Int) { prefs.edit().putString("cursor_color", colourAt(off).first).apply(); notifyChanged(); reRenderSection() }
-        fun setRing(off: Int) { prefs.edit().putString("cursor_ring", ringAt(off).first).apply(); notifyChanged(); reRenderSection() }
+        val items = list.map { Triple(it.first, it.second, false) } + Triple("__pick__", "Custom", true)
+        var sel = list.indexOfFirst { it.first.equals(cur, true) }
+        if (sel < 0) sel = if (cur.isNotEmpty()) items.size - 1 else 0   // custom value → eyedropper tile
 
-        // sizes by distance from centre
-        fun sz(dist: Int) = when (dist) { 0 -> 78; 1 -> 52; else -> 38 }
-
-        fun centeredRow(v: View) = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            addView(v)
-        }
-
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, (8*d).toInt(), 0, (8*d).toInt())
-        }
-        // vertical arm (rings): up2, up1
-        container.addView(centeredRow(deviceMini(isOrb, colourAt(0).first, ringColor(-2), sz(2), false, d) { setRing(-2) }))
-        container.addView(centeredRow(deviceMini(isOrb, colourAt(0).first, ringColor(-1), sz(1), false, d) { setRing(-1) }))
-        // middle horizontal row (colours) with the glowing centre
-        val mid = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        }
-        fun cell(v: View, m: Int = (8*d).toInt()) { mid.addView(v, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = m; rightMargin = m }) }
-        cell(deviceMini(isOrb, colourAt(-2).first, ringColor(0), sz(2), false, d) { setColour(-2) })
-        cell(deviceMini(isOrb, colourAt(-1).first, ringColor(0), sz(1), false, d) { setColour(-1) })
-        cell(deviceMini(isOrb, colourAt(0).first, ringColor(0), sz(0), true, d) { setColour(0) })
-        cell(deviceMini(isOrb, colourAt(1).first, ringColor(0), sz(1), false, d) { setColour(1) })
-        cell(deviceMini(isOrb, colourAt(2).first, ringColor(0), sz(2), false, d) { setColour(2) })
-        container.addView(mid)
-        // vertical arm (rings): dn1, dn2
-        container.addView(centeredRow(deviceMini(isOrb, colourAt(0).first, ringColor(1), sz(1), false, d) { setRing(1) }))
-        container.addView(centeredRow(deviceMini(isOrb, colourAt(0).first, ringColor(2), sz(2), false, d) { setRing(2) }))
-
-        // labels: current colour · current ring
-        container.addView(TextView(this).apply {
-            text = "${colourAt(0).second}  ·  ${ringAt(0).second} ring"
-            textSize = 13f; gravity = Gravity.CENTER; setTextColor(ACCENT)
-            setPadding(0, (10*d).toInt(), 0, 0)
-        })
-        return container
+        return coverflowStrip(items, sel,
+            render = { value, sizePx, custom ->
+                if (ring) cursorDeviceMini(isOrb, "#8c8c94",
+                    if (custom) (runCatching { Color.parseColor(cur) }.getOrDefault(ACCENT)) else Color.parseColor(value),
+                    sizePx, custom, d)
+                else cursorDeviceMini(isOrb,
+                    if (custom && cur.isNotEmpty()) cur else value, null, sizePx, custom, d)
+            },
+            onPick = { v -> prefs.edit().putString(key, v).apply(); notifyChanged() },
+            onCustom = {
+                val initC = runCatching { Color.parseColor(if (cur.isNotEmpty()) cur else if (ring) "#C9C9C9" else "#8E7BFF") }
+                    .getOrDefault(ACCENT)
+                ColorPickerDialog.show(this, initC) { c ->
+                    prefs.edit().putString(key, String.format("#%06X", 0xFFFFFF and c)).apply()
+                    notifyChanged(); reRenderSection()
+                }
+            }, d = d)
     }
 
-    /** A small device preview (orb or perspective pad) in [colourVal] with a
-     *  [ringColor] frame, sized [szDp]; the centre cell glows. */
-    private fun deviceMini(isOrb: Boolean, colourVal: String, ringColor: Int, szDp: Int,
-                           glow: Boolean, d: Float, onTap: () -> Unit): View {
-        val sz = (szDp * d).toInt()
-        val pad = (10*d).toInt()
-        val frame = android.widget.FrameLayout(this).apply {
-            isClickable = true; setOnClickListener { onTap() }
-            layoutParams = LinearLayout.LayoutParams(sz + pad*2, sz + pad*2)
-        }
-        if (glow) frame.addView(View(this).apply {
-            val gc = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#8E7BFF") }.getOrDefault(ACCENT)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL; gradientType = GradientDrawable.RADIAL_GRADIENT
-                gradientRadius = (sz * 0.85f)
-                colors = intArrayOf((gc and 0x00FFFFFF) or 0x99000000.toInt(), Color.TRANSPARENT)
-            }
-            layoutParams = android.widget.FrameLayout.LayoutParams(sz + pad*2, sz + pad*2, Gravity.CENTER)
-        })
+    /** One cursor preview: an orb (or perspective pad) in [colourVal]; if
+     *  [ringColor] is non-null it gets a soft oval ring (never a box). */
+    private fun cursorDeviceMini(isOrb: Boolean, colourVal: String, ringColor: Int?, sizePx: Int,
+                                 custom: Boolean, d: Float): View {
+        val fr = android.widget.FrameLayout(this)
+        val strokeW = (sizePx * 0.11f).toInt().coerceAtLeast((4*d).toInt())
         if (isOrb) {
-            val base = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#8E7BFF") }.getOrDefault(ACCENT)
-            // ring
-            frame.addView(View(this).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT)
-                    setStroke((Math.max(4f, szDp*0.10f)*d).toInt(), ringColor)
-                }
-                layoutParams = android.widget.FrameLayout.LayoutParams(sz, sz, Gravity.CENTER)
-            })
-            // orb (inset inside the ring)
-            val inset = (Math.max(7f, szDp*0.16f)*d).toInt()
-            frame.addView(View(this).apply {
-                background = orbDrawable(colourVal, base, false, d)
-                layoutParams = android.widget.FrameLayout.LayoutParams(sz - inset*2, sz - inset*2, Gravity.CENTER)
-            })
+            if (ringColor != null) {
+                fr.addView(View(this).apply {
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL
+                        setColor(Color.TRANSPARENT); setStroke(strokeW, ringColor) }
+                    layoutParams = android.widget.FrameLayout.LayoutParams(sizePx, sizePx, Gravity.CENTER)
+                })
+                val inset = (sizePx * 0.22f).toInt()
+                fr.addView(View(this).apply {
+                    background = orbDrawable("#8c8c94", 0xFF8C8C94.toInt(), false, d)
+                    layoutParams = android.widget.FrameLayout.LayoutParams(sizePx - inset*2, sizePx - inset*2, Gravity.CENTER)
+                })
+            } else {
+                val base = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#8E7BFF") }.getOrDefault(ACCENT)
+                fr.addView(View(this).apply {
+                    background = orbDrawable(if (custom && !colourVal.startsWith("#")) "__pick__" else colourVal, base, false, d)
+                    layoutParams = android.widget.FrameLayout.LayoutParams(sizePx, sizePx, Gravity.CENTER)
+                })
+            }
         } else {
             val tint = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#C9C9C9") }.getOrDefault(0xFFC9C9C9.toInt())
-            // pad surface
-            frame.addView(View(this).apply {
-                background = PerspectivePad(tint, d)
-                layoutParams = android.widget.FrameLayout.LayoutParams(sz, (sz*0.82f).toInt(), Gravity.CENTER)
+            if (ringColor != null) fr.addView(View(this).apply {   // soft oval halo ring (no box)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL
+                    setColor(Color.TRANSPARENT); setStroke((strokeW*0.8f).toInt().coerceAtLeast((3*d).toInt()), ringColor) }
+                layoutParams = android.widget.FrameLayout.LayoutParams(sizePx, (sizePx*0.9f).toInt(), Gravity.CENTER)
             })
-            // ring frame around it
-            frame.addView(View(this).apply {
-                background = GradientDrawable().apply {
-                    cornerRadius = 6*d; setColor(Color.TRANSPARENT)
-                    setStroke((Math.max(3f, szDp*0.07f)*d).toInt(), ringColor)
-                }
-                layoutParams = android.widget.FrameLayout.LayoutParams(sz, (sz*0.82f).toInt(), Gravity.CENTER)
+            fr.addView(View(this).apply {
+                background = PerspectivePad(tint, d)
+                layoutParams = android.widget.FrameLayout.LayoutParams((sizePx*0.92f).toInt(), (sizePx*0.72f).toInt(), Gravity.CENTER)
             })
         }
-        return frame
+        if (custom) fr.addView(iconView("ic_dropper", 18, Color.WHITE, d).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams((18*d).toInt(), (18*d).toInt(), Gravity.CENTER)
+        })
+        return fr
     }
 
-    private fun frameTile(tint: Int, label: String, sel: Boolean, isOrb: Boolean,
-                          orbVal: String, orbColor: Int, d: Float, custom: Boolean, onTap: () -> Unit): View {
-        // Bare shape (no card) in a fixed slot; selected grows + glows.
-        val slot = (120*d).toInt()
-        val box = (104*d).toInt()
-        val outer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; isClickable = true
-            layoutParams = LinearLayout.LayoutParams(slot, ViewGroup.LayoutParams.WRAP_CONTENT)
-            setOnClickListener { onTap() }
+    /** Generic horizontal coverflow: centre tile magnifies; settling on a tile
+     *  selects it; tapping a custom tile fires [onCustom]. */
+    private fun coverflowStrip(items: List<Triple<String, String, Boolean>>, selIndex: Int,
+                               render: (String, Int, Boolean) -> View,
+                               onPick: (String) -> Unit, onCustom: () -> Unit, d: Float): View {
+        val slot = (88*d).toInt(); val base = (58*d).toInt(); val cellH = (94*d).toInt()
+        val hsv = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
         }
-        val frame = android.widget.FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(slot, box)
-        }
-        if (sel) frame.addView(View(this).apply {     // coloured glow halo
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL; gradientType = GradientDrawable.RADIAL_GRADIENT
-                gradientRadius = 58 * d
-                colors = intArrayOf((tint and 0x00FFFFFF) or 0x88000000.toInt(), Color.TRANSPARENT)
+        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val side = (resources.displayMetrics.widthPixels / 2 - slot / 2).coerceAtLeast(0)
+        fun spacer() = View(this).apply { layoutParams = LinearLayout.LayoutParams(side, 1) }
+        rowv.addView(spacer())
+        val cells = ArrayList<LinearLayout>()
+        items.forEachIndexed { i, (value, label, custom) ->
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; isClickable = true
+                layoutParams = LinearLayout.LayoutParams(slot, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
-            layoutParams = android.widget.FrameLayout.LayoutParams((112*d).toInt(), (96*d).toInt(), Gravity.CENTER)
-        })
-        if (isOrb) {
-            val ringSz = ((if (sel) 92 else 70) * d).toInt()
-            frame.addView(View(this).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT)
-                    setStroke(((if (sel) 8 else 6)*d).toInt(), tint)
-                }
-                layoutParams = android.widget.FrameLayout.LayoutParams(ringSz, ringSz, Gravity.CENTER)
+            cell.addView(android.widget.FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(slot, cellH)
+                addView(render(value, base, custom),
+                    android.widget.FrameLayout.LayoutParams(base, base, Gravity.CENTER))
             })
-            val orbSz = ((if (sel) 62 else 46) * d).toInt()
-            frame.addView(View(this).apply {
-                background = orbDrawable(if (custom) "__pick__" else orbVal, orbColor, false, d)
-                layoutParams = android.widget.FrameLayout.LayoutParams(orbSz, orbSz, Gravity.CENTER)
+            cell.addView(TextView(this).apply {
+                text = label; textSize = 12f; gravity = Gravity.CENTER; setTextColor(SUB)
+                setPadding(0, (2*d).toInt(), 0, 0)
             })
-        } else {
-            val pw = ((if (sel) 110 else 88) * d).toInt(); val ph = ((if (sel) 96 else 76) * d).toInt()
-            frame.addView(View(this).apply {
-                background = PerspectivePad(tint, d)
-                layoutParams = android.widget.FrameLayout.LayoutParams(pw, ph, Gravity.CENTER)
-            })
+            cell.setOnClickListener {
+                centerCell(hsv, cell)
+                if (custom) onCustom() else onPick(value)
+            }
+            cells.add(cell); rowv.addView(cell)
         }
-        if (custom) frame.addView(iconView("ic_dropper", 20, Color.WHITE, d).apply {
-            layoutParams = android.widget.FrameLayout.LayoutParams(
-                (20*d).toInt(), (20*d).toInt(), Gravity.CENTER)
+        rowv.addView(spacer())
+        hsv.addView(rowv)
+
+        fun applyMag() {
+            val center = hsv.scrollX + hsv.width / 2f
+            val r = slot * 1.7f
+            cells.forEach { c ->
+                val cc = c.left + c.width / 2f
+                val f = (1f - Math.abs(cc - center) / r).coerceIn(0f, 1f)
+                val s = 0.62f + 0.55f * f * f
+                c.scaleX = s; c.scaleY = s; c.alpha = 0.45f + 0.55f * f
+                (c.getChildAt(1) as? TextView)?.setTextColor(if (f > 0.86f) ACCENT else SUB)
+            }
+        }
+        val settle = Runnable {
+            val center = hsv.scrollX + hsv.width / 2f
+            var best = -1; var bd = Float.MAX_VALUE
+            cells.forEachIndexed { i, c -> val cc = c.left + c.width / 2f
+                val dd = Math.abs(cc - center); if (dd < bd) { bd = dd; best = i } }
+            if (best >= 0) {
+                if (bd > 3*d) centerCell(hsv, cells[best])
+                val (v, _, custom) = items[best]
+                if (!custom) onPick(v)
+            }
+        }
+        hsv.setOnScrollChangeListener { _, _, _, _, _ ->
+            applyMag(); hsv.removeCallbacks(settle); hsv.postDelayed(settle, 150)
+        }
+        hsv.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                hsv.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                if (selIndex in cells.indices) centerCell(hsv, cells[selIndex])
+                applyMag()
+            }
         })
-        outer.addView(frame)
-        outer.addView(TextView(this).apply {
-            text = label; textSize = 12.5f; gravity = Gravity.CENTER
-            setTextColor(if (sel) ACCENT else SUB); setPadding(0, (6*d).toInt(), 0, 0)
-        })
-        return outer
+        return hsv
     }
+
+    private fun centerCell(hsv: HorizontalScrollView, cell: View) {
+        hsv.smoothScrollTo((cell.left + cell.width / 2 - hsv.width / 2).coerceAtLeast(0), 0)
+    }
+
 
     private fun buildTyping(d: Float) {
         add(boolCar("Auto-capitalize sentences", "autocap_on", true, d, "Capitalizes the first letter and letters after . ! ?"))
