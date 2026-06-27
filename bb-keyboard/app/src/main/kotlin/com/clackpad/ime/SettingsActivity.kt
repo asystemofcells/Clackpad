@@ -557,7 +557,8 @@ class SettingsActivity : Activity() {
             Opt("pad","Optical Pad", icon = "ic_mouse"),
             Opt("orb","Trackball Orb", icon = "ic_orb"),
             Opt("off","Off", icon = "ic_power", danger = true)
-        ), d, "Drag to move the text cursor. In portrait it sits centred in the function strip; in landscape it's the console pad. “Off” hides the portrait control."))
+        ), d, "Drag to move the text cursor. In portrait it sits centred in the function strip; in landscape it's the console pad. “Off” hides the portrait control.",
+            onPick = { reRenderSection() }))   // swap the colour picker to match the device
 
         add(sectionHeader("Precision Bloom", d))
         add(carSelect(null, "pad_bloom", "keyboard", listOf(
@@ -565,52 +566,152 @@ class SettingsActivity : Activity() {
             Opt("pad","Gridlined Pad", seg = "Pad")
         ), d, "When you engage the cursor: bloom a dot grid across the whole keyboard, or enlarge the pad with gridlines and keep the bloom inside it."))
 
-        add(boolCar("Lively trackball colour", "trackball_lively", false, d, "Continuously cycles the trackball hue instead of a static colour."))
-
-        add(sectionHeader("Trackball Colour", d))
-        add(orbPicker("trackball_color", "#8E7BFF", d))
-
-        // One picker drives both the optical-pad surface and the trackball's ring.
-        // Each option is a little perspective render of whichever you're using, so
-        // it reads cinematically instead of as a flat swatch.
-        val isOrb = (prefs.getString("port_cursor", "pad") ?: "pad") == "orb"
-        add(sectionHeader(if (isOrb) "Trackball Frame" else "Optical Pad Colour", d))
-        add(hint(if (isOrb) "Tints the ring around the trackball. Tap the eyedropper for any colour."
-                 else "Colours the optical pad surface. Tap the eyedropper for any colour.", d))
-        add(frameCards(d))
+        if ((prefs.getString("port_cursor", "pad") ?: "pad") != "off") {
+            val isOrb = (prefs.getString("port_cursor", "pad") ?: "pad") == "orb"
+            if (isOrb) add(boolCar("Lively trackball colour", "trackball_lively", false, d,
+                "Continuously cycles the trackball hue instead of a static colour."))
+            add(sectionHeader(if (isOrb) "Trackball — Colour & Ring" else "Optical Pad — Colour & Ring", d))
+            add(hint("A plus-shaped picker: slide LEFT/RIGHT for the ${if (isOrb) "ball" else "pad"} colour, UP/DOWN for the ring. The centred one is your pick.", d))
+            add(cursorCrossPicker(isOrb, d))
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(actionButton("🎨 Custom colour", d) {
+                val init = runCatching { Color.parseColor(prefs.getString("cursor_color", "#8E7BFF")) }.getOrDefault(ACCENT)
+                ColorPickerDialog.show(this, init) { c ->
+                    prefs.edit().putString("cursor_color", String.format("#%06X", 0xFFFFFF and c)).apply()
+                    notifyChanged(); reRenderSection() }
+            }.apply { (layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f; rightMargin = (6*d).toInt() } })
+            row.addView(actionButton("⭕ Custom ring", d) {
+                val init = runCatching { Color.parseColor(prefs.getString("cursor_ring", "#C9C9C9")) }.getOrDefault(0xFFC9C9C9.toInt())
+                ColorPickerDialog.show(this, init) { c ->
+                    prefs.edit().putString("cursor_ring", String.format("#%06X", 0xFFFFFF and c)).apply()
+                    notifyChanged(); reRenderSection() }
+            }.apply { (layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f; leftMargin = (6*d).toInt() } })
+            add(row)
+        }
     }
 
     /**
-     * Frame / surface colour picker shown as a horizontal strip of cinematic
-     * perspective previews — the optical pad (when the pad cursor is active) or
-     * the trackball + ring (when the orb is active), each rendered in the colour.
+     * Plus-shaped 2-D picker: the horizontal arm cycles the cursor COLOUR, the
+     * vertical arm cycles the RING. The centre shows the live combination, large
+     * and glowing; arms fall off (coverflow) toward the edges. Tap an arm cell to
+     * step that axis. Writes cursor_color / cursor_ring.
      */
-    private fun frameCards(d: Float): View {
-        val opts = listOf("" to "Silver", "#D4AF37" to "Gold", "#E8B4B8" to "Rose",
+    private fun cursorCrossPicker(isOrb: Boolean, d: Float): View {
+        val colours = if (isOrb)
+            listOf("#8E7BFF" to "Violet", "#6e6e6e" to "Graphite", "#E53935" to "Red",
+                "#1E88E5" to "Blue", "#43A047" to "Green", "#F9A825" to "Gold",
+                "marble:pearl" to "Pearl", "marble:onyx" to "Onyx")
+        else
+            listOf("#C9C9C9" to "Silver", "#6e6e6e" to "Graphite", "#1E88E5" to "Blue",
+                "#43A047" to "Green", "#8E7BFF" to "Violet", "#D4AF37" to "Gold")
+        val rings = listOf("#C9C9C9" to "Silver", "#D4AF37" to "Gold", "#E8B4B8" to "Rose",
             "#4A6FA5" to "Cobalt", "#43A047" to "Forest", "#8E7BFF" to "Violet")
-        val cur = prefs.getString("pad_tint", "") ?: ""
-        val isOrb = (prefs.getString("port_cursor", "pad") ?: "pad") == "orb"
-        val orbVal = prefs.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF"
-        val orbColor = runCatching { Color.parseColor(if (orbVal.startsWith("#")) orbVal else "#8E7BFF") }
-            .getOrDefault(ACCENT)
-        fun tintOf(v: String) = if (v.isEmpty()) 0xFFC9C9C9.toInt()
-            else runCatching { Color.parseColor(v) }.getOrDefault(0xFFC9C9C9.toInt())
-        fun choose(v: String) { prefs.edit().putString("pad_tint", v).apply(); notifyChanged(); reRenderSection() }
 
-        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
-            setPadding(0, (10*d).toInt(), 0, (4*d).toInt()) }
-        opts.forEach { (v, label) ->
-            rowv.addView(frameTile(tintOf(v), label, v.equals(cur, true), isOrb, orbVal, orbColor, d, false) { choose(v) })
+        val curC = prefs.getString("cursor_color", "") ?: ""
+        val curR = prefs.getString("cursor_ring", "") ?: ""
+        var ci = colours.indexOfFirst { it.first.equals(curC, true) }.let { if (it < 0) 0 else it }
+        var ri = rings.indexOfFirst { it.first.equals(curR, true) }.let { if (it < 0) 0 else it }
+        fun wrap(i: Int, n: Int) = ((i % n) + n) % n
+        fun colourAt(off: Int) = colours[wrap(ci + off, colours.size)]
+        fun ringAt(off: Int) = rings[wrap(ri + off, rings.size)]
+        fun ringColor(off: Int) = runCatching { Color.parseColor(ringAt(off).first) }.getOrDefault(0xFFC9C9C9.toInt())
+        fun setColour(off: Int) { prefs.edit().putString("cursor_color", colourAt(off).first).apply(); notifyChanged(); reRenderSection() }
+        fun setRing(off: Int) { prefs.edit().putString("cursor_ring", ringAt(off).first).apply(); notifyChanged(); reRenderSection() }
+
+        // sizes by distance from centre
+        fun sz(dist: Int) = when (dist) { 0 -> 78; 1 -> 52; else -> 38 }
+
+        fun centeredRow(v: View) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            addView(v)
         }
-        val customSel = cur.isNotEmpty() && opts.none { it.first.equals(cur, true) }
-        rowv.addView(frameTile(if (customSel) tintOf(cur) else 0xFF2A2A33.toInt(), "Custom",
-            customSel, isOrb, orbVal, orbColor, d, true) {
-            val init = runCatching { Color.parseColor(if (cur.isNotEmpty()) cur else "#C9C9C9") }.getOrDefault(ACCENT)
-            ColorPickerDialog.show(this, init) { c -> choose(String.format("#%06X", 0xFFFFFF and c)) }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, (8*d).toInt(), 0, (8*d).toInt())
+        }
+        // vertical arm (rings): up2, up1
+        container.addView(centeredRow(deviceMini(isOrb, colourAt(0).first, ringColor(-2), sz(2), false, d) { setRing(-2) }))
+        container.addView(centeredRow(deviceMini(isOrb, colourAt(0).first, ringColor(-1), sz(1), false, d) { setRing(-1) }))
+        // middle horizontal row (colours) with the glowing centre
+        val mid = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        fun cell(v: View, m: Int = (8*d).toInt()) { mid.addView(v, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = m; rightMargin = m }) }
+        cell(deviceMini(isOrb, colourAt(-2).first, ringColor(0), sz(2), false, d) { setColour(-2) })
+        cell(deviceMini(isOrb, colourAt(-1).first, ringColor(0), sz(1), false, d) { setColour(-1) })
+        cell(deviceMini(isOrb, colourAt(0).first, ringColor(0), sz(0), true, d) { setColour(0) })
+        cell(deviceMini(isOrb, colourAt(1).first, ringColor(0), sz(1), false, d) { setColour(1) })
+        cell(deviceMini(isOrb, colourAt(2).first, ringColor(0), sz(2), false, d) { setColour(2) })
+        container.addView(mid)
+        // vertical arm (rings): dn1, dn2
+        container.addView(centeredRow(deviceMini(isOrb, colourAt(0).first, ringColor(1), sz(1), false, d) { setRing(1) }))
+        container.addView(centeredRow(deviceMini(isOrb, colourAt(0).first, ringColor(2), sz(2), false, d) { setRing(2) }))
+
+        // labels: current colour · current ring
+        container.addView(TextView(this).apply {
+            text = "${colourAt(0).second}  ·  ${ringAt(0).second} ring"
+            textSize = 13f; gravity = Gravity.CENTER; setTextColor(ACCENT)
+            setPadding(0, (10*d).toInt(), 0, 0)
         })
-        scroller.addView(rowv)
-        return scroller
+        return container
+    }
+
+    /** A small device preview (orb or perspective pad) in [colourVal] with a
+     *  [ringColor] frame, sized [szDp]; the centre cell glows. */
+    private fun deviceMini(isOrb: Boolean, colourVal: String, ringColor: Int, szDp: Int,
+                           glow: Boolean, d: Float, onTap: () -> Unit): View {
+        val sz = (szDp * d).toInt()
+        val pad = (10*d).toInt()
+        val frame = android.widget.FrameLayout(this).apply {
+            isClickable = true; setOnClickListener { onTap() }
+            layoutParams = LinearLayout.LayoutParams(sz + pad*2, sz + pad*2)
+        }
+        if (glow) frame.addView(View(this).apply {
+            val gc = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#8E7BFF") }.getOrDefault(ACCENT)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; gradientType = GradientDrawable.RADIAL_GRADIENT
+                gradientRadius = (sz * 0.85f)
+                colors = intArrayOf((gc and 0x00FFFFFF) or 0x99000000.toInt(), Color.TRANSPARENT)
+            }
+            layoutParams = android.widget.FrameLayout.LayoutParams(sz + pad*2, sz + pad*2, Gravity.CENTER)
+        })
+        if (isOrb) {
+            val base = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#8E7BFF") }.getOrDefault(ACCENT)
+            // ring
+            frame.addView(View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT)
+                    setStroke((Math.max(4f, szDp*0.10f)*d).toInt(), ringColor)
+                }
+                layoutParams = android.widget.FrameLayout.LayoutParams(sz, sz, Gravity.CENTER)
+            })
+            // orb (inset inside the ring)
+            val inset = (Math.max(7f, szDp*0.16f)*d).toInt()
+            frame.addView(View(this).apply {
+                background = orbDrawable(colourVal, base, false, d)
+                layoutParams = android.widget.FrameLayout.LayoutParams(sz - inset*2, sz - inset*2, Gravity.CENTER)
+            })
+        } else {
+            val tint = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#C9C9C9") }.getOrDefault(0xFFC9C9C9.toInt())
+            // pad surface
+            frame.addView(View(this).apply {
+                background = PerspectivePad(tint, d)
+                layoutParams = android.widget.FrameLayout.LayoutParams(sz, (sz*0.82f).toInt(), Gravity.CENTER)
+            })
+            // ring frame around it
+            frame.addView(View(this).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = 6*d; setColor(Color.TRANSPARENT)
+                    setStroke((Math.max(3f, szDp*0.07f)*d).toInt(), ringColor)
+                }
+                layoutParams = android.widget.FrameLayout.LayoutParams(sz, (sz*0.82f).toInt(), Gravity.CENTER)
+            })
+        }
+        return frame
     }
 
     private fun frameTile(tint: Int, label: String, sel: Boolean, isOrb: Boolean,
@@ -1354,7 +1455,8 @@ class SettingsActivity : Activity() {
             else           -> { setGradientCenter(0.42f, 0.36f)
                 colors = intArrayOf(lighten(baseColor, 0.55f), baseColor, darken(baseColor, 0.30f)) }
         }
-        if (selected) setStroke((3*d).toInt(), Color.WHITE) else setStroke((1*d).toInt(), 0x33FFFFFF)
+        // No white selection ring — selection is shown by size + glow only.
+        setStroke((1*d).toInt(), 0x33FFFFFF)
     }
 
     /** Inline boolean rendered as a compact On/Off car button. */
