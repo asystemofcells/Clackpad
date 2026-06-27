@@ -1106,8 +1106,13 @@ let PUNC_ROW_H=0, PUNC_Y=0, SYM_ROW_H=0, SYM_Y=0, FR4_Y=0;
 let ADP_ROW_H=0, ADP_Y=0, FR_ADP_Y=0, FR_SYM_Y=0;
 let R1_Y,R2_Y,R3_Y,FR1_Y,FR2_Y,FR3_Y,SP_X,SP_Y,SP_W,SP_H,LIP_Y,BEZEL_Y,CASE_TOP,KBH;
 
+/** Candy/Jellybean/Blocky are discrete-key shapes with no metallic fret rails. */
+function fretsOn(){ return ['candy','jellybean','blocky'].indexOf(CFG.keyStyle)<0; }
+
 function computeLayout(){
-  const fh=CFG.fretH, kh=CFG.keyH||1.0;
+  // No-fret shapes still keep a small gap between rows so the keys read as
+  // discrete caps — just without the metal bar.
+  const fh=fretsOn()?CFG.fretH:8, kh=CFG.keyH||1.0;
   const COL_GAP=14;
   // Top bands: the suggestion strip grows with suggSize so large emoji/words can't
   // be cropped; the action strip is fixed (~1.5× the old toolbar).
@@ -2362,17 +2367,20 @@ function buildPortrait(){
     kb.appendChild(rail);
   }
 
-  /* ── silver fret bars (stretch between rails or edge-to-edge) ── */
-  const fretRows=[FR1_Y,FR2_Y,FR3_Y];
-  if(CFG.adaptiveRow) fretRows.push(FR_ADP_Y);  // fret above the adaptive row
-  if(CFG.symRow)      fretRows.push(FR_SYM_Y);  // fret above the sym/number row
-  if(CFG.puncRow)     fretRows.push(FR4_Y);     // fret above the punctuation row
-  fretRows.forEach(fy=>{
-    const fr=document.createElement('div'); fr.className='bbfret';
-    // Passport-style: frets run edge-to-edge (full width), under the rails.
-    fr.style.cssText='left:0;width:'+KBW+'px;top:'+fy+'px;height:'+CFG.fretH+'px';
-    kb.appendChild(fr);
-  });
+  /* ── silver fret bars (stretch between rails or edge-to-edge) ──
+     Candy/Jellybean/Blocky are fret-less discrete-key styles, so skip them. */
+  if(fretsOn()){
+    const fretRows=[FR1_Y,FR2_Y,FR3_Y];
+    if(CFG.adaptiveRow) fretRows.push(FR_ADP_Y);  // fret above the adaptive row
+    if(CFG.symRow)      fretRows.push(FR_SYM_Y);  // fret above the sym/number row
+    if(CFG.puncRow)     fretRows.push(FR4_Y);     // fret above the punctuation row
+    fretRows.forEach(fy=>{
+      const fr=document.createElement('div'); fr.className='bbfret';
+      // Passport-style: frets run edge-to-edge (full width), under the rails.
+      fr.style.cssText='left:0;width:'+KBW+'px;top:'+fy+'px;height:'+CFG.fretH+'px';
+      kb.appendChild(fr);
+    });
+  }
 
   /* ── key press popup bubble ── */
   kbPopupEl=document.createElement('div'); kbPopupEl.className='bbk-popup';

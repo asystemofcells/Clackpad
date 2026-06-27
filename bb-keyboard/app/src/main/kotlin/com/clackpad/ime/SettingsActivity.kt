@@ -462,14 +462,8 @@ class SettingsActivity : Activity() {
         ), d, "Themes the keys, lip, bezel, rails, toolbar and chin."))
 
         add(sectionHeader("Keycap Shape", d))
-        add(carSelect(null, "key_style", "soft", listOf(
-            Opt("soft","Soft", icon = "ic_shape_soft"),
-            Opt("sharp","Sharp", icon = "ic_shape_sharp"),
-            Opt("angled","Angled", icon = "ic_shape_angled"),
-            Opt("candy","Candy", seg = "Candy"),
-            Opt("jellybean","Jellybean", seg = "Jelly"),
-            Opt("blocky","Blocky", seg = "Block")
-        ), d, "Letter keys only. Soft/Sharp/Angled are the chiselled caps; Candy = glossy Palm-style pills, Jellybean = domed BlackBerry caps, Blocky = flat Android chiclets. Watch it live below."))
+        add(hint("Letter keys only. Candy, Jellybean & Blocky are fret-less discrete-key styles (no metal rails). Watch it live below.", d))
+        add(keyShapeCards(d))
 
         add(sectionHeader("Glide Trail", d))
         add(carSelect(null, "glide_color", "", listOf(
@@ -1067,6 +1061,91 @@ class SettingsActivity : Activity() {
         }
         scroller.addView(rowv)
         return scroller
+    }
+
+    /**
+     * Keycap-shape picker as a horizontal strip of live mini-keycap previews
+     * (matches the rows & rails tiles). Each tile draws a representative cap with
+     * the shape's silhouette + gloss and an "A"; tap to select.
+     */
+    private fun keyShapeCards(d: Float): View {
+        val shapes = listOf(
+            "soft" to "Soft", "sharp" to "Sharp", "angled" to "Angled",
+            "candy" to "Candy", "jellybean" to "Jellybean", "blocky" to "Blocky")
+        val cur = prefs.getString("key_style", "soft") ?: "soft"
+        val tile = (104*d).toInt()
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (10*d).toInt(), 0, (4*d).toInt()) }
+        shapes.forEach { (key, label) ->
+            val sel = key.equals(cur, true)
+            val outer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                isClickable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { rightMargin = (12*d).toInt() }
+            }
+            val frame = android.widget.FrameLayout(this).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = 16*d
+                    colors = intArrayOf(0xFF2B2B33.toInt(), 0xFF141418.toInt())
+                    orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                    setStroke(((if (sel) 2.5f else 1f)*d).toInt(),
+                        if (sel) ACCENT else Color.parseColor("#2A2738"))
+                }
+                clipToOutline = true
+                layoutParams = LinearLayout.LayoutParams(tile, tile)
+            }
+            val capW = (62*d).toInt(); val capH = (54*d).toInt()
+            frame.addView(View(this).apply {
+                background = keycapPreview(key, capH, d)
+                layoutParams = android.widget.FrameLayout.LayoutParams(capW, capH, Gravity.CENTER)
+            })
+            frame.addView(TextView(this).apply {
+                text = "A"; textSize = 22f; setTextColor(if (sel) FG else Color.parseColor("#D8D8E0"))
+                setTypeface(null, Typeface.BOLD)
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+            })
+            outer.addView(frame)
+            outer.addView(TextView(this).apply {
+                text = label; textSize = 13f; gravity = Gravity.CENTER
+                setTextColor(if (sel) ACCENT else SUB); setPadding(0, (9*d).toInt(), 0, 0)
+            })
+            outer.setOnClickListener {
+                prefs.edit().putString("key_style", key).apply()
+                notifyChanged(); showSection("appearance")
+            }
+            rowv.addView(outer)
+        }
+        scroller.addView(rowv)
+        return scroller
+    }
+
+    /** A mini metallic keycap drawable shaped per [shape] (base + top gloss). */
+    private fun keycapPreview(shape: String, hPx: Int, d: Float): android.graphics.drawable.Drawable {
+        val r = when (shape) {
+            "candy"     -> hPx / 2f           // full pill
+            "jellybean" -> 24*d
+            "blocky"    -> 4*d
+            "sharp"     -> 5*d
+            "angled"    -> 7*d
+            else        -> 14*d               // soft
+        }
+        val base = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF52525C.toInt(), 0xFF34343C.toInt(), 0xFF1C1C22.toInt())).apply {
+            cornerRadius = r; setStroke((1*d).toInt(), 0x33FFFFFF)
+        }
+        // top specular gloss — bigger/wetter for candy, faint for blocky
+        val glossTop = when (shape) { "candy" -> 0xCCFFFFFF.toInt(); "blocky" -> 0x33FFFFFF.toInt(); else -> 0x66FFFFFF.toInt() }
+        val gloss = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(glossTop, 0x00FFFFFF)).apply { cornerRadius = r }
+        val layers = android.graphics.drawable.LayerDrawable(arrayOf(base, gloss))
+        // inset the gloss so it reads as a highlight sitting on the cap's upper half
+        val ins = (3*d).toInt()
+        layers.setLayerInset(1, ins, ins, ins, (hPx * 0.5f).toInt())
+        return layers
     }
 
     /** One material-preview tile: studio backdrop + lit sphere + contact shadow. */
