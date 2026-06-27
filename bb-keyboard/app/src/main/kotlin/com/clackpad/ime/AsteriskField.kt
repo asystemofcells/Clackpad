@@ -15,11 +15,13 @@ import android.view.View
 class AsteriskField(context: Context) : View(context) {
 
     private val d = resources.displayMetrics.density
-    private val cell = 58 * d                 // grid spacing
-    private val arm = cell * 0.26f            // asterisk arm length
+    private val cell = 64 * d                 // grid spacing
+    private val arm = cell * 0.30f            // asterisk arm length
+    // Match the logo asterisk: thick bars with flat (butt) ends, not thin hairlines.
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeWidth = 1.5f * d
-        strokeCap = Paint.Cap.ROUND; color = 0xFFFFFFFF.toInt()
+        style = Paint.Style.STROKE; strokeWidth = 3.4f * d
+        strokeCap = Paint.Cap.BUTT; strokeJoin = Paint.Join.MITER
+        color = 0xFFFFFFFF.toInt()
     }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
 
@@ -33,7 +35,7 @@ class AsteriskField(context: Context) : View(context) {
         override fun run() {
             if (!running) return
             invalidate()
-            postDelayed(this, 70)            // ~14 fps — gentle, battery-friendly
+            postDelayed(this, 50)            // ~20 fps — smooth morph, still light
         }
     }
 
@@ -46,9 +48,9 @@ class AsteriskField(context: Context) : View(context) {
         // pick a few morpher cells in the visible (upper) band
         val visRows = Math.max(1, (h * 0.42f / cell).toInt())
         val rnd = java.util.Random(42)
-        morphers = (0 until Math.max(3, cols * visRows / 14)).map {
+        morphers = (0 until Math.max(3, cols * visRows / 10)).map {
             Morpher(rnd.nextInt(Math.max(1, cols)), rnd.nextInt(Math.max(1, visRows)),
-                rnd.nextFloat() * 6.28f, 0.6f + rnd.nextFloat() * 0.8f)
+                rnd.nextFloat() * 6.28f, 1.8f + rnd.nextFloat() * 1.8f)
         }
     }
 

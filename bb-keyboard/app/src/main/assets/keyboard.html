@@ -503,18 +503,23 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbclip-clear{color:var(--v);font-size:28px;font-weight:600;cursor:pointer;padding:6px 14px;border-radius:10px;
   background:rgba(142,123,255,.12);border:1px solid rgba(142,123,255,.28);}
 .bbclip-clear:active{background:rgba(142,123,255,.28);}
-/* physical-style clipboard buttons (Clear all / Done) */
-.bbclip-btn{font-size:30px;font-weight:700;cursor:pointer;padding:18px 34px;border-radius:16px;color:#e8e6f5;
+/* physical-style clipboard buttons (Clear all / Done) — large, easy hit targets */
+.bbclip-btn{font-size:36px;font-weight:700;cursor:pointer;padding:24px 46px;border-radius:18px;color:#e8e6f5;
   background:linear-gradient(180deg,#2a2740,#1a1828);
   border:1px solid rgba(255,255,255,.14);border-top-color:rgba(255,255,255,.22);
-  box-shadow:0 5px 0 rgba(0,0,0,.55),0 8px 14px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.12);
-  transition:transform .05s,box-shadow .05s;user-select:none;}
-.bbclip-btn:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.55),0 3px 8px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.1);}
+  box-shadow:0 6px 0 rgba(0,0,0,.55),0 10px 16px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.12);
+  transition:transform .05s,box-shadow .05s;user-select:none;white-space:nowrap;}
+.bbclip-btn:active{transform:translateY(5px);box-shadow:0 1px 0 rgba(0,0,0,.55),0 3px 8px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.1);}
 .bbclip-btn.primary{color:#fff;background:linear-gradient(180deg,#6f5fd6,#4a3fae);border-color:rgba(142,123,255,.6);
   box-shadow:0 5px 0 #2a2363,0 8px 14px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.2);}
 .bbclip-btn.primary:active{box-shadow:0 1px 0 #2a2363,0 3px 8px rgba(0,0,0,.5);}
+/* vertical scrolling list of clips */
+.bbclip-list{flex:1;display:flex;flex-direction:column;gap:14px;overflow-y:auto;overflow-x:hidden;
+  scrollbar-width:none;padding:4px 2px 8px;}
+.bbclip-list::-webkit-scrollbar{display:none;}
 /* sample/how-to cards shown when the clipboard is empty */
-.bbclip-card.sample{border-style:dashed;opacity:.9;cursor:default;background:linear-gradient(180deg,#191922,#121218);}
+.bbclip-item.sample{border-style:dashed;opacity:.9;cursor:default;align-items:flex-start;
+  background:linear-gradient(180deg,#191922,#121218);}
 .bbclip-shdr{color:var(--v);font-size:22px;font-weight:700;margin-bottom:12px;letter-spacing:.05em;text-transform:uppercase;}
 .bbclip-stip{color:#cfcbe6;font-size:29px;line-height:1.32;}
 .bbclip-empty{color:var(--dim);font-size:30px;text-align:center;padding:60px 0;opacity:.7;}
@@ -1515,6 +1520,7 @@ function typeChar(ch, forceUpper){
   if(/[a-z]/i.test(out)) curWord+=out.toLowerCase(); else curWord='';
   shiftUsed=true;
   if(shiftOn&&!capsLock&&!shiftHeld) setShift(false);
+  autoSpaceComma(out);
   refreshSugg();
 }
 function pressKey(reg, forceUpper){
@@ -1531,7 +1537,7 @@ function pressKey(reg, forceUpper){
     fixLoneI();
     if(autoPairHandle(reg.p)){ checkAutoCap(); refreshSugg(); return; }
     if(bridge) bridge.commitText(reg.p);
-    typedBuffer+=reg.p; curWord=''; checkAutoCap(); refreshSugg(); return;
+    typedBuffer+=reg.p; curWord=''; autoSpaceComma(reg.p); checkAutoCap(); refreshSugg(); return;
   }
   if(reg.isSym){
     fixLoneI();
@@ -1598,11 +1604,20 @@ function handleListContinue(){
   }
   return false;
 }
+/** After a comma, auto-insert a trailing space so you get ", " without reaching
+ *  for the spacebar. Skipped if a space is already the previous char. */
+function autoSpaceComma(ch){
+  if(ch!==',') return;
+  if(typedBuffer.endsWith(', ')) return;
+  if(bridge) bridge.commitText(' ');
+  typedBuffer+=' '; curWord='';
+}
 /** Commit a punctuation char (used by the spacebar pull-gesture: right→',' left→'.'). */
 function typePunct(ch){
   fixLoneI();
   if(bridge) bridge.commitText(ch);
   typedBuffer+=ch; curWord='';
+  autoSpaceComma(ch);
   fbKey();
   checkAutoCap(); refreshSugg();
 }
@@ -2355,49 +2370,38 @@ function buildClipboard(){
   const done=document.createElement('div'); done.className='bbclip-btn primary'; done.textContent='Done';
   done.addEventListener('click',hideClipboard);
   right.append(clear,done); top.append(title,right); clipPanelEl.appendChild(top);
-  // Coverflow: horizontally-scrolling preview cards, the centred one magnified.
-  const flow=document.createElement('div'); flow.className='bbclip-flow sc';
+  // Simple, reliable vertical list — newest first. Tap a row to paste, × to forget.
+  const list=document.createElement('div'); list.className='bbclip-list';
   if(!clips.length){
-    // Empty state: how-to sample cards so the feature explains itself.
+    // Empty state: how-to cards so the feature explains itself.
     const SAMPLES=[
       ['How it works','Copy text in any app — it lands here automatically, newest first.'],
-      ['Paste','Tap a card to drop that text straight into what you\'re typing.'],
-      ['Tidy up','Hit × on a card to forget it, or “Clear all” to wipe the history.']
+      ['Paste','Tap a row to drop that text straight into what you\'re typing.'],
+      ['Tidy up','Hit × on a row to forget it, or “Clear all” to wipe the history.']
     ];
     SAMPLES.forEach(([h,b])=>{
-      const card=document.createElement('div'); card.className='bbclip-card sample';
+      const card=document.createElement('div'); card.className='bbclip-item sample';
+      const wrap=document.createElement('div'); wrap.style.flex='1';
       const hd=document.createElement('div'); hd.className='bbclip-shdr'; hd.textContent=h;
       const t=document.createElement('div'); t.className='bbclip-stip'; t.textContent=b;
-      card.append(hd,t); flow.appendChild(card);
+      wrap.append(hd,t); card.appendChild(wrap); list.appendChild(card);
     });
-    clipPanelEl.appendChild(flow);
-    flow.addEventListener('scroll',()=>applyMag(flow),{passive:true});
-    padStripEnds(flow);
-    const f0=flow.querySelector('.bbclip-card'); if(f0) centerStripOn(flow,f0);
-    applyMag(flow); return;
+    clipPanelEl.appendChild(list); return;
   }
   clips.forEach(txt=>{
-    const card=document.createElement('div'); card.className='bbclip-card';
-    const t=document.createElement('div'); t.className='bbclip-ctext'; t.textContent=txt;
-    const foot=document.createElement('div'); foot.className='bbclip-cfoot';
-    const len=document.createElement('div'); len.className='bbclip-clen'; len.textContent=txt.length+' chars';
+    const item=document.createElement('div'); item.className='bbclip-item';
+    const t=document.createElement('div'); t.className='bbclip-text'; t.textContent=txt;
     const del=document.createElement('div'); del.className='bbclip-del'; del.textContent='×';
-    foot.append(len,del);
-    card.append(t,foot);
-    card.addEventListener('click',()=>{
+    item.append(t,del);
+    item.addEventListener('click',()=>{
       if(bridge) bridge.commitText(txt);
       if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
       hideClipboard();
     });
     del.addEventListener('click',e=>{ e.stopPropagation(); if(bridge&&bridge.clipDelete) bridge.clipDelete(txt); buildClipboard(); });
-    flow.appendChild(card);
+    list.appendChild(item);
   });
-  clipPanelEl.appendChild(flow);
-  flow.addEventListener('scroll',()=>applyMag(flow),{passive:true});
-  padStripEnds(flow);
-  const firstCard=flow.querySelector('.bbclip-card');
-  if(firstCard) centerStripOn(flow,firstCard);
-  applyMag(flow);
+  clipPanelEl.appendChild(list);
 }
 
 function buildNumpad(){

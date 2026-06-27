@@ -136,6 +136,7 @@ class SettingsActivity : Activity() {
         super.onResume()
         // Setup state changes outside the app (granting permissions, switching IME),
         // so refresh ticks and re-render whatever's on screen.
+        lastSetupSig = setupSig()
         when (currentSection) {
             null     -> showHome()
             "setup"  -> showSection("setup")
@@ -144,6 +145,26 @@ class SettingsActivity : Activity() {
     }
 
     override fun onPause() { asteriskField?.stop(); super.onPause() }
+
+    // The IME picker and overlay-permission prompts are dialogs that don't
+    // trigger onResume, so the checklist ticks would go stale. Re-render when the
+    // window regains focus, but only if a setup state actually changed (avoids
+    // rebuild flicker on every focus event).
+    private var lastSetupSig = ""
+    private fun setupSig(): String =
+        "${imeEnabled()}|${imeSelected()}|${AndroidSettings.canDrawOverlays(this)}|" +
+        "${ShizukuMouseController.available() && ShizukuMouseController.hasPermission()}"
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) return
+        val sig = setupSig()
+        if (sig == lastSetupSig) return
+        lastSetupSig = sig
+        when (currentSection) {
+            null    -> showHome()
+            "setup" -> showSection("setup")
+        }
+    }
 
     override fun onBackPressed() {
         if (currentSection != null) showHome() else super.onBackPressed()
@@ -273,7 +294,7 @@ class SettingsActivity : Activity() {
         checklistRow("Switch to Clackpad", imeSelected(), d) {
             (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
         },
-        checklistRow("Allow display over other apps", AndroidSettings.canDrawOverlays(this), d) {
+        checklistRow("Allow display over other apps (optional)", AndroidSettings.canDrawOverlays(this), d) {
             runCatching { startActivity(Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
         },
         checklistRow("Enable system pointer (Shizuku, optional)",
@@ -613,10 +634,93 @@ class SettingsActivity : Activity() {
     }
 
     private fun buildAbout(d: Float) {
-        add(hint("Clackpad · on-device keyboard. No keystrokes leave your device; nothing is collected, stored, or shared. AI features run entirely on-device.", d))
+        // Product card: logo + name + version.
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (6*d).toInt(), 0, (10*d).toInt())
+        }
+        val logoId = resources.getIdentifier("ic_launcher", "mipmap", packageName)
+        if (logoId != 0) head.addView(ImageView(this).apply {
+            setImageResource(logoId)
+            layoutParams = LinearLayout.LayoutParams((54*d).toInt(), (54*d).toInt())
+                .apply { rightMargin = (16*d).toInt() }
+        })
+        head.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(this@SettingsActivity).apply {
+                text = "Clackpad"; textSize = 22f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = "The tactile split keyboard  ·  v${appVersion()}"
+                textSize = 13f; setTextColor(SUB)
+            })
+        })
+        add(head)
+        add(hint("Metallic keycaps, a joystick & optical trackpad, glide typing and on-device AI. No keystrokes leave your device — nothing is collected, stored, or shared.", d))
+
+        add(sectionHeader("More from mdhv", d))
+        add(appCard("ic_animalcules", "Animalcules", "A living world of microbes in your pocket.",
+            "https://mdhv.xyz/animalcules", d))
+        add(appCard("ic_ide", "mdhv IDE", "A real code editor & LLM playground for mobile.",
+            "https://mdhv.xyz", d))
+
+        add(sectionHeader("Links", d))
+        add(stepLink("Website — mdhv.xyz", "https://mdhv.xyz", d))
         add(stepLink("Privacy policy", "https://mdhv.xyz/clackpad/privacy", d))
-        add(stepLink("Developer — mdhv.xyz", "https://mdhv.xyz", d))
-        add(hint("Icons: Streamline “Sharp” set (CC BY 4.0).", d))
+        add(hint("Icons: Streamline “Sharp” & Lucide sets (CC BY 4.0).", d))
+    }
+
+    private fun appVersion(): String =
+        runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "" }.getOrDefault("")
+
+    /** A tappable card promoting one of the developer's other apps. */
+    private fun appCard(iconRes: String, name: String, tagline: String, url: String, d: Float): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#101018")); cornerRadius = 16*d
+                setStroke((1*d).toInt(), Color.parseColor("#23202F"))
+            }
+            setPadding((16*d).toInt(), (14*d).toInt(), (16*d).toInt(), (14*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (8*d).toInt() }
+            isClickable = true
+            setOnClickListener {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+        }
+        // icon in a rounded tile
+        val tile = android.widget.FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = 13*d
+                colors = intArrayOf(0xFF2A2740.toInt(), 0xFF15131F.toInt())
+                orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                setStroke((1*d).toInt(), 0x33FFFFFF)
+            }
+            layoutParams = LinearLayout.LayoutParams((48*d).toInt(), (48*d).toInt())
+                .apply { rightMargin = (14*d).toInt() }
+        }
+        tile.addView(iconView(iconRes, 26, FG, d).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                (26*d).toInt(), (26*d).toInt(), Gravity.CENTER)
+        })
+        row.addView(tile)
+        row.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(TextView(this@SettingsActivity).apply {
+                text = name; textSize = 16f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = tagline; textSize = 12.5f; setTextColor(SUB)
+            })
+        })
+        row.addView(TextView(this).apply {
+            text = "↗"; textSize = 18f; setTextColor(ACCENT)
+            setPadding((10*d).toInt(), 0, 0, 0)
+        })
+        return row
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -818,7 +922,9 @@ class SettingsActivity : Activity() {
                     gradientRadius = 72 * d
                 }
                 else GradientDrawable().apply { setColor(color) }
-        g.cornerRadius = 9 * d
+        // Flush, edge-to-edge fill — the rounded outer corners come from the
+        // container's clipToOutline, so the colour reads as the WHOLE button.
+        g.cornerRadius = 0f
         if (selected) g.setStroke((3*d).toInt(), Color.WHITE) else g.setStroke((1*d).toInt(), 0x22FFFFFF)
         return g
     }
@@ -908,8 +1014,8 @@ class SettingsActivity : Activity() {
             }
         })
         if (custom) fr.addView(iconView("ic_dropper", 22, Color.WHITE, d).apply {
-            (layoutParams as android.widget.FrameLayout.LayoutParams).gravity = Gravity.CENTER
-            (layoutParams as android.widget.FrameLayout.LayoutParams).topMargin = -(6*d).toInt()
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                (22*d).toInt(), (22*d).toInt(), Gravity.CENTER).apply { topMargin = -(6*d).toInt() }
         })
         return fr
     }
@@ -1414,7 +1520,8 @@ class SettingsActivity : Activity() {
         // content: paperclip for Custom; waveform otherwise
         if (value == "custom") {
             frame.addView(iconView("ic_clip", 44, Color.parseColor("#CFCFE0"), d).apply {
-                (layoutParams as android.widget.FrameLayout.LayoutParams).gravity = Gravity.CENTER
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    (44*d).toInt(), (44*d).toInt(), Gravity.CENTER)
             })
         } else {
             frame.addView(LinearLayout(this).apply {
