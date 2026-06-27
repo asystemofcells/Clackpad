@@ -571,13 +571,129 @@ class SettingsActivity : Activity() {
             if (isOrb) add(boolCar("Lively trackball colour", "trackball_lively", false, d,
                 "Continuously cycles the trackball hue instead of a static colour."))
             val noun = if (isOrb) "Trackball" else "Optical Pad"
-            add(sectionHeader("$noun Colour", d))
-            add(hint("Scroll the strip — the centred ${if (isOrb) "ball" else "pad"} is your pick. The last tile (eyedropper) is any custom colour.", d))
-            add(cursorCoverflow(isOrb, ring = false, d))
-            add(sectionHeader("$noun Ring", d))
-            add(hint("Scroll for the ring/frame colour around the ${if (isOrb) "ball" else "pad"}.", d))
-            add(cursorCoverflow(isOrb, ring = true, d))
+            add(sectionHeader("$noun Colour & Ring", d))
+            add(hint("Swipe LEFT/RIGHT to change the ${if (isOrb) "ball" else "pad"} colour, UP/DOWN to change the ring. The centred one is your pick.", d))
+            add(cursorPlusPicker(isOrb, d))
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+                setPadding(0, (8*d).toInt(), 0, 0) }
+            row.addView(actionButton("🎨 Custom colour", d) {
+                val initC = runCatching { Color.parseColor(prefs.getString("cursor_color", "#8E7BFF")) }.getOrDefault(ACCENT)
+                ColorPickerDialog.show(this, initC) { c ->
+                    prefs.edit().putString("cursor_color", String.format("#%06X", 0xFFFFFF and c)).apply()
+                    notifyChanged(); reRenderSection() }
+            }.apply { (layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f; rightMargin = (6*d).toInt() } })
+            row.addView(actionButton("⭕ Custom ring", d) {
+                val initC = runCatching { Color.parseColor(prefs.getString("cursor_ring", "#C9C9C9")) }.getOrDefault(0xFFC9C9C9.toInt())
+                ColorPickerDialog.show(this, initC) { c ->
+                    prefs.edit().putString("cursor_ring", String.format("#%06X", 0xFFFFFF and c)).apply()
+                    notifyChanged(); reRenderSection() }
+            }.apply { (layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f; leftMargin = (6*d).toInt() } })
+            add(row)
         }
+    }
+
+    /**
+     * The plus picker: device in the centre, colour neighbours on the horizontal
+     * arm, ring neighbours on the vertical arm. A drag locks to ONE axis — swipe
+     * horizontally to step the colour, vertically to step the ring (coverflow
+     * falloff toward the arms). Updates in place; no scroll jump.
+     */
+    private fun cursorPlusPicker(isOrb: Boolean, d: Float): View {
+        val colours = if (isOrb)
+            listOf("#8E7BFF" to "Violet", "#6e6e6e" to "Graphite", "#E53935" to "Red",
+                "#1E88E5" to "Blue", "#43A047" to "Green", "#F9A825" to "Gold",
+                "marble:pearl" to "Pearl", "marble:onyx" to "Onyx")
+        else
+            listOf("#1c1c1c" to "Black", "#3a3a3a" to "Dark Grey", "#C9C9C9" to "Silver",
+                "#1E88E5" to "Blue", "#43A047" to "Green", "#8E7BFF" to "Violet", "#D4AF37" to "Gold")
+        val rings = listOf("#C9C9C9" to "Silver", "#D4AF37" to "Gold", "#E8B4B8" to "Rose",
+            "#4A6FA5" to "Cobalt", "#43A047" to "Forest", "#8E7BFF" to "Violet")
+        fun wrap(i: Int, n: Int) = ((i % n) + n) % n
+        var ci = colours.indexOfFirst { it.first.equals(prefs.getString("cursor_color", "") ?: "", true) }.let { if (it < 0) 0 else it }
+        var ri = rings.indexOfFirst { it.first.equals(prefs.getString("cursor_ring", "") ?: "", true) }.let { if (it < 0) 0 else it }
+
+        val stageH = (250*d).toInt()
+        val stage = android.widget.FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stageH)
+        }
+        val label = TextView(this).apply {
+            textSize = 13f; gravity = Gravity.CENTER; setTextColor(ACCENT)
+        }
+
+        val hx = 66*d; val vy = 60*d
+        fun ringColAt(off: Int) = runCatching { Color.parseColor(rings[wrap(ri+off, rings.size)].first) }.getOrDefault(0xFFC9C9C9.toInt())
+        fun cell(colourVal: String, ringCol: Int?, szDp: Int, glow: Boolean, tx: Float, ty: Float) {
+            val sz = (szDp*d).toInt()
+            val holder = android.widget.FrameLayout(this).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams((szDp*d).toInt()+(28*d).toInt(), (szDp*d).toInt()+(28*d).toInt(), Gravity.CENTER)
+                translationX = tx; translationY = ty
+            }
+            if (glow) holder.addView(View(this).apply {
+                val gc = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#8E7BFF") }.getOrDefault(ACCENT)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL
+                    gradientType = GradientDrawable.RADIAL_GRADIENT; gradientRadius = sz*0.9f
+                    colors = intArrayOf((gc and 0x00FFFFFF) or 0x99000000.toInt(), Color.TRANSPARENT) }
+                layoutParams = android.widget.FrameLayout.LayoutParams(sz+(28*d).toInt(), sz+(28*d).toInt(), Gravity.CENTER)
+            })
+            holder.addView(cursorDeviceMini(isOrb, colourVal, ringCol, sz, false, d).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(sz, sz, Gravity.CENTER)
+            })
+            stage.addView(holder)
+        }
+        fun rebuild() {
+            stage.removeAllViews()
+            // vertical ring arm (uses current colour)
+            val curColour = colours[ci].first
+            cell(curColour, ringColAt(-2), 36, false, 0f, -2*vy)
+            cell(curColour, ringColAt(-1), 50, false, 0f, -vy)
+            cell(curColour, ringColAt(2),  36, false, 0f,  2*vy)
+            cell(curColour, ringColAt(1),  50, false, 0f,  vy)
+            // horizontal colour arm (uses current ring)
+            val curRing = ringColAt(0)
+            cell(colours[wrap(ci-2, colours.size)].first, curRing, 36, false, -2*hx, 0f)
+            cell(colours[wrap(ci-1, colours.size)].first, curRing, 50, false, -hx, 0f)
+            cell(colours[wrap(ci+1, colours.size)].first, curRing, 50, false,  hx, 0f)
+            cell(colours[wrap(ci+2, colours.size)].first, curRing, 36, false,  2*hx, 0f)
+            // centre — big + glow
+            cell(curColour, curRing, 76, true, 0f, 0f)
+            label.text = "${colours[ci].second}  ·  ${rings[ri].second} ring"
+        }
+        fun commit() {
+            prefs.edit().putString("cursor_color", colours[ci].first)
+                .putString("cursor_ring", rings[ri].first).apply()
+            notifyChanged()
+        }
+        rebuild()
+
+        val slop = 8*d; val step = 64*d
+        var downX = 0f; var downY = 0f; var axis = 0   // 0 none, 1 horiz, 2 vert
+        stage.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; axis = 0; v.parent?.requestDisallowInterceptTouchEvent(true); true }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = e.x - downX; val dy = e.y - downY
+                    if (axis == 0 && (Math.abs(dx) > slop || Math.abs(dy) > slop)) axis = if (Math.abs(dx) >= Math.abs(dy)) 1 else 2
+                    var changed = false
+                    if (axis == 1) {
+                        while (downX - e.x > step) { ci = wrap(ci+1, colours.size); downX -= step; changed = true }
+                        while (e.x - downX > step) { ci = wrap(ci-1, colours.size); downX += step; changed = true }
+                    } else if (axis == 2) {
+                        while (downY - e.y > step) { ri = wrap(ri+1, rings.size); downY -= step; changed = true }
+                        while (e.y - downY > step) { ri = wrap(ri-1, rings.size); downY += step; changed = true }
+                    }
+                    if (changed) { rebuild(); commit() }
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { axis = 0; commit(); true }
+                else -> true
+            }
+        }
+
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        wrap.addView(stage)
+        wrap.addView(label, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4*d).toInt() })
+        return wrap
     }
 
     /**
