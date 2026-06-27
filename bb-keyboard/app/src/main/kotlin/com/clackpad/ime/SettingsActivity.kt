@@ -921,11 +921,16 @@ class SettingsActivity : Activity() {
                     setGradientCenter(0.40f, 0.33f)
                     gradientRadius = 72 * d
                 }
-                else GradientDrawable().apply { setColor(color) }
+                // Glossy keycap-style vertical sheen so the colour reads as a
+                // physical BUTTON filling the whole segment, not a flat painted box.
+                else GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(lighten(color, 0.22f), color, darken(color, 0.20f)))
         // Flush, edge-to-edge fill — the rounded outer corners come from the
         // container's clipToOutline, so the colour reads as the WHOLE button.
         g.cornerRadius = 0f
-        if (selected) g.setStroke((3*d).toInt(), Color.WHITE) else g.setStroke((1*d).toInt(), 0x22FFFFFF)
+        // No outline when unselected (the box outline was what made it look "boxed");
+        // the chosen colour gets a crisp white ring.
+        if (selected) g.setStroke((3*d).toInt(), Color.WHITE)
         return g
     }
     private fun lighten(c: Int, f: Float): Int = Color.rgb(
@@ -945,34 +950,43 @@ class SettingsActivity : Activity() {
      * tile is an eyedropper for any custom colour. (Material honesty throughout.)
      */
     private fun orbPicker(key: String, def: String, d: Float): View {
-        val presets = listOf("#8E7BFF","#6e6e6e","#E53935","#1E88E5","#43A047","#F9A825",
-                             "marble:pearl","marble:onyx")
-        val items = presets + listOf("__pick__")
+        val presets = listOf(
+            "#8E7BFF" to "Violet", "#6e6e6e" to "Graphite", "#E53935" to "Red",
+            "#1E88E5" to "Blue", "#43A047" to "Green", "#F9A825" to "Gold",
+            "marble:pearl" to "Pearl", "marble:onyx" to "Onyx")
+        val items = presets + listOf("__pick__" to "Custom")
         val cur = prefs.getString(key, def) ?: def
         fun choose(v: String) { prefs.edit().putString(key, v).apply(); notifyChanged(); showSection(currentSection ?: return) }
 
-        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val perRow = 4
-        var row: LinearLayout? = null
-        items.forEachIndexed { i, v ->
-            if (i % perRow == 0) {
-                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                grid.addView(row, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = (10*d).toInt() })
-            }
+        // Horizontal scrolling strip of material cards (matches the rows & rails tiles).
+        val side = (108*d).toInt()
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (10*d).toInt(), 0, (4*d).toInt()) }
+        items.forEach { (v, label) ->
             val isCustom = v == "__pick__"
-            val sel = if (isCustom) presets.none { it.equals(cur, true) } else v.equals(cur, true)
+            val sel = if (isCustom) presets.none { it.first.equals(cur, true) } else v.equals(cur, true)
+            val outer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { rightMargin = (12*d).toInt() }
+            }
             val tile = materialTile(if (isCustom && sel) cur else v, sel, isCustom, d) {
                 if (isCustom) {
                     val init = runCatching { Color.parseColor(cur) }.getOrDefault(ACCENT)
                     ColorPickerDialog.show(this, init) { c -> choose(String.format("#%06X", 0xFFFFFF and c)) }
                 } else choose(v)
             }
-            row!!.addView(tile, LinearLayout.LayoutParams(0, (88*d).toInt(), 1f)
-                .apply { if (i % perRow != perRow - 1) rightMargin = (10*d).toInt() })
+            outer.addView(tile, LinearLayout.LayoutParams(side, side))
+            outer.addView(TextView(this).apply {
+                text = label; textSize = 13f; gravity = Gravity.CENTER
+                setTextColor(if (sel) ACCENT else SUB); setPadding(0, (9*d).toInt(), 0, 0)
+            })
+            rowv.addView(outer)
         }
-        return grid
+        scroller.addView(rowv)
+        return scroller
     }
 
     /** One material-preview tile: studio backdrop + lit sphere + contact shadow. */

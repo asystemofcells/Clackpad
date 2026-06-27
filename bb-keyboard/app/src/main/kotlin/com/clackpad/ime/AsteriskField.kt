@@ -15,15 +15,24 @@ import android.view.View
 class AsteriskField(context: Context) : View(context) {
 
     private val d = resources.displayMetrics.density
-    private val cell = 64 * d                 // grid spacing
-    private val arm = cell * 0.30f            // asterisk arm length
+    private val cell = 66 * d                 // grid spacing
+    private val arm = cell * 0.27f            // asterisk arm length (chunky, like the logo)
     // Match the logo asterisk: thick bars with flat (butt) ends, not thin hairlines.
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeWidth = 3.4f * d
+        style = Paint.Style.STROKE; strokeWidth = 4.6f * d
         strokeCap = Paint.Cap.BUTT; strokeJoin = Paint.Join.MITER
         color = 0xFFFFFFFF.toInt()
     }
+    // Soft halo drawn under the core so each mark glows like the lit logo asterisk.
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = 11f * d
+        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+        color = 0xFFFFFFFF.toInt()
+        maskFilter = android.graphics.BlurMaskFilter(7f * d, android.graphics.BlurMaskFilter.Blur.NORMAL)
+    }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
+
+    init { setLayerType(LAYER_TYPE_SOFTWARE, null) }   // BlurMaskFilter needs software rendering
 
     private data class Morpher(val col: Int, val rowf: Int, val phase: Float, val speed: Float)
     private var morphers = listOf<Morpher>()
@@ -35,7 +44,7 @@ class AsteriskField(context: Context) : View(context) {
         override fun run() {
             if (!running) return
             invalidate()
-            postDelayed(this, 50)            // ~20 fps — smooth morph, still light
+            postDelayed(this, 66)            // ~15 fps — blur is software-rendered, keep it light
         }
     }
 
@@ -54,10 +63,10 @@ class AsteriskField(context: Context) : View(context) {
         }
     }
 
-    /** Top of the screen is brightest; fades fully out ~42% down. */
+    /** Top of the screen is brightest; fades fully out ~46% down. */
     private fun fade(y: Float): Float {
-        val f = 1f - y / (height * 0.42f)
-        return f.coerceIn(0f, 1f) * 0.16f
+        val f = 1f - y / (height * 0.46f)
+        return f.coerceIn(0f, 1f) * 0.22f
     }
 
     override fun onDraw(c: Canvas) {
@@ -81,11 +90,18 @@ class AsteriskField(context: Context) : View(context) {
     }
 
     private fun drawAsterisk(c: Canvas, cx: Float, cy: Float, alpha: Float) {
+        glow.alpha = (alpha * 90).toInt()
         p.alpha = (alpha * 255).toInt()
         for (i in 0 until 5) {
             val ang = (-90 + i * 72) * Math.PI / 180.0
+            val ex = cx + (Math.cos(ang) * arm).toFloat()
+            val ey = cy + (Math.sin(ang) * arm).toFloat()
+            c.drawLine(cx, cy, ex, ey, glow)   // soft halo first
+        }
+        for (i in 0 until 5) {
+            val ang = (-90 + i * 72) * Math.PI / 180.0
             c.drawLine(cx, cy, cx + (Math.cos(ang) * arm).toFloat(),
-                cy + (Math.sin(ang) * arm).toFloat(), p)
+                cy + (Math.sin(ang) * arm).toFloat(), p)   // crisp core on top
         }
     }
 
