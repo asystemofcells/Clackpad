@@ -1130,11 +1130,15 @@ function chinLabel(){ return 'BALIGA'; }   // fixed, uppercase (editable later w
 let chinTipTimer=null, chinTipIdx=0;
 const CHIN_TIPS=[
   'Swipe the spacebar ▸ comma   ◂ period',
-  'Tap ⊞ for clipboard, emoji & themes',
-  'Scrub left–right across the keys to clear',
+  'Glide across letters to type whole words',
+  'Tap .,? to keep punctuation in the strip',
+  '?123 turns the strip into a number row',
+  'Tap the clip icon for your clipboard history',
+  'Long-press a key for its alt symbol',
+  'Drag the centre pad to move the cursor',
   'Tap the side rail to go one-handed',
-  'Clackpad Settings live in your app drawer',
-  'Long-press a key for its alt symbol'
+  'Double-tap space for a period & capital',
+  'Find Clackpad Config in your app drawer'
 ];
 function startChinTips(el){
   if(chinTipTimer){ clearInterval(chinTipTimer); chinTipTimer=null; }
