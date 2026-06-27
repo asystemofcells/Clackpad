@@ -1758,6 +1758,23 @@ function checkAutoCap(){
   const t=typedBuffer;
   if(t.length===0||/[.!?]["')\]]?\s$/.test(t)||/\n$/.test(t)){ if(!shiftOn) setShift(true); }
 }
+/** The user moved the caret (not from typing). Re-sync our buffer to the real
+ *  text before the cursor and re-evaluate shift BOTH ways — turn it off when we're
+ *  no longer at a sentence start (fixes shift sticking on after a cursor jump). */
+function onCursorContext(before){
+  before = before || '';
+  typedBuffer = before;
+  const m = before.match(/[A-Za-z']+$/);
+  curWord = m ? m[0].toLowerCase() : '';
+  if(CFG.autocap && !capsLock){
+    const atStart = before.length===0 || /[.!?]["')\]]?\s$/.test(before) || /\n$/.test(before);
+    if(atStart){ if(!shiftOn) setShift(true); }
+    else if(shiftOn){ setShift(false); }
+  }
+  if(typeof repaintKeys==='function') repaintKeys();
+  refreshSugg();
+}
+window.onCursorContext=onCursorContext;
 /** Auto-capitalise a lone "i" → "I" when the word is being closed. */
 function fixLoneI(){
   if(!CFG.autocap) return false;

@@ -59,6 +59,9 @@ class HorizKeebService : InputMethodService() {
     // Orientation the docked WebView was last built for — so we only rebuild on a
     // real flip, not on every input restart (which would reload & flash).
     private var builtLandscape: Boolean? = null
+    // Timestamp of the last text edit WE made (commit/delete) so onUpdateSelection
+    // can tell our own typing apart from a user moving the caret.
+    @Volatile private var lastSelfEditMs = 0L
     private val CODE_PACKAGES = listOf(
         "termux", "com.github", "vscode", "code.dev", "jetbrains", "android.studio",
         "com.google.android.apps.nbu", "com.server", "ssh", "juno", "spck", "acode", "quoda")
@@ -88,6 +91,7 @@ class HorizKeebService : InputMethodService() {
         /** Commit printable text into the focused field. */
         @JavascriptInterface
         fun commitText(text: String) {
+            lastSelfEditMs = System.currentTimeMillis()
             handler.post {
                 currentInputConnection?.commitText(text, 1)
             }
@@ -96,6 +100,7 @@ class HorizKeebService : InputMethodService() {
         /** Delete the character immediately before the cursor. */
         @JavascriptInterface
         fun deleteBack() {
+            lastSelfEditMs = System.currentTimeMillis()
             handler.post {
                 currentInputConnection?.deleteSurroundingText(1, 0)
             }
@@ -758,6 +763,24 @@ class HorizKeebService : InputMethodService() {
         hideOverlay()
         startAmbientGlyph()
         maybeShowTipNotification()
+    }
+
+    /**
+     * The caret moved. If it wasn't from our own typing (commit/delete just now),
+     * the user repositioned the cursor — re-sync the keyboard's context so shift /
+     * autocap reflect the new spot (fixes shift/caps sticking on after you tap into
+     * the middle of a word at the end of a sentence).
+     */
+    override fun onUpdateSelection(
+        oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
+        candidatesStart: Int, candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (System.currentTimeMillis() - lastSelfEditMs < 250) return   // our own edit
+        val v = mainView ?: return
+        val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
+            .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
+        v.evaluateJavascript("typeof onCursorContext==='function'&&onCursorContext('$before')", null)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
