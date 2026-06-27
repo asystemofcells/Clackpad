@@ -1361,9 +1361,13 @@ function autocorrectWord(){
   const w=curWord; if(!w||w.length<2||!/^[a-z]+$/.test(w)) return;
   const fix=TYPO[w];
   if(!fix||fix===w) return;
-  // preserve a leading capital (sentence start / proper-ish)
-  const wasCap=shiftOn||capsLock;
-  const out=wasCap?fix.charAt(0).toUpperCase()+fix.slice(1):fix;
+  // Preserve the casing the user ACTUALLY typed (curWord is lower-cased, so read
+  // the original from the buffer). Fixes losing the auto-capital at sentence
+  // start, e.g. "Teh " → "The " not "the ". ALL-CAPS stays all-caps.
+  const orig=typedBuffer.slice(-w.length);
+  const allCap=orig.length>1 && orig===orig.toUpperCase();
+  const leadCap=/[A-Z]/.test(orig.charAt(0));
+  const out=allCap?fix.toUpperCase():leadCap?fix.charAt(0).toUpperCase()+fix.slice(1):fix;
   if(bridge){ for(let i=0;i<w.length;i++) bridge.deleteBack(); bridge.commitText(out); }
   typedBuffer=typedBuffer.slice(0,-w.length)+out; curWord=out.toLowerCase();
 }

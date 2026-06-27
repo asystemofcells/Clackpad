@@ -728,13 +728,10 @@ class HorizKeebService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        // Detect number/phone fields → auto-switch to numpad.
-        val cls = (info?.inputType ?: 0) and android.text.InputType.TYPE_MASK_CLASS
-        currentInputMode = when (cls) {
-            android.text.InputType.TYPE_CLASS_NUMBER,
-            android.text.InputType.TYPE_CLASS_PHONE -> "num"
-            else -> "letters"
-        }
+        // Number/phone fields stay on the normal QWERTY — its alt-glyph layer
+        // already carries the digits, which the user prefers over the old squished
+        // T9-style numpad. (Numpad removed; the layout never auto-switches.)
+        currentInputMode = "letters"
         // 6a — code-aware: code mode is now purely contextual (auto-on in known
         // IDE/terminal apps); there's no manual toggle.
         val pkg = info?.packageName ?: ""
