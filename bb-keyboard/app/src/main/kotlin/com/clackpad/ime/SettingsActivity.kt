@@ -1462,20 +1462,26 @@ class SettingsActivity : Activity() {
 
     /** A mini metallic keycap drawable shaped per [shape] (base + top gloss). */
     private fun keycapPreview(shape: String, hPx: Int, d: Float): android.graphics.drawable.Drawable {
+        // Distinct radii so the shapes don't collide at small sizes.
         val r = when (shape) {
-            "candy"     -> hPx / 2f           // full pill
-            "jellybean" -> 24*d
-            "blocky"    -> 4*d
-            "sharp"     -> 5*d
-            "angled"    -> 7*d
-            else        -> 14*d               // soft
+            "candy"     -> hPx / 2f           // full pill (very round)
+            "jellybean" -> hPx * 0.40f        // domed rounded-rect
+            "soft"      -> hPx * 0.26f
+            "angled"    -> hPx * 0.16f
+            "blocky"    -> hPx * 0.09f        // near-square
+            "sharp"     -> hPx * 0.06f        // crisp corners
+            else        -> hPx * 0.26f
         }
-        val base = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xFF52525C.toInt(), 0xFF34343C.toInt(), 0xFF1C1C22.toInt())).apply {
-            cornerRadius = r; setStroke((1*d).toInt(), 0x33FFFFFF)
+        // Blocky is matte/flat; candy is glossiest; others mid.
+        val body = when (shape) {
+            "blocky" -> intArrayOf(0xFF3A3A40.toInt(), 0xFF2A2A30.toInt(), 0xFF1D1D22.toInt())
+            else     -> intArrayOf(0xFF52525C.toInt(), 0xFF34343C.toInt(), 0xFF1C1C22.toInt())
+        }
+        val base = GradientDrawable(GradientDrawable.Orientation.TL_BR, body).apply {
+            cornerRadius = r; setStroke((1*d).toInt(), 0x2EFFFFFF)
         }
         // top specular gloss — bigger/wetter for candy, faint for blocky
-        val glossTop = when (shape) { "candy" -> 0xCCFFFFFF.toInt(); "blocky" -> 0x33FFFFFF.toInt(); else -> 0x66FFFFFF.toInt() }
+        val glossTop = when (shape) { "candy" -> 0xCCFFFFFF.toInt(); "jellybean" -> 0x99FFFFFF.toInt(); "blocky" -> 0x22FFFFFF.toInt(); else -> 0x60FFFFFF.toInt() }
         val gloss = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(glossTop, 0x00FFFFFF)).apply { cornerRadius = r }
         val layers = android.graphics.drawable.LayerDrawable(arrayOf(base, gloss))
