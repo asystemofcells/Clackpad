@@ -672,21 +672,36 @@ class SettingsActivity : Activity() {
             textSize = 14f; setTextColor(FG); gravity = Gravity.CENTER
             setPadding(0, (12*d).toInt(), 0, 0)
         }
-        // Pitch-black bar so the buttons pop out; dividers are metallic pills that
-        // match the chosen fret colour + finish, sitting on the black gaps.
+        // The whole set is ONE physical bar. Buttons are divided by thin black
+        // lines; a metallic fret-coloured pill sits on top of each line and is
+        // ringed by a black outline the same thickness as the line, so it reads
+        // as seated in the seam.
+        val lineT = (2.5f*d).toInt().coerceAtLeast(2)
+        val pillW = (8f*d).toInt().coerceAtLeast(7)
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = GradientDrawable().apply { cornerRadius = 16*d; setColor(Color.parseColor("#000000")) }
-            setPadding((5*d).toInt(), (9*d).toInt(), (5*d).toInt(), (9*d).toInt())
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#212124"), Color.parseColor("#161618"))).apply { cornerRadius = 16*d }
+            setPadding((3*d).toInt(), (8*d).toInt(), (3*d).toInt(), (8*d).toInt())
         }
         val pillColors = fretPillColors(prefs.getString("fret_colorway", "silver") ?: "silver")
-        // a fully-rounded metallic pill divider (~70% of the button height)
-        fun divider() = View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, pillColors).apply {
-                cornerRadius = 3*d
+        fun divider(): View {
+            val fr = android.widget.FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(pillW, LinearLayout.LayoutParams.MATCH_PARENT)
             }
-            layoutParams = LinearLayout.LayoutParams((5*d).toInt().coerceAtLeast(4), (54*d).toInt())
-                .apply { gravity = Gravity.CENTER_VERTICAL; marginStart = (4*d).toInt(); marginEnd = (4*d).toInt() }
+            fr.addView(View(this).apply {   // full-height black dividing line
+                setBackgroundColor(Color.BLACK)
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    lineT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL)
+            })
+            fr.addView(View(this).apply {   // metallic pill on top, black-outlined
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, pillColors).apply {
+                    cornerRadius = pillW/2f; setStroke(lineT, Color.BLACK)
+                }
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    pillW, (54*d).toInt(), Gravity.CENTER)
+            })
+            return fr
         }
         val segViews = ArrayList<Triple<String, LinearLayout, Boolean>>()
         options.forEachIndexed { i, opt ->
@@ -694,13 +709,8 @@ class SettingsActivity : Activity() {
             val seg = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 minimumHeight = (80*d).toInt(); isClickable = true
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                 setPadding((4*d).toInt(), (12*d).toInt(), (4*d).toInt(), (12*d).toInt())
-                // subtle raised dark card so each button stands off the black bar
-                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(Color.parseColor("#1d1d1f"), Color.parseColor("#141416"), Color.parseColor("#0c0c0e"))).apply {
-                    cornerRadius = 11*d
-                }
             }
             when {
                 opt.icon != null -> seg.addView(iconView(opt.icon, 38, SUB, d))
@@ -722,10 +732,8 @@ class SettingsActivity : Activity() {
             val seg = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 minimumHeight = (80*d).toInt(); isClickable = true
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                 setPadding((4*d).toInt(), (12*d).toInt(), (4*d).toInt(), (12*d).toInt())
-                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(Color.parseColor("#1d1d1f"), Color.parseColor("#141416"), Color.parseColor("#0c0c0e"))).apply { cornerRadius = 11*d }
             }
             seg.addView(iconView("ic_dropper", 32, SUB, d))
             container.addView(seg)
