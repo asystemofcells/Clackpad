@@ -1001,6 +1001,7 @@ class HorizKeebService : InputMethodService() {
         val keyStyle     = (p.getString("key_style", "soft") ?: "soft")
         val glideColor   = (p.getString("glide_color", "") ?: "").replace("\"", "")
         val glideLen     = p.getFloat("glide_len", 1.0f)
+        val swipeAcross  = (p.getString("swipe_across", "glide") ?: "glide")
         val autoPair     = p.getBoolean("auto_pair", true)
         val listContinue = p.getBoolean("list_continue", true)
         val altGesture   = (p.getString("alt_gesture", "doubletap") ?: "doubletap")
@@ -1027,7 +1028,7 @@ class HorizKeebService : InputMethodService() {
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,""" +
-            """"portCursor":"$portCursor","padBloom":"$padBloom","ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsColor":"$capsColor","chinBg":"$chinBg","padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"portCursor":"$portCursor","padBloom":"$padBloom","ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsColor":"$capsColor","chinBg":"$chinBg","padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","snippets":$snippets,""" +
             """"inputMode":"$currentInputMode"}"""

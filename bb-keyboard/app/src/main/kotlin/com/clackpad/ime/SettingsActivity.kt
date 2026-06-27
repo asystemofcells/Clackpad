@@ -473,6 +473,12 @@ class SettingsActivity : Activity() {
         add(hint("Letter keys only. Candy, Jellybean & Blocky are fret-less discrete-key styles (no metal rails). Watch it live below.", d))
         add(keyShapeCards(d))
 
+        add(carSelect("Horizontal Swipe", "swipe_across", "glide", listOf(
+            Opt("glide","Glide-type", seg = "Glide"),
+            Opt("delete","Wipe to delete", seg = "Delete"),
+            Opt("off","Off", seg = "Off", danger = true)
+        ), d, "What a sideways swipe across the keys does. Glide-type spells whole words (with the trail); Wipe-to-delete erases as you drag. They can't both be on."))
+
         add(sectionHeader("Glide Trail", d))
         add(carSelect(null, "glide_color", "", listOf(
             Opt("","Match glow", swatch = ACCENT),

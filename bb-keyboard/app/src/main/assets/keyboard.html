@@ -457,7 +457,7 @@ body{
 /* "Jellybean" — BlackBerry-Curve domed caps: generous rounded rectangle with a
    smooth pillow dome and a bright top-edge highlight. */
 .bbkb.jellybean .bbk.letterkey,.bbkb.jellybean .bbk.letterkey.r{
-  border-radius:24px;
+  border-radius:30px;
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
    radial-gradient(95% 70% at 50% 0%,rgba(255,255,255,.55),rgba(255,255,255,0) 60%),
@@ -1075,6 +1075,7 @@ const CFG={
   keyStyle:'soft',           // LETTER keycap shape: soft | sharp | angled | candy | jellybean | blocky
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
   glideLen:1.0,              // glide-trail length multiplier (0.4 short comet … 2.0 long ribbon)
+  swipeAcross:'glide',       // horizontal swipe over keys: 'glide' (glide-type word) | 'delete' (wipe to delete) | 'off'. Mutually exclusive.
   autoPair:true,             // auto-insert closing bracket/quote, cursor between
   listContinue:true,         // continue bullet/number lists on Enter
   altGesture:'doubletap',    // quick alt-glyph gesture: 'doubletap' | 'swipe' | 'hold' | 'off'
@@ -3486,7 +3487,7 @@ function attachSwipeGesture(kb){
     if(multi) return;
     const t=e.touches[0], dx=t.clientX-lastX, dy=t.clientY-lastY;
     lastX=t.clientX; lastY=t.clientY;
-    if(!cursorModeOn&&!multi&&glideStartKey){
+    if(CFG.swipeAcross==='glide'&&!cursorModeOn&&!multi&&glideStartKey){
       const rect3=kb.getBoundingClientRect();
       const scale3=rect3.width/KBW;
       const cx3=(t.clientX-rect3.left)/scale3, cy3=(t.clientY-rect3.top)/scale3;
@@ -3516,6 +3517,7 @@ function attachSwipeGesture(kb){
       return;
     }
     if(axis!=='h') return;
+    if(CFG.swipeAcross!=='delete') return;   // swipe-to-delete is opt-in; glide mode owns the horizontal swipe otherwise
     if(!startedInKeys||orbEngaged) return;   // swipe-to-delete only from the key grid, never the trackpad/strip
     accX+=dx;
     while(accX<-STEP){ if(bridge) bridge.deleteBack(); swipeDels.push(typedBuffer.slice(-1)||''); if(typedBuffer.length) typedBuffer=typedBuffer.slice(0,-1); if(curWord.length) curWord=curWord.slice(0,-1); refreshSugg(); accX+=STEP; }
