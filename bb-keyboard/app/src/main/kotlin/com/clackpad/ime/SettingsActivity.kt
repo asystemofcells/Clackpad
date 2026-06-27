@@ -616,6 +616,12 @@ class SettingsActivity : Activity() {
         val stage = android.widget.FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stageH)
         }
+        // persistent inner container that translates continuously with the finger
+        val cross = android.widget.FrameLayout(this).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        stage.addView(cross)
         val label = TextView(this).apply {
             textSize = 13f; gravity = Gravity.CENTER; setTextColor(ACCENT)
         }
@@ -638,10 +644,10 @@ class SettingsActivity : Activity() {
             holder.addView(cursorDeviceMini(isOrb, colourVal, ringCol, sz, false, d).apply {
                 layoutParams = android.widget.FrameLayout.LayoutParams(sz, sz, Gravity.CENTER)
             })
-            stage.addView(holder)
+            cross.addView(holder)
         }
         fun rebuild() {
-            stage.removeAllViews()
+            cross.removeAllViews()
             // vertical ring arm (uses current colour)
             val curColour = colours[ci].first
             cell(curColour, ringColAt(-2), 36, false, 0f, -2*vy)
@@ -665,26 +671,45 @@ class SettingsActivity : Activity() {
         }
         rebuild()
 
-        val slop = 8*d; val step = 64*d
+        // step = the on-screen spacing of one neighbour, so the cells track the finger 1:1
+        val slop = 7*d; val stepX = hx; val stepY = vy
         var downX = 0f; var downY = 0f; var axis = 0   // 0 none, 1 horiz, 2 vert
         stage.setOnTouchListener { v, e ->
             when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; axis = 0; v.parent?.requestDisallowInterceptTouchEvent(true); true }
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX = e.x; downY = e.y; axis = 0
+                    cross.animate().cancel(); v.parent?.requestDisallowInterceptTouchEvent(true); true
+                }
                 android.view.MotionEvent.ACTION_MOVE -> {
-                    val dx = e.x - downX; val dy = e.y - downY
-                    if (axis == 0 && (Math.abs(dx) > slop || Math.abs(dy) > slop)) axis = if (Math.abs(dx) >= Math.abs(dy)) 1 else 2
+                    if (axis == 0) {
+                        val adx = Math.abs(e.x - downX); val ady = Math.abs(e.y - downY)
+                        if (adx > slop || ady > slop) {
+                            axis = if (adx >= ady) 1 else 2
+                            // anchor the down point past the slop so there's no initial jump
+                            downX = e.x; downY = e.y
+                        }
+                    }
                     var changed = false
                     if (axis == 1) {
-                        while (downX - e.x > step) { ci = wrap(ci+1, colours.size); downX -= step; changed = true }
-                        while (e.x - downX > step) { ci = wrap(ci-1, colours.size); downX += step; changed = true }
+                        var dx = e.x - downX
+                        while (dx >= stepX) { ci = wrap(ci-1, colours.size); downX += stepX; dx -= stepX; changed = true }
+                        while (dx <= -stepX) { ci = wrap(ci+1, colours.size); downX -= stepX; dx += stepX; changed = true }
+                        if (changed) { rebuild(); commit() }
+                        cross.translationX = dx; cross.translationY = 0f
                     } else if (axis == 2) {
-                        while (downY - e.y > step) { ri = wrap(ri+1, rings.size); downY -= step; changed = true }
-                        while (e.y - downY > step) { ri = wrap(ri-1, rings.size); downY += step; changed = true }
+                        var dy = e.y - downY
+                        while (dy >= stepY) { ri = wrap(ri-1, rings.size); downY += stepY; dy -= stepY; changed = true }
+                        while (dy <= -stepY) { ri = wrap(ri+1, rings.size); downY -= stepY; dy += stepY; changed = true }
+                        if (changed) { rebuild(); commit() }
+                        cross.translationY = dy; cross.translationX = 0f
                     }
-                    if (changed) { rebuild(); commit() }
                     true
                 }
-                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { axis = 0; commit(); true }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    axis = 0
+                    cross.animate().translationX(0f).translationY(0f).setDuration(160).start()
+                    commit(); true
+                }
                 else -> true
             }
         }
@@ -1170,7 +1195,11 @@ class SettingsActivity : Activity() {
             }
             when {
                 opt.icon != null -> seg.addView(iconView(opt.icon, 38, SUB, d))
-                opt.swatch != null -> { /* whole segment is filled with the colour in restyle() */ }
+                // A round colour swatch "icon" centred in the segment (never a
+                // full-bleed colour box) — consistent with the icon/text segments.
+                opt.swatch != null -> seg.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams((32*d).toInt(), (32*d).toInt())
+                })
                 else -> seg.addView(TextView(this).apply {
                     text = opt.seg ?: opt.label; textSize = 16f; setTextColor(SUB); gravity = Gravity.CENTER
                 })
@@ -1212,9 +1241,13 @@ class SettingsActivity : Activity() {
                           else if (caseInsensitive) value.equals(cur, true) else value == cur
                 val opt = if (value == "__custom__") null else options.getOrNull(idx)
                 if (opt?.swatch != null) {
-                    // entire button filled with the colour; selected gets a white ring.
-                    // trackball uses a luminous orb finish (material honesty).
-                    seg.background = colourSegBg(opt.swatch, sel, d, luminous)
+                    // a round colour swatch icon — selected grows + gets a white ring
+                    // and a soft glow of its own colour. The segment bar stays neutral.
+                    val sz = ((if (sel) 40 else 30) * d).toInt()
+                    (seg.getChildAt(0))?.apply {
+                        layoutParams = LinearLayout.LayoutParams(sz, sz)
+                        background = swatchGlow(opt.swatch, sel, d, luminous)
+                    }
                 } else {
                     // the eyedropper shows the chosen colour when a custom value is active
                     val tint = if (value == "__custom__" && sel)
@@ -1263,6 +1296,26 @@ class SettingsActivity : Activity() {
     private fun swatchBg(color: Int, selected: Boolean, d: Float) = GradientDrawable().apply {
         shape = GradientDrawable.OVAL; setColor(color)
         setStroke(((if (selected) 2.5f else 1f)*d).toInt(), if (selected) Color.WHITE else 0x44FFFFFF)
+    }
+
+    /**
+     * A round colour-swatch icon for the car-button segments. Selected grows, gets
+     * a glossy sheen + bright white ring; unselected is a flatter, dimmer dot.
+     * [luminous] gives a glassy orb highlight (used for trackball/trackpad colours).
+     */
+    private fun swatchGlow(color: Int, selected: Boolean, d: Float, luminous: Boolean): GradientDrawable {
+        val g = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+        if (luminous || selected) {
+            g.gradientType = GradientDrawable.RADIAL_GRADIENT
+            g.setGradientCenter(0.38f, 0.30f)
+            g.gradientRadius = 22 * d
+            g.colors = intArrayOf(lighten(color, if (selected) 0.65f else 0.40f), color, darken(color, 0.30f))
+        } else {
+            g.colors = intArrayOf(darken(color, 0.06f), darken(color, 0.30f))
+            g.orientation = GradientDrawable.Orientation.TOP_BOTTOM
+        }
+        g.setStroke(((if (selected) 2.6f else 1f) * d).toInt(), if (selected) Color.WHITE else 0x55000000)
+        return g
     }
 
     /**
@@ -1409,8 +1462,16 @@ class SettingsActivity : Activity() {
                 clipToOutline = true
                 layoutParams = LinearLayout.LayoutParams(tile, tile)
             }
-            // A clustered 2×2 of actual mini keys (top-left of QWERTY) in this shape.
-            frame.addView(keyCluster(key, sel, d).apply {
+            // A real 2×2 keycap snapshot (rendered from the live keyboard CSS by
+            // tools/keycap-snapshot) so the preview is true-to-life.
+            val snapId = resources.getIdentifier("keycap_$key", "drawable", packageName)
+            if (snapId != 0) frame.addView(android.widget.ImageView(this).apply {
+                setImageResource(snapId)
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                val pad = (8*d).toInt(); setPadding(pad, pad, pad, pad)
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER)
+            }) else frame.addView(keyCluster(key, sel, d).apply {
                 layoutParams = android.widget.FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
             })
