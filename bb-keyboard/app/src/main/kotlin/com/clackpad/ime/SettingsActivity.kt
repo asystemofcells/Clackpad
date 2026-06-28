@@ -634,43 +634,62 @@ class SettingsActivity : Activity() {
             textSize = 13f; gravity = Gravity.CENTER; setTextColor(ACCENT)
         }
 
-        val hx = 66*d; val vy = 60*d
+        val hx = 76*d; val vy = 68*d
+        val baseDp = 76
         fun ringColAt(off: Int) = runCatching { Color.parseColor(rings[wrap(ri+off, rings.size)].first) }.getOrDefault(0xFFC9C9C9.toInt())
-        fun cell(colourVal: String, ringCol: Int?, szDp: Int, glow: Boolean, tx: Float, ty: Float) {
-            val sz = (szDp*d).toInt()
+        // Every cell is built at the SAME base size; coverflow magnification is pure
+        // scale by distance from centre, so it's identical on both axes and grows
+        // smoothly as a pad slides toward the middle.
+        data class Cell(val holder: android.widget.FrameLayout, val glow: View, val baseX: Float, val baseY: Float)
+        val cells = ArrayList<Cell>()
+        var curDx = 0f; var curDy = 0f   // live drag offset along the active axis
+        fun cell(colourVal: String, ringCol: Int?, baseX: Float, baseY: Float) {
+            val sz = (baseDp*d).toInt(); val pad = (28*d).toInt()
             val holder = android.widget.FrameLayout(this).apply {
-                layoutParams = android.widget.FrameLayout.LayoutParams((szDp*d).toInt()+(28*d).toInt(), (szDp*d).toInt()+(28*d).toInt(), Gravity.CENTER)
-                translationX = tx; translationY = ty
+                layoutParams = android.widget.FrameLayout.LayoutParams(sz+pad, sz+pad, Gravity.CENTER)
             }
-            if (glow) holder.addView(View(this).apply {
+            val glow = View(this).apply {
                 val gc = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#8E7BFF") }.getOrDefault(ACCENT)
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL
                     gradientType = GradientDrawable.RADIAL_GRADIENT; gradientRadius = sz*0.9f
                     colors = intArrayOf((gc and 0x00FFFFFF) or 0x99000000.toInt(), Color.TRANSPARENT) }
-                layoutParams = android.widget.FrameLayout.LayoutParams(sz+(28*d).toInt(), sz+(28*d).toInt(), Gravity.CENTER)
-            })
+                layoutParams = android.widget.FrameLayout.LayoutParams(sz+pad, sz+pad, Gravity.CENTER)
+                alpha = 0f
+            }
+            holder.addView(glow)
             holder.addView(cursorDeviceMini(isOrb, colourVal, ringCol, sz, false, d).apply {
                 layoutParams = android.widget.FrameLayout.LayoutParams(sz, sz, Gravity.CENTER)
             })
             cross.addView(holder)
+            cells.add(Cell(holder, glow, baseX, baseY))
+        }
+        // Position + scale every cell from a live drag offset (dx,dy). Distance from
+        // the centre drives a smooth coverflow falloff (1.0 at centre → ~0.42 at the
+        // arm tips); the most-centred pad glows and sits on top.
+        fun layout(dx: Float, dy: Float) {
+            cells.forEach { c ->
+                val sx = c.baseX + dx; val sy = c.baseY + dy
+                val step = if (Math.abs(c.baseY) > Math.abs(c.baseX) || (c.baseX == 0f && c.baseY != 0f)) vy else hx
+                val u = (Math.hypot(sx.toDouble(), sy.toDouble()).toFloat() / step).coerceIn(0f, 2.4f)
+                val s = (1f - 0.30f*u).coerceAtLeast(0.42f)
+                c.holder.translationX = sx; c.holder.translationY = sy
+                c.holder.scaleX = s; c.holder.scaleY = s
+                c.holder.elevation = 20f * s
+                c.glow.alpha = (1f - u/0.55f).coerceIn(0f, 1f)
+            }
         }
         fun rebuild() {
-            cross.removeAllViews()
-            // vertical ring arm (uses current colour)
-            val curColour = colours[ci].first
-            cell(curColour, ringColAt(-2), 36, false, 0f, -2*vy)
-            cell(curColour, ringColAt(-1), 50, false, 0f, -vy)
-            cell(curColour, ringColAt(2),  36, false, 0f,  2*vy)
-            cell(curColour, ringColAt(1),  50, false, 0f,  vy)
-            // horizontal colour arm (uses current ring)
-            val curRing = ringColAt(0)
-            cell(colours[wrap(ci-2, colours.size)].first, curRing, 36, false, -2*hx, 0f)
-            cell(colours[wrap(ci-1, colours.size)].first, curRing, 50, false, -hx, 0f)
-            cell(colours[wrap(ci+1, colours.size)].first, curRing, 50, false,  hx, 0f)
-            cell(colours[wrap(ci+2, colours.size)].first, curRing, 36, false,  2*hx, 0f)
-            // centre — big + glow
-            cell(curColour, curRing, 76, true, 0f, 0f)
+            cross.removeAllViews(); cells.clear()
+            val curColour = colours[ci].first; val curRing = ringColAt(0)
+            cell(curColour, ringColAt(-2), 0f, -2*vy); cell(curColour, ringColAt(-1), 0f, -vy)
+            cell(curColour, ringColAt(2),  0f,  2*vy); cell(curColour, ringColAt(1),  0f,  vy)
+            cell(colours[wrap(ci-2, colours.size)].first, curRing, -2*hx, 0f)
+            cell(colours[wrap(ci-1, colours.size)].first, curRing, -hx, 0f)
+            cell(colours[wrap(ci+1, colours.size)].first, curRing,  hx, 0f)
+            cell(colours[wrap(ci+2, colours.size)].first, curRing,  2*hx, 0f)
+            cell(curColour, curRing, 0f, 0f)   // centre last (drawn on top)
             label.text = "${colours[ci].second}  ·  ${rings[ri].second} ring"
+            layout(curDx, curDy)
         }
         fun commit() {
             prefs.edit().putString("cursor_color", colours[ci].first)
@@ -679,43 +698,45 @@ class SettingsActivity : Activity() {
         }
         rebuild()
 
-        // step = the on-screen spacing of one neighbour, so the cells track the finger 1:1
         val slop = 7*d; val stepX = hx; val stepY = vy
         var downX = 0f; var downY = 0f; var axis = 0   // 0 none, 1 horiz, 2 vert
+        var settle: android.animation.ValueAnimator? = null
         stage.setOnTouchListener { v, e ->
             when (e.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
-                    downX = e.x; downY = e.y; axis = 0
-                    cross.animate().cancel(); v.parent?.requestDisallowInterceptTouchEvent(true); true
+                    downX = e.x; downY = e.y; axis = 0; curDx = 0f; curDy = 0f
+                    settle?.cancel(); v.parent?.requestDisallowInterceptTouchEvent(true); true
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     if (axis == 0) {
                         val adx = Math.abs(e.x - downX); val ady = Math.abs(e.y - downY)
-                        if (adx > slop || ady > slop) {
-                            axis = if (adx >= ady) 1 else 2
-                            // anchor the down point past the slop so there's no initial jump
-                            downX = e.x; downY = e.y
-                        }
+                        if (adx > slop || ady > slop) { axis = if (adx >= ady) 1 else 2; downX = e.x; downY = e.y }
                     }
                     var changed = false
                     if (axis == 1) {
                         var dx = e.x - downX
                         while (dx >= stepX) { ci = wrap(ci-1, colours.size); downX += stepX; dx -= stepX; changed = true }
                         while (dx <= -stepX) { ci = wrap(ci+1, colours.size); downX -= stepX; dx += stepX; changed = true }
-                        if (changed) { rebuild(); commit() }
-                        cross.translationX = dx; cross.translationY = 0f
+                        curDx = dx; curDy = 0f
+                        if (changed) { rebuild(); commit() } else layout(curDx, curDy)
                     } else if (axis == 2) {
                         var dy = e.y - downY
                         while (dy >= stepY) { ri = wrap(ri-1, rings.size); downY += stepY; dy -= stepY; changed = true }
                         while (dy <= -stepY) { ri = wrap(ri+1, rings.size); downY -= stepY; dy += stepY; changed = true }
-                        if (changed) { rebuild(); commit() }
-                        cross.translationY = dy; cross.translationX = 0f
+                        curDy = dy; curDx = 0f
+                        if (changed) { rebuild(); commit() } else layout(curDx, curDy)
                     }
                     true
                 }
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                     axis = 0
-                    cross.animate().translationX(0f).translationY(0f).setDuration(160).start()
+                    // glide the residual offset back to the nearest pad (coverflow settle)
+                    val fromX = curDx; val fromY = curDy
+                    settle = android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
+                        duration = 190; interpolator = android.view.animation.DecelerateInterpolator()
+                        addUpdateListener { a -> val t = a.animatedValue as Float; curDx = fromX*t; curDy = fromY*t; layout(curDx, curDy) }
+                        start()
+                    }
                     commit(); true
                 }
                 else -> true
