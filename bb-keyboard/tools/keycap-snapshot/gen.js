@@ -34,12 +34,16 @@ function pageHtml(shape) {
   // read truly black like the real keyboard (not the bare metallic grey base).
   // The deck is the keyboard's near-black surface with a soft vignette, so each
   // tile looks like an actual crop of the keyboard — same vibe as the row tiles.
+  // Candy is its own light theme: brushed-aluminium deck (Palm Tungsten C).
+  const deck = shape === 'candy'
+    ? 'repeating-linear-gradient(91deg,rgba(255,255,255,.12) 0 1px,rgba(0,0,0,.035) 1px 2.5px),'
+      + 'linear-gradient(177deg,#dfe1e5 0%,#cccfd4 42%,#b9bcc2 100%)'
+    : 'radial-gradient(120% 120% at 50% 36%,#1c1c20,#0d0d0f 70%,#070708)';
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 :root{--key-tint:rgba(0,0,0,.74);--glyph:#f2f2f2;--glyph-a:1;--v:#c4c4cc;--vs:rgba(142,123,255,.5);}
 *{margin:0;padding:0;box-sizing:border-box;}
 html,body{background:#ffffff;}
-.deck{display:inline-block;padding:52px 48px;
-  background:radial-gradient(120% 120% at 50% 36%,#1c1c20,#0d0d0f 70%,#070708);}
+.deck{display:inline-block;padding:52px 48px;background:${deck};}
 .grid{display:grid;grid-template-columns:158px 158px;grid-gap:16px;}
 .bbk{position:relative!important;width:158px;height:146px;}
 ${KEYCSS}
