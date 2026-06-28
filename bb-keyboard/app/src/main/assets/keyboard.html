@@ -439,20 +439,28 @@ body{
 .bbkb.angled .bbk.letterkey.pressed{transform:translateY(3px);filter:brightness(.72);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.88),inset 0 1.5px 0 rgba(255,255,255,.16),0 1px 2px rgba(0,0,0,.5);}
 
-/* "Candy" — glossy pill caps, à la Palm Tungsten: fully rounded, a big wet
-   highlight up top and a soft lower sheen, like a boiled sweet. */
+/* "Candy" — Palm Tungsten C caps: a TILTED oval (rotated ~11°, clockwise on
+   every key) with the letter sitting upright and low. The cap silhouette lives
+   on a ::before so the glyph never tilts (matches the Palm reference exactly). */
 .bbkb.candy .bbk.letterkey,.bbkb.candy .bbk.letterkey.r{
-  border-radius:999px;
+  border-radius:0;background:none;box-shadow:none;}
+.bbkb.candy .bbk.letterkey::before{
+  content:"";position:absolute;inset:9% 14%;z-index:0;
+  transform:rotate(11deg);
+  border-radius:46% / 40%;                       /* the iconic vertical oval */
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
-   radial-gradient(80% 46% at 50% 10%,rgba(255,255,255,.85),rgba(255,255,255,0) 72%),
-   radial-gradient(120% 90% at 50% 120%,rgba(255,255,255,.20),rgba(255,255,255,0) 55%),
-   linear-gradient(180deg,#4f4f59,#34343c 52%,#1c1c22);
-  box-shadow:inset 0 3px 2px rgba(255,255,255,.7),inset 0 -6px 10px rgba(0,0,0,.5),
-   0 3px 4px rgba(0,0,0,.6),0 7px 13px -3px rgba(0,0,0,.55);}
-.bbkb.candy .bbk.letterkey span,.bbkb.candy .bbk.letterkey.r span{transform:none;}
-.bbkb.candy .bbk.letterkey.pressed{transform:translateY(3px);filter:brightness(.78);
+   radial-gradient(78% 44% at 50% 16%,rgba(255,255,255,.72),rgba(255,255,255,0) 70%),
+   linear-gradient(158deg,#5a5a64 0%,#3c3c44 46%,#242429 80%,#1a1a1f 100%);
+  border:1.5px solid rgba(0,0,0,.55);
+  box-shadow:inset 0 3px 3px rgba(255,255,255,.55),inset 0 -5px 8px rgba(0,0,0,.40),
+   0 3px 5px rgba(0,0,0,.55);}
+.bbkb.candy .bbk.letterkey span,.bbkb.candy .bbk.letterkey.r span{
+  transform:none;position:relative;z-index:1;}
+.bbkb.candy .bbk.letterkey .bbka,.bbkb.candy .bbk.letterkey svg{z-index:1;}
+.bbkb.candy .bbk.letterkey.pressed::before{filter:brightness(.78);
   box-shadow:inset 0 6px 10px rgba(0,0,0,.7),inset 0 2px 0 rgba(255,255,255,.25),0 1px 2px rgba(0,0,0,.5);}
+.bbkb.candy .bbk.letterkey.pressed{transform:translateY(3px);}
 
 /* "Jellybean" — BlackBerry-Curve domed caps: generous rounded rectangle with a
    smooth pillow dome and a bright top-edge highlight. */
@@ -2022,12 +2030,9 @@ function applyColors(){
   // element itself; the CSS var stays the colourway default for the empty case.
   root.removeProperty('--chin-bg');
   applyChinSkin(chinEl);
-  // Only TEXTURES / images clothe the whole case; a plain colour stays on the
-  // chin strip alone. Reverting clears the case so it always applies.
-  const cv=CFG.chinBg||'';
-  const isTex=(cv==='fret')||(cv.indexOf('url(')===0)||(typeof CHIN_SKINS!=='undefined'&&!!CHIN_SKINS[cv]);
-  if(isTex) applyChinSkin(caseBgEl);
-  else if(caseBgEl){ caseBgEl.style.background=''; caseBgEl.style.backgroundSize=''; caseBgEl.style.backgroundPosition=''; }
+  // The chin skin clothes ONLY the chin — never the keyboard body. Always clear
+  // any skin that may have been left on the case background.
+  if(caseBgEl){ caseBgEl.style.background=''; caseBgEl.style.backgroundSize=''; caseBgEl.style.backgroundPosition=''; }
   // Cursor colour (orb body / pad surface) + ring (frame around either). Shared by
   // whichever device is active. Empty ring falls back to the default silver ring.
   const ring = CFG.cursorRing||CFG.padTint||'';
@@ -2340,10 +2345,7 @@ function buildPortrait(){
   casebg.style.cssText='top:'+CASE_TOP+'px;height:'+(KBH-CASE_TOP)+'px;';
   kb.appendChild(casebg);
   caseBgEl=casebg;
-  // Only a TEXTURE/image clothes the whole case; a plain colour stays on the chin.
-  { const cv=CFG.chinBg||'';
-    const isTex=(cv==='fret')||(cv.indexOf('url(')===0)||(typeof CHIN_SKINS!=='undefined'&&!!CHIN_SKINS[cv]);
-    if(isTex) applyChinSkin(caseBgEl); }
+  // The chin skin never clothes the case body — it stays on the chin only.
   /* curved-down side cheeks for the extended-keyboard depth look — only with rails */
   if(CFG.rails){
     ['l','r'].forEach(s=>{

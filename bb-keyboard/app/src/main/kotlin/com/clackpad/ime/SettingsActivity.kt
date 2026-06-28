@@ -1334,9 +1334,12 @@ class SettingsActivity : Activity() {
                     setGradientCenter(0.40f, 0.33f)
                     gradientRadius = 72 * d
                 }
+                // Flat, elegant solid panels (like the dark car-buttons), not glossy
+                // plastic strips: a whisper of top sheen on the selected colour, the
+                // rest a calm, slightly-dimmed solid. Selection reads from the sheen.
                 else GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    if (selected) intArrayOf(lighten(color, 0.40f), color, darken(color, 0.14f))
-                    else intArrayOf(darken(color, 0.10f), darken(color, 0.24f), darken(color, 0.40f)))
+                    if (selected) intArrayOf(lighten(color, 0.14f), color, darken(color, 0.06f))
+                    else intArrayOf(darken(color, 0.20f), darken(color, 0.26f)))
         g.cornerRadius = 0f
         return g
     }
@@ -1436,11 +1439,22 @@ class SettingsActivity : Activity() {
         val shapes = listOf(
             "soft" to "Soft", "sharp" to "Sharp", "angled" to "Angled",
             "candy" to "Candy", "jellybean" to "Jellybean", "blocky" to "Blocky")
-        val cur = prefs.getString("key_style", "soft") ?: "soft"
+        var cur = prefs.getString("key_style", "soft") ?: "soft"
         val tile = (104*d).toInt()
         val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
             setPadding(0, (10*d).toInt(), 0, (4*d).toInt()) }
+        // Restyle the tiles in place on tap (no section re-render) so the strip's
+        // horizontal scroll position never jumps back to the start.
+        val tiles = ArrayList<Triple<String, android.widget.FrameLayout, TextView>>()
+        fun restyleTiles() {
+            tiles.forEach { (key, frame, lbl) ->
+                val s = key.equals(cur, true)
+                (frame.background as? GradientDrawable)?.setStroke(
+                    ((if (s) 2.5f else 1f)*d).toInt(), if (s) ACCENT else Color.parseColor("#2A2738"))
+                lbl.setTextColor(if (s) ACCENT else SUB)
+            }
+        }
         shapes.forEach { (key, label) ->
             val sel = key.equals(cur, true)
             val outer = LinearLayout(this).apply {
@@ -1476,13 +1490,16 @@ class SettingsActivity : Activity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
             })
             outer.addView(frame)
-            outer.addView(TextView(this).apply {
+            val lbl = TextView(this).apply {
                 text = label; textSize = 13f; gravity = Gravity.CENTER
                 setTextColor(if (sel) ACCENT else SUB); setPadding(0, (9*d).toInt(), 0, 0)
-            })
+            }
+            outer.addView(lbl)
+            tiles.add(Triple(key, frame, lbl))
             outer.setOnClickListener {
+                cur = key
                 prefs.edit().putString("key_style", key).apply()
-                notifyChanged(); reRenderSection()
+                restyleTiles(); notifyChanged()   // live preview updates; no scroll jump
             }
             rowv.addView(outer)
         }
