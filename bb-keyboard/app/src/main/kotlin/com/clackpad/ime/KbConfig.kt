@@ -71,7 +71,10 @@ object KbConfig {
         val ambientGlyph = p.getBoolean("ambient_glyph", false)
         val modSymbols   = p.getBoolean("mod_symbols", false)
         val keySound     = (p.getString("key_sound", "off") ?: "off")
+        // Candy/Jellybean/Blocky are parked; clamp any stuck value to soft so it
+        // can't override the colourway on the live keys.
         val keyStyle     = (p.getString("key_style", "soft") ?: "soft")
+            .let { if (it == "soft" || it == "sharp" || it == "angled") it else "soft" }
         val glideColor   = (p.getString("glide_color", "") ?: "").replace("\"", "")
         val glideLen     = p.getFloat("glide_len", 1.0f)
         val swipeAcross  = (p.getString("swipe_across", "glide") ?: "glide")

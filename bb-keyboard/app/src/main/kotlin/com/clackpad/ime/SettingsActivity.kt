@@ -470,7 +470,7 @@ class SettingsActivity : Activity() {
         ), d, "Themes the keys, lip, bezel, rails, toolbar and chin."))
 
         add(sectionHeader("Keycap Shape", d))
-        add(hint("Letter keys only. Candy, Jellybean & Blocky are fret-less discrete-key styles (no metal rails). Watch it live below.", d))
+        add(hint("Letter keys only — the cap silhouette and bevel. Watch it live below.", d))
         add(keyShapeCards(d))
 
         add(carSelect("Horizontal Swipe", "swipe_across", "glide", listOf(
@@ -1436,10 +1436,12 @@ class SettingsActivity : Activity() {
      * the shape's silhouette + gloss and an "A"; tap to select.
      */
     private fun keyShapeCards(d: Float): View {
+        // Candy / Jellybean / Blocky are parked for now (revisiting later).
         val shapes = listOf(
-            "soft" to "Soft", "sharp" to "Sharp", "angled" to "Angled",
-            "candy" to "Candy", "jellybean" to "Jellybean", "blocky" to "Blocky")
+            "soft" to "Soft", "sharp" to "Sharp", "angled" to "Angled")
         var cur = prefs.getString("key_style", "soft") ?: "soft"
+        // Reset any parked shape so it can't override the colourway on the live keys.
+        if (shapes.none { it.first == cur }) { cur = "soft"; prefs.edit().putString("key_style", "soft").apply() }
         val tile = (104*d).toInt()
         val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
@@ -1450,8 +1452,13 @@ class SettingsActivity : Activity() {
         fun restyleTiles() {
             tiles.forEach { (key, frame, lbl) ->
                 val s = key.equals(cur, true)
-                (frame.background as? GradientDrawable)?.setStroke(
-                    ((if (s) 2.5f else 1f)*d).toInt(), if (s) ACCENT else Color.parseColor("#2A2738"))
+                // Selection ring is drawn as a FOREGROUND overlay so the full-bleed
+                // snapshot can't hide it (a background stroke would sit underneath).
+                frame.foreground = GradientDrawable().apply {
+                    cornerRadius = 16*d
+                    setStroke(((if (s) 2.5f else 1f)*d).toInt(),
+                        if (s) ACCENT else Color.parseColor("#2A2738"))
+                }
                 lbl.setTextColor(if (s) ACCENT else SUB)
             }
         }
@@ -1503,6 +1510,7 @@ class SettingsActivity : Activity() {
             }
             rowv.addView(outer)
         }
+        restyleTiles()   // set the initial selection ring (foreground overlay)
         scroller.addView(rowv)
         return scroller
     }
