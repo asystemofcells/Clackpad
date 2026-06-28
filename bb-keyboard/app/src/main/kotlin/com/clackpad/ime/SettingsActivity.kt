@@ -439,14 +439,14 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("Landscape Layout", d))
         add(carSelect(null, "land_layout", "console", listOf(
-            Opt("console","Centre Console", seg = "Console"),
-            Opt("linear","Linear", seg = "Linear")
+            Opt("console","Centre Console", icon = "ic_layout_console"),
+            Opt("linear","Linear", icon = "ic_layout_linear")
         ), d, "“Centre Console” groups the trackpad, strip and clicks in the middle. “Linear” lays everything in one row."))
 
         add(sectionHeader("One-handed", d))
         add(carSelect(null, "one_hand_side", "right", listOf(
-            Opt("left","Rail on Left", seg = "◀ Left"),
-            Opt("right","Rail on Right", seg = "Right ▶")
+            Opt("left","Rail on Left", icon = "ic_hand_left"),
+            Opt("right","Rail on Right", icon = "ic_hand_right")
         ), d, "Turn it on from the keyboard's one-handed icon; the rail shifts keys toward your thumb. Tap to cycle 2×/3×/4×, long-press to flip."))
 
         add(sectionHeader("Modifier Labels", d))
@@ -474,9 +474,9 @@ class SettingsActivity : Activity() {
         add(keyShapeCards(d))
 
         add(carSelect("Horizontal Swipe", "swipe_across", "glide", listOf(
-            Opt("glide","Glide-type", seg = "Glide"),
-            Opt("delete","Wipe to delete", seg = "Delete"),
-            Opt("off","Off", seg = "Off", danger = true)
+            Opt("glide","Glide-type", icon = "ic_swipe"),
+            Opt("delete","Wipe to delete", icon = "ic_eraser"),
+            Opt("off","Off", icon = "ic_power", danger = true)
         ), d, "What a sideways swipe across the keys does. Glide-type spells whole words (with the trail); Wipe-to-delete erases as you drag. They can't both be on."))
 
         add(sectionHeader("Glide Trail", d))
@@ -570,8 +570,8 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("Precision Bloom", d))
         add(carSelect(null, "pad_bloom", "keyboard", listOf(
-            Opt("keyboard","Whole Keyboard", seg = "Keyboard"),
-            Opt("pad","Gridlined Pad", seg = "Pad")
+            Opt("keyboard","Whole Keyboard", icon = "ic_keys"),
+            Opt("pad","Gridlined Pad", icon = "ic_trackpad")
         ), d, "When you engage the cursor: bloom a dot grid across the whole keyboard, or enlarge the pad with gridlines and keep the bloom inside it."))
 
         if ((prefs.getString("port_cursor", "pad") ?: "pad") != "off") {
@@ -1245,8 +1245,12 @@ class SettingsActivity : Activity() {
             when {
                 opt.icon != null -> seg.addView(iconView(opt.icon, 38, SUB, d))
                 opt.swatch != null -> { /* whole segment is filled with the colour in restyle() */ }
+                // Only used where an icon truly can't convey it (ctrl/alt, languages):
+                // render in refined SMALL CAPS, true to the car-button style.
                 else -> seg.addView(TextView(this).apply {
-                    text = opt.seg ?: opt.label; textSize = 16f; setTextColor(SUB); gravity = Gravity.CENTER
+                    text = (opt.seg ?: opt.label).uppercase(); textSize = 13f
+                    letterSpacing = 0.10f; setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(SUB); gravity = Gravity.CENTER
                 })
             }
             container.addView(seg)
