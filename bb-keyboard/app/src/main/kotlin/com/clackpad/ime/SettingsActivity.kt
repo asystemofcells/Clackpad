@@ -542,12 +542,14 @@ class SettingsActivity : Activity() {
         })
         add(carSelect("Chin skin", "chin_bg", "", listOf(
             Opt("","Default",    swatch = 0xFF0D0D10.toInt()),
-            Opt("leather","Leather", swatch = 0xFF3A2A22.toInt()),
+            Opt("leather","Leather", swatch = 0xFF2A1C14.toInt()),
             Opt("carbon","Carbon",   swatch = 0xFF1E1E22.toInt()),
+            Opt("marble","Marble",   swatch = 0xFFE8E8EC.toInt()),
+            Opt("wood","Wood",       swatch = 0xFFB0703A.toInt()),
             Opt("metal","Metal",     swatch = 0xFF3D4046.toInt()),
-            Opt("glass","Glass",     swatch = 0xFF0C2018.toInt()),
+            Opt("glass","Glass",     swatch = 0xFFCFCFD4.toInt()),
             Opt("fret","Fret-match", swatch = 0xFFB0B0B0.toInt())
-        ), d, "Skin behind the engraved chin text — leather, carbon fibre, brushed metal, glass (shows the internals), or matched to your fret colour. Tap the eyedropper for any solid colour. Watch it live in the preview below.", picker = true))
+        ), d, "Real textures behind the engraved chin text — leather, carbon fibre, marble, wood, brushed metal, or etched glass — bottom-aligned and fit to the chin. Or match your fret colour, or tap the eyedropper for any solid colour. Watch it live below.", picker = true))
         add(actionButton("🖼  Use a custom image…", d) { pickChinImage() })
         if ((prefs.getString("chin_bg", "") ?: "").startsWith("url(")) {
             add(actionButton("Clear chin image", d) {

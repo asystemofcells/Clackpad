@@ -2058,28 +2058,21 @@ function applyColors(){
  * chinBg may be: '' (colourway default), a texture token below, a raw colour /
  * CSS gradient, or url(data:…) for a custom image. Textures are layered CSS so
  * they need backgroundSize/Position, hence they're applied on the element. */
+// Real photographic textures (assets/skins/*), drawn bottom-aligned and fit to
+// the chin (cover). A subtle gradient scrim keeps the engraved text legible.
+// `img` → the asset; `txt` → engraved-text colour tuned to the texture's value.
 const CHIN_SKINS={
-  leather:{
-    bg:'radial-gradient(rgba(255,255,255,.025) 1px, transparent 1.5px),'
-      +'radial-gradient(rgba(0,0,0,.30) 1px, transparent 1.5px),'
-      +'linear-gradient(180deg,#3a2a22,#231711)',
-    size:'7px 7px, 11px 11px, 100% 100%', pos:'0 0, 3px 5px, 0 0', txt:'#e8dccf'},
-  carbon:{
-    bg:'repeating-linear-gradient(45deg,#1e1e22 0 4px,#15151a 4px 8px),'
-      +'repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 4px,rgba(0,0,0,.14) 4px 8px)',
-    size:'', pos:'', txt:'#e6e6ee'},
+  leather:{img:'skins/leather.jpg', scrim:'linear-gradient(180deg,rgba(0,0,0,.10),rgba(0,0,0,.34))', txt:'#efe7dc'},
+  carbon: {img:'skins/carbon.jpg',  scrim:'linear-gradient(180deg,rgba(0,0,0,.10),rgba(0,0,0,.34))', txt:'#eef0f6'},
+  marble: {img:'skins/marble.jpg',  scrim:'linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.02))', txt:'#26262c'},
+  wood:   {img:'skins/wood.jpg',    scrim:'linear-gradient(180deg,rgba(0,0,0,.06),rgba(0,0,0,.30))', txt:'#fbeede'},
+  // Glass / transparent: a frosted pane that exposes the surface beneath (the
+  // attached etched-glass image), bottom-aligned and fit to the viewing area.
+  glass:  {img:'skins/glass.png',   scrim:'linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.04))', txt:'#23232a'},
   metal:{
     bg:'repeating-linear-gradient(90deg,rgba(255,255,255,.06) 0 1px,transparent 1px 4px),'
       +'linear-gradient(180deg,#3d4046,#23262b 55%,#15171a)',
-    size:'', pos:'', txt:'#f0f2f5'},
-  glass:{
-    // frosted glass over a faint green "internals" board (traces + solder pads)
-    bg:'linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.02) 35%,rgba(255,255,255,.09)),'
-      +'radial-gradient(rgba(210,230,220,.20) 1.5px, transparent 2px),'
-      +'repeating-linear-gradient(90deg,rgba(110,200,160,.12) 0 2px,transparent 2px 22px),'
-      +'repeating-linear-gradient(0deg,rgba(110,200,160,.10) 0 2px,transparent 2px 16px),'
-      +'linear-gradient(180deg,#0c1612,#070b09)',
-    size:'100% 100%, 18px 18px, auto, auto, 100% 100%', pos:'', txt:'#dff3ea'}
+    size:'', pos:'', txt:'#f0f2f5'}
 };
 function chinFretBg(){
   const M={silver:['#e2e2e2','#b0b0b0','#6e6e6e'],black:['#3a3a3a','#2a2a2a','#151515'],
@@ -2097,11 +2090,16 @@ function applyChinSkin(el){
   if(!v){ el.style.background=''; return; }               // colourway default (CSS var)
   const sk = v==='fret' ? chinFretBg() : CHIN_SKINS[v];
   if(sk){
-    el.style.background=sk.bg;
-    if(sk.size) el.style.backgroundSize=sk.size;
-    if(sk.pos)  el.style.backgroundPosition=sk.pos;
+    if(sk.img){
+      // real texture: scrim over the photo, fit to the chin (cover), bottom-aligned
+      el.style.background=(sk.scrim?sk.scrim+',':'')+'url("'+sk.img+'") center bottom / cover no-repeat';
+    } else {
+      el.style.background=sk.bg;
+      if(sk.size) el.style.backgroundSize=sk.size;
+      if(sk.pos)  el.style.backgroundPosition=sk.pos;
+    }
     if(sk.txt){ el.style.color=sk.txt; }
-    el.style.textShadow='0 1px 2px rgba(0,0,0,.55)';
+    el.style.textShadow='0 1px 2px rgba(0,0,0,.45)';
     return;
   }
   el.style.background=v;                                  // raw colour / gradient / url(data:…)
@@ -2639,7 +2637,13 @@ function buildPortrait(){
   /* ── bottom chin — fixed engraved "BALIGA" (uppercase) for now ── */
   if(chinShown()){
     chinEl=document.createElement('div'); chinEl.className='bbchin';
-    chinEl.style.cssText='top:'+(BEZEL_Y+BEZEL)+'px;height:'+CFG.chinH+'px';
+    // With a skin set, the chin reaches UP to the bottom edge of the last key row
+    // (it absorbs the bezel band) so the texture is continuous and wraps around the
+    // caps light (which sits above at z-index 8). Text stays in the lower chin band
+    // via a top pad equal to the bezel. Default (no skin) keeps the metallic bezel.
+    const skinned=!!(CFG.chinBg);
+    chinEl.style.cssText='top:'+(skinned?BEZEL_Y:(BEZEL_Y+BEZEL))+'px;height:'+
+      (skinned?(BEZEL+CFG.chinH):CFG.chinH)+'px'+(skinned?(';padding-top:'+BEZEL+'px'):'');
     chinEl.textContent=chinLabel();
     kb.appendChild(chinEl);
     applyChinSkin(chinEl);

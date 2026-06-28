@@ -35,7 +35,10 @@ class PerspectivePad(
 
     override fun draw(c: Canvas) {
         val b = bundsInset()
-        val r = 10f * d
+        // Corner radius PROPORTIONAL to size, so a small pad is just a scaled-down
+        // version of the big one (same silhouette) — not rounder/ovalised as it
+        // shrinks. Identical look on the colour arm and the ring arm.
+        val r = Math.min(b.width(), b.height()) * 0.20f
         // body — straight-on, soft top-to-bottom sheen of the tint over a dark base
         fill.shader = LinearGradient(0f, b.top, 0f, b.bottom,
             lighten(tint, 0.16f), darken(tint, 0.40f), Shader.TileMode.CLAMP)

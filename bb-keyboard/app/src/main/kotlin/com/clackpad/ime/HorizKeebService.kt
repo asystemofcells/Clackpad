@@ -216,18 +216,26 @@ class HorizKeebService : InputMethodService() {
         }
 
         /**
-         * Respect the editor's IME action (Search, Go, Done …) if set;
-         * fall back to a literal newline otherwise.
+         * Enter behaviour matching the platform keyboards: a MULTI-LINE text field
+         * (Instagram captions/comments, chat composers, notes …) always gets a real
+         * newline — never the editor action — as does any field flagged
+         * NO_ENTER_ACTION or without an explicit action. Only single-line fields with
+         * a real action (Search, Go, Send, Done …) perform that action.
          */
         @JavascriptInterface
         fun pressEnter() {
             handler.post {
                 val ic = currentInputConnection ?: return@post
-                val actionId = currentInputEditorInfo
-                    ?.imeOptions
-                    ?.and(EditorInfo.IME_MASK_ACTION)
-                    ?: EditorInfo.IME_ACTION_UNSPECIFIED
-                if (actionId == EditorInfo.IME_ACTION_NONE ||
+                val ei = currentInputEditorInfo
+                val imeOptions = ei?.imeOptions ?: 0
+                val inputType = ei?.inputType ?: 0
+                val actionId = imeOptions and EditorInfo.IME_MASK_ACTION
+                val noEnterAction = (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+                val multiLine =
+                    (inputType and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
+                    (inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+                if (multiLine || noEnterAction ||
+                    actionId == EditorInfo.IME_ACTION_NONE ||
                     actionId == EditorInfo.IME_ACTION_UNSPECIFIED) {
                     ic.commitText("\n", 1)
                 } else {
