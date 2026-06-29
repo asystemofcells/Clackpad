@@ -1144,14 +1144,17 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, (if (big) 16 else 6).times(d).toInt(), 0, 0)
         }
-        val logoId = resources.getIdentifier("ic_launcher", "mipmap", packageName)
+        // Use the monochrome vector (white asterisk on transparent) so the logo
+        // looks crisp at any size and matches the adaptive icon's intent — not the
+        // legacy keycap PNG which shows a white keycap with a black asterisk.
+        val monoId = resources.getIdentifier("ic_launcher_monochrome", "drawable", packageName)
+        val logoId = if (monoId != 0) monoId else resources.getIdentifier("ic_keys", "drawable", packageName)
         if (logoId != 0) {
             box.addView(ImageView(this).apply {
                 setImageResource(logoId)
+                setColorFilter(FG)
                 layoutParams = LinearLayout.LayoutParams((sz*d).toInt(), (sz*d).toInt())
             })
-        } else {
-            box.addView(iconView("ic_keys", sz, FG, d))
         }
         return box
     }

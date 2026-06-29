@@ -26,7 +26,7 @@
             android:name=".SettingsActivity"
             android:label="@string/app_name"
             android:exported="true"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            android:theme="@style/Theme.HorizKeeb.Config">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
