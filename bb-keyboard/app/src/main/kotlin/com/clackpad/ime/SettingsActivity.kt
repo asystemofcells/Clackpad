@@ -591,6 +591,8 @@ class SettingsActivity : Activity() {
                 "How far the text cursor travels per drag. Higher = faster, less finger movement."))
             add(floatSlider("Acceleration", "pad_accel", 0.0f, 1.0f, 0.1f, 0.5f, d,
                 "Extra speed-up for fast flicks. 0 = linear (every drag scales the same); higher ramps quick swipes further while keeping slow nudges precise."))
+            add(boolCar("Select gestures", "pad_select_gestures", true, d,
+                "Double-tap-then-drag selects text (like click-and-drag). Double-tap selects the word; triple-tap acts like a right-click / long-press."))
 
             if (isOrb) add(boolCar("Lively trackball colour", "trackball_lively", false, d,
                 "Continuously cycles the trackball hue instead of a static colour."))

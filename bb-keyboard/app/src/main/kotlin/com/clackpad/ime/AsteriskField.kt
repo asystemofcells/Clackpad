@@ -7,36 +7,35 @@ import android.os.SystemClock
 import android.view.View
 
 /**
- * Subtle animated backdrop for the Config home: a grid of the logo asterisk that
- * fades to black toward the middle of the screen. A handful of cells slowly
- * fluctuate between the asterisk and a little settings gear — "keys becoming
- * settings". Drawn dim so the menu stays readable on top.
+ * A calm, refined backdrop for the Config home: a sparse, irregular scatter of
+ * the logo asterisk, each one softly glowing and slowly twinkling. Concentrated
+ * toward the top and fading out down the screen, drawn dim so the menu stays
+ * effortlessly readable on top. No rigid grid, no gears — just a quiet constellation
+ * of the brand mark.
  */
 class AsteriskField(context: Context) : View(context) {
 
     private val d = resources.displayMetrics.density
-    private val cell = 66 * d                 // grid spacing
-    private val arm = cell * 0.27f            // asterisk arm length (chunky, like the logo)
-    // Match the logo asterisk: thick bars with flat (butt) ends, not thin hairlines.
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeWidth = 4.6f * d
-        strokeCap = Paint.Cap.BUTT; strokeJoin = Paint.Join.MITER
+
+    // Crisp asterisk arm — flat ends, like the logo mark.
+    private val core = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.BUTT; strokeJoin = Paint.Join.MITER
         color = 0xFFFFFFFF.toInt()
     }
-    // Soft halo drawn under the core so each mark glows like the lit logo asterisk.
+    // Soft halo under the core so each mark glows like the lit logo asterisk.
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeWidth = 11f * d
-        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-        color = 0xFFFFFFFF.toInt()
-        maskFilter = android.graphics.BlurMaskFilter(7f * d, android.graphics.BlurMaskFilter.Blur.NORMAL)
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+        color = 0xFF8E7BFF.toInt()   // faint violet bloom (the brand accent)
     }
-    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
 
     init { setLayerType(LAYER_TYPE_SOFTWARE, null) }   // BlurMaskFilter needs software rendering
 
-    private data class Morpher(val col: Int, val rowf: Int, val phase: Float, val speed: Float)
-    private var morphers = listOf<Morpher>()
-    private var cols = 0; private var rows = 0
+    /** One twinkling mark: a fractional position, a size and a slow breathing cycle. */
+    private data class Star(
+        val fx: Float, val fy: Float, val arm: Float,
+        val baseA: Float, val phase: Float, val speed: Float, val driftA: Float
+    )
+    private var stars = listOf<Star>()
     private var t0 = SystemClock.uptimeMillis()
     private var running = false
 
@@ -44,7 +43,7 @@ class AsteriskField(context: Context) : View(context) {
         override fun run() {
             if (!running) return
             invalidate()
-            postDelayed(this, 66)            // ~15 fps — blur is software-rendered, keep it light
+            postDelayed(this, 90)            // ~11 fps — slow breathing, software blur stays cheap
         }
     }
 
@@ -52,68 +51,53 @@ class AsteriskField(context: Context) : View(context) {
     fun stop()  { running = false; removeCallbacks(tick) }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-        cols = (w / cell).toInt() + 1
-        rows = (h / cell).toInt() + 1
-        // pick a few morpher cells in the visible (upper) band
-        val visRows = Math.max(1, (h * 0.42f / cell).toInt())
-        val rnd = java.util.Random(42)
-        morphers = (0 until Math.max(3, cols * visRows / 10)).map {
-            Morpher(rnd.nextInt(Math.max(1, cols)), rnd.nextInt(Math.max(1, visRows)),
-                rnd.nextFloat() * 6.28f, 1.8f + rnd.nextFloat() * 1.8f)
+        if (w == 0 || h == 0) return
+        val rnd = java.util.Random(7)
+        // A handful of marks, scattered irregularly across the upper band. Count
+        // scales gently with screen area so it never feels dense.
+        val n = (10 + (w / d / 90f).toInt()).coerceIn(12, 22)
+        stars = (0 until n).map {
+            val fy = Math.pow(rnd.nextDouble(), 1.6).toFloat() * 0.66f   // bunch toward the top
+            val big = rnd.nextFloat()
+            Star(
+                fx = 0.04f + rnd.nextFloat() * 0.92f,
+                fy = 0.02f + fy,
+                arm = (7f + big * big * 16f) * d,                       // mostly small, a few larger
+                baseA = 0.05f + rnd.nextFloat() * 0.07f,                // very faint
+                phase = rnd.nextFloat() * 6.28f,
+                speed = 0.5f + rnd.nextFloat() * 0.9f,                  // slow
+                driftA = (2f + rnd.nextFloat() * 5f) * d
+            )
         }
-    }
-
-    /** Top of the screen is brightest; fades fully out ~46% down. */
-    private fun fade(y: Float): Float {
-        val f = 1f - y / (height * 0.46f)
-        return f.coerceIn(0f, 1f) * 0.22f
     }
 
     override fun onDraw(c: Canvas) {
+        if (stars.isEmpty()) return
         val time = (SystemClock.uptimeMillis() - t0) / 1000f
-        for (r in 0 until rows) {
-            val cy = r * cell + cell * 0.5f
-            val a = fade(cy)
-            if (a <= 0.002f) break
-            for (col in 0 until cols) {
-                val cx = col * cell + cell * 0.5f
-                val m = morphers.firstOrNull { it.col == col && it.rowf == r }
-                if (m == null) {
-                    drawAsterisk(c, cx, cy, a)
-                } else {
-                    val tm = ((Math.sin((time * m.speed + m.phase).toDouble()) + 1) / 2).toFloat()
-                    if (tm < 0.92f) drawAsterisk(c, cx, cy, a * (1f - tm))
-                    if (tm > 0.08f) drawGear(c, cx, cy, a * tm)
-                }
+        for (s in stars) {
+            // breathing twinkle (never fully off, never harsh) + vertical fade
+            val tw = 0.55f + 0.45f * ((Math.sin((time * s.speed + s.phase).toDouble()) + 1) / 2).toFloat()
+            val yFade = (1f - s.fy / 0.72f).coerceIn(0f, 1f)
+            val a = s.baseA * tw * yFade
+            if (a <= 0.004f) continue
+            val cx = s.fx * width + (Math.sin((time * 0.4f + s.phase).toDouble()) * s.driftA).toFloat()
+            val cy = s.fy * height + (Math.cos((time * 0.33f + s.phase).toDouble()) * s.driftA * 0.6f).toFloat()
+            drawAsterisk(c, cx, cy, s.arm, a)
+        }
+    }
+
+    private fun drawAsterisk(c: Canvas, cx: Float, cy: Float, arm: Float, alpha: Float) {
+        glow.strokeWidth = arm * 0.55f
+        glow.maskFilter = android.graphics.BlurMaskFilter(arm * 0.5f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+        glow.alpha = (alpha * 130).toInt().coerceIn(0, 255)
+        core.strokeWidth = (arm * 0.22f).coerceAtLeast(1.6f * d)
+        core.alpha = (alpha * 255).toInt().coerceIn(0, 255)
+        for (pass in 0 until 2) {
+            val pnt = if (pass == 0) glow else core
+            for (i in 0 until 5) {
+                val ang = (-90 + i * 72) * Math.PI / 180.0
+                c.drawLine(cx, cy, cx + (Math.cos(ang) * arm).toFloat(), cy + (Math.sin(ang) * arm).toFloat(), pnt)
             }
-        }
-    }
-
-    private fun drawAsterisk(c: Canvas, cx: Float, cy: Float, alpha: Float) {
-        glow.alpha = (alpha * 90).toInt()
-        p.alpha = (alpha * 255).toInt()
-        for (i in 0 until 5) {
-            val ang = (-90 + i * 72) * Math.PI / 180.0
-            val ex = cx + (Math.cos(ang) * arm).toFloat()
-            val ey = cy + (Math.sin(ang) * arm).toFloat()
-            c.drawLine(cx, cy, ex, ey, glow)   // soft halo first
-        }
-        for (i in 0 until 5) {
-            val ang = (-90 + i * 72) * Math.PI / 180.0
-            c.drawLine(cx, cy, cx + (Math.cos(ang) * arm).toFloat(),
-                cy + (Math.sin(ang) * arm).toFloat(), p)   // crisp core on top
-        }
-    }
-
-    private fun drawGear(c: Canvas, cx: Float, cy: Float, alpha: Float) {
-        p.alpha = (alpha * 255).toInt()
-        dot.alpha = (alpha * 255).toInt()
-        val rOut = arm * 0.78f; val rIn = arm * 0.42f
-        c.drawCircle(cx, cy, rIn, p)
-        for (i in 0 until 8) {
-            val ang = (i * 45) * Math.PI / 180.0
-            c.drawLine(cx + (Math.cos(ang) * rIn).toFloat(), cy + (Math.sin(ang) * rIn).toFloat(),
-                cx + (Math.cos(ang) * rOut).toFloat(), cy + (Math.sin(ang) * rOut).toFloat(), p)
         }
     }
 

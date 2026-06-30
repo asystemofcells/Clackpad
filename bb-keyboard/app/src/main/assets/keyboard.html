@@ -172,7 +172,7 @@ body{
 /* Immersive: the keyboard body is transparent so the suggestion strip can fade
    to reveal the app/wallpaper behind it. The keys area gets its own opaque
    backdrop (.bbcasebg) so only the strip is see-through. */
-.bbkb{position:absolute;left:0;top:0;width:1637px;transform-origin:top left;background:transparent;overflow:hidden;}
+.bbkb{position:absolute;left:0;top:0;width:1637px;transform-origin:top left;background:transparent;overflow:hidden;touch-action:none;}
 /* Passport-style metal case: the side edges curve down (darker, with an inner
    rim highlight) so the keys sit on an extended frame and the suggestion strip
    appears to float above it. */
@@ -361,6 +361,7 @@ body{
 /* Passport metallic keycap — left-hand. Hyper-real: domed top sheen, crisp
    top-edge specular, soft seated contact shadow + ambient occlusion floor. */
 .bbk{position:absolute;border:none;cursor:pointer;font:inherit;border-radius:10px;padding:0;
+  touch-action:none;   /* the keyboard owns all touch moves (glide / swipe-delete / scrub) */
   display:flex;align-items:center;justify-content:center;
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
@@ -1167,6 +1168,7 @@ const CFG={
   padGapBottom:0,            // extra breathing room BELOW the trackpad/function row (design units)
   padSens:1.0,               // trackpad cursor sensitivity (0.4 slow … 2.2 fast; 1.0 = default)
   padAccel:0.5,              // trackpad pointer acceleration (0 = linear … 1 = strong ramp with speed)
+  padSelectGestures:true,    // double-tap-drag = select, double-tap = select word, triple-tap = right-click
   ambientGlyph:false,        // ambient-light-reactive glyph brightness (sensor-driven)
   modSymbols:false,          // ctrl/alt labels: false = text (BB-style), true = Mac glyphs ⌃/⌥
   keySound:'off',            // key click sound: 'off'|'clack'|'thock'|'tick'|'system'|'custom'
@@ -1748,6 +1750,14 @@ window.onAiComplete=function(arr){
 /** Trackball orb: drag to nudge the text cursor (reuses the IME cursor bridge). */
 function attachOrb(el){
   let active=false,lx=0,ly=0,ax=0,ay=0,rect=null; const HX=20,HY=30;   // base steps (scaled by padSens)
+  // Multi-tap state for the optional select gestures (CFG.padSelectGestures):
+  //   • double-tap-then-drag → select (left-click + drag)
+  //   • double-tap (no drag)  → select the word under the caret
+  //   • triple-tap            → right-click / long-press (selection menu)
+  let startX=0,startY=0,downT=0,moved=false,selecting=false,realPtr=false;
+  let lastTapT=0,lastTapX=0,lastTapY=0,tapStreak=0;
+  const TAP_MS=320, TAP_DIST=30;
+  const selectOn=()=>CFG.padSelectGestures!==false;
   // Two bloom scopes (CFG.padBloom): 'keyboard' → the dot-grid blooms on a
   // full-keyboard overlay (padBloomEl, never crops); 'pad' → the bloom + gridlines
   // live INSIDE the (enlarged) pad. The mask follows the finger either way.
@@ -1764,21 +1774,48 @@ function attachOrb(el){
     target.style.setProperty('--mx',(fx*100).toFixed(1)+'%');
     target.style.setProperty('--my',(fy*100).toFixed(1)+'%');
   }
-  el.addEventListener('pointerdown',e=>{ active=true; orbEngaged=true; lx=e.clientX; ly=e.clientY; ax=ay=0;
+  el.addEventListener('pointerdown',e=>{ active=true; orbEngaged=true;
+    lx=startX=e.clientX; ly=startY=e.clientY; ax=ay=0; moved=false; downT=Date.now();
+    realPtr=!!(bridge&&bridge.pointerReady&&bridge.pointerReady());
+    const near=Math.hypot(e.clientX-lastTapX,e.clientY-lastTapY)<TAP_DIST;
+    if(!(near&&Date.now()-lastTapT<TAP_MS)) tapStreak=0;
+    // Arm a selection drag when this is the 2nd contact right after a single tap.
+    selecting = selectOn() && tapStreak===1 && near && (Date.now()-lastTapT<TAP_MS);
     el.classList.add('engaged');
     const target=tgt();
     if(target){ rect=target.getBoundingClientRect(); if(!padMode) target.classList.add('show'); bloom(e.clientX,e.clientY); }
     try{el.setPointerCapture(e.pointerId);}catch(_){} fbKey(); e.preventDefault(); },{passive:false});
   el.addEventListener('pointermove',e=>{ if(!active) return;
     const ddx=e.clientX-lx, ddy=e.clientY-ly; lx=e.clientX; ly=e.clientY;
+    if(Math.hypot(e.clientX-startX,e.clientY-startY)>10) moved=true;
     ax+=ddx*accelGain(ddx); ay+=ddy*accelGain(ddy);
     if(padMode) rect=el.getBoundingClientRect();   // pad grew on engage — re-read
     bloom(e.clientX,e.clientY);
-    const sx=pStepX(HX), sy=pStepY(HY);
-    while(Math.abs(ax)>=sx){ const d=ax>0?1:-1; if(bridge&&bridge.moveCursor) bridge.moveCursor(d); ax-=d*sx; }
-    while(Math.abs(ay)>=sy){ const d=ay>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); ay-=d*sy; } });
-  const end=()=>{active=false; orbEngaged=false; el.classList.remove('engaged'); if(padBloomEl) padBloomEl.classList.remove('show'); };
-  el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end);
+    if(realPtr){ if(bridge.padMove) bridge.padMove(ddx,ddy); return; }
+    const stpX=pStepX(HX), stpY=pStepY(HY);
+    while(Math.abs(ax)>=stpX){ const d=ax>0?1:-1;
+      if(selecting){ if(bridge&&bridge.selectExtend) bridge.selectExtend(d); } else if(bridge&&bridge.moveCursor) bridge.moveCursor(d);
+      ax-=d*stpX; }
+    while(Math.abs(ay)>=stpY){ const d=ay>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); ay-=d*stpY; } });
+  const end=(e)=>{
+    const ex=e?e.clientX:lx, ey=e?e.clientY:ly;
+    const wasTap=!moved && (Date.now()-downT)<TAP_MS;
+    if(wasTap){
+      const near=Math.hypot(ex-lastTapX,ey-lastTapY)<TAP_DIST;
+      tapStreak = (near && Date.now()-lastTapT<TAP_MS) ? tapStreak+1 : 1;
+      lastTapT=Date.now(); lastTapX=ex; lastTapY=ey;
+      if(selectOn()){
+        if(tapStreak>=3){      // triple-tap → right-click / selection menu
+          if(realPtr&&bridge.padClick) bridge.padClick(true); else if(bridge&&bridge.selectWord) bridge.selectWord();
+          tapStreak=0;
+        } else if(tapStreak===2){   // double-tap → select the word (like a double-click)
+          if(realPtr&&bridge.padClick) bridge.padClick(false); else if(bridge&&bridge.selectWord) bridge.selectWord();
+        }
+      }
+    } else { tapStreak=0; }
+    selecting=false; active=false; orbEngaged=false; el.classList.remove('engaged'); if(padBloomEl) padBloomEl.classList.remove('show');
+  };
+  el.addEventListener('pointerup',end); el.addEventListener('pointercancel',()=>end(null));
 }
 
 function acceptWord(word){
@@ -2444,8 +2481,24 @@ function mkBBkey(opt){
     }
   }
   function clearHold(){ clearTimeout(holdT); }
+  // Backspace press-and-hold → repeat, progressively accelerating. A quick tap
+  // still deletes exactly one char (handled by fire()); only a sustained hold
+  // engages the ramp, so it never runs away on a normal tap.
+  let delTimer=0, delHeld=false, delCount=0;
+  function delTick(){
+    doDeleteBack(); delCount++;
+    // 145ms → floor 26ms over ~14 repeats, then a steady fast clip.
+    const interval=Math.max(26, 145 - delCount*9);
+    delTimer=setTimeout(delTick, interval);
+  }
+  function startDelRepeat(){
+    delHeld=false; delCount=0;
+    delTimer=setTimeout(()=>{ delHeld=true; if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del'); delTick(); }, 360);
+  }
+  function stopDelRepeat(){ if(delTimer){ clearTimeout(delTimer); delTimer=0; } }
   function fire(){
     clearHold();
+    if(fn===BKSP && delHeld){ delHeld=false; return; }   // hold already deleted; don't add one more
     const dx=lx-sx, dy=ly-sy, dist=Math.hypot(dx,dy);
     // Spacebar pull-gesture: drag right → comma, drag left → period.
     if(fn==='space' && Math.abs(dx)>=28 && Math.abs(dx)>Math.abs(dy)){
@@ -2462,23 +2515,23 @@ function mkBBkey(opt){
   d.addEventListener('touchstart',e=>{
     touchFired=false;
     const t=e.changedTouches[0]; tid=t.identifier; sx=lx=t.clientX; sy=ly=t.clientY;
-    setPress(true); startHold();
+    setPress(true); startHold(); if(fn===BKSP) startDelRepeat();
   },{passive:true});
   d.addEventListener('touchmove',e=>{
     for(const t of e.changedTouches){ if(t.identifier!==tid) continue;
       lx=t.clientX; ly=t.clientY;
-      if(Math.hypot(lx-sx,ly-sy)>14){ setPress(false); clearHold(); } }
+      if(Math.hypot(lx-sx,ly-sy)>14){ setPress(false); clearHold(); stopDelRepeat(); } }
   },{passive:true});
   d.addEventListener('touchend',e=>{
-    setPress(false); touchFired=true;
+    setPress(false); touchFired=true; stopDelRepeat();
     const t=[...e.changedTouches].find(t=>t.identifier===tid)||e.changedTouches[0];
     if(t){ lx=t.clientX; ly=t.clientY; }
     fire(); tid=-1;
   },{passive:true});
-  d.addEventListener('touchcancel',()=>{ setPress(false); clearHold(); touchFired=true; tid=-1; },{passive:true});
-  d.addEventListener('mousedown',e=>{ if(touchFired) return; sx=lx=e.clientX; sy=ly=e.clientY; setPress(true); startHold(); });
-  d.addEventListener('mouseup',e=>{ if(touchFired) return; setPress(false); lx=e.clientX; ly=e.clientY; fire(); });
-  d.addEventListener('mouseleave',()=>{ setPress(false); clearHold(); });
+  d.addEventListener('touchcancel',()=>{ setPress(false); clearHold(); stopDelRepeat(); touchFired=true; tid=-1; },{passive:true});
+  d.addEventListener('mousedown',e=>{ if(touchFired) return; sx=lx=e.clientX; sy=ly=e.clientY; setPress(true); startHold(); if(fn===BKSP) startDelRepeat(); });
+  d.addEventListener('mouseup',e=>{ if(touchFired) return; setPress(false); stopDelRepeat(); lx=e.clientX; ly=e.clientY; fire(); });
+  d.addEventListener('mouseleave',()=>{ setPress(false); clearHold(); stopDelRepeat(); });
   return d;
 }
 

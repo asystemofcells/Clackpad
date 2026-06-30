@@ -74,6 +74,7 @@ object KbConfig {
         val padGapBottom = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
         val padSens      = p.getFloat("pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
         val padAccel     = p.getFloat("pad_accel", 0.5f).coerceIn(0.0f, 1.0f)
+        val padSelGest   = p.getBoolean("pad_select_gestures", true)
         val acStrength   = (p.getString("ac_strength", "balanced") ?: "balanced")
         val dictPacks    = listOfNotNull(
             if (p.getBoolean("dict_tech",  false)) "tech"  else null,
