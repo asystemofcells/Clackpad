@@ -622,11 +622,13 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbclip-del:active{background:rgba(255,80,80,.22);color:#ffb4b4;}
 /* coverflow: horizontally-scrolling clipboard cards, centre one magnified */
 .bbclip-flow{flex:1;display:block;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
-  -webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);
-  mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);}
+  scroll-snap-type:x mandatory;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);}
 .bbclip-flow::-webkit-scrollbar{display:none;}
 .bbclip-card{display:inline-flex;flex-direction:column;justify-content:space-between;vertical-align:middle;
-  white-space:normal;box-sizing:border-box;width:300px;height:84%;margin:0 14px;padding:22px 22px 16px;cursor:pointer;
+  white-space:normal;box-sizing:border-box;width:330px;height:82%;margin:0 18px;padding:24px 24px 16px;cursor:pointer;
+  scroll-snap-align:center;touch-action:pan-x;   /* horizontal pans scroll; vertical swipes insert/delete */
   border-radius:22px;background:linear-gradient(180deg,#20202c,#15151c);
   border:1px solid rgba(255,255,255,.09);border-top-color:rgba(255,255,255,.16);
   box-shadow:0 8px 24px rgba(0,0,0,.5);transform-origin:center center;will-change:transform;
@@ -2982,13 +2984,16 @@ function flipOneHandSide(){
 function showClipboard(){
   const kbEl=document.querySelector('.bbkb'); if(!kbEl) return;
   if(!clipPanelEl){ clipPanelEl=document.createElement('div'); clipPanelEl.className='bbclip'; kbEl.appendChild(clipPanelEl); }
+  // Cover the FULL width (over the side rails) so the rails disappear while you
+  // browse clips — and extend over the bezel + chin so the chin hides too.
   clipPanelEl.style.top=TH+'px';
-  clipPanelEl.style.left=RAIL_CUR+'px';
-  clipPanelEl.style.width=(KBW-2*RAIL_CUR)+'px';
-  // Extend over the bezel + chin so the BALIGA chin disappears while browsing clips.
+  clipPanelEl.style.left='0px';
+  clipPanelEl.style.width=KBW+'px';
   clipPanelEl.style.height=(KBH-TH)+'px';
-  buildClipboard();
+  // Show FIRST so the flow has a real width when buildClipboard measures it for the
+  // centring padding (measuring while display:none gave 0 → broken spacing).
   clipPanelEl.classList.add('show');
+  buildClipboard();
 }
 function hideClipboard(){ if(clipPanelEl) clipPanelEl.classList.remove('show'); }
 function buildClipboard(){
@@ -3021,7 +3026,7 @@ function buildClipboard(){
     });
     clipPanelEl.appendChild(flow);
     flow.addEventListener('scroll',()=>applyMag(flow),{passive:true});
-    padStripEnds(flow);
+    centerFlowPad(flow);
     const f0=flow.querySelector('.bbclip-card'); if(f0) centerStripOn(flow,f0);
     applyMag(flow); return;
   }
@@ -3029,24 +3034,37 @@ function buildClipboard(){
     const card=document.createElement('div'); card.className='bbclip-card';
     const t=document.createElement('div'); t.className='bbclip-ctext'; t.textContent=txt;
     const foot=document.createElement('div'); foot.className='bbclip-cfoot';
-    const len=document.createElement('div'); len.className='bbclip-clen'; len.textContent=txt.length+' chars';
+    const len=document.createElement('div'); len.className='bbclip-clen'; len.textContent='▲ insert · ▼ delete';
     const del=document.createElement('div'); del.className='bbclip-del'; del.textContent='×';
     foot.append(len,del);
     card.append(t,foot);
-    card.addEventListener('click',()=>{
-      if(bridge) bridge.commitText(txt);
-      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
-      hideClipboard();
-    });
-    del.addEventListener('click',e=>{ e.stopPropagation(); if(bridge&&bridge.clipDelete) bridge.clipDelete(txt); buildClipboard(); });
+    const insert=()=>{ if(bridge) bridge.commitText(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); };
+    const remove=()=>{ if(bridge&&bridge.clipDelete) bridge.clipDelete(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del'); buildClipboard(); };
+    // Vertical swipes: up = insert, down = delete. Horizontal pans scroll the flow
+    // (touch-action:pan-x), so only a clear vertical move is treated as a command.
+    let cy0=0,cx0=0,cmoved=false,vert=false;
+    card.addEventListener('touchstart',e=>{ const t0=e.touches[0]; cy0=t0.clientY; cx0=t0.clientX; cmoved=false; vert=false; },{passive:true});
+    card.addEventListener('touchmove',e=>{ const t0=e.touches[0]; const dx=t0.clientX-cx0, dy=t0.clientY-cy0;
+      if(Math.hypot(dx,dy)>12){ cmoved=true; vert=Math.abs(dy)>Math.abs(dx); } },{passive:true});
+    card.addEventListener('touchend',e=>{ const dy=e.changedTouches[0].clientY-cy0;
+      if(cmoved&&vert&&Math.abs(dy)>40){ if(dy<0) insert(); else remove(); } },{passive:true});
+    card.addEventListener('click',()=>{ if(!cmoved) insert(); });   // tap still inserts
+    del.addEventListener('click',e=>{ e.stopPropagation(); remove(); });
     flow.appendChild(card);
   });
   clipPanelEl.appendChild(flow);
   flow.addEventListener('scroll',()=>applyMag(flow),{passive:true});
-  padStripEnds(flow);
+  centerFlowPad(flow);
   const firstCard=flow.querySelector('.bbclip-card');
   if(firstCard) centerStripOn(flow,firstCard);
   applyMag(flow);
+}
+/** Symmetric end-padding so the first & last cards can sit dead-centre — cleaner
+ *  and more predictable than the suggestion-strip half-spacers. */
+function centerFlowPad(flow){
+  const cardW=330+36;   // card width + L/R margin (keep in sync with .bbclip-card)
+  const pad=Math.max(24, Math.round((flow.clientWidth-cardW)/2));
+  flow.style.paddingLeft=pad+'px'; flow.style.paddingRight=pad+'px';
 }
 
 function buildNumpad(){
