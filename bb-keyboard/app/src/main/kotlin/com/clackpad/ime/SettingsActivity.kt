@@ -423,6 +423,12 @@ class SettingsActivity : Activity() {
         add(floatSlider("Key Height", "key_h", 0.8f, 1.5f, 0.05f, 1.2f, d, "Makes all key rows taller"))
         add(intSlider("Fret Bar Height", "fret_h", 12, 80, 28, d, "Height of the separators between key rows"))
 
+        add(carSelect("Keyboard Layout", "layout", "qwerty", listOf(
+            Opt("qwerty","QWERTY", seg = "QW"),
+            Opt("qwertz","QWERTZ", seg = "QZ"),
+            Opt("azerty","AZERTY", seg = "AZ")
+        ), d, "The letter arrangement. QWERTZ (German/Central-Europe) swaps Y↔Z; AZERTY (French) uses the A-Z-E-R-T-Y top row."))
+
         add(sectionHeader("Extra Rows & Rails", d))
         add(rowsRailsCards(d))
 
@@ -927,6 +933,47 @@ class SettingsActivity : Activity() {
         hsv.smoothScrollTo((cell.left + cell.width / 2 - hsv.width / 2).coerceAtLeast(0), 0)
     }
 
+    /** Second-language picker as a wrapping 3-column chip grid (too many to fit a car bar). */
+    private fun langChips(d: Float): View {
+        val langs = listOf(
+            "off" to "English", "hi" to "Hindi", "es" to "Spanish",
+            "fr" to "French", "de" to "German", "it" to "Italian",
+            "pt" to "Portuguese", "nl" to "Dutch", "pl" to "Polish",
+            "tr" to "Turkish", "id" to "Indonesian", "ro" to "Romanian")
+        val grid = android.widget.GridLayout(this).apply {
+            columnCount = 3
+            setPadding(0, (8*d).toInt(), 0, (4*d).toInt())
+        }
+        val chips = ArrayList<Pair<String, TextView>>()
+        fun restyle() {
+            val cur = prefs.getString("lang2", "off") ?: "off"
+            chips.forEach { (v, tv) ->
+                val sel = v == cur
+                tv.background = GradientDrawable().apply {
+                    cornerRadius = 18*d; setColor(if (sel) SEGSEL else SEG)
+                    setStroke(((if (sel) 1.6f else 1f)*d).toInt(), if (sel) ACCENT else Color.parseColor("#2A2738"))
+                }
+                tv.setTextColor(if (sel) FG else SUB)
+            }
+        }
+        langs.forEach { (v, name) ->
+            val tv = TextView(this).apply {
+                text = name; textSize = 14f; gravity = Gravity.CENTER; isClickable = true
+                setPadding((10*d).toInt(), (11*d).toInt(), (10*d).toInt(), (11*d).toInt())
+                setOnClickListener { prefs.edit().putString("lang2", v).apply(); restyle(); notifyChanged() }
+            }
+            tv.layoutParams = android.widget.GridLayout.LayoutParams().apply {
+                width = 0
+                columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
+                setMargins((4*d).toInt(), (4*d).toInt(), (4*d).toInt(), (4*d).toInt())
+            }
+            grid.addView(tv)
+            chips.add(v to tv)
+        }
+        restyle()
+        return grid
+    }
+
 
     private fun buildTyping(d: Float) {
         add(boolCar("Auto-capitalize sentences", "autocap_on", true, d, "Capitalizes the first letter and letters after . ! ?"))
@@ -949,15 +996,8 @@ class SettingsActivity : Activity() {
         add(boolCar("Common names", "dict_names", false, d, "Stops everyday first names being autocorrected."))
 
         add(sectionHeader("Second Language", d))
-        add(carSelect(null, "lang2", "off", listOf(
-            Opt("off","English only", seg = "EN"),
-            Opt("hi","+ Hindi", seg = "हि"),
-            Opt("es","+ Spanish", seg = "ES"),
-            Opt("fr","+ French", seg = "FR"),
-            Opt("de","+ German", seg = "DE"),
-            Opt("it","+ Italian", seg = "IT"),
-            Opt("pt","+ Portuguese", seg = "PT")
-        ), d, "Suggestions interleave both languages, ranked by likelihood. All on-device, same QWERTY layout."))
+        add(hint("Suggestions interleave English with your pick, ranked by likelihood. All on-device, same Latin layout.", d))
+        add(langChips(d))
 
         add(sectionHeader("Snippets", d))
         add(EditText(this).apply {

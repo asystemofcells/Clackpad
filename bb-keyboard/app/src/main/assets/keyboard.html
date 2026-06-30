@@ -1070,6 +1070,26 @@ const WORDS_PT=("o a os as um uma uns umas de do da em no na que quem qual é s�
 "e ou mas porque quando onde muito pouco bem mal olá oi obrigado sim não por para com sem "+
 "hoje ontem amanhã agora sempre nunca também aqui casa água tempo trabalho amigo amor "+
 "família dia noite bom grande pequeno fazer poder querer saber ir vir ver dizer").split(' ');
+const WORDS_NL=("de het een en of maar want ik jij hij zij wij jullie mij jou mijn jouw zijn haar "+
+"deze dit die dat hallo dank ja nee alsjeblieft voor met zonder in op onder zeer goed slecht "+
+"veel weinig vandaag gisteren morgen nu altijd nooit ook hier huis water tijd werk vriend "+
+"liefde dag nacht groot klein maken kunnen willen weten gaan komen zien zeggen hebben worden").split(' ');
+const WORDS_PL=("i lub ale bo ja ty on ona my wy mnie ciebie mój twój jego jej ten ta to tamto "+
+"cześć dziękuję tak nie proszę dla z bez w na pod bardzo dobrze źle dużo mało dziś wczoraj "+
+"jutro teraz zawsze nigdy też tutaj dom woda czas praca przyjaciel miłość dzień noc duży "+
+"mały robić móc chcieć wiedzieć iść przyjść widzieć mówić mieć być").split(' ');
+const WORDS_TR=("ve veya ama çünkü ben sen o biz siz onlar beni seni benim senin onun bizim "+
+"bu şu o merhaba teşekkür evet hayır lütfen için ile olmadan içinde üstünde altında çok "+
+"iyi kötü az bugün dün yarın şimdi her zaman asla burada ev su zaman iş arkadaş aşk gün "+
+"gece büyük küçük yapmak olmak istemek bilmek gitmek gelmek görmek söylemek var yok").split(' ');
+const WORDS_ID=("dan atau tapi karena saya kamu dia kami kita kalian mereka aku ini itu yang "+
+"halo terima kasih ya tidak tolong untuk dengan tanpa di pada bawah sangat baik buruk banyak "+
+"sedikit hari ini kemarin besok sekarang selalu tidak pernah juga sini rumah air waktu kerja "+
+"teman cinta hari malam besar kecil membuat bisa mau tahu pergi datang lihat bilang ada").split(' ');
+const WORDS_RO=("și sau dar pentru că eu tu el ea noi voi ei ele mine tine meu tău său nostru "+
+"acest această acel salut mulțumesc da nu te rog cu fără în pe sub foarte bine rău mult puțin "+
+"azi ieri mâine acum mereu niciodată și aici casă apă timp muncă prieten dragoste zi noapte "+
+"mare mic face putea vrea ști merge veni vedea spune avea fi").split(' ');
 let WORDS2=[];
 
 /* Optional add-on dictionary packs (CFG.dictPacks). Merged into suggestions AND the
@@ -1096,6 +1116,15 @@ const PUNC_CHARS=[',','.','?','!',"'",':',';','-','@','#'];
 /* Symbol/number row above QWERTY */
 const SYM_CHARS=['1','2','3','4','5','6','7','8','9','0'];
 const SYM_ALT  =['!','@','#','$','%','^','&','*','(',')'];
+/* Letter layouts that fit the BlackBerry-style 10 / 9 / 7 grid (row3 splits 4|3
+   around the spacebar). AZERTY/QWERTZ keep their signature swaps; the trailing
+   letter of a full middle row drops to the bottom row (standard compact form). */
+const LAYOUTS={
+  qwerty:{ r1:'QWERTYUIOP', r2:'ASDFGHJKL', r3:'ZXCVBNM' },
+  qwertz:{ r1:'QWERTZUIOP', r2:'ASDFGHJKL', r3:'YXCVBNM' },
+  azerty:{ r1:'AZERTYUIOP', r2:'QSDFGHJKL', r3:'WXCVBNM' }
+};
+function activeLayout(){ return LAYOUTS[CFG.layout] || LAYOUTS.qwerty; }
 /* Adaptive row presets — picked by context (number field / code mode / default). */
 const ADP_NUM =[['1','!'],['2','@'],['3','#'],['4','$'],['5','%'],['6','^'],['7','&'],['8','*'],['9','('],['0',')']];
 const ADP_CODE=[['(',')'],[')','('],['{','}'],['}','{'],['[',']'],[']','['],['<','>'],['>','<'],[';',':'],['/','\\']];
@@ -1146,6 +1175,7 @@ const CFG={
   longpressMs:300,
   dblTapMs:300,        // double-tap detection window (ms) for alt/shift gestures
   landLayout:'console',// landscape arrangement: 'console' | 'linear'
+  layout:'qwerty',     // letter layout: 'qwerty' | 'qwertz' | 'azerty'
   keyH:1.2,           // per-row key height multiplier (0.8–1.5; 1.2 = comfortable default)
   puncRow:false,      // optional punctuation key row below row 3
   symRow:false,       // optional number/symbol row above QWERTY
@@ -2317,7 +2347,8 @@ function applyChinSkin(el){
 
 function applyConfig(cfg){
   try{ if(typeof cfg==='string') cfg=JSON.parse(cfg); if(cfg) Object.assign(CFG,cfg); }catch(e){}
-  const LANG_DICTS={hi:WORDS_HI,es:WORDS_ES,fr:WORDS_FR,de:WORDS_DE,it:WORDS_IT,pt:WORDS_PT};
+  const LANG_DICTS={hi:WORDS_HI,es:WORDS_ES,fr:WORDS_FR,de:WORDS_DE,it:WORDS_IT,pt:WORDS_PT,
+    nl:WORDS_NL,pl:WORDS_PL,tr:WORDS_TR,id:WORDS_ID,ro:WORDS_RO};
   WORDS2 = LANG_DICTS[CFG.lang2] || [];   // 6d second-language suggestions
   applyDict();                            // compose base + add-on dictionary packs
   applyColorway(CFG.colorway);
@@ -2816,17 +2847,19 @@ function buildPortrait(){
     });
   }
 
-  /* ── key rows ── */
-  const row1=['Q','W','E','R','T','Y','U','I','O','P'];
+  /* ── key rows (letters follow the selected layout: qwerty / qwertz / azerty) ── */
+  const LAY=activeLayout();
+  const row1=LAY.r1.split('');
   const num ='1234567890'.split('');
   row1.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R1_Y,w:KEY_W_CUR,h:R1H_CUR,p:c,a:num[i],right:i>=5,row:1,col:i,slot:slot++})));
 
-  const row2=['A','S','D','F','G','H','J','K','L'];
+  const row2=LAY.r2.split('');
   const sym2='@#$_&-+()/'.split('');
   row2.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R2_Y,w:KEY_W_CUR,h:R2H_CUR,p:c,a:sym2[i],right:i>=5,row:2,col:i,slot:slot++})));
   kb.appendChild(mkBBkey({x:COL_X_CUR[9],y:R2_Y,w:KEY_W_CUR,h:R2H_CUR,fn:BKSP,icon:BKICON,right:true}));
 
-  const row3L=['Z','X','C','V'], row3R=['B','N','M'];
+  const r3=LAY.r3.split('');
+  const row3L=r3.slice(0,4), row3R=r3.slice(4,7);
   const sym3a=['*','"',"'",'!'], sym3b=[':',';','?'];
   row3L.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:sym3a[i],row:3,col:i,slot:slot++})));
   // full-width spacebar — pull RIGHT inserts a comma, pull LEFT inserts a period
