@@ -593,8 +593,9 @@ class SettingsActivity : Activity() {
         add(carSelect(null, "port_cursor", "pad", listOf(
             Opt("pad","Optical Pad", icon = "ic_mouse"),
             Opt("orb","Trackball Orb", icon = "ic_orb"),
+            Opt("joystick","Joystick", icon = "ic_orb"),
             Opt("off","Off", icon = "ic_power", danger = true)
-        ), d, "Drag to move the text cursor. In portrait it sits centred in the function strip; in landscape it's the console pad. “Off” hides the portrait control.",
+        ), d, "Drag to move the text cursor. Pad/Orb track your finger; Joystick is an analog stick — deflect to steer the caret, faster the further you push. “Off” hides the portrait control.",
             onPick = { reRenderSection() }))   // swap the colour picker to match the device
 
         add(sectionHeader("Precision Bloom", d))
@@ -611,18 +612,23 @@ class SettingsActivity : Activity() {
         add(intSlider("Space below the row", "pad_gap_bottom", 0, 120, 0, d,
             "Adds room between the trackpad row and the top key row."))
 
-        if ((prefs.getString("port_cursor", "pad") ?: "pad") != "off") {
-            val isOrb = (prefs.getString("port_cursor", "pad") ?: "pad") == "orb"
+        val cursorKind = prefs.getString("port_cursor", "pad") ?: "pad"
+        if (cursorKind != "off") {
+            val isOrb = cursorKind == "orb"
+            val isJoy = cursorKind == "joystick"
 
             // How the cursor responds to a drag.
-            add(sectionHeader("Trackpad Feel", d))
+            add(sectionHeader("Cursor Feel", d))
             add(floatSlider("Sensitivity", "pad_sens", 0.4f, 2.2f, 0.1f, 1.0f, d,
-                "How far the text cursor travels per drag. Higher = faster, less finger movement."))
-            add(floatSlider("Acceleration", "pad_accel", 0.0f, 1.0f, 0.1f, 0.5f, d,
+                if (isJoy) "How fast the caret travels at full stick deflection."
+                else "How far the text cursor travels per drag. Higher = faster, less finger movement."))
+            if (!isJoy) add(floatSlider("Acceleration", "pad_accel", 0.0f, 1.0f, 0.1f, 0.5f, d,
                 "Extra speed-up for fast flicks. 0 = linear (every drag scales the same); higher ramps quick swipes further while keeping slow nudges precise."))
-            add(boolCar("Select gestures", "pad_select_gestures", true, d,
+            if (!isJoy) add(boolCar("Select gestures", "pad_select_gestures", true, d,
                 "Double-tap-then-drag selects text (like click-and-drag). Double-tap selects the word; triple-tap acts like a right-click / long-press."))
 
+            // The joystick is a metal stick — no colour/ring picker.
+            if (isJoy) return
             if (isOrb) add(boolCar("Lively trackball colour", "trackball_lively", false, d,
                 "Continuously cycles the trackball hue instead of a static colour."))
             val noun = if (isOrb) "Trackball" else "Optical Pad"

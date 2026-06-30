@@ -851,6 +851,28 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
           mask:radial-gradient(circle at var(--mx,50%) var(--my,50%),#000 0%,#000 8%,rgba(0,0,0,.35) 26%,transparent 46%);
   transition:opacity .14s;}
 .padbloom.show{opacity:.85;}
+/* Analog joystick cursor (CFG.portCursor='joystick') — silver bezel, glossy bowl,
+   dark thumb-nub; deflect to steer the caret, snaps back on release. */
+.bbjoy{position:absolute;z-index:8;touch-action:none;cursor:grab;transform:translate(-50%,-50%);
+  transition:transform .13s cubic-bezier(.34,1.56,.64,1);}
+.bbjoy.engaged{transform:translate(-50%,-50%) scale(1.16);z-index:40;cursor:grabbing;}
+.bbjoy-housing{position:relative;width:100%;height:100%;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:
+    linear-gradient(180deg,rgba(0,0,0,.07),rgba(0,0,0,0) 48%,rgba(255,255,255,.10) 100%),
+    radial-gradient(ellipse 50% 50% at 50% 50%,#242424 0%,#272727 60%,#2e2e2e 65%,#484848 69%,#767676 73%,#9e9e9e 80%,#cacaca 87%,#b4b4b4 91%,#c6c6c6 100%);
+  box-shadow:0 -1px 4px rgba(0,0,0,.18),0 6px 12px rgba(0,0,0,.4);}
+.bbjoy-housing::before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  box-shadow:inset 0 2px 2px rgba(255,255,255,.3),inset 0 -3px 4px rgba(255,255,255,.2);}
+.bbjoy-bowl{position:relative;width:69%;height:69%;border-radius:50%;pointer-events:none;
+  background:
+    radial-gradient(56% 32% at 50% 20%,rgba(255,255,255,.82),rgba(255,255,255,.27) 40%,transparent 64%),
+    linear-gradient(180deg,#3a3a3a,#585858 16%,#4c4c4c 38%,#2a2a2a 58%,#141414 80%,#0a0a0a 100%);}
+.bbjoy-knob{position:absolute;top:50%;left:50%;width:39%;height:39%;border-radius:50%;z-index:3;will-change:transform;pointer-events:none;
+  transform:translate(-50%,-50%);
+  background:
+    radial-gradient(56% 50% at 43% 23%,rgba(255,255,255,.05),transparent 52%),
+    linear-gradient(180deg,#2e2e2e,#222 40%,#151515 74%,#0b0b0b 100%);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.14),inset 0 -7px 11px rgba(0,0,0,.6),0 2px 4px rgba(0,0,0,.5),0 7px 13px rgba(0,0,0,.5);}
 /* "Lively" trackball — the colour continuously shifts instead of staying static */
 @keyframes tbHue{from{filter:hue-rotate(0deg);}to{filter:hue-rotate(360deg);}}
 .bborb.lively,.lport-tball.lively{animation:tbHue 6s linear infinite;}
@@ -1880,6 +1902,37 @@ function attachOrb(el){
   el.addEventListener('pointerup',end); el.addEventListener('pointercancel',()=>end(null));
 }
 
+/* Analog joystick cursor: deflect the nub to steer the caret continuously, faster
+   the further you push (past a small dead-zone). Snaps back on release. */
+function attachJoystick(el){
+  const housing=el.querySelector('.bbjoy-housing'), knob=el.querySelector('.bbjoy-knob');
+  let active=false, ccx=0, ccy=0, R=1, nx=0, ny=0, raf=0, accX=0, accY=0;
+  function measure(){ const r=housing.getBoundingClientRect(); ccx=r.left+r.width/2; ccy=r.top+r.height/2; R=Math.max(1,r.width*0.34); }
+  function place(dx,dy){ knob.style.transform='translate(-50%,-50%) translate('+dx+'px,'+dy+'px)'; }
+  function loop(){
+    if(!active){ raf=0; return; }
+    const mag=Math.hypot(nx,ny);
+    if(mag>0.18){
+      const sp=Math.pow((mag-0.18)/0.82,1.4);     // 0…1 past the dead-zone
+      const rate=0.5*padSensV();                   // ~30 chars/s at full deflection (×sens)
+      accX += (nx/mag)*sp*rate; accY += (ny/mag)*sp*rate;
+      while(Math.abs(accX)>=1){ const d=accX>0?1:-1; if(bridge&&bridge.moveCursor) bridge.moveCursor(d); accX-=d; }
+      while(Math.abs(accY)>=1){ const d=accY>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); accY-=d; }
+    }
+    raf=requestAnimationFrame(loop);
+  }
+  function down(e){ active=true; orbEngaged=true; el.classList.add('engaged'); measure();
+    knob.style.transition='none'; try{el.setPointerCapture(e.pointerId);}catch(_){}
+    fbKey(); move(e); if(!raf) raf=requestAnimationFrame(loop); e.preventDefault(); }
+  function move(e){ if(!active) return; let dx=e.clientX-ccx, dy=e.clientY-ccy; const m=Math.hypot(dx,dy);
+    if(m>R){ dx*=R/m; dy*=R/m; } place(dx,dy); nx=dx/R; ny=dy/R; }
+  function up(){ if(!active) return; active=false; orbEngaged=false; el.classList.remove('engaged');
+    nx=ny=accX=accY=0; knob.style.transition='transform .18s cubic-bezier(.34,1.42,.5,1)'; place(0,0); }
+  el.addEventListener('pointerdown',down,{passive:false});
+  el.addEventListener('pointermove',move,{passive:false});
+  el.addEventListener('pointerup',up); el.addEventListener('pointercancel',up);
+}
+
 function acceptWord(word){
   if(!word||!bridge) return;
   for(let i=0;i<curWord.length;i++) bridge.deleteBack();
@@ -2733,12 +2786,20 @@ function buildPortrait(){
       orbEl.className='bborb'+(CFG.trackballLively?' lively':'');
       orbEl.style.cssText='left:'+cx+'px;top:50%;width:'+sz+'px;height:'+sz+'px;';
       applyTbFinish(orbEl);
+      attachOrb(orbEl);
+    } else if(CFG.portCursor==='joystick'){
+      // analog directional stick — deflect to steer the caret
+      orbEl.className='bbjoy';
+      orbEl.style.cssText='left:'+cx+'px;top:50%;width:'+sz+'px;height:'+sz+'px;';
+      orbEl.innerHTML='<div class="bbjoy-housing"><div class="bbjoy-bowl"></div><div class="bbjoy-knob"></div></div>';
+      attachJoystick(orbEl);
     } else {
       // square inset optical pad (default) — same surface colourway as elsewhere
       orbEl.className='bborbpad';
       orbEl.style.cssText='left:'+cx+'px;top:50%;width:'+sz+'px;height:'+sz+'px;';
+      attachOrb(orbEl);
     }
-    attachOrb(orbEl); fstrip.appendChild(orbEl);
+    fstrip.appendChild(orbEl);
   }
 
   // ctrl + alt, styled like keys and placed on the two rightmost key columns so
