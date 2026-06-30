@@ -513,8 +513,31 @@ class SettingsActivity : Activity() {
             Opt("#BFF3C8","Mint", swatch = 0xFFBFF3C8.toInt())
         ), d, "Colour of letters, numbers and symbols printed on the keycaps.", caseInsensitive = true, picker = true))
         add(floatSlider("Glyph brightness", "glyph_bright", 0.3f, 1.0f, 0.05f, 1.0f, d, "Dim or brighten the printed glyphs."))
+        add(carSelect("Glyph effect", "primary_effect", "none", listOf(
+            Opt("none","None", seg = "Off"),
+            Opt("glow","Glow", seg = "Glow"),
+            Opt("gradient","Gradient", seg = "Grad"),
+            Opt("shimmer","Shimmer", seg = "Shine"),
+            Opt("shift","Colour Shift", seg = "Shift")
+        ), d, "A finish on the printed letters: Glow halo, two-tone Gradient, moving Shimmer, or a slow rainbow Colour-Shift (uses the glow colour)."))
         add(boolCar("Ambient-light brightness", "ambient_glyph", false, d,
             "Auto-adjusts glyph brightness from the light sensor — softer in the dark, brighter in daylight."))
+
+        add(sectionHeader("Alt Symbol Glyphs", d))
+        add(carSelect(null, "alt_color", "", listOf(
+            Opt("","Follow Glow", swatch = 0xFF8E7BFF.toInt()),
+            Opt("#f2f2f2","White", swatch = 0xFFF2F2F2.toInt()),
+            Opt("#FFA43D","Amber", swatch = 0xFFFFA43D.toInt()),
+            Opt("#36C58F","Green", swatch = 0xFF36C58F.toInt()),
+            Opt("#FF7AB6","Pink", swatch = 0xFFFF7AB6.toInt())
+        ), d, "Colour of the small alternate symbols in the keycap corners.", caseInsensitive = true, picker = true))
+        add(carSelect("Alt glyph effect", "alt_effect", "none", listOf(
+            Opt("none","None", seg = "Off"),
+            Opt("glow","Glow", seg = "Glow"),
+            Opt("gradient","Gradient", seg = "Grad"),
+            Opt("shimmer","Shimmer", seg = "Shine"),
+            Opt("shift","Colour Shift", seg = "Shift")
+        ), d, "The same finishes, applied to the alt corner symbols."))
 
         add(sectionHeader("Glow / Accent Colour", d))
         add(carSelect(null, "glow_color", "#8E7BFF", listOf(

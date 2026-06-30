@@ -388,11 +388,38 @@ body{
 .bbk span{color:var(--glyph);opacity:var(--glyph-a,1);font-size:63px;font-weight:500;line-height:1;transform:translateX(-9%);text-shadow:0 2px 3px rgba(0,0,0,.92),0 0 1px rgba(0,0,0,.6);}
 /* Alt-symbol printed in the keycap corner */
 .bbk .bbka{position:absolute;top:9px;right:13px;left:auto;transform:none;
-  font-size:30px;font-weight:700;color:var(--v);opacity:.82;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.8);}
+  font-size:30px;font-weight:700;color:var(--altglyph,var(--v));opacity:.82;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.8);}
 .bbk.r .bbka{right:auto;left:13px;}
 .bbk.r span{transform:translateX(9%);}
 .bbk svg{width:62px;height:62px;opacity:var(--glyph-a,1);fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 2px rgba(0,0,0,.85));}
 .bbk.r svg{transform:translateX(6%);}
+
+/* ── glyph colour effects (CFG.primaryEffect / CFG.altEffect) ──────────────
+   Classes live on <html>; pe-* dress the primary letter glyphs, ae-* the alt
+   corner symbols. glow = halo, gradient = two-tone fill, shimmer = moving sheen,
+   shift = slow hue cycle (like the lively trackball). */
+@keyframes gshimmer{ from{background-position:220% 0;} to{background-position:-220% 0;} }
+@keyframes ghue{ to{ filter:hue-rotate(360deg); } }
+html.pe-glow .bbk span,html.pe-glow .bbnk span,html.pe-glow .lport-key span{
+  text-shadow:0 0 10px var(--v),0 0 4px var(--v),0 2px 3px rgba(0,0,0,.9); }
+html.pe-gradient .bbk span,html.pe-gradient .bbnk span,html.pe-gradient .lport-key span{
+  background:linear-gradient(180deg,var(--glyph) 0%,var(--v) 115%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent; }
+html.pe-shimmer .bbk span,html.pe-shimmer .bbnk span,html.pe-shimmer .lport-key span{
+  background:linear-gradient(110deg,var(--glyph) 38%,#ffffff 50%,var(--glyph) 62%);background-size:220% 100%;
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;
+  animation:gshimmer 3.4s linear infinite; }
+html.pe-shift .bbk span,html.pe-shift .bbnk span,html.pe-shift .lport-key span{
+  color:var(--v);-webkit-text-fill-color:var(--v);animation:ghue 6s linear infinite; }
+html.ae-glow .bbk .bbka{ text-shadow:0 0 8px var(--altglyph,var(--v)),0 0 3px var(--altglyph,var(--v)); }
+html.ae-gradient .bbk .bbka{
+  background:linear-gradient(180deg,#ffffff 0%,var(--altglyph,var(--v)) 120%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;opacity:1; }
+html.ae-shimmer .bbk .bbka{
+  background:linear-gradient(110deg,var(--altglyph,var(--v)) 38%,#ffffff 50%,var(--altglyph,var(--v)) 62%);background-size:220% 100%;
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;opacity:1;
+  animation:gshimmer 3.4s linear infinite; }
+html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
 .bbk.pressed{transform:translateY(3px);filter:brightness(.72);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.85),inset 0 1.5px 0 rgba(255,255,255,.18),0 1px 2px rgba(0,0,0,.5);}
 /* "Sharp" keycap variant — chiselled / faceted look (letter keys only). Crisp
@@ -1210,6 +1237,9 @@ const CFG={
   listContinue:true,         // continue bullet/number lists on Enter
   altGesture:'doubletap',    // quick alt-glyph gesture: 'doubletap' | 'swipe' | 'hold' | 'off'
   primaryColor:'#f2f2f2',    // global glyph colour (alphabets, numbers, symbols on keycaps)
+  primaryEffect:'none',      // primary-glyph effect: 'none'|'glow'|'gradient'|'shimmer'|'shift'
+  altColor:'',               // alt corner-symbol colour ('' = follow the glow colour)
+  altEffect:'none',          // alt-glyph effect: 'none'|'glow'|'gradient'|'shimmer'|'shift'
   glyphBright:1.0,           // keycap glyph brightness (opacity 0.3–1.0)
   glowColor:'#8E7BFF',       // secondary accent / glow colour (suggestions, orb, highlights)
   capsBar:true,              // soft-plastic CAPS-lock LED bar below the spacebar
@@ -2268,6 +2298,12 @@ function applyColors(){
   root.setProperty('--v', g);
   root.setProperty('--vs', 'rgba('+rgb+',.22)');
   root.setProperty('--dot', 'rgba('+rgb+',.10)');
+  // Alt-glyph base colour + glyph effect classes (primary pe-*, alt ae-*).
+  root.setProperty('--altglyph', CFG.altColor||g);
+  const de=document.documentElement;
+  ['glow','gradient','shimmer','shift'].forEach(e=>{ de.classList.remove('pe-'+e,'ae-'+e); });
+  if(CFG.primaryEffect&&CFG.primaryEffect!=='none') de.classList.add('pe-'+CFG.primaryEffect);
+  if(CFG.altEffect&&CFG.altEffect!=='none') de.classList.add('ae-'+CFG.altEffect);
   root.setProperty('--sugg', String(Math.max(0.7,Math.min(1.8, CFG.suggSize||1.0))));
   // CAPS-lock LED colour
   const caps=CFG.capsColor||'#3DA5FF', crgb=hexRGB(caps);
