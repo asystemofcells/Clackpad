@@ -336,6 +336,18 @@ html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
   border-top:1px solid rgba(0,0,0,.6);}
 .bbchin.bbwatermark{text-transform:none;font-size:26px;font-weight:600;letter-spacing:.16em;
   color:rgba(255,255,255,.20);}
+/* Chin sticker decorations (emoji you place/resize/rotate). The layer is inert on
+   the real keyboard; only the Settings preview turns on editing. */
+.bbchindeco{position:absolute;z-index:9;pointer-events:none;}
+.bbchindeco.editing{pointer-events:auto;}
+.bbsticker{position:absolute;font-size:46px;line-height:1;transform-origin:center center;will-change:transform;
+  user-select:none;text-shadow:0 2px 4px rgba(0,0,0,.5);}
+.bbchindeco.editing .bbsticker{cursor:move;touch-action:none;}
+.bbchindeco.editing .bbsticker::after{content:'';position:absolute;inset:-10px;border:1.5px dashed rgba(255,255,255,.35);border-radius:10px;}
+.bbsticker-x{position:absolute;top:-30px;right:-30px;width:36px;height:36px;border-radius:50%;
+  background:#e5484d;color:#fff;font-size:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2;}
+.bbsticker-h{position:absolute;bottom:-30px;right:-30px;width:32px;height:32px;border-radius:50%;
+  background:var(--v);border:2px solid #fff;cursor:nwse-resize;z-index:2;box-shadow:0 0 8px var(--vs);}
 /* occasional discovery tip flashed on the chin */
 .bbchin.bbchin-tip{text-transform:none;font-size:24px;font-weight:600;letter-spacing:.05em;
   color:var(--v);text-shadow:0 0 10px var(--vs);animation:chinFlash 1.3s ease-in-out infinite;}
@@ -1288,6 +1300,8 @@ const CFG={
   capsBar:true,              // soft-plastic CAPS-lock LED bar below the spacebar
   capsColor:'#3DA5FF',       // colour the CAPS bar glows when caps-lock is on
   chinBg:'',                 // custom chin background: '' = colourway default, else hex / CSS gradient / url(...)
+  chinStickers:[],           // emoji decorations on the chin: [{e,x,y,s,r}]
+  chinEdit:false,            // true only in the Settings preview → stickers become draggable/resizable
   padTint:'',                // unified trackpad-surface + trackball-ring tint ('' = preset/default)
   proUnlocked:false,         // $1 one-time Pro — removes the mdhv.xyz chin watermark
   aiAvailable:false,         // Phase 5 — on-device GenAI (Gemini Nano) usable on this device
@@ -3029,6 +3043,8 @@ function buildPortrait(){
     kb.appendChild(chinEl);
     applyChinSkin(chinEl);
     startChinTips(chinEl);
+    // Emoji sticker decorations sit over the whole chin band (incl. the bezel).
+    renderChinStickers(kb, BEZEL_Y, KBH-BEZEL_Y);
   }
 
   if(!glideCanvas) initGlideCanvas(kb);
@@ -3036,6 +3052,55 @@ function buildPortrait(){
 
   repaintKeys(); checkAutoCap(); setShift(shiftOn); scalePortrait(); attachSwipeGesture(kb);
 }
+
+/* ── Chin emoji stickers ──────────────────────────────────────────────────
+   CFG.chinStickers = [{e,x,y,s,r}] where x/y are fractions of the chin band,
+   s = scale, r = rotation°. Rendered on the real keyboard (inert); the Settings
+   preview sets CFG.chinEdit so each sticker can be dragged (move), corner-handle-
+   dragged (resize + rotate) and ×-deleted, persisting via bridge.onStickersChanged. */
+let chinDecoEl=null;
+function getStickers(){ let s=CFG.chinStickers; if(typeof s==='string'){ try{ s=JSON.parse(s||'[]'); }catch(e){ s=[]; } } return Array.isArray(s)?s:[]; }
+function saveStickers(arr){ CFG.chinStickers=arr; if(bridge&&bridge.onStickersChanged){ try{ bridge.onStickersChanged(JSON.stringify(arr)); }catch(e){} } }
+function renderChinStickers(host, regionTop, regionH){
+  const arr=getStickers();
+  chinDecoEl=document.createElement('div'); chinDecoEl.className='bbchindeco'+(CFG.chinEdit?' editing':'');
+  chinDecoEl.style.cssText='left:0;top:'+regionTop+'px;width:'+KBW+'px;height:'+regionH+'px;';
+  host.appendChild(chinDecoEl);
+  const edit=!!CFG.chinEdit;
+  arr.forEach((st)=>{
+    const el=document.createElement('div'); el.className='bbsticker'; el.textContent=st.e;
+    const place=()=>{ el.style.left=((st.x!=null?st.x:.5)*KBW)+'px'; el.style.top=((st.y!=null?st.y:.5)*regionH)+'px';
+      el.style.transform='translate(-50%,-50%) rotate('+(st.r||0)+'deg) scale('+(st.s||1)+')'; };
+    place(); chinDecoEl.appendChild(el);
+    if(!edit) return;
+    const del=document.createElement('div'); del.className='bbsticker-x'; del.textContent='×'; el.appendChild(del);
+    const handle=document.createElement('div'); handle.className='bbsticker-h'; el.appendChild(handle);
+    function scaleNow(){ const r=chinDecoEl.getBoundingClientRect(); return (r.width/KBW)||1; }
+    function centre(){ const r=el.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }
+    let mode='', sx=0, sy=0, cxp=0, cyp=0, baseDist=1, baseAng=0, baseS=1, baseR=0;
+    del.addEventListener('pointerdown',e=>{ e.stopPropagation(); const i=arr.indexOf(st); if(i>=0) arr.splice(i,1); saveStickers(arr); rebuildChinDeco(host,regionTop,regionH); });
+    el.addEventListener('pointerdown',e=>{ if(e.target===del||e.target===handle) return; mode='move'; sx=e.clientX; sy=e.clientY;
+      try{el.setPointerCapture(e.pointerId);}catch(_){}; e.preventDefault(); e.stopPropagation(); });
+    handle.addEventListener('pointerdown',e=>{ mode='xform'; const c=centre(); cxp=c[0]; cyp=c[1];
+      baseDist=Math.hypot(e.clientX-cxp,e.clientY-cyp)||1; baseAng=Math.atan2(e.clientY-cyp,e.clientX-cxp);
+      baseS=st.s||1; baseR=st.r||0; try{handle.setPointerCapture(e.pointerId);}catch(_){}; e.preventDefault(); e.stopPropagation(); });
+    function onMove(e){
+      if(mode==='move'){ const sc=scaleNow();
+        st.x=Math.max(0,Math.min(1,(st.x!=null?st.x:.5)+(e.clientX-sx)/(KBW*sc)));
+        st.y=Math.max(0,Math.min(1,(st.y!=null?st.y:.5)+(e.clientY-sy)/(regionH*sc)));
+        sx=e.clientX; sy=e.clientY; place(); }
+      else if(mode==='xform'){ const dist=Math.hypot(e.clientX-cxp,e.clientY-cyp)||1, ang=Math.atan2(e.clientY-cyp,e.clientX-cxp);
+        st.s=Math.max(0.4,Math.min(4,baseS*(dist/baseDist))); st.r=Math.round(baseR+(ang-baseAng)*180/Math.PI); place(); }
+    }
+    function onUp(){ if(mode){ mode=''; saveStickers(arr); } }
+    el.addEventListener('pointermove',onMove); handle.addEventListener('pointermove',onMove);
+    el.addEventListener('pointerup',onUp); handle.addEventListener('pointerup',onUp);
+    el.addEventListener('pointercancel',onUp); handle.addEventListener('pointercancel',onUp);
+  });
+}
+function rebuildChinDeco(host,regionTop,regionH){ if(chinDecoEl&&chinDecoEl.parentNode) chinDecoEl.parentNode.removeChild(chinDecoEl); renderChinStickers(host,regionTop,regionH); }
+/** Called by the Settings palette (via applyConfig with a fresh chinStickers). */
+window.renderChinStickers=renderChinStickers;
 
 function scalePortrait(){
   const fit=document.querySelector('.bbfit'), kb=document.querySelector('.bbkb');

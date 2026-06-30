@@ -592,6 +592,41 @@ class SettingsActivity : Activity() {
             })
         }
         add(intSlider("Chin height", "chin_h", 36, 120, 64, d, null))
+
+        add(sectionHeader("Chin Decoration", d))
+        add(hint("Tap an emoji to drop it on the chin, then arrange it right in the preview below: drag to move, drag the violet corner handle to resize & rotate, tap × to remove.", d))
+        add(stickerPalette(d))
+        add(actionButton("Clear all stickers", d) {
+            prefs.edit().putString("chin_stickers", "[]").apply(); notifyChanged()
+        })
+    }
+
+    private val STICKER_EMOJI = listOf(
+        "⭐","🔥","💜","✨","🌙","☀️","🌈","❤️","😎","👑","🎮","🎧","☕","🌸","🍀",
+        "⚡","💎","🚀","🦄","🎯","🏁","🎲","🐱","🐶","🌵","🍕","🎸","📎","✅","💯")
+
+    private fun addSticker(emoji: String) {
+        val arr = runCatching { org.json.JSONArray(prefs.getString("chin_stickers", "[]")) }
+            .getOrDefault(org.json.JSONArray())
+        arr.put(org.json.JSONObject().put("e", emoji).put("x", 0.5).put("y", 0.5).put("s", 1.0).put("r", 0))
+        prefs.edit().putString("chin_stickers", arr.toString()).apply()
+        notifyChanged()
+    }
+
+    /** Horizontal emoji palette; tapping one drops it onto the chin (centred). */
+    private fun stickerPalette(d: Float): View {
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (8*d).toInt(), 0, (4*d).toInt()) }
+        STICKER_EMOJI.forEach { e ->
+            row.addView(TextView(this).apply {
+                text = e; textSize = 26f; gravity = Gravity.CENTER; isClickable = true
+                setPadding((12*d).toInt(), (8*d).toInt(), (12*d).toInt(), (8*d).toInt())
+                setOnClickListener { addSticker(e) }
+            })
+        }
+        scroller.addView(row)
+        return scroller
     }
 
     private fun buildTrackpad(d: Float) {

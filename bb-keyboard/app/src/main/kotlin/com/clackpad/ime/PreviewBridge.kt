@@ -62,6 +62,11 @@ class PreviewBridge(
         val old = field.text.toString(); ui { field.setText("") }; return old
     }
     @JavascriptInterface fun setOneHand(mult: Int, side: String) {}
+    /** The preview's chin sticker editor moved/resized/deleted a sticker — persist it. */
+    @JavascriptInterface fun onStickersChanged(json: String) {
+        act.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+            .edit().putString("chin_stickers", json).apply()
+    }
     // No-ops for the rest of the bridge surface in preview mode.
     @JavascriptInterface fun moveCursor(steps: Int) = ui {
         val p = (field.selectionStart + steps).coerceIn(0, field.text.length); field.setSelection(p)
