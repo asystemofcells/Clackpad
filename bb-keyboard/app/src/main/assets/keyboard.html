@@ -977,7 +977,47 @@ const WORDS=("the of and a to in is it that have for on are with he was as at be
 "running working making coming going having being doing seeing feeling looking "+
 "better worse best worst same different similar familiar strange interesting easy "+
 "keeb keys type press enter delete shift space emoji symbol punctuation letter "+
-"word text character string input output result error success message data file").split(/\s+/);
+"word text character string input output result error success message data file "+
+// Common-word supplement so everyday valid words are RECOGNISED (and therefore
+// never auto-"corrected"). This directly guards against mangling short words like
+// "must"→"just" or "hot"→"hit": if a word is in here, autocorrect leaves it alone.
+"not hot but must just well much very here there this that what when then them they "+
+"your you from with have will our out can get got had has his her him how now new old "+
+"see way who why win yes did does done more most some such take than only over also back "+
+"been both came come each even find give good into know last left life live long look "+
+"made make many mind name need next once open part play read real same seem show side "+
+"tell turn used want week went were work year about above add after again air all almost "+
+"along already although always among another answer any anyone anything appear area around "+
+"ask away bad bear beat became become bed begin behind being below best better big bit black "+
+"blue body book born box boy bring brother build business busy buy call car care carry case "+
+"catch cause certain change check child city class clean clear coffee cold color cost country "+
+"couple course cut dark daughter dead deal dear death decide deep did die different dinner door "+
+"down draw dream drink drive drop dry early easy eat else end enough every face fall family far "+
+"fast father fear feel few field fight fill fine finish fire first fish five floor follow food "+
+"foot force forget form found four free friend front full fun game garden gave girl glass goes "+
+"gold gone great green ground group grow guess guy hair half hand happen hard head hear heart "+
+"heavy help hold home hope hour house huge hundred husband idea inside job join keep key kid "+
+"kind king kitchen knew lady land large late laugh law lead learn leave leg less let letter "+
+"light line lip list listen little local lock lose lot loud low lunch machine main major man "+
+"market matter mean meet member middle might mile milk million minute miss moment money month "+
+"moon morning mother mountain mouth move movie music nation nature near neck never news nice "+
+"night nobody noise none north nose note nothing notice number ocean offer office often okay "+
+"order other outside page pain paint pair paper parent park party pass past pay peace people "+
+"perhaps person phone pick picture piece place plan plant please point poor possible power "+
+"present press pretty price probably problem produce program public pull push put quick quiet "+
+"quite race radio rain raise rather reach reason red remember rest return rich ride right ring "+
+"rise river road rock room round run safe said sale salt save school sea season seat second "+
+"secret seen self sell send sense serious serve set seven several shall shape share sharp ship "+
+"shoe shop short should shoulder shout sick sign silver simple since sing single sister sit "+
+"size sky sleep slow small smile smoke snow soft soldier someone something sometimes son song "+
+"soon sorry sort sound south space speak special spend spring stand star start stay step stick "+
+"still stone stop store storm story strange street strong student study stuff subject such "+
+"sudden summer sun supposed sure surface table talk taste teach team tear ten test thank thing "+
+"think third though thought thousand throw thus tiny today together told tomorrow tonight too "+
+"took top touch toward town track trade train travel tree trip trouble true trust truth try "+
+"under understand until upon use usual visit voice wait walk wall war warm watch water wear "+
+"weather wife wild wind window winter wish woman wonder wood word world worry worse worth would "+
+"write wrong yard yet young").split(/\s+/);
 
 const EMOJI=("😀 😁 😂 🤣 😊 😇 🙂 😉 😍 😘 😗 😜 🤪 🤨 🧐 🤓 😎 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 "+
 "😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 😬 🙄 😴 🤤 😪 🤐 🥴 "+
@@ -1011,7 +1051,44 @@ const WORDS_ES=("el la los las un una unos unas de en que es son está están po
 "como pero porque cuando donde quien cual muy mucho poco bien mal gracias hola adios "+
 "hoy ayer mañana ahora siempre nunca tambien aqui alli esto eso casa agua comida trabajo "+
 "amigo amor familia dia noche bueno malo grande pequeño hacer tener poder querer saber decir").split(' ');
+const WORDS_FR=("le la les un une des de du en que qui est sont être avoir et ou mais donc car "+
+"je tu il elle nous vous ils elles me te se mon ton son notre votre leur ce cette ces "+
+"bonjour salut merci oui non pour avec sans dans sur sous chez très bien mal beaucoup peu "+
+"aujourd hier demain maintenant toujours jamais aussi ici la maison eau temps travail ami "+
+"amour famille jour nuit bon grand petit faire pouvoir vouloir savoir aller venir voir dire").split(' ');
+const WORDS_DE=("der die das ein eine und oder aber denn ich du er sie es wir ihr mich dich sich "+
+"mein dein sein unser euer ihr dieser diese dieses hallo danke ja nein bitte für mit ohne "+
+"in auf unter sehr gut schlecht viel wenig heute gestern morgen jetzt immer nie auch hier "+
+"haus wasser zeit arbeit freund liebe tag nacht gross klein machen können wollen wissen "+
+"gehen kommen sehen sagen haben werden müssen sollen dürfen schön natürlich vielleicht").split(' ');
+const WORDS_IT=("il lo la i gli le un uno una di da in con su per tra che chi è sono essere avere "+
+"e o ma però perché quando dove quale molto poco bene male ciao grazie si no prego oggi "+
+"ieri domani adesso sempre mai anche qui casa acqua tempo lavoro amico amore famiglia "+
+"giorno notte buono grande piccolo fare potere volere sapere andare venire vedere dire").split(' ');
+const WORDS_PT=("o a os as um uma uns umas de do da em no na que quem qual é são ser ter estar "+
+"e ou mas porque quando onde muito pouco bem mal olá oi obrigado sim não por para com sem "+
+"hoje ontem amanhã agora sempre nunca também aqui casa água tempo trabalho amigo amor "+
+"família dia noite bom grande pequeno fazer poder querer saber ir vir ver dizer").split(' ');
 let WORDS2=[];
+
+/* Optional add-on dictionary packs (CFG.dictPacks). Merged into suggestions AND the
+   autocorrect candidate pool when enabled — kept separate so the base English stays
+   lean for people who don't want jargon corrected into their messages. */
+const DICT_PACKS={
+  tech:("api app async await backend boolean bug cache callback class cli cloud commit compile "+
+    "config const cursor data database debug deploy dev devops docker endpoint enum error event "+
+    "export framework frontend function git github import integer javascript json kotlin kubernetes "+
+    "lambda library linux merge method module node npm null object param parse promise pull push "+
+    "query react regex repo request response runtime schema script server stack string sync syntax "+
+    "terminal token typescript ubuntu undefined variable webhook widget yaml").split(/\s+/),
+  slang:("lol lmao rofl omg btw idk imo imho tbh fyi brb gtg ttyl smh nvm np ikr fomo yolo "+
+    "bae bestie bruh dude vibe vibes lowkey highkey salty sus cap nocap legit deadass fr ngl "+
+    "gonna wanna gotta kinda sorta dunno gimme lemme cuz cause yall yeah yep nope nah yikes oof "+
+    "mood goals slay flex ghosted simp stan woke based cringe rizz").split(/\s+/),
+  names:("aria leo noah liam emma olivia ava mia sophia isabella ethan mason logan lucas james "+
+    "benjamin henry alex sam chris john mike dave sarah anna laura maria julia nina raj priya "+
+    "arjun aisha omar fatima wei chen yuki hiro andre marco luca sofia elena ivan dmitri").split(/\s+/)
+};
 
 /* Punctuation keys shown both as quick chips on the fret AND as the optional punc row */
 const PUNC_CHARS=[',','.','?','!',"'",':',';','-','@','#'];
@@ -1086,6 +1163,10 @@ const CFG={
   adaptiveRow:false,         // single context-adaptive extra row (numbers/punct/code) above QWERTY
   portCursor:'pad',          // cursor control: 'pad' (default) | 'orb' | 'off'
   padBloom:'keyboard',       // dot-grid bloom scope: 'keyboard' (whole kb) | 'pad' (gridlined pad)
+  padGapTop:0,               // extra breathing room ABOVE the trackpad/function row (design units)
+  padGapBottom:0,            // extra breathing room BELOW the trackpad/function row (design units)
+  padSens:1.0,               // trackpad cursor sensitivity (0.4 slow … 2.2 fast; 1.0 = default)
+  padAccel:0.5,              // trackpad pointer acceleration (0 = linear … 1 = strong ramp with speed)
   ambientGlyph:false,        // ambient-light-reactive glyph brightness (sensor-driven)
   modSymbols:false,          // ctrl/alt labels: false = text (BB-style), true = Mac glyphs ⌃/⌥
   keySound:'off',            // key click sound: 'off'|'clack'|'thock'|'tick'|'system'|'custom'
@@ -1108,7 +1189,9 @@ const CFG={
   aiPredict:true,            // 5a — AI next-word augmentation (when available)
   aiComplete:false,          // 5c — sentence-complete chip (opt-in, default off)
   codeMode:false,            // 6a — code-aware mode (symbol strip + code long-press variants)
-  lang2:'off',               // 6d — second language for dual suggestions ('off'|'hi'|'es')
+  acStrength:'balanced',     // autocorrect aggressiveness: 'gentle' (known typos only) | 'balanced' (+confident edit-distance) | 'aggressive' (+adjacent-key slips)
+  dictPacks:'',              // extra dictionary packs merged into suggestions/correction (comma list: 'tech','slang','names')
+  lang2:'off',               // 6d — second language for dual suggestions ('off'|'hi'|'es'|'fr'|'de'|'it'|'pt')
   snippets:[],               // 6b — [{k:'/addr',v:'…'}] text shortcuts, on-device only
   inputMode:'letters'        // 'letters' | 'num' — set by Kotlin on field focus
 };
@@ -1135,6 +1218,21 @@ let R1H_CUR=112, R2H_CUR=108, R3H_CUR=112;
 let PUNC_ROW_H=0, PUNC_Y=0, SYM_ROW_H=0, SYM_Y=0, FR4_Y=0;
 let ADP_ROW_H=0, ADP_Y=0, FR_ADP_Y=0, FR_SYM_Y=0;
 let R1_Y,R2_Y,R3_Y,FR1_Y,FR2_Y,FR3_Y,SP_X,SP_Y,SP_W,SP_H,LIP_Y,BEZEL_Y,CASE_TOP,KBH;
+let FUNC_Y=112;   // top of the function/trackpad row (= SUGG_H + padGapTop)
+
+/* ── trackpad cursor feel (sensitivity + acceleration) ─────────────────
+   padSens scales the base step distance (smaller step = more sensitive);
+   accelGain ramps each per-frame delta up with finger speed so flicks travel
+   further than slow nudges, exactly like desktop pointer acceleration. */
+function padSensV(){ return Math.max(0.4, Math.min(2.2, CFG.padSens!=null?CFG.padSens:1.0)); }
+function pStepX(base){ return (base||18)/padSensV(); }   // px of drag per horizontal cursor step
+function pStepY(base){ return (base||26)/padSensV(); }   // px of drag per vertical cursor step
+function accelGain(delta){
+  const a=Math.max(0, Math.min(1, CFG.padAccel!=null?CFG.padAccel:0.5));
+  if(a<=0) return 1;
+  const v=Math.abs(delta);
+  return 1 + a*2.2*Math.min(1, v/28);   // 1 (slow) → up to 1+2.2a (fast, saturates ~28px/frame)
+}
 
 /** Candy/Jellybean/Blocky are discrete-key shapes with no metallic fret rails. */
 function fretsOn(){ return ['candy','jellybean','blocky'].indexOf(CFG.keyStyle)<0; }
@@ -1168,7 +1266,11 @@ function computeLayout(){
   R2H_CUR = Math.round(108*kh);
   R3H_CUR = Math.round(112*kh);
 
-  LIP_Y=TH+RIBBON_H; CASE_TOP=TH+RIBBON_H;
+  // Optional breathing room above/below the function (trackpad) row. The row keeps
+  // its height; the gaps push the keys down so the pad sits in a calmer band.
+  const padTop=Math.max(0,CFG.padGapTop||0), padBot=Math.max(0,CFG.padGapBottom||0);
+  FUNC_Y = TH + padTop;                       // function/trackpad strip top
+  LIP_Y=FUNC_Y+RIBBON_H+padBot; CASE_TOP=LIP_Y;
 
   /* Optional extra rows stack below the lip, each with its OWN fret above it so it
      never looks "out of place": [lip] · adaptive row · sym row · [FR1] · QWERTY. */
@@ -1381,7 +1483,7 @@ const CODE_VARS={f:'false',t:'true',n:'null',u:'undefined',c:'const',l:'let',r:'
 
 /** Candidate words for prefix [w] — dual-language interleave when enabled (6d). */
 function suggestWords(w){
-  const en=WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
+  const en=ACTIVE_WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
   if(!CFG.lang2||CFG.lang2==='off'||typeof WORDS2==='undefined'||!WORDS2.length) return en;
   const xx=WORDS2.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
   const out=[]; const n=Math.max(en.length,xx.length);
@@ -1398,32 +1500,73 @@ const TYPO={teh:'the',adn:'and',hte:'the',taht:'that',wnat:'want',wiht:'with',
   isnt:'isn’t',wasnt:'wasn’t',couldnt:'couldn’t',shouldnt:'shouldn’t',wouldnt:'wouldn’t',
   thats:'that’s',whats:'what’s',lets:'let’s',gonna:'gonna',realy:'really',
   becasue:'because',beleive:'believe',wierd:'weird',agian:'again',thnx:'thanks'};
-/** true if a and b differ by at most one insert/delete/substitution. */
-function within1(a,b){
-  const la=a.length, lb=b.length; if(Math.abs(la-lb)>1) return false;
-  let i=0,j=0,edits=0;
-  while(i<la&&j<lb){
-    if(a[i]===b[j]){i++;j++;continue;}
-    if(++edits>1) return false;
-    if(la>lb) i++; else if(lb>la) j++; else {i++;j++;}
+/** Levenshtein distance between a and b, capped at maxd (returns maxd+1 if over).
+   Banded DP with a per-row early-exit so most dictionary words bail in O(len). */
+function editDistCap(a,b,maxd){
+  const la=a.length, lb=b.length; if(Math.abs(la-lb)>maxd) return maxd+1;
+  let prev=new Array(lb+1); for(let j=0;j<=lb;j++) prev[j]=j;
+  for(let i=1;i<=la;i++){
+    const cur=new Array(lb+1); cur[0]=i; let best=i;
+    const ca=a.charCodeAt(i-1);
+    for(let j=1;j<=lb;j++){
+      const cost=ca===b.charCodeAt(j-1)?0:1;
+      let v=prev[j-1]+cost; const del=prev[j]+1, ins=cur[j-1]+1;
+      if(del<v)v=del; if(ins<v)v=ins;
+      cur[j]=v; if(v<best) best=v;
+    }
+    if(best>maxd) return maxd+1;   // entire row over budget → cannot recover
+    prev=cur;
   }
-  if(i<la||j<lb) edits++;
-  return edits<=1;
+  return prev[lb]<=maxd?prev[lb]:maxd+1;
 }
-/** Closest common word within edit-distance 1 (WORDS is roughly frequency-ordered). */
-function closestWord(w){
-  for(const x of WORDS){ if(x.length>=3&&within1(w,x)) return x; }
-  return null;
+/** Best dictionary correction for w within [maxd] edits, ranked by (edits, frequency).
+   An adjacent-key substitution counts as half an edit so plausible fat-finger slips
+   beat coincidental same-distance words. Returns {word,ed,adj,rank} or null. */
+function bestCorrection(w,maxd){
+  let best=null, bestScore=Infinity;
+  for(let i=0;i<ACTIVE_WORDS.length;i++){
+    const x=ACTIVE_WORDS[i];
+    if(x.length<2 || x===w) continue;
+    if(Math.abs(x.length-w.length)>maxd) continue;
+    const ed=editDistCap(w,x,maxd);
+    if(ed>maxd) continue;
+    const adj=isAdjSub(w,x);
+    const score=(ed-(adj?0.5:0))*1e6 + i;   // fewer edits, then more frequent (lower index)
+    if(score<bestScore){ bestScore=score; best={word:x,ed:ed,adj:adj,rank:i}; }
+  }
+  return best;
 }
-/** Correct the word just typed (curWord) on a word boundary. CONSERVATIVE: only
-   the explicit known-typo map — no edit-distance guessing, which was mangling
-   valid words (e.g. "like" → a wrong near-word) and desyncing the buffer. */
 /* Fat-finger correction: keyboard-adjacency map (which keys neighbour each). */
 const KEY_ADJ={q:'wa',w:'qes',e:'wrd',r:'etf',t:'ryg',y:'tuh',u:'yij',i:'uok',o:'ipl',p:'ol',
   a:'qwsz',s:'awedxz',d:'serfcx',f:'drtgvc',g:'ftyhbv',h:'gyujbn',j:'huikmn',k:'jiolm',l:'kop',
   z:'asx',x:'zsdc',c:'xdfv',v:'cfgb',b:'vghn',n:'bhjm',m:'njk'};
+/* Active dictionary = base English + any enabled add-on packs (CFG.dictPacks).
+   Rebuilt by applyDict() whenever the packs change. The base WORDS stays roughly
+   frequency-ordered (common words first); pack words are appended so they only win
+   ties when nothing common matches. */
+// Deduped base (the WORDS supplement intentionally overlaps the original list);
+// first occurrence wins so frequency order is preserved.
+const BASE_WORDS=Array.from(new Set(WORDS));
+let ACTIVE_WORDS=BASE_WORDS, ACTIVE_SET=new Set(BASE_WORDS), ACTIVE_RANK=null;
+function applyDict(){
+  const packs=(CFG.dictPacks||'').split(',').map(s=>s.trim()).filter(Boolean);
+  if(!packs.length){ ACTIVE_WORDS=BASE_WORDS; }
+  else {
+    const seen=new Set(BASE_WORDS); const extra=[];
+    packs.forEach(p=>{ (DICT_PACKS[p]||[]).forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } }); });
+    ACTIVE_WORDS=extra.length?BASE_WORDS.concat(extra):BASE_WORDS;
+  }
+  ACTIVE_SET=new Set(ACTIVE_WORDS);
+  ACTIVE_RANK=null;   // lazily rebuilt by wordRank()
+  WORD_SET=ACTIVE_SET;
+}
+/** Frequency rank (lower = more common) for a word, by its index in ACTIVE_WORDS. */
+function wordRank(w){
+  if(!ACTIVE_RANK){ ACTIVE_RANK=new Map(); for(let i=0;i<ACTIVE_WORDS.length;i++) if(!ACTIVE_RANK.has(ACTIVE_WORDS[i])) ACTIVE_RANK.set(ACTIVE_WORDS[i],i); }
+  const r=ACTIVE_RANK.get(w); return r==null?1e9:r;
+}
 let WORD_SET=null;
-function wordSet(){ if(!WORD_SET) WORD_SET=new Set(WORDS); return WORD_SET; }
+function wordSet(){ if(!WORD_SET) WORD_SET=ACTIVE_SET; return WORD_SET; }
 /** same length, exactly one char differs AND that swap is an adjacent key. */
 function isAdjSub(a,b){
   if(a.length!==b.length) return false;
@@ -1434,17 +1577,42 @@ function isAdjSub(a,b){
 }
 /** Nearest real word reachable by a single adjacent-key slip (frequency-ordered). */
 function fatFingerFix(w){
-  for(const x of WORDS){ if(x.length===w.length && isAdjSub(w,x)) return x; }
+  for(const x of ACTIVE_WORDS){ if(x.length===w.length && isAdjSub(w,x)) return x; }
+  return null;
+}
+/**
+ * Decide the auto-correction for the word just typed (curWord), honouring
+ * CFG.acStrength. Returns the replacement string or null. The explicit TYPO map
+ * always wins; beyond that, real edit-distance matching kicks in with confidence
+ * guards so common valid words are never mangled.
+ *   gentle      — known-typo map only (safest)
+ *   balanced    — + a single confident edit (close, common, or a fat-finger slip)
+ *   aggressive  — + two-edit fixes toward reasonably common words
+ */
+function correctionFor(w){
+  if(TYPO[w]) return TYPO[w];
+  const strength=CFG.acStrength||'balanced';
+  if(strength==='gentle') return null;
+  // Never "correct" a word that's already in the dictionary, and leave very short
+  // words alone (3-letter words like "not"/"hot" are too ambiguous to auto-swap).
+  if(w.length<4 || wordSet().has(w)) return null;
+  const maxd=(strength==='aggressive' && w.length>=6) ? 2 : 1;
+  const c=bestCorrection(w,maxd);
+  if(!c) return null;
+  if(strength==='balanced'){
+    // one edit, and either a plausible fat-finger slip or a clearly common word
+    if(c.ed===1 && (c.adj || c.rank<280)) return c.word;
+    return null;
+  }
+  // aggressive
+  if(c.ed===1) return c.word;
+  if(c.ed===2 && c.rank<360) return c.word;   // two edits only for fairly common targets
   return null;
 }
 function autocorrectWord(){
   if(!CFG.autocorrect) return;
   const w=curWord; if(!w||w.length<2||!/^[a-z]+$/.test(w)) return;
-  // ONLY the explicit known-typo map auto-replaces. The fat-finger adjacent-key
-  // guess is disabled here because the suggestion dictionary is too small to tell
-  // a real word (e.g. "not", "must") from a typo, so it mangled valid words.
-  // Fat-finger now only *suggests* (see fatFingerSuggest used by refreshSugg).
-  let fix=TYPO[w];
+  const fix=correctionFor(w);
   if(!fix||fix===w) return;
   // Preserve the casing the user ACTUALLY typed (curWord is lower-cased, so read
   // the original from the buffer). Fixes losing the auto-capital at sentence
@@ -1579,7 +1747,7 @@ window.onAiComplete=function(arr){
 
 /** Trackball orb: drag to nudge the text cursor (reuses the IME cursor bridge). */
 function attachOrb(el){
-  let active=false,lx=0,ly=0,ax=0,ay=0,rect=null; const HX=20,HY=30;
+  let active=false,lx=0,ly=0,ax=0,ay=0,rect=null; const HX=20,HY=30;   // base steps (scaled by padSens)
   // Two bloom scopes (CFG.padBloom): 'keyboard' → the dot-grid blooms on a
   // full-keyboard overlay (padBloomEl, never crops); 'pad' → the bloom + gridlines
   // live INSIDE the (enlarged) pad. The mask follows the finger either way.
@@ -1601,11 +1769,14 @@ function attachOrb(el){
     const target=tgt();
     if(target){ rect=target.getBoundingClientRect(); if(!padMode) target.classList.add('show'); bloom(e.clientX,e.clientY); }
     try{el.setPointerCapture(e.pointerId);}catch(_){} fbKey(); e.preventDefault(); },{passive:false});
-  el.addEventListener('pointermove',e=>{ if(!active) return; ax+=e.clientX-lx; ay+=e.clientY-ly; lx=e.clientX; ly=e.clientY;
+  el.addEventListener('pointermove',e=>{ if(!active) return;
+    const ddx=e.clientX-lx, ddy=e.clientY-ly; lx=e.clientX; ly=e.clientY;
+    ax+=ddx*accelGain(ddx); ay+=ddy*accelGain(ddy);
     if(padMode) rect=el.getBoundingClientRect();   // pad grew on engage — re-read
     bloom(e.clientX,e.clientY);
-    while(Math.abs(ax)>=HX){ const d=ax>0?1:-1; if(bridge&&bridge.moveCursor) bridge.moveCursor(d); ax-=d*HX; }
-    while(Math.abs(ay)>=HY){ const d=ay>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); ay-=d*HY; } });
+    const sx=pStepX(HX), sy=pStepY(HY);
+    while(Math.abs(ax)>=sx){ const d=ax>0?1:-1; if(bridge&&bridge.moveCursor) bridge.moveCursor(d); ax-=d*sx; }
+    while(Math.abs(ay)>=sy){ const d=ay>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); ay-=d*sy; } });
   const end=()=>{active=false; orbEngaged=false; el.classList.remove('engaged'); if(padBloomEl) padBloomEl.classList.remove('show'); };
   el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end);
 }
@@ -2109,7 +2280,9 @@ function applyChinSkin(el){
 
 function applyConfig(cfg){
   try{ if(typeof cfg==='string') cfg=JSON.parse(cfg); if(cfg) Object.assign(CFG,cfg); }catch(e){}
-  WORDS2 = CFG.lang2==='hi'?WORDS_HI : CFG.lang2==='es'?WORDS_ES : [];   // 6d
+  const LANG_DICTS={hi:WORDS_HI,es:WORDS_ES,fr:WORDS_FR,de:WORDS_DE,it:WORDS_IT,pt:WORDS_PT};
+  WORDS2 = LANG_DICTS[CFG.lang2] || [];   // 6d second-language suggestions
+  applyDict();                            // compose base + add-on dictionary packs
   applyColorway(CFG.colorway);
   applyFretColorway(CFG.fretColorway);
   applyTrackpadColorway(CFG.trackpadColorway);
@@ -2211,7 +2384,7 @@ function showKeyPopup(x,y,w,h,ch){
   if(!kbPopupEl) return;
   const pw=Math.round(w*1.3), ph=Math.round(h*1.1);
   kbPopupEl.style.left=Math.round(x+w/2-pw/2)+'px';
-  kbPopupEl.style.top=Math.max(TH+RIBBON_H+LIP,Math.round(y-ph+16))+'px';
+  kbPopupEl.style.top=Math.max(CASE_TOP+LIP,Math.round(y-ph+16))+'px';
   kbPopupEl.style.width=pw+'px';
   kbPopupEl.style.height=ph+'px';
   kbPopupEl.querySelector('span').textContent=ch;
@@ -2374,7 +2547,7 @@ function buildPortrait(){
 
   // Row B — function strip: icons + cursor pad + ctrl/alt, all on the key grid.
   const fstrip=document.createElement('div'); fstrip.className='bbfstrip';
-  fstrip.style.cssText='top:'+SUGG_H+'px;height:'+FUNC_H+'px;';
+  fstrip.style.cssText='top:'+FUNC_Y+'px;height:'+FUNC_H+'px;';
 
   shiftBtn =mkFicon(IC.shift,null);
   (function(){
@@ -3230,9 +3403,10 @@ function attachLandPad(el,geom){
     lx2=t.clientX; ly2=t.clientY; gpos(lx2,ly2);
     const ready=bridge&&bridge.pointerReady&&bridge.pointerReady();
     if(ready){ if(bridge.padMove) bridge.padMove(dx,dy); e.preventDefault(); return; }
-    ax2+=dx; ay2+=dy;
-    while(Math.abs(ax2)>=STEP){const s=ax2>0?1:-1;if(bridge&&bridge.moveCursor)bridge.moveCursor(s);ax2-=s*STEP;}
-    while(Math.abs(ay2)>=STEPV){const s=ay2>0?1:-1;if(bridge&&bridge.moveCursorVert)bridge.moveCursorVert(s);ay2-=s*STEPV;}
+    ax2+=dx*accelGain(dx); ay2+=dy*accelGain(dy);
+    const stX=pStepX(STEP), stY=pStepY(STEPV);
+    while(Math.abs(ax2)>=stX){const s=ax2>0?1:-1;if(bridge&&bridge.moveCursor)bridge.moveCursor(s);ax2-=s*stX;}
+    while(Math.abs(ay2)>=stY){const s=ay2>0?1:-1;if(bridge&&bridge.moveCursorVert)bridge.moveCursorVert(s);ay2-=s*stY;}
     e.preventDefault(); },{passive:false});
   el.addEventListener('touchend',()=>{ el.classList.remove('engaged'); if(geom)setGeom(geom.base); if(glow)glow.style.opacity='0'; lx2=ly2=null; });
   el.addEventListener('touchcancel',()=>{ el.classList.remove('engaged'); if(geom)setGeom(geom.base); if(glow)glow.style.opacity='0'; lx2=ly2=null; });
@@ -3252,9 +3426,10 @@ function attachToolbarPad(el){
     if(Math.hypot(t.clientX-sx,t.clientY-sy)>10) moved=true;
     const ready=bridge&&bridge.pointerReady&&bridge.pointerReady();
     if(ready){ if(bridge.padMove) bridge.padMove(dx,dy); e.preventDefault(); return; }
-    ax+=dx; ay+=dy;
-    while(Math.abs(ax)>=STEP){ const s=ax>0?1:-1; if(bridge&&bridge.moveCursor) bridge.moveCursor(s); ax-=s*STEP; }
-    while(Math.abs(ay)>=STEPV){ const s=ay>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(s); ay-=s*STEPV; }
+    ax+=dx*accelGain(dx); ay+=dy*accelGain(dy);
+    const stX=pStepX(STEP), stY=pStepY(STEPV);
+    while(Math.abs(ax)>=stX){ const s=ax>0?1:-1; if(bridge&&bridge.moveCursor) bridge.moveCursor(s); ax-=s*stX; }
+    while(Math.abs(ay)>=stY){ const s=ay>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(s); ay-=s*stY; }
     e.preventDefault();
   },{passive:false});
   el.addEventListener('touchend',()=>{ if(glow)glow.style.opacity='0';
@@ -3487,7 +3662,7 @@ function attachSwipeGesture(kb){
       const rect2=kb.getBoundingClientRect();
       const scale2=rect2.width/KBW;
       const cx2=(t.clientX-rect2.left)/scale2, cy2=(t.clientY-rect2.top)/scale2;
-      startedInKeys = cy2>(TH+RIBBON_H);   // only swipe-delete when started over the keys, not the strip/pad
+      startedInKeys = cy2>CASE_TOP;   // only swipe-delete when started over the keys, not the strip/pad
       if(startedInKeys){ glidePath=[{x:cx2,y:cy2}]; glideActive=false; glideVisited=[]; const k=nearestKeyAt(cx2,cy2); if(k){glideStartKey=k;glideVisited=[k];} }
     }
   },{passive:true});
@@ -3507,7 +3682,7 @@ function attachSwipeGesture(kb){
       const rect3=kb.getBoundingClientRect();
       const scale3=rect3.width/KBW;
       const cx3=(t.clientX-rect3.left)/scale3, cy3=(t.clientY-rect3.top)/scale3;
-      if(cy3>TH+RIBBON_H){
+      if(cy3>CASE_TOP){
         glidePath.push({x:cx3,y:cy3});
         // Trim to a configurable comet length (only affects the visual trail,
         // not glideVisited which drives decoding).
@@ -3525,11 +3700,12 @@ function attachSwipeGesture(kb){
     if(!active){ if(Math.hypot(tdx,tdy)<ENGAGE) return; active=true; axis=Math.abs(tdx)>=Math.abs(tdy)?'h':'v'; }
     if(cursorModeOn){
       if(realPointer){ if(bridge.padMove) bridge.padMove(dx,dy); return; }
-      if(axis==='v'){ accY+=dy; while(Math.abs(accY)>=STEPV){ const d=accY>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); accY-=d*STEPV; } return; }
-      accX+=dx;
-      while(Math.abs(accX)>=STEP){ const d=accX>0?1:-1;
+      const stX=pStepX(STEP), stY=pStepY(STEPV);
+      if(axis==='v'){ accY+=dy*accelGain(dy); while(Math.abs(accY)>=stY){ const d=accY>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); accY-=d*stY; } return; }
+      accX+=dx*accelGain(dx);
+      while(Math.abs(accX)>=stX){ const d=accX>0?1:-1;
         if(selecting){ if(bridge&&bridge.selectExtend) bridge.selectExtend(d); } else { if(bridge&&bridge.moveCursor) bridge.moveCursor(d); }
-        accX-=d*STEP; }
+        accX-=d*stX; }
       return;
     }
     if(axis!=='h') return;

@@ -32,7 +32,9 @@ object KbConfig {
         val frets = 3 + (if (adpRow) 1 else 0) + (if (symRow) 1 else 0) + (if (puncRow) 1 else 0)
         // Top bands match HorizKeebService: SUGG_H(62*ss+44) + FUNC_H(138) + LIP(20) + BEZEL(40)
         val ss = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
-        val topBands = Math.round(62.0 * ss) + 44 + 138 + 40   // top lip removed
+        val padTop = p.getInt("pad_gap_top", 0).coerceIn(0, 120)
+        val padBot = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
+        val topBands = Math.round(62.0 * ss) + 44 + 138 + 40 + padTop + padBot   // top lip removed
         return topBands + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
     }
 
@@ -68,6 +70,16 @@ object KbConfig {
         val oneHandMult  = p.getInt("one_hand_mult", 0)
         val oneHandSide  = (p.getString("one_hand_side", "right") ?: "right")
         val padBloom     = (p.getString("pad_bloom", "keyboard") ?: "keyboard")
+        val padGapTop    = p.getInt("pad_gap_top", 0).coerceIn(0, 120)
+        val padGapBottom = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
+        val padSens      = p.getFloat("pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
+        val padAccel     = p.getFloat("pad_accel", 0.5f).coerceIn(0.0f, 1.0f)
+        val acStrength   = (p.getString("ac_strength", "balanced") ?: "balanced")
+        val dictPacks    = listOfNotNull(
+            if (p.getBoolean("dict_tech",  false)) "tech"  else null,
+            if (p.getBoolean("dict_slang", false)) "slang" else null,
+            if (p.getBoolean("dict_names", false)) "names" else null
+        ).joinToString(",")
         val ambientGlyph = p.getBoolean("ambient_glyph", false)
         val modSymbols   = p.getBoolean("mod_symbols", false)
         val keySound     = (p.getString("key_sound", "off") ?: "off")
@@ -100,9 +112,9 @@ object KbConfig {
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +
-            """"suggSize":$suggSize,"portCursor":"$portCursor","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsColor":"$capsColor","chinBg":"$chinBg","padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"suggSize":$suggSize,"portCursor":"$portCursor","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsColor":"$capsColor","chinBg":"$chinBg","padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
-            """"lang2":"$lang2",""" +
+            """"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks",""" +
             """"inputMode":"letters"}"""
     }
 }

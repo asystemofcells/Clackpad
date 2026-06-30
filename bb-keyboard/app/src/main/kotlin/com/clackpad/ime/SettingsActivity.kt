@@ -574,8 +574,24 @@ class SettingsActivity : Activity() {
             Opt("pad","Gridlined Pad", icon = "ic_trackpad")
         ), d, "When you engage the cursor: bloom a dot grid across the whole keyboard, or enlarge the pad with gridlines and keep the bloom inside it."))
 
+        // Vertical breathing room around the trackpad/function row (pushes the keys
+        // down so the pad sits in a calmer band). 0 = flush, as before.
+        add(sectionHeader("Trackpad Row Spacing", d))
+        add(intSlider("Space above the row", "pad_gap_top", 0, 120, 0, d,
+            "Adds room between the suggestion strip and the trackpad row."))
+        add(intSlider("Space below the row", "pad_gap_bottom", 0, 120, 0, d,
+            "Adds room between the trackpad row and the top key row."))
+
         if ((prefs.getString("port_cursor", "pad") ?: "pad") != "off") {
             val isOrb = (prefs.getString("port_cursor", "pad") ?: "pad") == "orb"
+
+            // How the cursor responds to a drag.
+            add(sectionHeader("Trackpad Feel", d))
+            add(floatSlider("Sensitivity", "pad_sens", 0.4f, 2.2f, 0.1f, 1.0f, d,
+                "How far the text cursor travels per drag. Higher = faster, less finger movement."))
+            add(floatSlider("Acceleration", "pad_accel", 0.0f, 1.0f, 0.1f, 0.5f, d,
+                "Extra speed-up for fast flicks. 0 = linear (every drag scales the same); higher ramps quick swipes further while keeping slow nudges precise."))
+
             if (isOrb) add(boolCar("Lively trackball colour", "trackball_lively", false, d,
                 "Continuously cycles the trackball hue instead of a static colour."))
             val noun = if (isOrb) "Trackball" else "Optical Pad"
@@ -913,17 +929,33 @@ class SettingsActivity : Activity() {
     private fun buildTyping(d: Float) {
         add(boolCar("Auto-capitalize sentences", "autocap_on", true, d, "Capitalizes the first letter and letters after . ! ?"))
         add(boolCar("Double-space inserts period", "dblspace_on", true, d, "Tap space twice to end a sentence with “. ”."))
-        add(boolCar("Auto-replace spelling mistakes", "autocorrect_on", true, d, "Fixes obvious typos on space (e.g. “teh” → “the”)."))
+        add(boolCar("Auto-replace spelling mistakes", "autocorrect_on", true, d, "Corrects typos on space. Tune how boldly it acts below."))
         add(boolCar("Auto-close brackets", "auto_pair", true, d, "Typing ( [ { drops in the matching closer; typing the closer when it's next steps over it."))
         add(boolCar("Continue lists", "list_continue", true, d, "Enter inside a bullet/numbered list adds the next marker; an empty marker ends it."))
         add(hint("Tip: the spacebar is full-width — pull it RIGHT for a comma, LEFT for a period.", d))
 
+        add(carSelect("Correction strength", "ac_strength", "balanced", listOf(
+            Opt("gentle","Gentle", seg = "Soft"),
+            Opt("balanced","Balanced", seg = "Std"),
+            Opt("aggressive","Aggressive", seg = "Bold")
+        ), d, "Gentle fixes only known typos (teh→the). Balanced adds confident one-letter fixes. Aggressive also corrects fat-finger and two-letter slips. Valid words are never changed."))
+
+        add(sectionHeader("Extra Dictionaries", d))
+        add(hint("Add specialist words to suggestions and spell-check. On-device only.", d))
+        add(boolCar("Tech & coding terms", "dict_tech", false, d, "api, async, kotlin, webhook, endpoint…"))
+        add(boolCar("Internet slang", "dict_slang", false, d, "lol, tbh, lowkey, ngl, vibe…"))
+        add(boolCar("Common names", "dict_names", false, d, "Stops everyday first names being autocorrected."))
+
         add(sectionHeader("Second Language", d))
         add(carSelect(null, "lang2", "off", listOf(
-            Opt("off","English", seg = "EN"),
+            Opt("off","English only", seg = "EN"),
             Opt("hi","+ Hindi", seg = "हि"),
-            Opt("es","+ Spanish", seg = "ES")
-        ), d, "Suggestions interleave both languages, ranked by likelihood. On-device dictionaries only."))
+            Opt("es","+ Spanish", seg = "ES"),
+            Opt("fr","+ French", seg = "FR"),
+            Opt("de","+ German", seg = "DE"),
+            Opt("it","+ Italian", seg = "IT"),
+            Opt("pt","+ Portuguese", seg = "PT")
+        ), d, "Suggestions interleave both languages, ranked by likelihood. All on-device, same QWERTY layout."))
 
         add(sectionHeader("Snippets", d))
         add(EditText(this).apply {

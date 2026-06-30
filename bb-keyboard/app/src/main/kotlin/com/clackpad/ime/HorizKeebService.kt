@@ -286,15 +286,17 @@ class HorizKeebService : InputMethodService() {
                 return
             }
             handler.post {
+                // Honour the trackpad sensitivity (smaller step = more sensitive).
+                val sens = prefs().getFloat("pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
                 tpAccX += dx
                 tpAccY += dy
-                val stepX = 22f
+                val stepX = 22f / sens
                 while (kotlin.math.abs(tpAccX) >= stepX) {
                     val right = tpAccX > 0
                     sendArrow(if (right) "E" else "W")
                     tpAccX += if (right) -stepX else stepX
                 }
-                val stepY = 32f
+                val stepY = 32f / sens
                 while (kotlin.math.abs(tpAccY) >= stepY) {
                     val down = tpAccY > 0
                     sendArrow(if (down) "S" else "N")
@@ -750,6 +752,21 @@ class HorizKeebService : InputMethodService() {
         }
     }
 
+    /**
+     * Resize the docked portrait WebView to the current keyboard height. Settings
+     * that change the canvas height (rails, chin, extra rows, trackpad spacing) move
+     * portraitCanvasHeight(); without this the reused container would clip or leave a
+     * gap after such a change. No-op in landscape (fixed-proportion canvas).
+     */
+    private fun relayoutPortraitHeight() {
+        if (isLandscape()) return
+        val v = mainView ?: return
+        val dm = resources.displayMetrics
+        val h = (dm.widthPixels * portraitCanvasHeight() / 1637.0).toInt()
+        val lp = v.layoutParams
+        if (lp != null && lp.height != h) { lp.height = h; v.layoutParams = lp }
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         // Number/phone fields stay on the normal QWERTY — its alt-glyph layer
@@ -767,7 +784,14 @@ class HorizKeebService : InputMethodService() {
         if (mainView == null || builtLandscape != isLandscape()) {
             populateInputView()
         } else {
-            // Reused view: just nudge mode/buffer in JS — no reload, no DOM rebuild.
+            // Reused view: RE-PUSH the full config first, so any settings changed in
+            // Clackpad Config since the keyboard was last shown (rails on/off, colours,
+            // extra rows, trackpad spacing, sensitivity, dictionaries…) actually take
+            // effect. applyConfig() re-runs computeLayout + buildPortrait in JS, so this
+            // is a live restyle with no page reload/flash. Then resize the docked
+            // container to the (possibly changed) keyboard height and nudge mode/buffer.
+            pushConfig()
+            relayoutPortraitHeight()
             runCatching {
                 mainView?.evaluateJavascript(
                     "typeof onFieldStart==='function'&&onFieldStart('$currentInputMode',$currentCodeMode)", null)
@@ -964,7 +988,10 @@ class HorizKeebService : InputMethodService() {
         // computeLayout), FUNC_H=138. base = SUGG_H + FUNC_H + LIP(20) + BEZEL(40).
         val ss = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
         val suggH = Math.round(62.0 * ss) + 44
-        val topBands = suggH + 138 + 40   // top lip removed
+        // Optional breathing room above/below the trackpad (function) row.
+        val padTop = p.getInt("pad_gap_top", 0).coerceIn(0, 120)
+        val padBot = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
+        val topBands = suggH + 138 + 40 + padTop + padBot   // top lip removed
         return topBands + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
     }
 
@@ -1003,6 +1030,16 @@ class HorizKeebService : InputMethodService() {
         val adaptiveRow  = p.getBoolean("adaptive_row", false)
         val portCursor   = (p.getString("port_cursor", "pad") ?: "pad")
         val padBloom     = (p.getString("pad_bloom", "keyboard") ?: "keyboard")
+        val padGapTop    = p.getInt("pad_gap_top", 0).coerceIn(0, 120)
+        val padGapBottom = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
+        val padSens      = p.getFloat("pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
+        val padAccel     = p.getFloat("pad_accel", 0.5f).coerceIn(0.0f, 1.0f)
+        val acStrength   = (p.getString("ac_strength", "balanced") ?: "balanced")
+        val dictPacks    = listOfNotNull(
+            if (p.getBoolean("dict_tech",  false)) "tech"  else null,
+            if (p.getBoolean("dict_slang", false)) "slang" else null,
+            if (p.getBoolean("dict_names", false)) "names" else null
+        ).joinToString(",")
         val ambientGlyph = p.getBoolean("ambient_glyph", false)
         val modSymbols   = p.getBoolean("mod_symbols", false)
         val keySound     = (p.getString("key_sound", "off") ?: "off")
@@ -1038,9 +1075,9 @@ class HorizKeebService : InputMethodService() {
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,""" +
-            """"portCursor":"$portCursor","padBloom":"$padBloom","ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsColor":"$capsColor","chinBg":"$chinBg","padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"portCursor":"$portCursor","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsColor":"$capsColor","chinBg":"$chinBg","padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
-            """"codeMode":$currentCodeMode,"lang2":"$lang2","snippets":$snippets,""" +
+            """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","snippets":$snippets,""" +
             """"inputMode":"$currentInputMode"}"""
     }
 
