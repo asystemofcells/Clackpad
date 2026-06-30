@@ -76,6 +76,7 @@ class SettingsActivity : Activity() {
         Section("trackpad",   "Trackpad",     "ic_trackpad"),
         Section("typing",     "Typing",       "ic_typing"),
         Section("feedback",   "Feedback",     "ic_feedback"),
+        Section("gifs",       "My GIFs",      "ic_clip"),
         Section("ai",         "AI",           "ic_ai"),
         Section("advanced",   "Advanced",     "ic_advanced"),
         Section("about",      "About",        "ic_about")
@@ -255,6 +256,7 @@ class SettingsActivity : Activity() {
             "trackpad"   -> buildTrackpad(d)
             "typing"     -> buildTyping(d)
             "feedback"   -> buildFeedback(d)
+            "gifs"       -> buildGifs(d)
             "ai"         -> buildAi(d)
             "advanced"   -> buildAdvanced(d)
             "about"      -> buildAbout(d)
@@ -1096,6 +1098,78 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Key Click Sound", d))
         add(hint("Tap a tile to choose; tap ▶ to preview. Tap Custom (paperclip) to load your own short clip (≈ under 500 KB) — copied on-device.", d))
         add(buildSoundTiles(d))
+    }
+
+    private fun gifsDir(): java.io.File =
+        java.io.File(filesDir, "gifs").apply { if (!exists()) mkdirs() }
+
+    private fun buildGifs(d: Float) {
+        add(hint("Your own GIF collection — kept entirely on this device. No search, no network, no third party. Add GIFs from your gallery, then tap them on the keyboard's GIFs tab (next to Clipboard) to drop them into chats that accept rich media.", d))
+        add(actionButton("➕  Add a GIF from your device", d) { pickGif() })
+
+        val files = gifsDir().listFiles { f -> f.isFile && f.name.endsWith(".gif", true) }
+            ?.sortedByDescending { it.lastModified() } ?: emptyArray<java.io.File>().toList()
+        if (files.isEmpty()) {
+            add(hint("No GIFs yet. Tap “Add a GIF” to import one.", d)); return
+        }
+        add(sectionHeader("${files.size} GIF${if (files.size == 1) "" else "s"}", d))
+        val grid = android.widget.GridLayout(this).apply {
+            columnCount = 3; setPadding(0, (8*d).toInt(), 0, (4*d).toInt())
+        }
+        files.forEach { f ->
+            val cell = android.widget.FrameLayout(this).apply {
+                layoutParams = android.widget.GridLayout.LayoutParams().apply {
+                    width = 0; height = (104*d).toInt()
+                    columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
+                    setMargins((5*d).toInt(), (5*d).toInt(), (5*d).toInt(), (5*d).toInt())
+                }
+            }
+            cell.addView(ImageView(this).apply {
+                setImageBitmap(runCatching { android.graphics.BitmapFactory.decodeFile(f.absolutePath) }.getOrNull())
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = GradientDrawable().apply { cornerRadius = 14*d; setColor(Color.parseColor("#15151C")) }
+                clipToOutline = true
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            })
+            cell.addView(TextView(this).apply {
+                text = "×"; textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCCE5484D.toInt()) }
+                val s = (30*d).toInt()
+                layoutParams = android.widget.FrameLayout.LayoutParams(s, s, Gravity.TOP or Gravity.END).apply {
+                    setMargins(0, (4*d).toInt(), (4*d).toInt(), 0)
+                }
+                isClickable = true
+                setOnClickListener { f.delete(); notifyChanged(); showSection("gifs") }
+            })
+            grid.addView(cell)
+        }
+        add(grid)
+    }
+
+    private fun pickGif() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "image/gif"
+        }
+        try { startActivityForResult(intent, REQ_GIF) }
+        catch (e: Exception) { toast("Couldn't open the picker.") }
+    }
+
+    private fun importGif(uri: Uri) {
+        try {
+            val out = java.io.File(gifsDir(), "gif_${System.nanoTime()}.gif")
+            contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { o ->
+                    var total = 0L; val buf = ByteArray(8192); var n: Int
+                    while (input.read(buf).also { n = it } > 0) {
+                        total += n
+                        if (total > 12_000_000L) { o.close(); out.delete(); toast("That GIF is too large (max ~12 MB)."); return }
+                        o.write(buf, 0, n)
+                    }
+                }
+            } ?: run { toast("Couldn't read that file."); return }
+            toast("GIF added."); showSection("gifs")
+        } catch (e: Exception) { toast("Couldn't import that GIF.") }
     }
 
     private fun buildAi(d: Float) {
@@ -2078,6 +2152,7 @@ class SettingsActivity : Activity() {
     private val REQ_IMPORT = 4802
     private val REQ_KEYSOUND = 4803
     private val REQ_CHINIMG = 4804
+    private val REQ_GIF = 4805
     private val MAX_KEYSOUND_BYTES = 512 * 1024
 
     private fun pickChinImage() {
@@ -2184,6 +2259,7 @@ class SettingsActivity : Activity() {
             REQ_IMPORT -> importConfigFrom(uri)
             REQ_KEYSOUND -> importKeySound(uri)
             REQ_CHINIMG -> importChinImage(uri)
+            REQ_GIF -> importGif(uri)
         }
     }
 

@@ -614,6 +614,16 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbclip.show{display:flex;}
 .bbclip-top{display:flex;align-items:center;justify-content:space-between;flex:0 0 auto;}
 .bbclip-title{color:#d6d6dc;font-size:34px;font-weight:600;}
+.bbclip-tab{color:#8a84a8;font-size:32px;font-weight:600;cursor:pointer;padding:4px 2px;border-bottom:3px solid transparent;}
+.bbclip-tab.on{color:#e6e6ee;border-bottom-color:var(--v);}
+/* My GIFs grid */
+.bbgif-scroll{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;}
+.bbgif-scroll::-webkit-scrollbar{display:none;}
+.bbgif-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:8px 4px 22px;}
+.bbgif-cell{position:relative;border-radius:16px;overflow:hidden;background:#15151c;
+  border:1px solid rgba(255,255,255,.08);aspect-ratio:1/1;cursor:pointer;}
+.bbgif-cell img{width:100%;height:100%;object-fit:cover;display:block;}
+.bbgif-cell:active{filter:brightness(.8);}
 .bbclip-clear{color:var(--v);font-size:28px;font-weight:600;cursor:pointer;padding:6px 14px;border-radius:10px;
   background:rgba(142,123,255,.12);border:1px solid rgba(142,123,255,.28);}
 .bbclip-clear:active{background:rgba(142,123,255,.28);}
@@ -1234,6 +1244,7 @@ let orbEngaged=false;   // true while the cursor pad/orb is being dragged (suppr
 let chinEl=null, menuEl=null, tpadEl=null, kbPopupEl=null, capsBarEl=null, caseBgEl=null;
 function updateCapsBar(){ if(capsBarEl) capsBarEl.classList.toggle('on', !!capsLock); }
 let ribbonEl=null, numpadEl=null, clipPanelEl=null, ohHandleEl=null;
+let panelTab='clip';   // bottom panel tab: 'clip' (clipboard) | 'gif' (My GIFs)
 let aiBtnEl=null, aiTbEl=null, aiSheetEl=null, aiPending='';
 let symBtn=null, emojiBtn=null, cursorBtn=null, altBtn=null, punctBtn=null;
 let ctrlOn=false, ctrlBtn=null, ctrlHeld=false, ctrlUsed=false;   // ctrl modifier for copy/paste/select-all/undo…
@@ -3151,13 +3162,17 @@ function buildClipboard(){
   try{ clips=JSON.parse((bridge&&bridge.clipHistory)?bridge.clipHistory():'[]')||[]; }catch(e){ clips=[]; }
   clipPanelEl.innerHTML='';
   const top=document.createElement('div'); top.className='bbclip-top';
-  const title=document.createElement('div'); title.className='bbclip-title'; title.textContent='Clipboard';
+  const tabs=document.createElement('div'); tabs.style.cssText='display:flex;gap:18px;align-items:center;';
+  const mkTab=(id,label)=>{ const t=document.createElement('div'); t.className='bbclip-tab'+(panelTab===id?' on':''); t.textContent=label;
+    t.addEventListener('click',()=>{ panelTab=id; buildClipboard(); }); return t; };
+  tabs.append(mkTab('clip','Clipboard'), mkTab('gif','GIFs'));
   const right=document.createElement('div'); right.style.cssText='display:flex;gap:12px;align-items:center;';
-  const clear=document.createElement('div'); clear.className='bbclip-btn'; clear.textContent='Clear all';
-  clear.addEventListener('click',()=>{ if(bridge&&bridge.clipClear) bridge.clipClear(); buildClipboard(); });
+  if(panelTab==='clip'){ const clear=document.createElement('div'); clear.className='bbclip-btn'; clear.textContent='Clear all';
+    clear.addEventListener('click',()=>{ if(bridge&&bridge.clipClear) bridge.clipClear(); buildClipboard(); }); right.append(clear); }
   const done=document.createElement('div'); done.className='bbclip-btn primary'; done.textContent='Done';
-  done.addEventListener('click',hideClipboard);
-  right.append(clear,done); top.append(title,right); clipPanelEl.appendChild(top);
+  done.addEventListener('click',hideClipboard); right.append(done);
+  top.append(tabs,right); clipPanelEl.appendChild(top);
+  if(panelTab==='gif'){ renderGifTab(); return; }
   // Coverflow: horizontally-scrolling preview cards, the centred one magnified.
   const flow=document.createElement('div'); flow.className='bbclip-flow sc';
   if(!clips.length){
@@ -3207,6 +3222,28 @@ function buildClipboard(){
   const firstCard=flow.querySelector('.bbclip-card');
   if(firstCard) centerStripOn(flow,firstCard);
   applyMag(flow);
+}
+/** "My GIFs" tab: a scrolling grid of the user's imported GIFs. Tap to insert via
+ *  commitContent. Bytes are served by the IME from app-private storage (no network). */
+function renderGifTab(){
+  let names=[];
+  try{ names=JSON.parse((bridge&&bridge.gifList)?bridge.gifList():'[]')||[]; }catch(e){ names=[]; }
+  if(!names.length){
+    const empty=document.createElement('div'); empty.className='bbclip-empty';
+    empty.innerHTML='No GIFs yet.<br>Add your own in Clackpad Config → GIFs — they stay on your device.';
+    clipPanelEl.appendChild(empty); return;
+  }
+  const scroll=document.createElement('div'); scroll.className='bbgif-scroll';
+  const grid=document.createElement('div'); grid.className='bbgif-grid';
+  names.forEach(n=>{
+    const cell=document.createElement('div'); cell.className='bbgif-cell';
+    const img=document.createElement('img'); img.src='https://gifs.clackpad.local/'+encodeURIComponent(n); img.alt='';
+    cell.appendChild(img);
+    cell.addEventListener('click',()=>{ if(bridge&&bridge.insertGif) bridge.insertGif(n);
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); });
+    grid.appendChild(cell);
+  });
+  scroll.appendChild(grid); clipPanelEl.appendChild(scroll);
 }
 /** Symmetric end-padding so the first & last cards can sit dead-centre — cleaner
  *  and more predictable than the suggestion-strip half-spacers. */

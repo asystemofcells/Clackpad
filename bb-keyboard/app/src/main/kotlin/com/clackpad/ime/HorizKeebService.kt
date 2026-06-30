@@ -515,6 +515,45 @@ class HorizKeebService : InputMethodService() {
                 jsCall("onAiComplete", jsonStringArray(list))
             }
         }
+
+        // ── My GIFs — local, import-your-own (no network) ──────────────────────
+
+        /** Names of the imported GIFs, newest first, as a JSON array. */
+        @JavascriptInterface
+        fun gifList(): String {
+            val files = gifsDir().listFiles { f -> f.isFile && f.name.endsWith(".gif", true) }
+                ?.sortedByDescending { it.lastModified() } ?: emptyList()
+            val arr = org.json.JSONArray()
+            files.forEach { arr.put(it.name) }
+            return arr.toString()
+        }
+
+        /** Insert the named GIF into the focused field via commitContent (rich media). */
+        @JavascriptInterface
+        fun insertGif(name: String) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val ei = currentInputEditorInfo ?: return@post
+                val f = java.io.File(gifsDir(), name)
+                if (!f.exists()) return@post
+                val mimes = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
+                val accepts = mimes.any { android.content.ClipDescription.compareMimeTypes("image/gif", it) }
+                if (!accepts) {
+                    Toast.makeText(this@HorizKeebService, "This field can’t accept GIFs.", Toast.LENGTH_SHORT).show()
+                    return@post
+                }
+                val uri = runCatching {
+                    androidx.core.content.FileProvider.getUriForFile(this@HorizKeebService, "$packageName.fileprovider", f)
+                }.getOrNull() ?: return@post
+                val info = androidx.core.view.inputmethod.InputContentInfoCompat(
+                    uri, android.content.ClipDescription("gif", arrayOf("image/gif")), null)
+                runCatching {
+                    androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
+                        ic, ei, info,
+                        androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+                }
+            }
+        }
     }
 
     // ──────────────────────────────────────────────
@@ -977,6 +1016,24 @@ class HorizKeebService : InputMethodService() {
                         null
                     )
                 }
+                // Serve imported GIF bytes to the panel's <img> tags from app-private
+                // storage, so the WebView never needs file:// or content:// access.
+                override fun shouldInterceptRequest(
+                    view: WebView, request: android.webkit.WebResourceRequest
+                ): android.webkit.WebResourceResponse? {
+                    val u = request.url
+                    if (u.host == "gifs.clackpad.local") {
+                        val name = u.lastPathSegment ?: return null
+                        val f = java.io.File(gifsDir(), name)
+                        if (f.exists() && f.canonicalPath.startsWith(gifsDir().canonicalPath)) {
+                            return runCatching {
+                                android.webkit.WebResourceResponse("image/gif", null, java.io.FileInputStream(f))
+                            }.getOrNull()
+                        }
+                        return null
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
             }
             addJavascriptInterface(AndroidBridge(), "AndroidBridge")
             val sideParam = if (side != null) "&side=$side" else ""
@@ -998,6 +1055,10 @@ class HorizKeebService : InputMethodService() {
             .getString("colorway", "black") ?: "black"
 
     private fun prefs() = getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+
+    /** App-private folder holding the user's imported GIFs (the "My GIFs" set). */
+    private fun gifsDir(): java.io.File =
+        java.io.File(filesDir, "gifs").apply { if (!exists()) mkdirs() }
 
     /**
      * Portrait canvas height in 1637-wide design units. MUST match
