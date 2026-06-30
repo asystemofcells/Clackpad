@@ -193,6 +193,13 @@ body{
              inset 34px 0 46px -28px rgba(0,0,0,.9),
              inset -34px 0 46px -28px rgba(0,0,0,.9),
              inset 0 -40px 50px -30px rgba(0,0,0,.85);}
+/* Flat rails — straight, hard edges (no curved cheeks / rounded case shoulders) */
+.bbcasebg.railed.flatrail{
+  background:
+    linear-gradient(90deg,rgba(0,0,0,.5) 0,rgba(0,0,0,0) 6%,rgba(0,0,0,0) 94%,rgba(0,0,0,.5) 100%),
+    #0a0a0c;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.07),inset 0 -40px 50px -30px rgba(0,0,0,.85);}
+.bbkb .bbrail{border-radius:0;}
 /* curved-down side cheeks drawn over the very edges (don't shift the keys) */
 .bbcheek{position:absolute;top:0;height:100%;width:46px;z-index:1;pointer-events:none;}
 .bbcheek.l{left:0;background:linear-gradient(90deg,rgba(0,0,0,.75),transparent);
@@ -268,6 +275,12 @@ body{
   top:50%;transform:translateY(-50%);height:42px;z-index:5;pointer-events:none;}
 .bbfstrip .fi.active{color:var(--v);} .bbfstrip .fi.active svg{stroke:var(--v);}
 .bbfstrip .fi:active{filter:brightness(.6);}
+/* Icon-glow mode (CFG.iconGlow): function-strip + toolbar icons stay dull and
+   GLOW white on tap / when active, instead of turning violet. */
+html.icon-glow .bbfstrip .fi.active,html.icon-glow .ticon.active{color:#f3f3f8;filter:drop-shadow(0 0 7px var(--v));}
+html.icon-glow .bbfstrip .fi.active svg,html.icon-glow .ticon.active svg{stroke:#f3f3f8;}
+html.icon-glow .bbfstrip .fi:active,html.icon-glow .ticon:active{color:#ffffff;filter:drop-shadow(0 0 10px var(--v));}
+html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:#ffffff;}
 /* ctrl + alt — plain text controls (no boxes), positioned per column at build time */
 .bbfstrip .fkey{font-size:38px;font-weight:600;color:var(--tool-ic);letter-spacing:.02em;
   width:110px;box-sizing:border-box;text-align:center;padding:10px 0;
@@ -313,9 +326,10 @@ body{
 .bbfret{position:absolute;background:var(--fret-bg);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(0,0,0,.42);}
 
-/* Bottom chin — engraved label, centred both axes */
+/* Bottom chin — engraved label, horizontally centred and sitting a touch HIGH
+   (the engraving reads better nearer the top of the chin than dead-centre). */
 .bbchin{position:absolute;left:0;width:1637px;background:var(--chin-bg);
-  display:flex;align-items:center;justify-content:center;
+  display:flex;align-items:center;justify-content:center;padding-bottom:26px;
   text-transform:uppercase;font-size:30px;font-weight:700;letter-spacing:.28em;
   color:rgba(255,255,255,.14);
   text-shadow:0 1px 0 rgba(255,255,255,.08),0 -1px 0 rgba(0,0,0,.80);
@@ -820,6 +834,9 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbrbn-sc.emo{font-size:calc(60px*var(--sugg,1));padding:0 18px 22px;opacity:1;}
 /* numbers / punctuation row — equal width, no magnification, left-aligned */
 .bbrbn.sc.nomag{-webkit-mask-image:none;mask-image:none;}
+/* punctuation strip — spread the symbols evenly across the whole width */
+.bbrbn.punctrow{align-items:center;justify-content:space-evenly;overflow:hidden;white-space:nowrap;padding:0 18px;}
+.bbrbn.punctrow .bbrbn-sc.fixed{min-width:0;flex:0 0 auto;padding:0;}
 .bbrbn-sc.fixed{align-items:center;opacity:1!important;transform:none!important;
   min-width:calc(60px*var(--sugg,1));justify-content:center;padding:0 6px;
   font-size:calc(44px*var(--sugg,1));}
@@ -1227,6 +1244,7 @@ const CFG={
   dblTapMs:300,        // double-tap detection window (ms) for alt/shift gestures
   landLayout:'console',// landscape arrangement: 'console' | 'linear'
   layout:'qwerty',     // letter layout: 'qwerty' | 'qwertz' | 'azerty'
+  railShape:'round',   // side-rail edges: 'round' (curved cheeks) | 'flat' (hard edges)
   keyH:1.2,           // per-row key height multiplier (0.8–1.5; 1.2 = comfortable default)
   puncRow:false,      // optional punctuation key row below row 3
   symRow:false,       // optional number/symbol row above QWERTY
@@ -1266,6 +1284,7 @@ const CFG={
   altEffect:'none',          // alt-glyph effect: 'none'|'glow'|'gradient'|'shimmer'|'shift'
   glyphBright:1.0,           // keycap glyph brightness (opacity 0.3–1.0)
   glowColor:'#8E7BFF',       // secondary accent / glow colour (suggestions, orb, highlights)
+  iconGlow:true,             // function-strip/toolbar icons glow white on tap instead of turning violet
   capsBar:true,              // soft-plastic CAPS-lock LED bar below the spacebar
   capsColor:'#3DA5FF',       // colour the CAPS bar glows when caps-lock is on
   chinBg:'',                 // custom chin background: '' = colourway default, else hex / CSS gradient / url(...)
@@ -1533,10 +1552,11 @@ function refreshSugg(){
  *  Tapping a char commits it (with comma auto-space), keeping the letter keys live. */
 function renderCharStrip(chars){
   if(!ribbonEl) return;
-  ribbonEl.style.display='block';
-  // Numbers / punctuation: equal-sized, NO magnification, left-aligned (no
-  // centring spacers). Scrolls if it overflows.
-  ribbonEl.className='bbrbn sc nomag';
+  // Numbers / punctuation: equal-sized, NO magnification, spread EVENLY across the
+  // full width (was left-aligned, which bunched them awkwardly to one side).
+  ribbonEl.className='bbrbn nomag punctrow';
+  ribbonEl.style.display='flex';
+  ribbonEl.onscroll=null;
   chars.forEach(ch=>{
     const it=document.createElement('div'); it.className='bbrbn-sc fixed'; it.textContent=ch;
     it.addEventListener('click',()=>{
@@ -2359,6 +2379,7 @@ function applyColors(){
   ['glow','gradient','shimmer','shift'].forEach(e=>{ de.classList.remove('pe-'+e,'ae-'+e); });
   if(CFG.primaryEffect&&CFG.primaryEffect!=='none') de.classList.add('pe-'+CFG.primaryEffect);
   if(CFG.altEffect&&CFG.altEffect!=='none') de.classList.add('ae-'+CFG.altEffect);
+  de.classList.toggle('icon-glow', CFG.iconGlow!==false);
   root.setProperty('--sugg', String(Math.max(0.7,Math.min(1.8, CFG.suggSize||1.0))));
   // CAPS-lock LED colour
   const caps=CFG.capsColor||'#3DA5FF', crgb=hexRGB(caps);
@@ -2697,13 +2718,14 @@ function buildPortrait(){
 
   /* ── opaque backdrop behind the keys (the strip above stays see-through) ── */
   const casebg=document.createElement('div');
-  casebg.className='bbcasebg'+(CFG.rails?' railed':'');
+  const flatRail=CFG.rails&&CFG.railShape==='flat';
+  casebg.className='bbcasebg'+(CFG.rails?' railed':'')+(flatRail?' flatrail':'');
   casebg.style.cssText='top:'+CASE_TOP+'px;height:'+(KBH-CASE_TOP)+'px;';
   kb.appendChild(casebg);
   caseBgEl=casebg;
   // The chin skin never clothes the case body — it stays on the chin only.
-  /* curved-down side cheeks for the extended-keyboard depth look — only with rails */
-  if(CFG.rails){
+  /* curved-down side cheeks for the extended-keyboard depth look — only with ROUNDED rails */
+  if(CFG.rails&&!flatRail){
     ['l','r'].forEach(s=>{
       const ch=document.createElement('div'); ch.className='bbcheek '+s;
       ch.style.cssText='top:'+CASE_TOP+'px;height:'+(KBH-CASE_TOP)+'px;';

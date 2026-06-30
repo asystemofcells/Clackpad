@@ -431,6 +431,10 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("Extra Rows & Rails", d))
         add(rowsRailsCards(d))
+        add(carSelect("Rail Edges", "rail_shape", "round", listOf(
+            Opt("round","Rounded", icon = "ic_orb"),
+            Opt("flat","Flat", icon = "ic_layout_linear")
+        ), d, "When the side rails are on: keep the curved passport shoulders, or square them off for a flat-edged look."))
 
         add(sectionHeader("Alt Symbol Gesture", d))
         add(carSelect(null, "alt_gesture", "doubletap", listOf(
@@ -522,6 +526,8 @@ class SettingsActivity : Activity() {
         ), d, "A finish on the printed letters: Glow halo, two-tone Gradient, moving Shimmer, or a slow rainbow Colour-Shift (uses the glow colour)."))
         add(boolCar("Ambient-light brightness", "ambient_glyph", false, d,
             "Auto-adjusts glyph brightness from the light sensor — softer in the dark, brighter in daylight."))
+        add(boolCar("Icons glow on tap", "icon_glow", true, d,
+            "Function-row icons stay dull and glow white when tapped or active, instead of turning violet."))
 
         add(sectionHeader("Alt Symbol Glyphs", d))
         add(carSelect(null, "alt_color", "", listOf(

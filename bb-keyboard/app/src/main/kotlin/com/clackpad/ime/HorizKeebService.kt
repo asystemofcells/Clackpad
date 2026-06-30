@@ -1001,6 +1001,8 @@ class HorizKeebService : InputMethodService() {
         val cw           = (p.getString("colorway", "black") ?: "black")
         val fretCw       = (p.getString("fret_colorway", "silver") ?: "silver")
         val rails        = p.getBoolean("rails_on", false)
+        val railShape    = (p.getString("rail_shape", "round") ?: "round")
+        val iconGlow     = p.getBoolean("icon_glow", true)
         val fretH        = p.getInt("fret_h", 28)
         val keyH         = p.getFloat("key_h", 1.2f)
         val chinOn       = p.getBoolean("chin_on", false)
@@ -1072,7 +1074,7 @@ class HorizKeebService : InputMethodService() {
         val aiComplete   = p.getBoolean("ai_complete", false)
         val lang2        = (p.getString("lang2", "off") ?: "off")
         val snippets     = snippetsJson(p.getString("snippets", "") ?: "")
-        return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
+        return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
             """"trackballLively":$tbLively,"landLayout":"$landLayout","layout":"$layout",""" +

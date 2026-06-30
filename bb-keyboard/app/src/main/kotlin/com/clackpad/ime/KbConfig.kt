@@ -42,6 +42,8 @@ object KbConfig {
         val cw           = (p.getString("colorway", "black") ?: "black")
         val fretCw       = (p.getString("fret_colorway", "silver") ?: "silver")
         val rails        = p.getBoolean("rails_on", false)
+        val railShape    = (p.getString("rail_shape", "round") ?: "round")
+        val iconGlow     = p.getBoolean("icon_glow", true)
         val fretH        = p.getInt("fret_h", 28)
         val keyH         = p.getFloat("key_h", 1.2f)
         val chinOn       = p.getBoolean("chin_on", false)
@@ -111,7 +113,7 @@ object KbConfig {
         val aiPredict    = p.getBoolean("ai_predict", true)
         val aiComplete   = p.getBoolean("ai_complete", false)
         val lang2        = (p.getString("lang2", "off") ?: "off")
-        return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"fretH":$fretH,"keyH":$keyH,""" +
+        return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$padOn,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,"trackballLively":$tbLively,"landLayout":"$landLayout","layout":"$layout",""" +
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
