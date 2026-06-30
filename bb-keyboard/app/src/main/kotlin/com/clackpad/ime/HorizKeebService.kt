@@ -462,9 +462,11 @@ class HorizKeebService : InputMethodService() {
 
         // ── Phase 5 — on-device AI bridge (all inference on-device, nothing logged) ──
 
-        /** Cached: whether GenAI rewrite/tone is available on this device. */
+        /** Cached: whether AI rewrite/tone is available — on-device GenAI OR a
+         *  user-configured remote LLM (bring-your-own). */
         @JavascriptInterface
-        fun aiSupported(): Boolean = AiEngine.isSupported(this@HorizKeebService)
+        fun aiSupported(): Boolean =
+            AiEngine.isSupported(this@HorizKeebService) || RemoteAi.enabled(prefs())
 
         /** Re-run the async capability check; result pushed to JS onAiSupport(bool). */
         @JavascriptInterface
@@ -482,9 +484,16 @@ class HorizKeebService : InputMethodService() {
         fun textAfterCursor(n: Int): String =
             currentInputConnection?.getTextAfterCursor(n.coerceIn(1, 2000), 0)?.toString() ?: ""
 
-        /** 5b — rewrite/tone the text; result pushed to onAiRewrite / onAiError. */
+        /** 5b — rewrite/tone the text; result pushed to onAiRewrite / onAiError.
+         *  Routes to the user's own LLM when BYO-AI is configured, else on-device. */
         @JavascriptInterface
         fun aiRewrite(text: String, tone: String) {
+            val p = prefs()
+            if (RemoteAi.enabled(p)) {
+                RemoteAi.rewrite(RemoteAi.configFrom(p), text, tone,
+                    { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+                return
+            }
             val e = AiEngine.get(this@HorizKeebService)
             if (tone == "grammar")
                 e.proofread(text, { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
@@ -495,6 +504,13 @@ class HorizKeebService : InputMethodService() {
         /** 5c — sentence-complete suggestions; result pushed to onAiComplete(jsonArray). */
         @JavascriptInterface
         fun aiComplete(context: String) {
+            val p = prefs()
+            if (RemoteAi.enabled(p)) {
+                RemoteAi.complete(RemoteAi.configFrom(p), context,
+                    { jsCall("onAiComplete", jsonStringArray(listOf(it))) },
+                    { jsCall("onAiComplete", "[]") })
+                return
+            }
             AiEngine.get(this@HorizKeebService).smartReply(context) { list ->
                 jsCall("onAiComplete", jsonStringArray(list))
             }
@@ -1096,7 +1112,7 @@ class HorizKeebService : InputMethodService() {
         val cursorColor  = (p.getString("cursor_color", "") ?: "").replace("\"", "")
         val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\"", "")
         val proUnlocked  = p.getBoolean("pro_unlocked", false)
-        val aiAvailable  = AiEngine.isSupported(this)
+        val aiAvailable  = AiEngine.isSupported(this) || RemoteAi.enabled(p)
         val aiPredict    = p.getBoolean("ai_predict", true)
         val aiComplete   = p.getBoolean("ai_complete", false)
         val lang2        = (p.getString("lang2", "off") ?: "off")

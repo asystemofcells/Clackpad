@@ -1115,7 +1115,38 @@ class SettingsActivity : Activity() {
         }
         add(boolCar("AI next-word predictions", "ai_predict", true, d, "Augments suggestions with on-device AI when supported; falls back to the dictionary otherwise."))
         add(boolCar("Smart sentence complete", "ai_complete", false, d, "Shows a “Complete →” chip at the end of a sentence."))
-        add(hint("All AI runs entirely on your device. No text is ever sent off-device, logged, or shared.", d))
+        add(hint("On-device AI runs entirely on your device — no text leaves it. The optional setting below is the only thing that can use the network.", d))
+
+        add(sectionHeader("Bring Your Own AI", d))
+        add(hint("Off by default. Switch it on and enter your own OpenAI-compatible endpoint + key to power Rewrite & Complete on ANY device (even without on-device AI). Text is sent ONLY to the endpoint you set, ONLY when you tap an AI action. Your key is stored on this device only and never shared with us.", d))
+        add(boolCar("Use my own AI endpoint", "byo_enabled", false, d, "Routes AI Rewrite & Complete to your endpoint instead of on-device."))
+        add(byoField("Endpoint URL", "byo_endpoint", "https://api.openai.com/v1/chat/completions", false, d))
+        add(byoField("API key", "byo_key", "sk-…", true, d))
+        add(byoField("Model", "byo_model", "gpt-4o-mini", false, d))
+    }
+
+    /** A labelled text field for the bring-your-own-AI config (key field is masked). */
+    private fun byoField(label: String, key: String, hintText: String, secret: Boolean, d: Float): View {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(0, (8*d).toInt(), 0, (4*d).toInt())
+        }
+        wrap.addView(TextView(this).apply {
+            text = label.uppercase(); textSize = 12f; setTextColor(SUB)
+            letterSpacing = 0.06f; setTypeface(null, Typeface.BOLD)
+        })
+        wrap.addView(EditText(this).apply {
+            setText(prefs.getString(key, "") ?: "")
+            hint = hintText
+            setTextColor(FG); setHintTextColor(Color.parseColor("#555566")); textSize = 15f
+            setBackgroundColor(CARD)
+            setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
+            inputType = if (secret)
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true)
+            addTextChangedListener(simpleWatcher { prefs.edit().putString(key, it.trim()).apply(); notifyChanged() })
+        })
+        return wrap
     }
 
     private fun buildAdvanced(d: Float) {

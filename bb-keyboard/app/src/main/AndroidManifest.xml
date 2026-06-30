@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Google Play Billing — one-time Clackpad Pro unlock -->
     <uses-permission android:name="com.android.vending.BILLING" />
+    <!-- Optional "bring your own LLM": only used when the user enables BYO-AI and
+         enters their own endpoint + key. No network traffic otherwise. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Phase 2: Shizuku pointer injection needs this -->
     <!-- <uses-permission android:name="android.permission.INJECT_EVENTS" /> -->
