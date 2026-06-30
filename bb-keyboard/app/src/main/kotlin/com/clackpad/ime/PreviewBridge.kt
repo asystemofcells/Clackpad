@@ -87,6 +87,21 @@ class PreviewBridge(
         onScrollStep?.let { cb -> ui { cb((dy / 16f).toInt()) } }
     }
     @JavascriptInterface fun padPinch(factor: Float) {}
+    @JavascriptInterface fun volumeAdjust(dir: Int) = ui {
+        val am = act.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return@ui
+        am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,
+            if (dir > 0) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER,
+            android.media.AudioManager.FLAG_SHOW_UI)
+    }
+    @JavascriptInterface fun wordJump(dir: Int) = ui {
+        // Hop the preview caret to the next/previous word boundary.
+        val s = field.selectionStart.coerceIn(0, field.text.length)
+        val t = field.text.toString()
+        var i = s
+        if (dir >= 0) { while (i < t.length && !t[i].isLetterOrDigit()) i++; while (i < t.length && t[i].isLetterOrDigit()) i++ }
+        else { i = s; while (i > 0 && !t[i-1].isLetterOrDigit()) i--; while (i > 0 && t[i-1].isLetterOrDigit()) i-- }
+        field.setSelection(i.coerceIn(0, field.text.length))
+    }
     @JavascriptInterface fun setColorway(cw: String) {}
     @JavascriptInterface fun setOneHanded(mode: String) {}
     @JavascriptInterface fun setCodeMode(on: Boolean) {}

@@ -1280,6 +1280,7 @@ const CFG={
   padSens:1.0,               // trackpad cursor sensitivity (0.4 slow … 2.2 fast; 1.0 = default)
   padAccel:0.5,              // trackpad pointer acceleration (0 = linear … 1 = strong ramp with speed)
   padSelectGestures:true,    // double-tap-drag = select, double-tap = select word, triple-tap = right-click
+  multiGestures:true,        // two-finger swipe: vertical = volume, horizontal = jump caret by word
   ambientGlyph:false,        // ambient-light-reactive glyph brightness (sensor-driven)
   modSymbols:false,          // ctrl/alt labels: false = text (BB-style), true = Mac glyphs ⌃/⌥
   keySound:'off',            // key click sound: 'off'|'clack'|'thock'|'tick'|'system'|'custom'
@@ -3935,7 +3936,7 @@ function attachSwipeGesture(kb){
   let startX=0, startY=0, lastX=0, lastY=0;
   let accX=0, accY=0, swipeDels=[], active=false, axis='', startedInKeys=false;
   let selecting=false, lastTapT=0, lastTapX=0, lastTapY=0, realPointer=false;
-  let multi=false, twoKind='', pinchStart=0, pinchLast=0, cx=0, cy=0;
+  let multi=false, twoKind='', pinchStart=0, pinchLast=0, cx=0, cy=0, cx0=0, cy0=0, volAcc=0, wordAcc=0;
   const ENGAGE=24, STEP=18, STEPV=26, DTAP_MS=300, DTAP_DIST=40;
   let glideStartKey=null, glideLastKey=null;
   function reset(){ active=false; axis=''; accX=accY=0; swipeDels=[]; multi=false; twoKind=''; pinchStart=pinchLast=0; }
@@ -3944,7 +3945,7 @@ function attachSwipeGesture(kb){
 
   kb.addEventListener('touchstart',e=>{
     realPointer=!!(cursorModeOn&&bridge&&bridge.pointerReady&&bridge.pointerReady());
-    if(e.touches.length>=2){ multi=true; twoKind=''; pinchStart=pinchLast=dist2(e); const c=cent(e); cx=c[0]; cy=c[1]; return; }
+    if(e.touches.length>=2){ multi=true; twoKind=''; pinchStart=pinchLast=dist2(e); const c=cent(e); cx=cx0=c[0]; cy=cy0=c[1]; volAcc=wordAcc=0; return; }
     const t=e.touches[0]; startX=lastX=t.clientX; startY=lastY=t.clientY; active=false; axis=''; accX=accY=0; swipeDels=[]; startedInKeys=false;
     if(!cursorModeOn){
       const rect2=kb.getBoundingClientRect();
@@ -3963,7 +3964,21 @@ function attachSwipeGesture(kb){
       else if(twoKind==='pinch'){ pinchLast=d; }
       return;
     }
-    if(multi) return;
+    if(multi){
+      // No system pointer → two-finger gestures drive permission-free actions:
+      // vertical swipe = VOLUME up/down, horizontal swipe = jump the caret by WORD.
+      if(CFG.multiGestures!==false && e.touches.length>=2){
+        const c=cent(e), dcx=c[0]-cx, dcy=c[1]-cy; cx=c[0]; cy=c[1];
+        if(!twoKind && Math.hypot(c[0]-cx0,c[1]-cy0)>34) twoKind = Math.abs(c[1]-cy0)>Math.abs(c[0]-cx0)?'vol':'word';
+        if(twoKind==='vol'){ volAcc+=dcy; const SV=46;
+          while(volAcc<=-SV){ if(bridge&&bridge.volumeAdjust) bridge.volumeAdjust(1);  volAcc+=SV; }   // swipe up = louder
+          while(volAcc>= SV){ if(bridge&&bridge.volumeAdjust) bridge.volumeAdjust(-1); volAcc-=SV; } }
+        else if(twoKind==='word'){ wordAcc+=dcx; const SW=64;
+          while(wordAcc>= SW){ if(bridge&&bridge.wordJump) bridge.wordJump(1);  wordAcc-=SW; }   // swipe right = next word
+          while(wordAcc<=-SW){ if(bridge&&bridge.wordJump) bridge.wordJump(-1); wordAcc+=SW; } }
+      }
+      return;
+    }
     const t=e.touches[0], dx=t.clientX-lastX, dy=t.clientY-lastY;
     lastX=t.clientX; lastY=t.clientY;
     if(CFG.swipeAcross==='glide'&&!cursorModeOn&&!multi&&glideStartKey){

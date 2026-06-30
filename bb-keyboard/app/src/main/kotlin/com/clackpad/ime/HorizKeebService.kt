@@ -339,6 +339,31 @@ class HorizKeebService : InputMethodService() {
         @JavascriptInterface
         fun padPinch(factor: Float) { ShizukuMouseController.pinch(factor) }
 
+        /** Two-finger vertical swipe → media volume up (dir>0) / down. Shows the UI. */
+        @JavascriptInterface
+        fun volumeAdjust(dir: Int) {
+            handler.post {
+                val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return@post
+                am.adjustStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    if (dir > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+                    AudioManager.FLAG_SHOW_UI
+                )
+            }
+        }
+
+        /** Two-finger horizontal swipe → jump the caret one word right (dir>0) / left. */
+        @JavascriptInterface
+        fun wordJump(dir: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val code = if (dir >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+                ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
+                ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
+            }
+        }
+
         /**
          * Called by JS to store a colorway selection.
          * Placeholder — the JS will call this; Kotlin stores it in prefs.
@@ -1038,6 +1063,7 @@ class HorizKeebService : InputMethodService() {
         val padSens      = p.getFloat("pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
         val padAccel     = p.getFloat("pad_accel", 0.5f).coerceIn(0.0f, 1.0f)
         val padSelGest   = p.getBoolean("pad_select_gestures", true)
+        val multiGest    = p.getBoolean("multi_gestures", true)
         val acStrength   = (p.getString("ac_strength", "balanced") ?: "balanced")
         val dictPacks    = listOfNotNull(
             if (p.getBoolean("dict_tech",  false)) "tech"  else null,
@@ -1083,7 +1109,7 @@ class HorizKeebService : InputMethodService() {
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,""" +
-            """"portCursor":"$portCursor","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"portCursor":"$portCursor","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","snippets":$snippets,""" +
             """"inputMode":"$currentInputMode"}"""

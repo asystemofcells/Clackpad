@@ -653,6 +653,10 @@ class SettingsActivity : Activity() {
         add(intSlider("Space below the row", "pad_gap_bottom", 0, 120, 0, d,
             "Adds room between the trackpad row and the top key row."))
 
+        add(sectionHeader("Two-finger Gestures", d))
+        add(boolCar("Two-finger swipe actions", "multi_gestures", true, d,
+            "Swipe with TWO fingers anywhere on the keys: up/down adjusts media volume, left/right jumps the caret a whole word."))
+
         val cursorKind = prefs.getString("port_cursor", "pad") ?: "pad"
         if (cursorKind != "off") {
             val isOrb = cursorKind == "orb"
