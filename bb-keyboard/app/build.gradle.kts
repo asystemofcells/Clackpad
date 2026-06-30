@@ -13,6 +13,9 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "0.9.0"
+        // MediaPipe ships native libs for every ABI; real phones are arm only, so
+        // drop the x86/x86_64 (emulator) variants to keep the APK ~28 MB smaller.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     buildFeatures {
@@ -91,4 +94,9 @@ dependencies {
 
     // Google Play Billing — one-time "Clackpad Pro" unlock.
     implementation("com.android.billingclient:billing-ktx:7.1.1")
+
+    // Downloadable on-device LLM (MediaPipe LLM Inference). Runs a user-downloaded
+    // .task model fully on-device, on a wide range of phones (no flagship AICore
+    // required). Optional: only exercised once the user downloads a model.
+    implementation("com.google.mediapipe:tasks-genai:0.10.24")
 }

@@ -1197,6 +1197,109 @@ class SettingsActivity : Activity() {
         add(byoField("Endpoint URL", "byo_endpoint", "https://api.openai.com/v1/chat/completions", false, d))
         add(byoField("API key", "byo_key", "sk-…", true, d))
         add(byoField("Model", "byo_model", "gpt-4o-mini", false, d))
+
+        add(sectionHeader("Downloadable On-device Model", d))
+        val have = LocalModelAi.isDownloaded(this)
+        val sizeMb = if (have) LocalModelAi.modelFile(this).length() / (1024 * 1024) else 0
+        add(hint(if (have)
+            "Model ready (${sizeMb} MB). Runs fully on-device — no network at all once downloaded. Turn it on to power Rewrite & Complete locally."
+        else
+            "Download a MediaPipe .task LLM (e.g. a Gemma model) to run AI entirely on-device — works on far more phones than the flagship-only on-device AI, and never uses the network once downloaded. Models are large (often 0.5–2 GB).", d))
+        add(byoField("Model URL (.task)", "localmodel_url", "https://…/model.task", false, d))
+        val statusTv = TextView(this).apply {
+            text = if (have) "Status: ready" else "Status: not downloaded"
+            textSize = 13f; setTextColor(if (have) ACCENT else SUB); setPadding(0, (4*d).toInt(), 0, (8*d).toInt())
+        }
+        add(statusTv)
+        add(actionButton(if (have) "Re-download model" else "Download model", d) {
+            downloadModel(prefs.getString("localmodel_url", "")?.trim() ?: "", statusTv)
+        })
+        add(actionButton("Import a .task file…", d) { pickModelFile() })
+        if (have) {
+            add(boolCar("Use my downloaded model", "localmodel_enabled", false, d,
+                "Routes AI Rewrite & Complete to the on-device model. (A configured BYO endpoint takes priority.)"))
+            add(actionButton("Delete model", d) {
+                LocalModelAi.reset(); LocalModelAi.modelFile(this).delete()
+                prefs.edit().putBoolean("localmodel_enabled", false).apply()
+                notifyChanged(); toast("Model deleted."); showSection("ai")
+            })
+        }
+    }
+
+    private fun pickModelFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+        }
+        try { startActivityForResult(intent, REQ_MODEL) }
+        catch (e: Exception) { toast("Couldn't open the picker.") }
+    }
+
+    private fun importModelFile(uri: Uri) {
+        Thread {
+            val ok = runCatching {
+                val dest = LocalModelAi.modelFile(this)
+                dest.parentFile?.mkdirs()
+                contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { o -> input.copyTo(o, 1 shl 16) }
+                }
+                dest.exists() && dest.length() > 1_000_000L
+            }.getOrDefault(false)
+            runOnUiThread {
+                if (ok) { LocalModelAi.reset(); toast("Model imported."); showSection("ai") }
+                else toast("Couldn't import that file.")
+            }
+        }.start()
+    }
+
+    /** Download a .task model via DownloadManager into app-specific external storage. */
+    private fun downloadModel(url: String, statusTv: TextView) {
+        if (url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
+            toast("Enter a valid model URL first."); return
+        }
+        val dm = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
+        val partName = "models/local.task.part"
+        java.io.File(getExternalFilesDir(null), partName).also { it.parentFile?.mkdirs(); if (it.exists()) it.delete() }
+        val req = android.app.DownloadManager.Request(Uri.parse(url)).apply {
+            setTitle("Clackpad on-device model")
+            setDescription("Downloading AI model…")
+            setDestinationInExternalFilesDir(this@SettingsActivity, null, partName)
+            setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            setAllowedOverMetered(true); setAllowedOverRoaming(true)
+        }
+        val id = runCatching { dm.enqueue(req) }.getOrElse { toast("Couldn't start download."); return }
+        statusTv.setTextColor(ACCENT)
+        pollModelDownload(dm, id, statusTv)
+    }
+
+    private fun pollModelDownload(dm: android.app.DownloadManager, id: Long, statusTv: TextView) {
+        if (currentSection != "ai" || !statusTv.isAttachedToWindow) return
+        val q = android.app.DownloadManager.Query().setFilterById(id)
+        val c = dm.query(q)
+        var reschedule = true
+        if (c != null && c.moveToFirst()) {
+            val status = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+            val sofar = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+            val total = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+            when (status) {
+                android.app.DownloadManager.STATUS_SUCCESSFUL -> {
+                    reschedule = false
+                    val part = java.io.File(getExternalFilesDir(null), "models/local.task.part")
+                    val dest = LocalModelAi.modelFile(this)
+                    runCatching { if (dest.exists()) dest.delete(); part.renameTo(dest); LocalModelAi.reset() }
+                    statusTv.text = "Status: ready"; toast("Model downloaded."); showSection("ai")
+                }
+                android.app.DownloadManager.STATUS_FAILED -> {
+                    reschedule = false; statusTv.text = "Status: download failed"; statusTv.setTextColor(RED)
+                }
+                else -> {
+                    val pct = if (total > 0) (sofar * 100 / total).toInt() else 0
+                    statusTv.text = if (total > 0) "Downloading… $pct%  (${sofar / (1024*1024)} / ${total / (1024*1024)} MB)"
+                        else "Downloading… ${sofar / (1024*1024)} MB"
+                }
+            }
+        }
+        c?.close()
+        if (reschedule) statusTv.postDelayed({ pollModelDownload(dm, id, statusTv) }, 800)
     }
 
     /** A labelled text field for the bring-your-own-AI config (key field is masked). */
@@ -2153,6 +2256,7 @@ class SettingsActivity : Activity() {
     private val REQ_KEYSOUND = 4803
     private val REQ_CHINIMG = 4804
     private val REQ_GIF = 4805
+    private val REQ_MODEL = 4806
     private val MAX_KEYSOUND_BYTES = 512 * 1024
 
     private fun pickChinImage() {
@@ -2260,6 +2364,7 @@ class SettingsActivity : Activity() {
             REQ_KEYSOUND -> importKeySound(uri)
             REQ_CHINIMG -> importChinImage(uri)
             REQ_GIF -> importGif(uri)
+            REQ_MODEL -> importModelFile(uri)
         }
     }
 

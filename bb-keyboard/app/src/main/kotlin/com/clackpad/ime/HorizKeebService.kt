@@ -466,7 +466,8 @@ class HorizKeebService : InputMethodService() {
          *  user-configured remote LLM (bring-your-own). */
         @JavascriptInterface
         fun aiSupported(): Boolean =
-            AiEngine.isSupported(this@HorizKeebService) || RemoteAi.enabled(prefs())
+            AiEngine.isSupported(this@HorizKeebService) || RemoteAi.enabled(prefs()) ||
+                LocalModelAi.enabled(this@HorizKeebService, prefs())
 
         /** Re-run the async capability check; result pushed to JS onAiSupport(bool). */
         @JavascriptInterface
@@ -494,6 +495,11 @@ class HorizKeebService : InputMethodService() {
                     { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
                 return
             }
+            if (LocalModelAi.enabled(this@HorizKeebService, p)) {
+                LocalModelAi.rewrite(this@HorizKeebService, text, tone,
+                    { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+                return
+            }
             val e = AiEngine.get(this@HorizKeebService)
             if (tone == "grammar")
                 e.proofread(text, { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
@@ -507,6 +513,12 @@ class HorizKeebService : InputMethodService() {
             val p = prefs()
             if (RemoteAi.enabled(p)) {
                 RemoteAi.complete(RemoteAi.configFrom(p), context,
+                    { jsCall("onAiComplete", jsonStringArray(listOf(it))) },
+                    { jsCall("onAiComplete", "[]") })
+                return
+            }
+            if (LocalModelAi.enabled(this@HorizKeebService, p)) {
+                LocalModelAi.complete(this@HorizKeebService, context,
                     { jsCall("onAiComplete", jsonStringArray(listOf(it))) },
                     { jsCall("onAiComplete", "[]") })
                 return
@@ -1173,7 +1185,7 @@ class HorizKeebService : InputMethodService() {
         val cursorColor  = (p.getString("cursor_color", "") ?: "").replace("\"", "")
         val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\"", "")
         val proUnlocked  = p.getBoolean("pro_unlocked", false)
-        val aiAvailable  = AiEngine.isSupported(this) || RemoteAi.enabled(p)
+        val aiAvailable  = AiEngine.isSupported(this) || RemoteAi.enabled(p) || LocalModelAi.enabled(this, p)
         val aiPredict    = p.getBoolean("ai_predict", true)
         val aiComplete   = p.getBoolean("ai_complete", false)
         val lang2        = (p.getString("lang2", "off") ?: "off")
