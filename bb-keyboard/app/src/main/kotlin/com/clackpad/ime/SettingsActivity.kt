@@ -1083,6 +1083,14 @@ class SettingsActivity : Activity() {
         add(hint("Suggestions interleave English with your pick, ranked by likelihood. All on-device, same Latin layout.", d))
         add(langChips(d))
 
+        add(sectionHeader("Voice, Draw & Sign", d))
+        val micOk = androidx.core.content.ContextCompat.checkSelfPermission(
+            this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        add(hint("Open the keyboard's tools panel (the clipboard icon) — it now has Voice, Draw (handwriting → text) and Sign (insert your signature) tabs alongside Clipboard, GIFs and Symbols. Voice needs microphone access, used only while you dictate.", d))
+        if (!micOk) add(actionButton("Enable microphone for voice typing", d) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
+        }) else add(hint("✓ Microphone enabled.", d))
+
         add(sectionHeader("Snippets", d))
         add(EditText(this).apply {
             setText(prefs.getString("snippets", "") ?: "")
@@ -2265,6 +2273,7 @@ class SettingsActivity : Activity() {
     private val REQ_CHINIMG = 4804
     private val REQ_GIF = 4805
     private val REQ_MODEL = 4806
+    private val REQ_MIC = 4807
     private val MAX_KEYSOUND_BYTES = 512 * 1024
 
     private fun pickChinImage() {
@@ -2373,6 +2382,14 @@ class SettingsActivity : Activity() {
             REQ_CHINIMG -> importChinImage(uri)
             REQ_GIF -> importGif(uri)
             REQ_MODEL -> importModelFile(uri)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_MIC) {
+            if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) toast("Microphone enabled.")
+            if (currentSection == "typing") showSection("typing")
         }
     }
 

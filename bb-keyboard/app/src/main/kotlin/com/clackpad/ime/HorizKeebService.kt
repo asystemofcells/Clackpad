@@ -17,6 +17,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
 import android.inputmethodservice.InputMethodService
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -450,14 +451,9 @@ class HorizKeebService : InputMethodService() {
             startActivity(i)
         }
 
-        /** Best-effort: hand off to the system voice-typing IME, if present. */
+        /** Toggle in-keyboard voice dictation (on-device where available). */
         @JavascriptInterface
-        fun startVoice() {
-            runCatching {
-                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-                imm.showInputMethodPicker()
-            }
-        }
+        fun startVoice() { handler.post { toggleVoice() } }
 
         /** Rich haptic feedback with per-type intensity and composition. Also
             plays the selected key click sound (JS calls this when either haptics
@@ -593,6 +589,48 @@ class HorizKeebService : InputMethodService() {
                         androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
                 }
             }
+        }
+
+        // ── Sign mode: insert a drawn signature as a PNG image ─────────────────
+
+        @JavascriptInterface
+        fun insertSignature(dataUrl: String) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val ei = currentInputEditorInfo ?: return@post
+                val comma = dataUrl.indexOf(',')
+                if (comma < 0) return@post
+                val bytes = runCatching {
+                    android.util.Base64.decode(dataUrl.substring(comma + 1), android.util.Base64.DEFAULT)
+                }.getOrNull() ?: return@post
+                val f = java.io.File(gifsDir(), "sig_${System.nanoTime()}.png")
+                runCatching { f.outputStream().use { it.write(bytes) } }
+                val mimes = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
+                val accepts = mimes.any { android.content.ClipDescription.compareMimeTypes("image/png", it) }
+                if (!accepts) {
+                    Toast.makeText(this@HorizKeebService, "This field can’t accept images.", Toast.LENGTH_SHORT).show()
+                    return@post
+                }
+                val uri = runCatching {
+                    androidx.core.content.FileProvider.getUriForFile(this@HorizKeebService, "$packageName.fileprovider", f)
+                }.getOrNull() ?: return@post
+                val info = androidx.core.view.inputmethod.InputContentInfoCompat(
+                    uri, android.content.ClipDescription("signature", arrayOf("image/png")), null)
+                runCatching {
+                    androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
+                        ic, ei, info,
+                        androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+                }
+            }
+        }
+
+        // ── Draw mode: recognise handwriting → text (ML Kit Digital Ink) ───────
+
+        @JavascriptInterface
+        fun recognizeInk(payload: String) {
+            InkRecognizer.recognize(this@HorizKeebService, payload,
+                { text -> jsCall("onInkResult", jsStr(text)) },
+                { jsCall("onInkResult", jsStr("")) })
         }
     }
 
@@ -892,6 +930,79 @@ class HorizKeebService : InputMethodService() {
         runCatching {
             mainView?.evaluateJavascript("typeof setFieldAction==='function'&&setFieldAction('$fa')", null)
         }
+    }
+
+    // ── Voice dictation (SpeechRecognizer, on-device when the device supports it) ──
+    private var speech: android.speech.SpeechRecognizer? = null
+    @Volatile private var listening = false
+
+    private fun hasMic() = androidx.core.content.ContextCompat.checkSelfPermission(
+        this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun toggleVoice() {
+        if (listening) { stopVoice(); return }
+        if (!hasMic()) {
+            Toast.makeText(this, "Turn on the microphone for voice typing in Clackpad Config → Voice.", Toast.LENGTH_LONG).show()
+            jsCall("onVoiceState", "'error'")
+            return
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(this, "Voice recognition isn’t available on this device.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        runCatching {
+            speech?.destroy()
+            speech = android.speech.SpeechRecognizer.createSpeechRecognizer(this).apply {
+                setRecognitionListener(voiceListener)
+            }
+            val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault())
+                putExtra("android.speech.extra.PREFER_OFFLINE", true)
+            }
+            speech?.startListening(intent)
+            listening = true
+            jsCall("onVoiceState", "'on'")
+        }.onFailure { jsCall("onVoiceState", "'error'") }
+    }
+
+    private fun stopVoice() {
+        listening = false
+        runCatching { speech?.stopListening() }
+        runCatching { speech?.destroy() }; speech = null
+        jsCall("onVoiceState", "'off'")
+    }
+
+    private fun commitVoiceText(text: String) {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(1, 0)?.toString() ?: ""
+        val prefix = if (before.isNotEmpty() && !before.endsWith(" ") && !before.endsWith("\n")) " " else ""
+        ic.commitText(prefix + text, 1)
+    }
+
+    private val voiceListener = object : android.speech.RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rms: Float) { jsCall("onVoiceRms", rms.toString()) }
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onError(error: Int) {
+            listening = false; runCatching { speech?.destroy() }; speech = null
+            jsCall("onVoiceState", "'off'")
+        }
+        override fun onPartialResults(bundle: Bundle?) {
+            val t = bundle?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+            jsCall("onVoicePartial", jsStr(t))
+        }
+        override fun onResults(bundle: Bundle?) {
+            val t = bundle?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+            if (!t.isNullOrBlank()) commitVoiceText(t)
+            listening = false; runCatching { speech?.destroy() }; speech = null
+            jsCall("onVoiceState", "'off'")
+        }
+        override fun onEvent(eventType: Int, params: Bundle?) {}
     }
 
     /** Re-apply the current config JSON to the docked keyboard (e.g. after AI check). */

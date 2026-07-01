@@ -35,6 +35,8 @@ class PreviewBridge(
     // GIFs are managed/inserted only on the real keyboard; the preview shows none.
     @JavascriptInterface fun gifList(): String = "[]"
     @JavascriptInterface fun insertGif(name: String) {}
+    @JavascriptInterface fun insertSignature(dataUrl: String) {}
+    @JavascriptInterface fun recognizeInk(payload: String) {}
     @JavascriptInterface fun vibrate(type: String = "key") = ui {
         // Honour the same haptics settings as the real keyboard so the preview
         // reflects the slider (0 = silent).

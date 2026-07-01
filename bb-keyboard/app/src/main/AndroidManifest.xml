@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Haptic feedback on keypress -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Voice typing / dictation (only used when the user taps the mic; prefers
+         on-device recognition). Granted at runtime from Clackpad Config → Voice. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>
     <!-- Occasional discovery tips in the notification shade (best-effort) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Google Play Billing — one-time Clackpad Pro unlock -->
