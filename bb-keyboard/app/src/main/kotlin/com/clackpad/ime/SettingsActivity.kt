@@ -644,7 +644,7 @@ class SettingsActivity : Activity() {
         add(carSelect(null, "port_cursor", "pad", listOf(
             Opt("pad","Optical Pad", icon = "ic_mouse"),
             Opt("orb","Trackball Orb", icon = "ic_orb"),
-            Opt("joystick","Joystick", icon = "ic_orb"),
+            Opt("joystick","Joystick", icon = "ic_joystick"),
             Opt("off","Off", icon = "ic_power", danger = true)
         ), d, "Drag to move the text cursor. Pad/Orb track your finger; Joystick is an analog stick — deflect to steer the caret, faster the further you push. “Off” hides the portrait control.",
             onPick = { reRenderSection() }))   // swap the colour picker to match the device
@@ -906,26 +906,22 @@ class SettingsActivity : Activity() {
     private fun cursorDeviceMini(isOrb: Boolean, colourVal: String, ringColor: Int?, sizePx: Int,
                                  custom: Boolean, d: Float): View {
         val fr = android.widget.FrameLayout(this)
-        val strokeW = (sizePx * 0.11f).toInt().coerceAtLeast((4*d).toInt())
         if (isOrb) {
-            if (ringColor != null) {
-                fr.addView(View(this).apply {
-                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL
-                        setColor(Color.TRANSPARENT); setStroke(strokeW, ringColor) }
-                    layoutParams = android.widget.FrameLayout.LayoutParams(sizePx, sizePx, Gravity.CENTER)
-                })
-                val inset = (sizePx * 0.22f).toInt()
-                fr.addView(View(this).apply {
-                    background = orbDrawable("#8c8c94", 0xFF8C8C94.toInt(), false, d)
-                    layoutParams = android.widget.FrameLayout.LayoutParams(sizePx - inset*2, sizePx - inset*2, Gravity.CENTER)
-                })
-            } else {
-                val base = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#8E7BFF") }.getOrDefault(ACCENT)
-                fr.addView(View(this).apply {
-                    background = orbDrawable(if (custom && !colourVal.startsWith("#")) "__pick__" else colourVal, base, false, d)
-                    layoutParams = android.widget.FrameLayout.LayoutParams(sizePx, sizePx, Gravity.CENTER)
-                })
-            }
+            // A glossy ball that (nearly) fills the tile, wrapped by a THIN chrome rim
+            // hugging its edge — proportioned like the real trackball, not a big hoop
+            // around a small dot. The ball always shows its own colour (even with a ring).
+            val base = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#8E7BFF") }.getOrDefault(ACCENT)
+            val ringW = (sizePx * 0.055f).toInt().coerceAtLeast((1.5f*d).toInt())
+            val ballInset = if (ringColor != null) (ringW * 2.1f).toInt() else 0
+            fr.addView(View(this).apply {
+                background = orbDrawable(if (custom && !colourVal.startsWith("#")) "__pick__" else colourVal, base, false, d)
+                layoutParams = android.widget.FrameLayout.LayoutParams(sizePx - ballInset*2, sizePx - ballInset*2, Gravity.CENTER)
+            })
+            if (ringColor != null) fr.addView(View(this).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL
+                    setColor(Color.TRANSPARENT); setStroke(ringW, ringColor) }
+                layoutParams = android.widget.FrameLayout.LayoutParams(sizePx, sizePx, Gravity.CENTER)
+            })
         } else {
             // Straight-on (orthogonal) flat pad; the ring is a rounded-rect FRAME
             // drawn by the same drawable — never a circle.
@@ -1017,42 +1013,52 @@ class SettingsActivity : Activity() {
         hsv.smoothScrollTo((cell.left + cell.width / 2 - hsv.width / 2).coerceAtLeast(0), 0)
     }
 
-    /** Second-language picker as a wrapping 3-column chip grid (too many to fit a car bar). */
+    /** Second-language picker: compact symbolic code chips (Fr, Es, De…) in a grid. */
     private fun langChips(d: Float): View {
+        // pref value, symbolic code, full name
         val langs = listOf(
-            "off" to "English", "hi" to "Hindi", "es" to "Spanish",
-            "fr" to "French", "de" to "German", "it" to "Italian",
-            "pt" to "Portuguese", "nl" to "Dutch", "pl" to "Polish",
-            "tr" to "Turkish", "id" to "Indonesian", "ro" to "Romanian")
+            Triple("off", "En", "English"), Triple("hi", "Hi", "Hindi"), Triple("es", "Es", "Spanish"),
+            Triple("fr", "Fr", "French"), Triple("de", "De", "German"), Triple("it", "It", "Italian"),
+            Triple("pt", "Pt", "Portuguese"), Triple("nl", "Nl", "Dutch"), Triple("pl", "Pl", "Polish"),
+            Triple("tr", "Tr", "Turkish"), Triple("id", "Id", "Indonesian"), Triple("ro", "Ro", "Romanian"))
         val grid = android.widget.GridLayout(this).apply {
-            columnCount = 3
+            columnCount = 4
             setPadding(0, (8*d).toInt(), 0, (4*d).toInt())
         }
-        val chips = ArrayList<Pair<String, TextView>>()
+        val chips = ArrayList<Pair<String, LinearLayout>>()
         fun restyle() {
             val cur = prefs.getString("lang2", "off") ?: "off"
-            chips.forEach { (v, tv) ->
+            chips.forEach { (v, cell) ->
                 val sel = v == cur
-                tv.background = GradientDrawable().apply {
-                    cornerRadius = 18*d; setColor(if (sel) SEGSEL else SEG)
+                cell.background = GradientDrawable().apply {
+                    cornerRadius = 16*d; setColor(if (sel) SEGSEL else SEG)
                     setStroke(((if (sel) 1.6f else 1f)*d).toInt(), if (sel) ACCENT else Color.parseColor("#2A2738"))
                 }
-                tv.setTextColor(if (sel) FG else SUB)
+                (cell.getChildAt(0) as? TextView)?.setTextColor(if (sel) FG else Color.parseColor("#B7B3CC"))
+                (cell.getChildAt(1) as? TextView)?.setTextColor(if (sel) ACCENT else SUB)
             }
         }
-        langs.forEach { (v, name) ->
-            val tv = TextView(this).apply {
-                text = name; textSize = 14f; gravity = Gravity.CENTER; isClickable = true
-                setPadding((10*d).toInt(), (11*d).toInt(), (10*d).toInt(), (11*d).toInt())
+        langs.forEach { (v, code, name) ->
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true
+                setPadding((6*d).toInt(), (10*d).toInt(), (6*d).toInt(), (9*d).toInt())
+                addView(TextView(this@SettingsActivity).apply {
+                    text = code; textSize = 20f; gravity = Gravity.CENTER
+                    setTypeface(typeface, Typeface.BOLD); letterSpacing = 0.02f
+                })
+                addView(TextView(this@SettingsActivity).apply {
+                    text = name; textSize = 10.5f; gravity = Gravity.CENTER
+                    setPadding(0, (2*d).toInt(), 0, 0)
+                })
                 setOnClickListener { prefs.edit().putString("lang2", v).apply(); restyle(); notifyChanged() }
             }
-            tv.layoutParams = android.widget.GridLayout.LayoutParams().apply {
+            cell.layoutParams = android.widget.GridLayout.LayoutParams().apply {
                 width = 0
                 columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
                 setMargins((4*d).toInt(), (4*d).toInt(), (4*d).toInt(), (4*d).toInt())
             }
-            grid.addView(tv)
-            chips.add(v to tv)
+            grid.addView(cell)
+            chips.add(v to cell)
         }
         restyle()
         return grid

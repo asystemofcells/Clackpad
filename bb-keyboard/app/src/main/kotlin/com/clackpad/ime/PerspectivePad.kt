@@ -60,17 +60,18 @@ class PerspectivePad(
         // inner edge
         line.color = 0x33FFFFFF; line.strokeWidth = 1f * d
         c.drawRoundRect(b, r, r, line)
-        // ring frame (rounded rect, never a circle)
+        // ring frame (rounded rect, never a circle) — a thin rim hugging the pad
         ringColor?.let {
-            ring.color = it; ring.strokeWidth = 3.2f * d
-            val o = 3f * d
+            ring.color = it; ring.strokeWidth = 2.4f * d
+            val o = 2.5f * d
             c.drawRoundRect(RectF(bounds.left + o, bounds.top + o, bounds.right - o, bounds.bottom - o),
                 r + o, r + o, ring)
         }
     }
 
     private fun bundsInset(): RectF {
-        val pad = if (ringColor != null) 8f * d else 2f * d
+        // With a ring, inset the pad only enough to clear the thin rim (was a big gap).
+        val pad = if (ringColor != null) 5f * d else 2f * d
         return RectF(bounds.left + pad, bounds.top + pad, bounds.right - pad, bounds.bottom - pad)
     }
 
