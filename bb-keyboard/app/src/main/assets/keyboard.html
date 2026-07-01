@@ -624,6 +624,19 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   border:1px solid rgba(255,255,255,.08);aspect-ratio:1/1;cursor:pointer;}
 .bbgif-cell img{width:100%;height:100%;object-fit:cover;display:block;}
 .bbgif-cell:active{filter:brightness(.8);}
+/* Symbols palette */
+.bbsym-wrap{flex:1;display:flex;flex-direction:column;min-height:0;}
+.bbsym-cats{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 12px;flex:0 0 auto;}
+.bbsym-cats::-webkit-scrollbar{display:none;}
+.bbsym-cat{flex:0 0 auto;color:#8a84a8;font-size:26px;font-weight:600;padding:8px 18px;border-radius:16px;
+  background:#15151c;cursor:pointer;white-space:nowrap;}
+.bbsym-cat.on{color:#e6e6ee;background:rgba(142,123,255,.20);box-shadow:inset 0 0 0 1.5px var(--v);}
+.bbsym-scroll{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;}
+.bbsym-scroll::-webkit-scrollbar{display:none;}
+.bbsym-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:4px 2px 22px;}
+.bbsym-cell{display:flex;align-items:center;justify-content:center;height:78px;border-radius:14px;
+  background:#15151c;border:1px solid rgba(255,255,255,.07);color:#e6e6ee;font-size:40px;cursor:pointer;}
+.bbsym-cell:active{background:rgba(142,123,255,.22);}
 .bbclip-clear{color:var(--v);font-size:28px;font-weight:600;cursor:pointer;padding:6px 14px;border-radius:10px;
   background:rgba(142,123,255,.12);border:1px solid rgba(142,123,255,.28);}
 .bbclip-clear:active{background:rgba(142,123,255,.28);}
@@ -1131,6 +1144,17 @@ const SYM_VAR={
   '=':'≈', '%':'‰', '^':'°', '*':'×', '~':'¬', '|':'¦', '!':'¡',
   '?':'¿', ':':'÷', ';':'…', '#':'№'
 };
+/* Full symbol palette (the "all symbols" picker). Each category is a flat list. */
+const SYMBOL_CATS=[
+  {name:'Currency', chars:('$ ¢ £ € ¥ ₹ ₽ ₩ ₿ ₪ ₫ ₴ ₦ ₱ ₡ ₲ ₵ ₸ ₺ ₼ ₾ ₭ ₮ ₥ ₠ ₧ ₨ ₣ ₤ ৳ ฿ ﷼ ¤ ƒ 元 円 圓 ₰ ℳ').split(' ')},
+  {name:'Math',     chars:('+ − × ÷ = ≠ ± ∓ ≈ ≅ ≡ ∝ ≤ ≥ ≪ ≫ ∞ ∑ ∏ ∫ ∮ √ ∛ ∜ ∂ ∇ ∆ ° ′ ″ π µ ∈ ∉ ∋ ∪ ∩ ⊂ ⊃ ⊆ ⊇ ∀ ∃ ∄ ∧ ∨ ¬ ⊕ ⊗ ⋅ ∘ ∅ ℝ ℤ ℕ ℚ ℂ').split(' ')},
+  {name:'Arrows',   chars:('← → ↑ ↓ ↔ ↕ ↖ ↗ ↘ ↙ ⇐ ⇒ ⇑ ⇓ ⇔ ⇕ ↩ ↪ ↺ ↻ ⤴ ⤵ ➜ ➤ ➔ ⟶ ⟵ » « ‹ › ▲ ▼ ◀ ▶').split(' ')},
+  {name:'Punct',    chars:('… — – ‑ • · ‣ ⁃ ¶ § † ‡ ※ ‽ ¿ ¡ ‘ ’ “ ” „ ‚ « » ‹ › ⟨ ⟩ ⸢ ⸣ ⁝ ⁞ ‖ ⌇').split(' ')},
+  {name:'Brackets', chars:('( ) [ ] { } ⟨ ⟩ ⌈ ⌉ ⌊ ⌋ 「 」 『 』 【 】 〔 〕 〈 〉 ﹙ ﹚ ⦃ ⦄ ⟦ ⟧').split(' ')},
+  {name:'Greek',    chars:('α β γ δ ε ζ η θ ι κ λ μ ν ξ ο π ρ σ ς τ υ φ χ ψ ω Α Β Γ Δ Ε Ζ Η Θ Λ Ξ Π Σ Φ Ψ Ω').split(' ')},
+  {name:'Numbers',  chars:('½ ⅓ ⅔ ¼ ¾ ⅕ ⅛ ⅜ ⅝ ⅞ ⁰ ¹ ² ³ ⁴ ⁵ ⁶ ⁷ ⁸ ⁹ ⁺ ⁻ ⁼ ⁽ ⁾ ₀ ₁ ₂ ₃ ₄ ₅ ₆ ₇ ₈ ₉ ① ② ③ ④ ⑤ Ⅰ Ⅱ Ⅲ Ⅳ Ⅴ Ⅹ').split(' ')},
+  {name:'Marks',    chars:('© ® ™ ℠ ℗ ° ✓ ✔ ✗ ✘ ★ ☆ ♥ ♦ ♣ ♠ ♪ ♫ ☺ ☹ ⚡ ☀ ☁ ☂ ☎ ✉ ✈ ⌘ ⌥ ⇧ ⌫ ⏎ ⎋ № ‰ ‱ ¤ ✦ ✧ ❖ ◆ ● ○ ■ □ ▪ ▫').split(' ')}
+];
 
 /* Emoji categories — the key grid becomes a category picker in emoji mode; the
    chosen category's emoji scroll (magnified) in the strip above. */
@@ -2844,6 +2868,7 @@ function buildPortrait(){
     shiftBtn.addEventListener('pointercancel',()=>{});
   })();
   symBtn   =mkFicon('<span class="f123">?123</span>',()=>setMode('sym'));
+  addLongPress(symBtn, showSymbols);   // hold ?123 → full symbol palette
   emojiBtn =mkFicon(IC.emoji,()=>setMode('emoji'));
   // Former ⊞-menu items surfaced directly (the menu's Emoji was redundant with the
   // emoji icon, so it's dropped): Clipboard · One-handed · Theme.
@@ -3216,7 +3241,7 @@ function buildClipboard(){
   const tabs=document.createElement('div'); tabs.style.cssText='display:flex;gap:18px;align-items:center;';
   const mkTab=(id,label)=>{ const t=document.createElement('div'); t.className='bbclip-tab'+(panelTab===id?' on':''); t.textContent=label;
     t.addEventListener('click',()=>{ panelTab=id; buildClipboard(); }); return t; };
-  tabs.append(mkTab('clip','Clipboard'), mkTab('gif','GIFs'));
+  tabs.append(mkTab('clip','Clipboard'), mkTab('gif','GIFs'), mkTab('sym','Symbols'));
   const right=document.createElement('div'); right.style.cssText='display:flex;gap:12px;align-items:center;';
   if(panelTab==='clip'){ const clear=document.createElement('div'); clear.className='bbclip-btn'; clear.textContent='Clear all';
     clear.addEventListener('click',()=>{ if(bridge&&bridge.clipClear) bridge.clipClear(); buildClipboard(); }); right.append(clear); }
@@ -3224,6 +3249,7 @@ function buildClipboard(){
   done.addEventListener('click',hideClipboard); right.append(done);
   top.append(tabs,right); clipPanelEl.appendChild(top);
   if(panelTab==='gif'){ renderGifTab(); return; }
+  if(panelTab==='sym'){ renderSymbolsTab(); return; }
   // Coverflow: horizontally-scrolling preview cards, the centred one magnified.
   const flow=document.createElement('div'); flow.className='bbclip-flow sc';
   if(!clips.length){
@@ -3295,6 +3321,44 @@ function renderGifTab(){
     grid.appendChild(cell);
   });
   scroll.appendChild(grid); clipPanelEl.appendChild(scroll);
+}
+/** "Symbols" tab — the full symbol palette, browsable by category. Tap to insert;
+ *  the panel stays open so you can drop several in a row. */
+let symCat=0;
+function renderSymbolsTab(){
+  const wrap=document.createElement('div'); wrap.className='bbsym-wrap';
+  const cats=document.createElement('div'); cats.className='bbsym-cats';
+  SYMBOL_CATS.forEach((c,i)=>{
+    const chip=document.createElement('div'); chip.className='bbsym-cat'+(i===symCat?' on':''); chip.textContent=c.name;
+    chip.addEventListener('click',()=>{ symCat=i; buildClipboard(); });
+    cats.appendChild(chip);
+  });
+  wrap.appendChild(cats);
+  const scroll=document.createElement('div'); scroll.className='bbsym-scroll';
+  const grid=document.createElement('div'); grid.className='bbsym-grid';
+  (SYMBOL_CATS[symCat]||SYMBOL_CATS[0]).chars.forEach(ch=>{
+    const cell=document.createElement('div'); cell.className='bbsym-cell'; cell.textContent=ch;
+    cell.addEventListener('click',()=>{ if(bridge) bridge.commitText(ch); typedBuffer+=ch; curWord='';
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
+    grid.appendChild(cell);
+  });
+  scroll.appendChild(grid); wrap.appendChild(scroll);
+  clipPanelEl.appendChild(wrap);
+}
+function showSymbols(){ panelTab='sym'; showClipboard(); }
+window.showSymbols=showSymbols;
+/** Fire [fn] on a long-press of [el], suppressing the normal click that follows. */
+function addLongPress(el, fn){
+  let t=0, fired=false;
+  const start=()=>{ fired=false; clearTimeout(t); t=setTimeout(()=>{ fired=true; fn(); }, 480); };
+  const cancel=()=>clearTimeout(t);
+  el.addEventListener('touchstart',start,{passive:true});
+  el.addEventListener('touchend',cancel,{passive:true});
+  el.addEventListener('touchmove',cancel,{passive:true});
+  el.addEventListener('mousedown',start);
+  el.addEventListener('mouseup',cancel);
+  el.addEventListener('mouseleave',cancel);
+  el.addEventListener('click',e=>{ if(fired){ e.stopPropagation(); e.preventDefault(); fired=false; } }, true);
 }
 /** Symmetric end-padding so the first & last cards can sit dead-centre — cleaner
  *  and more predictable than the suggestion-strip half-spacers. */
