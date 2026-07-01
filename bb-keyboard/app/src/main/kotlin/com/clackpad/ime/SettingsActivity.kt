@@ -431,6 +431,14 @@ class SettingsActivity : Activity() {
             Opt("azerty","AZERTY", seg = "AZ")
         ), d, "The letter arrangement. QWERTZ (German/Central-Europe) swaps Y↔Z; AZERTY (French) uses the A-Z-E-R-T-Y top row."))
 
+        add(carSelect("Action / Enter Key", "enter_action", "auto", listOf(
+            Opt("auto","Auto", seg = "Auto"),
+            Opt("search","Search", icon = "ic_search"),
+            Opt("go","Go", seg = "Go"),
+            Opt("send","Send", icon = "ic_send"),
+            Opt("return","Return", seg = "⏎")
+        ), d, "What the bottom-right key does and shows. Auto matches the field (a magnifier in search boxes, Send in chats, ⏎ in notes). Or force it to always Search, Go, Send, or Return."))
+
         add(sectionHeader("Extra Rows & Rails", d))
         add(rowsRailsCards(d))
         add(carSelect("Rail Edges", "rail_shape", "round", listOf(

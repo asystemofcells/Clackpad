@@ -234,6 +234,18 @@ class HorizKeebService : InputMethodService() {
                 val multiLine =
                     (inputType and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
                     (inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+                // The user can force the action key to always Search / Go / Send /
+                // Return, overriding the field's own action.
+                val forced = prefs().getString("enter_action", "auto") ?: "auto"
+                if (forced != "auto") {
+                    when (forced) {
+                        "return" -> ic.commitText("\n", 1)
+                        "search" -> forceAction(ic, EditorInfo.IME_ACTION_SEARCH)
+                        "go"     -> forceAction(ic, EditorInfo.IME_ACTION_GO)
+                        "send"   -> forceAction(ic, EditorInfo.IME_ACTION_SEND)
+                    }
+                    return@post
+                }
                 when {
                     // Genuine multiline field, or the app says Enter must NOT fire an
                     // action → insert a real newline (Instagram captions, notes, etc.).
@@ -249,6 +261,14 @@ class HorizKeebService : InputMethodService() {
                         ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
                     }
                 }
+            }
+        }
+
+        /** Fire [action] on the field; if it doesn't handle it, fall back to Enter. */
+        private fun forceAction(ic: android.view.inputmethod.InputConnection, action: Int) {
+            if (!ic.performEditorAction(action)) {
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
             }
         }
 
@@ -844,6 +864,36 @@ class HorizKeebService : InputMethodService() {
         AiEngine.get(this).checkSupport { ok -> if (ok) handler.post { pushConfig() } }
     }
 
+    /** The action the focused field declares, as a JS token for the contextual
+     *  Enter-key icon (search/send/go/done/next/prev, or return for newline). */
+    private fun fieldActionName(ei: EditorInfo?): String {
+        val imeOptions = ei?.imeOptions ?: 0
+        val inputType = ei?.inputType ?: 0
+        val actionId = imeOptions and EditorInfo.IME_MASK_ACTION
+        val noEnterAction = (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+        val multiLine =
+            (inputType and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
+            (inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+        if (multiLine || noEnterAction) return "return"
+        return when (actionId) {
+            EditorInfo.IME_ACTION_SEARCH   -> "search"
+            EditorInfo.IME_ACTION_SEND     -> "send"
+            EditorInfo.IME_ACTION_GO       -> "go"
+            EditorInfo.IME_ACTION_DONE     -> "done"
+            EditorInfo.IME_ACTION_NEXT     -> "next"
+            EditorInfo.IME_ACTION_PREVIOUS -> "prev"
+            else -> "return"
+        }
+    }
+
+    /** Push the focused field's action to JS so the Enter key shows the right glyph. */
+    private fun pushFieldAction(info: EditorInfo?) {
+        val fa = fieldActionName(info)
+        runCatching {
+            mainView?.evaluateJavascript("typeof setFieldAction==='function'&&setFieldAction('$fa')", null)
+        }
+    }
+
     /** Re-apply the current config JSON to the docked keyboard (e.g. after AI check). */
     private fun pushConfig() {
         val v = mainView ?: return
@@ -897,6 +947,8 @@ class HorizKeebService : InputMethodService() {
                     "typeof onFieldStart==='function'&&onFieldStart('$currentInputMode',$currentCodeMode)", null)
             }
         }
+        // Tell the keyboard the field's action so the Enter key shows the right glyph.
+        pushFieldAction(info)
         // Pointer service may have become available / authorised since onCreate.
         val dm = resources.displayMetrics
         ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
@@ -1035,6 +1087,9 @@ class HorizKeebService : InputMethodService() {
                             "(typeof applyColorway==='function'&&applyColorway('${getColorway()}'))",
                         null
                     )
+                    // Set the contextual Enter-key glyph for the field on first load.
+                    view.evaluateJavascript(
+                        "typeof setFieldAction==='function'&&setFieldAction('${fieldActionName(currentInputEditorInfo)}')", null)
                 }
                 // Serve imported GIF bytes to the panel's <img> tags from app-private
                 // storage, so the WebView never needs file:// or content:// access.
@@ -1139,6 +1194,7 @@ class HorizKeebService : InputMethodService() {
         val tbLively     = p.getBoolean("trackball_lively", false)
         val landLayout   = (p.getString("land_layout", "console") ?: "console")
         val layout       = (p.getString("layout", "qwerty") ?: "qwerty")
+        val enterAction  = (p.getString("enter_action", "auto") ?: "auto")
         val puncRow      = p.getBoolean("punc_row", false)
         val symRow       = p.getBoolean("sym_row", false)
         val popup        = p.getBoolean("popup_on", true)
@@ -1201,7 +1257,7 @@ class HorizKeebService : InputMethodService() {
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
-            """"trackballLively":$tbLively,"landLayout":"$landLayout","layout":"$layout",""" +
+            """"trackballLively":$tbLively,"landLayout":"$landLayout","layout":"$layout","enterAction":"$enterAction",""" +
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
