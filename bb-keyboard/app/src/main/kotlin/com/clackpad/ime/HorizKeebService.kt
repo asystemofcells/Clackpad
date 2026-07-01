@@ -99,6 +99,37 @@ class HorizKeebService : InputMethodService() {
         }
 
         /**
+         * Type a single character as a real hardware KEY event when possible.
+         * OTP / PIN fields are usually a row of separate single-char boxes that
+         * auto-advance focus on `keydown` — commitText() never fires that, so the
+         * cursor stays stuck in box 1. Sending a genuine KeyEvent (with the right
+         * keyCode + unicode char) makes those web/native fields advance normally.
+         * Falls back to commitText for anything that has no simple keycode.
+         */
+        @JavascriptInterface
+        fun typeKey(ch: String) {
+            lastSelfEditMs = System.currentTimeMillis()
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val c = ch.firstOrNull()
+                val code = when (c) {
+                    in '0'..'9' -> KeyEvent.KEYCODE_0 + (c!! - '0')
+                    in 'a'..'z' -> KeyEvent.KEYCODE_A + (c!! - 'a')
+                    in 'A'..'Z' -> KeyEvent.KEYCODE_A + (c!! - 'A')
+                    else -> 0
+                }
+                if (ch.length == 1 && code != 0) {
+                    val meta = if (c in 'A'..'Z') KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+                    val t = android.os.SystemClock.uptimeMillis()
+                    ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
+                    ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+                } else {
+                    ic.commitText(ch, 1)
+                }
+            }
+        }
+
+        /**
          * Delete backwards. If there's a SELECTION (e.g. a fully-selected URL in a
          * browser bar), delete the whole selection — deleteSurroundingText ignores
          * selections, which is why backspace appeared dead there. Otherwise delete

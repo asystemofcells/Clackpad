@@ -507,7 +507,8 @@ class SettingsActivity : Activity() {
             Opt("#43A047","Green", swatch = 0xFF43A047.toInt()),
             Opt("#F9A825","Gold", swatch = 0xFFF9A825.toInt())
         ), d, "Colour of the swipe/glide trail. Tap the eyedropper for any colour.", caseInsensitive = true, picker = true))
-        add(floatSlider("Trail length", "glide_len", 0.4f, 2.0f, 0.1f, 1.0f, d, "Short comet ↔ long ribbon."))
+        add(floatSlider("Trail length", "glide_len", 0.4f, 2.0f, 0.1f, 1.0f, d, null,
+            R.drawable.ic_comet, R.drawable.ic_ribbon))
 
         add(sectionHeader("Fret Colour", d))
         add(carSelect(null, "fret_colorway", "silver", listOf(
@@ -2158,12 +2159,12 @@ class SettingsActivity : Activity() {
     /** Float slider bound to a Float pref. */
     private fun floatSlider(
         label: String, key: String, min: Float, max: Float, step: Float, def: Float,
-        d: Float, hintText: String?
+        d: Float, hintText: String?, startIcon: Int? = null, endIcon: Int? = null
     ): View {
         val steps = Math.round((max - min) / step)
         val cur = Math.round((prefs.getFloat(key, def) - min) / step).coerceIn(0, steps)
         val defP = Math.round((def - min) / step).coerceIn(0, steps)
-        return sliderRow(label, hintText, steps, cur, defP, d) { p ->
+        return sliderRow(label, hintText, steps, cur, defP, d, startIcon, endIcon) { p ->
             prefs.edit().putFloat(key, min + p * step).apply(); notifyChanged()
         }
     }
@@ -2184,7 +2185,7 @@ class SettingsActivity : Activity() {
      */
     private fun sliderRow(
         label: String, hintText: String?, max: Int, cur: Int, defProg: Int,
-        d: Float, onSet: (Int) -> Unit
+        d: Float, startIcon: Int? = null, endIcon: Int? = null, onSet: (Int) -> Unit
     ): View {
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
             setPadding(0, (12*d).toInt(), 0, (6*d).toInt()) }
@@ -2192,7 +2193,9 @@ class SettingsActivity : Activity() {
             text = label.uppercase(); textSize = 13f; setTextColor(FG)
             setTypeface(null, Typeface.BOLD); letterSpacing = 0.08f
         })
-        if (hintText != null) wrap.addView(hint(hintText, d))
+        // Icons flanking the track REPLACE the text hint (e.g. comet ↔ swirly ribbon
+        // for the glide-trail length), giving the ends a visual meaning at a glance.
+        if (hintText != null && startIcon == null && endIcon == null) wrap.addView(hint(hintText, d))
 
         val pill = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE; cornerRadius = 6*d; setColor(ACCENT)
@@ -2229,7 +2232,27 @@ class SettingsActivity : Activity() {
                 tick.translationX = seek.paddingLeft + frac * avail - (1*d)
             }
         }
-        wrap.addView(frame)
+        if (startIcon != null || endIcon != null) {
+            // Lay the track between two end icons (comet on the short end, a swirly
+            // ribbon on the long end) so the slider reads as "short ↔ long" visually.
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            fun endIconView(res: Int?) = android.widget.ImageView(this).apply {
+                if (res != null) setImageResource(res)
+                imageTintList = android.content.res.ColorStateList.valueOf(HINT)
+                layoutParams = LinearLayout.LayoutParams((26*d).toInt(), (26*d).toInt())
+                    .apply { val m = (6*d).toInt(); setMargins(m, 0, m, 0) }
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            }
+            row.addView(endIconView(startIcon))
+            row.addView(frame, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(endIconView(endIcon))
+            wrap.addView(row)
+        } else {
+            wrap.addView(frame)
+        }
         return wrap
     }
 

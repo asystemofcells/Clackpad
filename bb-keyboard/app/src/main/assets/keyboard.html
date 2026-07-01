@@ -429,9 +429,11 @@ html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
 html.pe-glow .bbk span,html.pe-glow .bbnk span,html.pe-glow .lport-key span{
   text-shadow:0 0 10px var(--v),0 0 4px var(--v),0 2px 3px rgba(0,0,0,.9); }
 html.pe-gradient .bbk span,html.pe-gradient .bbnk span,html.pe-gradient .lport-key span{
+  display:inline-block;
   background:linear-gradient(180deg,var(--glyph) 0%,var(--v) 115%);
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent; }
 html.pe-shimmer .bbk span,html.pe-shimmer .bbnk span,html.pe-shimmer .lport-key span{
+  display:inline-block;
   background:linear-gradient(110deg,var(--glyph) 38%,#ffffff 50%,var(--glyph) 62%);background-size:220% 100%;
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;
   animation:gshimmer 3.4s linear infinite; }
@@ -1644,7 +1646,7 @@ function renderCharStrip(chars){
   chars.forEach(ch=>{
     const it=document.createElement('div'); it.className='bbrbn-sc fixed'; it.textContent=ch;
     it.addEventListener('click',()=>{
-      if(bridge) bridge.commitText(ch);
+      emitChar(ch);
       typedBuffer+=ch; curWord=''; autoSpaceComma(ch);
       fbKey(); checkAutoCap();
     });
@@ -1662,9 +1664,18 @@ function renderNumberRow(){
     const x=COL_X_CUR[i]+KEY_W_CUR/2;
     const it=document.createElement('div'); it.className='bbrbn-numkey'; it.textContent=ch;
     it.style.cssText='position:absolute;left:'+x+'px;top:50%;transform:translate(-50%,-50%);';
-    it.addEventListener('click',()=>{ if(bridge) bridge.commitText(ch); typedBuffer+=ch; curWord=''; fbKey(); });
+    it.addEventListener('click',()=>{ emitChar(ch); typedBuffer+=ch; curWord=''; fbKey(); });
     ribbonEl.appendChild(it);
   });
+}
+
+/** Emit one char: digits/letters go through typeKey (real KeyEvent) so OTP / PIN
+ *  boxes that auto-advance on keydown actually move to the next box; everything
+ *  else falls back to a plain commitText. */
+function emitChar(ch){
+  if(!bridge) return;
+  if(ch&&ch.length===1&&/[0-9A-Za-z]/.test(ch)&&bridge.typeKey) bridge.typeKey(ch);
+  else bridge.commitText(ch);
 }
 
 /* 6a — code-aware quick symbols + long-press variants */
@@ -2121,7 +2132,7 @@ function setEmojiCat(i){
 }
 function typeChar(ch, forceUpper){
   const out=/[a-zA-Z]/.test(ch)?((forceUpper||shiftOn)?ch.toUpperCase():ch.toLowerCase()):ch;
-  if(bridge) bridge.commitText(out);
+  emitChar(out);
   typedBuffer+=out;
   if(/[a-z]/i.test(out)) curWord+=out.toLowerCase(); else curWord='';
   shiftUsed=true;
@@ -4082,24 +4093,29 @@ function nearestKeyAt(cx,cy){
 
 function decodeGlide(visited){
   if(visited.length<2) return [];
-  const start=visited[0].p.toLowerCase();
-  const end=visited[visited.length-1].p.toLowerCase();
-  function score(word){
-    const wl=word.toLowerCase();
-    if(wl[0]!==start||wl[wl.length-1]!==end) return 0;
+  // Sequence of key letters the finger crossed (upper-case, matching reg.p).
+  const seq=visited.map(v=>v.p).join('').toUpperCase();
+  const start=seq[0].toLowerCase();
+  const end=seq[seq.length-1].toLowerCase();
+  // Score = fraction of the WORD's letters that appear, in order, as a subsequence
+  // of the crossed-key path. A real glide passes over many pass-through keys, so we
+  // must NOT divide by the path length (that punished every correct word). We then
+  // prefer whichever matching word's length is closest to the number of keys crossed.
+  function matchLen(word){
+    const wl=word.toUpperCase();
     let vi=0,matches=0;
     for(let wi=0;wi<wl.length;wi++){
-      const c=wl[wi].toUpperCase();
-      while(vi<visited.length&&visited[vi].p!==c) vi++;
-      if(vi<visited.length&&visited[vi].p===c){matches++;vi++;}
+      const c=wl[wi];
+      while(vi<seq.length&&seq[vi]!==c) vi++;
+      if(vi<seq.length&&seq[vi]===c){matches++;vi++;}
     }
-    return matches/Math.max(wl.length,visited.length);
+    return matches;
   }
   const results=WORDS
     .filter(w=>w.length>=2&&w[0]===start&&w[w.length-1]===end)
-    .map(w=>({w,s:score(w)}))
-    .filter(x=>x.s>0.4)
-    .sort((a,b)=>b.s-a.s)
+    .map(w=>({w,s:matchLen(w)/w.length}))
+    .filter(x=>x.s>=0.7)
+    .sort((a,b)=> (b.s-a.s) || (Math.abs(a.w.length-visited.length)-Math.abs(b.w.length-visited.length)) || (b.w.length-a.w.length))
     .slice(0,4)
     .map(x=>x.w);
   return results;
@@ -4221,7 +4237,11 @@ function attachSwipeGesture(kb){
     }
     const t=e.touches[0], dx=t.clientX-lastX, dy=t.clientY-lastY;
     lastX=t.clientX; lastY=t.clientY;
-    if(CFG.swipeAcross==='glide'&&!cursorModeOn&&!multi&&glideStartKey){
+    // Glide-type: arm on the FIRST move over the key grid. We no longer require
+    // glideStartKey to have been captured at touchstart — if the finger started on
+    // a gap/fret the start key was null and the whole gesture used to be skipped.
+    // Now we lazily latch the first key we pass over, so a glide always registers.
+    if(CFG.swipeAcross==='glide'&&!cursorModeOn&&!multi&&startedInKeys){
       const rect3=kb.getBoundingClientRect();
       const scale3=rect3.width/KBW;
       const cx3=(t.clientX-rect3.left)/scale3, cy3=(t.clientY-rect3.top)/scale3;
@@ -4232,9 +4252,12 @@ function attachSwipeGesture(kb){
         const cap=Math.round(40*Math.max(0.4,Math.min(2.0,CFG.glideLen||1.0)));
         if(glidePath.length>cap) glidePath.splice(0, glidePath.length-cap);
         const kk=nearestKeyAt(cx3,cy3);
-        if(kk&&(glideVisited.length===0||glideVisited[glideVisited.length-1].p!==kk.p)){
-          glideVisited.push(kk);
-          if(glideVisited.length>=2) glideActive=true;
+        if(kk){
+          if(!glideStartKey){ glideStartKey=kk; if(!glideVisited.length) glideVisited=[kk]; }
+          if(glideVisited.length===0||glideVisited[glideVisited.length-1].p!==kk.p){
+            glideVisited.push(kk);
+            if(glideVisited.length>=2) glideActive=true;
+          }
         }
         if(glideActive) drawGlideTrail();
       }

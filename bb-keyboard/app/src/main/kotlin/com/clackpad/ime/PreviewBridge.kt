@@ -29,6 +29,7 @@ class PreviewBridge(
         val s = field.selectionStart
         if (s > 0) { field.text.delete(s - 1, s) }
     }
+    @JavascriptInterface fun typeKey(ch: String) = commitText(ch)
     @JavascriptInterface fun pressEnter() = commitText("\n")
     @JavascriptInterface fun pointerReady(): Boolean = false
     @JavascriptInterface fun clipHistory(): String = "[]"
