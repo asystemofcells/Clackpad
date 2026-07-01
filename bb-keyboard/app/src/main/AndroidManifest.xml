@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Full-height landscape side strips are drawn as overlay windows -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Haptic feedback on keypress -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Voice typing / dictation (only used when the user taps the mic; prefers
+         on-device recognition). Granted at runtime from Clackpad Config → Voice. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>
+    <!-- Occasional discovery tips in the notification shade (best-effort) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Google Play Billing — one-time Clackpad Pro unlock -->
+    <uses-permission android:name="com.android.vending.BILLING" />
+    <!-- Optional "bring your own LLM": only used when the user enables BYO-AI and
+         enters their own endpoint + key. No network traffic otherwise. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Phase 2: Shizuku pointer injection needs this -->
+    <!-- <uses-permission android:name="android.permission.INJECT_EVENTS" /> -->
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.HorizKeeb"
+        android:supportsRtl="false">
+
+        <!-- Clackpad Config is the app's landing screen (launcher). No action bar:
+             the screen draws its own logo + title. -->
+        <activity
+            android:name=".SettingsActivity"
+            android:label="@string/app_name"
+            android:exported="true"
+            android:theme="@style/Theme.HorizKeeb.Config">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Accept Clackpad config files opened from a file manager -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" android:mimeType="application/json" />
+                <data android:scheme="file" android:mimeType="application/json" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".TypingGameActivity"
+            android:label="Typing Speed Test"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.Light.DarkActionBar" />
+
+        <activity
+            android:name=".GameActivity"
+            android:label="Clackpad Culture"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+
+        <!-- Shares imported GIFs to the target app for commitContent insertion. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- Shizuku — optional system-pointer control. Injection runs in the
+             Shizuku process, so this app declares no restricted permission. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <service
+            android:name=".HorizKeebService"
+            android:label="@string/ime_name"
+            android:permission="android.permission.BIND_INPUT_METHOD"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+
+    </application>
+</manifest>

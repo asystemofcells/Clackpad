@@ -1,0 +1,52 @@
+name: Build & Release Debug APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - claude/android-ime-scaffold-wokuqf
+    paths:
+      - 'bb-keyboard/**'
+      - '.github/workflows/build-apk-release.yml'
+
+# Supersede in-flight runs on the same branch so a re-push doesn't queue behind a
+# stale build (and lets a transient-failure re-trigger take over cleanly).
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Build debug APK
+        working-directory: bb-keyboard
+        run: ./gradlew assembleDebug
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-debug-latest
+          name: "Clackpad debug APK (latest)"
+          draft: false
+          prerelease: true
+          body: |
+            Latest debug build of Clackpad from branch `claude/android-ime-scaffold-wokuqf`.
+            Built from commit ${{ github.sha }}.
+
+            **Install:** download the APK, enable _Install unknown apps_ on your device, then open it.
+          files: bb-keyboard/app/build/outputs/apk/debug/app-debug.apk

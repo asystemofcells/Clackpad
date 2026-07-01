@@ -1,0 +1,2714 @@
+package com.clackpad.ime
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.SoundPool
+import android.os.Bundle
+import android.provider.Settings as AndroidSettings
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.TextView
+
+/**
+ * Clackpad Config.
+ *
+ * Master/detail settings, fully programmatic (no XML). A pure-black home screen
+ * (logo + section list) drills into per-section detail screens. Every control
+ * uses one of three idioms from the design mockups:
+ *   • sliders            — numeric ranges (key height, fret height, intensity…)
+ *   • preview cards      — independent layout flags shown as mini keyboards
+ *   • car-button selects — exclusive choices as a row of physical segments
+ *
+ * A live WYSIWYG keyboard preview stays docked at the bottom of every screen, so
+ * any change can be felt immediately. Prefs live in SharedPreferences("clackpad_prefs").
+ */
+class SettingsActivity : Activity() {
+
+    private val PREFS  = "clackpad_prefs"
+    private val BG     = Color.parseColor("#000000")
+    private val CARD   = Color.parseColor("#101018")
+    private val SEG    = Color.parseColor("#15131D")
+    private val SEGSEL = Color.parseColor("#241F37")
+    private val FG     = Color.parseColor("#F2F2F2")
+    private val SUB    = Color.parseColor("#8b8ba0")
+    private val ACCENT = Color.parseColor("#8E7BFF")
+    private val HINT   = Color.parseColor("#8E7BFF")
+    private val RED    = Color.parseColor("#E5484D")
+
+    private var preview: WebView? = null
+    private var previewReady = false
+    private lateinit var prefs: android.content.SharedPreferences
+    private lateinit var contentHolder: LinearLayout
+    private var density = 1f
+    private var currentSection: String? = null
+
+    private fun notifyChanged() = refreshPreview()
+
+    // ── sections ─────────────────────────────────────────────────────────────
+    private data class Section(val id: String, val title: String, val icon: String)
+    private val SECTIONS = listOf(
+        Section("setup",      "Get Set up",   "ic_setup"),
+        Section("keys",       "Keys & Layout","ic_keys"),
+        Section("appearance", "Appearance",   "ic_appearance"),
+        Section("trackpad",   "Trackpad",     "ic_trackpad"),
+        Section("typing",     "Typing",       "ic_typing"),
+        Section("feedback",   "Feedback",     "ic_feedback"),
+        Section("gifs",       "My GIFs",      "ic_clip"),
+        Section("ai",         "AI",           "ic_ai"),
+        Section("advanced",   "Advanced",     "ic_advanced"),
+        Section("about",      "About",        "ic_about")
+    )
+
+    /** An ImageView showing a (Streamline) vector drawable, tinted [color]. */
+    private fun iconView(resName: String, sizeDp: Int, color: Int, d: Float): ImageView {
+        val id = resources.getIdentifier(resName, "drawable", packageName)
+        return ImageView(this).apply {
+            if (id != 0) setImageResource(id)
+            setColorFilter(color)
+            layoutParams = LinearLayout.LayoutParams((sizeDp*d).toInt(), (sizeDp*d).toInt())
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Play Billing for the one-time Pro unlock; refreshes the screen on change.
+        billing = BillingManager(this) { _ ->
+            runOnUiThread { notifyChanged(); if (currentSection == "advanced") showSection("advanced") }
+        }.also { runCatching { it.start() } }
+        // The docked preview IS the keyboard here — never raise the system IME.
+        window.setSoftInputMode(
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
+        density = resources.displayMetrics.density
+        val d = density
+
+        // Transparent so the animated asterisk backdrop shows through on the home.
+        contentHolder = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((22*d).toInt(), (20*d).toInt(), (22*d).toInt(), (18*d).toInt())
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true; addView(contentHolder)
+        }
+        val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        outer.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        outer.addView(buildPreviewDock(d))
+
+        val root = android.widget.FrameLayout(this).apply { setBackgroundColor(BG) }
+        asteriskField = AsteriskField(this)
+        root.addView(asteriskField, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(outer)
+        rootFrame = root
+        setContentView(root)
+
+        showHome()
+
+        if (intent?.action == Intent.ACTION_VIEW) intent?.data?.let { importConfigFrom(it) }
+        // First-run fly-through.
+        if (!prefs.getBoolean("tutorial_seen", false)) root.post { showTutorial(false) }
+    }
+
+    private var rootFrame: android.widget.FrameLayout? = null
+    private var asteriskField: AsteriskField? = null
+    private var billing: BillingManager? = null
+
+    override fun onResume() {
+        super.onResume()
+        // Setup state changes outside the app (granting permissions, switching IME),
+        // so refresh ticks and re-render whatever's on screen.
+        lastSetupSig = setupSig()
+        when (currentSection) {
+            null     -> showHome()
+            "setup"  -> showSection("setup")
+        }
+        refreshPreview()
+    }
+
+    override fun onPause() { asteriskField?.stop(); super.onPause() }
+
+    // The IME picker and overlay-permission prompts are dialogs that don't
+    // trigger onResume, so the checklist ticks would go stale. Re-render when the
+    // window regains focus, but only if a setup state actually changed (avoids
+    // rebuild flicker on every focus event).
+    private var lastSetupSig = ""
+    private fun setupSig(): String =
+        "${imeEnabled()}|${imeSelected()}|${AndroidSettings.canDrawOverlays(this)}|" +
+        "${ShizukuMouseController.available() && ShizukuMouseController.hasPermission()}"
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) return
+        val sig = setupSig()
+        if (sig == lastSetupSig) return
+        lastSetupSig = sig
+        when (currentSection) {
+            null    -> showHome()
+            "setup" -> showSection("setup")
+        }
+    }
+
+    override fun onBackPressed() {
+        if (currentSection != null) showHome() else super.onBackPressed()
+    }
+
+    // ── navigation ───────────────────────────────────────────────────────────
+    private fun showHome() {
+        currentSection = null
+        val d = density
+        asteriskField?.apply { visibility = View.VISIBLE; start() }
+        contentHolder.removeAllViews()
+        contentHolder.scrollToTop()
+
+        contentHolder.addView(logoMark(d, big = true))
+        contentHolder.addView(TextView(this).apply {
+            text = "Clackpad Config"; textSize = 24f; setTextColor(FG)
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+            letterSpacing = 0.08f; gravity = Gravity.CENTER
+            setPadding(0, (10*d).toInt(), 0, (26*d).toInt())
+        })
+        // Until the keyboard is enabled & selected, surface the to-dos as an open
+        // checklist; once done it disappears and lives only in Get Set up.
+        if (!setupComplete()) contentHolder.addView(homeSetupCard(d))
+        SECTIONS.forEach { s ->
+            contentHolder.addView(homeRow(s, d))
+        }
+    }
+
+    private fun homeRow(s: Section, d: Float): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding((10*d).toInt(), (15*d).toInt(), (10*d).toInt(), (15*d).toInt())
+            isClickable = true
+            background = GradientDrawable().apply {
+                cornerRadius = 14*d; setColor(Color.TRANSPARENT)
+            }
+            setOnClickListener { showSection(s.id) }
+        }
+        row.addView(iconView(s.icon, 26, FG, d).apply {
+            (layoutParams as LinearLayout.LayoutParams).rightMargin = (18*d).toInt()
+        })
+        row.addView(TextView(this).apply {
+            text = s.title; textSize = 18f; setTextColor(FG)
+        })
+        return row
+    }
+
+    private var keepScrollOnce = false
+    /** Re-render the current section in place WITHOUT jumping back to the top
+     *  (e.g. after picking a colour deep in the list). */
+    private fun reRenderSection() { keepScrollOnce = true; currentSection?.let { showSection(it) } }
+
+    private fun showSection(id: String) {
+        currentSection = id
+        val d = density
+        asteriskField?.apply { stop(); visibility = View.GONE }
+        val sv = contentHolder.parent as? ScrollView
+        val savedY = if (keepScrollOnce) sv?.scrollY ?: 0 else 0
+        contentHolder.removeAllViews()
+        if (keepScrollOnce) sv?.post { sv.scrollTo(0, savedY) } else contentHolder.scrollToTop()
+
+        contentHolder.addView(logoMark(d, big = false))
+        // back + title
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (6*d).toInt(), 0, (18*d).toInt())
+        }
+        bar.addView(TextView(this).apply {
+            text = "‹"; textSize = 30f; setTextColor(FG)
+            setPadding(0, 0, (18*d).toInt(), 0); isClickable = true
+            setOnClickListener { showHome() }
+        })
+        bar.addView(TextView(this).apply {
+            text = SECTIONS.first { it.id == id }.title; textSize = 21f; setTextColor(FG)
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL); letterSpacing = 0.04f
+        })
+        contentHolder.addView(bar)
+
+        when (id) {
+            "setup"      -> buildSetup(d)
+            "keys"       -> buildKeys(d)
+            "appearance" -> buildAppearance(d)
+            "trackpad"   -> buildTrackpad(d)
+            "typing"     -> buildTyping(d)
+            "feedback"   -> buildFeedback(d)
+            "gifs"       -> buildGifs(d)
+            "ai"         -> buildAi(d)
+            "advanced"   -> buildAdvanced(d)
+            "about"      -> buildAbout(d)
+        }
+        keepScrollOnce = false
+        notifyChanged()
+    }
+
+    private fun add(v: View) = contentHolder.addView(v)
+    private fun LinearLayout.scrollToTop() { (parent as? ScrollView)?.scrollTo(0, 0) }
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  SECTION BUILDERS
+    // ════════════════════════════════════════════════════════════════════════
+    private fun buildSetup(d: Float) {
+        add(TextView(this).apply {
+            text = "The tactile split keyboard — metallic keycaps, a joystick & optical trackpad, glide typing, and on-device AI. Nothing you type ever leaves your phone."
+            textSize = 14f; setTextColor(SUB); setPadding(0, (4*d).toInt(), 0, (8*d).toInt())
+        })
+        add(sectionHeader("Setup", d))
+        setupRows(d).forEach { add(it) }
+        add(statusLine(d))
+        add(actionButton("↻  Replay the tour", d) { showTutorial(true) })
+
+        add(sectionHeader("Make it yours", d))
+        add(carSelect("Quick theme", "colorway", "black", listOf(
+            Opt("black","Full Black", swatch = 0xFF161616.toInt()),
+            Opt("silver","Silver", swatch = 0xFFC9C9C9.toInt()),
+            Opt("violet","Violet", swatch = 0xFF8E7BFF.toInt()),
+            Opt("forest","Forest", swatch = 0xFF3F7D56.toInt())
+        ), d, "Appearance has more colours & keycap shapes; Keys & Layout adds rows and gestures; Trackpad tunes the cursor."))
+    }
+
+    // ── onboarding checklist (folded in from the old landing) ─────────────────
+    private fun imeEnabled(): Boolean =
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+            .enabledInputMethodList.any { it.packageName == packageName }
+
+    private fun imeSelected(): Boolean =
+        (AndroidSettings.Secure.getString(contentResolver, AndroidSettings.Secure.DEFAULT_INPUT_METHOD) ?: "")
+            .contains(packageName)
+
+    /** Essentials done = keyboard enabled and selected. Overlay/pointer are optional. */
+    private fun setupComplete(): Boolean = imeEnabled() && imeSelected()
+
+    private fun setupRows(d: Float): List<View> = listOf(
+        checklistRow("Enable Clackpad", imeEnabled(), d) {
+            runCatching { startActivity(Intent(AndroidSettings.ACTION_INPUT_METHOD_SETTINGS)) }
+        },
+        checklistRow("Switch to Clackpad", imeSelected(), d) {
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
+        },
+        checklistRow("Allow display over other apps (optional)", AndroidSettings.canDrawOverlays(this), d) {
+            runCatching { startActivity(Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+        },
+        checklistRow("Enable system pointer (Shizuku, optional)",
+            ShizukuMouseController.available() && ShizukuMouseController.hasPermission(), d) {
+            if (!ShizukuMouseController.available())
+                toast("Install and start Shizuku first, then tap again. Cursor mode still works inside the text field without it.")
+            else ShizukuMouseController.requestPermission()
+        }
+    )
+
+    private fun statusLine(d: Float): View = TextView(this).apply {
+        val ok = AndroidSettings.canDrawOverlays(this@SettingsActivity)
+        val shizuku = ShizukuMouseController.available()
+        val shizukuOk = shizuku && ShizukuMouseController.hasPermission()
+        text = "Display-over-apps: " + (if (ok) "granted ✓" else "not granted") +
+            "    ·    Pointer: " + (if (shizukuOk) "ready ✓" else if (shizuku) "installed" else "optional")
+        textSize = 12f; setTextColor(SUB); setPadding(0, (8*d).toInt(), 0, (4*d).toInt())
+    }
+
+    /** A tappable checklist row whose tick reflects [done] (re-rendered onResume). */
+    private fun checklistRow(label: String, done: Boolean, d: Float, onClick: () -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0F0F16")); cornerRadius = 14*d
+                setStroke((1*d).toInt(), Color.parseColor("#23202F"))
+            }
+            setPadding((16*d).toInt(), (15*d).toInt(), (16*d).toInt(), (15*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (8*d).toInt() }
+            isClickable = true; setOnClickListener { onClick() }
+        }
+        row.addView(TextView(this).apply {
+            text = if (done) "☑" else "☐"; textSize = 20f
+            setTextColor(if (done) ACCENT else Color.parseColor("#6E6790"))
+            setPadding(0, 0, (14*d).toInt(), 0)
+        })
+        row.addView(TextView(this).apply {
+            text = label; textSize = 15f; setTextColor(if (done) SUB else FG)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        return row
+    }
+
+    /** Open “Get set up” checklist shown on the home until the essentials are done. */
+    private fun homeSetupCard(d: Float): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, (16*d).toInt())
+        }
+        box.addView(sectionHeader("Get set up", d))
+        setupRows(d).take(3).forEach { box.addView(it) }
+        return box
+    }
+
+    // ── first-run fly-through (folded in from the old landing) ────────────────
+    private val tour = listOf(
+        "Welcome to Clackpad" to "A split QWERTY built for thumbs — feel every key with real, layered haptics.",
+        "Glide to type" to "Swipe across letters to glide-type whole words. The on-device decoder figures out the rest.",
+        "Joystick & trackpad" to "A precision joystick and an optical trackpad move the cursor — even a real pointer with Shizuku.",
+        "On-device AI" to "On supported phones, rewrite & tone tools and smart complete run with Gemini Nano — 100% on-device.",
+        "Make it yours" to "Open any section to theme the keycaps, add rows and gestures, and feel it live in the docked preview."
+    )
+
+    private fun showTutorial(forceFromStart: Boolean) {
+        val root = rootFrame ?: return
+        val d = density
+        val overlay = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#E6000000")); isClickable = true
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((26*d).toInt(), (26*d).toInt(), (26*d).toInt(), (26*d).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#15122A")); cornerRadius = 22*d
+                setStroke((1*d).toInt(), ACCENT)
+            }
+        }
+        val title = TextView(this).apply { textSize = 22f; setTextColor(FG); setTypeface(null, Typeface.BOLD) }
+        val body = TextView(this).apply { textSize = 15f; setTextColor(SUB); setPadding(0, (12*d).toInt(), 0, (20*d).toInt()) }
+        val dots = TextView(this).apply { textSize = 13f; setTextColor(ACCENT) }
+        val next = Button(this).apply {
+            text = "Next"; isAllCaps = false; setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { setColor(Color.parseColor("#241F45")); cornerRadius = 14*d
+                setStroke((1*d).toInt(), ACCENT) }
+            setPadding((22*d).toInt(), (12*d).toInt(), (22*d).toInt(), (12*d).toInt())
+        }
+        card.addView(title); card.addView(body)
+        val foot = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        foot.addView(dots, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        foot.addView(next)
+        card.addView(foot)
+        overlay.addView(card, android.widget.FrameLayout.LayoutParams(
+            (resources.displayMetrics.widthPixels * 0.86).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        root.addView(overlay)
+
+        var i = 0
+        fun render() {
+            title.text = tour[i].first; body.text = tour[i].second
+            dots.text = "${i + 1} / ${tour.size}"
+            next.text = if (i == tour.lastIndex) "Done" else "Next"
+        }
+        next.setOnClickListener {
+            if (i == tour.lastIndex) { prefs.edit().putBoolean("tutorial_seen", true).apply(); root.removeView(overlay) }
+            else { i++; render() }
+        }
+        render()
+    }
+
+    private fun buildKeys(d: Float) {
+        add(floatSlider("Key Height", "key_h", 0.8f, 1.5f, 0.05f, 1.2f, d, "Makes all key rows taller"))
+        add(intSlider("Fret Bar Height", "fret_h", 12, 80, 28, d, "Height of the separators between key rows"))
+
+        add(carSelect("Keyboard Layout", "layout", "qwerty", listOf(
+            Opt("qwerty","QWERTY", seg = "QW"),
+            Opt("qwertz","QWERTZ", seg = "QZ"),
+            Opt("azerty","AZERTY", seg = "AZ")
+        ), d, "The letter arrangement. QWERTZ (German/Central-Europe) swaps Y↔Z; AZERTY (French) uses the A-Z-E-R-T-Y top row."))
+
+        add(carSelect("Action / Enter Key", "enter_action", "auto", listOf(
+            Opt("auto","Auto", seg = "Auto"),
+            Opt("search","Search", icon = "ic_search"),
+            Opt("go","Go", seg = "Go"),
+            Opt("send","Send", icon = "ic_send"),
+            Opt("return","Return", seg = "⏎")
+        ), d, "What the bottom-right key does and shows. Auto matches the field (a magnifier in search boxes, Send in chats, ⏎ in notes). Or force it to always Search, Go, Send, or Return."))
+
+        add(sectionHeader("Extra Rows & Rails", d))
+        add(rowsRailsCards(d))
+        add(carSelect("Rail Edges", "rail_shape", "round", listOf(
+            Opt("round","Rounded", icon = "ic_orb"),
+            Opt("flat","Flat", icon = "ic_layout_linear")
+        ), d, "When the side rails are on: keep the curved passport shoulders, or square them off for a flat-edged look."))
+
+        add(sectionHeader("Alt Symbol Gesture", d))
+        add(carSelect(null, "alt_gesture", "doubletap", listOf(
+            Opt("doubletap","Double Tap", icon = "ic_tap"),
+            Opt("swipe","Swipe / Flick", icon = "ic_swipe"),
+            Opt("hold","Long Press", icon = "ic_hold"),
+            Opt("off","Off", icon = "ic_power", danger = true)
+        ), d, "Type a key's alt symbol without the alt key. Double-tap / Swipe leave long-press free for CAPS; choosing Long Press maps it to the alt symbol instead."))
+
+        add(intSlider("Long-press hold (ms)", "longpress_ms", 150, 600, 300, d, "How long to hold a key before the long-press action fires."))
+        add(intSlider("Double-tap window (ms)", "dbltap_ms", 150, 500, 300, d, "Max gap between two taps to count as a double-tap."))
+
+        add(sectionHeader("Landscape Layout", d))
+        add(carSelect(null, "land_layout", "console", listOf(
+            Opt("console","Centre Console", icon = "ic_layout_console"),
+            Opt("linear","Linear", icon = "ic_layout_linear")
+        ), d, "“Centre Console” groups the trackpad, strip and clicks in the middle. “Linear” lays everything in one row."))
+
+        add(sectionHeader("One-handed", d))
+        add(carSelect(null, "one_hand_side", "right", listOf(
+            Opt("left","Rail on Left", icon = "ic_hand_left"),
+            Opt("right","Rail on Right", icon = "ic_hand_right")
+        ), d, "Turn it on from the keyboard's one-handed icon; the rail shifts keys toward your thumb. Tap to cycle 2×/3×/4×, long-press to flip."))
+
+        add(sectionHeader("Modifier Labels", d))
+        add(carSelect(null, "mod_symbols_s", modSymToString(), listOf(
+            Opt("text","ctrl / alt", seg = "ctrl alt"),
+            Opt("mac","⌃ / ⌥", seg = "⌃ ⌥")
+        ), d, "Plain text labels (BlackBerry-style) or the Mac control/option glyphs.") { v ->
+            prefs.edit().putBoolean("mod_symbols", v == "mac").apply()
+        })
+    }
+
+    private fun modSymToString() = if (prefs.getBoolean("mod_symbols", false)) "mac" else "text"
+
+    private fun buildAppearance(d: Float) {
+        add(sectionHeader("Keys & Case Colour", d))
+        add(carSelect(null, "colorway", "black", listOf(
+            Opt("black","Full Black", swatch = 0xFF161616.toInt()),
+            Opt("silver","Silver", swatch = 0xFFC9C9C9.toInt()),
+            Opt("violet","Violet", swatch = 0xFF8E7BFF.toInt()),
+            Opt("forest","Forest", swatch = 0xFF3F7D56.toInt())
+        ), d, "Themes the keys, lip, bezel, rails, toolbar and chin."))
+
+        add(sectionHeader("Keycap Shape", d))
+        add(hint("Letter keys only — the cap silhouette and bevel. Watch it live below.", d))
+        add(keyShapeCards(d))
+
+        add(carSelect("Horizontal Swipe", "swipe_across", "glide", listOf(
+            Opt("glide","Glide-type", icon = "ic_swipe"),
+            Opt("delete","Wipe to delete", icon = "ic_eraser"),
+            Opt("off","Off", icon = "ic_power", danger = true)
+        ), d, "What a sideways swipe across the keys does. Glide-type spells whole words (with the trail); Wipe-to-delete erases as you drag. They can't both be on."))
+
+        add(sectionHeader("Glide Trail", d))
+        add(carSelect(null, "glide_color", "", listOf(
+            Opt("","Match glow", swatch = ACCENT),
+            Opt("#FF5CA2","Pink", swatch = 0xFFFF5CA2.toInt()),
+            Opt("#3DA5FF","Blue", swatch = 0xFF3DA5FF.toInt()),
+            Opt("#43A047","Green", swatch = 0xFF43A047.toInt()),
+            Opt("#F9A825","Gold", swatch = 0xFFF9A825.toInt())
+        ), d, "Colour of the swipe/glide trail. Tap the eyedropper for any colour.", caseInsensitive = true, picker = true))
+        add(floatSlider("Trail length", "glide_len", 0.4f, 2.0f, 0.1f, 1.0f, d, null,
+            R.drawable.ic_comet, R.drawable.ic_ribbon))
+
+        add(sectionHeader("Fret Colour", d))
+        add(carSelect(null, "fret_colorway", "silver", listOf(
+            Opt("silver","Silver", swatch = 0xFFC9C9C9.toInt()),
+            Opt("black","Black", swatch = 0xFF1d1d1d.toInt()),
+            Opt("violet","Violet", swatch = 0xFF8E7BFF.toInt()),
+            Opt("forest","Forest", swatch = 0xFF3F7D56.toInt()),
+            Opt("gold","Gold", swatch = 0xFFD4AF37.toInt())
+        ), d, "The fret bars keep their own colour, independent of the keys."))
+
+        add(sectionHeader("Glyph Colour", d))
+        add(carSelect(null, "primary_color", "#f2f2f2", listOf(
+            Opt("#f2f2f2","White", swatch = 0xFFF2F2F2.toInt()),
+            Opt("#E9E4FF","Soft Lilac", swatch = 0xFFE9E4FF.toInt()),
+            Opt("#CFE8FF","Ice Blue", swatch = 0xFFCFE8FF.toInt()),
+            Opt("#FFE6B0","Warm Amber", swatch = 0xFFFFE6B0.toInt()),
+            Opt("#BFF3C8","Mint", swatch = 0xFFBFF3C8.toInt())
+        ), d, "Colour of letters, numbers and symbols printed on the keycaps.", caseInsensitive = true, picker = true))
+        add(floatSlider("Glyph brightness", "glyph_bright", 0.3f, 1.0f, 0.05f, 1.0f, d, "Dim or brighten the printed glyphs."))
+        add(carSelect("Glyph effect", "primary_effect", "none", listOf(
+            Opt("none","None", seg = "Off"),
+            Opt("glow","Glow", seg = "Glow"),
+            Opt("gradient","Gradient", seg = "Grad"),
+            Opt("shimmer","Shimmer", seg = "Shine"),
+            Opt("shift","Colour Shift", seg = "Shift")
+        ), d, "A finish on the printed letters: Glow halo, two-tone Gradient, moving Shimmer, or a slow rainbow Colour-Shift (uses the glow colour)."))
+        add(boolCar("Ambient-light brightness", "ambient_glyph", false, d,
+            "Auto-adjusts glyph brightness from the light sensor — softer in the dark, brighter in daylight."))
+        add(boolCar("Icons glow on tap", "icon_glow", true, d,
+            "Function-row icons stay dull and glow white when tapped or active, instead of turning violet."))
+
+        add(sectionHeader("Alt Symbol Glyphs", d))
+        add(carSelect(null, "alt_color", "", listOf(
+            Opt("","Follow Glow", swatch = 0xFF8E7BFF.toInt()),
+            Opt("#f2f2f2","White", swatch = 0xFFF2F2F2.toInt()),
+            Opt("#FFA43D","Amber", swatch = 0xFFFFA43D.toInt()),
+            Opt("#36C58F","Green", swatch = 0xFF36C58F.toInt()),
+            Opt("#FF7AB6","Pink", swatch = 0xFFFF7AB6.toInt())
+        ), d, "Colour of the small alternate symbols in the keycap corners.", caseInsensitive = true, picker = true))
+        add(carSelect("Alt glyph effect", "alt_effect", "none", listOf(
+            Opt("none","None", seg = "Off"),
+            Opt("glow","Glow", seg = "Glow"),
+            Opt("gradient","Gradient", seg = "Grad"),
+            Opt("shimmer","Shimmer", seg = "Shine"),
+            Opt("shift","Colour Shift", seg = "Shift")
+        ), d, "The same finishes, applied to the alt corner symbols."))
+
+        add(sectionHeader("Glow / Accent Colour", d))
+        add(carSelect(null, "glow_color", "#8E7BFF", listOf(
+            Opt("#8E7BFF","Violet", swatch = 0xFF8E7BFF.toInt()),
+            Opt("#5AA0FF","Blue", swatch = 0xFF5AA0FF.toInt()),
+            Opt("#36C58F","Green", swatch = 0xFF36C58F.toInt()),
+            Opt("#FF7AB6","Pink", swatch = 0xFFFF7AB6.toInt()),
+            Opt("#FFA43D","Amber", swatch = 0xFFFFA43D.toInt())
+        ), d, "Secondary colour for suggestions, the trackball orb, highlights and glows.", caseInsensitive = true, picker = true))
+
+        add(floatSlider("Suggestion size", "sugg_size", 0.8f, 1.6f, 0.05f, 1.0f, d, "Scales the magnified word/emoji strip."))
+
+        add(sectionHeader("CAPS-lock Light", d))
+        add(boolCar("Show CAPS indicator", "caps_bar", true, d, "A soft-plastic LED tab under the spacebar that glows when caps-lock is on."))
+        add(carSelect(null, "caps_color", "#3DA5FF", listOf(
+            Opt("#3DA5FF","Blue", swatch = 0xFF3DA5FF.toInt()),
+            Opt("#54E0B0","Green", swatch = 0xFF54E0B0.toInt()),
+            Opt("#FF6B7A","Red", swatch = 0xFFFF6B7A.toInt()),
+            Opt("#FFFFFF","White", swatch = 0xFFFFFFFF.toInt())
+        ), d, "Colour the CAPS light glows.", caseInsensitive = true, picker = true))
+
+        add(sectionHeader("Bottom Chin", d))
+        add(boolCar("Show bottom chin", "chin_on", false, d, null))
+        add(EditText(this).apply {
+            setText(prefs.getString("chin_text", "") ?: "")
+            hint = "Engraved chin text (e.g. your name)"; setTextColor(FG)
+            setHintTextColor(Color.parseColor("#666677")); textSize = 15f
+            setBackgroundColor(CARD)
+            setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
+            addTextChangedListener(simpleWatcher { prefs.edit().putString("chin_text", it).apply(); notifyChanged() })
+        })
+        add(carSelect("Chin skin", "chin_bg", "", listOf(
+            Opt("","Default",    swatch = 0xFF0D0D10.toInt()),
+            Opt("leather","Leather", swatch = 0xFF2A1C14.toInt()),
+            Opt("carbon","Carbon",   swatch = 0xFF1E1E22.toInt()),
+            Opt("marble","Marble",   swatch = 0xFFE8E8EC.toInt()),
+            Opt("wood","Wood",       swatch = 0xFFB0703A.toInt()),
+            Opt("metal","Metal",     swatch = 0xFF3D4046.toInt()),
+            Opt("glass","Glass",     swatch = 0xFFCFCFD4.toInt()),
+            Opt("fret","Fret-match", swatch = 0xFFB0B0B0.toInt())
+        ), d, "Real textures behind the engraved chin text — leather, carbon fibre, marble, wood, brushed metal, or etched glass — bottom-aligned and fit to the chin. Or match your fret colour, or tap the eyedropper for any solid colour. Watch it live below.", picker = true))
+        add(actionButton("🖼  Use a custom image…", d) { pickChinImage() })
+        if ((prefs.getString("chin_bg", "") ?: "").startsWith("url(")) {
+            add(actionButton("Clear chin image", d) {
+                prefs.edit().putString("chin_bg", "").apply(); notifyChanged(); reRenderSection()
+            })
+        }
+        add(intSlider("Chin height", "chin_h", 36, 120, 64, d, null))
+
+        add(sectionHeader("Chin Decoration", d))
+        add(hint("Tap an emoji to drop it on the chin, then arrange it right in the preview below: drag to move, drag the violet corner handle to resize & rotate, tap × to remove.", d))
+        add(stickerPalette(d))
+        add(actionButton("Clear all stickers", d) {
+            prefs.edit().putString("chin_stickers", "[]").apply(); notifyChanged()
+        })
+    }
+
+    private val STICKER_EMOJI = listOf(
+        "⭐","🔥","💜","✨","🌙","☀️","🌈","❤️","😎","👑","🎮","🎧","☕","🌸","🍀",
+        "⚡","💎","🚀","🦄","🎯","🏁","🎲","🐱","🐶","🌵","🍕","🎸","📎","✅","💯")
+
+    private fun addSticker(emoji: String) {
+        val arr = runCatching { org.json.JSONArray(prefs.getString("chin_stickers", "[]")) }
+            .getOrDefault(org.json.JSONArray())
+        arr.put(org.json.JSONObject().put("e", emoji).put("x", 0.5).put("y", 0.5).put("s", 1.0).put("r", 0))
+        prefs.edit().putString("chin_stickers", arr.toString()).apply()
+        notifyChanged()
+    }
+
+    /** Horizontal emoji palette; tapping one drops it onto the chin (centred). */
+    private fun stickerPalette(d: Float): View {
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (8*d).toInt(), 0, (4*d).toInt()) }
+        STICKER_EMOJI.forEach { e ->
+            row.addView(TextView(this).apply {
+                text = e; textSize = 26f; gravity = Gravity.CENTER; isClickable = true
+                setPadding((12*d).toInt(), (8*d).toInt(), (12*d).toInt(), (8*d).toInt())
+                setOnClickListener { addSticker(e) }
+            })
+        }
+        scroller.addView(row)
+        return scroller
+    }
+
+    private fun buildTrackpad(d: Float) {
+        add(sectionHeader("Cursor Control", d))
+        add(carSelect(null, "port_cursor", "pad", listOf(
+            Opt("pad","Optical Pad", icon = "ic_mouse"),
+            Opt("orb","Trackball Orb", icon = "ic_orb"),
+            Opt("joystick","Joystick", icon = "ic_joystick"),
+            Opt("off","Off", icon = "ic_power", danger = true)
+        ), d, "Drag to move the text cursor. Pad/Orb track your finger; Joystick is an analog stick — deflect to steer the caret, faster the further you push. “Off” hides the portrait control.",
+            onPick = { reRenderSection() }))   // swap the colour picker to match the device
+
+        add(sectionHeader("Precision Bloom", d))
+        add(carSelect(null, "pad_bloom", "keyboard", listOf(
+            Opt("keyboard","Whole Keyboard", icon = "ic_keys"),
+            Opt("pad","Gridlined Pad", icon = "ic_trackpad")
+        ), d, "When you engage the cursor: bloom a dot grid across the whole keyboard, or enlarge the pad with gridlines and keep the bloom inside it."))
+
+        // Vertical breathing room around the trackpad/function row (pushes the keys
+        // down so the pad sits in a calmer band). 0 = flush, as before.
+        add(sectionHeader("Trackpad Row Spacing", d))
+        add(intSlider("Space above the row", "pad_gap_top", 0, 120, 0, d,
+            "Adds room between the suggestion strip and the trackpad row."))
+        add(intSlider("Space below the row", "pad_gap_bottom", 0, 120, 0, d,
+            "Adds room between the trackpad row and the top key row."))
+
+        add(sectionHeader("Two-finger Gestures", d))
+        add(boolCar("Two-finger swipe actions", "multi_gestures", true, d,
+            "Swipe with TWO fingers anywhere on the keys: up/down adjusts media volume, left/right jumps the caret a whole word."))
+
+        val cursorKind = prefs.getString("port_cursor", "pad") ?: "pad"
+        if (cursorKind != "off") {
+            val isOrb = cursorKind == "orb"
+            val isJoy = cursorKind == "joystick"
+
+            // How the cursor responds to a drag.
+            add(sectionHeader("Cursor Feel", d))
+            add(floatSlider("Sensitivity", "pad_sens", 0.4f, 2.2f, 0.1f, 1.0f, d,
+                if (isJoy) "How fast the caret travels at full stick deflection."
+                else "How far the text cursor travels per drag. Higher = faster, less finger movement."))
+            if (!isJoy) add(floatSlider("Acceleration", "pad_accel", 0.0f, 1.0f, 0.1f, 0.5f, d,
+                "Extra speed-up for fast flicks. 0 = linear (every drag scales the same); higher ramps quick swipes further while keeping slow nudges precise."))
+            if (!isJoy) add(boolCar("Select gestures", "pad_select_gestures", true, d,
+                "Double-tap-then-drag selects text (like click-and-drag). Double-tap selects the word; triple-tap acts like a right-click / long-press."))
+
+            // The joystick is a metal stick — no colour/ring picker.
+            if (isJoy) return
+            if (isOrb) add(boolCar("Lively trackball colour", "trackball_lively", false, d,
+                "Continuously cycles the trackball hue instead of a static colour."))
+            val noun = if (isOrb) "Trackball" else "Optical Pad"
+            add(sectionHeader("$noun Colour & Ring", d))
+            add(hint("Swipe LEFT/RIGHT to change the ${if (isOrb) "ball" else "pad"} colour, UP/DOWN to change the ring. The centred one is your pick.", d))
+            add(cursorPlusPicker(isOrb, d))
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+                setPadding(0, (8*d).toInt(), 0, 0) }
+            row.addView(actionButton("🎨 Custom colour", d) {
+                val initC = runCatching { Color.parseColor(prefs.getString("cursor_color", "#8E7BFF")) }.getOrDefault(ACCENT)
+                ColorPickerDialog.show(this, initC) { c ->
+                    prefs.edit().putString("cursor_color", String.format("#%06X", 0xFFFFFF and c)).apply()
+                    notifyChanged(); reRenderSection() }
+            }.apply { (layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f; rightMargin = (6*d).toInt() } })
+            row.addView(actionButton("⭕ Custom ring", d) {
+                val initC = runCatching { Color.parseColor(prefs.getString("cursor_ring", "#C9C9C9")) }.getOrDefault(0xFFC9C9C9.toInt())
+                ColorPickerDialog.show(this, initC) { c ->
+                    prefs.edit().putString("cursor_ring", String.format("#%06X", 0xFFFFFF and c)).apply()
+                    notifyChanged(); reRenderSection() }
+            }.apply { (layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f; leftMargin = (6*d).toInt() } })
+            add(row)
+        }
+    }
+
+    /**
+     * The plus picker: device in the centre, colour neighbours on the horizontal
+     * arm, ring neighbours on the vertical arm. A drag locks to ONE axis — swipe
+     * horizontally to step the colour, vertically to step the ring (coverflow
+     * falloff toward the arms). Updates in place; no scroll jump.
+     */
+    private fun cursorPlusPicker(isOrb: Boolean, d: Float): View {
+        val colours = if (isOrb)
+            listOf("#8E7BFF" to "Violet", "#6e6e6e" to "Graphite", "#E53935" to "Red",
+                "#1E88E5" to "Blue", "#43A047" to "Green", "#F9A825" to "Gold",
+                "marble:pearl" to "Pearl", "marble:onyx" to "Onyx")
+        else
+            listOf("#1c1c1c" to "Black", "#3a3a3a" to "Dark Grey", "#C9C9C9" to "Silver",
+                "#1E88E5" to "Blue", "#43A047" to "Green", "#8E7BFF" to "Violet", "#D4AF37" to "Gold")
+        val rings = listOf("#C9C9C9" to "Silver", "#D4AF37" to "Gold", "#E8B4B8" to "Rose",
+            "#4A6FA5" to "Cobalt", "#43A047" to "Forest", "#8E7BFF" to "Violet")
+        fun wrap(i: Int, n: Int) = ((i % n) + n) % n
+        var ci = colours.indexOfFirst { it.first.equals(prefs.getString("cursor_color", "") ?: "", true) }.let { if (it < 0) 0 else it }
+        var ri = rings.indexOfFirst { it.first.equals(prefs.getString("cursor_ring", "") ?: "", true) }.let { if (it < 0) 0 else it }
+
+        val stageH = (250*d).toInt()
+        val stage = android.widget.FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stageH)
+        }
+        // persistent inner container that translates continuously with the finger
+        val cross = android.widget.FrameLayout(this).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        stage.addView(cross)
+        val label = TextView(this).apply {
+            textSize = 13f; gravity = Gravity.CENTER; setTextColor(ACCENT)
+        }
+
+        val hx = 76*d; val vy = 68*d
+        val baseDp = 76
+        fun ringColAt(off: Int) = runCatching { Color.parseColor(rings[wrap(ri+off, rings.size)].first) }.getOrDefault(0xFFC9C9C9.toInt())
+        // Every cell is built at the SAME base size; coverflow magnification is pure
+        // scale by distance from centre, so it's identical on both axes and grows
+        // smoothly as a pad slides toward the middle.
+        data class Cell(val holder: android.widget.FrameLayout, val glow: View, val baseX: Float, val baseY: Float)
+        val cells = ArrayList<Cell>()
+        var curDx = 0f; var curDy = 0f   // live drag offset along the active axis
+        fun cell(colourVal: String, ringCol: Int?, baseX: Float, baseY: Float) {
+            val sz = (baseDp*d).toInt(); val pad = (28*d).toInt()
+            val holder = android.widget.FrameLayout(this).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(sz+pad, sz+pad, Gravity.CENTER)
+            }
+            val glow = View(this).apply {
+                val gc = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#8E7BFF") }.getOrDefault(ACCENT)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL
+                    gradientType = GradientDrawable.RADIAL_GRADIENT; gradientRadius = sz*0.9f
+                    colors = intArrayOf((gc and 0x00FFFFFF) or 0x99000000.toInt(), Color.TRANSPARENT) }
+                layoutParams = android.widget.FrameLayout.LayoutParams(sz+pad, sz+pad, Gravity.CENTER)
+                alpha = 0f
+            }
+            holder.addView(glow)
+            holder.addView(cursorDeviceMini(isOrb, colourVal, ringCol, sz, false, d).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(sz, sz, Gravity.CENTER)
+            })
+            cross.addView(holder)
+            cells.add(Cell(holder, glow, baseX, baseY))
+        }
+        // Position + scale every cell from a live drag offset (dx,dy). Distance from
+        // the centre drives a smooth coverflow falloff (1.0 at centre → ~0.42 at the
+        // arm tips); the most-centred pad glows and sits on top.
+        fun layout(dx: Float, dy: Float) {
+            cells.forEach { c ->
+                val sx = c.baseX + dx; val sy = c.baseY + dy
+                val step = if (Math.abs(c.baseY) > Math.abs(c.baseX) || (c.baseX == 0f && c.baseY != 0f)) vy else hx
+                val u = (Math.hypot(sx.toDouble(), sy.toDouble()).toFloat() / step).coerceIn(0f, 2.4f)
+                val s = (1f - 0.30f*u).coerceAtLeast(0.42f)
+                c.holder.translationX = sx; c.holder.translationY = sy
+                c.holder.scaleX = s; c.holder.scaleY = s
+                c.holder.elevation = 20f * s
+                c.glow.alpha = (1f - u/0.55f).coerceIn(0f, 1f)
+            }
+        }
+        fun rebuild() {
+            cross.removeAllViews(); cells.clear()
+            val curColour = colours[ci].first; val curRing = ringColAt(0)
+            cell(curColour, ringColAt(-2), 0f, -2*vy); cell(curColour, ringColAt(-1), 0f, -vy)
+            cell(curColour, ringColAt(2),  0f,  2*vy); cell(curColour, ringColAt(1),  0f,  vy)
+            cell(colours[wrap(ci-2, colours.size)].first, curRing, -2*hx, 0f)
+            cell(colours[wrap(ci-1, colours.size)].first, curRing, -hx, 0f)
+            cell(colours[wrap(ci+1, colours.size)].first, curRing,  hx, 0f)
+            cell(colours[wrap(ci+2, colours.size)].first, curRing,  2*hx, 0f)
+            cell(curColour, curRing, 0f, 0f)   // centre last (drawn on top)
+            label.text = "${colours[ci].second}  ·  ${rings[ri].second} ring"
+            layout(curDx, curDy)
+        }
+        fun commit() {
+            prefs.edit().putString("cursor_color", colours[ci].first)
+                .putString("cursor_ring", rings[ri].first).apply()
+            notifyChanged()
+        }
+        rebuild()
+
+        val slop = 7*d; val stepX = hx; val stepY = vy
+        var downX = 0f; var downY = 0f; var axis = 0   // 0 none, 1 horiz, 2 vert
+        var settle: android.animation.ValueAnimator? = null
+        stage.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX = e.x; downY = e.y; axis = 0; curDx = 0f; curDy = 0f
+                    settle?.cancel(); v.parent?.requestDisallowInterceptTouchEvent(true); true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    if (axis == 0) {
+                        val adx = Math.abs(e.x - downX); val ady = Math.abs(e.y - downY)
+                        if (adx > slop || ady > slop) { axis = if (adx >= ady) 1 else 2; downX = e.x; downY = e.y }
+                    }
+                    var changed = false
+                    if (axis == 1) {
+                        var dx = e.x - downX
+                        while (dx >= stepX) { ci = wrap(ci-1, colours.size); downX += stepX; dx -= stepX; changed = true }
+                        while (dx <= -stepX) { ci = wrap(ci+1, colours.size); downX -= stepX; dx += stepX; changed = true }
+                        curDx = dx; curDy = 0f
+                        if (changed) { rebuild(); commit() } else layout(curDx, curDy)
+                    } else if (axis == 2) {
+                        var dy = e.y - downY
+                        while (dy >= stepY) { ri = wrap(ri-1, rings.size); downY += stepY; dy -= stepY; changed = true }
+                        while (dy <= -stepY) { ri = wrap(ri+1, rings.size); downY -= stepY; dy += stepY; changed = true }
+                        curDy = dy; curDx = 0f
+                        if (changed) { rebuild(); commit() } else layout(curDx, curDy)
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    axis = 0
+                    // glide the residual offset back to the nearest pad (coverflow settle)
+                    val fromX = curDx; val fromY = curDy
+                    settle = android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
+                        duration = 190; interpolator = android.view.animation.DecelerateInterpolator()
+                        addUpdateListener { a -> val t = a.animatedValue as Float; curDx = fromX*t; curDy = fromY*t; layout(curDx, curDy) }
+                        start()
+                    }
+                    commit(); true
+                }
+                else -> true
+            }
+        }
+
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        wrap.addView(stage)
+        wrap.addView(label, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4*d).toInt() })
+        return wrap
+    }
+
+    /**
+     * A horizontal coverflow strip of cursor previews (orb or pad). Scroll it —
+     * the centred tile magnifies and becomes the pick; the last tile is an
+     * eyedropper for any custom colour. Used for both the cursor colour and the
+     * ring colour (ring=true renders the device in a neutral colour with the ring).
+     */
+    private fun cursorCoverflow(isOrb: Boolean, ring: Boolean, d: Float): View {
+        val colours = if (isOrb)
+            listOf("#8E7BFF" to "Violet", "#6e6e6e" to "Graphite", "#E53935" to "Red",
+                "#1E88E5" to "Blue", "#43A047" to "Green", "#F9A825" to "Gold",
+                "marble:pearl" to "Pearl", "marble:onyx" to "Onyx")
+        else
+            listOf("#1c1c1c" to "Black", "#3a3a3a" to "Dark Grey", "#C9C9C9" to "Silver",
+                "#1E88E5" to "Blue", "#43A047" to "Green", "#8E7BFF" to "Violet", "#D4AF37" to "Gold")
+        val rings = listOf("#C9C9C9" to "Silver", "#D4AF37" to "Gold", "#E8B4B8" to "Rose",
+            "#4A6FA5" to "Cobalt", "#43A047" to "Forest", "#8E7BFF" to "Violet")
+        val list = if (ring) rings else colours
+        val key = if (ring) "cursor_ring" else "cursor_color"
+        val cur = prefs.getString(key, "") ?: ""
+
+        val items = list.map { Triple(it.first, it.second, false) } + Triple("__pick__", "Custom", true)
+        var sel = list.indexOfFirst { it.first.equals(cur, true) }
+        if (sel < 0) sel = if (cur.isNotEmpty()) items.size - 1 else 0   // custom value → eyedropper tile
+
+        return coverflowStrip(items, sel,
+            render = { value, sizePx, custom ->
+                if (ring) cursorDeviceMini(isOrb, "#8c8c94",
+                    if (custom) (runCatching { Color.parseColor(cur) }.getOrDefault(ACCENT)) else Color.parseColor(value),
+                    sizePx, custom, d)
+                else cursorDeviceMini(isOrb,
+                    if (custom && cur.isNotEmpty()) cur else value, null, sizePx, custom, d)
+            },
+            onPick = { v -> prefs.edit().putString(key, v).apply(); notifyChanged() },
+            onCustom = {
+                val initC = runCatching { Color.parseColor(if (cur.isNotEmpty()) cur else if (ring) "#C9C9C9" else "#8E7BFF") }
+                    .getOrDefault(ACCENT)
+                ColorPickerDialog.show(this, initC) { c ->
+                    prefs.edit().putString(key, String.format("#%06X", 0xFFFFFF and c)).apply()
+                    notifyChanged(); reRenderSection()
+                }
+            }, d = d)
+    }
+
+    /** One cursor preview: an orb (or perspective pad) in [colourVal]; if
+     *  [ringColor] is non-null it gets a soft oval ring (never a box). */
+    private fun cursorDeviceMini(isOrb: Boolean, colourVal: String, ringColor: Int?, sizePx: Int,
+                                 custom: Boolean, d: Float): View {
+        val fr = android.widget.FrameLayout(this)
+        if (isOrb) {
+            // A glossy ball that (nearly) fills the tile, wrapped by a THIN chrome rim
+            // hugging its edge — proportioned like the real trackball, not a big hoop
+            // around a small dot. The ball always shows its own colour (even with a ring).
+            val base = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#8E7BFF") }.getOrDefault(ACCENT)
+            val ringW = (sizePx * 0.055f).toInt().coerceAtLeast((1.5f*d).toInt())
+            val ballInset = if (ringColor != null) (ringW * 2.1f).toInt() else 0
+            fr.addView(View(this).apply {
+                background = orbDrawable(if (custom && !colourVal.startsWith("#")) "__pick__" else colourVal, base, false, d)
+                layoutParams = android.widget.FrameLayout.LayoutParams(sizePx - ballInset*2, sizePx - ballInset*2, Gravity.CENTER)
+            })
+            if (ringColor != null) fr.addView(View(this).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL
+                    setColor(Color.TRANSPARENT); setStroke(ringW, ringColor) }
+                layoutParams = android.widget.FrameLayout.LayoutParams(sizePx, sizePx, Gravity.CENTER)
+            })
+        } else {
+            // Straight-on (orthogonal) flat pad; the ring is a rounded-rect FRAME
+            // drawn by the same drawable — never a circle.
+            val tint = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#C9C9C9") }.getOrDefault(0xFFC9C9C9.toInt())
+            fr.addView(View(this).apply {
+                background = PerspectivePad(tint, d, ringColor)
+                layoutParams = android.widget.FrameLayout.LayoutParams(sizePx, (sizePx*0.86f).toInt(), Gravity.CENTER)
+            })
+        }
+        if (custom) fr.addView(iconView("ic_dropper", 18, Color.WHITE, d).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams((18*d).toInt(), (18*d).toInt(), Gravity.CENTER)
+        })
+        return fr
+    }
+
+    /** Generic horizontal coverflow: centre tile magnifies; settling on a tile
+     *  selects it; tapping a custom tile fires [onCustom]. */
+    private fun coverflowStrip(items: List<Triple<String, String, Boolean>>, selIndex: Int,
+                               render: (String, Int, Boolean) -> View,
+                               onPick: (String) -> Unit, onCustom: () -> Unit, d: Float): View {
+        val slot = (88*d).toInt(); val base = (58*d).toInt(); val cellH = (94*d).toInt()
+        val hsv = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val side = (resources.displayMetrics.widthPixels / 2 - slot / 2).coerceAtLeast(0)
+        fun spacer() = View(this).apply { layoutParams = LinearLayout.LayoutParams(side, 1) }
+        rowv.addView(spacer())
+        val cells = ArrayList<LinearLayout>()
+        items.forEachIndexed { i, (value, label, custom) ->
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; isClickable = true
+                layoutParams = LinearLayout.LayoutParams(slot, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            cell.addView(android.widget.FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(slot, cellH)
+                addView(render(value, base, custom),
+                    android.widget.FrameLayout.LayoutParams(base, base, Gravity.CENTER))
+            })
+            cell.addView(TextView(this).apply {
+                text = label; textSize = 12f; gravity = Gravity.CENTER; setTextColor(SUB)
+                setPadding(0, (2*d).toInt(), 0, 0)
+            })
+            cell.setOnClickListener {
+                centerCell(hsv, cell)
+                if (custom) onCustom() else onPick(value)
+            }
+            cells.add(cell); rowv.addView(cell)
+        }
+        rowv.addView(spacer())
+        hsv.addView(rowv)
+
+        fun applyMag() {
+            val center = hsv.scrollX + hsv.width / 2f
+            val r = slot * 1.7f
+            cells.forEach { c ->
+                val cc = c.left + c.width / 2f
+                val f = (1f - Math.abs(cc - center) / r).coerceIn(0f, 1f)
+                val s = 0.62f + 0.55f * f * f
+                c.scaleX = s; c.scaleY = s; c.alpha = 0.45f + 0.55f * f
+                (c.getChildAt(1) as? TextView)?.setTextColor(if (f > 0.86f) ACCENT else SUB)
+            }
+        }
+        val settle = Runnable {
+            val center = hsv.scrollX + hsv.width / 2f
+            var best = -1; var bd = Float.MAX_VALUE
+            cells.forEachIndexed { i, c -> val cc = c.left + c.width / 2f
+                val dd = Math.abs(cc - center); if (dd < bd) { bd = dd; best = i } }
+            if (best >= 0) {
+                if (bd > 3*d) centerCell(hsv, cells[best])
+                val (v, _, custom) = items[best]
+                if (!custom) onPick(v)
+            }
+        }
+        hsv.setOnScrollChangeListener { _, _, _, _, _ ->
+            applyMag(); hsv.removeCallbacks(settle); hsv.postDelayed(settle, 150)
+        }
+        hsv.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                hsv.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                if (selIndex in cells.indices) centerCell(hsv, cells[selIndex])
+                applyMag()
+            }
+        })
+        return hsv
+    }
+
+    private fun centerCell(hsv: HorizontalScrollView, cell: View) {
+        hsv.smoothScrollTo((cell.left + cell.width / 2 - hsv.width / 2).coerceAtLeast(0), 0)
+    }
+
+    /** Second-language picker: compact symbolic code chips (Fr, Es, De…) in a grid. */
+    private fun langChips(d: Float): View {
+        // pref value, symbolic code, full name
+        val langs = listOf(
+            Triple("off", "En", "English"), Triple("hi", "Hi", "Hindi"), Triple("es", "Es", "Spanish"),
+            Triple("fr", "Fr", "French"), Triple("de", "De", "German"), Triple("it", "It", "Italian"),
+            Triple("pt", "Pt", "Portuguese"), Triple("nl", "Nl", "Dutch"), Triple("pl", "Pl", "Polish"),
+            Triple("tr", "Tr", "Turkish"), Triple("id", "Id", "Indonesian"), Triple("ro", "Ro", "Romanian"))
+        val grid = android.widget.GridLayout(this).apply {
+            columnCount = 4
+            setPadding(0, (8*d).toInt(), 0, (4*d).toInt())
+        }
+        val chips = ArrayList<Pair<String, LinearLayout>>()
+        fun restyle() {
+            val cur = prefs.getString("lang2", "off") ?: "off"
+            chips.forEach { (v, cell) ->
+                val sel = v == cur
+                cell.background = GradientDrawable().apply {
+                    cornerRadius = 16*d; setColor(if (sel) SEGSEL else SEG)
+                    setStroke(((if (sel) 1.6f else 1f)*d).toInt(), if (sel) ACCENT else Color.parseColor("#2A2738"))
+                }
+                (cell.getChildAt(0) as? TextView)?.setTextColor(if (sel) FG else Color.parseColor("#B7B3CC"))
+                (cell.getChildAt(1) as? TextView)?.setTextColor(if (sel) ACCENT else SUB)
+            }
+        }
+        langs.forEach { (v, code, name) ->
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true
+                setPadding((6*d).toInt(), (10*d).toInt(), (6*d).toInt(), (9*d).toInt())
+                addView(TextView(this@SettingsActivity).apply {
+                    text = code; textSize = 20f; gravity = Gravity.CENTER
+                    setTypeface(typeface, Typeface.BOLD); letterSpacing = 0.02f
+                })
+                addView(TextView(this@SettingsActivity).apply {
+                    text = name; textSize = 10.5f; gravity = Gravity.CENTER
+                    setPadding(0, (2*d).toInt(), 0, 0)
+                })
+                setOnClickListener { prefs.edit().putString("lang2", v).apply(); restyle(); notifyChanged() }
+            }
+            cell.layoutParams = android.widget.GridLayout.LayoutParams().apply {
+                width = 0
+                columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
+                setMargins((4*d).toInt(), (4*d).toInt(), (4*d).toInt(), (4*d).toInt())
+            }
+            grid.addView(cell)
+            chips.add(v to cell)
+        }
+        restyle()
+        return grid
+    }
+
+
+    private fun buildTyping(d: Float) {
+        add(boolCar("Auto-capitalize sentences", "autocap_on", true, d, "Capitalizes the first letter and letters after . ! ?"))
+        add(boolCar("Double-space inserts period", "dblspace_on", true, d, "Tap space twice to end a sentence with “. ”."))
+        add(boolCar("Auto-replace spelling mistakes", "autocorrect_on", true, d, "Corrects typos on space. Tune how boldly it acts below."))
+        add(boolCar("Auto-close brackets", "auto_pair", true, d, "Typing ( [ { drops in the matching closer; typing the closer when it's next steps over it."))
+        add(boolCar("Continue lists", "list_continue", true, d, "Enter inside a bullet/numbered list adds the next marker; an empty marker ends it."))
+        add(hint("Tip: the spacebar is full-width — pull it RIGHT for a comma, LEFT for a period.", d))
+
+        add(carSelect("Correction strength", "ac_strength", "balanced", listOf(
+            Opt("gentle","Gentle", seg = "Soft"),
+            Opt("balanced","Balanced", seg = "Std"),
+            Opt("aggressive","Aggressive", seg = "Bold")
+        ), d, "Gentle fixes only known typos (teh→the). Balanced adds confident one-letter fixes. Aggressive also corrects fat-finger and two-letter slips. Valid words are never changed."))
+
+        add(sectionHeader("Extra Dictionaries", d))
+        add(hint("Add specialist words to suggestions and spell-check. On-device only.", d))
+        add(boolCar("Tech & coding terms", "dict_tech", false, d, "api, async, kotlin, webhook, endpoint…"))
+        add(boolCar("Internet slang", "dict_slang", false, d, "lol, tbh, lowkey, ngl, vibe…"))
+        add(boolCar("Common names", "dict_names", false, d, "Stops everyday first names being autocorrected."))
+
+        add(sectionHeader("Second Language", d))
+        add(hint("Suggestions interleave English with your pick, ranked by likelihood. All on-device, same Latin layout.", d))
+        add(langChips(d))
+
+        add(sectionHeader("Voice, Draw & Sign", d))
+        val micOk = androidx.core.content.ContextCompat.checkSelfPermission(
+            this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        add(hint("Open the keyboard's tools panel (the clipboard icon) — it now has Voice, Draw (handwriting → text) and Sign (insert your signature) tabs alongside Clipboard, GIFs and Symbols. Voice needs microphone access, used only while you dictate.", d))
+        if (!micOk) add(actionButton("Enable microphone for voice typing", d) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
+        }) else add(hint("✓ Microphone enabled.", d))
+
+        add(sectionHeader("Snippets", d))
+        add(EditText(this).apply {
+            setText(prefs.getString("snippets", "") ?: "")
+            hint = "/addr=221B Baker Street, London\n/sig=Sent from Clackpad"
+            setTextColor(FG); setHintTextColor(Color.parseColor("#555566")); textSize = 15f
+            setBackgroundColor(CARD)
+            setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3
+            addTextChangedListener(simpleWatcher { prefs.edit().putString("snippets", it).apply(); notifyChanged() })
+        })
+        add(hint("One per line as shortcut=expansion. Type the shortcut then space to expand. Stored on-device only.", d))
+        add(hint("Code Mode auto-enables in IDE/terminal apps: a code-symbol strip plus long-press variants (F→false, T→true, N→null…).", d))
+    }
+
+    private fun buildFeedback(d: Float) {
+        add(boolCar("Key press popup", "popup_on", true, d, "Shows a floating bubble above each key when tapped."))
+        add(boolCar("Vibrate on keypress", "vibrate_on", true, d, "Short haptic tap on each keypress."))
+        add(intSlider("Haptics intensity", "haptics_intensity_int", 0, 10, 7, d, "0 = off · 10 = maximum. Scales all vibration."))
+
+        add(sectionHeader("Key Click Sound", d))
+        add(hint("Tap a tile to choose; tap ▶ to preview. Tap Custom (paperclip) to load your own short clip (≈ under 500 KB) — copied on-device.", d))
+        add(buildSoundTiles(d))
+    }
+
+    private fun gifsDir(): java.io.File =
+        java.io.File(filesDir, "gifs").apply { if (!exists()) mkdirs() }
+
+    private fun buildGifs(d: Float) {
+        add(hint("Your own GIF collection — kept entirely on this device. No search, no network, no third party. Add GIFs from your gallery, then tap them on the keyboard's GIFs tab (next to Clipboard) to drop them into chats that accept rich media.", d))
+        add(actionButton("➕  Add a GIF from your device", d) { pickGif() })
+
+        val files = gifsDir().listFiles { f -> f.isFile && f.name.endsWith(".gif", true) }
+            ?.sortedByDescending { it.lastModified() } ?: emptyArray<java.io.File>().toList()
+        if (files.isEmpty()) {
+            add(hint("No GIFs yet. Tap “Add a GIF” to import one.", d)); return
+        }
+        add(sectionHeader("${files.size} GIF${if (files.size == 1) "" else "s"}", d))
+        val grid = android.widget.GridLayout(this).apply {
+            columnCount = 3; setPadding(0, (8*d).toInt(), 0, (4*d).toInt())
+        }
+        files.forEach { f ->
+            val cell = android.widget.FrameLayout(this).apply {
+                layoutParams = android.widget.GridLayout.LayoutParams().apply {
+                    width = 0; height = (104*d).toInt()
+                    columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
+                    setMargins((5*d).toInt(), (5*d).toInt(), (5*d).toInt(), (5*d).toInt())
+                }
+            }
+            cell.addView(ImageView(this).apply {
+                setImageBitmap(runCatching { android.graphics.BitmapFactory.decodeFile(f.absolutePath) }.getOrNull())
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = GradientDrawable().apply { cornerRadius = 14*d; setColor(Color.parseColor("#15151C")) }
+                clipToOutline = true
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            })
+            cell.addView(TextView(this).apply {
+                text = "×"; textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCCE5484D.toInt()) }
+                val s = (30*d).toInt()
+                layoutParams = android.widget.FrameLayout.LayoutParams(s, s, Gravity.TOP or Gravity.END).apply {
+                    setMargins(0, (4*d).toInt(), (4*d).toInt(), 0)
+                }
+                isClickable = true
+                setOnClickListener { f.delete(); notifyChanged(); showSection("gifs") }
+            })
+            grid.addView(cell)
+        }
+        add(grid)
+    }
+
+    private fun pickGif() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "image/gif"
+        }
+        try { startActivityForResult(intent, REQ_GIF) }
+        catch (e: Exception) { toast("Couldn't open the picker.") }
+    }
+
+    private fun importGif(uri: Uri) {
+        try {
+            val out = java.io.File(gifsDir(), "gif_${System.nanoTime()}.gif")
+            contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { o ->
+                    var total = 0L; val buf = ByteArray(8192); var n: Int
+                    while (input.read(buf).also { n = it } > 0) {
+                        total += n
+                        if (total > 12_000_000L) { o.close(); out.delete(); toast("That GIF is too large (max ~12 MB)."); return }
+                        o.write(buf, 0, n)
+                    }
+                }
+            } ?: run { toast("Couldn't read that file."); return }
+            toast("GIF added."); showSection("gifs")
+        } catch (e: Exception) { toast("Couldn't import that GIF.") }
+    }
+
+    private fun buildAi(d: Float) {
+        val aiStatus = TextView(this).apply {
+            text = "Checking device support…"; textSize = 13f
+            setTextColor(SUB); setPadding(0, (4*d).toInt(), 0, (10*d).toInt())
+        }
+        add(aiStatus)
+        AiEngine.get(this).checkSupport { ok ->
+            runOnUiThread {
+                aiStatus.text = if (ok)
+                    "Gemini Nano is available on this device — rewrite & tone tools are on."
+                else
+                    "Gemini Nano isn't available on this chipset. Smart complete still works; predictions use the on-device dictionary."
+                aiStatus.setTextColor(if (ok) ACCENT else SUB)
+            }
+        }
+        add(boolCar("AI next-word predictions", "ai_predict", true, d, "Augments suggestions with on-device AI when supported; falls back to the dictionary otherwise."))
+        add(boolCar("Smart sentence complete", "ai_complete", false, d, "Shows a “Complete →” chip at the end of a sentence."))
+        add(hint("On-device AI runs entirely on your device — no text leaves it. The optional setting below is the only thing that can use the network.", d))
+
+        add(sectionHeader("Bring Your Own AI", d))
+        add(hint("Off by default. Switch it on and enter your own OpenAI-compatible endpoint + key to power Rewrite & Complete on ANY device (even without on-device AI). Text is sent ONLY to the endpoint you set, ONLY when you tap an AI action. Your key is stored on this device only and never shared with us.", d))
+        add(boolCar("Use my own AI endpoint", "byo_enabled", false, d, "Routes AI Rewrite & Complete to your endpoint instead of on-device."))
+        add(byoField("Endpoint URL", "byo_endpoint", "https://api.openai.com/v1/chat/completions", false, d))
+        add(byoField("API key", "byo_key", "sk-…", true, d))
+        add(byoField("Model", "byo_model", "gpt-4o-mini", false, d))
+
+        add(sectionHeader("Downloadable On-device Model", d))
+        val have = LocalModelAi.isDownloaded(this)
+        val sizeMb = if (have) LocalModelAi.modelFile(this).length() / (1024 * 1024) else 0
+        add(hint(if (have)
+            "Model ready (${sizeMb} MB). Runs fully on-device — no network at all once downloaded. Turn it on to power Rewrite & Complete locally."
+        else
+            "Download a MediaPipe .task LLM (e.g. a Gemma model) to run AI entirely on-device — works on far more phones than the flagship-only on-device AI, and never uses the network once downloaded. Models are large (often 0.5–2 GB).", d))
+        add(byoField("Model URL (.task)", "localmodel_url", "https://…/model.task", false, d))
+        val statusTv = TextView(this).apply {
+            text = if (have) "Status: ready" else "Status: not downloaded"
+            textSize = 13f; setTextColor(if (have) ACCENT else SUB); setPadding(0, (4*d).toInt(), 0, (8*d).toInt())
+        }
+        add(statusTv)
+        add(actionButton(if (have) "Re-download model" else "Download model", d) {
+            downloadModel(prefs.getString("localmodel_url", "")?.trim() ?: "", statusTv)
+        })
+        add(actionButton("Import a .task file…", d) { pickModelFile() })
+        if (have) {
+            add(boolCar("Use my downloaded model", "localmodel_enabled", false, d,
+                "Routes AI Rewrite & Complete to the on-device model. (A configured BYO endpoint takes priority.)"))
+            add(actionButton("Delete model", d) {
+                LocalModelAi.reset(); LocalModelAi.modelFile(this).delete()
+                prefs.edit().putBoolean("localmodel_enabled", false).apply()
+                notifyChanged(); toast("Model deleted."); showSection("ai")
+            })
+        }
+    }
+
+    private fun pickModelFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+        }
+        try { startActivityForResult(intent, REQ_MODEL) }
+        catch (e: Exception) { toast("Couldn't open the picker.") }
+    }
+
+    private fun importModelFile(uri: Uri) {
+        Thread {
+            val ok = runCatching {
+                val dest = LocalModelAi.modelFile(this)
+                dest.parentFile?.mkdirs()
+                contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { o -> input.copyTo(o, 1 shl 16) }
+                }
+                dest.exists() && dest.length() > 1_000_000L
+            }.getOrDefault(false)
+            runOnUiThread {
+                if (ok) { LocalModelAi.reset(); toast("Model imported."); showSection("ai") }
+                else toast("Couldn't import that file.")
+            }
+        }.start()
+    }
+
+    /** Download a .task model via DownloadManager into app-specific external storage. */
+    private fun downloadModel(url: String, statusTv: TextView) {
+        if (url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
+            toast("Enter a valid model URL first."); return
+        }
+        val dm = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
+        val partName = "models/local.task.part"
+        java.io.File(getExternalFilesDir(null), partName).also { it.parentFile?.mkdirs(); if (it.exists()) it.delete() }
+        val req = android.app.DownloadManager.Request(Uri.parse(url)).apply {
+            setTitle("Clackpad on-device model")
+            setDescription("Downloading AI model…")
+            setDestinationInExternalFilesDir(this@SettingsActivity, null, partName)
+            setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            setAllowedOverMetered(true); setAllowedOverRoaming(true)
+        }
+        val id = runCatching { dm.enqueue(req) }.getOrElse { toast("Couldn't start download."); return }
+        statusTv.setTextColor(ACCENT)
+        pollModelDownload(dm, id, statusTv)
+    }
+
+    private fun pollModelDownload(dm: android.app.DownloadManager, id: Long, statusTv: TextView) {
+        if (currentSection != "ai" || !statusTv.isAttachedToWindow) return
+        val q = android.app.DownloadManager.Query().setFilterById(id)
+        val c = dm.query(q)
+        var reschedule = true
+        if (c != null && c.moveToFirst()) {
+            val status = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+            val sofar = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+            val total = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+            when (status) {
+                android.app.DownloadManager.STATUS_SUCCESSFUL -> {
+                    reschedule = false
+                    val part = java.io.File(getExternalFilesDir(null), "models/local.task.part")
+                    val dest = LocalModelAi.modelFile(this)
+                    runCatching { if (dest.exists()) dest.delete(); part.renameTo(dest); LocalModelAi.reset() }
+                    statusTv.text = "Status: ready"; toast("Model downloaded."); showSection("ai")
+                }
+                android.app.DownloadManager.STATUS_FAILED -> {
+                    reschedule = false; statusTv.text = "Status: download failed"; statusTv.setTextColor(RED)
+                }
+                else -> {
+                    val pct = if (total > 0) (sofar * 100 / total).toInt() else 0
+                    statusTv.text = if (total > 0) "Downloading… $pct%  (${sofar / (1024*1024)} / ${total / (1024*1024)} MB)"
+                        else "Downloading… ${sofar / (1024*1024)} MB"
+                }
+            }
+        }
+        c?.close()
+        if (reschedule) statusTv.postDelayed({ pollModelDownload(dm, id, statusTv) }, 800)
+    }
+
+    /** A labelled text field for the bring-your-own-AI config (key field is masked). */
+    private fun byoField(label: String, key: String, hintText: String, secret: Boolean, d: Float): View {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(0, (8*d).toInt(), 0, (4*d).toInt())
+        }
+        wrap.addView(TextView(this).apply {
+            text = label.uppercase(); textSize = 12f; setTextColor(SUB)
+            letterSpacing = 0.06f; setTypeface(null, Typeface.BOLD)
+        })
+        wrap.addView(EditText(this).apply {
+            setText(prefs.getString(key, "") ?: "")
+            hint = hintText
+            setTextColor(FG); setHintTextColor(Color.parseColor("#555566")); textSize = 15f
+            setBackgroundColor(CARD)
+            setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
+            inputType = if (secret)
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true)
+            addTextChangedListener(simpleWatcher { prefs.edit().putString(key, it.trim()).apply(); notifyChanged() })
+        })
+        return wrap
+    }
+
+    private fun buildAdvanced(d: Float) {
+        add(sectionHeader("Backup & Restore", d))
+        add(actionButton("Save configuration to file", d) { exportConfig() })
+        add(actionButton("Load configuration from file", d) { importConfigPick() })
+        add(hint("Saves all settings as a .json, or loads one to restore them. You can also open a saved Clackpad config from Files.", d))
+
+        add(sectionHeader("Play", d))
+        add(actionButton("Clackpad Culture — typing game", d) {
+            startActivity(Intent(this, GameActivity::class.java))
+        })
+        add(hint("A microscope typing-survival game where the keyboard is the controller.", d))
+        add(actionButton("Plain typing speed test", d) {
+            startActivity(Intent(this, TypingGameActivity::class.java))
+        })
+
+        buildProSection(d)
+    }
+
+    /** Clackpad Pro — one-time unlock. Lists perks; shows Unlock (with live price)
+     *  or an "unlocked" state, plus Restore. The whole keyboard stays free. */
+    private fun buildProSection(d: Float) {
+        add(sectionHeader("Clackpad Pro", d))
+        val pro = prefs.getBoolean("pro_unlocked", false)
+        add(hint("Clackpad is free forever — every key, gesture, the trackpad and glide typing. Pro is a one-time unlock that makes it yours and supports development.", d))
+
+        val perks = listOf(
+            "Hide the chin watermark — or engrave your own name",
+            "Custom chin skins & your own background image",
+            "Custom colours everywhere (keys, glow, trackball, caps LED)",
+            "Custom key-press sounds",
+            "Marble & glowing trackball finishes",
+            "On-device AI tools where supported"
+        )
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = 16*d
+                colors = intArrayOf(0xFF241F45.toInt(), 0xFF15131F.toInt())
+                orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                setStroke((1*d).toInt(), ACCENT)
+            }
+            setPadding((18*d).toInt(), (16*d).toInt(), (18*d).toInt(), (16*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (6*d).toInt() }
+        }
+        card.addView(TextView(this).apply {
+            text = if (pro) "Clackpad Pro — unlocked ✓" else "Clackpad Pro"
+            textSize = 19f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+        })
+        perks.forEach { p ->
+            card.addView(TextView(this).apply {
+                text = "•  $p"; textSize = 14f; setTextColor(if (pro) FG else SUB)
+                setPadding(0, (7*d).toInt(), 0, 0)
+            })
+        }
+        add(card)
+
+        if (pro) {
+            add(hint("Thank you for supporting Clackpad ♥", d))
+            return
+        }
+        val price = billing?.priceText ?: "$4.99"
+        add(actionButton("Unlock Clackpad Pro — $price  ·  one-time", d) {
+            val ok = billing?.launchPurchase(this) ?: false
+            if (!ok) toast("Pro will be purchasable once the app is live on Play. Hang tight!")
+        })
+        add(stepLink("Restore purchase", "", d).apply {
+            text = "Restore purchase"
+            setOnClickListener { billing?.queryOwned(); toast("Checking your purchases…") }
+        })
+    }
+
+    private fun buildAbout(d: Float) {
+        // Product card: logo + name + version.
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (6*d).toInt(), 0, (10*d).toInt())
+        }
+        val logoId = resources.getIdentifier("ic_launcher", "mipmap", packageName)
+        if (logoId != 0) head.addView(ImageView(this).apply {
+            setImageResource(logoId)
+            layoutParams = LinearLayout.LayoutParams((54*d).toInt(), (54*d).toInt())
+                .apply { rightMargin = (16*d).toInt() }
+        })
+        head.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(this@SettingsActivity).apply {
+                text = "Clackpad"; textSize = 22f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = "The tactile split keyboard  ·  v${appVersion()}"
+                textSize = 13f; setTextColor(SUB)
+            })
+        })
+        add(head)
+        add(hint("Metallic keycaps, a joystick & optical trackpad, glide typing and on-device AI. No keystrokes leave your device — nothing is collected, stored, or shared.", d))
+
+        add(sectionHeader("More from mdhv", d))
+        add(appCard("ic_animalcules", "Animalcules", "A living world of microbes in your pocket.",
+            "https://mdhv.xyz/animalcules", d))
+        add(appCard("ic_ide", "mdhv IDE", "A real code editor & LLM playground for mobile.",
+            "https://mdhv.xyz", d))
+
+        add(sectionHeader("Links", d))
+        add(stepLink("Website — mdhv.xyz", "https://mdhv.xyz", d))
+        add(stepLink("Privacy policy", "https://mdhv.xyz/clackpad/privacy", d))
+        add(hint("Icons: Streamline “Sharp” & Lucide sets (CC BY 4.0).", d))
+    }
+
+    private fun appVersion(): String =
+        runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "" }.getOrDefault("")
+
+    /** A tappable card promoting one of the developer's other apps. */
+    private fun appCard(iconRes: String, name: String, tagline: String, url: String, d: Float): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#101018")); cornerRadius = 16*d
+                setStroke((1*d).toInt(), Color.parseColor("#23202F"))
+            }
+            setPadding((16*d).toInt(), (14*d).toInt(), (16*d).toInt(), (14*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (8*d).toInt() }
+            isClickable = true
+            setOnClickListener {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+        }
+        // icon in a rounded tile
+        val tile = android.widget.FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = 13*d
+                colors = intArrayOf(0xFF2A2740.toInt(), 0xFF15131F.toInt())
+                orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                setStroke((1*d).toInt(), 0x33FFFFFF)
+            }
+            layoutParams = LinearLayout.LayoutParams((48*d).toInt(), (48*d).toInt())
+                .apply { rightMargin = (14*d).toInt() }
+        }
+        tile.addView(iconView(iconRes, 26, FG, d).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                (26*d).toInt(), (26*d).toInt(), Gravity.CENTER)
+        })
+        row.addView(tile)
+        row.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(TextView(this@SettingsActivity).apply {
+                text = name; textSize = 16f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = tagline; textSize = 12.5f; setTextColor(SUB)
+            })
+        })
+        row.addView(TextView(this).apply {
+            text = "↗"; textSize = 18f; setTextColor(ACCENT)
+            setPadding((10*d).toInt(), 0, 0, 0)
+        })
+        return row
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  CONTROL IDIOMS
+    // ════════════════════════════════════════════════════════════════════════
+
+    /** Logo keycap mark, centred. */
+    private fun logoMark(d: Float, big: Boolean): View {
+        val sz = if (big) 64 else 40
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, (if (big) 16 else 6).times(d).toInt(), 0, 0)
+        }
+        // Use the monochrome vector (white asterisk on transparent) so the logo
+        // looks crisp at any size and matches the adaptive icon's intent — not the
+        // legacy keycap PNG which shows a white keycap with a black asterisk.
+        val monoId = resources.getIdentifier("ic_launcher_monochrome", "drawable", packageName)
+        val logoId = if (monoId != 0) monoId else resources.getIdentifier("ic_keys", "drawable", packageName)
+        if (logoId != 0) {
+            box.addView(ImageView(this).apply {
+                setImageResource(logoId)
+                setColorFilter(FG)
+                layoutParams = LinearLayout.LayoutParams((sz*d).toInt(), (sz*d).toInt())
+            })
+        }
+        return box
+    }
+
+    private data class Opt(
+        val value: String, val label: String,
+        val icon: String? = null, val swatch: Int? = null, val seg: String? = null,
+        val danger: Boolean = false
+    )
+
+    /**
+     * Car-button exclusive select (per the mockups): a flat dark bar of physical
+     * segments split by tall metallic dividers. The chosen segment's glyph lights
+     * up bright white — or red for a destructive “Off” — and its name shows
+     * beneath. No highlight box. Writes [key] as a String pref unless [onPick] is
+     * supplied (then the caller persists the derived value).
+     */
+    private fun carSelect(
+        sectionTitle: String?, key: String, def: String, options: List<Opt>,
+        d: Float, hintText: String?, caseInsensitive: Boolean = false,
+        picker: Boolean = false, luminous: Boolean = false, onPick: ((String) -> Unit)? = null
+    ): View {
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (sectionTitle != null) wrap.addView(sectionHeader(sectionTitle, d))
+        if (hintText != null) wrap.addView(hint(hintText, d))
+
+        val labelBelow = TextView(this).apply {
+            textSize = 14f; setTextColor(FG); gravity = Gravity.CENTER
+            setPadding(0, (12*d).toInt(), 0, 0)
+        }
+        // The whole set is ONE physical bar. Buttons are divided by thin black
+        // lines; a metallic fret-coloured pill sits on top of each line and is
+        // ringed by a black outline the same thickness as the line, so it reads
+        // as seated in the seam.
+        val lineT = (2.5f*d).toInt().coerceAtLeast(2)
+        val pillW = (8f*d).toInt().coerceAtLeast(7)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#212124"), Color.parseColor("#161618"))).apply { cornerRadius = 16*d }
+            clipToOutline = true
+        }
+        val pillColors = fretPillColors(prefs.getString("fret_colorway", "silver") ?: "silver")
+        // A colour row (any swatch option) fills each segment edge-to-edge, so its
+        // dividers are full-height metallic pills with NO dark gap flanking them —
+        // the colour butts straight up to the pill.
+        val isColourRow = options.any { it.swatch != null }
+        // The SAME seated metallic pill as every other car-button. On colour rows
+        // the area flanking the pill is filled with the neighbouring colours (not
+        // dark) so the colour butts straight up to the pill — no grey/dark strip.
+        fun divider(leftCol: Int?, rightCol: Int?): View {
+            val fr = android.widget.FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(pillW, LinearLayout.LayoutParams.MATCH_PARENT)
+            }
+            if (isColourRow && leftCol != null && rightCol != null) {
+                fr.addView(View(this).apply {   // left segment's colour
+                    setBackgroundColor(darken(leftCol, 0.20f))
+                    layoutParams = android.widget.FrameLayout.LayoutParams(
+                        pillW/2, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START)
+                })
+                fr.addView(View(this).apply {   // right segment's colour
+                    setBackgroundColor(darken(rightCol, 0.20f))
+                    layoutParams = android.widget.FrameLayout.LayoutParams(
+                        pillW - pillW/2, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
+                })
+            } else {
+                fr.addView(View(this).apply {   // full-height black dividing line
+                    setBackgroundColor(Color.BLACK)
+                    layoutParams = android.widget.FrameLayout.LayoutParams(
+                        lineT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL)
+                })
+            }
+            fr.addView(View(this).apply {   // metallic seated pill on top, black-outlined
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, pillColors).apply {
+                    cornerRadius = pillW/2f; setStroke(lineT, Color.BLACK)
+                }
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    pillW, (54*d).toInt(), Gravity.CENTER)
+            })
+            return fr
+        }
+        val segViews = ArrayList<Triple<String, LinearLayout, Boolean>>()
+        options.forEachIndexed { i, opt ->
+            if (i > 0) container.addView(divider(options[i-1].swatch, opt.swatch))
+            val seg = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                minimumHeight = (80*d).toInt(); isClickable = true
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                setPadding((4*d).toInt(), (12*d).toInt(), (4*d).toInt(), (12*d).toInt())
+            }
+            when {
+                opt.icon != null -> seg.addView(iconView(opt.icon, 38, SUB, d))
+                opt.swatch != null -> { /* whole segment is filled with the colour in restyle() */ }
+                // Only used where an icon truly can't convey it (ctrl/alt, languages):
+                // render in refined SMALL CAPS, true to the car-button style.
+                else -> seg.addView(TextView(this).apply {
+                    text = (opt.seg ?: opt.label).uppercase(); textSize = 13f
+                    letterSpacing = 0.10f; setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(SUB); gravity = Gravity.CENTER
+                })
+            }
+            container.addView(seg)
+            segViews.add(Triple(opt.value, seg, opt.danger))
+        }
+        val presetValues = options.map { it.value }
+        // Optional "custom colour" segment that opens the HSV picker.
+        if (picker) {
+            container.addView(divider(options.lastOrNull()?.swatch, options.lastOrNull()?.swatch))
+            val seg = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                minimumHeight = (80*d).toInt(); isClickable = true
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                setPadding((4*d).toInt(), (12*d).toInt(), (4*d).toInt(), (12*d).toInt())
+            }
+            seg.addView(iconView("ic_dropper", 32, SUB, d))
+            container.addView(seg)
+            seg.setOnClickListener {
+                val curC = runCatching { Color.parseColor(prefs.getString(key, def) ?: def) }.getOrDefault(ACCENT)
+                ColorPickerDialog.show(this, curC) { c ->
+                    prefs.edit().putString(key, String.format("#%06X", 0xFFFFFF and c)).apply()
+                    onPick?.invoke(prefs.getString(key, def) ?: def)
+                    reRenderSection()   // re-render to reflect the pick (keeps scroll)
+                }
+            }
+            segViews.add(Triple("__custom__", seg, false))
+        }
+
+        fun isCustom(cur: String) = picker && presetValues.none {
+            if (caseInsensitive) it.equals(cur, true) else it == cur
+        }
+        fun restyle() {
+            val cur = prefs.getString(key, def) ?: def
+            val custom = isCustom(cur)
+            segViews.forEachIndexed { idx, (value, seg, danger) ->
+                val sel = if (value == "__custom__") custom
+                          else if (caseInsensitive) value.equals(cur, true) else value == cur
+                val opt = if (value == "__custom__") null else options.getOrNull(idx)
+                if (opt?.swatch != null) {
+                    // whole segment filled edge-to-edge with the colour (selected gets
+                    // a glossy sheen, others dimmed). Colour rows use full-height pill
+                    // dividers so no grey strip flanks the colour.
+                    seg.background = colourSegBg(opt.swatch, sel, d, luminous)
+                } else {
+                    // the eyedropper shows the chosen colour when a custom value is active
+                    val tint = if (value == "__custom__" && sel)
+                            runCatching { Color.parseColor(cur) }.getOrDefault(FG)
+                        else if (sel) (if (danger) RED else FG) else SUB
+                    when (val child = seg.getChildAt(0)) {
+                        is ImageView -> child.setColorFilter(tint)
+                        is TextView -> child.setTextColor(tint)
+                        else -> {}
+                    }
+                }
+            }
+            labelBelow.text = if (custom) "Custom  $cur"
+                else options.firstOrNull {
+                    if (caseInsensitive) it.value.equals(cur, true) else it.value == cur
+                }?.label ?: ""
+        }
+
+        segViews.forEach { (value, seg, _) ->
+            if (value == "__custom__") return@forEach   // its own handler opens the picker
+            seg.setOnClickListener {
+                prefs.edit().putString(key, value).apply()
+                onPick?.invoke(value)
+                restyle(); notifyChanged()
+            }
+        }
+        restyle()
+        wrap.addView(container, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = (8*d).toInt() })
+        wrap.addView(labelBelow)
+        wrap.addView(spacer(d, 10))
+        return wrap
+    }
+
+    /** Vertical metallic gradient for the car-button divider pills, matching the
+     *  keyboard's fret colourways (silver / black / violet / forest / gold). */
+    private fun fretPillColors(fretCw: String): IntArray = when (fretCw) {
+        "black"  -> intArrayOf(0xFF3a3a3a.toInt(), 0xFF2a2a2a.toInt(), 0xFF151515.toInt())
+        "violet" -> intArrayOf(0xFF8e80f0.toInt(), 0xFF6a5bd0.toInt(), 0xFF3a2d80.toInt())
+        "forest" -> intArrayOf(0xFF6cba6e.toInt(), 0xFF4a8a4c.toInt(), 0xFF244a26.toInt())
+        "gold"   -> intArrayOf(0xFFfbe89a.toInt(), 0xFFd4ad48.toInt(), 0xFF8a6b22.toInt())
+        else     -> intArrayOf(0xFFe2e2e2.toInt(), 0xFFb0b0b0.toInt(), 0xFF6e6e6e.toInt()) // silver
+    }
+
+    private fun swatchBg(color: Int, selected: Boolean, d: Float) = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL; setColor(color)
+        setStroke(((if (selected) 2.5f else 1f)*d).toInt(), if (selected) Color.WHITE else 0x44FFFFFF)
+    }
+
+    /**
+     * Whole-button colour fill for colour car-selects; selected gets a white ring.
+     * [luminous] gives a glossy radial "orb" finish so the trackball-colour buttons
+     * read like the actual trackball (material honesty).
+     */
+    private fun colourSegBg(color: Int, selected: Boolean, d: Float, luminous: Boolean = false): GradientDrawable {
+        // Selection is shown by GLOW, not a box: the chosen colour gets a bright
+        // glossy sheen; the others are dimmed. No outline (the white ring was the
+        // "boxed" look). Flush, edge-to-edge fill (rounded corners come from the
+        // container's clipToOutline).
+        val g = if (luminous) GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(lighten(color, if (selected) 0.72f else 0.45f), color,
+                        darken(color, if (selected) 0.30f else 0.45f))).apply {
+                    gradientType = GradientDrawable.RADIAL_GRADIENT
+                    setGradientCenter(0.40f, 0.33f)
+                    gradientRadius = 72 * d
+                }
+                // Flat, elegant solid panels (like the dark car-buttons), not glossy
+                // plastic strips: a whisper of top sheen on the selected colour, the
+                // rest a calm, slightly-dimmed solid. Selection reads from the sheen.
+                else GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    if (selected) intArrayOf(lighten(color, 0.14f), color, darken(color, 0.06f))
+                    else intArrayOf(darken(color, 0.20f), darken(color, 0.26f)))
+        g.cornerRadius = 0f
+        return g
+    }
+    private fun lighten(c: Int, f: Float): Int = Color.rgb(
+        (Color.red(c)   + (255 - Color.red(c))   * f).toInt().coerceIn(0,255),
+        (Color.green(c) + (255 - Color.green(c)) * f).toInt().coerceIn(0,255),
+        (Color.blue(c)  + (255 - Color.blue(c))  * f).toInt().coerceIn(0,255))
+    private fun darken(c: Int, f: Float): Int = Color.rgb(
+        (Color.red(c)   * (1 - f)).toInt().coerceIn(0,255),
+        (Color.green(c) * (1 - f)).toInt().coerceIn(0,255),
+        (Color.blue(c)  * (1 - f)).toInt().coerceIn(0,255))
+
+    /**
+     * Trackball-colour selector presented like a material library in a 3D tool:
+     * each option is a lit preview sphere sitting on a small studio "stage" tile
+     * (soft floor + contact shadow), in a grid. Glossy colour materials cast a
+     * coloured glow; matte marble materials cast a dark ground shadow. The last
+     * tile is an eyedropper for any custom colour. (Material honesty throughout.)
+     */
+    private fun orbPicker(key: String, def: String, d: Float): View {
+        val presets = listOf(
+            "#8E7BFF" to "Violet", "#6e6e6e" to "Graphite", "#E53935" to "Red",
+            "#1E88E5" to "Blue", "#43A047" to "Green", "#F9A825" to "Gold",
+            "marble:pearl" to "Pearl", "marble:onyx" to "Onyx")
+        val items = presets + listOf("__pick__" to "Custom")
+        val cur = prefs.getString(key, def) ?: def
+        fun choose(v: String) { prefs.edit().putString(key, v).apply(); notifyChanged(); reRenderSection() }
+
+        // Bare orbs (no cards) on a fixed-width slot each, so the selected one can
+        // grow and glow without shifting its neighbours.
+        val slot = (96*d).toInt()
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (12*d).toInt(), 0, (4*d).toInt()) }
+        items.forEach { (v, label) ->
+            val isCustom = v == "__pick__"
+            val sel = if (isCustom) presets.none { it.first.equals(cur, true) } else v.equals(cur, true)
+            val orbVal = if (isCustom && !sel) "__pick__" else if (isCustom) cur else v
+            val baseColor = runCatching { Color.parseColor(if (v.startsWith("#")) v else cur) }.getOrDefault(ACCENT)
+            rowv.addView(orbSlot(orbVal, label, sel, isCustom, baseColor, slot, d) {
+                if (isCustom) {
+                    val init = runCatching { Color.parseColor(cur) }.getOrDefault(ACCENT)
+                    ColorPickerDialog.show(this, init) { c -> choose(String.format("#%06X", 0xFFFFFF and c)) }
+                } else choose(v)
+            })
+        }
+        scroller.addView(rowv)
+        return scroller
+    }
+
+    /** One orb in a fixed-width slot: selected → bigger + a coloured glow halo. */
+    private fun orbSlot(value: String, label: String, sel: Boolean, custom: Boolean,
+                        baseColor: Int, slot: Int, d: Float, onTap: () -> Unit): View {
+        val orbSz = ((if (sel) 70 else 48) * d).toInt()
+        val box = (84*d).toInt()
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; isClickable = true
+            layoutParams = LinearLayout.LayoutParams(slot, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setOnClickListener { onTap() }
+        }
+        val frame = android.widget.FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(slot, box)
+        }
+        if (sel) {
+            // coloured glow halo behind the chosen orb
+            val glowC = if (custom) ACCENT else baseColor
+            frame.addView(View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL; gradientType = GradientDrawable.RADIAL_GRADIENT
+                    gradientRadius = 44 * d
+                    colors = intArrayOf((glowC and 0x00FFFFFF) or 0x99000000.toInt(), Color.TRANSPARENT)
+                }
+                layoutParams = android.widget.FrameLayout.LayoutParams((84*d).toInt(), (84*d).toInt(), Gravity.CENTER)
+            })
+        }
+        frame.addView(View(this).apply {
+            background = orbDrawable(value, baseColor, sel, d)
+            layoutParams = android.widget.FrameLayout.LayoutParams(orbSz, orbSz, Gravity.CENTER)
+        })
+        if (custom) frame.addView(iconView("ic_dropper", 20, Color.WHITE, d).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams((20*d).toInt(), (20*d).toInt(), Gravity.CENTER)
+        })
+        outer.addView(frame)
+        outer.addView(TextView(this).apply {
+            text = label; textSize = 12.5f; gravity = Gravity.CENTER
+            setTextColor(if (sel) ACCENT else SUB); setPadding(0, (6*d).toInt(), 0, 0)
+        })
+        return outer
+    }
+
+    /**
+     * Keycap-shape picker as a horizontal strip of live mini-keycap previews
+     * (matches the rows & rails tiles). Each tile draws a representative cap with
+     * the shape's silhouette + gloss and an "A"; tap to select.
+     */
+    private fun keyShapeCards(d: Float): View {
+        // Candy / Jellybean / Blocky are parked for now (revisiting later).
+        val shapes = listOf(
+            "soft" to "Soft", "sharp" to "Sharp", "angled" to "Angled")
+        var cur = prefs.getString("key_style", "soft") ?: "soft"
+        // Reset any parked shape so it can't override the colourway on the live keys.
+        if (shapes.none { it.first == cur }) { cur = "soft"; prefs.edit().putString("key_style", "soft").apply() }
+        val tile = (104*d).toInt()
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (10*d).toInt(), 0, (4*d).toInt()) }
+        // Restyle the tiles in place on tap (no section re-render) so the strip's
+        // horizontal scroll position never jumps back to the start.
+        val tiles = ArrayList<Triple<String, android.widget.FrameLayout, TextView>>()
+        fun restyleTiles() {
+            tiles.forEach { (key, frame, lbl) ->
+                val s = key.equals(cur, true)
+                // Selection ring is drawn as a FOREGROUND overlay so the full-bleed
+                // snapshot can't hide it (a background stroke would sit underneath).
+                frame.foreground = GradientDrawable().apply {
+                    cornerRadius = 16*d
+                    setStroke(((if (s) 2.5f else 1f)*d).toInt(),
+                        if (s) ACCENT else Color.parseColor("#2A2738"))
+                }
+                lbl.setTextColor(if (s) ACCENT else SUB)
+            }
+        }
+        shapes.forEach { (key, label) ->
+            val sel = key.equals(cur, true)
+            val outer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                isClickable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { rightMargin = (12*d).toInt() }
+            }
+            val frame = android.widget.FrameLayout(this).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = 16*d
+                    colors = intArrayOf(0xFF2B2B33.toInt(), 0xFF141418.toInt())
+                    orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                    setStroke(((if (sel) 2.5f else 1f)*d).toInt(),
+                        if (sel) ACCENT else Color.parseColor("#2A2738"))
+                }
+                clipToOutline = true
+                layoutParams = LinearLayout.LayoutParams(tile, tile)
+            }
+            // A real 2×2 keycap snapshot (rendered from the live keyboard CSS by
+            // tools/keycap-snapshot) so the preview is true-to-life.
+            val snapId = resources.getIdentifier("keycap_$key", "drawable", packageName)
+            if (snapId != 0) frame.addView(android.widget.ImageView(this).apply {
+                setImageResource(snapId)
+                // the snapshot already carries the keyboard's dark deck, so fill the
+                // whole tile with it (CENTER_CROP) — reads as a real keyboard crop.
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER)
+            }) else frame.addView(keyCluster(key, sel, d).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+            })
+            outer.addView(frame)
+            val lbl = TextView(this).apply {
+                text = label; textSize = 13f; gravity = Gravity.CENTER
+                setTextColor(if (sel) ACCENT else SUB); setPadding(0, (9*d).toInt(), 0, 0)
+            }
+            outer.addView(lbl)
+            tiles.add(Triple(key, frame, lbl))
+            outer.setOnClickListener {
+                cur = key
+                prefs.edit().putString("key_style", key).apply()
+                restyleTiles(); notifyChanged()   // live preview updates; no scroll jump
+            }
+            rowv.addView(outer)
+        }
+        restyleTiles()   // set the initial selection ring (foreground overlay)
+        scroller.addView(rowv)
+        return scroller
+    }
+
+    /** A clustered 2×2 of mini keycaps (Q W / A S) rendered in [shape]. */
+    private fun keyCluster(shape: String, sel: Boolean, d: Float): View {
+        val keyW = (30*d).toInt(); val keyH = (28*d).toInt(); val gap = (4*d).toInt()
+        val letters = listOf(listOf("Q", "W"), listOf("A", "S"))
+        fun key(ch: String): View {
+            val fr = android.widget.FrameLayout(this).apply {
+                background = keycapPreview(shape, keyH, d)
+                layoutParams = LinearLayout.LayoutParams(keyW, keyH).apply { rightMargin = gap }
+            }
+            fr.addView(TextView(this).apply {
+                text = ch; textSize = 12f
+                setTextColor(if (sel) FG else Color.parseColor("#D8D8E0"))
+                setTypeface(null, Typeface.BOLD)
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+            })
+            return fr
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            letters.forEach { rowChars ->
+                addView(LinearLayout(this@SettingsActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    rowChars.forEach { addView(key(it)) }
+                }, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = gap })
+            }
+        }
+    }
+
+    /** A mini metallic keycap drawable shaped per [shape] (base + top gloss). */
+    private fun keycapPreview(shape: String, hPx: Int, d: Float): android.graphics.drawable.Drawable {
+        // Distinct radii so the shapes don't collide at small sizes.
+        val r = when (shape) {
+            "candy"     -> hPx / 2f           // full pill (very round)
+            "jellybean" -> hPx * 0.40f        // domed rounded-rect
+            "soft"      -> hPx * 0.26f
+            "angled"    -> hPx * 0.16f
+            "blocky"    -> hPx * 0.09f        // near-square
+            "sharp"     -> hPx * 0.06f        // crisp corners
+            else        -> hPx * 0.26f
+        }
+        // Blocky is matte/flat; candy is glossiest; others mid.
+        val body = when (shape) {
+            "blocky" -> intArrayOf(0xFF3A3A40.toInt(), 0xFF2A2A30.toInt(), 0xFF1D1D22.toInt())
+            else     -> intArrayOf(0xFF52525C.toInt(), 0xFF34343C.toInt(), 0xFF1C1C22.toInt())
+        }
+        val base = GradientDrawable(GradientDrawable.Orientation.TL_BR, body).apply {
+            cornerRadius = r; setStroke((1*d).toInt(), 0x2EFFFFFF)
+        }
+        // top specular gloss — bigger/wetter for candy, faint for blocky
+        val glossTop = when (shape) { "candy" -> 0xCCFFFFFF.toInt(); "jellybean" -> 0x99FFFFFF.toInt(); "blocky" -> 0x22FFFFFF.toInt(); else -> 0x60FFFFFF.toInt() }
+        val gloss = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(glossTop, 0x00FFFFFF)).apply { cornerRadius = r }
+        val layers = android.graphics.drawable.LayerDrawable(arrayOf(base, gloss))
+        // inset the gloss so it reads as a highlight sitting on the cap's upper half
+        val ins = (3*d).toInt()
+        layers.setLayerInset(1, ins, ins, ins, (hPx * 0.5f).toInt())
+        return layers
+    }
+
+    /** One material-preview tile: studio backdrop + lit sphere + contact shadow. */
+    private fun materialTile(value: String, selected: Boolean, custom: Boolean, d: Float,
+                             onTap: () -> Unit): View {
+        val orbSz = (46*d).toInt()
+        val fr = android.widget.FrameLayout(this).apply { isClickable = true; setOnClickListener { onTap() } }
+        val marble = value.startsWith("marble")
+        val baseColor = runCatching { Color.parseColor(if (value == "__pick__") "#2A2A33" else value) }
+            .getOrDefault(0xFF2A2A33.toInt())
+        // studio backdrop (soft top light → darker floor)
+        fr.addView(View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFF2B2B33.toInt(), 0xFF17171C.toInt(), 0xFF0E0E12.toInt())).apply {
+                cornerRadius = 14*d
+                setStroke(((if (selected) 2.5f else 1f)*d).toInt(),
+                    if (selected) ACCENT else Color.parseColor("#2A2738"))
+            }
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        })
+        // glossy → coloured glow; marble/custom → dark contact shadow on the floor
+        fr.addView(View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; gradientType = GradientDrawable.RADIAL_GRADIENT
+                colors = if (!marble && !custom)
+                    intArrayOf((baseColor and 0x00FFFFFF) or 0x88000000.toInt(), Color.TRANSPARENT)
+                else intArrayOf(0x88000000.toInt(), Color.TRANSPARENT)
+                gradientRadius = 26*d
+            }
+            layoutParams = android.widget.FrameLayout.LayoutParams((52*d).toInt(), (20*d).toInt(),
+                Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = (12*d).toInt() }
+        })
+        // the lit material sphere, resting just above the shadow
+        fr.addView(View(this).apply {
+            background = orbDrawable(value, baseColor, false, d)
+            layoutParams = android.widget.FrameLayout.LayoutParams(orbSz, orbSz, Gravity.CENTER).apply {
+                topMargin = -(6*d).toInt()
+            }
+        })
+        if (custom) fr.addView(iconView("ic_dropper", 22, Color.WHITE, d).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                (22*d).toInt(), (22*d).toInt(), Gravity.CENTER).apply { topMargin = -(6*d).toInt() }
+        })
+        return fr
+    }
+
+    private fun orbDrawable(value: String, baseColor: Int, selected: Boolean, d: Float) = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        gradientType = GradientDrawable.RADIAL_GRADIENT
+        gradientRadius = 46 * d              // wide enough that the colour fills the sphere
+        when (value) {
+            "marble:pearl" -> { setGradientCenter(0.40f, 0.34f)
+                colors = intArrayOf(0xFFFAFAFE.toInt(), 0xFFD2D2DC.toInt(), 0xFF9C9CA8.toInt()) }
+            "marble:onyx"  -> { setGradientCenter(0.40f, 0.34f)
+                colors = intArrayOf(0xFF5A5A66.toInt(), 0xFF2A2A32.toInt(), 0xFF101014.toInt()) }
+            "__pick__"     -> { setColor(Color.parseColor("#1A1A22")); gradientType = GradientDrawable.LINEAR_GRADIENT }
+            else           -> { setGradientCenter(0.42f, 0.36f)
+                colors = intArrayOf(lighten(baseColor, 0.55f), baseColor, darken(baseColor, 0.30f)) }
+        }
+        // No ring/border at all — the bare sphere reads cleaner.
+    }
+
+    /** Inline boolean rendered as a compact On/Off car button. */
+    private fun boolCar(label: String, key: String, def: Boolean, d: Float, hintText: String?): View {
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
+            setPadding(0, (10*d).toInt(), 0, 0) }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        row.addView(TextView(this).apply {
+            text = label; textSize = 16f; setTextColor(FG)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val seg = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = GradientDrawable().apply { cornerRadius = 12*d; setColor(SEG) }
+            setPadding((4*d).toInt(), (4*d).toInt(), (4*d).toInt(), (4*d).toInt())
+        }
+        lateinit var offTv: TextView; lateinit var onTv: TextView
+        fun cell(text: String) = TextView(this).apply {
+            this.text = text; textSize = 14f; gravity = Gravity.CENTER
+            setPadding((18*d).toInt(), (7*d).toInt(), (18*d).toInt(), (7*d).toInt())
+            isClickable = true
+        }
+        offTv = cell("Off"); onTv = cell("On")
+        fun restyle() {
+            val on = prefs.getBoolean(key, def)
+            onTv.background = GradientDrawable().apply { cornerRadius = 9*d; setColor(if (on) ACCENT else Color.TRANSPARENT) }
+            offTv.background = GradientDrawable().apply { cornerRadius = 9*d; setColor(if (!on) Color.parseColor("#3A3550") else Color.TRANSPARENT) }
+            onTv.setTextColor(if (on) Color.WHITE else SUB)
+            offTv.setTextColor(if (!on) FG else SUB)
+        }
+        onTv.setOnClickListener { prefs.edit().putBoolean(key, true).apply(); restyle(); notifyChanged() }
+        offTv.setOnClickListener { prefs.edit().putBoolean(key, false).apply(); restyle(); notifyChanged() }
+        restyle()
+        seg.addView(offTv); seg.addView(onTv)
+        row.addView(seg)
+        wrap.addView(row)
+        if (hintText != null) wrap.addView(hint(hintText, d))
+        return wrap
+    }
+
+    /**
+     * Multiselect preview cards for the independent layout flags. Each card is a
+     * SQUARE real snapshot of that detail on the actual keyboard (pre-rendered
+     * from keyboard.html); tap to toggle, the selected card lights its border.
+     */
+    private fun rowsRailsCards(d: Float): View {
+        data class Card(val key: String, val label: String, val img: String, val def: Boolean = false)
+        val cards = listOf(
+            Card("rails_on",   "Side rails",  "card_rails"),
+            Card("sym_row",    "Numbers",     "card_numbers"),
+            Card("punc_row",   "Punctuation", "card_punctuation"),
+            Card("adaptive_row","Adaptive",   "card_adaptive"),
+            Card("os7_sym",    "Alt glyphs",  "card_altglyph", def = true)
+        )
+        val side = (132*d).toInt()
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (10*d).toInt(), 0, (4*d).toInt()) }
+        cards.forEach { card ->
+            val outer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                isClickable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { rightMargin = (12*d).toInt() }
+            }
+            val frame = android.widget.FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(side, side)
+            }
+            val imgId = resources.getIdentifier(card.img, "drawable", packageName)
+            val img = ImageView(this).apply {
+                if (imgId != 0) setImageResource(imgId)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                background = GradientDrawable().apply { cornerRadius = 16*d; setColor(Color.parseColor("#0A0A0F")) }
+            }
+            val border = View(this)
+            frame.addView(img, android.widget.FrameLayout.LayoutParams(side, side))
+            frame.addView(border, android.widget.FrameLayout.LayoutParams(side, side))
+            outer.addView(frame)
+            val cap = TextView(this).apply {
+                text = card.label; textSize = 13f; setTextColor(SUB)
+                gravity = Gravity.CENTER; setPadding(0, (9*d).toInt(), 0, 0)
+            }
+            outer.addView(cap)
+            fun restyle() {
+                val on = prefs.getBoolean(card.key, card.def)
+                border.background = GradientDrawable().apply {
+                    cornerRadius = 16*d; setColor(Color.TRANSPARENT)
+                    setStroke(((if (on) 2.5f else 1f)*d).toInt(), if (on) ACCENT else Color.parseColor("#2A2738"))
+                }
+                img.alpha = if (on) 1f else 0.5f
+                cap.setTextColor(if (on) ACCENT else SUB)
+            }
+            outer.setOnClickListener {
+                prefs.edit().putBoolean(card.key, !prefs.getBoolean(card.key, card.def)).apply()
+                restyle(); notifyChanged()
+            }
+            restyle()
+            rowv.addView(outer)
+        }
+        scroller.addView(rowv)
+        return scroller
+    }
+
+    private fun spacer(d: Float, dp: Int) = View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (dp*d).toInt())
+    }
+
+    /** Float slider bound to a Float pref. */
+    private fun floatSlider(
+        label: String, key: String, min: Float, max: Float, step: Float, def: Float,
+        d: Float, hintText: String?, startIcon: Int? = null, endIcon: Int? = null
+    ): View {
+        val steps = Math.round((max - min) / step)
+        val cur = Math.round((prefs.getFloat(key, def) - min) / step).coerceIn(0, steps)
+        val defP = Math.round((def - min) / step).coerceIn(0, steps)
+        return sliderRow(label, hintText, steps, cur, defP, d, startIcon, endIcon) { p ->
+            prefs.edit().putFloat(key, min + p * step).apply(); notifyChanged()
+        }
+    }
+
+    /** Int slider bound to an Int pref. */
+    private fun intSlider(
+        label: String, key: String, min: Int, max: Int, def: Int, d: Float, hintText: String?
+    ): View {
+        val cur = (prefs.getInt(key, def) - min).coerceIn(0, max - min)
+        return sliderRow(label, hintText, max - min, cur, (def - min).coerceIn(0, max - min), d) { p ->
+            prefs.edit().putInt(key, min + p).apply(); notifyChanged()
+        }
+    }
+
+    /**
+     * A slider matching the mockup: thin track, a violet vertical-pill thumb, and
+     * a small tick marking the default value. [onSet] receives the 0..[max] step.
+     */
+    private fun sliderRow(
+        label: String, hintText: String?, max: Int, cur: Int, defProg: Int,
+        d: Float, startIcon: Int? = null, endIcon: Int? = null, onSet: (Int) -> Unit
+    ): View {
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
+            setPadding(0, (12*d).toInt(), 0, (6*d).toInt()) }
+        wrap.addView(TextView(this).apply {
+            text = label.uppercase(); textSize = 13f; setTextColor(FG)
+            setTypeface(null, Typeface.BOLD); letterSpacing = 0.08f
+        })
+        // Icons flanking the track REPLACE the text hint (e.g. comet ↔ swirly ribbon
+        // for the glide-trail length), giving the ends a visual meaning at a glance.
+        if (hintText != null && startIcon == null && endIcon == null) wrap.addView(hint(hintText, d))
+
+        val pill = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE; cornerRadius = 6*d; setColor(ACCENT)
+            setSize((11*d).toInt(), (26*d).toInt())
+        }
+        val frame = android.widget.FrameLayout(this).apply {
+            setPadding(0, (12*d).toInt(), 0, (8*d).toInt())
+        }
+        // default-value tick (sits behind the seekbar so the thumb covers it on default)
+        val tick = View(this).apply {
+            setBackgroundColor(Color.parseColor("#B9B2D8"))
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                (2*d).toInt().coerceAtLeast(2), (15*d).toInt(), Gravity.CENTER_VERTICAL or Gravity.START)
+        }
+        val seek = SeekBar(this).apply {
+            this.max = max; progress = cur
+            progressTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#3A3550"))
+            thumb = pill; thumbOffset = 0
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) { if (fromUser) onSet(p) }
+                override fun onStartTrackingTouch(sb: SeekBar) {}
+                override fun onStopTrackingTouch(sb: SeekBar) = onSet(sb.progress)
+            })
+        }
+        frame.addView(tick)
+        frame.addView(seek, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+        // position the default tick along the track once the seekbar is measured
+        seek.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val avail = seek.width - seek.paddingLeft - seek.paddingRight
+            if (avail > 0) {
+                val frac = if (max == 0) 0f else defProg.toFloat() / max
+                tick.translationX = seek.paddingLeft + frac * avail - (1*d)
+            }
+        }
+        if (startIcon != null || endIcon != null) {
+            // Lay the track between two end icons (comet on the short end, a swirly
+            // ribbon on the long end) so the slider reads as "short ↔ long" visually.
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            fun endIconView(res: Int?) = android.widget.ImageView(this).apply {
+                if (res != null) setImageResource(res)
+                imageTintList = android.content.res.ColorStateList.valueOf(HINT)
+                layoutParams = LinearLayout.LayoutParams((26*d).toInt(), (26*d).toInt())
+                    .apply { val m = (6*d).toInt(); setMargins(m, 0, m, 0) }
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            }
+            row.addView(endIconView(startIcon))
+            row.addView(frame, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(endIconView(endIcon))
+            wrap.addView(row)
+        } else {
+            wrap.addView(frame)
+        }
+        return wrap
+    }
+
+    private fun sectionHeader(title: String, d: Float): TextView =
+        TextView(this).apply {
+            text = title.uppercase(); textSize = 13f; setTextColor(FG)
+            setTypeface(null, Typeface.BOLD); letterSpacing = 0.10f
+            setPadding(0, (18*d).toInt(), 0, (2*d).toInt())
+        }
+
+    private fun hint(msg: String, d: Float): TextView =
+        TextView(this).apply {
+            text = msg; textSize = 12.5f; setTextColor(HINT)
+            setPadding(0, (3*d).toInt(), 0, (4*d).toInt())
+        }
+
+    private fun simpleWatcher(onChange: (String) -> Unit) = object : TextWatcher {
+        override fun afterTextChanged(s: Editable?) = onChange(s?.toString() ?: "")
+        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+    }
+
+    private fun stepLink(label: String, url: String, d: Float): TextView = TextView(this).apply {
+        text = "$label  ↗"; textSize = 15f; setTextColor(ACCENT)
+        setPadding(0, (8*d).toInt(), 0, (10*d).toInt())
+        setOnClickListener {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+    }
+
+    private fun actionButton(label: String, d: Float, onTap: () -> Unit): View =
+        Button(this).apply {
+            text = label; isAllCaps = false; setTextColor(Color.WHITE); textSize = 16f
+            background = GradientDrawable().apply { cornerRadius = 12*d; setColor(Color.parseColor("#241F3E")) }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (10*d).toInt() }
+            setOnClickListener { onTap() }
+        }
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  Backup / restore + custom key sound (unchanged behaviour)
+    // ════════════════════════════════════════════════════════════════════════
+    private val REQ_EXPORT = 4801
+    private val REQ_IMPORT = 4802
+    private val REQ_KEYSOUND = 4803
+    private val REQ_CHINIMG = 4804
+    private val REQ_GIF = 4805
+    private val REQ_MODEL = 4806
+    private val REQ_MIC = 4807
+    private val MAX_KEYSOUND_BYTES = 512 * 1024
+
+    private fun pickChinImage() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
+        }
+        try { startActivityForResult(intent, REQ_CHINIMG) }
+        catch (e: Exception) { toast("Couldn't open the image picker.") }
+    }
+
+    /** Downscale the chosen image to chin proportions and store it as a data-URI
+     *  in chin_bg so the keyboard can paint it directly (stays on-device). */
+    private fun importChinImage(uri: Uri) {
+        try {
+            val src = contentResolver.openInputStream(uri)?.use {
+                android.graphics.BitmapFactory.decodeStream(it)
+            } ?: run { toast("Couldn't read that image."); return }
+            // Target ~ keyboard-chin aspect; keep it light (max width 900px).
+            val maxW = 900
+            val scale = if (src.width > maxW) maxW.toFloat() / src.width else 1f
+            val bmp = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(
+                src, (src.width * scale).toInt(), (src.height * scale).toInt(), true) else src
+            val baos = java.io.ByteArrayOutputStream()
+            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, baos)
+            val b64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
+            prefs.edit().putString("chin_bg", "url(data:image/jpeg;base64,$b64)").apply()
+            notifyChanged(); toast("Chin image set."); showSection("appearance")
+        } catch (e: Exception) { toast("Couldn't use that image.") }
+    }
+
+    private fun pickKeySound() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "audio/*"
+        }
+        try { startActivityForResult(intent, REQ_KEYSOUND) }
+        catch (e: Exception) { toast("Couldn't open the file picker.") }
+    }
+
+    private fun importKeySound(uri: Uri) {
+        try {
+            val size = contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+            if (size in 1..MAX_KEYSOUND_BYTES || size == -1L) {
+                val out = java.io.File(filesDir, "keysound.snd")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    out.outputStream().use { o ->
+                        var total = 0L; val buf = ByteArray(8192); var n: Int
+                        while (input.read(buf).also { n = it } > 0) {
+                            total += n
+                            if (total > MAX_KEYSOUND_BYTES) { o.close(); out.delete(); toast("That clip is too large (max ~500 KB)."); return }
+                            o.write(buf, 0, n)
+                        }
+                    }
+                }
+                prefs.edit().putString("key_sound_custom", out.absolutePath).putString("key_sound", "custom").apply()
+                toast("Custom key sound set.")
+                showSection("feedback")
+            } else toast("That clip is too large (max ~500 KB).")
+        } catch (e: Exception) { toast("Couldn't read that audio file.") }
+    }
+
+    private fun configJson(): String {
+        val prefsObj = org.json.JSONObject()
+        for ((k, v) in prefs.all) {
+            val item = org.json.JSONObject()
+            when (v) {
+                is Boolean -> { item.put("t", "b"); item.put("v", v) }
+                is Int     -> { item.put("t", "i"); item.put("v", v) }
+                is Float   -> { item.put("t", "f"); item.put("v", v.toDouble()) }
+                is Long    -> { item.put("t", "l"); item.put("v", v) }
+                is String  -> { item.put("t", "s"); item.put("v", v) }
+                else -> continue
+            }
+            prefsObj.put(k, item)
+        }
+        return org.json.JSONObject().put("clackpad_config", 1).put("prefs", prefsObj).toString(2)
+    }
+
+    private fun exportConfig() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "clackpad-config.json")
+        }
+        try { startActivityForResult(intent, REQ_EXPORT) }
+        catch (e: Exception) { toast("Couldn't open the file picker.") }
+    }
+
+    private fun importConfigPick() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+        }
+        try { startActivityForResult(intent, REQ_IMPORT) }
+        catch (e: Exception) { toast("Couldn't open the file picker.") }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != Activity.RESULT_OK) return
+        val uri = data?.data ?: return
+        when (requestCode) {
+            REQ_EXPORT -> try {
+                contentResolver.openOutputStream(uri)?.use { it.write(configJson().toByteArray()) }
+                toast("Settings saved.")
+            } catch (e: Exception) { toast("Save failed.") }
+            REQ_IMPORT -> importConfigFrom(uri)
+            REQ_KEYSOUND -> importKeySound(uri)
+            REQ_CHINIMG -> importChinImage(uri)
+            REQ_GIF -> importGif(uri)
+            REQ_MODEL -> importModelFile(uri)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_MIC) {
+            if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) toast("Microphone enabled.")
+            if (currentSection == "typing") showSection("typing")
+        }
+    }
+
+    private fun importConfigFrom(uri: Uri) {
+        try {
+            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return
+            val root = org.json.JSONObject(text)
+            val o = root.optJSONObject("prefs") ?: run { toast("Not a Clackpad config."); return }
+            val e = prefs.edit()
+            for (k in o.keys()) {
+                val it = o.getJSONObject(k)
+                when (it.getString("t")) {
+                    "b" -> e.putBoolean(k, it.getBoolean("v"))
+                    "i" -> e.putInt(k, it.getInt("v"))
+                    "f" -> e.putFloat(k, it.getDouble("v").toFloat())
+                    "l" -> e.putLong(k, it.getLong("v"))
+                    "s" -> e.putString(k, it.getString("v"))
+                }
+            }
+            e.apply()
+            toast("Settings restored.")
+            recreate()
+        } catch (e: Exception) { toast("Couldn't read that config file.") }
+    }
+
+    private fun toast(msg: String) =
+        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  Docked WYSIWYG preview (unchanged)
+    // ════════════════════════════════════════════════════════════════════════
+    private fun buildPreviewDock(d: Float): View {
+        val gap8 = (8 * d).toInt()
+        val dock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#08070D"))
+            setPadding((14*d).toInt(), gap8, (14*d).toInt(), gap8)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#08070D")); setStroke((1*d).toInt(), Color.parseColor("#1C1A28"))
+            }
+        }
+        dock.addView(TextView(this).apply {
+            text = "LIVE PREVIEW"; textSize = 10f; setTextColor(Color.parseColor("#7A6FB0"))
+            letterSpacing = 0.18f; setTypeface(null, Typeface.BOLD)
+            setPadding(0, 0, 0, gap8 / 2)
+        })
+        val testField = EditText(this).apply {
+            hint = "Type here to feel it — colours, rows, auto-cap, double-space…"
+            setTextColor(FG); setHintTextColor(Color.parseColor("#666677")); textSize = 15f
+            setBackgroundColor(Color.parseColor("#16141F"))
+            setPadding((12*d).toInt(), (10*d).toInt(), (12*d).toInt(), (10*d).toInt())
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                        InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            isFocusable = true; isFocusableInTouchMode = true
+            showSoftInputOnFocus = false; maxLines = 2
+        }
+        dock.addView(testField, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).also { it.bottomMargin = gap8 })
+
+        val pv = WebView(this).apply {
+            settings.apply {
+                javaScriptEnabled = true; domStorageEnabled = true
+                setSupportZoom(false); builtInZoomControls = false; displayZoomControls = false
+                loadWithOverviewMode = true; useWideViewPort = true
+                cacheMode = WebSettings.LOAD_NO_CACHE
+            }
+            setBackgroundColor(0xFF07060D.toInt())
+            addJavascriptInterface(PreviewBridge(this@SettingsActivity, testField) { steps ->
+                // Scroll the settings list from the docked trackpad/trackball.
+                (contentHolder.parent as? ScrollView)?.smoothScrollBy(0, (steps * 22 * density).toInt())
+            }, "AndroidBridge")
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    previewReady = true; refreshPreview()
+                }
+            }
+            loadUrl("file:///android_asset/keyboard.html?mode=port")
+        }
+        preview = pv
+        dock.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, previewHeightPx()))
+        return dock
+    }
+
+    private fun previewHeightPx(): Int {
+        val sidePad = (14 * resources.displayMetrics.density).toInt() * 2
+        val w = resources.displayMetrics.widthPixels - sidePad
+        return (w * KbConfig.portraitCanvasHeight(prefs) / 1637.0).toInt().coerceAtLeast(120)
+    }
+
+    private fun resizePreview() {
+        val pv = preview ?: return
+        val lp = pv.layoutParams ?: return
+        val h = previewHeightPx()
+        if (lp.height != h) { lp.height = h; pv.layoutParams = lp }
+    }
+
+    // ── Key-sound preview tiles (Pentastic-style) ────────────────────────────
+    private var previewPool: SoundPool? = null
+    private val previewIds = HashMap<String, Int>()
+    private val soundTiles = HashMap<String, android.widget.FrameLayout>()
+    private val soundCaps = HashMap<String, TextView>()
+
+    private fun buildSoundTiles(d: Float): View {
+        previewPool = SoundPool.Builder().setMaxStreams(2)
+            .setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            .build()
+        previewPool?.let { sp ->
+            previewIds["clack"] = sp.load(this, R.raw.snd_clack, 1)
+            previewIds["thock"] = sp.load(this, R.raw.snd_thock, 1)
+            previewIds["tick"]  = sp.load(this, R.raw.snd_tick, 1)
+            previewIds["click"] = sp.load(this, R.raw.snd_click, 1)
+            previewIds["type"]  = sp.load(this, R.raw.snd_type, 1)
+            previewIds["soft"]  = sp.load(this, R.raw.snd_soft, 1)
+            prefs.getString("key_sound_custom", null)?.let { cp ->
+                if (java.io.File(cp).exists()) previewIds["custom"] = sp.load(cp, 1)
+            }
+        }
+        soundTiles.clear(); soundCaps.clear()
+        val tiles = listOf(
+            "off" to "Silent", "thock" to "Thock", "click" to "Clicky",
+            "type" to "Typewriter", "soft" to "Soft", "clack" to "Clack",
+            "tick" to "Tick", "system" to "System", "custom" to "Custom"
+        )
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (10*d).toInt(), 0, (4*d).toInt()) }
+        tiles.forEach { (value, label) -> rowv.addView(soundTile(value, label, d)) }
+        scroller.addView(rowv)
+        return scroller
+    }
+
+    private fun customUploaded(): Boolean =
+        prefs.getString("key_sound_custom", null)?.let { java.io.File(it).exists() } == true
+
+    private fun soundGradientColors(value: String): IntArray = when (value) {
+        "off"    -> intArrayOf(0xFF3A3A44.toInt(), 0xFF1B1B22.toInt())
+        "thock"  -> intArrayOf(0xFF2EC2B0.toInt(), 0xFF0E4D47.toInt())
+        "click"  -> intArrayOf(0xFF5AA0FF.toInt(), 0xFF1E3A66.toInt())
+        "type"   -> intArrayOf(0xFFE0A23C.toInt(), 0xFF6A4A12.toInt())
+        "soft"   -> intArrayOf(0xFF8FB3A0.toInt(), 0xFF31403A.toInt())
+        "tick"   -> intArrayOf(0xFFA7ADC2.toInt(), 0xFF3A3E4D.toInt())
+        "clack"  -> intArrayOf(0xFFB07CFF.toInt(), 0xFF4A2E7A.toInt())
+        "system" -> intArrayOf(0xFF778292.toInt(), 0xFF2A2E38.toInt())
+        "custom" -> intArrayOf(0xFFFF7AB6.toInt(), 0xFF8E7BFF.toInt(), 0xFF5AA0FF.toInt())
+        else     -> intArrayOf(0xFF6E7787.toInt(), 0xFF2A2E38.toInt())
+    }
+    private fun wavePattern(value: String): IntArray = when (value) {
+        "off"    -> intArrayOf(16, 16, 16, 16, 16, 16, 16)
+        "thock"  -> intArrayOf(28, 56, 95, 70, 44, 30, 22)
+        "click"  -> intArrayOf(20, 96, 30, 24, 20, 18, 16)
+        "type"   -> intArrayOf(30, 88, 50, 70, 40, 60, 34)
+        "soft"   -> intArrayOf(22, 40, 30, 24, 20, 18, 16)
+        "tick"   -> intArrayOf(24, 58, 34, 26, 22, 20, 18)
+        "clack"  -> intArrayOf(34, 92, 44, 86, 38, 30, 24)
+        "system" -> intArrayOf(30, 62, 46, 40, 34, 30, 26)
+        "custom" -> intArrayOf(40, 72, 50, 86, 56, 78, 46)
+        else     -> intArrayOf(30, 62, 46, 40, 34, 30, 26)
+    }
+
+    /**
+     * A sound tile in the same idiom as the rows & rails preview cards: a square
+     * tile (gradient + waveform, or a paperclip for Custom) with the label below,
+     * a selected accent border, and dimming when unselected. The ▶ preview shows
+     * only when there's something to play (and for Custom, only after an upload).
+     */
+    private fun soundTile(value: String, label: String, d: Float): View {
+        val side = (128*d).toInt()
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            isClickable = true
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = (12*d).toInt() }
+        }
+        val frame = android.widget.FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(side, side)
+        }
+        // base fill: colourful gradient for built-ins, dark for Custom
+        frame.addView(View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                if (value == "custom") intArrayOf(0xFF1A1A22.toInt(), 0xFF101016.toInt())
+                else soundGradientColors(value)).apply { cornerRadius = 16*d }
+            layoutParams = android.widget.FrameLayout.LayoutParams(side, side)
+        })
+        // content: paperclip for Custom; waveform otherwise
+        if (value == "custom") {
+            frame.addView(iconView("ic_clip", 44, Color.parseColor("#CFCFE0"), d).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    (44*d).toInt(), (44*d).toInt(), Gravity.CENTER)
+            })
+        } else {
+            frame.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
+                val maxH = 46f * d
+                wavePattern(value).forEach { h ->
+                    addView(View(this@SettingsActivity).apply {
+                        background = GradientDrawable().apply { cornerRadius = 3*d
+                            setColor(if (value == "off") 0x33FFFFFF else 0xC8FFFFFF.toInt()) }
+                        layoutParams = LinearLayout.LayoutParams((5*d).toInt(), (maxH*h/100f).toInt())
+                            .apply { rightMargin = (4*d).toInt() }
+                    })
+                }
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, (46*d).toInt(), Gravity.CENTER)
+            })
+        }
+        // ▶ preview — hidden for Silent, and for Custom until a clip is loaded
+        val canPlay = value != "off" && (value != "custom" || customUploaded())
+        if (canPlay) {
+            frame.addView(TextView(this).apply {
+                text = "▶"; textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x55000000) }
+                val s = (30*d).toInt()
+                layoutParams = android.widget.FrameLayout.LayoutParams(s, s,
+                    Gravity.BOTTOM or Gravity.END).apply { setMargins(0,0,(8*d).toInt(),(8*d).toInt()) }
+                isClickable = true; setOnClickListener { previewSound(value) }
+            })
+        }
+        // selected-border overlay (styled in styleSoundTile)
+        frame.addView(View(this).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(side, side)
+        })
+        outer.addView(frame)
+        val cap = TextView(this).apply {
+            text = label; textSize = 13f; gravity = Gravity.CENTER
+            setPadding(0, (8*d).toInt(), 0, 0)
+        }
+        outer.addView(cap)
+        outer.setOnClickListener {
+            if (value == "custom" && !customUploaded()) { pickKeySound(); return@setOnClickListener }
+            prefs.edit().putString("key_sound", value).apply()
+            notifyChanged(); refreshSoundTiles()
+            if (value != "off") previewSound(value)
+        }
+        soundTiles[value] = frame; soundCaps[value] = cap
+        styleSoundTile(value, (prefs.getString("key_sound","off") ?: "off") == value, d)
+        return outer
+    }
+
+    private fun styleSoundTile(value: String, selected: Boolean, d: Float) {
+        val frame = soundTiles[value] ?: return
+        val border = frame.getChildAt(frame.childCount - 1)
+        border.background = GradientDrawable().apply {
+            cornerRadius = 16*d; setColor(Color.TRANSPARENT)
+            setStroke(((if (selected) 3f else 1f)*d).toInt(),
+                if (selected) ACCENT else Color.parseColor("#2A2738"))
+        }
+        frame.alpha = if (selected) 1f else 0.55f
+        soundCaps[value]?.setTextColor(if (selected) ACCENT else SUB)
+    }
+
+    private fun refreshSoundTiles() {
+        val cur = prefs.getString("key_sound", "off") ?: "off"
+        val d = resources.displayMetrics.density
+        soundTiles.keys.forEach { value -> styleSoundTile(value, value == cur, d) }
+    }
+
+    private fun previewSound(value: String) {
+        when (value) {
+            "off" -> {}
+            "system" -> (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+                ?.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, 0.6f)
+            "custom" -> {
+                val cp = prefs.getString("key_sound_custom", null)
+                if (cp == null || !java.io.File(cp).exists()) { toast("No custom sound chosen yet."); return }
+                if (previewIds["custom"] == null) previewIds["custom"] = previewPool?.load(cp, 1) ?: 0
+                previewIds["custom"]?.let { if (it != 0) previewPool?.play(it, .9f, .9f, 1, 0, 1f) }
+            }
+            else -> previewIds[value]?.let { if (it != 0) previewPool?.play(it, .9f, .9f, 1, 0, 1f) }
+        }
+    }
+
+    override fun onDestroy() {
+        preview?.let { runCatching { it.destroy() } }
+        preview = null
+        runCatching { previewPool?.release() }; previewPool = null
+        runCatching { billing?.end() }; billing = null
+        super.onDestroy()
+    }
+
+    // ── live preview plumbing ────────────────────────────────────────────────
+    private fun refreshPreview() {
+        val pv = preview ?: return
+        if (!previewReady) return
+        resizePreview()
+        pv.evaluateJavascript(
+            "typeof applyConfig==='function' && applyConfig(${KbConfig.buildPreviewJson(prefs, AiEngine.isSupported(this))})", null
+        )
+    }
+}
