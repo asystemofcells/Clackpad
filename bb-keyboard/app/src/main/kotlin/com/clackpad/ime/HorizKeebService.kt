@@ -234,12 +234,20 @@ class HorizKeebService : InputMethodService() {
                 val multiLine =
                     (inputType and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
                     (inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
-                if (multiLine || noEnterAction ||
-                    actionId == EditorInfo.IME_ACTION_NONE ||
-                    actionId == EditorInfo.IME_ACTION_UNSPECIFIED) {
-                    ic.commitText("\n", 1)
-                } else {
-                    ic.performEditorAction(actionId)
+                when {
+                    // Genuine multiline field, or the app says Enter must NOT fire an
+                    // action → insert a real newline (Instagram captions, notes, etc.).
+                    multiLine || noEnterAction -> ic.commitText("\n", 1)
+                    // A concrete editor action (search / go / send / done / next…) → fire it.
+                    actionId != EditorInfo.IME_ACTION_NONE &&
+                        actionId != EditorInfo.IME_ACTION_UNSPECIFIED -> ic.performEditorAction(actionId)
+                    // Single-line field with no declared action (e.g. the Google search
+                    // box) → send a genuine Enter key so it submits like a hardware
+                    // keyboard, instead of dropping a newline that does nothing.
+                    else -> {
+                        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+                    }
                 }
             }
         }
