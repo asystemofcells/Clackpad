@@ -1,0 +1,22 @@
+# Clackpad — STATE
+
+> Living state index. `SCOPE.md` is the full product brief/roadmap; this is the short "where we are". When they disagree, this file is newer.
+
+## Current state (v0.9.0, Play closed-testing prep, billing wired, Phases 1–6 done, 5a next-word pending)
+
+- Split-QWERTY Android IME (`com.clackpad.ime`) — WebView (`assets/keyboard.html`) + Kotlin `InputMethodService`. Own design language, no Hyle dependency.
+- **Phases 1–4 done:** package rename + trademark scrub, suggestion ribbon, glide/swipe typing, `VibrationEffect.Composition` haptics.
+- **Phase 5 (on-device AI):** 5b Rewrite/Tone + Fix-grammar (ML Kit GenAI) and 5c smart-reply implemented and gated on `CFG.aiAvailable`; **5a AI next-word still on the classical dictionary** (no stable ML Kit next-word API).
+- **Phase 6 done:** code-aware mode, snippets, one-handed compact, dual-language suggestions.
+- **Phase 7 (compliance):** `docs/privacy.md` + `docs/data-safety.md` written; policy linked in Settings → About (host at `mdhv.xyz/clackpad/privacy` before submission). No input-text logging; data safety = no data collected/shared.
+- **Pro / billing:** `proUnlocked` flag + `mdhv.xyz` chin watermark logic in place; Play Billing wired for the $1 one-time unlock.
+
+## Next steps
+
+- 5a AI next-word via on-device inference once a stable API lands (AICore drop-in).
+- Host the privacy policy at `mdhv.xyz/clackpad/privacy` before Play submission.
+- Finalize signed-release keystore + Play closed-testing track.
+
+## Owner-verified
+
+- On-device inference (Gemini Nano 5b/5c), haptics, and all IME runtime behaviour are **owner-verified on a real device** — the build env has no device/emulator and cannot exercise them.
