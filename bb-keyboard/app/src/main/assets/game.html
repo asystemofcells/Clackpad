@@ -51,10 +51,35 @@
   .play{margin-top:20px;font-size:17px;font-weight:600;color:#fff;
     background:linear-gradient(180deg,#7a66ff,#5b48d6);border:none;border-radius:14px;
     padding:14px 40px;box-shadow:0 6px 18px -4px rgba(123,102,255,.6);}
-  .promo{margin-top:18px;display:flex;flex-direction:column;gap:8px;}
+  .promo{margin-top:14px;display:flex;flex-direction:column;gap:8px;}
   .promo a{font-size:12.5px;color:var(--dim);text-decoration:none;
     border:1px solid rgba(142,123,255,.22);border-radius:10px;padding:9px 14px;background:rgba(20,18,34,.5);}
   .promo a b{color:var(--accent);}
+  /* Live-wallpaper upsell — a little living dish preview + a get button */
+  .wpcard{margin-top:18px;width:min(360px,86vw);display:flex;gap:14px;align-items:center;
+    text-align:left;padding:14px;border-radius:18px;
+    background:linear-gradient(140deg,rgba(40,30,70,.72),rgba(14,12,26,.72));
+    border:1px solid rgba(142,123,255,.30);
+    box-shadow:0 14px 40px -12px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06);}
+  .wpprev{flex:0 0 auto;width:78px;height:78px;border-radius:14px;position:relative;overflow:hidden;
+    background:radial-gradient(120% 120% at 40% 30%,#241c40,#0a0812 76%);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),inset 0 0 22px rgba(0,0,0,.6);}
+  .wpprev .wpb{position:absolute;border-radius:50%;filter:blur(.2px);
+    box-shadow:0 0 10px 1px currentColor;animation:wpdrift 7s ease-in-out infinite;}
+  .wpprev .b1{width:26px;height:26px;left:10px;top:14px;color:#7be0c0;
+    background:radial-gradient(circle at 38% 34%,#aef3dd,#2f9c86 70%,rgba(47,156,134,.15));animation-delay:0s;}
+  .wpprev .b2{width:20px;height:20px;left:40px;top:40px;color:#8E7BFF;
+    background:radial-gradient(circle at 38% 34%,#c8bfff,#5a48c4 70%,rgba(90,72,196,.15));animation-delay:-2.4s;}
+  .wpprev .b3{width:15px;height:15px;left:46px;top:12px;color:#7bc6ff;
+    background:radial-gradient(circle at 38% 34%,#bfe3ff,#3f7fc4 70%,rgba(63,127,196,.15));animation-delay:-4.6s;}
+  @keyframes wpdrift{0%,100%{transform:translate(0,0)}33%{transform:translate(6px,-5px)}66%{transform:translate(-5px,4px)}}
+  .wptext{flex:1;min-width:0;}
+  .wptitle{font-size:15px;font-weight:700;color:#fff;letter-spacing:.2px;}
+  .wptitle span{display:block;font-size:10px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:var(--accent);margin-top:2px;}
+  .wpsub{font-size:11.5px;line-height:1.4;color:var(--dim);margin:6px 0 10px;}
+  .wpget{font-size:13px;font-weight:700;color:#fff;border:none;cursor:pointer;
+    background:linear-gradient(180deg,#7a66ff,#5b48d6);border-radius:11px;padding:9px 16px;
+    box-shadow:0 6px 16px -5px rgba(123,102,255,.7);}
   .hidden{display:none!important;}
 
   /* ── keyboard controller (Clackpad look) ─────────────────────────── */
@@ -118,8 +143,15 @@
       <div class="keyline">drag the <kbd>trackpad</kbd> to aim the lens</div>
       <div class="keyline">hold <kbd>space</kbd> for an antibiotic pulse</div>
       <button class="play" id="go">Start</button>
+      <div class="wpcard">
+        <div class="wpprev"><span class="wpb b1"></span><span class="wpb b2"></span><span class="wpb b3"></span></div>
+        <div class="wptext">
+          <div class="wptitle">Animalcules<span>Live Wallpaper</span></div>
+          <div class="wpsub">These microbes drifting across your home screen — a living drop of pond water, all day.</div>
+          <button class="wpget" id="wpgetA">Get the wallpaper ›</button>
+        </div>
+      </div>
       <div class="promo">
-        <a id="promoA" href="#">Microbes inspired by <b>Animalcules</b> ›</a>
         <a id="promoB" href="#">Code drills powered by my <b>mobile dev studio</b> ›</a>
       </div>
     </div>
@@ -128,6 +160,14 @@
       <h1 id="overTitle">Contaminated</h1>
       <p id="overStats">—</p>
       <button class="play" id="again">Again</button>
+      <div class="wpcard">
+        <div class="wpprev"><span class="wpb b1"></span><span class="wpb b2"></span><span class="wpb b3"></span></div>
+        <div class="wptext">
+          <div class="wptitle">Animalcules<span>Live Wallpaper</span></div>
+          <div class="wpsub">Keep the culture alive — set these drifting microbes as your home-screen wallpaper.</div>
+          <button class="wpget" id="wpgetB">Get the wallpaper ›</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -637,7 +677,8 @@ document.getElementById('scene').addEventListener('click',function(){
 document.getElementById('pulse').addEventListener('click',pulse);
 document.getElementById('go').addEventListener('click',start);
 document.getElementById('again').addEventListener('click',start);
-document.getElementById('promoA').addEventListener('click',function(e){e.preventDefault();openUrl('animalcules');});
+document.getElementById('wpgetA').addEventListener('click',function(){openUrl('animalcules');});
+document.getElementById('wpgetB').addEventListener('click',function(){openUrl('animalcules');});
 document.getElementById('promoB').addEventListener('click',function(e){e.preventDefault();openUrl('studio');});
 
 buildKeyboard();

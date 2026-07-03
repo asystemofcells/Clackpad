@@ -543,7 +543,7 @@ class SettingsActivity : Activity() {
             "Function-row icons stay dull and glow white when tapped or active, instead of turning violet."))
 
         add(sectionHeader("Trackpad Row Order", d))
-        add(hint("Tap one icon, then another, to swap their places on the row. The cursor pad stays centred; ctrl and alt keep the edge.", d))
+        add(hint("Hold and drag a tile to move it; the row fills left-to-right in this order. The cursor pad stays centred; ctrl and alt keep the edge.", d))
         add(stripOrderEditor(d))
 
         add(sectionHeader("Alt Symbol Glyphs", d))
@@ -580,13 +580,36 @@ class SettingsActivity : Activity() {
         add(carSelect("Light shows", "caps_mode", "caps", listOf(
             Opt("caps","Caps lock", seg = "Caps"),
             Opt("battery","Battery", seg = "Batt")
-        ), d, "Battery keeps the light on as a lamp: green when healthy, amber when middling, red when low; it pulses while charging."))
-        add(carSelect(null, "caps_color", "#3DA5FF", listOf(
-            Opt("#3DA5FF","Blue", swatch = 0xFF3DA5FF.toInt()),
-            Opt("#54E0B0","Green", swatch = 0xFF54E0B0.toInt()),
-            Opt("#FF6B7A","Red", swatch = 0xFFFF6B7A.toInt()),
-            Opt("#FFFFFF","White", swatch = 0xFFFFFFFF.toInt())
-        ), d, "Colour the CAPS light glows.", caseInsensitive = true, picker = true))
+        ), d, "Battery keeps the light on as a lamp: green when healthy, amber when middling, red when low; it pulses while charging.",
+            onPick = { reRenderSection() }))   // swap the colour block for the battery rules
+        if ((prefs.getString("caps_mode", "caps") ?: "caps") == "battery") {
+            // Battery lamp: three level colours + the % thresholds that switch between
+            // them (mirrors the live rule in keyboard.html's updateCapsBar).
+            add(carSelect("Healthy colour", "batt_high_color", "#54E0B0", listOf(
+                Opt("#54E0B0","Green", swatch = 0xFF54E0B0.toInt()),
+                Opt("#9BE07B","Lime", swatch = 0xFF9BE07B.toInt()),
+                Opt("#2EC2B0","Teal", swatch = 0xFF2EC2B0.toInt())
+            ), d, "Shown at or above the healthy threshold.", caseInsensitive = true, picker = true))
+            add(intSlider("Healthy at or above", "batt_high", 30, 90, 60, d, "Battery % from which the light glows the healthy colour."))
+            add(carSelect("Middling colour", "batt_mid_color", "#FFA43D", listOf(
+                Opt("#FFA43D","Amber", swatch = 0xFFFFA43D.toInt()),
+                Opt("#F0B85A","Gold", swatch = 0xFFF0B85A.toInt()),
+                Opt("#F5D45A","Yellow", swatch = 0xFFF5D45A.toInt())
+            ), d, "Shown between the low and healthy thresholds.", caseInsensitive = true, picker = true))
+            add(carSelect("Low colour", "batt_low_color", "#FF5C5C", listOf(
+                Opt("#FF5C5C","Red", swatch = 0xFFFF5C5C.toInt()),
+                Opt("#FF6B7A","Coral", swatch = 0xFFFF6B7A.toInt()),
+                Opt("#E0576A","Crimson", swatch = 0xFFE0576A.toInt())
+            ), d, "Shown at or below the low threshold.", caseInsensitive = true, picker = true))
+            add(intSlider("Low at or below", "batt_low", 5, 40, 25, d, "Battery % from which the light glows the low colour; it pulses while charging."))
+        } else {
+            add(carSelect(null, "caps_color", "#3DA5FF", listOf(
+                Opt("#3DA5FF","Blue", swatch = 0xFF3DA5FF.toInt()),
+                Opt("#54E0B0","Green", swatch = 0xFF54E0B0.toInt()),
+                Opt("#FF6B7A","Red", swatch = 0xFFFF6B7A.toInt()),
+                Opt("#FFFFFF","White", swatch = 0xFFFFFFFF.toInt())
+            ), d, "Colour the CAPS light glows.", caseInsensitive = true, picker = true))
+        }
 
         add(sectionHeader("Bottom Chin", d))
         add(boolCar("Show bottom chin", "chin_on", false, d, null))
@@ -1778,62 +1801,88 @@ class SettingsActivity : Activity() {
         return wrap
     }
 
-    /** Function-strip order editor: six chips; tap one then another to swap. */
+    /**
+     * Quick-tiles-style order editor: a 3-column grid of glyph+label tiles you
+     * long-press and drag to rearrange (drop a tile onto another to move it
+     * there). Reading order = left-to-right function-strip order. Uses Android's
+     * drag-and-drop so the tile lifts under the finger like the OS panel editor.
+     */
     private fun stripOrderEditor(d: Float): View {
         val names = mapOf(
             "shift" to "Shift", "sym" to "?123", "emoji" to "Emoji",
             "tools" to "Tools", "hand" to "1-hand", "punct" to ".,?")
+        val glyphs = mapOf(
+            "shift" to "⇧", "sym" to "?123", "emoji" to "☺",
+            "tools" to "⋯", "hand" to "✋", "punct" to ".,?")
         val defOrder = listOf("shift","sym","emoji","tools","hand","punct")
-        fun readOrder(): MutableList<String> {
-            val cur = (prefs.getString("strip_order", null) ?: "").split(",").map { it.trim() }
-            return if (cur.size == 6 && cur.toSet() == defOrder.toSet()) cur.toMutableList()
-                   else defOrder.toMutableList()
-        }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val cur = (prefs.getString("strip_order", null) ?: "").split(",").map { it.trim() }
+        val order = if (cur.size == 6 && cur.toSet() == defOrder.toSet()) cur.toMutableList()
+                    else defOrder.toMutableList()
+
+        val cols = 3
+        val grid = android.widget.GridLayout(this).apply {
+            columnCount = cols
             setPadding(0, (8*d).toInt(), 0, (4*d).toInt())
         }
-        var picked = -1
-        lateinit var restyle: () -> Unit
-        val chips = ArrayList<TextView>()
-        val order = readOrder()
-        fun chipBg(state: Int) = GradientDrawable().apply {   // 0 idle, 1 picked
-            cornerRadius = 14*d
-            setColor(if (state == 1) SEGSEL else SEG)
-            setStroke(((if (state == 1) 1.8f else 1f)*d).toInt(),
-                if (state == 1) ACCENT else Color.parseColor("#2A2738"))
+        fun tileBg(active: Boolean) = GradientDrawable().apply {
+            cornerRadius = 16*d
+            setColor(if (active) SEGSEL else SEG)
+            setStroke(((if (active) 1.8f else 1f)*d).toInt(),
+                if (active) ACCENT else Color.parseColor("#2A2738"))
         }
-        restyle = {
-            chips.forEachIndexed { i, c ->
-                c.text = names[order[i]] ?: order[i]
-                c.background = chipBg(if (i == picked) 1 else 0)
-                c.setTextColor(if (i == picked) FG else Color.parseColor("#B7B3CC"))
+        lateinit var rebuild: () -> Unit
+        fun makeTile(pos: Int): View {
+            val id = order[pos]
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                background = tileBg(false); isClickable = true
+                setPadding(0, (16*d).toInt(), 0, (14*d).toInt())
             }
-        }
-        for (i in 0 until 6) {
-            val c = TextView(this).apply {
-                textSize = 13f; gravity = Gravity.CENTER
-                setTypeface(typeface, Typeface.BOLD)
-                setPadding(0, (12*d).toInt(), 0, (12*d).toInt())
-                isClickable = true
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    .apply { setMargins((3*d).toInt(), 0, (3*d).toInt(), 0) }
-                setOnClickListener {
-                    if (picked < 0) { picked = i }
-                    else if (picked == i) { picked = -1 }
-                    else {
-                        val tmp = order[picked]; order[picked] = order[i]; order[i] = tmp
-                        picked = -1
-                        prefs.edit().putString("strip_order", order.joinToString(",")).apply()
-                        notifyChanged()
+            tile.addView(TextView(this).apply {
+                text = glyphs[id] ?: id; textSize = if (id == "sym" || id == "punct") 17f else 24f
+                setTextColor(FG); gravity = Gravity.CENTER
+            })
+            tile.addView(TextView(this).apply {
+                text = names[id] ?: id; textSize = 12f
+                setTextColor(Color.parseColor("#B7B3CC")); gravity = Gravity.CENTER
+                setPadding(0, (6*d).toInt(), 0, 0)
+            })
+            tile.layoutParams = android.widget.GridLayout.LayoutParams().apply {
+                width = 0; height = ViewGroup.LayoutParams.WRAP_CONTENT
+                columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
+                setMargins((4*d).toInt(), (4*d).toInt(), (4*d).toInt(), (4*d).toInt())
+            }
+            tile.setOnLongClickListener { v ->
+                val data = android.content.ClipData.newPlainText("strip", id)
+                @Suppress("DEPRECATION")
+                v.startDragAndDrop(data, View.DragShadowBuilder(v), pos, 0)
+                v.alpha = 0.35f
+                true
+            }
+            tile.setOnDragListener { v, e ->
+                when (e.action) {
+                    android.view.DragEvent.ACTION_DRAG_STARTED -> true
+                    android.view.DragEvent.ACTION_DRAG_ENTERED -> { v.scaleX = 1.06f; v.scaleY = 1.06f; true }
+                    android.view.DragEvent.ACTION_DRAG_EXITED -> { v.scaleX = 1f; v.scaleY = 1f; true }
+                    android.view.DragEvent.ACTION_DROP -> {
+                        v.scaleX = 1f; v.scaleY = 1f
+                        val from = (e.localState as? Int) ?: return@setOnDragListener true
+                        if (from != pos) {
+                            val item = order.removeAt(from); order.add(pos, item)
+                            prefs.edit().putString("strip_order", order.joinToString(",")).apply()
+                            notifyChanged(); rebuild()
+                        }
+                        true
                     }
-                    restyle()
+                    android.view.DragEvent.ACTION_DRAG_ENDED -> { v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f; true }
+                    else -> true
                 }
             }
-            chips.add(c); row.addView(c)
+            return tile
         }
-        restyle()
-        return row
+        rebuild = { grid.removeAllViews(); for (i in order.indices) grid.addView(makeTile(i)) }
+        rebuild()
+        return grid
     }
 
     /**
