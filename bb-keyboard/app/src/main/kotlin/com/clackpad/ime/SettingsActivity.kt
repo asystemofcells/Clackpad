@@ -437,6 +437,9 @@ class SettingsActivity : Activity() {
             Opt("azerty","AZERTY", seg = "AZ")
         ), d, "The letter arrangement. QWERTZ (German/Central-Europe) swaps Y and Z; AZERTY (French) uses the A-Z-E-R-T-Y top row."))
 
+        add(boolCar("Uppercase keycaps", "caps_on_keys", true, d,
+            "Always print the letters in CAPITALS on the keys (classic hardware look). Turn off to show lowercase keys that switch to uppercase only while Shift or Caps-Lock is on."))
+
         add(carSelect("Action / Enter Key", "enter_action", "auto", listOf(
             Opt("auto","Auto", seg = "Auto"),
             Opt("search","Search", icon = "ic_search"),
@@ -1172,7 +1175,17 @@ class SettingsActivity : Activity() {
     private fun buildFeedback(d: Float) {
         add(boolCar("Key press popup", "popup_on", true, d, "Shows a floating bubble above each key when tapped."))
         add(boolCar("Vibrate on keypress", "vibrate_on", true, d, "Short haptic tap on each keypress."))
-        add(intSlider("Haptics intensity", "haptics_intensity_int", 0, 10, 7, d, "0 = off · 10 = maximum. Scales all vibration."))
+        add(intSlider("Haptics intensity", "haptics_intensity_int", 0, 10, 7, d, "Master strength · 0 = off · 10 = maximum. Scales every per-action buzz below."))
+
+        add(sectionHeader("Per-Action Haptics", d))
+        add(hint("Tune the buzz for each kind of feedback independently. 0 = silent for that action; the master slider above scales them all. The trackpad is kept a subtle tick by default, firing only when you engage it — not on every move.", d))
+        add(intSlider("Typing keys", "hap_key", 0, 10, 10, d, null))
+        add(intSlider("Delete", "hap_del", 0, 10, 10, d, null))
+        add(intSlider("Enter / action key", "hap_enter", 0, 10, 10, d, null))
+        add(intSlider("Suggestion pick", "hap_suggest", 0, 10, 10, d, null))
+        add(intSlider("Trackpad", "hap_trackpad", 0, 10, 2, d, "Engage tick only. Set to 0 for no trackpad vibration at all."))
+        add(intSlider("Trackball / joystick", "hap_trackball", 0, 10, 5, d, null))
+        add(boolCar("Vibrate on autocorrect", "vibrate_autocorrect", false, d, "A small nudge whenever a word is auto-corrected on space."))
 
         add(sectionHeader("Key Click Sound", d))
         add(hint("Tap a tile to choose; tap the play button to preview. Tap Custom (paperclip) to load your own short clip (under 500 KB), copied on-device.", d))
@@ -1486,11 +1499,18 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, (26*d).toInt(), 0, (14*d).toInt())
         }
-        val logoId = resources.getIdentifier("ic_launcher", "mipmap", packageName)
+        // Use the adaptive icon's FOREGROUND layer directly, not @mipmap/ic_launcher:
+        // the launcher icon is an adaptive-icon whose rounded mask crops the keycap's
+        // corners and base lip (that was the "logo clipped in About" report). The raw
+        // foreground png carries its own padding, so FIT_CENTER shows the full keycap.
+        val logoId = resources.getIdentifier("ic_launcher_foreground", "mipmap", packageName)
+            .takeIf { it != 0 } ?: resources.getIdentifier("ic_launcher", "mipmap", packageName)
         if (logoId != 0) hero.addView(ImageView(this).apply {
             setImageResource(logoId)
-            layoutParams = LinearLayout.LayoutParams((118*d).toInt(), (118*d).toInt())
-                .apply { bottomMargin = (14*d).toInt() }
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            layoutParams = LinearLayout.LayoutParams((132*d).toInt(), (132*d).toInt())
+                .apply { bottomMargin = (10*d).toInt() }
         })
         hero.addView(TextView(this).apply {
             text = "Clackpad"; textSize = 30f; setTextColor(FG)
@@ -1814,9 +1834,10 @@ class SettingsActivity : Activity() {
      * drag-and-drop so the tile lifts under the finger like the OS panel editor.
      */
     private fun stripOrderEditor(d: Float): View {
-        val names = mapOf(
-            "shift" to "Shift", "sym" to "?123", "emoji" to "Emoji",
-            "tools" to "Tools", "hand" to "1-hand", "punct" to ".,?")
+        // Mirror the REAL function row: a single horizontal metallic strip with the
+        // six movable icons at grid slots 0-3 and 6-7, the cursor pad dead-centre,
+        // and ctrl / alt fixed at the far edge. Long-press an icon and drag it onto
+        // another to reorder; the pad / ctrl / alt aren't draggable.
         val glyphs = mapOf(
             "shift" to "⇧", "sym" to "?123", "emoji" to "☺",
             "tools" to "⋯", "hand" to "✋", "punct" to ".,?")
@@ -1825,56 +1846,53 @@ class SettingsActivity : Activity() {
         val order = if (cur.size == 6 && cur.toSet() == defOrder.toSet()) cur.toMutableList()
                     else defOrder.toMutableList()
 
-        val cols = 3
-        val grid = android.widget.GridLayout(this).apply {
-            columnCount = cols
-            setPadding(0, (8*d).toInt(), 0, (4*d).toInt())
-        }
-        fun tileBg(active: Boolean) = GradientDrawable().apply {
-            cornerRadius = 16*d
-            setColor(if (active) SEGSEL else SEG)
-            setStroke(((if (active) 1.8f else 1f)*d).toInt(),
-                if (active) ACCENT else Color.parseColor("#2A2738"))
-        }
-        lateinit var rebuild: () -> Unit
-        fun makeTile(pos: Int): View {
-            val id = order[pos]
-            val tile = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                background = tileBg(false); isClickable = true
-                setPadding(0, (16*d).toInt(), 0, (14*d).toInt())
+        val H = (58*d).toInt()
+        val strip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = 14*d; setColor(Color.parseColor("#0C0B12"))
+                setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#242231"))
             }
-            tile.addView(TextView(this).apply {
-                text = glyphs[id] ?: id; textSize = if (id == "sym" || id == "punct") 17f else 24f
-                setTextColor(FG); gravity = Gravity.CENTER
-            })
-            tile.addView(TextView(this).apply {
-                text = names[id] ?: id; textSize = 12f
-                setTextColor(Color.parseColor("#B7B3CC")); gravity = Gravity.CENTER
-                setPadding(0, (6*d).toInt(), 0, 0)
-            })
-            tile.layoutParams = android.widget.GridLayout.LayoutParams().apply {
-                width = 0; height = ViewGroup.LayoutParams.WRAP_CONTENT
-                columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
-                setMargins((4*d).toInt(), (4*d).toInt(), (4*d).toInt(), (4*d).toInt())
+            setPadding((7*d).toInt(), (7*d).toInt(), (7*d).toInt(), (7*d).toInt())
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.topMargin = (8*d).toInt(); lp.bottomMargin = (4*d).toInt(); layoutParams = lp
+        }
+        fun cellLp(weight: Float) = LinearLayout.LayoutParams(0, H, weight)
+            .apply { marginStart = (3*d).toInt(); marginEnd = (3*d).toInt() }
+        fun keyBg() = GradientDrawable().apply {
+            cornerRadius = 10*d
+            colors = intArrayOf(Color.parseColor("#26262E"), Color.parseColor("#17171D"))
+            orientation = GradientDrawable.Orientation.TOP_BOTTOM
+            setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#33313E"))
+        }
+
+        lateinit var rebuild: () -> Unit
+        // A draggable icon tile for the movable slot at index [idx] in [order].
+        fun iconTile(idx: Int): View {
+            val id = order[idx]
+            val tile = TextView(this).apply {
+                text = glyphs[id] ?: id
+                textSize = if (id == "sym" || id == "punct") 14f else 21f
+                setTextColor(Color.parseColor("#C9C4E6")); gravity = Gravity.CENTER
+                background = keyBg(); isClickable = true
+                layoutParams = cellLp(if (id == "sym" || id == "punct") 1.35f else 1f)
             }
             tile.setOnLongClickListener { v ->
                 val data = android.content.ClipData.newPlainText("strip", id)
                 @Suppress("DEPRECATION")
-                v.startDragAndDrop(data, View.DragShadowBuilder(v), pos, 0)
-                v.alpha = 0.35f
-                true
+                v.startDragAndDrop(data, View.DragShadowBuilder(v), idx, 0)
+                v.alpha = 0.3f; true
             }
             tile.setOnDragListener { v, e ->
                 when (e.action) {
                     android.view.DragEvent.ACTION_DRAG_STARTED -> true
-                    android.view.DragEvent.ACTION_DRAG_ENTERED -> { v.scaleX = 1.06f; v.scaleY = 1.06f; true }
+                    android.view.DragEvent.ACTION_DRAG_ENTERED -> { v.scaleX = 1.1f; v.scaleY = 1.1f; true }
                     android.view.DragEvent.ACTION_DRAG_EXITED -> { v.scaleX = 1f; v.scaleY = 1f; true }
                     android.view.DragEvent.ACTION_DROP -> {
                         v.scaleX = 1f; v.scaleY = 1f
                         val from = (e.localState as? Int) ?: return@setOnDragListener true
-                        if (from != pos) {
-                            val item = order.removeAt(from); order.add(pos, item)
+                        if (from != idx) {
+                            val item = order.removeAt(from); order.add(idx, item)
                             prefs.edit().putString("strip_order", order.joinToString(",")).apply()
                             notifyChanged(); rebuild()
                         }
@@ -1886,9 +1904,36 @@ class SettingsActivity : Activity() {
             }
             return tile
         }
-        rebuild = { grid.removeAllViews(); for (i in order.indices) grid.addView(makeTile(i)) }
+        // The centre cursor pad — an inset optical-pad tile (not draggable), the
+        // same landmark the row keeps dead-centre.
+        fun padCell(): View {
+            val wrap = android.widget.FrameLayout(this).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = 10*d; setColor(Color.parseColor("#0A0910"))
+                    setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#3A3550"))
+                }
+                layoutParams = cellLp(2f)
+            }
+            wrap.addView(iconView("ic_trackpad", 24, Color.parseColor("#8E7BFF"), d).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    (24*d).toInt(), (24*d).toInt(), Gravity.CENTER)
+            })
+            return wrap
+        }
+        fun modCell(label: String): View = TextView(this).apply {
+            text = label; textSize = 12f; setTextColor(Color.parseColor("#9A93C0"))
+            gravity = Gravity.CENTER; background = keyBg(); layoutParams = cellLp(1f)
+        }
+
+        rebuild = {
+            strip.removeAllViews()
+            for (i in 0..3) strip.addView(iconTile(i))   // slots 0,1,2,3 (left of pad)
+            strip.addView(padCell())                       // centre pad
+            for (i in 4..5) strip.addView(iconTile(i))     // slots 6,7 (right of pad)
+            strip.addView(modCell("ctrl")); strip.addView(modCell("alt"))
+        }
         rebuild()
-        return grid
+        return strip
     }
 
     /**

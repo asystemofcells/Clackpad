@@ -346,6 +346,17 @@ html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
 .bbzoom{position:absolute;left:0;top:0;width:100%;z-index:30;background:rgba(8,8,12,.95);
   border-bottom:2px solid rgba(142,123,255,.45);box-shadow:0 14px 36px rgba(0,0,0,.65);}
 .bbzoom-label{position:absolute;left:14px;top:10px;color:#b7b3cc;font-size:26px;z-index:3;pointer-events:none;}
+/* Dismiss button for the sticker editor (so it doesn't permanently cover the preview) */
+.bbzoom-close{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:5;
+  min-width:56px;height:56px;padding:0 8px;border-radius:14px;display:flex;align-items:center;justify-content:center;
+  color:#e8e6f5;font-size:44px;line-height:1;background:rgba(30,28,44,.9);border:1px solid rgba(255,255,255,.18);
+  box-shadow:0 3px 8px rgba(0,0,0,.5);cursor:pointer;touch-action:none;}
+.bbzoom-close:active{background:rgba(142,123,255,.4);}
+/* Re-open chip shown once the editor is dismissed */
+.bbzoom-reopen{position:absolute;left:14px;z-index:31;color:#e8e6f5;font-size:26px;font-weight:600;
+  padding:12px 22px;border-radius:16px;background:rgba(30,28,44,.92);border:1px solid rgba(142,123,255,.5);
+  box-shadow:0 6px 16px rgba(0,0,0,.55);cursor:pointer;touch-action:none;}
+.bbzoom-reopen:active{background:rgba(142,123,255,.35);}
 .bbzoom-stage{position:relative;overflow:hidden;width:100%;height:100%;touch-action:none;}
 .bbzoom-world{position:absolute;top:0;left:0;will-change:transform;
   background:linear-gradient(180deg,#17171d,#101014);}
@@ -382,10 +393,6 @@ html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
   box-shadow:inset 0 1px 0 rgba(255,255,255,.10),inset 0 -3px 6px rgba(0,0,0,.55),0 2px 4px rgba(0,0,0,.6),0 0 16px 1px var(--caps-glow);}
 .bbcaps.on::after{background:var(--caps);
   box-shadow:0 0 12px 2px var(--caps-glow),0 0 4px 1px var(--caps);}
-/* Battery mode: the housing spans the spacebar and the lit portion is a gauge —
-   its width tracks the charge (--battpct 0..1; full width = 100%). */
-.bbcaps.batt::after{inset:18% auto 26% 16%;width:calc(68% * var(--battpct,1));
-  transition:background .14s,box-shadow .14s,width .5s ease;}
 
 /* Expandable feature menu */
 .bbmenu{position:absolute;left:0;top:0;width:1637px;height:100%;display:none;flex-direction:column;
@@ -1345,24 +1352,21 @@ let batteryLevel=-1, batteryCharging=false;
 function updateCapsBar(){
   if(!capsBarEl) return;
   if((CFG.capsMode||'caps')==='battery'&&batteryLevel>=0){
-    // Underglow as a battery gauge: the lit strip's WIDTH tracks the charge
-    // (full width = 100%) and its colour follows the user's healthy/middling/low
-    // thresholds (Settings → CAPS-lock Light → Battery); a slow pulse while charging.
+    // Underglow as a battery lamp: the SAME small LED as before, but its COLOUR
+    // follows the user's healthy/middling/low thresholds (Settings → CAPS-lock
+    // Light → Battery); a slow pulse while charging.
     const hi=CFG.battHigh!=null?CFG.battHigh:60, lo=CFG.battLow!=null?CFG.battLow:25;
     const col=batteryLevel>=hi?(CFG.battHighColor||'#54E0B0')
              :batteryLevel<=lo?(CFG.battLowColor||'#FF5C5C')
              :(CFG.battMidColor||'#FFA43D');
-    capsBarEl.classList.add('on','batt');
+    capsBarEl.classList.add('on');
     capsBarEl.style.setProperty('--caps',col);
     capsBarEl.style.setProperty('--caps-glow',col+'66');
-    capsBarEl.style.setProperty('--battpct',String(Math.max(0.05,Math.min(1,batteryLevel/100))));
     capsBarEl.style.animation=batteryCharging?'bbcapspulse 2.2s ease-in-out infinite':'';
     return;
   }
-  capsBarEl.classList.remove('batt');
   capsBarEl.style.removeProperty('--caps');
   capsBarEl.style.removeProperty('--caps-glow');
-  capsBarEl.style.removeProperty('--battpct');
   capsBarEl.style.animation='';
   capsBarEl.classList.toggle('on', !!capsLock);
 }
@@ -1439,6 +1443,7 @@ const CFG={
   glyphBright:1.0,           // keycap glyph brightness (opacity 0.3–1.0)
   glowColor:'#8E7BFF',       // secondary accent / glow colour (suggestions, orb, highlights)
   iconGlow:true,             // function-strip/toolbar icons glow white on tap instead of turning violet
+  capsOnKeys:true,           // keycaps always uppercase (true) vs follow shift/caps-lock case (false)
   capsBar:true,              // soft-plastic CAPS-lock LED bar below the spacebar
   capsMode:'caps',           // what the LED shows: 'caps' | 'battery' (level colour, pulses while charging)
   capsColor:'#3DA5FF',       // colour the CAPS bar glows when caps-lock is on
@@ -1917,6 +1922,8 @@ function autocorrectWord(){
   const out=allCap?fix.toUpperCase():leadCap?fix.charAt(0).toUpperCase()+fix.slice(1):fix;
   if(bridge){ for(let i=0;i<w.length;i++) bridge.deleteBack(); bridge.commitText(out); }
   typedBuffer=typedBuffer.slice(0,-w.length)+out; curWord=out.toLowerCase();
+  // Optional nudge when a word gets auto-corrected (opt-in via Settings).
+  if(bridge&&bridge.vibrate) bridge.vibrate('autocorrect');
   // Remember it so the next backspace can undo the swap (see doDeleteBack).
   lastCorrection={ from:w, to:out, lead:leadCap };
 }
@@ -2078,7 +2085,11 @@ function attachOrb(el){
     el.classList.add('engaged');
     const target=tgt();
     if(target){ rect=target.getBoundingClientRect(); if(!padMode) target.classList.add('show'); bloom(e.clientX,e.clientY); }
-    try{el.setPointerCapture(e.pointerId);}catch(_){} fbKey(); e.preventDefault(); },{passive:false});
+    // Engage tick — its own per-action haptic (kept subtle by default). Trackball
+    // orb vs optical pad get distinct types; both fire only on engage, not per move.
+    try{el.setPointerCapture(e.pointerId);}catch(_){}
+    if(bridge&&bridge.vibrate&&CFG.vibrate) bridge.vibrate((CFG.portCursor==='orb')?'trackball':'trackpad');
+    e.preventDefault(); },{passive:false});
   el.addEventListener('pointermove',e=>{ if(!active) return;
     const ddx=e.clientX-lx, ddy=e.clientY-ly; lx=e.clientX; ly=e.clientY;
     if(Math.hypot(e.clientX-startX,e.clientY-startY)>10) moved=true;
@@ -2108,6 +2119,9 @@ function attachOrb(el){
       }
     } else { tapStreak=0; }
     selecting=false; active=false; orbEngaged=false; el.classList.remove('engaged'); if(padBloomEl) padBloomEl.classList.remove('show');
+    // Drag finished — refresh suggestions/auto-cap for the caret's final spot ONCE
+    // (per-step context updates are suppressed while dragging, so the strip stays calm).
+    if(moved&&bridge&&bridge.syncContext) bridge.syncContext();
   };
   el.addEventListener('pointerup',end); el.addEventListener('pointercancel',()=>end(null));
 }
@@ -2133,11 +2147,13 @@ function attachJoystick(el){
   }
   function down(e){ active=true; orbEngaged=true; el.classList.add('engaged'); measure();
     knob.style.transition='none'; try{el.setPointerCapture(e.pointerId);}catch(_){}
-    fbKey(); move(e); if(!raf) raf=requestAnimationFrame(loop); e.preventDefault(); }
+    if(bridge&&bridge.vibrate&&CFG.vibrate) bridge.vibrate('trackball');
+    move(e); if(!raf) raf=requestAnimationFrame(loop); e.preventDefault(); }
   function move(e){ if(!active) return; let dx=e.clientX-ccx, dy=e.clientY-ccy; const m=Math.hypot(dx,dy);
     if(m>R){ dx*=R/m; dy*=R/m; } place(dx,dy); nx=dx/R; ny=dy/R; }
   function up(){ if(!active) return; active=false; orbEngaged=false; el.classList.remove('engaged');
-    nx=ny=accX=accY=0; knob.style.transition='transform .18s cubic-bezier(.34,1.42,.5,1)'; place(0,0); }
+    nx=ny=accX=accY=0; knob.style.transition='transform .18s cubic-bezier(.34,1.42,.5,1)'; place(0,0);
+    if(bridge&&bridge.syncContext) bridge.syncContext(); }
   el.addEventListener('pointerdown',down,{passive:false});
   el.addEventListener('pointermove',move,{passive:false});
   el.addEventListener('pointerup',up); el.addEventListener('pointercancel',up);
@@ -2161,6 +2177,12 @@ function acceptWord(word){
 /* Key-press feedback: fires the bridge (haptic + click sound) when EITHER
    vibration or a key sound is enabled, so sound works without haptics. */
 function fbKey(){ if(bridge&&bridge.vibrate&&(CFG.vibrate||(CFG.keySound&&CFG.keySound!=='off'))) bridge.vibrate('key'); }
+/** Key-press feedback tagged by which key it was, so per-action haptics apply
+    (Enter / space get their own type; everything else is a normal key). */
+function fbForKey(fn){
+  const type=(fn===ENTER)?'enter':(fn==='space')?'space':'key';
+  if(bridge&&bridge.vibrate&&(CFG.vibrate||(CFG.keySound&&CFG.keySound!=='off'))) bridge.vibrate(type);
+}
 const PAIRS={'(':')','[':']','{':'}'};
 const CLOSERS={')':1,']':1,'}':1};
 function autoPairHandle(ch){
@@ -2180,6 +2202,10 @@ const N_KEYS=()=>keyReg.filter(r=>!r.isPunc&&!r.isSym).length;
 function glyphFor(reg){
   if(keyMode==='sym')   return SYM_SLOTS[reg.slot%SYM_SLOTS.length]||'';
   if(keyMode==='emoji') return EMOJI[(emojiPage*N_KEYS()+reg.slot)%EMOJI.length]||'';
+  // Keycap case: 'capsOnKeys' (default) always shows uppercase glyphs like a
+  // classic hardware keyboard; when off, caps follow the shift/caps-lock state
+  // (lowercase at rest, uppercase while shifted) as on the stock soft keyboards.
+  if(CFG.capsOnKeys===false && !(shiftOn||capsLock)) return reg.p.toLowerCase();
   return reg.p.toUpperCase();
 }
 function repaintKeys(){
@@ -2497,6 +2523,8 @@ function setShift(v){
   if(!v) capsLock=false;                       // dropping shift clears caps-lock
   if(shiftBtn){ shiftBtn.classList.toggle('active',v); shiftBtn.classList.toggle('caps',capsLock); }
   updateCapsBar();
+  // In caps-follow-shift mode the keycaps change case with shift, so repaint.
+  if(CFG.capsOnKeys===false) repaintKeys();
 }
 function setCapsLock(v){ capsLock=v; shiftOn=v; if(shiftBtn){ shiftBtn.classList.toggle('active',v); shiftBtn.classList.toggle('caps',v); } updateCapsBar(); repaintKeys(); }
 function setAlt(v){ altOn=v; if(altBtn) altBtn.classList.toggle('active',v); if(lpAltBtn) lpAltBtn.classList.toggle('active',v); repaintKeys(); }
@@ -2680,7 +2708,10 @@ function applyChinSkin(el){
 }
 
 function applyConfig(cfg){
+  const prevStickerN=getStickers().length;
   try{ if(typeof cfg==='string') cfg=JSON.parse(cfg); if(cfg) Object.assign(CFG,cfg); }catch(e){}
+  // A sticker was just added from the palette → pop the editor back open to place it.
+  if(getStickers().length>prevStickerN) zoomOpen=true;
   const LANG_DICTS={hi:WORDS_HI,es:WORDS_ES,fr:WORDS_FR,de:WORDS_DE,it:WORDS_IT,pt:WORDS_PT,
     nl:WORDS_NL,pl:WORDS_PL,tr:WORDS_TR,id:WORDS_ID,ro:WORDS_RO};
   WORDS2 = LANG_DICTS[CFG.lang2] || [];   // 6d second-language suggestions
@@ -2844,7 +2875,9 @@ function mkBBkey(opt){
         if(span) span.textContent=a;            // symbol becomes the primary face
         if(altEl){ altEl.textContent=p; altEl.style.display='block'; }  // letter to corner
       } else {
-        if(span) span.textContent=p.toUpperCase();
+        // Keycap case follows the capsOnKeys setting (uppercase always, or lower
+        // at rest / upper while shifted — see glyphFor()).
+        if(span) span.textContent=(CFG.capsOnKeys===false && !(shiftOn||capsLock))?p.toLowerCase():p.toUpperCase();
         if(altEl){ altEl.textContent=a; altEl.style.display=CFG.altGlyphs?'block':'none'; }
       }
     };
@@ -2902,7 +2935,10 @@ function mkBBkey(opt){
     }
     if(!portEmoji && altGestureFire(reg, dist, held)) return;
     if(dist<14){
-      fbKey();
+      // Per-action haptic: Enter and Delete get their own feel; Backspace's buzz is
+      // fired inside doDeleteBack (also on key-repeat), so skip the generic one here.
+      if(fn===BKSP){ /* del haptic handled in doDeleteBack */ }
+      else fbForKey(fn);
       if(fn) onFn(fn);
       else if(reg) pressKey(reg, held);
       return;
@@ -3258,9 +3294,7 @@ function buildPortrait(){
      the bezel above the chin. Lights up (capsColor) when caps-lock is on. */
   capsBarEl=null;
   if(CFG.capsBar!==false){
-    // Battery mode reads as a gauge: the housing spans the whole spacebar so
-    // "full width = 100%"; the classic CAPS LED keeps its small centred tab.
-    const cw=Math.round(SP_W*((CFG.capsMode==='battery')?1:0.34)), cx=Math.round(SP_X+(SP_W-cw)/2);
+    const cw=Math.round(SP_W*0.34), cx=Math.round(SP_X+(SP_W-cw)/2);
     const cy=SP_Y+SP_H, ch=Math.min(26, Math.max(14, BEZEL+SP_Y+SP_H<BEZEL_Y? BEZEL : 22));
     capsBarEl=document.createElement('div'); capsBarEl.className='bbcaps'+(capsLock?' on':'');
     capsBarEl.style.cssText='left:'+cx+'px;top:'+cy+'px;width:'+cw+'px;height:'+ch+'px;';
@@ -3299,8 +3333,14 @@ function buildPortrait(){
     startChinTips(chinEl);
     // Emoji sticker decorations sit over the whole chin band (incl. the bezel).
     renderChinStickers(kb, BEZEL_Y, KBH-BEZEL_Y);
-    // Settings preview: magnified sticker-editing stage with a minimap.
-    if(CFG.chinEdit) renderZoomEditor(kb, BEZEL_Y, KBH-BEZEL_Y);
+    // Settings preview: magnified sticker-editing stage with a minimap. Only when
+    // you actually have stickers to arrange, and only while it's open (dismissible
+    // with its × so the live preview isn't permanently covered). When closed, a
+    // small "✎ Stickers" chip re-opens it.
+    if(CFG.chinEdit && getStickers().length){
+      if(zoomOpen) renderZoomEditor(kb, BEZEL_Y, KBH-BEZEL_Y);
+      else renderZoomReopen(kb, BEZEL_Y);
+    }
   }
 
   if(!glideCanvas) initGlideCanvas(kb);
@@ -3360,13 +3400,28 @@ function rebuildChinDeco(host,regionTop,regionH){ if(chinDecoEl&&chinDecoEl.pare
    the keyboard top, pannable by dragging empty space or the minimap; stickers use
    the same move / corner-resize-rotate / delete logic but at 3x, so the controls
    are big enough for thumbs. Only built when CFG.chinEdit (Settings preview). */
-let zoomEl=null;
+let zoomEl=null, zoomOpen=true;
+/** A small pill that re-opens the sticker editor after it's been dismissed. */
+function renderZoomReopen(host, regionTop){
+  const chip=document.createElement('div'); chip.className='bbzoom-reopen';
+  chip.textContent='✎ Stickers';
+  chip.style.top=(regionTop-64)+'px';
+  chip.addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation();
+    zoomOpen=true; if(portMode){ buildPortrait(); scalePortrait(); } });
+  host.appendChild(chip);
+}
 function renderZoomEditor(host, regionTop, regionH){
   const Z=3;
   const stageH=Math.min(Math.round(regionH*Z)+30, Math.round(KBH*0.55));
   zoomEl=document.createElement('div'); zoomEl.className='bbzoom';
   zoomEl.style.height=stageH+'px';
   const label=document.createElement('div'); label.className='bbzoom-label'; label.textContent='Sticker editor';
+  // Dismiss button — closes the magnified editor so the preview is visible again.
+  const close=document.createElement('div'); close.className='bbzoom-close'; close.textContent='×';
+  close.addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation();
+    zoomOpen=false; if(zoomEl&&zoomEl.parentNode) zoomEl.parentNode.removeChild(zoomEl);
+    renderZoomReopen(host, regionTop); });
+  zoomEl.appendChild(close);
   const stage=document.createElement('div'); stage.className='bbzoom-stage';
   const world=document.createElement('div'); world.className='bbzoom-world';
   const worldW=KBW*Z, worldH=Math.max(regionH*Z, stageH);

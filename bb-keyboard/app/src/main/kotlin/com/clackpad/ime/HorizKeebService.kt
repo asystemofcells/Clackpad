@@ -63,6 +63,11 @@ class HorizKeebService : InputMethodService() {
     // Timestamp of the last text edit WE made (commit/delete) so onUpdateSelection
     // can tell our own typing apart from a user moving the caret.
     @Volatile private var lastSelfEditMs = 0L
+    // The focused field's contextual Enter action (search/go/send/…). Tracked so
+    // every keyboard rebuild (pushConfig → applyConfig → buildPortrait) re-applies
+    // it in the same JS batch — otherwise a rebuild leaves the Enter glyph stale
+    // ("adaptive enter doesn't change").
+    private var currentFieldAction = "return"
     private val CODE_PACKAGES = listOf(
         "termux", "com.github", "vscode", "code.dev", "jetbrains", "android.studio",
         "com.google.android.apps.nbu", "com.server", "ssh", "juno", "spck", "acode", "quoda")
@@ -151,6 +156,11 @@ class HorizKeebService : InputMethodService() {
         fun moveCursor(steps: Int) {
             handler.post {
                 val ic = currentInputConnection ?: return@post
+                // Trackpad-driven cursor moves are OUR edits: mark them so
+                // onUpdateSelection doesn't fire onCursorContext for every step
+                // (that feedback storm is what made the suggestion strip flicker
+                // wildly while dragging — the "trackpad went crazy" report).
+                lastSelfEditMs = System.currentTimeMillis()
                 val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
                 repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
                     ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
@@ -167,6 +177,7 @@ class HorizKeebService : InputMethodService() {
         fun moveCursorVert(steps: Int) {
             handler.post {
                 val ic = currentInputConnection ?: return@post
+                lastSelfEditMs = System.currentTimeMillis()
                 val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
                 repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
                     ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
@@ -230,12 +241,28 @@ class HorizKeebService : InputMethodService() {
         fun selectExtend(steps: Int) {
             handler.post {
                 val ic = currentInputConnection ?: return@post
+                lastSelfEditMs = System.currentTimeMillis()
                 val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
                 val meta = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
                 repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
                     ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
                     ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
                 }
+            }
+        }
+
+        /**
+         * One-shot cursor-context sync — called by the keyboard when a trackpad
+         * drag ENDS, so suggestions/auto-cap catch up to the caret's final spot
+         * once (the per-step updates are suppressed as self-edits, above).
+         */
+        @JavascriptInterface
+        fun syncContext() {
+            handler.post {
+                val v = mainView ?: return@post
+                val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
+                    .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
+                v.evaluateJavascript("typeof onCursorContext==='function'&&onCursorContext('$before')", null)
             }
         }
 
@@ -494,15 +521,32 @@ class HorizKeebService : InputMethodService() {
             handler.post {
                 playKeySound(type)
                 if (!prefs().getBoolean("vibrate_on", true)) return@post
-                val lvl = prefs().getInt("haptics_intensity_int", 7)
+                // Autocorrect nudge is opt-in.
+                if (type == "autocorrect" && !prefs().getBoolean("vibrate_autocorrect", false)) return@post
+                val master = prefs().getInt("haptics_intensity_int", 7)
                 val v = getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator ?: return@post
-                if (lvl <= 0) { runCatching { v.cancel() }; return@post }   // 0 = fully off
-                val intensity = lvl / 10f
+                if (master <= 0) { runCatching { v.cancel() }; return@post }   // 0 = fully off
+                // Per-action strength (0-10, 0 = silent for that action). The master
+                // slider scales all of them, so users can e.g. keep the trackpad's
+                // tick barely-there while typing stays firm.
+                val actKey = when (type) {
+                    "del" -> "hap_del"; "enter", "action" -> "hap_enter"
+                    "suggest", "autocorrect" -> "hap_suggest"
+                    "trackpad" -> "hap_trackpad"; "trackball" -> "hap_trackball"
+                    else -> "hap_key"
+                }
+                val actDef = when (type) { "trackpad" -> 2; "trackball" -> 5; else -> 10 }
+                val act = prefs().getInt(actKey, actDef)
+                if (act <= 0) return@post
+                val intensity = (master / 10f) * (act / 10f)
                 // Grade by DURATION (felt on every motor — many LRAs ignore amplitude and
                 // composition scale, which is why the slider seemed dead), plus amplitude
                 // when the device actually supports it.
                 val O = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
-                val base = when (type) { "del" -> 9L; "action" -> 22L; "suggest" -> 16L; "swipe" -> 26L; else -> 13L }
+                val base = when (type) {
+                    "del" -> 9L; "action", "enter" -> 20L; "suggest", "autocorrect" -> 16L
+                    "swipe" -> 26L; "trackpad" -> 8L; "trackball" -> 12L; else -> 13L
+                }
                 val ms = (base * (0.25f + 1.9f * intensity)).toLong().coerceAtLeast(3L)
                 if (O) {
                     val amp = if (v.hasAmplitudeControl())
@@ -718,8 +762,8 @@ class HorizKeebService : InputMethodService() {
     }
 
     private fun playKeySound(type: String) {
-        // Only the per-key press makes the click; modifiers/suggest stay silent.
-        if (type != "key" && type != "del") return
+        // Only actual key presses make the click; the trackpad/suggest/etc stay silent.
+        if (type != "key" && type != "del" && type != "enter" && type != "space") return
         val choice = prefs().getString("key_sound", "off") ?: "off"
         if (choice == "off") return
         if (choice == "system") {
@@ -958,6 +1002,7 @@ class HorizKeebService : InputMethodService() {
     /** Push the focused field's action to JS so the Enter key shows the right glyph. */
     private fun pushFieldAction(info: EditorInfo?) {
         val fa = fieldActionName(info)
+        currentFieldAction = fa
         runCatching {
             mainView?.evaluateJavascript("typeof setFieldAction==='function'&&setFieldAction('$fa')", null)
         }
@@ -1040,7 +1085,12 @@ class HorizKeebService : InputMethodService() {
     private fun pushConfig() {
         val v = mainView ?: return
         runCatching {
-            v.evaluateJavascript("typeof applyConfig==='function'&&applyConfig(${buildConfigJson()})", null)
+            // applyConfig() rebuilds the keyboard, which re-creates the Enter key from
+            // curFieldAction — so re-assert the field's action right after, in the same
+            // batch, to keep the contextual Enter glyph correct across restyles.
+            v.evaluateJavascript(
+                "typeof applyConfig==='function'&&applyConfig(${buildConfigJson()});" +
+                    "typeof setFieldAction==='function'&&setFieldAction('$currentFieldAction')", null)
         }
     }
 
@@ -1410,6 +1460,7 @@ class HorizKeebService : InputMethodService() {
         val altEffect    = (p.getString("alt_effect", "none") ?: "none")
         val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
         val glyphBright  = p.getFloat("glyph_bright", 1.0f)
+        val capsOnKeys   = p.getBoolean("caps_on_keys", true)
         val capsBar      = p.getBoolean("caps_bar", true)
         val capsMode     = (p.getString("caps_mode", "caps") ?: "caps")
         val capsColor    = (p.getString("caps_color", "#3DA5FF") ?: "#3DA5FF").replace("\"", "")
@@ -1437,7 +1488,7 @@ class HorizKeebService : InputMethodService() {
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder",""" +
-            """"portCursor":"$portCursor","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"portCursor":"$portCursor","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
             """"inputMode":"$currentInputMode"}"""
