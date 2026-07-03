@@ -277,9 +277,11 @@ body{
 .bbfstrip .fi:active{filter:brightness(.6);}
 /* Icon-glow mode (CFG.iconGlow): function-strip + toolbar icons stay dull and
    GLOW white on tap / when active, instead of turning violet. */
-html.icon-glow .bbfstrip .fi.active,html.icon-glow .ticon.active{color:#f3f3f8;filter:drop-shadow(0 0 7px var(--v));}
-html.icon-glow .bbfstrip .fi.active svg,html.icon-glow .ticon.active svg{stroke:#f3f3f8;}
-html.icon-glow .bbfstrip .fi:active,html.icon-glow .ticon:active{color:#ffffff;filter:drop-shadow(0 0 10px var(--v));}
+html.icon-glow .bbfstrip .fi.active,html.icon-glow .ticon.active{color:#ffffff;
+  filter:drop-shadow(0 0 6px #fff) drop-shadow(0 0 14px var(--v)) drop-shadow(0 0 26px var(--v));}
+html.icon-glow .bbfstrip .fi.active svg,html.icon-glow .ticon.active svg{stroke:#ffffff;}
+html.icon-glow .bbfstrip .fi:active,html.icon-glow .ticon:active{color:#ffffff;
+  filter:drop-shadow(0 0 8px #fff) drop-shadow(0 0 18px var(--v)) drop-shadow(0 0 32px var(--v));}
 html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:#ffffff;}
 /* ctrl + alt — plain text controls (no boxes), positioned per column at build time */
 .bbfstrip .fkey{font-size:38px;font-weight:600;color:var(--tool-ic);letter-spacing:.02em;
@@ -338,15 +340,29 @@ html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
   color:rgba(255,255,255,.20);}
 /* Chin sticker decorations (emoji you place/resize/rotate). The layer is inert on
    the real keyboard; only the Settings preview turns on editing. */
+/* Zoomed chin-decoration editor (Settings preview): magnified stage + minimap.
+   Everything inside the world is scaled up 3x, so the x / resize-rotate handles
+   become genuinely tappable; the minimap shows where you are along the chin. */
+.bbzoom{position:absolute;left:0;top:0;width:100%;z-index:30;background:rgba(8,8,12,.95);
+  border-bottom:2px solid rgba(142,123,255,.45);box-shadow:0 14px 36px rgba(0,0,0,.65);}
+.bbzoom-label{position:absolute;left:14px;top:10px;color:#b7b3cc;font-size:26px;z-index:3;pointer-events:none;}
+.bbzoom-stage{position:relative;overflow:hidden;width:100%;height:100%;touch-action:none;}
+.bbzoom-world{position:absolute;top:0;left:0;will-change:transform;
+  background:linear-gradient(180deg,#17171d,#101014);}
+.bbzoom-world .bbchin-guide{position:absolute;inset:8px;border:1.5px dashed rgba(255,255,255,.18);border-radius:10px;pointer-events:none;}
+.bbzoom-map{position:absolute;right:12px;top:10px;background:rgba(20,20,28,.92);
+  border:1px solid rgba(255,255,255,.2);border-radius:8px;overflow:hidden;z-index:3;touch-action:none;}
+.bbzoom-map-dot{position:absolute;width:10px;height:10px;border-radius:50%;background:#cfcbe6;transform:translate(-50%,-50%);}
+.bbzoom-map-vp{position:absolute;top:0;bottom:0;border:2px solid var(--v);background:rgba(142,123,255,.15);border-radius:4px;}
 .bbchindeco{position:absolute;z-index:9;pointer-events:none;}
 .bbchindeco.editing{pointer-events:auto;}
 .bbsticker{position:absolute;font-size:46px;line-height:1;transform-origin:center center;will-change:transform;
   user-select:none;text-shadow:0 2px 4px rgba(0,0,0,.5);}
 .bbchindeco.editing .bbsticker{cursor:move;touch-action:none;}
 .bbchindeco.editing .bbsticker::after{content:'';position:absolute;inset:-10px;border:1.5px dashed rgba(255,255,255,.35);border-radius:10px;}
-.bbsticker-x{position:absolute;top:-30px;right:-30px;width:36px;height:36px;border-radius:50%;
+.bbsticker-x{position:absolute;top:-34px;right:-34px;width:44px;height:44px;border-radius:50%;
   background:#e5484d;color:#fff;font-size:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2;}
-.bbsticker-h{position:absolute;bottom:-30px;right:-30px;width:32px;height:32px;border-radius:50%;
+.bbsticker-h{position:absolute;bottom:-34px;right:-34px;width:40px;height:40px;border-radius:50%;
   background:var(--v);border:2px solid #fff;cursor:nwse-resize;z-index:2;box-shadow:0 0 8px var(--vs);}
 /* occasional discovery tip flashed on the chin */
 .bbchin.bbchin-tip{text-transform:none;font-size:24px;font-weight:600;letter-spacing:.05em;
@@ -1366,6 +1382,8 @@ const CFG={
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
   glideLen:1.0,              // glide-trail length multiplier (0.4 short comet … 2.0 long ribbon)
   swipeAcross:'glide',       // horizontal swipe over keys: 'glide' (glide-type word) | 'delete' (wipe to delete) | 'off'. Mutually exclusive.
+  stripOrder:'shift,sym,emoji,tools,hand,punct',   // function-strip icon order (six movable slots)
+  suggRow:true,              // false hides the suggestion row entirely (shorter keyboard)
   autoPair:true,             // auto-insert closing bracket/quote, cursor between
   listContinue:true,         // continue bullet/number lists on Enter
   altGesture:'doubletap',    // quick alt-glyph gesture: 'doubletap' | 'swipe' | 'hold' | 'off'
@@ -1389,6 +1407,8 @@ const CFG={
   codeMode:false,            // 6a — code-aware mode (symbol strip + code long-press variants)
   acStrength:'balanced',     // autocorrect aggressiveness: 'gentle' (known typos only) | 'balanced' (+confident edit-distance) | 'aggressive' (+adjacent-key slips)
   dictPacks:'',              // extra dictionary packs merged into suggestions/correction (comma list: 'tech','slang','names')
+  userWords:'',              // personal dictionary (comma list) — suggested, never auto-corrected
+  noCorrect:'',              // exception list (comma list) — typed words autocorrect must leave alone
   lang2:'off',               // 6d — second language for dual suggestions ('off'|'hi'|'es'|'fr'|'de'|'it'|'pt')
   snippets:[],               // 6b — [{k:'/addr',v:'…'}] text shortcuts, on-device only
   inputMode:'letters'        // 'letters' | 'num' — set by Kotlin on field focus
@@ -1445,7 +1465,8 @@ function computeLayout(){
   const ss=Math.max(1,Math.min(1.7,CFG.suggSize||1.0));
   // Strip height tracks the (scaled) content tightly so big sizes don't leave a
   // huge empty band at the top; a small fixed gap below sits above the func row.
-  SUGG_H=Math.round(62*ss)+44;
+  // Suggestion row can be turned off entirely (keyboard gets shorter).
+  SUGG_H=(CFG.suggRow===false)?0:Math.round(62*ss)+44;
   FUNC_H=138;                                       // ~17% taller action/trackpad row
   TH=SUGG_H; RIBBON_H=FUNC_H;
 
@@ -1572,6 +1593,7 @@ function centerStripOn(strip,el){
 function refreshSugg(){
   if(landPortActive){ updateLandStrip(); return; }
   if(!portMode||!ribbonEl) return;
+  if(CFG.suggRow===false){ ribbonEl.style.display='none'; return; }   // row hidden by setting
   ribbonEl.innerHTML='';
   ribbonEl.onscroll=null;   // clear any emoji infinite-wrap handler from a prior mode
   ribbonEl.style.position='';
@@ -1756,17 +1778,18 @@ const KEY_ADJ={q:'wa',w:'qes',e:'wrd',r:'etf',t:'ryg',y:'tuh',u:'yij',i:'uok',o:
 // first occurrence wins so frequency order is preserved.
 const BASE_WORDS=Array.from(new Set(WORDS));
 let ACTIVE_WORDS=BASE_WORDS, ACTIVE_SET=new Set(BASE_WORDS), ACTIVE_RANK=null;
+let NO_CORRECT=new Set();
 function applyDict(){
   const packs=(CFG.dictPacks||'').split(',').map(s=>s.trim()).filter(Boolean);
-  if(!packs.length){ ACTIVE_WORDS=BASE_WORDS; }
-  else {
-    const seen=new Set(BASE_WORDS); const extra=[];
-    packs.forEach(p=>{ (DICT_PACKS[p]||[]).forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } }); });
-    ACTIVE_WORDS=extra.length?BASE_WORDS.concat(extra):BASE_WORDS;
-  }
+  const mine=(CFG.userWords||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
+  const seen=new Set(BASE_WORDS); const extra=[];
+  mine.forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } });   // personal words first
+  packs.forEach(p=>{ (DICT_PACKS[p]||[]).forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } }); });
+  ACTIVE_WORDS=extra.length?BASE_WORDS.concat(extra):BASE_WORDS;
   ACTIVE_SET=new Set(ACTIVE_WORDS);
   ACTIVE_RANK=null;   // lazily rebuilt by wordRank()
   WORD_SET=ACTIVE_SET;
+  NO_CORRECT=new Set((CFG.noCorrect||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean));
 }
 /** Frequency rank (lower = more common) for a word, by its index in ACTIVE_WORDS. */
 function wordRank(w){
@@ -1798,6 +1821,9 @@ function fatFingerFix(w){
  *   aggressive  — + two-edit fixes toward reasonably common words
  */
 function correctionFor(w){
+  // Personal exception list: words autocorrect must never touch (names, slang,
+  // project jargon the user actually types on purpose).
+  if(typeof NO_CORRECT!=='undefined'&&NO_CORRECT.has(w)) return null;
   if(TYPO[w]) return TYPO[w];
   const strength=CFG.acStrength||'balanced';
   if(strength==='gentle') return null;
@@ -2684,6 +2710,7 @@ const IC={
   palette:SVG('<g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 2h8.5v15.75a4.25 4.25 0 0 1-8.5 0z"/><path d="m10.5 7l4-4l6 6l-10.38 10.38"/><path d="M6 22h16v-8.5h-6M2 8h8.5M2 14.5h8.5"/></g>'),
   mic:   SVG('<path fill="none" stroke="currentColor" stroke-width="1.5" d="M9 3h6v8a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7"/>'),
   clip:  SVG('<g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3H3.5v19h17V3H16"/><path d="M8 2h8v4H8z"/></g>'),
+  tools: SVG('<g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"/></g>'),
   hand:  SVG('<path fill="none" stroke="currentColor" stroke-width="1.5" d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>'),
   undo:  SVG('<path fill="none" stroke="currentColor" stroke-width="1.5" d="M3 7v6h6M21 17a9 9 0 0 0-9-9a9 9 0 0 0-6 2.3L3 13"/>')
 };
@@ -2911,7 +2938,7 @@ function buildPortrait(){
   emojiBtn =mkFicon(IC.emoji,()=>setMode('emoji'));
   // Former ⊞-menu items surfaced directly (the menu's Emoji was redundant with the
   // emoji icon, so it's dropped): Clipboard · One-handed · Theme.
-  const clipBtn=mkFicon(IC.clip,()=>showClipboard());
+  const clipBtn=mkFicon(IC.tools,()=>showClipboard());
   const handBtn=mkFicon(IC.hand,()=>cycleOneHand());
   // Punctuation strip toggle (replaces the old theme/palette icon — theming lives
   // in Settings → Appearance). Tap to swap word suggestions for a punctuation row.
@@ -2932,8 +2959,16 @@ function buildPortrait(){
     el.style.top='0'; el.style.height='100%';
     fstrip.appendChild(el);
   };
-  placeFi(shiftBtn,0); placeFi(symBtn,1); placeFi(emojiBtn,2); placeFi(clipBtn,3);
-  placeFi(handBtn,6);  placeFi(punctBtn,7);
+  // User-arrangeable: CFG.stripOrder (CSV of shift,sym,emoji,tools,hand,punct)
+  // maps the six movable icons onto grid slots 0,1,2,3,6,7. The cursor pad stays
+  // centred and ctrl/alt keep the far edge.
+  (function(){
+    const BTNS={shift:shiftBtn,sym:symBtn,emoji:emojiBtn,tools:clipBtn,hand:handBtn,punct:punctBtn};
+    const SLOTS=[0,1,2,3,6,7];
+    let order=String(CFG.stripOrder||'').split(',').map(x=>x.trim()).filter(x=>BTNS[x]);
+    if(order.length!==6||new Set(order).size!==6) order=['shift','sym','emoji','tools','hand','punct'];
+    order.forEach((id,i)=>placeFi(BTNS[id],SLOTS[i]));
+  })();
   punctBtn.classList.toggle('active',stripMode==='punct');
 
   // Cursor control — dead-centre of the function strip (drag = move cursor). It
@@ -3172,6 +3207,8 @@ function buildPortrait(){
     startChinTips(chinEl);
     // Emoji sticker decorations sit over the whole chin band (incl. the bezel).
     renderChinStickers(kb, BEZEL_Y, KBH-BEZEL_Y);
+    // Settings preview: magnified sticker-editing stage with a minimap.
+    if(CFG.chinEdit) renderZoomEditor(kb, BEZEL_Y, KBH-BEZEL_Y);
   }
 
   if(!glideCanvas) initGlideCanvas(kb);
@@ -3226,6 +3263,100 @@ function renderChinStickers(host, regionTop, regionH){
   });
 }
 function rebuildChinDeco(host,regionTop,regionH){ if(chinDecoEl&&chinDecoEl.parentNode) chinDecoEl.parentNode.removeChild(chinDecoEl); renderChinStickers(host,regionTop,regionH); }
+
+/* Magnified chin-decoration editor. A 3x world of the chin band in a panel over
+   the keyboard top, pannable by dragging empty space or the minimap; stickers use
+   the same move / corner-resize-rotate / delete logic but at 3x, so the controls
+   are big enough for thumbs. Only built when CFG.chinEdit (Settings preview). */
+let zoomEl=null;
+function renderZoomEditor(host, regionTop, regionH){
+  const Z=3;
+  const stageH=Math.min(Math.round(regionH*Z)+30, Math.round(KBH*0.55));
+  zoomEl=document.createElement('div'); zoomEl.className='bbzoom';
+  zoomEl.style.height=stageH+'px';
+  const label=document.createElement('div'); label.className='bbzoom-label'; label.textContent='Sticker editor';
+  const stage=document.createElement('div'); stage.className='bbzoom-stage';
+  const world=document.createElement('div'); world.className='bbzoom-world';
+  const worldW=KBW*Z, worldH=Math.max(regionH*Z, stageH);
+  world.style.width=worldW+'px'; world.style.height=worldH+'px';
+  const guide=document.createElement('div'); guide.className='bbchin-guide'; world.appendChild(guide);
+  stage.appendChild(world);
+  zoomEl.appendChild(stage); zoomEl.appendChild(label);
+  host.appendChild(zoomEl);
+  let panX=0;
+  const maxPan=Math.max(0,worldW-KBW);
+  function applyPan(){ world.style.transform='translateX('+(-panX)+'px)'; vp.style.left=(panX/worldW*mapW)+'px'; }
+  // minimap
+  const mapW=380, mapH=Math.max(34,Math.round(mapW*regionH/KBW));
+  const map=document.createElement('div'); map.className='bbzoom-map';
+  map.style.cssText='width:'+mapW+'px;height:'+mapH+'px;';
+  const vp=document.createElement('div'); vp.className='bbzoom-map-vp';
+  vp.style.width=(KBW/worldW*mapW)+'px';
+  map.appendChild(vp);
+  zoomEl.appendChild(map);
+  const arr=getStickers();
+  function unit(){ const r=world.getBoundingClientRect(); return (r.width/worldW)||1; }
+  function mapDots(){
+    [...map.querySelectorAll('.bbzoom-map-dot')].forEach(x=>x.remove());
+    arr.forEach(st=>{ const dpt=document.createElement('div'); dpt.className='bbzoom-map-dot';
+      dpt.style.left=((st.x!=null?st.x:.5)*mapW)+'px'; dpt.style.top=((st.y!=null?st.y:.5)*mapH)+'px';
+      map.appendChild(dpt); });
+  }
+  function rebuild(){
+    [...world.querySelectorAll('.bbsticker')].forEach(x=>x.remove());
+    arr.forEach(st=>{
+      const el=document.createElement('div'); el.className='bbsticker'; el.textContent=st.e;
+      const place=()=>{ el.style.left=((st.x!=null?st.x:.5)*worldW)+'px';
+        el.style.top=((st.y!=null?st.y:.5)*worldH)+'px';
+        el.style.transform='translate(-50%,-50%) rotate('+(st.r||0)+'deg) scale('+((st.s||1)*Z)+')'; };
+      place(); el.style.cursor='move'; el.style.touchAction='none'; world.appendChild(el);
+      const del=document.createElement('div'); del.className='bbsticker-x'; del.textContent='\u00d7'; el.appendChild(del);
+      const handle=document.createElement('div'); handle.className='bbsticker-h'; el.appendChild(handle);
+      let mode='', sx=0, sy=0, cxp=0, cyp=0, baseDist=1, baseAng=0, baseS=1, baseR=0;
+      del.addEventListener('pointerdown',e=>{ e.stopPropagation();
+        const i=arr.indexOf(st); if(i>=0) arr.splice(i,1);
+        saveStickers(arr); rebuild(); mapDots(); rebuildChinDeco(host,regionTop,regionH); });
+      el.addEventListener('pointerdown',e=>{ if(e.target===del||e.target===handle) return;
+        mode='move'; sx=e.clientX; sy=e.clientY;
+        try{el.setPointerCapture(e.pointerId);}catch(_){} e.preventDefault(); e.stopPropagation(); });
+      handle.addEventListener('pointerdown',e=>{ mode='xform';
+        const r=el.getBoundingClientRect(); cxp=r.left+r.width/2; cyp=r.top+r.height/2;
+        baseDist=Math.hypot(e.clientX-cxp,e.clientY-cyp)||1; baseAng=Math.atan2(e.clientY-cyp,e.clientX-cxp);
+        baseS=st.s||1; baseR=st.r||0;
+        try{handle.setPointerCapture(e.pointerId);}catch(_){} e.preventDefault(); e.stopPropagation(); });
+      function onMove(e){
+        if(mode==='move'){ const u=unit();
+          st.x=Math.max(0,Math.min(1,(st.x!=null?st.x:.5)+(e.clientX-sx)/(u*worldW)));
+          st.y=Math.max(0,Math.min(1,(st.y!=null?st.y:.5)+(e.clientY-sy)/(u*worldH)));
+          sx=e.clientX; sy=e.clientY; place(); }
+        else if(mode==='xform'){ const dist=Math.hypot(e.clientX-cxp,e.clientY-cyp)||1, ang=Math.atan2(e.clientY-cyp,e.clientX-cxp);
+          st.s=Math.max(0.4,Math.min(4,baseS*(dist/baseDist))); st.r=Math.round(baseR+(ang-baseAng)*180/Math.PI); place(); }
+      }
+      function onUp(){ if(mode){ mode=''; saveStickers(arr); mapDots(); rebuildChinDeco(host,regionTop,regionH); } }
+      el.addEventListener('pointermove',onMove); handle.addEventListener('pointermove',onMove);
+      el.addEventListener('pointerup',onUp); handle.addEventListener('pointerup',onUp);
+      el.addEventListener('pointercancel',onUp); handle.addEventListener('pointercancel',onUp);
+    });
+  }
+  // pan by dragging empty stage space
+  let panning=false, px0=0;
+  stage.addEventListener('pointerdown',e=>{ if(e.target!==stage&&e.target!==world&&e.target!==guide) return;
+    panning=true; px0=e.clientX; try{stage.setPointerCapture(e.pointerId);}catch(_){} });
+  stage.addEventListener('pointermove',e=>{ if(!panning) return;
+    panX=Math.max(0,Math.min(maxPan,panX-(e.clientX-px0)/unit())); px0=e.clientX; applyPan(); });
+  const endPan=()=>{ panning=false; };
+  stage.addEventListener('pointerup',endPan); stage.addEventListener('pointercancel',endPan);
+  // pan via minimap
+  let mapping=false;
+  function mapTo(e){ const r=map.getBoundingClientRect();
+    const f=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));
+    panX=Math.max(0,Math.min(maxPan,f*worldW-KBW/2)); applyPan(); }
+  map.addEventListener('pointerdown',e=>{ mapping=true; mapTo(e); try{map.setPointerCapture(e.pointerId);}catch(_){} e.stopPropagation(); });
+  map.addEventListener('pointermove',e=>{ if(mapping) mapTo(e); });
+  map.addEventListener('pointerup',()=>{ mapping=false; });
+  map.addEventListener('pointercancel',()=>{ mapping=false; });
+  rebuild(); mapDots(); applyPan();
+}
 /** Called by the Settings palette (via applyConfig with a fresh chinStickers). */
 window.renderChinStickers=renderChinStickers;
 

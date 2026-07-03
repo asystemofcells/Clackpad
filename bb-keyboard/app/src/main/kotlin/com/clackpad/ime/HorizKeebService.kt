@@ -1306,7 +1306,7 @@ class HorizKeebService : InputMethodService() {
         // Top bands: SUGG_H tracks suggSize tightly (matches keyboard.html
         // computeLayout), FUNC_H=138. base = SUGG_H + FUNC_H + LIP(20) + BEZEL(40).
         val ss = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
-        val suggH = Math.round(62.0 * ss) + 44
+        val suggH = if (!p.getBoolean("sugg_row", true)) 0 else Math.round(62.0 * ss) + 44
         // Optional breathing room above/below the trackpad (function) row.
         val padTop = p.getInt("pad_gap_top", 0).coerceIn(0, 120)
         val padBot = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
@@ -1350,6 +1350,8 @@ class HorizKeebService : InputMethodService() {
         val oneHandSide  = (p.getString("one_hand_side", "right") ?: "right")
         val altGlyphs    = p.getBoolean("os7_sym", true)
         val suggSize     = p.getFloat("sugg_size", 1.0f)
+        val suggRow      = p.getBoolean("sugg_row", true)
+        val stripOrder   = (p.getString("strip_order", "shift,sym,emoji,tools,hand,punct") ?: "shift,sym,emoji,tools,hand,punct")
         val adaptiveRow  = p.getBoolean("adaptive_row", false)
         val portCursor   = (p.getString("port_cursor", "pad") ?: "pad")
         val padBloom     = (p.getString("pad_bloom", "keyboard") ?: "keyboard")
@@ -1360,6 +1362,8 @@ class HorizKeebService : InputMethodService() {
         val padSelGest   = p.getBoolean("pad_select_gestures", true)
         val multiGest    = p.getBoolean("multi_gestures", true)
         val acStrength   = (p.getString("ac_strength", "balanced") ?: "balanced")
+        val userWords    = (p.getString("user_words", "") ?: "").replace("\\", "").replace("\"", "")
+        val noCorrect    = (p.getString("no_correct", "") ?: "").replace("\\", "").replace("\"", "")
         val dictPacks    = listOfNotNull(
             if (p.getBoolean("dict_tech",  false)) "tech"  else null,
             if (p.getBoolean("dict_slang", false)) "slang" else null,
@@ -1403,10 +1407,10 @@ class HorizKeebService : InputMethodService() {
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
-            """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,""" +
+            """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder",""" +
             """"portCursor":"$portCursor","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
-            """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","snippets":$snippets,""" +
+            """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
             """"inputMode":"$currentInputMode"}"""
     }
 
