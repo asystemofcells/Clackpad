@@ -9,3 +9,26 @@ bb-keyboard/local.properties
 # OS / editor
 .DS_Store
 *.iml
+
+# Signing keys & secrets — NEVER commit release signing material or credentials.
+# The release keystore + passwords are supplied at build time via env vars
+# (CLACKPAD_KEYSTORE / _PASSWORD / _ALIAS / _KEY_PASSWORD). The only key that is
+# intentionally tracked is app/clackpad-debug.keystore (public debug key).
+*.jks
+*.keystore
+!bb-keyboard/app/clackpad-debug.keystore
+*.p12
+*.pfx
+*.pem
+*.der
+key.properties
+keystore.properties
+signing.properties
+*.env
+.env
+.env.*
+# Google Play service-account / API credentials
+*service-account*.json
+play-*.json
+google-services.json
+secrets.properties
