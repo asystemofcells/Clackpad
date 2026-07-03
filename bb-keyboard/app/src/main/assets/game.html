@@ -105,6 +105,7 @@
       <div id="cores"></div>
     </div>
     <div id="tray">
+      <button class="chip" id="scene">Scene: Pond</button>
       <button class="chip" id="mode">Drill: Words</button>
       <button class="chip" id="pulse"><span class="fill"></span><span style="position:relative">⏻ Pulse</span></button>
     </div>
@@ -175,14 +176,42 @@ var G = {
   running:false, microbes:[], particles:[], score:0, cores:3,
   typed:'', target:null, spawnT:0, spawnGap:2200, t0:0, lastT:0,
   keystrokes:0, hits:0, mode:'words', lens:{x:0,y:0}, // lens offset from center
-  pulseCharge:1, pulseActive:0, slowF:1, level:0
+  pulseCharge:1, pulseActive:0, slowF:1, level:0, scene:0
 };
 
 function bank(){ return G.mode==='code' ? CODE_BANK : WORD_BANK; }
 function core(){ return {x:W/2, y:H*0.52}; }
 
+/* ── Animalcules scenes ─────────────────────────────────────────────────
+   Each scene is a pond-water world under a different objective, mirroring the
+   Animalcules app's environments (Pond, Bloodstream, Ganga, Abyss, SEM,
+   Cyclosis, Mitosis, Radiolaria, Diatoms). A scene only re-skins the dish —
+   a full-field wash, the vignette glow, the sample-core accent (as 'r,g,b')
+   and the microbe palette — so the whole game reads as that habitat.
+   Cycle them with the Scene chip; the drills/mechanics are unchanged. */
+var SCENES = [
+  { key:'pond',  name:'Pond',        tint:'rgba(18,42,52,0.50)',  field:'rgba(28,60,74,0.55)',  core:'142,123,255',
+    palette:['#7be0c0','#8E7BFF','#7bc6ff','#f0b85a','#ff8fb0','#9be07b'] },
+  { key:'blood', name:'Bloodstream', tint:'rgba(48,14,24,0.52)',  field:'rgba(96,32,44,0.52)',  core:'255,107,122',
+    palette:['#ff8fa0','#e0576a','#c46b86','#f0b0b8','#a3506a','#ffd0d6'] },
+  { key:'ganga', name:'Ganga',       tint:'rgba(12,30,20,0.52)',  field:'rgba(22,54,34,0.50)',  core:'138,214,140',
+    palette:['#9be07b','#7bc09a','#d8c86a','#8fb35a','#c0a860','#6ec6a0'] },
+  { key:'abyss', name:'Abyss',       tint:'rgba(4,14,30,0.60)',   field:'rgba(12,34,64,0.55)',  core:'123,198,255',
+    palette:['#7bc6ff','#8E7BFF','#54e0e0','#a0f0ff','#6a8fff','#d0e8ff'] },
+  { key:'sem',   name:'SEM',         tint:'rgba(30,30,34,0.55)',  field:'rgba(56,56,62,0.50)',  core:'200,200,208',
+    palette:['#cfcfd6','#a7adc2','#8e8e9a','#e0e0e6','#b0b6c0','#787f8f'] },
+  { key:'cyclo', name:'Cyclosis',    tint:'rgba(36,58,38,0.44)',  field:'rgba(74,108,74,0.42)', core:'150,214,140',
+    palette:['#9be07b','#c0e0a0','#7bc09a','#d8e0a0','#8fb35a','#b0e0c0'] },
+  { key:'mito',  name:'Mitosis',     tint:'rgba(40,50,46,0.50)',  field:'rgba(74,92,82,0.46)',  core:'190,180,255',
+    palette:['#c0b8ff','#8E7BFF','#7be0c0','#e6e0ff','#a0f0d0','#ffffff'] },
+  { key:'radio', name:'Radiolaria',  tint:'rgba(4,16,32,0.60)',   field:'rgba(20,52,84,0.50)',  core:'123,198,255',
+    palette:['#a0e8ff','#7bc6ff','#8E7BFF','#54e0e0','#d0e8ff','#6a8fff'] },
+  { key:'diatom',name:'Diatoms',     tint:'rgba(58,62,28,0.46)',  field:'rgba(110,116,68,0.42)',core:'220,220,150',
+    palette:['#f0d86a','#d8dca2','#9be07b','#e0c060','#c8d080','#f0e8a0'] }
+];
+function curScene(){ return SCENES[G.scene||0]; }
+
 /* ── microbe factory ────────────────────────────────────────────────── */
-var PALETTE = ['#7be0c0','#8E7BFF','#7bc6ff','#f0b85a','#ff8fb0','#9be07b'];
 function spawn(){
   var b = bank();
   // avoid duplicate leading letters among live targets so typing is unambiguous-ish
@@ -200,7 +229,7 @@ function spawn(){
   G.microbes.push({
     word:word, typed:0, x:x, y:y,
     vx:Math.cos(ang)*sp, vy:Math.sin(ang)*sp,
-    r: 20 + word.length*1.6, hue: PALETTE[(Math.random()*PALETTE.length)|0],
+    r: 20 + word.length*1.6, hue: (function(p){return p[(Math.random()*p.length)|0];})(curScene().palette),
     wob: Math.random()*6.28, ws: 0.04+Math.random()*0.03,
     cilia: 8 + (word.length%6), spin: (Math.random()-.5)*0.01, rot:0
   });
@@ -209,23 +238,26 @@ function spawn(){
 /* ── drawing ────────────────────────────────────────────────────────── */
 function drawDish(){
   ctx.clearRect(0,0,W,H);
+  var s=curScene();
+  // scene wash — the habitat's colour fills the whole field
+  ctx.fillStyle=s.tint; ctx.fillRect(0,0,W,H);
   // vignette field
   var c=core();
   var g = ctx.createRadialGradient(c.x,c.y,10, c.x,c.y, Math.max(W,H)*0.7);
-  g.addColorStop(0,'rgba(28,24,52,0.55)'); g.addColorStop(1,'rgba(7,6,17,0)');
+  g.addColorStop(0,s.field); g.addColorStop(1,'rgba(7,6,17,0)');
   ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
-  // sample core (what you defend)
+  // sample core (what you defend) — tinted to the scene accent
   var pulse = 1 + 0.06*Math.sin(G.lastT*0.004);
   ctx.save();
   ctx.globalAlpha=0.9;
   var cg = ctx.createRadialGradient(c.x,c.y,2, c.x,c.y, 30*pulse);
-  cg.addColorStop(0,'rgba(142,123,255,0.9)'); cg.addColorStop(0.6,'rgba(142,123,255,0.25)');
-  cg.addColorStop(1,'rgba(142,123,255,0)');
+  cg.addColorStop(0,'rgba('+s.core+',0.9)'); cg.addColorStop(0.6,'rgba('+s.core+',0.25)');
+  cg.addColorStop(1,'rgba('+s.core+',0)');
   ctx.fillStyle=cg; ctx.beginPath(); ctx.arc(c.x,c.y,30*pulse,0,6.283); ctx.fill();
   ctx.restore();
   // lens reticle (driven by trackpad)
   var lx=c.x+G.lens.x, ly=c.y+G.lens.y;
-  ctx.strokeStyle='rgba(142,123,255,0.35)'; ctx.lineWidth=1.5;
+  ctx.strokeStyle='rgba('+s.core+',0.35)'; ctx.lineWidth=1.5;
   ctx.beginPath(); ctx.arc(lx,ly,46,0,6.283); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(lx-58,ly); ctx.lineTo(lx-46,ly);
   ctx.moveTo(lx+46,ly); ctx.lineTo(lx+58,ly);
@@ -422,7 +454,7 @@ function loseCore(){
 function pulse(){
   if(G.pulseCharge<1 || G.pulseActive>0) return;
   G.pulseActive=2600; G.pulseCharge=0; G.slowF=0.32;
-  burst(core().x, core().y, '#8E7BFF', 40);
+  burst(core().x, core().y, 'rgb('+curScene().core+')', 40);
   haptic('thock');
 }
 
@@ -591,6 +623,16 @@ document.getElementById('mode').addEventListener('click',function(){
   G.mode = G.mode==='words'?'code':'words';
   this.textContent = 'Drill: '+(G.mode==='code'?'Code':'Words');
   this.classList.toggle('on', G.mode==='code');
+});
+/* scene cycler — re-skins the dish to the next Animalcules habitat */
+document.getElementById('scene').addEventListener('click',function(){
+  G.scene = (G.scene+1) % SCENES.length;
+  var sc = curScene();
+  this.textContent = 'Scene: '+sc.name;
+  this.classList.toggle('on', G.scene!==0);
+  // recolour any microbes already on screen so the switch reads instantly
+  for(var i=0;i<G.microbes.length;i++){ var p=sc.palette; G.microbes[i].hue = p[(Math.random()*p.length)|0]; }
+  haptic('key');
 });
 document.getElementById('pulse').addEventListener('click',pulse);
 document.getElementById('go').addEventListener('click',start);

@@ -701,7 +701,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   background:linear-gradient(180deg,#191922,#121218);}
 .bbclip-shdr{color:var(--v);font-size:22px;font-weight:700;margin-bottom:12px;letter-spacing:.05em;text-transform:uppercase;}
 .bbclip-stip{color:#cfcbe6;font-size:29px;line-height:1.32;}
-.bbclip-empty{color:var(--dim);font-size:30px;text-align:center;padding:60px 0;opacity:.7;}
+.bbclip-empty{color:var(--dim);font-size:40px;line-height:1.42;text-align:center;padding:52px 24px;opacity:.85;}
 .bbclip-item{display:flex;align-items:center;gap:14px;background:linear-gradient(180deg,#1c1c24,#141419);
   border:1px solid rgba(255,255,255,.08);border-top-color:rgba(255,255,255,.14);border-radius:16px;
   padding:18px 20px;cursor:pointer;color:#e6e6ee;}
@@ -712,14 +712,17 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   color:var(--dim);font-size:38px;line-height:1;background:rgba(255,255,255,.05);}
 .bbclip-del:active{background:rgba(255,80,80,.22);color:#ffb4b4;}
 /* coverflow: horizontally-scrolling clipboard cards, centre one magnified */
-.bbclip-flow{flex:1;display:block;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
+.bbclip-flow{flex:1;display:flex;align-items:center;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
   scroll-snap-type:x mandatory;
+  /* Flex + align-items:center keeps every card vertically centred in the strip, so
+     the magnified centre card grows symmetrically instead of being clipped at the
+     top by overflow-y:hidden (the old block/vertical-align:middle top-aligned it). */
   /* whisper of a fade at the very edges only — a wide fade was visibly cropping
      the outer cards (they looked clipped) */
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent);
   mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent);}
 .bbclip-flow::-webkit-scrollbar{display:none;}
-.bbclip-card{display:inline-flex;flex-direction:column;justify-content:space-between;vertical-align:middle;
+.bbclip-card{display:inline-flex;flex:0 0 auto;flex-direction:column;justify-content:space-between;vertical-align:middle;
   white-space:normal;box-sizing:border-box;width:330px;height:82%;margin:0 18px;padding:24px 24px 16px;cursor:pointer;
   scroll-snap-align:center;touch-action:pan-x;   /* horizontal pans scroll; vertical swipes insert/delete */
   border-radius:22px;background:linear-gradient(180deg,#20202c,#15151c);
