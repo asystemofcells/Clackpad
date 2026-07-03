@@ -1099,7 +1099,29 @@ class HorizKeebService : InputMethodService() {
         // no overlay window is used for the keyboard itself.
         hideOverlay()
         startAmbientGlyph()
+        pushBattery()
         maybeShowTipNotification()
+    }
+
+    /**
+     * Underglow battery lamp: read the sticky battery broadcast (no permission,
+     * no registered receiver) and hand level + charging to the LED under the
+     * spacebar. Refreshed whenever the keyboard is (re)shown.
+     */
+    private fun pushBattery() {
+        if ((prefs().getString("caps_mode", "caps") ?: "caps") != "battery") return
+        runCatching {
+            val i = registerReceiver(null, android.content.IntentFilter(
+                android.content.Intent.ACTION_BATTERY_CHANGED)) ?: return
+            val level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+            val scale = i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+            val status = i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+            val charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == android.os.BatteryManager.BATTERY_STATUS_FULL
+            if (level < 0 || scale <= 0) return
+            val pct = level * 100 / scale
+            jsCall("onBattery", "$pct,$charging")
+        }
     }
 
     /**
@@ -1335,6 +1357,7 @@ class HorizKeebService : InputMethodService() {
         val dblTapMs     = p.getInt("dbltap_ms", 300)
         val tbLively     = p.getBoolean("trackball_lively", false)
         val landLayout   = (p.getString("land_layout", "console") ?: "console")
+        val landSplit    = p.getFloat("land_split", 1.0f).coerceIn(0.7f, 1.3f)
         val layout       = (p.getString("layout", "qwerty") ?: "qwerty")
         val enterAction  = (p.getString("enter_action", "auto") ?: "auto")
         val puncRow      = p.getBoolean("punc_row", false)
@@ -1388,6 +1411,7 @@ class HorizKeebService : InputMethodService() {
         val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
         val glyphBright  = p.getFloat("glyph_bright", 1.0f)
         val capsBar      = p.getBoolean("caps_bar", true)
+        val capsMode     = (p.getString("caps_mode", "caps") ?: "caps")
         val capsColor    = (p.getString("caps_color", "#3DA5FF") ?: "#3DA5FF").replace("\"", "")
         val chinBg       = (p.getString("chin_bg", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
         val chinStickers = (p.getString("chin_stickers", "[]") ?: "[]").replace("\\", "\\\\").replace("\"", "\\\"")
@@ -1403,12 +1427,12 @@ class HorizKeebService : InputMethodService() {
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
-            """"trackballLively":$tbLively,"landLayout":"$landLayout","layout":"$layout","enterAction":"$enterAction",""" +
+            """"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","enterAction":"$enterAction",""" +
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder",""" +
-            """"portCursor":"$portCursor","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"portCursor":"$portCursor","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
             """"inputMode":"$currentInputMode"}"""

@@ -462,6 +462,8 @@ class SettingsActivity : Activity() {
             Opt("console","Centre Console", icon = "ic_layout_console"),
             Opt("linear","Linear", icon = "ic_layout_linear")
         ), d, "“Centre Console” groups the trackpad, strip and clicks in the middle. “Linear” lays everything in one row."))
+        add(floatSlider("Console width", "land_split", 0.7f, 1.3f, 0.05f, 1.0f, d,
+            "Narrower console gives the two key halves more room; wider gives the trackpad more. Rotate to landscape to feel it."))
 
         add(sectionHeader("One-handed", d))
         add(carSelect(null, "one_hand_side", "right", listOf(
@@ -575,6 +577,10 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("CAPS-lock Light", d))
         add(boolCar("Show CAPS indicator", "caps_bar", true, d, "A soft-plastic LED tab under the spacebar that glows when caps-lock is on."))
+        add(carSelect("Light shows", "caps_mode", "caps", listOf(
+            Opt("caps","Caps lock", seg = "Caps"),
+            Opt("battery","Battery", seg = "Batt")
+        ), d, "Battery keeps the light on as a lamp: green when healthy, amber when middling, red when low; it pulses while charging."))
         add(carSelect(null, "caps_color", "#3DA5FF", listOf(
             Opt("#3DA5FF","Blue", swatch = 0xFF3DA5FF.toInt()),
             Opt("#54E0B0","Green", swatch = 0xFF54E0B0.toInt()),
@@ -1233,6 +1239,7 @@ class SettingsActivity : Activity() {
         }
         add(boolCar("AI next-word predictions", "ai_predict", true, d, "Augments suggestions with on-device AI when supported; falls back to the dictionary otherwise."))
         add(boolCar("Smart sentence complete", "ai_complete", false, d, "Shows a “Complete” chip at the end of a sentence."))
+        add(hint("Three ways to power the AI tools: Gemini Nano built into supported phones (many Pixels and flagships), your own API key for any OpenAI-compatible service, or a downloadable open-source model that runs fully on-device.", d))
         add(hint("On-device AI runs entirely on your device; no text leaves it. The optional setting below is the only thing that can use the network.", d))
 
         add(sectionHeader("Bring Your Own AI", d))
@@ -1400,6 +1407,7 @@ class SettingsActivity : Activity() {
             "Custom chin skins & your own background image",
             "Custom colours everywhere (keys, glow, trackball, caps LED)",
             "Custom key-press sounds",
+            "Design and use your own key sound effects and haptics with the Audio Effects and Haptics Workbench",
             "Marble & glowing trackball finishes",
             "On-device AI tools where supported"
         )
@@ -1444,29 +1452,59 @@ class SettingsActivity : Activity() {
     }
 
     private fun buildAbout(d: Float) {
-        // Product card: logo + name + version.
-        val head = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, (6*d).toInt(), 0, (10*d).toInt())
+        // Immersive hero: the keycap mark front and centre, name, version pill.
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, (26*d).toInt(), 0, (14*d).toInt())
         }
         val logoId = resources.getIdentifier("ic_launcher", "mipmap", packageName)
-        if (logoId != 0) head.addView(ImageView(this).apply {
+        if (logoId != 0) hero.addView(ImageView(this).apply {
             setImageResource(logoId)
-            layoutParams = LinearLayout.LayoutParams((54*d).toInt(), (54*d).toInt())
-                .apply { rightMargin = (16*d).toInt() }
+            layoutParams = LinearLayout.LayoutParams((118*d).toInt(), (118*d).toInt())
+                .apply { bottomMargin = (14*d).toInt() }
         })
-        head.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(TextView(this@SettingsActivity).apply {
-                text = "Clackpad"; textSize = 22f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
-            })
-            addView(TextView(this@SettingsActivity).apply {
-                text = "The tactile split keyboard  ·  v${appVersion()}"
-                textSize = 13f; setTextColor(SUB)
-            })
+        hero.addView(TextView(this).apply {
+            text = "Clackpad"; textSize = 30f; setTextColor(FG)
+            setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+            letterSpacing = 0.04f
         })
-        add(head)
+        hero.addView(TextView(this).apply {
+            text = "The tactile split keyboard"; textSize = 14f; setTextColor(SUB)
+            gravity = Gravity.CENTER; setPadding(0, (4*d).toInt(), 0, (10*d).toInt())
+        })
+        hero.addView(TextView(this).apply {
+            text = "Version ${appVersion()}"; textSize = 12.5f; setTextColor(ACCENT)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                cornerRadius = 20*d; setColor(0x1F8E7BFF)
+                setStroke((1*d).toInt(), 0x668E7BFF.toInt())
+            }
+            setPadding((16*d).toInt(), (6*d).toInt(), (16*d).toInt(), (6*d).toInt())
+        })
+        add(hero)
         add(hint("Metallic keycaps, a joystick & optical trackpad, glide typing and on-device AI. No keystrokes leave your device; nothing is collected, stored, or shared.", d))
+
+        add(sectionHeader("Interface Language", d))
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            add(carSelect(null, "app_lang", "", listOf(
+                Opt("", "System", seg = "Auto"),
+                Opt("en", "English", seg = "En"),
+                Opt("hi", "Hindi", seg = "Hi"),
+                Opt("es", "Spanish", seg = "Es"),
+                Opt("de", "German", seg = "De")
+            ), d, "Language of this app's screens. Translations are rolling out; untranslated text stays in English.", onPick = { v ->
+                runCatching {
+                    val lm = getSystemService(android.app.LocaleManager::class.java)
+                    lm.applicationLocales = if (v.isBlank()) android.os.LocaleList.getEmptyLocaleList()
+                        else android.os.LocaleList.forLanguageTags(v)
+                }
+            }))
+        } else {
+            add(hint("On this Android version the app follows the system language (change it in Android Settings).", d))
+        }
+
+        add(sectionHeader("Contact", d))
+        add(stepLink("Email: hello@mdhv.xyz", "mailto:hello@mdhv.xyz", d))
 
         add(sectionHeader("More from mdhv", d))
         add(appCard("ic_animalcules", "Animalcules", "A living world of microbes in your pocket.",

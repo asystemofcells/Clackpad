@@ -371,6 +371,7 @@ html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
 
 /* CAPS-lock indicator: a soft-grey plastic tab flush under the spacebar, rounded
    at the bottom, with an LED behind it that lights up when caps-lock is on. */
+@keyframes bbcapspulse{0%,100%{filter:brightness(.7);}50%{filter:brightness(1.35);}}
 .bbcaps{position:absolute;z-index:8;border-radius:0 0 10px 10px;
   background:linear-gradient(180deg,#3a3a42,#2a2a30 55%,#202026);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.10),inset 0 -3px 6px rgba(0,0,0,.55),0 2px 4px rgba(0,0,0,.6);
@@ -1324,7 +1325,25 @@ let typedBuffer='';
 let cursorModeOn=false;
 let orbEngaged=false;   // true while the cursor pad/orb is being dragged (suppresses scrub-clear)
 let chinEl=null, menuEl=null, tpadEl=null, kbPopupEl=null, capsBarEl=null, caseBgEl=null;
-function updateCapsBar(){ if(capsBarEl) capsBarEl.classList.toggle('on', !!capsLock); }
+let batteryLevel=-1, batteryCharging=false;
+function updateCapsBar(){
+  if(!capsBarEl) return;
+  if((CFG.capsMode||'caps')==='battery'&&batteryLevel>=0){
+    // Underglow as a battery lamp: green when healthy, amber when middling,
+    // red when low; a slow pulse while charging.
+    const col=batteryLevel>60?'#54E0B0':batteryLevel>25?'#FFA43D':'#FF5C5C';
+    capsBarEl.classList.add('on');
+    capsBarEl.style.setProperty('--caps',col);
+    capsBarEl.style.animation=batteryCharging?'bbcapspulse 2.2s ease-in-out infinite':'';
+    return;
+  }
+  capsBarEl.style.removeProperty('--caps');
+  capsBarEl.style.animation='';
+  capsBarEl.classList.toggle('on', !!capsLock);
+}
+/** Kotlin pushes battery state (level 0-100, charging) for the underglow lamp. */
+function onBattery(level,charging){ batteryLevel=level; batteryCharging=!!charging; updateCapsBar(); }
+window.onBattery=onBattery;
 let ribbonEl=null, numpadEl=null, clipPanelEl=null, ohHandleEl=null;
 let panelTab='clip';   // bottom panel tab: 'clip' (clipboard) | 'gif' (My GIFs)
 let aiBtnEl=null, aiTbEl=null, aiSheetEl=null, aiPending='';
@@ -1383,6 +1402,7 @@ const CFG={
   glideLen:1.0,              // glide-trail length multiplier (0.4 short comet … 2.0 long ribbon)
   swipeAcross:'glide',       // horizontal swipe over keys: 'glide' (glide-type word) | 'delete' (wipe to delete) | 'off'. Mutually exclusive.
   stripOrder:'shift,sym,emoji,tools,hand,punct',   // function-strip icon order (six movable slots)
+  landSplit:1.0,             // landscape console width multiplier (0.7 narrow … 1.3 wide); key halves absorb the difference
   suggRow:true,              // false hides the suggestion row entirely (shorter keyboard)
   autoPair:true,             // auto-insert closing bracket/quote, cursor between
   listContinue:true,         // continue bullet/number lists on Enter
@@ -1395,6 +1415,7 @@ const CFG={
   glowColor:'#8E7BFF',       // secondary accent / glow colour (suggestions, orb, highlights)
   iconGlow:true,             // function-strip/toolbar icons glow white on tap instead of turning violet
   capsBar:true,              // soft-plastic CAPS-lock LED bar below the spacebar
+  capsMode:'caps',           // what the LED shows: 'caps' | 'battery' (level colour, pulses while charging)
   capsColor:'#3DA5FF',       // colour the CAPS bar glows when caps-lock is on
   chinBg:'',                 // custom chin background: '' = colourway default, else hex / CSS gradient / url(...)
   chinStickers:[],           // emoji decorations on the chin: [{e,x,y,s,r}]
@@ -3174,6 +3195,7 @@ function buildPortrait(){
     capsBarEl=document.createElement('div'); capsBarEl.className='bbcaps'+(capsLock?' on':'');
     capsBarEl.style.cssText='left:'+cx+'px;top:'+cy+'px;width:'+cw+'px;height:'+ch+'px;';
     kb.appendChild(capsBarEl);
+    updateCapsBar();
   }
 
   /* Emoji mode paints category icons + emojis directly onto the keys (see
@@ -3412,7 +3434,7 @@ function buildClipboard(){
   const mkTab=(id,label)=>{ const t=document.createElement('div'); t.className='bbclip-tab'+(panelTab===id?' on':''); t.textContent=label;
     t.addEventListener('click',()=>{ panelTab=id; buildClipboard(); }); return t; };
   tabs.append(mkTab('clip','Clipboard'), mkTab('gif','GIFs'), mkTab('sym','Symbols'),
-              mkTab('voice','Voice'), mkTab('draw','Draw'), mkTab('sign','Sign'));
+              mkTab('ai','AI'), mkTab('voice','Voice'), mkTab('draw','Draw'), mkTab('sign','Sign'));
   const right=document.createElement('div'); right.style.cssText='display:flex;gap:12px;align-items:center;';
   if(panelTab==='clip'){ const clear=document.createElement('div'); clear.className='bbclip-btn'; clear.textContent='Clear all';
     clear.addEventListener('click',()=>{ if(bridge&&bridge.clipClear) bridge.clipClear(); buildClipboard(); }); right.append(clear); }
@@ -3421,6 +3443,7 @@ function buildClipboard(){
   top.append(tabs,right); clipPanelEl.appendChild(top);
   if(panelTab==='gif'){ renderGifTab(); return; }
   if(panelTab==='sym'){ renderSymbolsTab(); return; }
+  if(panelTab==='ai'){ renderAiTab(); return; }
   if(panelTab==='voice'){ renderVoiceTab(); return; }
   if(panelTab==='draw'){ renderDrawTab(false); return; }
   if(panelTab==='sign'){ renderDrawTab(true); return; }
@@ -3496,6 +3519,33 @@ function renderGifTab(){
   });
   scroll.appendChild(grid); clipPanelEl.appendChild(scroll);
 }
+/** "AI" tab — rewrite / tone tools, or a plain explanation of how to enable
+ *  them when nothing can run (no Gemini Nano, no downloaded model, no API key). */
+function renderAiTab(){
+  if(!CFG.aiAvailable){
+    const empty=document.createElement('div'); empty.className='bbclip-empty';
+    empty.innerHTML='AI tools need one of:<br>a phone with Gemini Nano (many Pixels),<br>'+
+      'a downloaded on-device model, or your own API key.<br>Set any of them up in Clackpad Config under AI.';
+    clipPanelEl.appendChild(empty); return;
+  }
+  const wrap=document.createElement('div'); wrap.className='bbsym-wrap';
+  const hintEl=document.createElement('div'); hintEl.className='bbdraw-hint';
+  hintEl.textContent='Rewrites what you have typed in this field.';
+  wrap.appendChild(hintEl);
+  const scroll=document.createElement('div'); scroll.className='bbsym-scroll';
+  const grid=document.createElement('div'); grid.className='bbsym-grid';
+  grid.style.gridTemplateColumns='repeat(auto-fill,minmax(300px,1fr))';
+  AI_TONES.forEach(([k,label])=>{
+    const cell=document.createElement('div'); cell.className='bbsym-cell';
+    cell.style.fontSize='34px'; cell.textContent=label;
+    cell.addEventListener('click',()=>{ hideClipboard(); doAiRewrite(k);
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); });
+    grid.appendChild(cell);
+  });
+  scroll.appendChild(grid); wrap.appendChild(scroll);
+  clipPanelEl.appendChild(wrap);
+}
+
 /** "Symbols" tab — the full symbol palette, browsable by category. Tap to insert;
  *  the panel stays open so you can drop several in a row. */
 let symCat=0;
@@ -3796,8 +3846,9 @@ function buildLandPort(){
   const fit=document.createElement('div'); fit.className='lport-fit';
   host.appendChild(fit);
 
-  // Canvas geometry — wide centre console (design 2026-06-24)
-  const LW=3200, CW=1560, HW=(LW-CW)/2;  // HW=820, CW=1560 (console ~49%)
+  // Canvas geometry — wide centre console (design 2026-06-24). The console width
+  // is user-tunable (CFG.landSplit 0.7–1.3): narrower console = wider key halves.
+  const LW=3200, CW=Math.round(1560*Math.max(0.7,Math.min(1.3,CFG.landSplit||1.0))), HW=(LW-CW)/2;
   const CGX=HW, RX=HW+CW;                // centre gap left=820, right half=2380
 
   // No toolbar (faithful to the reference). Shorter rows than before so the
