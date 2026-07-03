@@ -157,9 +157,15 @@ object ColorPickerDialog {
         var onChange: (() -> Unit)? = null
 
         private val hsv = FloatArray(3).also { Color.colorToHSV(initial, it) }
-        private var hue get() = hsv[0]; set(v) { hsv[0] = v }
-        private var sat get() = hsv[1]; set(v) { hsv[1] = v }
-        private var valv get() = hsv[2]; set(v) { hsv[2] = v }
+        private var hue: Float
+            get() = hsv[0]
+            set(v) { hsv[0] = v }
+        private var sat: Float
+            get() = hsv[1]
+            set(v) { hsv[1] = v }
+        private var valv: Float
+            get() = hsv[2]
+            set(v) { hsv[2] = v }
 
         val color: Int get() = Color.HSVToColor(hsv)
 
@@ -302,8 +308,9 @@ object ColorPickerDialog {
             for (pr in proj) {
                 val depth = pr[2] + 0.7f
                 val size = Math.max(1.2f * d, 3.0f * d * depth)
-                paint.alpha = (255 * (0.35f + 0.6f * depth.coerceIn(0f, 1f))).toInt().coerceIn(0, 255)
+                // set colour FIRST — assigning Paint.color resets alpha to opaque
                 paint.color = Color.rgb(pr[3].toInt(), pr[4].toInt(), pr[5].toInt())
+                paint.alpha = (255 * (0.35f + 0.6f * depth.coerceIn(0f, 1f))).toInt().coerceIn(0, 255)
                 val px = mcx + pr[0] * R; val py = mcy - pr[1] * R
                 c.drawRect(px - size / 2, py - size / 2, px + size / 2, py + size / 2, paint)
             }

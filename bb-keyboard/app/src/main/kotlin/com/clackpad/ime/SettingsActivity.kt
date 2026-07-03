@@ -110,6 +110,12 @@ class SettingsActivity : Activity() {
         contentHolder = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((22*d).toInt(), (20*d).toInt(), (22*d).toInt(), (18*d).toInt())
+            // Edge-to-edge rows (e.g. the Key Click Sound tiles) bleed past the
+            // 22dp column padding with negative margins; without these flags the
+            // holder clips that bleed at the padding line and the strip never
+            // actually reaches the screen edge.
+            clipToPadding = false
+            clipChildren = false
         }
         val scroll = ScrollView(this).apply {
             isFillViewport = true; addView(contentHolder)
