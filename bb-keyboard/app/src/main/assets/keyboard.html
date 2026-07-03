@@ -1132,6 +1132,10 @@ const WORDS=("the of and a to in is it that have for on are with he was as at be
 // Common-word supplement so everyday valid words are RECOGNISED (and therefore
 // never auto-"corrected"). This directly guards against mangling short words like
 // "must"→"just" or "hot"→"hit": if a word is in here, autocorrect leaves it alone.
+// Everyday interjections/short words were missing, so glide-typing could never
+// produce them (e.g. "hey" decoded as "get"); list them here so it can.
+"hey hi hello yeah yep yup nope nah ok okay oops wow ugh hmm huh oh ah aha bye lol omg "+
+"cool nice sure fine done thanks please sorry maybe never always today tonight tomorrow "+
 "not hot but must just well much very here there this that what when then them they "+
 "your you from with have will our out can get got had has his her him how now new old "+
 "see way who why win yes did does done more most some such take than only over also back "+
@@ -1314,6 +1318,11 @@ function adaptiveChars(){
 }
 
 let curWord='', portMode=false;
+/* Autocorrect memory: the last replacement we made (so a single backspace undoes
+   it, Gboard-style) and the set of originals the user has reverted this session
+   (never re-correct those again — fixes "it keeps changing my word back"). */
+let lastCorrection=null;
+const revertedWords=new Set();
 let keyMode='letters';
 let lpStripEl=null, lpClickBoxEl=null, lpModeTogEl=null, lpAltBtn=null, lpCtrlBtn=null, landStripMode='text', landPortActive=false;
 let portEmoji=false, orbEl=null, emojiCatEl=null, padBloomEl=null;   // portrait: emoji flag + cursor orb + category picker + dot-grid bloom overlay
@@ -1332,9 +1341,12 @@ let batteryLevel=-1, batteryCharging=false;
 function updateCapsBar(){
   if(!capsBarEl) return;
   if((CFG.capsMode||'caps')==='battery'&&batteryLevel>=0){
-    // Underglow as a battery lamp: green when healthy, amber when middling,
-    // red when low; a slow pulse while charging.
-    const col=batteryLevel>60?'#54E0B0':batteryLevel>25?'#FFA43D':'#FF5C5C';
+    // Underglow as a battery lamp: healthy/middling/low colours at the user's
+    // thresholds (Settings → CAPS-lock Light → Battery); a slow pulse while charging.
+    const hi=CFG.battHigh!=null?CFG.battHigh:60, lo=CFG.battLow!=null?CFG.battLow:25;
+    const col=batteryLevel>=hi?(CFG.battHighColor||'#54E0B0')
+             :batteryLevel<=lo?(CFG.battLowColor||'#FF5C5C')
+             :(CFG.battMidColor||'#FFA43D');
     capsBarEl.classList.add('on');
     capsBarEl.style.setProperty('--caps',col);
     capsBarEl.style.animation=batteryCharging?'bbcapspulse 2.2s ease-in-out infinite':'';
@@ -1420,6 +1432,8 @@ const CFG={
   capsBar:true,              // soft-plastic CAPS-lock LED bar below the spacebar
   capsMode:'caps',           // what the LED shows: 'caps' | 'battery' (level colour, pulses while charging)
   capsColor:'#3DA5FF',       // colour the CAPS bar glows when caps-lock is on
+  battHighColor:'#54E0B0', battMidColor:'#FFA43D', battLowColor:'#FF5C5C',  // battery-lamp level colours
+  battHigh:60, battLow:25,   // battery % thresholds for healthy / low (middling sits between)
   chinBg:'',                 // custom chin background: '' = colourway default, else hex / CSS gradient / url(...)
   chinStickers:[],           // emoji decorations on the chin: [{e,x,y,s,r}]
   chinEdit:false,            // true only in the Settings preview → stickers become draggable/resizable
@@ -1753,7 +1767,16 @@ const TYPO={teh:'the',adn:'and',hte:'the',taht:'that',wnat:'want',wiht:'with',
   wont:'won’t',im:'I’m',ive:'I’ve',ill:'I’ll',doesnt:'doesn’t',didnt:'didn’t',
   isnt:'isn’t',wasnt:'wasn’t',couldnt:'couldn’t',shouldnt:'shouldn’t',wouldnt:'wouldn’t',
   thats:'that’s',whats:'what’s',lets:'let’s',gonna:'gonna',realy:'really',
-  becasue:'because',beleive:'believe',wierd:'weird',agian:'again',thnx:'thanks'};
+  becasue:'because',beleive:'believe',wierd:'weird',agian:'again',thnx:'thanks',
+  // Contractions — the apostrophe versions people expect (only forms that are NOT
+  // themselves valid standalone words, so nothing common gets mangled).
+  youll:'you’ll',youve:'you’ve',youd:'you’d',
+  theyre:'they’re',theyll:'they’ll',theyve:'they’ve',theyd:'they’d',
+  weve:'we’ve',hes:'he’s',shes:'she’s',
+  havent:'haven’t',hasnt:'hasn’t',hadnt:'hadn’t',arent:'aren’t',werent:'weren’t',
+  mustnt:'mustn’t',theres:'there’s',heres:'here’s',wheres:'where’s',
+  couldve:'could’ve',shouldve:'should’ve',wouldve:'would’ve',mightve:'might’ve',mustve:'must’ve',
+  aint:'ain’t',oclock:'o’clock',yall:'y’all',cmon:'c’mon',whove:'who’ve',whos:'who’s'};
 /** Levenshtein distance between a and b, capped at maxd (returns maxd+1 if over).
    Banded DP with a per-row early-exit so most dictionary words bail in O(len). */
 function editDistCap(a,b,maxd){
@@ -1848,6 +1871,8 @@ function correctionFor(w){
   // Personal exception list: words autocorrect must never touch (names, slang,
   // project jargon the user actually types on purpose).
   if(typeof NO_CORRECT!=='undefined'&&NO_CORRECT.has(w)) return null;
+  // Words the user reverted earlier this session — they meant it; leave it be.
+  if(revertedWords.has(w)) return null;
   if(TYPO[w]) return TYPO[w];
   const strength=CFG.acStrength||'balanced';
   if(strength==='gentle') return null;
@@ -1868,6 +1893,7 @@ function correctionFor(w){
   return null;
 }
 function autocorrectWord(){
+  lastCorrection=null;                       // any fresh space closes the undo window
   if(!CFG.autocorrect) return;
   const w=curWord; if(!w||w.length<2||!/^[a-z]+$/.test(w)) return;
   const fix=correctionFor(w);
@@ -1881,6 +1907,8 @@ function autocorrectWord(){
   const out=allCap?fix.toUpperCase():leadCap?fix.charAt(0).toUpperCase()+fix.slice(1):fix;
   if(bridge){ for(let i=0;i<w.length;i++) bridge.deleteBack(); bridge.commitText(out); }
   typedBuffer=typedBuffer.slice(0,-w.length)+out; curWord=out.toLowerCase();
+  // Remember it so the next backspace can undo the swap (see doDeleteBack).
+  lastCorrection={ from:w, to:out, lead:leadCap };
 }
 
 /* ── Phase 5 — on-device AI (Gemini Nano via ML Kit) ───────────────── */
@@ -2351,6 +2379,7 @@ function checkAutoCap(){
  *  no longer at a sentence start (fixes shift sticking on after a cursor jump). */
 function onCursorContext(before){
   before = before || '';
+  lastCorrection=null;   // caret moved; the undo window no longer applies
   typedBuffer = before;
   const m = before.match(/[A-Za-z']+$/);
   curWord = m ? m[0].toLowerCase() : '';
@@ -2376,6 +2405,7 @@ function fixLoneI(){
 }
 function onLetter(k){
   if(cursorModeOn) return;
+  lastCorrection=null;   // typing on closes the one-backspace undo window
   const ch=altOn?(k.a||k.p):k.p;
   const out=altOn?ch:(shiftOn?ch.toUpperCase():ch.toLowerCase());
   if(bridge) bridge.commitText(out);
@@ -2383,6 +2413,24 @@ function onLetter(k){
   if(altOn)   setAlt(false);
 }
 function doDeleteBack(){
+  // Undo the last autocorrect: one backspace right after "word "→"fix " restores
+  // exactly what was typed and remembers not to correct it again this session.
+  if(lastCorrection){
+    const to=lastCorrection.to;
+    if(typedBuffer.endsWith(to+' ')){
+      const from=lastCorrection.lead
+        ? lastCorrection.from.charAt(0).toUpperCase()+lastCorrection.from.slice(1)
+        : lastCorrection.from;
+      if(bridge){ for(let i=0;i<to.length+1;i++) bridge.deleteBack(); bridge.commitText(from); }
+      typedBuffer=typedBuffer.slice(0,-(to.length+1))+from;
+      curWord=from.toLowerCase();
+      revertedWords.add(lastCorrection.from);
+      lastCorrection=null;
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del');
+      refreshSugg(); return;
+    }
+    lastCorrection=null;
+  }
   if(bridge) bridge.deleteBack();
   if(typedBuffer.length) typedBuffer=typedBuffer.slice(0,-1);
   if(curWord.length) curWord=curWord.slice(0,-1);
@@ -4363,7 +4411,7 @@ function decodeGlide(visited){
   // fat-finger tolerance: accept first/last letters on a key adjacent to where
   // the stroke actually started/ended
   const near=(a,b)=>{ const ca=centers[a],cb=centers[b];
-    return !!(ca&&cb)&&Math.hypot(ca.x-cb.x,ca.y-cb.y)<=KEY_W_CUR*1.55; };
+    return !!(ca&&cb)&&Math.hypot(ca.x-cb.x,ca.y-cb.y)<=KEY_W_CUR*1.2; };
   const dict=(typeof ACTIVE_WORDS!=='undefined'&&ACTIVE_WORDS.length)?ACTIVE_WORDS:WORDS;
   const scored=[];
   for(let i=0;i<dict.length;i++){
@@ -4392,7 +4440,11 @@ function decodeGlide(visited){
     cost/=(N*KEY_W_CUR);
     if(cost>2.2) continue;                       // shape nothing like the word
     const freq=i/dict.length;                    // dictionary is roughly frequency-ordered
-    scored.push({w,s:cost+freq*0.35-cover*0.55});
+    // Strongly prefer words whose first/last letter EXACTLY match where the stroke
+    // began/ended over ones that merely start/end on an adjacent key — otherwise a
+    // common word ("get") steals a stroke the user clearly aimed elsewhere ("hey").
+    const endsPenalty=(f===start?0:0.5)+(l===end?0:0.5);
+    scored.push({w,s:cost+freq*0.22-cover*0.55+endsPenalty});
   }
   scored.sort((a,b)=>a.s-b.s);
   return scored.slice(0,4).map(x=>x.w);
