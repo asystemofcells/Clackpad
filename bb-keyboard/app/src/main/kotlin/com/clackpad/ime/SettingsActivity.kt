@@ -273,7 +273,7 @@ class SettingsActivity : Activity() {
     // ════════════════════════════════════════════════════════════════════════
     private fun buildSetup(d: Float) {
         add(TextView(this).apply {
-            text = "The tactile split keyboard — metallic keycaps, a joystick & optical trackpad, glide typing, and on-device AI. Nothing you type ever leaves your phone."
+            text = "The tactile split keyboard: metallic keycaps, a joystick and optical trackpad, glide typing, and on-device AI. Nothing you type ever leaves your phone."
             textSize = 14f; setTextColor(SUB); setPadding(0, (4*d).toInt(), 0, (8*d).toInt())
         })
         add(sectionHeader("Setup", d))
@@ -324,8 +324,8 @@ class SettingsActivity : Activity() {
         val ok = AndroidSettings.canDrawOverlays(this@SettingsActivity)
         val shizuku = ShizukuMouseController.available()
         val shizukuOk = shizuku && ShizukuMouseController.hasPermission()
-        text = "Display-over-apps: " + (if (ok) "granted ✓" else "not granted") +
-            "    ·    Pointer: " + (if (shizukuOk) "ready ✓" else if (shizuku) "installed" else "optional")
+        text = "Display-over-apps: " + (if (ok) "granted" else "not granted") +
+            "    ·    Pointer: " + (if (shizukuOk) "ready" else if (shizuku) "installed" else "optional")
         textSize = 12f; setTextColor(SUB); setPadding(0, (8*d).toInt(), 0, (4*d).toInt())
     }
 
@@ -368,10 +368,10 @@ class SettingsActivity : Activity() {
 
     // ── first-run fly-through (folded in from the old landing) ────────────────
     private val tour = listOf(
-        "Welcome to Clackpad" to "A split QWERTY built for thumbs — feel every key with real, layered haptics.",
+        "Welcome to Clackpad" to "A split QWERTY built for thumbs. Feel every key with real, layered haptics.",
         "Glide to type" to "Swipe across letters to glide-type whole words. The on-device decoder figures out the rest.",
-        "Joystick & trackpad" to "A precision joystick and an optical trackpad move the cursor — even a real pointer with Shizuku.",
-        "On-device AI" to "On supported phones, rewrite & tone tools and smart complete run with Gemini Nano — 100% on-device.",
+        "Joystick & trackpad" to "A precision joystick and an optical trackpad move the cursor, even a real pointer with Shizuku.",
+        "On-device AI" to "On supported phones, rewrite and tone tools and smart complete run with Gemini Nano, fully on-device.",
         "Make it yours" to "Open any section to theme the keycaps, add rows and gestures, and feel it live in the docked preview."
     )
 
@@ -429,7 +429,7 @@ class SettingsActivity : Activity() {
             Opt("qwerty","QWERTY", seg = "QW"),
             Opt("qwertz","QWERTZ", seg = "QZ"),
             Opt("azerty","AZERTY", seg = "AZ")
-        ), d, "The letter arrangement. QWERTZ (German/Central-Europe) swaps Y↔Z; AZERTY (French) uses the A-Z-E-R-T-Y top row."))
+        ), d, "The letter arrangement. QWERTZ (German/Central-Europe) swaps Y and Z; AZERTY (French) uses the A-Z-E-R-T-Y top row."))
 
         add(carSelect("Action / Enter Key", "enter_action", "auto", listOf(
             Opt("auto","Auto", seg = "Auto"),
@@ -490,7 +490,7 @@ class SettingsActivity : Activity() {
         ), d, "Themes the keys, lip, bezel, rails, toolbar and chin."))
 
         add(sectionHeader("Keycap Shape", d))
-        add(hint("Letter keys only — the cap silhouette and bevel. Watch it live below.", d))
+        add(hint("Letter keys only: the cap silhouette and bevel. Watch it live below.", d))
         add(keyShapeCards(d))
 
         add(carSelect("Horizontal Swipe", "swipe_across", "glide", listOf(
@@ -536,7 +536,7 @@ class SettingsActivity : Activity() {
             Opt("shift","Colour Shift", seg = "Shift")
         ), d, "A finish on the printed letters: Glow halo, two-tone Gradient, moving Shimmer, or a slow rainbow Colour-Shift (uses the glow colour)."))
         add(boolCar("Ambient-light brightness", "ambient_glyph", false, d,
-            "Auto-adjusts glyph brightness from the light sensor — softer in the dark, brighter in daylight."))
+            "Auto-adjusts glyph brightness from the light sensor: softer in the dark, brighter in daylight."))
         add(boolCar("Icons glow on tap", "icon_glow", true, d,
             "Function-row icons stay dull and glow white when tapped or active, instead of turning violet."))
 
@@ -595,7 +595,7 @@ class SettingsActivity : Activity() {
             Opt("metal","Metal",     swatch = 0xFF3D4046.toInt()),
             Opt("glass","Glass",     swatch = 0xFFCFCFD4.toInt()),
             Opt("fret","Fret-match", swatch = 0xFFB0B0B0.toInt())
-        ), d, "Real textures behind the engraved chin text — leather, carbon fibre, marble, wood, brushed metal, or etched glass — bottom-aligned and fit to the chin. Or match your fret colour, or tap the eyedropper for any solid colour. Watch it live below.", picker = true))
+        ), d, "Real textures behind the engraved chin text (leather, carbon fibre, marble, wood, brushed metal, or etched glass), bottom-aligned and fit to the chin. Or match your fret colour, or tap the eyedropper for any solid colour. Watch it live below.", picker = true))
         add(actionButton("🖼  Use a custom image…", d) { pickChinImage() })
         if ((prefs.getString("chin_bg", "") ?: "").startsWith("url(")) {
             add(actionButton("Clear chin image", d) {
@@ -647,7 +647,7 @@ class SettingsActivity : Activity() {
             Opt("orb","Trackball Orb", icon = "ic_orb"),
             Opt("joystick","Joystick", icon = "ic_joystick"),
             Opt("off","Off", icon = "ic_power", danger = true)
-        ), d, "Drag to move the text cursor. Pad/Orb track your finger; Joystick is an analog stick — deflect to steer the caret, faster the further you push. “Off” hides the portrait control.",
+        ), d, "Drag to move the text cursor. Pad/Orb track your finger; Joystick is an analog stick: deflect to steer the caret, faster the further you push. “Off” hides the portrait control.",
             onPick = { reRenderSection() }))   // swap the colour picker to match the device
 
         add(sectionHeader("Precision Bloom", d))
@@ -693,7 +693,7 @@ class SettingsActivity : Activity() {
             add(cursorPlusPicker(isOrb, d))
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
                 setPadding(0, (8*d).toInt(), 0, 0) }
-            row.addView(actionButton("🎨 Custom colour", d) {
+            row.addView(actionButton("Custom colour", d) {
                 val initC = runCatching { Color.parseColor(prefs.getString("cursor_color", "#8E7BFF")) }.getOrDefault(ACCENT)
                 ColorPickerDialog.show(this, initC) { c ->
                     prefs.edit().putString("cursor_color", String.format("#%06X", 0xFFFFFF and c)).apply()
@@ -1072,13 +1072,13 @@ class SettingsActivity : Activity() {
         add(boolCar("Auto-replace spelling mistakes", "autocorrect_on", true, d, "Corrects typos on space. Tune how boldly it acts below."))
         add(boolCar("Auto-close brackets", "auto_pair", true, d, "Typing ( [ { drops in the matching closer; typing the closer when it's next steps over it."))
         add(boolCar("Continue lists", "list_continue", true, d, "Enter inside a bullet/numbered list adds the next marker; an empty marker ends it."))
-        add(hint("Tip: the spacebar is full-width — pull it RIGHT for a comma, LEFT for a period.", d))
+        add(hint("Tip: the spacebar is full-width. Pull it RIGHT for a comma, LEFT for a period.", d))
 
         add(carSelect("Correction strength", "ac_strength", "balanced", listOf(
             Opt("gentle","Gentle", seg = "Soft"),
             Opt("balanced","Balanced", seg = "Std"),
             Opt("aggressive","Aggressive", seg = "Bold")
-        ), d, "Gentle fixes only known typos (teh→the). Balanced adds confident one-letter fixes. Aggressive also corrects fat-finger and two-letter slips. Valid words are never changed."))
+        ), d, "Gentle fixes only known typos (teh becomes the). Balanced adds confident one-letter fixes. Aggressive also corrects fat-finger and two-letter slips. Valid words are never changed."))
 
         add(sectionHeader("Extra Dictionaries", d))
         add(hint("Add specialist words to suggestions and spell-check. On-device only.", d))
@@ -1093,10 +1093,10 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Voice, Draw & Sign", d))
         val micOk = androidx.core.content.ContextCompat.checkSelfPermission(
             this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        add(hint("Open the keyboard's tools panel (the clipboard icon) — it now has Voice, Draw (handwriting → text) and Sign (insert your signature) tabs alongside Clipboard, GIFs and Symbols. Voice needs microphone access, used only while you dictate.", d))
+        add(hint("Open the keyboard's tools panel; it has Voice, Draw (handwriting turns into text) and Sign (insert your signature) tabs alongside Clipboard, GIFs and Symbols. Voice needs microphone access, used only while you dictate.", d))
         if (!micOk) add(actionButton("Enable microphone for voice typing", d) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
-        }) else add(hint("✓ Microphone enabled.", d))
+        }) else add(hint("Microphone enabled.", d))
 
         add(sectionHeader("Snippets", d))
         add(EditText(this).apply {
@@ -1110,7 +1110,7 @@ class SettingsActivity : Activity() {
             addTextChangedListener(simpleWatcher { prefs.edit().putString("snippets", it).apply(); notifyChanged() })
         })
         add(hint("One per line as shortcut=expansion. Type the shortcut then space to expand. Stored on-device only.", d))
-        add(hint("Code Mode auto-enables in IDE/terminal apps: a code-symbol strip plus long-press variants (F→false, T→true, N→null…).", d))
+        add(hint("Code Mode auto-enables in IDE and terminal apps: a code-symbol strip plus long-press variants (hold F for false, T for true, N for null).", d))
     }
 
     private fun buildFeedback(d: Float) {
@@ -1119,7 +1119,7 @@ class SettingsActivity : Activity() {
         add(intSlider("Haptics intensity", "haptics_intensity_int", 0, 10, 7, d, "0 = off · 10 = maximum. Scales all vibration."))
 
         add(sectionHeader("Key Click Sound", d))
-        add(hint("Tap a tile to choose; tap ▶ to preview. Tap Custom (paperclip) to load your own short clip (≈ under 500 KB) — copied on-device.", d))
+        add(hint("Tap a tile to choose; tap the play button to preview. Tap Custom (paperclip) to load your own short clip (under 500 KB), copied on-device.", d))
         add(buildSoundTiles(d))
     }
 
@@ -1127,7 +1127,7 @@ class SettingsActivity : Activity() {
         java.io.File(filesDir, "gifs").apply { if (!exists()) mkdirs() }
 
     private fun buildGifs(d: Float) {
-        add(hint("Your own GIF collection — kept entirely on this device. No search, no network, no third party. Add GIFs from your gallery, then tap them on the keyboard's GIFs tab (next to Clipboard) to drop them into chats that accept rich media.", d))
+        add(hint("Your own GIF collection, kept entirely on this device. No search, no network, no third party. Add GIFs from your gallery, then tap them on the keyboard's GIFs tab (next to Clipboard) to drop them into chats that accept rich media.", d))
         add(actionButton("➕  Add a GIF from your device", d) { pickGif() })
 
         val files = gifsDir().listFiles { f -> f.isFile && f.name.endsWith(".gif", true) }
@@ -1204,15 +1204,15 @@ class SettingsActivity : Activity() {
         AiEngine.get(this).checkSupport { ok ->
             runOnUiThread {
                 aiStatus.text = if (ok)
-                    "Gemini Nano is available on this device — rewrite & tone tools are on."
+                    "Gemini Nano is available on this device. Rewrite and tone tools are on."
                 else
                     "Gemini Nano isn't available on this chipset. Smart complete still works; predictions use the on-device dictionary."
                 aiStatus.setTextColor(if (ok) ACCENT else SUB)
             }
         }
         add(boolCar("AI next-word predictions", "ai_predict", true, d, "Augments suggestions with on-device AI when supported; falls back to the dictionary otherwise."))
-        add(boolCar("Smart sentence complete", "ai_complete", false, d, "Shows a “Complete →” chip at the end of a sentence."))
-        add(hint("On-device AI runs entirely on your device — no text leaves it. The optional setting below is the only thing that can use the network.", d))
+        add(boolCar("Smart sentence complete", "ai_complete", false, d, "Shows a “Complete” chip at the end of a sentence."))
+        add(hint("On-device AI runs entirely on your device; no text leaves it. The optional setting below is the only thing that can use the network.", d))
 
         add(sectionHeader("Bring Your Own AI", d))
         add(hint("Off by default. Switch it on and enter your own OpenAI-compatible endpoint + key to power Rewrite & Complete on ANY device (even without on-device AI). Text is sent ONLY to the endpoint you set, ONLY when you tap an AI action. Your key is stored on this device only and never shared with us.", d))
@@ -1225,9 +1225,9 @@ class SettingsActivity : Activity() {
         val have = LocalModelAi.isDownloaded(this)
         val sizeMb = if (have) LocalModelAi.modelFile(this).length() / (1024 * 1024) else 0
         add(hint(if (have)
-            "Model ready (${sizeMb} MB). Runs fully on-device — no network at all once downloaded. Turn it on to power Rewrite & Complete locally."
+            "Model ready (${sizeMb} MB). Runs fully on-device, with no network at all once downloaded. Turn it on to power Rewrite & Complete locally."
         else
-            "Download a MediaPipe .task LLM (e.g. a Gemma model) to run AI entirely on-device — works on far more phones than the flagship-only on-device AI, and never uses the network once downloaded. Models are large (often 0.5–2 GB).", d))
+            "Download a MediaPipe .task LLM (e.g. a Gemma model) to run AI entirely on-device. It works on far more phones than the flagship-only on-device AI, and never uses the network once downloaded. Models are large (often 0.5–2 GB).", d))
         add(byoField("Model URL (.task)", "localmodel_url", "https://…/model.task", false, d))
         val statusTv = TextView(this).apply {
             text = if (have) "Status: ready" else "Status: not downloaded"
@@ -1356,7 +1356,7 @@ class SettingsActivity : Activity() {
         add(hint("Saves all settings as a .json, or loads one to restore them. You can also open a saved Clackpad config from Files.", d))
 
         add(sectionHeader("Play", d))
-        add(actionButton("Clackpad Culture — typing game", d) {
+        add(actionButton("Clackpad Culture typing game", d) {
             startActivity(Intent(this, GameActivity::class.java))
         })
         add(hint("A microscope typing-survival game where the keyboard is the controller.", d))
@@ -1372,10 +1372,10 @@ class SettingsActivity : Activity() {
     private fun buildProSection(d: Float) {
         add(sectionHeader("Clackpad Pro", d))
         val pro = prefs.getBoolean("pro_unlocked", false)
-        add(hint("Clackpad is free forever — every key, gesture, the trackpad and glide typing. Pro is a one-time unlock that makes it yours and supports development.", d))
+        add(hint("Clackpad is free forever: every key, gesture, the trackpad and glide typing. Pro is a one-time unlock that makes it yours and supports development.", d))
 
         val perks = listOf(
-            "Hide the chin watermark — or engrave your own name",
+            "Hide the chin watermark, or engrave your own name",
             "Custom chin skins & your own background image",
             "Custom colours everywhere (keys, glow, trackball, caps LED)",
             "Custom key-press sounds",
@@ -1396,7 +1396,7 @@ class SettingsActivity : Activity() {
             ).apply { topMargin = (6*d).toInt() }
         }
         card.addView(TextView(this).apply {
-            text = if (pro) "Clackpad Pro — unlocked ✓" else "Clackpad Pro"
+            text = if (pro) "Clackpad Pro unlocked" else "Clackpad Pro"
             textSize = 19f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
         })
         perks.forEach { p ->
@@ -1412,7 +1412,7 @@ class SettingsActivity : Activity() {
             return
         }
         val price = billing?.priceText ?: "$4.99"
-        add(actionButton("Unlock Clackpad Pro — $price  ·  one-time", d) {
+        add(actionButton("Unlock Clackpad Pro ($price, one-time)", d) {
             val ok = billing?.launchPurchase(this) ?: false
             if (!ok) toast("Pro will be purchasable once the app is live on Play. Hang tight!")
         })
@@ -1445,7 +1445,7 @@ class SettingsActivity : Activity() {
             })
         })
         add(head)
-        add(hint("Metallic keycaps, a joystick & optical trackpad, glide typing and on-device AI. No keystrokes leave your device — nothing is collected, stored, or shared.", d))
+        add(hint("Metallic keycaps, a joystick & optical trackpad, glide typing and on-device AI. No keystrokes leave your device; nothing is collected, stored, or shared.", d))
 
         add(sectionHeader("More from mdhv", d))
         add(appCard("ic_animalcules", "Animalcules", "A living world of microbes in your pocket.",
@@ -1454,7 +1454,7 @@ class SettingsActivity : Activity() {
             "https://mdhv.xyz", d))
 
         add(sectionHeader("Links", d))
-        add(stepLink("Website — mdhv.xyz", "https://mdhv.xyz", d))
+        add(stepLink("Website: mdhv.xyz", "https://mdhv.xyz", d))
         add(stepLink("Privacy policy", "https://mdhv.xyz/clackpad/privacy", d))
         add(hint("Icons: Streamline “Sharp” & Lucide sets (CC BY 4.0).", d))
     }
@@ -2466,7 +2466,7 @@ class SettingsActivity : Activity() {
             setPadding(0, 0, 0, gap8 / 2)
         })
         val testField = EditText(this).apply {
-            hint = "Type here to feel it — colours, rows, auto-cap, double-space…"
+            hint = "Type here to feel it: colours, rows, auto-cap, double-space"
             setTextColor(FG); setHintTextColor(Color.parseColor("#666677")); textSize = 15f
             setBackgroundColor(Color.parseColor("#16141F"))
             setPadding((12*d).toInt(), (10*d).toInt(), (12*d).toInt(), (10*d).toInt())
@@ -2545,9 +2545,18 @@ class SettingsActivity : Activity() {
             "type" to "Typewriter", "soft" to "Soft", "clack" to "Clack",
             "tick" to "Tick", "system" to "System", "custom" to "Custom"
         )
-        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        // Edge-to-edge: bleed past the content column's 22dp side padding so the
+        // strip runs the full screen width; the row keeps its own inner padding so
+        // the first/last tiles still align with the other controls at rest.
+        val scroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = (-22*d).toInt(); marginEnd = (-22*d).toInt() }
+        }
         val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
-            setPadding(0, (10*d).toInt(), 0, (4*d).toInt()) }
+            setPadding((22*d).toInt(), (10*d).toInt(), (22*d).toInt(), (4*d).toInt()) }
         tiles.forEach { (value, label) -> rowv.addView(soundTile(value, label, d)) }
         scroller.addView(rowv)
         return scroller
