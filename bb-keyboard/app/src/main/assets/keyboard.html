@@ -277,9 +277,11 @@ body{
 .bbfstrip .fi:active{filter:brightness(.6);}
 /* Icon-glow mode (CFG.iconGlow): function-strip + toolbar icons stay dull and
    GLOW white on tap / when active, instead of turning violet. */
-html.icon-glow .bbfstrip .fi.active,html.icon-glow .ticon.active{color:#f3f3f8;filter:drop-shadow(0 0 7px var(--v));}
-html.icon-glow .bbfstrip .fi.active svg,html.icon-glow .ticon.active svg{stroke:#f3f3f8;}
-html.icon-glow .bbfstrip .fi:active,html.icon-glow .ticon:active{color:#ffffff;filter:drop-shadow(0 0 10px var(--v));}
+html.icon-glow .bbfstrip .fi.active,html.icon-glow .ticon.active{color:#ffffff;
+  filter:drop-shadow(0 0 6px #fff) drop-shadow(0 0 14px var(--v)) drop-shadow(0 0 26px var(--v));}
+html.icon-glow .bbfstrip .fi.active svg,html.icon-glow .ticon.active svg{stroke:#ffffff;}
+html.icon-glow .bbfstrip .fi:active,html.icon-glow .ticon:active{color:#ffffff;
+  filter:drop-shadow(0 0 8px #fff) drop-shadow(0 0 18px var(--v)) drop-shadow(0 0 32px var(--v));}
 html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:#ffffff;}
 /* ctrl + alt — plain text controls (no boxes), positioned per column at build time */
 .bbfstrip .fkey{font-size:38px;font-weight:600;color:var(--tool-ic);letter-spacing:.02em;
@@ -338,15 +340,29 @@ html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
   color:rgba(255,255,255,.20);}
 /* Chin sticker decorations (emoji you place/resize/rotate). The layer is inert on
    the real keyboard; only the Settings preview turns on editing. */
+/* Zoomed chin-decoration editor (Settings preview): magnified stage + minimap.
+   Everything inside the world is scaled up 3x, so the x / resize-rotate handles
+   become genuinely tappable; the minimap shows where you are along the chin. */
+.bbzoom{position:absolute;left:0;top:0;width:100%;z-index:30;background:rgba(8,8,12,.95);
+  border-bottom:2px solid rgba(142,123,255,.45);box-shadow:0 14px 36px rgba(0,0,0,.65);}
+.bbzoom-label{position:absolute;left:14px;top:10px;color:#b7b3cc;font-size:26px;z-index:3;pointer-events:none;}
+.bbzoom-stage{position:relative;overflow:hidden;width:100%;height:100%;touch-action:none;}
+.bbzoom-world{position:absolute;top:0;left:0;will-change:transform;
+  background:linear-gradient(180deg,#17171d,#101014);}
+.bbzoom-world .bbchin-guide{position:absolute;inset:8px;border:1.5px dashed rgba(255,255,255,.18);border-radius:10px;pointer-events:none;}
+.bbzoom-map{position:absolute;right:12px;top:10px;background:rgba(20,20,28,.92);
+  border:1px solid rgba(255,255,255,.2);border-radius:8px;overflow:hidden;z-index:3;touch-action:none;}
+.bbzoom-map-dot{position:absolute;width:10px;height:10px;border-radius:50%;background:#cfcbe6;transform:translate(-50%,-50%);}
+.bbzoom-map-vp{position:absolute;top:0;bottom:0;border:2px solid var(--v);background:rgba(142,123,255,.15);border-radius:4px;}
 .bbchindeco{position:absolute;z-index:9;pointer-events:none;}
 .bbchindeco.editing{pointer-events:auto;}
 .bbsticker{position:absolute;font-size:46px;line-height:1;transform-origin:center center;will-change:transform;
   user-select:none;text-shadow:0 2px 4px rgba(0,0,0,.5);}
 .bbchindeco.editing .bbsticker{cursor:move;touch-action:none;}
 .bbchindeco.editing .bbsticker::after{content:'';position:absolute;inset:-10px;border:1.5px dashed rgba(255,255,255,.35);border-radius:10px;}
-.bbsticker-x{position:absolute;top:-30px;right:-30px;width:36px;height:36px;border-radius:50%;
+.bbsticker-x{position:absolute;top:-34px;right:-34px;width:44px;height:44px;border-radius:50%;
   background:#e5484d;color:#fff;font-size:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2;}
-.bbsticker-h{position:absolute;bottom:-30px;right:-30px;width:32px;height:32px;border-radius:50%;
+.bbsticker-h{position:absolute;bottom:-34px;right:-34px;width:40px;height:40px;border-radius:50%;
   background:var(--v);border:2px solid #fff;cursor:nwse-resize;z-index:2;box-shadow:0 0 8px var(--vs);}
 /* occasional discovery tip flashed on the chin */
 .bbchin.bbchin-tip{text-transform:none;font-size:24px;font-weight:600;letter-spacing:.05em;
@@ -355,6 +371,7 @@ html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
 
 /* CAPS-lock indicator: a soft-grey plastic tab flush under the spacebar, rounded
    at the bottom, with an LED behind it that lights up when caps-lock is on. */
+@keyframes bbcapspulse{0%,100%{filter:brightness(.7);}50%{filter:brightness(1.35);}}
 .bbcaps{position:absolute;z-index:8;border-radius:0 0 10px 10px;
   background:linear-gradient(180deg,#3a3a42,#2a2a30 55%,#202026);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.10),inset 0 -3px 6px rgba(0,0,0,.55),0 2px 4px rgba(0,0,0,.6);
@@ -428,12 +445,15 @@ html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
 @keyframes ghue{ to{ filter:hue-rotate(360deg); } }
 html.pe-glow .bbk span,html.pe-glow .bbnk span,html.pe-glow .lport-key span{
   text-shadow:0 0 10px var(--v),0 0 4px var(--v),0 2px 3px rgba(0,0,0,.9); }
+/* NOTE: with background-clip:text the engraved dark text-shadow from the base
+   .bbk span rule paints OVER the clipped gradient while the glyph fill is
+   transparent — the letters turn into unreadable dark blurs. Kill the shadow. */
 html.pe-gradient .bbk span,html.pe-gradient .bbnk span,html.pe-gradient .lport-key span{
-  display:inline-block;
+  display:inline-block;text-shadow:none;
   background:linear-gradient(180deg,var(--glyph) 0%,var(--v) 115%);
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent; }
 html.pe-shimmer .bbk span,html.pe-shimmer .bbnk span,html.pe-shimmer .lport-key span{
-  display:inline-block;
+  display:inline-block;text-shadow:none;
   background:linear-gradient(110deg,var(--glyph) 38%,#ffffff 50%,var(--glyph) 62%);background-size:220% 100%;
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;
   animation:gshimmer 3.4s linear infinite; }
@@ -441,9 +461,11 @@ html.pe-shift .bbk span,html.pe-shift .bbnk span,html.pe-shift .lport-key span{
   color:var(--v);-webkit-text-fill-color:var(--v);animation:ghue 6s linear infinite; }
 html.ae-glow .bbk .bbka{ text-shadow:0 0 8px var(--altglyph,var(--v)),0 0 3px var(--altglyph,var(--v)); }
 html.ae-gradient .bbk .bbka{
+  display:inline-block;text-shadow:none;
   background:linear-gradient(180deg,#ffffff 0%,var(--altglyph,var(--v)) 120%);
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;opacity:1; }
 html.ae-shimmer .bbk .bbka{
+  display:inline-block;text-shadow:none;
   background:linear-gradient(110deg,var(--altglyph,var(--v)) 38%,#ffffff 50%,var(--altglyph,var(--v)) 62%);background-size:220% 100%;
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;opacity:1;
   animation:gshimmer 3.4s linear infinite; }
@@ -618,7 +640,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbclip-title{color:#d6d6dc;font-size:34px;font-weight:600;}
 .bbclip-tabs{display:flex;gap:22px;align-items:center;overflow-x:auto;scrollbar-width:none;flex:1;min-width:0;}
 .bbclip-tabs::-webkit-scrollbar{display:none;}
-.bbclip-tab{color:#8a84a8;font-size:32px;font-weight:600;cursor:pointer;padding:4px 2px;border-bottom:3px solid transparent;white-space:nowrap;flex:0 0 auto;}
+.bbclip-tab{color:#8a84a8;font-size:34px;font-weight:600;cursor:pointer;padding:16px 10px;border-bottom:3px solid transparent;white-space:nowrap;flex:0 0 auto;}
 .bbclip-tab.on{color:#e6e6ee;border-bottom-color:var(--v);}
 /* Voice tab */
 .bbvoice{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:20px;}
@@ -632,7 +654,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbvoice-partial{color:#e6e6ee;font-size:34px;text-align:center;min-height:44px;line-height:1.3;padding:0 18px;}
 /* Draw / Sign tabs */
 .bbdraw{flex:1;display:flex;flex-direction:column;gap:12px;padding:6px 4px 12px;min-height:0;}
-.bbdraw-hint{color:#b7b3cc;font-size:26px;text-align:center;flex:0 0 auto;}
+.bbdraw-hint{color:#b7b3cc;font-size:29px;text-align:center;flex:0 0 auto;}
 .bbdraw-canvas{flex:1;min-height:0;border-radius:16px;background:rgba(255,255,255,.03);
   border:1.5px dashed rgba(255,255,255,.16);touch-action:none;}
 .bbdraw-bar{display:flex;gap:12px;justify-content:flex-end;flex:0 0 auto;}
@@ -648,14 +670,14 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbsym-wrap{flex:1;display:flex;flex-direction:column;min-height:0;}
 .bbsym-cats{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 12px;flex:0 0 auto;}
 .bbsym-cats::-webkit-scrollbar{display:none;}
-.bbsym-cat{flex:0 0 auto;color:#8a84a8;font-size:26px;font-weight:600;padding:8px 18px;border-radius:16px;
+.bbsym-cat{flex:0 0 auto;color:#8a84a8;font-size:30px;font-weight:600;padding:16px 30px;border-radius:18px;
   background:#15151c;cursor:pointer;white-space:nowrap;}
 .bbsym-cat.on{color:#e6e6ee;background:rgba(142,123,255,.20);box-shadow:inset 0 0 0 1.5px var(--v);}
 .bbsym-scroll{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;}
 .bbsym-scroll::-webkit-scrollbar{display:none;}
-.bbsym-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:4px 2px 22px;}
-.bbsym-cell{display:flex;align-items:center;justify-content:center;height:78px;border-radius:14px;
-  background:#15151c;border:1px solid rgba(255,255,255,.07);color:#e6e6ee;font-size:40px;cursor:pointer;}
+.bbsym-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:13px;padding:4px 2px 22px;}
+.bbsym-cell{display:flex;align-items:center;justify-content:center;height:112px;border-radius:18px;
+  background:#15151c;border:1px solid rgba(255,255,255,.07);color:#e6e6ee;font-size:52px;cursor:pointer;}
 .bbsym-cell:active{background:rgba(142,123,255,.22);}
 .bbclip-clear{color:var(--v);font-size:28px;font-weight:600;cursor:pointer;padding:6px 14px;border-radius:10px;
   background:rgba(142,123,255,.12);border:1px solid rgba(142,123,255,.28);}
@@ -692,8 +714,10 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 /* coverflow: horizontally-scrolling clipboard cards, centre one magnified */
 .bbclip-flow{flex:1;display:block;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
   scroll-snap-type:x mandatory;
-  -webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
-  mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);}
+  /* whisper of a fade at the very edges only — a wide fade was visibly cropping
+     the outer cards (they looked clipped) */
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent);}
 .bbclip-flow::-webkit-scrollbar{display:none;}
 .bbclip-card{display:inline-flex;flex-direction:column;justify-content:space-between;vertical-align:middle;
   white-space:normal;box-sizing:border-box;width:330px;height:82%;margin:0 18px;padding:24px 24px 16px;cursor:pointer;
@@ -1301,7 +1325,25 @@ let typedBuffer='';
 let cursorModeOn=false;
 let orbEngaged=false;   // true while the cursor pad/orb is being dragged (suppresses scrub-clear)
 let chinEl=null, menuEl=null, tpadEl=null, kbPopupEl=null, capsBarEl=null, caseBgEl=null;
-function updateCapsBar(){ if(capsBarEl) capsBarEl.classList.toggle('on', !!capsLock); }
+let batteryLevel=-1, batteryCharging=false;
+function updateCapsBar(){
+  if(!capsBarEl) return;
+  if((CFG.capsMode||'caps')==='battery'&&batteryLevel>=0){
+    // Underglow as a battery lamp: green when healthy, amber when middling,
+    // red when low; a slow pulse while charging.
+    const col=batteryLevel>60?'#54E0B0':batteryLevel>25?'#FFA43D':'#FF5C5C';
+    capsBarEl.classList.add('on');
+    capsBarEl.style.setProperty('--caps',col);
+    capsBarEl.style.animation=batteryCharging?'bbcapspulse 2.2s ease-in-out infinite':'';
+    return;
+  }
+  capsBarEl.style.removeProperty('--caps');
+  capsBarEl.style.animation='';
+  capsBarEl.classList.toggle('on', !!capsLock);
+}
+/** Kotlin pushes battery state (level 0-100, charging) for the underglow lamp. */
+function onBattery(level,charging){ batteryLevel=level; batteryCharging=!!charging; updateCapsBar(); }
+window.onBattery=onBattery;
 let ribbonEl=null, numpadEl=null, clipPanelEl=null, ohHandleEl=null;
 let panelTab='clip';   // bottom panel tab: 'clip' (clipboard) | 'gif' (My GIFs)
 let aiBtnEl=null, aiTbEl=null, aiSheetEl=null, aiPending='';
@@ -1359,6 +1401,9 @@ const CFG={
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
   glideLen:1.0,              // glide-trail length multiplier (0.4 short comet … 2.0 long ribbon)
   swipeAcross:'glide',       // horizontal swipe over keys: 'glide' (glide-type word) | 'delete' (wipe to delete) | 'off'. Mutually exclusive.
+  stripOrder:'shift,sym,emoji,tools,hand,punct',   // function-strip icon order (six movable slots)
+  landSplit:1.0,             // landscape console width multiplier (0.7 narrow … 1.3 wide); key halves absorb the difference
+  suggRow:true,              // false hides the suggestion row entirely (shorter keyboard)
   autoPair:true,             // auto-insert closing bracket/quote, cursor between
   listContinue:true,         // continue bullet/number lists on Enter
   altGesture:'doubletap',    // quick alt-glyph gesture: 'doubletap' | 'swipe' | 'hold' | 'off'
@@ -1370,6 +1415,7 @@ const CFG={
   glowColor:'#8E7BFF',       // secondary accent / glow colour (suggestions, orb, highlights)
   iconGlow:true,             // function-strip/toolbar icons glow white on tap instead of turning violet
   capsBar:true,              // soft-plastic CAPS-lock LED bar below the spacebar
+  capsMode:'caps',           // what the LED shows: 'caps' | 'battery' (level colour, pulses while charging)
   capsColor:'#3DA5FF',       // colour the CAPS bar glows when caps-lock is on
   chinBg:'',                 // custom chin background: '' = colourway default, else hex / CSS gradient / url(...)
   chinStickers:[],           // emoji decorations on the chin: [{e,x,y,s,r}]
@@ -1382,6 +1428,8 @@ const CFG={
   codeMode:false,            // 6a — code-aware mode (symbol strip + code long-press variants)
   acStrength:'balanced',     // autocorrect aggressiveness: 'gentle' (known typos only) | 'balanced' (+confident edit-distance) | 'aggressive' (+adjacent-key slips)
   dictPacks:'',              // extra dictionary packs merged into suggestions/correction (comma list: 'tech','slang','names')
+  userWords:'',              // personal dictionary (comma list) — suggested, never auto-corrected
+  noCorrect:'',              // exception list (comma list) — typed words autocorrect must leave alone
   lang2:'off',               // 6d — second language for dual suggestions ('off'|'hi'|'es'|'fr'|'de'|'it'|'pt')
   snippets:[],               // 6b — [{k:'/addr',v:'…'}] text shortcuts, on-device only
   inputMode:'letters'        // 'letters' | 'num' — set by Kotlin on field focus
@@ -1438,7 +1486,8 @@ function computeLayout(){
   const ss=Math.max(1,Math.min(1.7,CFG.suggSize||1.0));
   // Strip height tracks the (scaled) content tightly so big sizes don't leave a
   // huge empty band at the top; a small fixed gap below sits above the func row.
-  SUGG_H=Math.round(62*ss)+44;
+  // Suggestion row can be turned off entirely (keyboard gets shorter).
+  SUGG_H=(CFG.suggRow===false)?0:Math.round(62*ss)+44;
   FUNC_H=138;                                       // ~17% taller action/trackpad row
   TH=SUGG_H; RIBBON_H=FUNC_H;
 
@@ -1565,6 +1614,7 @@ function centerStripOn(strip,el){
 function refreshSugg(){
   if(landPortActive){ updateLandStrip(); return; }
   if(!portMode||!ribbonEl) return;
+  if(CFG.suggRow===false){ ribbonEl.style.display='none'; return; }   // row hidden by setting
   ribbonEl.innerHTML='';
   ribbonEl.onscroll=null;   // clear any emoji infinite-wrap handler from a prior mode
   ribbonEl.style.position='';
@@ -1749,17 +1799,18 @@ const KEY_ADJ={q:'wa',w:'qes',e:'wrd',r:'etf',t:'ryg',y:'tuh',u:'yij',i:'uok',o:
 // first occurrence wins so frequency order is preserved.
 const BASE_WORDS=Array.from(new Set(WORDS));
 let ACTIVE_WORDS=BASE_WORDS, ACTIVE_SET=new Set(BASE_WORDS), ACTIVE_RANK=null;
+let NO_CORRECT=new Set();
 function applyDict(){
   const packs=(CFG.dictPacks||'').split(',').map(s=>s.trim()).filter(Boolean);
-  if(!packs.length){ ACTIVE_WORDS=BASE_WORDS; }
-  else {
-    const seen=new Set(BASE_WORDS); const extra=[];
-    packs.forEach(p=>{ (DICT_PACKS[p]||[]).forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } }); });
-    ACTIVE_WORDS=extra.length?BASE_WORDS.concat(extra):BASE_WORDS;
-  }
+  const mine=(CFG.userWords||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
+  const seen=new Set(BASE_WORDS); const extra=[];
+  mine.forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } });   // personal words first
+  packs.forEach(p=>{ (DICT_PACKS[p]||[]).forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } }); });
+  ACTIVE_WORDS=extra.length?BASE_WORDS.concat(extra):BASE_WORDS;
   ACTIVE_SET=new Set(ACTIVE_WORDS);
   ACTIVE_RANK=null;   // lazily rebuilt by wordRank()
   WORD_SET=ACTIVE_SET;
+  NO_CORRECT=new Set((CFG.noCorrect||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean));
 }
 /** Frequency rank (lower = more common) for a word, by its index in ACTIVE_WORDS. */
 function wordRank(w){
@@ -1791,6 +1842,9 @@ function fatFingerFix(w){
  *   aggressive  — + two-edit fixes toward reasonably common words
  */
 function correctionFor(w){
+  // Personal exception list: words autocorrect must never touch (names, slang,
+  // project jargon the user actually types on purpose).
+  if(typeof NO_CORRECT!=='undefined'&&NO_CORRECT.has(w)) return null;
   if(TYPO[w]) return TYPO[w];
   const strength=CFG.acStrength||'balanced';
   if(strength==='gentle') return null;
@@ -1923,7 +1977,7 @@ function maybeCompleteChip(){
   const t=typedBuffer.replace(/\s+$/,'');
   if(!/[.!?]$|[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]$/u.test(t)) return;
   const chip=document.createElement('div');
-  chip.className='bbrbn-item primary bbai-cmpl'; chip.textContent='Complete →';
+  chip.className='bbrbn-item primary bbai-cmpl'; chip.textContent='Complete';
   chip.addEventListener('click',requestComplete);
   ribbonEl.append(chip);
 }
@@ -2677,6 +2731,7 @@ const IC={
   palette:SVG('<g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 2h8.5v15.75a4.25 4.25 0 0 1-8.5 0z"/><path d="m10.5 7l4-4l6 6l-10.38 10.38"/><path d="M6 22h16v-8.5h-6M2 8h8.5M2 14.5h8.5"/></g>'),
   mic:   SVG('<path fill="none" stroke="currentColor" stroke-width="1.5" d="M9 3h6v8a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7"/>'),
   clip:  SVG('<g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3H3.5v19h17V3H16"/><path d="M8 2h8v4H8z"/></g>'),
+  tools: SVG('<g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"/></g>'),
   hand:  SVG('<path fill="none" stroke="currentColor" stroke-width="1.5" d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>'),
   undo:  SVG('<path fill="none" stroke="currentColor" stroke-width="1.5" d="M3 7v6h6M21 17a9 9 0 0 0-9-9a9 9 0 0 0-6 2.3L3 13"/>')
 };
@@ -2771,6 +2826,9 @@ function mkBBkey(opt){
   function stopDelRepeat(){ if(delTimer){ clearTimeout(delTimer); delTimer=0; } }
   function fire(){
     clearHold();
+    // A glide word was just committed from this same touch — swallow the key's own
+    // gesture (swipe-alt, spacebar pull, etc.) so nothing extra types.
+    if(typeof glideCommitAt!=='undefined'&&Date.now()-glideCommitAt<350) return;
     if(fn===BKSP && delHeld){ delHeld=false; return; }   // hold already deleted; don't add one more
     const dx=lx-sx, dy=ly-sy, dist=Math.hypot(dx,dy);
     // Spacebar pull-gesture: drag right → comma, drag left → period.
@@ -2901,7 +2959,7 @@ function buildPortrait(){
   emojiBtn =mkFicon(IC.emoji,()=>setMode('emoji'));
   // Former ⊞-menu items surfaced directly (the menu's Emoji was redundant with the
   // emoji icon, so it's dropped): Clipboard · One-handed · Theme.
-  const clipBtn=mkFicon(IC.clip,()=>showClipboard());
+  const clipBtn=mkFicon(IC.tools,()=>showClipboard());
   const handBtn=mkFicon(IC.hand,()=>cycleOneHand());
   // Punctuation strip toggle (replaces the old theme/palette icon — theming lives
   // in Settings → Appearance). Tap to swap word suggestions for a punctuation row.
@@ -2922,8 +2980,16 @@ function buildPortrait(){
     el.style.top='0'; el.style.height='100%';
     fstrip.appendChild(el);
   };
-  placeFi(shiftBtn,0); placeFi(symBtn,1); placeFi(emojiBtn,2); placeFi(clipBtn,3);
-  placeFi(handBtn,6);  placeFi(punctBtn,7);
+  // User-arrangeable: CFG.stripOrder (CSV of shift,sym,emoji,tools,hand,punct)
+  // maps the six movable icons onto grid slots 0,1,2,3,6,7. The cursor pad stays
+  // centred and ctrl/alt keep the far edge.
+  (function(){
+    const BTNS={shift:shiftBtn,sym:symBtn,emoji:emojiBtn,tools:clipBtn,hand:handBtn,punct:punctBtn};
+    const SLOTS=[0,1,2,3,6,7];
+    let order=String(CFG.stripOrder||'').split(',').map(x=>x.trim()).filter(x=>BTNS[x]);
+    if(order.length!==6||new Set(order).size!==6) order=['shift','sym','emoji','tools','hand','punct'];
+    order.forEach((id,i)=>placeFi(BTNS[id],SLOTS[i]));
+  })();
   punctBtn.classList.toggle('active',stripMode==='punct');
 
   // Cursor control — dead-centre of the function strip (drag = move cursor). It
@@ -3129,6 +3195,7 @@ function buildPortrait(){
     capsBarEl=document.createElement('div'); capsBarEl.className='bbcaps'+(capsLock?' on':'');
     capsBarEl.style.cssText='left:'+cx+'px;top:'+cy+'px;width:'+cw+'px;height:'+ch+'px;';
     kb.appendChild(capsBarEl);
+    updateCapsBar();
   }
 
   /* Emoji mode paints category icons + emojis directly onto the keys (see
@@ -3162,6 +3229,8 @@ function buildPortrait(){
     startChinTips(chinEl);
     // Emoji sticker decorations sit over the whole chin band (incl. the bezel).
     renderChinStickers(kb, BEZEL_Y, KBH-BEZEL_Y);
+    // Settings preview: magnified sticker-editing stage with a minimap.
+    if(CFG.chinEdit) renderZoomEditor(kb, BEZEL_Y, KBH-BEZEL_Y);
   }
 
   if(!glideCanvas) initGlideCanvas(kb);
@@ -3216,6 +3285,100 @@ function renderChinStickers(host, regionTop, regionH){
   });
 }
 function rebuildChinDeco(host,regionTop,regionH){ if(chinDecoEl&&chinDecoEl.parentNode) chinDecoEl.parentNode.removeChild(chinDecoEl); renderChinStickers(host,regionTop,regionH); }
+
+/* Magnified chin-decoration editor. A 3x world of the chin band in a panel over
+   the keyboard top, pannable by dragging empty space or the minimap; stickers use
+   the same move / corner-resize-rotate / delete logic but at 3x, so the controls
+   are big enough for thumbs. Only built when CFG.chinEdit (Settings preview). */
+let zoomEl=null;
+function renderZoomEditor(host, regionTop, regionH){
+  const Z=3;
+  const stageH=Math.min(Math.round(regionH*Z)+30, Math.round(KBH*0.55));
+  zoomEl=document.createElement('div'); zoomEl.className='bbzoom';
+  zoomEl.style.height=stageH+'px';
+  const label=document.createElement('div'); label.className='bbzoom-label'; label.textContent='Sticker editor';
+  const stage=document.createElement('div'); stage.className='bbzoom-stage';
+  const world=document.createElement('div'); world.className='bbzoom-world';
+  const worldW=KBW*Z, worldH=Math.max(regionH*Z, stageH);
+  world.style.width=worldW+'px'; world.style.height=worldH+'px';
+  const guide=document.createElement('div'); guide.className='bbchin-guide'; world.appendChild(guide);
+  stage.appendChild(world);
+  zoomEl.appendChild(stage); zoomEl.appendChild(label);
+  host.appendChild(zoomEl);
+  let panX=0;
+  const maxPan=Math.max(0,worldW-KBW);
+  function applyPan(){ world.style.transform='translateX('+(-panX)+'px)'; vp.style.left=(panX/worldW*mapW)+'px'; }
+  // minimap
+  const mapW=380, mapH=Math.max(34,Math.round(mapW*regionH/KBW));
+  const map=document.createElement('div'); map.className='bbzoom-map';
+  map.style.cssText='width:'+mapW+'px;height:'+mapH+'px;';
+  const vp=document.createElement('div'); vp.className='bbzoom-map-vp';
+  vp.style.width=(KBW/worldW*mapW)+'px';
+  map.appendChild(vp);
+  zoomEl.appendChild(map);
+  const arr=getStickers();
+  function unit(){ const r=world.getBoundingClientRect(); return (r.width/worldW)||1; }
+  function mapDots(){
+    [...map.querySelectorAll('.bbzoom-map-dot')].forEach(x=>x.remove());
+    arr.forEach(st=>{ const dpt=document.createElement('div'); dpt.className='bbzoom-map-dot';
+      dpt.style.left=((st.x!=null?st.x:.5)*mapW)+'px'; dpt.style.top=((st.y!=null?st.y:.5)*mapH)+'px';
+      map.appendChild(dpt); });
+  }
+  function rebuild(){
+    [...world.querySelectorAll('.bbsticker')].forEach(x=>x.remove());
+    arr.forEach(st=>{
+      const el=document.createElement('div'); el.className='bbsticker'; el.textContent=st.e;
+      const place=()=>{ el.style.left=((st.x!=null?st.x:.5)*worldW)+'px';
+        el.style.top=((st.y!=null?st.y:.5)*worldH)+'px';
+        el.style.transform='translate(-50%,-50%) rotate('+(st.r||0)+'deg) scale('+((st.s||1)*Z)+')'; };
+      place(); el.style.cursor='move'; el.style.touchAction='none'; world.appendChild(el);
+      const del=document.createElement('div'); del.className='bbsticker-x'; del.textContent='\u00d7'; el.appendChild(del);
+      const handle=document.createElement('div'); handle.className='bbsticker-h'; el.appendChild(handle);
+      let mode='', sx=0, sy=0, cxp=0, cyp=0, baseDist=1, baseAng=0, baseS=1, baseR=0;
+      del.addEventListener('pointerdown',e=>{ e.stopPropagation();
+        const i=arr.indexOf(st); if(i>=0) arr.splice(i,1);
+        saveStickers(arr); rebuild(); mapDots(); rebuildChinDeco(host,regionTop,regionH); });
+      el.addEventListener('pointerdown',e=>{ if(e.target===del||e.target===handle) return;
+        mode='move'; sx=e.clientX; sy=e.clientY;
+        try{el.setPointerCapture(e.pointerId);}catch(_){} e.preventDefault(); e.stopPropagation(); });
+      handle.addEventListener('pointerdown',e=>{ mode='xform';
+        const r=el.getBoundingClientRect(); cxp=r.left+r.width/2; cyp=r.top+r.height/2;
+        baseDist=Math.hypot(e.clientX-cxp,e.clientY-cyp)||1; baseAng=Math.atan2(e.clientY-cyp,e.clientX-cxp);
+        baseS=st.s||1; baseR=st.r||0;
+        try{handle.setPointerCapture(e.pointerId);}catch(_){} e.preventDefault(); e.stopPropagation(); });
+      function onMove(e){
+        if(mode==='move'){ const u=unit();
+          st.x=Math.max(0,Math.min(1,(st.x!=null?st.x:.5)+(e.clientX-sx)/(u*worldW)));
+          st.y=Math.max(0,Math.min(1,(st.y!=null?st.y:.5)+(e.clientY-sy)/(u*worldH)));
+          sx=e.clientX; sy=e.clientY; place(); }
+        else if(mode==='xform'){ const dist=Math.hypot(e.clientX-cxp,e.clientY-cyp)||1, ang=Math.atan2(e.clientY-cyp,e.clientX-cxp);
+          st.s=Math.max(0.4,Math.min(4,baseS*(dist/baseDist))); st.r=Math.round(baseR+(ang-baseAng)*180/Math.PI); place(); }
+      }
+      function onUp(){ if(mode){ mode=''; saveStickers(arr); mapDots(); rebuildChinDeco(host,regionTop,regionH); } }
+      el.addEventListener('pointermove',onMove); handle.addEventListener('pointermove',onMove);
+      el.addEventListener('pointerup',onUp); handle.addEventListener('pointerup',onUp);
+      el.addEventListener('pointercancel',onUp); handle.addEventListener('pointercancel',onUp);
+    });
+  }
+  // pan by dragging empty stage space
+  let panning=false, px0=0;
+  stage.addEventListener('pointerdown',e=>{ if(e.target!==stage&&e.target!==world&&e.target!==guide) return;
+    panning=true; px0=e.clientX; try{stage.setPointerCapture(e.pointerId);}catch(_){} });
+  stage.addEventListener('pointermove',e=>{ if(!panning) return;
+    panX=Math.max(0,Math.min(maxPan,panX-(e.clientX-px0)/unit())); px0=e.clientX; applyPan(); });
+  const endPan=()=>{ panning=false; };
+  stage.addEventListener('pointerup',endPan); stage.addEventListener('pointercancel',endPan);
+  // pan via minimap
+  let mapping=false;
+  function mapTo(e){ const r=map.getBoundingClientRect();
+    const f=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));
+    panX=Math.max(0,Math.min(maxPan,f*worldW-KBW/2)); applyPan(); }
+  map.addEventListener('pointerdown',e=>{ mapping=true; mapTo(e); try{map.setPointerCapture(e.pointerId);}catch(_){} e.stopPropagation(); });
+  map.addEventListener('pointermove',e=>{ if(mapping) mapTo(e); });
+  map.addEventListener('pointerup',()=>{ mapping=false; });
+  map.addEventListener('pointercancel',()=>{ mapping=false; });
+  rebuild(); mapDots(); applyPan();
+}
 /** Called by the Settings palette (via applyConfig with a fresh chinStickers). */
 window.renderChinStickers=renderChinStickers;
 
@@ -3271,7 +3434,7 @@ function buildClipboard(){
   const mkTab=(id,label)=>{ const t=document.createElement('div'); t.className='bbclip-tab'+(panelTab===id?' on':''); t.textContent=label;
     t.addEventListener('click',()=>{ panelTab=id; buildClipboard(); }); return t; };
   tabs.append(mkTab('clip','Clipboard'), mkTab('gif','GIFs'), mkTab('sym','Symbols'),
-              mkTab('voice','Voice'), mkTab('draw','Draw'), mkTab('sign','Sign'));
+              mkTab('ai','AI'), mkTab('voice','Voice'), mkTab('draw','Draw'), mkTab('sign','Sign'));
   const right=document.createElement('div'); right.style.cssText='display:flex;gap:12px;align-items:center;';
   if(panelTab==='clip'){ const clear=document.createElement('div'); clear.className='bbclip-btn'; clear.textContent='Clear all';
     clear.addEventListener('click',()=>{ if(bridge&&bridge.clipClear) bridge.clipClear(); buildClipboard(); }); right.append(clear); }
@@ -3280,6 +3443,7 @@ function buildClipboard(){
   top.append(tabs,right); clipPanelEl.appendChild(top);
   if(panelTab==='gif'){ renderGifTab(); return; }
   if(panelTab==='sym'){ renderSymbolsTab(); return; }
+  if(panelTab==='ai'){ renderAiTab(); return; }
   if(panelTab==='voice'){ renderVoiceTab(); return; }
   if(panelTab==='draw'){ renderDrawTab(false); return; }
   if(panelTab==='sign'){ renderDrawTab(true); return; }
@@ -3288,7 +3452,7 @@ function buildClipboard(){
   if(!clips.length){
     // Empty state: how-to sample cards so the feature explains itself.
     const SAMPLES=[
-      ['How it works','Copy text in any app — it lands here automatically, newest first.'],
+      ['How it works','Copy text in any app and it lands here automatically, newest first.'],
       ['Paste','Tap a card to drop that text straight into what you\'re typing.'],
       ['Tidy up','Hit × on a card to forget it, or “Clear all” to wipe the history.']
     ];
@@ -3299,16 +3463,16 @@ function buildClipboard(){
       card.append(hd,t); flow.appendChild(card);
     });
     clipPanelEl.appendChild(flow);
-    flow.addEventListener('scroll',()=>applyMag(flow),{passive:true});
+    flow.addEventListener('scroll',()=>applyFlowMag(flow),{passive:true});
     centerFlowPad(flow);
     const f0=flow.querySelector('.bbclip-card'); if(f0) centerStripOn(flow,f0);
-    applyMag(flow); return;
+    applyFlowMag(flow); return;
   }
   clips.forEach(txt=>{
     const card=document.createElement('div'); card.className='bbclip-card';
     const t=document.createElement('div'); t.className='bbclip-ctext'; t.textContent=txt;
     const foot=document.createElement('div'); foot.className='bbclip-cfoot';
-    const len=document.createElement('div'); len.className='bbclip-clen'; len.textContent='▲ insert · ▼ delete';
+    const len=document.createElement('div'); len.className='bbclip-clen'; len.textContent='up inserts · down deletes';
     const del=document.createElement('div'); del.className='bbclip-del'; del.textContent='×';
     foot.append(len,del);
     card.append(t,foot);
@@ -3327,11 +3491,11 @@ function buildClipboard(){
     flow.appendChild(card);
   });
   clipPanelEl.appendChild(flow);
-  flow.addEventListener('scroll',()=>applyMag(flow),{passive:true});
+  flow.addEventListener('scroll',()=>applyFlowMag(flow),{passive:true});
   centerFlowPad(flow);
   const firstCard=flow.querySelector('.bbclip-card');
   if(firstCard) centerStripOn(flow,firstCard);
-  applyMag(flow);
+  applyFlowMag(flow);
 }
 /** "My GIFs" tab: a scrolling grid of the user's imported GIFs. Tap to insert via
  *  commitContent. Bytes are served by the IME from app-private storage (no network). */
@@ -3340,7 +3504,7 @@ function renderGifTab(){
   try{ names=JSON.parse((bridge&&bridge.gifList)?bridge.gifList():'[]')||[]; }catch(e){ names=[]; }
   if(!names.length){
     const empty=document.createElement('div'); empty.className='bbclip-empty';
-    empty.innerHTML='No GIFs yet.<br>Add your own in Clackpad Config → GIFs — they stay on your device.';
+    empty.innerHTML='No GIFs yet.<br>Add your own in Clackpad Config under GIFs; they stay on your device.';
     clipPanelEl.appendChild(empty); return;
   }
   const scroll=document.createElement('div'); scroll.className='bbgif-scroll';
@@ -3355,6 +3519,33 @@ function renderGifTab(){
   });
   scroll.appendChild(grid); clipPanelEl.appendChild(scroll);
 }
+/** "AI" tab — rewrite / tone tools, or a plain explanation of how to enable
+ *  them when nothing can run (no Gemini Nano, no downloaded model, no API key). */
+function renderAiTab(){
+  if(!CFG.aiAvailable){
+    const empty=document.createElement('div'); empty.className='bbclip-empty';
+    empty.innerHTML='AI tools need one of:<br>a phone with Gemini Nano (many Pixels),<br>'+
+      'a downloaded on-device model, or your own API key.<br>Set any of them up in Clackpad Config under AI.';
+    clipPanelEl.appendChild(empty); return;
+  }
+  const wrap=document.createElement('div'); wrap.className='bbsym-wrap';
+  const hintEl=document.createElement('div'); hintEl.className='bbdraw-hint';
+  hintEl.textContent='Rewrites what you have typed in this field.';
+  wrap.appendChild(hintEl);
+  const scroll=document.createElement('div'); scroll.className='bbsym-scroll';
+  const grid=document.createElement('div'); grid.className='bbsym-grid';
+  grid.style.gridTemplateColumns='repeat(auto-fill,minmax(300px,1fr))';
+  AI_TONES.forEach(([k,label])=>{
+    const cell=document.createElement('div'); cell.className='bbsym-cell';
+    cell.style.fontSize='34px'; cell.textContent=label;
+    cell.addEventListener('click',()=>{ hideClipboard(); doAiRewrite(k);
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); });
+    grid.appendChild(cell);
+  });
+  scroll.appendChild(grid); wrap.appendChild(scroll);
+  clipPanelEl.appendChild(wrap);
+}
+
 /** "Symbols" tab — the full symbol palette, browsable by category. Tap to insert;
  *  the panel stays open so you can drop several in a row. */
 let symCat=0;
@@ -3390,7 +3581,7 @@ function renderVoiceTab(){
   voiceMicEl.addEventListener('click',()=>{ if(bridge&&bridge.startVoice) bridge.startVoice(); });
   wrap.appendChild(voiceMicEl);
   const status=document.createElement('div'); status.className='bbvoice-status';
-  status.textContent = voiceState==='on'?'Listening… tap to stop' : voiceState==='error'?'Enable the mic in Clackpad Config → Voice' : 'Tap the mic and start speaking';
+  status.textContent = voiceState==='on'?'Listening… tap to stop' : voiceState==='error'?'Enable the mic in Clackpad Config under Voice' : 'Tap the mic and start speaking';
   wrap.appendChild(status);
   voicePartialEl=document.createElement('div'); voicePartialEl.className='bbvoice-partial'; wrap.appendChild(voicePartialEl);
   clipPanelEl.appendChild(wrap);
@@ -3465,6 +3656,36 @@ function centerFlowPad(flow){
   const cardW=330+36;   // card width + L/R margin (keep in sync with .bbclip-card)
   const pad=Math.max(24, Math.round((flow.clientWidth-cardW)/2));
   flow.style.paddingLeft=pad+'px'; flow.style.paddingRight=pad+'px';
+}
+/* Coverflow magnifier with GAP COMPENSATION. Plain scaling grows the centre card
+   toward its neighbours (their layout slots don't move), so the centre gap looked
+   smaller than the outer gaps. Each card is also translated outward by the
+   accumulated extra half-widths between it and the centred card, keeping every
+   visual gap identical while the sizes dock-curve. */
+function applyFlowMag(flow){
+  const kids=[...flow.children].filter(k=>!k.classList.contains('spc'));
+  if(!kids.length) return;
+  const vc=flow.scrollLeft+flow.clientWidth/2;
+  const R=Math.max(220,flow.clientWidth*0.52);
+  let ci=0,bestD=1e9;
+  const scale=[],half=[];
+  for(let i=0;i<kids.length;i++){
+    const it=kids[i];
+    const icx=it.offsetLeft+it.offsetWidth/2;
+    const d=Math.abs(icx-vc);
+    const f=Math.max(0,1-d/R);
+    scale[i]=0.78+0.30*f*f;                 // 0.78 … 1.08
+    half[i]=it.offsetWidth*(scale[i]-1)/2;  // signed extra half-width
+    if(d<bestD){bestD=d;ci=i;}
+  }
+  for(let i=0;i<kids.length;i++){
+    let shift=0;
+    if(i>ci){ for(let j=ci;j<i;j++) shift+=half[j]+half[j+1]; }
+    else if(i<ci){ for(let j=ci;j>i;j--) shift-=half[j]+half[j-1]; }
+    kids[i].style.transform='translateX('+shift.toFixed(1)+'px) scale('+scale[i].toFixed(3)+')';
+    kids[i].style.opacity=(0.62+0.38*Math.max(0,1-Math.abs(i-ci)/4)).toFixed(3);
+    kids[i].classList.toggle('pri',i===ci);
+  }
 }
 
 function buildNumpad(){
@@ -3625,8 +3846,9 @@ function buildLandPort(){
   const fit=document.createElement('div'); fit.className='lport-fit';
   host.appendChild(fit);
 
-  // Canvas geometry — wide centre console (design 2026-06-24)
-  const LW=3200, CW=1560, HW=(LW-CW)/2;  // HW=820, CW=1560 (console ~49%)
+  // Canvas geometry — wide centre console (design 2026-06-24). The console width
+  // is user-tunable (CFG.landSplit 0.7–1.3): narrower console = wider key halves.
+  const LW=3200, CW=Math.round(1560*Math.max(0.7,Math.min(1.3,CFG.landSplit||1.0))), HW=(LW-CW)/2;
   const CGX=HW, RX=HW+CW;                // centre gap left=820, right half=2380
 
   // No toolbar (faithful to the reference). Shorter rows than before so the
@@ -3911,6 +4133,7 @@ function mkLPKey(opt){
   let sx2=0,sy2=0,tid2=-1,tfired=false,held2=false,holdT2=0;
   const setP=v=>d.classList.toggle('pressed',v);
   function fire2(lx2,ly2){
+    if(typeof glideCommitAt!=='undefined'&&Date.now()-glideCommitAt<350) return;
     const dx=lx2-sx2,dy=ly2-sy2, dist=Math.hypot(dx,dy);
     if(altGestureFire(reg, dist, held2)) return;
     if(dist<14){
@@ -4056,18 +4279,22 @@ function drawGlideTrail(){
   const ctx=glideCtx;
   ctx.clearRect(0,0,KBW,KBH);
   const rgb=hexRGB(CFG.glideColor||CFG.glowColor||'#8E7BFF');
-  const n=glidePath.length;
+  // Comet: draw only the last CAP points (trail-length setting), full path stays
+  // untouched for decoding.
+  const cap=Math.round(40*Math.max(0.4,Math.min(2.0,CFG.glideLen||1.0)));
+  const tail=glidePath.length>cap?glidePath.slice(glidePath.length-cap):glidePath;
+  const n=tail.length;
   for(let i=1;i<n;i++){
     const alpha=0.18+0.52*(i/n);
     ctx.beginPath();
-    ctx.moveTo(glidePath[i-1].x,glidePath[i-1].y);
-    ctx.lineTo(glidePath[i].x,glidePath[i].y);
+    ctx.moveTo(tail[i-1].x,tail[i-1].y);
+    ctx.lineTo(tail[i].x,tail[i].y);
     ctx.strokeStyle='rgba('+rgb+','+alpha+')';
     ctx.lineWidth=Math.max(6, 20*(i/n));
     ctx.lineCap='round'; ctx.lineJoin='round';
     ctx.stroke();
   }
-  const last=glidePath[n-1];
+  const last=tail[n-1];
   ctx.beginPath();
   ctx.arc(last.x,last.y,16,0,Math.PI*2);
   ctx.fillStyle='rgba('+rgb+',0.45)';
@@ -4091,34 +4318,81 @@ function nearestKeyAt(cx,cy){
   return (bestD<KEY_W_CUR*1.1)?best:null;
 }
 
-function decodeGlide(visited){
-  if(visited.length<2) return [];
-  // Sequence of key letters the finger crossed (upper-case, matching reg.p).
-  const seq=visited.map(v=>v.p).join('').toUpperCase();
-  const start=seq[0].toLowerCase();
-  const end=seq[seq.length-1].toLowerCase();
-  // Score = fraction of the WORD's letters that appear, in order, as a subsequence
-  // of the crossed-key path. A real glide passes over many pass-through keys, so we
-  // must NOT divide by the path length (that punished every correct word). We then
-  // prefer whichever matching word's length is closest to the number of keys crossed.
-  function matchLen(word){
-    const wl=word.toUpperCase();
-    let vi=0,matches=0;
-    for(let wi=0;wi<wl.length;wi++){
-      const c=wl[wi];
-      while(vi<seq.length&&seq[vi]!==c) vi++;
-      if(vi<seq.length&&seq[vi]===c){matches++;vi++;}
-    }
-    return matches;
+/* Geometric glide decoding (SHARK2-lite). The old decoder only compared the
+   crossed-key letter sequence, which committed confident nonsense ("dry" for
+   almost any right-down stroke). Now the SHAPE of the finger path is compared
+   against each candidate word's ideal polyline through its key centres, blended
+   with letter coverage and a word-frequency prior. */
+function keyCenterOf(reg){
+  const kcy=reg.row===1?R1_Y+R1H_CUR/2:reg.row===2?R2_Y+R2H_CUR/2:R3_Y+R3H_CUR/2;
+  return {x:reg.x+KEY_W_CUR/2,y:kcy};
+}
+function glideLetterCenters(){
+  const m={};
+  for(const reg of keyReg){
+    if(reg.isPunc||reg.isSym||!reg.p||!/^[a-z]$/i.test(reg.p)) continue;
+    m[reg.p.toLowerCase()]=keyCenterOf(reg);
   }
-  const results=WORDS
-    .filter(w=>w.length>=2&&w[0]===start&&w[w.length-1]===end)
-    .map(w=>({w,s:matchLen(w)/w.length}))
-    .filter(x=>x.s>=0.7)
-    .sort((a,b)=> (b.s-a.s) || (Math.abs(a.w.length-visited.length)-Math.abs(b.w.length-visited.length)) || (b.w.length-a.w.length))
-    .slice(0,4)
-    .map(x=>x.w);
-  return results;
+  return m;
+}
+function resamplePoly(pts,n){
+  if(pts.length===0) return [];
+  if(pts.length===1) return Array.from({length:n},()=>pts[0]);
+  const d=[0]; let tot=0;
+  for(let i=1;i<pts.length;i++){ tot+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y); d.push(tot); }
+  if(tot===0) return Array.from({length:n},()=>pts[0]);
+  const out=[]; let j=0;
+  for(let i=0;i<n;i++){
+    const t=tot*i/(n-1);
+    while(j<pts.length-2&&d[j+1]<t) j++;
+    const seg=d[j+1]-d[j]||1, f=(t-d[j])/seg;
+    out.push({x:pts[j].x+(pts[j+1].x-pts[j].x)*f,y:pts[j].y+(pts[j+1].y-pts[j].y)*f});
+  }
+  return out;
+}
+function decodeGlide(visited){
+  if(visited.length<2||glidePath.length<3) return [];
+  const centers=glideLetterCenters();
+  const N=24;
+  const gp=resamplePoly(glidePath,N);
+  const start=visited[0].p.toLowerCase(), end=visited[visited.length-1].p.toLowerCase();
+  const seq=visited.map(v=>v.p.toLowerCase()).join('');
+  // fat-finger tolerance: accept first/last letters on a key adjacent to where
+  // the stroke actually started/ended
+  const near=(a,b)=>{ const ca=centers[a],cb=centers[b];
+    return !!(ca&&cb)&&Math.hypot(ca.x-cb.x,ca.y-cb.y)<=KEY_W_CUR*1.55; };
+  const dict=(typeof ACTIVE_WORDS!=='undefined'&&ACTIVE_WORDS.length)?ACTIVE_WORDS:WORDS;
+  const scored=[];
+  for(let i=0;i<dict.length;i++){
+    const w=dict[i];
+    if(w.length<2||w.length>visited.length+4) continue;
+    const f=w[0], l=w[w.length-1];
+    if(f!==start&&!near(f,start)) continue;
+    if(l!==end&&!near(l,end)) continue;
+    // letter coverage: fraction of the word found, in order, among crossed keys
+    let vi=0,m=0;
+    for(let k=0;k<w.length;k++){
+      const c=w[k];
+      while(vi<seq.length&&seq[vi]!==c) vi++;
+      if(vi<seq.length){m++;vi++;}
+    }
+    const cover=m/w.length;
+    if(cover<0.5) continue;
+    // shape cost: mean distance between the resampled finger path and the
+    // word's ideal key-centre polyline, in key-widths
+    const ideal=[]; let ok=true;
+    for(const ch of w){ const c=centers[ch]; if(!c){ok=false;break;} ideal.push(c); }
+    if(!ok||ideal.length<2) continue;
+    const ip=resamplePoly(ideal,N);
+    let cost=0;
+    for(let k=0;k<N;k++) cost+=Math.hypot(gp[k].x-ip[k].x,gp[k].y-ip[k].y);
+    cost/=(N*KEY_W_CUR);
+    if(cost>2.2) continue;                       // shape nothing like the word
+    const freq=i/dict.length;                    // dictionary is roughly frequency-ordered
+    scored.push({w,s:cost+freq*0.35-cover*0.55});
+  }
+  scored.sort((a,b)=>a.s-b.s);
+  return scored.slice(0,4).map(x=>x.w);
 }
 
 function showGlideRibbon(cands){
@@ -4150,8 +4424,9 @@ function showGlideRibbon(cands){
   }
 }
 
-let lastGlideOut='';
+let lastGlideOut='', glideCommitAt=0;
 function commitGlideWord(word,cap){
+  glideCommitAt=Date.now();   // suppress per-key gesture fallout from the same touch
   if(!word||!bridge) return;
   const out=cap?word.charAt(0).toUpperCase()+word.slice(1):word;
   bridge.commitText(out+' ');
@@ -4241,16 +4516,15 @@ function attachSwipeGesture(kb){
     // glideStartKey to have been captured at touchstart — if the finger started on
     // a gap/fret the start key was null and the whole gesture used to be skipped.
     // Now we lazily latch the first key we pass over, so a glide always registers.
-    if(CFG.swipeAcross==='glide'&&!cursorModeOn&&!multi&&startedInKeys){
+    // Letters mode only: gliding over symbols/emoji faces must never spell words.
+    if(CFG.swipeAcross==='glide'&&!cursorModeOn&&!multi&&startedInKeys&&keyMode==='letters'&&!portEmoji){
       const rect3=kb.getBoundingClientRect();
       const scale3=rect3.width/KBW;
       const cx3=(t.clientX-rect3.left)/scale3, cy3=(t.clientY-rect3.top)/scale3;
       if(cy3>CASE_TOP){
+        // Keep the FULL path — decoding needs the whole stroke. Only the drawn
+        // comet is trimmed (inside drawGlideTrail).
         glidePath.push({x:cx3,y:cy3});
-        // Trim to a configurable comet length (only affects the visual trail,
-        // not glideVisited which drives decoding).
-        const cap=Math.round(40*Math.max(0.4,Math.min(2.0,CFG.glideLen||1.0)));
-        if(glidePath.length>cap) glidePath.splice(0, glidePath.length-cap);
         const kk=nearestKeyAt(cx3,cy3);
         if(kk){
           if(!glideStartKey){ glideStartKey=kk; if(!glideVisited.length) glideVisited=[kk]; }
@@ -4259,7 +4533,7 @@ function attachSwipeGesture(kb){
             if(glideVisited.length>=2) glideActive=true;
           }
         }
-        if(glideActive) drawGlideTrail();
+        if(glidePath.length>=2) drawGlideTrail();   // trail visible from the first move
       }
     }
     const tdx=t.clientX-startX, tdy=t.clientY-startY;
@@ -4293,7 +4567,11 @@ function attachSwipeGesture(kb){
         lastTapT=0;
       } else { selecting=false; lastTapT=now; lastTapX=t.clientX; lastTapY=t.clientY; }
     }
-    if(glideActive&&glideVisited.length>=2&&!cursorModeOn){
+    // Deliberateness gate: only decode strokes at least ~1.4 key-widths long, so
+    // a slightly-wobbly TAP can never commit a whole word.
+    let glideLen=0;
+    for(let gi=1;gi<glidePath.length;gi++) glideLen+=Math.hypot(glidePath[gi].x-glidePath[gi-1].x,glidePath[gi].y-glidePath[gi-1].y);
+    if(glideActive&&glideVisited.length>=2&&!cursorModeOn&&glideLen>=KEY_W_CUR*1.4){
       const cands=decodeGlide(glideVisited);
       clearGlideTrail();
       if(cands.length){
