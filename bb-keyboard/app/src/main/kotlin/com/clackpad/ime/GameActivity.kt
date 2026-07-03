@@ -89,7 +89,8 @@ class GameActivity : Activity() {
         @JavascriptInterface
         fun openUrl(which: String) {
             val url = when (which) {
-                "animalcules" -> "https://mdhv.xyz/animalcules"
+                "animalcules" -> "https://animalcules.app"
+                "wallpaper"   -> "https://animalcules.app"
                 "studio"      -> "https://mdhv.xyz"
                 else          -> "https://mdhv.xyz"
             }

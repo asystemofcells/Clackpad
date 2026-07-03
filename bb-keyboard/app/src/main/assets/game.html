@@ -64,7 +64,10 @@
   .wpprev{flex:0 0 auto;width:78px;height:78px;border-radius:14px;position:relative;overflow:hidden;
     background:radial-gradient(120% 120% at 40% 30%,#241c40,#0a0812 76%);
     box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),inset 0 0 22px rgba(0,0,0,.6);}
-  .wpprev .wpb{position:absolute;border-radius:50%;filter:blur(.2px);
+  /* Real Animalcules logo, floating over the living dish preview. */
+  .wplogo{position:absolute;left:50%;top:50%;width:66%;height:66%;object-fit:contain;
+    transform:translate(-50%,-50%);z-index:2;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6));}
+  .wpprev .wpb{position:absolute;border-radius:50%;filter:blur(.2px);opacity:.55;
     box-shadow:0 0 10px 1px currentColor;animation:wpdrift 7s ease-in-out infinite;}
   .wpprev .b1{width:26px;height:26px;left:10px;top:14px;color:#7be0c0;
     background:radial-gradient(circle at 38% 34%,#aef3dd,#2f9c86 70%,rgba(47,156,134,.15));animation-delay:0s;}
@@ -111,13 +114,29 @@
   .bbk.lit{filter:brightness(1.7);transform:translateY(1px);}
   .bbk.flash{box-shadow:inset 0 0 0 2px var(--good),0 0 14px rgba(84,224,176,.7);}
   .bbk.wide{flex:3 1 0;max-width:none;font-size:13px;color:var(--dim);}
-  #orbrow{display:flex;gap:6px;justify-content:center;align-items:center;width:100%;}
-  #orb{position:relative;width:64px;height:46px;border-radius:23px;flex:0 0 auto;
-    background:radial-gradient(circle at 50% 38%,#3a3850,#15131f 70%);
-    border:1px solid rgba(142,123,255,.3);box-shadow:inset 0 2px 6px rgba(0,0,0,.7);}
-  #orb .nub{position:absolute;left:50%;top:50%;width:20px;height:20px;border-radius:50%;
-    transform:translate(-50%,-50%);background:radial-gradient(circle at 40% 35%,#b9b2ee,#6c5cc4);
-    box-shadow:0 0 10px rgba(142,123,255,.6);}
+  /* Full Clackpad chrome: the function / trackpad strip above the letters —
+     shift · ?123 · emoji · [trackball] · 1-hand · .,? · ctrl · alt, exactly like
+     the real keyboard's function row (decorative in the game except the trackball,
+     which aims the lens). */
+  #fnrow{display:flex;align-items:center;gap:5px;width:100%;padding:4px 2px 5px;}
+  .fnk{flex:1 1 0;min-width:0;height:38px;border-radius:8px;display:flex;align-items:center;justify-content:center;
+    font-size:16px;color:#cfc8f5;user-select:none;
+    background:linear-gradient(180deg,#26242f,#141019);
+    border:1px solid rgba(255,255,255,.06);border-top-color:rgba(255,255,255,.16);
+    box-shadow:0 2px 4px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.10);transition:filter .05s,transform .05s;}
+  .fnk:active{filter:brightness(1.5);transform:translateY(1px);}
+  .fnk.sm{font-size:12px;color:#9a93c0;}
+  .fnk.edge{flex:0.8 1 0;color:#8f88b4;font-size:12px;}
+  #trackball{flex:0 0 auto;width:58px;height:44px;border-radius:14px;position:relative;
+    background:radial-gradient(circle at 50% 32%,#2c2a3a,#0d0b15 74%);
+    border:1px solid rgba(190,190,210,.28);
+    box-shadow:inset 0 2px 9px rgba(0,0,0,.85),0 1px 0 rgba(255,255,255,.10);touch-action:none;}
+  #trackball .ball{position:absolute;left:50%;top:50%;width:26px;height:26px;border-radius:50%;
+    transform:translate(-50%,-50%);
+    background:radial-gradient(circle at 38% 30%,#e6e1ff,#8E7BFF 52%,#463aa4);
+    box-shadow:0 0 12px rgba(142,123,255,.55),inset 0 -2px 4px rgba(0,0,0,.45),inset 0 2px 3px rgba(255,255,255,.5);}
+  #trackball.engaged .ball{box-shadow:0 0 20px rgba(142,123,255,.85),inset 0 -2px 4px rgba(0,0,0,.45);}
+  #spacerow{display:flex;gap:6px;justify-content:center;align-items:center;width:100%;padding-top:3px;}
 </style>
 </head>
 <body>
@@ -144,7 +163,7 @@
       <div class="keyline">hold <kbd>space</kbd> for an antibiotic pulse</div>
       <button class="play" id="go">Start</button>
       <div class="wpcard">
-        <div class="wpprev"><span class="wpb b1"></span><span class="wpb b2"></span><span class="wpb b3"></span></div>
+        <div class="wpprev"><img class="wplogo" src="animalcules/logo.png" alt="Animalcules"><span class="wpb b1"></span><span class="wpb b2"></span><span class="wpb b3"></span></div>
         <div class="wptext">
           <div class="wptitle">Animalcules<span>Live Wallpaper</span></div>
           <div class="wpsub">These microbes drifting across your home screen — a living drop of pond water, all day.</div>
@@ -161,7 +180,7 @@
       <p id="overStats">—</p>
       <button class="play" id="again">Again</button>
       <div class="wpcard">
-        <div class="wpprev"><span class="wpb b1"></span><span class="wpb b2"></span><span class="wpb b3"></span></div>
+        <div class="wpprev"><img class="wplogo" src="animalcules/logo.png" alt="Animalcules"><span class="wpb b1"></span><span class="wpb b2"></span><span class="wpb b3"></span></div>
         <div class="wptext">
           <div class="wptitle">Animalcules<span>Live Wallpaper</span></div>
           <div class="wpsub">Keep the culture alive — set these drifting microbes as your home-screen wallpaper.</div>
@@ -209,6 +228,7 @@ function resize(){
   W=r.width; H=r.height;
   dish.width = Math.round(W*DPR); dish.height = Math.round(H*DPR);
   ctx.setTransform(DPR,0,0,DPR,0,0);
+  if(typeof initScene==='function') initScene();   // reseed the backdrop for the new size
 }
 window.addEventListener('resize', resize);
 
@@ -222,34 +242,102 @@ var G = {
 function bank(){ return G.mode==='code' ? CODE_BANK : WORD_BANK; }
 function core(){ return {x:W/2, y:H*0.52}; }
 
-/* ── Animalcules scenes ─────────────────────────────────────────────────
-   Each scene is a pond-water world under a different objective, mirroring the
-   Animalcules app's environments (Pond, Bloodstream, Ganga, Abyss, SEM,
-   Cyclosis, Mitosis, Radiolaria, Diatoms). A scene only re-skins the dish —
-   a full-field wash, the vignette glow, the sample-core accent (as 'r,g,b')
-   and the microbe palette — so the whole game reads as that habitat.
-   Cycle them with the Scene chip; the drills/mechanics are unchanged. */
+/* ── Animalcules scenes (live-animated) ─────────────────────────────────
+   Ported from the Animalcules app's microscope environments. Each scene owns a
+   LIVING backdrop drawn behind the drill — pond motes, flowing red cells, drifting
+   marine snow, glassy diatom shells — plus its microbe palette and core accent
+   (as 'r,g,b'). We ported the handful that map cleanly to a game backdrop; cycle
+   them with the Scene chip. The drills/mechanics are unchanged. */
+var rand=(function(){ var s=0x9e3779b1>>>0; return function(){ s^=s<<13;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296; }; })();
+var scene_parts=[];   // live backdrop particles for the current scene
+
+function pondInit(){ for(var i=0;i<44;i++) scene_parts.push({x:rand()*W,y:rand()*H,
+  r:3+rand()*14, vx:(rand()-.5)*.14, vy:(rand()-.5)*.14, ph:rand()*6.28,
+  c:['122,224,192','143,181,120','120,198,255','200,220,150'][(rand()*4)|0], a:.10+rand()*.22}); }
+function pondStep(dt){
+  // faint upward light shafts
+  for(var s=0;s<3;s++){ var lx=W*(0.2+0.3*s); var g=ctx.createLinearGradient(lx,0,lx+60,H);
+    g.addColorStop(0,'rgba(150,210,200,0.05)'); g.addColorStop(1,'rgba(150,210,200,0)');
+    ctx.fillStyle=g; ctx.fillRect(lx-30,0,90,H); }
+  for(var i=0;i<scene_parts.length;i++){ var p=scene_parts[i];
+    p.ph+=0.002*dt; p.x+=p.vx*dt+Math.sin(p.ph)*0.06; p.y+=p.vy*dt+Math.cos(p.ph*0.8)*0.05;
+    if(p.x<-20)p.x=W+20; if(p.x>W+20)p.x=-20; if(p.y<-20)p.y=H+20; if(p.y>H+20)p.y=-20;
+    var gr=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r);
+    gr.addColorStop(0,'rgba('+p.c+','+p.a+')'); gr.addColorStop(1,'rgba('+p.c+',0)');
+    ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,6.283); ctx.fill(); }
+}
+function bloodInit(){ for(var i=0;i<26;i++) scene_parts.push({x:rand()*W,y:rand()*H,
+  r:13+rand()*10, vx:0.05+rand()*0.09, wob:rand()*6.28, ws:0.03+rand()*0.03,
+  white:rand()<0.14}); }
+function bloodStep(dt){
+  for(var i=0;i<scene_parts.length;i++){ var p=scene_parts[i];
+    p.wob+=p.ws*dt; p.x+=p.vx*dt; p.y+=Math.sin(p.wob)*0.14;
+    if(p.x>W+30){ p.x=-30; p.y=rand()*H; }
+    ctx.save(); ctx.translate(p.x,p.y);
+    if(p.white){ // leukocyte — pale lobed sphere
+      var g=ctx.createRadialGradient(-p.r*0.3,-p.r*0.3,1,0,0,p.r);
+      g.addColorStop(0,'rgba(230,232,245,0.9)'); g.addColorStop(1,'rgba(150,160,200,0.15)');
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,p.r,0,6.283); ctx.fill();
+    } else {     // erythrocyte — biconcave red disc (darker dimpled centre, bright rim)
+      ctx.scale(1,0.66);
+      var g2=ctx.createRadialGradient(0,0,p.r*0.15,0,0,p.r);
+      g2.addColorStop(0,'rgba(120,20,30,0.85)'); g2.addColorStop(0.55,'rgba(200,44,54,0.85)');
+      g2.addColorStop(0.85,'rgba(230,90,100,0.9)'); g2.addColorStop(1,'rgba(150,30,40,0.2)');
+      ctx.fillStyle=g2; ctx.beginPath(); ctx.arc(0,0,p.r,0,6.283); ctx.fill();
+    }
+    ctx.restore(); }
+}
+function abyssInit(){ for(var i=0;i<64;i++) scene_parts.push({x:rand()*W,y:rand()*H,
+  r:1.5+rand()*rand()*10, vy:0.02+rand()*0.05, dx:(rand()-.5)*0.02, ph:rand()*6.28,
+  lum:rand()<0.16}); }
+function abyssStep(dt){
+  for(var i=0;i<scene_parts.length;i++){ var p=scene_parts[i];
+    p.y+=p.vy*dt; p.x+=p.dx*dt+Math.sin((p.y+p.ph*40)*0.01)*0.1;
+    if(p.y>H+16){ p.y=-16; p.x=rand()*W; }
+    if(p.lum){ p.ph+=0.003*dt; var pulse=0.5+0.5*Math.sin(p.ph);
+      var g=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*3.2);
+      g.addColorStop(0,'rgba(150,220,255,'+(0.5*pulse+0.2)+')'); g.addColorStop(1,'rgba(60,140,220,0)');
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(p.x,p.y,p.r*3.2,0,6.283); ctx.fill();
+    } else {
+      var g2=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r);
+      g2.addColorStop(0,'rgba(226,236,248,0.55)'); g2.addColorStop(0.6,'rgba(150,190,220,0.3)'); g2.addColorStop(1,'rgba(120,160,200,0)');
+      ctx.fillStyle=g2; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,6.283); ctx.fill();
+    } }
+}
+function diatomInit(){ for(var i=0;i<15;i++) scene_parts.push({x:rand()*W,y:rand()*H,
+  r:16+rand()*26, rot:rand()*6.28, vr:(rand()-.5)*0.0015, vx:(rand()-.5)*0.05, vy:(rand()-.5)*0.05,
+  centric:rand()<0.5, c:['214,200,120','200,220,150','230,210,130'][(rand()*3)|0]}); }
+function diatomStep(dt){
+  for(var i=0;i<scene_parts.length;i++){ var p=scene_parts[i];
+    p.rot+=p.vr*dt; p.x+=p.vx*dt; p.y+=p.vy*dt;
+    if(p.x<-40)p.x=W+40; if(p.x>W+40)p.x=-40; if(p.y<-40)p.y=H+40; if(p.y>H+40)p.y=-40;
+    ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot);
+    ctx.strokeStyle='rgba('+p.c+',0.5)'; ctx.fillStyle='rgba('+p.c+',0.10)'; ctx.lineWidth=1.4;
+    if(p.centric){ // radial "wheel" frustule
+      ctx.beginPath(); ctx.arc(0,0,p.r,0,6.283); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0,0,p.r*0.5,0,6.283); ctx.stroke();
+      for(var a=0;a<12;a++){ var an=a/12*6.283; ctx.beginPath();
+        ctx.moveTo(Math.cos(an)*p.r*0.5,Math.sin(an)*p.r*0.5);
+        ctx.lineTo(Math.cos(an)*p.r,Math.sin(an)*p.r); ctx.stroke(); }
+    } else {      // pennate — elongated boat with striae
+      ctx.beginPath(); ctx.ellipse(0,0,p.r,p.r*0.34,0,0,6.283); ctx.fill(); ctx.stroke();
+      for(var s2=-1;s2<=1;s2+=0.14){ ctx.beginPath();
+        ctx.moveTo(p.r*s2,-p.r*0.30); ctx.lineTo(p.r*s2,p.r*0.30); ctx.stroke(); }
+    }
+    ctx.restore(); }
+}
 var SCENES = [
-  { key:'pond',  name:'Pond',        tint:'rgba(18,42,52,0.50)',  field:'rgba(28,60,74,0.55)',  core:'142,123,255',
-    palette:['#7be0c0','#8E7BFF','#7bc6ff','#f0b85a','#ff8fb0','#9be07b'] },
-  { key:'blood', name:'Bloodstream', tint:'rgba(48,14,24,0.52)',  field:'rgba(96,32,44,0.52)',  core:'255,107,122',
-    palette:['#ff8fa0','#e0576a','#c46b86','#f0b0b8','#a3506a','#ffd0d6'] },
-  { key:'ganga', name:'Ganga',       tint:'rgba(12,30,20,0.52)',  field:'rgba(22,54,34,0.50)',  core:'138,214,140',
-    palette:['#9be07b','#7bc09a','#d8c86a','#8fb35a','#c0a860','#6ec6a0'] },
-  { key:'abyss', name:'Abyss',       tint:'rgba(4,14,30,0.60)',   field:'rgba(12,34,64,0.55)',  core:'123,198,255',
-    palette:['#7bc6ff','#8E7BFF','#54e0e0','#a0f0ff','#6a8fff','#d0e8ff'] },
-  { key:'sem',   name:'SEM',         tint:'rgba(30,30,34,0.55)',  field:'rgba(56,56,62,0.50)',  core:'200,200,208',
-    palette:['#cfcfd6','#a7adc2','#8e8e9a','#e0e0e6','#b0b6c0','#787f8f'] },
-  { key:'cyclo', name:'Cyclosis',    tint:'rgba(36,58,38,0.44)',  field:'rgba(74,108,74,0.42)', core:'150,214,140',
-    palette:['#9be07b','#c0e0a0','#7bc09a','#d8e0a0','#8fb35a','#b0e0c0'] },
-  { key:'mito',  name:'Mitosis',     tint:'rgba(40,50,46,0.50)',  field:'rgba(74,92,82,0.46)',  core:'190,180,255',
-    palette:['#c0b8ff','#8E7BFF','#7be0c0','#e6e0ff','#a0f0d0','#ffffff'] },
-  { key:'radio', name:'Radiolaria',  tint:'rgba(4,16,32,0.60)',   field:'rgba(20,52,84,0.50)',  core:'123,198,255',
-    palette:['#a0e8ff','#7bc6ff','#8E7BFF','#54e0e0','#d0e8ff','#6a8fff'] },
-  { key:'diatom',name:'Diatoms',     tint:'rgba(58,62,28,0.46)',  field:'rgba(110,116,68,0.42)',core:'220,220,150',
-    palette:['#f0d86a','#d8dca2','#9be07b','#e0c060','#c8d080','#f0e8a0'] }
+  { key:'pond',   name:'Pond',        bg:'#0e2530', core:'142,123,255', init:pondInit,   step:pondStep,
+    palette:['#7be0c0','#8fb578','#7bc6ff','#c8dc96'] },
+  { key:'blood',  name:'Bloodstream', bg:'#170f1c', core:'255,107,122', init:bloodInit,  step:bloodStep,
+    palette:['#ff8fa0','#e0576a','#c46b86','#ffd0d6'] },
+  { key:'abyss',  name:'Abyss',       bg:'#040a14', core:'123,198,255', init:abyssInit,  step:abyssStep,
+    palette:['#7bc6ff','#8ecaff','#54e0e0','#d0e8ff'] },
+  { key:'diatom', name:'Diatoms',     bg:'#15160c', core:'220,210,140', init:diatomInit, step:diatomStep,
+    palette:['#f0d86a','#d8dca2','#c8d080','#e0c060'] }
 ];
 function curScene(){ return SCENES[G.scene||0]; }
+function initScene(){ scene_parts.length=0; var s=curScene(); if(s.init) s.init(); }
 
 /* ── microbe factory ────────────────────────────────────────────────── */
 function spawn(){
@@ -276,15 +364,15 @@ function spawn(){
 }
 
 /* ── drawing ────────────────────────────────────────────────────────── */
-function drawDish(){
-  ctx.clearRect(0,0,W,H);
+function drawDish(dt){
   var s=curScene();
-  // scene wash — the habitat's colour fills the whole field
-  ctx.fillStyle=s.tint; ctx.fillRect(0,0,W,H);
-  // vignette field
+  // Solid habitat base, then the LIVE Animalcules scene backdrop drifting behind.
+  ctx.fillStyle=s.bg; ctx.fillRect(0,0,W,H);
+  if(s.step) s.step(dt||16);
+  // gentle central lift so the sample core reads against the busy backdrop
   var c=core();
-  var g = ctx.createRadialGradient(c.x,c.y,10, c.x,c.y, Math.max(W,H)*0.7);
-  g.addColorStop(0,s.field); g.addColorStop(1,'rgba(7,6,17,0)');
+  var g = ctx.createRadialGradient(c.x,c.y,10, c.x,c.y, Math.max(W,H)*0.6);
+  g.addColorStop(0,'rgba('+s.core+',0.10)'); g.addColorStop(1,'rgba(0,0,0,0)');
   ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
   // sample core (what you defend) — tinted to the scene accent
   var pulse = 1 + 0.06*Math.sin(G.lastT*0.004);
@@ -390,7 +478,7 @@ function loop(t){
   var gap = Math.max(900, G.spawnGap - G.level*120);
   if(G.spawnT>gap){ G.spawnT=0; spawn(); }
 
-  drawDish();
+  drawDish(dt);
   var c=core();
   for(var i=G.microbes.length-1;i>=0;i--){
     var m=G.microbes[i];
@@ -531,6 +619,17 @@ var KEYS=[['q','w','e','r','t','y','u','i','o','p'],
 var keyEls={};
 function buildKeyboard(){
   var rows=document.getElementById('rows'); rows.innerHTML='';
+  // ── function / trackpad strip (full Clackpad chrome) ──
+  var fn=document.createElement('div'); fn.id='fnrow';
+  var FN_LEFT=[['⇧','fnk'],['?123','fnk sm'],['☺','fnk']];
+  var FN_RIGHT=[['✋','fnk'],['.,?','fnk sm']];
+  FN_LEFT.forEach(function(x){ var b=document.createElement('div'); b.className=x[1]; b.textContent=x[0]; fn.appendChild(b); });
+  var orb=document.createElement('div'); orb.id='trackball'; orb.innerHTML='<div class="ball"></div>';
+  fn.appendChild(orb);
+  FN_RIGHT.forEach(function(x){ var b=document.createElement('div'); b.className=x[1]; b.textContent=x[0]; fn.appendChild(b); });
+  ['ctrl','alt'].forEach(function(t){ var b=document.createElement('div'); b.className='fnk edge'; b.textContent=t; fn.appendChild(b); });
+  rows.appendChild(fn);
+  // ── QWERTY rows with fret bars ──
   KEYS.forEach(function(row){
     var fret=document.createElement('div'); fret.className='fret'; rows.appendChild(fret);
     var rd=document.createElement('div'); rd.className='krow';
@@ -541,13 +640,11 @@ function buildKeyboard(){
     rows.appendChild(rd);
   });
   var fretB=document.createElement('div'); fretB.className='fret'; rows.appendChild(fretB);
-  // bottom: orb + space
-  var br=document.createElement('div'); br.className='krow'; br.id='orbrow';
-  var orb=document.createElement('div'); orb.id='orb';
-  orb.innerHTML='<div class="nub"></div>';
+  // ── full-width space bar (hold for pulse) ──
+  var br=document.createElement('div'); br.id='spacerow';
   var space=document.createElement('div'); space.className='bbk wide'; space.id='space';
   space.textContent='space · hold for pulse';
-  br.appendChild(orb); br.appendChild(space);
+  br.appendChild(space);
   rows.appendChild(br);
   wireGlide(); wireOrb(orb); wireSpace(space);
 }
@@ -592,9 +689,10 @@ function wireGlide(){
 
 /* trackpad orb → pan the lens */
 function wireOrb(orb){
-  var nub=orb.querySelector('.nub'), dragging=false, sx=0, sy=0;
+  var ball=orb.querySelector('.ball'), dragging=false, sx=0, sy=0;
   orb.addEventListener('pointerdown',function(e){
-    e.preventDefault(); dragging=true; sx=e.clientX; sy=e.clientY; orb.setPointerCapture(e.pointerId);
+    e.preventDefault(); dragging=true; sx=e.clientX; sy=e.clientY; orb.classList.add('engaged');
+    orb.setPointerCapture(e.pointerId); haptic('key');
   });
   orb.addEventListener('pointermove',function(e){
     if(!dragging) return;
@@ -602,11 +700,11 @@ function wireOrb(orb){
     G.lens.x = Math.max(-W*0.42, Math.min(W*0.42, G.lens.x + dx*0.9));
     G.lens.y = Math.max(-H*0.42, Math.min(H*0.42, G.lens.y + dy*0.9));
     sx=e.clientX; sy=e.clientY;
-    var nx=Math.max(-16,Math.min(16,(G.lens.x/(W*0.42))*16));
-    var ny=Math.max(-12,Math.min(12,(G.lens.y/(H*0.42))*12));
-    nub.style.transform='translate(calc(-50% + '+nx+'px),calc(-50% + '+ny+'px))';
+    var nx=Math.max(-9,Math.min(9,(G.lens.x/(W*0.42))*9));
+    var ny=Math.max(-7,Math.min(7,(G.lens.y/(H*0.42))*7));
+    ball.style.transform='translate(calc(-50% + '+nx+'px),calc(-50% + '+ny+'px))';
   });
-  function end(){ dragging=false; }
+  function end(){ dragging=false; orb.classList.remove('engaged'); }
   orb.addEventListener('pointerup',end); orb.addEventListener('pointercancel',end);
 }
 
@@ -670,6 +768,7 @@ document.getElementById('scene').addEventListener('click',function(){
   var sc = curScene();
   this.textContent = 'Scene: '+sc.name;
   this.classList.toggle('on', G.scene!==0);
+  initScene();   // swap in the new habitat's live backdrop
   // recolour any microbes already on screen so the switch reads instantly
   for(var i=0;i<G.microbes.length;i++){ var p=sc.palette; G.microbes[i].hue = p[(Math.random()*p.length)|0]; }
   haptic('key');
