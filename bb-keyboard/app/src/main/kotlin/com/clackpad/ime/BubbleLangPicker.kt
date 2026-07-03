@@ -9,12 +9,13 @@ import android.view.MotionEvent
 import android.view.View
 
 /**
- * Watch-style bubble cloud for choosing the second language. The bubbles sit in
- * a fixed honeycomb; dragging pans the cloud under a centre "lens" that swells
- * whatever floats nearest the middle — the biggest bubble IS the selection.
- * The chosen language's full name is reported via [onCentered] so the caller
- * can show it above the cloud (out from under the thumb). Selection commits
- * whenever the centred bubble changes; release snaps it to dead centre.
+ * Watch-style bubble cloud for choosing the second language. The whole honeycomb
+ * lives in a FIXED frame that always fits the view — nothing pans, so no row is
+ * ever pushed off-screen and cropped. Tapping a bubble (or dragging across the
+ * cloud) selects it: a soft lens travels to that bubble so it swells in place
+ * while its neighbours ease down, the biggest bubble IS the selection. The chosen
+ * language's full name is reported via [onCentered] so the caller can show it
+ * above the cloud (out from under the thumb).
  */
 class BubbleLangPicker(
     context: Context,
@@ -35,33 +36,40 @@ class BubbleLangPicker(
             android.graphics.Typeface.BOLD)
     }
 
-    // Honeycomb world positions (dp units, centred around 0,0).
+    // Honeycomb layout, in "grid units" centred on (0,0). Real pixel positions are
+    // derived per-measure so the whole cloud always fits inside the view.
     private data class Node(val value: String, val code: String, val name: String,
-                            val wx: Float, val wy: Float)
+                            val gx: Float, val gy: Float)   // grid units
     private val nodes: List<Node>
-    private var panX = 0f
-    private var panY = 0f
+    private val rowsLayout = intArrayOf(4, 5, 3)
+
+    private val baseR = 26f * d          // resting bubble radius
+    private val maxScale = 1.34f         // swell of the focused bubble
+    private val minScale = 0.52f         // fringe bubbles
+
     private var selIndex = -1
-    private var snapAnim: ValueAnimator? = null
+    // Lens centre (grid units) — eases toward the selected bubble so the swell
+    // visibly travels there instead of jumping.
+    private var focusGx = 0f
+    private var focusGy = 0f
+    private var focusAnim: ValueAnimator? = null
 
     init {
-        val hGap = 78f * d; val vGap = 64f * d
-        val rows = intArrayOf(4, 5, 3)
         val out = ArrayList<Node>()
         var idx = 0
-        rows.forEachIndexed { r, count ->
-            val y = (r - (rows.size - 1) / 2f) * vGap
+        rowsLayout.forEachIndexed { r, count ->
+            val gy = (r - (rowsLayout.size - 1) / 2f)
             for (i in 0 until count) {
                 if (idx >= items.size) return@forEachIndexed
-                val x = (i - (count - 1) / 2f) * hGap
+                val gx = (i - (count - 1) / 2f)
                 val (v, code, name) = items[idx]
-                out.add(Node(v, code, name, x, y))
+                out.add(Node(v, code, name, gx, gy))
                 idx++
             }
         }
         nodes = out
-        // start with the saved selection under the lens
-        nodes.firstOrNull { it.value == initialValue }?.let { panX = -it.wx; panY = -it.wy }
+        selIndex = nodes.indexOfFirst { it.value == initialValue }.let { if (it < 0) 0 else it }
+        nodes.getOrNull(selIndex)?.let { focusGx = it.gx; focusGy = it.gy }
     }
 
     override fun onMeasure(wSpec: Int, hSpec: Int) {
@@ -69,18 +77,41 @@ class BubbleLangPicker(
         setMeasuredDimension(w, (236 * d).toInt())
     }
 
+    /** Grid-unit → pixel scale, sized so the widest row + the swollen bubble radius
+     *  fit inside the view with a small margin (never clipped). */
+    private fun unitX(): Float {
+        val maxCol = rowsLayout.maxOrNull() ?: 1
+        val halfSpanUnits = (maxCol - 1) / 2f
+        val margin = baseR * maxScale + 6f * d
+        val avail = width / 2f - margin
+        val ideal = 78f * d
+        if (halfSpanUnits <= 0f) return ideal
+        return Math.min(ideal, avail / halfSpanUnits)
+    }
+
+    private fun unitY(): Float {
+        val halfSpanUnits = (rowsLayout.size - 1) / 2f
+        val margin = baseR * maxScale + 6f * d
+        val avail = height / 2f - margin
+        val ideal = 64f * d
+        if (halfSpanUnits <= 0f) return ideal
+        return Math.min(ideal, avail / halfSpanUnits)
+    }
+
     private fun lens(dist: Float): Float {
         val r = 150f * d
         val f = Math.exp(-(dist / r).toDouble() * (dist / r)).toFloat()
-        return 0.52f + 0.78f * f          // 0.52 at the fringe, 1.30 under the lens
+        return minScale + (maxScale - minScale) * f
     }
 
-    private fun nearestIndex(): Int {
+    /** Nearest bubble to a pixel point (for tap / drag selection). */
+    private fun nearestIndex(px: Float, py: Float): Int {
         val cx = width / 2f; val cy = height / 2f
+        val ux = unitX(); val uy = unitY()
         var best = -1; var bd = Float.MAX_VALUE
         nodes.forEachIndexed { i, n ->
-            val dist = Math.hypot((cx + panX + n.wx - cx).toDouble(),
-                                  (cy + panY + n.wy - cy).toDouble()).toFloat()
+            val bx = cx + n.gx * ux; val by = cy + n.gy * uy
+            val dist = Math.hypot((bx - px).toDouble(), (by - py).toDouble()).toFloat()
             if (dist < bd) { bd = dist; best = i }
         }
         return best
@@ -88,24 +119,21 @@ class BubbleLangPicker(
 
     override fun onDraw(c: Canvas) {
         val cx = width / 2f; val cy = height / 2f
-        val near = nearestIndex()
-        if (near != selIndex && near >= 0) {
-            selIndex = near
-            val n = nodes[near]
-            onCentered(n.value, n.name)
-        }
-        // draw far-to-near so the swollen centre bubble overlaps cleanly
+        val ux = unitX(); val uy = unitY()
+        val fx = cx + focusGx * ux; val fy = cy + focusGy * uy
+        // draw far-to-near (from the lens) so the swollen bubble overlaps cleanly
         val order = nodes.indices.sortedByDescending {
             val n = nodes[it]
-            Math.hypot((panX + n.wx).toDouble(), (panY + n.wy).toDouble())
+            val bx = cx + n.gx * ux; val by = cy + n.gy * uy
+            Math.hypot((bx - fx).toDouble(), (by - fy).toDouble())
         }
         for (i in order) {
             val n = nodes[i]
-            val bx = cx + panX + n.wx
-            val by = cy + panY + n.wy
-            val dist = Math.hypot((bx - cx).toDouble(), (by - cy).toDouble()).toFloat()
+            val bx = cx + n.gx * ux
+            val by = cy + n.gy * uy
+            val dist = Math.hypot((bx - fx).toDouble(), (by - fy).toDouble()).toFloat()
             val s = lens(dist)
-            val r = 26f * d * s
+            val r = baseR * s
             val sel = i == selIndex
             bubble.color = if (sel) 0xFF8E7BFF.toInt() else 0xFF1E1E26.toInt()
             c.drawCircle(bx, by, r, bubble)
@@ -118,53 +146,40 @@ class BubbleLangPicker(
         }
     }
 
-    private var lx = 0f; private var ly = 0f; private var dragging = false
-
-    override fun onTouchEvent(e: MotionEvent): Boolean {
-        when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                snapAnim?.cancel(); lx = e.x; ly = e.y; dragging = true
-                parent?.requestDisallowInterceptTouchEvent(true)
-                return true
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (!dragging) return false
-                panX += e.x - lx; panY += e.y - ly
-                lx = e.x; ly = e.y
-                clampPan(); invalidate()
-                return true
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-                snapToNearest()
-                return true
-            }
-        }
-        return super.onTouchEvent(e)
-    }
-
-    private fun clampPan() {
-        val maxX = nodes.maxOf { Math.abs(it.wx) } + 30f * d
-        val maxY = nodes.maxOf { Math.abs(it.wy) } + 30f * d
-        panX = panX.coerceIn(-maxX, maxX)
-        panY = panY.coerceIn(-maxY, maxY)
-    }
-
-    private fun snapToNearest() {
-        val i = nearestIndex(); if (i < 0) return
+    private fun select(i: Int, animate: Boolean) {
+        if (i < 0 || i >= nodes.size) return
         val n = nodes[i]
-        val fromX = panX; val fromY = panY
-        val toX = -n.wx; val toY = -n.wy
-        snapAnim?.cancel()
-        snapAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 180
+        if (i != selIndex) {
+            selIndex = i
+            onCentered(n.value, n.name)
+        }
+        focusAnim?.cancel()
+        if (!animate) { focusGx = n.gx; focusGy = n.gy; invalidate(); return }
+        val fromX = focusGx; val fromY = focusGy
+        focusAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 200
             addUpdateListener { a ->
                 val f = a.animatedValue as Float
-                panX = fromX + (toX - fromX) * f
-                panY = fromY + (toY - fromY) * f
+                focusGx = fromX + (n.gx - fromX) * f
+                focusGy = fromY + (n.gy - fromY) * f
                 invalidate()
             }
             start()
         }
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                select(nearestIndex(e.x, e.y), animate = true)
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                select(nearestIndex(e.x, e.y), animate = true)
+                return true
+            }
+        }
+        return super.onTouchEvent(e)
     }
 }

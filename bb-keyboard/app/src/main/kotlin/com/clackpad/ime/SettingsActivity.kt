@@ -2941,8 +2941,12 @@ class SettingsActivity : Activity() {
         val pv = preview ?: return
         if (!previewReady) return
         resizePreview()
+        // The magnified chin sticker editor only belongs on the Appearance screen
+        // (where you arrange stickers). Elsewhere it would sit stuck over the preview
+        // with no way to dismiss it, so gate it on the current section.
+        val stickerEdit = currentSection == "appearance"
         pv.evaluateJavascript(
-            "typeof applyConfig==='function' && applyConfig(${KbConfig.buildPreviewJson(prefs, AiEngine.isSupported(this))})", null
+            "typeof applyConfig==='function' && applyConfig(${KbConfig.buildPreviewJson(prefs, AiEngine.isSupported(this), stickerEdit)})", null
         )
     }
 }
