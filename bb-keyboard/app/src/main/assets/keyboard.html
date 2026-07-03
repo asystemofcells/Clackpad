@@ -382,6 +382,10 @@ html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
   box-shadow:inset 0 1px 0 rgba(255,255,255,.10),inset 0 -3px 6px rgba(0,0,0,.55),0 2px 4px rgba(0,0,0,.6),0 0 16px 1px var(--caps-glow);}
 .bbcaps.on::after{background:var(--caps);
   box-shadow:0 0 12px 2px var(--caps-glow),0 0 4px 1px var(--caps);}
+/* Battery mode: the housing spans the spacebar and the lit portion is a gauge —
+   its width tracks the charge (--battpct 0..1; full width = 100%). */
+.bbcaps.batt::after{inset:18% auto 26% 16%;width:calc(68% * var(--battpct,1));
+  transition:background .14s,box-shadow .14s,width .5s ease;}
 
 /* Expandable feature menu */
 .bbmenu{position:absolute;left:0;top:0;width:1637px;height:100%;display:none;flex-direction:column;
@@ -1341,18 +1345,24 @@ let batteryLevel=-1, batteryCharging=false;
 function updateCapsBar(){
   if(!capsBarEl) return;
   if((CFG.capsMode||'caps')==='battery'&&batteryLevel>=0){
-    // Underglow as a battery lamp: healthy/middling/low colours at the user's
+    // Underglow as a battery gauge: the lit strip's WIDTH tracks the charge
+    // (full width = 100%) and its colour follows the user's healthy/middling/low
     // thresholds (Settings → CAPS-lock Light → Battery); a slow pulse while charging.
     const hi=CFG.battHigh!=null?CFG.battHigh:60, lo=CFG.battLow!=null?CFG.battLow:25;
     const col=batteryLevel>=hi?(CFG.battHighColor||'#54E0B0')
              :batteryLevel<=lo?(CFG.battLowColor||'#FF5C5C')
              :(CFG.battMidColor||'#FFA43D');
-    capsBarEl.classList.add('on');
+    capsBarEl.classList.add('on','batt');
     capsBarEl.style.setProperty('--caps',col);
+    capsBarEl.style.setProperty('--caps-glow',col+'66');
+    capsBarEl.style.setProperty('--battpct',String(Math.max(0.05,Math.min(1,batteryLevel/100))));
     capsBarEl.style.animation=batteryCharging?'bbcapspulse 2.2s ease-in-out infinite':'';
     return;
   }
+  capsBarEl.classList.remove('batt');
   capsBarEl.style.removeProperty('--caps');
+  capsBarEl.style.removeProperty('--caps-glow');
+  capsBarEl.style.removeProperty('--battpct');
   capsBarEl.style.animation='';
   capsBarEl.classList.toggle('on', !!capsLock);
 }
@@ -2492,6 +2502,10 @@ function setCapsLock(v){ capsLock=v; shiftOn=v; if(shiftBtn){ shiftBtn.classList
 function setAlt(v){ altOn=v; if(altBtn) altBtn.classList.toggle('active',v); if(lpAltBtn) lpAltBtn.classList.toggle('active',v); repaintKeys(); }
 function setCtrl(v){ ctrlOn=v; if(ctrlBtn) ctrlBtn.classList.toggle('active',v); if(lpCtrlBtn) lpCtrlBtn.classList.toggle('active',v); }
 function setMode(mode){
+  // Function-bar modes are mutually exclusive with the alt layer: entering or
+  // leaving ?123 / 123 / emoji always drops alt, so exiting ?123 lands on the
+  // alphabet keys — never on a stale alt layout.
+  if(altOn) setAlt(false);
   if(mode==='num'){
     if(keyMode==='num') return;
     keyMode='num';
@@ -3100,7 +3114,10 @@ function buildPortrait(){
   altBtn=document.createElement('div'); altBtn.className=modCls+' falt'; altBtn.textContent=modSym?'⌥':'alt';
   (function(){
     let downT=0, wasOn=false;
-    const down=e=>{ e.preventDefault(); downT=Date.now(); wasOn=altOn; altHeld=true; altUsed=false; setAlt(true); };
+    const down=e=>{ e.preventDefault();
+      // alt is exclusive with ?123/123/emoji: engaging it returns to letters first.
+      if(keyMode!=='letters'||portEmoji) setMode('letters');
+      downT=Date.now(); wasOn=altOn; altHeld=true; altUsed=false; setAlt(true); };
     const up=e=>{ e.preventDefault();
       const quick=(Date.now()-downT)<260;
       altHeld=false;
@@ -3241,7 +3258,9 @@ function buildPortrait(){
      the bezel above the chin. Lights up (capsColor) when caps-lock is on. */
   capsBarEl=null;
   if(CFG.capsBar!==false){
-    const cw=Math.round(SP_W*0.34), cx=Math.round(SP_X+(SP_W-cw)/2);
+    // Battery mode reads as a gauge: the housing spans the whole spacebar so
+    // "full width = 100%"; the classic CAPS LED keeps its small centred tab.
+    const cw=Math.round(SP_W*((CFG.capsMode==='battery')?1:0.34)), cx=Math.round(SP_X+(SP_W-cw)/2);
     const cy=SP_Y+SP_H, ch=Math.min(26, Math.max(14, BEZEL+SP_Y+SP_H<BEZEL_Y? BEZEL : 22));
     capsBarEl=document.createElement('div'); capsBarEl.className='bbcaps'+(capsLock?' on':'');
     capsBarEl.style.cssText='left:'+cx+'px;top:'+cy+'px;width:'+cw+'px;height:'+ch+'px;';
