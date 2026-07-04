@@ -551,9 +551,9 @@ class SettingsActivity : Activity() {
         add(boolCar("Icons glow on tap", "icon_glow", true, d,
             "Function-row icons stay dull and glow white when tapped or active, instead of turning violet."))
 
-        add(sectionHeader("Trackpad Row Order", d))
-        add(hint("Hold and drag a tile to move it; the row fills left-to-right in this order. The cursor pad stays centred; ctrl and alt keep the edge.", d))
-        add(stripOrderEditor(d))
+        add(sectionHeader("Trackpad Row", d))
+        add(hint("This is your actual function row. Hold and drag a tile to move it; drag a tile UP into the tray to remove it, or drag one DOWN from the tray to add it. The trackpad/stick can go anywhere, you can leave blank gaps, and you can keep as few or as many icons per side as you like — like editing a favourites bar.", d))
+        add(rowEditor(d))
 
         add(sectionHeader("Alt Symbol Glyphs", d))
         add(carSelect(null, "alt_color", "", listOf(
@@ -1118,9 +1118,8 @@ class SettingsActivity : Activity() {
         hsv.smoothScrollTo((cell.left + cell.width / 2 - hsv.width / 2).coerceAtLeast(0), 0)
     }
 
-    /** Second-language picker: watch-style bubble cloud. Drag the cloud; the
-     *  bubble swelling under the centre lens is the selection, and its full name
-     *  shows above the cloud so a thumb never covers it. */
+    /** Second-language picker: a horizontal row of tiles, each showing the code
+     *  (Es) over the full name (Spanish); the selected one gets the accent ring. */
     private fun langChips(d: Float): View {
         // pref value, symbolic code, full name
         val langs = listOf(
@@ -1128,26 +1127,47 @@ class SettingsActivity : Activity() {
             Triple("fr", "Fr", "French"), Triple("de", "De", "German"), Triple("it", "It", "Italian"),
             Triple("pt", "Pt", "Portuguese"), Triple("nl", "Nl", "Dutch"), Triple("pl", "Pl", "Polish"),
             Triple("tr", "Tr", "Turkish"), Triple("id", "Id", "Indonesian"), Triple("ro", "Ro", "Romanian"))
-        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val nameAbove = TextView(this).apply {
-            textSize = 15f; setTextColor(ACCENT); gravity = Gravity.CENTER
-            setTypeface(typeface, Typeface.BOLD); letterSpacing = 0.06f
-            text = langs.firstOrNull { it.first == (prefs.getString("lang2","off") ?: "off") }?.third ?: "English"
-            setPadding(0, (10*d).toInt(), 0, (2*d).toInt())
+        val scroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
         }
-        var lastVal = prefs.getString("lang2", "off") ?: "off"
-        val cloud = BubbleLangPicker(this, langs, lastVal) { v, name ->
-            nameAbove.text = name
-            if (v != lastVal) {
-                lastVal = v
-                prefs.edit().putString("lang2", v).apply()
-                notifyChanged()
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding((2*d).toInt(), (10*d).toInt(), (2*d).toInt(), (4*d).toInt())
+        }
+        lateinit var rebuild: () -> Unit
+        fun tile(value: String, code: String, name: String): View {
+            val sel = value == (prefs.getString("lang2", "off") ?: "off")
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true
+                background = GradientDrawable().apply {
+                    cornerRadius = 16*d; setColor(if (sel) SEGSEL else SEG)
+                    setStroke(((if (sel) 1.8f else 1f)*d).toInt().coerceAtLeast(1),
+                        if (sel) ACCENT else Color.parseColor("#2A2738"))
+                }
+                setPadding((18*d).toInt(), (14*d).toInt(), (18*d).toInt(), (12*d).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { rightMargin = (10*d).toInt() }
             }
+            col.addView(TextView(this).apply {
+                text = code; textSize = 22f; gravity = Gravity.CENTER
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(if (sel) FG else Color.parseColor("#C9C4E6"))
+            })
+            col.addView(TextView(this).apply {
+                text = name; textSize = 12f; gravity = Gravity.CENTER
+                setTextColor(if (sel) ACCENT else Color.parseColor("#8E8E9A"))
+                setPadding(0, (4*d).toInt(), 0, 0)
+            })
+            col.setOnClickListener {
+                prefs.edit().putString("lang2", value).apply(); notifyChanged(); rebuild()
+            }
+            return col
         }
-        wrap.addView(nameAbove)
-        wrap.addView(cloud, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        return wrap
+        rebuild = { row.removeAllViews(); langs.forEach { (v, c, n) -> row.addView(tile(v, c, n)) } }
+        rebuild()
+        scroller.addView(row)
+        return scroller
     }
 
 
@@ -1236,6 +1256,15 @@ class SettingsActivity : Activity() {
         add(boolCar("Key press popup", "popup_on", true, d, "Shows a floating bubble above each key when tapped."))
         add(boolCar("Vibrate on keypress", "vibrate_on", true, d, "Short haptic tap on each keypress."))
         add(intSlider("Haptics intensity", "haptics_intensity_int", 0, 10, 7, d, "Master strength · 0 = off · 10 = maximum. Scales every per-action buzz below."))
+
+        add(carSelect("Haptic effect", "haptic_effect", "auto", listOf(
+            Opt("auto","Auto", seg = "Auto"),
+            Opt("click","Click", seg = "Click"),
+            Opt("tick","Tick", seg = "Tick"),
+            Opt("double","Double", seg = "Double"),
+            Opt("heavy","Heavy", seg = "Heavy"),
+            Opt("soft","Soft", seg = "Soft")
+        ), d, "The FEEL of the buzz, not just its strength. Auto is a plain graded pulse; Click/Tick/Double/Heavy/Soft use the phone's canned haptic waveforms (needs a modern vibration motor). Intensity above still scales it."))
 
         add(sectionHeader("Per-Action Haptics", d))
         add(hint("Tune the buzz for each kind of feedback independently. 0 = silent for that action; the master slider above scales them all. The trackpad is kept a subtle tick by default, firing only when you engage it — not on every move.", d))
@@ -1887,26 +1916,64 @@ class SettingsActivity : Activity() {
         return wrap
     }
 
-    /**
-     * Quick-tiles-style order editor: a 3-column grid of glyph+label tiles you
-     * long-press and drag to rearrange (drop a tile onto another to move it
-     * there). Reading order = left-to-right function-strip order. Uses Android's
-     * drag-and-drop so the tile lifts under the finger like the OS panel editor.
-     */
-    private fun stripOrderEditor(d: Float): View {
-        // Mirror the REAL function row: a single horizontal metallic strip with the
-        // six movable icons at grid slots 0-3 and 6-7, the cursor pad dead-centre,
-        // and ctrl / alt fixed at the far edge. Long-press an icon and drag it onto
-        // another to reorder; the pad / ctrl / alt aren't draggable.
-        val glyphs = mapOf(
-            "shift" to "⇧", "sym" to "?123", "emoji" to "☺",
-            "tools" to "⋯", "hand" to "✋", "punct" to ".,?")
-        val defOrder = listOf("shift","sym","emoji","tools","hand","punct")
-        val cur = (prefs.getString("strip_order", null) ?: "").split(",").map { it.trim() }
-        val order = if (cur.size == 6 && cur.toSet() == defOrder.toSet()) cur.toMutableList()
-                    else defOrder.toMutableList()
+    // Tokens the function row can hold and how each renders in the editor.
+    private val ROW_GLYPH = mapOf(
+        "shift" to "⇧", "sym" to "?123", "emoji" to "☺", "tools" to "⋯",
+        "hand" to "✋", "punct" to ".,?", "ctrl" to "ctrl", "alt" to "alt")
+    private val ROW_ALL = listOf("shift", "sym", "emoji", "tools", "hand", "punct", "ctrl", "alt", "pad", "blank")
 
-        val H = (58*d).toInt()
+    /**
+     * Favourites-bar-style row editor (à la macOS Safari / the Android quick-settings
+     * tray). The top strip IS the live function row; below it a tray of spare tiles.
+     * Drag a tile out of the row (up into the tray) to REMOVE it; drag one down from
+     * the tray to ADD it; drag within the row to reorder. 'pad' (the trackpad/stick,
+     * 2× wide) can sit anywhere, 'blank' leaves a gap, and there's no fixed count.
+     * Writes the "row_items" pref that the keyboard's flexible layout reads.
+     */
+    private fun rowEditor(d: Float): View {
+        val items = ((prefs.getString("row_items", null)?.takeIf { it.isNotBlank() })
+            ?: KbConfig.rowItems(prefs)).split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            .toMutableList()
+
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val H = (56*d).toInt()
+
+        fun keyBg(strong: Boolean = false) = GradientDrawable().apply {
+            cornerRadius = 10*d
+            colors = intArrayOf(Color.parseColor("#26262E"), Color.parseColor("#17171D"))
+            orientation = GradientDrawable.Orientation.TOP_BOTTOM
+            setStroke((1*d).toInt().coerceAtLeast(1),
+                if (strong) ACCENT else Color.parseColor("#33313E"))
+        }
+        // Visual for a token; used in both the row and the tray.
+        fun tokenView(token: String, forRow: Boolean): View = when (token) {
+            "pad" -> android.widget.FrameLayout(this).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = 10*d; setColor(Color.parseColor("#0A0910"))
+                    setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#3A3550"))
+                }
+                addView(iconView("ic_trackpad", 22, ACCENT, d).apply {
+                    layoutParams = android.widget.FrameLayout.LayoutParams(
+                        (22*d).toInt(), (22*d).toInt(), Gravity.CENTER)
+                })
+            }
+            "blank" -> View(this).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = 10*d; setColor(Color.parseColor("#100F16"))
+                    setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#332F44"))
+                    // a dashed look isn't available on GradientDrawable stroke here;
+                    // the dim fill reads clearly as an empty gap.
+                }
+            }
+            else -> TextView(this).apply {
+                text = ROW_GLYPH[token] ?: token
+                textSize = if (token == "sym" || token == "punct" || token == "ctrl" || token == "alt") 13f else 20f
+                setTextColor(Color.parseColor("#C9C4E6")); gravity = Gravity.CENTER
+                background = keyBg()
+            }
+        }
+
+        // The live row strip (drop target for adds / reorders).
         val strip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable().apply {
@@ -1914,86 +1981,127 @@ class SettingsActivity : Activity() {
                 setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#242231"))
             }
             setPadding((7*d).toInt(), (7*d).toInt(), (7*d).toInt(), (7*d).toInt())
-            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            lp.topMargin = (8*d).toInt(); lp.bottomMargin = (4*d).toInt(); layoutParams = lp
         }
-        fun cellLp(weight: Float) = LinearLayout.LayoutParams(0, H, weight)
-            .apply { marginStart = (3*d).toInt(); marginEnd = (3*d).toInt() }
-        fun keyBg() = GradientDrawable().apply {
-            cornerRadius = 10*d
-            colors = intArrayOf(Color.parseColor("#26262E"), Color.parseColor("#17171D"))
-            orientation = GradientDrawable.Orientation.TOP_BOTTOM
-            setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#33313E"))
+        val trayLabel = TextView(this).apply {
+            text = "DRAG DOWN TO ADD · DRAG A TILE UP HERE TO REMOVE"
+            textSize = 10f; setTextColor(Color.parseColor("#7A6FB0")); letterSpacing = 0.08f
+            setTypeface(null, Typeface.BOLD); setPadding(0, (12*d).toInt(), 0, (6*d).toInt())
+        }
+        // The spare-tiles tray (drop target for removals).
+        val tray = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = 14*d; setColor(Color.parseColor("#0A0910"))
+                setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#242231"))
+            }
+            setPadding((8*d).toInt(), (8*d).toInt(), (8*d).toInt(), (8*d).toInt())
+        }
+        val trayScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
+            addView(tray)
         }
 
         lateinit var rebuild: () -> Unit
-        // A draggable icon tile for the movable slot at index [idx] in [order].
-        fun iconTile(idx: Int): View {
-            val id = order[idx]
-            val tile = TextView(this).apply {
-                text = glyphs[id] ?: id
-                textSize = if (id == "sym" || id == "punct") 14f else 21f
-                setTextColor(Color.parseColor("#C9C4E6")); gravity = Gravity.CENTER
-                background = keyBg(); isClickable = true
-                layoutParams = cellLp(if (id == "sym" || id == "punct") 1.35f else 1f)
+        fun save() { prefs.edit().putString("row_items", items.joinToString(",")).apply(); notifyChanged() }
+        fun insertIndexAt(x: Float): Int {
+            for (i in 0 until strip.childCount) {
+                val c = strip.getChildAt(i)
+                if (x < c.left + c.width / 2f) return i
             }
-            tile.setOnLongClickListener { v ->
-                val data = android.content.ClipData.newPlainText("strip", id)
-                @Suppress("DEPRECATION")
-                v.startDragAndDrop(data, View.DragShadowBuilder(v), idx, 0)
-                v.alpha = 0.3f; true
-            }
-            tile.setOnDragListener { v, e ->
-                when (e.action) {
-                    android.view.DragEvent.ACTION_DRAG_STARTED -> true
-                    android.view.DragEvent.ACTION_DRAG_ENTERED -> { v.scaleX = 1.1f; v.scaleY = 1.1f; true }
-                    android.view.DragEvent.ACTION_DRAG_EXITED -> { v.scaleX = 1f; v.scaleY = 1f; true }
-                    android.view.DragEvent.ACTION_DROP -> {
-                        v.scaleX = 1f; v.scaleY = 1f
-                        val from = (e.localState as? Int) ?: return@setOnDragListener true
-                        if (from != idx) {
-                            val item = order.removeAt(from); order.add(idx, item)
-                            prefs.edit().putString("strip_order", order.joinToString(",")).apply()
-                            notifyChanged(); rebuild()
+            return strip.childCount
+        }
+
+        strip.setOnDragListener { _, e ->
+            when (e.action) {
+                android.view.DragEvent.ACTION_DRAG_STARTED -> true
+                android.view.DragEvent.ACTION_DROP -> {
+                    val ls = e.localState as? Pair<*, *> ?: return@setOnDragListener true
+                    val src = ls.first as? String ?: return@setOnDragListener true
+                    var idx = insertIndexAt(e.x).coerceIn(0, items.size)
+                    if (src == "add") {
+                        val type = ls.second as? String ?: return@setOnDragListener true
+                        if (type == "blank" || !items.contains(type)) { items.add(idx, type); save(); rebuild() }
+                    } else {
+                        val from = ls.second as? Int ?: return@setOnDragListener true
+                        if (from in items.indices) {
+                            val moved = items.removeAt(from)
+                            if (idx > from) idx -= 1
+                            items.add(idx.coerceIn(0, items.size), moved); save(); rebuild()
                         }
-                        true
                     }
-                    android.view.DragEvent.ACTION_DRAG_ENDED -> { v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f; true }
-                    else -> true
+                    true
                 }
+                else -> true
             }
-            return tile
         }
-        // The centre cursor pad — an inset optical-pad tile (not draggable), the
-        // same landmark the row keeps dead-centre.
-        fun padCell(): View {
-            val wrap = android.widget.FrameLayout(this).apply {
-                background = GradientDrawable().apply {
-                    cornerRadius = 10*d; setColor(Color.parseColor("#0A0910"))
-                    setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#3A3550"))
+        tray.setOnDragListener { _, e ->
+            when (e.action) {
+                android.view.DragEvent.ACTION_DRAG_STARTED -> true
+                android.view.DragEvent.ACTION_DROP -> {
+                    val ls = e.localState as? Pair<*, *> ?: return@setOnDragListener true
+                    if (ls.first == "row") {
+                        val from = ls.second as? Int ?: return@setOnDragListener true
+                        if (from in items.indices) { items.removeAt(from); save(); rebuild() }
+                    }
+                    true
                 }
-                layoutParams = cellLp(2f)
+                else -> true
             }
-            wrap.addView(iconView("ic_trackpad", 24, Color.parseColor("#8E7BFF"), d).apply {
-                layoutParams = android.widget.FrameLayout.LayoutParams(
-                    (24*d).toInt(), (24*d).toInt(), Gravity.CENTER)
-            })
-            return wrap
-        }
-        fun modCell(label: String): View = TextView(this).apply {
-            text = label; textSize = 12f; setTextColor(Color.parseColor("#9A93C0"))
-            gravity = Gravity.CENTER; background = keyBg(); layoutParams = cellLp(1f)
         }
 
         rebuild = {
             strip.removeAllViews()
-            for (i in 0..3) strip.addView(iconTile(i))   // slots 0,1,2,3 (left of pad)
-            strip.addView(padCell())                       // centre pad
-            for (i in 4..5) strip.addView(iconTile(i))     // slots 6,7 (right of pad)
-            strip.addView(modCell("ctrl")); strip.addView(modCell("alt"))
+            items.forEachIndexed { i, tok ->
+                val v = tokenView(tok, true).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, H, if (tok == "pad") 2f else 1f)
+                        .apply { marginStart = (3*d).toInt(); marginEnd = (3*d).toInt() }
+                    isClickable = true
+                    setOnLongClickListener { view ->
+                        val data = android.content.ClipData.newPlainText("row", tok)
+                        @Suppress("DEPRECATION")
+                        view.startDragAndDrop(data, View.DragShadowBuilder(view), Pair("row", i), 0)
+                        view.alpha = 0.3f; true
+                    }
+                    setOnDragListener { vv, e ->
+                        if (e.action == android.view.DragEvent.ACTION_DRAG_ENDED) vv.alpha = 1f
+                        false   // let the parent strip handle drops
+                    }
+                }
+                strip.addView(v)
+            }
+            tray.removeAllViews()
+            ROW_ALL.forEach { type ->
+                if (type != "blank" && items.contains(type)) return@forEach   // uniques already placed
+                val v = tokenView(type, false).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        (if (type == "pad") 78*d else 56*d).toInt(), (48*d).toInt()
+                    ).apply { marginEnd = (8*d).toInt() }
+                    isClickable = true
+                    setOnLongClickListener { view ->
+                        val data = android.content.ClipData.newPlainText("add", type)
+                        @Suppress("DEPRECATION")
+                        view.startDragAndDrop(data, View.DragShadowBuilder(view), Pair("add", type), 0)
+                        true
+                    }
+                }
+                tray.addView(v)
+            }
         }
         rebuild()
-        return strip
+
+        wrap.addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = (8*d).toInt() })
+        wrap.addView(trayLabel)
+        wrap.addView(trayScroll)
+        val resetBtn = actionButton("Reset row to default", d) {
+            prefs.edit().remove("row_items").remove("strip_order").apply()
+            items.clear(); items.addAll(KbConfig.rowItems(prefs).split(","))
+            notifyChanged(); rebuild()
+        }
+        wrap.addView(resetBtn, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = (10*d).toInt() })
+        return wrap
     }
 
     /**

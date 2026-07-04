@@ -346,12 +346,13 @@ html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
 .bbzoom{position:absolute;left:0;top:0;width:100%;z-index:30;background:rgba(8,8,12,.95);
   border-bottom:2px solid rgba(142,123,255,.45);box-shadow:0 14px 36px rgba(0,0,0,.65);}
 .bbzoom-label{position:absolute;left:14px;top:10px;color:#b7b3cc;font-size:26px;z-index:3;pointer-events:none;}
-/* Dismiss button for the sticker editor (so it doesn't permanently cover the preview) */
-.bbzoom-close{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:5;
-  min-width:56px;height:56px;padding:0 8px;border-radius:14px;display:flex;align-items:center;justify-content:center;
-  color:#e8e6f5;font-size:44px;line-height:1;background:rgba(30,28,44,.9);border:1px solid rgba(255,255,255,.18);
-  box-shadow:0 3px 8px rgba(0,0,0,.5);cursor:pointer;touch-action:none;}
-.bbzoom-close:active{background:rgba(142,123,255,.4);}
+/* Dismiss button for the sticker editor — a proper Done pill (was a tiny ×). */
+.bbzoom-close{position:absolute;right:14px;bottom:12px;z-index:6;
+  min-width:150px;height:76px;padding:0 28px;border-radius:20px;display:flex;align-items:center;justify-content:center;gap:12px;
+  color:#fff;font-size:34px;font-weight:700;line-height:1;
+  background:linear-gradient(180deg,#6f5fd6,#4a3fae);border:1px solid rgba(142,123,255,.6);
+  box-shadow:0 5px 0 #2a2363,0 8px 14px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.2);cursor:pointer;touch-action:none;}
+.bbzoom-close:active{transform:translateY(4px);box-shadow:0 1px 0 #2a2363,0 3px 8px rgba(0,0,0,.5);}
 /* Re-open chip shown once the editor is dismissed */
 .bbzoom-reopen{position:absolute;left:14px;z-index:31;color:#e8e6f5;font-size:26px;font-weight:600;
   padding:12px 22px;border-radius:16px;background:rgba(30,28,44,.92);border:1px solid rgba(142,123,255,.5);
@@ -1544,7 +1545,8 @@ const CFG={
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
   glideLen:1.0,              // glide-trail length multiplier (0.4 short comet … 2.0 long ribbon)
   swipeAcross:'glide',       // horizontal swipe over keys: 'glide' (glide-type word) | 'delete' (wipe to delete) | 'off'. Mutually exclusive.
-  stripOrder:'shift,sym,emoji,tools,hand,punct',   // function-strip icon order (six movable slots)
+  stripOrder:'shift,sym,emoji,tools,hand,punct',   // legacy 6-icon order (superseded by rowItems)
+  rowItems:'shift,sym,emoji,tools,pad,hand,punct,ctrl,alt',   // flexible function row (drag-edit)
   landSplit:1.0,             // landscape console width multiplier (0.7 narrow … 1.3 wide); key halves absorb the difference
   suggRow:true,              // false hides the suggestion row entirely (shorter keyboard)
   autoPair:true,             // auto-insert closing bracket/quote, cursor between
@@ -3219,24 +3221,6 @@ function buildPortrait(){
     punctBtn.classList.toggle('active',stripMode==='punct');
     refreshSugg();
   });
-  // Place each control on a key column so the strip shares the keys' grid pitch:
-  // left → shift ?123 emoji clipboard ; centre → cursor pad ; right → one-handed
-  // punctuation ; far edge → ctrl alt.
-  const placeFi=(el,col)=>{
-    el.style.left=COL_X_CUR[col]+'px'; el.style.width=KEY_W_CUR+'px';
-    el.style.top='0'; el.style.height='100%';
-    fstrip.appendChild(el);
-  };
-  // User-arrangeable: CFG.stripOrder (CSV of shift,sym,emoji,tools,hand,punct)
-  // maps the six movable icons onto grid slots 0,1,2,3,6,7. The cursor pad stays
-  // centred and ctrl/alt keep the far edge.
-  (function(){
-    const BTNS={shift:shiftBtn,sym:symBtn,emoji:emojiBtn,tools:clipBtn,hand:handBtn,punct:punctBtn};
-    const SLOTS=[0,1,2,3,6,7];
-    let order=String(CFG.stripOrder||'').split(',').map(x=>x.trim()).filter(x=>BTNS[x]);
-    if(order.length!==6||new Set(order).size!==6) order=['shift','sym','emoji','tools','hand','punct'];
-    order.forEach((id,i)=>placeFi(BTNS[id],SLOTS[i]));
-  })();
   punctBtn.classList.toggle('active',stripMode==='punct');
 
   // Cursor control — dead-centre of the function strip (drag = move cursor). It
@@ -3267,7 +3251,7 @@ function buildPortrait(){
       orbEl.style.cssText='left:'+cx+'px;top:50%;width:'+sz+'px;height:'+sz+'px;';
       attachOrb(orbEl);
     }
-    fstrip.appendChild(orbEl);
+    // Positioned by the flexible row layout below (only if a 'pad' token is present).
   }
 
   // ctrl + alt, styled like keys and placed on the two rightmost key columns so
@@ -3312,23 +3296,37 @@ function buildPortrait(){
     altBtn.addEventListener('pointerup',up);
     altBtn.addEventListener('pointercancel',()=>{ altHeld=false; setAlt(false); });
   })();
-  // Centre each modifier in its column (boxes are narrower than a key, leaving a
-  // generous gap between ctrl and alt).
+  // ── Flexible function-row layout (Settings → Trackpad Row editor) ──────────
+  // CFG.rowItems is an ordered CSV of tokens laid left→right across the key area:
+  //   shift · sym · emoji · tools · hand · punct · ctrl · alt · pad · blank
+  // 'pad' is the cursor control (2× wide) and can sit ANYWHERE; 'blank' leaves a
+  // gap; anything can be dropped/removed, and there can be any count per side.
   const FKW=110;
-  const placeFk=(el,col)=>{
-    el.style.position='absolute';
-    el.style.left=(COL_X_CUR[col]+Math.round((KEY_W_CUR-FKW)/2))+'px';
-    el.style.top='50%'; el.style.transform='translateY(-50%)';
-    fstrip.appendChild(el);
-  };
-  placeFk(ctrlBtn,8); placeFk(altBtn,9);
-
-  // Faint separators between adjacent controls within each run (skip the centre gap).
-  [[0,1],[1,2],[2,3],[6,7],[7,8],[8,9]].forEach(([a,b])=>{
-    const sep=document.createElement('div'); sep.className='fsep';
-    sep.style.left=Math.round((COL_X_CUR[a]+KEY_W_CUR+COL_X_CUR[b])/2)+'px';
-    fstrip.appendChild(sep);
-  });
+  (function(){
+    const BTN={shift:shiftBtn,sym:symBtn,emoji:emojiBtn,tools:clipBtn,hand:handBtn,
+      punct:punctBtn,ctrl:ctrlBtn,alt:altBtn};
+    let items=(Array.isArray(CFG.rowItems)?CFG.rowItems:String(CFG.rowItems||'').split(','))
+      .map(x=>String(x).trim()).filter(x=>x);
+    if(!items.length) items=['shift','sym','emoji','tools','pad','hand','punct','ctrl','alt'];
+    if((CFG.portCursor||'pad')==='off') items=items.filter(x=>x!=='pad');   // no cursor → drop pad slot
+    const rowLeft=COL_X_CUR[0], rowRight=COL_X_CUR[COL_X_CUR.length-1]+KEY_W_CUR, rowW=rowRight-rowLeft;
+    const wt=t=>t==='pad'?2:1;
+    const total=items.reduce((s,t)=>s+wt(t),0)||1;
+    let x=rowLeft;
+    items.forEach((t,i)=>{
+      const w=rowW*wt(t)/total, cxSlot=x+w/2;
+      if(t==='pad'){ if(orbEl){ orbEl.style.left=Math.round(cxSlot)+'px'; fstrip.appendChild(orbEl); } }
+      else if(t==='ctrl'||t==='alt'){ const el=BTN[t]; if(el){ el.style.position='absolute';
+        el.style.left=Math.round(cxSlot-FKW/2)+'px'; el.style.top='50%'; el.style.transform='translateY(-50%)'; fstrip.appendChild(el); } }
+      else if(t!=='blank'){ const el=BTN[t]; if(el){ el.style.left=Math.round(x)+'px'; el.style.width=Math.round(w)+'px';
+        el.style.top='0'; el.style.height='100%'; fstrip.appendChild(el); } }
+      // hairline separator between two adjacent non-pad, non-blank controls
+      if(i>0){ const prev=items[i-1];
+        if(prev!=='pad'&&prev!=='blank'&&t!=='pad'&&t!=='blank'){
+          const sep=document.createElement('div'); sep.className='fsep'; sep.style.left=Math.round(x)+'px'; fstrip.appendChild(sep); } }
+      x+=w;
+    });
+  })();
 
   kb.appendChild(fstrip);
 
@@ -3565,7 +3563,7 @@ function renderZoomEditor(host, regionTop, regionH){
   zoomEl.style.height=stageH+'px';
   const label=document.createElement('div'); label.className='bbzoom-label'; label.textContent='Sticker editor';
   // Dismiss button — closes the magnified editor so the preview is visible again.
-  const close=document.createElement('div'); close.className='bbzoom-close'; close.textContent='×';
+  const close=document.createElement('div'); close.className='bbzoom-close'; close.textContent='Done ✓';
   close.addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation();
     zoomOpen=false; if(zoomEl&&zoomEl.parentNode) zoomEl.parentNode.removeChild(zoomEl);
     renderZoomReopen(host, regionTop); });

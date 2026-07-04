@@ -547,6 +547,12 @@ class HorizKeebService : InputMethodService() {
                     "del" -> 9L; "action", "enter" -> 20L; "suggest", "autocorrect" -> 16L
                     "swipe" -> 26L; "trackpad" -> 8L; "trackball" -> 12L; else -> 13L
                 }
+                // Haptic EFFECT / feel — the user can pick a canned waveform (Click,
+                // Tick, Double, Heavy, Soft) instead of the plain "Auto" buzz; the
+                // per-action intensity still scales it. Falls back to the duration
+                // buzz when the device or SDK can't play the effect.
+                val style = prefs().getString("haptic_effect", "auto") ?: "auto"
+                if (style != "auto" && playStyledHaptic(v, style, intensity)) return@post
                 val ms = (base * (0.25f + 1.9f * intensity)).toLong().coerceAtLeast(3L)
                 if (O) {
                     val amp = if (v.hasAmplitudeControl())
@@ -759,6 +765,52 @@ class HorizKeebService : InputMethodService() {
         if (path != null && java.io.File(path).exists()) {
             customSoundId = soundPool?.load(path, 1) ?: 0
         }
+    }
+
+    /**
+     * Play a canned haptic FEEL (Click / Tick / Double / Heavy / Soft) scaled by
+     * [intensity]. Prefers API-30 composition primitives (intensity-scalable), then
+     * API-29 predefined effects. Returns false if it couldn't play (caller then
+     * falls back to the duration buzz), so unsupported devices still vibrate.
+     */
+    private fun playStyledHaptic(v: android.os.Vibrator, style: String, intensity: Float): Boolean {
+        val sdk = android.os.Build.VERSION.SDK_INT
+        val scale = intensity.coerceIn(0.05f, 1f)
+        if (sdk >= 30) {
+            val pClick = android.os.VibrationEffect.Composition.PRIMITIVE_CLICK
+            val pTick = android.os.VibrationEffect.Composition.PRIMITIVE_TICK
+            val pSoft = if (sdk >= 31) android.os.VibrationEffect.Composition.PRIMITIVE_LOW_TICK else pTick
+            val pHeavy = if (sdk >= 31) android.os.VibrationEffect.Composition.PRIMITIVE_THUD else pClick
+            val prim = when (style) {
+                "click", "double" -> pClick
+                "tick" -> pTick
+                "soft" -> pSoft
+                "heavy" -> pHeavy
+                else -> return false
+            }
+            if (!runCatching { v.areAllPrimitivesSupported(prim) }.getOrDefault(false)) return false
+            return runCatching {
+                val c = android.os.VibrationEffect.startComposition()
+                when (style) {
+                    "double" -> { c.addPrimitive(pClick, scale); c.addPrimitive(pClick, scale, 90) }
+                    "heavy" -> c.addPrimitive(prim, Math.min(1f, scale * 1.25f))
+                    else -> c.addPrimitive(prim, scale)
+                }
+                v.vibrate(c.compose()); true
+            }.getOrDefault(false)
+        }
+        if (sdk >= 29) {
+            val eff = when (style) {
+                "click" -> android.os.VibrationEffect.EFFECT_CLICK
+                "tick", "soft" -> android.os.VibrationEffect.EFFECT_TICK
+                "double" -> android.os.VibrationEffect.EFFECT_DOUBLE_CLICK
+                "heavy" -> android.os.VibrationEffect.EFFECT_HEAVY_CLICK
+                else -> return false
+            }
+            return runCatching { v.vibrate(android.os.VibrationEffect.createPredefined(eff)); true }
+                .getOrDefault(false)
+        }
+        return false
     }
 
     private fun playKeySound(type: String) {
@@ -1425,6 +1477,7 @@ class HorizKeebService : InputMethodService() {
         val suggSize     = p.getFloat("sugg_size", 1.0f)
         val suggRow      = p.getBoolean("sugg_row", true)
         val stripOrder   = (p.getString("strip_order", "shift,sym,emoji,tools,hand,punct") ?: "shift,sym,emoji,tools,hand,punct")
+        val rowItems     = KbConfig.rowItems(p)
         val adaptiveRow  = p.getBoolean("adaptive_row", false)
         val portCursor   = (p.getString("port_cursor", "pad") ?: "pad")
         val joyStyle     = (p.getString("joy_style", "analog") ?: "analog")
@@ -1488,7 +1541,7 @@ class HorizKeebService : InputMethodService() {
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
-            """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder",""" +
+            """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems",""" +
             """"portCursor":"$portCursor","joyStyle":"$joyStyle","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +

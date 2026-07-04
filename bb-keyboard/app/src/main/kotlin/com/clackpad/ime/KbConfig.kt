@@ -11,6 +11,21 @@ import android.content.SharedPreferences
  */
 object KbConfig {
     /**
+     * The flexible function-row layout (CSV of shift/sym/emoji/tools/hand/punct/
+     * ctrl/alt/pad/blank). Prefers the new "row_items" pref; if unset, derives it
+     * from the legacy 6-icon "strip_order" so existing setups keep their arrangement
+     * (four icons, then the pad, then two icons, then ctrl/alt).
+     */
+    fun rowItems(p: SharedPreferences): String {
+        val ri = p.getString("row_items", "") ?: ""
+        if (ri.isNotBlank()) return ri
+        val so = (p.getString("strip_order", "shift,sym,emoji,tools,hand,punct")
+            ?: "shift,sym,emoji,tools,hand,punct").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val s = if (so.size == 6) so else listOf("shift", "sym", "emoji", "tools", "hand", "punct")
+        return (s.subList(0, 4) + listOf("pad") + s.subList(4, 6) + listOf("ctrl", "alt")).joinToString(",")
+    }
+
+    /**
      * Portrait canvas height in 1637-wide design units — identical formula to
      * HorizKeebService.portraitCanvasHeight(), so the Settings/home preview docks
      * at the exact height & shape of the real IME (WYSIWYG).
@@ -73,6 +88,7 @@ object KbConfig {
         val suggSize     = p.getFloat("sugg_size", 1.0f)
         val suggRow      = p.getBoolean("sugg_row", true)
         val stripOrder   = (p.getString("strip_order", "shift,sym,emoji,tools,hand,punct") ?: "shift,sym,emoji,tools,hand,punct")
+        val rowItems     = rowItems(p)
         val adaptiveRow  = p.getBoolean("adaptive_row", false)
         val portCursor   = (p.getString("port_cursor", "pad") ?: "pad")
         val joyStyle     = (p.getString("joy_style", "analog") ?: "analog")
@@ -136,7 +152,7 @@ object KbConfig {
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +
-            """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","portCursor":"$portCursor","joyStyle":"$joyStyle","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":$chinEdit,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems","portCursor":"$portCursor","joyStyle":"$joyStyle","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":$chinEdit,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect",""" +
             """"inputMode":"letters"}"""
