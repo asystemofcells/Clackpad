@@ -684,6 +684,60 @@ class SettingsActivity : Activity() {
         return scroller
     }
 
+    /** Horizontal gallery of joystick skins; tapping one sets joy_style and the
+     *  live preview swaps to that stick. Thumbnails are the actual rendered sticks. */
+    private fun joyStyleScroller(d: Float): View {
+        val styles = listOf(
+            "metal_amber" to "Metal · Amber", "reactor" to "Reactor Orb",
+            "analog" to "Analog", "halo" to "Halo Dimple",
+            "metal_green" to "Metal · Green", "chrome" to "Chrome Dome")
+        val scroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding((2*d).toInt(), (8*d).toInt(), (2*d).toInt(), (4*d).toInt())
+        }
+        val side = (128*d).toInt()
+        lateinit var rebuild: () -> Unit
+        fun tile(key: String, label: String): View {
+            val sel = key == (prefs.getString("joy_style", "analog") ?: "analog")
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                isClickable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { rightMargin = (12*d).toInt() }
+            }
+            col.addView(ImageView(this).apply {
+                val id = resources.getIdentifier("joy_style_$key", "drawable", packageName)
+                if (id != 0) setImageResource(id)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                clipToOutline = true
+                setPadding((4*d).toInt(), (4*d).toInt(), (4*d).toInt(), (4*d).toInt())
+                background = GradientDrawable().apply {
+                    cornerRadius = 16*d; setColor(Color.parseColor("#0E0E14"))
+                    setStroke(((if (sel) 2f else 1f)*d).toInt().coerceAtLeast(1),
+                        if (sel) ACCENT else Color.parseColor("#2A2738"))
+                }
+                layoutParams = LinearLayout.LayoutParams(side, side)
+            })
+            col.addView(TextView(this).apply {
+                text = label; textSize = 12f; gravity = Gravity.CENTER
+                setTextColor(if (sel) FG else Color.parseColor("#B7B3CC"))
+                setPadding(0, (6*d).toInt(), 0, 0)
+            })
+            col.setOnClickListener {
+                prefs.edit().putString("joy_style", key).apply(); notifyChanged(); rebuild()
+            }
+            return col
+        }
+        rebuild = { row.removeAllViews(); styles.forEach { (k, l) -> row.addView(tile(k, l)) } }
+        rebuild()
+        scroller.addView(row)
+        return scroller
+    }
+
     private fun buildTrackpad(d: Float) {
         add(sectionHeader("Cursor Control", d))
         add(carSelect(null, "port_cursor", "pad", listOf(
@@ -727,8 +781,14 @@ class SettingsActivity : Activity() {
             if (!isJoy) add(boolCar("Select gestures", "pad_select_gestures", true, d,
                 "Double-tap-then-drag selects text (like click-and-drag). Double-tap selects the word; triple-tap acts like a right-click / long-press."))
 
-            // The joystick is a metal stick — no colour/ring picker.
-            if (isJoy) return
+            // The joystick swaps the pad/orb colour-&-ring picker for a scrolling
+            // gallery of stick skins.
+            if (isJoy) {
+                add(sectionHeader("Joystick Style", d))
+                add(hint("Pick a stick — it goes live in the preview below.", d))
+                add(joyStyleScroller(d))
+                return
+            }
             if (isOrb) add(boolCar("Lively trackball colour", "trackball_lively", false, d,
                 "Continuously cycles the trackball hue instead of a static colour."))
             val noun = if (isOrb) "Trackball" else "Optical Pad"
