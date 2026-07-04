@@ -4902,7 +4902,10 @@ function attachSwipeGesture(kb){
 /* ── mode wiring ─────────────────────────────────── */
 (function(){
   const s=location.search;
-  const land=/mode=land/.test(s), port=/mode=port/.test(s);
+  // window.FORCE_PORT lets a host page (e.g. the Clackpad Culture game embedding
+  // this real keyboard in an iframe via document.write) boot portrait mode without
+  // a location query — the bridge is injected on the iframe window before parse.
+  const land=/mode=land/.test(s), port=/mode=port/.test(s)||!!window.FORCE_PORT;
   const side=/side=left/.test(s)?'left':/side=right/.test(s)?'right':null;
   const halves=document.getElementById('halves');
   const halfL=document.getElementById('halfL'), halfR=document.getElementById('halfR');
