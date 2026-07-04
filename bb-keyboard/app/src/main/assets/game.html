@@ -85,7 +85,11 @@
     box-shadow:0 6px 16px -5px rgba(123,102,255,.7);}
   .hidden{display:none!important;}
 
-  /* ── keyboard controller (Clackpad look) ─────────────────────────── */
+  /* ── embedded real Clackpad keyboard ─────────────────────────────── */
+  #kbwrap{flex:0 0 auto;background:#07060d;line-height:0;}
+  #kbframe{width:100%;height:44vh;border:0;display:block;background:#07060d;}
+  /* ── legacy fallback keyboard (only used if the bridge can't hand us the real
+        keyboard HTML — e.g. desktop preview) ───────────────────────────── */
   #pad{flex:0 0 auto;background:linear-gradient(180deg,#101019,#08070f);
     padding:8px 6px 12px;border-top:1px solid rgba(255,255,255,.05);}
   #sugg{height:30px;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:6px;}
@@ -190,10 +194,9 @@
     </div>
   </div>
 
-  <div id="pad">
-    <div id="sugg"></div>
-    <div id="rows"></div>
-  </div>
+  <!-- The REAL Clackpad keyboard, embedded from keyboard.html and driven as the
+       game controller (see embedKeyboard). -->
+  <div id="kbwrap"><iframe id="kbframe" scrolling="no" title="Clackpad keyboard"></iframe></div>
 </div>
 
 <script>
@@ -251,90 +254,139 @@ function core(){ return {x:W/2, y:H*0.52}; }
 var rand=(function(){ var s=0x9e3779b1>>>0; return function(){ s^=s<<13;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296; }; })();
 var scene_parts=[];   // live backdrop particles for the current scene
 
-function pondInit(){ for(var i=0;i<44;i++) scene_parts.push({x:rand()*W,y:rand()*H,
-  r:3+rand()*14, vx:(rand()-.5)*.14, vy:(rand()-.5)*.14, ph:rand()*6.28,
-  c:['122,224,192','143,181,120','120,198,255','200,220,150'][(rand()*4)|0], a:.10+rand()*.22}); }
+/* ── Pond water ──────────────────────────────────────────────────────────
+   Faithful to Animalcules' "pond" microscope: murky teal water with a slow
+   green cast, drifting cilia-fringed protozoa, translucent vacuole cells,
+   glowing organic motes, and the odd glassy radiolaria star. Everything
+   sways on its own phase so the field feels alive under the lens. */
+function pondInit(){
+  // green ambient motes (out-of-focus flecks and detritus)
+  for(var i=0;i<30;i++) scene_parts.push({kind:'mote', x:rand()*W,y:rand()*H,
+    r:2+rand()*7, vx:(rand()-.5)*.05, vy:(rand()-.5)*.05, ph:rand()*6.28,
+    c:['122,224,192','143,181,120','160,208,176','200,220,150'][(rand()*4)|0], a:.10+rand()*.20});
+  // translucent vacuole cells (big soft bubbles)
+  for(var j=0;j<7;j++) scene_parts.push({kind:'bubble', x:rand()*W,y:rand()*H,
+    r:22+rand()*30, vx:(rand()-.5)*.04, vy:(rand()-.5)*.03, ph:rand()*6.28});
+  // cilia-fringed protozoa (paramecium-like) drifting through
+  for(var k=0;k<5;k++) scene_parts.push({kind:'cell', x:rand()*W,y:rand()*H,
+    r:16+rand()*14, ang:rand()*6.28, vx:(rand()-.5)*.055, vy:(rand()-.5)*.05,
+    ph:rand()*6.28, ws:0.0016+rand()*0.0016, cilia:14+((rand()*8)|0)});
+  // a couple of glassy radiolaria stars
+  for(var m=0;m<2;m++) scene_parts.push({kind:'star', x:rand()*W,y:rand()*H,
+    r:14+rand()*10, rot:rand()*6.28, vr:(rand()-.5)*0.0012, vx:(rand()-.5)*.03, vy:(rand()-.5)*.03});
+}
 function pondStep(dt){
-  // faint upward light shafts
+  // faint upward light shafts through the water column
   for(var s=0;s<3;s++){ var lx=W*(0.2+0.3*s); var g=ctx.createLinearGradient(lx,0,lx+60,H);
-    g.addColorStop(0,'rgba(150,210,200,0.05)'); g.addColorStop(1,'rgba(150,210,200,0)');
+    g.addColorStop(0,'rgba(150,210,190,0.05)'); g.addColorStop(1,'rgba(150,210,190,0)');
     ctx.fillStyle=g; ctx.fillRect(lx-30,0,90,H); }
   for(var i=0;i<scene_parts.length;i++){ var p=scene_parts[i];
-    p.ph+=0.002*dt; p.x+=p.vx*dt+Math.sin(p.ph)*0.06; p.y+=p.vy*dt+Math.cos(p.ph*0.8)*0.05;
-    if(p.x<-20)p.x=W+20; if(p.x>W+20)p.x=-20; if(p.y<-20)p.y=H+20; if(p.y>H+20)p.y=-20;
-    var gr=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r);
-    gr.addColorStop(0,'rgba('+p.c+','+p.a+')'); gr.addColorStop(1,'rgba('+p.c+',0)');
-    ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,6.283); ctx.fill(); }
-}
-function bloodInit(){ for(var i=0;i<26;i++) scene_parts.push({x:rand()*W,y:rand()*H,
-  r:13+rand()*10, vx:0.05+rand()*0.09, wob:rand()*6.28, ws:0.03+rand()*0.03,
-  white:rand()<0.14}); }
-function bloodStep(dt){
-  for(var i=0;i<scene_parts.length;i++){ var p=scene_parts[i];
-    p.wob+=p.ws*dt; p.x+=p.vx*dt; p.y+=Math.sin(p.wob)*0.14;
-    if(p.x>W+30){ p.x=-30; p.y=rand()*H; }
-    ctx.save(); ctx.translate(p.x,p.y);
-    if(p.white){ // leukocyte — pale lobed sphere
-      var g=ctx.createRadialGradient(-p.r*0.3,-p.r*0.3,1,0,0,p.r);
-      g.addColorStop(0,'rgba(230,232,245,0.9)'); g.addColorStop(1,'rgba(150,160,200,0.15)');
-      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,p.r,0,6.283); ctx.fill();
-    } else {     // erythrocyte — biconcave red disc (darker dimpled centre, bright rim)
-      ctx.scale(1,0.66);
-      var g2=ctx.createRadialGradient(0,0,p.r*0.15,0,0,p.r);
-      g2.addColorStop(0,'rgba(120,20,30,0.85)'); g2.addColorStop(0.55,'rgba(200,44,54,0.85)');
-      g2.addColorStop(0.85,'rgba(230,90,100,0.9)'); g2.addColorStop(1,'rgba(150,30,40,0.2)');
-      ctx.fillStyle=g2; ctx.beginPath(); ctx.arc(0,0,p.r,0,6.283); ctx.fill();
-    }
-    ctx.restore(); }
-}
-function abyssInit(){ for(var i=0;i<64;i++) scene_parts.push({x:rand()*W,y:rand()*H,
-  r:1.5+rand()*rand()*10, vy:0.02+rand()*0.05, dx:(rand()-.5)*0.02, ph:rand()*6.28,
-  lum:rand()<0.16}); }
-function abyssStep(dt){
-  for(var i=0;i<scene_parts.length;i++){ var p=scene_parts[i];
-    p.y+=p.vy*dt; p.x+=p.dx*dt+Math.sin((p.y+p.ph*40)*0.01)*0.1;
-    if(p.y>H+16){ p.y=-16; p.x=rand()*W; }
-    if(p.lum){ p.ph+=0.003*dt; var pulse=0.5+0.5*Math.sin(p.ph);
-      var g=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*3.2);
-      g.addColorStop(0,'rgba(150,220,255,'+(0.5*pulse+0.2)+')'); g.addColorStop(1,'rgba(60,140,220,0)');
-      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(p.x,p.y,p.r*3.2,0,6.283); ctx.fill();
-    } else {
-      var g2=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r);
-      g2.addColorStop(0,'rgba(226,236,248,0.55)'); g2.addColorStop(0.6,'rgba(150,190,220,0.3)'); g2.addColorStop(1,'rgba(120,160,200,0)');
-      ctx.fillStyle=g2; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,6.283); ctx.fill();
+    p.ph+=(p.ws||0.002)*dt;
+    p.x+=p.vx*dt+Math.sin(p.ph)*0.05; p.y+=p.vy*dt+Math.cos(p.ph*0.8)*0.045;
+    if(p.x<-40)p.x=W+40; if(p.x>W+40)p.x=-40; if(p.y<-40)p.y=H+40; if(p.y>H+40)p.y=-40;
+    if(p.kind==='mote'){
+      var gr=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r);
+      gr.addColorStop(0,'rgba('+p.c+','+p.a+')'); gr.addColorStop(1,'rgba('+p.c+',0)');
+      ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,6.283); ctx.fill();
+    } else if(p.kind==='bubble'){
+      var gb=ctx.createRadialGradient(p.x-p.r*0.3,p.y-p.r*0.3,p.r*0.2,p.x,p.y,p.r);
+      gb.addColorStop(0,'rgba(180,230,210,0.10)'); gb.addColorStop(0.7,'rgba(120,190,170,0.05)');
+      gb.addColorStop(1,'rgba(120,190,170,0)');
+      ctx.fillStyle=gb; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,6.283); ctx.fill();
+      ctx.strokeStyle='rgba(190,240,220,0.10)'; ctx.lineWidth=1.2;
+      ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,6.283); ctx.stroke();
+    } else if(p.kind==='cell'){
+      ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.ang+Math.sin(p.ph)*0.15);
+      // cilia fringe
+      ctx.strokeStyle='rgba(190,230,200,0.28)'; ctx.lineWidth=1.1;
+      for(var c=0;c<p.cilia;c++){ var an=c/p.cilia*6.283; var beat=Math.sin(p.ph*3+c)*0.5;
+        var ex=Math.cos(an)*p.r, ey=Math.sin(an)*p.r*0.62;
+        ctx.beginPath(); ctx.moveTo(ex,ey);
+        ctx.lineTo(ex+Math.cos(an+beat)*6, ey+Math.sin(an+beat)*6); ctx.stroke(); }
+      // translucent body
+      var gc=ctx.createRadialGradient(-p.r*0.3,-p.r*0.2,p.r*0.2,0,0,p.r);
+      gc.addColorStop(0,'rgba(200,240,210,0.30)'); gc.addColorStop(0.7,'rgba(130,200,170,0.20)');
+      gc.addColorStop(1,'rgba(120,190,160,0.05)');
+      ctx.fillStyle=gc; ctx.beginPath(); ctx.ellipse(0,0,p.r,p.r*0.62,0,0,6.283); ctx.fill();
+      // nucleus / food vacuole
+      ctx.fillStyle='rgba(90,150,120,0.30)';
+      ctx.beginPath(); ctx.arc(p.r*0.15,0,p.r*0.22,0,6.283); ctx.fill();
+      ctx.restore();
+    } else if(p.kind==='star'){
+      p.rot+=p.vr*dt;
+      ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot);
+      ctx.strokeStyle='rgba(210,235,200,0.30)'; ctx.fillStyle='rgba(180,220,190,0.08)'; ctx.lineWidth=1.1;
+      ctx.beginPath(); ctx.arc(0,0,p.r*0.55,0,6.283); ctx.fill(); ctx.stroke();
+      for(var a=0;a<14;a++){ var sa=a/14*6.283; ctx.beginPath();
+        ctx.moveTo(Math.cos(sa)*p.r*0.55,Math.sin(sa)*p.r*0.55);
+        ctx.lineTo(Math.cos(sa)*p.r,Math.sin(sa)*p.r); ctx.stroke(); }
+      ctx.restore();
     } }
 }
-function diatomInit(){ for(var i=0;i<15;i++) scene_parts.push({x:rand()*W,y:rand()*H,
-  r:16+rand()*26, rot:rand()*6.28, vr:(rand()-.5)*0.0015, vx:(rand()-.5)*0.05, vy:(rand()-.5)*0.05,
-  centric:rand()<0.5, c:['214,200,120','200,220,150','230,210,130'][(rand()*3)|0]}); }
-function diatomStep(dt){
+
+/* ── Bloodstream ─────────────────────────────────────────────────────────
+   Faithful to Animalcules' "bloodstream": glossy biconcave erythrocytes
+   tumbling downstream over warm plasma, each with a bright rim, dimpled
+   dark centre, a specular highlight and a soft drop-shadow. Out-of-focus
+   bokeh discs float behind for depth. Depth-sorted so nearer cells overlap. */
+function bloodInit(){
+  // soft out-of-focus bokeh discs (background plasma glow)
+  for(var i=0;i<10;i++) scene_parts.push({kind:'bokeh', x:rand()*W,y:rand()*H,
+    r:26+rand()*40, vx:0.02+rand()*0.04, wob:rand()*6.28, ws:0.02+rand()*0.02, z:rand()*0.4});
+  // erythrocytes + the occasional pale leukocyte, with a depth value z
+  for(var j=0;j<24;j++) scene_parts.push({kind:'rbc', x:rand()*W,y:rand()*H,
+    r:14+rand()*11, vx:0.05+rand()*0.10, wob:rand()*6.28, ws:0.02+rand()*0.03,
+    tilt:rand()*6.28, tv:(rand()-.5)*0.004, white:rand()<0.10, z:0.5+rand()*0.5});
+  // depth sort: far (small z) drawn first, near (big z) on top
+  scene_parts.sort(function(a,b){ return (a.z||0)-(b.z||0); });
+}
+function bloodStep(dt){
   for(var i=0;i<scene_parts.length;i++){ var p=scene_parts[i];
-    p.rot+=p.vr*dt; p.x+=p.vx*dt; p.y+=p.vy*dt;
-    if(p.x<-40)p.x=W+40; if(p.x>W+40)p.x=-40; if(p.y<-40)p.y=H+40; if(p.y>H+40)p.y=-40;
-    ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot);
-    ctx.strokeStyle='rgba('+p.c+',0.5)'; ctx.fillStyle='rgba('+p.c+',0.10)'; ctx.lineWidth=1.4;
-    if(p.centric){ // radial "wheel" frustule
-      ctx.beginPath(); ctx.arc(0,0,p.r,0,6.283); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(0,0,p.r*0.5,0,6.283); ctx.stroke();
-      for(var a=0;a<12;a++){ var an=a/12*6.283; ctx.beginPath();
-        ctx.moveTo(Math.cos(an)*p.r*0.5,Math.sin(an)*p.r*0.5);
-        ctx.lineTo(Math.cos(an)*p.r,Math.sin(an)*p.r); ctx.stroke(); }
-    } else {      // pennate — elongated boat with striae
-      ctx.beginPath(); ctx.ellipse(0,0,p.r,p.r*0.34,0,0,6.283); ctx.fill(); ctx.stroke();
-      for(var s2=-1;s2<=1;s2+=0.14){ ctx.beginPath();
-        ctx.moveTo(p.r*s2,-p.r*0.30); ctx.lineTo(p.r*s2,p.r*0.30); ctx.stroke(); }
+    p.wob+=p.ws*dt; p.x+=p.vx*dt; p.y+=Math.sin(p.wob)*0.13;
+    if(p.x>W+60){ p.x=-60; p.y=rand()*H; }
+    if(p.kind==='bokeh'){
+      var gk=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r);
+      gk.addColorStop(0,'rgba(255,150,120,0.10)'); gk.addColorStop(0.6,'rgba(220,90,70,0.06)');
+      gk.addColorStop(1,'rgba(220,90,70,0)');
+      ctx.fillStyle=gk; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,6.283); ctx.fill();
+      continue;
+    }
+    p.tilt+=p.tv*dt;
+    var sc=0.55+0.45*Math.abs(Math.cos(p.tilt)); // biconcave disc tumbling → foreshorten
+    ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(Math.sin(p.wob)*0.25); ctx.scale(1,sc);
+    // soft drop shadow
+    var gs=ctx.createRadialGradient(0,p.r*0.35,p.r*0.2,0,p.r*0.35,p.r*1.15);
+    gs.addColorStop(0,'rgba(40,0,4,0.28)'); gs.addColorStop(1,'rgba(40,0,4,0)');
+    ctx.fillStyle=gs; ctx.beginPath(); ctx.arc(0,p.r*0.35,p.r*1.15,0,6.283); ctx.fill();
+    if(p.white){ // leukocyte — pale lobed sphere
+      var gw=ctx.createRadialGradient(-p.r*0.3,-p.r*0.3,1,0,0,p.r);
+      gw.addColorStop(0,'rgba(235,236,248,0.95)'); gw.addColorStop(0.7,'rgba(200,205,235,0.55)');
+      gw.addColorStop(1,'rgba(150,160,200,0.12)');
+      ctx.fillStyle=gw; ctx.beginPath(); ctx.arc(0,0,p.r,0,6.283); ctx.fill();
+      ctx.fillStyle='rgba(150,150,200,0.20)';
+      ctx.beginPath(); ctx.arc(-p.r*0.15,0,p.r*0.4,0,6.283); ctx.fill();
+    } else { // erythrocyte — glossy biconcave red disc
+      // body: bright rim → mid red → dark dimpled centre
+      var g2=ctx.createRadialGradient(0,0,p.r*0.12,0,0,p.r);
+      g2.addColorStop(0,'rgba(150,26,32,0.96)');   // dimpled centre (dark)
+      g2.addColorStop(0.42,'rgba(120,18,26,0.96)');// deepest part of concavity
+      g2.addColorStop(0.72,'rgba(214,52,58,0.97)');// mid
+      g2.addColorStop(0.92,'rgba(246,120,120,0.98)');// bright rim
+      g2.addColorStop(1,'rgba(180,40,46,0.35)');
+      ctx.fillStyle=g2; ctx.beginPath(); ctx.arc(0,0,p.r,0,6.283); ctx.fill();
+      // specular gloss highlight
+      var gh=ctx.createRadialGradient(-p.r*0.35,-p.r*0.4,1,-p.r*0.35,-p.r*0.4,p.r*0.7);
+      gh.addColorStop(0,'rgba(255,225,220,0.55)'); gh.addColorStop(1,'rgba(255,225,220,0)');
+      ctx.fillStyle=gh; ctx.beginPath(); ctx.arc(-p.r*0.35,-p.r*0.4,p.r*0.7,0,6.283); ctx.fill();
     }
     ctx.restore(); }
 }
+
 var SCENES = [
-  { key:'pond',   name:'Pond',        bg:'#0e2530', core:'142,123,255', init:pondInit,   step:pondStep,
-    palette:['#7be0c0','#8fb578','#7bc6ff','#c8dc96'] },
-  { key:'blood',  name:'Bloodstream', bg:'#170f1c', core:'255,107,122', init:bloodInit,  step:bloodStep,
-    palette:['#ff8fa0','#e0576a','#c46b86','#ffd0d6'] },
-  { key:'abyss',  name:'Abyss',       bg:'#040a14', core:'123,198,255', init:abyssInit,  step:abyssStep,
-    palette:['#7bc6ff','#8ecaff','#54e0e0','#d0e8ff'] },
-  { key:'diatom', name:'Diatoms',     bg:'#15160c', core:'220,210,140', init:diatomInit, step:diatomStep,
-    palette:['#f0d86a','#d8dca2','#c8d080','#e0c060'] }
+  { key:'pond',   name:'Pond',        bg:'#0d2429', core:'142,215,190', init:pondInit,   step:pondStep,
+    palette:['#7be0c0','#8fb578','#a0d0b0','#c8dc96'] },
+  { key:'blood',  name:'Bloodstream', bg:'#3a0e0c', core:'255,120,90',  init:bloodInit,  step:bloodStep,
+    palette:['#ffd0b0','#ff9a7a','#ffb090','#ffe0c0'] }
 ];
 function curScene(){ return SCENES[G.scene||0]; }
 function initScene(){ scene_parts.length=0; var s=curScene(); if(s.init) s.init(); }
@@ -589,6 +641,7 @@ function pulse(){
 /* ── suggestions strip (live word names) ────────────────────────────── */
 function updateSuggestions(){
   var box=document.getElementById('sugg');
+  if(!box) return;   // the embedded real keyboard has its own suggestion strip
   // show up to 3 nearest-to-core microbe words; primary == current target
   var c=core();
   var sorted=G.microbes.slice().sort(function(a,b){
@@ -780,10 +833,59 @@ document.getElementById('wpgetA').addEventListener('click',function(){openUrl('a
 document.getElementById('wpgetB').addEventListener('click',function(){openUrl('animalcules');});
 document.getElementById('promoB').addEventListener('click',function(e){e.preventDefault();openUrl('studio');});
 
-buildKeyboard();
+/* ── embed the REAL Clackpad keyboard as the controller ─────────────────
+   The keyboard lives in keyboard.html; GameBridge hands us its HTML + the user's
+   config. We document.write it into a blank same-origin iframe AFTER injecting an
+   AndroidBridge on the iframe window (so the keyboard's key handlers capture it at
+   parse) and FORCE_PORT so it boots portrait. Typing → the game; the function-row
+   trackpad → aims the lens. */
+function makeKbBridge(){
+  return {
+    commitText:function(t){ t=String(t||''); for(var i=0;i<t.length;i++){ var ch=t[i];
+      if(ch===' '){ if(G.running) pulse(); } else if(/[a-z]/i.test(ch)){ if(G.running) typeLetter(ch.toLowerCase()); } } },
+    deleteBack:function(){}, pressEnter:function(){},
+    vibrate:function(type){ haptic(type); },
+    moveCursor:function(steps){ G.lens.x=Math.max(-W*0.42,Math.min(W*0.42,G.lens.x+steps*(W*0.02))); },
+    moveCursorVert:function(steps){ G.lens.y=Math.max(-H*0.42,Math.min(H*0.42,G.lens.y+steps*(H*0.02))); },
+    // stubs the keyboard may probe (all local, inert in the game)
+    clipHistory:function(){return '[]';}, gifList:function(){return '[]';}, pointerReady:function(){return false;},
+    syncContext:function(){}, clipClear:function(){}, clipDelete:function(){}, insertGif:function(){},
+    onStickersChanged:function(){}, setOneHand:function(){}, playKeySound:function(){}, log:function(){},
+    textBeforeCursor:function(){return '';}, textAfterCursor:function(){return '';},
+    selectExtend:function(){}, selectWord:function(){}, padClick:function(){}, padMove:function(){}
+  };
+}
+function sizeKbFrame(){
+  var iframe=document.getElementById('kbframe'); if(!iframe) return;
+  try{ var d=iframe.contentDocument; var fit=d&&d.querySelector('.bbfit');
+    var h=fit?fit.offsetHeight:(d?d.body.scrollHeight:0);
+    if(h>60){ iframe.style.height=Math.ceil(h)+'px'; } }catch(e){}
+  resize();
+}
+function embedKeyboard(){
+  var B=window.GameBridge;
+  var iframe=document.getElementById('kbframe');
+  if(!B||!B.keyboardHtml){ return; }   // no bridge (e.g. plain browser) → leave blank
+  var html=B.keyboardHtml(); var cfg=(B.keyboardConfig?B.keyboardConfig():'{}')||'{}';
+  if(!html){ return; }
+  var win=iframe.contentWindow, doc=iframe.contentDocument;
+  win.AndroidBridge=makeKbBridge();
+  win.FORCE_PORT=true;
+  doc.open(); doc.write(html); doc.close();
+  var tries=0;
+  (function settle(){
+    try{ if(win.applyConfig){ win.applyConfig(cfg); } }catch(e){}
+    sizeKbFrame();
+    if(++tries<8) setTimeout(settle,120);   // re-fit as fonts/layout settle
+  })();
+  // keep the frame sized if the keyboard reflows (rails, chin, etc.)
+  try{ if(win.ResizeObserver){ new win.ResizeObserver(sizeKbFrame).observe(win.document.documentElement); } }catch(e){}
+}
+
+embedKeyboard();
 resize();
-window.addEventListener('load',resize);
-setTimeout(resize,60);
+window.addEventListener('load',function(){ resize(); sizeKbFrame(); });
+setTimeout(function(){ resize(); sizeKbFrame(); },60);
 </script>
 </body>
 </html>

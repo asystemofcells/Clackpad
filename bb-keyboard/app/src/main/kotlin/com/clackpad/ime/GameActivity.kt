@@ -59,6 +59,22 @@ class GameActivity : Activity() {
     /** JS→Kotlin bridge: graded haptics (mirrors the keyboard) + promo links. */
     private class GameBridge(private val act: Activity) {
 
+        /** The REAL keyboard's HTML, so the game can embed it in an iframe (via
+         *  document.write with an injected bridge) and use the actual Clackpad
+         *  keyboard as its controller. */
+        @JavascriptInterface
+        fun keyboardHtml(): String = runCatching {
+            act.assets.open("keyboard.html").bufferedReader().use { it.readText() }
+        }.getOrDefault("")
+
+        /** The user's current keyboard config JSON, so the embedded keyboard renders
+         *  with their real style/colours/layout. */
+        @JavascriptInterface
+        fun keyboardConfig(): String = runCatching {
+            val p = act.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+            KbConfig.buildPreviewJson(p)
+        }.getOrDefault("{}")
+
         @JavascriptInterface
         fun vibrate(type: String) {
             val p = act.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
