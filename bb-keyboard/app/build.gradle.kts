@@ -78,6 +78,10 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    // Shared crash-recovery utility, resolved from the hyle-design-system includeBuild
+    // (settings.gradle.kts) — separate coordinate from :hyle, no dependency on it (D-L:
+    // Clackpad has its own design language and must never depend on Hyle).
+    implementation("dev.aarso:crash-recovery:1.0.0")
     // Shizuku — optional system-pointer control (real trackpad on supported devices)
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")

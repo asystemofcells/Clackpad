@@ -1,0 +1,3 @@
+[submodule "bb-keyboard/hyle-design-system"]
+	path = bb-keyboard/hyle-design-system
+	url = https://github.com/mbaliga/Hyle-Design-System.git

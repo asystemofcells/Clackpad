@@ -94,6 +94,13 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // If the keyboard service (or this config UI) crashed since it was last opened, show
+        // the shared recovery screen instead of the settings surface — a device-only crash
+        // (which CI never sees) is otherwise invisible; the system just silently disables the
+        // IME with no trace.
+        if (dev.aarso.crashrecovery.CrashRecovery.maybeShowRecovery(this, appLabel = "Clackpad")) return
+
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         // Play Billing for the one-time Pro unlock; refreshes the screen on change.
         billing = BillingManager(this) { _ ->
