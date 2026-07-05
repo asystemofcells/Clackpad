@@ -23,6 +23,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # hyle-design-system submodule — :app's crash-recovery dependency resolves from
+          # its includeBuild (bb-keyboard/settings.gradle.kts); an empty submodule dir breaks
+          # the build.
+          submodules: recursive
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4

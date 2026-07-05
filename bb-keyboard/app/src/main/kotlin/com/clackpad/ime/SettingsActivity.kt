@@ -3,6 +3,7 @@ package com.clackpad.ime
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.graphics.Color
 import android.graphics.Typeface
@@ -1487,6 +1488,15 @@ class SettingsActivity : Activity() {
                 setStroke((1*d).toInt(), 0x668E7BFF.toInt())
             }
             setPadding((16*d).toInt(), (6*d).toInt(), (16*d).toInt(), (6*d).toInt())
+            // Debug-only: long-press to preview the crash-recovery screen without actually
+            // crashing (dev.aarso:crash-recovery — see that repo's README). Never reachable
+            // from a release build.
+            if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                setOnLongClickListener {
+                    startActivity(dev.aarso.crashrecovery.CrashRecovery.previewIntent(this@SettingsActivity, appLabel = "Clackpad"))
+                    true
+                }
+            }
         })
         add(hero)
         add(hint("Metallic keycaps, a joystick & optical trackpad, glide typing and on-device AI. No keystrokes leave your device; nothing is collected, stored, or shared.", d))

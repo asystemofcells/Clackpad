@@ -20,3 +20,4 @@
 ## Owner-verified
 
 - On-device inference (Gemini Nano 5b/5c), haptics, and all IME runtime behaviour are **owner-verified on a real device** — the build env has no device/emulator and cannot exercise them.
+- **Crash recovery** (`dev.aarso:crash-recovery`, D-L-compliant — no Hyle dependency) — pending device verification (design review, not just compile). **Preview the recovery screen without a real crash:** Settings → About, long-press the version pill (debug builds only) — calls `CrashRecovery.previewIntent(context, "Clackpad")`.
