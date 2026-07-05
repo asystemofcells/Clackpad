@@ -41,7 +41,7 @@ jobs:
           echo "${{ secrets.CLACKPAD_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/upload.jks"
 
       - name: Build release bundle
-        working-directory: bb-keyboard
+        working-directory: clackpad
         env:
           CLACKPAD_KEYSTORE: ${{ runner.temp }}/upload.jks
           CLACKPAD_KEYSTORE_PASSWORD: ${{ secrets.CLACKPAD_KEYSTORE_PASSWORD }}
@@ -53,6 +53,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: clackpad-release-aab
-          path: bb-keyboard/app/build/outputs/bundle/release/app-release.aab
+          path: clackpad/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14

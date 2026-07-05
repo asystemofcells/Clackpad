@@ -5,5 +5,5 @@ a signature prediction "fret" strip, an optional joystick and an optical
 trackpad/trackball, implemented as an Android `InputMethodService` backed by a
 WebView.
 
-The Android IME app lives in [`bb-keyboard/`](bb-keyboard/) — see its
-[README](bb-keyboard/README.md) for architecture and build instructions.
+The Android IME app lives in [`clackpad/`](clackpad/) — see its
+[README](clackpad/README.md) for architecture and build instructions.

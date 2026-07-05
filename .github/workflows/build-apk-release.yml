@@ -6,7 +6,7 @@ on:
     branches:
       - claude/android-ime-scaffold-wokuqf
     paths:
-      - 'bb-keyboard/**'
+      - 'clackpad/**'
       - '.github/workflows/build-apk-release.yml'
 
 # Supersede in-flight runs on the same branch so a re-push doesn't queue behind a
@@ -34,7 +34,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v3
 
       - name: Build debug APK
-        working-directory: bb-keyboard
+        working-directory: clackpad
         run: ./gradlew assembleDebug
 
       - name: Create GitHub Release
@@ -49,4 +49,4 @@ jobs:
             Built from commit ${{ github.sha }}.
 
             **Install:** download the APK, enable _Install unknown apps_ on your device, then open it.
-          files: bb-keyboard/app/build/outputs/apk/debug/app-debug.apk
+          files: clackpad/app/build/outputs/apk/debug/app-debug.apk

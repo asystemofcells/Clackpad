@@ -1,10 +1,10 @@
 # Android / Gradle build artifacts
-bb-keyboard/.gradle/
-bb-keyboard/build/
-bb-keyboard/app/build/
-bb-keyboard/captures/
-bb-keyboard/.idea/
-bb-keyboard/local.properties
+clackpad/.gradle/
+clackpad/build/
+clackpad/app/build/
+clackpad/captures/
+clackpad/.idea/
+clackpad/local.properties
 
 # OS / editor
 .DS_Store
@@ -16,7 +16,7 @@ bb-keyboard/local.properties
 # intentionally tracked is app/clackpad-debug.keystore (public debug key).
 *.jks
 *.keystore
-!bb-keyboard/app/clackpad-debug.keystore
+!clackpad/app/clackpad-debug.keystore
 *.p12
 *.pfx
 *.pem

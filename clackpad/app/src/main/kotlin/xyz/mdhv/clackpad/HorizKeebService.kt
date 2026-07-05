@@ -1,0 +1,1582 @@
+package xyz.mdhv.clackpad
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.SoundPool
+import android.inputmethodservice.InputMethodService
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+
+class HorizKeebService : InputMethodService() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
+
+    // Overlay strip windows used for the full-height landscape layout.
+    private var leftStrip: WebView? = null
+    private var rightStrip: WebView? = null
+    /** The docked portrait/landscape keyboard WebView — target for async JS pushes. */
+    private var mainView: WebView? = null
+    private var overlayShown = false
+
+    // Joystick key-repeat state
+    private var joyRepeat: Runnable? = null
+    private var currentJoyDir = ""
+
+    // The IME's input view is a stable container we repopulate on rotation.
+    private var rootContainer: FrameLayout? = null
+
+    // Input mode detected from the focused field's inputType.
+    private var currentInputMode = "letters"
+    private var currentCodeMode = false
+    // Orientation the docked WebView was last built for — so we only rebuild on a
+    // real flip, not on every input restart (which would reload & flash).
+    private var builtLandscape: Boolean? = null
+    // Timestamp of the last text edit WE made (commit/delete) so onUpdateSelection
+    // can tell our own typing apart from a user moving the caret.
+    @Volatile private var lastSelfEditMs = 0L
+    // The focused field's contextual Enter action (search/go/send/…). Tracked so
+    // every keyboard rebuild (pushConfig → applyConfig → buildPortrait) re-applies
+    // it in the same JS batch — otherwise a rebuild leaves the Enter glyph stale
+    // ("adaptive enter doesn't change").
+    private var currentFieldAction = "return"
+    private val CODE_PACKAGES = listOf(
+        "termux", "com.github", "vscode", "code.dev", "jetbrains", "android.studio",
+        "com.google.android.apps.nbu", "com.server", "ssh", "juno", "spck", "acode", "quoda")
+
+    // Trackpad → text-cursor accumulators (CSS px).
+    private var tpAccX = 0f
+    private var tpAccY = 0f
+
+    companion object {
+        private const val INITIAL_REPEAT_DELAY_MS = 380L
+        private const val REPEAT_INTERVAL_MS      = 95L   // ~10 Hz
+        // WebView CSS-px → screen-px gain for the real pointer (tunable feel).
+        private const val POINTER_GAIN = 2.2f
+        // Landscape split-keyboard canvas height in 3200-wide design units.
+        // MUST match keyboard.html buildLandPort() LKH:
+        // LIPL(10)+FRL(14)+R1(108)+FRL(14)+R2(104)+FRL(14)+R3(108)+BEZELL(18) = 390.
+        private const val LANDPORT_CANVAS_H = 390.0
+        // Separator used to serialise the on-device clipboard history list.
+        private const val CLIP_SEP = "\u0001"
+    }
+
+    // ──────────────────────────────────────────────
+    // JavaScript → Kotlin bridge
+    // ──────────────────────────────────────────────
+    inner class AndroidBridge {
+
+        /** Commit printable text into the focused field. */
+        @JavascriptInterface
+        fun commitText(text: String) {
+            lastSelfEditMs = System.currentTimeMillis()
+            handler.post {
+                currentInputConnection?.commitText(text, 1)
+            }
+        }
+
+        /**
+         * Type a single character as a real hardware KEY event when possible.
+         * OTP / PIN fields are usually a row of separate single-char boxes that
+         * auto-advance focus on `keydown` — commitText() never fires that, so the
+         * cursor stays stuck in box 1. Sending a genuine KeyEvent (with the right
+         * keyCode + unicode char) makes those web/native fields advance normally.
+         * Falls back to commitText for anything that has no simple keycode.
+         */
+        @JavascriptInterface
+        fun typeKey(ch: String) {
+            lastSelfEditMs = System.currentTimeMillis()
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val c = ch.firstOrNull()
+                val code = when (c) {
+                    in '0'..'9' -> KeyEvent.KEYCODE_0 + (c!! - '0')
+                    in 'a'..'z' -> KeyEvent.KEYCODE_A + (c!! - 'a')
+                    in 'A'..'Z' -> KeyEvent.KEYCODE_A + (c!! - 'A')
+                    else -> 0
+                }
+                if (ch.length == 1 && code != 0) {
+                    val meta = if (c in 'A'..'Z') KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+                    val t = android.os.SystemClock.uptimeMillis()
+                    ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
+                    ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+                } else {
+                    ic.commitText(ch, 1)
+                }
+            }
+        }
+
+        /**
+         * Delete backwards. If there's a SELECTION (e.g. a fully-selected URL in a
+         * browser bar), delete the whole selection — deleteSurroundingText ignores
+         * selections, which is why backspace appeared dead there. Otherwise delete
+         * the single character before the cursor.
+         */
+        @JavascriptInterface
+        fun deleteBack() {
+            lastSelfEditMs = System.currentTimeMillis()
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val sel = ic.getSelectedText(0)
+                if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
+                else ic.deleteSurroundingText(1, 0)
+            }
+        }
+
+        /** Move the cursor left (steps<0) or right (steps>0) by sending DPAD keys. */
+        @JavascriptInterface
+        fun moveCursor(steps: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                // Trackpad-driven cursor moves are OUR edits: mark them so
+                // onUpdateSelection doesn't fire onCursorContext for every step
+                // (that feedback storm is what made the suggestion strip flicker
+                // wildly while dragging — the "trackpad went crazy" report).
+                lastSelfEditMs = System.currentTimeMillis()
+                val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                }
+            }
+        }
+
+        /**
+         * In-field "trackpad": move the cursor vertically (between lines) by
+         * sending DPAD up/down. steps<0 = up, steps>0 = down.
+         */
+        @JavascriptInterface
+        fun moveCursorVert(steps: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                lastSelfEditMs = System.currentTimeMillis()
+                val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+                repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                }
+            }
+        }
+
+        /**
+         * Ctrl+<letter> command from the on-screen ctrl key — copy/paste/cut/
+         * select-all/undo/redo. Sent as a hardware-style key event with CTRL meta.
+         */
+        @JavascriptInterface
+        fun keyCombo(ch: String) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val code = when (ch.lowercase().firstOrNull()) {
+                    'a' -> KeyEvent.KEYCODE_A
+                    'c' -> KeyEvent.KEYCODE_C
+                    'v' -> KeyEvent.KEYCODE_V
+                    'x' -> KeyEvent.KEYCODE_X
+                    'z' -> KeyEvent.KEYCODE_Z
+                    'y' -> KeyEvent.KEYCODE_Y
+                    else -> return@post
+                }
+                val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+                val t = android.os.SystemClock.uptimeMillis()
+                ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
+                ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+            }
+        }
+
+        /**
+         * Double-tap-to-select: select the word surrounding the cursor by
+         * inspecting the text on each side and re-anchoring the selection.
+         * Play-Store-safe — uses only InputConnection, no system pointer.
+         */
+        @JavascriptInterface
+        fun selectWord() {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: ""
+                val after  = ic.getTextAfterCursor(64, 0)?.toString() ?: ""
+                fun isWord(c: Char) = c.isLetterOrDigit() || c == '_' || c == '\''
+                var b = before.length
+                while (b > 0 && isWord(before[b - 1])) b--
+                var a = 0
+                while (a < after.length && isWord(after[a])) a++
+                val leftLen = before.length - b   // chars before cursor in the word
+                if (leftLen == 0 && a == 0) return@post   // not on a word
+                val cursor = before.length        // absolute index of cursor in (before+after)
+                ic.setSelection(cursor - leftLen, cursor + a)
+            }
+        }
+
+        /**
+         * Extend the current selection by holding Shift while sending DPAD keys.
+         * steps<0 = extend left, steps>0 = extend right.
+         */
+        @JavascriptInterface
+        fun selectExtend(steps: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                lastSelfEditMs = System.currentTimeMillis()
+                val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                val meta = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+                repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
+                    ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
+                    ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
+                }
+            }
+        }
+
+        /**
+         * One-shot cursor-context sync — called by the keyboard when a trackpad
+         * drag ENDS, so suggestions/auto-cap catch up to the caret's final spot
+         * once (the per-step updates are suppressed as self-edits, above).
+         */
+        @JavascriptInterface
+        fun syncContext() {
+            handler.post {
+                val v = mainView ?: return@post
+                val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
+                    .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
+                v.evaluateJavascript("typeof onCursorContext==='function'&&onCursorContext('$before')", null)
+            }
+        }
+
+        /** Select all text in the focused field. */
+        @JavascriptInterface
+        fun selectAll() {
+            handler.post {
+                currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
+            }
+        }
+
+        /**
+         * Enter behaviour matching the platform keyboards: a MULTI-LINE text field
+         * (Instagram captions/comments, chat composers, notes …) always gets a real
+         * newline — never the editor action — as does any field flagged
+         * NO_ENTER_ACTION or without an explicit action. Only single-line fields with
+         * a real action (Search, Go, Send, Done …) perform that action.
+         */
+        @JavascriptInterface
+        fun pressEnter() {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val ei = currentInputEditorInfo
+                val imeOptions = ei?.imeOptions ?: 0
+                val inputType = ei?.inputType ?: 0
+                val actionId = imeOptions and EditorInfo.IME_MASK_ACTION
+                val noEnterAction = (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+                val multiLine =
+                    (inputType and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
+                    (inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+                // The user can force the action key to always Search / Go / Send /
+                // Return, overriding the field's own action.
+                val forced = prefs().getString("enter_action", "auto") ?: "auto"
+                if (forced != "auto") {
+                    when (forced) {
+                        "return" -> ic.commitText("\n", 1)
+                        "search" -> forceAction(ic, EditorInfo.IME_ACTION_SEARCH)
+                        "go"     -> forceAction(ic, EditorInfo.IME_ACTION_GO)
+                        "send"   -> forceAction(ic, EditorInfo.IME_ACTION_SEND)
+                    }
+                    return@post
+                }
+                when {
+                    // Genuine multiline field, or the app says Enter must NOT fire an
+                    // action → insert a real newline (Instagram captions, notes, etc.).
+                    multiLine || noEnterAction -> ic.commitText("\n", 1)
+                    // A concrete editor action (search / go / send / done / next…) → fire it.
+                    actionId != EditorInfo.IME_ACTION_NONE &&
+                        actionId != EditorInfo.IME_ACTION_UNSPECIFIED -> ic.performEditorAction(actionId)
+                    // Single-line field with no declared action (e.g. the Google search
+                    // box) → send a genuine Enter key so it submits like a hardware
+                    // keyboard, instead of dropping a newline that does nothing.
+                    else -> {
+                        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+                    }
+                }
+            }
+        }
+
+        /** Fire [action] on the field; if it doesn't handle it, fall back to Enter. */
+        private fun forceAction(ic: android.view.inputmethod.InputConnection, action: Int) {
+            if (!ic.performEditorAction(action)) {
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+            }
+        }
+
+        /**
+         * Called when the joystick nub crosses the direction threshold.
+         * Sends one arrow key immediately, then repeats at ~10 Hz until [onArrowEnd].
+         * direction: "N" | "S" | "E" | "W"
+         */
+        @JavascriptInterface
+        fun onArrowStart(direction: String) {
+            handler.post {
+                stopJoyRepeat()
+                currentJoyDir = direction
+                sendArrow(direction)
+                val repeat = object : Runnable {
+                    override fun run() {
+                        if (currentJoyDir == direction) {
+                            sendArrow(direction)
+                            handler.postDelayed(this, REPEAT_INTERVAL_MS)
+                        }
+                    }
+                }
+                joyRepeat = repeat
+                handler.postDelayed(repeat, INITIAL_REPEAT_DELAY_MS)
+            }
+        }
+
+        /** Called when the joystick nub returns to the dead zone or is released. */
+        @JavascriptInterface
+        fun onArrowEnd() {
+            handler.post { stopJoyRepeat() }
+        }
+
+        /**
+         * Raw trackpad delta in CSS pixels from the WebView surface.
+         * If Shizuku is connected, move the real system pointer; otherwise fall
+         * back to scrubbing the *text* cursor (DPAD) so the pad is still useful.
+         */
+        @JavascriptInterface
+        fun onTrackpadDelta(dx: Float, dy: Float) {
+            if (ShizukuMouseController.ready) {
+                ShizukuMouseController.moveBy(dx * POINTER_GAIN, dy * POINTER_GAIN)
+                return
+            }
+            handler.post {
+                // Honour the trackpad sensitivity (smaller step = more sensitive).
+                val sens = prefs().getFloat("pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
+                tpAccX += dx
+                tpAccY += dy
+                val stepX = 22f / sens
+                while (kotlin.math.abs(tpAccX) >= stepX) {
+                    val right = tpAccX > 0
+                    sendArrow(if (right) "E" else "W")
+                    tpAccX += if (right) -stepX else stepX
+                }
+                val stepY = 32f / sens
+                while (kotlin.math.abs(tpAccY) >= stepY) {
+                    val down = tpAccY > 0
+                    sendArrow(if (down) "S" else "N")
+                    tpAccY += if (down) -stepY else stepY
+                }
+            }
+        }
+
+        /**
+         * Fired when the click or ⌥ alt button is tapped. With Shizuku, inject a
+         * real pointer click; otherwise just clear any pending trackpad drift.
+         */
+        @JavascriptInterface
+        fun onTrackpadClick(secondary: Boolean) {
+            if (ShizukuMouseController.ready) { ShizukuMouseController.click(secondary); return }
+            handler.post { tpAccX = 0f; tpAccY = 0f }
+        }
+
+        // ── Portrait cursor-mode trackpad (routes to Shizuku when ready) ──────
+
+        /** JS asks whether a real system pointer is available this gesture. */
+        @JavascriptInterface
+        fun pointerReady(): Boolean = ShizukuMouseController.ready
+
+        /** Move the real system pointer by a screen-pixel delta. */
+        @JavascriptInterface
+        fun padMove(dx: Float, dy: Float) {
+            ShizukuMouseController.moveBy(dx * POINTER_GAIN, dy * POINTER_GAIN)
+        }
+
+        /** Primary/secondary click at the current pointer position. */
+        @JavascriptInterface
+        fun padClick(secondary: Boolean) { ShizukuMouseController.click(secondary) }
+
+        /** Scroll wheel at the current pointer position. */
+        @JavascriptInterface
+        fun padScroll(dx: Float, dy: Float) { ShizukuMouseController.scroll(dx, dy) }
+
+        /** Pinch-zoom centred on the current pointer (factor>1 zooms in). */
+        @JavascriptInterface
+        fun padPinch(factor: Float) { ShizukuMouseController.pinch(factor) }
+
+        /** Two-finger vertical swipe → media volume up (dir>0) / down. Shows the UI. */
+        @JavascriptInterface
+        fun volumeAdjust(dir: Int) {
+            handler.post {
+                val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return@post
+                am.adjustStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    if (dir > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+                    AudioManager.FLAG_SHOW_UI
+                )
+            }
+        }
+
+        /** Two-finger horizontal swipe → jump the caret one word right (dir>0) / left. */
+        @JavascriptInterface
+        fun wordJump(dir: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val code = if (dir >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+                ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
+                ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
+            }
+        }
+
+        /**
+         * Called by JS to store a colorway selection.
+         * Placeholder — the JS will call this; Kotlin stores it in prefs.
+         * The WebView applies it via CSS variable through evaluateJavascript.
+         */
+        @JavascriptInterface
+        fun setColorway(cw: String) {
+            getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+                .edit().putString("colorway", cw).apply()
+        }
+
+        /** Persist the one-handed side rail: width multiplier + side. */
+        @JavascriptInterface
+        fun setOneHand(mult: Int, side: String) {
+            prefs().edit().putInt("one_hand_mult", mult).putString("one_hand_side", side).apply()
+        }
+
+        /** Scrub-to-clear: select-all + delete the whole field, returning the old
+            text so the keyboard can offer an Undo. */
+        @JavascriptInterface
+        fun clearField(): String {
+            val ic = currentInputConnection ?: return ""
+            val old = runCatching {
+                ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString()
+            }.getOrNull() ?: ""
+            ic.beginBatchEdit()
+            ic.performContextMenuAction(android.R.id.selectAll)
+            ic.commitText("", 1)
+            ic.endBatchEdit()
+            return old
+        }
+
+        /** Recent clipboard entries as a JSON array of strings (newest first). */
+        @JavascriptInterface
+        fun clipHistory(): String = jsonStringArray(clipHistory.toList())
+
+        /** Remove a single clip from the on-device history. */
+        @JavascriptInterface
+        fun clipDelete(text: String) {
+            clipHistory.remove(text)
+            saveClipHistory()
+        }
+
+        /** Clear the entire on-device clipboard history. */
+        @JavascriptInterface
+        fun clipClear() {
+            clipHistory.clear()
+            saveClipHistory()
+        }
+
+        /** Open the Horizkeeb settings screen from the toolbar gear / Resize. */
+        @JavascriptInterface
+        fun openSettings() {
+            val i = Intent(this@HorizKeebService, SettingsActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(i)
+        }
+
+        /** Toggle in-keyboard voice dictation (on-device where available). */
+        @JavascriptInterface
+        fun startVoice() { handler.post { toggleVoice() } }
+
+        /** Rich haptic feedback with per-type intensity and composition. Also
+            plays the selected key click sound (JS calls this when either haptics
+            or a key sound is enabled). */
+        @JavascriptInterface
+        fun vibrate(type: String = "key") {
+            handler.post {
+                playKeySound(type)
+                if (!prefs().getBoolean("vibrate_on", true)) return@post
+                // Autocorrect nudge is opt-in.
+                if (type == "autocorrect" && !prefs().getBoolean("vibrate_autocorrect", false)) return@post
+                val master = prefs().getInt("haptics_intensity_int", 7)
+                val v = getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator ?: return@post
+                if (master <= 0) { runCatching { v.cancel() }; return@post }   // 0 = fully off
+                // Per-action strength (0-10, 0 = silent for that action). The master
+                // slider scales all of them, so users can e.g. keep the trackpad's
+                // tick barely-there while typing stays firm.
+                val actKey = when (type) {
+                    "del" -> "hap_del"; "enter", "action" -> "hap_enter"
+                    "suggest", "autocorrect" -> "hap_suggest"
+                    "trackpad" -> "hap_trackpad"; "trackball" -> "hap_trackball"
+                    else -> "hap_key"
+                }
+                val actDef = when (type) { "trackpad" -> 2; "trackball" -> 5; else -> 10 }
+                val act = prefs().getInt(actKey, actDef)
+                if (act <= 0) return@post
+                val intensity = (master / 10f) * (act / 10f)
+                // Grade by DURATION (felt on every motor — many LRAs ignore amplitude and
+                // composition scale, which is why the slider seemed dead), plus amplitude
+                // when the device actually supports it.
+                val O = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+                val base = when (type) {
+                    "del" -> 9L; "action", "enter" -> 20L; "suggest", "autocorrect" -> 16L
+                    "swipe" -> 26L; "trackpad" -> 8L; "trackball" -> 12L; else -> 13L
+                }
+                // Haptic EFFECT / feel — the user can pick a canned waveform (Click,
+                // Tick, Double, Heavy, Soft) instead of the plain "Auto" buzz; the
+                // per-action intensity still scales it. Falls back to the duration
+                // buzz when the device or SDK can't play the effect.
+                val style = prefs().getString("haptic_effect", "auto") ?: "auto"
+                if (style != "auto" && playStyledHaptic(v, style, intensity)) return@post
+                val ms = (base * (0.25f + 1.9f * intensity)).toLong().coerceAtLeast(3L)
+                if (O) {
+                    val amp = if (v.hasAmplitudeControl())
+                        (Math.pow(intensity.toDouble(), 1.2).toFloat() * 255).toInt().coerceIn(1, 255)
+                    else android.os.VibrationEffect.DEFAULT_AMPLITUDE
+                    v.vibrate(android.os.VibrationEffect.createOneShot(ms, amp))
+                } else {
+                    @Suppress("DEPRECATION") v.vibrate(ms)
+                }
+            }
+        }
+
+        // ── Phase 5 — on-device AI bridge (all inference on-device, nothing logged) ──
+
+        /** Cached: whether AI rewrite/tone is available — on-device GenAI OR a
+         *  user-configured remote LLM (bring-your-own). */
+        @JavascriptInterface
+        fun aiSupported(): Boolean =
+            AiEngine.isSupported(this@HorizKeebService) || RemoteAi.enabled(prefs()) ||
+                LocalModelAi.enabled(this@HorizKeebService, prefs())
+
+        /** Re-run the async capability check; result pushed to JS onAiSupport(bool). */
+        @JavascriptInterface
+        fun aiRequestSupport() {
+            AiEngine.get(this@HorizKeebService).checkSupport { ok -> jsCall("onAiSupport", ok.toString()) }
+        }
+
+        /** Up to [n] chars of text before the cursor — AI context. On-device only. */
+        @JavascriptInterface
+        fun textBeforeCursor(n: Int): String =
+            currentInputConnection?.getTextBeforeCursor(n.coerceIn(1, 2000), 0)?.toString() ?: ""
+
+        /** Up to [n] chars of text after the cursor (auto-pair overtype detection). */
+        @JavascriptInterface
+        fun textAfterCursor(n: Int): String =
+            currentInputConnection?.getTextAfterCursor(n.coerceIn(1, 2000), 0)?.toString() ?: ""
+
+        /** 5b — rewrite/tone the text; result pushed to onAiRewrite / onAiError.
+         *  Routes to the user's own LLM when BYO-AI is configured, else on-device. */
+        @JavascriptInterface
+        fun aiRewrite(text: String, tone: String) {
+            val p = prefs()
+            if (RemoteAi.enabled(p)) {
+                RemoteAi.rewrite(RemoteAi.configFrom(p), text, tone,
+                    { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+                return
+            }
+            if (LocalModelAi.enabled(this@HorizKeebService, p)) {
+                LocalModelAi.rewrite(this@HorizKeebService, text, tone,
+                    { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+                return
+            }
+            val e = AiEngine.get(this@HorizKeebService)
+            if (tone == "grammar")
+                e.proofread(text, { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+            else
+                e.rewrite(text, tone, { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+        }
+
+        /** 5c — sentence-complete suggestions; result pushed to onAiComplete(jsonArray). */
+        @JavascriptInterface
+        fun aiComplete(context: String) {
+            val p = prefs()
+            if (RemoteAi.enabled(p)) {
+                RemoteAi.complete(RemoteAi.configFrom(p), context,
+                    { jsCall("onAiComplete", jsonStringArray(listOf(it))) },
+                    { jsCall("onAiComplete", "[]") })
+                return
+            }
+            if (LocalModelAi.enabled(this@HorizKeebService, p)) {
+                LocalModelAi.complete(this@HorizKeebService, context,
+                    { jsCall("onAiComplete", jsonStringArray(listOf(it))) },
+                    { jsCall("onAiComplete", "[]") })
+                return
+            }
+            AiEngine.get(this@HorizKeebService).smartReply(context) { list ->
+                jsCall("onAiComplete", jsonStringArray(list))
+            }
+        }
+
+        // ── My GIFs — local, import-your-own (no network) ──────────────────────
+
+        /** Names of the imported GIFs, newest first, as a JSON array. */
+        @JavascriptInterface
+        fun gifList(): String {
+            val files = gifsDir().listFiles { f -> f.isFile && f.name.endsWith(".gif", true) }
+                ?.sortedByDescending { it.lastModified() } ?: emptyList()
+            val arr = org.json.JSONArray()
+            files.forEach { arr.put(it.name) }
+            return arr.toString()
+        }
+
+        /** Insert the named GIF into the focused field via commitContent (rich media). */
+        @JavascriptInterface
+        fun insertGif(name: String) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val ei = currentInputEditorInfo ?: return@post
+                val f = java.io.File(gifsDir(), name)
+                if (!f.exists()) return@post
+                val mimes = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
+                val accepts = mimes.any { android.content.ClipDescription.compareMimeTypes("image/gif", it) }
+                if (!accepts) {
+                    Toast.makeText(this@HorizKeebService, "This field can’t accept GIFs.", Toast.LENGTH_SHORT).show()
+                    return@post
+                }
+                val uri = runCatching {
+                    androidx.core.content.FileProvider.getUriForFile(this@HorizKeebService, "$packageName.fileprovider", f)
+                }.getOrNull() ?: return@post
+                val info = androidx.core.view.inputmethod.InputContentInfoCompat(
+                    uri, android.content.ClipDescription("gif", arrayOf("image/gif")), null)
+                runCatching {
+                    androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
+                        ic, ei, info,
+                        androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+                }
+            }
+        }
+
+        // ── Sign mode: insert a drawn signature as a PNG image ─────────────────
+
+        @JavascriptInterface
+        fun insertSignature(dataUrl: String) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val ei = currentInputEditorInfo ?: return@post
+                val comma = dataUrl.indexOf(',')
+                if (comma < 0) return@post
+                val bytes = runCatching {
+                    android.util.Base64.decode(dataUrl.substring(comma + 1), android.util.Base64.DEFAULT)
+                }.getOrNull() ?: return@post
+                val f = java.io.File(gifsDir(), "sig_${System.nanoTime()}.png")
+                runCatching { f.outputStream().use { it.write(bytes) } }
+                val mimes = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
+                val accepts = mimes.any { android.content.ClipDescription.compareMimeTypes("image/png", it) }
+                if (!accepts) {
+                    Toast.makeText(this@HorizKeebService, "This field can’t accept images.", Toast.LENGTH_SHORT).show()
+                    return@post
+                }
+                val uri = runCatching {
+                    androidx.core.content.FileProvider.getUriForFile(this@HorizKeebService, "$packageName.fileprovider", f)
+                }.getOrNull() ?: return@post
+                val info = androidx.core.view.inputmethod.InputContentInfoCompat(
+                    uri, android.content.ClipDescription("signature", arrayOf("image/png")), null)
+                runCatching {
+                    androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
+                        ic, ei, info,
+                        androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+                }
+            }
+        }
+
+        // ── Draw mode: recognise handwriting → text (ML Kit Digital Ink) ───────
+
+        @JavascriptInterface
+        fun recognizeInk(payload: String) {
+            InkRecognizer.recognize(this@HorizKeebService, payload,
+                { text -> jsCall("onInkResult", jsStr(text)) },
+                { jsCall("onInkResult", jsStr("")) })
+        }
+    }
+
+    // ──────────────────────────────────────────────
+    // IME lifecycle
+    // ──────────────────────────────────────────────
+
+    override fun onCreate() {
+        super.onCreate()
+        // Best-effort: if the user has already granted Shizuku, bind the pointer
+        // service now. Harmless no-op when Shizuku is absent.
+        val dm = resources.displayMetrics
+        ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
+        ShizukuMouseController.connect(this)
+        loadClipHistory()
+        registerClipListener()
+        initSounds()
+    }
+
+    // ──────────────────────────────────────────────
+    // Key click sounds (selectable; optional custom file). Built-ins are tiny
+    // bundled WAVs; "system" uses the OS keypress effect; "custom" loads the
+    // user's file (size/duration capped at import time in Settings).
+    // ──────────────────────────────────────────────
+    private var soundPool: SoundPool? = null
+    private val soundIds = HashMap<String, Int>()
+    private var customSoundId = 0
+    private var customSoundPath: String? = null
+
+    private fun initSounds() {
+        soundPool = SoundPool.Builder().setMaxStreams(4)
+            .setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            .build()
+        soundPool?.let { sp ->
+            soundIds["clack"] = sp.load(this, R.raw.snd_clack, 1)
+            soundIds["thock"] = sp.load(this, R.raw.snd_thock, 1)
+            soundIds["tick"]  = sp.load(this, R.raw.snd_tick, 1)
+            soundIds["click"] = sp.load(this, R.raw.snd_click, 1)
+            soundIds["type"]  = sp.load(this, R.raw.snd_type, 1)
+            soundIds["soft"]  = sp.load(this, R.raw.snd_soft, 1)
+        }
+    }
+
+    private fun ensureCustomSound() {
+        val path = prefs().getString("key_sound_custom", null)
+        if (path == customSoundPath) return
+        customSoundPath = path
+        if (customSoundId != 0) { soundPool?.unload(customSoundId); customSoundId = 0 }
+        if (path != null && java.io.File(path).exists()) {
+            customSoundId = soundPool?.load(path, 1) ?: 0
+        }
+    }
+
+    /**
+     * Play a canned haptic FEEL (Click / Tick / Double / Heavy / Soft) scaled by
+     * [intensity]. Prefers API-30 composition primitives (intensity-scalable), then
+     * API-29 predefined effects. Returns false if it couldn't play (caller then
+     * falls back to the duration buzz), so unsupported devices still vibrate.
+     */
+    private fun playStyledHaptic(v: android.os.Vibrator, style: String, intensity: Float): Boolean {
+        val sdk = android.os.Build.VERSION.SDK_INT
+        val scale = intensity.coerceIn(0.05f, 1f)
+        if (sdk >= 30) {
+            val pClick = android.os.VibrationEffect.Composition.PRIMITIVE_CLICK
+            val pTick = android.os.VibrationEffect.Composition.PRIMITIVE_TICK
+            val pSoft = if (sdk >= 31) android.os.VibrationEffect.Composition.PRIMITIVE_LOW_TICK else pTick
+            val pHeavy = if (sdk >= 31) android.os.VibrationEffect.Composition.PRIMITIVE_THUD else pClick
+            val prim = when (style) {
+                "click", "double" -> pClick
+                "tick" -> pTick
+                "soft" -> pSoft
+                "heavy" -> pHeavy
+                else -> return false
+            }
+            if (!runCatching { v.areAllPrimitivesSupported(prim) }.getOrDefault(false)) return false
+            return runCatching {
+                val c = android.os.VibrationEffect.startComposition()
+                when (style) {
+                    "double" -> { c.addPrimitive(pClick, scale); c.addPrimitive(pClick, scale, 90) }
+                    "heavy" -> c.addPrimitive(prim, Math.min(1f, scale * 1.25f))
+                    else -> c.addPrimitive(prim, scale)
+                }
+                v.vibrate(c.compose()); true
+            }.getOrDefault(false)
+        }
+        if (sdk >= 29) {
+            val eff = when (style) {
+                "click" -> android.os.VibrationEffect.EFFECT_CLICK
+                "tick", "soft" -> android.os.VibrationEffect.EFFECT_TICK
+                "double" -> android.os.VibrationEffect.EFFECT_DOUBLE_CLICK
+                "heavy" -> android.os.VibrationEffect.EFFECT_HEAVY_CLICK
+                else -> return false
+            }
+            return runCatching { v.vibrate(android.os.VibrationEffect.createPredefined(eff)); true }
+                .getOrDefault(false)
+        }
+        return false
+    }
+
+    private fun playKeySound(type: String) {
+        // Only actual key presses make the click; the trackpad/suggest/etc stay silent.
+        if (type != "key" && type != "del" && type != "enter" && type != "space") return
+        val choice = prefs().getString("key_sound", "off") ?: "off"
+        if (choice == "off") return
+        if (choice == "system") {
+            (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+                ?.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, 0.6f)
+            return
+        }
+        val sp = soundPool ?: return
+        val id = if (choice == "custom") { ensureCustomSound(); customSoundId } else soundIds[choice] ?: 0
+        if (id != 0) sp.play(id, 0.9f, 0.9f, 1, 0, 1f)
+    }
+
+    // ──────────────────────────────────────────────
+    // Clipboard history (Phase 5) — fully on-device.
+    // ──────────────────────────────────────────────
+
+    private val clipHistory = ArrayDeque<String>()
+    private var clipListener: android.content.ClipboardManager.OnPrimaryClipChangedListener? = null
+
+    private fun clipManager(): android.content.ClipboardManager? =
+        getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+
+    private fun loadClipHistory() {
+        val raw = prefs().getString("clip_history", "") ?: ""
+        clipHistory.clear()
+        raw.split(CLIP_SEP).filter { it.isNotEmpty() }.take(20).forEach { clipHistory.add(it) }
+    }
+
+    private fun saveClipHistory() {
+        prefs().edit().putString("clip_history", clipHistory.joinToString(CLIP_SEP)).apply()
+    }
+
+    private fun pushClip(text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        clipHistory.remove(t)
+        clipHistory.addFirst(t)
+        while (clipHistory.size > 20) clipHistory.removeLast()
+        saveClipHistory()
+    }
+
+    private fun registerClipListener() {
+        val cm = clipManager() ?: return
+        // Seed with whatever is on the clipboard right now.
+        cm.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.coerceToText(this)?.toString()?.let { pushClip(it) }
+        clipListener = android.content.ClipboardManager.OnPrimaryClipChangedListener {
+            runCatching {
+                clipManager()?.primaryClip?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)?.coerceToText(this)?.toString()?.let { pushClip(it) }
+            }
+        }.also { cm.addPrimaryClipChangedListener(it) }
+    }
+
+    private fun jsonStringArray(items: List<String>): String =
+        items.joinToString(",", "[", "]") { jsStr(it) }
+
+    /** JSON-encode a single string (with surrounding quotes) for JS injection. */
+    private fun jsStr(s: String): String =
+        "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"")
+            .replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\""
+
+    /** Call a JS global function on the docked keyboard with one pre-encoded arg. */
+    private fun jsCall(fn: String, arg: String) {
+        handler.post {
+            mainView?.let { v ->
+                runCatching { v.evaluateJavascript("typeof $fn==='function'&&$fn($arg)", null) }
+            }
+        }
+    }
+
+    // ──────────────────────────────────────────────
+    // Ambient-light-reactive glyph brightness (optional). When enabled we read the
+    // light sensor and push a live --glyph-a override to the keyboard (dim room →
+    // softer glyphs, bright room → full). Never persisted; CFG.glyphBright is base.
+    // ──────────────────────────────────────────────
+    private val sensorManager by lazy { getSystemService(Context.SENSOR_SERVICE) as? SensorManager }
+    private var lightSensor: Sensor? = null
+    private var lightListener: SensorEventListener? = null
+    private var lastGlyphPush = -1f
+
+    private fun startAmbientGlyph() {
+        if (!prefs().getBoolean("ambient_glyph", false)) return
+        if (lightListener != null) return
+        val sm = sensorManager ?: return
+        val sensor = sm.getDefaultSensor(Sensor.TYPE_LIGHT) ?: return
+        lightSensor = sensor
+        lightListener = object : SensorEventListener {
+            override fun onSensorChanged(e: SensorEvent) {
+                val lux = e.values.firstOrNull() ?: return
+                // log-ish map: ~0 lux → 0.5, ~600+ lux → 1.0
+                val b = (0.5f + (Math.log10((lux + 1.0)) / Math.log10(601.0)).toFloat() * 0.5f)
+                    .coerceIn(0.5f, 1.0f)
+                if (Math.abs(b - lastGlyphPush) < 0.03f) return
+                lastGlyphPush = b
+                jsCall("setGlyphBright", b.toString())
+            }
+            override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+        }
+        sm.registerListener(lightListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
+    private fun stopAmbientGlyph() {
+        lightListener?.let { l -> runCatching { sensorManager?.unregisterListener(l) } }
+        lightListener = null
+        lastGlyphPush = -1f
+    }
+
+    // ──────────────────────────────────────────────
+    // Occasional discovery tips in the notification shade (rate-limited; the chin
+    // also flashes tips). Best-effort: silently skips if notifications are blocked.
+    // ──────────────────────────────────────────────
+    private val TIP_NOTIFS = listOf(
+        "Swipe the spacebar right for a comma, left for a period.",
+        "Scrub left–right across the keys to clear the whole field.",
+        "Tap the side rail to switch to one-handed typing.",
+        "Long-press a key to type its alternate symbol.",
+        "Open Clackpad Settings to theme keys, add rows, and more."
+    )
+    private fun maybeShowTipNotification() {
+        val p = prefs()
+        val count = p.getInt("tip_notif_count", 0)
+        if (count >= TIP_NOTIFS.size) return
+        val now = System.currentTimeMillis()
+        if (now - p.getLong("tip_notif_last", 0L) < 24L * 60 * 60 * 1000) return
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val chId = "clackpad_tips"
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(
+                NotificationChannel(chId, "Clackpad tips", NotificationManager.IMPORTANCE_LOW))
+        }
+        val pi = PendingIntent.getActivity(this, 0,
+            Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE)
+        val tip = TIP_NOTIFS[count]
+        val n = Notification.Builder(this, chId)
+            .setSmallIcon(android.R.drawable.ic_menu_edit)
+            .setContentTitle("Clackpad tip")
+            .setContentText(tip)
+            .setStyle(Notification.BigTextStyle().bigText(tip))
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        runCatching { nm.notify(7001, n) }
+        p.edit().putInt("tip_notif_count", count + 1).putLong("tip_notif_last", now).apply()
+    }
+
+    // Never enter landscape fullscreen "extract" mode — we manage our own UI.
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    private fun isLandscape(): Boolean {
+        val dm = resources.displayMetrics
+        return dm.widthPixels > dm.heightPixels
+    }
+
+    private fun canOverlay(): Boolean = Settings.canDrawOverlays(this)
+
+    /**
+     * In landscape with overlay permission, the visible keyboard is drawn in two
+     * full-height overlay windows (see [showOverlay]); the IME's own input view is
+     * just a 1px placeholder so the IME still counts as "shown" and keeps the
+     * InputConnection alive. Otherwise we render a normal docked keyboard:
+     * portrait ~30% height, or — if the overlay permission is missing — a docked
+     * landscape fallback so something always appears.
+     */
+    override fun onCreateInputView(): View {
+        val c = FrameLayout(this)
+        c.layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        rootContainer = c
+        populateInputView()
+        return c
+    }
+
+    /**
+     * Fill the input-view container based on the *current* orientation. Called
+     * on creation, on every [onStartInputView], and on rotation — so the keyboard
+     * shows correctly no matter which orientation it was first created in.
+     *
+     * Landscape + overlay permission: a 1px placeholder (the visible keyboard is
+     * drawn in the two overlay windows). Otherwise a docked WebView — full-height
+     * landscape fallback, or ~40% in portrait.
+     */
+    private fun populateInputView() {
+        val c = rootContainer ?: return
+        c.removeAllViews()
+        val dm = resources.displayMetrics
+        if (isLandscape()) {
+            // Landscape: docked split keyboard (two thumb halves + centre trackpad).
+            // The 3200-wide canvas is scaled to the view width; height follows the
+            // same proportion (LANDPORT_CANVAS_H, kept in sync with keyboard.html
+            // buildLandPort()). No overlay permission required — always docked.
+            val h = (dm.widthPixels * LANDPORT_CANVAS_H / 3200.0).toInt()
+            mainView = makeKeyboardWebView("landport", null, opaque = true)
+            c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
+        } else {
+            // Portrait: the keyboard is a 1637-wide canvas scaled to the view
+            // width; its height grows with the fret/chin settings (see
+            // portraitCanvasHeight, kept in sync with keyboard.html computeLayout).
+            val h = (dm.widthPixels * portraitCanvasHeight() / 1637.0).toInt()
+            // Transparent so the immersive suggestion strip can fade to reveal the
+            // app/wallpaper behind it (the keys get their own opaque backdrop in CSS).
+            mainView = makeKeyboardWebView("port", null, opaque = false)
+            c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
+        }
+        builtLandscape = isLandscape()
+        // Phase 5: resolve on-device AI support in the background; when it lands,
+        // re-push config so the keyboard reveals its AI surfaces (no stub UI until then).
+        AiEngine.get(this).checkSupport { ok -> if (ok) handler.post { pushConfig() } }
+    }
+
+    /** The action the focused field declares, as a JS token for the contextual
+     *  Enter-key icon (search/send/go/done/next/prev, or return for newline). */
+    private fun fieldActionName(ei: EditorInfo?): String {
+        val imeOptions = ei?.imeOptions ?: 0
+        val inputType = ei?.inputType ?: 0
+        val actionId = imeOptions and EditorInfo.IME_MASK_ACTION
+        val noEnterAction = (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+        val multiLine =
+            (inputType and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
+            (inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+        if (multiLine || noEnterAction) return "return"
+        return when (actionId) {
+            EditorInfo.IME_ACTION_SEARCH   -> "search"
+            EditorInfo.IME_ACTION_SEND     -> "send"
+            EditorInfo.IME_ACTION_GO       -> "go"
+            EditorInfo.IME_ACTION_DONE     -> "done"
+            EditorInfo.IME_ACTION_NEXT     -> "next"
+            EditorInfo.IME_ACTION_PREVIOUS -> "prev"
+            else -> "return"
+        }
+    }
+
+    /** Push the focused field's action to JS so the Enter key shows the right glyph. */
+    private fun pushFieldAction(info: EditorInfo?) {
+        val fa = fieldActionName(info)
+        currentFieldAction = fa
+        runCatching {
+            mainView?.evaluateJavascript("typeof setFieldAction==='function'&&setFieldAction('$fa')", null)
+        }
+    }
+
+    // ── Voice dictation (SpeechRecognizer, on-device when the device supports it) ──
+    private var speech: android.speech.SpeechRecognizer? = null
+    @Volatile private var listening = false
+
+    private fun hasMic() = androidx.core.content.ContextCompat.checkSelfPermission(
+        this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun toggleVoice() {
+        if (listening) { stopVoice(); return }
+        if (!hasMic()) {
+            Toast.makeText(this, "Turn on the microphone for voice typing in Clackpad Config → Voice.", Toast.LENGTH_LONG).show()
+            jsCall("onVoiceState", "'error'")
+            return
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(this, "Voice recognition isn’t available on this device.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        runCatching {
+            speech?.destroy()
+            speech = android.speech.SpeechRecognizer.createSpeechRecognizer(this).apply {
+                setRecognitionListener(voiceListener)
+            }
+            val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault())
+                putExtra("android.speech.extra.PREFER_OFFLINE", true)
+            }
+            speech?.startListening(intent)
+            listening = true
+            jsCall("onVoiceState", "'on'")
+        }.onFailure { jsCall("onVoiceState", "'error'") }
+    }
+
+    private fun stopVoice() {
+        listening = false
+        runCatching { speech?.stopListening() }
+        runCatching { speech?.destroy() }; speech = null
+        jsCall("onVoiceState", "'off'")
+    }
+
+    private fun commitVoiceText(text: String) {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(1, 0)?.toString() ?: ""
+        val prefix = if (before.isNotEmpty() && !before.endsWith(" ") && !before.endsWith("\n")) " " else ""
+        ic.commitText(prefix + text, 1)
+    }
+
+    private val voiceListener = object : android.speech.RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rms: Float) { jsCall("onVoiceRms", rms.toString()) }
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onError(error: Int) {
+            listening = false; runCatching { speech?.destroy() }; speech = null
+            jsCall("onVoiceState", "'off'")
+        }
+        override fun onPartialResults(bundle: Bundle?) {
+            val t = bundle?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+            jsCall("onVoicePartial", jsStr(t))
+        }
+        override fun onResults(bundle: Bundle?) {
+            val t = bundle?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+            if (!t.isNullOrBlank()) commitVoiceText(t)
+            listening = false; runCatching { speech?.destroy() }; speech = null
+            jsCall("onVoiceState", "'off'")
+        }
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+    }
+
+    /** Re-apply the current config JSON to the docked keyboard (e.g. after AI check). */
+    private fun pushConfig() {
+        val v = mainView ?: return
+        runCatching {
+            // applyConfig() rebuilds the keyboard, which re-creates the Enter key from
+            // curFieldAction — so re-assert the field's action right after, in the same
+            // batch, to keep the contextual Enter glyph correct across restyles.
+            v.evaluateJavascript(
+                "typeof applyConfig==='function'&&applyConfig(${buildConfigJson()});" +
+                    "typeof setFieldAction==='function'&&setFieldAction('$currentFieldAction')", null)
+        }
+    }
+
+    /**
+     * Resize the docked portrait WebView to the current keyboard height. Settings
+     * that change the canvas height (rails, chin, extra rows, trackpad spacing) move
+     * portraitCanvasHeight(); without this the reused container would clip or leave a
+     * gap after such a change. No-op in landscape (fixed-proportion canvas).
+     */
+    private fun relayoutPortraitHeight() {
+        if (isLandscape()) return
+        val v = mainView ?: return
+        val dm = resources.displayMetrics
+        val h = (dm.widthPixels * portraitCanvasHeight() / 1637.0).toInt()
+        val lp = v.layoutParams
+        if (lp != null && lp.height != h) { lp.height = h; v.layoutParams = lp }
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        // Number/phone fields stay on the normal QWERTY — its alt-glyph layer
+        // already carries the digits, which the user prefers over the old squished
+        // T9-style numpad. (Numpad removed; the layout never auto-switches.)
+        currentInputMode = "letters"
+        // 6a — code-aware: code mode is now purely contextual (auto-on in known
+        // IDE/terminal apps); there's no manual toggle.
+        val pkg = info?.packageName ?: ""
+        currentCodeMode = CODE_PACKAGES.any { pkg.contains(it) }
+        // Reuse the existing docked WebView across input restarts (e.g. pressing
+        // "send" restarts the field) — rebuilding it reloaded the page and caused a
+        // visible flash. Only rebuild on first show or a real orientation flip;
+        // otherwise just re-apply config (mode/code) and clear the field buffer.
+        if (mainView == null || builtLandscape != isLandscape()) {
+            populateInputView()
+        } else {
+            // Reused view: RE-PUSH the full config first, so any settings changed in
+            // Clackpad Config since the keyboard was last shown (rails on/off, colours,
+            // extra rows, trackpad spacing, sensitivity, dictionaries…) actually take
+            // effect. applyConfig() re-runs computeLayout + buildPortrait in JS, so this
+            // is a live restyle with no page reload/flash. Then resize the docked
+            // container to the (possibly changed) keyboard height and nudge mode/buffer.
+            pushConfig()
+            relayoutPortraitHeight()
+            runCatching {
+                mainView?.evaluateJavascript(
+                    "typeof onFieldStart==='function'&&onFieldStart('$currentInputMode',$currentCodeMode)", null)
+            }
+        }
+        // Tell the keyboard the field's action so the Enter key shows the right glyph.
+        pushFieldAction(info)
+        // Pointer service may have become available / authorised since onCreate.
+        val dm = resources.displayMetrics
+        ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
+        ShizukuMouseController.connect(this)
+        // Landscape is now drawn as a docked split keyboard (see populateInputView);
+        // no overlay window is used for the keyboard itself.
+        hideOverlay()
+        startAmbientGlyph()
+        pushBattery()
+        maybeShowTipNotification()
+    }
+
+    /**
+     * Underglow battery lamp: read the sticky battery broadcast (no permission,
+     * no registered receiver) and hand level + charging to the LED under the
+     * spacebar. Refreshed whenever the keyboard is (re)shown.
+     */
+    private fun pushBattery() {
+        if ((prefs().getString("caps_mode", "caps") ?: "caps") != "battery") return
+        runCatching {
+            val i = registerReceiver(null, android.content.IntentFilter(
+                android.content.Intent.ACTION_BATTERY_CHANGED)) ?: return
+            val level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+            val scale = i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+            val status = i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+            // Only an ACTIVE charge pulses; FULL on the charger holds a steady glow.
+            val charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING
+            if (level < 0 || scale <= 0) return
+            val pct = level * 100 / scale
+            jsCall("onBattery", "$pct,$charging")
+        }
+    }
+
+    /**
+     * The caret moved. If it wasn't from our own typing (commit/delete just now),
+     * the user repositioned the cursor — re-sync the keyboard's context so shift /
+     * autocap reflect the new spot (fixes shift/caps sticking on after you tap into
+     * the middle of a word at the end of a sentence).
+     */
+    override fun onUpdateSelection(
+        oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
+        candidatesStart: Int, candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (System.currentTimeMillis() - lastSelfEditMs < 250) return   // our own edit
+        val v = mainView ?: return
+        val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
+            .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
+        v.evaluateJavascript("typeof onCursorContext==='function'&&onCursorContext('$before')", null)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Orientation may have flipped — rebuild the docked view and re-place overlays.
+        hideOverlay()
+        populateInputView()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        hideOverlay()
+        stopJoyRepeat()
+        stopAmbientGlyph()
+    }
+
+    override fun onWindowHidden() {
+        super.onWindowHidden()
+        hideOverlay()
+        stopAmbientGlyph()
+    }
+
+    override fun onFinishInput() {
+        super.onFinishInput()
+        stopJoyRepeat()
+    }
+
+    override fun onDestroy() {
+        hideOverlay()
+        stopAmbientGlyph()
+        runCatching { soundPool?.release() }; soundPool = null
+        clipListener?.let { l -> runCatching { clipManager()?.removePrimaryClipChangedListener(l) } }
+        clipListener = null
+        super.onDestroy()
+    }
+
+    // ──────────────────────────────────────────────
+    // Overlay strip windows
+    // ──────────────────────────────────────────────
+
+    /** Layout params for the full-width landscape portrait-split overlay. */
+    private fun landParams(): WindowManager.LayoutParams {
+        val dm = resources.displayMetrics
+        // Canvas design width is 3200; derive keyboard height from the same
+        // proportions as the JS canvas (aspect 3200:LANDPORT_CANVAS_H).
+        val w = dm.widthPixels
+        val h = (w * LANDPORT_CANVAS_H / 3200.0).toInt().coerceAtLeast(180)
+        return WindowManager.LayoutParams(
+            w, h,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        }
+    }
+
+    private fun showOverlay() {
+        if (overlayShown || !canOverlay()) return
+        try {
+            val kbView = makeKeyboardWebView("landport", null, opaque = false)
+            windowManager.addView(kbView, landParams())
+            leftStrip = kbView
+            // rightStrip stays null — single-view landscape
+            overlayShown = true
+        } catch (e: Exception) {
+            hideOverlay()
+        }
+    }
+
+    private fun hideOverlay() {
+        leftStrip?.let { v -> runCatching { windowManager.removeView(v) }; v.destroy() }
+        rightStrip?.let { v -> runCatching { windowManager.removeView(v) }; v.destroy() }
+        leftStrip = null
+        rightStrip = null
+        overlayShown = false
+    }
+
+    // ──────────────────────────────────────────────
+    // WebView factory + helpers
+    // ──────────────────────────────────────────────
+
+    private fun makeKeyboardWebView(mode: String, side: String?, opaque: Boolean): WebView =
+        WebView(this).apply {
+            settings.apply {
+                javaScriptEnabled    = true
+                domStorageEnabled    = true
+                setSupportZoom(false)
+                builtInZoomControls  = false
+                displayZoomControls  = false
+                loadWithOverviewMode = true
+                useWideViewPort      = true
+                cacheMode = WebSettings.LOAD_NO_CACHE
+            }
+            setBackgroundColor(if (opaque) 0xFF07060D.toInt() else Color.TRANSPARENT)
+            // The WebView fires its own (unscaled) virtual-key haptic on button taps,
+            // which ignored our intensity slider and buzzed even at 0. Disable it so
+            // the ONLY haptic source is our controlled vibrate().
+            isHapticFeedbackEnabled = false
+            setOnLongClickListener { true }   // also suppress the long-press haptic
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    val cfg = buildConfigJson()
+                    view.evaluateJavascript(
+                        "typeof applyConfig==='function'?applyConfig($cfg):" +
+                            "(typeof applyColorway==='function'&&applyColorway('${getColorway()}'))",
+                        null
+                    )
+                    // Set the contextual Enter-key glyph for the field on first load.
+                    view.evaluateJavascript(
+                        "typeof setFieldAction==='function'&&setFieldAction('${fieldActionName(currentInputEditorInfo)}')", null)
+                }
+                // Serve imported GIF bytes to the panel's <img> tags from app-private
+                // storage, so the WebView never needs file:// or content:// access.
+                override fun shouldInterceptRequest(
+                    view: WebView, request: android.webkit.WebResourceRequest
+                ): android.webkit.WebResourceResponse? {
+                    val u = request.url
+                    if (u.host == "gifs.clackpad.local") {
+                        val name = u.lastPathSegment ?: return null
+                        val f = java.io.File(gifsDir(), name)
+                        if (f.exists() && f.canonicalPath.startsWith(gifsDir().canonicalPath)) {
+                            return runCatching {
+                                android.webkit.WebResourceResponse("image/gif", null, java.io.FileInputStream(f))
+                            }.getOrNull()
+                        }
+                        return null
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+            }
+            addJavascriptInterface(AndroidBridge(), "AndroidBridge")
+            val sideParam = if (side != null) "&side=$side" else ""
+            loadUrl("file:///android_asset/keyboard.html?mode=$mode$sideParam")
+        }
+
+    // ──────────────────────────────────────────────
+    // SharedPreferences helpers
+    // ──────────────────────────────────────────────
+
+    /** Read the keyboard height multiplier (portrait only). Default 1.0. */
+    private fun readHeightMult(): Float =
+        getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+            .getFloat("height_mult", 1.0f)
+
+    /** Read the saved colorway key. Default "black" (all-black is the default look). */
+    private fun getColorway(): String =
+        getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+            .getString("colorway", "black") ?: "black"
+
+    private fun prefs() = getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+
+    /** App-private folder holding the user's imported GIFs (the "My GIFs" set). */
+    private fun gifsDir(): java.io.File =
+        java.io.File(filesDir, "gifs").apply { if (!exists()) mkdirs() }
+
+    /**
+     * Portrait canvas height in 1637-wide design units. MUST match
+     * keyboard.html computeLayout():
+     *   TH=114, LIP=20, BEZEL=40, three fret bars of fretH,
+     *   key rows scaled by keyH (R1=112, R2=108, R3=112),
+     *   optional punc row (80*keyH), optional chin.
+     */
+    private fun portraitCanvasHeight(): Double {
+        val p = prefs()
+        val fretH   = p.getInt("fret_h", 28)
+        val keyH    = p.getFloat("key_h", 1.2f).toDouble()
+        val chinOn  = p.getBoolean("chin_on", false)
+        val chinH   = p.getInt("chin_h", 64)
+        val puncRow = p.getBoolean("punc_row", false)
+        val symRow  = p.getBoolean("sym_row", false)
+        val adpRow  = p.getBoolean("adaptive_row", false)
+        val pro     = p.getBoolean("pro_unlocked", false)
+        // Free builds always carry the mdhv.xyz chin watermark.
+        val chinShown = chinOn || !pro
+        // R1(112)+R2(108)+R3(112)=332; adaptive +84; sym +88; punc +80 (all *keyH)
+        val keyRows = 332.0 +
+            (if (adpRow) 84.0 else 0.0) +
+            (if (symRow) 88.0 else 0.0) +
+            (if (puncRow) 80.0 else 0.0)
+        // 3 base frets + one extra fret above each optional row that's shown
+        val frets = 3 + (if (adpRow) 1 else 0) + (if (symRow) 1 else 0) + (if (puncRow) 1 else 0)
+        // Top bands: SUGG_H tracks suggSize tightly (matches keyboard.html
+        // computeLayout), FUNC_H=138. base = SUGG_H + FUNC_H + LIP(20) + BEZEL(40).
+        val ss = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
+        val suggH = if (!p.getBoolean("sugg_row", true)) 0 else Math.round(62.0 * ss) + 44
+        // Optional breathing room above/below the trackpad (function) row.
+        val padTop = p.getInt("pad_gap_top", 0).coerceIn(0, 120)
+        val padBot = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
+        val topBands = suggH + 138 + 40 + padTop + padBot   // top lip removed
+        return topBands + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
+    }
+
+    /** JSON config pushed to keyboard.html via applyConfig(). */
+    private fun buildConfigJson(): String {
+        val p = prefs()
+        val cw           = (p.getString("colorway", "black") ?: "black")
+        val fretCw       = (p.getString("fret_colorway", "silver") ?: "silver")
+        val rails        = p.getBoolean("rails_on", false)
+        val railShape    = (p.getString("rail_shape", "round") ?: "round")
+        val iconGlow     = p.getBoolean("icon_glow", true)
+        val fretH        = p.getInt("fret_h", 28)
+        val keyH         = p.getFloat("key_h", 1.2f)
+        val chinOn       = p.getBoolean("chin_on", false)
+        val chinH        = p.getInt("chin_h", 64)
+        val chinText     = (p.getString("chin_text", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        val pad          = p.getBoolean("toolbar_pad", false)
+        val autocap      = p.getBoolean("autocap_on", true)
+        val dblspace     = p.getBoolean("dblspace_on", true)
+        val autocorrect  = p.getBoolean("autocorrect_on", true)
+        val longpress    = p.getInt("longpress_ms", 300)
+        val dblTapMs     = p.getInt("dbltap_ms", 300)
+        val tbLively     = p.getBoolean("trackball_lively", false)
+        val landLayout   = (p.getString("land_layout", "console") ?: "console")
+        val landSplit    = p.getFloat("land_split", 1.0f).coerceIn(0.7f, 1.3f)
+        val layout       = (p.getString("layout", "qwerty") ?: "qwerty")
+        val enterAction  = (p.getString("enter_action", "auto") ?: "auto")
+        val puncRow      = p.getBoolean("punc_row", false)
+        val symRow       = p.getBoolean("sym_row", false)
+        val popup        = p.getBoolean("popup_on", true)
+        val vibrate      = p.getBoolean("vibrate_on", true)
+        val trackpadMode = (p.getString("trackpad_mode", "optical") ?: "optical")
+        val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF")
+                              .replace("\"", "")
+        val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
+        val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
+        val oneHandMult  = p.getInt("one_hand_mult", 0)
+        val oneHandSide  = (p.getString("one_hand_side", "right") ?: "right")
+        val altGlyphs    = p.getBoolean("os7_sym", true)
+        val suggSize     = p.getFloat("sugg_size", 1.0f)
+        val suggRow      = p.getBoolean("sugg_row", true)
+        val stripOrder   = (p.getString("strip_order", "shift,sym,emoji,tools,hand,punct") ?: "shift,sym,emoji,tools,hand,punct")
+        val rowItems     = KbConfig.rowItems(p)
+        val adaptiveRow  = p.getBoolean("adaptive_row", false)
+        val portCursor   = (p.getString("port_cursor", "pad") ?: "pad")
+        val joyStyle     = (p.getString("joy_style", "analog") ?: "analog")
+        val padBloom     = (p.getString("pad_bloom", "keyboard") ?: "keyboard")
+        val padGapTop    = p.getInt("pad_gap_top", 0).coerceIn(0, 120)
+        val padGapBottom = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
+        val padSens      = p.getFloat("pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
+        val padAccel     = p.getFloat("pad_accel", 0.5f).coerceIn(0.0f, 1.0f)
+        val padSelGest   = p.getBoolean("pad_select_gestures", true)
+        val multiGest    = p.getBoolean("multi_gestures", true)
+        val acStrength   = (p.getString("ac_strength", "balanced") ?: "balanced")
+        val userWords    = (p.getString("user_words", "") ?: "").replace("\\", "").replace("\"", "")
+        val noCorrect    = (p.getString("no_correct", "") ?: "").replace("\\", "").replace("\"", "")
+        val dictPacks    = listOfNotNull(
+            if (p.getBoolean("dict_tech",  false)) "tech"  else null,
+            if (p.getBoolean("dict_slang", false)) "slang" else null,
+            if (p.getBoolean("dict_names", false)) "names" else null
+        ).joinToString(",")
+        val ambientGlyph = p.getBoolean("ambient_glyph", false)
+        val modSymbols   = p.getBoolean("mod_symbols", false)
+        val keySound     = (p.getString("key_sound", "off") ?: "off")
+        // Candy/Jellybean/Blocky are parked; clamp any stuck value to soft.
+        val keyStyle     = (p.getString("key_style", "soft") ?: "soft")
+            .let { if (it == "soft" || it == "sharp" || it == "angled") it else "soft" }
+        val glideColor   = (p.getString("glide_color", "") ?: "").replace("\"", "")
+        val glideLen     = p.getFloat("glide_len", 1.0f)
+        val swipeAcross  = (p.getString("swipe_across", "glide") ?: "glide")
+        val autoPair     = p.getBoolean("auto_pair", true)
+        val listContinue = p.getBoolean("list_continue", true)
+        val altGesture   = (p.getString("alt_gesture", "doubletap") ?: "doubletap")
+        val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\"", "")
+        val primaryEffect= (p.getString("primary_effect", "none") ?: "none")
+        val altColor     = (p.getString("alt_color", "") ?: "").replace("\"", "")
+        val altEffect    = (p.getString("alt_effect", "none") ?: "none")
+        val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
+        val glyphBright  = p.getFloat("glyph_bright", 1.0f)
+        val capsOnKeys   = p.getBoolean("caps_on_keys", true)
+        val capsBar      = p.getBoolean("caps_bar", true)
+        val capsMode     = (p.getString("caps_mode", "caps") ?: "caps")
+        val capsColor    = (p.getString("caps_color", "#3DA5FF") ?: "#3DA5FF").replace("\"", "")
+        val battHiCol    = (p.getString("batt_high_color", "#54E0B0") ?: "#54E0B0").replace("\"", "")
+        val battMidCol   = (p.getString("batt_mid_color", "#FFA43D") ?: "#FFA43D").replace("\"", "")
+        val battLoCol    = (p.getString("batt_low_color", "#FF5C5C") ?: "#FF5C5C").replace("\"", "")
+        val battHigh     = p.getInt("batt_high", 60)
+        val battLow      = p.getInt("batt_low", 25)
+        val chinBg       = (p.getString("chin_bg", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        val chinStickers = (p.getString("chin_stickers", "[]") ?: "[]").replace("\\", "\\\\").replace("\"", "\\\"")
+        val padTint      = (p.getString("pad_tint", "") ?: "").replace("\"", "")
+        val cursorColor  = (p.getString("cursor_color", "") ?: "").replace("\"", "")
+        val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\"", "")
+        val proUnlocked  = p.getBoolean("pro_unlocked", false)
+        val aiAvailable  = AiEngine.isSupported(this) || RemoteAi.enabled(p) || LocalModelAi.enabled(this, p)
+        val aiPredict    = p.getBoolean("ai_predict", true)
+        val aiComplete   = p.getBoolean("ai_complete", false)
+        val lang2        = (p.getString("lang2", "off") ?: "off")
+        val snippets     = snippetsJson(p.getString("snippets", "") ?: "")
+        return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
+            """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
+            """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
+            """"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","enterAction":"$enterAction",""" +
+            """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
+            """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
+            """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
+            """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems",""" +
+            """"portCursor":"$portCursor","joyStyle":"$joyStyle","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
+            """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
+            """"inputMode":"$currentInputMode"}"""
+    }
+
+    /** Parse the "shortcut=expansion" lines pref into a JSON array for keyboard.html (6b). */
+    private fun snippetsJson(raw: String): String {
+        if (raw.isBlank()) return "[]"
+        val items = raw.lines().mapNotNull { line ->
+            val i = line.indexOf('=')
+            if (i <= 0) return@mapNotNull null
+            val k = line.substring(0, i).trim(); val v = line.substring(i + 1).trim()
+            if (k.isEmpty() || v.isEmpty()) null
+            else """{"k":${jsStr(k)},"v":${jsStr(v)}}"""
+        }
+        return items.joinToString(",", "[", "]")
+    }
+
+    private fun sendArrow(direction: String) {
+        val ic = currentInputConnection ?: return
+        val keyCode = when (direction) {
+            "N" -> KeyEvent.KEYCODE_DPAD_UP
+            "S" -> KeyEvent.KEYCODE_DPAD_DOWN
+            "W" -> KeyEvent.KEYCODE_DPAD_LEFT
+            "E" -> KeyEvent.KEYCODE_DPAD_RIGHT
+            else -> return
+        }
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+    }
+
+    private fun stopJoyRepeat() {
+        currentJoyDir = ""
+        joyRepeat?.let { handler.removeCallbacks(it) }
+        joyRepeat = null
+    }
+}

@@ -12,11 +12,11 @@ Clackpad is a tactile, physical-style split QWERTY Android keyboard
 
 - **All inference on-device.** No text leaves the device via any feature.
 - Do **not** log, persist, or transmit input text or model output.
-- Do **not** decompile or extract assets from BlackBerry's APK (legal hygiene
-  before commercial launch). The fret/flick-up prediction concept is
-  BlackBerry's (BB10) and was **removed** for patent FTO reasons.
-- No `BlackBerry / Passport / Bold / KEYone / KEY2 / BB10 / PRIV` references in
-  user-facing strings, and no "fret" as a prediction-UI term.
+- Do **not** decompile or extract assets from any third-party keyboard's APK
+  (legal hygiene before commercial launch). The fret/flick-up prediction concept
+  originated with a third party and was **removed** for patent FTO reasons.
+- No third-party brand or hardware-model names in user-facing strings, and no
+  "fret" as a prediction-UI term.
 - Play Store data safety: **No data collected. No data shared.**
 
 ## Landscape design (canonical — see scratchpad `dz/` design zips, 2026-06-24)
