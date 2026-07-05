@@ -5,13 +5,13 @@ plugins {
 
 android {
     namespace = "xyz.mdhv.clackpad"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "xyz.mdhv.clackpad"
         minSdk = 28          // Android 9 — covers RedMagic 11 Pro
-        targetSdk = 34
-        versionCode = 1
+        targetSdk = 35
+        versionCode = 2
         versionName = "0.9.0"
         // MediaPipe ships native libs for every ABI; real phones are arm only, so
         // drop the x86/x86_64 (emulator) variants to keep the APK ~28 MB smaller.
