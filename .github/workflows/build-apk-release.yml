@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - claude/android-ime-scaffold-wokuqf
+      - claude/meta-trunk-normalization-2y198w
     paths:
       - 'bb-keyboard/**'
       - '.github/workflows/build-apk-release.yml'
@@ -50,7 +51,7 @@ jobs:
           draft: false
           prerelease: true
           body: |
-            Latest debug build of Clackpad from branch `claude/android-ime-scaffold-wokuqf`.
+            Latest debug build of Clackpad from `${{ github.ref_name }}`.
             Built from commit ${{ github.sha }}.
 
             **Install:** download the APK, enable _Install unknown apps_ on your device, then open it.
