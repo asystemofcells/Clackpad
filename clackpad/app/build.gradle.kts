@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "xyz.mdhv.clackpad"
     compileSdk = 35
+    ndkVersion = "26.1.10909125"
 
     defaultConfig {
         applicationId = "xyz.mdhv.clackpad"
@@ -55,6 +56,9 @@ android {
         }
         release {
             isMinifyEnabled = false
+            // Bundle native debug symbols so Play can symbolicate crashes in the
+            // ML Kit / MediaPipe .so libraries (clears the "no debug symbols" warning).
+            ndk { debugSymbolLevel = "FULL" }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
