@@ -1909,6 +1909,11 @@ const TYPO={teh:'the',adn:'and',hte:'the',taht:'that',wnat:'want',wiht:'with',
   mustnt:'mustn’t',theres:'there’s',heres:'here’s',wheres:'where’s',
   couldve:'could’ve',shouldve:'should’ve',wouldve:'would’ve',mightve:'might’ve',mustve:'must’ve',
   aint:'ain’t',oclock:'o’clock',yall:'y’all',cmon:'c’mon',whove:'who’ve',whos:'who’s'};
+// Stems of the contraction map. A MISSPELLED contraction (e.g. "doednt") is never
+// an exact TYPO key, and the dictionary holds no apostrophe forms, so it could
+// never be fixed. bestCorrection also scans these stems so a 1-edit adjacent slip
+// of one resolves to its apostrophe form ("doednt" -> "doesn't").
+const TYPO_KEYS=Object.keys(TYPO);
 /** Levenshtein distance between a and b, capped at maxd (returns maxd+1 if over).
    Banded DP with a per-row early-exit so most dictionary words bail in O(len). */
 function editDistCap(a,b,maxd){
@@ -1942,6 +1947,17 @@ function bestCorrection(w,maxd){
     const adj=isAdjSub(w,x);
     const score=(ed-(adj?0.5:0))*1e6 + i;   // fewer edits, then more frequent (lower index)
     if(score<bestScore){ bestScore=score; best={word:x,ed:ed,adj:adj,rank:i}; }
+  }
+  // Contraction stems (doesnt, didnt, …): a 1-edit adjacent slip resolves to the
+  // apostrophe form. The 1e9 sentinel rank keeps these out of the "common word"
+  // fast-accept, so they only win on a genuine adjacent-key typo (via the adj gate).
+  for(let ti=0;ti<TYPO_KEYS.length;ti++){
+    const k=TYPO_KEYS[ti];
+    if(k.length<3||k===w||Math.abs(k.length-w.length)>maxd) continue;
+    const ed=editDistCap(w,k,maxd); if(ed>maxd) continue;
+    const adj=isAdjSub(w,k);
+    const score=(ed-(adj?0.5:0))*1e6 + 1e9;
+    if(score<bestScore){ bestScore=score; best={word:TYPO[k],ed:ed,adj:adj,rank:1e9}; }
   }
   return best;
 }
@@ -2421,7 +2437,7 @@ function pressKey(reg, forceUpper){
     return;
   }
   if(reg.isPunc){
-    fixLoneI();
+    fixLoneI(); autocorrectWord();   // correct the word before the punctuation closes it (space isn't the only trigger)
     if(autoPairHandle(reg.p)){ checkAutoCap(); refreshSugg(); return; }
     if(bridge) bridge.commitText(reg.p);
     typedBuffer+=reg.p; curWord=''; autoSpaceComma(reg.p); checkAutoCap(); refreshSugg(); return;
@@ -2507,7 +2523,7 @@ function autoSpaceComma(ch){
 }
 /** Commit a punctuation char (used by the spacebar pull-gesture: right→',' left→'.'). */
 function typePunct(ch){
-  fixLoneI();
+  fixLoneI(); autocorrectWord();   // also correct before gesture/spacebar-pull punctuation
   if(bridge) bridge.commitText(ch);
   typedBuffer+=ch; curWord='';
   autoSpaceComma(ch);
@@ -3870,13 +3886,14 @@ function showVoice(){ panelTab='voice'; showClipboard(); }
 window.showVoice=showVoice;
 
 /* ── Draw (handwriting→text) & Sign (draw→image) tabs ────────────────────── */
-let drawCanvas=null, drawCtx=null, drawStrokes=[];
+let drawCanvas=null, drawCtx=null, drawStrokes=[], drawHintEl=null;
 function renderDrawTab(isSign){
   const wrap=document.createElement('div'); wrap.className='bbdraw';
   const hint=document.createElement('div'); hint.className='bbdraw-hint';
   hint.textContent=isSign?'Sign with your finger, then Insert to drop it in as an image.'
                           :'Write letters or words, then Recognize to turn them into text.';
   wrap.appendChild(hint);
+  if(!isSign) drawHintEl=hint;   // so recognition feedback (working / result / error) can update it
   const cv=document.createElement('canvas'); cv.className='bbdraw-canvas'; wrap.appendChild(cv);
   const bar=document.createElement('div'); bar.className='bbdraw-bar';
   const clear=document.createElement('div'); clear.className='bbclip-btn'; clear.textContent='Clear';
@@ -3900,14 +3917,31 @@ function renderDrawTab(isSign){
   });
   clear.addEventListener('click',()=>{ if(drawCtx&&drawCanvas) drawCtx.clearRect(0,0,drawCanvas.width,drawCanvas.height); drawStrokes=[]; });
   act.addEventListener('click',()=>{
-    if(!drawStrokes.length) return;
+    if(!drawStrokes.length){ if(drawHintEl) drawHintEl.textContent='Write something first, then Recognize.'; return; }
     if(isSign){ if(bridge&&bridge.insertSignature) bridge.insertSignature(drawCanvas.toDataURL('image/png')); hideClipboard(); }
-    else { if(bridge&&bridge.recognizeInk) bridge.recognizeInk(JSON.stringify({w:drawCanvas._w,h:drawCanvas._h,strokes:drawStrokes})); }
+    else if(bridge&&bridge.recognizeInk){
+      if(drawHintEl) drawHintEl.textContent='Recognising…';   // feedback: the model may need a moment (esp. first use)
+      bridge.recognizeInk(JSON.stringify({w:drawCanvas._w,h:drawCanvas._h,strokes:drawStrokes}));
+    } else if(drawHintEl){ drawHintEl.textContent='Handwriting needs the Clackpad app.'; }
   });
 }
-function onInkResult(text){ if(text&&bridge){ const before=/\S$/.test(typedBuffer); const out=(before?' ':'')+text; bridge.commitText(out); typedBuffer+=out; curWord=''; } hideClipboard(); }
+// text present -> insert and close. Empty -> the ink was captured but nothing was
+// read; keep the panel open with a retry hint instead of silently closing (which
+// looked like the button "did nothing").
+function onInkResult(text){
+  if(text&&bridge){ const before=/\S$/.test(typedBuffer); const out=(before?' ':'')+text; bridge.commitText(out); typedBuffer+=out; curWord=''; hideClipboard(); return; }
+  if(drawHintEl) drawHintEl.textContent='Could not read that. Try writing more clearly, then Recognize again.';
+}
 window.onInkResult=onInkResult;
-function showDraw(){ panelTab='draw'; showClipboard(); }
+// Distinct failure reasons so a first-use model download reads differently from unreadable ink.
+function onInkError(reason){
+  if(!drawHintEl) return;
+  drawHintEl.textContent = (reason==='download')
+    ? 'Setting up handwriting (one-time download). Try Recognize again in a moment.'
+    : 'Could not read that. Try writing more clearly, then Recognize again.';
+}
+window.onInkError=onInkError;
+function showDraw(){ panelTab='draw'; showClipboard(); if(bridge&&bridge.warmInk) bridge.warmInk(); }
 function showSign(){ panelTab='sign'; showClipboard(); }
 window.showDraw=showDraw; window.showSign=showSign;
 /** Fire [fn] on a long-press of [el], suppressing the normal click that follows. */
@@ -4623,8 +4657,14 @@ function resamplePoly(pts,n){
   }
   return out;
 }
+// Frequency prior for glide ranking. The dictionary's index is NOT a reliable
+// frequency signal (its supplement block is alphabetical), so common glide words
+// like "hey"/"hi"/"yeah" looked rare and lost to "get"/"dry". This curated list
+// gives them a real rank; unlisted words get a neutral prior (not "rare").
+const FREQ_RANK=new Map(('the be to of and a in that have it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us is are was were been has had did hi hey yeah yes yep ok okay hello thanks thank please sorry lol why where when going really thing things love need feel great right still much very too more said again something everything nothing someone tomorrow today tonight sure maybe never always').split(' ').map((w,i)=>[w,i]));
+
 function decodeGlide(visited){
-  if(visited.length<2||glidePath.length<3) return [];
+  if(visited.length<2||glidePath.length<2) return [];   // 2 points is enough; resamplePoly handles sparse fast flicks
   const centers=glideLetterCenters();
   const N=24;
   const gp=resamplePoly(glidePath,N);
@@ -4633,7 +4673,7 @@ function decodeGlide(visited){
   // fat-finger tolerance: accept first/last letters on a key adjacent to where
   // the stroke actually started/ended
   const near=(a,b)=>{ const ca=centers[a],cb=centers[b];
-    return !!(ca&&cb)&&Math.hypot(ca.x-cb.x,ca.y-cb.y)<=KEY_W_CUR*1.2; };
+    return !!(ca&&cb)&&Math.hypot(ca.x-cb.x,ca.y-cb.y)<=KEY_W_CUR*1.0; };
   const dict=(typeof ACTIVE_WORDS!=='undefined'&&ACTIVE_WORDS.length)?ACTIVE_WORDS:WORDS;
   const scored=[];
   for(let i=0;i<dict.length;i++){
@@ -4650,7 +4690,7 @@ function decodeGlide(visited){
       if(vi<seq.length){m++;vi++;}
     }
     const cover=m/w.length;
-    if(cover<0.5) continue;
+    if(cover<0.6) continue;
     // shape cost: mean distance between the resampled finger path and the
     // word's ideal key-centre polyline, in key-widths
     const ideal=[]; let ok=true;
@@ -4661,12 +4701,12 @@ function decodeGlide(visited){
     for(let k=0;k<N;k++) cost+=Math.hypot(gp[k].x-ip[k].x,gp[k].y-ip[k].y);
     cost/=(N*KEY_W_CUR);
     if(cost>2.2) continue;                       // shape nothing like the word
-    const freq=i/dict.length;                    // dictionary is roughly frequency-ordered
+    const freq=FREQ_RANK.has(w)?FREQ_RANK.get(w)/FREQ_RANK.size:0.5;   // real prior; neutral for unlisted
     // Strongly prefer words whose first/last letter EXACTLY match where the stroke
     // began/ended over ones that merely start/end on an adjacent key — otherwise a
     // common word ("get") steals a stroke the user clearly aimed elsewhere ("hey").
-    const endsPenalty=(f===start?0:0.5)+(l===end?0:0.5);
-    scored.push({w,s:cost+freq*0.22-cover*0.55+endsPenalty});
+    const endsPenalty=(f===start?0:0.9)+(l===end?0:0.9);
+    scored.push({w,s:cost+freq*0.6-cover*0.55+endsPenalty});
   }
   scored.sort((a,b)=>a.s-b.s);
   return scored.slice(0,4).map(x=>x.w);
@@ -4759,7 +4799,7 @@ function attachSwipeGesture(kb){
       const rect2=kb.getBoundingClientRect();
       const scale2=rect2.width/KBW;
       const cx2=(t.clientX-rect2.left)/scale2, cy2=(t.clientY-rect2.top)/scale2;
-      startedInKeys = cy2>CASE_TOP;   // only swipe-delete when started over the keys, not the strip/pad
+      startedInKeys = cy2>CASE_TOP - R1H_CUR*0.5;   // over the keys (with a half-row grace so near-edge starts still glide), not the strip/pad
       if(startedInKeys){ glidePath=[{x:cx2,y:cy2}]; glideActive=false; glideVisited=[]; const k=nearestKeyAt(cx2,cy2); if(k){glideStartKey=k;glideVisited=[k];} }
     }
   },{passive:true});
@@ -4848,7 +4888,7 @@ function attachSwipeGesture(kb){
     // a slightly-wobbly TAP can never commit a whole word.
     let glideLen=0;
     for(let gi=1;gi<glidePath.length;gi++) glideLen+=Math.hypot(glidePath[gi].x-glidePath[gi-1].x,glidePath[gi].y-glidePath[gi-1].y);
-    if(glideActive&&glideVisited.length>=2&&!cursorModeOn&&glideLen>=KEY_W_CUR*1.4){
+    if(glideActive&&glideVisited.length>=2&&!cursorModeOn&&(glideLen>=KEY_W_CUR*0.9||glideVisited.length>=3)){   // register short swipes too (a 3-key stroke is clearly deliberate)
       const cands=decodeGlide(glideVisited);
       clearGlideTrail();
       if(cands.length){

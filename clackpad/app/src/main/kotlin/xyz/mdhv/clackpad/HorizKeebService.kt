@@ -711,8 +711,12 @@ class HorizKeebService : InputMethodService() {
         fun recognizeInk(payload: String) {
             InkRecognizer.recognize(this@HorizKeebService, payload,
                 { text -> jsCall("onInkResult", jsStr(text)) },
-                { jsCall("onInkResult", jsStr("")) })
+                { reason -> jsCall("onInkError", jsStr(reason)) })   // reason: parse|download|recognize|blank
         }
+
+        /** Pre-download the handwriting model when the Draw tab opens. */
+        @JavascriptInterface
+        fun warmInk() { InkRecognizer.warm() }
     }
 
     // ──────────────────────────────────────────────

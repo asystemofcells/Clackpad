@@ -29,23 +29,26 @@ object InkRecognizer {
     }
 
     /** payload = {"w":..,"h":..,"strokes":[[[x,y,t],...],...]} from the draw canvas. */
-    fun recognize(ctx: Context, payload: String, onResult: (String) -> Unit, onError: () -> Unit) {
+    fun recognize(ctx: Context, payload: String, onResult: (String) -> Unit, onError: (String) -> Unit) {
         val ink = runCatching { buildInk(payload) }.getOrNull()
-        if (ink == null) { main.post { onError() }; return }
+        if (ink == null) { main.post { onError("parse") }; return }
         ensureModel {
-            if (!it) { main.post { onError() }; return@ensureModel }
+            if (!it) { main.post { onError("download") }; return@ensureModel }   // model unavailable (offline / no Play Services)
             runCatching {
                 val recognizer = DigitalInkRecognition.getClient(
                     DigitalInkRecognizerOptions.builder(model).build())
                 recognizer.recognize(ink)
                     .addOnSuccessListener { result ->
                         val text = result.candidates.firstOrNull()?.text ?: ""
-                        main.post { if (text.isBlank()) onError() else onResult(text) }
+                        main.post { if (text.isBlank()) onError("blank") else onResult(text) }
                     }
-                    .addOnFailureListener { main.post { onError() } }
-            }.onFailure { main.post { onError() } }
+                    .addOnFailureListener { main.post { onError("recognize") } }
+            }.onFailure { main.post { onError("recognize") } }
         }
     }
+
+    /** Pre-download the handwriting model so the first Recognize tap isn't a silent wait. */
+    fun warm() { runCatching { ensureModel { } } }
 
     private fun ensureModel(cb: (Boolean) -> Unit) {
         if (ready) { cb(true); return }
