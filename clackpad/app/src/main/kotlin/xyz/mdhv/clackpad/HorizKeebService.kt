@@ -194,11 +194,26 @@ class HorizKeebService : InputMethodService() {
         fun keyCombo(ch: String) {
             handler.post {
                 val ic = currentInputConnection ?: return@post
-                val code = when (ch.lowercase().firstOrNull()) {
-                    'a' -> KeyEvent.KEYCODE_A
-                    'c' -> KeyEvent.KEYCODE_C
-                    'v' -> KeyEvent.KEYCODE_V
-                    'x' -> KeyEvent.KEYCODE_X
+                val c = ch.lowercase().firstOrNull() ?: return@post
+                // Prefer the editor's own context-menu actions. A synthetic Ctrl+key
+                // KeyEvent is silently ignored by many editors (notably Samsung One UI
+                // text fields, e.g. the S24), so copy/paste/select-all appeared dead
+                // there. performContextMenuAction routes through the editor's native
+                // editing commands and works across apps. undo/redo IDs only exist on
+                // API 33+, so fall back to the Ctrl chord there and on older platforms.
+                val sdk = android.os.Build.VERSION.SDK_INT
+                val menuId = when (c) {
+                    'a' -> android.R.id.selectAll
+                    'c' -> android.R.id.copy
+                    'v' -> android.R.id.paste
+                    'x' -> android.R.id.cut
+                    'z' -> if (sdk >= 33) android.R.id.undo else 0
+                    'y' -> if (sdk >= 33) android.R.id.redo else 0
+                    else -> return@post
+                }
+                if (menuId != 0) { ic.performContextMenuAction(menuId); return@post }
+                // Ctrl chord fallback (undo/redo on API < 33).
+                val code = when (c) {
                     'z' -> KeyEvent.KEYCODE_Z
                     'y' -> KeyEvent.KEYCODE_Y
                     else -> return@post
