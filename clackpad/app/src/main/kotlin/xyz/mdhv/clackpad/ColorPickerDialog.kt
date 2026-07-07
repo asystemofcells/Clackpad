@@ -12,6 +12,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.SweepGradient
 import android.graphics.drawable.GradientDrawable
+import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -23,6 +24,14 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
+
+/** The three colour spaces the slice can be expressed in (matches Hyle's picker). */
+private enum class Space(val label: String) { HSV("HSV"), HSL("HSL"), OKLCH("OKLCH") }
+
+// OKLCH's usable sRGB chroma tops out near 0.32; cap the slice's C axis there so
+// picks stay in gamut and the crosshair tracks the pointer (matches Hyle).
+private const val OKLCH_CMAX = 0.33f
 
 /**
  * Hyle 3D colour-solid picker (a native port of the `hy-color-picker` web
@@ -55,6 +64,41 @@ object ColorPickerDialog {
         }
 
         val solid = ColorSolidView(act, d, initial)
+
+        // Colour-space switch (HSV / HSL / OKLCH): a recessed segmented control
+        // that sits above the solid, matching Hyle's refreshed picker.
+        val spaceRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = GradientDrawable().apply { setColor(GROOVE); cornerRadius = 10 * d }
+            setPadding((3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt())
+        }
+        val spaceSegs = LinkedHashMap<Space, TextView>()
+        fun paintSpaceSegs() {
+            for ((sp, tv) in spaceSegs) {
+                val on = sp == solid.currentSpace
+                tv.setTextColor(if (on) TXT else 0x6BECECF1)
+                tv.background = if (on) GradientDrawable().apply {
+                    setColor(0x338E7BFF); cornerRadius = 7 * d
+                    setStroke((1 * d).toInt().coerceAtLeast(1), 0x808E7BFF.toInt())
+                } else null
+            }
+        }
+        for (sp in Space.values()) {
+            val seg = TextView(act).apply {
+                text = sp.label; textSize = 12f; gravity = Gravity.CENTER
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(0, (7 * d).toInt(), 0, (7 * d).toInt())
+                setOnClickListener { solid.setSpace(sp); paintSpaceSegs() }
+            }
+            spaceSegs[sp] = seg
+            spaceRow.addView(seg, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { if (sp != Space.HSV) leftMargin = (3 * d).toInt() })
+        }
+        paintSpaceSegs()
+        card.addView(spaceRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { bottomMargin = (12 * d).toInt() })
+
         // The stage is square; give it the full card width.
         card.addView(solid, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -82,6 +126,26 @@ object ColorPickerDialog {
             setOnFocusChangeListener { _, f -> background = hexBg(f) }
         }
         readout.addView(hexField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // Copy the current hex to the clipboard (one-tap, with a brief "Copied" flash).
+        val copyBtn = TextView(act).apply {
+            text = "Copy"; textSize = 12f; setTextColor(TXT); gravity = Gravity.CENTER
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            background = GradientDrawable().apply {
+                cornerRadius = 11 * d; setColor(SURF2)
+                setStroke((1 * d).toInt().coerceAtLeast(1), BORDER)
+            }
+            setPadding((14 * d).toInt(), (9 * d).toInt(), (14 * d).toInt(), (9 * d).toInt())
+            setOnClickListener {
+                val cm = act.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                val hex = String.format("#%06X", 0xFFFFFF and solid.color)
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("colour", hex))
+                text = "Copied"
+                postDelayed({ text = "Copy" }, 1200)
+            }
+        }
+        readout.addView(copyBtn, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { leftMargin = (10 * d).toInt() })
         card.addView(readout, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = (16 * d).toInt() })
@@ -149,25 +213,101 @@ object ColorPickerDialog {
     }
 
     /**
-     * The colour solid: a hue ring, a 2D S/V slice for the current hue, and a small
-     * auto-rotating RGB cube. Colour state is HSV; [color] is the packed sRGB int.
+     * The colour solid: a hue ring, a 2D slice for the current hue, and a small
+     * auto-rotating RGB cube. State is space-independent: a hue (0..360) plus two
+     * slice channels (chx, chy in 0..1) whose meaning follows the active [space]
+     * (HSV: S,V; HSL: S,L; OKLCH: C,L). [color] is the packed sRGB int.
      */
     private class ColorSolidView(ctx: Context, private val d: Float, initial: Int) : View(ctx) {
 
         var onChange: (() -> Unit)? = null
 
-        private val hsv = FloatArray(3).also { Color.colorToHSV(initial, it) }
-        private var hue: Float
-            get() = hsv[0]
-            set(v) { hsv[0] = v }
-        private var sat: Float
-            get() = hsv[1]
-            set(v) { hsv[1] = v }
-        private var valv: Float
-            get() = hsv[2]
-            set(v) { hsv[2] = v }
+        private var space = Space.HSV
+        private var hue = 0f
+        private var chx = 0f
+        private var chy = 0f
 
-        val color: Int get() = Color.HSVToColor(hsv)
+        init {
+            val ch = rgbToChannels(space, initial)
+            hue = ch[0]; chx = ch[1]; chy = ch[2]
+        }
+
+        val currentSpace: Space get() = space
+        val color: Int get() = spaceToRgb(space, hue, chx, chy)
+
+        /** Switch space, keeping the same colour (re-derives the channels for it). */
+        fun setSpace(sp: Space) {
+            if (sp == space) return
+            val rgb = color
+            space = sp
+            val ch = rgbToChannels(space, rgb)
+            hue = ch[0]; chx = ch[1]; chy = ch[2]
+            sliceHueKey = Int.MIN_VALUE   // meaning of the slice changed, force repaint
+            onChange?.invoke(); invalidate()
+        }
+
+        // --- colour-space conversions (native port of the chroma-js SpaceDef map) ---
+        private fun spaceToRgb(sp: Space, h: Float, x: Float, y: Float): Int = when (sp) {
+            Space.HSV   -> Color.HSVToColor(floatArrayOf(h, x, y))
+            Space.HSL   -> ColorUtils.HSLToColor(floatArrayOf(h, x, y))
+            Space.OKLCH -> oklchToRgb(y, x * OKLCH_CMAX, h)
+        }
+
+        /** rgb → [hue, chx, chy] for the given space. */
+        private fun rgbToChannels(sp: Space, rgb: Int): FloatArray = when (sp) {
+            Space.HSV -> FloatArray(3).also { Color.colorToHSV(rgb, it) }        // [h, s, v]
+            Space.HSL -> FloatArray(3).also { ColorUtils.colorToHSL(rgb, it) }   // [h, s, l]
+            Space.OKLCH -> {
+                val o = rgbToOklch(rgb)                                          // [l, c, h]
+                floatArrayOf(o[2], Math.min(1f, o[1] / OKLCH_CMAX), o[0])
+            }
+        }
+
+        private fun srgbToLin(c: Float): Float =
+            if (c <= 0.04045f) c / 12.92f
+            else Math.pow(((c + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+
+        private fun linToSrgb(c: Float): Float {
+            val v = if (c <= 0.0031308f) c * 12.92f
+                    else 1.055f * Math.pow(c.toDouble(), 1.0 / 2.4).toFloat() - 0.055f
+            return v.coerceIn(0f, 1f)
+        }
+
+        private fun oklchToRgb(l: Float, chroma: Float, hDeg: Float): Int {
+            val hr = Math.toRadians(hDeg.toDouble())
+            val a = (chroma * Math.cos(hr)).toFloat()
+            val b = (chroma * Math.sin(hr)).toFloat()
+            val ls = l + 0.3963377774f * a + 0.2158037573f * b
+            val ms = l - 0.1055613458f * a - 0.0638541728f * b
+            val ss = l - 0.0894841775f * a - 1.2914855480f * b
+            val l3 = ls * ls * ls; val m3 = ms * ms * ms; val s3 = ss * ss * ss
+            val r  =  4.0767416621f * l3 - 3.3077115913f * m3 + 0.2309699292f * s3
+            val g  = -1.2684380046f * l3 + 2.6097574011f * m3 - 0.3413193965f * s3
+            val bl = -0.0041960863f * l3 - 0.7034186147f * m3 + 1.7076147010f * s3
+            return Color.rgb(
+                Math.round(linToSrgb(r) * 255f),
+                Math.round(linToSrgb(g) * 255f),
+                Math.round(linToSrgb(bl) * 255f))
+        }
+
+        /** rgb → [L, C, hueDeg] in OKLCH. */
+        private fun rgbToOklch(rgb: Int): FloatArray {
+            val r = srgbToLin(Color.red(rgb) / 255f)
+            val g = srgbToLin(Color.green(rgb) / 255f)
+            val b = srgbToLin(Color.blue(rgb) / 255f)
+            val lc = 0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * b
+            val mc = 0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * b
+            val sc = 0.0883024619f * r + 0.2817188376f * g + 0.6299787005f * b
+            val ls = Math.cbrt(lc.toDouble()).toFloat()
+            val ms = Math.cbrt(mc.toDouble()).toFloat()
+            val ss = Math.cbrt(sc.toDouble()).toFloat()
+            val ll = 0.2104542553f * ls + 0.7936177850f * ms - 0.0040720468f * ss
+            val aa = 1.9779984951f * ls - 2.4285922050f * ms + 0.4505937099f * ss
+            val bb = 0.0259040371f * ls + 0.7827717662f * ms - 0.8086757660f * ss
+            var hDeg = Math.toDegrees(Math.atan2(bb.toDouble(), aa.toDouble())).toFloat()
+            if (hDeg < 0f) hDeg += 360f
+            return floatArrayOf(ll, Math.hypot(aa.toDouble(), bb.toDouble()).toFloat(), hDeg)
+        }
 
         // --- geometry (fractions of the square stage, mirroring the web layout) ---
         private var stage = 0f
@@ -247,15 +387,15 @@ object ColorPickerDialog {
         }
 
         private fun ensureSlice() {
-            val key = Math.round(hue)
+            val key = Math.round(hue) + space.ordinal * 1000   // hue and space both drive the fill
             if (key == sliceHueKey && sliceBmp != null) return
             sliceHueKey = key
             val size = 96
             val px = IntArray(size * size)
             for (yy in 0 until size) for (xx in 0 until size) {
-                val s = xx / (size - 1f)
-                val v = 1f - yy / (size - 1f)
-                px[yy * size + xx] = Color.HSVToColor(floatArrayOf(hue, s, v))
+                val x = xx / (size - 1f)
+                val y = 1f - yy / (size - 1f)
+                px[yy * size + xx] = spaceToRgb(space, hue, x, y)
             }
             sliceBmp = Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888)
         }
@@ -271,8 +411,8 @@ object ColorPickerDialog {
             stroke.shader = null; stroke.strokeWidth = 1 * d; stroke.color = 0x1FFFFFFF
             c.drawRoundRect(r, 10 * d, 10 * d, stroke)
             // crosshair
-            val hx = r.left + sat * r.width()
-            val hy = r.top + (1f - valv) * r.height()
+            val hx = r.left + chx * r.width()
+            val hy = r.top + (1f - chy) * r.height()
             stroke.strokeWidth = 2 * d; stroke.color = Color.WHITE
             c.drawCircle(hx, hy, 9 * d, stroke)
             stroke.strokeWidth = 1.5f * d; stroke.color = 0xBF000000.toInt()
@@ -308,7 +448,7 @@ object ColorPickerDialog {
             for (pr in proj) {
                 val depth = pr[2] + 0.7f
                 val size = Math.max(1.2f * d, 3.0f * d * depth)
-                // set colour FIRST — assigning Paint.color resets alpha to opaque
+                // set colour FIRST: assigning Paint.color resets alpha to opaque
                 paint.color = Color.rgb(pr[3].toInt(), pr[4].toInt(), pr[5].toInt())
                 paint.alpha = (255 * (0.35f + 0.6f * depth.coerceIn(0f, 1f))).toInt().coerceIn(0, 255)
                 val px = mcx + pr[0] * R; val py = mcy - pr[1] * R
@@ -357,8 +497,8 @@ object ColorPickerDialog {
 
         private fun applySlice(x: Float, y: Float) {
             val r = sliceRect()
-            sat = ((x - r.left) / r.width()).coerceIn(0f, 1f)
-            valv = (1f - (y - r.top) / r.height()).coerceIn(0f, 1f)
+            chx = ((x - r.left) / r.width()).coerceIn(0f, 1f)
+            chy = (1f - (y - r.top) / r.height()).coerceIn(0f, 1f)
             onChange?.invoke(); invalidate()
         }
 
@@ -397,14 +537,24 @@ object ColorPickerDialog {
         }
 
         fun setColorExternally(c: Int) {
-            Color.colorToHSV(c, hsv)
+            val ch = rgbToChannels(space, c)
+            hue = ch[0]; chx = ch[1]; chy = ch[2]
+            sliceHueKey = Int.MIN_VALUE
             onChange?.invoke(); invalidate()
         }
+
+        // Honour the system "remove animations" setting (Settings > Accessibility, or
+        // Developer options animator scale = off). Drag-to-rotate still works.
+        private val animationsOn: Boolean
+            get() = try {
+                Settings.Global.getFloat(
+                    context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+            } catch (e: Exception) { true }
 
         // --- gentle auto-rotation of the cube while idle ---
         private val ticker = object : Choreographer.FrameCallback {
             override fun doFrame(t: Long) {
-                if (mode != Mode.CUBE) { yaw += 0.006f; invalidate() }
+                if (mode != Mode.CUBE && animationsOn) { yaw += 0.006f; invalidate() }
                 if (isAttachedToWindow) Choreographer.getInstance().postFrameCallback(this)
             }
         }
