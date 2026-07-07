@@ -63,6 +63,14 @@ class HorizKeebService : InputMethodService() {
     // Timestamp of the last text edit WE made (commit/delete) so onUpdateSelection
     // can tell our own typing apart from a user moving the caret.
     @Volatile private var lastSelfEditMs = 0L
+    // Live caret/selection, mirrored from onUpdateSelection, plus the drag-select
+    // anchor. Selection extend uses InputConnection.setSelection (works across apps,
+    // unlike a synthetic Shift+DPAD KeyEvent which Samsung One UI ignores).
+    @Volatile private var selStart = 0
+    @Volatile private var selEnd = 0
+    private var selAnchor = -1     // caret where the current select-drag began (-1 = idle)
+    private var selMoving = -1     // the moving edge, advanced per drag step
+    private var selTextLen = Int.MAX_VALUE
     // The focused field's contextual Enter action (search/go/send/…). Tracked so
     // every keyboard rebuild (pushConfig → applyConfig → buildPortrait) re-applies
     // it in the same JS batch — otherwise a rebuild leaves the Enter glyph stale
@@ -249,19 +257,45 @@ class HorizKeebService : InputMethodService() {
         }
 
         /**
-         * Extend the current selection by holding Shift while sending DPAD keys.
-         * steps<0 = extend left, steps>0 = extend right.
+         * Begin a drag-select: anchor the selection at the current caret and note
+         * the field length, so selectExtend can grow the selection with setSelection.
+         */
+        @JavascriptInterface
+        fun selectStart() {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                selAnchor = selStart.coerceAtLeast(0)
+                selMoving = selEnd.coerceAtLeast(0)
+                selTextLen = runCatching {
+                    ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.length
+                }.getOrNull() ?: Int.MAX_VALUE
+            }
+        }
+
+        /**
+         * Extend the drag-selection by [steps] characters (<0 left, >0 right). Uses
+         * InputConnection.setSelection so it works in every app, including Samsung
+         * One UI where a synthetic Shift+DPAD KeyEvent is silently dropped. Falls back
+         * to the Shift+DPAD chord only if setSelection is rejected.
          */
         @JavascriptInterface
         fun selectExtend(steps: Int) {
             handler.post {
                 val ic = currentInputConnection ?: return@post
+                if (selAnchor < 0) { selAnchor = selStart.coerceAtLeast(0); selMoving = selEnd.coerceAtLeast(0) }
+                selMoving = (selMoving + steps).coerceIn(0, selTextLen)
                 lastSelfEditMs = System.currentTimeMillis()
-                val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-                val meta = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
-                repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
-                    ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
-                    ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
+                val lo = minOf(selAnchor, selMoving)
+                val hi = maxOf(selAnchor, selMoving)
+                if (!ic.setSelection(lo, hi)) {
+                    val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                    val meta = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+                    repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
+                        ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
+                        ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
+                    }
+                } else {
+                    selStart = lo; selEnd = hi
                 }
             }
         }
@@ -1256,7 +1290,10 @@ class HorizKeebService : InputMethodService() {
         candidatesStart: Int, candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        // Mirror the live caret/selection for drag-select (setSelection-based).
+        selStart = newSelStart; selEnd = newSelEnd
         if (System.currentTimeMillis() - lastSelfEditMs < 250) return   // our own edit
+        selAnchor = -1   // the user moved the caret themselves: drop any drag-select anchor
         val v = mainView ?: return
         val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
             .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")

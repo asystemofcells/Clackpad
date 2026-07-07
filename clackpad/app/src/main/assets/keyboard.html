@@ -847,12 +847,25 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .lport-tball.engaged{z-index:50;box-shadow:inset 2px 3px 8px rgba(255,255,255,.20),inset 0 -5px 12px rgba(0,0,0,.75),0 0 0 4px rgba(0,0,0,.38),var(--tb-chrome-shadow),0 0 26px 8px var(--vs),0 12px 40px rgba(0,0,0,.7);}
 .lport-tpad-glow{position:absolute;width:50%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
   background:radial-gradient(ellipse,rgba(142,123,255,.28),transparent 70%);opacity:0;transition:opacity .16s;pointer-events:none;}
+/* Landscape trackpad precision bloom: the same dot-grid as the portrait pad,
+   blooming within the popped-out pad around the finger (--mx/--my from attachLandPad). */
+.lport-tpad::after{content:'';position:absolute;inset:0;pointer-events:none;opacity:0;z-index:2;
+  color:var(--tb-c,var(--v));
+  background-image:
+    radial-gradient(circle, currentColor 1.4px, transparent 2px),
+    repeating-linear-gradient(0deg,rgba(255,255,255,.10) 0 1px,transparent 1px 20px),
+    repeating-linear-gradient(90deg,rgba(255,255,255,.10) 0 1px,transparent 1px 20px);
+  background-size:20px 20px,100% 100%,100% 100%;background-position:center;
+  -webkit-mask:radial-gradient(circle at var(--mx,50%) var(--my,50%),#000 0%,#000 18%,transparent 54%);
+          mask:radial-gradient(circle at var(--mx,50%) var(--my,50%),#000 0%,#000 18%,transparent 54%);
+  transition:opacity .14s;}
+.lport-tpad.engaged::after{opacity:.9;}
 /* ── landscape centre console (design 2026-06-24): trackpad · scroll strip · mode/click cluster ── */
 .lport-tplabel{position:absolute;left:0;bottom:14px;width:100%;text-align:center;
   font-size:24px;letter-spacing:.22em;color:rgba(255,255,255,.34);pointer-events:none;text-transform:uppercase;}
 /* Multi-row contextual content: suggestions/emoji/stickers/GIF wrap into several
    rows and scroll vertically inside the console (design 2026-06-25). */
-.lport-strip{position:absolute;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;
+.lport-strip{position:absolute;display:flex;flex-wrap:wrap;align-content:safe center;justify-content:center;
   gap:6px 30px;overflow-x:hidden;overflow-y:auto;padding:10px 26px;box-sizing:border-box;
   -webkit-overflow-scrolling:touch;scrollbar-width:none;
   -webkit-mask-image:linear-gradient(180deg,transparent,#000 12%,#000 88%,transparent);
@@ -2185,13 +2198,16 @@ window.onAiComplete=function(arr){
 function attachOrb(el){
   let active=false,lx=0,ly=0,ax=0,ay=0,rect=null; const HX=20,HY=30;   // base steps (scaled by padSens)
   // Multi-tap state for the optional select gestures (CFG.padSelectGestures):
-  //   • double-tap-then-drag → select (left-click + drag)
+  //   • double-tap-then-drag OR long-press-then-drag → select (extend selection)
   //   • double-tap (no drag)  → select the word under the caret
   //   • triple-tap            → right-click / long-press (selection menu)
-  let startX=0,startY=0,downT=0,moved=false,selecting=false,realPtr=false;
+  let startX=0,startY=0,downT=0,moved=false,selecting=false,realPtr=false,lpTimer=0;
   let lastTapT=0,lastTapX=0,lastTapY=0,tapStreak=0;
-  const TAP_MS=320, TAP_DIST=30;
+  const TAP_MS=320, TAP_DIST=30, LONGPRESS_MS=430;
   const selectOn=()=>CFG.padSelectGestures!==false;
+  function armSelect(){ if(selecting||!selectOn()) return; selecting=true;
+    if(bridge&&bridge.selectStart) bridge.selectStart();
+    if(bridge&&bridge.vibrate&&CFG.vibrate) bridge.vibrate('action'); }
   // Two bloom scopes (CFG.padBloom): 'keyboard' → the dot-grid blooms on a
   // full-keyboard overlay (padBloomEl, never crops); 'pad' → the bloom + gridlines
   // live INSIDE the (enlarged) pad. The mask follows the finger either way.
@@ -2215,6 +2231,10 @@ function attachOrb(el){
     if(!(near&&Date.now()-lastTapT<TAP_MS)) tapStreak=0;
     // Arm a selection drag when this is the 2nd contact right after a single tap.
     selecting = selectOn() && tapStreak===1 && near && (Date.now()-lastTapT<TAP_MS);
+    if(selecting&&bridge&&bridge.selectStart) bridge.selectStart();
+    // Otherwise a long press (no movement) also arms it (more discoverable).
+    clearTimeout(lpTimer);
+    if(selectOn()&&!selecting&&!realPtr) lpTimer=setTimeout(()=>{ if(!moved) armSelect(); },LONGPRESS_MS);
     el.classList.add('engaged');
     const target=tgt();
     if(target){ rect=target.getBoundingClientRect(); if(!padMode) target.classList.add('show'); bloom(e.clientX,e.clientY); }
@@ -2225,7 +2245,7 @@ function attachOrb(el){
     e.preventDefault(); },{passive:false});
   el.addEventListener('pointermove',e=>{ if(!active) return;
     const ddx=e.clientX-lx, ddy=e.clientY-ly; lx=e.clientX; ly=e.clientY;
-    if(Math.hypot(e.clientX-startX,e.clientY-startY)>10) moved=true;
+    if(Math.hypot(e.clientX-startX,e.clientY-startY)>10){ if(!moved&&!selecting) clearTimeout(lpTimer); moved=true; }
     ax+=ddx*accelGain(ddx); ay+=ddy*accelGain(ddy);
     if(padMode) rect=el.getBoundingClientRect();   // pad grew on engage — re-read
     bloom(e.clientX,e.clientY);
@@ -2251,6 +2271,7 @@ function attachOrb(el){
         }
       }
     } else { tapStreak=0; }
+    clearTimeout(lpTimer);
     selecting=false; active=false; orbEngaged=false; el.classList.remove('engaged'); if(padBloomEl) padBloomEl.classList.remove('show');
     // Drag finished — refresh suggestions/auto-cap for the caret's final spot ONCE
     // (per-step context updates are suppressed while dragging, so the strip stays calm).
@@ -4461,25 +4482,61 @@ function attachLandPad(el,geom){
   const glow=el.querySelector('.lport-tpad-glow');
   let lx2=null,ly2=null,ax2=0,ay2=0,rect=null;
   const STEP=18,STEPV=26;
+  // Select gestures, matching the portrait pad: a double-tap-then-drag OR a
+  // long-press-then-drag extends a selection; a double-tap alone selects the word;
+  // a triple-tap opens the selection menu. Off when CFG.padSelectGestures===false.
+  const selectOn=()=>CFG.padSelectGestures!==false;
+  let startX=0,startY=0,downT=0,moved=false,selecting=false,lpTimer=0;
+  let lastTapT=0,lastTapX=0,lastTapY=0,tapStreak=0;
+  const TAP_MS=320, TAP_DIST=30, LONGPRESS_MS=430;
   // Cache the rect at touchstart — calling getBoundingClientRect() on every move
   // forces a synchronous layout each frame, which showed up as a flicker (2026-06-25).
-  function gpos(x,y){ if(glow&&rect){glow.style.left=(x-rect.left)+'px';glow.style.top=(y-rect.top)+'px';} }
+  function gpos(x,y){ if(!rect) return;
+    if(glow){glow.style.left=(x-rect.left)+'px';glow.style.top=(y-rect.top)+'px';}
+    if(rect.width){ el.style.setProperty('--mx',(((x-rect.left)/rect.width)*100).toFixed(1)+'%');
+                    el.style.setProperty('--my',(((y-rect.top)/rect.height)*100).toFixed(1)+'%'); } }
   function setGeom(g){ if(!g)return; el.style.left=g.l+'px'; el.style.top=g.t+'px'; el.style.width=g.w+'px'; el.style.height=g.h+'px'; }
-  el.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; lx2=t.clientX; ly2=t.clientY; ax2=ay2=0;
+  function armSelect(){ if(selecting||!selectOn()) return; selecting=true;
+    if(bridge&&bridge.selectStart) bridge.selectStart();
+    if(bridge&&bridge.vibrate&&CFG.vibrate) bridge.vibrate('action'); }
+  el.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; lx2=startX=t.clientX; ly2=startY=t.clientY; ax2=ay2=0; moved=false; downT=Date.now();
     el.classList.add('engaged'); if(geom)setGeom(geom.eng);   // POP to the large surface first…
     rect=el.getBoundingClientRect();                          // …then cache the enlarged rect
+    // Arm a selection drag when this is the 2nd contact right after a single tap.
+    const near=Math.hypot(t.clientX-lastTapX,t.clientY-lastTapY)<TAP_DIST;
+    if(!(near&&Date.now()-lastTapT<TAP_MS)) tapStreak=0;
+    selecting = selectOn() && tapStreak===1 && near && (Date.now()-lastTapT<TAP_MS);
+    if(selecting&&bridge&&bridge.selectStart) bridge.selectStart();
+    // Otherwise a long press (no movement) also arms it (more discoverable).
+    clearTimeout(lpTimer);
+    if(selectOn()&&!selecting) lpTimer=setTimeout(()=>{ if(!moved) armSelect(); },LONGPRESS_MS);
     if(glow)glow.style.opacity='1'; gpos(t.clientX,t.clientY); e.preventDefault(); },{passive:false});
   el.addEventListener('touchmove',e=>{ const t=e.changedTouches[0]; const dx=t.clientX-lx2,dy=t.clientY-ly2;
     lx2=t.clientX; ly2=t.clientY; gpos(lx2,ly2);
+    if(Math.hypot(t.clientX-startX,t.clientY-startY)>10){ if(!moved&&!selecting) clearTimeout(lpTimer); moved=true; }
     const ready=bridge&&bridge.pointerReady&&bridge.pointerReady();
-    if(ready){ if(bridge.padMove) bridge.padMove(dx,dy); e.preventDefault(); return; }
+    if(ready&&!selecting){ if(bridge.padMove) bridge.padMove(dx,dy); e.preventDefault(); return; }
     ax2+=dx*accelGain(dx); ay2+=dy*accelGain(dy);
     const stX=pStepX(STEP), stY=pStepY(STEPV);
-    while(Math.abs(ax2)>=stX){const s=ax2>0?1:-1;if(bridge&&bridge.moveCursor)bridge.moveCursor(s);ax2-=s*stX;}
-    while(Math.abs(ay2)>=stY){const s=ay2>0?1:-1;if(bridge&&bridge.moveCursorVert)bridge.moveCursorVert(s);ay2-=s*stY;}
+    while(Math.abs(ax2)>=stX){const s=ax2>0?1:-1;
+      if(selecting){ if(bridge&&bridge.selectExtend)bridge.selectExtend(s); } else if(bridge&&bridge.moveCursor)bridge.moveCursor(s);
+      ax2-=s*stX;}
+    if(!selecting){ while(Math.abs(ay2)>=stY){const s=ay2>0?1:-1;if(bridge&&bridge.moveCursorVert)bridge.moveCursorVert(s);ay2-=s*stY;} }
     e.preventDefault(); },{passive:false});
-  el.addEventListener('touchend',()=>{ el.classList.remove('engaged'); if(geom)setGeom(geom.base); if(glow)glow.style.opacity='0'; lx2=ly2=null; });
-  el.addEventListener('touchcancel',()=>{ el.classList.remove('engaged'); if(geom)setGeom(geom.base); if(glow)glow.style.opacity='0'; lx2=ly2=null; });
+  const finish=()=>{ clearTimeout(lpTimer); el.classList.remove('engaged'); if(geom)setGeom(geom.base); if(glow)glow.style.opacity='0'; };
+  el.addEventListener('touchend',e=>{
+    // A clean tap (no drag, quick, not a select-drag) feeds the tap streak: a
+    // double-tap selects the word, a triple-tap opens the selection menu.
+    const wasTap=!moved && !selecting && (Date.now()-downT)<TAP_MS;
+    if(wasTap){ const et=e.changedTouches[0]; const ex=et?et.clientX:lx2, ey=et?et.clientY:ly2;
+      const near=Math.hypot(ex-lastTapX,ey-lastTapY)<TAP_DIST;
+      tapStreak=(near&&Date.now()-lastTapT<TAP_MS)?tapStreak+1:1; lastTapT=Date.now(); lastTapX=ex; lastTapY=ey;
+      if(selectOn()&&tapStreak>=2){ if(bridge&&bridge.selectWord) bridge.selectWord(); if(tapStreak>=3) tapStreak=0; }
+    } else { tapStreak=0; }
+    const wasSel=selecting; finish(); selecting=false; lx2=ly2=null;
+    if(moved&&!wasSel&&bridge&&bridge.syncContext) bridge.syncContext();
+  });
+  el.addEventListener('touchcancel',()=>{ finish(); selecting=false; lx2=ly2=null; });
   el.addEventListener('click',()=>{ const ready=bridge&&bridge.pointerReady&&bridge.pointerReady();
     if(ready&&bridge.padClick)bridge.padClick(false); });
 }
