@@ -264,11 +264,22 @@ class HorizKeebService : InputMethodService() {
         fun selectStart() {
             handler.post {
                 val ic = currentInputConnection ?: return@post
-                selAnchor = selStart.coerceAtLeast(0)
-                selMoving = selEnd.coerceAtLeast(0)
-                selTextLen = runCatching {
-                    ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.length
-                }.getOrNull() ?: Int.MAX_VALUE
+                // Read the LIVE caret straight from the editor rather than trusting the
+                // cached onUpdateSelection values, which can be stale or zero right after
+                // focus (that made the anchor land at position 0 and the selection look
+                // broken). getExtractedText gives absolute offsets we can setSelection with.
+                val et = runCatching {
+                    ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+                }.getOrNull()
+                if (et != null && et.selectionStart >= 0) {
+                    selAnchor = (et.startOffset + et.selectionStart).coerceAtLeast(0)
+                    selMoving = (et.startOffset + et.selectionEnd).coerceAtLeast(0)
+                    selTextLen = et.startOffset + (et.text?.length ?: 0)
+                } else {
+                    selAnchor = selStart.coerceAtLeast(0)
+                    selMoving = selEnd.coerceAtLeast(0)
+                    selTextLen = Int.MAX_VALUE
+                }
             }
         }
 
