@@ -1302,7 +1302,10 @@ class SettingsActivity : Activity() {
             Opt("double","Double", seg = "Double"),
             Opt("heavy","Heavy", seg = "Heavy"),
             Opt("soft","Soft", seg = "Soft")
-        ), d, "The FEEL of the buzz, not just its strength. Auto is a plain graded pulse; Click/Tick/Double/Heavy/Soft use the phone's canned haptic waveforms (needs a modern vibration motor). Intensity above still scales it."))
+        ), d, "The FEEL of the buzz, not just its strength. Auto is a plain graded pulse; Click/Tick/Double/Heavy/Soft use distinct waveforms. Tap one to feel it right away.",
+            onPick = { playSelectedHaptic() }))
+        add(hint("Not every phone renders every style differently: some motors map several styles to the same buzz. Tap Test to feel the current one. If a style feels wrong, copy the device report and send it to us.", d))
+        add(hapticTestRow(d))
 
         add(sectionHeader("Per-Action Haptics", d))
         add(hint("Tune the buzz per action. 0 = silent. The master slider above scales them all. The trackpad ticks only when you engage it, not on every move.", d))
@@ -1317,6 +1320,61 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Key Click Sound", d))
         add(hint("Tap a tile to choose; tap the play button to preview. Tap Custom (paperclip) to load your own short clip (under 500 KB), copied on-device.", d))
         add(buildSoundTiles(d))
+    }
+
+    /** Fire the currently-selected haptic effect at the current intensity, so the
+     *  user can feel exactly what typing will do. Shared with the IME via Haptics. */
+    private fun playSelectedHaptic() {
+        if (!prefs.getBoolean("vibrate_on", true)) {
+            android.widget.Toast.makeText(this, "Turn on \"Vibrate on keypress\" to feel haptics.",
+                android.widget.Toast.LENGTH_SHORT).show(); return
+        }
+        val v = Haptics.vibrator(this)
+        if (v == null || !v.hasVibrator()) {
+            android.widget.Toast.makeText(this, "This device has no vibration motor.",
+                android.widget.Toast.LENGTH_SHORT).show(); return
+        }
+        val master = prefs.getInt("haptics_intensity_int", 7)
+        val key = prefs.getInt("hap_key", 10)
+        // Floor the test so it stays perceptible even at low slider values.
+        val intensity = ((master / 10f) * (key / 10f)).coerceIn(0.25f, 1f)
+        val style = prefs.getString("haptic_effect", "auto") ?: "auto"
+        if (style == "auto" || !Haptics.playStyled(v, style, intensity)) Haptics.playAuto(v, 13L, intensity)
+    }
+
+    /** Copy a plain-text device haptics report to the clipboard for the user to send. */
+    private fun copyHapticReport() {
+        val report = Haptics.report(this)
+        (getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
+            ?.setPrimaryClip(android.content.ClipData.newPlainText("Clackpad haptics", report))
+        android.widget.Toast.makeText(this,
+            "Haptics report copied. Paste it into an email or message to send it.",
+            android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    /** Test buzz + copy-report buttons for the haptics section. */
+    private fun hapticTestRow(d: Float): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, (6*d).toInt(), 0, (6*d).toInt())
+        }
+        fun btn(label: String, accent: Boolean, onTap: () -> Unit) = TextView(this).apply {
+            text = label; textSize = 13f; gravity = Gravity.CENTER
+            setTextColor(if (accent) Color.WHITE else FG)
+            setTypeface(typeface, Typeface.BOLD)
+            background = GradientDrawable().apply {
+                cornerRadius = 12*d
+                if (accent) { setColor(0x338E7BFF); setStroke((1*d).toInt().coerceAtLeast(1), 0x808E7BFF.toInt()) }
+                else { setColor(SEG); setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#2A2738")) }
+            }
+            setPadding((16*d).toInt(), (12*d).toInt(), (16*d).toInt(), (12*d).toInt())
+            setOnClickListener { onTap() }
+        }
+        row.addView(btn("Test buzz", true) { playSelectedHaptic() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(btn("Copy device report", false) { copyHapticReport() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { leftMargin = (10*d).toInt() })
+        return row
     }
 
     private fun gifsDir(): java.io.File =

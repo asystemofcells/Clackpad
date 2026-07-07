@@ -588,29 +588,21 @@ class HorizKeebService : InputMethodService() {
                 val act = prefs().getInt(actKey, actDef)
                 if (act <= 0) return@post
                 val intensity = (master / 10f) * (act / 10f)
-                // Grade by DURATION (felt on every motor — many LRAs ignore amplitude and
-                // composition scale, which is why the slider seemed dead), plus amplitude
-                // when the device actually supports it.
-                val O = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+                // Grade by DURATION (felt on every motor; many LRAs ignore amplitude and
+                // composition scale), plus amplitude when the device supports it. Haptics
+                // handles the platform specifics.
                 val base = when (type) {
                     "del" -> 9L; "action", "enter" -> 20L; "suggest", "autocorrect" -> 16L
                     "swipe" -> 26L; "trackpad" -> 8L; "trackball" -> 12L; else -> 13L
                 }
-                // Haptic EFFECT / feel — the user can pick a canned waveform (Click,
+                // Haptic EFFECT / feel: the user can pick a canned waveform (Click,
                 // Tick, Double, Heavy, Soft) instead of the plain "Auto" buzz; the
-                // per-action intensity still scales it. Falls back to the duration
-                // buzz when the device or SDK can't play the effect.
+                // per-action intensity still scales it. Haptics.playStyled falls back
+                // through primitives, a style-varied waveform, then predefined effects,
+                // so the styles stay distinct even on motors without primitive support.
                 val style = prefs().getString("haptic_effect", "auto") ?: "auto"
-                if (style != "auto" && playStyledHaptic(v, style, intensity)) return@post
-                val ms = (base * (0.25f + 1.9f * intensity)).toLong().coerceAtLeast(3L)
-                if (O) {
-                    val amp = if (v.hasAmplitudeControl())
-                        (Math.pow(intensity.toDouble(), 1.2).toFloat() * 255).toInt().coerceIn(1, 255)
-                    else android.os.VibrationEffect.DEFAULT_AMPLITUDE
-                    v.vibrate(android.os.VibrationEffect.createOneShot(ms, amp))
-                } else {
-                    @Suppress("DEPRECATION") v.vibrate(ms)
-                }
+                if (style != "auto" && Haptics.playStyled(v, style, intensity)) return@post
+                Haptics.playAuto(v, base, intensity)
             }
         }
 
@@ -818,52 +810,6 @@ class HorizKeebService : InputMethodService() {
         if (path != null && java.io.File(path).exists()) {
             customSoundId = soundPool?.load(path, 1) ?: 0
         }
-    }
-
-    /**
-     * Play a canned haptic FEEL (Click / Tick / Double / Heavy / Soft) scaled by
-     * [intensity]. Prefers API-30 composition primitives (intensity-scalable), then
-     * API-29 predefined effects. Returns false if it couldn't play (caller then
-     * falls back to the duration buzz), so unsupported devices still vibrate.
-     */
-    private fun playStyledHaptic(v: android.os.Vibrator, style: String, intensity: Float): Boolean {
-        val sdk = android.os.Build.VERSION.SDK_INT
-        val scale = intensity.coerceIn(0.05f, 1f)
-        if (sdk >= 30) {
-            val pClick = android.os.VibrationEffect.Composition.PRIMITIVE_CLICK
-            val pTick = android.os.VibrationEffect.Composition.PRIMITIVE_TICK
-            val pSoft = if (sdk >= 31) android.os.VibrationEffect.Composition.PRIMITIVE_LOW_TICK else pTick
-            val pHeavy = if (sdk >= 31) android.os.VibrationEffect.Composition.PRIMITIVE_THUD else pClick
-            val prim = when (style) {
-                "click", "double" -> pClick
-                "tick" -> pTick
-                "soft" -> pSoft
-                "heavy" -> pHeavy
-                else -> return false
-            }
-            if (!runCatching { v.areAllPrimitivesSupported(prim) }.getOrDefault(false)) return false
-            return runCatching {
-                val c = android.os.VibrationEffect.startComposition()
-                when (style) {
-                    "double" -> { c.addPrimitive(pClick, scale); c.addPrimitive(pClick, scale, 90) }
-                    "heavy" -> c.addPrimitive(prim, Math.min(1f, scale * 1.25f))
-                    else -> c.addPrimitive(prim, scale)
-                }
-                v.vibrate(c.compose()); true
-            }.getOrDefault(false)
-        }
-        if (sdk >= 29) {
-            val eff = when (style) {
-                "click" -> android.os.VibrationEffect.EFFECT_CLICK
-                "tick", "soft" -> android.os.VibrationEffect.EFFECT_TICK
-                "double" -> android.os.VibrationEffect.EFFECT_DOUBLE_CLICK
-                "heavy" -> android.os.VibrationEffect.EFFECT_HEAVY_CLICK
-                else -> return false
-            }
-            return runCatching { v.vibrate(android.os.VibrationEffect.createPredefined(eff)); true }
-                .getOrDefault(false)
-        }
-        return false
     }
 
     private fun playKeySound(type: String) {
