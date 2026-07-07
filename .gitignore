@@ -1,6 +1,7 @@
 # Android / Gradle build artifacts
 clackpad/.gradle/
 clackpad/build/
+clackpad/.kotlin/
 clackpad/app/build/
 clackpad/captures/
 clackpad/.idea/
