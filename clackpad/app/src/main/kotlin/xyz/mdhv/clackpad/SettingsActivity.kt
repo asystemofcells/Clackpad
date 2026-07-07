@@ -2222,7 +2222,8 @@ class SettingsActivity : Activity() {
             row.addView(host)
             sws.add(Sw(value, host, chip, isCustom))
         }
-        options.forEach { opt -> addChip(opt.value, View(this), false) }
+        val kind = swKindFor(key, luminous)
+        options.forEach { opt -> addChip(opt.value, CapSwatch(kind, d), false) }
         if (picker) addChip("__custom__", android.widget.FrameLayout(this), true)
 
         fun restyle() {
@@ -2235,15 +2236,28 @@ class SettingsActivity : Activity() {
                 if (sw.isCustom) {
                     val fr = sw.chip as android.widget.FrameLayout
                     fr.removeAllViews()
-                    val base = if (custom) runCatching { Color.parseColor(cur) }.getOrDefault(ACCENT)
-                               else Color.parseColor("#1E1E26")
-                    fr.background = chipBg(base, false)
-                    fr.addView(iconView("ic_dropper", 22, if (custom) Color.WHITE else SUB, d),
-                        android.widget.FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+                    if (custom) {
+                        // Show the picked custom colour as a real render too, with a
+                        // small dropper badge so it still reads as the "any colour" chip.
+                        val base = runCatching { Color.parseColor(cur) }.getOrDefault(ACCENT)
+                        fr.background = null
+                        fr.addView(CapSwatch(kind, d).apply { swColor = base },
+                            android.widget.FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                        fr.addView(iconView("ic_dropper", 16, Color.WHITE, d),
+                            android.widget.FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                                Gravity.BOTTOM or Gravity.END))
+                    } else {
+                        fr.background = chipBg(Color.parseColor("#1E1E26"), false)
+                        fr.addView(iconView("ic_dropper", 22, SUB, d),
+                            android.widget.FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+                    }
                 } else {
                     val col = options[i].swatch ?: SUB
-                    sw.chip.background = chipBg(col, luminous)
+                    val cap = sw.chip as? CapSwatch
+                    if (cap != null) cap.swColor = col else sw.chip.background = chipBg(col, luminous)
                     sw.chip.alpha = if (sel) 1f else 0.82f
                 }
             }
@@ -2270,6 +2284,128 @@ class SettingsActivity : Activity() {
         }
         restyle()
         return scroller
+    }
+
+    /** The role a colour swatch plays, so its preview is a real render of what the
+     *  colour actually changes on the keyboard rather than a flat tile. */
+    private enum class SwKind { GLYPH, ALT, CASE, FRET, TRAIL, GLOW, PLAIN }
+
+    private fun swKindFor(key: String, luminous: Boolean): SwKind = when {
+        luminous               -> SwKind.GLOW
+        key == "primary_color" -> SwKind.GLYPH
+        key == "alt_color"     -> SwKind.ALT
+        key == "colorway"      -> SwKind.CASE
+        key == "fret_colorway" -> SwKind.FRET
+        key == "glide_color"   -> SwKind.TRAIL
+        key == "glow_color"    -> SwKind.GLOW
+        else                   -> SwKind.PLAIN
+    }
+
+    /**
+     * A colour swatch that draws a real crop of the keyboard showing exactly what
+     * the colour drives: a lettered keycap for glyph colours, a tinted cap for the
+     * case colourway, a fret bar, a glide trail, or a glow orb. WYSIWYG, so picking
+     * a glyph colour shows real coloured glyphs instead of an abstract tile.
+     */
+    private inner class CapSwatch(private val kind: SwKind, private val d: Float) :
+            View(this@SettingsActivity) {
+        var swColor: Int = Color.GRAY
+            set(v) { field = v; invalidate() }
+        private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        private val rf = android.graphics.RectF()
+
+        private fun deck(c: android.graphics.Canvas, w: Float, h: Float, r: Float) {
+            p.shader = null; p.style = android.graphics.Paint.Style.FILL
+            p.color = 0xFF0C0C10.toInt()
+            rf.set(0f, 0f, w, h); c.drawRoundRect(rf, r, r, p)
+        }
+
+        /** A metallic keycap body, optionally tinted toward [tint] (the case colour). */
+        private fun cap(c: android.graphics.Canvas, l: Float, t: Float, rr: Float, bb: Float,
+                        rad: Float, tint: Int?) {
+            val top = if (tint != null) lighten(tint, 0.42f) else 0xFF54545E.toInt()
+            val mid = tint ?: 0xFF34343C.toInt()
+            val bot = if (tint != null) darken(tint, 0.42f) else 0xFF1C1C22.toInt()
+            rf.set(l, t, rr, bb)
+            p.style = android.graphics.Paint.Style.FILL
+            p.shader = android.graphics.LinearGradient(l, t, l, bb,
+                intArrayOf(top, mid, bot), null, android.graphics.Shader.TileMode.CLAMP)
+            c.drawRoundRect(rf, rad, rad, p); p.shader = null
+            p.color = 0x40FFFFFF                                   // top specular gloss
+            rf.set(l + 2f*d, t + 2f*d, rr - 2f*d, t + (bb - t) * 0.5f)
+            c.drawRoundRect(rf, rad, rad, p)
+            p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 1f*d; p.color = 0x2EFFFFFF
+            rf.set(l, t, rr, bb); c.drawRoundRect(rf, rad, rad, p)
+            p.style = android.graphics.Paint.Style.FILL
+        }
+
+        private fun glyph(c: android.graphics.Canvas, cxp: Float, cyp: Float, sizePx: Float,
+                          ch: String, col: Int) {
+            p.shader = null; p.color = col; p.textSize = sizePx
+            p.typeface = Typeface.DEFAULT_BOLD; p.textAlign = android.graphics.Paint.Align.CENTER
+            val fm = p.fontMetrics
+            c.drawText(ch, cxp, cyp - (fm.ascent + fm.descent) / 2f, p)
+        }
+
+        override fun onDraw(c: android.graphics.Canvas) {
+            val w = width.toFloat(); val h = height.toFloat(); if (w <= 0f || h <= 0f) return
+            val r = 8f * d
+            when (kind) {
+                SwKind.PLAIN -> {
+                    p.shader = null; p.style = android.graphics.Paint.Style.FILL; p.color = swColor
+                    rf.set(0f, 0f, w, h); c.drawRoundRect(rf, r, r, p)
+                }
+                SwKind.GLOW -> {
+                    p.style = android.graphics.Paint.Style.FILL
+                    p.shader = android.graphics.RadialGradient(w*0.38f, h*0.32f, w*0.66f,
+                        intArrayOf(lighten(swColor, 0.55f), swColor, darken(swColor, 0.4f)),
+                        floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
+                    rf.set(0f, 0f, w, h); c.drawRoundRect(rf, r, r, p); p.shader = null
+                    p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 1f*d; p.color = 0x2EFFFFFF
+                    c.drawRoundRect(rf, r, r, p); p.style = android.graphics.Paint.Style.FILL
+                }
+                SwKind.FRET -> {
+                    deck(c, w, h, r)
+                    val bt = h*0.40f; val bbh = h*0.60f
+                    rf.set(w*0.12f, bt, w*0.88f, bbh)
+                    p.shader = android.graphics.LinearGradient(0f, bt, 0f, bbh,
+                        intArrayOf(lighten(swColor, 0.45f), swColor, darken(swColor, 0.45f)), null,
+                        android.graphics.Shader.TileMode.CLAMP)
+                    c.drawRoundRect(rf, (bbh-bt)/2f, (bbh-bt)/2f, p); p.shader = null
+                }
+                SwKind.TRAIL -> {
+                    deck(c, w, h, r)
+                    val path = android.graphics.Path().apply {
+                        moveTo(w*0.16f, h*0.68f)
+                        quadTo(w*0.42f, h*0.16f, w*0.60f, h*0.52f)
+                        quadTo(w*0.74f, h*0.80f, w*0.86f, h*0.34f)
+                    }
+                    p.style = android.graphics.Paint.Style.STROKE
+                    p.strokeCap = android.graphics.Paint.Cap.ROUND; p.shader = null
+                    p.color = (swColor and 0x00FFFFFF) or 0x40000000; p.strokeWidth = 7f*d
+                    c.drawPath(path, p)                            // soft wide glow
+                    p.color = swColor; p.strokeWidth = 3f*d
+                    c.drawPath(path, p)                            // bright core
+                    p.style = android.graphics.Paint.Style.FILL
+                }
+                SwKind.CASE -> {
+                    deck(c, w, h, r)
+                    cap(c, w*0.14f, h*0.14f, w*0.86f, h*0.86f, r*0.8f, swColor)
+                    glyph(c, w*0.5f, h*0.5f, h*0.42f, "A", 0xFFECECEC.toInt())
+                }
+                SwKind.ALT -> {
+                    deck(c, w, h, r)
+                    cap(c, w*0.14f, h*0.14f, w*0.86f, h*0.86f, r*0.8f, null)
+                    glyph(c, w*0.44f, h*0.54f, h*0.40f, "A", 0xFFBEBEC6.toInt())
+                    glyph(c, w*0.72f, h*0.30f, h*0.26f, "#", swColor)   // alt corner symbol
+                }
+                SwKind.GLYPH -> {
+                    deck(c, w, h, r)
+                    cap(c, w*0.14f, h*0.14f, w*0.86f, h*0.86f, r*0.8f, null)
+                    glyph(c, w*0.5f, h*0.5f, h*0.46f, "A", swColor)     // the coloured glyph
+                }
+            }
+        }
     }
 
     /** Vertical metallic gradient for the car-button divider pills, matching the
