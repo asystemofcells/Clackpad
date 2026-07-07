@@ -38,9 +38,9 @@ import android.widget.TextView
  * Master/detail settings, fully programmatic (no XML). A pure-black home screen
  * (logo + section list) drills into per-section detail screens. Every control
  * uses one of three idioms from the design mockups:
- *   • sliders            — numeric ranges (key height, fret height, intensity…)
- *   • preview cards      — independent layout flags shown as mini keyboards
- *   • car-button selects — exclusive choices as a row of physical segments
+ *   • sliders            - numeric ranges (key height, fret height, intensity…)
+ *   • preview cards      - independent layout flags shown as mini keyboards
+ *   • car-button selects - exclusive choices as a row of physical segments
  *
  * A live WYSIWYG keyboard preview stays docked at the bottom of every screen, so
  * any change can be felt immediately. Prefs live in SharedPreferences("clackpad_prefs").
@@ -92,6 +92,29 @@ class SettingsActivity : Activity() {
         }
     }
 
+    /** Wraps an option icon with a tiny accent pill badge (e.g. "2x") pinned to its
+     *  top-right corner, so a double-tap gesture reads as double-tap, not single. */
+    private fun badgedIcon(icon: ImageView, badge: String, d: Float): android.widget.FrameLayout {
+        return android.widget.FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            addView(icon)
+            addView(TextView(this@SettingsActivity).apply {
+                text = badge
+                setTextColor(Color.WHITE)
+                textSize = 8.5f
+                setTypeface(typeface, Typeface.BOLD)
+                includeFontPadding = false
+                val ph = (4*d).toInt()
+                setPadding(ph, (1*d).toInt(), ph, (1*d).toInt())
+                background = GradientDrawable().apply { cornerRadius = 100f; setColor(ACCENT) }
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { gravity = Gravity.TOP or Gravity.END; topMargin = (-4*d).toInt(); marginEnd = (-6*d).toInt() }
+            })
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -99,14 +122,14 @@ class SettingsActivity : Activity() {
         billing = BillingManager(this) { _ ->
             runOnUiThread { notifyChanged(); if (currentSection == "advanced") showSection("advanced") }
         }.also { runCatching { it.start() } }
-        // The docked preview IS the keyboard here — never raise the system IME.
+        // The docked preview IS the keyboard here - never raise the system IME.
         window.setSoftInputMode(
             android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
             android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
         density = resources.displayMetrics.density
         val d = density
 
-        // Transparent so the animated asterisk backdrop shows through on the home.
+        // Transparent so the static asterisk backdrop shows through on the home.
         contentHolder = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((22*d).toInt(), (20*d).toInt(), (22*d).toInt(), (18*d).toInt())
@@ -126,8 +149,11 @@ class SettingsActivity : Activity() {
         outer.addView(buildPreviewDock(d))
 
         val root = android.widget.FrameLayout(this).apply { setBackgroundColor(BG) }
-        asteriskField = AsteriskField(this)
-        root.addView(asteriskField, android.widget.FrameLayout.LayoutParams(
+        backdrop = View(this).apply {
+            val bgId = resources.getIdentifier("settings_backdrop", "drawable", packageName)
+            if (bgId != 0) setBackgroundResource(bgId)
+        }
+        root.addView(backdrop, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(outer)
         rootFrame = root
@@ -141,7 +167,7 @@ class SettingsActivity : Activity() {
     }
 
     private var rootFrame: android.widget.FrameLayout? = null
-    private var asteriskField: AsteriskField? = null
+    private var backdrop: View? = null
     private var billing: BillingManager? = null
 
     override fun onResume() {
@@ -156,7 +182,7 @@ class SettingsActivity : Activity() {
         refreshPreview()
     }
 
-    override fun onPause() { asteriskField?.stop(); super.onPause() }
+    override fun onPause() { super.onPause() }
 
     // The IME picker and overlay-permission prompts are dialogs that don't
     // trigger onResume, so the checklist ticks would go stale. Re-render when the
@@ -186,7 +212,7 @@ class SettingsActivity : Activity() {
     private fun showHome() {
         currentSection = null
         val d = density
-        asteriskField?.apply { visibility = View.VISIBLE; start() }
+        backdrop?.visibility = View.VISIBLE
         contentHolder.removeAllViews()
         contentHolder.scrollToTop()
 
@@ -232,7 +258,7 @@ class SettingsActivity : Activity() {
     private fun showSection(id: String) {
         currentSection = id
         val d = density
-        asteriskField?.apply { stop(); visibility = View.GONE }
+        backdrop?.visibility = View.GONE
         val sv = contentHolder.parent as? ScrollView
         val savedY = if (keepScrollOnce) sv?.scrollY ?: 0 else 0
         contentHolder.removeAllViews()
@@ -438,7 +464,7 @@ class SettingsActivity : Activity() {
         ), d, "The letter arrangement. QWERTZ (German/Central-Europe) swaps Y and Z; AZERTY (French) uses the A-Z-E-R-T-Y top row."))
 
         add(boolCar("Uppercase keycaps", "caps_on_keys", true, d,
-            "Always print the letters in CAPITALS on the keys (classic hardware look). Turn off to show lowercase keys that switch to uppercase only while Shift or Caps-Lock is on."))
+            "Print letters in CAPITALS on the keys. Turn off for lowercase that shifts up only with Shift or Caps-Lock."))
 
         add(carSelect("Action / Enter Key", "enter_action", "auto", listOf(
             Opt("auto","Auto", seg = "Auto"),
@@ -457,7 +483,7 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("Alt Symbol Gesture", d))
         add(carSelect(null, "alt_gesture", "doubletap", listOf(
-            Opt("doubletap","Double Tap", icon = "ic_tap"),
+            Opt("doubletap","Double Tap", icon = "ic_tap", badge = "2x"),
             Opt("swipe","Swipe / Flick", icon = "ic_swipe"),
             Opt("hold","Long Press", icon = "ic_hold"),
             Opt("off","Off", icon = "ic_power", danger = true)
@@ -552,7 +578,7 @@ class SettingsActivity : Activity() {
             "Function-row icons stay dull and glow white when tapped or active, instead of turning violet."))
 
         add(sectionHeader("Trackpad Row", d))
-        add(hint("This is your actual function row. Hold and drag a tile to move it; drag a tile UP into the tray to remove it, or drag one DOWN from the tray to add it. The trackpad/stick can go anywhere, you can leave blank gaps, and you can keep as few or as many icons per side as you like — like editing a favourites bar.", d))
+        add(hint("Your live function row. Hold and drag a tile to move it. Drag a tile up to remove it, or drag one down to add it. The trackpad can go anywhere, and blank gaps are fine.", d))
         add(rowEditor(d))
 
         add(sectionHeader("Alt Symbol Glyphs", d))
@@ -639,7 +665,7 @@ class SettingsActivity : Activity() {
             Opt("metal","Metal",     swatch = 0xFF3D4046.toInt()),
             Opt("glass","Glass",     swatch = 0xFFCFCFD4.toInt()),
             Opt("fret","Fret-match", swatch = 0xFFB0B0B0.toInt())
-        ), d, "Real textures behind the engraved chin text (leather, carbon fibre, marble, wood, brushed metal, or etched glass), bottom-aligned and fit to the chin. Or match your fret colour, or tap the eyedropper for any solid colour. Watch it live below.", picker = true))
+        ), d, "Textures behind the chin text: leather, carbon, marble, wood, metal, or glass. Or match your fret colour, or pick any solid colour.", picker = true))
         add(actionButton("Use a custom image…", d) { pickChinImage() })
         if ((prefs.getString("chin_bg", "") ?: "").startsWith("url(")) {
             add(actionButton("Clear chin image", d) {
@@ -785,7 +811,7 @@ class SettingsActivity : Activity() {
             // gallery of stick skins.
             if (isJoy) {
                 add(sectionHeader("Joystick Style", d))
-                add(hint("Pick a stick — it goes live in the preview below.", d))
+                add(hint("Pick a stick. It goes live in the preview below.", d))
                 add(joyStyleScroller(d))
                 return
             }
@@ -815,7 +841,7 @@ class SettingsActivity : Activity() {
 
     /**
      * The plus picker: device in the centre, colour neighbours on the horizontal
-     * arm, ring neighbours on the vertical arm. A drag locks to ONE axis — swipe
+     * arm, ring neighbours on the vertical arm. A drag locks to ONE axis - swipe
      * horizontally to step the colour, vertically to step the ring (coverflow
      * falloff toward the arms). Updates in place; no scroll jump.
      */
@@ -964,7 +990,7 @@ class SettingsActivity : Activity() {
     }
 
     /**
-     * A horizontal coverflow strip of cursor previews (orb or pad). Scroll it —
+     * A horizontal coverflow strip of cursor previews (orb or pad). Scroll it -
      * the centred tile magnifies and becomes the pick; the last tile is an
      * eyedropper for any custom colour. Used for both the cursor colour and the
      * ring colour (ring=true renders the device in a neutral colour with the ring).
@@ -1013,7 +1039,7 @@ class SettingsActivity : Activity() {
         val fr = android.widget.FrameLayout(this)
         if (isOrb) {
             // A glossy ball that (nearly) fills the tile, wrapped by a THIN chrome rim
-            // hugging its edge — proportioned like the real trackball, not a big hoop
+            // hugging its edge - proportioned like the real trackball, not a big hoop
             // around a small dot. The ball always shows its own colour (even with a ring).
             val base = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#8E7BFF") }.getOrDefault(ACCENT)
             val ringW = (sizePx * 0.055f).toInt().coerceAtLeast((1.5f*d).toInt())
@@ -1029,7 +1055,7 @@ class SettingsActivity : Activity() {
             })
         } else {
             // Straight-on (orthogonal) flat pad; the ring is a rounded-rect FRAME
-            // drawn by the same drawable — never a circle.
+            // drawn by the same drawable - never a circle.
             val tint = runCatching { Color.parseColor(if (colourVal.startsWith("#")) colourVal else "#C9C9C9") }.getOrDefault(0xFFC9C9C9.toInt())
             fr.addView(View(this).apply {
                 background = PerspectivePad(tint, d, ringColor)
@@ -1267,7 +1293,7 @@ class SettingsActivity : Activity() {
         ), d, "The FEEL of the buzz, not just its strength. Auto is a plain graded pulse; Click/Tick/Double/Heavy/Soft use the phone's canned haptic waveforms (needs a modern vibration motor). Intensity above still scales it."))
 
         add(sectionHeader("Per-Action Haptics", d))
-        add(hint("Tune the buzz for each kind of feedback independently. 0 = silent for that action; the master slider above scales them all. The trackpad is kept a subtle tick by default, firing only when you engage it — not on every move.", d))
+        add(hint("Tune the buzz per action. 0 = silent. The master slider above scales them all. The trackpad ticks only when you engage it, not on every move.", d))
         add(intSlider("Typing keys", "hap_key", 0, 10, 10, d, null))
         add(intSlider("Delete", "hap_del", 0, 10, 10, d, null))
         add(intSlider("Enter / action key", "hap_enter", 0, 10, 10, d, null))
@@ -1370,11 +1396,11 @@ class SettingsActivity : Activity() {
         }
         add(boolCar("AI next-word predictions", "ai_predict", true, d, "Augments suggestions with on-device AI when supported; falls back to the dictionary otherwise."))
         add(boolCar("Smart sentence complete", "ai_complete", false, d, "Shows a “Complete” chip at the end of a sentence."))
-        add(hint("Three ways to power the AI tools: Gemini Nano built into supported phones (many Pixels and flagships), your own API key for any OpenAI-compatible service, or a downloadable open-source model that runs fully on-device.", d))
+        add(hint("Three ways to power AI tools: built-in Gemini Nano, your own API key, or a downloadable on-device model.", d))
         add(hint("On-device AI runs entirely on your device; no text leaves it. The optional setting below is the only thing that can use the network.", d))
 
         add(sectionHeader("Bring Your Own AI", d))
-        add(hint("Off by default. Switch it on and enter your own OpenAI-compatible endpoint + key to power Rewrite & Complete on ANY device (even without on-device AI). Text is sent ONLY to the endpoint you set, ONLY when you tap an AI action. Your key is stored on this device only and never shared with us.", d))
+        add(hint("Off by default. Enter your own OpenAI-compatible endpoint and key to power Rewrite and Complete on any device. Text is sent only to your endpoint, only when you tap an AI action. Your key stays on this device.", d))
         add(boolCar("Use my own AI endpoint", "byo_enabled", false, d, "Routes AI Rewrite & Complete to your endpoint instead of on-device."))
         add(byoField("Endpoint URL", "byo_endpoint", "https://api.openai.com/v1/chat/completions", false, d))
         add(byoField("API key", "byo_key", "sk-…", true, d))
@@ -1386,7 +1412,7 @@ class SettingsActivity : Activity() {
         add(hint(if (have)
             "Model ready (${sizeMb} MB). Runs fully on-device, with no network at all once downloaded. Turn it on to power Rewrite & Complete locally."
         else
-            "Download a MediaPipe .task LLM (e.g. a Gemma model) to run AI entirely on-device. It works on far more phones than the flagship-only on-device AI, and never uses the network once downloaded. Models are large (often 0.5–2 GB).", d))
+            "Download a MediaPipe .task LLM (e.g. Gemma) to run AI on-device. It works on far more phones and never uses the network once downloaded. Models are large, often 0.5 to 2 GB.", d))
         add(byoField("Model URL (.task)", "localmodel_url", "https://…/model.task", false, d))
         val statusTv = TextView(this).apply {
             text = if (have) "Status: ready" else "Status: not downloaded"
@@ -1526,7 +1552,7 @@ class SettingsActivity : Activity() {
         buildProSection(d)
     }
 
-    /** Clackpad Pro — one-time unlock. Lists perks; shows Unlock (with live price)
+    /** Clackpad Pro - one-time unlock. Lists perks; shows Unlock (with live price)
      *  or an "unlocked" state, plus Restore. The whole keyboard stays free. */
     private fun buildProSection(d: Float) {
         add(sectionHeader("Clackpad Pro", d))
@@ -1721,7 +1747,7 @@ class SettingsActivity : Activity() {
             setPadding(0, (if (big) 16 else 6).times(d).toInt(), 0, 0)
         }
         // Use the monochrome vector (white asterisk on transparent) so the logo
-        // looks crisp at any size and matches the adaptive icon's intent — not the
+        // looks crisp at any size and matches the adaptive icon's intent - not the
         // legacy keycap PNG which shows a white keycap with a black asterisk.
         val monoId = resources.getIdentifier("ic_launcher_monochrome", "drawable", packageName)
         val logoId = if (monoId != 0) monoId else resources.getIdentifier("ic_keys", "drawable", packageName)
@@ -1738,13 +1764,13 @@ class SettingsActivity : Activity() {
     private data class Opt(
         val value: String, val label: String,
         val icon: String? = null, val swatch: Int? = null, val seg: String? = null,
-        val danger: Boolean = false
+        val danger: Boolean = false, val badge: String? = null   // e.g. "2x" to signal a double-tap gesture
     )
 
     /**
      * Car-button exclusive select (per the mockups): a flat dark bar of physical
      * segments split by tall metallic dividers. The chosen segment's glyph lights
-     * up bright white — or red for a destructive “Off” — and its name shows
+     * up bright white - or red for a destructive “Off” - and its name shows
      * beneath. No highlight box. Writes [key] as a String pref unless [onPick] is
      * supplied (then the caller persists the derived value).
      */
@@ -1788,7 +1814,7 @@ class SettingsActivity : Activity() {
         }
         // The SAME seated metallic pill as every other car-button. On colour rows
         // the area flanking the pill is filled with the neighbouring colours (not
-        // dark) so the colour butts straight up to the pill — no grey/dark strip.
+        // dark) so the colour butts straight up to the pill - no grey/dark strip.
         fun divider(leftCol: Int?, rightCol: Int?): View {
             val fr = android.widget.FrameLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(pillW, LinearLayout.LayoutParams.MATCH_PARENT)
@@ -1830,7 +1856,10 @@ class SettingsActivity : Activity() {
                 setPadding((4*d).toInt(), (12*d).toInt(), (4*d).toInt(), (12*d).toInt())
             }
             when {
-                opt.icon != null -> seg.addView(iconView(opt.icon, 38, SUB, d))
+                opt.icon != null -> {
+                    val iv = iconView(opt.icon, 38, SUB, d)
+                    seg.addView(if (opt.badge != null) badgedIcon(iv, opt.badge, d) else iv)
+                }
                 opt.swatch != null -> { /* whole segment is filled with the colour in restyle() */ }
                 // Only used where an icon truly can't convey it (ctrl/alt, languages):
                 // render in refined SMALL CAPS, true to the car-button style.
@@ -1889,6 +1918,8 @@ class SettingsActivity : Activity() {
                     when (val child = seg.getChildAt(0)) {
                         is ImageView -> child.setColorFilter(tint)
                         is TextView -> child.setTextColor(tint)
+                        // badged icon: tint the icon (child 0), leave the badge pill styled
+                        is android.widget.FrameLayout -> (child.getChildAt(0) as? ImageView)?.setColorFilter(tint)
                         else -> {}
                     }
                 }
@@ -2390,7 +2421,7 @@ class SettingsActivity : Activity() {
             if (snapId != 0) frame.addView(android.widget.ImageView(this).apply {
                 setImageResource(snapId)
                 // the snapshot already carries the keyboard's dark deck, so fill the
-                // whole tile with it (CENTER_CROP) — reads as a real keyboard crop.
+                // whole tile with it (CENTER_CROP) - reads as a real keyboard crop.
                 scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
                 layoutParams = android.widget.FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER)
@@ -2468,7 +2499,7 @@ class SettingsActivity : Activity() {
         val base = GradientDrawable(GradientDrawable.Orientation.TL_BR, body).apply {
             cornerRadius = r; setStroke((1*d).toInt(), 0x2EFFFFFF)
         }
-        // top specular gloss — bigger/wetter for candy, faint for blocky
+        // top specular gloss - bigger/wetter for candy, faint for blocky
         val glossTop = when (shape) { "candy" -> 0xCCFFFFFF.toInt(); "jellybean" -> 0x99FFFFFF.toInt(); "blocky" -> 0x22FFFFFF.toInt(); else -> 0x60FFFFFF.toInt() }
         val gloss = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(glossTop, 0x00FFFFFF)).apply { cornerRadius = r }
@@ -2537,7 +2568,7 @@ class SettingsActivity : Activity() {
             else           -> { setGradientCenter(0.42f, 0.36f)
                 colors = intArrayOf(lighten(baseColor, 0.55f), baseColor, darken(baseColor, 0.30f)) }
         }
-        // No ring/border at all — the bare sphere reads cleaner.
+        // No ring/border at all - the bare sphere reads cleaner.
     }
 
     /** Inline boolean rendered as a compact On/Off car button. */
@@ -3130,7 +3161,7 @@ class SettingsActivity : Activity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT, (46*d).toInt(), Gravity.CENTER)
             })
         }
-        // ▶ preview — hidden for Silent, and for Custom until a clip is loaded
+        // ▶ preview - hidden for Silent, and for Custom until a clip is loaded
         val canPlay = value != "off" && (value != "custom" || customUploaded())
         if (canPlay) {
             frame.addView(TextView(this).apply {

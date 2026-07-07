@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static, tiled light-grey asterisk watermark. Replaces the animated
+     AsteriskField (a software-layer blur loop that janked at 1440p). Crisp at
+     any density and zero per-frame cost. -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/asterisk_tile"
+    android:tileMode="repeat"
+    android:gravity="top|start" />
