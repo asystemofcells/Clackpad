@@ -65,7 +65,19 @@ class SettingsActivity : Activity() {
     private var density = 1f
     private var currentSection: String? = null
 
-    private fun notifyChanged() = refreshPreview()
+    // Live-preview refresh is expensive (a full WebView keyboard rebuild at native
+    // resolution). Coalesce bursts of config changes (slider drags, coverflow
+    // scrolls, per-character text edits) into ONE rebuild, and skip the rebuild
+    // entirely when the resulting config is byte-for-byte unchanged. This is the
+    // main fix for the config-screen jank (esp. on high-res 120Hz panels).
+    private val previewHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val refreshRunnable = Runnable { refreshPreview() }
+    private var lastPreviewJson: String? = null
+
+    private fun notifyChanged() {
+        previewHandler.removeCallbacks(refreshRunnable)
+        previewHandler.postDelayed(refreshRunnable, 60)
+    }
 
     // ── sections ─────────────────────────────────────────────────────────────
     private data class Section(val id: String, val title: String, val icon: String)
@@ -3017,7 +3029,7 @@ class SettingsActivity : Activity() {
             }, "AndroidBridge")
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
-                    previewReady = true; refreshPreview()
+                    previewReady = true; lastPreviewJson = null; refreshPreview()   // fresh document: force the first apply
                 }
             }
             loadUrl("file:///android_asset/keyboard.html?mode=port")
@@ -3244,8 +3256,9 @@ class SettingsActivity : Activity() {
         // (where you arrange stickers). Elsewhere it would sit stuck over the preview
         // with no way to dismiss it, so gate it on the current section.
         val stickerEdit = currentSection == "appearance"
-        pv.evaluateJavascript(
-            "typeof applyConfig==='function' && applyConfig(${KbConfig.buildPreviewJson(prefs, AiEngine.isSupported(this), stickerEdit)})", null
-        )
+        val json = KbConfig.buildPreviewJson(prefs, AiEngine.isSupported(this), stickerEdit)
+        if (json == lastPreviewJson) return   // config unchanged: skip the costly rebuild
+        lastPreviewJson = json
+        pv.evaluateJavascript("typeof applyConfig==='function' && applyConfig($json)", null)
     }
 }
