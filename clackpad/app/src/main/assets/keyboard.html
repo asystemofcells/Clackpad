@@ -1560,6 +1560,7 @@ const CFG={
   glowColor:'#8E7BFF',       // secondary accent / glow colour (suggestions, orb, highlights)
   iconGlow:true,             // function-strip/toolbar icons glow white on tap instead of turning violet
   capsOnKeys:true,           // keycaps always uppercase (true) vs follow shift/caps-lock case (false)
+  preview:false,             // true only for the settings live-preview/showcase (non-typing): suppresses autocap-arming so resting keycap case is visible
   capsBar:true,              // soft-plastic CAPS-lock LED bar below the spacebar
   capsMode:'caps',           // what the LED shows: 'caps' | 'battery' (level colour, pulses while charging)
   capsColor:'#3DA5FF',       // colour the CAPS bar glows when caps-lock is on
@@ -2552,6 +2553,7 @@ function realBefore(n){
   return typedBuffer.slice(-n);
 }
 function checkAutoCap(){
+  if(CFG.preview){ shiftOn=false; return; }  // preview shows resting keycaps (no autocap), so the "uppercase keycaps" toggle is visible
   if(!CFG.autocap) return;
   // Use our synchronous local buffer (NOT textBeforeCursor — commitText is async,
   // so the field read would be stale and miss the just-typed "." or space).
