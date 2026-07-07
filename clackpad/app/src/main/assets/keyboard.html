@@ -3085,9 +3085,9 @@ function mkBBkey(opt){
     }
     if(!portEmoji && altGestureFire(reg, dist, held)) return;
     if(dist<14){
-      // Per-action haptic: Enter and Delete get their own feel; Backspace's buzz is
-      // fired inside doDeleteBack (also on key-repeat), so skip the generic one here.
-      if(fn===BKSP){ /* del haptic handled in doDeleteBack */ }
+      // Per-action haptic. Backspace gets its own 'del' feel on a tap (key-repeat
+      // fires its own buzz in startDelRepeat); everything else routes through fbForKey.
+      if(fn===BKSP){ if(bridge&&bridge.vibrate&&(CFG.vibrate||(CFG.keySound&&CFG.keySound!=='off'))) bridge.vibrate('del'); }
       else fbForKey(fn);
       if(fn) onFn(fn);
       else if(reg) pressKey(reg, held);
