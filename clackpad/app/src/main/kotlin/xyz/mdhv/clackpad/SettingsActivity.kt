@@ -1859,6 +1859,7 @@ class SettingsActivity : Activity() {
             return fr
         }
         val segViews = ArrayList<Triple<String, LinearLayout, Boolean>>()
+        val nameLabels = ArrayList<TextView>()   // transient labels flashed on press-hold (B1)
         options.forEachIndexed { i, opt ->
             if (i > 0) container.addView(divider(options[i-1].swatch, opt.swatch))
             val seg = LinearLayout(this).apply {
@@ -1881,9 +1882,33 @@ class SettingsActivity : Activity() {
                     setTextColor(SUB); gravity = Gravity.CENTER
                 })
             }
+            // Hidden name label under icon options (icons alone can be ambiguous). It is
+            // INVISIBLE (reserves space, no layout jump) and flashed on press-hold below.
+            if (opt.icon != null) {
+                val nameLbl = TextView(this).apply {
+                    text = opt.label; textSize = 9.5f; setTextColor(SUB)
+                    gravity = Gravity.CENTER; maxLines = 1
+                    setPadding(0, (3*d).toInt(), 0, 0)
+                    visibility = View.INVISIBLE
+                }
+                seg.addView(nameLbl); nameLabels.add(nameLbl)
+            }
             container.addView(seg)
             segViews.add(Triple(opt.value, seg, opt.danger))
         }
+        // Press-and-hold anywhere on the option row briefly flashes every option's
+        // name, so icon-only choices are identifiable without committing to one.
+        fun flashNames() {
+            for (lbl in nameLabels) {
+                lbl.animate().cancel()
+                lbl.alpha = 0f; lbl.visibility = View.VISIBLE
+                lbl.animate().alpha(1f).setDuration(120).withEndAction {
+                    lbl.animate().alpha(0f).setStartDelay(1100).setDuration(320)
+                        .withEndAction { lbl.visibility = View.INVISIBLE }.start()
+                }.start()
+            }
+        }
+        segViews.forEach { (_, seg, _) -> seg.setOnLongClickListener { flashNames(); true } }
         val presetValues = options.map { it.value }
         // Optional "custom colour" segment that opens the HSV picker.
         if (picker) {
@@ -2799,11 +2824,29 @@ class SettingsActivity : Activity() {
             setPadding(0, (18*d).toInt(), 0, (2*d).toInt())
         }
 
-    private fun hint(msg: String, d: Float): TextView =
-        TextView(this).apply {
+    // Hints are collapsed behind a small "i" so options stay uncluttered (their
+    // rendered previews + press-hold labels usually say enough); tap to reveal.
+    private fun hint(msg: String, d: Float): View {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val body = TextView(this).apply {
             text = msg; textSize = 12.5f; setTextColor(HINT)
             setPadding(0, (3*d).toInt(), 0, (4*d).toInt())
+            visibility = View.GONE
         }
+        val toggle = TextView(this).apply {
+            text = "ⓘ  What’s this?"
+            textSize = 11.5f; setTextColor(SUB); letterSpacing = 0.02f
+            setPadding(0, (3*d).toInt(), 0, (3*d).toInt())
+            isClickable = true
+            setOnClickListener {
+                val show = body.visibility != View.VISIBLE
+                body.visibility = if (show) View.VISIBLE else View.GONE
+                text = if (show) "ⓘ  Hide" else "ⓘ  What’s this?"
+            }
+        }
+        col.addView(toggle); col.addView(body)
+        return col
+    }
 
     private fun simpleWatcher(onChange: (String) -> Unit) = object : TextWatcher {
         override fun afterTextChanged(s: Editable?) = onChange(s?.toString() ?: "")
