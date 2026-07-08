@@ -1403,6 +1403,13 @@ class HorizKeebService : InputMethodService() {
                         }
                         return null
                     }
+                    // The "Full" dictionary tier: a bundled asset, served the same way as GIFs
+                    // above (modern WebView blocks file:// fetch of sibling assets outright).
+                    if (u.host == "dict.clackpad.local") {
+                        return runCatching {
+                            android.webkit.WebResourceResponse("text/plain", "utf-8", assets.open("dict_full_en.txt"))
+                        }.getOrNull()
+                    }
                     return super.shouldInterceptRequest(view, request)
                 }
             }
@@ -1564,6 +1571,7 @@ class HorizKeebService : InputMethodService() {
         val aiPredict    = p.getBoolean("ai_predict", true)
         val aiComplete   = p.getBoolean("ai_complete", false)
         val lang2        = (p.getString("lang2", "off") ?: "off")
+        val dictTier     = (p.getString("dict_tier", "compact") ?: "compact")
         val snippets     = snippetsJson(p.getString("snippets", "") ?: "")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
@@ -1575,7 +1583,7 @@ class HorizKeebService : InputMethodService() {
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems",""" +
             """"portCursor":"$portCursor","joyStyle":"$joyStyle","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
-            """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
+            """"codeMode":$currentCodeMode,"lang2":"$lang2","dictTier":"$dictTier","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
             """"inputMode":"$currentInputMode"}"""
     }
 

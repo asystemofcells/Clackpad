@@ -375,6 +375,7 @@ class SettingsActivity : Activity() {
         SearchEntry("trackpad", "Joystick style", "Joystick Style", "nub analog reactor halo chrome skin"),
         SearchEntry("trackpad", "Trackball colour and ring", null, "orb colour color luminous glow ring marble"),
         SearchEntry("typing", "Autocorrect", null, "spelling correction typos fix words strength aggressive gentle"),
+        SearchEntry("typing", "Dictionary size", "Dictionary Size", "compact full glide word list vocabulary size reference"),
         SearchEntry("typing", "Extra dictionaries", "Extra Dictionaries", "tech slang names words packs vocabulary"),
         SearchEntry("typing", "Personal dictionary", "Personal Dictionary", "my words custom add learn vocabulary"),
         SearchEntry("typing", "Never correct", "Never Correct", "exceptions dont change ignore words blacklist"),
@@ -1471,6 +1472,12 @@ class SettingsActivity : Activity() {
             Opt("balanced","Balanced", seg = "Std"),
             Opt("aggressive","Aggressive", seg = "Bold")
         ), d, "Gentle fixes only known typos (teh becomes the). Balanced adds confident one-letter fixes. Aggressive also corrects fat-finger and two-letter slips. Valid words are never changed."))
+
+        add(sectionHeader("Dictionary Size", d))
+        add(carSelect(null, "dict_tier", "compact", listOf(
+            Opt("compact","Compact", seg = "3K"),
+            Opt("full","Full", seg = "60K")
+        ), d, "Compact covers everyday typing with about 3,000 common words. Full adds roughly 60,000 more (less common words, names, jargon) for broader glide-typing and spelling correction. Full is bundled with the app and loads once on first use; both stay fully on-device, no network."))
 
         add(sectionHeader("Extra Dictionaries", d))
         add(hint("Add specialist words to suggestions and spell-check. On-device only.", d))
@@ -3830,6 +3837,18 @@ class SettingsActivity : Activity() {
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
                     previewReady = true; lastPreviewJson = null; refreshPreview()   // fresh document: force the first apply
+                }
+                // Same "Full" dictionary asset serving as HorizKeebService: modern WebView
+                // blocks file:// fetch of a sibling asset outright.
+                override fun shouldInterceptRequest(
+                    view: WebView, request: android.webkit.WebResourceRequest
+                ): android.webkit.WebResourceResponse? {
+                    if (request.url.host == "dict.clackpad.local") {
+                        return runCatching {
+                            android.webkit.WebResourceResponse("text/plain", "utf-8", assets.open("dict_full_en.txt"))
+                        }.getOrNull()
+                    }
+                    return super.shouldInterceptRequest(view, request)
                 }
             }
             loadUrl("file:///android_asset/keyboard.html?mode=port")
