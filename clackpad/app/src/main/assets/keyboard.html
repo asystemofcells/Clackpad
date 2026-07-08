@@ -680,7 +680,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   font-size:27px;font-weight:700;line-height:1;color:currentColor;}
 .bbclip-done{flex:0 0 auto;width:214px;margin:16px 16px 16px 9px;position:relative;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
-  border-radius:28px;background:var(--v);color:#fff;cursor:pointer;user-select:none;}
+  border-radius:42px;background:var(--v);color:#fff;cursor:pointer;user-select:none;}
 .bbclip-done::before{content:'';position:absolute;left:-9px;top:50%;transform:translateY(-50%);
   width:1px;height:72px;background:rgba(255,255,255,.14);}
 .bbclip-done:active{filter:brightness(1.08);}
@@ -723,16 +723,17 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbgif-scroll::-webkit-scrollbar{display:none;}
 .bbgif-masonry{height:100%;display:flex;flex-flow:column wrap;align-content:flex-start;
   gap:16px;padding:16px 16px 16px 0;box-sizing:border-box;}
-.bbgif-cell{flex:0 0 auto;width:300px;border-radius:14px;overflow:hidden;background:#d7d7d7;cursor:pointer;}
+.bbgif-cell{flex:0 0 auto;width:300px;border-radius:24px;overflow:hidden;background:#d7d7d7;cursor:pointer;}
 .bbgif-cell img{width:100%;height:100%;object-fit:cover;display:block;}
 .bbgif-cell:active{filter:brightness(.85);}
 
 /* Symbols: category strip across the top + a 9-wide glyph grid. */
 .bbsym-wrap{flex:1;display:flex;flex-direction:column;min-height:0;}
 .bbsym-cats{flex:0 0 auto;display:flex;justify-content:space-between;align-items:flex-start;padding:30px 46px 22px;}
-.bbsym-cat{position:relative;color:#7e7e88;font-size:34px;font-weight:600;cursor:pointer;white-space:nowrap;padding-top:12px;}
+.bbsym-cat{position:relative;color:#7e7e88;font-size:34px;font-weight:600;cursor:pointer;white-space:nowrap;padding-top:16px;}
 .bbsym-cat.on{color:#fff;}
-.bbsym-cat.on::before{content:'';position:absolute;top:-4px;left:0;width:44px;height:4px;border-radius:2px;background:#fff;}
+.bbsym-cat.on::before{content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);
+  width:38px;height:5px;border-radius:3px;background:#fff;}
 .bbsym-scroll{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;}
 .bbsym-scroll::-webkit-scrollbar{display:none;}
 .bbsym-grid{display:grid;grid-template-columns:repeat(9,1fr);gap:10px;padding:6px 30px 24px;}
@@ -768,7 +769,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbai-chipm .lock{position:absolute;top:14px;right:16px;color:#cfcbe6;opacity:.7;}
 .bbai-chipm .lock svg{width:32px;height:32px;stroke:currentColor;fill:none;}
 .bbai-getbtn{align-self:center;display:flex;align-items:center;gap:16px;cursor:pointer;user-select:none;
-  color:#fff;font-size:34px;font-weight:600;padding:24px 46px;border-radius:24px;background:var(--v);}
+  color:#fff;font-size:34px;font-weight:600;padding:24px 46px;border-radius:38px;background:var(--v);}
 .bbai-getbtn:active{filter:brightness(1.08);}
 .bbai-getbtn svg{width:38px;height:38px;stroke:currentColor;fill:none;}
 
@@ -780,17 +781,18 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbstk-grid{height:100%;display:grid;grid-template-rows:1fr 1fr;grid-auto-flow:column;
   grid-auto-columns:min-content;gap:18px;padding:22px 22px 22px 0;box-sizing:border-box;align-items:center;justify-items:center;}
 .bbstk-cell{width:252px;height:252px;display:flex;align-items:center;justify-content:center;
-  border-radius:22px;font-size:150px;line-height:1;cursor:pointer;}
+  border-radius:30px;font-size:150px;line-height:1;cursor:pointer;}
 .bbstk-cell:active{background:rgba(255,255,255,.06);}
 .bbstk-cell img{width:100%;height:100%;object-fit:contain;}
 
-/* Voice: concentric sonar rings behind a big mic. */
+/* Voice: concentric sonar rings behind a big mic. Rings are explicit circles
+   (equal width/height) sized in JS from the panel's own content box, so they
+   stay true circles instead of getting clipped into ovals in a short, wide
+   keyboard panel. */
 .bbvoice{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;}
-.bbvoice-rings{position:absolute;left:50%;top:50%;width:190px;height:190px;border-radius:50%;
-  transform:translate(-50%,-50%);background:rgba(46,46,104,.42);
-  box-shadow:0 0 0 140px rgba(38,38,92,.30),0 0 0 300px rgba(30,30,74,.22),0 0 0 470px rgba(24,24,60,.14);}
-.bbvoice-rings.on{background:rgba(96,80,220,.5);
-  box-shadow:0 0 0 140px rgba(78,64,190,.34),0 0 0 300px rgba(60,50,150,.24),0 0 0 470px rgba(46,38,116,.16);}
+.bbvoice-ring{position:absolute;left:50%;top:50%;border-radius:50%;background:rgba(46,46,104,.30);
+  transform:translate(-50%,-50%);}
+.bbvoice-ring.on{background:rgba(96,80,220,.34);}
 .bbvoice-mic{position:relative;z-index:1;color:#fff;cursor:pointer;transition:transform .06s;}
 .bbvoice-mic svg{width:126px;height:126px;}
 .bbvoice-mic.on{color:var(--v);}
@@ -807,7 +809,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbsign-x{top:34px;}
 .bbsign-clear{top:152px;}
 .bbsign-insert{position:absolute;bottom:36px;right:44px;z-index:2;display:none;align-items:center;gap:12px;
-  padding:24px 46px;border-radius:26px;background:var(--v);color:#fff;font-size:32px;font-weight:600;cursor:pointer;}
+  padding:24px 46px;border-radius:38px;background:var(--v);color:#fff;font-size:32px;font-weight:600;cursor:pointer;}
 .bbsign-insert.show{display:flex;}
 .bbsign-insert svg{width:40px;height:40px;stroke:currentColor;fill:none;stroke-width:2;}
 
@@ -3912,7 +3914,13 @@ function renderClipTab(){
     flow.addEventListener('scroll',()=>applyFlowMag(flow),{passive:true});
     centerFlowPad(flow); const f0=flow.querySelector('.bbclip-card'); if(f0) centerStripOn(flow,f0); applyFlowMag(flow); return;
   }
-  clips.forEach(function(txt){
+  // Loop the coverflow when there's more than one clip: render THREE copies of the
+  // set (prev/current/next) and, on scroll, silently jump back by exactly one set's
+  // width whenever the centred card drifts into a copy, so swiping past either end
+  // wraps around instead of hitting a wall. A single clip can't meaningfully loop.
+  const loop=clips.length>1;
+  const renderList=loop?clips.concat(clips,clips):clips;
+  renderList.forEach(function(txt){
     const card=document.createElement('div'); card.className='bbclip-card';
     const t=document.createElement('div'); t.className='bbclip-ctext'; t.textContent=txt;
     card.append(t);
@@ -3928,10 +3936,30 @@ function renderClipTab(){
     flow.appendChild(card);
   });
   clipBodyEl.appendChild(flow);
-  flow.addEventListener('scroll',()=>applyFlowMag(flow),{passive:true});
   centerFlowPad(flow);
-  const firstCard=flow.querySelector('.bbclip-card'); if(firstCard) centerStripOn(flow,firstCard);
+  const cards=[...flow.querySelectorAll('.bbclip-card')];
+  const startCard=cards[loop?clips.length:0];
+  if(startCard) centerStripOn(flow,startCard);
   applyFlowMag(flow);
+  if(loop){
+    let ticking=false;
+    flow.addEventListener('scroll',()=>{
+      applyFlowMag(flow);
+      if(ticking) return; ticking=true;
+      requestAnimationFrame(()=>{
+        ticking=false;
+        const oneSet=cards[clips.length].offsetLeft-cards[0].offsetLeft;
+        if(!oneSet) return;
+        const midStart=cards[clips.length].offsetLeft;
+        const midEnd=cards[2*clips.length-1].offsetLeft+cards[2*clips.length-1].offsetWidth;
+        const center=flow.scrollLeft+flow.clientWidth/2;
+        if(center<midStart) flow.scrollLeft+=oneSet;
+        else if(center>midEnd) flow.scrollLeft-=oneSet;
+      });
+    },{passive:true});
+  } else {
+    flow.addEventListener('scroll',()=>applyFlowMag(flow),{passive:true});
+  }
 }
 /** "GIFs" tab: search + recents rail on the left, a horizontal masonry of GIF
  *  thumbnails on the right. Empty → grey placeholder tiles (tap to open Config). */
@@ -4054,10 +4082,13 @@ function showStickers(){ panelTab='sticker'; showClipboard(); }
 window.showStickers=showStickers;
 
 /* ── Voice dictation tab ─────────────────────────────────────────────────── */
-let voiceState='off', voicePartialEl=null, voiceMicEl=null;
+let voiceState='off', voicePartialEl=null, voiceMicEl=null, voiceRingEls=null;
 function renderVoiceTab(){
   const wrap=document.createElement('div'); wrap.className='bbvoice';
-  const rings=document.createElement('div'); rings.className='bbvoice-rings'+(voiceState==='on'?' on':''); wrap.appendChild(rings);
+  voiceRingEls=[0.30,0.52,0.74,0.96].map(function(f){
+    const r=document.createElement('div'); r.className='bbvoice-ring'+(voiceState==='on'?' on':''); r._f=f;
+    wrap.appendChild(r); return r;
+  });
   voiceMicEl=document.createElement('div'); voiceMicEl.className='bbvoice-mic'+(voiceState==='on'?' on':'');
   voiceMicEl.innerHTML=VOICE_MIC;
   voiceMicEl.addEventListener('click',()=>{ if(bridge&&bridge.startVoice) bridge.startVoice(); });
@@ -4065,10 +4096,16 @@ function renderVoiceTab(){
   voicePartialEl=document.createElement('div'); voicePartialEl.className='bbvoice-partial'; wrap.appendChild(voicePartialEl);
   if(voiceState==='on'||voiceState==='error'){
     const status=document.createElement('div'); status.className='bbvoice-status';
-    status.textContent = voiceState==='on' ? 'Listening… tap to stop' : 'Enable the mic in Clackpad Config under Voice';
+    status.textContent = voiceState==='on' ? 'Listening, tap to stop' : 'Enable the mic in Clackpad Config under Voice';
     wrap.appendChild(status);
   }
   clipBodyEl.appendChild(wrap);
+  // Size the rings from the panel's OWN box (min of width/height) so the outermost
+  // ring never exceeds the short dimension: real circles, never clipped into ovals.
+  requestAnimationFrame(function(){
+    const d=Math.min(wrap.clientWidth,wrap.clientHeight)*0.92;
+    voiceRingEls.forEach(function(r){ const s=Math.round(d*r._f); r.style.width=s+'px'; r.style.height=s+'px'; });
+  });
 }
 function onVoiceState(s){ voiceState=s||'off';
   if(panelTab==='voice' && clipPanelEl && clipPanelEl.classList.contains('show')) buildClipboard();
