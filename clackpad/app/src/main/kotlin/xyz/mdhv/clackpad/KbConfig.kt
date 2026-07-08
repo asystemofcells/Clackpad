@@ -26,6 +26,29 @@ object KbConfig {
     }
 
     /**
+     * The ctrl combo map (letter -> command) as a JSON object string for CFG.
+     * Reads the user's "ctrl_combos" pref when it parses as a JSON object of
+     * known commands; otherwise the built-in A/C/V/X/Z/Y defaults.
+     */
+    fun ctrlCombosJson(p: SharedPreferences): String {
+        val def = """{"a":"selectall","c":"copy","v":"paste","x":"cut","z":"undo","y":"redo"}"""
+        val raw = p.getString("ctrl_combos", "") ?: ""
+        if (raw.isBlank()) return def
+        return runCatching {
+            val o = org.json.JSONObject(raw)
+            val ok = org.json.JSONObject()
+            val actions = setOf("selectall", "copy", "paste", "cut", "undo", "redo")
+            for (k in o.keys()) {
+                val letter = k.lowercase()
+                val act = o.optString(k, "")
+                if (letter.length == 1 && letter[0] in 'a'..'z' && act in actions)
+                    ok.put(letter, act)
+            }
+            if (ok.length() > 0) ok.toString() else def
+        }.getOrDefault(def)
+    }
+
+    /**
      * Portrait canvas height in 1637-wide design units — identical formula to
      * HorizKeebService.portraitCanvasHeight(), so the Settings/home preview docks
      * at the exact height & shape of the real IME (WYSIWYG).
@@ -111,6 +134,7 @@ object KbConfig {
         ).joinToString(",")
         val ambientGlyph = p.getBoolean("ambient_glyph", false)
         val modSymbols   = p.getBoolean("mod_symbols", false)
+        val ctrlCombos   = ctrlCombosJson(p)
         val keySound     = (p.getString("key_sound", "off") ?: "off")
         // Candy/Jellybean/Blocky are parked; clamp any stuck value to soft so it
         // can't override the colourway on the live keys.
@@ -152,7 +176,7 @@ object KbConfig {
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +
-            """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems","portCursor":"$portCursor","joyStyle":"$joyStyle","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":$chinEdit,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems","portCursor":"$portCursor","joyStyle":"$joyStyle","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":$chinEdit,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect",""" +
             // preview:true marks the non-typing showcase/live-preview so it renders resting

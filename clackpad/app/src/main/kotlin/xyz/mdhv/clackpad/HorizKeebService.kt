@@ -203,6 +203,18 @@ class HorizKeebService : InputMethodService() {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 val c = ch.lowercase().firstOrNull() ?: return@post
+                // Resolve the letter through the user's combo map (Config > Layout >
+                // Ctrl Key Combos); the built-in A/C/V/X/Z/Y assignments are the default.
+                val action = runCatching {
+                    org.json.JSONObject(prefs().getString("ctrl_combos", "") ?: "")
+                        .optString(c.toString(), "")
+                }.getOrDefault("").ifEmpty {
+                    when (c) {
+                        'a' -> "selectall"; 'c' -> "copy"; 'v' -> "paste"
+                        'x' -> "cut"; 'z' -> "undo"; 'y' -> "redo"
+                        else -> return@post
+                    }
+                }
                 // Prefer the editor's own context-menu actions. A synthetic Ctrl+key
                 // KeyEvent is silently ignored by many editors (notably Samsung One UI
                 // text fields, e.g. the S24), so copy/paste/select-all appeared dead
@@ -210,22 +222,18 @@ class HorizKeebService : InputMethodService() {
                 // editing commands and works across apps. undo/redo IDs only exist on
                 // API 33+, so fall back to the Ctrl chord there and on older platforms.
                 val sdk = android.os.Build.VERSION.SDK_INT
-                val menuId = when (c) {
-                    'a' -> android.R.id.selectAll
-                    'c' -> android.R.id.copy
-                    'v' -> android.R.id.paste
-                    'x' -> android.R.id.cut
-                    'z' -> if (sdk >= 33) android.R.id.undo else 0
-                    'y' -> if (sdk >= 33) android.R.id.redo else 0
+                val menuId = when (action) {
+                    "selectall" -> android.R.id.selectAll
+                    "copy" -> android.R.id.copy
+                    "paste" -> android.R.id.paste
+                    "cut" -> android.R.id.cut
+                    "undo" -> if (sdk >= 33) android.R.id.undo else 0
+                    "redo" -> if (sdk >= 33) android.R.id.redo else 0
                     else -> return@post
                 }
                 if (menuId != 0) { ic.performContextMenuAction(menuId); return@post }
-                // Ctrl chord fallback (undo/redo on API < 33).
-                val code = when (c) {
-                    'z' -> KeyEvent.KEYCODE_Z
-                    'y' -> KeyEvent.KEYCODE_Y
-                    else -> return@post
-                }
+                // Ctrl chord fallback (undo/redo on API < 33) with the pressed letter.
+                val code = if (c in 'a'..'z') KeyEvent.KEYCODE_A + (c - 'a') else return@post
                 val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
                 val t = android.os.SystemClock.uptimeMillis()
                 ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
@@ -606,13 +614,16 @@ class HorizKeebService : InputMethodService() {
                     "del" -> 9L; "action", "enter" -> 20L; "suggest", "autocorrect" -> 16L
                     "swipe" -> 26L; "trackpad" -> 8L; "trackball" -> 12L; else -> 13L
                 }
-                // Haptic EFFECT / feel: the user can pick a canned waveform (Click,
-                // Tick, Double, Heavy, Soft) instead of the plain "Auto" buzz; the
-                // per-action intensity still scales it. Haptics.playStyled falls back
-                // through primitives, a style-varied waveform, then predefined effects,
-                // so the styles stay distinct even on motors without primitive support.
-                val style = prefs().getString("haptic_effect", "auto") ?: "auto"
-                if (style != "auto" && Haptics.playStyled(v, style, intensity)) return@post
+                // Haptic EFFECT / feel: each action can carry its OWN style (Config >
+                // Feedback > Per-Action Haptics), falling back to the global effect.
+                // "custom" plays the imported Workbench waveform. Haptics.playStyled
+                // falls back through primitives, a style-varied waveform, then
+                // predefined effects, so styles stay distinct on most motors.
+                val perStyle = prefs().getString(actKey.replace("hap_", "hap_style_"), "") ?: ""
+                val style = perStyle.ifEmpty { prefs().getString("haptic_effect", "auto") ?: "auto" }
+                if (style == "custom" &&
+                    Haptics.playCustom(v, prefs().getString("custom_haptic", null), intensity)) return@post
+                if (style != "auto" && style != "custom" && Haptics.playStyled(v, style, intensity)) return@post
                 Haptics.playAuto(v, base, intensity)
             }
         }
@@ -940,7 +951,7 @@ class HorizKeebService : InputMethodService() {
     // ──────────────────────────────────────────────
     private val TIP_NOTIFS = listOf(
         "Swipe the spacebar right for a comma, left for a period.",
-        "Scrub left–right across the keys to clear the whole field.",
+        "Scrub left-right across the keys to clear the whole field.",
         "Tap the side rail to switch to one-handed typing.",
         "Long-press a key to type its alternate symbol.",
         "Open Clackpad Settings to theme keys, add rows, and more."
@@ -1511,6 +1522,7 @@ class HorizKeebService : InputMethodService() {
         ).joinToString(",")
         val ambientGlyph = p.getBoolean("ambient_glyph", false)
         val modSymbols   = p.getBoolean("mod_symbols", false)
+        val ctrlCombos   = KbConfig.ctrlCombosJson(p)
         val keySound     = (p.getString("key_sound", "off") ?: "off")
         // Candy/Jellybean/Blocky are parked; clamp any stuck value to soft.
         val keyStyle     = (p.getString("key_style", "soft") ?: "soft")
@@ -1555,7 +1567,7 @@ class HorizKeebService : InputMethodService() {
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems",""" +
-            """"portCursor":"$portCursor","joyStyle":"$joyStyle","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"portCursor":"$portCursor","joyStyle":"$joyStyle","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
             """"inputMode":"$currentInputMode"}"""
