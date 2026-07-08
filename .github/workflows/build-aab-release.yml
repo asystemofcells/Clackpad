@@ -1,8 +1,9 @@
 name: Build Signed Release AAB
 
 # Manual-only: produces a Play-ready, signed Android App Bundle (.aab) for the
-# closed-testing track. Download it from the run's Artifacts and upload to the
-# Play Console. (Kept separate from the debug-APK workflow.)
+# closed-testing track. Published to a reused prerelease Release (tag
+# aab-release-latest), NOT an Actions artifact, so it does not consume Actions
+# storage. Download it from Releases and upload to the Play Console.
 on:
   workflow_dispatch:
 
@@ -13,6 +14,8 @@ concurrency:
 jobs:
   bundle:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -49,10 +52,17 @@ jobs:
           CLACKPAD_KEY_PASSWORD: ${{ secrets.CLACKPAD_KEY_PASSWORD }}
         run: ./gradlew bundleRelease
 
-      - name: Upload AAB artifact
-        uses: actions/upload-artifact@v4
+      # Publish to a reused prerelease Release instead of an artifact: Releases do
+      # not count against Actions storage, and reusing one tag replaces the asset
+      # each run so old bundles never pile up.
+      - name: Publish AAB to Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: clackpad-release-aab
-          path: clackpad/app/build/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
-          retention-days: 14
+          tag_name: aab-release-latest
+          name: "Clackpad signed AAB (latest)"
+          draft: false
+          prerelease: true
+          body: |
+            Latest Play-ready signed Android App Bundle, built from commit ${{ github.sha }}.
+            Download app-release.aab below and upload it to the Play Console.
+          files: clackpad/app/build/outputs/bundle/release/app-release.aab

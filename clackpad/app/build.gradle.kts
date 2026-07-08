@@ -58,7 +58,10 @@ android {
             isMinifyEnabled = false
             // Bundle native debug symbols so Play can symbolicate crashes in the
             // ML Kit / MediaPipe .so libraries (clears the "no debug symbols" warning).
-            ndk { debugSymbolLevel = "FULL" }
+            // SYMBOL_TABLE keeps function names for symbolication but omits the full
+            // DWARF debug info, so the bundle is far smaller (less Actions/repo storage
+            // and a smaller download) while still satisfying Play's requirement.
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
