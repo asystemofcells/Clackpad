@@ -233,14 +233,84 @@ class SettingsActivity : Activity() {
             text = "Clackpad Config"; textSize = 24f; setTextColor(FG)
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             letterSpacing = 0.08f; gravity = Gravity.CENTER
-            setPadding(0, (10*d).toInt(), 0, (26*d).toInt())
+            setPadding(0, (10*d).toInt(), 0, (18*d).toInt())
         })
-        // Until the keyboard is enabled & selected, surface the to-dos as an open
-        // checklist; once done it disappears and lives only in Get Set up.
-        if (!setupComplete()) contentHolder.addView(homeSetupCard(d))
-        SECTIONS.forEach { s ->
-            contentHolder.addView(homeRow(s, d))
+        // Mac-style settings search: matches names, hints AND similar meanings
+        // ("vibration" finds Haptics, "theme" finds colours). Results replace the
+        // section list as you type and jump straight to the matching group.
+        val listHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun renderList(q: String) {
+            listHolder.removeAllViews()
+            val query = q.trim()
+            if (query.length < 2) {
+                if (!setupComplete()) listHolder.addView(homeSetupCard(d))
+                SECTIONS.forEach { s -> listHolder.addView(homeRow(s, d)) }
+                return
+            }
+            val hits = searchSettings(query)
+            if (hits.isEmpty()) {
+                listHolder.addView(TextView(this).apply {
+                    text = "No settings match \"$query\""
+                    textSize = 14f; setTextColor(SUB); gravity = Gravity.CENTER
+                    setPadding(0, (24*d).toInt(), 0, 0)
+                })
+                return
+            }
+            hits.forEach { h -> listHolder.addView(searchResultRow(h, d)) }
         }
+        contentHolder.addView(searchField(d) { q -> renderList(q) })
+        contentHolder.addView(listHolder)
+        renderList("")
+    }
+
+    /** The recessed search box on the config home. */
+    private fun searchField(d: Float, onChange: (String) -> Unit): View {
+        val box = EditText(this).apply {
+            hint = "Search settings"; setHintTextColor(SUB); setTextColor(FG); textSize = 15f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            maxLines = 1
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0A0A10")); cornerRadius = 13*d
+                setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#2A2738"))
+            }
+            setPadding((16*d).toInt(), (12*d).toInt(), (16*d).toInt(), (12*d).toInt())
+            compoundDrawablePadding = (10*d).toInt()
+            addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(s: Editable?) { onChange(s?.toString() ?: "") }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            })
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, (14*d).toInt())
+            addView(box, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    private fun searchResultRow(h: SearchEntry, d: Float): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((14*d).toInt(), (12*d).toInt(), (14*d).toInt(), (12*d).toInt())
+            isClickable = true
+            background = GradientDrawable().apply {
+                setColor(CARD); cornerRadius = 14*d
+                setStroke((1*d).toInt(), Color.parseColor("#23202F"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (8*d).toInt() }
+            setOnClickListener { showSection(h.section, h.anchor) }
+        }
+        row.addView(TextView(this).apply {
+            text = h.title; textSize = 15.5f; setTextColor(FG); setTypeface(typeface, Typeface.BOLD)
+        })
+        row.addView(TextView(this).apply {
+            val sec = SECTIONS.firstOrNull { it.id == h.section }?.title ?: h.section
+            text = "in $sec"; textSize = 12f; setTextColor(SUB)
+        })
+        return row
     }
 
     private fun homeRow(s: Section, d: Float): View {
@@ -267,7 +337,84 @@ class SettingsActivity : Activity() {
      *  (e.g. after picking a colour deep in the list). */
     private fun reRenderSection() { keepScrollOnce = true; currentSection?.let { showSection(it) } }
 
-    private fun showSection(id: String) {
+    /**
+     * The settings search index. Each entry names a control group, its home
+     * section, the section-header anchor to scroll to, and a bag of SYNONYMS so
+     * "vibration" finds haptics and "theme" finds colours (Mac-settings style).
+     */
+    private data class SearchEntry(val section: String, val title: String, val anchor: String?, val keys: String)
+    private val SEARCH_INDEX = listOf(
+        SearchEntry("setup", "Enable the keyboard", "Setup", "activate turn on select input method ime install start"),
+        SearchEntry("setup", "Quick theme", "Make it yours", "theme colour color style look skin preset"),
+        SearchEntry("keys", "Extra rows and rails", "Extra Rows & Rails", "number row punctuation adaptive side rails layout keys extra"),
+        SearchEntry("keys", "Alt symbol gesture", "Alt Symbol Gesture", "double tap long press symbols corner alternate"),
+        SearchEntry("keys", "Landscape layout", "Landscape Layout", "horizontal rotate orientation console linear split width"),
+        SearchEntry("keys", "One-handed mode", "One-handed", "single hand thumb reachability small rail"),
+        SearchEntry("keys", "Modifier labels", "Modifier Labels", "ctrl alt mac glyphs control option labels"),
+        SearchEntry("keys", "Ctrl key combos", "Ctrl Key Combos", "shortcuts copy paste cut select all undo redo control commands custom keyboard shortcuts"),
+        SearchEntry("appearance", "Keys and case colour", "Keys & Case Colour", "theme colour color colourway colorway black silver violet forest skin"),
+        SearchEntry("appearance", "Keycap shape", "Keycap Shape", "keys form soft sharp angled silhouette bevel style"),
+        SearchEntry("appearance", "Glide trail", "Glide Trail", "swipe trace comet colour color length ribbon gesture typing"),
+        SearchEntry("appearance", "Fret colour", "Fret Colour", "bars metallic silver gold strips dividers colour color"),
+        SearchEntry("appearance", "Glyph colour", "Glyph Colour", "letters font text print colour color brightness glow gradient shimmer shift effect"),
+        SearchEntry("appearance", "Alt symbol glyphs", "Alt Symbol Glyphs", "corner symbols small characters colour color effect"),
+        SearchEntry("appearance", "Glow and accent colour", "Glow / Accent Colour", "highlight suggestions accent violet tint colour color"),
+        SearchEntry("appearance", "CAPS-lock light", "CAPS-lock Light", "indicator lamp led battery underglow shift caps"),
+        SearchEntry("appearance", "Bottom chin", "Bottom Chin", "bar bottom area height zoom watermark"),
+        SearchEntry("appearance", "Chin decoration", "Chin Decoration", "stickers background image leather carbon marble customise"),
+        SearchEntry("appearance", "Trackpad row layout", "Trackpad Row", "function row icons rearrange order drag customise toolbar"),
+        SearchEntry("trackpad", "Cursor control", "Cursor Control", "trackpad trackball joystick pointer mouse pad cursor off"),
+        SearchEntry("trackpad", "Precision bloom", "Precision Bloom", "dot grid magnifier overlay zoom fine control"),
+        SearchEntry("trackpad", "Trackpad spacing", "Trackpad Row Spacing", "gap padding breathing room row height"),
+        SearchEntry("trackpad", "Two-finger gestures", "Two-finger Gestures", "volume word jump multitouch swipe"),
+        SearchEntry("trackpad", "Cursor feel", "Cursor Feel", "sensitivity speed acceleration fast slow"),
+        SearchEntry("trackpad", "Joystick style", "Joystick Style", "nub analog reactor halo chrome skin"),
+        SearchEntry("trackpad", "Trackball colour and ring", null, "orb colour color luminous glow ring marble"),
+        SearchEntry("typing", "Autocorrect", null, "spelling correction typos fix words strength aggressive gentle"),
+        SearchEntry("typing", "Extra dictionaries", "Extra Dictionaries", "tech slang names words packs vocabulary"),
+        SearchEntry("typing", "Personal dictionary", "Personal Dictionary", "my words custom add learn vocabulary"),
+        SearchEntry("typing", "Never correct", "Never Correct", "exceptions dont change ignore words blacklist"),
+        SearchEntry("typing", "Second language", "Second Language", "bilingual spanish french german language multilingual"),
+        SearchEntry("typing", "Voice, draw and sign", "Voice, Draw & Sign", "dictation speech speak handwriting write microphone sign"),
+        SearchEntry("typing", "Snippets", "Snippets", "text expansion shortcuts abbreviation macros templates"),
+        SearchEntry("feedback", "Vibration on keypress", null, "haptics buzz vibrate feedback touch"),
+        SearchEntry("feedback", "Haptics intensity", null, "vibration strength power buzz level"),
+        SearchEntry("feedback", "Haptic effect", null, "vibration style feel click tick double heavy soft buzz type"),
+        SearchEntry("feedback", "Per-action haptics", "Per-Action Haptics", "vibration delete enter trackpad different individual custom buzz per key"),
+        SearchEntry("feedback", "Custom haptic import", "Custom Haptic (Workbench)", "workbench import json waveform designer vibration pattern audio"),
+        SearchEntry("feedback", "Key click sound", "Key Click Sound", "audio click typewriter sound effects volume custom wav"),
+        SearchEntry("feedback", "Key press popup", null, "bubble preview letter popup show"),
+        SearchEntry("gifs", "My GIFs", null, "stickers animations import clips media"),
+        SearchEntry("ai", "Predictions and smart complete", null, "suggestions next word ai autocomplete sentence"),
+        SearchEntry("ai", "Bring your own AI", "Bring Your Own AI", "llm api remote model gpt claude custom rewrite"),
+        SearchEntry("ai", "On-device model", "Downloadable On-device Model", "local llm download gemma offline private"),
+        SearchEntry("advanced", "Backup and restore", "Backup & Restore", "export import settings save transfer config json"),
+        SearchEntry("advanced", "Clackpad Pro", "Clackpad Pro", "purchase unlock premium buy upgrade billing"),
+        SearchEntry("about", "About Clackpad", null, "version links privacy policy website contact apps")
+    )
+
+    /** All query words must match (prefix) somewhere in title+synonyms+section. */
+    private fun searchSettings(q: String): List<SearchEntry> {
+        val words = q.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (words.isEmpty()) return emptyList()
+        fun hay(e: SearchEntry): String {
+            val sec = SECTIONS.firstOrNull { it.id == e.section }?.title ?: ""
+            return (e.title + " " + e.keys + " " + sec + " " + (e.anchor ?: "")).lowercase()
+        }
+        return SEARCH_INDEX.mapNotNull { e ->
+            val h = hay(e); val toks = h.split(Regex("[^a-z0-9]+"))
+            if (!words.all { w -> toks.any { it.startsWith(w) } }) return@mapNotNull null
+            // rank: title-word prefix beats synonym-only matches
+            val titleToks = e.title.lowercase().split(Regex("[^a-z0-9]+"))
+            val score = words.count { w -> titleToks.any { it.startsWith(w) } }
+            e to score
+        }.sortedByDescending { it.second }.map { it.first }
+    }
+
+    private fun showSection(id: String) = showSection(id, null)
+
+    /** Show a section; when [anchor] names a group header, scroll to it and flash it. */
+    private fun showSection(id: String, anchor: String?) {
         currentSection = id
         val d = density
         backdrop?.visibility = View.GONE
@@ -307,6 +454,22 @@ class SettingsActivity : Activity() {
         }
         keepScrollOnce = false
         notifyChanged()
+
+        // Search navigation: scroll to the matching group header and flash it.
+        if (anchor != null) contentHolder.post {
+            val want = anchor.uppercase()
+            var target: TextView? = null
+            for (i in 0 until contentHolder.childCount) {
+                val c = contentHolder.getChildAt(i)
+                if (c is TextView && c.text?.toString() == want) { target = c; break }
+            }
+            target?.let { tv ->
+                (contentHolder.parent as? ScrollView)?.smoothScrollTo(0, (tv.top - (12 * d)).toInt())
+                val orig = tv.currentTextColor
+                tv.setTextColor(ACCENT)
+                tv.postDelayed({ tv.setTextColor(orig) }, 1600)
+            }
+        }
     }
 
     private fun add(v: View) = contentHolder.addView(v)
@@ -525,6 +688,86 @@ class SettingsActivity : Activity() {
         ), d, "Plain text labels or the Mac control/option glyphs.") { v ->
             prefs.edit().putBoolean("mod_symbols", v == "mac").apply()
         })
+
+        add(sectionHeader("Ctrl Key Combos", d))
+        add(hint("Pick which letter runs each command while ctrl is engaged. The mapped keys light up on the keyboard whenever ctrl is held, so the shortcuts are always visible.", d))
+        add(ctrlComboEditor(d))
+    }
+
+    /** Editable letter assignments for the ctrl commands (stored as JSON letter to
+     *  action in "ctrl_combos"; the keyboard lights the mapped keys while ctrl is on). */
+    private fun ctrlComboEditor(d: Float): View {
+        data class Cmd(val action: String, val label: String, val defLetter: String)
+        val cmds = listOf(
+            Cmd("copy", "Copy", "c"), Cmd("paste", "Paste", "v"), Cmd("cut", "Cut", "x"),
+            Cmd("selectall", "Select all", "a"), Cmd("undo", "Undo", "z"), Cmd("redo", "Redo", "y"))
+        // current letter per action, from the stored map (letter -> action)
+        val cur = HashMap<String, String>()   // action -> letter
+        runCatching {
+            val o = org.json.JSONObject(prefs.getString("ctrl_combos", "") ?: "")
+            for (k in o.keys()) cur[o.optString(k)] = k.lowercase()
+        }
+        if (cur.isEmpty()) cmds.forEach { cur[it.action] = it.defLetter }
+        val fields = HashMap<String, EditText>()
+        fun persist() {
+            val o = org.json.JSONObject()
+            for (c in cmds) {
+                val letter = fields[c.action]?.text?.toString()?.trim()?.lowercase() ?: ""
+                if (letter.length == 1 && letter[0] in 'a'..'z') o.put(letter, c.action)
+            }
+            prefs.edit().putString("ctrl_combos", o.toString()).apply()
+            notifyChanged()
+        }
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        cmds.chunked(2).forEach { pair ->
+            val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            pair.forEach { c ->
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    background = GradientDrawable().apply {
+                        setColor(CARD); cornerRadius = 14*d
+                        setStroke((1*d).toInt(), Color.parseColor("#23202F"))
+                    }
+                    setPadding((14*d).toInt(), (10*d).toInt(), (10*d).toInt(), (10*d).toInt())
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        .apply { rightMargin = (8*d).toInt(); bottomMargin = (8*d).toInt() }
+                }
+                cell.addView(TextView(this).apply {
+                    text = c.label; textSize = 14f; setTextColor(FG)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                val field = EditText(this).apply {
+                    setText(cur[c.action] ?: ""); textSize = 16f; setTextColor(ACCENT)
+                    typeface = Typeface.MONOSPACE; gravity = Gravity.CENTER
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    filters = arrayOf(android.text.InputFilter.LengthFilter(1))
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#0A0A10")); cornerRadius = 10*d
+                        setStroke((1*d).toInt(), Color.parseColor("#2A2738"))
+                    }
+                    setPadding(0, (8*d).toInt(), 0, (8*d).toInt())
+                    layoutParams = LinearLayout.LayoutParams((44*d).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+                    addTextChangedListener(object : TextWatcher {
+                        override fun afterTextChanged(s: Editable?) {
+                            val v = (s?.toString() ?: "").lowercase()
+                            // a letter can only run ONE command: typing it here clears
+                            // it from any other command's field
+                            if (v.length == 1) fields.forEach { (a, f) ->
+                                if (a != c.action && f.text.toString().lowercase() == v) f.setText("")
+                            }
+                            persist()
+                        }
+                        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, cc: Int) {}
+                        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, cc: Int) {}
+                    })
+                }
+                fields[c.action] = field
+                cell.addView(field)
+                rowv.addView(cell)
+            }
+            grid.addView(rowv)
+        }
+        return grid
     }
 
     private fun modSymToString() = if (prefs.getBoolean("mod_symbols", false)) "mac" else "text"
@@ -1308,14 +1551,24 @@ class SettingsActivity : Activity() {
         add(hapticTestRow(d))
 
         add(sectionHeader("Per-Action Haptics", d))
-        add(hint("Tune the buzz per action. 0 = silent. The master slider above scales them all. The trackpad ticks only when you engage it, not on every move.", d))
+        add(hint("Tune each action's strength AND feel. 0 = silent; the master slider scales them all. \"Follow\" uses the global effect above; the chips play a preview as you pick. The trackpad ticks only when you engage it, not on every move.", d))
         add(intSlider("Typing keys", "hap_key", 0, 10, 10, d, null))
+        add(hapStyleChips("key", d))
         add(intSlider("Delete", "hap_del", 0, 10, 10, d, null))
+        add(hapStyleChips("del", d))
         add(intSlider("Enter / action key", "hap_enter", 0, 10, 10, d, null))
+        add(hapStyleChips("enter", d))
         add(intSlider("Suggestion pick", "hap_suggest", 0, 10, 10, d, null))
+        add(hapStyleChips("suggest", d))
         add(intSlider("Trackpad", "hap_trackpad", 0, 10, 2, d, "Engage tick only. Set to 0 for no trackpad vibration at all."))
+        add(hapStyleChips("trackpad", d))
         add(intSlider("Trackball / joystick", "hap_trackball", 0, 10, 5, d, null))
+        add(hapStyleChips("trackball", d))
         add(boolCar("Vibrate on autocorrect", "vibrate_autocorrect", false, d, "A small nudge whenever a word is auto-corrected on space."))
+
+        add(sectionHeader("Custom Haptic (Workbench)", d))
+        add(hint("Design an effect in the Haptics + Audio Workbench, export the waveform as JSON (name, timings, amplitudes), and import it here; pick \"Custom\" on any action above to use it. Workbench WAV exports load as key sounds below via the Custom tile.", d))
+        add(hapticImportRow(d))
 
         add(sectionHeader("Key Click Sound", d))
         add(hint("Tap a tile to choose; tap the play button to preview. Tap Custom (paperclip) to load your own short clip (under 500 KB), copied on-device.", d))
@@ -1324,7 +1577,11 @@ class SettingsActivity : Activity() {
 
     /** Fire the currently-selected haptic effect at the current intensity, so the
      *  user can feel exactly what typing will do. Shared with the IME via Haptics. */
-    private fun playSelectedHaptic() {
+    private fun playSelectedHaptic() = playActionHaptic("key")
+
+    /** Play [action]'s haptic exactly as the IME resolves it: per-action style first,
+     *  the global effect as fallback, "custom" = the imported Workbench waveform. */
+    private fun playActionHaptic(action: String) {
         if (!prefs.getBoolean("vibrate_on", true)) {
             android.widget.Toast.makeText(this, "Turn on \"Vibrate on keypress\" to feel haptics.",
                 android.widget.Toast.LENGTH_SHORT).show(); return
@@ -1335,11 +1592,120 @@ class SettingsActivity : Activity() {
                 android.widget.Toast.LENGTH_SHORT).show(); return
         }
         val master = prefs.getInt("haptics_intensity_int", 7)
-        val key = prefs.getInt("hap_key", 10)
+        val actDef = when (action) { "trackpad" -> 2; "trackball" -> 5; else -> 10 }
+        val act = prefs.getInt("hap_$action", actDef)
         // Floor the test so it stays perceptible even at low slider values.
-        val intensity = ((master / 10f) * (key / 10f)).coerceIn(0.25f, 1f)
-        val style = prefs.getString("haptic_effect", "auto") ?: "auto"
-        if (style == "auto" || !Haptics.playStyled(v, style, intensity)) Haptics.playAuto(v, 13L, intensity)
+        val intensity = ((master / 10f) * (act / 10f)).coerceIn(0.25f, 1f)
+        val perStyle = prefs.getString("hap_style_$action", "") ?: ""
+        val style = perStyle.ifEmpty { prefs.getString("haptic_effect", "auto") ?: "auto" }
+        val base = when (action) { "del" -> 9L; "enter" -> 20L; "suggest" -> 16L
+            "trackpad" -> 8L; "trackball" -> 12L; else -> 13L }
+        if (style == "custom" && Haptics.playCustom(v, prefs.getString("custom_haptic", null), intensity)) return
+        if (style != "auto" && style != "custom" && Haptics.playStyled(v, style, intensity)) return
+        Haptics.playAuto(v, base, intensity)
+    }
+
+    /** Chip row choosing one action's haptic STYLE. Empty value = follow the global
+     *  effect; "custom" plays the imported Workbench waveform. Tap previews the feel. */
+    private fun hapStyleChips(action: String, d: Float): View {
+        val opts = listOf("" to "Follow", "auto" to "Auto", "click" to "Click", "tick" to "Tick",
+            "double" to "Double", "heavy" to "Heavy", "soft" to "Soft", "custom" to "Custom")
+        val key = "hap_style_$action"
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, (6*d).toInt()) }
+        val scroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
+            addView(row)
+        }
+        val chips = ArrayList<Pair<String, TextView>>()
+        fun restyle() {
+            val cur = prefs.getString(key, "") ?: ""
+            chips.forEach { (v, tv) ->
+                val sel = v == cur
+                tv.setTextColor(if (sel) Color.WHITE else SUB)
+                tv.background = GradientDrawable().apply {
+                    cornerRadius = 999f
+                    if (sel) { setColor(0x338E7BFF); setStroke((1.5f*d).toInt(), 0x808E7BFF.toInt()) }
+                    else { setColor(SEG); setStroke((1*d).toInt(), Color.parseColor("#2A2738")) }
+                }
+            }
+        }
+        opts.forEach { (v, label) ->
+            val tv = TextView(this).apply {
+                text = label; textSize = 12f; setTypeface(typeface, Typeface.BOLD)
+                setPadding((13*d).toInt(), (7*d).toInt(), (13*d).toInt(), (7*d).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { rightMargin = (6*d).toInt() }
+                setOnClickListener {
+                    prefs.edit().putString(key, v).apply()
+                    restyle(); playActionHaptic(action)
+                }
+            }
+            chips.add(v to tv); row.addView(tv)
+        }
+        restyle()
+        return scroller
+    }
+
+    /** Import button + current-pattern status for the custom Workbench haptic. */
+    private fun hapticImportRow(d: Float): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (6*d).toInt(), 0, (6*d).toInt())
+        }
+        val cur = prefs.getString("custom_haptic", null)
+        val curName = runCatching {
+            org.json.JSONObject(cur ?: "").optString("name", "")
+        }.getOrDefault("")
+        val status = TextView(this).apply {
+            text = when {
+                cur == null -> "No custom haptic imported yet"
+                curName.isBlank() -> "Custom haptic loaded"
+                else -> "Loaded: $curName"
+            }
+            textSize = 13f; setTextColor(if (cur == null) SUB else ACCENT)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val btn = TextView(this).apply {
+            text = "Import JSON"; textSize = 13f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setTypeface(typeface, Typeface.BOLD)
+            background = GradientDrawable().apply {
+                cornerRadius = 12*d; setColor(0x338E7BFF)
+                setStroke((1*d).toInt().coerceAtLeast(1), 0x808E7BFF.toInt())
+            }
+            setPadding((16*d).toInt(), (11*d).toInt(), (16*d).toInt(), (11*d).toInt())
+            setOnClickListener {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
+                }
+                try { startActivityForResult(intent, REQ_HAPTIC) } catch (e: Exception) { toast("No file picker available.") }
+            }
+        }
+        row.addView(status); row.addView(btn)
+        return row
+    }
+
+    /** Import a Workbench haptic export: {"name","timings":[ms],"amplitudes":[0-255]}. */
+    private fun importHaptic(uri: Uri) {
+        val text = runCatching {
+            contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+        }.getOrNull() ?: run { toast("Could not read the file."); return }
+        if (text.length > 65536) { toast("File too large for a haptic pattern."); return }
+        val ok = runCatching {
+            val o = org.json.JSONObject(text)
+            val t = o.getJSONArray("timings")
+            t.length() in 1..64 && (0 until t.length()).all { t.getLong(it) in 0..2000 }
+        }.getOrDefault(false)
+        if (!ok) { toast("Not a valid haptic pattern (needs a timings array)."); return }
+        prefs.edit().putString("custom_haptic", text).apply()
+        val name = runCatching { org.json.JSONObject(text).optString("name", "") }.getOrDefault("")
+        toast(if (name.isBlank()) "Haptic imported." else "Haptic \"$name\" imported.")
+        reRenderSection()
+        val v = Haptics.vibrator(this)
+        if (v != null) Haptics.playCustom(v, text, 1f)
     }
 
     /** Copy a plain-text device haptics report to the clipboard for the user to send. */
@@ -1684,12 +2050,10 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, (26*d).toInt(), 0, (14*d).toInt())
         }
-        // Use the adaptive icon's FOREGROUND layer directly, not @mipmap/ic_launcher:
-        // the launcher icon is an adaptive-icon whose rounded mask crops the keycap's
-        // corners and base lip (that was the "logo clipped in About" report). The raw
-        // foreground png carries its own padding, so FIT_CENTER shows the full keycap.
-        val logoId = resources.getIdentifier("ic_launcher_foreground", "mipmap", packageName)
-            .takeIf { it != 0 } ?: resources.getIdentifier("ic_launcher", "mipmap", packageName)
+        // The dedicated full-colour Clackpad mark (no adaptive-icon mask or padding),
+        // so the full keycap shows uncropped and unclipped.
+        val logoId = resources.getIdentifier("clackpad_logo", "drawable", packageName)
+            .takeIf { it != 0 } ?: resources.getIdentifier("ic_launcher_foreground", "mipmap", packageName)
         if (logoId != 0) hero.addView(ImageView(this).apply {
             setImageResource(logoId)
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -1741,7 +2105,7 @@ class SettingsActivity : Activity() {
         add(stepLink("Email: hello@mdhv.xyz", "mailto:hello@mdhv.xyz", d))
 
         add(sectionHeader("More from mdhv", d))
-        add(appCard("ic_animalcules", "Animalcules", "A living world of microbes in your pocket.",
+        add(appCard("ic_animalcules_real", "Animalcules", "A living world of microbes in your pocket.",
             "https://mdhv.xyz/animalcules", d))
         add(appCard("ic_ide", "mdhv IDE", "A real code editor & LLM playground for mobile.",
             "https://mdhv.xyz", d))
@@ -1783,10 +2147,23 @@ class SettingsActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams((48*d).toInt(), (48*d).toInt())
                 .apply { rightMargin = (14*d).toInt() }
         }
-        tile.addView(iconView(iconRes, 26, FG, d).apply {
-            layoutParams = android.widget.FrameLayout.LayoutParams(
-                (26*d).toInt(), (26*d).toInt(), Gravity.CENTER)
-        })
+        // Real app icons (raster, suffixed _real) fill the tile un-tinted, so the
+        // actual artwork shows; line-art glyphs keep the tinted 26dp treatment.
+        if (iconRes.endsWith("_real")) {
+            val resId = resources.getIdentifier(iconRes, "drawable", packageName)
+            tile.clipToOutline = true
+            if (resId != 0) tile.addView(ImageView(this).apply {
+                setImageResource(resId)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            })
+        } else {
+            tile.addView(iconView(iconRes, 26, FG, d).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    (26*d).toInt(), (26*d).toInt(), Gravity.CENTER)
+            })
+        }
         row.addView(tile)
         row.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1811,20 +2188,19 @@ class SettingsActivity : Activity() {
 
     /** Logo keycap mark, centred. */
     private fun logoMark(d: Float, big: Boolean): View {
-        val sz = if (big) 64 else 40
+        val sz = if (big) 84 else 44
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, (if (big) 16 else 6).times(d).toInt(), 0, 0)
         }
-        // Use the monochrome vector (white asterisk on transparent) so the logo
-        // looks crisp at any size and matches the adaptive icon's intent - not the
-        // legacy keycap PNG which shows a white keycap with a black asterisk.
-        val monoId = resources.getIdentifier("ic_launcher_monochrome", "drawable", packageName)
-        val logoId = if (monoId != 0) monoId else resources.getIdentifier("ic_keys", "drawable", packageName)
+        // The REAL full-colour Clackpad mark (glossy black keycap, white asterisk,
+        // silver base), same asset as the launcher/store icon. Never the monochrome
+        // vector: that rendered as a bare white asterisk ("wrong/white logo").
+        val logoId = resources.getIdentifier("clackpad_logo", "drawable", packageName)
+            .takeIf { it != 0 } ?: resources.getIdentifier("ic_launcher_monochrome", "drawable", packageName)
         if (logoId != 0) {
             box.addView(ImageView(this).apply {
                 setImageResource(logoId)
-                setColorFilter(FG)
                 layoutParams = LinearLayout.LayoutParams((sz*d).toInt(), (sz*d).toInt())
             })
         }
@@ -1870,12 +2246,18 @@ class SettingsActivity : Activity() {
             clipToOutline = true
         }
         val pillColors = fretPillColors(prefs.getString("fret_colorway", "silver") ?: "silver")
-        // Colour choices don't belong in the metallic car bar (it read as a mess of
-        // pills and bleeding panels). They render as discrete Hyle-style swatches:
-        // rounded squares with the selected one ringed in accent, offset (kit .sw).
+        // Colour choices render as REAL keyboard crops (the rows & rails tile idiom):
+        // exact renders for fixed options, a base render + live-tinted overlay for
+        // free-colour families, so every option previews true-to-life. Rows without
+        // a render family fall back to the Hyle swatch chips.
         val isColourRow = options.any { it.swatch != null }
         if (isColourRow) {
-            wrap.addView(colourSwatchRow(key, def, options, d, caseInsensitive, picker, luminous, labelBelow, onPick),
+            val fam = snapFamily(key)
+            val rowView: View = if (fam != null)
+                snapTileRow(key, def, options, fam.first, fam.second, d, caseInsensitive, picker, labelBelow, onPick)
+            else
+                colourSwatchRow(key, def, options, d, caseInsensitive, picker, luminous, labelBelow, onPick)
+            wrap.addView(rowView,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (8*d).toInt() })
             wrap.addView(labelBelow)
@@ -2341,6 +2723,179 @@ class SettingsActivity : Activity() {
             }
         }
         restyle()
+        return scroller
+    }
+
+    /**
+     * Maps a colour pref to its pre-rendered tile family (tools/settings-tiles).
+     * Second = exact (one true render per option value); false = tintable (a base
+     * render + a white overlay tinted to the option's colour at runtime).
+     */
+    private fun snapFamily(key: String): Pair<String, Boolean>? = when (key) {
+        "colorway"        -> "cw" to true
+        "fret_colorway"   -> "fret" to true
+        "chin_bg"         -> "chin" to true
+        "primary_color"   -> "glyph" to false
+        "alt_color"       -> "alt" to false
+        "glide_color"     -> "trail" to false
+        "glow_color"      -> "glow" to false
+        "caps_color", "batt_high_color", "batt_mid_color", "batt_low_color" -> "lamp" to false
+        else -> null
+    }
+
+    /**
+     * Real-render option tiles in the Extra Rows & Rails idiom: 132dp square true
+     * crops of the keyboard, label beneath, accent ring on the selection, and a
+     * dropper tile (live-tinted to the picked colour) when [picker] is set.
+     */
+    private fun snapTileRow(
+        key: String, def: String, options: List<Opt>, family: String, exact: Boolean,
+        d: Float, caseInsensitive: Boolean, picker: Boolean,
+        labelBelow: TextView, onPick: ((String) -> Unit)?
+    ): View {
+        val side = (132*d).toInt()
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (10*d).toInt(), 0, (4*d).toInt()) }
+        val presetValues = options.map { it.value }
+        fun isCustomActive(cur: String) = picker && presetValues.none {
+            if (caseInsensitive) it.equals(cur, true) else it == cur
+        }
+        fun drawableId(name: String) = resources.getIdentifier(name, "drawable", packageName)
+        /** Tint colour for a tintable option: its own colour, or the follow-target. */
+        fun tintFor(value: String, swatch: Int?): Int {
+            if (value.isNotEmpty()) return runCatching { Color.parseColor(value) }.getOrDefault(swatch ?: ACCENT)
+            // '' = follow glow (alt/trail rows); glow itself always has a value
+            return runCatching { Color.parseColor(prefs.getString("glow_color", "#8E7BFF") ?: "#8E7BFF") }
+                .getOrDefault(ACCENT)
+        }
+        /** Fill [frame] with the option's true render (exact tile, or base+tinted overlay). */
+        fun fillTile(frame: android.widget.FrameLayout, value: String, swatch: Int?, customColour: Int?) {
+            frame.removeAllViews()
+            val mp = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            if (exact) {
+                val vName = if (value.isEmpty()) "default" else value
+                val id = drawableId("tile_${family}_$vName")
+                if (id != 0) {
+                    frame.addView(ImageView(this).apply {
+                        setImageResource(id); scaleType = ImageView.ScaleType.CENTER_CROP
+                    }, mp)
+                    return
+                }
+                // no render for this value (e.g. chin fret-match): flat swatch fallback
+                frame.addView(View(this).apply {
+                    background = GradientDrawable().apply { setColor(swatch ?: CARD); cornerRadius = 16*d }
+                }, mp)
+                return
+            }
+            val baseId = drawableId("tile_${family}_base"); val ovId = drawableId("tile_${family}_overlay")
+            if (baseId == 0 || ovId == 0) {
+                frame.addView(View(this).apply {
+                    background = GradientDrawable().apply { setColor(swatch ?: CARD); cornerRadius = 16*d }
+                }, mp)
+                return
+            }
+            frame.addView(ImageView(this).apply {
+                setImageResource(baseId); scaleType = ImageView.ScaleType.CENTER_CROP
+            }, mp)
+            frame.addView(ImageView(this).apply {
+                setImageResource(ovId); scaleType = ImageView.ScaleType.CENTER_CROP
+                colorFilter = android.graphics.PorterDuffColorFilter(
+                    customColour ?: tintFor(value, swatch), android.graphics.PorterDuff.Mode.SRC_IN)
+            }, mp)
+        }
+        data class Tile(val value: String, val frame: android.widget.FrameLayout,
+                        val ring: View, val cap: TextView, val isCustom: Boolean)
+        val tiles = ArrayList<Tile>()
+        var restyleTiles: () -> Unit = {}   // assigned below; captured by click handlers
+        fun addTile(value: String, label: String, swatch: Int?, isCustom: Boolean) {
+            val outer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                isClickable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { rightMargin = (12*d).toInt() }
+            }
+            val holder = android.widget.FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(side, side)
+            }
+            val frame = android.widget.FrameLayout(this).apply {
+                clipToOutline = true
+                background = GradientDrawable().apply { cornerRadius = 16*d; setColor(Color.parseColor("#0A0A0F")) }
+            }
+            val ring = View(this)
+            holder.addView(frame, android.widget.FrameLayout.LayoutParams(side, side))
+            holder.addView(ring, android.widget.FrameLayout.LayoutParams(side, side))
+            outer.addView(holder)
+            val cap = TextView(this).apply {
+                text = label; textSize = 13f; setTextColor(SUB)
+                gravity = Gravity.CENTER; setPadding(0, (9*d).toInt(), 0, 0)
+            }
+            outer.addView(cap)
+            if (!isCustom) fillTile(frame, value, swatch, null)
+            tiles.add(Tile(value, frame, ring, cap, isCustom))
+            outer.setOnClickListener {
+                if (isCustom) {
+                    val curC = runCatching { Color.parseColor(prefs.getString(key, def) ?: def) }.getOrDefault(ACCENT)
+                    ColorPickerDialog.show(this, curC) { c ->
+                        prefs.edit().putString(key, String.format("#%06X", 0xFFFFFF and c)).apply()
+                        onPick?.invoke(prefs.getString(key, def) ?: def)
+                        restyleTiles(); notifyChanged()
+                    }
+                } else {
+                    prefs.edit().putString(key, value).apply()
+                    onPick?.invoke(value)
+                    restyleTiles(); notifyChanged()
+                }
+            }
+            rowv.addView(outer)
+        }
+        options.forEach { addTile(it.value, it.label, it.swatch, false) }
+        if (picker) addTile("__custom__", "Custom", null, true)
+        restyleTiles = {
+            val cur = prefs.getString(key, def) ?: def
+            val custom = isCustomActive(cur)
+            tiles.forEach { t ->
+                val sel = if (t.isCustom) custom
+                    else if (caseInsensitive) t.value.equals(cur, true) else t.value == cur
+                t.ring.background = GradientDrawable().apply {
+                    cornerRadius = 16*d; setColor(Color.TRANSPARENT)
+                    setStroke(((if (sel) 2.5f else 1f)*d).toInt(), if (sel) ACCENT else Color.parseColor("#2A2738"))
+                }
+                t.cap.setTextColor(if (sel) ACCENT else SUB)
+                t.frame.alpha = if (sel || t.isCustom) 1f else 0.86f
+                if (t.isCustom) {
+                    // Live render of the picked colour with a dropper badge on top.
+                    val colour = if (custom) runCatching { Color.parseColor(cur) }.getOrDefault(ACCENT) else null
+                    if (colour != null && !exact) fillTile(t.frame, "", null, colour)
+                    else {
+                        t.frame.removeAllViews()
+                        t.frame.addView(View(this).apply {
+                            background = GradientDrawable().apply {
+                                setColor(colour ?: Color.parseColor("#1E1E26")); cornerRadius = 16*d
+                            }
+                        }, android.widget.FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                    }
+                    t.frame.addView(iconView("ic_dropper", 20, if (custom) Color.WHITE else SUB, d).apply {
+                        layoutParams = android.widget.FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                            Gravity.BOTTOM or Gravity.END
+                        ).apply { bottomMargin = (8*d).toInt(); marginEnd = (8*d).toInt() }
+                    })
+                } else if (!exact) {
+                    // Glow colour may have changed: re-tint follow-glow options live.
+                    fillTile(t.frame, t.value, options.firstOrNull { it.value == t.value }?.swatch, null)
+                }
+            }
+            labelBelow.text = if (custom) "Custom  $cur"
+                else options.firstOrNull {
+                    if (caseInsensitive) it.value.equals(cur, true) else it.value == cur
+                }?.label ?: ""
+        }
+        restyleTiles()
+        scroller.addView(rowv)
         return scroller
     }
 
@@ -3076,6 +3631,7 @@ class SettingsActivity : Activity() {
     private val REQ_GIF = 4805
     private val REQ_MODEL = 4806
     private val REQ_MIC = 4807
+    private val REQ_HAPTIC = 4808
     private val MAX_KEYSOUND_BYTES = 512 * 1024
 
     private fun pickChinImage() {
@@ -3184,6 +3740,7 @@ class SettingsActivity : Activity() {
             REQ_CHINIMG -> importChinImage(uri)
             REQ_GIF -> importGif(uri)
             REQ_MODEL -> importModelFile(uri)
+            REQ_HAPTIC -> importHaptic(uri)
         }
     }
 

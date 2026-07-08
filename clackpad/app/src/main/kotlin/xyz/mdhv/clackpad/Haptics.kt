@@ -120,6 +120,36 @@ object Haptics {
     }
 
     /**
+     * Play a user-imported waveform (Haptics + Audio Workbench export): a JSON
+     * object {"name":"...","timings":[ms,...],"amplitudes":[0-255,...]}; the same
+     * arrays the Workbench's VibrationEffect exporter emits for createWaveform.
+     * Amplitudes are scaled by [intensity]. Returns false when the JSON is absent
+     * or invalid so the caller can fall back.
+     */
+    fun playCustom(v: Vibrator, json: String?, intensity: Float): Boolean {
+        if (json.isNullOrBlank() || Build.VERSION.SDK_INT < 26) return false
+        return runCatching {
+            val o = org.json.JSONObject(json)
+            val tArr = o.getJSONArray("timings")
+            val n = tArr.length().coerceAtMost(64)
+            if (n == 0) return false
+            val timings = LongArray(n) { tArr.getLong(it).coerceIn(0L, 2000L) }
+            val aArr = o.optJSONArray("amplitudes")
+            val scale = intensity.coerceIn(0.05f, 1f)
+            if (aArr != null && aArr.length() >= n && runCatching { v.hasAmplitudeControl() }.getOrDefault(false)) {
+                val amps = IntArray(n) {
+                    val a = aArr.getInt(it).coerceIn(0, 255)
+                    if (a == 0) 0 else (a * scale).toInt().coerceIn(1, 255)
+                }
+                v.vibrate(VibrationEffect.createWaveform(timings, amps, -1))
+            } else {
+                v.vibrate(VibrationEffect.createWaveform(timings, -1))
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
      * A plain-text capability report the user can copy and send if a style feels wrong.
      * Lists the device, Android level, and exactly which haptic features the motor
      * advertises, so device-specific limits are diagnosable without a logcat.
