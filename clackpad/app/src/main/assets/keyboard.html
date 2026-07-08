@@ -746,7 +746,31 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   background:linear-gradient(180deg,#191922,#121218);}
 .bbclip-shdr{color:var(--v);font-size:22px;font-weight:700;margin-bottom:12px;letter-spacing:.05em;text-transform:uppercase;}
 .bbclip-stip{color:#cfcbe6;font-size:29px;line-height:1.32;}
-.bbclip-empty{color:var(--dim);font-size:40px;line-height:1.42;text-align:center;padding:52px 24px;opacity:.85;}
+.bbclip-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  color:var(--dim);font-size:40px;line-height:1.42;text-align:center;padding:52px 24px;opacity:.85;}
+/* AI tab when no model is available: a carousel of greyed model/provider chips
+   the user can go and enable, plus a quick link into Config's AI setup. */
+.bbai-empty{flex:1;display:flex;flex-direction:column;justify-content:center;gap:22px;padding:8px 4px 4px;min-height:0;}
+.bbai-empty-h{color:#e6e6ee;font-size:40px;font-weight:700;text-align:center;}
+.bbai-empty-sub{color:#b7b3cc;font-size:29px;line-height:1.35;text-align:center;padding:0 24px;}
+.bbai-carousel{display:flex;gap:16px;overflow-x:auto;scrollbar-width:none;padding:6px 4px 10px;}
+.bbai-carousel::-webkit-scrollbar{display:none;}
+.bbai-chipm{flex:0 0 auto;width:190px;display:flex;flex-direction:column;align-items:center;gap:12px;
+  padding:22px 14px;border-radius:22px;background:#141419;border:1px solid rgba(255,255,255,.07);
+  filter:grayscale(1);opacity:.5;position:relative;}
+.bbai-chipm .badge{width:104px;height:104px;border-radius:26px;display:flex;align-items:center;justify-content:center;
+  font-size:52px;font-weight:800;color:#d8d8e0;background:linear-gradient(180deg,#2b2b34,#17171d);
+  border:1px solid rgba(255,255,255,.10);letter-spacing:-.02em;}
+.bbai-chipm .nm{color:#e6e6ee;font-size:29px;font-weight:600;text-align:center;white-space:nowrap;}
+.bbai-chipm .tag{color:#9a95b4;font-size:22px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;}
+.bbai-chipm .lock{position:absolute;top:12px;right:14px;color:#cfcbe6;opacity:.7;}
+.bbai-chipm .lock svg{width:30px;height:30px;stroke:currentColor;fill:none;}
+.bbai-getbtn{align-self:center;display:flex;align-items:center;gap:14px;cursor:pointer;user-select:none;
+  color:#fff;font-size:32px;font-weight:700;padding:22px 40px;border-radius:20px;
+  background:linear-gradient(180deg,#6f5fd6,#4a3fae);border:1px solid rgba(142,123,255,.6);
+  box-shadow:0 5px 0 #2a2363,inset 0 1px 0 rgba(255,255,255,.2);}
+.bbai-getbtn:active{transform:translateY(3px);box-shadow:0 2px 0 #2a2363,inset 0 1px 0 rgba(255,255,255,.2);}
+.bbai-getbtn svg{width:34px;height:34px;stroke:currentColor;fill:none;}
 .bbclip-item{display:flex;align-items:center;gap:14px;background:linear-gradient(180deg,#1c1c24,#141419);
   border:1px solid rgba(255,255,255,.08);border-top-color:rgba(255,255,255,.14);border-radius:16px;
   padding:18px 20px;cursor:pointer;color:#e6e6ee;}
@@ -3908,15 +3932,42 @@ function renderGifTab(){
   });
   scroll.appendChild(grid); clipPanelEl.appendChild(scroll);
 }
-/** "AI" tab — rewrite / tone tools, or a plain explanation of how to enable
- *  them when nothing can run (no Gemini Nano, no downloaded model, no API key). */
+/** No model available: a carousel of greyed-out model/provider chips the user can
+ *  go and enable, plus a quick link straight into Config's AI setup so they can
+ *  pick something their phone can handle. Monogram badges, not brand logos. */
+function renderAiEmpty(){
+  const MODELS=[
+    ['Ge','Gemini Nano','On-device'],['Gm','Gemma','Download'],['Ph','Phi','Download'],
+    ['Ll','Llama','Download'],['Qw','Qwen','Download'],['Mi','Mistral','Download'],
+    ['Ai','OpenAI','API key'],['An','Anthropic','API key'],['GA','Google AI','API key'],
+    ['Gr','Groq','API key'],['OR','OpenRouter','API key']
+  ];
+  const wrap=document.createElement('div'); wrap.className='bbai-empty';
+  const h=document.createElement('div'); h.className='bbai-empty-h'; h.textContent='Add on-device AI';
+  const sub=document.createElement('div'); sub.className='bbai-empty-sub';
+  sub.textContent='Rewrite, proofread and smart-reply run right on your phone. Pick a model it can handle, or connect your own API key.';
+  const car=document.createElement('div'); car.className='bbai-carousel';
+  const LOCK='<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M6 10V7a6 6 0 0 1 12 0v3M4.5 10h15v10.5h-15z"/></svg>';
+  MODELS.forEach(function(m){
+    const c=document.createElement('div'); c.className='bbai-chipm';
+    c.innerHTML='<div class="lock">'+LOCK+'</div><div class="badge">'+m[0]+'</div>'+
+      '<div class="nm">'+m[1]+'</div><div class="tag">'+m[2]+'</div>';
+    car.appendChild(c);
+  });
+  const btn=document.createElement('div'); btn.className='bbai-getbtn';
+  btn.innerHTML='<span>Get models for your phone</span>'+
+    '<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 12h15M13 6l6 6-6 6"/></svg>';
+  btn.addEventListener('click',()=>{
+    if(bridge&&bridge.openSettingsSection) bridge.openSettingsSection('ai');
+    else if(bridge&&bridge.openSettings) bridge.openSettings();
+    hideClipboard();
+  });
+  wrap.append(h,sub,car,btn);
+  clipPanelEl.appendChild(wrap);
+}
+/** "AI" tab — rewrite / tone tools, or (no model) the get-a-model carousel. */
 function renderAiTab(){
-  if(!CFG.aiAvailable){
-    const empty=document.createElement('div'); empty.className='bbclip-empty';
-    empty.innerHTML='AI tools need one of:<br>a phone with Gemini Nano (many Pixels),<br>'+
-      'a downloaded on-device model, or your own API key.<br>Set any of them up in Clackpad Config under AI.';
-    clipPanelEl.appendChild(empty); return;
-  }
+  if(!CFG.aiAvailable){ renderAiEmpty(); return; }
   const wrap=document.createElement('div'); wrap.className='bbsym-wrap';
   const hintEl=document.createElement('div'); hintEl.className='bbdraw-hint';
   hintEl.textContent='Rewrites what you have typed in this field.';

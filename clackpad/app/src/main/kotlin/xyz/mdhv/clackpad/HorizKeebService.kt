@@ -571,9 +571,15 @@ class HorizKeebService : InputMethodService() {
 
         /** Open the Horizkeeb settings screen from the toolbar gear / Resize. */
         @JavascriptInterface
-        fun openSettings() {
+        fun openSettings() = openSettingsSection("")
+
+        /** Open Clackpad Config deep-linked to a section id (e.g. "ai"), so the
+         *  keyboard's tool panels can send the user straight to the right place. */
+        @JavascriptInterface
+        fun openSettingsSection(section: String) {
             val i = Intent(this@HorizKeebService, SettingsActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (section.isNotBlank()) i.putExtra("section", section)
             startActivity(i)
         }
 

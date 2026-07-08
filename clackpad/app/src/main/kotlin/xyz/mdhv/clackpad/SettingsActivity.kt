@@ -172,6 +172,10 @@ class SettingsActivity : Activity() {
         setContentView(root)
 
         showHome()
+        // Deep-link straight to a section (e.g. the keyboard's AI panel sends
+        // "ai" so "Get models for your phone" lands on the AI setup).
+        intent?.getStringExtra("section")?.takeIf { id -> SECTIONS.any { it.id == id } }
+            ?.let { root.post { showSection(it) } }
 
         if (intent?.action == Intent.ACTION_VIEW) intent?.data?.let { importConfigFrom(it) }
         // First-run fly-through.
@@ -375,7 +379,7 @@ class SettingsActivity : Activity() {
         SearchEntry("typing", "Personal dictionary", "Personal Dictionary", "my words custom add learn vocabulary"),
         SearchEntry("typing", "Never correct", "Never Correct", "exceptions dont change ignore words blacklist"),
         SearchEntry("typing", "Second language", "Second Language", "bilingual spanish french german language multilingual"),
-        SearchEntry("typing", "Voice, draw and sign", "Voice, Draw & Sign", "dictation speech speak handwriting write microphone sign"),
+        SearchEntry("typing", "Voice, stickers and sign", "Voice, Stickers & Sign", "dictation speech speak microphone sign signature stickers"),
         SearchEntry("typing", "Snippets", "Snippets", "text expansion shortcuts abbreviation macros templates"),
         SearchEntry("feedback", "Vibration on keypress", null, "haptics buzz vibrate feedback touch"),
         SearchEntry("feedback", "Haptics intensity", null, "vibration strength power buzz level"),
@@ -1510,10 +1514,10 @@ class SettingsActivity : Activity() {
         add(hint("Suggestions interleave English with your pick, ranked by likelihood. All on-device, same Latin layout.", d))
         add(langChips(d))
 
-        add(sectionHeader("Voice, Draw & Sign", d))
+        add(sectionHeader("Voice, Stickers & Sign", d))
         val micOk = androidx.core.content.ContextCompat.checkSelfPermission(
             this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        add(hint("Open the keyboard's tools panel; it has Voice, Draw (handwriting turns into text) and Sign (insert your signature) tabs alongside Clipboard, GIFs and Symbols. Voice needs microphone access, used only while you dictate.", d))
+        add(hint("Open the keyboard's tools panel; it has Voice, Stickers and Sign (insert your signature) tabs alongside Clipboard, GIFs, Symbols and AI. Voice needs microphone access, used only while you dictate.", d))
         if (!micOk) add(actionButton("Enable microphone for voice typing", d) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
         }) else add(hint("Microphone enabled.", d))
