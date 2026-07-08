@@ -663,6 +663,30 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbclip-tabs::-webkit-scrollbar{display:none;}
 .bbclip-tab{color:#8a84a8;font-size:34px;font-weight:600;cursor:pointer;padding:16px 10px;border-bottom:3px solid transparent;white-space:nowrap;flex:0 0 auto;}
 .bbclip-tab.on{color:#e6e6ee;border-bottom-color:var(--v);}
+/* Bottom icon+label tab bar (reference design). order:99 pins it to the panel
+   bottom regardless of DOM order, so tab content can render above it. */
+.bbclip-nav{order:99;flex:0 0 auto;display:flex;align-items:stretch;gap:8px;padding-top:14px;margin-top:8px;
+  border-top:1px solid rgba(255,255,255,.08);overflow-x:auto;scrollbar-width:none;}
+.bbclip-nav::-webkit-scrollbar{display:none;}
+.bbclip-navtab{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;
+  min-width:100px;padding:12px 8px;border-radius:16px;color:#8a84a8;cursor:pointer;user-select:none;}
+.bbclip-navtab.on{color:#e6e6ee;background:rgba(142,123,255,.16);box-shadow:inset 0 0 0 1.5px var(--vs);}
+.bbclip-navtab:active{background:rgba(255,255,255,.06);}
+.bbnav-ic{height:46px;display:flex;align-items:center;justify-content:center;}
+.bbnav-ic svg{width:46px;height:46px;stroke:currentColor;fill:none;}
+.bbnav-txt{font-size:28px;font-weight:800;letter-spacing:.03em;color:currentColor;}
+.bbnav-lb{font-size:24px;font-weight:600;}
+.bbclip-done{flex:0 0 auto;margin-left:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  min-width:108px;padding:12px;border-radius:18px;color:#fff;cursor:pointer;user-select:none;
+  background:linear-gradient(180deg,#6f5fd6,#4a3fae);border:1px solid rgba(142,123,255,.6);
+  box-shadow:0 5px 0 #2a2363,inset 0 1px 0 rgba(255,255,255,.2);}
+.bbclip-done:active{box-shadow:0 2px 0 #2a2363,inset 0 1px 0 rgba(255,255,255,.2);transform:translateY(3px);}
+.bbclip-done svg{width:44px;height:44px;stroke:currentColor;fill:none;}
+.bbclip-done span{font-size:24px;font-weight:700;}
+.bbclip-hdr{order:0;display:flex;justify-content:flex-end;flex:0 0 auto;margin-bottom:2px;}
+/* Stickers tab: emoji sticker grid (bigger cells than the symbol palette) */
+.bbstk-grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))!important;}
+.bbstk-grid .bbsym-cell{font-size:74px;height:130px;}
 /* Voice tab */
 .bbvoice{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:20px;}
 .bbvoice-mic{width:150px;height:150px;border-radius:50%;display:flex;align-items:center;justify-content:center;
@@ -3051,7 +3075,13 @@ const IC={
   clip:  SVG('<g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3H3.5v19h17V3H16"/><path d="M8 2h8v4H8z"/></g>'),
   tools: SVG('<g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"/></g>'),
   hand:  SVG('<path fill="none" stroke="currentColor" stroke-width="1.5" d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>'),
-  undo:  SVG('<path fill="none" stroke="currentColor" stroke-width="1.5" d="M3 7v6h6M21 17a9 9 0 0 0-9-9a9 9 0 0 0-6 2.3L3 13"/>')
+  undo:  SVG('<path fill="none" stroke="currentColor" stroke-width="1.5" d="M3 7v6h6M21 17a9 9 0 0 0-9-9a9 9 0 0 0-6 2.3L3 13"/>'),
+  // tools-panel tab icons
+  sym:   SVG('<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3c-2.5 0-2.5 2.5-2.5 4.5S5.5 11 3 12c2.5 1 2.5 2.5 2.5 4.5S5.5 21 8 21"/><path d="M16 3c2.5 0 2.5 2.5 2.5 4.5S18.5 11 21 12c-2.5 1-2.5 2.5-2.5 4.5S18.5 21 16 21"/></g>'),
+  ai:    SVG('<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M12 3l1.7 4.8L18.5 9.5l-4.8 1.7L12 16l-1.7-4.8L5.5 9.5l4.8-1.7z"/><path d="M18.6 15l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z"/></g>'),
+  sticker:SVG('<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M4 4h9.5L20 10.5V20H4z"/><path d="M13 4v6.5h6.5"/></g>'),
+  pen:   SVG('<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="M4 20l1.2-4L16 5.2 18.8 8 8 18.8z"/><path d="M14.4 6.8l2.8 2.8"/></g>'),
+  check: SVG('<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 12.5l5 5L20 6.5"/>')
 };
 
 function showKeyPopup(x,y,w,h,ch){
@@ -3774,24 +3804,38 @@ function buildClipboard(){
   let clips=[];
   try{ clips=JSON.parse((bridge&&bridge.clipHistory)?bridge.clipHistory():'[]')||[]; }catch(e){ clips=[]; }
   clipPanelEl.innerHTML='';
-  const top=document.createElement('div'); top.className='bbclip-top';
-  const tabs=document.createElement('div'); tabs.className='bbclip-tabs';
-  const mkTab=(id,label)=>{ const t=document.createElement('div'); t.className='bbclip-tab'+(panelTab===id?' on':''); t.textContent=label;
-    t.addEventListener('click',()=>{ panelTab=id; buildClipboard(); }); return t; };
-  tabs.append(mkTab('clip','Clipboard'), mkTab('gif','GIFs'), mkTab('sym','Symbols'),
-              mkTab('ai','AI'), mkTab('voice','Voice'), mkTab('draw','Draw'), mkTab('sign','Sign'));
-  const right=document.createElement('div'); right.style.cssText='display:flex;gap:12px;align-items:center;';
-  if(panelTab==='clip'){ const clear=document.createElement('div'); clear.className='bbclip-btn'; clear.textContent='Clear all';
-    clear.addEventListener('click',()=>{ if(bridge&&bridge.clipClear) bridge.clipClear(); buildClipboard(); }); right.append(clear); }
-  const done=document.createElement('div'); done.className='bbclip-btn primary'; done.textContent='Done';
-  done.addEventListener('click',hideClipboard); right.append(done);
-  top.append(tabs,right); clipPanelEl.appendChild(top);
+  // Bottom icon+label tab bar (reference design). Handwriting (Draw) is removed;
+  // Stickers takes its slot before Voice, and Sign stays. order:99 (CSS) keeps the
+  // bar pinned to the panel's bottom even though it's appended before the content.
+  const nav=document.createElement('div'); nav.className='bbclip-nav';
+  const NAV_TABS=[['clip','Clipboard',IC.clip],['gif','GIFs','GIF'],['sym','Symbols',IC.sym],
+    ['ai','AI',IC.ai],['sticker','Stickers',IC.sticker],['voice','Voice',IC.mic],['sign','Sign',IC.pen]];
+  NAV_TABS.forEach(function(t){
+    const id=t[0], label=t[1], icon=t[2];
+    const el=document.createElement('div'); el.className='bbclip-navtab'+(panelTab===id?' on':'');
+    const ic=document.createElement('div'); ic.className='bbnav-ic';
+    ic.innerHTML=/^\s*<svg/.test(icon)?icon:'<span class="bbnav-txt">'+icon+'</span>';
+    const lb=document.createElement('div'); lb.className='bbnav-lb'; lb.textContent=label;
+    el.append(ic,lb);
+    el.addEventListener('click',()=>{ panelTab=id; buildClipboard(); });
+    nav.appendChild(el);
+  });
+  const done=document.createElement('div'); done.className='bbclip-done'; done.innerHTML=IC.check+'<span>Done</span>';
+  done.addEventListener('click',hideClipboard); nav.appendChild(done);
+  clipPanelEl.appendChild(nav);
   if(panelTab==='gif'){ renderGifTab(); return; }
   if(panelTab==='sym'){ renderSymbolsTab(); return; }
   if(panelTab==='ai'){ renderAiTab(); return; }
+  if(panelTab==='sticker'){ renderStickersTab(); return; }
   if(panelTab==='voice'){ renderVoiceTab(); return; }
-  if(panelTab==='draw'){ renderDrawTab(false); return; }
   if(panelTab==='sign'){ renderDrawTab(true); return; }
+  // Clipboard: a compact "Clear all" chip above the coverflow of clip cards.
+  if(clips.length){
+    const hdr=document.createElement('div'); hdr.className='bbclip-hdr';
+    const clr=document.createElement('div'); clr.className='bbclip-clear'; clr.textContent='Clear all';
+    clr.addEventListener('click',()=>{ if(bridge&&bridge.clipClear) bridge.clipClear(); buildClipboard(); });
+    hdr.appendChild(clr); clipPanelEl.appendChild(hdr);
+  }
   // Coverflow: horizontally-scrolling preview cards, the centred one magnified.
   const flow=document.createElement('div'); flow.className='bbclip-flow sc';
   if(!clips.length){
@@ -3917,6 +3961,24 @@ function renderSymbolsTab(){
 function showSymbols(){ panelTab='sym'; showClipboard(); }
 window.showSymbols=showSymbols;
 
+/** "Stickers" tab — a grid of sticker emoji; tap to drop one in. The panel stays
+ *  open so several can be added in a row (same feel as the symbols palette). */
+function renderStickersTab(){
+  const wrap=document.createElement('div'); wrap.className='bbsym-wrap';
+  const scroll=document.createElement('div'); scroll.className='bbsym-scroll';
+  const grid=document.createElement('div'); grid.className='bbsym-grid bbstk-grid';
+  LAND_STICKERS.forEach(s=>{
+    const cell=document.createElement('div'); cell.className='bbsym-cell'; cell.textContent=s;
+    cell.addEventListener('click',()=>{ if(bridge) bridge.commitText(s); typedBuffer+=s; curWord='';
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
+    grid.appendChild(cell);
+  });
+  scroll.appendChild(grid); wrap.appendChild(scroll);
+  clipPanelEl.appendChild(wrap);
+}
+function showStickers(){ panelTab='sticker'; showClipboard(); }
+window.showStickers=showStickers;
+
 /* ── Voice dictation tab ─────────────────────────────────────────────────── */
 let voiceState='off', voicePartialEl=null, voiceMicEl=null;
 function renderVoiceTab(){
@@ -3997,9 +4059,8 @@ function onInkError(reason){
     : 'Could not read that. Try writing more clearly, then Recognize again.';
 }
 window.onInkError=onInkError;
-function showDraw(){ panelTab='draw'; showClipboard(); if(bridge&&bridge.warmInk) bridge.warmInk(); }
 function showSign(){ panelTab='sign'; showClipboard(); }
-window.showDraw=showDraw; window.showSign=showSign;
+window.showSign=showSign;
 /** Fire [fn] on a long-press of [el], suppressing the normal click that follows. */
 function addLongPress(el, fn){
   let t=0, fired=false;
