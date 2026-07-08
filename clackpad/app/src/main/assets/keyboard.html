@@ -1740,7 +1740,12 @@ function computeLayout(){
   // Optional breathing room above/below the function (trackpad) row. The row keeps
   // its height; the gaps push the keys down so the pad sits in a calmer band.
   const padTop=Math.max(0,CFG.padGapTop||0), padBot=Math.max(0,CFG.padGapBottom||0);
-  FUNC_Y = TH + padTop;                       // function/trackpad strip top
+  // The engaged pad/orb pops out to up to 3.2x its resting size, centred on the
+  // function row's own middle - it needs real clearance above FUNC_Y or .bbkb's
+  // overflow:hidden clips its top half. With the suggestion row off (TH=0) there
+  // was none at all, so enforce a floor regardless of the suggestion strip's height.
+  const MIN_POP_CLEARANCE=140;
+  FUNC_Y = Math.max(TH + padTop, MIN_POP_CLEARANCE);   // function/trackpad strip top
   LIP_Y=FUNC_Y+RIBBON_H+padBot; CASE_TOP=LIP_Y;
 
   /* Optional extra rows stack below the lip, each with its OWN fret above it so it

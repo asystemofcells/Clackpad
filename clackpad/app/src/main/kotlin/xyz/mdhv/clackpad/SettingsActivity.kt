@@ -427,7 +427,8 @@ class SettingsActivity : Activity() {
         contentHolder.removeAllViews()
         if (keepScrollOnce) sv?.post { sv.scrollTo(0, savedY) } else contentHolder.scrollToTop()
 
-        contentHolder.addView(logoMark(d, big = false))
+        // About has its own big hero logo right below; the small mark would be redundant.
+        if (id != "about") contentHolder.addView(logoMark(d, big = false))
         // back + title
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -2075,13 +2076,8 @@ class SettingsActivity : Activity() {
             gravity = Gravity.CENTER; setPadding(0, (4*d).toInt(), 0, (10*d).toInt())
         })
         hero.addView(TextView(this).apply {
-            text = "Version ${appVersion()}"; textSize = 12.5f; setTextColor(ACCENT)
+            text = "Version ${appVersion()}"; textSize = 12.5f; setTextColor(SUB)
             gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                cornerRadius = 20*d; setColor(0x1F8E7BFF)
-                setStroke((1*d).toInt(), 0x668E7BFF.toInt())
-            }
-            setPadding((16*d).toInt(), (6*d).toInt(), (16*d).toInt(), (6*d).toInt())
         })
         add(hero)
         add(hint("Metallic keycaps, a joystick & optical trackpad, glide typing and on-device AI. No keystrokes leave your device; nothing is collected, stored, or shared.", d))
@@ -3165,7 +3161,7 @@ class SettingsActivity : Activity() {
         var cur = prefs.getString("key_style", "soft") ?: "soft"
         // Reset any parked shape so it can't override the colourway on the live keys.
         if (shapes.none { it.first == cur }) { cur = "soft"; prefs.edit().putString("key_style", "soft").apply() }
-        val tile = (104*d).toInt()
+        val tile = (132*d).toInt()   // match the colourway/fret tile size (snapTileRow's `side`)
         val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
             setPadding(0, (10*d).toInt(), 0, (4*d).toInt()) }
@@ -3617,8 +3613,14 @@ class SettingsActivity : Activity() {
 
     private fun actionButton(label: String, d: Float, onTap: () -> Unit): View =
         Button(this).apply {
-            text = label; isAllCaps = false; setTextColor(Color.WHITE); textSize = 16f
-            background = GradientDrawable().apply { cornerRadius = 12*d; setColor(Color.parseColor("#241F3E")) }
+            text = label; isAllCaps = false; setTextColor(ACCENT); textSize = 16f
+            // Flat, outlined pill (no filled box, no Material drop shadow) - a solid
+            // fill on every action row read as an old-fashioned, boxy button stack.
+            stateListAnimator = null; elevation = 0f
+            background = GradientDrawable().apply {
+                cornerRadius = 14*d; setColor(Color.TRANSPARENT)
+                setStroke((1.5f*d).toInt(), Color.parseColor("#4D8E7BFF"))
+            }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = (10*d).toInt() }
