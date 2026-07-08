@@ -253,11 +253,7 @@ class SettingsActivity : Activity() {
             }
             val hits = searchSettings(query)
             if (hits.isEmpty()) {
-                listHolder.addView(TextView(this).apply {
-                    text = "No settings match \"$query\""
-                    textSize = 14f; setTextColor(SUB); gravity = Gravity.CENTER
-                    setPadding(0, (24*d).toInt(), 0, 0)
-                })
+                listHolder.addView(noSearchResults(query, d))
                 return
             }
             hits.forEach { h -> listHolder.addView(searchResultRow(h, d)) }
@@ -291,6 +287,28 @@ class SettingsActivity : Activity() {
             addView(box, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+    }
+
+    /** Empty-state for a settings search with zero hits: the cat-behind-the-curtain
+     *  illustration, nothing found underneath. */
+    private fun noSearchResults(query: String, d: Float): View {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, (20*d).toInt(), 0, (10*d).toInt())
+        }
+        val imgId = resources.getIdentifier("empty_search_cat", "drawable", packageName)
+        if (imgId != 0) wrap.addView(ImageView(this).apply {
+            setImageResource(imgId)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            layoutParams = LinearLayout.LayoutParams((190*d).toInt(), (190*d).toInt())
+                .apply { bottomMargin = (14*d).toInt() }
+        })
+        wrap.addView(TextView(this).apply {
+            text = "No settings match \"$query\""
+            textSize = 14f; setTextColor(SUB); gravity = Gravity.CENTER
+        })
+        return wrap
     }
 
     private fun searchResultRow(h: SearchEntry, d: Float): View {
