@@ -3002,7 +3002,7 @@ class SettingsActivity : Activity() {
                     p.shader = android.graphics.LinearGradient(0f, bt, 0f, botH,
                         intArrayOf(lighten(swColor, 0.45f), swColor, darken(swColor, 0.45f)), null,
                         android.graphics.Shader.TileMode.CLAMP)
-                    c.drawRoundRect(rf, (bbh-bt)/2f, (bbh-bt)/2f, p); p.shader = null
+                    c.drawRoundRect(rf, (botH-bt)/2f, (botH-bt)/2f, p); p.shader = null
                 }
                 SwKind.TRAIL -> {
                     deck(c, w, h, r)
