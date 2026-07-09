@@ -601,7 +601,7 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
 .bbkb.palm .bbk.bbbksp,.bbkb.palm .bbk.bbenter{
   border-radius:0;background:none;box-shadow:none;}
 .bbkb.palm .bbk.letterkey::before,.bbkb.palm .bbk.bbbksp::before,.bbkb.palm .bbk.bbenter::before{
-  content:"";position:absolute;inset:5% 16%;z-index:0;
+  content:"";position:absolute;inset:2% 10%;z-index:0;
   transform:rotate(11deg);
   border-radius:46% / 40%;                       /* the iconic vertical oval */
   background:
@@ -613,10 +613,10 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
 .bbkb.palm .bbk.letterkey span:not(.bbka),.bbkb.palm .bbk.letterkey.r span:not(.bbka){
   transform:none;position:absolute;left:0;right:0;bottom:16px;text-align:center;
   z-index:1;color:#202224;opacity:1;text-shadow:none;
-  font-family:Arial,Helvetica,sans-serif;font-weight:800;font-size:50px;}
+  font-family:Arial,Helvetica,sans-serif;font-weight:800;font-size:54px;}
 .bbkb.palm .bbk span.bbka,.bbkb.palm .bbk.r span.bbka{
   z-index:1;color:#2f63a6;opacity:1;text-shadow:none;
-  top:22px;right:42px;left:auto;bottom:auto;font-weight:700;font-size:25px;
+  top:22px;right:34px;left:auto;bottom:auto;font-weight:700;font-size:26px;
   font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;text-align:right;}
 /* Backspace/Enter keep their own icon, in the reference's blue icon stroke. */
 .bbkb.palm .bbk.bbbksp svg,.bbkb.palm .bbk.bbenter svg{
@@ -659,10 +659,32 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(var(--key-tint),var(--key-tint)),
    repeating-linear-gradient(91deg,rgba(255,255,255,.12) 0 1px,rgba(0,0,0,.035) 1px 2.5px),
-   linear-gradient(180deg,#c6c9cf 0%,#b3b6bd 100%);
+   linear-gradient(177deg,#dfe1e5 0%,#cccfd4 42%,#b9bcc2 100%);
   color:rgba(20,22,26,.32);
   text-shadow:0 1px 0 rgba(255,255,255,.5),0 -1px 0 rgba(0,0,0,.18);
-  border-top:1px solid rgba(0,0,0,.22);}
+  border-top:none;}
+/* One board: the dark bottom bezel strip vanishes (the aluminium case shows
+   through), the function/trackpad row and old toolbar are painted in the SAME
+   metal, their icons flip dark for contrast, and the caps-LED tab is a body-
+   coloured tab instead of black plastic (its LED still lights when caps is on). */
+.bbkb.palm .bbbezel{background:none;}
+.bbkb.palm .bbfstrip,.bbkb.palm .bbtool{
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   repeating-linear-gradient(91deg,rgba(255,255,255,.12) 0 1px,rgba(0,0,0,.035) 1px 2.5px),
+   linear-gradient(177deg,#dfe1e5 0%,#cccfd4 42%,#b9bcc2 100%);
+  box-shadow:none;border-bottom:none;}
+.bbkb.palm .bbfstrip .fi,.bbkb.palm .bbfstrip .fkey,.bbkb.palm .bbtool .ticon{color:#33383f;}
+.bbkb.palm .bbfstrip .fkey.active{color:var(--v);text-shadow:none;}
+.bbkb.palm .bbtool .ticon .chip{background:rgba(0,0,0,.07);}
+.bbkb.palm .fsep{background:rgba(0,0,0,.16);}
+.bbkb.palm .bbcaps{
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(180deg,#cdd0d6,#bcbfc5);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -2px 4px rgba(0,0,0,.16),0 1px 2px rgba(0,0,0,.22);}
 
 /* "BlackBerry": the Curve 9320 reference art recreated as-is. A smile-curve
    row: each COLUMN carries its own skewY + vertical drop (set via [data-col],
@@ -736,16 +758,42 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(var(--key-tint),var(--key-tint)),
-   linear-gradient(180deg,#dedede 0%,#cfcfcf 100%);
+   linear-gradient(178deg,#f4f4f4 0%,#e9e9e9 45%,#dbdbdb 100%);
   color:rgba(20,22,26,.30);
   text-shadow:0 1px 0 rgba(255,255,255,.6),0 -1px 0 rgba(0,0,0,.16);
-  border-top:1px solid rgba(0,0,0,.16);}
+  border-top:none;}
+/* One board: no dark bezel strip, function/trackpad row in the same pale
+   plastic with dark icons, and a body-coloured caps-LED tab. */
+.bbkb.blackberry .bbbezel{background:none;}
+.bbkb.blackberry .bbfstrip,.bbkb.blackberry .bbtool{
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(178deg,#f4f4f4 0%,#e9e9e9 45%,#dbdbdb 100%);
+  box-shadow:none;border-bottom:none;}
+.bbkb.blackberry .bbfstrip .fi,.bbkb.blackberry .bbfstrip .fkey,.bbkb.blackberry .bbtool .ticon{color:#4a4a4c;}
+.bbkb.blackberry .bbfstrip .fkey.active{color:var(--v);text-shadow:none;}
+.bbkb.blackberry .bbtool .ticon .chip{background:rgba(0,0,0,.06);}
+.bbkb.blackberry .fsep{background:rgba(0,0,0,.14);}
+.bbkb.blackberry .bbcaps{
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(180deg,#e2e2e2,#d2d2d2);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -2px 4px rgba(0,0,0,.13),0 1px 2px rgba(0,0,0,.2);}
 /* Light-identity styles under the BLACK colourway: the full-strength black
    wash would drown the reference's dark-on-white look (dark letters on
    near-black caps). Soften it here so the caps read graphite instead; the
    case and chin run the wash twice (see their background stacks), keeping
    them a step darker than the caps for depth in every colourway. */
 [data-cw=black] .bbkb.palm,[data-cw=black] .bbkb.blackberry{--key-tint:rgba(0,0,0,.42);}
+/* ...and the one-board chrome rows go graphite there too, so their dark icons
+   would sink in; flip them light under Black only. */
+[data-cw=black] .bbkb.palm .bbfstrip .fi,[data-cw=black] .bbkb.palm .bbfstrip .fkey,
+[data-cw=black] .bbkb.palm .bbtool .ticon,
+[data-cw=black] .bbkb.blackberry .bbfstrip .fi,[data-cw=black] .bbkb.blackberry .bbfstrip .fkey,
+[data-cw=black] .bbkb.blackberry .bbtool .ticon{color:#d6d8dc;}
+[data-cw=black] .bbkb.palm .fsep,[data-cw=black] .bbkb.blackberry .fsep{background:rgba(255,255,255,.22);}
 
 /* Trapezoidal space bar */
 .bbk.bbspace{border-radius:6px;clip-path:polygon(0 0,100% 0,91.5% 100%,8.5% 100%);
