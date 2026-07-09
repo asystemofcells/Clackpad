@@ -621,17 +621,25 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
   box-shadow:inset 0 5px 9px rgba(0,0,0,.3),inset 0 2px 0 rgba(255,255,255,.4),0 1px 2px rgba(0,0,0,.4);}
 .bbkb.palm .bbk.letterkey.pressed,.bbkb.palm .bbk.bbbksp.pressed,.bbkb.palm .bbk.bbenter.pressed{
   transform:translateY(3px);}
-/* Space bar: a plain wide pill, sitting flat (unlike the tilted letter ovals). */
-.bbkb.palm .bbk.bbspace{
-  clip-path:none;border-radius:999px;
+/* Space bar: the reference doesn't spin the wide cap through the full 11deg
+   rotate (that would swing its far corners too much across two key-widths);
+   instead it's SHEARED into a rounded rectangle at the same angle, via
+   skewX, reusing the exact same face/border/shadow as the letter ovals. */
+.bbkb.palm .bbk.bbspace{clip-path:none;border-radius:0;background:none;box-shadow:none;}
+.bbkb.palm .bbk.bbspace::before{
+  content:"";position:absolute;inset:8% 4%;z-index:0;
+  transform:skewX(-11deg);
+  border-radius:16% / 28%;
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
-   radial-gradient(78% 60% at 50% 20%,rgba(255,255,255,.6),rgba(255,255,255,0) 64%),
+   radial-gradient(78% 44% at 50% 16%,rgba(255,255,255,.6),rgba(255,255,255,0) 64%),
    linear-gradient(158deg,#f4f5f7 0%,#e2e4e8 42%,#cfd2d7 78%,#c4c7cd 100%);
   border:1.5px solid rgba(0,0,0,.35);
   box-shadow:inset 0 3px 3px rgba(255,255,255,.6),inset 0 -5px 7px rgba(0,0,0,.18),
    0 3px 5px rgba(0,0,0,.40);}
-.bbkb.palm .bbk.bbspace.pressed{filter:brightness(.92);transform:translateY(3px);}
+.bbkb.palm .bbk.bbspace.pressed::before{filter:brightness(.9);
+  box-shadow:inset 0 5px 9px rgba(0,0,0,.3),inset 0 2px 0 rgba(255,255,255,.4),0 1px 2px rgba(0,0,0,.4);}
+.bbkb.palm .bbk.bbspace.pressed{transform:translateY(3px);}
 
 /* "BlackBerry": a smile-curve row, each COLUMN carries its own skew + vertical
    offset (set via [data-col], written by mkBBkey/mkLPKey) so the whole row
@@ -639,7 +647,9 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
    same --key-tint wash as every other shape (colourway-aware), the arc is
    purely a transform on top of the normal absolute position. Backspace/Enter
    sit in the rightmost column, so they carry that column's fixed skew; the
-   space bar sits flat, matching the reference (the arc doesn't cross the gap). */
+   space bar carries no skew of its own (a wide key can't tilt), but it DOES
+   sit lower than its neighbours, continuing the arc's downward bow across
+   the gap instead of sitting flat against it. */
 .bbkb.blackberry .bbk.letterkey,.bbkb.blackberry .bbk.letterkey.r,
 .bbkb.blackberry .bbk.bbbksp,.bbkb.blackberry .bbk.bbenter{
   border-radius:1em;
@@ -670,7 +680,9 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
 .bbkb.blackberry .bbk.letterkey[data-col="8"]{--bbk-sk:-8.2deg;--bbk-oy:7px;}
 .bbkb.blackberry .bbk.letterkey[data-col="9"],
 .bbkb.blackberry .bbk.bbbksp,.bbkb.blackberry .bbk.bbenter{--bbk-sk:-10.5deg;--bbk-oy:0px;}
-/* Space bar: plain flat pill (no skew) - the smile-curve doesn't cross the gap. */
+/* Space bar: same flat rounded-rect face as the letter keys (no skew - a
+   two-key-wide cap can't tilt), dropped down to the row's deepest point so
+   the arc bows smoothly across the gap instead of levelling off against it. */
 .bbkb.blackberry .bbk.bbspace{
   clip-path:none;border-radius:1em;
   background:
@@ -679,7 +691,7 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
   border:2px solid rgba(0,0,0,.30);
   box-shadow:inset 0 2px 2px rgba(255,255,255,.8),inset 0 -3px 4px rgba(0,0,0,.08),
    0 2px 3px rgba(0,0,0,.35);
-  transform:none;}
+  transform:translateY(19px);}
 .bbkb.blackberry .bbk.bbspace.pressed{filter:brightness(.86);}
 
 /* Trapezoidal space bar */
