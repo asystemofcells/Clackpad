@@ -589,84 +589,108 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
 .bbkb.blocky .bbk.letterkey.pressed{transform:translateY(2px);filter:brightness(.74);
   box-shadow:inset 0 4px 7px rgba(0,0,0,.78),inset 0 1px 0 rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.5);}
 
-/* "Palm": Palm Tungsten C caps, a TILTED oval (rotated ~11°, clockwise on
-   every key) with the letter sitting upright and low. The cap silhouette lives
-   on a ::before so the glyph never tilts. Unlike the old parked "candy" shape
-   this ISN'T a fixed silver-only look: --key-tint (the same colourway wash
-   every other shape uses) layers over the metallic base, so Black/Silver/
-   Violet/Forest all recolour it, and the case/chin follow the normal
-   colourway variables instead of a hardcoded aluminium override. */
+/* "Palm": the Palm Tungsten C reference art recreated as-is. TILTED oval caps
+   (rotated 11°, clockwise on every key) with a bold dark ring, the letter
+   upright and LOW (bottom-centred, heavy Arial), the alt glyph upright in the
+   TOP-RIGHT corner (never mirrored) in the Palm blue. The cap silhouette
+   lives on a ::before so the glyphs never tilt. The case deck + chin are the
+   reference's brushed aluminium; --key-tint layers over everything so the
+   colourways still recolour the whole set (silver tint is transparent, which
+   IS the reference look). */
 .bbkb.palm .bbk.letterkey,.bbkb.palm .bbk.letterkey.r,
 .bbkb.palm .bbk.bbbksp,.bbkb.palm .bbk.bbenter{
   border-radius:0;background:none;box-shadow:none;}
 .bbkb.palm .bbk.letterkey::before,.bbkb.palm .bbk.bbbksp::before,.bbkb.palm .bbk.bbenter::before{
-  content:"";position:absolute;inset:6% 22%;z-index:0;
+  content:"";position:absolute;inset:5% 16%;z-index:0;
   transform:rotate(11deg);
   border-radius:46% / 40%;                       /* the iconic vertical oval */
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
-   radial-gradient(78% 44% at 50% 16%,rgba(255,255,255,.6),rgba(255,255,255,0) 64%),
    linear-gradient(158deg,#f4f5f7 0%,#e2e4e8 42%,#cfd2d7 78%,#c4c7cd 100%);
-  border:1.5px solid rgba(0,0,0,.35);
-  box-shadow:inset 0 3px 3px rgba(255,255,255,.6),inset 0 -5px 7px rgba(0,0,0,.18),
-   0 3px 5px rgba(0,0,0,.40);}
-.bbkb.palm .bbk.letterkey span,.bbkb.palm .bbk.letterkey.r span{
-  transform:none;position:relative;z-index:1;color:#202224;opacity:1;text-shadow:none;}
-.bbkb.palm .bbk.letterkey .bbka{z-index:1;color:#2f63a6;opacity:1;text-shadow:none;}
-/* Backspace/Enter keep their own icon, tinted to match the reference's blue
-   alt-glyph accent instead of a letter. */
-.bbkb.palm .bbk.bbbksp svg,.bbkb.palm .bbk.bbenter svg{position:relative;z-index:1;stroke:#2f63a6;}
+  border:6px solid #2c2d2f;
+  box-shadow:inset 0 6px 5px rgba(255,255,255,.85),inset 0 -9px 10px rgba(0,0,0,.16),
+   0 6px 9px rgba(0,0,0,.40);}
+.bbkb.palm .bbk.letterkey span:not(.bbka),.bbkb.palm .bbk.letterkey.r span:not(.bbka){
+  transform:none;position:absolute;left:0;right:0;bottom:16px;text-align:center;
+  z-index:1;color:#202224;opacity:1;text-shadow:none;
+  font-family:Arial,Helvetica,sans-serif;font-weight:800;font-size:50px;}
+.bbkb.palm .bbk span.bbka,.bbkb.palm .bbk.r span.bbka{
+  z-index:1;color:#2f63a6;opacity:1;text-shadow:none;
+  top:22px;right:42px;left:auto;bottom:auto;font-weight:700;font-size:25px;
+  font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;text-align:right;}
+/* Backspace/Enter keep their own icon, in the reference's blue icon stroke. */
+.bbkb.palm .bbk.bbbksp svg,.bbkb.palm .bbk.bbenter svg{
+  position:relative;z-index:1;stroke:#2f63a6;filter:none;}
 .bbkb.palm .bbk.letterkey.pressed::before,
 .bbkb.palm .bbk.bbbksp.pressed::before,.bbkb.palm .bbk.bbenter.pressed::before{filter:brightness(.9);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.3),inset 0 2px 0 rgba(255,255,255,.4),0 1px 2px rgba(0,0,0,.4);}
 .bbkb.palm .bbk.letterkey.pressed,.bbkb.palm .bbk.bbbksp.pressed,.bbkb.palm .bbk.bbenter.pressed{
   transform:translateY(3px);}
-/* Space bar: the reference doesn't spin the wide cap through the full 11deg
-   rotate (that would swing its far corners too much across two key-widths);
-   instead it's SHEARED into a rounded rectangle at the same angle, via
-   skewX, reusing the exact same face/border/shadow as the letter ovals. */
+/* Space bar: per the reference, the wide cap is SHEARED (skewX at the same
+   11°) into a rounded parallelogram, finished exactly like its siblings. */
 .bbkb.palm .bbk.bbspace{clip-path:none;border-radius:0;background:none;box-shadow:none;}
 .bbkb.palm .bbk.bbspace::before{
   content:"";position:absolute;inset:8% 4%;z-index:0;
   transform:skewX(-11deg);
-  border-radius:19% / 34%;
+  border-radius:19% / 38%;
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
-   radial-gradient(78% 44% at 50% 16%,rgba(255,255,255,.6),rgba(255,255,255,0) 64%),
    linear-gradient(158deg,#f4f5f7 0%,#e2e4e8 42%,#cfd2d7 78%,#c4c7cd 100%);
-  border:1.5px solid rgba(0,0,0,.35);
-  box-shadow:inset 0 3px 3px rgba(255,255,255,.6),inset 0 -5px 7px rgba(0,0,0,.18),
-   0 3px 5px rgba(0,0,0,.40);}
+  border:6px solid #2c2d2f;
+  box-shadow:inset 0 6px 5px rgba(255,255,255,.85),inset 0 -9px 10px rgba(0,0,0,.16),
+   0 6px 9px rgba(0,0,0,.40);}
 .bbkb.palm .bbk.bbspace.pressed::before{filter:brightness(.9);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.3),inset 0 2px 0 rgba(255,255,255,.4),0 1px 2px rgba(0,0,0,.4);}
 .bbkb.palm .bbk.bbspace.pressed{transform:translateY(3px);}
+/* Palm case: the reference's brushed-aluminium deck and an integrated chin
+   in the same metal (chin height stays adjustable as normal). Tint layered
+   for colourways; dark side-cheek smears would break the metal so they go. */
+.bbkb.palm .bbcasebg,.bbkb.palm .bbcasebg.railed,.bbkb.palm .bbcasebg.railed.flatrail{
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   repeating-linear-gradient(91deg,rgba(255,255,255,.12) 0 1px,rgba(0,0,0,.035) 1px 2.5px),
+   linear-gradient(177deg,#dfe1e5 0%,#cccfd4 42%,#b9bcc2 100%);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.75),inset 0 0 0 1px rgba(0,0,0,.20),
+   inset 0 -40px 50px -30px rgba(0,0,0,.18);}
+.bbkb.palm .bbcheek.l,.bbkb.palm .bbcheek.r{background:none;box-shadow:none;}
+.bbkb.palm .bbchin{
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   repeating-linear-gradient(91deg,rgba(255,255,255,.12) 0 1px,rgba(0,0,0,.035) 1px 2.5px),
+   linear-gradient(180deg,#c6c9cf 0%,#b3b6bd 100%);
+  color:rgba(20,22,26,.32);
+  text-shadow:0 1px 0 rgba(255,255,255,.5),0 -1px 0 rgba(0,0,0,.18);
+  border-top:1px solid rgba(0,0,0,.22);}
 
-/* "BlackBerry": a smile-curve row, each COLUMN carries its own skew + vertical
-   offset (set via [data-col], written by mkBBkey/mkLPKey) so the whole row
-   arcs like the physical Curve 9320's keys, not a flat grid. Cap face uses the
-   same --key-tint wash as every other shape (colourway-aware), the arc is
-   purely a transform on top of the normal absolute position. Backspace/Enter
-   sit in the rightmost column, so they carry that column's fixed skew; the
-   space bar carries no skew of its own (a wide key can't tilt), but it DOES
-   sit lower than its neighbours, continuing the arc's downward bow across
-   the gap instead of sitting flat against it. */
+/* "BlackBerry": the Curve 9320 reference art recreated as-is. A smile-curve
+   row: each COLUMN carries its own skewY + vertical drop (set via [data-col],
+   written by mkBBkey/mkLPKey) so the rows arc like the physical keyboard.
+   White caps with the reference's THICK charcoal outline, letter bottom-centred,
+   the small sec glyph TOP-LEFT on every key (never mirrored). Backspace/Enter
+   sit in the rightmost column so they carry that column's fixed skew. Pale
+   plastic case + integrated chin, all under the colourway tint. */
 .bbkb.blackberry .bbk.letterkey,.bbkb.blackberry .bbk.letterkey.r,
 .bbkb.blackberry .bbk.bbbksp,.bbkb.blackberry .bbk.bbenter{
-  border-radius:1em;
+  border-radius:50px;
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(168deg,#fbfbfb 0%,#e9e9e9 100%);
-  border:2px solid rgba(0,0,0,.30);
-  box-shadow:inset 0 2px 2px rgba(255,255,255,.8),inset 0 -3px 4px rgba(0,0,0,.08),
-   0 2px 3px rgba(0,0,0,.35);
+  border:7px solid #4a4a4c;
+  box-shadow:inset 0 5px 4px rgba(255,255,255,.9),inset 0 -7px 8px rgba(0,0,0,.05),
+   0 5px 6px rgba(0,0,0,.16);
   transform:translateY(var(--bbk-oy,0)) skewY(var(--bbk-sk,0));
   transform-origin:center center;}
-.bbkb.blackberry .bbk.letterkey span,.bbkb.blackberry .bbk.letterkey.r span{
-  transform:skewY(calc(-1 * var(--bbk-sk,0)));color:#2a2a2c;opacity:1;text-shadow:none;}
-.bbkb.blackberry .bbk.letterkey .bbka{z-index:1;color:#5a5a5c;opacity:1;text-shadow:none;
+.bbkb.blackberry .bbk.letterkey span:not(.bbka),.bbkb.blackberry .bbk.letterkey.r span:not(.bbka){
+  transform:skewY(calc(-1 * var(--bbk-sk,0)));position:absolute;left:0;right:0;bottom:12px;
+  text-align:center;color:#3a3a3c;opacity:1;text-shadow:none;font-weight:600;font-size:48px;}
+.bbkb.blackberry .bbk span.bbka,.bbkb.blackberry .bbk.r span.bbka{
+  z-index:1;color:#5a5a5c;opacity:1;text-shadow:none;
+  top:10px;left:20px;right:auto;bottom:auto;font-weight:600;font-size:25px;text-align:left;
   transform:skewY(calc(-1 * var(--bbk-sk,0)));}
 .bbkb.blackberry .bbk.letterkey svg,.bbkb.blackberry .bbk.bbbksp svg,.bbkb.blackberry .bbk.bbenter svg{
-  z-index:1;stroke:#444;transform:skewY(calc(-1 * var(--bbk-sk,0)));}
+  z-index:1;stroke:#444;filter:none;transform:skewY(calc(-1 * var(--bbk-sk,0)));}
 .bbkb.blackberry .bbk.letterkey.pressed,.bbkb.blackberry .bbk.bbbksp.pressed,.bbkb.blackberry .bbk.bbenter.pressed{
   filter:brightness(.86);}
 .bbkb.blackberry .bbk.letterkey[data-col="0"]{--bbk-sk:10.5deg;--bbk-oy:0px;}
@@ -680,19 +704,48 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
 .bbkb.blackberry .bbk.letterkey[data-col="8"]{--bbk-sk:-8.2deg;--bbk-oy:7px;}
 .bbkb.blackberry .bbk.letterkey[data-col="9"],
 .bbkb.blackberry .bbk.bbbksp,.bbkb.blackberry .bbk.bbenter{--bbk-sk:-10.5deg;--bbk-oy:0px;}
-/* Space bar: same flat rounded-rect face as the letter keys (no skew - a
-   two-key-wide cap can't tilt), dropped down to the row's deepest point so
-   the arc bows smoothly across the gap instead of levelling off against it. */
+/* Space bar: the reference's pad key, as-is. Its top and bottom edges BOW
+   (continuing the smile-curve across the gap) via the reference's own SVG
+   path: the fill (tint-aware) is clipped through the path as a mask, and the
+   thick charcoal outline is the same path stroked, layered on top. Dropped
+   to the row's deepest point like the reference's --o. */
 .bbkb.blackberry .bbk.bbspace{
-  clip-path:none;border-radius:1em;
+  clip-path:none;border:none;border-radius:0;background:none;box-shadow:none;
+  transform:translateY(19px);}
+.bbkb.blackberry .bbk.bbspace::before{
+  content:"";position:absolute;inset:0;
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(168deg,#fbfbfb 0%,#e9e9e9 100%);
-  border:2px solid rgba(0,0,0,.30);
-  box-shadow:inset 0 2px 2px rgba(255,255,255,.8),inset 0 -3px 4px rgba(0,0,0,.08),
-   0 2px 3px rgba(0,0,0,.35);
-  transform:translateY(19px);}
-.bbkb.blackberry .bbk.bbspace.pressed{filter:brightness(.86);}
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -8 702 452' preserveAspectRatio='none'%3E%3Cpath d='M115,0 Q351,13 587,0 A115,115 0 0 1 702,115 L702,315 A115,115 0 0 1 587,430 Q351,443 115,430 A115,115 0 0 1 0,315 L0,115 A115,115 0 0 1 115,0 Z' fill='black'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -8 702 452' preserveAspectRatio='none'%3E%3Cpath d='M115,0 Q351,13 587,0 A115,115 0 0 1 702,115 L702,315 A115,115 0 0 1 587,430 Q351,443 115,430 A115,115 0 0 1 0,315 L0,115 A115,115 0 0 1 115,0 Z' fill='black'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;}
+.bbkb.blackberry .bbk.bbspace::after{
+  content:"";position:absolute;inset:0;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -8 702 452' preserveAspectRatio='none'%3E%3Cpath d='M115,0 Q351,13 587,0 A115,115 0 0 1 702,115 L702,315 A115,115 0 0 1 587,430 Q351,443 115,430 A115,115 0 0 1 0,315 L0,115 A115,115 0 0 1 115,0 Z' fill='none' stroke='%234a4a4c' stroke-width='16'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;}
+.bbkb.blackberry .bbk.bbspace.pressed::before{filter:brightness(.86);}
+/* BlackBerry case: the reference's pale plastic deck + integrated chin. */
+.bbkb.blackberry .bbcasebg,.bbkb.blackberry .bbcasebg.railed,.bbkb.blackberry .bbcasebg.railed.flatrail{
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(178deg,#f4f4f4 0%,#e9e9e9 45%,#dbdbdb 100%);
+  box-shadow:inset 0 2px 0 #fff,inset 0 0 0 1px rgba(0,0,0,.12),
+   inset 0 -40px 50px -30px rgba(0,0,0,.14);}
+.bbkb.blackberry .bbcheek.l,.bbkb.blackberry .bbcheek.r{background:none;box-shadow:none;}
+.bbkb.blackberry .bbchin{
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(180deg,#dedede 0%,#cfcfcf 100%);
+  color:rgba(20,22,26,.30);
+  text-shadow:0 1px 0 rgba(255,255,255,.6),0 -1px 0 rgba(0,0,0,.16);
+  border-top:1px solid rgba(0,0,0,.16);}
+/* Light-identity styles under the BLACK colourway: the full-strength black
+   wash would drown the reference's dark-on-white look (dark letters on
+   near-black caps). Soften it here so the caps read graphite instead; the
+   case and chin run the wash twice (see their background stacks), keeping
+   them a step darker than the caps for depth in every colourway. */
+[data-cw=black] .bbkb.palm,[data-cw=black] .bbkb.blackberry{--key-tint:rgba(0,0,0,.42);}
 
 /* Trapezoidal space bar */
 .bbk.bbspace{border-radius:6px;clip-path:polygon(0 0,100% 0,91.5% 100%,8.5% 100%);
@@ -1744,6 +1797,24 @@ const LAYOUTS={
   azerty:{ r1:'AZERTYUIOP', r2:'QSDFGHJKL', r3:'WXCVBNM' }
 };
 function activeLayout(){ return LAYOUTS[CFG.layout] || LAYOUTS.qwerty; }
+/* Palm / BlackBerry recreate their reference art as-is, and that includes WHICH
+   alt symbol each keycap carries: the Curve's phone-pad digits sit on W-E-R /
+   S-D-F / Z-X-C with its own symbol spread, the Tungsten keeps digits across
+   the top row with its own set below. Keyed by letter (not position) so
+   qwertz / azerty still map each symbol to the same letter. The alt layer both
+   SHOWS and TYPES these, exactly like the default map it replaces. */
+const STYLE_ALTS={
+  palm:{Q:'1',W:'2',E:'3',R:'4',T:'5',Y:'6',U:'7',I:'8',O:'9',P:'0',
+        A:"'",S:'/',D:'+',F:'\u2013',G:'*',H:':',J:'"',K:';',L:'@',
+        Z:'"',X:'/',C:'(',V:')',B:'!',N:"'",M:'?'},
+  blackberry:{Q:'#',W:'1',E:'2',R:'3',T:'(',Y:')',U:'_',I:'-',O:'*',P:'@',
+        A:'*',S:'4',D:'5',F:'6',G:'/',H:':',J:';',K:"'",L:'"',
+        Z:'7',X:'8',C:'9',V:'?',B:'!',N:',',M:'.'}
+};
+function altFor(letter,def){
+  const m=STYLE_ALTS[CFG.keyStyle];
+  return (m&&m[letter.toUpperCase()])||def;
+}
 /* Adaptive row presets — picked by context (number field / code mode / default). */
 const ADP_NUM =[['1','!'],['2','@'],['3','#'],['4','$'],['5','%'],['6','^'],['7','&'],['8','*'],['9','('],['0',')']];
 const ADP_CODE=[['(',')'],[')','('],['{','}'],['}','{'],['[',']'],[']','['],['<','>'],['>','<'],[';',':'],['/','\\']];
@@ -3858,21 +3929,21 @@ function buildPortrait(){
   const LAY=activeLayout();
   const row1=LAY.r1.split('');
   const num ='1234567890'.split('');
-  row1.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R1_Y,w:KEY_W_CUR,h:R1H_CUR,p:c,a:num[i],right:i>=5,row:1,col:i,slot:slot++})));
+  row1.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R1_Y,w:KEY_W_CUR,h:R1H_CUR,p:c,a:altFor(c,num[i]),right:i>=5,row:1,col:i,slot:slot++})));
 
   const row2=LAY.r2.split('');
   const sym2='@#$_&-+()/'.split('');
-  row2.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R2_Y,w:KEY_W_CUR,h:R2H_CUR,p:c,a:sym2[i],right:i>=5,row:2,col:i,slot:slot++})));
+  row2.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R2_Y,w:KEY_W_CUR,h:R2H_CUR,p:c,a:altFor(c,sym2[i]),right:i>=5,row:2,col:i,slot:slot++})));
   kb.appendChild(mkBBkey({x:COL_X_CUR[9],y:R2_Y,w:KEY_W_CUR,h:R2H_CUR,fn:BKSP,icon:BKICON,right:true}));
 
   const r3=LAY.r3.split('');
   const row3L=r3.slice(0,4), row3R=r3.slice(4,7);
   const sym3a=['*','"',"'",'!'], sym3b=[':',';','?'];
-  row3L.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:sym3a[i],row:3,col:i,slot:slot++})));
+  row3L.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:altFor(c,sym3a[i]),row:3,col:i,slot:slot++})));
   // full-width spacebar — pull RIGHT inserts a comma, pull LEFT inserts a period
   // (the swipe gesture is handled in mkBBkey's fire()).
   kb.appendChild(mkBBkey({x:SP_X,y:SP_Y,w:SP_W,h:SP_H,fn:'space'}));
-  row3R.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[6+i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:sym3b[i],right:true,row:3,col:6+i,slot:slot++})));
+  row3R.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[6+i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:altFor(c,sym3b[i]),right:true,row:3,col:6+i,slot:slot++})));
   kb.appendChild(mkBBkey({x:COL_X_CUR[9],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,fn:ENTER,icon:ENTERICON,right:true}));
 
   /* CAPS-lock LED tab — flush under the spacebar, centred on it, hanging into
