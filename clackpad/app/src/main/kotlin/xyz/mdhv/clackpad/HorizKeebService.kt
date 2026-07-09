@@ -107,7 +107,9 @@ class HorizKeebService : InputMethodService() {
         fun commitText(text: String) {
             lastSelfEditMs = System.currentTimeMillis()
             handler.post {
-                currentInputConnection?.commitText(text, 1)
+                val ic = currentInputConnection ?: return@post
+                ic.commitText(text, 1)
+                if (text.length == 1) maybeAdvanceOtpField(ic)
             }
         }
 
@@ -118,6 +120,8 @@ class HorizKeebService : InputMethodService() {
          * cursor stays stuck in box 1. Sending a genuine KeyEvent (with the right
          * keyCode + unicode char) makes those web/native fields advance normally.
          * Falls back to commitText for anything that has no simple keycode.
+         * Either way, [maybeAdvanceOtpField] covers the fields that DON'T already
+         * advance themselves on keydown (see its doc comment).
          */
         @JavascriptInterface
         fun typeKey(ch: String) {
@@ -139,6 +143,30 @@ class HorizKeebService : InputMethodService() {
                 } else {
                     ic.commitText(ch, 1)
                 }
+                if (ch.length == 1) maybeAdvanceOtpField(ic)
+            }
+        }
+
+        /**
+         * Auto-advance to the next field after typing a digit into what looks like
+         * a one-box-per-digit OTP/PIN field: a NUMBER-class field, chained via
+         * imeOptions to actionNext, that (after this keystroke) holds exactly one
+         * character with nothing after the cursor. maxLength itself isn't visible
+         * to an IME, so this is a heuristic — but that combination is a strong,
+         * specific signal in practice (ordinary multi-digit number fields chained
+         * with actionNext are rare) and it only ever fires on a real single-char
+         * commit, never mid-word or on paste/glide/voice text. Posted a frame late
+         * so a field's own keydown handling (if it has one) runs first — this is
+         * additive with that, not a replacement for it.
+         */
+        private fun maybeAdvanceOtpField(ic: android.view.inputmethod.InputConnection) {
+            val ei = currentInputEditorInfo ?: return
+            if ((ei.inputType and android.text.InputType.TYPE_MASK_CLASS) != android.text.InputType.TYPE_CLASS_NUMBER) return
+            if ((ei.imeOptions and EditorInfo.IME_MASK_ACTION) != EditorInfo.IME_ACTION_NEXT) return
+            handler.post {
+                val before = ic.getTextBeforeCursor(2, 0) ?: return@post
+                val after = ic.getTextAfterCursor(1, 0) ?: ""
+                if (before.length == 1 && after.isEmpty()) ic.performEditorAction(EditorInfo.IME_ACTION_NEXT)
             }
         }
 
@@ -1536,7 +1564,14 @@ class HorizKeebService : InputMethodService() {
         // Optional breathing room above/below the trackpad (function) row.
         val padTop = p.getInt("pad_gap_top", 0).coerceIn(0, 120)
         val padBot = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
-        val topBands = suggH + 138 + 40 + padTop + padBot   // top lip removed
+        // The pad/orb needs real clearance above the function row to pop out without
+        // clipping (see keyboard.html computeLayout's MIN_POP_CLEARANCE) — enforce the
+        // same floor here so this always matches the JS-computed canvas height exactly,
+        // even with the suggestion row off (this was the "turning off suggestions
+        // pushes the keyboard out of frame" bug: this container went shorter than
+        // the JS content it hosts, clipping the bottom rows).
+        val funcY = Math.max(suggH + padTop, 140)
+        val topBands = funcY + 138 + 40 + padBot   // top lip removed
         return topBands + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
     }
 
@@ -1610,7 +1645,7 @@ class HorizKeebService : InputMethodService() {
         val swipeAcross  = (p.getString("swipe_across", "glide") ?: "glide")
         val autoPair     = p.getBoolean("auto_pair", true)
         val listContinue = p.getBoolean("list_continue", true)
-        val altGesture   = (p.getString("alt_gesture", "doubletap") ?: "doubletap")
+        val altGesture   = (p.getString("alt_gesture", "hold") ?: "hold")
         val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\"", "")
         val primaryEffect= (p.getString("primary_effect", "none") ?: "none")
         val altColor     = (p.getString("alt_color", "") ?: "").replace("\"", "")

@@ -516,12 +516,9 @@ class SettingsActivity : Activity() {
         add(actionButton("↻  Replay the tour", d) { showTutorial(true) })
 
         add(sectionHeader("Make it yours", d))
-        add(carSelect("Quick theme", "colorway", "black", listOf(
-            Opt("black","Full Black", swatch = 0xFF161616.toInt()),
-            Opt("silver","Silver", swatch = 0xFFC9C9C9.toInt()),
-            Opt("violet","Violet", swatch = 0xFF8E7BFF.toInt()),
-            Opt("forest","Forest", swatch = 0xFF3F7D56.toInt())
-        ), d, "Appearance has more colours & keycap shapes; Keys & Layout adds rows and gestures; Trackpad tunes the cursor."))
+        add(sectionHeader("Quick theme", d,
+            "Each theme sets colours, keycap shape, frets and rows together in one tap. Appearance and Keys & Layout let you fine-tune from there."))
+        add(quickThemeTiles(d))
     }
 
     // ── onboarding checklist (folded in from the old landing) ─────────────────
@@ -606,6 +603,7 @@ class SettingsActivity : Activity() {
         "Glide to type" to "Swipe across letters to glide-type whole words. The on-device decoder figures out the rest.",
         "Joystick & trackpad" to "A precision joystick and an optical trackpad move the cursor, even a real pointer with Shizuku.",
         "On-device AI" to "On supported phones, rewrite and tone tools and smart complete run with Gemini Nano, fully on-device.",
+        "Two-finger swipes" to "Rest two fingers on the keyboard and swipe: up or down changes the volume, left or right jumps the cursor a whole word at a time.",
         "Make it yours" to "Open any section to theme the keycaps, add rows and gestures, and feel it live in the docked preview."
     )
 
@@ -684,12 +682,12 @@ class SettingsActivity : Activity() {
         ), d, "When the side rails are on: keep the curved case shoulders, or square them off for a flat-edged look."))
 
         add(sectionHeader("Alt Symbol Gesture", d))
-        add(carSelect(null, "alt_gesture", "doubletap", listOf(
+        add(carSelect(null, "alt_gesture", "hold", listOf(
             Opt("doubletap","Double Tap", icon = "ic_tap", badge = "2x"),
             Opt("swipe","Swipe / Flick", icon = "ic_swipe"),
             Opt("hold","Long Press", icon = "ic_hold"),
             Opt("off","Off", icon = "ic_power", danger = true)
-        ), d, "Type a key's alt symbol without the alt key. Double-tap / Swipe leave long-press free for CAPS; choosing Long Press maps it to the alt symbol instead."))
+        ), d, "Type a key's alt symbol without the alt key. Long Press is the default; switching to Double-tap or Swipe frees long-press back up for a quick single-letter CAPS instead. Double-tap the alt key itself any time to lock it on for several numbers or symbols in a row."))
 
         add(intSlider("Long-press hold (ms)", "longpress_ms", 150, 600, 300, d, "How long to hold a key before the long-press action fires."))
         add(intSlider("Double-tap window (ms)", "dbltap_ms", 150, 500, 300, d, "Max gap between two taps to count as a double-tap."))
@@ -804,7 +802,9 @@ class SettingsActivity : Activity() {
             Opt("black","Full Black", swatch = 0xFF161616.toInt()),
             Opt("silver","Silver", swatch = 0xFFC9C9C9.toInt()),
             Opt("violet","Violet", swatch = 0xFF8E7BFF.toInt()),
-            Opt("forest","Forest", swatch = 0xFF3F7D56.toInt())
+            Opt("forest","Forest", swatch = 0xFF3F7D56.toInt()),
+            Opt("red","Red", swatch = 0xFFC0392B.toInt()),
+            Opt("grey","Grey", swatch = 0xFF7A7A7A.toInt())
         ), d, "Themes the keys, lip, bezel, rails, toolbar and chin."))
 
         add(sectionHeader("Keycap Shape", d, "Letter keys only: the cap silhouette and bevel. Watch it live below."))
@@ -2568,6 +2568,17 @@ class SettingsActivity : Activity() {
                     // the dim fill reads clearly as an empty gap.
                 }
             }
+            // Real stroke icons (same SVG paths as the live keyboard's IC.emoji/IC.hand)
+            // on the same dark chip background the toolbar itself uses, instead of a
+            // pictographic emoji character reading as a placeholder/cartoon.
+            "emoji", "hand" -> android.widget.FrameLayout(this).apply {
+                background = keyBg()
+                addView(iconView(if (token == "emoji") "ic_row_emoji" else "ic_row_hand",
+                    20, Color.parseColor("#C9C4E6"), d).apply {
+                    layoutParams = android.widget.FrameLayout.LayoutParams(
+                        (20*d).toInt(), (20*d).toInt(), Gravity.CENTER)
+                })
+            }
             else -> TextView(this).apply {
                 text = ROW_GLYPH[token] ?: token
                 textSize = if (token == "sym" || token == "punct" || token == "ctrl" || token == "alt") 13f else 20f
@@ -3275,7 +3286,7 @@ class SettingsActivity : Activity() {
         // Jelly are the fresh colourway-aware tilted-cap builds.
         val shapes = listOf(
             "soft" to "Soft", "sharp" to "Sharp", "angled" to "Angled",
-            "candy" to "Candy", "jelly" to "Jelly")
+            "candy" to "Candy", "jelly" to "Jelly", "holo" to "Holo")
         var cur = prefs.getString("key_style", "soft") ?: "soft"
         // Reset any parked shape so it can't override the colourway on the live keys.
         if (shapes.none { it.first == cur }) { cur = "soft"; prefs.edit().putString("key_style", "soft").apply() }
@@ -3348,6 +3359,128 @@ class SettingsActivity : Activity() {
             rowv.addView(outer)
         }
         restyleTiles()   // set the initial selection ring (foreground overlay)
+        scroller.addView(rowv)
+        return scroller
+    }
+
+    /** One named look: a full bundle of prefs applied together in one tap. */
+    private data class QuickTheme(
+        val id: String, val label: String, val blurb: String,
+        val swatch: Int, val keyStyle: String, val apply: () -> Unit, val matches: () -> Boolean
+    )
+
+    private val ROW_DEFAULT = "shift,sym,emoji,tools,pad,hand,punct,ctrl,alt"
+    private val ROW_PAD_ONLY = "shift,sym,emoji,tools,pad,punct,ctrl,alt"
+    private val ROW_HAND_ONLY = "shift,sym,emoji,tools,hand,punct,ctrl,alt"
+
+    private fun quickThemePresets(): List<QuickTheme> {
+        fun bundle(cw: String, style: String, fret: String, row: String, effect: String) {
+            prefs.edit()
+                .putString("colorway", cw).putString("key_style", style)
+                .putString("fret_colorway", fret).putString("chin_bg", "")
+                .putString("row_items", row)
+                .putString("primary_effect", effect).putString("alt_effect", effect)
+                .apply()
+        }
+        fun matches(cw: String, style: String, fret: String, effect: String) =
+            (prefs.getString("colorway", "black") ?: "black") == cw &&
+            (prefs.getString("key_style", "soft") ?: "soft") == style &&
+            (prefs.getString("fret_colorway", "silver") ?: "silver") == fret &&
+            (prefs.getString("primary_effect", "none") ?: "none") == effect
+        return listOf(
+            QuickTheme("ortho", "Ortho", "All black, no shapes or frets",
+                0xFF0E0E0E.toInt(), "holo",
+                { bundle("black", "holo", "silver", ROW_DEFAULT, "none") },
+                { matches("black", "holo", "silver", "none") }),
+            QuickTheme("classic", "Classic", "Silver frets, black keys, trackpad",
+                0xFF1A1A1A.toInt(), "soft",
+                { bundle("black", "soft", "silver", ROW_PAD_ONLY, "none") },
+                { matches("black", "soft", "silver", "none") }),
+            QuickTheme("playful", "Playful", "Trackball, shifting colours",
+                0xFFE8E8EC.toInt(), "candy",
+                { bundle("silver", "candy", "silver", ROW_HAND_ONLY, "shift") },
+                { matches("silver", "candy", "silver", "shift") }),
+            QuickTheme("fast", "Fast", "Red keys, black frets, angled",
+                0xFFC0392B.toInt(), "angled",
+                { bundle("red", "angled", "black", ROW_DEFAULT, "none") },
+                { matches("red", "angled", "black", "none") }),
+            QuickTheme("vintage", "Vintage", "Grey, curve keys, black trackpad",
+                0xFF7A7A7A.toInt(), "jelly",
+                { bundle("grey", "jelly", "silver", ROW_DEFAULT, "none") },
+                { matches("grey", "jelly", "silver", "none") })
+        )
+    }
+
+    /** Five named looks, each a full bundle (colours, key shape, rows, effects)
+     *  applied in one tap. Tiles show the theme's dominant colour behind a mini
+     *  keycap rendered in its actual shape; the docked live preview below shows
+     *  the true result the instant you tap. */
+    private fun quickThemeTiles(d: Float): View {
+        val side = (132*d).toInt()
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (10*d).toInt(), 0, (4*d).toInt()) }
+        data class Tile(val theme: QuickTheme, val frame: android.widget.FrameLayout, val cap: TextView)
+        val tiles = ArrayList<Tile>()
+        var restyleTiles: () -> Unit = {}
+        quickThemePresets().forEach { theme ->
+            val outer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                isClickable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { rightMargin = (12*d).toInt() }
+            }
+            val frame = android.widget.FrameLayout(this).apply {
+                clipToOutline = true
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(lighten(theme.swatch, 0.16f), theme.swatch, darken(theme.swatch, 0.30f))).apply {
+                    cornerRadius = 16*d
+                }
+                layoutParams = LinearLayout.LayoutParams(side, side)
+            }
+            // A small shaped keycap hint in the middle — bare glyph for holo (no cap).
+            if (theme.keyStyle == "holo") {
+                frame.addView(TextView(this).apply {
+                    text = "Aa"; textSize = 20f; setTextColor(Color.WHITE)
+                    setTypeface(null, Typeface.BOLD)
+                }, android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            } else {
+                val capPx = (46*d).toInt()
+                frame.addView(View(this).apply {
+                    background = keycapPreview(theme.keyStyle, capPx, d)
+                }, android.widget.FrameLayout.LayoutParams(capPx, capPx, Gravity.CENTER))
+                frame.addView(TextView(this).apply {
+                    text = "Aa"; textSize = 14f; setTextColor(Color.WHITE)
+                    setTypeface(null, Typeface.BOLD)
+                }, android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            }
+            outer.addView(frame)
+            val cap = TextView(this).apply {
+                text = theme.label; textSize = 13f
+                gravity = Gravity.CENTER; setPadding(0, (9*d).toInt(), 0, 0)
+            }
+            outer.addView(cap)
+            tiles.add(Tile(theme, frame, cap))
+            outer.setOnClickListener {
+                theme.apply()
+                restyleTiles(); notifyChanged()
+            }
+            rowv.addView(outer)
+        }
+        restyleTiles = {
+            tiles.forEach { t ->
+                val sel = t.theme.matches()
+                t.frame.foreground = GradientDrawable().apply {
+                    cornerRadius = 16*d; setColor(Color.TRANSPARENT)
+                    setStroke(((if (sel) 2.5f else 1f)*d).toInt(), if (sel) ACCENT else Color.parseColor("#2A2738"))
+                }
+                t.cap.setTextColor(if (sel) ACCENT else SUB)
+            }
+        }
+        restyleTiles()
         scroller.addView(rowv)
         return scroller
     }
@@ -3510,8 +3643,28 @@ class SettingsActivity : Activity() {
         restyle()
         seg.addView(offTv); seg.addView(onTv)
         row.addView(seg)
+        // The (i) sits INLINE at the end of this same row (like sectionHeader's
+        // hint) so it reads as attached to this row, not floating alone on the
+        // next line where it could be misread as belonging to whatever follows.
+        val body = TextView(this).apply {
+            text = hintText ?: ""; textSize = 12.5f; setTextColor(HINT)
+            setPadding(0, (2*d).toInt(), 0, (4*d).toInt())
+            visibility = View.GONE
+        }
+        if (hintText != null) {
+            row.addView(TextView(this).apply {
+                text = "ⓘ"; textSize = 15f; setTextColor(SUB)
+                setPadding((10*d).toInt(), 0, 0, 0)
+                isClickable = true
+                setOnClickListener {
+                    val show = body.visibility != View.VISIBLE
+                    body.visibility = if (show) View.VISIBLE else View.GONE
+                    setTextColor(if (show) ACCENT else SUB)
+                }
+            })
+        }
         wrap.addView(row)
-        if (hintText != null) wrap.addView(hint(hintText, d))
+        if (hintText != null) wrap.addView(body)
         return wrap
     }
 
@@ -3617,13 +3770,37 @@ class SettingsActivity : Activity() {
     ): View {
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
             setPadding(0, (12*d).toInt(), 0, (6*d).toInt()) }
-        wrap.addView(TextView(this).apply {
-            text = label.uppercase(); textSize = 13f; setTextColor(FG)
-            setTypeface(null, Typeface.BOLD); letterSpacing = 0.08f
-        })
         // Icons flanking the track REPLACE the text hint (e.g. comet ↔ swirly ribbon
         // for the glide-trail length), giving the ends a visual meaning at a glance.
-        if (hintText != null && startIcon == null && endIcon == null) wrap.addView(hint(hintText, d))
+        val showHint = hintText != null && startIcon == null && endIcon == null
+        val body = TextView(this).apply {
+            text = hintText ?: ""; textSize = 12.5f; setTextColor(HINT)
+            setPadding(0, (2*d).toInt(), 0, (4*d).toInt())
+            visibility = View.GONE
+        }
+        val labelRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        labelRow.addView(TextView(this).apply {
+            text = label.uppercase(); textSize = 13f; setTextColor(FG)
+            setTypeface(null, Typeface.BOLD); letterSpacing = 0.08f
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        // The (i) sits INLINE at the end of the label row (like sectionHeader's
+        // hint) so it reads as attached to this control, not floating alone on
+        // the next line where it could be misread as belonging to the slider.
+        if (showHint) {
+            labelRow.addView(TextView(this).apply {
+                text = "ⓘ"; textSize = 15f; setTextColor(SUB)
+                setPadding((10*d).toInt(), 0, 0, 0)
+                isClickable = true
+                setOnClickListener {
+                    val show = body.visibility != View.VISIBLE
+                    body.visibility = if (show) View.VISIBLE else View.GONE
+                    setTextColor(if (show) ACCENT else SUB)
+                }
+            })
+        }
+        wrap.addView(labelRow)
+        if (showHint) wrap.addView(body)
 
         val pill = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE; cornerRadius = 6*d; setColor(ACCENT)

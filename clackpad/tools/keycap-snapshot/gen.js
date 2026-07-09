@@ -23,7 +23,7 @@ function extractCss() {
   return HTML.slice(start, end);
 }
 
-const SHAPES = ['soft', 'sharp', 'angled', 'candy', 'jelly', 'jellybean', 'blocky'];
+const SHAPES = ['soft', 'sharp', 'angled', 'candy', 'jelly', 'jellybean', 'blocky', 'holo'];
 const KEYCSS = extractCss();
 // Light, colourway-independent identity shapes: their defining look IS the pale
 // metal/plastic finish from the real hardware, so the tile skips the black

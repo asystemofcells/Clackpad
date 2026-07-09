@@ -73,7 +73,12 @@ object KbConfig {
         val suggH = if (!p.getBoolean("sugg_row", true)) 0 else Math.round(62.0 * ss) + 44
         val padTop = p.getInt("pad_gap_top", 0).coerceIn(0, 120)
         val padBot = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
-        val topBands = suggH + 138 + 40 + padTop + padBot   // top lip removed
+        // The pad/orb needs real clearance above the function row to pop out without
+        // clipping (see keyboard.html computeLayout's MIN_POP_CLEARANCE) — enforce the
+        // same floor here so this always matches the JS-computed canvas height exactly,
+        // even with the suggestion row off or a small suggSize/padTop.
+        val funcY = Math.max(suggH + padTop, 140)
+        val topBands = funcY + 138 + 40 + padBot   // top lip removed
         return topBands + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
     }
 
@@ -145,7 +150,7 @@ object KbConfig {
         val swipeAcross  = (p.getString("swipe_across", "glide") ?: "glide")
         val autoPair     = p.getBoolean("auto_pair", true)
         val listContinue = p.getBoolean("list_continue", true)
-        val altGesture   = (p.getString("alt_gesture", "doubletap") ?: "doubletap")
+        val altGesture   = (p.getString("alt_gesture", "hold") ?: "hold")
         val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\"", "")
         val primaryEffect= (p.getString("primary_effect", "none") ?: "none")
         val altColor     = (p.getString("alt_color", "") ?: "").replace("\"", "")

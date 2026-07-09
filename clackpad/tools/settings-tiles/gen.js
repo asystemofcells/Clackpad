@@ -32,7 +32,7 @@ function trailPointsJs() {
   return `(()=>{
     const kb=document.getElementById('portkb');
     const r=kb.getBoundingClientRect();
-    const q=document.querySelectorAll('.bbk.letterkey');
+    const q=document.querySelectorAll('.cpk.letterkey');
     let a=null,b=null; q.forEach(k=>{const s=k.querySelector('span');const ch=(s&&s.textContent||'').trim().toLowerCase();
       if(ch==='q')a=k.getBoundingClientRect(); if(ch==='f')b=k.getBoundingClientRect();});
     if(!a||!b) return 'nokeys';
@@ -83,7 +83,7 @@ async function main() {
 
   // Square crop centred on the E/R/D/F 2x2 key cluster.
   const keysCrop = `(()=>{
-    const m={}; document.querySelectorAll('.bbk.letterkey').forEach(k=>{const s=k.querySelector('span');
+    const m={}; document.querySelectorAll('.cpk.letterkey').forEach(k=>{const s=k.querySelector('span');
       const ch=(s&&s.textContent||'').trim().toLowerCase(); if('erdf'.includes(ch)&&ch) m[ch]=k.getBoundingClientRect();});
     if(!m.e||!m.f) return null;
     const x0=m.e.x-4, y0=m.e.y-4, x1=m.f.x+m.f.width+4, y1=m.f.y+m.f.height+4;
@@ -92,21 +92,21 @@ async function main() {
   })()`;
   // Square crop centred on the middle fret bar (keys visible above and below).
   const fretCrop = `(()=>{
-    const fr=document.querySelectorAll('.bbfret')[1]||document.querySelector('.bbfret');
+    const fr=document.querySelectorAll('.cpfret')[1]||document.querySelector('.cpfret');
     if(!fr) return null; const r=fr.getBoundingClientRect();
     const side=Math.max(r.height*7, 96);
     return {x:r.x+r.width*0.32, y:r.y+r.height/2-side/2, w:side, h:side};
   })()`;
   // Square crop centred on the chin strip.
   const chinCrop = `(()=>{
-    const c=document.querySelector('.bbchin'); if(!c) return null;
+    const c=document.querySelector('.cpchin'); if(!c) return null;
     const r=c.getBoundingClientRect(); const side=Math.max(r.height*2.4, 84);
     return {x:r.x+r.width*0.34, y:r.y+r.height/2-side/2, w:side, h:Math.min(side, (window.innerHeight-r.y-1)- (r.height/2-side/2) + r.height/2)};
   })()`;
   // Square crop centred on the PRIMARY suggestion (the glow-tinted word).
   const stripCrop = `(()=>{
-    const p=document.querySelector('.bbrbn .pri')||document.querySelector('.pri');
-    const s=document.querySelector('.bbrbn'); if(!s) return null;
+    const p=document.querySelector('.cprbn .pri')||document.querySelector('.pri');
+    const s=document.querySelector('.cprbn'); if(!s) return null;
     const r=(p||s).getBoundingClientRect(); const sr=s.getBoundingClientRect();
     const side=Math.max(sr.height*1.9, 80);
     return {x:r.x+r.width/2-side/2, y:sr.y+sr.height/2-side/2, w:side, h:side};
@@ -115,13 +115,13 @@ async function main() {
   const seedSugg = `(()=>{ curWord='th'; typedBuffer='th'; refreshSugg(); return 'ok'; })()`;
   // Square crop centred on the caps/battery lamp under the spacebar.
   const lampCrop = `(()=>{
-    const c=document.querySelector('.bbcaps'); if(!c) return null;
+    const c=document.querySelector('.cpcaps'); if(!c) return null;
     const r=c.getBoundingClientRect(); const side=Math.max(r.width*2.6, 90);
     return {x:r.x+r.width/2-side/2, y:r.y+r.height/2-side/2, w:side, h:side};
   })()`;
   // Wider keys crop (Q..F span) for the glide trail.
   const trailCrop = `(()=>{
-    const m={}; document.querySelectorAll('.bbk.letterkey').forEach(k=>{const s=k.querySelector('span');
+    const m={}; document.querySelectorAll('.cpk.letterkey').forEach(k=>{const s=k.querySelector('span');
       const ch=(s&&s.textContent||'').trim().toLowerCase(); if('qf'.includes(ch)&&ch) m[ch]=k.getBoundingClientRect();});
     if(!m.q||!m.f) return null;
     const x0=m.q.x+2, y0=m.q.y-8, x1=m.f.x+m.f.width, y1=m.f.y+m.f.height+8;
@@ -130,7 +130,7 @@ async function main() {
   })()`;
 
   // ── EXACT: case colourway ──
-  for (const cw of ['black', 'silver', 'violet', 'forest'])
+  for (const cw of ['black', 'silver', 'violet', 'forest', 'red', 'grey'])
     await render('tile_cw_' + cw, { colorway: cw }, keysCrop);
   // ── EXACT: fret colourway ──
   for (const fc of ['silver', 'black', 'violet', 'forest', 'gold'])
@@ -168,7 +168,7 @@ def save(im,n):
     im=im.resize((SIZE,SIZE),Image.LANCZOS) if im.size[0]!=SIZE else im
     im.save(os.path.join(OUT,n+'.png'),optimize=True)
     print('wrote',n, os.path.getsize(os.path.join(OUT,n+'.png'))//1024,'KB')
-for n in ['tile_cw_black','tile_cw_silver','tile_cw_violet','tile_cw_forest',
+for n in ['tile_cw_black','tile_cw_silver','tile_cw_violet','tile_cw_forest','tile_cw_red','tile_cw_grey',
           'tile_fret_silver','tile_fret_black','tile_fret_violet','tile_fret_forest','tile_fret_gold',
           'tile_chin_default','tile_chin_leather','tile_chin_carbon','tile_chin_marble',
           'tile_chin_wood','tile_chin_metal','tile_chin_glass']:
