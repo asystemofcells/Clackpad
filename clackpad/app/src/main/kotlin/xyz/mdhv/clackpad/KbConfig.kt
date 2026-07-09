@@ -10,6 +10,20 @@ import android.content.SharedPreferences
  * live inputMode and AI-availability flags.
  */
 object KbConfig {
+    /** Keycap shapes the picker offers and the keyboard actually renders. Any other
+     *  stored value (legacy jellybean/blocky) clamps to soft. Shared by the preview
+     *  and the real IME so both honour the same set. */
+    val KEY_STYLES = setOf("soft", "sharp", "angled", "candy", "jelly", "holo")
+
+    /** Styles that hide the fret bars (keyboard.html fretsOn()). For these the row
+     *  gaps shrink to a fixed 8px instead of the configured fret height, so the
+     *  canvas-height math below must use 8 to stay pixel-identical to the JS. */
+    val NO_FRET_STYLES = setOf("candy", "jelly", "jellybean", "blocky", "holo")
+
+    /** The clamped keycap style actually in effect (mirrors the buildConfigJson clamp). */
+    fun keyStyle(p: SharedPreferences): String =
+        (p.getString("key_style", "soft") ?: "soft").let { if (it in KEY_STYLES) it else "soft" }
+
     /**
      * The flexible function-row layout (CSV of shift/sym/emoji/tools/hand/punct/
      * ctrl/alt/pad/blank). Prefers the new "row_items" pref; if unset, derives it
@@ -54,7 +68,10 @@ object KbConfig {
      * at the exact height & shape of the real IME (WYSIWYG).
      */
     fun portraitCanvasHeight(p: SharedPreferences): Double {
-        val fretH   = p.getInt("fret_h", 28)
+        // No-fret styles (candy/jelly/holo…) shrink every row gap to 8px, exactly
+        // like keyboard.html computeLayout's `fh=fretsOn()?CFG.fretH:8`. Without this
+        // the container over-estimates by (fretH-8)*3 ≈ 60px and leaves a black gap.
+        val fretH   = if (keyStyle(p) in NO_FRET_STYLES) 8 else p.getInt("fret_h", 28)
         val keyH    = p.getFloat("key_h", 1.2f).toDouble()
         val chinOn  = p.getBoolean("chin_on", false)
         val chinH   = p.getInt("chin_h", 64)
@@ -141,10 +158,10 @@ object KbConfig {
         val modSymbols   = p.getBoolean("mod_symbols", false)
         val ctrlCombos   = ctrlCombosJson(p)
         val keySound     = (p.getString("key_sound", "off") ?: "off")
-        // Candy/Jellybean/Blocky are parked; clamp any stuck value to soft so it
-        // can't override the colourway on the live keys.
+        // Only the shapes the picker actually offers are allowed through; any other
+        // stuck legacy value (jellybean/blocky, still parked) clamps to soft.
         val keyStyle     = (p.getString("key_style", "soft") ?: "soft")
-            .let { if (it == "soft" || it == "sharp" || it == "angled") it else "soft" }
+            .let { if (it in KEY_STYLES) it else "soft" }
         val glideColor   = (p.getString("glide_color", "") ?: "").replace("\"", "")
         val glideLen     = p.getFloat("glide_len", 1.0f)
         val swipeAcross  = (p.getString("swipe_across", "glide") ?: "glide")

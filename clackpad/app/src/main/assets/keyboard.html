@@ -3454,15 +3454,21 @@ function applyConfig(cfg){
 function resetForNewField(){
   glidePath=[]; glideVisited=[];
   if(typeof clearGlideTrail==='function') clearGlideTrail();
-  // Clear any sticky shift / caps-lock so they don't carry into a fresh field.
+  // Clear any sticky shift / caps-lock / sticky-alt so they don't carry into a
+  // fresh field (caps-lock precedent; sticky-alt latches numbers otherwise).
   shiftHeld=false;
   if(capsLock && typeof setCapsLock==='function') setCapsLock(false);
   if(typeof setShift==='function') setShift(false);
-  // Resync from the REAL field content instead of assuming it's empty — a field
-  // that's reused/refocused with existing text (cursor landing mid-sentence or
-  // mid-word) must not be treated as blank and auto-capitalised regardless.
+  if((altOn||altLock) && typeof setAlt==='function') setAlt(false);
+  // Clear the local buffer FIRST so realBefore()'s fallback (typedBuffer.slice)
+  // reads EMPTY, not the previous field's leftover text, when the new field blocks
+  // IME reads (password / no-extract boxes return null from textBeforeCursor).
+  typedBuffer=''; curWord='';
+  // Then resync from the REAL field content when it's readable — a field reused
+  // with existing text (cursor mid-sentence) must not be treated as blank and
+  // auto-capitalised. Unreadable fields fall back to the empty buffer just set.
   if(typeof onCursorContext==='function') onCursorContext(realBefore(80));
-  else { typedBuffer=''; curWord=''; if(typeof checkAutoCap==='function') checkAutoCap(); if(typeof refreshSugg==='function') refreshSugg(); }
+  else { if(typeof checkAutoCap==='function') checkAutoCap(); if(typeof refreshSugg==='function') refreshSugg(); }
 }
 window.resetForNewField=resetForNewField;
 
@@ -4549,7 +4555,8 @@ function renderSymbolsTab(){
   wrap.appendChild(cats);
   SYMBOL_CATS.forEach(function(c,ci){
     c.chars.forEach(function(ch,gi){
-      const cell=document.createElement('div'); cell.className='cpsym-cell'+(gi===0?' cpsym-catstart':'');
+      // Lead-in gap only BETWEEN categories, never before the very first one.
+      const cell=document.createElement('div'); cell.className='cpsym-cell'+((gi===0&&ci>0)?' cpsym-catstart':'');
       cell.textContent=ch;
       cell.addEventListener('click',()=>{ if(bridge) bridge.commitText(ch); typedBuffer+=ch; curWord='';
         if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
@@ -4561,9 +4568,12 @@ function renderSymbolsTab(){
   // Which category's cells currently sit at the scroller's left edge? Update
   // the active chip live as the user scrolls (no re-render, no jump).
   function syncActiveChip(){
-    const x=scroll.scrollLeft+40;
     let idx=0;
-    for(let i=0;i<catStartCell.length;i++){ if(catStartCell[i].offsetLeft<=x) idx=i; else break; }
+    // When scrolled to the very end, the last (or a short trailing) category can
+    // never reach the left edge, so pin the active chip to the last one there.
+    if(scroll.scrollLeft+scroll.clientWidth>=scroll.scrollWidth-4){ idx=catStartCell.length-1; }
+    else { const x=scroll.scrollLeft+40;
+      for(let i=0;i<catStartCell.length;i++){ if(catStartCell[i].offsetLeft<=x) idx=i; else break; } }
     if(idx!==symCat){ symCat=idx; chips.forEach((c,i)=>c.classList.toggle('on', i===idx)); }
   }
   scroll.addEventListener('scroll', syncActiveChip, {passive:true});

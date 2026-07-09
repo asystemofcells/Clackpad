@@ -107,9 +107,7 @@ class HorizKeebService : InputMethodService() {
         fun commitText(text: String) {
             lastSelfEditMs = System.currentTimeMillis()
             handler.post {
-                val ic = currentInputConnection ?: return@post
-                ic.commitText(text, 1)
-                if (text.length == 1) maybeAdvanceOtpField(ic)
+                currentInputConnection?.commitText(text, 1)
             }
         }
 
@@ -120,8 +118,12 @@ class HorizKeebService : InputMethodService() {
          * cursor stays stuck in box 1. Sending a genuine KeyEvent (with the right
          * keyCode + unicode char) makes those web/native fields advance normally.
          * Falls back to commitText for anything that has no simple keycode.
-         * Either way, [maybeAdvanceOtpField] covers the fields that DON'T already
-         * advance themselves on keydown (see its doc comment).
+         *
+         * NB: we deliberately do NOT call performEditorAction(NEXT) to force the
+         * advance. An IME can't tell a 1-char OTP box from a multi-digit number
+         * field (both are NUMBER-class + actionNext) at the first digit, so forcing
+         * it would jump focus away mid-entry on card / PIN / quantity fields. The
+         * real KeyEvent below is the safe mechanism the boxes are designed for.
          */
         @JavascriptInterface
         fun typeKey(ch: String) {
@@ -143,30 +145,6 @@ class HorizKeebService : InputMethodService() {
                 } else {
                     ic.commitText(ch, 1)
                 }
-                if (ch.length == 1) maybeAdvanceOtpField(ic)
-            }
-        }
-
-        /**
-         * Auto-advance to the next field after typing a digit into what looks like
-         * a one-box-per-digit OTP/PIN field: a NUMBER-class field, chained via
-         * imeOptions to actionNext, that (after this keystroke) holds exactly one
-         * character with nothing after the cursor. maxLength itself isn't visible
-         * to an IME, so this is a heuristic — but that combination is a strong,
-         * specific signal in practice (ordinary multi-digit number fields chained
-         * with actionNext are rare) and it only ever fires on a real single-char
-         * commit, never mid-word or on paste/glide/voice text. Posted a frame late
-         * so a field's own keydown handling (if it has one) runs first — this is
-         * additive with that, not a replacement for it.
-         */
-        private fun maybeAdvanceOtpField(ic: android.view.inputmethod.InputConnection) {
-            val ei = currentInputEditorInfo ?: return
-            if ((ei.inputType and android.text.InputType.TYPE_MASK_CLASS) != android.text.InputType.TYPE_CLASS_NUMBER) return
-            if ((ei.imeOptions and EditorInfo.IME_MASK_ACTION) != EditorInfo.IME_ACTION_NEXT) return
-            handler.post {
-                val before = ic.getTextBeforeCursor(2, 0) ?: return@post
-                val after = ic.getTextAfterCursor(1, 0) ?: ""
-                if (before.length == 1 && after.isEmpty()) ic.performEditorAction(EditorInfo.IME_ACTION_NEXT)
             }
         }
 
@@ -1540,7 +1518,9 @@ class HorizKeebService : InputMethodService() {
      */
     private fun portraitCanvasHeight(): Double {
         val p = prefs()
-        val fretH   = p.getInt("fret_h", 28)
+        // No-fret styles (candy/jelly/holo…) shrink every row gap to 8px, exactly
+        // like keyboard.html computeLayout's `fh=fretsOn()?CFG.fretH:8`.
+        val fretH   = if (KbConfig.keyStyle(p) in KbConfig.NO_FRET_STYLES) 8 else p.getInt("fret_h", 28)
         val keyH    = p.getFloat("key_h", 1.2f).toDouble()
         val chinOn  = p.getBoolean("chin_on", false)
         val chinH   = p.getInt("chin_h", 64)
@@ -1639,7 +1619,7 @@ class HorizKeebService : InputMethodService() {
         val keySound     = (p.getString("key_sound", "off") ?: "off")
         // Candy/Jellybean/Blocky are parked; clamp any stuck value to soft.
         val keyStyle     = (p.getString("key_style", "soft") ?: "soft")
-            .let { if (it == "soft" || it == "sharp" || it == "angled") it else "soft" }
+            .let { if (it in KbConfig.KEY_STYLES) it else "soft" }
         val glideColor   = (p.getString("glide_color", "") ?: "").replace("\"", "")
         val glideLen     = p.getFloat("glide_len", 1.0f)
         val swipeAcross  = (p.getString("swipe_across", "glide") ?: "glide")

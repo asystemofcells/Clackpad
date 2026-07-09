@@ -690,7 +690,12 @@ class SettingsActivity : Activity() {
         ), d, "Type a key's alt symbol without the alt key. Long Press is the default; switching to Double-tap or Swipe frees long-press back up for a quick single-letter CAPS instead. Double-tap the alt key itself any time to lock it on for several numbers or symbols in a row."))
 
         add(intSlider("Long-press hold (ms)", "longpress_ms", 150, 600, 300, d, "How long to hold a key before the long-press action fires."))
-        add(intSlider("Double-tap window (ms)", "dbltap_ms", 150, 500, 300, d, "Max gap between two taps to count as a double-tap."))
+        // Turtle (right, longer window = slower taps still count) ↔ rabbit (left,
+        // shorter window = you must tap fast), so the direction reads at a glance.
+        add(intSlider("Double-tap window (ms)", "dbltap_ms", 150, 500, 300, d,
+            "Max gap between two taps to count as a double-tap.",
+            startIcon = R.drawable.ic_rabbit, endIcon = R.drawable.ic_turtle))
+        add(dblTapCalibrator("dbltap_ms", 150, 500, 300, d))
 
         add(sectionHeader("Landscape Layout", d))
         add(carSelect(null, "land_layout", "console", listOf(
@@ -857,7 +862,7 @@ class SettingsActivity : Activity() {
         add(boolCar("Icons glow on tap", "icon_glow", true, d,
             "Function-row icons stay dull and glow white when tapped or active, instead of turning violet."))
 
-        add(sectionHeader("Trackpad Row", d, "Your live function row, shown as it really looks on the keyboard. Tap Edit to rearrange it: hold and drag a tile to move it, drag one up into the tray to remove it, or drag a tray tile down into the row to add it. The trackpad can go anywhere, and blank gaps are fine."))
+        add(sectionHeader("Trackpad Row", d, "Your live function row, shown as it really looks on the keyboard. Tap Edit to rearrange it: hold and drag a tile to move it, drag one up into the tray to remove it, or drag a tray tile down into the row to add it. The trackpad stays centred; tiles before it sit on the left, after it on the right, up to 4 each side. Remove the trackpad to fit up to 10 tiles across. Blank gaps are fine."))
         add(rowEditor(d))
 
         add(sectionHeader("Alt Symbol Glyphs", d))
@@ -2627,6 +2632,15 @@ class SettingsActivity : Activity() {
             }
             return strip.childCount
         }
+        // The keyboard renders at most 4 columns on each side of the centred
+        // trackpad (or up to 10 across when there's no trackpad). Reject any drop
+        // that would exceed that, so the editor never lets a tile be added that
+        // silently vanishes off the real row (matches buildPortrait's placeZone).
+        fun placementOk(list: List<String>): Boolean {
+            val padIdx = list.indexOf("pad")
+            return if (padIdx < 0) list.size <= 10
+            else padIdx <= 4 && (list.size - padIdx - 1) <= 4
+        }
 
         strip.setOnDragListener { _, e ->
             when (e.action) {
@@ -2637,13 +2651,20 @@ class SettingsActivity : Activity() {
                     var idx = insertIndexAt(e.x).coerceIn(0, items.size)
                     if (src == "add") {
                         val type = ls.second as? String ?: return@setOnDragListener true
-                        if (type == "blank" || !items.contains(type)) { items.add(idx, type); save(); rebuild() }
+                        if (type == "blank" || !items.contains(type)) {
+                            val cand = items.toMutableList().apply { add(idx, type) }
+                            if (placementOk(cand)) { items.add(idx, type); save(); rebuild() }
+                            else toast("Up to 4 on each side of the trackpad")
+                        }
                     } else {
                         val from = ls.second as? Int ?: return@setOnDragListener true
                         if (from in items.indices) {
-                            val moved = items.removeAt(from)
-                            if (idx > from) idx -= 1
-                            items.add(idx.coerceIn(0, items.size), moved); save(); rebuild()
+                            val moved = items[from]
+                            var to = idx; if (to > from) to -= 1
+                            val cand = items.toMutableList().apply { removeAt(from); add(to.coerceIn(0, size), moved) }
+                            if (placementOk(cand)) {
+                                items.removeAt(from); items.add(to.coerceIn(0, items.size), moved); save(); rebuild()
+                            } else toast("Up to 4 on each side of the trackpad")
                         }
                     }
                     true
@@ -3371,42 +3392,55 @@ class SettingsActivity : Activity() {
 
     private val ROW_DEFAULT = "shift,sym,emoji,tools,pad,hand,punct,ctrl,alt"
     private val ROW_PAD_ONLY = "shift,sym,emoji,tools,pad,punct,ctrl,alt"
-    private val ROW_HAND_ONLY = "shift,sym,emoji,tools,hand,punct,ctrl,alt"
 
     private fun quickThemePresets(): List<QuickTheme> {
-        fun bundle(cw: String, style: String, fret: String, row: String, effect: String) {
+        // A preset writes the FULL set of look-defining prefs so it's deterministic
+        // no matter what the user had before (cursor kind, chin, trackpad trim all
+        // get set, not just colours). cursor='pad' is the optical trackpad, 'orb' a
+        // trackball. chinBg ""=match board, or a raw colour. ring=trackpad/ball trim.
+        fun bundle(cw: String, style: String, fret: String, row: String, effect: String,
+                   cursor: String = "pad", chinBg: String = "", ring: String = "") {
             prefs.edit()
                 .putString("colorway", cw).putString("key_style", style)
-                .putString("fret_colorway", fret).putString("chin_bg", "")
-                .putString("row_items", row)
+                .putString("fret_colorway", fret).putString("chin_bg", chinBg)
+                .putString("row_items", row).putString("port_cursor", cursor)
+                .putString("cursor_ring", ring)
                 .putString("primary_effect", effect).putString("alt_effect", effect)
                 .apply()
         }
-        fun matches(cw: String, style: String, fret: String, effect: String) =
+        // Match on the discriminating props (colour + shape + fret + cursor + effect);
+        // enough to light the right tile without over-fitting every field.
+        fun matches(cw: String, style: String, fret: String, effect: String, cursor: String = "pad") =
             (prefs.getString("colorway", "black") ?: "black") == cw &&
             (prefs.getString("key_style", "soft") ?: "soft") == style &&
             (prefs.getString("fret_colorway", "silver") ?: "silver") == fret &&
+            (prefs.getString("port_cursor", "pad") ?: "pad") == cursor &&
             (prefs.getString("primary_effect", "none") ?: "none") == effect
         return listOf(
+            // Everything black, no key shapes (holo), no frets (holo hides them).
             QuickTheme("ortho", "Ortho", "All black, no shapes or frets",
                 0xFF0E0E0E.toInt(), "holo",
                 { bundle("black", "holo", "silver", ROW_DEFAULT, "none") },
                 { matches("black", "holo", "silver", "none") }),
+            // Silver frets, black keys, soft caps, optical trackpad.
             QuickTheme("classic", "Classic", "Silver frets, black keys, trackpad",
                 0xFF1A1A1A.toInt(), "soft",
                 { bundle("black", "soft", "silver", ROW_PAD_ONLY, "none") },
                 { matches("black", "soft", "silver", "none") }),
-            QuickTheme("playful", "Playful", "Trackball, shifting colours",
+            // Palm-style (candy) caps, TRACKBALL instead of the pad, all-white, shifting hue.
+            QuickTheme("playful", "Playful", "Palm keys, trackball, shifting colours",
                 0xFFE8E8EC.toInt(), "candy",
-                { bundle("silver", "candy", "silver", ROW_HAND_ONLY, "shift") },
-                { matches("silver", "candy", "silver", "shift") }),
-            QuickTheme("fast", "Fast", "Red keys, black frets, angled",
+                { bundle("silver", "candy", "silver", ROW_PAD_ONLY, "shift", cursor = "orb") },
+                { matches("silver", "candy", "silver", "shift", cursor = "orb") }),
+            // Red keys, black frets, red chin, black (default) trackpad, angled caps.
+            QuickTheme("fast", "Fast", "Red keys, black frets, red chin, angled",
                 0xFFC0392B.toInt(), "angled",
-                { bundle("red", "angled", "black", ROW_DEFAULT, "none") },
+                { bundle("red", "angled", "black", ROW_DEFAULT, "none", chinBg = "#8f1f14") },
                 { matches("red", "angled", "black", "none") }),
-            QuickTheme("vintage", "Vintage", "Grey, curve keys, black trackpad",
+            // Grey case, curve (jelly) caps, black trackpad with a silver trim ring.
+            QuickTheme("vintage", "Vintage", "Grey, curve keys, silver-trim trackpad",
                 0xFF7A7A7A.toInt(), "jelly",
-                { bundle("grey", "jelly", "silver", ROW_DEFAULT, "none") },
+                { bundle("grey", "jelly", "silver", ROW_DEFAULT, "none", ring = "#c8c8cc") },
                 { matches("grey", "jelly", "silver", "none") })
         )
     }
@@ -3521,6 +3555,7 @@ class SettingsActivity : Activity() {
         // Distinct radii so the shapes don't collide at small sizes.
         val r = when (shape) {
             "candy"     -> hPx / 2f           // full pill (very round)
+            "jelly"     -> hPx * 0.44f        // domed, arced cap (quick-theme tile has no PNG)
             "jellybean" -> hPx * 0.40f        // domed rounded-rect
             "soft"      -> hPx * 0.26f
             "angled"    -> hPx * 0.16f
@@ -3752,11 +3787,58 @@ class SettingsActivity : Activity() {
 
     /** Int slider bound to an Int pref. */
     private fun intSlider(
-        label: String, key: String, min: Int, max: Int, def: Int, d: Float, hintText: String?
+        label: String, key: String, min: Int, max: Int, def: Int, d: Float, hintText: String?,
+        startIcon: Int? = null, endIcon: Int? = null
     ): View {
         val cur = (prefs.getInt(key, def) - min).coerceIn(0, max - min)
-        return sliderRow(label, hintText, max - min, cur, (def - min).coerceIn(0, max - min), d) { p ->
+        return sliderRow(label, hintText, max - min, cur, (def - min).coerceIn(0, max - min), d, startIcon, endIcon) { p ->
             prefs.edit().putInt(key, min + p).apply(); notifyChanged()
+        }
+    }
+
+    /**
+     * A tap-recorder button: the user double-taps it, we measure the gap between
+     * the two taps and store it (with a little headroom) as the double-tap window,
+     * so they never have to guess a millisecond value. Re-renders the section so
+     * the slider snaps to the calibrated value.
+     */
+    private fun dblTapCalibrator(key: String, min: Int, max: Int, def: Int, d: Float): View {
+        var firstTapAt = 0L
+        val btn = TextView(this).apply {
+            text = "Double-tap here to set your speed"; textSize = 15f; isAllCaps = false
+            gravity = Gravity.CENTER; setTextColor(FG)
+            setPadding((16*d).toInt(), (14*d).toInt(), (16*d).toInt(), (14*d).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 14*d; setColor(Color.parseColor("#241F45"))
+                setStroke((1*d).toInt().coerceAtLeast(1), ACCENT)
+            }
+            isClickable = true
+        }
+        btn.setOnClickListener {
+            val now = System.currentTimeMillis()
+            val gap = now - firstTapAt
+            // A valid second tap: within a generous 1.2s of the first. Otherwise this
+            // click STARTS a fresh measurement (also covers the very first tap).
+            if (firstTapAt != 0L && gap in 40..1200) {
+                // Store a bit above the measured gap so a slightly slower tap still
+                // registers next time; clamp to the slider's range.
+                val window = Math.round(gap * 1.3).toInt().coerceIn(min, max)
+                prefs.edit().putInt(key, window).apply()
+                firstTapAt = 0L
+                notifyChanged(); toast("Double-tap window set to ${window}ms")
+                reRenderSection()
+            } else {
+                firstTapAt = now
+                btn.text = "Now tap again…"
+                btn.postDelayed({
+                    if (firstTapAt == now) { firstTapAt = 0L; btn.text = "Double-tap here to set your speed" }
+                }, 1300)
+            }
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, (8*d).toInt(), 0, 0)
+            addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
     }
 
