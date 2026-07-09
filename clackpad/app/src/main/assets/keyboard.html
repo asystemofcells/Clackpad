@@ -637,12 +637,7 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
    coloured tab instead of black plastic (its LED still lights when caps is on). */
 .cpkb.candy .cpbezel{background:none;}
 .cpkb.candy .cpfstrip,.cpkb.candy .cptool{
-  background:
-   linear-gradient(var(--key-tint),var(--key-tint)),
-   linear-gradient(var(--key-tint),var(--key-tint)),
-   repeating-linear-gradient(91deg,rgba(255,255,255,.12) 0 1px,rgba(0,0,0,.035) 1px 2.5px),
-   linear-gradient(177deg,#dfe1e5 0%,#cccfd4 42%,#b9bcc2 100%);
-  box-shadow:none;border-bottom:none;}
+  background:none;box-shadow:none;border-bottom:none;}
 .cpkb.candy .cpfstrip .fi,.cpkb.candy .cpfstrip .fkey,.cpkb.candy .cptool .ticon{color:#33383f;}
 .cpkb.candy .cpfstrip .fkey.active{color:var(--v);text-shadow:none;}
 .cpkb.candy .cptool .ticon .chip{background:rgba(0,0,0,.07);}
@@ -734,11 +729,7 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
    plastic with dark icons, and a body-coloured caps-LED tab. */
 .cpkb.jelly .cpbezel{background:none;}
 .cpkb.jelly .cpfstrip,.cpkb.jelly .cptool{
-  background:
-   linear-gradient(var(--key-tint),var(--key-tint)),
-   linear-gradient(var(--key-tint),var(--key-tint)),
-   linear-gradient(178deg,#f4f4f4 0%,#e9e9e9 45%,#dbdbdb 100%);
-  box-shadow:none;border-bottom:none;}
+  background:none;box-shadow:none;border-bottom:none;}
 .cpkb.jelly .cpfstrip .fi,.cpkb.jelly .cpfstrip .fkey,.cpkb.jelly .cptool .ticon{color:#4a4a4c;}
 .cpkb.jelly .cpfstrip .fkey.active{color:var(--v);text-shadow:none;}
 .cpkb.jelly .cptool .ticon .chip{background:rgba(0,0,0,.06);}
@@ -3683,7 +3674,12 @@ function buildPortrait(){
   const casebg=document.createElement('div');
   const flatRail=CFG.rails&&CFG.railShape==='flat';
   casebg.className='cpcasebg'+(CFG.rails?' railed':'')+(flatRail?' flatrail':'');
-  casebg.style.cssText='top:'+CASE_TOP+'px;height:'+(KBH-CASE_TOP)+'px;';
+  // One-board styles: the backplate is ONE element from the top of the
+  // function/trackpad row down through the chin, so the row and the key deck
+  // share literally the same surface (the row's own background goes
+  // transparent in CSS). Other styles keep the deck starting below the row.
+  const boardTop=(CFG.keyStyle==='candy'||CFG.keyStyle==='jelly')?FUNC_Y:CASE_TOP;
+  casebg.style.cssText='top:'+boardTop+'px;height:'+(KBH-boardTop)+'px;';
   kb.appendChild(casebg);
   caseBgEl=casebg;
   // The chin skin never clothes the case body — it stays on the chin only.
