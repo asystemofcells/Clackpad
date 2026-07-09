@@ -486,9 +486,20 @@ class SettingsActivity : Activity() {
             for (i in 0 until contentHolder.childCount) {
                 val c = contentHolder.getChildAt(i)
                 if (c is TextView && c.text?.toString() == want) { target = c; break }
+                // A header with a tucked-away hint is a small wrapper, not a bare
+                // TextView directly under contentHolder - look one level in for it.
+                if (c is ViewGroup) {
+                    val inner = (0 until c.childCount).asSequence()
+                        .mapNotNull { c.getChildAt(it) as? ViewGroup }
+                        .flatMap { row -> (0 until row.childCount).asSequence().mapNotNull { row.getChildAt(it) as? TextView } }
+                        .firstOrNull { it.text?.toString() == want }
+                    if (inner != null) { target = inner; break }
+                }
             }
             target?.let { tv ->
-                (contentHolder.parent as? ScrollView)?.smoothScrollTo(0, (tv.top - (12 * d)).toInt())
+                var y = 0; var v: View = tv
+                while (v !== contentHolder) { y += v.top; v = v.parent as? View ?: break }
+                (contentHolder.parent as? ScrollView)?.smoothScrollTo(0, (y - (12 * d)).toInt())
                 val orig = tv.currentTextColor
                 tv.setTextColor(ACCENT)
                 tv.postDelayed({ tv.setTextColor(orig) }, 1600)
@@ -713,8 +724,7 @@ class SettingsActivity : Activity() {
             prefs.edit().putBoolean("mod_symbols", v == "mac").apply()
         })
 
-        add(sectionHeader("Ctrl Key Combos", d))
-        add(hint("Pick which letter runs each command while ctrl is engaged. The mapped keys light up on the keyboard whenever ctrl is held, so the shortcuts are always visible.", d))
+        add(sectionHeader("Ctrl Key Combos", d, "Pick which letter runs each command while ctrl is engaged. The mapped keys light up on the keyboard whenever ctrl is held, so the shortcuts are always visible."))
         add(ctrlComboEditor(d))
     }
 
@@ -805,8 +815,7 @@ class SettingsActivity : Activity() {
             Opt("forest","Forest", swatch = 0xFF3F7D56.toInt())
         ), d, "Themes the keys, lip, bezel, rails, toolbar and chin."))
 
-        add(sectionHeader("Keycap Shape", d))
-        add(hint("Letter keys only: the cap silhouette and bevel. Watch it live below.", d))
+        add(sectionHeader("Keycap Shape", d, "Letter keys only: the cap silhouette and bevel. Watch it live below."))
         add(keyShapeCards(d))
 
         add(carSelect("Horizontal Swipe", "swipe_across", "glide", listOf(
@@ -856,8 +865,7 @@ class SettingsActivity : Activity() {
         add(boolCar("Icons glow on tap", "icon_glow", true, d,
             "Function-row icons stay dull and glow white when tapped or active, instead of turning violet."))
 
-        add(sectionHeader("Trackpad Row", d))
-        add(hint("Your live function row. Hold and drag a tile to move it. Drag a tile up to remove it, or drag one down to add it. The trackpad can go anywhere, and blank gaps are fine.", d))
+        add(sectionHeader("Trackpad Row", d, "Your live function row. Hold and drag a tile to move it. Drag a tile up to remove it, or drag one down to add it. The trackpad can go anywhere, and blank gaps are fine."))
         add(rowEditor(d))
 
         add(sectionHeader("Alt Symbol Glyphs", d))
@@ -953,8 +961,7 @@ class SettingsActivity : Activity() {
         }
         add(intSlider("Chin height", "chin_h", 36, 120, 64, d, null))
 
-        add(sectionHeader("Chin Decoration", d))
-        add(hint("Tap an emoji to drop it on the chin, then arrange it right in the preview below: drag to move, drag the violet corner handle to resize & rotate, tap × to remove.", d))
+        add(sectionHeader("Chin Decoration", d, "Tap an emoji to drop it on the chin, then arrange it right in the preview below: drag to move, drag the violet corner handle to resize & rotate, tap × to remove."))
         add(stickerPalette(d))
         add(actionButton("Clear all stickers", d) {
             prefs.edit().putString("chin_stickers", "[]").apply(); notifyChanged()
@@ -1089,16 +1096,14 @@ class SettingsActivity : Activity() {
             // The joystick swaps the pad/orb colour-&-ring picker for a scrolling
             // gallery of stick skins.
             if (isJoy) {
-                add(sectionHeader("Joystick Style", d))
-                add(hint("Pick a stick. It goes live in the preview below.", d))
+                add(sectionHeader("Joystick Style", d, "Pick a stick. It goes live in the preview below."))
                 add(joyStyleScroller(d))
                 return
             }
             if (isOrb) add(boolCar("Lively trackball colour", "trackball_lively", false, d,
                 "Continuously cycles the trackball hue instead of a static colour."))
             val noun = if (isOrb) "Trackball" else "Optical Pad"
-            add(sectionHeader("$noun Colour & Ring", d))
-            add(hint("Swipe LEFT/RIGHT to change the ${if (isOrb) "ball" else "pad"} colour, UP/DOWN to change the ring. The centred one is your pick.", d))
+            add(sectionHeader("$noun Colour & Ring", d, "Swipe LEFT/RIGHT to change the ${if (isOrb) "ball" else "pad"} colour, UP/DOWN to change the ring. The centred one is your pick."))
             add(cursorPlusPicker(isOrb, d))
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
                 setPadding(0, (8*d).toInt(), 0, 0) }
@@ -1497,14 +1502,12 @@ class SettingsActivity : Activity() {
             Opt("full","Full", seg = "60K")
         ), d, "Compact covers everyday typing with about 3,000 common words. Full adds roughly 60,000 more (less common words, names, jargon) for broader glide-typing and spelling correction. Full is bundled with the app and loads once on first use; both stay fully on-device, no network."))
 
-        add(sectionHeader("Extra Dictionaries", d))
-        add(hint("Add specialist words to suggestions and spell-check. On-device only.", d))
+        add(sectionHeader("Extra Dictionaries", d, "Add specialist words to suggestions and spell-check. On-device only."))
         add(boolCar("Tech & coding terms", "dict_tech", false, d, "api, async, kotlin, webhook, endpoint…"))
         add(boolCar("Internet slang", "dict_slang", false, d, "lol, tbh, lowkey, ngl, vibe…"))
         add(boolCar("Common names", "dict_names", false, d, "Stops everyday first names being autocorrected."))
 
-        add(sectionHeader("Personal Dictionary", d))
-        add(hint("Your own words, one per line. They appear in suggestions and are never auto-corrected. On-device only.", d))
+        add(sectionHeader("Personal Dictionary", d, "Your own words, one per line. They appear in suggestions and are never auto-corrected. On-device only."))
         add(EditText(this).apply {
             setText((prefs.getString("user_words", "") ?: "").replace(",", "\n"))
             hint = "clackpad\nmdhv\nbaliga"
@@ -1519,8 +1522,7 @@ class SettingsActivity : Activity() {
                 prefs.edit().putString("user_words", csv).apply(); notifyChanged()
             })
         })
-        add(sectionHeader("Never Correct", d))
-        add(hint("Words autocorrect must leave exactly as typed, one per line (they will not be suggested).", d))
+        add(sectionHeader("Never Correct", d, "Words autocorrect must leave exactly as typed, one per line (they will not be suggested)."))
         add(EditText(this).apply {
             setText((prefs.getString("no_correct", "") ?: "").replace(",", "\n"))
             hint = "ok\nteh"
@@ -1536,8 +1538,7 @@ class SettingsActivity : Activity() {
             })
         })
 
-        add(sectionHeader("Second Language", d))
-        add(hint("Suggestions interleave English with your pick, ranked by likelihood. All on-device, same Latin layout.", d))
+        add(sectionHeader("Second Language", d, "Suggestions interleave English with your pick, ranked by likelihood. All on-device, same Latin layout."))
         add(langChips(d))
 
         add(sectionHeader("Voice, Stickers & Sign", d))
@@ -1580,8 +1581,7 @@ class SettingsActivity : Activity() {
         add(hint("Not every phone renders every style differently: some motors map several styles to the same buzz. Tap Test to feel the current one. If a style feels wrong, copy the device report and send it to us.", d))
         add(hapticTestRow(d))
 
-        add(sectionHeader("Per-Action Haptics", d))
-        add(hint("Tune each action's strength AND feel. 0 = silent; the master slider scales them all. \"Follow\" uses the global effect above; the chips play a preview as you pick. The trackpad ticks only when you engage it, not on every move.", d))
+        add(sectionHeader("Per-Action Haptics", d, "Tune each action's strength AND feel. 0 = silent; the master slider scales them all. \"Follow\" uses the global effect above; the chips play a preview as you pick. The trackpad ticks only when you engage it, not on every move."))
         add(intSlider("Typing keys", "hap_key", 0, 10, 10, d, null))
         add(hapStyleChips("key", d))
         add(intSlider("Delete", "hap_del", 0, 10, 10, d, null))
@@ -1596,12 +1596,10 @@ class SettingsActivity : Activity() {
         add(hapStyleChips("trackball", d))
         add(boolCar("Vibrate on autocorrect", "vibrate_autocorrect", false, d, "A small nudge whenever a word is auto-corrected on space."))
 
-        add(sectionHeader("Custom Haptic (Workbench)", d))
-        add(hint("Design an effect in the Haptics + Audio Workbench, export the waveform as JSON (name, timings, amplitudes), and import it here; pick \"Custom\" on any action above to use it. Workbench WAV exports load as key sounds below via the Custom tile.", d))
+        add(sectionHeader("Custom Haptic (Workbench)", d, "Design an effect in the Haptics + Audio Workbench, export the waveform as JSON (name, timings, amplitudes), and import it here; pick \"Custom\" on any action above to use it. Workbench WAV exports load as key sounds below via the Custom tile."))
         add(hapticImportRow(d))
 
-        add(sectionHeader("Key Click Sound", d))
-        add(hint("Tap a tile to choose; tap the play button to preview. Tap Custom (paperclip) to load your own short clip (under 500 KB), copied on-device.", d))
+        add(sectionHeader("Key Click Sound", d, "Tap a tile to choose; tap the play button to preview. Tap Custom (paperclip) to load your own short clip (under 500 KB), copied on-device."))
         add(buildSoundTiles(d))
     }
 
@@ -1865,8 +1863,7 @@ class SettingsActivity : Activity() {
         add(hint("Three ways to power AI tools: built-in Gemini Nano, your own API key, or a downloadable on-device model.", d))
         add(hint("On-device AI runs entirely on your device; no text leaves it. The optional setting below is the only thing that can use the network.", d))
 
-        add(sectionHeader("Bring Your Own AI", d))
-        add(hint("Off by default. Enter your own OpenAI-compatible endpoint and key to power Rewrite and Complete on any device. Text is sent only to your endpoint, only when you tap an AI action. Your key stays on this device.", d))
+        add(sectionHeader("Bring Your Own AI", d, "Off by default. Enter your own OpenAI-compatible endpoint and key to power Rewrite and Complete on any device. Text is sent only to your endpoint, only when you tap an AI action. Your key stays on this device."))
         add(boolCar("Use my own AI endpoint", "byo_enabled", false, d, "Routes AI Rewrite & Complete to your endpoint instead of on-device."))
         add(byoField("Endpoint URL", "byo_endpoint", "https://api.openai.com/v1/chat/completions", false, d))
         add(byoField("API key", "byo_key", "sk-…", true, d))
@@ -2097,12 +2094,8 @@ class SettingsActivity : Activity() {
             letterSpacing = 0.04f
         })
         hero.addView(TextView(this).apply {
-            text = "The tactile split keyboard"; textSize = 14f; setTextColor(SUB)
-            gravity = Gravity.CENTER; setPadding(0, (4*d).toInt(), 0, (10*d).toInt())
-        })
-        hero.addView(TextView(this).apply {
             text = "Version ${appVersion()}"; textSize = 12.5f; setTextColor(SUB)
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER; setPadding(0, (4*d).toInt(), 0, 0)
         })
         add(hero)
         add(hint("Metallic keycaps, a joystick & optical trackpad, glide typing and on-device AI. No keystrokes leave your device; nothing is collected, stored, or shared.", d))
@@ -3591,34 +3584,72 @@ class SettingsActivity : Activity() {
         return wrap
     }
 
-    private fun sectionHeader(title: String, d: Float): TextView =
+    private fun sectionHeaderText(title: String, d: Float): TextView =
         TextView(this).apply {
             text = title.uppercase(); textSize = 13f; setTextColor(FG)
             setTypeface(null, Typeface.BOLD); letterSpacing = 0.10f
             setPadding(0, (18*d).toInt(), 0, (2*d).toInt())
         }
 
+    /** Bare title (unchanged: still a plain TextView so search-navigation's
+     *  flash-to-section keeps finding it directly). */
+    private fun sectionHeader(title: String, d: Float): View = sectionHeaderText(title, d)
+
+    /** Title with its explanatory note tucked behind a small (i) at the END of the
+     *  SAME row (not a separate loud "What's this?" line below) - tap to reveal. */
+    private fun sectionHeader(title: String, d: Float, hintMsg: String): View {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val body = TextView(this).apply {
+            text = hintMsg; textSize = 12.5f; setTextColor(HINT)
+            setPadding(0, (2*d).toInt(), 0, (4*d).toInt())
+            visibility = View.GONE
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        row.addView(sectionHeaderText(title, d), LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(TextView(this).apply {
+            text = "ⓘ"; textSize = 15f; setTextColor(SUB)
+            setPadding((10*d).toInt(), (18*d).toInt(), 0, (2*d).toInt())
+            isClickable = true
+            setOnClickListener {
+                val show = body.visibility != View.VISIBLE
+                body.visibility = if (show) View.VISIBLE else View.GONE
+                setTextColor(if (show) ACCENT else SUB)
+            }
+        })
+        col.addView(row); col.addView(body)
+        return col
+    }
+
     // Hints are collapsed behind a small "i" so options stay uncluttered (their
     // rendered previews + press-hold labels usually say enough); tap to reveal.
+    // Prefer the sectionHeader(title, d, hintMsg) overload above when this note
+    // follows a header - it tucks the (i) into the header's own row instead of
+    // spending a whole line on it. This standalone form is for notes with no
+    // header of their own to ride along on: just the icon, over at the side
+    // (not a growing "What's this?" label) so it stays a quiet, secondary mark.
     private fun hint(msg: String, d: Float): View {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val body = TextView(this).apply {
             text = msg; textSize = 12.5f; setTextColor(HINT)
-            setPadding(0, (3*d).toInt(), 0, (4*d).toInt())
+            setPadding(0, (2*d).toInt(), 0, (4*d).toInt())
             visibility = View.GONE
         }
         val toggle = TextView(this).apply {
-            text = "ⓘ  What’s this?"
-            textSize = 11.5f; setTextColor(SUB); letterSpacing = 0.02f
+            text = "ⓘ"; textSize = 15f; setTextColor(SUB)
+            gravity = Gravity.END
             setPadding(0, (3*d).toInt(), 0, (3*d).toInt())
             isClickable = true
             setOnClickListener {
                 val show = body.visibility != View.VISIBLE
                 body.visibility = if (show) View.VISIBLE else View.GONE
-                text = if (show) "ⓘ  Hide" else "ⓘ  What’s this?"
+                setTextColor(if (show) ACCENT else SUB)
             }
         }
-        col.addView(toggle); col.addView(body)
+        col.addView(toggle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        col.addView(body)
         return col
     }
 
@@ -3872,21 +3903,34 @@ class SettingsActivity : Activity() {
             loadUrl("file:///android_asset/keyboard.html?mode=port")
         }
         preview = pv
-        dock.addView(pv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, previewHeightPx()))
+        val (pw0, ph0) = previewSizePx()
+        dock.addView(pv, LinearLayout.LayoutParams(pw0, ph0).apply { gravity = Gravity.CENTER_HORIZONTAL })
         return dock
     }
 
-    private fun previewHeightPx(): Int {
+    /** Fit the preview into a bounding box instead of always deriving its height
+     *  from the full available width: a tall configured chin used to make the
+     *  height-from-width math balloon past the screen itself, squeezing the
+     *  settings list down to nothing and pushing the chin off the bottom edge
+     *  (it kept its full aspect-correct height even though there was no longer
+     *  room for it). Capping height and, when a tall chin needs more than that,
+     *  going narrower instead preserves the real aspect ratio - nothing crops. */
+    private fun previewSizePx(): Pair<Int, Int> {
         val sidePad = (14 * resources.displayMetrics.density).toInt() * 2
-        val w = resources.displayMetrics.widthPixels - sidePad
-        return (w * KbConfig.portraitCanvasHeight(prefs) / 1637.0).toInt().coerceAtLeast(120)
+        val maxW = resources.displayMetrics.widthPixels - sidePad
+        val maxH = (resources.displayMetrics.heightPixels * 0.42f).toInt()
+        val kbh = KbConfig.portraitCanvasHeight(prefs).coerceAtLeast(1.0)
+        val scale = minOf(maxW / 1637.0, maxH / kbh)
+        val w = (1637.0 * scale).toInt().coerceAtLeast(1)
+        val h = (kbh * scale).toInt().coerceAtLeast(120)
+        return w to h
     }
 
     private fun resizePreview() {
         val pv = preview ?: return
-        val lp = pv.layoutParams ?: return
-        val h = previewHeightPx()
-        if (lp.height != h) { lp.height = h; pv.layoutParams = lp }
+        val lp = pv.layoutParams as? LinearLayout.LayoutParams ?: return
+        val (w, h) = previewSizePx()
+        if (lp.width != w || lp.height != h) { lp.width = w; lp.height = h; pv.layoutParams = lp }
     }
 
     // ── Key-sound preview tiles (Pentastic-style) ────────────────────────────

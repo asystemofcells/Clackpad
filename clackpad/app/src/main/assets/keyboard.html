@@ -4470,21 +4470,25 @@ function buildLandPortLinear(){
     const fr=document.createElement('div'); fr.className='lport-fret';
     fr.style.cssText='left:'+x+'px;width:'+w+'px;top:'+fy+'px;height:'+FRL+'px;'; cv.appendChild(fr); }); });
 
-  // far-LEFT column: trackball/pad (top) + ctrl/alt row (bottom)
-  const modH=84, tbAreaH=colH-modH-10;
-  const isTB=(CFG.portCursor||'orb')==='orb';
-  const lpTpad=document.createElement('div'); lpTpad.className=isTB?'lport-tball':'lport-tpad';
-  const tsz=isTB?Math.min(TBW-28,tbAreaH-12):Math.min(TBW,tbAreaH);
-  const tL=xTB+(TBW-tsz)/2, tT=colY+(tbAreaH-tsz)/2;
-  lpTpad.style.cssText='position:absolute;left:'+tL+'px;top:'+tT+'px;width:'+tsz+'px;height:'+tsz+'px;';
-  if(isTB){ applyTbFinish(lpTpad); if(CFG.trackballLively) lpTpad.classList.add('lively'); }
-  else lpTpad.innerHTML='<div class="lport-tpad-glow"></div><div class="lport-tplabel">Trackpad</div>';
-  const engGeom=isTB?(function(){const s=tbAreaH;return{l:Math.max(6,xTB+TBW/2-s/2),t:colY,w:s,h:s};})()
-                    :{l:xTB,t:colY,w:TBW,h:tbAreaH};
-  attachLandPad(lpTpad,{base:{l:tL,t:tT,w:tsz,h:tsz},eng:engGeom});
-  cv.appendChild(lpTpad);
-  // ctrl + alt under the trackball
-  const modTop=colY+tbAreaH+10, lHalf=Math.round((TBW-8)/2);
+  // far-LEFT column: trackball/pad (top) + ctrl/alt row (bottom). "Off" drops the
+  // cursor control entirely and gives ctrl/alt the whole column back.
+  const cursorOff=(CFG.portCursor||'pad')==='off';
+  const modH=cursorOff?colH:84, tbAreaH=cursorOff?0:(colH-modH-10);
+  if(!cursorOff){
+    const isTB=(CFG.portCursor||'orb')==='orb';
+    const lpTpad=document.createElement('div'); lpTpad.className=isTB?'lport-tball':'lport-tpad';
+    const tsz=isTB?Math.min(TBW-28,tbAreaH-12):Math.min(TBW,tbAreaH);
+    const tL=xTB+(TBW-tsz)/2, tT=colY+(tbAreaH-tsz)/2;
+    lpTpad.style.cssText='position:absolute;left:'+tL+'px;top:'+tT+'px;width:'+tsz+'px;height:'+tsz+'px;';
+    if(isTB){ applyTbFinish(lpTpad); if(CFG.trackballLively) lpTpad.classList.add('lively'); }
+    else lpTpad.innerHTML='<div class="lport-tpad-glow"></div><div class="lport-tplabel">Trackpad</div>';
+    const engGeom=isTB?(function(){const s=tbAreaH;return{l:Math.max(6,xTB+TBW/2-s/2),t:colY,w:s,h:s};})()
+                      :{l:xTB,t:colY,w:TBW,h:tbAreaH};
+    attachLandPad(lpTpad,{base:{l:tL,t:tT,w:tsz,h:tsz},eng:engGeom});
+    cv.appendChild(lpTpad);
+  }
+  // ctrl + alt under the trackball (or filling the whole column when it's off)
+  const modTop=cursorOff?colY:(colY+tbAreaH+10), lHalf=Math.round((TBW-8)/2);
   lpCtrlBtn=document.createElement('div'); lpCtrlBtn.className='lport-alt'; lpCtrlBtn.textContent='ctrl';
   lpCtrlBtn.style.cssText='left:'+xTB+'px;top:'+modTop+'px;width:'+lHalf+'px;height:'+modH+'px;';
   lpCtrlBtn.classList.toggle('active',ctrlOn);
@@ -4612,39 +4616,44 @@ function buildLandPort(){
   cv.appendChild(cPanel);
 
   const PADIN=26, COLG=26;
-  const TPW=Math.round(CW*0.27);                 // trackpad column
-  const RCW=Math.round(CW*0.27);                 // right cluster column
-  const MIDX=CGX+PADIN+TPW+COLG;                 // middle (strip) start
-  const MIDW=CW-2*PADIN-TPW-RCW-2*COLG;          // middle width
+  // "Off" drops the cursor control entirely and gives its column back to the
+  // middle content strip (one gap closes instead of two, since that column is gone).
+  const cursorOff=(CFG.portCursor||'pad')==='off';
+  const TPW=cursorOff?0:Math.round(CW*0.27);      // trackpad column
+  const RCW=Math.round(CW*0.27);                  // right cluster column
+  const MIDX=cursorOff?(CGX+PADIN):(CGX+PADIN+TPW+COLG);   // middle (strip) start
+  const MIDW=cursorOff?(CW-2*PADIN-RCW-COLG):(CW-2*PADIN-TPW-RCW-2*COLG);   // middle width
   const RCX=CGX+CW-PADIN-RCW;                     // right cluster x
 
   /* trackpad / trackball (left column; a SQUARE that fills the console height and
      pops on engage). Style follows the single Trackpad/cursor setting (portCursor):
      orb → trackball sphere, otherwise → optical pad. */
-  const isTrackball=(CFG.portCursor||'orb')==='orb';
-  const lpTpad=document.createElement('div');
-  lpTpad.className=isTrackball?'lport-tball':'lport-tpad';
-  // The round trackball gets extra inset so its chrome ring/glow never touches the
-  // console edges; the flat pad can fill more of the column.
-  const padSz=isTrackball?Math.min(TPW-28, cH-40):Math.min(TPW, cH-24);
-  const padLeft=CGX+PADIN+(TPW-padSz)/2, padTop=cTop+(cH-padSz)/2;
-  if(isTrackball&&CFG.trackballLively) lpTpad.classList.add('lively');
-  if(isTrackball){
-    lpTpad.style.cssText='position:absolute;left:'+padLeft+'px;top:'+padTop+'px;width:'+padSz+'px;height:'+padSz+'px;';
-    applyTbFinish(lpTpad);
-  } else {
-    lpTpad.style.cssText='position:absolute;left:'+padLeft+'px;top:'+padTop+'px;width:'+padSz+'px;height:'+padSz+'px;';
-    lpTpad.innerHTML='<div class="lport-tpad-glow"></div><div class="lport-tplabel">Trackpad</div>';
+  if(!cursorOff){
+    const isTrackball=(CFG.portCursor||'orb')==='orb';
+    const lpTpad=document.createElement('div');
+    lpTpad.className=isTrackball?'lport-tball':'lport-tpad';
+    // The round trackball gets extra inset so its chrome ring/glow never touches the
+    // console edges; the flat pad can fill more of the column.
+    const padSz=isTrackball?Math.min(TPW-28, cH-40):Math.min(TPW, cH-24);
+    const padLeft=CGX+PADIN+(TPW-padSz)/2, padTop=cTop+(cH-padSz)/2;
+    if(isTrackball&&CFG.trackballLively) lpTpad.classList.add('lively');
+    if(isTrackball){
+      lpTpad.style.cssText='position:absolute;left:'+padLeft+'px;top:'+padTop+'px;width:'+padSz+'px;height:'+padSz+'px;';
+      applyTbFinish(lpTpad);
+    } else {
+      lpTpad.style.cssText='position:absolute;left:'+padLeft+'px;top:'+padTop+'px;width:'+padSz+'px;height:'+padSz+'px;';
+      lpTpad.innerHTML='<div class="lport-tpad-glow"></div><div class="lport-tplabel">Trackpad</div>';
+    }
+    // Resting (base) geometry + the much-larger ENGAGED geometry the pad pops to on
+    // touch: the optical pad fills nearly the whole console; the ball grows to a big
+    // centred circle. Far more finger travel than a thumb-sized pad = fine control.
+    const baseGeom={l:padLeft,t:padTop,w:padSz,h:padSz};
+    const engGeom=isTrackball
+      ? (function(){ const s=cH-12; return {l:CGX+(CW-s)/2,t:cTop+6,w:s,h:s}; })()
+      : {l:CGX+PADIN,t:cTop+6,w:CW-2*PADIN,h:cH-12};
+    attachLandPad(lpTpad,{base:baseGeom,eng:engGeom});
+    cv.appendChild(lpTpad);
   }
-  // Resting (base) geometry + the much-larger ENGAGED geometry the pad pops to on
-  // touch: the optical pad fills nearly the whole console; the ball grows to a big
-  // centred circle. Far more finger travel than a thumb-sized pad = fine control.
-  const baseGeom={l:padLeft,t:padTop,w:padSz,h:padSz};
-  const engGeom=isTrackball
-    ? (function(){ const s=cH-12; return {l:CGX+(CW-s)/2,t:cTop+6,w:s,h:s}; })()
-    : {l:CGX+PADIN,t:cTop+6,w:CW-2*PADIN,h:cH-12};
-  attachLandPad(lpTpad,{base:baseGeom,eng:engGeom});
-  cv.appendChild(lpTpad);
 
   /* contextual content strip (middle) — Touch-Bar style, vertically centred.
      Text mode = word suggestions; emoji mode = scrolling emoji. */
