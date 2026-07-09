@@ -741,6 +741,51 @@ class HorizKeebService : InputMethodService() {
             }
         }
 
+        // ── My Stickers: local, import-your-own (no network) ────────────────────
+
+        /** Names of the imported stickers, newest first, as a JSON array. */
+        @JavascriptInterface
+        fun stickerList(): String {
+            val exts = setOf("png", "webp", "jpg", "jpeg")
+            val files = stickersDir().listFiles { f -> f.isFile && exts.contains(f.extension.lowercase()) }
+                ?.sortedByDescending { it.lastModified() } ?: emptyList()
+            val arr = org.json.JSONArray()
+            files.forEach { arr.put(it.name) }
+            return arr.toString()
+        }
+
+        /** Insert the named sticker into the focused field via commitContent (rich media). */
+        @JavascriptInterface
+        fun insertSticker(name: String) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val ei = currentInputEditorInfo ?: return@post
+                val f = java.io.File(stickersDir(), name)
+                if (!f.exists()) return@post
+                val mime = when (f.extension.lowercase()) {
+                    "webp" -> "image/webp"
+                    "jpg", "jpeg" -> "image/jpeg"
+                    else -> "image/png"
+                }
+                val mimes = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
+                val accepts = mimes.any { android.content.ClipDescription.compareMimeTypes(mime, it) }
+                if (!accepts) {
+                    Toast.makeText(this@HorizKeebService, "This field can’t accept images.", Toast.LENGTH_SHORT).show()
+                    return@post
+                }
+                val uri = runCatching {
+                    androidx.core.content.FileProvider.getUriForFile(this@HorizKeebService, "$packageName.fileprovider", f)
+                }.getOrNull() ?: return@post
+                val info = androidx.core.view.inputmethod.InputContentInfoCompat(
+                    uri, android.content.ClipDescription("sticker", arrayOf(mime)), null)
+                runCatching {
+                    androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
+                        ic, ei, info,
+                        androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+                }
+            }
+        }
+
         // ── Sign mode: insert a drawn signature as a PNG image ─────────────────
 
         @JavascriptInterface
@@ -1403,6 +1448,22 @@ class HorizKeebService : InputMethodService() {
                         }
                         return null
                     }
+                    // Same scheme, for imported stickers.
+                    if (u.host == "stickers.clackpad.local") {
+                        val name = u.lastPathSegment ?: return null
+                        val f = java.io.File(stickersDir(), name)
+                        if (f.exists() && f.canonicalPath.startsWith(stickersDir().canonicalPath)) {
+                            val mime = when (f.extension.lowercase()) {
+                                "webp" -> "image/webp"
+                                "jpg", "jpeg" -> "image/jpeg"
+                                else -> "image/png"
+                            }
+                            return runCatching {
+                                android.webkit.WebResourceResponse(mime, null, java.io.FileInputStream(f))
+                            }.getOrNull()
+                        }
+                        return null
+                    }
                     // The "Full" dictionary tier: a bundled asset, served the same way as GIFs
                     // above (modern WebView blocks file:// fetch of sibling assets outright).
                     if (u.host == "dict.clackpad.local") {
@@ -1437,6 +1498,10 @@ class HorizKeebService : InputMethodService() {
     /** App-private folder holding the user's imported GIFs (the "My GIFs" set). */
     private fun gifsDir(): java.io.File =
         java.io.File(filesDir, "gifs").apply { if (!exists()) mkdirs() }
+
+    /** App-private folder holding the user's imported stickers (the "My Stickers" set). */
+    private fun stickersDir(): java.io.File =
+        java.io.File(filesDir, "stickers").apply { if (!exists()) mkdirs() }
 
     /**
      * Portrait canvas height in 1637-wide design units. MUST match

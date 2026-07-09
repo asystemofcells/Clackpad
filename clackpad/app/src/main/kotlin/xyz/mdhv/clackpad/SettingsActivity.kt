@@ -88,7 +88,7 @@ class SettingsActivity : Activity() {
         Section("trackpad",   "Trackpad",     "ic_trackpad"),
         Section("typing",     "Typing",       "ic_typing"),
         Section("feedback",   "Feedback",     "ic_feedback"),
-        Section("gifs",       "My GIFs",      "ic_clip"),
+        Section("gifs",       "GIFs and Stickers", "ic_clip"),
         Section("ai",         "AI",           "ic_ai"),
         Section("advanced",   "Advanced",     "ic_advanced"),
         Section("about",      "About",        "ic_about")
@@ -141,7 +141,6 @@ class SettingsActivity : Activity() {
         density = resources.displayMetrics.density
         val d = density
 
-        // Transparent so the static asterisk backdrop shows through on the home.
         contentHolder = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((22*d).toInt(), (20*d).toInt(), (22*d).toInt(), (18*d).toInt())
@@ -160,13 +159,8 @@ class SettingsActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         outer.addView(buildPreviewDock(d))
 
+        // Flat colour landing screen (no asterisk backdrop).
         val root = android.widget.FrameLayout(this).apply { setBackgroundColor(BG) }
-        backdrop = View(this).apply {
-            val bgId = resources.getIdentifier("settings_backdrop", "drawable", packageName)
-            if (bgId != 0) setBackgroundResource(bgId)
-        }
-        root.addView(backdrop, android.widget.FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(outer)
         rootFrame = root
         setContentView(root)
@@ -183,7 +177,6 @@ class SettingsActivity : Activity() {
     }
 
     private var rootFrame: android.widget.FrameLayout? = null
-    private var backdrop: View? = null
     private var billing: BillingManager? = null
 
     override fun onResume() {
@@ -228,7 +221,6 @@ class SettingsActivity : Activity() {
     private fun showHome() {
         currentSection = null
         val d = density
-        backdrop?.visibility = View.VISIBLE
         contentHolder.removeAllViews()
         contentHolder.scrollToTop()
 
@@ -407,7 +399,8 @@ class SettingsActivity : Activity() {
         SearchEntry("feedback", "Custom haptic import", "Custom Haptic (Workbench)", "workbench import json waveform designer vibration pattern audio"),
         SearchEntry("feedback", "Key click sound", "Key Click Sound", "audio click typewriter sound effects volume custom wav"),
         SearchEntry("feedback", "Key press popup", null, "bubble preview letter popup show"),
-        SearchEntry("gifs", "My GIFs", null, "stickers animations import clips media"),
+        SearchEntry("gifs", "My GIFs", null, "animations import clips media"),
+        SearchEntry("gifs", "My Stickers", "My Stickers", "stickers images import custom stamps"),
         SearchEntry("ai", "Predictions and smart complete", null, "suggestions next word ai autocomplete sentence"),
         SearchEntry("ai", "Bring your own AI", "Bring Your Own AI", "llm api remote model gpt claude custom rewrite"),
         SearchEntry("ai", "On-device model", "Downloadable On-device Model", "local llm download gemma offline private"),
@@ -440,7 +433,6 @@ class SettingsActivity : Activity() {
     private fun showSection(id: String, anchor: String?) {
         currentSection = id
         val d = density
-        backdrop?.visibility = View.GONE
         val sv = contentHolder.parent as? ScrollView
         val savedY = if (keepScrollOnce) sv?.scrollY ?: 0 else 0
         contentHolder.removeAllViews()
@@ -471,7 +463,7 @@ class SettingsActivity : Activity() {
             "trackpad"   -> buildTrackpad(d)
             "typing"     -> buildTyping(d)
             "feedback"   -> buildFeedback(d)
-            "gifs"       -> buildGifs(d)
+            "gifs"       -> buildGifsAndStickers(d)
             "ai"         -> buildAi(d)
             "advanced"   -> buildAdvanced(d)
             "about"      -> buildAbout(d)
@@ -1773,17 +1765,12 @@ class SettingsActivity : Activity() {
 
     private fun gifsDir(): java.io.File =
         java.io.File(filesDir, "gifs").apply { if (!exists()) mkdirs() }
+    private fun stickersDir(): java.io.File =
+        java.io.File(filesDir, "stickers").apply { if (!exists()) mkdirs() }
 
-    private fun buildGifs(d: Float) {
-        add(hint("Your own GIF collection, kept entirely on this device. No search, no network, no third party. Add GIFs from your gallery, then tap them on the keyboard's GIFs tab (next to Clipboard) to drop them into chats that accept rich media.", d))
-        add(actionButton("➕  Add a GIF from your device", d) { pickGif() })
-
-        val files = gifsDir().listFiles { f -> f.isFile && f.name.endsWith(".gif", true) }
-            ?.sortedByDescending { it.lastModified() } ?: emptyArray<java.io.File>().toList()
-        if (files.isEmpty()) {
-            add(hint("No GIFs yet. Tap “Add a GIF” to import one.", d)); return
-        }
-        add(sectionHeader("${files.size} GIF${if (files.size == 1) "" else "s"}", d))
+    /** A deletable image grid shared by My GIFs and My Stickers: each cell shows
+     *  the file with a × to remove it, tapping delete re-renders this section. */
+    private fun mediaGrid(files: List<java.io.File>, d: Float, sectionId: String): View {
         val grid = android.widget.GridLayout(this).apply {
             columnCount = 3; setPadding(0, (8*d).toInt(), 0, (4*d).toInt())
         }
@@ -1811,11 +1798,30 @@ class SettingsActivity : Activity() {
                     setMargins(0, (4*d).toInt(), (4*d).toInt(), 0)
                 }
                 isClickable = true
-                setOnClickListener { f.delete(); notifyChanged(); showSection("gifs") }
+                setOnClickListener { f.delete(); notifyChanged(); showSection(sectionId) }
             })
             grid.addView(cell)
         }
-        add(grid)
+        return grid
+    }
+
+    private fun buildGifsAndStickers(d: Float) {
+        add(hint("Your own GIF and sticker collection, kept entirely on this device. No search, no network, no third party. Add them from your gallery, then tap them on the keyboard's GIFs and Stickers tabs (next to Clipboard) to drop them into chats that accept rich media.", d))
+
+        add(sectionHeader("My GIFs", d))
+        add(actionButton("➕  Add a GIF from your device", d) { pickGif() })
+        val gifs = gifsDir().listFiles { f -> f.isFile && f.name.endsWith(".gif", true) }
+            ?.sortedByDescending { it.lastModified() } ?: emptyArray<java.io.File>().toList()
+        if (gifs.isEmpty()) add(emptyBowl("No GIFs yet. Tap “Add a GIF” to import one.", d))
+        else add(mediaGrid(gifs, d, "gifs"))
+
+        add(sectionHeader("My Stickers", d))
+        add(actionButton("➕  Add a sticker from your device", d) { pickSticker() })
+        val stickerExts = setOf("png", "webp", "jpg", "jpeg")
+        val stickers = stickersDir().listFiles { f -> f.isFile && stickerExts.contains(f.extension.lowercase()) }
+            ?.sortedByDescending { it.lastModified() } ?: emptyArray<java.io.File>().toList()
+        if (stickers.isEmpty()) add(emptyBowl("No stickers yet. Tap “Add a sticker” to import one.", d))
+        else add(mediaGrid(stickers, d, "gifs"))
     }
 
     private fun pickGif() {
@@ -1823,6 +1829,14 @@ class SettingsActivity : Activity() {
             addCategory(Intent.CATEGORY_OPENABLE); type = "image/gif"
         }
         try { startActivityForResult(intent, REQ_GIF) }
+        catch (e: Exception) { toast("Couldn't open the picker.") }
+    }
+
+    private fun pickSticker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
+        }
+        try { startActivityForResult(intent, REQ_STICKER) }
         catch (e: Exception) { toast("Couldn't open the picker.") }
     }
 
@@ -1841,6 +1855,29 @@ class SettingsActivity : Activity() {
             } ?: run { toast("Couldn't read that file."); return }
             toast("GIF added."); showSection("gifs")
         } catch (e: Exception) { toast("Couldn't import that GIF.") }
+    }
+
+    private fun importSticker(uri: Uri) {
+        try {
+            val mime = contentResolver.getType(uri) ?: "image/png"
+            val ext = when {
+                mime.contains("webp") -> "webp"
+                mime.contains("jpeg") || mime.contains("jpg") -> "jpg"
+                else -> "png"
+            }
+            val out = java.io.File(stickersDir(), "sticker_${System.nanoTime()}.$ext")
+            contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { o ->
+                    var total = 0L; val buf = ByteArray(8192); var n: Int
+                    while (input.read(buf).also { n = it } > 0) {
+                        total += n
+                        if (total > 6_000_000L) { o.close(); out.delete(); toast("That image is too large (max ~6 MB)."); return }
+                        o.write(buf, 0, n)
+                    }
+                }
+            } ?: run { toast("Couldn't read that file."); return }
+            toast("Sticker added."); showSection("gifs")
+        } catch (e: Exception) { toast("Couldn't import that sticker.") }
     }
 
     private fun buildAi(d: Float) {
@@ -3669,6 +3706,27 @@ class SettingsActivity : Activity() {
         }
     }
 
+    /** Shared "nothing here yet" illustration (the empty bowl), used wherever a
+     *  personal, on-device collection (GIFs, stickers, ...) has nothing in it. */
+    private fun emptyBowl(msg: String, d: Float): View {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, (16*d).toInt(), 0, (10*d).toInt())
+        }
+        val imgId = resources.getIdentifier("empty_bowl", "drawable", packageName)
+        if (imgId != 0) wrap.addView(ImageView(this).apply {
+            setImageResource(imgId)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            layoutParams = LinearLayout.LayoutParams((170*d).toInt(), (170*d).toInt())
+                .apply { bottomMargin = (12*d).toInt() }
+        })
+        wrap.addView(TextView(this).apply {
+            text = msg; textSize = 14f; setTextColor(SUB); gravity = Gravity.CENTER
+        })
+        return wrap
+    }
+
     private fun actionButton(label: String, d: Float, onTap: () -> Unit): View =
         Button(this).apply {
             text = label; isAllCaps = false; setTextColor(ACCENT); textSize = 16f
@@ -3696,6 +3754,7 @@ class SettingsActivity : Activity() {
     private val REQ_MODEL = 4806
     private val REQ_MIC = 4807
     private val REQ_HAPTIC = 4808
+    private val REQ_STICKER = 4809
     private val MAX_KEYSOUND_BYTES = 512 * 1024
 
     private fun pickChinImage() {
@@ -3803,6 +3862,7 @@ class SettingsActivity : Activity() {
             REQ_KEYSOUND -> importKeySound(uri)
             REQ_CHINIMG -> importChinImage(uri)
             REQ_GIF -> importGif(uri)
+            REQ_STICKER -> importSticker(uri)
             REQ_MODEL -> importModelFile(uri)
             REQ_HAPTIC -> importHaptic(uri)
         }

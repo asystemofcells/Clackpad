@@ -919,6 +919,11 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpai-card .wm{position:absolute;left:8%;top:16%;width:84%;opacity:.055;color:#fff;pointer-events:none;}
 .cpai-card .wm svg{width:100%;height:auto;stroke:currentColor;fill:none;stroke-width:.8;}
 
+/* Shared illustrated empty state (GIFs / Stickers tabs: nothing added yet). */
+.cpempty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:20px 60px;min-height:0;cursor:pointer;}
+.cpempty img{width:220px;height:auto;}
+.cpempty-msg{color:#a8a8b2;font-size:30px;line-height:1.4;text-align:center;}
+
 /* AI (no model): a carousel of greyed model/provider chips + a quick link into Config. */
 .cpai-empty{flex:1;display:flex;flex-direction:column;justify-content:center;gap:32px;padding:20px 0;min-height:0;}
 .cpai-empty-h{color:#f2f2f4;font-size:46px;font-weight:700;text-align:center;}
@@ -4345,30 +4350,33 @@ function renderClipTab(){
 }
 /** "GIFs" tab: search + recents rail on the left, a horizontal masonry of GIF
  *  thumbnails on the right. Empty → grey placeholder tiles (tap to open Config). */
+/** Shared "nothing added yet" illustration for the GIFs/Stickers tabs (tap opens
+ *  the matching Settings import section). */
+function renderMediaEmpty(msg,sectionId){
+  const wrap=document.createElement('div'); wrap.className='cpempty';
+  const img=document.createElement('img'); img.src='img/empty_bowl.png'; img.alt='';
+  const m=document.createElement('div'); m.className='cpempty-msg'; m.textContent=msg;
+  wrap.append(img,m);
+  wrap.addEventListener('click',()=>{ if(bridge&&bridge.openSettingsSection) bridge.openSettingsSection(sectionId); hideClipboard(); });
+  clipBodyEl.appendChild(wrap);
+}
 function renderGifTab(){
   let names=[];
   try{ names=JSON.parse((bridge&&bridge.gifList)?bridge.gifList():'[]')||[]; }catch(e){ names=[]; }
+  if(!names.length){ renderMediaEmpty('No GIFs added yet. Tap to add some from your gallery.','gifs'); return; }
   const wrap=document.createElement('div'); wrap.className='cpgif-wrap';
   wrap.appendChild(makeRail([['search',IC_SEARCH],['recents',IC_RECENTS]]));
   const scroll=document.createElement('div'); scroll.className='cpgif-scroll';
   const grid=document.createElement('div'); grid.className='cpgif-masonry';
   const H=[210,272,320,182,250,300,224,286,190,262,306,236];
-  if(names.length){
-    names.forEach(function(n,i){
-      const cell=document.createElement('div'); cell.className='cpgif-cell'; cell.style.height=H[i%H.length]+'px';
-      const img=document.createElement('img'); img.src='https://gifs.clackpad.local/'+encodeURIComponent(n); img.alt='';
-      cell.appendChild(img);
-      cell.addEventListener('click',()=>{ if(bridge&&bridge.insertGif) bridge.insertGif(n);
-        if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); });
-      grid.appendChild(cell);
-    });
-  } else {
-    for(let i=0;i<12;i++){
-      const cell=document.createElement('div'); cell.className='cpgif-cell'; cell.style.height=H[i%H.length]+'px';
-      cell.addEventListener('click',()=>{ if(bridge&&bridge.openSettingsSection) bridge.openSettingsSection('gifs'); hideClipboard(); });
-      grid.appendChild(cell);
-    }
-  }
+  names.forEach(function(n,i){
+    const cell=document.createElement('div'); cell.className='cpgif-cell'; cell.style.height=H[i%H.length]+'px';
+    const img=document.createElement('img'); img.src='https://gifs.clackpad.local/'+encodeURIComponent(n); img.alt='';
+    cell.appendChild(img);
+    cell.addEventListener('click',()=>{ if(bridge&&bridge.insertGif) bridge.insertGif(n);
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); });
+    grid.appendChild(cell);
+  });
   scroll.appendChild(grid); wrap.appendChild(scroll); clipBodyEl.appendChild(wrap);
 }
 /** No model available: a carousel of greyed-out model/provider chips the user can
@@ -4448,10 +4456,21 @@ window.showSymbols=showSymbols;
 /** "Stickers" tab: search + favourites rail, then two rows of stickers scrolling
  *  sideways. Tap to drop one in; the panel stays open to add several in a row. */
 function renderStickersTab(){
+  let names=[];
+  try{ names=JSON.parse((bridge&&bridge.stickerList)?bridge.stickerList():'[]')||[]; }catch(e){ names=[]; }
   const wrap=document.createElement('div'); wrap.className='cpstk-wrap';
   wrap.appendChild(makeRail([['search',IC_SEARCH],['fav',IC_STAR]]));
   const scroll=document.createElement('div'); scroll.className='cpstk-scroll';
   const grid=document.createElement('div'); grid.className='cpstk-grid';
+  // Your own imported stickers come first, then the built-in emoji set below.
+  names.forEach(function(n){
+    const cell=document.createElement('div'); cell.className='cpstk-cell';
+    const img=document.createElement('img'); img.src='https://stickers.clackpad.local/'+encodeURIComponent(n); img.alt='';
+    cell.appendChild(img);
+    cell.addEventListener('click',()=>{ if(bridge&&bridge.insertSticker) bridge.insertSticker(n);
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); });
+    grid.appendChild(cell);
+  });
   LAND_STICKERS.forEach(function(s){
     const cell=document.createElement('div'); cell.className='cpstk-cell'; cell.textContent=s;
     cell.addEventListener('click',()=>{ if(bridge) bridge.commitText(s); typedBuffer+=s; curWord='';
