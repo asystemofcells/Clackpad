@@ -600,7 +600,7 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
 .bbkb.palm .bbk.bbbksp,.bbkb.palm .bbk.bbenter{
   border-radius:0;background:none;box-shadow:none;}
 .bbkb.palm .bbk.letterkey::before,.bbkb.palm .bbk.bbbksp::before,.bbkb.palm .bbk.bbenter::before{
-  content:"";position:absolute;inset:9% 14%;z-index:0;
+  content:"";position:absolute;inset:6% 22%;z-index:0;
   transform:rotate(11deg);
   border-radius:46% / 40%;                       /* the iconic vertical oval */
   background:
@@ -629,7 +629,7 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
 .bbkb.palm .bbk.bbspace::before{
   content:"";position:absolute;inset:8% 4%;z-index:0;
   transform:skewX(-11deg);
-  border-radius:16% / 28%;
+  border-radius:19% / 34%;
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
    radial-gradient(78% 44% at 50% 16%,rgba(255,255,255,.6),rgba(255,255,255,0) 64%),
@@ -3879,8 +3879,12 @@ function buildPortrait(){
      the bezel above the chin. Lights up (capsColor) when caps-lock is on. */
   capsBarEl=null;
   if(CFG.capsBar!==false){
+    // BlackBerry's space bar is CSS-dropped 19px (matching its column arc's
+    // deepest point, see .bbkb.blackberry .bbk.bbspace) - follow it down here
+    // too, or the LED tab is left behind and fuses into the cap's new position.
+    const spDrop=CFG.keyStyle==='blackberry'?19:0;
     const cw=Math.round(SP_W*0.34), cx=Math.round(SP_X+(SP_W-cw)/2);
-    const cy=SP_Y+SP_H, ch=Math.min(26, Math.max(14, BEZEL+SP_Y+SP_H<BEZEL_Y? BEZEL : 22));
+    const cy=SP_Y+SP_H+spDrop, ch=Math.min(26, Math.max(14, BEZEL+SP_Y+SP_H<BEZEL_Y? BEZEL : 22));
     capsBarEl=document.createElement('div'); capsBarEl.className='bbcaps'+(capsLock?' on':'');
     capsBarEl.style.cssText='left:'+cx+'px;top:'+cy+'px;width:'+cw+'px;height:'+ch+'px;';
     kb.appendChild(capsBarEl);
