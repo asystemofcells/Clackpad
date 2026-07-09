@@ -588,6 +588,67 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
 .bbkb.blocky .bbk.letterkey span,.bbkb.blocky .bbk.letterkey.r span{transform:none;}
 .bbkb.blocky .bbk.letterkey.pressed{transform:translateY(2px);filter:brightness(.74);
   box-shadow:inset 0 4px 7px rgba(0,0,0,.78),inset 0 1px 0 rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.5);}
+
+/* "Palm": Palm Tungsten C caps, a TILTED oval (rotated ~11°, clockwise on
+   every key) with the letter sitting upright and low. The cap silhouette lives
+   on a ::before so the glyph never tilts. Unlike the old parked "candy" shape
+   this ISN'T a fixed silver-only look: --key-tint (the same colourway wash
+   every other shape uses) layers over the metallic base, so Black/Silver/
+   Violet/Forest all recolour it, and the case/chin follow the normal
+   colourway variables instead of a hardcoded aluminium override. */
+.bbkb.palm .bbk.letterkey,.bbkb.palm .bbk.letterkey.r{
+  border-radius:0;background:none;box-shadow:none;}
+.bbkb.palm .bbk.letterkey::before{
+  content:"";position:absolute;inset:9% 14%;z-index:0;
+  transform:rotate(11deg);
+  border-radius:46% / 40%;                       /* the iconic vertical oval */
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   radial-gradient(78% 44% at 50% 16%,rgba(255,255,255,.6),rgba(255,255,255,0) 64%),
+   linear-gradient(158deg,#f4f5f7 0%,#e2e4e8 42%,#cfd2d7 78%,#c4c7cd 100%);
+  border:1.5px solid rgba(0,0,0,.35);
+  box-shadow:inset 0 3px 3px rgba(255,255,255,.6),inset 0 -5px 7px rgba(0,0,0,.18),
+   0 3px 5px rgba(0,0,0,.40);}
+.bbkb.palm .bbk.letterkey span,.bbkb.palm .bbk.letterkey.r span{
+  transform:none;position:relative;z-index:1;color:#202224;opacity:1;text-shadow:none;}
+.bbkb.palm .bbk.letterkey .bbka{z-index:1;color:#2f63a6;opacity:1;text-shadow:none;}
+.bbkb.palm .bbk.letterkey svg{z-index:1;stroke:#2f3a4a;}
+.bbkb.palm .bbk.letterkey.pressed::before{filter:brightness(.9);
+  box-shadow:inset 0 5px 9px rgba(0,0,0,.3),inset 0 2px 0 rgba(255,255,255,.4),0 1px 2px rgba(0,0,0,.4);}
+.bbkb.palm .bbk.letterkey.pressed{transform:translateY(3px);}
+
+/* "BlackBerry": a smile-curve row, each COLUMN carries its own skew + vertical
+   offset (set via [data-col], written by mkBBkey/mkLPKey) so the whole row
+   arcs like the physical Curve 9320's keys, not a flat grid. Cap face uses the
+   same --key-tint wash as every other shape (colourway-aware), the arc is
+   purely a transform on top of the normal absolute position. */
+.bbkb.blackberry .bbk.letterkey,.bbkb.blackberry .bbk.letterkey.r{
+  border-radius:1em;
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(168deg,#fbfbfb 0%,#e9e9e9 100%);
+  border:2px solid rgba(0,0,0,.30);
+  box-shadow:inset 0 2px 2px rgba(255,255,255,.8),inset 0 -3px 4px rgba(0,0,0,.08),
+   0 2px 3px rgba(0,0,0,.35);
+  transform:translateY(var(--bbk-oy,0)) skewY(var(--bbk-sk,0));
+  transform-origin:center center;}
+.bbkb.blackberry .bbk.letterkey span,.bbkb.blackberry .bbk.letterkey.r span{
+  transform:skewY(calc(-1 * var(--bbk-sk,0)));color:#2a2a2c;opacity:1;text-shadow:none;}
+.bbkb.blackberry .bbk.letterkey .bbka{z-index:1;color:#5a5a5c;opacity:1;text-shadow:none;
+  transform:skewY(calc(-1 * var(--bbk-sk,0)));}
+.bbkb.blackberry .bbk.letterkey svg{z-index:1;stroke:#444;transform:skewY(calc(-1 * var(--bbk-sk,0)));}
+.bbkb.blackberry .bbk.letterkey.pressed{filter:brightness(.86);}
+.bbkb.blackberry .bbk.letterkey[data-col="0"]{--bbk-sk:10.5deg;--bbk-oy:0px;}
+.bbkb.blackberry .bbk.letterkey[data-col="1"]{--bbk-sk:8.2deg;--bbk-oy:7px;}
+.bbkb.blackberry .bbk.letterkey[data-col="2"]{--bbk-sk:5.8deg;--bbk-oy:13px;}
+.bbkb.blackberry .bbk.letterkey[data-col="3"]{--bbk-sk:3.5deg;--bbk-oy:17px;}
+.bbkb.blackberry .bbk.letterkey[data-col="4"]{--bbk-sk:1.2deg;--bbk-oy:19px;}
+.bbkb.blackberry .bbk.letterkey[data-col="5"]{--bbk-sk:-1.2deg;--bbk-oy:19px;}
+.bbkb.blackberry .bbk.letterkey[data-col="6"]{--bbk-sk:-3.5deg;--bbk-oy:17px;}
+.bbkb.blackberry .bbk.letterkey[data-col="7"]{--bbk-sk:-5.8deg;--bbk-oy:13px;}
+.bbkb.blackberry .bbk.letterkey[data-col="8"]{--bbk-sk:-8.2deg;--bbk-oy:7px;}
+.bbkb.blackberry .bbk.letterkey[data-col="9"]{--bbk-sk:-10.5deg;--bbk-oy:0px;}
+
 /* Trapezoidal space bar */
 .bbk.bbspace{border-radius:6px;clip-path:polygon(0 0,100% 0,91.5% 100%,8.5% 100%);
   background:linear-gradient(90deg,rgba(255,255,255,.28),rgba(0,0,0,0) 28%) top/100% 9% no-repeat,
@@ -1835,7 +1896,7 @@ function accelGain(delta){
 }
 
 /** Candy/Jellybean/Blocky are discrete-key shapes with no metallic fret rails. */
-function fretsOn(){ return ['candy','jellybean','blocky'].indexOf(CFG.keyStyle)<0; }
+function fretsOn(){ return ['candy','jellybean','blocky','palm','blackberry'].indexOf(CFG.keyStyle)<0; }
 
 function computeLayout(){
   // No-fret shapes still keep a small gap between rows so the keys read as
@@ -3329,6 +3390,9 @@ function mkBBkey(opt){
   const isEnter=fn===ENTER;
   d.className='bbk'+(right?' r':'')+(fn==='space'?' bbspace':'')+(isPunc?' bbpunc':'')+(isLetter?' letterkey':'')+(isEnter?' bbenter':'');
   d.style.cssText='left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px';
+  // Column index, for keyStyles whose cap shape varies by column (e.g. the
+  // "blackberry" smile-curve arc). Harmless on every other shape.
+  if(isLetter&&col!=null) d.dataset.col=col;
   let span=null;
   // The Enter key renders a CONTEXTUAL action glyph (search/send/go/…); everything
   // else uses whatever icon was passed.

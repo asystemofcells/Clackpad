@@ -3173,9 +3173,11 @@ class SettingsActivity : Activity() {
      * the shape's silhouette + gloss and an "A"; tap to select.
      */
     private fun keyShapeCards(d: Float): View {
-        // Candy / Jellybean / Blocky are parked for now (revisiting later).
+        // Candy / Jellybean / Blocky are parked for now (revisiting later); Palm and
+        // BlackBerry are fresh colourway-aware builds of that same tilted-cap idea.
         val shapes = listOf(
-            "soft" to "Soft", "sharp" to "Sharp", "angled" to "Angled")
+            "soft" to "Soft", "sharp" to "Sharp", "angled" to "Angled",
+            "palm" to "Palm", "blackberry" to "BlackBerry")
         var cur = prefs.getString("key_style", "soft") ?: "soft"
         // Reset any parked shape so it can't override the colourway on the live keys.
         if (shapes.none { it.first == cur }) { cur = "soft"; prefs.edit().putString("key_style", "soft").apply() }

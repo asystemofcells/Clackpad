@@ -23,24 +23,33 @@ function extractCss() {
   return HTML.slice(start, end);
 }
 
-const SHAPES = ['soft', 'sharp', 'angled', 'candy', 'jellybean', 'blocky'];
+const SHAPES = ['soft', 'sharp', 'angled', 'candy', 'jellybean', 'blocky', 'palm', 'blackberry'];
 const KEYCSS = extractCss();
+// Light, colourway-independent identity shapes: their defining look IS the pale
+// metal/plastic finish from the real hardware, so the tile skips the black
+// --key-tint wash every other shape gets (that would just blacken them out and
+// hide the whole point of the preview).
+const LIGHT_SHAPES = new Set(['candy', 'palm', 'blackberry']);
 
 function pageHtml(shape) {
   // 2x2 cluster: Q W (left/right) over A S (left/right). Keys are normally
   // position:absolute in the real layout; here we lay them in a static grid.
+  // data-col (0/1) exercises "blackberry"'s per-column arc; harmless elsewhere.
   const cls = shape === 'soft' ? 'bbkb' : 'bbkb ' + shape;
   // --key-tint matches the BLACK case colourway ([data-cw=black]) so the caps
   // read truly black like the real keyboard (not the bare metallic grey base).
   // The deck is the keyboard's near-black surface with a soft vignette, so each
   // tile looks like an actual crop of the keyboard — same vibe as the row tiles.
-  // Candy is its own light theme: brushed-aluminium deck (Palm Tungsten C).
-  const deck = shape === 'candy'
+  // The light shapes above get their own authentic case finish instead.
+  const deck = shape === 'candy' || shape === 'palm'
     ? 'repeating-linear-gradient(91deg,rgba(255,255,255,.12) 0 1px,rgba(0,0,0,.035) 1px 2.5px),'
       + 'linear-gradient(177deg,#dfe1e5 0%,#cccfd4 42%,#b9bcc2 100%)'
+    : shape === 'blackberry'
+    ? 'linear-gradient(178deg,#f4f4f4 0%,#e9e9e9 45%,#dbdbdb 100%)'
     : 'radial-gradient(120% 120% at 50% 36%,#1c1c20,#0d0d0f 70%,#070708)';
+  const tint = LIGHT_SHAPES.has(shape) ? 'transparent' : 'rgba(0,0,0,.74)';
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-:root{--key-tint:rgba(0,0,0,.74);--glyph:#f2f2f2;--glyph-a:1;--v:#c4c4cc;--vs:rgba(142,123,255,.5);}
+:root{--key-tint:${tint};--glyph:#f2f2f2;--glyph-a:1;--v:#c4c4cc;--vs:rgba(142,123,255,.5);}
 *{margin:0;padding:0;box-sizing:border-box;}
 html,body{background:#ffffff;}
 .deck{display:inline-block;padding:52px 48px;background:${deck};}
@@ -49,10 +58,10 @@ html,body{background:#ffffff;}
 ${KEYCSS}
 </style></head><body>
 <div class="deck ${cls}"><div class="grid">
-  <div class="bbk letterkey"><span>Q</span></div>
-  <div class="bbk letterkey r"><span>W</span></div>
-  <div class="bbk letterkey"><span>A</span></div>
-  <div class="bbk letterkey r"><span>S</span></div>
+  <div class="bbk letterkey" data-col="0"><span>Q</span></div>
+  <div class="bbk letterkey r" data-col="1"><span>W</span></div>
+  <div class="bbk letterkey" data-col="0"><span>A</span></div>
+  <div class="bbk letterkey r" data-col="1"><span>S</span></div>
 </div></div>
 </body></html>`;
 }
