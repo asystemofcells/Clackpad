@@ -857,7 +857,7 @@ class SettingsActivity : Activity() {
         add(boolCar("Icons glow on tap", "icon_glow", true, d,
             "Function-row icons stay dull and glow white when tapped or active, instead of turning violet."))
 
-        add(sectionHeader("Trackpad Row", d, "Your live function row. Hold and drag a tile to move it. Drag a tile up to remove it, or drag one down to add it. The trackpad can go anywhere, and blank gaps are fine."))
+        add(sectionHeader("Trackpad Row", d, "Your live function row, shown as it really looks on the keyboard. Tap Edit to rearrange it: hold and drag a tile to move it, drag one up into the tray to remove it, or drag a tray tile down into the row to add it. The trackpad can go anywhere, and blank gaps are fine."))
         add(rowEditor(d))
 
         add(sectionHeader("Alt Symbol Glyphs", d))
@@ -1561,15 +1561,8 @@ class SettingsActivity : Activity() {
         add(boolCar("Vibrate on keypress", "vibrate_on", true, d, "Short haptic tap on each keypress."))
         add(intSlider("Haptics intensity", "haptics_intensity_int", 0, 10, 7, d, "Master strength · 0 = off · 10 = maximum. Scales every per-action buzz below."))
 
-        add(carSelect("Haptic effect", "haptic_effect", "auto", listOf(
-            Opt("auto","Auto", seg = "Auto"),
-            Opt("click","Click", seg = "Click"),
-            Opt("tick","Tick", seg = "Tick"),
-            Opt("double","Double", seg = "Double"),
-            Opt("heavy","Heavy", seg = "Heavy"),
-            Opt("soft","Soft", seg = "Soft")
-        ), d, "The FEEL of the buzz, not just its strength. Auto is a plain graded pulse; Click/Tick/Double/Heavy/Soft use distinct waveforms. Tap one to feel it right away.",
-            onPick = { playSelectedHaptic() }))
+        add(sectionHeader("Haptic effect", d, "The FEEL of the buzz, not just its strength: each tile's waveform traces that effect's actual pulse shape. Auto is a plain graded pulse. Tap a tile to feel it right away."))
+        add(buildHapticTiles(d))
         add(hint("Not every phone renders every style differently: some motors map several styles to the same buzz. Tap Test to feel the current one. If a style feels wrong, copy the device report and send it to us.", d))
         add(hapticTestRow(d))
 
@@ -1627,6 +1620,14 @@ class SettingsActivity : Activity() {
 
     /** Chip row choosing one action's haptic STYLE. Empty value = follow the global
      *  effect; "custom" plays the imported Workbench waveform. Tap previews the feel. */
+    /** Waveform icon per haptic style, for the compact per-action chips below;
+     *  "Follow" and "Custom" aren't shapes of their own, so they stay text-only. */
+    private fun hapStyleIcon(value: String): String? = when (value) {
+        "auto" -> "ic_wave_auto"; "click" -> "ic_wave_click"; "tick" -> "ic_wave_tick"
+        "double" -> "ic_wave_double"; "heavy" -> "ic_wave_heavy"; "soft" -> "ic_wave_soft"
+        else -> null
+    }
+
     private fun hapStyleChips(action: String, d: Float): View {
         val opts = listOf("" to "Follow", "auto" to "Auto", "click" to "Click", "tick" to "Tick",
             "double" to "Double", "heavy" to "Heavy", "soft" to "Soft", "custom" to "Custom")
@@ -1637,13 +1638,15 @@ class SettingsActivity : Activity() {
             isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
             addView(row)
         }
-        val chips = ArrayList<Pair<String, TextView>>()
+        val chips = ArrayList<Triple<String, LinearLayout, TextView>>()
         fun restyle() {
             val cur = prefs.getString(key, "") ?: ""
-            chips.forEach { (v, tv) ->
+            chips.forEach { (v, chip, tv) ->
                 val sel = v == cur
-                tv.setTextColor(if (sel) Color.WHITE else SUB)
-                tv.background = GradientDrawable().apply {
+                val col = if (sel) Color.WHITE else SUB
+                tv.setTextColor(col)
+                (chip.getChildAt(0) as? ImageView)?.setColorFilter(col)
+                chip.background = GradientDrawable().apply {
                     cornerRadius = 999f
                     if (sel) { setColor(0x338E7BFF); setStroke((1.5f*d).toInt(), 0x808E7BFF.toInt()) }
                     else { setColor(SEG); setStroke((1*d).toInt(), Color.parseColor("#2A2738")) }
@@ -1651,18 +1654,28 @@ class SettingsActivity : Activity() {
             }
         }
         opts.forEach { (v, label) ->
-            val tv = TextView(this).apply {
-                text = label; textSize = 12f; setTypeface(typeface, Typeface.BOLD)
+            val chip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding((13*d).toInt(), (7*d).toInt(), (13*d).toInt(), (7*d).toInt())
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { rightMargin = (6*d).toInt() }
+                isClickable = true
                 setOnClickListener {
                     prefs.edit().putString(key, v).apply()
                     restyle(); playActionHaptic(action)
                 }
             }
-            chips.add(v to tv); row.addView(tv)
+            hapStyleIcon(v)?.let { icon ->
+                chip.addView(iconView(icon, 14, SUB, d).apply {
+                    (layoutParams as LinearLayout.LayoutParams).rightMargin = (6*d).toInt()
+                })
+            }
+            val tv = TextView(this).apply {
+                text = label; textSize = 12f; setTypeface(typeface, Typeface.BOLD)
+            }
+            chip.addView(tv)
+            chips.add(Triple(v, chip, tv)); row.addView(chip)
         }
         restyle()
         return scroller
@@ -2483,22 +2496,49 @@ class SettingsActivity : Activity() {
     private val ROW_GLYPH = mapOf(
         "shift" to "⇧", "sym" to "?123", "emoji" to "☺", "tools" to "⋯",
         "hand" to "✋", "punct" to ".,?", "ctrl" to "ctrl", "alt" to "alt")
+    private val ROW_NAME = mapOf(
+        "shift" to "Shift", "sym" to "Symbols", "emoji" to "Emoji", "tools" to "Tools",
+        "hand" to "Trackball", "punct" to "Punctuation", "ctrl" to "Ctrl", "alt" to "Alt",
+        "pad" to "Trackpad", "blank" to "Blank")
     private val ROW_ALL = listOf("shift", "sym", "emoji", "tools", "hand", "punct", "ctrl", "alt", "pad", "blank")
+    // Not persisted: purely which face of this ONE section is showing right now.
+    private var rowEditorEditing = false
 
     /**
-     * Favourites-bar-style row editor (à la macOS Safari / the Android quick-settings
-     * tray). The top strip IS the live function row; below it a tray of spare tiles.
-     * Drag a tile out of the row (up into the tray) to REMOVE it; drag one down from
-     * the tray to ADD it; drag within the row to reorder. 'pad' (the trackpad/stick,
-     * 2× wide) can sit anywhere, 'blank' leaves a gap, and there's no fixed count.
-     * Writes the "row_items" pref that the keyboard's flexible layout reads.
+     * Two faces, one section. AT REST: the real trackpad row, shown as an actual
+     * crop of the keyboard (not an abstract stand-in), with an Edit button.
+     * EDITING: the Android quick-settings idiom - the live row up top (hold and
+     * drag a tile to reorder, drag one up into the tray to remove it), and a
+     * wrapping GRID of the unused tiles below, filling the space the key rows
+     * normally occupy, exactly where you'd reach to drag one down into the row.
+     * 'pad' (the trackpad/stick, 2x wide) can sit anywhere, 'blank' leaves a gap,
+     * and there's no fixed count. Writes "row_items" for the keyboard to read.
      */
     private fun rowEditor(d: Float): View {
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (!rowEditorEditing) {
+            val imgId = resources.getIdentifier("trackpad_row_screengrab", "drawable", packageName)
+            if (imgId != 0) wrap.addView(ImageView(this).apply {
+                setImageResource(imgId)
+                scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true
+                background = GradientDrawable().apply {
+                    cornerRadius = 14*d; setColor(Color.parseColor("#0C0B12"))
+                    setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#242231"))
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (8*d).toInt() }
+            })
+            wrap.addView(actionButton("Edit", d) { rowEditorEditing = true; reRenderSection() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    .apply { topMargin = (10*d).toInt() })
+            return wrap
+        }
+
         val items = ((prefs.getString("row_items", null)?.takeIf { it.isNotBlank() })
             ?: KbConfig.rowItems(prefs)).split(",").map { it.trim() }.filter { it.isNotEmpty() }
             .toMutableList()
 
-        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val H = (56*d).toInt()
 
         fun keyBg(strong: Boolean = false) = GradientDrawable().apply {
@@ -2508,8 +2548,8 @@ class SettingsActivity : Activity() {
             setStroke((1*d).toInt().coerceAtLeast(1),
                 if (strong) ACCENT else Color.parseColor("#33313E"))
         }
-        // Visual for a token; used in both the row and the tray.
-        fun tokenView(token: String, forRow: Boolean): View = when (token) {
+        // Visual for a token's glyph face; used in both the row and the tray.
+        fun glyphView(token: String): View = when (token) {
             "pad" -> android.widget.FrameLayout(this).apply {
                 background = GradientDrawable().apply {
                     cornerRadius = 10*d; setColor(Color.parseColor("#0A0910"))
@@ -2545,23 +2585,26 @@ class SettingsActivity : Activity() {
             }
             setPadding((7*d).toInt(), (7*d).toInt(), (7*d).toInt(), (7*d).toInt())
         }
-        val trayLabel = TextView(this).apply {
-            text = "DRAG DOWN TO ADD · DRAG A TILE UP HERE TO REMOVE"
+        val stripLabel = TextView(this).apply {
+            text = "HOLD AND DRAG TO REARRANGE"
             textSize = 10f; setTextColor(Color.parseColor("#7A6FB0")); letterSpacing = 0.08f
-            setTypeface(null, Typeface.BOLD); setPadding(0, (12*d).toInt(), 0, (6*d).toInt())
+            setTypeface(null, Typeface.BOLD); setPadding(0, 0, 0, (6*d).toInt())
         }
-        // The spare-tiles tray (drop target for removals).
-        val tray = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        val trayLabel = TextView(this).apply {
+            text = "HOLD AND DRAG TO ADD, OR DRAG A ROW TILE UP HERE TO REMOVE IT"
+            textSize = 10f; setTextColor(Color.parseColor("#7A6FB0")); letterSpacing = 0.06f
+            setTypeface(null, Typeface.BOLD); setPadding(0, (16*d).toInt(), 0, (8*d).toInt())
+        }
+        // The spare-tiles tray: a wrapping grid filling the space the key rows
+        // normally occupy (the reference for this is Android's own quick-settings
+        // tile editor), not a cramped single-line scroller.
+        val tray = android.widget.GridLayout(this).apply {
+            columnCount = 4
             background = GradientDrawable().apply {
                 cornerRadius = 14*d; setColor(Color.parseColor("#0A0910"))
                 setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#242231"))
             }
-            setPadding((8*d).toInt(), (8*d).toInt(), (8*d).toInt(), (8*d).toInt())
-        }
-        val trayScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
-            addView(tray)
+            setPadding((10*d).toInt(), (14*d).toInt(), (10*d).toInt(), (14*d).toInt())
         }
 
         lateinit var rebuild: () -> Unit
@@ -2615,7 +2658,7 @@ class SettingsActivity : Activity() {
         rebuild = {
             strip.removeAllViews()
             items.forEachIndexed { i, tok ->
-                val v = tokenView(tok, true).apply {
+                val v = glyphView(tok).apply {
                     layoutParams = LinearLayout.LayoutParams(0, H, if (tok == "pad") 2f else 1f)
                         .apply { marginStart = (3*d).toInt(); marginEnd = (3*d).toInt() }
                     isClickable = true
@@ -2633,29 +2676,47 @@ class SettingsActivity : Activity() {
                 strip.addView(v)
             }
             tray.removeAllViews()
-            ROW_ALL.forEach { type ->
-                if (type != "blank" && items.contains(type)) return@forEach   // uniques already placed
-                val v = tokenView(type, false).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        (if (type == "pad") 78*d else 56*d).toInt(), (48*d).toInt()
-                    ).apply { marginEnd = (8*d).toInt() }
-                    isClickable = true
-                    setOnLongClickListener { view ->
-                        val data = android.content.ClipData.newPlainText("add", type)
-                        @Suppress("DEPRECATION")
-                        view.startDragAndDrop(data, View.DragShadowBuilder(view), Pair("add", type), 0)
-                        true
+            val spare = ROW_ALL.filter { it == "blank" || !items.contains(it) }
+            spare.forEachIndexed { i, type ->
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                    layoutParams = android.widget.GridLayout.LayoutParams().apply {
+                        width = 0; height = ViewGroup.LayoutParams.WRAP_CONTENT
+                        columnSpec = android.widget.GridLayout.spec(i % 4, 1f)
+                        rowSpec = android.widget.GridLayout.spec(i / 4)
+                        setMargins((6*d).toInt(), (6*d).toInt(), (6*d).toInt(), (6*d).toInt())
                     }
                 }
-                tray.addView(v)
+                cell.addView(glyphView(type).apply {
+                    layoutParams = LinearLayout.LayoutParams((60*d).toInt(), (52*d).toInt())
+                })
+                cell.addView(TextView(this).apply {
+                    text = ROW_NAME[type] ?: type; textSize = 11f
+                    setTextColor(Color.parseColor("#9A94BE")); gravity = Gravity.CENTER
+                    setPadding(0, (6*d).toInt(), 0, 0)
+                })
+                cell.isClickable = true
+                cell.setOnLongClickListener { view ->
+                    val data = android.content.ClipData.newPlainText("add", type)
+                    @Suppress("DEPRECATION")
+                    view.startDragAndDrop(data, View.DragShadowBuilder(view), Pair("add", type), 0)
+                    true
+                }
+                tray.addView(cell)
             }
         }
         rebuild()
 
-        wrap.addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            .apply { topMargin = (8*d).toInt() })
+        wrap.addView(stripLabel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = (8*d).toInt() })
+        wrap.addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         wrap.addView(trayLabel)
-        wrap.addView(trayScroll)
+        wrap.addView(tray, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val doneBtn = actionButton("Done", d) { rowEditorEditing = false; reRenderSection() }
+        wrap.addView(doneBtn, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = (12*d).toInt() })
         val resetBtn = actionButton("Reset row to default", d) {
             prefs.edit().remove("row_items").remove("strip_order").apply()
             items.clear(); items.addAll(KbConfig.rowItems(prefs).split(","))
@@ -2663,7 +2724,7 @@ class SettingsActivity : Activity() {
         }
         wrap.addView(resetBtn, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = (10*d).toInt() })
+        ).apply { topMargin = (8*d).toInt() })
         return wrap
     }
 
@@ -4067,6 +4128,117 @@ class SettingsActivity : Activity() {
         "system" -> intArrayOf(30, 62, 46, 40, 34, 30, 26)
         "custom" -> intArrayOf(40, 72, 50, 86, 56, 78, 46)
         else     -> intArrayOf(30, 62, 46, 40, 34, 30, 26)
+    }
+
+    // ── Haptic effect tiles: same idiom as the sound tiles above, but each bar
+    // pattern traces that effect's actual pulse shape (a flat spike for Click, a
+    // sustained plateau for Heavy, a gentle rise-and-fall for Soft, ...) instead
+    // of an arbitrary "loudness" silhouette. ──────────────────────────────────
+    private val hapticTiles = HashMap<String, android.widget.FrameLayout>()
+    private val hapticCaps = HashMap<String, TextView>()
+
+    private fun hapticGradientColors(value: String): IntArray = when (value) {
+        "auto"   -> intArrayOf(0xFF778292.toInt(), 0xFF2A2E38.toInt())
+        "click"  -> intArrayOf(0xFF5AA0FF.toInt(), 0xFF1E3A66.toInt())
+        "tick"   -> intArrayOf(0xFFA7ADC2.toInt(), 0xFF3A3E4D.toInt())
+        "double" -> intArrayOf(0xFFB07CFF.toInt(), 0xFF4A2E7A.toInt())
+        "heavy"  -> intArrayOf(0xFFE0A23C.toInt(), 0xFF6A4A12.toInt())
+        "soft"   -> intArrayOf(0xFF8FB3A0.toInt(), 0xFF31403A.toInt())
+        else     -> intArrayOf(0xFF6E7787.toInt(), 0xFF2A2E38.toInt())
+    }
+    private fun hapticWavePattern(value: String): IntArray = when (value) {
+        "auto"   -> intArrayOf(46, 46, 46, 46, 46, 46, 46)   // plain, even pulse
+        "click"  -> intArrayOf(16, 16, 20, 96, 20, 16, 16)   // one sharp, tall spike
+        "tick"   -> intArrayOf(16, 16, 18, 52, 18, 16, 16)   // one short, quick spike
+        "double" -> intArrayOf(16, 78, 20, 16, 20, 78, 16)   // two spikes, a gap between
+        "heavy"  -> intArrayOf(64, 82, 90, 90, 90, 82, 64)   // wide, sustained plateau
+        "soft"   -> intArrayOf(18, 32, 46, 56, 46, 32, 18)   // gentle rise and fall
+        else     -> intArrayOf(30, 62, 46, 40, 34, 30, 26)
+    }
+
+    private fun hapticTile(value: String, label: String, d: Float): View {
+        val side = (128*d).toInt()
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            isClickable = true
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = (12*d).toInt() }
+        }
+        val frame = android.widget.FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(side, side)
+        }
+        frame.addView(View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, hapticGradientColors(value))
+                .apply { cornerRadius = 16*d }
+            layoutParams = android.widget.FrameLayout.LayoutParams(side, side)
+        })
+        frame.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
+            val maxH = 46f * d
+            hapticWavePattern(value).forEach { h ->
+                addView(View(this@SettingsActivity).apply {
+                    background = GradientDrawable().apply { cornerRadius = 3*d; setColor(0xC8FFFFFF.toInt()) }
+                    layoutParams = LinearLayout.LayoutParams((5*d).toInt(), (maxH*h/100f).toInt())
+                        .apply { rightMargin = (4*d).toInt() }
+                })
+            }
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, (46*d).toInt(), Gravity.CENTER)
+        })
+        // selected-border overlay (styled in styleHapticTile)
+        frame.addView(View(this).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(side, side)
+        })
+        outer.addView(frame)
+        val cap = TextView(this).apply {
+            text = label; textSize = 13f; gravity = Gravity.CENTER
+            setPadding(0, (8*d).toInt(), 0, 0)
+        }
+        outer.addView(cap)
+        outer.setOnClickListener {
+            prefs.edit().putString("haptic_effect", value).apply()
+            refreshHapticTiles(); playSelectedHaptic()
+        }
+        hapticTiles[value] = frame; hapticCaps[value] = cap
+        styleHapticTile(value, (prefs.getString("haptic_effect", "auto") ?: "auto") == value, d)
+        return outer
+    }
+
+    private fun styleHapticTile(value: String, selected: Boolean, d: Float) {
+        val frame = hapticTiles[value] ?: return
+        val border = frame.getChildAt(frame.childCount - 1)
+        border.background = GradientDrawable().apply {
+            cornerRadius = 16*d; setColor(Color.TRANSPARENT)
+            setStroke(((if (selected) 3f else 1f)*d).toInt(),
+                if (selected) ACCENT else Color.parseColor("#2A2738"))
+        }
+        frame.alpha = if (selected) 1f else 0.55f
+        hapticCaps[value]?.setTextColor(if (selected) ACCENT else SUB)
+    }
+
+    private fun refreshHapticTiles() {
+        val cur = prefs.getString("haptic_effect", "auto") ?: "auto"
+        val d = resources.displayMetrics.density
+        hapticTiles.keys.forEach { value -> styleHapticTile(value, value == cur, d) }
+    }
+
+    private fun buildHapticTiles(d: Float): View {
+        hapticTiles.clear(); hapticCaps.clear()
+        val tiles = listOf("auto" to "Auto", "click" to "Click", "tick" to "Tick",
+            "double" to "Double", "heavy" to "Heavy", "soft" to "Soft")
+        val scroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = (-22*d).toInt(); marginEnd = (-22*d).toInt() }
+        }
+        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding((22*d).toInt(), (10*d).toInt(), (22*d).toInt(), (4*d).toInt()) }
+        tiles.forEach { (value, label) -> rowv.addView(hapticTile(value, label, d)) }
+        scroller.addView(rowv)
+        return scroller
     }
 
     /**
