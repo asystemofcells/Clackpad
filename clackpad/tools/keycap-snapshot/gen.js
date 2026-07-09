@@ -13,38 +13,38 @@ const HTML = fs.readFileSync(path.join(ROOT, 'app/src/main/assets/keyboard.html'
 const OUT = path.join(ROOT, 'app/src/main/res/drawable-nodpi');
 const CHROME = '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
 
-// Pull every .bbk / .bbkb keycap rule out of keyboard.html so the preview is
+// Pull every .cpk / .cpkb keycap rule out of keyboard.html so the preview is
 // pixel-identical to the live keyboard. We grab the contiguous CSS block that
-// defines the caps (from ".bbk{" up to the space bar rule).
+// defines the caps (from ".cpk{" up to the space bar rule).
 function extractCss() {
-  const start = HTML.indexOf('.bbk{position:absolute');
+  const start = HTML.indexOf('.cpk{position:absolute');
   const end = HTML.indexOf('/* Trapezoidal space bar */');
   if (start < 0 || end < 0) throw new Error('keycap CSS markers not found');
   return HTML.slice(start, end);
 }
 
-const SHAPES = ['soft', 'sharp', 'angled', 'candy', 'jellybean', 'blocky', 'palm', 'blackberry'];
+const SHAPES = ['soft', 'sharp', 'angled', 'candy', 'jelly', 'jellybean', 'blocky'];
 const KEYCSS = extractCss();
 // Light, colourway-independent identity shapes: their defining look IS the pale
 // metal/plastic finish from the real hardware, so the tile skips the black
 // --key-tint wash every other shape gets (that would just blacken them out and
 // hide the whole point of the preview).
-const LIGHT_SHAPES = new Set(['candy', 'palm', 'blackberry']);
+const LIGHT_SHAPES = new Set(['candy', 'jelly']);
 
 function pageHtml(shape) {
   // 2x2 cluster: Q W (left/right) over A S (left/right). Keys are normally
   // position:absolute in the real layout; here we lay them in a static grid.
-  // data-col (0/1) exercises "blackberry"'s per-column arc; harmless elsewhere.
-  const cls = shape === 'soft' ? 'bbkb' : 'bbkb ' + shape;
+  // data-col (0/1) exercises "jelly"'s per-column arc; harmless elsewhere.
+  const cls = shape === 'soft' ? 'cpkb' : 'cpkb ' + shape;
   // --key-tint matches the BLACK case colourway ([data-cw=black]) so the caps
   // read truly black like the real keyboard (not the bare metallic grey base).
   // The deck is the keyboard's near-black surface with a soft vignette, so each
   // tile looks like an actual crop of the keyboard — same vibe as the row tiles.
   // The light shapes above get their own authentic case finish instead.
-  const deck = shape === 'candy' || shape === 'palm'
+  const deck = shape === 'candy'
     ? 'repeating-linear-gradient(91deg,rgba(255,255,255,.12) 0 1px,rgba(0,0,0,.035) 1px 2.5px),'
       + 'linear-gradient(177deg,#dfe1e5 0%,#cccfd4 42%,#b9bcc2 100%)'
-    : shape === 'blackberry'
+    : shape === 'jelly'
     ? 'linear-gradient(178deg,#f4f4f4 0%,#e9e9e9 45%,#dbdbdb 100%)'
     : 'radial-gradient(120% 120% at 50% 36%,#1c1c20,#0d0d0f 70%,#070708)';
   const tint = LIGHT_SHAPES.has(shape) ? 'transparent' : 'rgba(0,0,0,.74)';
@@ -54,14 +54,14 @@ function pageHtml(shape) {
 html,body{background:#ffffff;}
 .deck{display:inline-block;padding:52px 48px;background:${deck};}
 .grid{display:grid;grid-template-columns:158px 158px;grid-gap:16px;}
-.bbk{position:relative!important;width:158px;height:146px;}
+.cpk{position:relative!important;width:158px;height:146px;}
 ${KEYCSS}
 </style></head><body>
 <div class="deck ${cls}"><div class="grid">
-  <div class="bbk letterkey" data-col="0"><span>Q</span></div>
-  <div class="bbk letterkey r" data-col="1"><span>W</span></div>
-  <div class="bbk letterkey" data-col="0"><span>A</span></div>
-  <div class="bbk letterkey r" data-col="1"><span>S</span></div>
+  <div class="cpk letterkey" data-col="0"><span>Q</span></div>
+  <div class="cpk letterkey r" data-col="1"><span>W</span></div>
+  <div class="cpk letterkey" data-col="0"><span>A</span></div>
+  <div class="cpk letterkey r" data-col="1"><span>S</span></div>
 </div></div>
 </body></html>`;
 }

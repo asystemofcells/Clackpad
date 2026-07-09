@@ -689,7 +689,7 @@ class SettingsActivity : Activity() {
         add(carSelect("Rail Edges", "rail_shape", "round", listOf(
             Opt("round","Rounded", icon = "ic_orb"),
             Opt("flat","Flat", icon = "ic_layout_linear")
-        ), d, "When the side rails are on: keep the curved passport shoulders, or square them off for a flat-edged look."))
+        ), d, "When the side rails are on: keep the curved case shoulders, or square them off for a flat-edged look."))
 
         add(sectionHeader("Alt Symbol Gesture", d))
         add(carSelect(null, "alt_gesture", "doubletap", listOf(
@@ -2997,9 +2997,9 @@ class SettingsActivity : Activity() {
                 }
                 SwKind.FRET -> {
                     deck(c, w, h, r)
-                    val bt = h*0.40f; val bbh = h*0.60f
-                    rf.set(w*0.12f, bt, w*0.88f, bbh)
-                    p.shader = android.graphics.LinearGradient(0f, bt, 0f, bbh,
+                    val bt = h*0.40f; val botH = h*0.60f
+                    rf.set(w*0.12f, bt, w*0.88f, botH)
+                    p.shader = android.graphics.LinearGradient(0f, bt, 0f, botH,
                         intArrayOf(lighten(swColor, 0.45f), swColor, darken(swColor, 0.45f)), null,
                         android.graphics.Shader.TileMode.CLAMP)
                     c.drawRoundRect(rf, (bbh-bt)/2f, (bbh-bt)/2f, p); p.shader = null
@@ -3173,11 +3173,11 @@ class SettingsActivity : Activity() {
      * the shape's silhouette + gloss and an "A"; tap to select.
      */
     private fun keyShapeCards(d: Float): View {
-        // Candy / Jellybean / Blocky are parked for now (revisiting later); Palm and
-        // BlackBerry are fresh colourway-aware builds of that same tilted-cap idea.
+        // Jellybean / Blocky are parked for now (revisiting later); Candy and
+        // Jelly are the fresh colourway-aware tilted-cap builds.
         val shapes = listOf(
             "soft" to "Soft", "sharp" to "Sharp", "angled" to "Angled",
-            "palm" to "Palm", "blackberry" to "BlackBerry")
+            "candy" to "Candy", "jelly" to "Jelly")
         var cur = prefs.getString("key_style", "soft") ?: "soft"
         // Reset any parked shape so it can't override the colourway on the live keys.
         if (shapes.none { it.first == cur }) { cur = "soft"; prefs.edit().putString("key_style", "soft").apply() }

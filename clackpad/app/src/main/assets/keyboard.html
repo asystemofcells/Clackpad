@@ -12,7 +12,7 @@
   --glyph-a:1;       /* keycap glyph brightness (opacity 0.3–1.0, user-adjustable) */
   --dot:rgba(142,123,255,.10);--ease:cubic-bezier(.4,0,.2,1);
   --key:clamp(34px,11vw,56px);--g:clamp(5px,1.3vw,9px);
-  /* CASE colorway tokens (data-cw) — silver = authentic Passport metal */
+  /* CASE colorway tokens (data-cw): silver = authentic brushed metal */
   --lip:linear-gradient(180deg,#cfcfcf,#a6a6a6 55%,#6a6a6a 85%,#3a3a3a);
   --bezel:linear-gradient(180deg,#3f3f3f,#2d2d2d 60%,#202020);
   --rail-bg:linear-gradient(90deg,#727272,#4a4a4a 55%,#2a2a2a);
@@ -168,15 +168,15 @@ body{
 /* ── PORTRAIT ────────────────────────────────────── */
 .portkb{display:none;width:100%;background:transparent;}
 .portkb.show{display:block;}
-.bbfit{width:100%;position:relative;overflow:hidden;}
+.cpfit{width:100%;position:relative;overflow:hidden;}
 /* Immersive: the keyboard body is transparent so the suggestion strip can fade
    to reveal the app/wallpaper behind it. The keys area gets its own opaque
-   backdrop (.bbcasebg) so only the strip is see-through. */
-.bbkb{position:absolute;left:0;top:0;width:1637px;transform-origin:top left;background:transparent;overflow:hidden;touch-action:none;}
-/* Passport-style metal case: the side edges curve down (darker, with an inner
+   backdrop (.cpcasebg) so only the strip is see-through. */
+.cpkb{position:absolute;left:0;top:0;width:1637px;transform-origin:top left;background:transparent;overflow:hidden;touch-action:none;}
+/* Retro metal case: the side edges curve down (darker, with an inner
    rim highlight) so the keys sit on an extended frame and the suggestion strip
    appears to float above it. */
-.bbcasebg{position:absolute;left:0;width:1637px;z-index:0;
+.cpcasebg{position:absolute;left:0;width:1637px;z-index:0;
   background:
     radial-gradient(120% 70% at 50% 0%,rgba(255,255,255,.05),transparent 60%),
     #0a0a0c;
@@ -184,7 +184,7 @@ body{
              inset 0 -40px 50px -30px rgba(0,0,0,.85);}
 /* The curved-down side edges only exist when the side rails are on; without rails
    the keys go flat edge-to-edge (no rounded cheeks). */
-.bbcasebg.railed{
+.cpcasebg.railed{
   background:
     radial-gradient(120% 70% at 50% 0%,rgba(255,255,255,.05),transparent 60%),
     linear-gradient(90deg,rgba(0,0,0,.85) 0,rgba(0,0,0,0) 7%,rgba(0,0,0,0) 93%,rgba(0,0,0,.85) 100%),
@@ -194,21 +194,21 @@ body{
              inset -34px 0 46px -28px rgba(0,0,0,.9),
              inset 0 -40px 50px -30px rgba(0,0,0,.85);}
 /* Flat rails — straight, hard edges (no curved cheeks / rounded case shoulders) */
-.bbcasebg.railed.flatrail{
+.cpcasebg.railed.flatrail{
   background:
     linear-gradient(90deg,rgba(0,0,0,.5) 0,rgba(0,0,0,0) 6%,rgba(0,0,0,0) 94%,rgba(0,0,0,.5) 100%),
     #0a0a0c;
   box-shadow:inset 0 2px 0 rgba(255,255,255,.07),inset 0 -40px 50px -30px rgba(0,0,0,.85);}
-.bbkb .bbrail{border-radius:0;}
+.cpkb .cprail{border-radius:0;}
 /* curved-down side cheeks drawn over the very edges (don't shift the keys) */
-.bbcheek{position:absolute;top:0;height:100%;width:46px;z-index:1;pointer-events:none;}
-.bbcheek.l{left:0;background:linear-gradient(90deg,rgba(0,0,0,.75),transparent);
+.cpcheek{position:absolute;top:0;height:100%;width:46px;z-index:1;pointer-events:none;}
+.cpcheek.l{left:0;background:linear-gradient(90deg,rgba(0,0,0,.75),transparent);
   box-shadow:inset 2px 0 0 rgba(255,255,255,.06);}
-.bbcheek.r{right:0;background:linear-gradient(270deg,rgba(0,0,0,.75),transparent);
+.cpcheek.r{right:0;background:linear-gradient(270deg,rgba(0,0,0,.75),transparent);
   box-shadow:inset -2px 0 0 rgba(255,255,255,.06);}
 
 /* Gboard-style icon toolbar */
-.bbtool{position:absolute;left:0;top:0;width:1637px;height:114px;
+.cptool{position:absolute;left:0;top:0;width:1637px;height:114px;
   display:flex;align-items:center;gap:0;padding:0 18px;
   background:var(--tool-bg);border-bottom:1px solid rgba(0,0,0,.6);z-index:6;}
 .ticon{flex:1;display:flex;align-items:center;justify-content:center;height:100%;
@@ -220,8 +220,8 @@ body{
 .ticon.active svg{stroke:var(--v);}
 .ticon:active{filter:brightness(.7);}
 
-/* BB Optical Trackpad (portrait toolbar) — squircle, dead-centred via .bbtool-c */
-.bbtpad{
+/* Optical trackpad (portrait toolbar): squircle, dead-centred via .cptool-c */
+.cptpad{
   flex:0 0 82px; width:82px; height:82px; border-radius:22px;
   position:relative; overflow:hidden; touch-action:none; cursor:crosshair;
   background:
@@ -235,11 +235,11 @@ body{
   box-shadow:inset 0 1.5px 0 rgba(255,255,255,.10), inset 0 -3px 10px rgba(0,0,0,.62), 0 3px 14px rgba(0,0,0,.6);
 }
 /* Toolbar 3-region layout: left icons | absolute-centred tpad/suggbar | right icons */
-.bbtool-l{display:flex;align-items:center;}
-.bbtool-c{position:absolute;left:50%;transform:translateX(-50%);height:100%;display:flex;align-items:center;gap:14px;pointer-events:auto;}
-.bbtool-r{display:flex;align-items:center;margin-left:auto;}
-/* BB Trackball mode */
-.bbtpad.bb-trackball{
+.cptool-l{display:flex;align-items:center;}
+.cptool-c{position:absolute;left:50%;transform:translateX(-50%);height:100%;display:flex;align-items:center;gap:14px;pointer-events:auto;}
+.cptool-r{display:flex;align-items:center;margin-left:auto;}
+/* Trackball mode */
+.cptpad.cp-trackball{
   flex:0 0 88px; width:88px; height:88px;
   border-radius:50%; overflow:visible;
   background:
@@ -254,168 +254,168 @@ body{
     var(--tb-chrome-shadow),
     0 0 0 11px rgba(0,0,0,.22);
 }
-.bbtpad-glow{position:absolute;width:50%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
+.cptpad-glow{position:absolute;width:50%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);
   background:radial-gradient(ellipse,rgba(142,123,255,.28),transparent 70%);opacity:0;transition:opacity .16s;pointer-events:none;}
-.bbtpad-lbl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+.cptpad-lbl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   color:var(--tool-ic);opacity:.32;font-size:28px;letter-spacing:.10em;pointer-events:none;font-weight:600;}
 
 /* Function strip (reference design): icons left · trackball orb centred · alt right.
    Replaces the old Gboard toolbar in portrait. */
-.bbfstrip{position:absolute;left:0;width:1637px;display:flex;align-items:center;
+.cpfstrip{position:absolute;left:0;width:1637px;display:flex;align-items:center;
   background:linear-gradient(180deg,rgba(8,8,11,.90),rgba(7,7,9,.98));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.05);z-index:6;}
 /* Function-strip icons are positioned absolutely on the SAME column grid as the
    keys below (set inline at build time), so their spacing matches the keys. */
-.bbfstrip .fi{position:absolute;display:flex;align-items:center;justify-content:center;
+.cpfstrip .fi{position:absolute;display:flex;align-items:center;justify-content:center;
   color:var(--tool-ic);cursor:pointer;user-select:none;touch-action:none;}
-.bbfstrip .fi svg{width:70px;height:70px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
-.bbfstrip .fi .f123{font-size:46px;font-weight:700;letter-spacing:-.02em;}
+.cpfstrip .fi svg{width:70px;height:70px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
+.cpfstrip .fi .f123{font-size:46px;font-weight:700;letter-spacing:-.02em;}
 /* faint grey separators between adjacent function-strip controls */
 .fsep{position:absolute;width:2px;border-radius:1px;background:rgba(255,255,255,.16);
   top:50%;transform:translateY(-50%);height:42px;z-index:5;pointer-events:none;}
-.bbfstrip .fi.active{color:var(--v);} .bbfstrip .fi.active svg{stroke:var(--v);}
-.bbfstrip .fi:active{filter:brightness(.6);}
+.cpfstrip .fi.active{color:var(--v);} .cpfstrip .fi.active svg{stroke:var(--v);}
+.cpfstrip .fi:active{filter:brightness(.6);}
 /* Icon-glow mode (CFG.iconGlow): function-strip + toolbar icons stay dull and
    GLOW white on tap / when active, instead of turning violet. */
-html.icon-glow .bbfstrip .fi.active,html.icon-glow .ticon.active{color:#ffffff;
+html.icon-glow .cpfstrip .fi.active,html.icon-glow .ticon.active{color:#ffffff;
   filter:drop-shadow(0 0 6px #fff) drop-shadow(0 0 14px var(--v)) drop-shadow(0 0 26px var(--v));}
-html.icon-glow .bbfstrip .fi.active svg,html.icon-glow .ticon.active svg{stroke:#ffffff;}
-html.icon-glow .bbfstrip .fi:active,html.icon-glow .ticon:active{color:#ffffff;
+html.icon-glow .cpfstrip .fi.active svg,html.icon-glow .ticon.active svg{stroke:#ffffff;}
+html.icon-glow .cpfstrip .fi:active,html.icon-glow .ticon:active{color:#ffffff;
   filter:drop-shadow(0 0 8px #fff) drop-shadow(0 0 18px var(--v)) drop-shadow(0 0 32px var(--v));}
-html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:#ffffff;}
+html.icon-glow .cpfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:#ffffff;}
 /* ctrl + alt — plain text controls (no boxes), positioned per column at build time */
-.bbfstrip .fkey{font-size:38px;font-weight:600;color:var(--tool-ic);letter-spacing:.02em;
+.cpfstrip .fkey{font-size:38px;font-weight:600;color:var(--tool-ic);letter-spacing:.02em;
   width:110px;box-sizing:border-box;text-align:center;padding:10px 0;
   cursor:pointer;user-select:none;opacity:.9;touch-action:none;}
 /* Mac glyphs (⌃ ⌥) have a small visual body in their em box — bump the size up */
-.bbfstrip .fkey.modsym{font-size:62px;font-weight:400;line-height:.9;}
-.bbfstrip .fkey.active{color:#fff;opacity:1;text-shadow:0 0 12px var(--vs);}
-.bbfstrip .fkey.caps,.bbfstrip .fi.caps{color:var(--v);}
+.cpfstrip .fkey.modsym{font-size:62px;font-weight:400;line-height:.9;}
+.cpfstrip .fkey.active{color:#fff;opacity:1;text-shadow:0 0 12px var(--vs);}
+.cpfstrip .fkey.caps,.cpfstrip .fi.caps{color:var(--v);}
 
 /* Emoji category picker — fills the key grid in emoji mode (icons sit ON the keys,
    instead of the alphabet) as a grid of large tiles. */
-.bbemojicats{position:absolute;left:0;width:1637px;display:none;z-index:7;background:#070707;
+.cpemojicats{position:absolute;left:0;width:1637px;display:none;z-index:7;background:#070707;
   box-sizing:border-box;padding:16px 22px;
   grid-template-columns:repeat(5,1fr);grid-auto-rows:1fr;gap:14px;}
-.bbemojicats.show{display:grid;}
-.bbecat{display:flex;align-items:center;justify-content:center;
+.cpemojicats.show{display:grid;}
+.cpecat{display:flex;align-items:center;justify-content:center;
   border-radius:20px;font-size:70px;line-height:1;cursor:pointer;opacity:.62;
   background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));
   border:1px solid rgba(255,255,255,.07);
   transition:transform .1s,opacity .1s,background .1s;}
-.bbecat.active{opacity:1;background:rgba(142,123,255,.18);box-shadow:inset 0 0 0 2px rgba(142,123,255,.5);transform:scale(1.03);}
-.bbecat:active{background:rgba(142,123,255,.28);}
-.bbecat:active{background:rgba(142,123,255,.26);}
+.cpecat.active{opacity:1;background:rgba(142,123,255,.18);box-shadow:inset 0 0 0 2px rgba(142,123,255,.5);transform:scale(1.03);}
+.cpecat:active{background:rgba(142,123,255,.28);}
+.cpecat:active{background:rgba(142,123,255,.26);}
 
 /* Metallic case pieces */
-.bblip{position:absolute;left:0;width:1637px;background:var(--lip);}
-.bbbezel{position:absolute;left:0;width:1637px;background:var(--bezel);}
-.bbrail{position:absolute;}
+.cplip{position:absolute;left:0;width:1637px;background:var(--lip);}
+.cpbezel{position:absolute;left:0;width:1637px;background:var(--bezel);}
+.cprail{position:absolute;}
 /* one-handed wide rail (tap to cycle width, long-press to flip side) */
-.bboh-rail{position:absolute;z-index:9;cursor:pointer;touch-action:none;
+.cpoh-rail{position:absolute;z-index:9;cursor:pointer;touch-action:none;
   display:flex;align-items:center;justify-content:center;
   background:
     repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 2px,transparent 2px 16px),
     linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,.18));
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);}
-.bboh-rail:active{background:
+.cpoh-rail:active{background:
     repeating-linear-gradient(0deg,rgba(255,255,255,.07) 0 2px,transparent 2px 16px),
     linear-gradient(90deg,rgba(142,123,255,.20),rgba(142,123,255,.06));}
-.bboh-lbl{display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none;
+.cpoh-lbl{display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none;
   transform:rotate(180deg);writing-mode:vertical-rl;}
-.bboh-x{color:var(--v);font-size:46px;font-weight:800;text-shadow:0 0 12px var(--vs);}
-.bboh-hint{color:#9a93c0;font-size:24px;opacity:.7;letter-spacing:.04em;}
-.bbfret{position:absolute;background:var(--fret-bg);
+.cpoh-x{color:var(--v);font-size:46px;font-weight:800;text-shadow:0 0 12px var(--vs);}
+.cpoh-hint{color:#9a93c0;font-size:24px;opacity:.7;letter-spacing:.04em;}
+.cpfret{position:absolute;background:var(--fret-bg);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(0,0,0,.42);}
 
 /* Bottom chin — engraved label, horizontally centred and sitting a touch HIGH
    (the engraving reads better nearer the top of the chin than dead-centre). */
-.bbchin{position:absolute;left:0;width:1637px;background:var(--chin-bg);
+.cpchin{position:absolute;left:0;width:1637px;background:var(--chin-bg);
   display:flex;align-items:center;justify-content:center;padding-bottom:26px;
   text-transform:uppercase;font-size:30px;font-weight:700;letter-spacing:.28em;
   color:rgba(255,255,255,.14);
   text-shadow:0 1px 0 rgba(255,255,255,.08),0 -1px 0 rgba(0,0,0,.80);
   border-top:1px solid rgba(0,0,0,.6);}
-.bbchin.bbwatermark{text-transform:none;font-size:26px;font-weight:600;letter-spacing:.16em;
+.cpchin.cpwatermark{text-transform:none;font-size:26px;font-weight:600;letter-spacing:.16em;
   color:rgba(255,255,255,.20);}
 /* Chin sticker decorations (emoji you place/resize/rotate). The layer is inert on
    the real keyboard; only the Settings preview turns on editing. */
 /* Zoomed chin-decoration editor (Settings preview): magnified stage + minimap.
    Everything inside the world is scaled up 3x, so the x / resize-rotate handles
    become genuinely tappable; the minimap shows where you are along the chin. */
-.bbzoom{position:absolute;left:0;top:0;width:100%;z-index:30;background:rgba(8,8,12,.95);
+.cpzoom{position:absolute;left:0;top:0;width:100%;z-index:30;background:rgba(8,8,12,.95);
   border-bottom:2px solid rgba(142,123,255,.45);box-shadow:0 14px 36px rgba(0,0,0,.65);}
-.bbzoom-label{position:absolute;left:14px;top:10px;color:#b7b3cc;font-size:26px;z-index:3;pointer-events:none;}
+.cpzoom-label{position:absolute;left:14px;top:10px;color:#b7b3cc;font-size:26px;z-index:3;pointer-events:none;}
 /* Dismiss button for the sticker editor — a proper Done pill (was a tiny ×). */
-.bbzoom-close{position:absolute;right:14px;bottom:12px;z-index:6;
+.cpzoom-close{position:absolute;right:14px;bottom:12px;z-index:6;
   min-width:150px;height:76px;padding:0 28px;border-radius:20px;display:flex;align-items:center;justify-content:center;gap:12px;
   color:#fff;font-size:34px;font-weight:700;line-height:1;
   background:linear-gradient(180deg,#6f5fd6,#4a3fae);border:1px solid rgba(142,123,255,.6);
   box-shadow:0 5px 0 #2a2363,0 8px 14px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.2);cursor:pointer;touch-action:none;}
-.bbzoom-close:active{transform:translateY(4px);box-shadow:0 1px 0 #2a2363,0 3px 8px rgba(0,0,0,.5);}
+.cpzoom-close:active{transform:translateY(4px);box-shadow:0 1px 0 #2a2363,0 3px 8px rgba(0,0,0,.5);}
 /* Re-open chip shown once the editor is dismissed */
-.bbzoom-reopen{position:absolute;left:14px;z-index:31;color:#e8e6f5;font-size:26px;font-weight:600;
+.cpzoom-reopen{position:absolute;left:14px;z-index:31;color:#e8e6f5;font-size:26px;font-weight:600;
   padding:12px 22px;border-radius:16px;background:rgba(30,28,44,.92);border:1px solid rgba(142,123,255,.5);
   box-shadow:0 6px 16px rgba(0,0,0,.55);cursor:pointer;touch-action:none;}
-.bbzoom-reopen:active{background:rgba(142,123,255,.35);}
-.bbzoom-stage{position:relative;overflow:hidden;width:100%;height:100%;touch-action:none;}
-.bbzoom-world{position:absolute;top:0;left:0;will-change:transform;
+.cpzoom-reopen:active{background:rgba(142,123,255,.35);}
+.cpzoom-stage{position:relative;overflow:hidden;width:100%;height:100%;touch-action:none;}
+.cpzoom-world{position:absolute;top:0;left:0;will-change:transform;
   background:linear-gradient(180deg,#17171d,#101014);}
-.bbzoom-world .bbchin-guide{position:absolute;inset:8px;border:1.5px dashed rgba(255,255,255,.18);border-radius:10px;pointer-events:none;}
-.bbzoom-map{position:absolute;right:12px;top:10px;background:rgba(20,20,28,.92);
+.cpzoom-world .cpchin-guide{position:absolute;inset:8px;border:1.5px dashed rgba(255,255,255,.18);border-radius:10px;pointer-events:none;}
+.cpzoom-map{position:absolute;right:12px;top:10px;background:rgba(20,20,28,.92);
   border:1px solid rgba(255,255,255,.2);border-radius:8px;overflow:hidden;z-index:3;touch-action:none;}
-.bbzoom-map-dot{position:absolute;width:10px;height:10px;border-radius:50%;background:#cfcbe6;transform:translate(-50%,-50%);}
-.bbzoom-map-vp{position:absolute;top:0;bottom:0;border:2px solid var(--v);background:rgba(142,123,255,.15);border-radius:4px;}
-.bbchindeco{position:absolute;z-index:9;pointer-events:none;}
-.bbchindeco.editing{pointer-events:auto;}
-.bbsticker{position:absolute;font-size:46px;line-height:1;transform-origin:center center;will-change:transform;
+.cpzoom-map-dot{position:absolute;width:10px;height:10px;border-radius:50%;background:#cfcbe6;transform:translate(-50%,-50%);}
+.cpzoom-map-vp{position:absolute;top:0;bottom:0;border:2px solid var(--v);background:rgba(142,123,255,.15);border-radius:4px;}
+.cpchindeco{position:absolute;z-index:9;pointer-events:none;}
+.cpchindeco.editing{pointer-events:auto;}
+.cpsticker{position:absolute;font-size:46px;line-height:1;transform-origin:center center;will-change:transform;
   user-select:none;text-shadow:0 2px 4px rgba(0,0,0,.5);}
-.bbchindeco.editing .bbsticker{cursor:move;touch-action:none;}
-.bbchindeco.editing .bbsticker::after{content:'';position:absolute;inset:-10px;border:1.5px dashed rgba(255,255,255,.35);border-radius:10px;}
-.bbsticker-x{position:absolute;top:-34px;right:-34px;width:44px;height:44px;border-radius:50%;
+.cpchindeco.editing .cpsticker{cursor:move;touch-action:none;}
+.cpchindeco.editing .cpsticker::after{content:'';position:absolute;inset:-10px;border:1.5px dashed rgba(255,255,255,.35);border-radius:10px;}
+.cpsticker-x{position:absolute;top:-34px;right:-34px;width:44px;height:44px;border-radius:50%;
   background:#e5484d;color:#fff;font-size:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2;}
-.bbsticker-h{position:absolute;bottom:-34px;right:-34px;width:40px;height:40px;border-radius:50%;
+.cpsticker-h{position:absolute;bottom:-34px;right:-34px;width:40px;height:40px;border-radius:50%;
   background:var(--v);border:2px solid #fff;cursor:nwse-resize;z-index:2;box-shadow:0 0 8px var(--vs);}
 /* occasional discovery tip flashed on the chin */
-.bbchin.bbchin-tip{text-transform:none;font-size:24px;font-weight:600;letter-spacing:.05em;
+.cpchin.cpchin-tip{text-transform:none;font-size:24px;font-weight:600;letter-spacing:.05em;
   color:var(--v);text-shadow:0 0 10px var(--vs);animation:chinFlash 1.3s ease-in-out infinite;}
 @keyframes chinFlash{0%,100%{opacity:.5}50%{opacity:1}}
 
 /* CAPS-lock indicator: a soft-grey plastic tab flush under the spacebar, rounded
    at the bottom, with an LED behind it that lights up when caps-lock is on. */
-@keyframes bbcapspulse{0%,100%{filter:brightness(.7);}50%{filter:brightness(1.35);}}
-.bbcaps{position:absolute;z-index:8;border-radius:0 0 10px 10px;
+@keyframes cpcapspulse{0%,100%{filter:brightness(.7);}50%{filter:brightness(1.35);}}
+.cpcaps{position:absolute;z-index:8;border-radius:0 0 10px 10px;
   background:linear-gradient(180deg,#3a3a42,#2a2a30 55%,#202026);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.10),inset 0 -3px 6px rgba(0,0,0,.55),0 2px 4px rgba(0,0,0,.6);
   overflow:hidden;transition:box-shadow .14s,background .14s;}
-.bbcaps::after{content:"";position:absolute;inset:18% 16% 26% 16%;border-radius:6px;
+.cpcaps::after{content:"";position:absolute;inset:18% 16% 26% 16%;border-radius:6px;
   background:rgba(255,255,255,.04);transition:background .14s,box-shadow .14s;}
-.bbcaps.on{background:linear-gradient(180deg,#3a3a42,#262630 55%,#1c1c24);
+.cpcaps.on{background:linear-gradient(180deg,#3a3a42,#262630 55%,#1c1c24);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.10),inset 0 -3px 6px rgba(0,0,0,.55),0 2px 4px rgba(0,0,0,.6),0 0 16px 1px var(--caps-glow);}
-.bbcaps.on::after{background:var(--caps);
+.cpcaps.on::after{background:var(--caps);
   box-shadow:0 0 12px 2px var(--caps-glow),0 0 4px 1px var(--caps);}
 
 /* Expandable feature menu */
-.bbmenu{position:absolute;left:0;top:0;width:1637px;height:100%;display:none;flex-direction:column;
+.cpmenu{position:absolute;left:0;top:0;width:1637px;height:100%;display:none;flex-direction:column;
   background:#0b0b0d;z-index:9;padding:0 40px 34px;overflow-y:auto;}
-.bbmenu.show{display:flex;}
-.bbmenu-top{display:flex;align-items:center;height:96px;gap:0;}
-.bbmenu-hint{text-align:center;color:#d6d6dc;font-size:34px;font-weight:600;padding:12px 0 14px;}
-.bbmenu-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;}
-.bbmenu-cell{background:linear-gradient(180deg,#202028,#16161c);
+.cpmenu.show{display:flex;}
+.cpmenu-top{display:flex;align-items:center;height:96px;gap:0;}
+.cpmenu-hint{text-align:center;color:#d6d6dc;font-size:34px;font-weight:600;padding:12px 0 14px;}
+.cpmenu-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;}
+.cpmenu-cell{background:linear-gradient(180deg,#202028,#16161c);
   border:1px solid rgba(255,255,255,.08);border-top-color:rgba(255,255,255,.14);border-radius:22px;
   padding:14px 6px 12px;display:flex;flex-direction:column;align-items:center;gap:10px;
   cursor:pointer;color:#dcdce8;box-shadow:0 2px 6px rgba(0,0,0,.4);}
-.bbmenu-cell:active{background:linear-gradient(180deg,#2a2a3a,#1e1e2a);}
-.bbmenu-cell .micon{width:78px;height:78px;border-radius:16px;
+.cpmenu-cell:active{background:linear-gradient(180deg,#2a2a3a,#1e1e2a);}
+.cpmenu-cell .micon{width:78px;height:78px;border-radius:16px;
   background:linear-gradient(180deg,#2c2c38,#1c1c26);border:1px solid rgba(255,255,255,.08);
   display:flex;align-items:center;justify-content:center;color:var(--v);}
-.bbmenu-cell svg{width:46px;height:46px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
-.bbmenu-cell span{font-size:28px;font-weight:500;letter-spacing:.02em;}
+.cpmenu-cell svg{width:46px;height:46px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.cpmenu-cell span{font-size:28px;font-weight:500;letter-spacing:.02em;}
 
-/* Passport metallic keycap — left-hand. Hyper-real: domed top sheen, crisp
+/* Metallic keycap, left-hand. Hyper-real: domed top sheen, crisp
    top-edge specular, soft seated contact shadow + ambient occlusion floor. */
-.bbk{position:absolute;border:none;cursor:pointer;font:inherit;border-radius:10px;padding:0;
+.cpk{position:absolute;border:none;cursor:pointer;font:inherit;border-radius:10px;padding:0;
   touch-action:none;   /* the keyboard owns all touch moves (glide / swipe-delete / scrub) */
   display:flex;align-items:center;justify-content:center;
   background:
@@ -430,7 +430,7 @@ html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
    0 1px 1px rgba(255,255,255,.06),0 4px 5px rgba(0,0,0,.66),0 7px 12px -3px rgba(0,0,0,.55);
   transition:transform .06s cubic-bezier(.4,0,.2,1),filter .08s,box-shadow .08s;}
 /* Right-hand keys — mirrored bevel */
-.bbk.r{background:
+.cpk.r{background:
    linear-gradient(var(--key-tint),var(--key-tint)),
    radial-gradient(62% 30% at 70% 7%,rgba(255,255,255,.34),rgba(255,255,255,0) 70%),
    radial-gradient(98% 84% at 78% 4%,rgba(220,220,220,.50),rgba(125,125,125,.13) 34%,rgba(0,0,0,0) 60%),
@@ -440,14 +440,14 @@ html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
   box-shadow:inset 0 2px 0 rgba(255,255,255,.78),inset -1.5px 0 0 rgba(225,225,225,.40),
    inset 0 -2px 0 rgba(170,170,170,.20),inset 0 -7px 9px rgba(0,0,0,.46),
    0 1px 1px rgba(255,255,255,.06),0 4px 5px rgba(0,0,0,.66),0 7px 12px -3px rgba(0,0,0,.55);}
-.bbk span{color:var(--glyph);opacity:var(--glyph-a,1);font-size:63px;font-weight:500;line-height:1;transform:translateX(-9%);text-shadow:0 2px 3px rgba(0,0,0,.92),0 0 1px rgba(0,0,0,.6);}
+.cpk span{color:var(--glyph);opacity:var(--glyph-a,1);font-size:63px;font-weight:500;line-height:1;transform:translateX(-9%);text-shadow:0 2px 3px rgba(0,0,0,.92),0 0 1px rgba(0,0,0,.6);}
 /* Alt-symbol printed in the keycap corner */
-.bbk .bbka{position:absolute;top:9px;right:13px;left:auto;transform:none;
+.cpk .cpka{position:absolute;top:9px;right:13px;left:auto;transform:none;
   font-size:30px;font-weight:700;color:var(--altglyph,var(--v));opacity:.82;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.8);}
-.bbk.r .bbka{right:auto;left:13px;}
-.bbk.r span{transform:translateX(9%);}
-.bbk svg{width:62px;height:62px;opacity:var(--glyph-a,1);fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 2px rgba(0,0,0,.85));}
-.bbk.r svg{transform:translateX(6%);}
+.cpk.r .cpka{right:auto;left:13px;}
+.cpk.r span{transform:translateX(9%);}
+.cpk svg{width:62px;height:62px;opacity:var(--glyph-a,1);fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 2px rgba(0,0,0,.85));}
+.cpk.r svg{transform:translateX(6%);}
 
 /* ── glyph colour effects (CFG.primaryEffect / CFG.altEffect) ──────────────
    Classes live on <html>; pe-* dress the primary letter glyphs, ae-* the alt
@@ -455,39 +455,39 @@ html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
    shift = slow hue cycle (like the lively trackball). */
 @keyframes gshimmer{ from{background-position:220% 0;} to{background-position:-220% 0;} }
 @keyframes ghue{ to{ filter:hue-rotate(360deg); } }
-html.pe-glow .bbk span,html.pe-glow .bbnk span,html.pe-glow .lport-key span{
+html.pe-glow .cpk span,html.pe-glow .cpnk span,html.pe-glow .lport-key span{
   text-shadow:0 0 10px var(--v),0 0 4px var(--v),0 2px 3px rgba(0,0,0,.9); }
 /* NOTE: with background-clip:text the engraved dark text-shadow from the base
-   .bbk span rule paints OVER the clipped gradient while the glyph fill is
+   .cpk span rule paints OVER the clipped gradient while the glyph fill is
    transparent — the letters turn into unreadable dark blurs. Kill the shadow. */
-html.pe-gradient .bbk span,html.pe-gradient .bbnk span,html.pe-gradient .lport-key span{
+html.pe-gradient .cpk span,html.pe-gradient .cpnk span,html.pe-gradient .lport-key span{
   display:inline-block;text-shadow:none;
   background:linear-gradient(180deg,var(--glyph) 0%,var(--v) 115%);
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent; }
-html.pe-shimmer .bbk span,html.pe-shimmer .bbnk span,html.pe-shimmer .lport-key span{
+html.pe-shimmer .cpk span,html.pe-shimmer .cpnk span,html.pe-shimmer .lport-key span{
   display:inline-block;text-shadow:none;
   background:linear-gradient(110deg,var(--glyph) 38%,#ffffff 50%,var(--glyph) 62%);background-size:220% 100%;
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;
   animation:gshimmer 3.4s linear infinite; }
-html.pe-shift .bbk span,html.pe-shift .bbnk span,html.pe-shift .lport-key span{
+html.pe-shift .cpk span,html.pe-shift .cpnk span,html.pe-shift .lport-key span{
   color:var(--v);-webkit-text-fill-color:var(--v);animation:ghue 6s linear infinite; }
-html.ae-glow .bbk .bbka{ text-shadow:0 0 8px var(--altglyph,var(--v)),0 0 3px var(--altglyph,var(--v)); }
-html.ae-gradient .bbk .bbka{
+html.ae-glow .cpk .cpka{ text-shadow:0 0 8px var(--altglyph,var(--v)),0 0 3px var(--altglyph,var(--v)); }
+html.ae-gradient .cpk .cpka{
   display:inline-block;text-shadow:none;
   background:linear-gradient(180deg,#ffffff 0%,var(--altglyph,var(--v)) 120%);
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;opacity:1; }
-html.ae-shimmer .bbk .bbka{
+html.ae-shimmer .cpk .cpka{
   display:inline-block;text-shadow:none;
   background:linear-gradient(110deg,var(--altglyph,var(--v)) 38%,#ffffff 50%,var(--altglyph,var(--v)) 62%);background-size:220% 100%;
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;opacity:1;
   animation:gshimmer 3.4s linear infinite; }
-html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
-.bbk.pressed{transform:translateY(3px);filter:brightness(.72);
+html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
+.cpk.pressed{transform:translateY(3px);filter:brightness(.72);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.85),inset 0 1.5px 0 rgba(255,255,255,.18),0 1px 2px rgba(0,0,0,.5);}
 /* "Sharp" keycap variant — chiselled / faceted look (letter keys only). Crisp
    corners, a hard top-edge specular, and a strong angular dark facet down the
-   right side, matching the reference passport-style key render. */
-.bbkb.sharp .bbk.letterkey,.bbkb.sharp .bbk.letterkey.r{
+   right side, matching the reference key render. */
+.cpkb.sharp .cpk.letterkey,.cpkb.sharp .cpk.letterkey.r{
   border-radius:5px;
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
@@ -497,15 +497,15 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
   box-shadow:inset 0 2px 0 rgba(255,255,255,.6),inset 1px 0 0 rgba(255,255,255,.14),
    inset 0 -2px 5px rgba(0,0,0,.72),
    0 2px 3px rgba(0,0,0,.7),0 6px 11px -4px rgba(0,0,0,.62);}
-.bbkb.sharp .bbk.letterkey span{transform:none;}
-.bbkb.sharp .bbk.letterkey.r span{transform:none;}
-.bbkb.sharp .bbk.letterkey.pressed{transform:translateY(3px);filter:brightness(.7);
+.cpkb.sharp .cpk.letterkey span{transform:none;}
+.cpkb.sharp .cpk.letterkey.r span{transform:none;}
+.cpkb.sharp .cpk.letterkey.pressed{transform:translateY(3px);filter:brightness(.7);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.88),inset 0 1.5px 0 rgba(255,255,255,.16),0 1px 2px rgba(0,0,0,.5);}
 /* "Angled" keycap — a rectangular glossy cap with a pronounced chiselled facet.
    Left-hand keys are cut toward the RIGHT; right-hand keys (.r) mirror it toward
    the LEFT (the two halves slope inward, like the reference). The bright specular
    line where the two faces meet makes the chisel catch the light. */
-.bbkb.angled .bbk.letterkey{
+.cpkb.angled .cpk.letterkey{
   border-radius:7px;
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
@@ -515,7 +515,7 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
   box-shadow:inset 0 3px 0 rgba(255,255,255,.65),inset 3px 0 0 rgba(255,255,255,.14),
    inset 0 -3px 6px rgba(0,0,0,.72),
    0 2px 3px rgba(0,0,0,.7),0 6px 11px -4px rgba(0,0,0,.6);}
-.bbkb.angled .bbk.letterkey.r{
+.cpkb.angled .cpk.letterkey.r{
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(180deg,rgba(255,255,255,.36),rgba(255,255,255,0) 15%),
@@ -524,46 +524,14 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
   box-shadow:inset 0 3px 0 rgba(255,255,255,.65),inset -3px 0 0 rgba(255,255,255,.14),
    inset 0 -3px 6px rgba(0,0,0,.72),
    0 2px 3px rgba(0,0,0,.7),0 6px 11px -4px rgba(0,0,0,.6);}
-.bbkb.angled .bbk.letterkey span{transform:translateX(-12%);}     /* letter on the main (left) face */
-.bbkb.angled .bbk.letterkey.r span{transform:translateX(12%);}    /* mirror: main face on the right */
-.bbkb.angled .bbk.letterkey.pressed{transform:translateY(3px);filter:brightness(.72);
+.cpkb.angled .cpk.letterkey span{transform:translateX(-12%);}     /* letter on the main (left) face */
+.cpkb.angled .cpk.letterkey.r span{transform:translateX(12%);}    /* mirror: main face on the right */
+.cpkb.angled .cpk.letterkey.pressed{transform:translateY(3px);filter:brightness(.72);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.88),inset 0 1.5px 0 rgba(255,255,255,.16),0 1px 2px rgba(0,0,0,.5);}
-
-/* "Candy" — Palm Tungsten C caps: a TILTED oval (rotated ~11°, clockwise on
-   every key) with the letter sitting upright and low. The cap silhouette lives
-   on a ::before so the glyph never tilts (matches the Palm reference exactly). */
-.bbkb.candy .bbk.letterkey,.bbkb.candy .bbk.letterkey.r{
-  border-radius:0;background:none;box-shadow:none;}
-.bbkb.candy .bbk.letterkey::before{
-  content:"";position:absolute;inset:9% 14%;z-index:0;
-  transform:rotate(11deg);
-  border-radius:46% / 40%;                       /* the iconic vertical oval */
-  /* LIGHT silvery cap by default (Palm Tungsten C) — independent of the case
-     colourway. The brushed-aluminium deck lives on .bbcasebg below. */
-  background:
-   radial-gradient(78% 44% at 50% 16%,rgba(255,255,255,.92),rgba(255,255,255,0) 64%),
-   linear-gradient(158deg,#f4f5f7 0%,#e2e4e8 42%,#cfd2d7 78%,#c4c7cd 100%);
-  border:1.5px solid #2c2d2f;
-  box-shadow:inset 0 3px 3px rgba(255,255,255,.85),inset 0 -5px 7px rgba(0,0,0,.16),
-   0 3px 5px rgba(0,0,0,.40);}
-.bbkb.candy .bbk.letterkey span,.bbkb.candy .bbk.letterkey.r span{
-  transform:none;position:relative;z-index:1;color:#202224;opacity:1;text-shadow:none;}
-.bbkb.candy .bbk.letterkey .bbka{z-index:1;color:#2f63a6;opacity:1;text-shadow:none;}
-.bbkb.candy .bbk.letterkey svg{z-index:1;stroke:#2f3a4a;}
-.bbkb.candy .bbk.letterkey.pressed::before{filter:brightness(.92);
-  box-shadow:inset 0 5px 9px rgba(0,0,0,.28),inset 0 2px 0 rgba(255,255,255,.5),0 1px 2px rgba(0,0,0,.4);}
-.bbkb.candy .bbk.letterkey.pressed{transform:translateY(3px);}
-/* Candy deck: brushed-aluminium case (Palm), so the light caps sit on metal. */
-.bbkb.candy .bbcasebg,.bbkb.candy .bbcasebg.railed{
-  background:
-   repeating-linear-gradient(91deg,rgba(255,255,255,.12) 0 1px,rgba(0,0,0,.035) 1px 2.5px),
-   linear-gradient(177deg,#dfe1e5 0%,#cccfd4 42%,#b9bcc2 100%);
-  box-shadow:inset 0 2px 0 rgba(255,255,255,.75),inset 0 0 0 1px rgba(0,0,0,.20),
-   inset 0 -40px 50px -30px rgba(0,0,0,.18);}
 
 /* "Jellybean" domed caps: a generous rounded rectangle with a
    smooth pillow dome and a bright top-edge highlight. */
-.bbkb.jellybean .bbk.letterkey,.bbkb.jellybean .bbk.letterkey.r{
+.cpkb.jellybean .cpk.letterkey,.cpkb.jellybean .cpk.letterkey.r{
   border-radius:30px;
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
@@ -571,13 +539,13 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
    radial-gradient(120% 120% at 50% 38%,#52525c,#3a3a42 46%,#26262d 78%,#1b1b21);
   box-shadow:inset 0 3px 1px rgba(255,255,255,.72),inset 0 -5px 9px rgba(0,0,0,.42),
    0 2px 3px rgba(0,0,0,.6),0 6px 12px -3px rgba(0,0,0,.55);}
-.bbkb.jellybean .bbk.letterkey span,.bbkb.jellybean .bbk.letterkey.r span{transform:none;}
-.bbkb.jellybean .bbk.letterkey.pressed{transform:translateY(3px);filter:brightness(.76);
+.cpkb.jellybean .cpk.letterkey span,.cpkb.jellybean .cpk.letterkey.r span{transform:none;}
+.cpkb.jellybean .cpk.letterkey.pressed{transform:translateY(3px);filter:brightness(.76);
   box-shadow:inset 0 6px 10px rgba(0,0,0,.7),inset 0 2px 0 rgba(255,255,255,.22),0 1px 2px rgba(0,0,0,.5);}
 
 /* "Blocky" — flat, near-square chiclets (Android QWERTY): tiny radius, matte
    face, subtle top sheen, minimal bevel. */
-.bbkb.blocky .bbk.letterkey,.bbkb.blocky .bbk.letterkey.r{
+.cpkb.blocky .cpk.letterkey,.cpkb.blocky .cpk.letterkey.r{
   border-radius:4px;
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
@@ -585,22 +553,22 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
    linear-gradient(180deg,#3a3a40,#2a2a30 55%,#1d1d22);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.30),inset 0 -2px 4px rgba(0,0,0,.5),
    0 2px 3px rgba(0,0,0,.6),0 4px 7px -3px rgba(0,0,0,.5);}
-.bbkb.blocky .bbk.letterkey span,.bbkb.blocky .bbk.letterkey.r span{transform:none;}
-.bbkb.blocky .bbk.letterkey.pressed{transform:translateY(2px);filter:brightness(.74);
+.cpkb.blocky .cpk.letterkey span,.cpkb.blocky .cpk.letterkey.r span{transform:none;}
+.cpkb.blocky .cpk.letterkey.pressed{transform:translateY(2px);filter:brightness(.74);
   box-shadow:inset 0 4px 7px rgba(0,0,0,.78),inset 0 1px 0 rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.5);}
 
-/* "Palm": the Palm Tungsten C reference art recreated as-is. TILTED oval caps
+/* "Candy": the retro-PDA reference art recreated as-is. TILTED oval caps
    (rotated 11°, clockwise on every key) with a bold dark ring, the letter
    upright and LOW (bottom-centred, heavy Arial), the alt glyph upright in the
-   TOP-RIGHT corner (never mirrored) in the Palm blue. The cap silhouette
+   TOP-RIGHT corner (never mirrored) in the reference blue. The cap silhouette
    lives on a ::before so the glyphs never tilt. The case deck + chin are the
    reference's brushed aluminium; --key-tint layers over everything so the
    colourways still recolour the whole set (silver tint is transparent, which
    IS the reference look). */
-.bbkb.palm .bbk.letterkey,.bbkb.palm .bbk.letterkey.r,
-.bbkb.palm .bbk.bbbksp,.bbkb.palm .bbk.bbenter{
+.cpkb.candy .cpk.letterkey,.cpkb.candy .cpk.letterkey.r,
+.cpkb.candy .cpk.cpbksp,.cpkb.candy .cpk.cpenter{
   border-radius:0;background:none;box-shadow:none;}
-.bbkb.palm .bbk.letterkey::before,.bbkb.palm .bbk.bbbksp::before,.bbkb.palm .bbk.bbenter::before{
+.cpkb.candy .cpk.letterkey::before,.cpkb.candy .cpk.cpbksp::before,.cpkb.candy .cpk.cpenter::before{
   content:"";position:absolute;inset:2% 10%;z-index:0;
   transform:rotate(11deg);
   border-radius:46% / 40%;                       /* the iconic vertical oval */
@@ -610,26 +578,26 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
   border:6px solid #2c2d2f;
   box-shadow:inset 0 6px 5px rgba(255,255,255,.85),inset 0 -9px 10px rgba(0,0,0,.16),
    0 6px 9px rgba(0,0,0,.40);}
-.bbkb.palm .bbk.letterkey span:not(.bbka),.bbkb.palm .bbk.letterkey.r span:not(.bbka){
+.cpkb.candy .cpk.letterkey span:not(.cpka),.cpkb.candy .cpk.letterkey.r span:not(.cpka){
   transform:none;position:absolute;left:0;right:0;bottom:16px;text-align:center;
   z-index:1;color:#202224;opacity:1;text-shadow:none;
   font-family:Arial,Helvetica,sans-serif;font-weight:800;font-size:54px;}
-.bbkb.palm .bbk span.bbka,.bbkb.palm .bbk.r span.bbka{
+.cpkb.candy .cpk span.cpka,.cpkb.candy .cpk.r span.cpka{
   z-index:1;color:#2f63a6;opacity:1;text-shadow:none;
   top:22px;right:34px;left:auto;bottom:auto;font-weight:700;font-size:26px;
   font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;text-align:right;}
 /* Backspace/Enter keep their own icon, in the reference's blue icon stroke. */
-.bbkb.palm .bbk.bbbksp svg,.bbkb.palm .bbk.bbenter svg{
+.cpkb.candy .cpk.cpbksp svg,.cpkb.candy .cpk.cpenter svg{
   position:relative;z-index:1;stroke:#2f63a6;filter:none;}
-.bbkb.palm .bbk.letterkey.pressed::before,
-.bbkb.palm .bbk.bbbksp.pressed::before,.bbkb.palm .bbk.bbenter.pressed::before{filter:brightness(.9);
+.cpkb.candy .cpk.letterkey.pressed::before,
+.cpkb.candy .cpk.cpbksp.pressed::before,.cpkb.candy .cpk.cpenter.pressed::before{filter:brightness(.9);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.3),inset 0 2px 0 rgba(255,255,255,.4),0 1px 2px rgba(0,0,0,.4);}
-.bbkb.palm .bbk.letterkey.pressed,.bbkb.palm .bbk.bbbksp.pressed,.bbkb.palm .bbk.bbenter.pressed{
+.cpkb.candy .cpk.letterkey.pressed,.cpkb.candy .cpk.cpbksp.pressed,.cpkb.candy .cpk.cpenter.pressed{
   transform:translateY(3px);}
 /* Space bar: per the reference, the wide cap is SHEARED (skewX at the same
    11°) into a rounded parallelogram, finished exactly like its siblings. */
-.bbkb.palm .bbk.bbspace{clip-path:none;border-radius:0;background:none;box-shadow:none;}
-.bbkb.palm .bbk.bbspace::before{
+.cpkb.candy .cpk.cpspace{clip-path:none;border-radius:0;background:none;box-shadow:none;}
+.cpkb.candy .cpk.cpspace::before{
   content:"";position:absolute;inset:8% 4%;z-index:0;
   transform:skewX(-11deg);
   border-radius:19% / 38%;
@@ -639,13 +607,13 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
   border:6px solid #2c2d2f;
   box-shadow:inset 0 6px 5px rgba(255,255,255,.85),inset 0 -9px 10px rgba(0,0,0,.16),
    0 6px 9px rgba(0,0,0,.40);}
-.bbkb.palm .bbk.bbspace.pressed::before{filter:brightness(.9);
+.cpkb.candy .cpk.cpspace.pressed::before{filter:brightness(.9);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.3),inset 0 2px 0 rgba(255,255,255,.4),0 1px 2px rgba(0,0,0,.4);}
-.bbkb.palm .bbk.bbspace.pressed{transform:translateY(3px);}
-/* Palm case: the reference's brushed-aluminium deck and an integrated chin
+.cpkb.candy .cpk.cpspace.pressed{transform:translateY(3px);}
+/* Candy case: the reference's brushed-aluminium deck and an integrated chin
    in the same metal (chin height stays adjustable as normal). Tint layered
    for colourways; dark side-cheek smears would break the metal so they go. */
-.bbkb.palm .bbcasebg,.bbkb.palm .bbcasebg.railed,.bbkb.palm .bbcasebg.railed.flatrail{
+.cpkb.candy .cpcasebg,.cpkb.candy .cpcasebg.railed,.cpkb.candy .cpcasebg.railed.flatrail{
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(var(--key-tint),var(--key-tint)),
@@ -653,8 +621,8 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
    linear-gradient(177deg,#dfe1e5 0%,#cccfd4 42%,#b9bcc2 100%);
   box-shadow:inset 0 2px 0 rgba(255,255,255,.75),inset 0 0 0 1px rgba(0,0,0,.20),
    inset 0 -40px 50px -30px rgba(0,0,0,.18);}
-.bbkb.palm .bbcheek.l,.bbkb.palm .bbcheek.r{background:none;box-shadow:none;}
-.bbkb.palm .bbchin{
+.cpkb.candy .cpcheek.l,.cpkb.candy .cpcheek.r{background:none;box-shadow:none;}
+.cpkb.candy .cpchin{
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(var(--key-tint),var(--key-tint)),
@@ -667,34 +635,34 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
    through), the function/trackpad row and old toolbar are painted in the SAME
    metal, their icons flip dark for contrast, and the caps-LED tab is a body-
    coloured tab instead of black plastic (its LED still lights when caps is on). */
-.bbkb.palm .bbbezel{background:none;}
-.bbkb.palm .bbfstrip,.bbkb.palm .bbtool{
+.cpkb.candy .cpbezel{background:none;}
+.cpkb.candy .cpfstrip,.cpkb.candy .cptool{
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(var(--key-tint),var(--key-tint)),
    repeating-linear-gradient(91deg,rgba(255,255,255,.12) 0 1px,rgba(0,0,0,.035) 1px 2.5px),
    linear-gradient(177deg,#dfe1e5 0%,#cccfd4 42%,#b9bcc2 100%);
   box-shadow:none;border-bottom:none;}
-.bbkb.palm .bbfstrip .fi,.bbkb.palm .bbfstrip .fkey,.bbkb.palm .bbtool .ticon{color:#33383f;}
-.bbkb.palm .bbfstrip .fkey.active{color:var(--v);text-shadow:none;}
-.bbkb.palm .bbtool .ticon .chip{background:rgba(0,0,0,.07);}
-.bbkb.palm .fsep{background:rgba(0,0,0,.16);}
-.bbkb.palm .bbcaps{
+.cpkb.candy .cpfstrip .fi,.cpkb.candy .cpfstrip .fkey,.cpkb.candy .cptool .ticon{color:#33383f;}
+.cpkb.candy .cpfstrip .fkey.active{color:var(--v);text-shadow:none;}
+.cpkb.candy .cptool .ticon .chip{background:rgba(0,0,0,.07);}
+.cpkb.candy .fsep{background:rgba(0,0,0,.16);}
+.cpkb.candy .cpcaps{
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(180deg,#cdd0d6,#bcbfc5);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -2px 4px rgba(0,0,0,.16),0 1px 2px rgba(0,0,0,.22);}
 
-/* "BlackBerry": the Curve 9320 reference art recreated as-is. A smile-curve
+/* "Jelly": the retro messenger-phone reference art recreated as-is. A smile-curve
    row: each COLUMN carries its own skewY + vertical drop (set via [data-col],
-   written by mkBBkey/mkLPKey) so the rows arc like the physical keyboard.
+   written by mkCPkey/mkLPKey) so the rows arc like the physical keyboard.
    White caps with the reference's THICK charcoal outline, letter bottom-centred,
    the small sec glyph TOP-LEFT on every key (never mirrored). Backspace/Enter
    sit in the rightmost column so they carry that column's fixed skew. Pale
    plastic case + integrated chin, all under the colourway tint. */
-.bbkb.blackberry .bbk.letterkey,.bbkb.blackberry .bbk.letterkey.r,
-.bbkb.blackberry .bbk.bbbksp,.bbkb.blackberry .bbk.bbenter{
+.cpkb.jelly .cpk.letterkey,.cpkb.jelly .cpk.letterkey.r,
+.cpkb.jelly .cpk.cpbksp,.cpkb.jelly .cpk.cpenter{
   border-radius:50px;
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
@@ -702,59 +670,59 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
   border:7px solid #4a4a4c;
   box-shadow:inset 0 5px 4px rgba(255,255,255,.9),inset 0 -7px 8px rgba(0,0,0,.05),
    0 5px 6px rgba(0,0,0,.16);
-  transform:translateY(var(--bbk-oy,0)) skewY(var(--bbk-sk,0));
+  transform:translateY(var(--cpk-oy,0)) skewY(var(--cpk-sk,0));
   transform-origin:center center;}
-.bbkb.blackberry .bbk.letterkey span:not(.bbka),.bbkb.blackberry .bbk.letterkey.r span:not(.bbka){
-  transform:skewY(calc(-1 * var(--bbk-sk,0)));position:absolute;left:0;right:0;bottom:12px;
+.cpkb.jelly .cpk.letterkey span:not(.cpka),.cpkb.jelly .cpk.letterkey.r span:not(.cpka){
+  transform:skewY(calc(-1 * var(--cpk-sk,0)));position:absolute;left:0;right:0;bottom:12px;
   text-align:center;color:#3a3a3c;opacity:1;text-shadow:none;font-weight:600;font-size:48px;}
-.bbkb.blackberry .bbk span.bbka,.bbkb.blackberry .bbk.r span.bbka{
+.cpkb.jelly .cpk span.cpka,.cpkb.jelly .cpk.r span.cpka{
   z-index:1;color:#5a5a5c;opacity:1;text-shadow:none;
   top:10px;left:20px;right:auto;bottom:auto;font-weight:600;font-size:25px;text-align:left;
-  transform:skewY(calc(-1 * var(--bbk-sk,0)));}
-.bbkb.blackberry .bbk.letterkey svg,.bbkb.blackberry .bbk.bbbksp svg,.bbkb.blackberry .bbk.bbenter svg{
-  z-index:1;stroke:#444;filter:none;transform:skewY(calc(-1 * var(--bbk-sk,0)));}
-.bbkb.blackberry .bbk.letterkey.pressed,.bbkb.blackberry .bbk.bbbksp.pressed,.bbkb.blackberry .bbk.bbenter.pressed{
+  transform:skewY(calc(-1 * var(--cpk-sk,0)));}
+.cpkb.jelly .cpk.letterkey svg,.cpkb.jelly .cpk.cpbksp svg,.cpkb.jelly .cpk.cpenter svg{
+  z-index:1;stroke:#444;filter:none;transform:skewY(calc(-1 * var(--cpk-sk,0)));}
+.cpkb.jelly .cpk.letterkey.pressed,.cpkb.jelly .cpk.cpbksp.pressed,.cpkb.jelly .cpk.cpenter.pressed{
   filter:brightness(.86);}
-.bbkb.blackberry .bbk.letterkey[data-col="0"]{--bbk-sk:10.5deg;--bbk-oy:0px;}
-.bbkb.blackberry .bbk.letterkey[data-col="1"]{--bbk-sk:8.2deg;--bbk-oy:7px;}
-.bbkb.blackberry .bbk.letterkey[data-col="2"]{--bbk-sk:5.8deg;--bbk-oy:13px;}
-.bbkb.blackberry .bbk.letterkey[data-col="3"]{--bbk-sk:3.5deg;--bbk-oy:17px;}
-.bbkb.blackberry .bbk.letterkey[data-col="4"]{--bbk-sk:1.2deg;--bbk-oy:19px;}
-.bbkb.blackberry .bbk.letterkey[data-col="5"]{--bbk-sk:-1.2deg;--bbk-oy:19px;}
-.bbkb.blackberry .bbk.letterkey[data-col="6"]{--bbk-sk:-3.5deg;--bbk-oy:17px;}
-.bbkb.blackberry .bbk.letterkey[data-col="7"]{--bbk-sk:-5.8deg;--bbk-oy:13px;}
-.bbkb.blackberry .bbk.letterkey[data-col="8"]{--bbk-sk:-8.2deg;--bbk-oy:7px;}
-.bbkb.blackberry .bbk.letterkey[data-col="9"],
-.bbkb.blackberry .bbk.bbbksp,.bbkb.blackberry .bbk.bbenter{--bbk-sk:-10.5deg;--bbk-oy:0px;}
+.cpkb.jelly .cpk.letterkey[data-col="0"]{--cpk-sk:10.5deg;--cpk-oy:0px;}
+.cpkb.jelly .cpk.letterkey[data-col="1"]{--cpk-sk:8.2deg;--cpk-oy:7px;}
+.cpkb.jelly .cpk.letterkey[data-col="2"]{--cpk-sk:5.8deg;--cpk-oy:13px;}
+.cpkb.jelly .cpk.letterkey[data-col="3"]{--cpk-sk:3.5deg;--cpk-oy:17px;}
+.cpkb.jelly .cpk.letterkey[data-col="4"]{--cpk-sk:1.2deg;--cpk-oy:19px;}
+.cpkb.jelly .cpk.letterkey[data-col="5"]{--cpk-sk:-1.2deg;--cpk-oy:19px;}
+.cpkb.jelly .cpk.letterkey[data-col="6"]{--cpk-sk:-3.5deg;--cpk-oy:17px;}
+.cpkb.jelly .cpk.letterkey[data-col="7"]{--cpk-sk:-5.8deg;--cpk-oy:13px;}
+.cpkb.jelly .cpk.letterkey[data-col="8"]{--cpk-sk:-8.2deg;--cpk-oy:7px;}
+.cpkb.jelly .cpk.letterkey[data-col="9"],
+.cpkb.jelly .cpk.cpbksp,.cpkb.jelly .cpk.cpenter{--cpk-sk:-10.5deg;--cpk-oy:0px;}
 /* Space bar: the reference's pad key, as-is. Its top and bottom edges BOW
    (continuing the smile-curve across the gap) via the reference's own SVG
    path: the fill (tint-aware) is clipped through the path as a mask, and the
    thick charcoal outline is the same path stroked, layered on top. Dropped
    to the row's deepest point like the reference's --o. */
-.bbkb.blackberry .bbk.bbspace{
+.cpkb.jelly .cpk.cpspace{
   clip-path:none;border:none;border-radius:0;background:none;box-shadow:none;
   transform:translateY(19px);}
-.bbkb.blackberry .bbk.bbspace::before{
+.cpkb.jelly .cpk.cpspace::before{
   content:"";position:absolute;inset:0;
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(168deg,#fbfbfb 0%,#e9e9e9 100%);
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -8 702 452' preserveAspectRatio='none'%3E%3Cpath d='M115,0 Q351,13 587,0 A115,115 0 0 1 702,115 L702,315 A115,115 0 0 1 587,430 Q351,443 115,430 A115,115 0 0 1 0,315 L0,115 A115,115 0 0 1 115,0 Z' fill='black'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -8 702 452' preserveAspectRatio='none'%3E%3Cpath d='M115,0 Q351,13 587,0 A115,115 0 0 1 702,115 L702,315 A115,115 0 0 1 587,430 Q351,443 115,430 A115,115 0 0 1 0,315 L0,115 A115,115 0 0 1 115,0 Z' fill='black'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;}
-.bbkb.blackberry .bbk.bbspace::after{
+.cpkb.jelly .cpk.cpspace::after{
   content:"";position:absolute;inset:0;
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -8 702 452' preserveAspectRatio='none'%3E%3Cpath d='M115,0 Q351,13 587,0 A115,115 0 0 1 702,115 L702,315 A115,115 0 0 1 587,430 Q351,443 115,430 A115,115 0 0 1 0,315 L0,115 A115,115 0 0 1 115,0 Z' fill='none' stroke='%234a4a4c' stroke-width='16'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;}
-.bbkb.blackberry .bbk.bbspace.pressed::before{filter:brightness(.86);}
-/* BlackBerry case: the reference's pale plastic deck + integrated chin. */
-.bbkb.blackberry .bbcasebg,.bbkb.blackberry .bbcasebg.railed,.bbkb.blackberry .bbcasebg.railed.flatrail{
+.cpkb.jelly .cpk.cpspace.pressed::before{filter:brightness(.86);}
+/* Jelly case: the reference's pale plastic deck + integrated chin. */
+.cpkb.jelly .cpcasebg,.cpkb.jelly .cpcasebg.railed,.cpkb.jelly .cpcasebg.railed.flatrail{
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(178deg,#f4f4f4 0%,#e9e9e9 45%,#dbdbdb 100%);
   box-shadow:inset 0 2px 0 #fff,inset 0 0 0 1px rgba(0,0,0,.12),
    inset 0 -40px 50px -30px rgba(0,0,0,.14);}
-.bbkb.blackberry .bbcheek.l,.bbkb.blackberry .bbcheek.r{background:none;box-shadow:none;}
-.bbkb.blackberry .bbchin{
+.cpkb.jelly .cpcheek.l,.cpkb.jelly .cpcheek.r{background:none;box-shadow:none;}
+.cpkb.jelly .cpchin{
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(var(--key-tint),var(--key-tint)),
@@ -764,18 +732,18 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
   border-top:none;}
 /* One board: no dark bezel strip, function/trackpad row in the same pale
    plastic with dark icons, and a body-coloured caps-LED tab. */
-.bbkb.blackberry .bbbezel{background:none;}
-.bbkb.blackberry .bbfstrip,.bbkb.blackberry .bbtool{
+.cpkb.jelly .cpbezel{background:none;}
+.cpkb.jelly .cpfstrip,.cpkb.jelly .cptool{
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(178deg,#f4f4f4 0%,#e9e9e9 45%,#dbdbdb 100%);
   box-shadow:none;border-bottom:none;}
-.bbkb.blackberry .bbfstrip .fi,.bbkb.blackberry .bbfstrip .fkey,.bbkb.blackberry .bbtool .ticon{color:#4a4a4c;}
-.bbkb.blackberry .bbfstrip .fkey.active{color:var(--v);text-shadow:none;}
-.bbkb.blackberry .bbtool .ticon .chip{background:rgba(0,0,0,.06);}
-.bbkb.blackberry .fsep{background:rgba(0,0,0,.14);}
-.bbkb.blackberry .bbcaps{
+.cpkb.jelly .cpfstrip .fi,.cpkb.jelly .cpfstrip .fkey,.cpkb.jelly .cptool .ticon{color:#4a4a4c;}
+.cpkb.jelly .cpfstrip .fkey.active{color:var(--v);text-shadow:none;}
+.cpkb.jelly .cptool .ticon .chip{background:rgba(0,0,0,.06);}
+.cpkb.jelly .fsep{background:rgba(0,0,0,.14);}
+.cpkb.jelly .cpcaps{
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(var(--key-tint),var(--key-tint)),
@@ -786,44 +754,44 @@ html.ae-shift .bbk .bbka{ animation:ghue 6s linear infinite; }
    near-black caps). Soften it here so the caps read graphite instead; the
    case and chin run the wash twice (see their background stacks), keeping
    them a step darker than the caps for depth in every colourway. */
-[data-cw=black] .bbkb.palm,[data-cw=black] .bbkb.blackberry{--key-tint:rgba(0,0,0,.42);}
+[data-cw=black] .cpkb.candy,[data-cw=black] .cpkb.jelly{--key-tint:rgba(0,0,0,.42);}
 /* ...and the one-board chrome rows go graphite there too, so their dark icons
    would sink in; flip them light under Black only. */
-[data-cw=black] .bbkb.palm .bbfstrip .fi,[data-cw=black] .bbkb.palm .bbfstrip .fkey,
-[data-cw=black] .bbkb.palm .bbtool .ticon,
-[data-cw=black] .bbkb.blackberry .bbfstrip .fi,[data-cw=black] .bbkb.blackberry .bbfstrip .fkey,
-[data-cw=black] .bbkb.blackberry .bbtool .ticon{color:#d6d8dc;}
-[data-cw=black] .bbkb.palm .fsep,[data-cw=black] .bbkb.blackberry .fsep{background:rgba(255,255,255,.22);}
+[data-cw=black] .cpkb.candy .cpfstrip .fi,[data-cw=black] .cpkb.candy .cpfstrip .fkey,
+[data-cw=black] .cpkb.candy .cptool .ticon,
+[data-cw=black] .cpkb.jelly .cpfstrip .fi,[data-cw=black] .cpkb.jelly .cpfstrip .fkey,
+[data-cw=black] .cpkb.jelly .cptool .ticon{color:#d6d8dc;}
+[data-cw=black] .cpkb.candy .fsep,[data-cw=black] .cpkb.jelly .fsep{background:rgba(255,255,255,.22);}
 
 /* Trapezoidal space bar */
-.bbk.bbspace{border-radius:6px;clip-path:polygon(0 0,100% 0,91.5% 100%,8.5% 100%);
+.cpk.cpspace{border-radius:6px;clip-path:polygon(0 0,100% 0,91.5% 100%,8.5% 100%);
   background:linear-gradient(90deg,rgba(255,255,255,.28),rgba(0,0,0,0) 28%) top/100% 9% no-repeat,
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(180deg,#a6a6a6,#6e6e6e 9%,#565656 34%,#4e4e4e 64%,#454545);
   box-shadow:inset 0 2px 1px rgba(255,255,255,.4),inset 0 -3px 5px rgba(0,0,0,.5),0 3px 4px rgba(0,0,0,.5);}
 /* Punc row keys — slightly dimmer face */
-.bbk.bbpunc span{font-size:58px;color:#d8d8d8;}
-.bbk.glyph span{font-size:52px;}
+.cpk.cppunc span{font-size:58px;color:#d8d8d8;}
+.cpk.glyph span{font-size:52px;}
 /* Active emoji-category key (emoji mode) — violet glow + ring */
-.bbk.ecatactive{box-shadow:inset 0 0 0 2px var(--v),0 0 14px 1px var(--vs);}
+.cpk.ecatactive{box-shadow:inset 0 0 0 2px var(--v),0 0 14px 1px var(--vs);}
 
 /* Ctrl engaged: mapped combo keys light their glyphs so the available commands
    are visible at a glance; a pill above the ctrl key confirms the mode. */
-.bbk.letterkey.ctrlhi,.lport-key.ctrlhi{filter:brightness(1.22);}
-.bbk.letterkey.ctrlhi span,.lport-key.ctrlhi span{color:var(--v)!important;
+.cpk.letterkey.ctrlhi,.lport-key.ctrlhi{filter:brightness(1.22);}
+.cpk.letterkey.ctrlhi span,.lport-key.ctrlhi span{color:var(--v)!important;
   text-shadow:0 0 18px var(--vs),0 0 5px var(--vs);}
 .ctrlpop{position:absolute;z-index:60;pointer-events:none;transform:translate(-50%,-130%);
   background:linear-gradient(180deg,#2a2350,#1a1633);border:1.5px solid var(--vs);
   color:#fff;border-radius:999px;padding:10px 24px;font-size:26px;font-weight:600;
   letter-spacing:.16em;text-transform:uppercase;box-shadow:0 6px 20px rgba(0,0,0,.65);}
 /* Key press popup bubble */
-.bbk-popup{position:absolute;display:none;align-items:center;justify-content:center;
+.cpk-popup{position:absolute;display:none;align-items:center;justify-content:center;
   border-radius:12px;pointer-events:none;z-index:20;
   background:
     radial-gradient(98% 84% at 30% 6%,rgba(255,255,255,.52),rgba(200,200,200,.13) 34%,transparent 60%),
     linear-gradient(180deg,#5a5a5a,#383838 20%,#252525);
   box-shadow:0 -4px 14px rgba(0,0,0,.55),inset 0 1.5px 0 rgba(255,255,255,.72),0 3px 8px rgba(0,0,0,.5);}
-.bbk-popup span{color:#fff;font-size:80px;font-weight:500;text-shadow:0 2px 2px rgba(0,0,0,.8);line-height:1;}
+.cpk-popup span{color:#fff;font-size:80px;font-weight:500;text-shadow:0 2px 2px rgba(0,0,0,.8);line-height:1;}
 
 body.dock{padding:0;align-items:stretch;background:#070707;}
 body.single{padding:0;display:block;}
@@ -831,20 +799,20 @@ body.single .halves{display:block;width:100%;height:100%;}
 body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3vh,26px);border-radius:clamp(16px,3.2vw,24px);}
 
 /* ── Suggestion bar inside toolbar ── */
-.bbsugg{flex:3;height:72px;margin:0 8px;overflow-x:auto;display:none;align-items:center;gap:12px;padding:0 6px;scrollbar-width:none;}
-.bbsugg::-webkit-scrollbar{display:none;}
-.bbsugg-chip{flex-shrink:0;height:54px;padding:0 28px;border-radius:27px;
+.cpsugg{flex:3;height:72px;margin:0 8px;overflow-x:auto;display:none;align-items:center;gap:12px;padding:0 6px;scrollbar-width:none;}
+.cpsugg::-webkit-scrollbar{display:none;}
+.cpsugg-chip{flex-shrink:0;height:54px;padding:0 28px;border-radius:27px;
   background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);
   display:flex;align-items:center;cursor:pointer;pointer-events:auto;
   color:var(--tool-ic);font-size:32px;font-weight:500;white-space:nowrap;}
-.bbsugg-chip:active{background:rgba(142,123,255,.22);}
-.bbsugg-chip.best{color:var(--v);border-color:rgba(142,123,255,.38);}
+.cpsugg-chip:active{background:rgba(142,123,255,.22);}
+.cpsugg-chip.best{color:var(--v);border-color:rgba(142,123,255,.38);}
 
 /* ── Numpad overlay ── */
-.bbnumpad{position:absolute;display:none;z-index:14;background:#090909;
+.cpnumpad{position:absolute;display:none;z-index:14;background:#090909;
   box-sizing:border-box;padding:14px;grid-template-columns:repeat(3,1fr);gap:14px;}
-.bbnumpad.show{display:grid;}
-.bbnk{border:none;cursor:pointer;font:inherit;border-radius:10px;
+.cpnumpad.show{display:grid;}
+.cpnk{border:none;cursor:pointer;font:inherit;border-radius:10px;
   display:flex;align-items:center;justify-content:center;padding:0;
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
@@ -854,195 +822,195 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
    inset 0 -7px 9px rgba(0,0,0,.46),0 1px 1px rgba(255,255,255,.06),
    0 4px 5px rgba(0,0,0,.66),0 7px 12px -3px rgba(0,0,0,.55);
   transition:transform .06s cubic-bezier(.4,0,.2,1),filter .08s;}
-.bbnk:active{transform:translateY(3px);filter:brightness(.72);
+.cpnk:active{transform:translateY(3px);filter:brightness(.72);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.85),inset 0 1.5px 0 rgba(255,255,255,.18);}
-.bbnk span{color:var(--glyph);opacity:var(--glyph-a,1);font-size:80px;font-weight:500;line-height:1;text-shadow:0 2px 3px rgba(0,0,0,.92);}
-.bbnk.fn{background:linear-gradient(180deg,#2d2d32,#18181c);color:#cfcfd4;}
-.bbnk svg{width:66px;height:66px;fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 2px rgba(0,0,0,.85));}
+.cpnk span{color:var(--glyph);opacity:var(--glyph-a,1);font-size:80px;font-weight:500;line-height:1;text-shadow:0 2px 3px rgba(0,0,0,.92);}
+.cpnk.fn{background:linear-gradient(180deg,#2d2d32,#18181c);color:#cfcfd4;}
+.cpnk svg{width:66px;height:66px;fill:none;stroke:#dcdcde;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 2px rgba(0,0,0,.85));}
 
 /* ── Tools panel (clipboard / GIFs / symbols / AI / stickers / voice / sign) ──
    Pure-black overlay that covers the WHOLE keyboard (suggestion strip included) so
    the full area becomes the picker. A fixed bottom nav (icon + label, hairline
    dividers, filled Done pill) switches tabs; the body above fills the rest. */
-.bbclip{position:absolute;display:none;z-index:15;background:#000;
+.cpclip{position:absolute;display:none;z-index:15;background:#000;
   box-sizing:border-box;flex-direction:column;overflow:hidden;}
-.bbclip.show{display:flex;}
-.bbclip-body{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;overflow:hidden;}
+.cpclip.show{display:flex;}
+.cpclip-body{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;overflow:hidden;}
 
 /* Bottom nav: seven icon+label tabs share the width evenly; Done is a filled pill. */
-.bbclip-nav{flex:0 0 auto;display:flex;align-items:stretch;height:158px;box-sizing:border-box;padding-bottom:10px;
+.cpclip-nav{flex:0 0 auto;display:flex;align-items:stretch;height:158px;box-sizing:border-box;padding-bottom:10px;
   background:#000;border-top:1px solid rgba(255,255,255,.10);}
-.bbclip-navtab{flex:1 1 0;position:relative;display:flex;flex-direction:column;align-items:center;
+.cpclip-navtab{flex:1 1 0;position:relative;display:flex;flex-direction:column;align-items:center;
   justify-content:center;gap:12px;color:#f3f3f5;cursor:pointer;user-select:none;}
-.bbclip-navtab::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);
+.cpclip-navtab::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);
   width:1px;height:72px;background:rgba(255,255,255,.14);}
-.bbclip-navtab:first-child::before{display:none;}
-.bbclip-navtab.on{color:var(--v);}
-.bbclip-navtab:active{opacity:.6;}
-.bbnav-ic{height:58px;display:flex;align-items:center;justify-content:center;color:inherit;}
-.bbnav-ic svg{width:56px;height:56px;stroke:currentColor;fill:none;}
-.bbnav-txt{font-size:40px;font-weight:800;letter-spacing:.01em;color:currentColor;}
-.bbnav-lb{font-size:30px;font-weight:500;color:inherit;}
-.bbnav-sym{display:grid;grid-template-columns:repeat(2,auto);gap:2px 9px;align-items:center;justify-items:center;
+.cpclip-navtab:first-child::before{display:none;}
+.cpclip-navtab.on{color:var(--v);}
+.cpclip-navtab:active{opacity:.6;}
+.cpnav-ic{height:58px;display:flex;align-items:center;justify-content:center;color:inherit;}
+.cpnav-ic svg{width:56px;height:56px;stroke:currentColor;fill:none;}
+.cpnav-txt{font-size:40px;font-weight:800;letter-spacing:.01em;color:currentColor;}
+.cpnav-lb{font-size:30px;font-weight:500;color:inherit;}
+.cpnav-sym{display:grid;grid-template-columns:repeat(2,auto);gap:2px 9px;align-items:center;justify-items:center;
   font-size:27px;font-weight:700;line-height:1;color:currentColor;}
-.bbclip-done{flex:0 0 auto;width:214px;margin:16px 16px 16px 9px;position:relative;
+.cpclip-done{flex:0 0 auto;width:214px;margin:16px 16px 16px 9px;position:relative;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
   border-radius:42px;background:var(--v);color:#fff;cursor:pointer;user-select:none;}
-.bbclip-done::before{content:'';position:absolute;left:-9px;top:50%;transform:translateY(-50%);
+.cpclip-done::before{content:'';position:absolute;left:-9px;top:50%;transform:translateY(-50%);
   width:1px;height:72px;background:rgba(255,255,255,.14);}
-.bbclip-done:active{filter:brightness(1.08);}
-.bbclip-done svg{width:66px;height:66px;stroke:currentColor;fill:none;}
-.bbclip-done span{font-size:32px;font-weight:600;}
+.cpclip-done:active{filter:brightness(1.08);}
+.cpclip-done svg{width:66px;height:66px;stroke:currentColor;fill:none;}
+.cpclip-done span{font-size:32px;font-weight:600;}
 
 /* generic empty/centred message */
-.bbclip-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+.cpclip-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
   color:var(--dim);font-size:36px;line-height:1.42;text-align:center;padding:40px 70px;}
 
 /* Clipboard: coverflow of clip cards, centre one magnified. */
-.bbclip-flow{flex:1;display:flex;align-items:center;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+.cpclip-flow{flex:1;display:flex;align-items:center;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
   scroll-snap-type:x mandatory;}
-.bbclip-flow::-webkit-scrollbar{display:none;}
-.bbclip-card{display:inline-flex;flex:0 0 auto;flex-direction:column;box-sizing:border-box;
+.cpclip-flow::-webkit-scrollbar{display:none;}
+.cpclip-card{display:inline-flex;flex:0 0 auto;flex-direction:column;box-sizing:border-box;
   width:620px;height:82%;margin:0 26px;padding:42px 46px;cursor:pointer;scroll-snap-align:center;
   touch-action:pan-x;   /* horizontal pans scroll; vertical swipes insert/delete */
   border-radius:36px;background:#26262b;overflow:hidden;
   transform-origin:center center;will-change:transform;transition:opacity .12s;}
-.bbclip-card.pri{background:#303036;}
-.bbclip-ctext{color:#f2f2f4;font-size:39px;line-height:1.36;overflow:hidden;flex:1;min-height:0;
+.cpclip-card.pri{background:#303036;}
+.cpclip-ctext{color:#f2f2f4;font-size:39px;line-height:1.36;overflow:hidden;flex:1;min-height:0;
   -webkit-mask-image:linear-gradient(180deg,#000 76%,transparent);
   mask-image:linear-gradient(180deg,#000 76%,transparent);}
-.bbclip-card.sample{justify-content:flex-start;}
-.bbclip-shdr{color:var(--v);font-size:26px;font-weight:700;letter-spacing:.05em;
+.cpclip-card.sample{justify-content:flex-start;}
+.cpclip-shdr{color:var(--v);font-size:26px;font-weight:700;letter-spacing:.05em;
   text-transform:uppercase;margin-bottom:18px;}
-.bbclip-stip{color:#d2d2dc;font-size:35px;line-height:1.4;}
+.cpclip-stip{color:#d2d2dc;font-size:35px;line-height:1.4;}
 
 /* GIFs & Stickers share a left rail (search + recents/favourites). */
-.bbrail{flex:0 0 152px;display:flex;flex-direction:column;align-items:center;gap:60px;padding:46px 0 0;
+.cprail{flex:0 0 152px;display:flex;flex-direction:column;align-items:center;gap:60px;padding:46px 0 0;
   color:#8b8b93;}
-.bbrail .ric{width:66px;height:66px;display:flex;align-items:center;justify-content:center;cursor:pointer;}
-.bbrail .ric svg{width:66px;height:66px;stroke:currentColor;fill:none;stroke-width:1.6;}
-.bbrail .ric.on{color:var(--v);}
+.cprail .ric{width:66px;height:66px;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.cprail .ric svg{width:66px;height:66px;stroke:currentColor;fill:none;stroke-width:1.6;}
+.cprail .ric.on{color:var(--v);}
 
 /* GIFs: horizontal masonry of thumbnails (grey placeholders until you add your own). */
-.bbgif-wrap{flex:1;display:flex;min-height:0;}
-.bbgif-scroll{flex:1;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+.cpgif-wrap{flex:1;display:flex;min-height:0;}
+.cpgif-scroll{flex:1;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 3%);mask-image:linear-gradient(90deg,transparent,#000 3%);}
-.bbgif-scroll::-webkit-scrollbar{display:none;}
-.bbgif-masonry{height:100%;display:flex;flex-flow:column wrap;align-content:flex-start;
+.cpgif-scroll::-webkit-scrollbar{display:none;}
+.cpgif-masonry{height:100%;display:flex;flex-flow:column wrap;align-content:flex-start;
   gap:16px;padding:16px 16px 16px 0;box-sizing:border-box;}
-.bbgif-cell{flex:0 0 auto;width:300px;border-radius:24px;overflow:hidden;background:#d7d7d7;cursor:pointer;}
-.bbgif-cell img{width:100%;height:100%;object-fit:cover;display:block;}
-.bbgif-cell:active{filter:brightness(.85);}
+.cpgif-cell{flex:0 0 auto;width:300px;border-radius:24px;overflow:hidden;background:#d7d7d7;cursor:pointer;}
+.cpgif-cell img{width:100%;height:100%;object-fit:cover;display:block;}
+.cpgif-cell:active{filter:brightness(.85);}
 
 /* Symbols: category strip across the top + a 9-wide glyph grid. */
-.bbsym-wrap{flex:1;display:flex;flex-direction:column;min-height:0;}
-.bbsym-cats{flex:0 0 auto;display:flex;justify-content:space-between;align-items:flex-start;padding:30px 46px 22px;}
-.bbsym-cat{position:relative;color:#7e7e88;font-size:34px;font-weight:600;cursor:pointer;white-space:nowrap;padding-top:16px;}
-.bbsym-cat.on{color:#fff;}
-.bbsym-cat.on::before{content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);
+.cpsym-wrap{flex:1;display:flex;flex-direction:column;min-height:0;}
+.cpsym-cats{flex:0 0 auto;display:flex;justify-content:space-between;align-items:flex-start;padding:30px 46px 22px;}
+.cpsym-cat{position:relative;color:#7e7e88;font-size:34px;font-weight:600;cursor:pointer;white-space:nowrap;padding-top:16px;}
+.cpsym-cat.on{color:#fff;}
+.cpsym-cat.on::before{content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);
   width:38px;height:5px;border-radius:3px;background:#fff;}
-.bbsym-scroll{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;}
-.bbsym-scroll::-webkit-scrollbar{display:none;}
-.bbsym-grid{display:grid;grid-template-columns:repeat(9,1fr);gap:10px;padding:6px 30px 24px;}
-.bbsym-cell{display:flex;align-items:center;justify-content:center;height:122px;border-radius:16px;
+.cpsym-scroll{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;}
+.cpsym-scroll::-webkit-scrollbar{display:none;}
+.cpsym-grid{display:grid;grid-template-columns:repeat(9,1fr);gap:10px;padding:6px 30px 24px;}
+.cpsym-cell{display:flex;align-items:center;justify-content:center;height:122px;border-radius:16px;
   background:rgba(255,255,255,.035);color:#fff;font-size:52px;cursor:pointer;}
-.bbsym-cell:active{background:rgba(142,123,255,.22);}
+.cpsym-cell:active{background:rgba(142,123,255,.22);}
 
 /* AI (model present): a row of tall action cards with a faint watermark behind each. */
-.bbai-cards{flex:1;display:flex;gap:24px;padding:30px 30px 26px;overflow-x:auto;scrollbar-width:none;}
-.bbai-cards::-webkit-scrollbar{display:none;}
-.bbai-card{flex:1 0 340px;position:relative;display:flex;flex-direction:column;align-items:center;
+.cpai-cards{flex:1;display:flex;gap:24px;padding:30px 30px 26px;overflow-x:auto;scrollbar-width:none;}
+.cpai-cards::-webkit-scrollbar{display:none;}
+.cpai-card{flex:1 0 340px;position:relative;display:flex;flex-direction:column;align-items:center;
   justify-content:center;gap:46px;border-radius:30px;background:#1b1b1f;color:#f2f2f4;cursor:pointer;overflow:hidden;}
-.bbai-card:active{background:#232329;}
-.bbai-card .ic{position:relative;z-index:1;}
-.bbai-card .ic svg{width:98px;height:98px;stroke:currentColor;fill:none;stroke-width:1.5;}
-.bbai-card .lb{position:relative;z-index:1;font-size:46px;font-weight:400;}
-.bbai-card .wm{position:absolute;left:8%;top:16%;width:84%;opacity:.055;color:#fff;pointer-events:none;}
-.bbai-card .wm svg{width:100%;height:auto;stroke:currentColor;fill:none;stroke-width:.8;}
+.cpai-card:active{background:#232329;}
+.cpai-card .ic{position:relative;z-index:1;}
+.cpai-card .ic svg{width:98px;height:98px;stroke:currentColor;fill:none;stroke-width:1.5;}
+.cpai-card .lb{position:relative;z-index:1;font-size:46px;font-weight:400;}
+.cpai-card .wm{position:absolute;left:8%;top:16%;width:84%;opacity:.055;color:#fff;pointer-events:none;}
+.cpai-card .wm svg{width:100%;height:auto;stroke:currentColor;fill:none;stroke-width:.8;}
 
 /* AI (no model): a carousel of greyed model/provider chips + a quick link into Config. */
-.bbai-empty{flex:1;display:flex;flex-direction:column;justify-content:center;gap:32px;padding:20px 0;min-height:0;}
-.bbai-empty-h{color:#f2f2f4;font-size:46px;font-weight:700;text-align:center;}
-.bbai-empty-sub{color:#a8a8b2;font-size:30px;line-height:1.4;text-align:center;padding:0 90px;}
-.bbai-carousel{display:flex;gap:20px;overflow-x:auto;scrollbar-width:none;padding:10px 44px;}
-.bbai-carousel::-webkit-scrollbar{display:none;}
-.bbai-chipm{flex:0 0 auto;width:212px;position:relative;display:flex;flex-direction:column;align-items:center;gap:16px;
+.cpai-empty{flex:1;display:flex;flex-direction:column;justify-content:center;gap:32px;padding:20px 0;min-height:0;}
+.cpai-empty-h{color:#f2f2f4;font-size:46px;font-weight:700;text-align:center;}
+.cpai-empty-sub{color:#a8a8b2;font-size:30px;line-height:1.4;text-align:center;padding:0 90px;}
+.cpai-carousel{display:flex;gap:20px;overflow-x:auto;scrollbar-width:none;padding:10px 44px;}
+.cpai-carousel::-webkit-scrollbar{display:none;}
+.cpai-chipm{flex:0 0 auto;width:212px;position:relative;display:flex;flex-direction:column;align-items:center;gap:16px;
   padding:28px 18px;border-radius:26px;background:#141418;border:1px solid rgba(255,255,255,.08);
   filter:grayscale(1);opacity:.55;}
-.bbai-chipm .badge{width:112px;height:112px;border-radius:28px;display:flex;align-items:center;justify-content:center;
+.cpai-chipm .badge{width:112px;height:112px;border-radius:28px;display:flex;align-items:center;justify-content:center;
   font-size:54px;font-weight:800;color:#d8d8e0;background:#26262c;letter-spacing:-.02em;}
-.bbai-chipm .nm{color:#e6e6ee;font-size:30px;font-weight:600;text-align:center;white-space:nowrap;}
-.bbai-chipm .tag{color:#9a95b4;font-size:22px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;}
-.bbai-chipm .lock{position:absolute;top:14px;right:16px;color:#cfcbe6;opacity:.7;}
-.bbai-chipm .lock svg{width:32px;height:32px;stroke:currentColor;fill:none;}
-.bbai-getbtn{align-self:center;display:flex;align-items:center;gap:16px;cursor:pointer;user-select:none;
+.cpai-chipm .nm{color:#e6e6ee;font-size:30px;font-weight:600;text-align:center;white-space:nowrap;}
+.cpai-chipm .tag{color:#9a95b4;font-size:22px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;}
+.cpai-chipm .lock{position:absolute;top:14px;right:16px;color:#cfcbe6;opacity:.7;}
+.cpai-chipm .lock svg{width:32px;height:32px;stroke:currentColor;fill:none;}
+.cpai-getbtn{align-self:center;display:flex;align-items:center;gap:16px;cursor:pointer;user-select:none;
   color:#fff;font-size:34px;font-weight:600;padding:24px 46px;border-radius:38px;background:var(--v);}
-.bbai-getbtn:active{filter:brightness(1.08);}
-.bbai-getbtn svg{width:38px;height:38px;stroke:currentColor;fill:none;}
+.cpai-getbtn:active{filter:brightness(1.08);}
+.cpai-getbtn svg{width:38px;height:38px;stroke:currentColor;fill:none;}
 
 /* Stickers: left rail (search + favourites) + two rows of stickers, scrolling sideways. */
-.bbstk-wrap{flex:1;display:flex;min-height:0;}
-.bbstk-scroll{flex:1;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+.cpstk-wrap{flex:1;display:flex;min-height:0;}
+.cpstk-scroll{flex:1;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 3%);mask-image:linear-gradient(90deg,transparent,#000 3%);}
-.bbstk-scroll::-webkit-scrollbar{display:none;}
-.bbstk-grid{height:100%;display:grid;grid-template-rows:1fr 1fr;grid-auto-flow:column;
+.cpstk-scroll::-webkit-scrollbar{display:none;}
+.cpstk-grid{height:100%;display:grid;grid-template-rows:1fr 1fr;grid-auto-flow:column;
   grid-auto-columns:min-content;gap:18px;padding:22px 22px 22px 0;box-sizing:border-box;align-items:center;justify-items:center;}
-.bbstk-cell{width:252px;height:252px;display:flex;align-items:center;justify-content:center;
+.cpstk-cell{width:252px;height:252px;display:flex;align-items:center;justify-content:center;
   border-radius:30px;font-size:150px;line-height:1;cursor:pointer;}
-.bbstk-cell:active{background:rgba(255,255,255,.06);}
-.bbstk-cell img{width:100%;height:100%;object-fit:contain;}
+.cpstk-cell:active{background:rgba(255,255,255,.06);}
+.cpstk-cell img{width:100%;height:100%;object-fit:contain;}
 
 /* Voice: concentric sonar rings behind a big mic. Rings are explicit circles
    (equal width/height) sized in JS from the panel's own content box, so they
    stay true circles instead of getting clipped into ovals in a short, wide
    keyboard panel. */
-.bbvoice{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;}
-.bbvoice-ring{position:absolute;left:50%;top:50%;border-radius:50%;background:rgba(46,46,104,.30);
+.cpvoice{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+.cpvoice-ring{position:absolute;left:50%;top:50%;border-radius:50%;background:rgba(46,46,104,.30);
   transform:translate(-50%,-50%);}
-.bbvoice-ring.on{background:rgba(96,80,220,.34);}
-.bbvoice-mic{position:relative;z-index:1;color:#fff;cursor:pointer;transition:transform .06s;}
-.bbvoice-mic svg{width:126px;height:126px;}
-.bbvoice-mic.on{color:var(--v);}
-.bbvoice-status{position:absolute;bottom:34px;left:0;right:0;text-align:center;color:#9a9aa6;font-size:28px;}
-.bbvoice-partial{position:absolute;top:38px;left:0;right:0;text-align:center;color:#e6e6ee;font-size:34px;padding:0 70px;line-height:1.3;}
+.cpvoice-ring.on{background:rgba(96,80,220,.34);}
+.cpvoice-mic{position:relative;z-index:1;color:#fff;cursor:pointer;transition:transform .06s;}
+.cpvoice-mic svg{width:126px;height:126px;}
+.cpvoice-mic.on{color:var(--v);}
+.cpvoice-status{position:absolute;bottom:34px;left:0;right:0;text-align:center;color:#9a9aa6;font-size:28px;}
+.cpvoice-partial{position:absolute;top:38px;left:0;right:0;text-align:center;color:#e6e6ee;font-size:34px;padding:0 70px;line-height:1.3;}
 
 /* Sign: full-area canvas, X (close) + clear tools top-left, Insert pill bottom-right. */
-.bbsign{flex:1;position:relative;overflow:hidden;}
-.bbsign-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;}
-.bbsign-hint{position:absolute;top:36px;left:190px;right:80px;text-align:center;color:#8a8a92;font-size:32px;pointer-events:none;}
-.bbsign-tool{position:absolute;left:44px;width:72px;height:72px;display:flex;align-items:center;justify-content:center;
+.cpsign{flex:1;position:relative;overflow:hidden;}
+.cpsign-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;}
+.cpsign-hint{position:absolute;top:36px;left:190px;right:80px;text-align:center;color:#8a8a92;font-size:32px;pointer-events:none;}
+.cpsign-tool{position:absolute;left:44px;width:72px;height:72px;display:flex;align-items:center;justify-content:center;
   color:#c7c7cf;cursor:pointer;z-index:2;}
-.bbsign-tool svg{width:66px;height:66px;stroke:currentColor;fill:none;stroke-width:1.6;}
-.bbsign-x{top:34px;}
-.bbsign-clear{top:152px;}
-.bbsign-insert{position:absolute;bottom:36px;right:44px;z-index:2;display:none;align-items:center;gap:12px;
+.cpsign-tool svg{width:66px;height:66px;stroke:currentColor;fill:none;stroke-width:1.6;}
+.cpsign-x{top:34px;}
+.cpsign-clear{top:152px;}
+.cpsign-insert{position:absolute;bottom:36px;right:44px;z-index:2;display:none;align-items:center;gap:12px;
   padding:24px 46px;border-radius:38px;background:var(--v);color:#fff;font-size:32px;font-weight:600;cursor:pointer;}
-.bbsign-insert.show{display:flex;}
-.bbsign-insert svg{width:40px;height:40px;stroke:currentColor;fill:none;stroke-width:2;}
+.cpsign-insert.show{display:flex;}
+.cpsign-insert svg{width:40px;height:40px;stroke:currentColor;fill:none;stroke-width:2;}
 
 /* ── One-handed handle (Phase 6) ── */
-.bboh-handle{position:absolute;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+.cpoh-handle{position:absolute;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;
   z-index:18;background:linear-gradient(180deg,rgba(20,20,28,.9),rgba(10,10,16,.9));}
-.bboh-handle.show{display:flex;}
-.bboh-btn{width:64px;height:64px;border-radius:16px;display:flex;align-items:center;justify-content:center;
+.cpoh-handle.show{display:flex;}
+.cpoh-btn{width:64px;height:64px;border-radius:16px;display:flex;align-items:center;justify-content:center;
   background:linear-gradient(180deg,#26262e,#17171d);border:1px solid rgba(255,255,255,.10);
   color:var(--v);cursor:pointer;}
-.bboh-btn:active{background:#2e2e40;}
-.bboh-btn svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}
+.cpoh-btn:active{background:#2e2e40;}
+.cpoh-btn svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}
 
 /* ── Trackpad surface colorways ── */
 /* Default chrome ring made clearly visible (was nearly transparent). */
 :root{--tb-chrome-shadow:0 0 0 7px rgba(210,210,220,.30);}
 /* Unified pad/ball tint (set by padTint) — colours the optical-pad border. */
-.bbtpad:not(.bb-trackball){border-color:var(--tpad-tint, rgba(255,255,255,.18));}
-[data-tpad=steel] .bbtpad:not(.bb-trackball){
+.cptpad:not(.cp-trackball){border-color:var(--tpad-tint, rgba(255,255,255,.18));}
+[data-tpad=steel] .cptpad:not(.cp-trackball){
   background:
     radial-gradient(ellipse 88% 56% at 50% 38%,rgba(255,255,255,.18),transparent 65%),
     repeating-linear-gradient(0deg,rgba(255,255,255,.032) 0 1px,transparent 1px 4px),
     repeating-linear-gradient(90deg,rgba(255,255,255,.022) 0 1px,transparent 1px 4px),
     linear-gradient(175deg,#3a3a46,#2a2a32);
   border-color:rgba(255,255,255,.28);}
-[data-tpad=violet] .bbtpad:not(.bb-trackball){
+[data-tpad=violet] .cptpad:not(.cp-trackball){
   background:
     radial-gradient(ellipse 88% 56% at 50% 38%,rgba(142,123,255,.24),transparent 65%),
     repeating-linear-gradient(0deg,rgba(142,123,255,.025) 0 1px,transparent 1px 4px),
@@ -1174,60 +1142,60 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 @keyframes lpcaret{50%{opacity:0;}}
 
 /* ── Suggestion ribbon (Phase 2) ── */
-.bbrbn{
+.cprbn{
   position:absolute;display:flex;align-items:stretch;z-index:2;
   /* immersive: fade from transparent (top, reveals app) to dark (bottom, blends
      into the function strip) so the magnified candidates float over the content */
   background:linear-gradient(180deg,rgba(7,7,7,0) 0%,rgba(7,7,7,.35) 55%,rgba(7,7,7,.9) 100%);
   overflow:hidden;
 }
-.bbrbn-item{
+.cprbn-item{
   flex:1;display:flex;align-items:center;justify-content:center;
   cursor:pointer;color:var(--dim);font-size:30px;font-weight:500;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   padding:0 18px;pointer-events:auto;border-radius:6px;margin:6px 4px;
   transition:background .08s;
 }
-.bbrbn-item.primary{
+.cprbn-item.primary{
   color:#fff;font-weight:600;
   background:rgba(142,123,255,.10);
   border:1px solid rgba(142,123,255,.20);
   border-radius:6px;
 }
-.bbrbn-item:active,.bbrbn-item:not(.empty):hover{background:rgba(142,123,255,.18);}
-.bbrbn-sep{width:1px;align-self:stretch;background:rgba(255,255,255,.07);margin:10px 0;}
+.cprbn-item:active,.cprbn-item:not(.empty):hover{background:rgba(142,123,255,.18);}
+.cprbn-sep{width:1px;align-self:stretch;background:rgba(255,255,255,.07);margin:10px 0;}
 /* scrolling suggestion/emoji strip with dock magnification (design 2026-06-24) */
-.bbrbn.sc{display:block;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
+.cprbn.sc{display:block;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);
   mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);}
-.bbrbn.sc::-webkit-scrollbar{display:none;}
+.cprbn.sc::-webkit-scrollbar{display:none;}
 /* Items are bottom-aligned and scale from a bottom baseline (centre item largest,
    neighbours progressively smaller) — JS applyMag() sets per-item transform. */
-.bbrbn-sc{display:inline-flex;align-items:flex-end;height:100%;vertical-align:bottom;cursor:pointer;
+.cprbn-sc{display:inline-flex;align-items:flex-end;height:100%;vertical-align:bottom;cursor:pointer;
   color:#cfcdda;opacity:.55;font-size:calc(50px*var(--sugg,1));font-weight:600;padding:0 22px 26px;white-space:nowrap;
   transform-origin:center bottom;will-change:transform;line-height:1;
   text-shadow:0 2px 6px rgba(0,0,0,.7);}
-.bbrbn-sc.pri{color:var(--v);opacity:1;font-weight:700;text-shadow:0 3px 10px rgba(0,0,0,.85),0 0 18px var(--vs);
+.cprbn-sc.pri{color:var(--v);opacity:1;font-weight:700;text-shadow:0 3px 10px rgba(0,0,0,.85),0 0 18px var(--vs);
   animation:priPulse 2.4s ease-in-out infinite;}
 @keyframes priPulse{0%,100%{text-shadow:0 3px 10px rgba(0,0,0,.85),0 0 14px var(--vs);}
   50%{text-shadow:0 3px 10px rgba(0,0,0,.85),0 0 30px var(--vs);}}
-.bbrbn-sc.emo{font-size:calc(60px*var(--sugg,1));padding:0 18px 22px;opacity:1;}
+.cprbn-sc.emo{font-size:calc(60px*var(--sugg,1));padding:0 18px 22px;opacity:1;}
 /* numbers / punctuation row — equal width, no magnification, left-aligned */
-.bbrbn.sc.nomag{-webkit-mask-image:none;mask-image:none;}
+.cprbn.sc.nomag{-webkit-mask-image:none;mask-image:none;}
 /* punctuation strip — spread the symbols evenly across the whole width */
-.bbrbn.punctrow{align-items:center;justify-content:space-evenly;overflow:hidden;white-space:nowrap;padding:0 18px;}
-.bbrbn.punctrow .bbrbn-sc.fixed{min-width:0;flex:0 0 auto;padding:0;}
-.bbrbn-sc.fixed{align-items:center;opacity:1!important;transform:none!important;
+.cprbn.punctrow{align-items:center;justify-content:space-evenly;overflow:hidden;white-space:nowrap;padding:0 18px;}
+.cprbn.punctrow .cprbn-sc.fixed{min-width:0;flex:0 0 auto;padding:0;}
+.cprbn-sc.fixed{align-items:center;opacity:1!important;transform:none!important;
   min-width:calc(60px*var(--sugg,1));justify-content:center;padding:0 6px;
   font-size:calc(44px*var(--sugg,1));}
 /* digit centred above a key column */
-.bbrbn-numkey{color:#dcdce6;font-weight:600;font-size:calc(46px*var(--sugg,1));line-height:1;
+.cprbn-numkey{color:#dcdce6;font-weight:600;font-size:calc(46px*var(--sugg,1));line-height:1;
   cursor:pointer;text-shadow:0 2px 5px rgba(0,0,0,.7);}
-.bbrbn-numkey:active{color:var(--v);}
+.cprbn-numkey:active{color:var(--v);}
 /* leading/trailing spacers so any item (incl. the first/last) can scroll to centre */
-.bbrbn-sc.spc{pointer-events:none;padding:0;}
+.cprbn-sc.spc{pointer-events:none;padding:0;}
 /* violet trackball orb centred above the spacebar (tinted by --tb-c) */
-.bborb{position:absolute;border-radius:50%;z-index:8;touch-action:none;cursor:crosshair;overflow:hidden;
+.cporb{position:absolute;border-radius:50%;z-index:8;touch-action:none;cursor:crosshair;overflow:hidden;
   transform:translate(-50%,-50%);
   transition:transform .13s cubic-bezier(.34,1.56,.64,1),box-shadow .13s;
   background:radial-gradient(circle at 36% 30%,rgba(255,255,255,.85),transparent 42%),
@@ -1235,7 +1203,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   box-shadow:var(--tb-chrome-shadow,0 0 0 0 transparent),0 0 14px 3px var(--vs),inset 0 -3px 8px rgba(0,0,0,.6),inset 0 2px 4px rgba(255,255,255,.4);}
 /* pop-out on engagement (drag) — a much bigger target (≥2× the old pop) for fine
    control. Base transform lives in CSS (NOT inline) so this scale isn't overridden. */
-.bborb.engaged{transform:translate(-50%,-50%) scale(2.4);z-index:40;
+.cporb.engaged{transform:translate(-50%,-50%) scale(2.4);z-index:40;
   box-shadow:0 0 40px 14px var(--v),inset 0 -3px 10px rgba(0,0,0,.6),inset 0 2px 5px rgba(255,255,255,.5);}
 /* full-keyboard dot-grid that blooms around the finger while the pad/orb is engaged.
    Lives over the whole keyboard (not inside the pad) so it never crops; the radial
@@ -1250,21 +1218,21 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .padbloom.show{opacity:.85;}
 /* Analog joystick cursor (CFG.portCursor='joystick') — silver bezel, glossy bowl,
    dark thumb-nub; deflect to steer the caret, snaps back on release. */
-.bbjoy{position:absolute;z-index:8;touch-action:none;cursor:grab;transform:translate(-50%,-50%);
+.cpjoy{position:absolute;z-index:8;touch-action:none;cursor:grab;transform:translate(-50%,-50%);
   transition:transform .13s cubic-bezier(.34,1.56,.64,1);}
-.bbjoy.engaged{transform:translate(-50%,-50%) scale(1.16);z-index:40;cursor:grabbing;}
-.bbjoy-housing{position:relative;width:100%;height:100%;border-radius:50%;display:flex;align-items:center;justify-content:center;
+.cpjoy.engaged{transform:translate(-50%,-50%) scale(1.16);z-index:40;cursor:grabbing;}
+.cpjoy-housing{position:relative;width:100%;height:100%;border-radius:50%;display:flex;align-items:center;justify-content:center;
   background:
     linear-gradient(180deg,rgba(0,0,0,.07),rgba(0,0,0,0) 48%,rgba(255,255,255,.10) 100%),
     radial-gradient(ellipse 50% 50% at 50% 50%,#242424 0%,#272727 60%,#2e2e2e 65%,#484848 69%,#767676 73%,#9e9e9e 80%,#cacaca 87%,#b4b4b4 91%,#c6c6c6 100%);
   box-shadow:0 -1px 4px rgba(0,0,0,.18),0 6px 12px rgba(0,0,0,.4);}
-.bbjoy-housing::before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
+.cpjoy-housing::before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
   box-shadow:inset 0 2px 2px rgba(255,255,255,.3),inset 0 -3px 4px rgba(255,255,255,.2);}
-.bbjoy-bowl{position:relative;width:69%;height:69%;border-radius:50%;pointer-events:none;
+.cpjoy-bowl{position:relative;width:69%;height:69%;border-radius:50%;pointer-events:none;
   background:
     radial-gradient(56% 32% at 50% 20%,rgba(255,255,255,.82),rgba(255,255,255,.27) 40%,transparent 64%),
     linear-gradient(180deg,#3a3a3a,#585858 16%,#4c4c4c 38%,#2a2a2a 58%,#141414 80%,#0a0a0a 100%);}
-.bbjoy-knob{position:absolute;top:50%;left:50%;width:39%;height:39%;border-radius:50%;z-index:3;will-change:transform;pointer-events:none;
+.cpjoy-knob{position:absolute;top:50%;left:50%;width:39%;height:39%;border-radius:50%;z-index:3;will-change:transform;pointer-events:none;
   transform:translate(-50%,-50%);
   background:
     radial-gradient(56% 50% at 43% 23%,rgba(255,255,255,.05),transparent 52%),
@@ -1272,133 +1240,133 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   box-shadow:inset 0 1px 1px rgba(255,255,255,.14),inset 0 -7px 11px rgba(0,0,0,.6),0 2px 4px rgba(0,0,0,.5),0 7px 13px rgba(0,0,0,.5);}
 
 /* ── Selectable joystick styles (ported from the joystick kit) ────────────
-   The whole .bbjoy is the pointer target; a 236px .js-scaler holds the kit art
-   scaled to the cursor size. attachJoystick sets --dx/--dy/--tx/--ty on .bbjoy
+   The whole .cpjoy is the pointer target; a 236px .js-scaler holds the kit art
+   scaled to the cursor size. attachJoystick sets --dx/--dy/--tx/--ty on .cpjoy
    (in kit-space px) and the nub reads them, exactly like the kit. */
-.bbjoy.jstyle{--dx:0px;--dy:0px;--tx:0;--ty:0;}
-.bbjoy.jstyle .js-scaler{position:absolute;left:50%;top:50%;width:236px;height:236px;
+.cpjoy.jstyle{--dx:0px;--dy:0px;--tx:0;--ty:0;}
+.cpjoy.jstyle .js-scaler{position:absolute;left:50%;top:50%;width:236px;height:236px;
   transform:translate(-50%,-50%) scale(var(--jscale,.55));transform-origin:center;pointer-events:none;}
-.bbjoy.jstyle .js-zone{position:absolute;top:50%;left:50%;border-radius:50%;}
-.bbjoy.jstyle .js-nub{position:absolute;top:50%;left:50%;border-radius:50%;will-change:transform;
+.cpjoy.jstyle .js-zone{position:absolute;top:50%;left:50%;border-radius:50%;}
+.cpjoy.jstyle .js-nub{position:absolute;top:50%;left:50%;border-radius:50%;will-change:transform;
   transition:transform .18s cubic-bezier(.34,1.42,.5,1);}
-.bbjoy.jstyle.dragging .js-nub{transition:none;}
-.bbjoy.jstyle .layer{position:absolute;top:50%;left:50%;border-radius:50%;}
-.bbjoy.jstyle .chev{position:absolute;display:grid;place-items:center;color:var(--chev-rest,#a9adb3);
+.cpjoy.jstyle.dragging .js-nub{transition:none;}
+.cpjoy.jstyle .layer{position:absolute;top:50%;left:50%;border-radius:50%;}
+.cpjoy.jstyle .chev{position:absolute;display:grid;place-items:center;color:var(--chev-rest,#a9adb3);
   transition:color .13s ease,filter .13s ease;}
-.bbjoy.jstyle .chev svg{display:block;width:100%;height:100%;}
-.bbjoy.jstyle .chev path{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;}
-.bbjoy.jstyle .chev.up{top:2px;left:50%;transform:translateX(-50%);}
-.bbjoy.jstyle .chev.down{bottom:2px;left:50%;transform:translateX(-50%);}
-.bbjoy.jstyle .chev.left{left:2px;top:50%;transform:translateY(-50%);}
-.bbjoy.jstyle .chev.right{right:2px;top:50%;transform:translateY(-50%);}
-.bbjoy.jstyle .chev.up,.bbjoy.jstyle .chev.down{width:26px;height:18px;}
-.bbjoy.jstyle .chev.left,.bbjoy.jstyle .chev.right{width:18px;height:26px;}
+.cpjoy.jstyle .chev svg{display:block;width:100%;height:100%;}
+.cpjoy.jstyle .chev path{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;}
+.cpjoy.jstyle .chev.up{top:2px;left:50%;transform:translateX(-50%);}
+.cpjoy.jstyle .chev.down{bottom:2px;left:50%;transform:translateX(-50%);}
+.cpjoy.jstyle .chev.left{left:2px;top:50%;transform:translateY(-50%);}
+.cpjoy.jstyle .chev.right{right:2px;top:50%;transform:translateY(-50%);}
+.cpjoy.jstyle .chev.up,.cpjoy.jstyle .chev.down{width:26px;height:18px;}
+.cpjoy.jstyle .chev.left,.cpjoy.jstyle .chev.right{width:18px;height:26px;}
 /* 01/05 metal cap */
-.bbjoy.js-metal .js-zone{width:158px;height:158px;margin:-79px 0 0 -79px;}
-.bbjoy.js-metal-amber .js-zone{background:radial-gradient(circle at 50% 36%,#eaecee 0%,#d6dade 66%,#c4c9ce 100%);
+.cpjoy.js-metal .js-zone{width:158px;height:158px;margin:-79px 0 0 -79px;}
+.cpjoy.js-metal-amber .js-zone{background:radial-gradient(circle at 50% 36%,#eaecee 0%,#d6dade 66%,#c4c9ce 100%);
   box-shadow:inset 0 2px 3px rgba(255,255,255,.9),inset 0 -6px 12px rgba(0,0,0,.13),0 16px 28px -10px rgba(30,34,40,.45);}
-.bbjoy.js-metal-green .js-zone{background:radial-gradient(circle at 50% 34%,#f6f6f6 0%,#e6e6e6 66%,#d6d6d6 100%);
+.cpjoy.js-metal-green .js-zone{background:radial-gradient(circle at 50% 34%,#f6f6f6 0%,#e6e6e6 66%,#d6d6d6 100%);
   box-shadow:inset 0 2px 3px rgba(255,255,255,.95),inset 0 -6px 12px rgba(0,0,0,.09),0 16px 28px -10px rgba(60,60,60,.32);}
-.bbjoy.js-metal .funnel{width:128px;height:128px;margin:-64px 0 0 -64px;}
-.bbjoy.js-metal-amber .funnel{background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(0,0,0,.42) 60%,rgba(0,0,0,.58)),radial-gradient(circle at 50% 40%,#5a5e64 0%,#2b2e33 40%,#16191d 70%,#0b0e11 100%);
+.cpjoy.js-metal .funnel{width:128px;height:128px;margin:-64px 0 0 -64px;}
+.cpjoy.js-metal-amber .funnel{background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(0,0,0,.42) 60%,rgba(0,0,0,.58)),radial-gradient(circle at 50% 40%,#5a5e64 0%,#2b2e33 40%,#16191d 70%,#0b0e11 100%);
   box-shadow:inset 0 4px 7px rgba(255,255,255,.13),inset 0 -9px 15px rgba(0,0,0,.6),0 2px 5px rgba(0,0,0,.3);}
-.bbjoy.js-metal-green .funnel{background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(0,0,0,.30) 60%,rgba(0,0,0,.42)),radial-gradient(circle at 50% 40%,#c6c6c6 0%,#8f8f8f 40%,#4f4f4f 74%,#3a3a3a 100%);
+.cpjoy.js-metal-green .funnel{background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(0,0,0,.30) 60%,rgba(0,0,0,.42)),radial-gradient(circle at 50% 40%,#c6c6c6 0%,#8f8f8f 40%,#4f4f4f 74%,#3a3a3a 100%);
   box-shadow:inset 0 4px 7px rgba(255,255,255,.3),inset 0 -9px 15px rgba(0,0,0,.42),0 2px 5px rgba(0,0,0,.22);}
-.bbjoy.js-metal .js-nub{width:62px;height:62px;margin:-31px 0 0 -31px;
+.cpjoy.js-metal .js-nub{width:62px;height:62px;margin:-31px 0 0 -31px;
   transform:translate(var(--dx),var(--dy)) perspective(240px) rotateX(calc(var(--ty) * -13deg)) rotateY(calc(var(--tx) * 13deg));}
-.bbjoy.js-metal-amber .js-nub{background:radial-gradient(circle at 44% 32%,#fff 0%,#f0f2f4 26%,#dadde0 66%,#c6c9cd 100%);
+.cpjoy.js-metal-amber .js-nub{background:radial-gradient(circle at 44% 32%,#fff 0%,#f0f2f4 26%,#dadde0 66%,#c6c9cd 100%);
   box-shadow:inset 1px 1px 2px #fff,inset -2px -3px 5px rgba(0,0,0,.2),inset 0 0 0 1px rgba(255,255,255,.5),0 3px 7px rgba(0,0,0,.42);}
-.bbjoy.js-metal-green .js-nub{background:radial-gradient(circle at 44% 32%,#fff 0%,#f7f7f7 26%,#e9e9e9 66%,#d7d7d7 100%);
+.cpjoy.js-metal-green .js-nub{background:radial-gradient(circle at 44% 32%,#fff 0%,#f7f7f7 26%,#e9e9e9 66%,#d7d7d7 100%);
   box-shadow:inset 1px 1px 2px #fff,inset -2px -3px 5px rgba(0,0,0,.14),inset 0 0 0 1px rgba(255,255,255,.6),0 3px 7px rgba(0,0,0,.3);}
-.bbjoy.js-metal .dot{position:absolute;width:7px;height:7px;border-radius:50%;background:#cdd0d4;box-shadow:inset 0 1px 1.6px rgba(0,0,0,.5),0 1px 0 rgba(255,255,255,.85);}
-.bbjoy.js-metal .dot.d-t{left:50%;top:27%;transform:translate(-50%,-50%);}
-.bbjoy.js-metal .dot.d-b{left:50%;top:73%;transform:translate(-50%,-50%);}
-.bbjoy.js-metal .dot.d-l{left:27%;top:50%;transform:translate(-50%,-50%);}
-.bbjoy.js-metal .dot.d-r{left:73%;top:50%;transform:translate(-50%,-50%);}
-.bbjoy.js-metal .chev.active{filter:drop-shadow(0 0 5px var(--accent-glow));color:var(--accent);}
-.bbjoy.js-metal-amber{--accent:#f6a53c;--accent-glow:rgba(246,165,60,.7);--chev-rest:#b0b4b8;}
-.bbjoy.js-metal-green{--accent:#a3cf2f;--accent-glow:rgba(175,220,65,.6);--chev-rest:#bfbfbf;}
+.cpjoy.js-metal .dot{position:absolute;width:7px;height:7px;border-radius:50%;background:#cdd0d4;box-shadow:inset 0 1px 1.6px rgba(0,0,0,.5),0 1px 0 rgba(255,255,255,.85);}
+.cpjoy.js-metal .dot.d-t{left:50%;top:27%;transform:translate(-50%,-50%);}
+.cpjoy.js-metal .dot.d-b{left:50%;top:73%;transform:translate(-50%,-50%);}
+.cpjoy.js-metal .dot.d-l{left:27%;top:50%;transform:translate(-50%,-50%);}
+.cpjoy.js-metal .dot.d-r{left:73%;top:50%;transform:translate(-50%,-50%);}
+.cpjoy.js-metal .chev.active{filter:drop-shadow(0 0 5px var(--accent-glow));color:var(--accent);}
+.cpjoy.js-metal-amber{--accent:#f6a53c;--accent-glow:rgba(246,165,60,.7);--chev-rest:#b0b4b8;}
+.cpjoy.js-metal-green{--accent:#a3cf2f;--accent-glow:rgba(175,220,65,.6);--chev-rest:#bfbfbf;}
 /* 02 reactor orb */
-.bbjoy.js-reactor .js-zone{width:160px;height:160px;margin:-80px 0 0 -80px;
+.cpjoy.js-reactor .js-zone{width:160px;height:160px;margin:-80px 0 0 -80px;
   background:radial-gradient(circle at 50% 42%,#33363f 60%,#2a2d36 76%,#1e212a 92%,#191c24 100%);
   box-shadow:inset 0 9px 20px rgba(0,0,0,.62),inset 0 -2px 4px rgba(0,0,0,.5),inset 0 2px 1px rgba(255,255,255,.05);}
-.bbjoy.js-reactor .well{width:126px;height:126px;margin:-63px 0 0 -63px;overflow:hidden;
+.cpjoy.js-reactor .well{width:126px;height:126px;margin:-63px 0 0 -63px;overflow:hidden;
   background:radial-gradient(62% 64% at 50% 96%,rgba(255,248,236,.95),rgba(244,223,176,.72) 15%,rgba(200,129,63,.52) 33%,rgba(90,55,28,0) 66%),repeating-linear-gradient(90deg,rgba(150,96,50,0) 0px,rgba(158,102,54,.6) 2px,rgba(70,44,24,.28) 4px,rgba(158,102,54,0) 6px),radial-gradient(circle at 50% 62%,#241608,#140d07 70%,#0c0805 100%);
   box-shadow:inset 0 0 0 1px rgba(0,0,0,.55),inset 0 10px 16px rgba(0,0,0,.6);}
-.bbjoy.js-reactor .js-nub{width:70px;height:70px;margin:-35px 0 0 -35px;transform:translate(var(--dx),var(--dy));
+.cpjoy.js-reactor .js-nub{width:70px;height:70px;margin:-35px 0 0 -35px;transform:translate(var(--dx),var(--dy));
   background:radial-gradient(circle at 46% 34%,#4b4e58 0%,#33363f 34%,#21242c 66%,#14161b 100%);
   box-shadow:inset 2px 3px 5px rgba(255,255,255,.07),inset 0 -8px 12px rgba(210,120,50,.26),inset 0 0 0 1px rgba(0,0,0,.5),0 8px 15px rgba(0,0,0,.55);}
-.bbjoy.js-reactor .chev.active{color:#f2c463;filter:drop-shadow(0 0 6px rgba(242,196,99,.75));}
-.bbjoy.js-reactor{--chev-rest:#9c7f3e;}
+.cpjoy.js-reactor .chev.active{color:#f2c463;filter:drop-shadow(0 0 6px rgba(242,196,99,.75));}
+.cpjoy.js-reactor{--chev-rest:#9c7f3e;}
 /* 03 analog */
-.bbjoy.js-analog .js-zone{width:160px;height:160px;margin:-80px 0 0 -80px;
+.cpjoy.js-analog .js-zone{width:160px;height:160px;margin:-80px 0 0 -80px;
   background:radial-gradient(closest-side,#2c353d 0%,#29323a 44%,#222a31 58%,#1a2026 74%,#12171c 90%,#0d1115 100%);
   box-shadow:inset 0 7px 16px rgba(0,0,0,.6),inset 0 -4px 10px rgba(255,255,255,.03),0 6px 16px -4px rgba(0,0,0,.5);}
-.bbjoy.js-analog .js-nub{width:76px;height:76px;margin:-38px 0 0 -38px;
+.cpjoy.js-analog .js-nub{width:76px;height:76px;margin:-38px 0 0 -38px;
   background:radial-gradient(circle at 45% 32%,#3d474f 0%,#2d363e 42%,#1c232a 78%,#0f1418 100%);
   box-shadow:inset 1px 2px 3px rgba(140,160,175,.24),inset -3px -5px 9px rgba(0,0,0,.6),0 6px 13px rgba(0,0,0,.55);
   transform:translate(var(--dx),var(--dy)) perspective(240px) rotateX(calc(var(--ty) * -11deg)) rotateY(calc(var(--tx) * 11deg));}
-.bbjoy.js-analog .js-nub::before{content:"";position:absolute;inset:26%;border-radius:50%;
+.cpjoy.js-analog .js-nub::before{content:"";position:absolute;inset:26%;border-radius:50%;
   background:radial-gradient(circle at 45% 32%,#45505a 0%,#333c44 46%,#20272d 100%);
   box-shadow:inset 1px 1px 2px rgba(150,170,185,.28),inset -2px -3px 5px rgba(0,0,0,.5),0 2px 4px rgba(0,0,0,.5);}
-.bbjoy.js-analog .js-nub::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#eef4f7;box-shadow:0 0 5px rgba(230,240,246,.7);}
-.bbjoy.js-analog .chev.active{color:#fff;filter:drop-shadow(0 0 5px rgba(255,255,255,.8));}
-.bbjoy.js-analog{--chev-rest:#c6cfd5;}
+.cpjoy.js-analog .js-nub::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#eef4f7;box-shadow:0 0 5px rgba(230,240,246,.7);}
+.cpjoy.js-analog .chev.active{color:#fff;filter:drop-shadow(0 0 5px rgba(255,255,255,.8));}
+.cpjoy.js-analog{--chev-rest:#c6cfd5;}
 /* 04 halo dimple */
-.bbjoy.js-halo .js-zone{width:152px;height:152px;margin:-76px 0 0 -76px;
+.cpjoy.js-halo .js-zone{width:152px;height:152px;margin:-76px 0 0 -76px;
   background:radial-gradient(closest-side,#e0e2e4 55%,#d3d5d7 78%,#c6c8ca 100%);
   box-shadow:inset 0 3px 7px rgba(0,0,0,.12),inset 0 -2px 4px rgba(255,255,255,.7),0 10px 22px -8px rgba(90,96,100,.5);}
-.bbjoy.js-halo .ring-w{width:122px;height:122px;margin:-61px 0 0 -61px;background:radial-gradient(circle at 42% 32%,#fbfbfc,#e6e8ea 72%,#d7d9db);box-shadow:inset 1px 1px 2px #fff,inset -2px -3px 5px rgba(0,0,0,.12),0 2px 5px rgba(0,0,0,.2);}
-.bbjoy.js-halo .ring-k{width:104px;height:104px;margin:-52px 0 0 -52px;background:radial-gradient(closest-side,#141416,#050506);box-shadow:inset 0 2px 4px rgba(0,0,0,.7);}
-.bbjoy.js-halo .ring-m{width:92px;height:92px;margin:-46px 0 0 -46px;background:linear-gradient(180deg,#f8a0d0,#e0208c 46%,#96206e);box-shadow:0 0 15px 1px rgba(224,32,140,.5),inset 0 0 8px rgba(255,170,215,.5);}
-.bbjoy.js-halo .ring-ki{width:74px;height:74px;margin:-37px 0 0 -37px;background:radial-gradient(closest-side,#0d0d0f,#050506);}
-.bbjoy.js-halo .js-nub{width:66px;height:66px;margin:-33px 0 0 -33px;transform:translate(var(--dx),var(--dy));
+.cpjoy.js-halo .ring-w{width:122px;height:122px;margin:-61px 0 0 -61px;background:radial-gradient(circle at 42% 32%,#fbfbfc,#e6e8ea 72%,#d7d9db);box-shadow:inset 1px 1px 2px #fff,inset -2px -3px 5px rgba(0,0,0,.12),0 2px 5px rgba(0,0,0,.2);}
+.cpjoy.js-halo .ring-k{width:104px;height:104px;margin:-52px 0 0 -52px;background:radial-gradient(closest-side,#141416,#050506);box-shadow:inset 0 2px 4px rgba(0,0,0,.7);}
+.cpjoy.js-halo .ring-m{width:92px;height:92px;margin:-46px 0 0 -46px;background:linear-gradient(180deg,#f8a0d0,#e0208c 46%,#96206e);box-shadow:0 0 15px 1px rgba(224,32,140,.5),inset 0 0 8px rgba(255,170,215,.5);}
+.cpjoy.js-halo .ring-ki{width:74px;height:74px;margin:-37px 0 0 -37px;background:radial-gradient(closest-side,#0d0d0f,#050506);}
+.cpjoy.js-halo .js-nub{width:66px;height:66px;margin:-33px 0 0 -33px;transform:translate(var(--dx),var(--dy));
   background:radial-gradient(circle at 44% 32%,#fff,#e7e9eb 66%,#d5d7d9 100%);box-shadow:inset 1px 1px 2px #fff,inset -2px -3px 5px rgba(0,0,0,.18),0 1px 3px rgba(0,0,0,.3);}
-.bbjoy.js-halo .chev{width:40px;height:40px;overflow:hidden;color:transparent;}
-.bbjoy.js-halo .chev::after{content:"";position:absolute;width:40px;height:40px;border-radius:50%;border:3px solid var(--brk,#a7b0aa);border-color:var(--brk,#a7b0aa) transparent transparent transparent;transition:border-top-color .13s ease,filter .13s ease;}
-.bbjoy.js-halo .chev.up::after{top:0;left:0;transform:rotate(0);}
-.bbjoy.js-halo .chev.down::after{bottom:0;left:0;transform:rotate(180deg);}
-.bbjoy.js-halo .chev.left::after{top:0;left:0;transform:rotate(-90deg);}
-.bbjoy.js-halo .chev.right::after{top:0;right:0;transform:rotate(90deg);}
-.bbjoy.js-halo .chev.up{top:-2px;}.bbjoy.js-halo .chev.down{bottom:-2px;}.bbjoy.js-halo .chev.left{left:-4px;}.bbjoy.js-halo .chev.right{right:-4px;}
-.bbjoy.js-halo .chev.active::after{border-top-color:#3ecabd;filter:drop-shadow(0 0 5px rgba(62,202,189,.85));}
-.bbjoy.js-halo{--brk:#a2aca6;}
+.cpjoy.js-halo .chev{width:40px;height:40px;overflow:hidden;color:transparent;}
+.cpjoy.js-halo .chev::after{content:"";position:absolute;width:40px;height:40px;border-radius:50%;border:3px solid var(--brk,#a7b0aa);border-color:var(--brk,#a7b0aa) transparent transparent transparent;transition:border-top-color .13s ease,filter .13s ease;}
+.cpjoy.js-halo .chev.up::after{top:0;left:0;transform:rotate(0);}
+.cpjoy.js-halo .chev.down::after{bottom:0;left:0;transform:rotate(180deg);}
+.cpjoy.js-halo .chev.left::after{top:0;left:0;transform:rotate(-90deg);}
+.cpjoy.js-halo .chev.right::after{top:0;right:0;transform:rotate(90deg);}
+.cpjoy.js-halo .chev.up{top:-2px;}.cpjoy.js-halo .chev.down{bottom:-2px;}.cpjoy.js-halo .chev.left{left:-4px;}.cpjoy.js-halo .chev.right{right:-4px;}
+.cpjoy.js-halo .chev.active::after{border-top-color:#3ecabd;filter:drop-shadow(0 0 5px rgba(62,202,189,.85));}
+.cpjoy.js-halo{--brk:#a2aca6;}
 /* 06 chrome */
-.bbjoy.js-chrome .js-zone{width:174px;height:174px;margin:-87px 0 0 -87px;
+.cpjoy.js-chrome .js-zone{width:174px;height:174px;margin:-87px 0 0 -87px;
   background:linear-gradient(180deg,rgba(255,255,255,.30),rgba(255,255,255,0) 40%,rgba(0,0,0,.26)),repeating-conic-gradient(from 0deg,#c2c2c2 0deg 0.7deg,#d2d2d2 0.7deg 1.4deg),radial-gradient(circle,#bcbcbc,#a8a8a8 100%);
   box-shadow:inset 0 3px 6px rgba(255,255,255,.5),inset 0 -7px 13px rgba(0,0,0,.26),0 14px 26px -8px rgba(0,0,0,.4);}
-.bbjoy.js-chrome .js-nub{width:118px;height:118px;margin:-59px 0 0 -59px;transform:translate(var(--dx),var(--dy));
+.cpjoy.js-chrome .js-nub{width:118px;height:118px;margin:-59px 0 0 -59px;transform:translate(var(--dx),var(--dy));
   background:radial-gradient(circle at 50% 30%,#d2d2d2 0%,#6a6a6a 12%,#2a2a2a 40%,#141414 66%,#080808 100%);
   box-shadow:0 0 0 3px rgba(28,28,28,.9),inset 0 -7px 15px rgba(0,0,0,.5),0 10px 20px rgba(0,0,0,.5);}
-.bbjoy.js-chrome .js-nub::before{content:"";position:absolute;left:50%;top:13%;width:64%;height:42%;transform:translateX(-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(222,222,222,.92),rgba(222,222,222,0) 72%);}
-.bbjoy.js-chrome .chev{width:0;height:0;}
-.bbjoy.js-chrome .chev::after{content:"";position:absolute;width:0;height:0;transition:border-color .13s ease,filter .13s ease;}
-.bbjoy.js-chrome .chev.up::after{border-left:11px solid transparent;border-right:11px solid transparent;border-bottom:16px solid var(--tl,#0fddc0);left:-11px;top:-16px;}
-.bbjoy.js-chrome .chev.down::after{border-left:11px solid transparent;border-right:11px solid transparent;border-top:16px solid var(--tl,#0fddc0);left:-11px;top:0;}
-.bbjoy.js-chrome .chev.left::after{border-top:11px solid transparent;border-bottom:11px solid transparent;border-right:16px solid var(--tl,#0fddc0);top:-11px;left:-16px;}
-.bbjoy.js-chrome .chev.right::after{border-top:11px solid transparent;border-bottom:11px solid transparent;border-left:16px solid var(--tl,#0fddc0);top:-11px;left:0;}
-.bbjoy.js-chrome .chev.active::after{filter:drop-shadow(0 0 6px rgba(5,254,214,.9));}
-.bbjoy.js-chrome .chev.up{top:6px;left:50%;transform:translateX(-50%);}
-.bbjoy.js-chrome .chev.down{bottom:6px;left:50%;transform:translateX(-50%);}
-.bbjoy.js-chrome .chev.left{left:6px;top:50%;transform:translateY(-50%);}
-.bbjoy.js-chrome .chev.right{right:6px;top:50%;transform:translateY(-50%);}
-.bbjoy.js-chrome{--tl:#05fed6;}
+.cpjoy.js-chrome .js-nub::before{content:"";position:absolute;left:50%;top:13%;width:64%;height:42%;transform:translateX(-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(222,222,222,.92),rgba(222,222,222,0) 72%);}
+.cpjoy.js-chrome .chev{width:0;height:0;}
+.cpjoy.js-chrome .chev::after{content:"";position:absolute;width:0;height:0;transition:border-color .13s ease,filter .13s ease;}
+.cpjoy.js-chrome .chev.up::after{border-left:11px solid transparent;border-right:11px solid transparent;border-bottom:16px solid var(--tl,#0fddc0);left:-11px;top:-16px;}
+.cpjoy.js-chrome .chev.down::after{border-left:11px solid transparent;border-right:11px solid transparent;border-top:16px solid var(--tl,#0fddc0);left:-11px;top:0;}
+.cpjoy.js-chrome .chev.left::after{border-top:11px solid transparent;border-bottom:11px solid transparent;border-right:16px solid var(--tl,#0fddc0);top:-11px;left:-16px;}
+.cpjoy.js-chrome .chev.right::after{border-top:11px solid transparent;border-bottom:11px solid transparent;border-left:16px solid var(--tl,#0fddc0);top:-11px;left:0;}
+.cpjoy.js-chrome .chev.active::after{filter:drop-shadow(0 0 6px rgba(5,254,214,.9));}
+.cpjoy.js-chrome .chev.up{top:6px;left:50%;transform:translateX(-50%);}
+.cpjoy.js-chrome .chev.down{bottom:6px;left:50%;transform:translateX(-50%);}
+.cpjoy.js-chrome .chev.left{left:6px;top:50%;transform:translateY(-50%);}
+.cpjoy.js-chrome .chev.right{right:6px;top:50%;transform:translateY(-50%);}
+.cpjoy.js-chrome{--tl:#05fed6;}
 /* "Lively" trackball — the colour continuously shifts instead of staying static */
 @keyframes tbHue{from{filter:hue-rotate(0deg);}to{filter:hue-rotate(360deg);}}
-.bborb.lively,.lport-tball.lively{animation:tbHue 6s linear infinite;}
+.cporb.lively,.lport-tball.lively{animation:tbHue 6s linear infinite;}
 /* Matte "marble" trackball finishes (like a physical mouse trackball) — no glow */
-.bborb.marble,.lport-tball.marble,.bbtpad.bb-trackball.marble{
+.cporb.marble,.lport-tball.marble,.cptpad.cp-trackball.marble{
   box-shadow:inset 0 -5px 12px rgba(0,0,0,.55),inset 0 3px 7px rgba(255,255,255,.22),0 3px 8px rgba(0,0,0,.5)!important;}
-.bborb.pearl,.lport-tball.pearl,.bbtpad.bb-trackball.pearl{
+.cporb.pearl,.lport-tball.pearl,.cptpad.cp-trackball.pearl{
   background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.95),transparent 40%),
     radial-gradient(circle at 72% 76%,rgba(120,120,140,.45),transparent 52%),
     radial-gradient(circle at 50% 50%,#ececf2 0%,#c6c6d0 56%,#9a9aa8 100%)!important;}
-.bborb.onyx,.lport-tball.onyx,.bbtpad.bb-trackball.onyx{
+.cporb.onyx,.lport-tball.onyx,.cptpad.cp-trackball.onyx{
   background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.55),transparent 38%),
     radial-gradient(circle at 70% 74%,rgba(90,90,108,.5),transparent 52%),
     radial-gradient(circle at 50% 50%,#3c3c46 0%,#1c1c24 60%,#0a0a0e 100%)!important;}
 /* inset optical pad cursor variant (portCursor='pad') — a SQUARE pad */
-.bborbpad{position:absolute;border-radius:16px;z-index:8;touch-action:none;cursor:crosshair;overflow:hidden;
+.cporbpad{position:absolute;border-radius:16px;z-index:8;touch-action:none;cursor:crosshair;overflow:hidden;
   transform:translate(-50%,-50%);
   transition:transform .12s cubic-bezier(.34,1.56,.64,1),box-shadow .12s;
   background:
@@ -1408,12 +1376,12 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
     linear-gradient(175deg,#1c1c26,#0a0a12);
   border:2px solid var(--tpad-ring,rgba(255,255,255,.12));
   box-shadow:inset 0 2px 6px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06),0 1px 0 rgba(255,255,255,.05);}
-.bborbpad.engaged{transform:translate(-50%,-50%) scale(2.4);z-index:40;
+.cporbpad.engaged{transform:translate(-50%,-50%) scale(2.4);z-index:40;
   box-shadow:inset 0 2px 8px rgba(0,0,0,.7),0 0 0 2px var(--vs),0 10px 30px rgba(0,0,0,.7);}
 /* "pad" bloom mode — a bigger gridlined trackpad whose dot-grid blooms WITHIN it
    (instead of across the whole keyboard) */
-.bborbpad.padmode.engaged{transform:translate(-50%,-50%) scale(3.2);}
-.bborbpad.padmode::after{content:'';position:absolute;inset:0;pointer-events:none;opacity:0;
+.cporbpad.padmode.engaged{transform:translate(-50%,-50%) scale(3.2);}
+.cporbpad.padmode::after{content:'';position:absolute;inset:0;pointer-events:none;opacity:0;
   color:var(--tb-c,var(--v));
   background-image:
     radial-gradient(circle, currentColor 1.1px, transparent 1.5px),
@@ -1423,41 +1391,41 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   -webkit-mask:radial-gradient(circle at var(--mx,50%) var(--my,50%),#000 0%,#000 20%,transparent 56%);
           mask:radial-gradient(circle at var(--mx,50%) var(--my,50%),#000 0%,#000 20%,transparent 56%);
   transition:opacity .14s;}
-.bborbpad.padmode.engaged::after{opacity:.95;}
-.bbrbn-swipe-hint{
+.cporbpad.padmode.engaged::after{opacity:.95;}
+.cprbn-swipe-hint{
   position:absolute;left:50%;transform:translateX(-50%);
   font-size:24px;color:var(--dim);opacity:.45;white-space:nowrap;pointer-events:none;
 }
 /* ── Phase 5 — AI surfaces (only shown when CFG.aiAvailable) ── */
-.bbai-btn{position:absolute;display:flex;align-items:center;justify-content:center;
+.cpai-btn{position:absolute;display:flex;align-items:center;justify-content:center;
   border-radius:14px;background:linear-gradient(180deg,#2a2350,#1a1633);
   border:1px solid rgba(142,123,255,.5);box-shadow:0 2px 6px rgba(0,0,0,.5);z-index:6;}
-.bbai-btn svg{width:60%;height:60%;fill:var(--v);}
-.bbai-btn:active{background:rgba(142,123,255,.3);}
-.bbai-btn.on{background:var(--v);} .bbai-btn.on svg{fill:#fff;}
-.bbai-cmpl{color:var(--v)!important;font-weight:700;}
+.cpai-btn svg{width:60%;height:60%;fill:var(--v);}
+.cpai-btn:active{background:rgba(142,123,255,.3);}
+.cpai-btn.on{background:var(--v);} .cpai-btn.on svg{fill:#fff;}
+.cpai-cmpl{color:var(--v)!important;font-weight:700;}
 /* tone toolbar */
-.bbai-tb{position:absolute;display:none;align-items:center;gap:14px;z-index:7;
+.cpai-tb{position:absolute;display:none;align-items:center;gap:14px;z-index:7;
   background:linear-gradient(180deg,#15122a,#0d0b1c);border-bottom:1px solid rgba(142,123,255,.25);
   padding:0 18px;overflow-x:auto;white-space:nowrap;}
-.bbai-tb.show{display:flex;}
-.bbai-chip{flex:0 0 auto;padding:12px 26px;border-radius:18px;font-size:30px;font-weight:600;
+.cpai-tb.show{display:flex;}
+.cpai-chip{flex:0 0 auto;padding:12px 26px;border-radius:18px;font-size:30px;font-weight:600;
   color:#e9e7ff;background:rgba(142,123,255,.14);border:1px solid rgba(142,123,255,.34);}
-.bbai-chip:active{background:var(--v);color:#fff;}
+.cpai-chip:active{background:var(--v);color:#fff;}
 /* preview sheet */
-.bbai-sheet{position:absolute;left:0;top:0;width:100%;height:100%;z-index:30;display:none;
+.cpai-sheet{position:absolute;left:0;top:0;width:100%;height:100%;z-index:30;display:none;
   flex-direction:column;background:rgba(6,5,13,.93);backdrop-filter:blur(3px);padding:40px;}
-.bbai-sheet.show{display:flex;}
-.bbai-sheet .ttl{color:var(--v);font-size:30px;font-weight:700;letter-spacing:.04em;margin-bottom:18px;}
-.bbai-sheet .body{flex:1;overflow-y:auto;color:#f2f2f5;font-size:36px;line-height:1.42;
+.cpai-sheet.show{display:flex;}
+.cpai-sheet .ttl{color:var(--v);font-size:30px;font-weight:700;letter-spacing:.04em;margin-bottom:18px;}
+.cpai-sheet .body{flex:1;overflow-y:auto;color:#f2f2f5;font-size:36px;line-height:1.42;
   background:rgba(255,255,255,.05);border-radius:18px;padding:26px;border:1px solid rgba(255,255,255,.08);}
-.bbai-sheet .body.wait{color:var(--dim);font-style:italic;}
-.bbai-row{display:flex;gap:18px;margin-top:24px;}
-.bbai-act{flex:1;padding:26px;border-radius:18px;text-align:center;font-size:34px;font-weight:700;}
-.bbai-act.ins{background:var(--v);color:#fff;}
-.bbai-act.cxl{background:rgba(255,255,255,.08);color:#cfcdd8;}
+.cpai-sheet .body.wait{color:var(--dim);font-style:italic;}
+.cpai-row{display:flex;gap:18px;margin-top:24px;}
+.cpai-act{flex:1;padding:26px;border-radius:18px;text-align:center;font-size:34px;font-weight:700;}
+.cpai-act.ins{background:var(--v);color:#fff;}
+.cpai-act.cxl{background:rgba(255,255,255,.08);color:#cfcdd8;}
 
-@media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half,.bbk,.bbnk,.lport-key{transition:none;}}
+@media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half,.cpk,.cpnk,.lport-key{transition:none;}}
 </style>
 </head>
 <body>
@@ -1681,7 +1649,7 @@ const WORDS=("the to and of in is for that you it on with this was be "+
 "ryan saving sees singing spain tools typical universe warning wars wednesday admit attitude branch brazil "+
 "conducted decades dedicated definition drawing favor flag frame guest ha heaven independence institutions jackson kiss "+
 "load plot possibility random recovery rent replace represent reviews scenes seeking senator sentence teeth tips "+
-"trained understood academic academy accurate achieve adam afford andrew assume bbc bottle bunch category chat "+
+"trained understood academic academy accurate achieve adam afford andrew assume cpc bottle bunch category chat "+
 "cheese chemical clinton competitive detail diet em favourite fruit harder index item lane mess navy "+
 "normally occurred opposition parent permanent personally pleasure prefer programme representative scheme shift stood storage tank "+
 "tend tight transportation ultimately unlike weekly yard anybody assets basketball button candidates combat constitution consumer "+
@@ -1845,17 +1813,17 @@ const LAYOUTS={
   azerty:{ r1:'AZERTYUIOP', r2:'QSDFGHJKL', r3:'WXCVBNM' }
 };
 function activeLayout(){ return LAYOUTS[CFG.layout] || LAYOUTS.qwerty; }
-/* Palm / BlackBerry recreate their reference art as-is, and that includes WHICH
-   alt symbol each keycap carries: the Curve's phone-pad digits sit on W-E-R /
-   S-D-F / Z-X-C with its own symbol spread, the Tungsten keeps digits across
+/* Candy / Jelly recreate their reference art as-is, and that includes WHICH
+   alt symbol each keycap carries: Jelly's phone-pad digits sit on W-E-R /
+   S-D-F / Z-X-C with its own symbol spread, Candy keeps digits across
    the top row with its own set below. Keyed by letter (not position) so
    qwertz / azerty still map each symbol to the same letter. The alt layer both
    SHOWS and TYPES these, exactly like the default map it replaces. */
 const STYLE_ALTS={
-  palm:{Q:'1',W:'2',E:'3',R:'4',T:'5',Y:'6',U:'7',I:'8',O:'9',P:'0',
+  candy:{Q:'1',W:'2',E:'3',R:'4',T:'5',Y:'6',U:'7',I:'8',O:'9',P:'0',
         A:"'",S:'/',D:'+',F:'\u2013',G:'*',H:':',J:'"',K:';',L:'@',
         Z:'"',X:'/',C:'(',V:')',B:'!',N:"'",M:'?'},
-  blackberry:{Q:'#',W:'1',E:'2',R:'3',T:'(',Y:')',U:'_',I:'-',O:'*',P:'@',
+  jelly:{Q:'#',W:'1',E:'2',R:'3',T:'(',Y:')',U:'_',I:'-',O:'*',P:'@',
         A:'*',S:'4',D:'5',F:'6',G:'/',H:':',J:';',K:"'",L:'"',
         Z:'7',X:'8',C:'9',V:'?',B:'!',N:',',M:'.'}
 };
@@ -1909,7 +1877,7 @@ function updateCapsBar(){
     capsBarEl.classList.add('on');
     capsBarEl.style.setProperty('--caps',col);
     capsBarEl.style.setProperty('--caps-glow',col+'66');
-    capsBarEl.style.animation=batteryCharging?'bbcapspulse 2.2s ease-in-out infinite':'';
+    capsBarEl.style.animation=batteryCharging?'cpcapspulse 2.2s ease-in-out infinite':'';
     return;
   }
   capsBarEl.style.removeProperty('--caps');
@@ -1975,7 +1943,7 @@ const CFG={
   padSelectGestures:true,    // double-tap-drag = select, double-tap = select word, triple-tap = right-click
   multiGestures:true,        // two-finger swipe: vertical = volume, horizontal = jump caret by word
   ambientGlyph:false,        // ambient-light-reactive glyph brightness (sensor-driven)
-  modSymbols:false,          // ctrl/alt labels: false = text (BB-style), true = Mac glyphs ⌃/⌥
+  modSymbols:false,          // ctrl/alt labels: false = text, true = Mac glyphs ⌃/⌥
   keySound:'off',            // key click sound: 'off'|'clack'|'thock'|'tick'|'system'|'custom'
   keyStyle:'soft',           // LETTER keycap shape: soft | sharp | angled | candy | jellybean | blocky
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
@@ -2059,8 +2027,8 @@ function accelGain(delta){
   return 1 + a*2.2*Math.min(1, v/28);   // 1 (slow) → up to 1+2.2a (fast, saturates ~28px/frame)
 }
 
-/** Candy/Jellybean/Blocky are discrete-key shapes with no metallic fret rails. */
-function fretsOn(){ return ['candy','jellybean','blocky','palm','blackberry'].indexOf(CFG.keyStyle)<0; }
+/** Candy/Jelly/Jellybean/Blocky are discrete-key shapes with no metallic fret rails. */
+function fretsOn(){ return ['candy','jelly','jellybean','blocky'].indexOf(CFG.keyStyle)<0; }
 
 function computeLayout(){
   // No-fret shapes still keep a small gap between rows so the keys read as
@@ -2096,7 +2064,7 @@ function computeLayout(){
   // its height; the gaps push the keys down so the pad sits in a calmer band.
   const padTop=Math.max(0,CFG.padGapTop||0), padBot=Math.max(0,CFG.padGapBottom||0);
   // The engaged pad/orb pops out to up to 3.2x its resting size, centred on the
-  // function row's own middle - it needs real clearance above FUNC_Y or .bbkb's
+  // function row's own middle - it needs real clearance above FUNC_Y or .cpkb's
   // overflow:hidden clips its top half. With the suggestion row off (TH=0) there
   // was none at all, so enforce a floor regardless of the suggestion strip's height.
   const MIN_POP_CLEARANCE=140;
@@ -2159,8 +2127,8 @@ function startChinTips(el){
   chinTipTimer=setInterval(()=>{
     if(!el.isConnected){ clearInterval(chinTipTimer); chinTipTimer=null; return; }
     const tip=CHIN_TIPS[chinTipIdx++%CHIN_TIPS.length];
-    el.classList.add('bbchin-tip'); el.textContent=tip;
-    setTimeout(()=>{ if(el.isConnected){ el.classList.remove('bbchin-tip'); el.textContent=base; } }, 4500);
+    el.classList.add('cpchin-tip'); el.textContent=tip;
+    setTimeout(()=>{ if(el.isConnected){ el.classList.remove('cpchin-tip'); el.textContent=base; } }, 4500);
   }, 17000);
 }
 computeLayout();
@@ -2192,7 +2160,7 @@ function applyMag(strip){
    both directions, not just rightward). */
 function padStripEnds(strip){
   const half=Math.max(0,Math.round(strip.clientWidth/2)-40);
-  const mk=()=>{ const s=document.createElement('div'); s.className='bbrbn-sc spc';
+  const mk=()=>{ const s=document.createElement('div'); s.className='cprbn-sc spc';
     s.style.width=half+'px'; s.style.flex='0 0 '+half+'px'; return s; };
   strip.insertBefore(mk(),strip.firstChild);
   strip.appendChild(mk());
@@ -2211,20 +2179,20 @@ function refreshSugg(){
   ribbonEl.style.position='';
   // Symbol layout → numbers sit ABOVE each key column (1 over Q … 0 over P).
   if(keyMode==='sym'){ renderNumberRow(); return; }
-  if(keyMode!=='letters'){ ribbonEl.className='bbrbn'; ribbonEl.style.display='none'; return; }
+  if(keyMode!=='letters'){ ribbonEl.className='cprbn'; ribbonEl.style.display='none'; return; }
   ribbonEl.style.display='block';
   // User chose to keep punctuation in the strip instead of word suggestions.
   if(stripMode==='punct'&&!portEmoji){ renderCharStrip(PUNC_STRIP); return; }
   // Emoji mode: magnified emoji from the selected category scroll in the strip;
   // the key grid shows the category picker (see emojiCatEl / setMode('emoji')).
   if(portEmoji){
-    ribbonEl.className='bbrbn sc';
+    ribbonEl.className='cprbn sc';
     const list=(EMOJI_CATS[emojiCat]||EMOJI_CATS[0]).list;
     // Repeat the category several times and wrap on scroll so it feels infinite;
     // packed from the LEFT (no centring spacers, no empty gap).
     const REPS=14;
     for(let r=0;r<REPS;r++) list.forEach(e=>{
-      const it=document.createElement('div'); it.className='bbrbn-sc emo'; it.textContent=e;
+      const it=document.createElement('div'); it.className='cprbn-sc emo'; it.textContent=e;
       it.addEventListener('click',()=>{ if(bridge) bridge.commitText(e); typedBuffer+=e; curWord=''; fbKey(); });
       ribbonEl.appendChild(it);
     });
@@ -2249,23 +2217,23 @@ function refreshSugg(){
     const ff=fatFingerFix(w);
     if(ff && cands.indexOf(ff)<0) cands=[ff].concat(cands).slice(0,12);
   }
-  if(!CFG.codeMode && !cands.length){ ribbonEl.className='bbrbn'; ribbonEl.style.display='flex'; maybeCompleteChip(); return; }
+  if(!CFG.codeMode && !cands.length){ ribbonEl.className='cprbn'; ribbonEl.style.display='flex'; maybeCompleteChip(); return; }
   // Scrolling strip. In code mode it leads with quick code symbols (6a).
-  ribbonEl.className='bbrbn sc';
+  ribbonEl.className='cprbn sc';
   if(CFG.codeMode){
     CODE_SYMS.forEach(s=>{
-      const it=document.createElement('div'); it.className='bbrbn-sc'; it.style.opacity='.92'; it.textContent=s;
+      const it=document.createElement('div'); it.className='cprbn-sc'; it.style.opacity='.92'; it.textContent=s;
       it.addEventListener('click',()=>{ if(bridge) bridge.commitText(s); typedBuffer+=s; curWord='';
         fbKey(); refreshSugg(); });
       ribbonEl.appendChild(it);
     });
-    if(cands.length){ const sp=document.createElement('div'); sp.className='bbrbn-sep'; sp.style.cssText='display:inline-block;width:1px;height:60%;margin:0 10px;vertical-align:middle;'; ribbonEl.appendChild(sp); }
+    if(cands.length){ const sp=document.createElement('div'); sp.className='cprbn-sep'; sp.style.cssText='display:inline-block;width:1px;height:60%;margin:0 10px;vertical-align:middle;'; ribbonEl.appendChild(sp); }
   }
   const cap=curWord[0]&&curWord[0]!==curWord[0].toLowerCase();
   const mid=Math.floor(cands.length/2);
   cands.forEach((c,i)=>{
     const disp=cap?c.charAt(0).toUpperCase()+c.slice(1):c;
-    const it=document.createElement('div'); it.className='bbrbn-sc'+(i===mid?' pri':''); it.textContent=disp;
+    const it=document.createElement('div'); it.className='cprbn-sc'+(i===mid?' pri':''); it.textContent=disp;
     it.addEventListener('click',()=>{ acceptWord(c); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); });
     ribbonEl.appendChild(it);
   });
@@ -2281,11 +2249,11 @@ function renderCharStrip(chars){
   if(!ribbonEl) return;
   // Numbers / punctuation: equal-sized, NO magnification, spread EVENLY across the
   // full width (was left-aligned, which bunched them awkwardly to one side).
-  ribbonEl.className='bbrbn nomag punctrow';
+  ribbonEl.className='cprbn nomag punctrow';
   ribbonEl.style.display='flex';
   ribbonEl.onscroll=null;
   chars.forEach(ch=>{
-    const it=document.createElement('div'); it.className='bbrbn-sc fixed'; it.textContent=ch;
+    const it=document.createElement('div'); it.className='cprbn-sc fixed'; it.textContent=ch;
     it.addEventListener('click',()=>{
       emitChar(ch);
       typedBuffer+=ch; curWord=''; autoSpaceComma(ch);
@@ -2299,11 +2267,11 @@ function renderCharStrip(chars){
 /** Numbers row: each digit sits centred above its key column (1→Q … 0→P). */
 function renderNumberRow(){
   if(!ribbonEl) return;
-  ribbonEl.className='bbrbn'; ribbonEl.style.display='block'; ribbonEl.style.position='relative';
+  ribbonEl.className='cprbn'; ribbonEl.style.display='block'; ribbonEl.style.position='relative';
   NUM_STRIP.forEach((ch,i)=>{
     if(COL_X_CUR[i]==null) return;
     const x=COL_X_CUR[i]+KEY_W_CUR/2;
-    const it=document.createElement('div'); it.className='bbrbn-numkey'; it.textContent=ch;
+    const it=document.createElement('div'); it.className='cprbn-numkey'; it.textContent=ch;
     it.style.cssText='position:absolute;left:'+x+'px;top:50%;transform:translate(-50%,-50%);';
     it.addEventListener('click',()=>{ emitChar(ch); typedBuffer+=ch; curWord=''; fbKey(); });
     ribbonEl.appendChild(it);
@@ -2560,7 +2528,7 @@ const AI_TONES=[['rephrase','Rephrase'],['shorten','Shorten'],['formal','Formal'
 
 function buildAiUi(kb){
   // Small ✦ button at the right edge of the ribbon → toggles the tone toolbar.
-  aiBtnEl=document.createElement('div'); aiBtnEl.className='bbai-btn';
+  aiBtnEl=document.createElement('div'); aiBtnEl.className='cpai-btn';
   const bs=Math.round(SUGG_H*0.74);
   aiBtnEl.style.cssText='top:'+(Math.round((SUGG_H-bs)/2))+'px;left:'+(KBW-bs-14)+'px;width:'+bs+'px;height:'+bs+'px;';
   aiBtnEl.innerHTML=AI_ICON;
@@ -2568,20 +2536,20 @@ function buildAiUi(kb){
   kb.appendChild(aiBtnEl);
 
   // Tone toolbar — sits over the suggestion row when expanded.
-  aiTbEl=document.createElement('div'); aiTbEl.className='bbai-tb';
+  aiTbEl=document.createElement('div'); aiTbEl.className='cpai-tb';
   aiTbEl.style.cssText='left:0;top:0;width:'+KBW+'px;height:'+SUGG_H+'px;';
   AI_TONES.forEach(([k,label])=>{
-    const c=document.createElement('div'); c.className='bbai-chip'; c.textContent=label;
+    const c=document.createElement('div'); c.className='cpai-chip'; c.textContent=label;
     c.addEventListener('click',()=>doAiRewrite(k));
     aiTbEl.appendChild(c);
   });
   kb.appendChild(aiTbEl);
 
   // Full-keyboard preview sheet for rewrite results.
-  aiSheetEl=document.createElement('div'); aiSheetEl.className='bbai-sheet';
+  aiSheetEl=document.createElement('div'); aiSheetEl.className='cpai-sheet';
   aiSheetEl.style.height=KBH+'px';
   aiSheetEl.innerHTML='<div class="ttl">AI REWRITE</div><div class="body"></div>'+
-    '<div class="bbai-row"><div class="bbai-act cxl">Cancel</div><div class="bbai-act ins">Insert</div></div>';
+    '<div class="cpai-row"><div class="cpai-act cxl">Cancel</div><div class="cpai-act ins">Insert</div></div>';
   aiSheetEl.querySelector('.cxl').addEventListener('click',hideAiSheet);
   aiSheetEl.querySelector('.ins').addEventListener('click',insertAiResult);
   kb.appendChild(aiSheetEl);
@@ -2651,7 +2619,7 @@ function maybeCompleteChip(){
   const t=typedBuffer.replace(/\s+$/,'');
   if(!/[.!?]$|[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]$/u.test(t)) return;
   const chip=document.createElement('div');
-  chip.className='bbrbn-item primary bbai-cmpl'; chip.textContent='Complete';
+  chip.className='cprbn-item primary cpai-cmpl'; chip.textContent='Complete';
   chip.addEventListener('click',requestComplete);
   ribbonEl.append(chip);
 }
@@ -2779,7 +2747,7 @@ function buildJoystickDOM(style){
   else if(style==='reactor') inner='<div class="well layer"></div><div class="js-nub"></div>';
   else if(style==='halo') inner='<div class="ring-w layer"></div><div class="ring-k layer"></div><div class="ring-m layer"></div><div class="ring-ki layer"></div><div class="js-nub"></div>';
   else inner='<div class="js-nub"></div>';
-  return {cls:'bbjoy jstyle '+cls,
+  return {cls:'cpjoy jstyle '+cls,
     html:'<div class="js-scaler">'+chev+'<div class="js-zone">'+inner+'</div></div>'};
 }
 function attachJoystick(el){
@@ -3207,7 +3175,7 @@ function setCtrl(v){ ctrlOn=v; if(ctrlBtn) ctrlBtn.classList.toggle('active',v);
 function updateCtrlUi(){
   const map=CFG.ctrlCombos||{};
   const lit=ctrlOn?new Set(Object.keys(map).filter(k=>map[k]&&map[k]!=='none')):new Set();
-  document.querySelectorAll('.bbk.letterkey, .lport-key').forEach(k=>{
+  document.querySelectorAll('.cpk.letterkey, .lport-key').forEach(k=>{
     const s=k.querySelector('span'); if(!s) return;
     k.classList.toggle('ctrlhi', lit.has((s.textContent||'').trim().toLowerCase()));
   });
@@ -3482,7 +3450,7 @@ buildCols(document.getElementById('padR'),COLS_R,STAG_R);
 buildThumb(document.getElementById('thumbL'),THUMB_L);
 buildThumb(document.getElementById('thumbR'),THUMB_R);
 
-/* ── portrait: Passport key factory ─────────────── */
+/* ── portrait: key factory ─────────────── */
 /* ── Icon set — Lucide (Iconify), MIT, 24×24 stroke, fill:none via CSS ── */
 const SVG=s=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+s+'</svg>';
 const BKICON=SVG('<path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="18" x2="12" y1="9" y2="15"/><line x1="12" x2="18" y1="9" y2="15"/>');
@@ -3502,7 +3470,7 @@ let curFieldAction='return';   // action the focused field declares (pushed by t
 /** Effective action: the user's forced choice, else the field's own action. */
 function effEnterAction(){ const u=CFG.enterAction||'auto'; return (u&&u!=='auto')?u:(curFieldAction||'return'); }
 function enterIcon(){ return ACT_ICONS[effEnterAction()]||ENTERICON; }
-function updateEnterKey(){ document.querySelectorAll('.bbenter').forEach(el=>{ el.innerHTML=enterIcon(); }); }
+function updateEnterKey(){ document.querySelectorAll('.cpenter').forEach(el=>{ el.innerHTML=enterIcon(); }); }
 function setFieldAction(a){ curFieldAction=a||'return'; updateEnterKey(); }
 window.setFieldAction=setFieldAction;
 /* Icon set: Streamline Sharp (Iconify "streamline-sharp", CC BY 4.0). Authentic
@@ -3522,7 +3490,7 @@ const IC={
   undo:  SVG('<path fill="none" stroke="currentColor" stroke-width="1.5" d="M3 7v6h6M21 17a9 9 0 0 0-9-9a9 9 0 0 0-6 2.3L3 13"/>'),
   // tools-panel tab icons
   // Symbols: a 2×2 of typographic glyphs (⊤ ♪ & %); a small HTML grid, not an SVG.
-  sym:   '<div class="bbnav-sym"><span>&#8868;</span><span>&#9834;</span><span>&amp;</span><span>%</span></div>',
+  sym:   '<div class="cpnav-sym"><span>&#8868;</span><span>&#9834;</span><span>&amp;</span><span>%</span></div>',
   // AI: a magic wand with sparkles (shaft stroked, stars filled).
   ai:    SVG('<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M3.8 20.2 13.4 10.6"/>'+
              '<path fill="currentColor" stroke="none" d="M16.6 2.2 17.75 5.15 20.7 6.3 17.75 7.45 16.6 10.4 15.45 7.45 12.5 6.3 15.45 5.15Z"/>'+
@@ -3547,15 +3515,15 @@ function showKeyPopup(x,y,w,h,ch){
 }
 function hideKeyPopup(){ if(kbPopupEl) kbPopupEl.style.display='none'; }
 
-function mkBBkey(opt){
+function mkCPkey(opt){
   const {x,y,w,h,p,a,fn,right,icon,row,col,slot,isPunc,isSym}=opt;
   const d=document.createElement('button'); d.type='button';
   const isLetter=!fn&&!!p&&!isPunc&&!isSym;   // alphabetic keys get the soft/sharp style
   const isEnter=fn===ENTER;
-  d.className='bbk'+(right?' r':'')+(fn==='space'?' bbspace':'')+(isPunc?' bbpunc':'')+(isLetter?' letterkey':'')+(isEnter?' bbenter':'')+(fn===BKSP?' bbbksp':'');
+  d.className='cpk'+(right?' r':'')+(fn==='space'?' cpspace':'')+(isPunc?' cppunc':'')+(isLetter?' letterkey':'')+(isEnter?' cpenter':'')+(fn===BKSP?' cpbksp':'');
   d.style.cssText='left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px';
   // Column index, for keyStyles whose cap shape varies by column (e.g. the
-  // "blackberry" smile-curve arc). Harmless on every other shape.
+  // "jelly" smile-curve arc). Harmless on every other shape.
   if(isLetter&&col!=null) d.dataset.col=col;
   let span=null;
   // The Enter key renders a CONTEXTUAL action glyph (search/send/go/…); everything
@@ -3571,7 +3539,7 @@ function mkBBkey(opt){
     // to the corner — so holding alt shows/types the alternate characters in place.
     let altEl=null;
     if(a&&!isPunc&&!isSym){
-      altEl=document.createElement('span'); altEl.className='bbka'; altEl.textContent=a;
+      altEl=document.createElement('span'); altEl.className='cpka'; altEl.textContent=a;
       altEl.style.display=(CFG.altGlyphs&&keyMode==='letters')?'block':'none';
       d.appendChild(altEl);
     }
@@ -3705,8 +3673,8 @@ function buildPortrait(){
   ribbonEl=null; clipPanelEl=null; ohHandleEl=null;
   aiBtnEl=null; aiTbEl=null; aiSheetEl=null; orbEl=null; emojiCatEl=null; padBloomEl=null;
   const host=document.getElementById('portkb'); host.innerHTML='';
-  const fit=document.createElement('div'); fit.className='bbfit';
-  const kb=document.createElement('div'); kb.className='bbkb'+((CFG.keyStyle&&CFG.keyStyle!=='soft')?(' '+CFG.keyStyle):'');
+  const fit=document.createElement('div'); fit.className='cpfit';
+  const kb=document.createElement('div'); kb.className='cpkb'+((CFG.keyStyle&&CFG.keyStyle!=='soft')?(' '+CFG.keyStyle):'');
   kb.style.height=KBH+'px';
   fit.appendChild(kb); host.appendChild(fit);
   attachScrubClear(kb);   // wipe back-and-forth across the keys to clear the field
@@ -3714,7 +3682,7 @@ function buildPortrait(){
   /* ── opaque backdrop behind the keys (the strip above stays see-through) ── */
   const casebg=document.createElement('div');
   const flatRail=CFG.rails&&CFG.railShape==='flat';
-  casebg.className='bbcasebg'+(CFG.rails?' railed':'')+(flatRail?' flatrail':'');
+  casebg.className='cpcasebg'+(CFG.rails?' railed':'')+(flatRail?' flatrail':'');
   casebg.style.cssText='top:'+CASE_TOP+'px;height:'+(KBH-CASE_TOP)+'px;';
   kb.appendChild(casebg);
   caseBgEl=casebg;
@@ -3722,7 +3690,7 @@ function buildPortrait(){
   /* curved-down side cheeks for the extended-keyboard depth look — only with ROUNDED rails */
   if(CFG.rails&&!flatRail){
     ['l','r'].forEach(s=>{
-      const ch=document.createElement('div'); ch.className='bbcheek '+s;
+      const ch=document.createElement('div'); ch.className='cpcheek '+s;
       ch.style.cssText='top:'+CASE_TOP+'px;height:'+(KBH-CASE_TOP)+'px;';
       kb.appendChild(ch);
     });
@@ -3731,14 +3699,14 @@ function buildPortrait(){
   /* ── Reference layout: top suggestion strip, then function strip ── */
 
   // Row A — scrolling word/emoji suggestion strip (top), with dock magnification.
-  ribbonEl=document.createElement('div'); ribbonEl.className='bbrbn';
+  ribbonEl=document.createElement('div'); ribbonEl.className='cprbn';
   ribbonEl.style.cssText='left:0;top:0;width:'+KBW+'px;height:'+SUGG_H+'px;';
   ribbonEl.style.display='none';
   ribbonEl.addEventListener('scroll',()=>applyMag(ribbonEl),{passive:true});
   kb.appendChild(ribbonEl);
 
   // Row B — function strip: icons + cursor pad + ctrl/alt, all on the key grid.
-  const fstrip=document.createElement('div'); fstrip.className='bbfstrip';
+  const fstrip=document.createElement('div'); fstrip.className='cpfstrip';
   fstrip.style.cssText='top:'+FUNC_Y+'px;height:'+FUNC_H+'px;';
 
   shiftBtn =mkFicon(IC.shift,null);
@@ -3791,7 +3759,7 @@ function buildPortrait(){
     const cx=Math.round(KEY_AREA_L+KEY_AREA_W/2);   // centre over the key grid (one-hand aware)
     if(CFG.portCursor==='orb'){
       // violet glowing trackball orb — tinted by the trackball colour
-      orbEl.className='bborb'+(CFG.trackballLively?' lively':'');
+      orbEl.className='cporb'+(CFG.trackballLively?' lively':'');
       orbEl.style.cssText='left:'+cx+'px;top:50%;width:'+sz+'px;height:'+sz+'px;';
       applyTbFinish(orbEl);
       attachOrb(orbEl);
@@ -3805,7 +3773,7 @@ function buildPortrait(){
       attachJoystick(orbEl);
     } else {
       // square inset optical pad (default) — same surface colourway as elsewhere
-      orbEl.className='bborbpad';
+      orbEl.className='cporbpad';
       orbEl.style.cssText='left:'+cx+'px;top:50%;width:'+sz+'px;height:'+sz+'px;';
       attachOrb(orbEl);
     }
@@ -3900,7 +3868,7 @@ function buildPortrait(){
      directly on the function strip (Emoji was redundant with the emoji icon). */
 
   /* ── metallic bezel (top lip removed per design) ── */
-  const bezel=document.createElement('div'); bezel.className='bbbezel';
+  const bezel=document.createElement('div'); bezel.className='cpbezel';
   bezel.style.cssText='top:'+BEZEL_Y+'px;height:'+BEZEL+'px';
   kb.appendChild(bezel);
 
@@ -3908,7 +3876,7 @@ function buildPortrait(){
   if(CFG.rails){
     const caseH=BEZEL_Y+BEZEL-CASE_TOP;
     [[0,RAIL],[KBW-RAIL,RAIL]].forEach(([lft,w])=>{
-      const r=document.createElement('div'); r.className='bbrail';
+      const r=document.createElement('div'); r.className='cprail';
       r.style.cssText='left:'+lft+'px;top:'+CASE_TOP+'px;height:'+caseH+'px;width:'+w+'px;background:var(--rail-bg)';
       kb.appendChild(r);
     });
@@ -3918,10 +3886,10 @@ function buildPortrait(){
   if(OH_W>0){
     const caseH=BEZEL_Y+BEZEL-CASE_TOP;
     const railL=(CFG.oneHandSide==='left')?0:(KBW-OH_W);
-    const rail=document.createElement('div'); rail.className='bboh-rail';
+    const rail=document.createElement('div'); rail.className='cpoh-rail';
     rail.style.cssText='left:'+railL+'px;top:'+CASE_TOP+'px;height:'+caseH+'px;width:'+OH_W+'px;';
-    const lbl=document.createElement('div'); lbl.className='bboh-lbl';
-    lbl.innerHTML='<span class="bboh-x">'+CFG.oneHandMult+'×</span><span class="bboh-hint">tap&nbsp;·&nbsp;hold to flip</span>';
+    const lbl=document.createElement('div'); lbl.className='cpoh-lbl';
+    lbl.innerHTML='<span class="cpoh-x">'+CFG.oneHandMult+'×</span><span class="cpoh-hint">tap&nbsp;·&nbsp;hold to flip</span>';
     rail.appendChild(lbl);
     let lpT=0,longed=false;
     const startLP=()=>{ longed=false; lpT=setTimeout(()=>{ longed=true; flipOneHandSide(); },480); };
@@ -3939,15 +3907,15 @@ function buildPortrait(){
     if(CFG.symRow)      fretRows.push(FR_SYM_Y);  // fret above the sym/number row
     if(CFG.puncRow)     fretRows.push(FR4_Y);     // fret above the punctuation row
     fretRows.forEach(fy=>{
-      const fr=document.createElement('div'); fr.className='bbfret';
-      // Passport-style: frets run edge-to-edge (full width), under the rails.
+      const fr=document.createElement('div'); fr.className='cpfret';
+      // Frets run edge-to-edge (full width), under the rails.
       fr.style.cssText='left:0;width:'+KBW+'px;top:'+fy+'px;height:'+CFG.fretH+'px';
       kb.appendChild(fr);
     });
   }
 
   /* ── key press popup bubble ── */
-  kbPopupEl=document.createElement('div'); kbPopupEl.className='bbk-popup';
+  kbPopupEl=document.createElement('div'); kbPopupEl.className='cpk-popup';
   kbPopupEl.appendChild(document.createElement('span'));
   kb.appendChild(kbPopupEl);
 
@@ -3956,7 +3924,7 @@ function buildPortrait(){
   if(CFG.adaptiveRow){
     const ad=adaptiveChars();
     ad.forEach((c,i)=>{
-      kb.appendChild(mkBBkey({
+      kb.appendChild(mkCPkey({
         x:COL_X_CUR[i], y:ADP_Y, w:KEY_W_CUR, h:ADP_ROW_H,
         p:c.p, a:c.a, right:i>=5, row:0, col:i, slot:i, isSym:true
       }));
@@ -3966,7 +3934,7 @@ function buildPortrait(){
   /* ── optional symbol/number row (above QWERTY, own fret via FR_SYM_Y) ── */
   if(CFG.symRow){
     SYM_CHARS.forEach((ch,i)=>{
-      kb.appendChild(mkBBkey({
+      kb.appendChild(mkCPkey({
         x:COL_X_CUR[i], y:SYM_Y, w:KEY_W_CUR, h:SYM_ROW_H,
         p:ch, a:SYM_ALT[i], right:i>=5, row:0, col:i, slot:i, isSym:true
       }));
@@ -3977,34 +3945,34 @@ function buildPortrait(){
   const LAY=activeLayout();
   const row1=LAY.r1.split('');
   const num ='1234567890'.split('');
-  row1.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R1_Y,w:KEY_W_CUR,h:R1H_CUR,p:c,a:altFor(c,num[i]),right:i>=5,row:1,col:i,slot:slot++})));
+  row1.forEach((c,i)=>kb.appendChild(mkCPkey({x:COL_X_CUR[i],y:R1_Y,w:KEY_W_CUR,h:R1H_CUR,p:c,a:altFor(c,num[i]),right:i>=5,row:1,col:i,slot:slot++})));
 
   const row2=LAY.r2.split('');
   const sym2='@#$_&-+()/'.split('');
-  row2.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R2_Y,w:KEY_W_CUR,h:R2H_CUR,p:c,a:altFor(c,sym2[i]),right:i>=5,row:2,col:i,slot:slot++})));
-  kb.appendChild(mkBBkey({x:COL_X_CUR[9],y:R2_Y,w:KEY_W_CUR,h:R2H_CUR,fn:BKSP,icon:BKICON,right:true}));
+  row2.forEach((c,i)=>kb.appendChild(mkCPkey({x:COL_X_CUR[i],y:R2_Y,w:KEY_W_CUR,h:R2H_CUR,p:c,a:altFor(c,sym2[i]),right:i>=5,row:2,col:i,slot:slot++})));
+  kb.appendChild(mkCPkey({x:COL_X_CUR[9],y:R2_Y,w:KEY_W_CUR,h:R2H_CUR,fn:BKSP,icon:BKICON,right:true}));
 
   const r3=LAY.r3.split('');
   const row3L=r3.slice(0,4), row3R=r3.slice(4,7);
   const sym3a=['*','"',"'",'!'], sym3b=[':',';','?'];
-  row3L.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:altFor(c,sym3a[i]),row:3,col:i,slot:slot++})));
+  row3L.forEach((c,i)=>kb.appendChild(mkCPkey({x:COL_X_CUR[i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:altFor(c,sym3a[i]),row:3,col:i,slot:slot++})));
   // full-width spacebar — pull RIGHT inserts a comma, pull LEFT inserts a period
-  // (the swipe gesture is handled in mkBBkey's fire()).
-  kb.appendChild(mkBBkey({x:SP_X,y:SP_Y,w:SP_W,h:SP_H,fn:'space'}));
-  row3R.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[6+i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:altFor(c,sym3b[i]),right:true,row:3,col:6+i,slot:slot++})));
-  kb.appendChild(mkBBkey({x:COL_X_CUR[9],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,fn:ENTER,icon:ENTERICON,right:true}));
+  // (the swipe gesture is handled in mkCPkey's fire()).
+  kb.appendChild(mkCPkey({x:SP_X,y:SP_Y,w:SP_W,h:SP_H,fn:'space'}));
+  row3R.forEach((c,i)=>kb.appendChild(mkCPkey({x:COL_X_CUR[6+i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:altFor(c,sym3b[i]),right:true,row:3,col:6+i,slot:slot++})));
+  kb.appendChild(mkCPkey({x:COL_X_CUR[9],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,fn:ENTER,icon:ENTERICON,right:true}));
 
   /* CAPS-lock LED tab — flush under the spacebar, centred on it, hanging into
      the bezel above the chin. Lights up (capsColor) when caps-lock is on. */
   capsBarEl=null;
   if(CFG.capsBar!==false){
-    // BlackBerry's space bar is CSS-dropped 19px (matching its column arc's
-    // deepest point, see .bbkb.blackberry .bbk.bbspace) - follow it down here
+    // Jelly's space bar is CSS-dropped 19px (matching its column arc's
+    // deepest point, see .cpkb.jelly .cpk.cpspace) - follow it down here
     // too, or the LED tab is left behind and fuses into the cap's new position.
-    const spDrop=CFG.keyStyle==='blackberry'?19:0;
+    const spDrop=CFG.keyStyle==='jelly'?19:0;
     const cw=Math.round(SP_W*0.34), cx=Math.round(SP_X+(SP_W-cw)/2);
     const cy=SP_Y+SP_H+spDrop, ch=Math.min(26, Math.max(14, BEZEL+SP_Y+SP_H<BEZEL_Y? BEZEL : 22));
-    capsBarEl=document.createElement('div'); capsBarEl.className='bbcaps'+(capsLock?' on':'');
+    capsBarEl=document.createElement('div'); capsBarEl.className='cpcaps'+(capsLock?' on':'');
     capsBarEl.style.cssText='left:'+cx+'px;top:'+cy+'px;width:'+cw+'px;height:'+ch+'px;';
     kb.appendChild(capsBarEl);
     updateCapsBar();
@@ -4018,7 +3986,7 @@ function buildPortrait(){
   /* ── optional punctuation key row ── */
   if(CFG.puncRow){
     PUNC_CHARS.forEach((ch,i)=>{
-      kb.appendChild(mkBBkey({
+      kb.appendChild(mkCPkey({
         x:COL_X_CUR[i], y:PUNC_Y, w:KEY_W_CUR, h:PUNC_ROW_H,
         p:ch, right:i>=5, row:4, col:i, slot:slot++, isPunc:true
       }));
@@ -4027,7 +3995,7 @@ function buildPortrait(){
 
   /* ── bottom chin — fixed engraved "BALIGA" (uppercase) for now ── */
   if(chinShown()){
-    chinEl=document.createElement('div'); chinEl.className='bbchin';
+    chinEl=document.createElement('div'); chinEl.className='cpchin';
     // With a skin set, the chin reaches UP to the bottom edge of the last key row
     // (it absorbs the bezel band) so the texture is continuous and wraps around the
     // caps light (which sits above at z-index 8). Text stays in the lower chin band
@@ -4067,18 +4035,18 @@ function getStickers(){ let s=CFG.chinStickers; if(typeof s==='string'){ try{ s=
 function saveStickers(arr){ CFG.chinStickers=arr; if(bridge&&bridge.onStickersChanged){ try{ bridge.onStickersChanged(JSON.stringify(arr)); }catch(e){} } }
 function renderChinStickers(host, regionTop, regionH){
   const arr=getStickers();
-  chinDecoEl=document.createElement('div'); chinDecoEl.className='bbchindeco'+(CFG.chinEdit?' editing':'');
+  chinDecoEl=document.createElement('div'); chinDecoEl.className='cpchindeco'+(CFG.chinEdit?' editing':'');
   chinDecoEl.style.cssText='left:0;top:'+regionTop+'px;width:'+KBW+'px;height:'+regionH+'px;';
   host.appendChild(chinDecoEl);
   const edit=!!CFG.chinEdit;
   arr.forEach((st)=>{
-    const el=document.createElement('div'); el.className='bbsticker'; el.textContent=st.e;
+    const el=document.createElement('div'); el.className='cpsticker'; el.textContent=st.e;
     const place=()=>{ el.style.left=((st.x!=null?st.x:.5)*KBW)+'px'; el.style.top=((st.y!=null?st.y:.5)*regionH)+'px';
       el.style.transform='translate(-50%,-50%) rotate('+(st.r||0)+'deg) scale('+(st.s||1)+')'; };
     place(); chinDecoEl.appendChild(el);
     if(!edit) return;
-    const del=document.createElement('div'); del.className='bbsticker-x'; del.textContent='×'; el.appendChild(del);
-    const handle=document.createElement('div'); handle.className='bbsticker-h'; el.appendChild(handle);
+    const del=document.createElement('div'); del.className='cpsticker-x'; del.textContent='×'; el.appendChild(del);
+    const handle=document.createElement('div'); handle.className='cpsticker-h'; el.appendChild(handle);
     function scaleNow(){ const r=chinDecoEl.getBoundingClientRect(); return (r.width/KBW)||1; }
     function centre(){ const r=el.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }
     let mode='', sx=0, sy=0, cxp=0, cyp=0, baseDist=1, baseAng=0, baseS=1, baseR=0;
@@ -4111,7 +4079,7 @@ function rebuildChinDeco(host,regionTop,regionH){ if(chinDecoEl&&chinDecoEl.pare
 let zoomEl=null, zoomOpen=true;
 /** A small pill that re-opens the sticker editor after it's been dismissed. */
 function renderZoomReopen(host, regionTop){
-  const chip=document.createElement('div'); chip.className='bbzoom-reopen';
+  const chip=document.createElement('div'); chip.className='cpzoom-reopen';
   chip.textContent='✎ Stickers';
   chip.style.top=(regionTop-64)+'px';
   chip.addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation();
@@ -4121,20 +4089,20 @@ function renderZoomReopen(host, regionTop){
 function renderZoomEditor(host, regionTop, regionH){
   const Z=3;
   const stageH=Math.min(Math.round(regionH*Z)+30, Math.round(KBH*0.55));
-  zoomEl=document.createElement('div'); zoomEl.className='bbzoom';
+  zoomEl=document.createElement('div'); zoomEl.className='cpzoom';
   zoomEl.style.height=stageH+'px';
-  const label=document.createElement('div'); label.className='bbzoom-label'; label.textContent='Sticker editor';
+  const label=document.createElement('div'); label.className='cpzoom-label'; label.textContent='Sticker editor';
   // Dismiss button — closes the magnified editor so the preview is visible again.
-  const close=document.createElement('div'); close.className='bbzoom-close'; close.textContent='Done ✓';
+  const close=document.createElement('div'); close.className='cpzoom-close'; close.textContent='Done ✓';
   close.addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation();
     zoomOpen=false; if(zoomEl&&zoomEl.parentNode) zoomEl.parentNode.removeChild(zoomEl);
     renderZoomReopen(host, regionTop); });
   zoomEl.appendChild(close);
-  const stage=document.createElement('div'); stage.className='bbzoom-stage';
-  const world=document.createElement('div'); world.className='bbzoom-world';
+  const stage=document.createElement('div'); stage.className='cpzoom-stage';
+  const world=document.createElement('div'); world.className='cpzoom-world';
   const worldW=KBW*Z, worldH=Math.max(regionH*Z, stageH);
   world.style.width=worldW+'px'; world.style.height=worldH+'px';
-  const guide=document.createElement('div'); guide.className='bbchin-guide'; world.appendChild(guide);
+  const guide=document.createElement('div'); guide.className='cpchin-guide'; world.appendChild(guide);
   stage.appendChild(world);
   zoomEl.appendChild(stage); zoomEl.appendChild(label);
   host.appendChild(zoomEl);
@@ -4143,30 +4111,30 @@ function renderZoomEditor(host, regionTop, regionH){
   function applyPan(){ world.style.transform='translateX('+(-panX)+'px)'; vp.style.left=(panX/worldW*mapW)+'px'; }
   // minimap
   const mapW=380, mapH=Math.max(34,Math.round(mapW*regionH/KBW));
-  const map=document.createElement('div'); map.className='bbzoom-map';
+  const map=document.createElement('div'); map.className='cpzoom-map';
   map.style.cssText='width:'+mapW+'px;height:'+mapH+'px;';
-  const vp=document.createElement('div'); vp.className='bbzoom-map-vp';
+  const vp=document.createElement('div'); vp.className='cpzoom-map-vp';
   vp.style.width=(KBW/worldW*mapW)+'px';
   map.appendChild(vp);
   zoomEl.appendChild(map);
   const arr=getStickers();
   function unit(){ const r=world.getBoundingClientRect(); return (r.width/worldW)||1; }
   function mapDots(){
-    [...map.querySelectorAll('.bbzoom-map-dot')].forEach(x=>x.remove());
-    arr.forEach(st=>{ const dpt=document.createElement('div'); dpt.className='bbzoom-map-dot';
+    [...map.querySelectorAll('.cpzoom-map-dot')].forEach(x=>x.remove());
+    arr.forEach(st=>{ const dpt=document.createElement('div'); dpt.className='cpzoom-map-dot';
       dpt.style.left=((st.x!=null?st.x:.5)*mapW)+'px'; dpt.style.top=((st.y!=null?st.y:.5)*mapH)+'px';
       map.appendChild(dpt); });
   }
   function rebuild(){
-    [...world.querySelectorAll('.bbsticker')].forEach(x=>x.remove());
+    [...world.querySelectorAll('.cpsticker')].forEach(x=>x.remove());
     arr.forEach(st=>{
-      const el=document.createElement('div'); el.className='bbsticker'; el.textContent=st.e;
+      const el=document.createElement('div'); el.className='cpsticker'; el.textContent=st.e;
       const place=()=>{ el.style.left=((st.x!=null?st.x:.5)*worldW)+'px';
         el.style.top=((st.y!=null?st.y:.5)*worldH)+'px';
         el.style.transform='translate(-50%,-50%) rotate('+(st.r||0)+'deg) scale('+((st.s||1)*Z)+')'; };
       place(); el.style.cursor='move'; el.style.touchAction='none'; world.appendChild(el);
-      const del=document.createElement('div'); del.className='bbsticker-x'; del.textContent='\u00d7'; el.appendChild(del);
-      const handle=document.createElement('div'); handle.className='bbsticker-h'; el.appendChild(handle);
+      const del=document.createElement('div'); del.className='cpsticker-x'; del.textContent='\u00d7'; el.appendChild(del);
+      const handle=document.createElement('div'); handle.className='cpsticker-h'; el.appendChild(handle);
       let mode='', sx=0, sy=0, cxp=0, cyp=0, baseDist=1, baseAng=0, baseS=1, baseR=0;
       del.addEventListener('pointerdown',e=>{ e.stopPropagation();
         const i=arr.indexOf(st); if(i>=0) arr.splice(i,1);
@@ -4216,7 +4184,7 @@ function renderZoomEditor(host, regionTop, regionH){
 window.renderChinStickers=renderChinStickers;
 
 function scalePortrait(){
-  const fit=document.querySelector('.bbfit'), kb=document.querySelector('.bbkb');
+  const fit=document.querySelector('.cpfit'), kb=document.querySelector('.cpkb');
   if(!fit||!kb) return;
   const baseS=fit.clientWidth/KBW;
   fit.style.height=(KBH*baseS)+'px';
@@ -4262,14 +4230,14 @@ const AI_ICONS={
   grammar:'<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17L9 5.5 14.5 17M5.7 12.5h6.6"/><path d="M15 14.5l2.4 2.4L21.5 12"/></g></svg>'
 };
 function makeRail(items){
-  const rail=document.createElement('div'); rail.className='bbrail';
+  const rail=document.createElement('div'); rail.className='cprail';
   items.forEach(function(it){ const b=document.createElement('div'); b.className='ric'; b.innerHTML=it[1]; rail.appendChild(b); });
   return rail;
 }
 
 function showClipboard(){
-  const kbEl=document.querySelector('.bbkb'); if(!kbEl) return;
-  if(!clipPanelEl){ clipPanelEl=document.createElement('div'); clipPanelEl.className='bbclip'; kbEl.appendChild(clipPanelEl); }
+  const kbEl=document.querySelector('.cpkb'); if(!kbEl) return;
+  if(!clipPanelEl){ clipPanelEl=document.createElement('div'); clipPanelEl.className='cpclip'; kbEl.appendChild(clipPanelEl); }
   // Cover the ENTIRE keyboard (suggestion strip + keys + chin) so the whole area
   // is the picker and no strip peeks above it (matches the reference).
   clipPanelEl.style.top='0px';
@@ -4283,23 +4251,23 @@ function hideClipboard(){ if(clipPanelEl) clipPanelEl.classList.remove('show'); 
 function buildClipboard(){
   if(!clipPanelEl) return;
   clipPanelEl.innerHTML='';
-  const body=document.createElement('div'); body.className='bbclip-body'; clipBodyEl=body;
+  const body=document.createElement('div'); body.className='cpclip-body'; clipBodyEl=body;
   // Bottom nav: seven icon+label tabs, then the filled Done pill. Handwriting (Draw)
   // is gone; Stickers takes its slot before Voice, and Sign stays.
-  const nav=document.createElement('div'); nav.className='bbclip-nav';
+  const nav=document.createElement('div'); nav.className='cpclip-nav';
   const NAV_TABS=[['clip','Clipboard',IC.clip],['gif','GIFs','GIF'],['sym','Symbols',IC.sym],
     ['ai','AI',IC.ai],['sticker','Stickers',IC.sticker],['voice','Voice',IC.mic],['sign','Sign',IC.pen]];
   NAV_TABS.forEach(function(t){
     const id=t[0], label=t[1], icon=t[2];
-    const el=document.createElement('div'); el.className='bbclip-navtab'+(panelTab===id?' on':'');
-    const ic=document.createElement('div'); ic.className='bbnav-ic';
-    ic.innerHTML=/^\s*</.test(icon)?icon:'<span class="bbnav-txt">'+icon+'</span>';
-    const lb=document.createElement('div'); lb.className='bbnav-lb'; lb.textContent=label;
+    const el=document.createElement('div'); el.className='cpclip-navtab'+(panelTab===id?' on':'');
+    const ic=document.createElement('div'); ic.className='cpnav-ic';
+    ic.innerHTML=/^\s*</.test(icon)?icon:'<span class="cpnav-txt">'+icon+'</span>';
+    const lb=document.createElement('div'); lb.className='cpnav-lb'; lb.textContent=label;
     el.append(ic,lb);
     el.addEventListener('click',()=>{ panelTab=id; buildClipboard(); });
     nav.appendChild(el);
   });
-  const done=document.createElement('div'); done.className='bbclip-done'; done.innerHTML=IC.check+'<span>Done</span>';
+  const done=document.createElement('div'); done.className='cpclip-done'; done.innerHTML=IC.check+'<span>Done</span>';
   done.addEventListener('click',hideClipboard); nav.appendChild(done);
   clipPanelEl.append(body,nav);   // body fills; nav pinned at the bottom
   if(panelTab==='gif'){ renderGifTab(); return; }
@@ -4315,7 +4283,7 @@ function buildClipboard(){
 function renderClipTab(){
   let clips=[];
   try{ clips=JSON.parse((bridge&&bridge.clipHistory)?bridge.clipHistory():'[]')||[]; }catch(e){ clips=[]; }
-  const flow=document.createElement('div'); flow.className='bbclip-flow sc';
+  const flow=document.createElement('div'); flow.className='cpclip-flow sc';
   if(!clips.length){
     const SAMPLES=[
       ['How it works','Copy text in any app and it lands here automatically, newest first.'],
@@ -4323,14 +4291,14 @@ function renderClipTab(){
       ['Tidy up','Swipe a card down to forget it. Everything stays on your device.']
     ];
     SAMPLES.forEach(function(s){
-      const card=document.createElement('div'); card.className='bbclip-card sample';
-      const hd=document.createElement('div'); hd.className='bbclip-shdr'; hd.textContent=s[0];
-      const t=document.createElement('div'); t.className='bbclip-stip'; t.textContent=s[1];
+      const card=document.createElement('div'); card.className='cpclip-card sample';
+      const hd=document.createElement('div'); hd.className='cpclip-shdr'; hd.textContent=s[0];
+      const t=document.createElement('div'); t.className='cpclip-stip'; t.textContent=s[1];
       card.append(hd,t); flow.appendChild(card);
     });
     clipBodyEl.appendChild(flow);
     flow.addEventListener('scroll',()=>applyFlowMag(flow),{passive:true});
-    centerFlowPad(flow); const f0=flow.querySelector('.bbclip-card'); if(f0) centerStripOn(flow,f0); applyFlowMag(flow); return;
+    centerFlowPad(flow); const f0=flow.querySelector('.cpclip-card'); if(f0) centerStripOn(flow,f0); applyFlowMag(flow); return;
   }
   // Loop the coverflow when there's more than one clip: render THREE copies of the
   // set (prev/current/next) and, on scroll, silently jump back by exactly one set's
@@ -4339,8 +4307,8 @@ function renderClipTab(){
   const loop=clips.length>1;
   const renderList=loop?clips.concat(clips,clips):clips;
   renderList.forEach(function(txt){
-    const card=document.createElement('div'); card.className='bbclip-card';
-    const t=document.createElement('div'); t.className='bbclip-ctext'; t.textContent=txt;
+    const card=document.createElement('div'); card.className='cpclip-card';
+    const t=document.createElement('div'); t.className='cpclip-ctext'; t.textContent=txt;
     card.append(t);
     const insert=()=>{ if(bridge) bridge.commitText(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); };
     const remove=()=>{ if(bridge&&bridge.clipDelete) bridge.clipDelete(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del'); buildClipboard(); };
@@ -4355,7 +4323,7 @@ function renderClipTab(){
   });
   clipBodyEl.appendChild(flow);
   centerFlowPad(flow);
-  const cards=[...flow.querySelectorAll('.bbclip-card')];
+  const cards=[...flow.querySelectorAll('.cpclip-card')];
   const startCard=cards[loop?clips.length:0];
   if(startCard) centerStripOn(flow,startCard);
   applyFlowMag(flow);
@@ -4384,14 +4352,14 @@ function renderClipTab(){
 function renderGifTab(){
   let names=[];
   try{ names=JSON.parse((bridge&&bridge.gifList)?bridge.gifList():'[]')||[]; }catch(e){ names=[]; }
-  const wrap=document.createElement('div'); wrap.className='bbgif-wrap';
+  const wrap=document.createElement('div'); wrap.className='cpgif-wrap';
   wrap.appendChild(makeRail([['search',IC_SEARCH],['recents',IC_RECENTS]]));
-  const scroll=document.createElement('div'); scroll.className='bbgif-scroll';
-  const grid=document.createElement('div'); grid.className='bbgif-masonry';
+  const scroll=document.createElement('div'); scroll.className='cpgif-scroll';
+  const grid=document.createElement('div'); grid.className='cpgif-masonry';
   const H=[210,272,320,182,250,300,224,286,190,262,306,236];
   if(names.length){
     names.forEach(function(n,i){
-      const cell=document.createElement('div'); cell.className='bbgif-cell'; cell.style.height=H[i%H.length]+'px';
+      const cell=document.createElement('div'); cell.className='cpgif-cell'; cell.style.height=H[i%H.length]+'px';
       const img=document.createElement('img'); img.src='https://gifs.clackpad.local/'+encodeURIComponent(n); img.alt='';
       cell.appendChild(img);
       cell.addEventListener('click',()=>{ if(bridge&&bridge.insertGif) bridge.insertGif(n);
@@ -4400,7 +4368,7 @@ function renderGifTab(){
     });
   } else {
     for(let i=0;i<12;i++){
-      const cell=document.createElement('div'); cell.className='bbgif-cell'; cell.style.height=H[i%H.length]+'px';
+      const cell=document.createElement('div'); cell.className='cpgif-cell'; cell.style.height=H[i%H.length]+'px';
       cell.addEventListener('click',()=>{ if(bridge&&bridge.openSettingsSection) bridge.openSettingsSection('gifs'); hideClipboard(); });
       grid.appendChild(cell);
     }
@@ -4417,19 +4385,19 @@ function renderAiEmpty(){
     ['Ai','OpenAI','API key'],['An','Anthropic','API key'],['GA','Google AI','API key'],
     ['Gr','Groq','API key'],['OR','OpenRouter','API key']
   ];
-  const wrap=document.createElement('div'); wrap.className='bbai-empty';
-  const h=document.createElement('div'); h.className='bbai-empty-h'; h.textContent='Add on-device AI';
-  const sub=document.createElement('div'); sub.className='bbai-empty-sub';
+  const wrap=document.createElement('div'); wrap.className='cpai-empty';
+  const h=document.createElement('div'); h.className='cpai-empty-h'; h.textContent='Add on-device AI';
+  const sub=document.createElement('div'); sub.className='cpai-empty-sub';
   sub.textContent='Rewrite, proofread and smart-reply run right on your phone. Pick a model it can handle, or connect your own API key.';
-  const car=document.createElement('div'); car.className='bbai-carousel';
+  const car=document.createElement('div'); car.className='cpai-carousel';
   const LOCK='<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M6 10V7a6 6 0 0 1 12 0v3M4.5 10h15v10.5h-15z"/></svg>';
   MODELS.forEach(function(m){
-    const c=document.createElement('div'); c.className='bbai-chipm';
+    const c=document.createElement('div'); c.className='cpai-chipm';
     c.innerHTML='<div class="lock">'+LOCK+'</div><div class="badge">'+m[0]+'</div>'+
       '<div class="nm">'+m[1]+'</div><div class="tag">'+m[2]+'</div>';
     car.appendChild(c);
   });
-  const btn=document.createElement('div'); btn.className='bbai-getbtn';
+  const btn=document.createElement('div'); btn.className='cpai-getbtn';
   btn.innerHTML='<span>Get models for your phone</span>'+
     '<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 12h15M13 6l6 6-6 6"/></svg>';
   btn.addEventListener('click',()=>{
@@ -4443,10 +4411,10 @@ function renderAiEmpty(){
 /** "AI" tab: a row of tall action cards (rewrite/tone), or (no model) the carousel. */
 function renderAiTab(){
   if(!CFG.aiAvailable){ renderAiEmpty(); return; }
-  const cards=document.createElement('div'); cards.className='bbai-cards';
+  const cards=document.createElement('div'); cards.className='cpai-cards';
   AI_TONES.forEach(function(t){
     const k=t[0], label=t[1];
-    const c=document.createElement('div'); c.className='bbai-card';
+    const c=document.createElement('div'); c.className='cpai-card';
     const wm=document.createElement('div'); wm.className='wm'; wm.innerHTML=AI_ICONS[k]||IC.ai;
     const ic=document.createElement('div'); ic.className='ic'; ic.innerHTML=AI_ICONS[k]||IC.ai;
     const lb=document.createElement('div'); lb.className='lb'; lb.textContent=label;
@@ -4461,18 +4429,18 @@ function renderAiTab(){
  *  insert; the panel stays open so you can drop several in a row. */
 let symCat=0;
 function renderSymbolsTab(){
-  const wrap=document.createElement('div'); wrap.className='bbsym-wrap';
-  const cats=document.createElement('div'); cats.className='bbsym-cats';
+  const wrap=document.createElement('div'); wrap.className='cpsym-wrap';
+  const cats=document.createElement('div'); cats.className='cpsym-cats';
   SYMBOL_CATS.forEach(function(c,i){
-    const chip=document.createElement('div'); chip.className='bbsym-cat'+(i===symCat?' on':''); chip.textContent=c.name;
+    const chip=document.createElement('div'); chip.className='cpsym-cat'+(i===symCat?' on':''); chip.textContent=c.name;
     chip.addEventListener('click',()=>{ symCat=i; buildClipboard(); });
     cats.appendChild(chip);
   });
   wrap.appendChild(cats);
-  const scroll=document.createElement('div'); scroll.className='bbsym-scroll';
-  const grid=document.createElement('div'); grid.className='bbsym-grid';
+  const scroll=document.createElement('div'); scroll.className='cpsym-scroll';
+  const grid=document.createElement('div'); grid.className='cpsym-grid';
   (SYMBOL_CATS[symCat]||SYMBOL_CATS[0]).chars.forEach(function(ch){
-    const cell=document.createElement('div'); cell.className='bbsym-cell'; cell.textContent=ch;
+    const cell=document.createElement('div'); cell.className='cpsym-cell'; cell.textContent=ch;
     cell.addEventListener('click',()=>{ if(bridge) bridge.commitText(ch); typedBuffer+=ch; curWord='';
       if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
     grid.appendChild(cell);
@@ -4484,12 +4452,12 @@ window.showSymbols=showSymbols;
 /** "Stickers" tab: search + favourites rail, then two rows of stickers scrolling
  *  sideways. Tap to drop one in; the panel stays open to add several in a row. */
 function renderStickersTab(){
-  const wrap=document.createElement('div'); wrap.className='bbstk-wrap';
+  const wrap=document.createElement('div'); wrap.className='cpstk-wrap';
   wrap.appendChild(makeRail([['search',IC_SEARCH],['fav',IC_STAR]]));
-  const scroll=document.createElement('div'); scroll.className='bbstk-scroll';
-  const grid=document.createElement('div'); grid.className='bbstk-grid';
+  const scroll=document.createElement('div'); scroll.className='cpstk-scroll';
+  const grid=document.createElement('div'); grid.className='cpstk-grid';
   LAND_STICKERS.forEach(function(s){
-    const cell=document.createElement('div'); cell.className='bbstk-cell'; cell.textContent=s;
+    const cell=document.createElement('div'); cell.className='cpstk-cell'; cell.textContent=s;
     cell.addEventListener('click',()=>{ if(bridge) bridge.commitText(s); typedBuffer+=s; curWord='';
       if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
     grid.appendChild(cell);
@@ -4502,18 +4470,18 @@ window.showStickers=showStickers;
 /* ── Voice dictation tab ─────────────────────────────────────────────────── */
 let voiceState='off', voicePartialEl=null, voiceMicEl=null, voiceRingEls=null;
 function renderVoiceTab(){
-  const wrap=document.createElement('div'); wrap.className='bbvoice';
+  const wrap=document.createElement('div'); wrap.className='cpvoice';
   voiceRingEls=[0.30,0.52,0.74,0.96].map(function(f){
-    const r=document.createElement('div'); r.className='bbvoice-ring'+(voiceState==='on'?' on':''); r._f=f;
+    const r=document.createElement('div'); r.className='cpvoice-ring'+(voiceState==='on'?' on':''); r._f=f;
     wrap.appendChild(r); return r;
   });
-  voiceMicEl=document.createElement('div'); voiceMicEl.className='bbvoice-mic'+(voiceState==='on'?' on':'');
+  voiceMicEl=document.createElement('div'); voiceMicEl.className='cpvoice-mic'+(voiceState==='on'?' on':'');
   voiceMicEl.innerHTML=VOICE_MIC;
   voiceMicEl.addEventListener('click',()=>{ if(bridge&&bridge.startVoice) bridge.startVoice(); });
   wrap.appendChild(voiceMicEl);
-  voicePartialEl=document.createElement('div'); voicePartialEl.className='bbvoice-partial'; wrap.appendChild(voicePartialEl);
+  voicePartialEl=document.createElement('div'); voicePartialEl.className='cpvoice-partial'; wrap.appendChild(voicePartialEl);
   if(voiceState==='on'||voiceState==='error'){
-    const status=document.createElement('div'); status.className='bbvoice-status';
+    const status=document.createElement('div'); status.className='cpvoice-status';
     status.textContent = voiceState==='on' ? 'Listening, tap to stop' : 'Enable the mic in Clackpad Config under Voice';
     wrap.appendChild(status);
   }
@@ -4537,15 +4505,15 @@ window.showVoice=showVoice;
 /* ── Sign (draw → image) tab ─────────────────────────────────────────────── */
 let signCanvas=null, signCtx=null, signStrokes=[], signInsertEl=null;
 function renderSignTab(){
-  const wrap=document.createElement('div'); wrap.className='bbsign';
-  const cv=document.createElement('canvas'); cv.className='bbsign-canvas'; wrap.appendChild(cv);
-  const hint=document.createElement('div'); hint.className='bbsign-hint';
+  const wrap=document.createElement('div'); wrap.className='cpsign';
+  const cv=document.createElement('canvas'); cv.className='cpsign-canvas'; wrap.appendChild(cv);
+  const hint=document.createElement('div'); hint.className='cpsign-hint';
   hint.textContent='Sign with your finger, then insert to drop it in as an image.';
   wrap.appendChild(hint);
-  const xBtn=document.createElement('div'); xBtn.className='bbsign-tool bbsign-x'; xBtn.innerHTML=IC_X;
+  const xBtn=document.createElement('div'); xBtn.className='cpsign-tool cpsign-x'; xBtn.innerHTML=IC_X;
   xBtn.addEventListener('click',hideClipboard);
-  const clrBtn=document.createElement('div'); clrBtn.className='bbsign-tool bbsign-clear'; clrBtn.innerHTML=IC_DOCPEN;
-  const ins=document.createElement('div'); ins.className='bbsign-insert'; ins.innerHTML=IC.check+'<span>Insert</span>'; signInsertEl=ins;
+  const clrBtn=document.createElement('div'); clrBtn.className='cpsign-tool cpsign-clear'; clrBtn.innerHTML=IC_DOCPEN;
+  const ins=document.createElement('div'); ins.className='cpsign-insert'; ins.innerHTML=IC.check+'<span>Insert</span>'; signInsertEl=ins;
   wrap.append(xBtn,clrBtn,ins);
   clipBodyEl.appendChild(wrap);
   requestAnimationFrame(function(){
@@ -4586,7 +4554,7 @@ function addLongPress(el, fn){
 /** Symmetric end-padding so the first & last cards can sit dead-centre — cleaner
  *  and more predictable than the suggestion-strip half-spacers. */
 function centerFlowPad(flow){
-  const cardW=620+52;   // card width + L/R margin (keep in sync with .bbclip-card)
+  const cardW=620+52;   // card width + L/R margin (keep in sync with .cpclip-card)
   const pad=Math.max(24, Math.round((flow.clientWidth-cardW)/2));
   flow.style.paddingLeft=pad+'px'; flow.style.paddingRight=pad+'px';
 }
@@ -4622,11 +4590,11 @@ function applyFlowMag(flow){
 }
 
 function buildNumpad(){
-  const kbEl=document.querySelector('.bbkb');
+  const kbEl=document.querySelector('.cpkb');
   if(!kbEl) return;
   if(!numpadEl){
     numpadEl=document.createElement('div');
-    numpadEl.className='bbnumpad';
+    numpadEl.className='cpnumpad';
     kbEl.appendChild(numpadEl);
   }
   numpadEl.style.top=FR1_Y+'px';
@@ -4642,7 +4610,7 @@ function buildNumpad(){
   ];
   NPKEYS.forEach(k=>{
     const btn=document.createElement('button');
-    btn.type='button'; btn.className='bbnk'+(k.fn==='abc'?' fn':'');
+    btn.type='button'; btn.className='cpnk'+(k.fn==='abc'?' fn':'');
     if(k.icon){
       btn.innerHTML=k.icon;
       const svg=btn.querySelector('svg');
@@ -5156,7 +5124,7 @@ function attachLandPad(el,geom){
 }
 
 function attachToolbarPad(el){
-  const glow=el.querySelector('.bbtpad-glow');
+  const glow=el.querySelector('.cptpad-glow');
   let lx=null, ly=null, ax=0, ay=0, moved=false, sx=0, sy=0;
   const STEP=18, STEPV=26;
   function gpos(x,y){ const r=el.getBoundingClientRect(); if(glow){glow.style.left=(x-r.left)+'px';glow.style.top=(y-r.top)+'px';} }
@@ -5188,7 +5156,7 @@ function attachScrubClear(kb){
   kb.addEventListener('pointerdown',e=>{
     // Only ever scrub when the gesture STARTS on a key — never on the trackpad,
     // toolbar or suggestion strip (that was tripping delete/undo while panning).
-    const onKey=e.target&&e.target.closest&&e.target.closest('.bbk.letterkey');
+    const onKey=e.target&&e.target.closest&&e.target.closest('.cpk.letterkey');
     if(!onKey){ id=-1; return; }
     id=e.pointerId; lastX=segStart=e.clientX; dir=0; reversals=0; t0=Date.now();
   },{passive:true});
@@ -5219,11 +5187,11 @@ function scrubClear(){
 }
 function showUndoFlash(old){
   if(!ribbonEl) return;
-  ribbonEl.className='bbrbn'; ribbonEl.innerHTML=''; ribbonEl.style.display='flex';
-  const lbl=document.createElement('div'); lbl.className='bbrbn-swipe-hint';
+  ribbonEl.className='cprbn'; ribbonEl.innerHTML=''; ribbonEl.style.display='flex';
+  const lbl=document.createElement('div'); lbl.className='cprbn-swipe-hint';
   lbl.style.cssText='position:relative;left:0;transform:none;flex:1;font-size:28px;';
   lbl.textContent='Cleared';
-  const undo=document.createElement('div'); undo.className='bbrbn-item primary';
+  const undo=document.createElement('div'); undo.className='cprbn-item primary';
   undo.style.cssText='flex:0 0 auto;margin:6px 4px;'; undo.textContent='Undo';
   undo.addEventListener('click',()=>{ if(old&&bridge){ bridge.commitText(old); typedBuffer=old; } refreshSugg(); });
   ribbonEl.append(lbl,undo);
@@ -5234,7 +5202,7 @@ function flashMsg(msg){
   ribbonEl.innerHTML='';
   ribbonEl.style.display='flex';
   const lbl=document.createElement('div');
-  lbl.className='bbrbn-swipe-hint';
+  lbl.className='cprbn-swipe-hint';
   lbl.style.cssText='position:relative;left:0;transform:none;flex:1;font-size:28px;';
   lbl.textContent=msg; ribbonEl.appendChild(lbl);
   clearTimeout(flashMsg._t); flashMsg._t=setTimeout(refreshSugg,1800);
@@ -5401,14 +5369,14 @@ function decodeGlide(visited){
 
 function showGlideRibbon(cands){
   if(!ribbonEl||!cands.length) return;
-  ribbonEl.className='bbrbn';   // clean (non-scrolling) chips so they render reliably
+  ribbonEl.className='cprbn';   // clean (non-scrolling) chips so they render reliably
   ribbonEl.innerHTML='';
   ribbonEl.style.display='flex';
   const cap=shiftOn||capsLock||typedBuffer.length===0||/[.!?]\s$/.test(typedBuffer)||/\n$/.test(typedBuffer);
   const mkGItem=(word,isPrimary)=>{
     const text=cap?word.charAt(0).toUpperCase()+word.slice(1):word;
     const el=document.createElement('div');
-    el.className='bbrbn-item'+(isPrimary?' primary':'');
+    el.className='cprbn-item'+(isPrimary?' primary':'');
     el.textContent=text;
     // tapping an alternative swaps it for the word glide just auto-typed
     el.addEventListener('click',()=>{
@@ -5418,7 +5386,7 @@ function showGlideRibbon(cands){
     });
     return el;
   };
-  const sep=()=>{ const s=document.createElement('div'); s.className='bbrbn-sep'; return s; };
+  const sep=()=>{ const s=document.createElement('div'); s.className='cprbn-sep'; return s; };
   if(cands.length===1){
     ribbonEl.append(mkGItem(cands[0],true));
   } else if(cands.length===2){

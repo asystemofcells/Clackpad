@@ -11,7 +11,7 @@ import android.graphics.drawable.Drawable
 /**
  * The actual optical trackpad seen straight-on (orthogonal) — a flat rounded
  * square tinted by [tint], with a soft top sheen and a faint dot/line grid, just
- * like the real `.bborbpad`. Optional [ringColor] draws a rounded-rect frame
+ * like the real `.cporbpad`. Optional [ringColor] draws a rounded-rect frame
  * around it (the ring), never a circle.
  */
 class PerspectivePad(
