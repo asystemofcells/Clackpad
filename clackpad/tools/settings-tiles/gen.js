@@ -132,6 +132,12 @@ async function main() {
   // ── EXACT: case colourway ──
   for (const cw of ['black', 'silver', 'violet', 'forest', 'red', 'grey'])
     await render('tile_cw_' + cw, { colorway: cw }, keysCrop);
+  // ── EXACT: case colourway per key style, so the colour tiles show the shape the
+  //    user actually has selected (soft keeps using the plain tile_cw_* above) ──
+  const CW_STYLES = ['sharp', 'angled', 'candy', 'jelly', 'holo'];
+  for (const st of CW_STYLES)
+    for (const cw of ['black', 'silver', 'violet', 'forest', 'red', 'grey'])
+      await render('tile_cw_' + st + '_' + cw, { colorway: cw, keyStyle: st }, keysCrop);
   // ── EXACT: quick themes (the full preset bundle, rendered for real) ──
   const THEMES = {
     ortho:   { colorway: 'black',  keyStyle: 'holo',   fretColorway: 'silver' },
@@ -180,6 +186,8 @@ def save(im,n):
     im.save(os.path.join(OUT,n+'.png'),optimize=True)
     print('wrote',n, os.path.getsize(os.path.join(OUT,n+'.png'))//1024,'KB')
 for n in ['tile_cw_black','tile_cw_silver','tile_cw_violet','tile_cw_forest','tile_cw_red','tile_cw_grey',
+         ]+['tile_cw_%s_%s'%(s,c) for s in ['sharp','angled','candy','jelly','holo']
+                                  for c in ['black','silver','violet','forest','red','grey']]+[
           'tile_theme_ortho','tile_theme_classic','tile_theme_playful','tile_theme_fast','tile_theme_vintage',
           'tile_fret_silver','tile_fret_black','tile_fret_violet','tile_fret_forest','tile_fret_gold',
           'tile_chin_default','tile_chin_leather','tile_chin_carbon','tile_chin_marble',

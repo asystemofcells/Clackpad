@@ -2689,6 +2689,9 @@ class SettingsActivity : Activity() {
     // The candy/jelly-only "Keycap size" slider row; keyShapeCards toggles its
     // visibility in place when the shape changes (avoids a scroll-jumping rebuild).
     private var capSizeRow: LinearLayout? = null
+    // Re-fills the Keys & Case Colour tiles for the current key style; keyShapeCards
+    // invokes it so the colour tiles swap shape in place (no section rebuild).
+    private var cwTileRefresh: (() -> Unit)? = null
 
     /**
      * Two faces, one section. AT REST: the real trackpad row, shown as an actual
@@ -3105,7 +3108,13 @@ class SettingsActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             if (exact) {
                 val vName = if (value.isEmpty()) "default" else value
-                val id = drawableId("tile_${family}_$vName")
+                // Case-colourway tiles exist per key style (tile_cw_<style>_<cw>) so the
+                // tile shows the shape the user actually has; soft uses the plain tile.
+                val styled = if (family == "cw") {
+                    val st = KbConfig.keyStyle(prefs)
+                    if (st != "soft") drawableId("tile_cw_${st}_$vName") else 0
+                } else 0
+                val id = if (styled != 0) styled else drawableId("tile_${family}_$vName")
                 if (id != 0) {
                     frame.addView(ImageView(this).apply {
                         setImageResource(id); scaleType = ImageView.ScaleType.CENTER_CROP
@@ -3224,6 +3233,12 @@ class SettingsActivity : Activity() {
                 }?.label ?: ""
         }
         restyleTiles()
+        if (family == "cw" && exact) cwTileRefresh = {
+            tiles.forEach { t ->
+                if (!t.isCustom) fillTile(t.frame, t.value,
+                    options.firstOrNull { it.value == t.value }?.swatch, null)
+            }
+        }
         scroller.addView(rowv)
         return scroller
     }
@@ -3559,6 +3574,8 @@ class SettingsActivity : Activity() {
                 restyleTiles(); notifyChanged()   // live preview updates; no scroll jump
                 // Show the cap-size slider only for the sculpted candy/jelly caps.
                 capSizeRow?.visibility = if (key == "candy" || key == "jelly") View.VISIBLE else View.GONE
+                // Swap the colour tiles below to renders of the newly picked shape.
+                cwTileRefresh?.invoke()
             }
             rowv.addView(outer)
         }

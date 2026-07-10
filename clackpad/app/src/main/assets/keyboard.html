@@ -578,7 +578,15 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
   box-shadow:inset 0 4px 7px rgba(0,0,0,.78),inset 0 1px 0 rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.5);}
 
 /* "Holo" — no cap at all: no shape, no bevel, no tint, just the bare glyph
-   floating over the deck. Frets are hidden for this style too (see fretsOn()). */
+   floating over the deck. Frets are hidden for this style too (see fretsOn()).
+   The DECK carries the colourway wash instead (keys have no faces to tint) so
+   picking a colour still visibly restyles the board; Full Black's pitch-#000
+   override below wins over this. */
+.cpkb.holo .cpcasebg,.cpkb.holo .cpcasebg.railed,.cpkb.holo .cpcasebg.railed.flatrail{
+  background:
+    linear-gradient(var(--key-tint),var(--key-tint)),
+    radial-gradient(120% 70% at 50% 0%,rgba(255,255,255,.05),transparent 60%),
+    #0a0a0c;}
 .cpkb.holo .cpk,.cpkb.holo .cpk.r{background:none;box-shadow:none;border:none;}
 .cpkb.holo .cpk.pressed{box-shadow:none;filter:brightness(1.35);}
 .cpkb.holo .cpk.cpspace{clip-path:none;background:none;box-shadow:none;}
