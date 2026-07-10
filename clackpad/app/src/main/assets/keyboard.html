@@ -804,9 +804,9 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
   0%,100%{box-shadow:0 8px 22px rgba(0,0,0,.55),0 0 0 0 rgba(142,123,255,.55);}
   50%{box-shadow:0 8px 22px rgba(0,0,0,.55),0 0 0 11px rgba(142,123,255,0);}
 }
-.ctrlpop{position:absolute;z-index:60;pointer-events:none;transform:translate(-50%,-138%);
-  background:linear-gradient(180deg,var(--v),#5a49c9);border:2px solid rgba(255,255,255,.38);
-  color:#fff;border-radius:999px;padding:13px 30px;font-size:30px;font-weight:800;
+.ctrlpop{position:absolute;z-index:60;pointer-events:none;transform:translate(-50%,0);
+  background:linear-gradient(180deg,var(--v),#5a49c9);border:2px solid rgba(255,255,255,.42);
+  color:#fff;border-radius:999px;padding:16px 36px;font-size:34px;font-weight:800;
   letter-spacing:.16em;text-transform:uppercase;
   animation:ctrlpoppulse 1.5s ease-out infinite;}
 /* Key press popup bubble */
@@ -1983,6 +1983,7 @@ let panelTab='clip';   // bottom panel tab: 'clip' (clipboard) | 'gif' (My GIFs)
 let aiBtnEl=null, aiTbEl=null, aiSheetEl=null, aiPending='';
 let symBtn=null, emojiBtn=null, cursorBtn=null, altBtn=null, punctBtn=null;
 let ctrlOn=false, ctrlBtn=null, ctrlHeld=false, ctrlUsed=false;   // ctrl modifier for copy/paste/select-all/undo…
+let ctrlLock=false;   // sticky ctrl (double-tap ctrl) — mirrors altLock
 const keyReg=[];
 
 /* ── runtime config ── */
@@ -3012,20 +3013,20 @@ function pressKey(reg, forceUpper){
     typedBuffer+=ch; curWord=''; checkAutoCap(); refreshSugg(); return;
   }
   // ctrl modifier: a letter becomes a command (Ctrl+C/V/X/A/Z/Y …) sent to the field.
-  // While ctrl is physically held, stay engaged so several combos fire in a row;
-  // a one-shot tap clears after this key.
+  // While ctrl is physically held, OR sticky-locked (double-tap), stay engaged so
+  // several combos fire in a row; a plain one-shot tap clears after this key.
   if(ctrlOn&&reg.p&&/[a-z]/i.test(reg.p)){
     const combo=(CFG.ctrlCombos||{})[reg.p.toLowerCase()];
     if(combo&&combo!=='none'){
       if(bridge&&bridge.keyCombo) bridge.keyCombo(reg.p.toLowerCase());
       if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
       ctrlUsed=true;
-      if(!ctrlHeld) setCtrl(false);
+      if(!ctrlHeld&&!ctrlLock) setCtrl(false);
       return;
     }
     // Unmapped letter: no command; a one-shot ctrl is consumed, then the letter
     // types normally.
-    if(!ctrlHeld) setCtrl(false);
+    if(!ctrlHeld&&!ctrlLock) setCtrl(false);
   }
   if(keyMode==='letters'){
     // apostrophe / punctuation as a key's alt glyph closes a lone "i" → "I"
@@ -3277,7 +3278,16 @@ function setAltLock(v){ altLock=v; altOn=v;
   if(altBtn){ altBtn.classList.toggle('active',v); altBtn.classList.toggle('lock',v); }
   if(lpAltBtn){ lpAltBtn.classList.toggle('active',v); lpAltBtn.classList.toggle('lock',v); }
   repaintKeys(); }
-function setCtrl(v){ ctrlOn=v; if(ctrlBtn) ctrlBtn.classList.toggle('active',v); if(lpCtrlBtn) lpCtrlBtn.classList.toggle('active',v); updateCtrlUi(); }
+function setCtrl(v){ ctrlOn=v; if(!v) ctrlLock=false;   // dropping ctrl clears sticky-ctrl too
+  if(ctrlBtn){ ctrlBtn.classList.toggle('active',v); ctrlBtn.classList.toggle('lock',ctrlLock); }
+  if(lpCtrlBtn){ lpCtrlBtn.classList.toggle('active',v); lpCtrlBtn.classList.toggle('lock',ctrlLock); }
+  updateCtrlUi(); }
+/** Sticky ctrl (double-tap ctrl): stays engaged across several combos until
+ *  double-tapped again — mirrors setAltLock's shift-lock-style pattern. */
+function setCtrlLock(v){ ctrlLock=v; ctrlOn=v;
+  if(ctrlBtn){ ctrlBtn.classList.toggle('active',v); ctrlBtn.classList.toggle('lock',v); }
+  if(lpCtrlBtn){ lpCtrlBtn.classList.toggle('active',v); lpCtrlBtn.classList.toggle('lock',v); }
+  updateCtrlUi(); }
 /** While ctrl is engaged: light every mapped combo key and pin a "ctrl" pill above
    the ctrl button, so the mode and the available commands are both visible. */
 function updateCtrlUi(){
@@ -3292,7 +3302,12 @@ function updateCtrlUi(){
   if(ctrlOn&&btn&&btn.parentElement){
     if(!pop){ pop=document.createElement('div'); pop.className='ctrlpop'; pop.textContent='ctrl'; btn.parentElement.appendChild(pop); }
     pop.style.left=(btn.offsetLeft+btn.offsetWidth/2)+'px';
-    pop.style.top=btn.offsetTop+'px';
+    // Pin near the very TOP of the board, not just above the ctrl key — the key
+    // sits in the function row exactly where the pressing thumb is, so a popup
+    // anchored close to it gets covered by the thumb. FUNC_Y (>=140, the pad's
+    // own pop-out clearance floor) guarantees this is always inside the visible,
+    // un-clipped keyboard area regardless of suggestion-row state.
+    pop.style.top=(portMode?(10-FUNC_Y):btn.offsetTop-140)+'px';
   } else if(pop){ pop.remove(); }
 }
 function setMode(mode){
@@ -3505,6 +3520,7 @@ function resetForNewField(){
   if(capsLock && typeof setCapsLock==='function') setCapsLock(false);
   if(typeof setShift==='function') setShift(false);
   if((altOn||altLock) && typeof setAlt==='function') setAlt(false);
+  if((ctrlOn||ctrlLock) && typeof setCtrl==='function') setCtrl(false);
   // Clear the local buffer FIRST so realBefore()'s fallback (typedBuffer.slice)
   // reads EMPTY, not the previous field's leftover text, when the new field blocks
   // IME reads (password / no-extract boxes return null from textBeforeCursor).
@@ -3523,7 +3539,13 @@ window.resetForNewField=resetForNewField;
 function onFieldStart(mode, code){
   CFG.codeMode = !!code;
   if(mode==='num'){ if(keyMode!=='num') setMode('num'); }
-  else if(keyMode==='num'){ setMode('letters'); }
+  // A field (re)gaining focus — including simply closing and reopening the
+  // keyboard on the SAME field — must never inherit a stale sym/emoji layer
+  // left engaged from before. Previously only num-mode was ever reset here,
+  // so leaving the keyboard in ?123/emoji mode and reopening it later got
+  // stuck showing symbols (with the ?123 icon not even lit, since a rebuild
+  // never re-synced it either — see the symBtn/emojiBtn fix above).
+  else if(keyMode!=='letters'||portEmoji){ setMode('letters'); }
   resetForNewField();
 }
 window.onFieldStart=onFieldStart;
@@ -3841,7 +3863,13 @@ function buildPortrait(){
   })();
   symBtn   =mkFicon('<span class="f123">?123</span>',()=>setMode('sym'));
   addLongPress(symBtn, showSymbols);   // hold ?123 → full symbol palette
+  // Re-sync the active glow to whatever mode is ALREADY in effect — a rebuild
+  // (rotation, config push, reopening the keyboard) creates a fresh icon that
+  // otherwise never reflects an already-engaged sym/emoji mode (matches
+  // punctBtn's own re-sync below; this was the "sym mode not lit" half of R28).
+  symBtn.classList.toggle('active',keyMode==='sym');
   emojiBtn =mkFicon(IC.emoji,()=>setMode('emoji'));
+  emojiBtn.classList.toggle('active',portEmoji);
   // Former ⊞-menu items surfaced directly (the menu's Emoji was redundant with the
   // emoji icon, so it's dropped): Clipboard · One-handed · Theme.
   const clipBtn=mkFicon(IC.tools,()=>showClipboard());
@@ -3901,11 +3929,15 @@ function buildPortrait(){
   // a quick tap is a one-shot for the next key. Mirrors the alt behaviour so
   // chords work without lifting between keys.
   (function(){
-    let downT=0, wasOn=false;
-    const down=e=>{ e.preventDefault(); downT=Date.now(); wasOn=ctrlOn; ctrlHeld=true; ctrlUsed=false; setCtrl(true); };
+    let downT=0, wasOn=false, lastTap=0;
+    const down=e=>{ e.preventDefault();
+      if(Date.now()-lastTap<(CFG.dblTapMs||300)){ lastTap=0; setCtrlLock(!ctrlLock); ctrlHeld=true; return; }  // double-tap → sticky ctrl
+      lastTap=Date.now();
+      downT=Date.now(); wasOn=ctrlOn; ctrlHeld=true; ctrlUsed=false; setCtrl(true); };
     const up=e=>{ e.preventDefault();
       const quick=(Date.now()-downT)<260;
       ctrlHeld=false;
+      if(ctrlLock) return;                             // sticky ctrl latches on until double-tapped again
       if(wasOn){ setCtrl(false); return; }            // tap again → off
       if(!(quick&&!ctrlUsed)) setCtrl(false);          // hold (used or long) ends on release; clean quick tap = one-shot
     };
@@ -4870,7 +4902,13 @@ function buildLandPortLinear(){
   lpCtrlBtn=document.createElement('div'); lpCtrlBtn.className='lport-alt'; lpCtrlBtn.textContent='ctrl';
   lpCtrlBtn.style.cssText='left:'+xTB+'px;top:'+modTop+'px;width:'+lHalf+'px;height:'+modH+'px;';
   lpCtrlBtn.classList.toggle('active',ctrlOn);
-  lpCtrlBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); setCtrl(!ctrlOn); });
+  (function(){ let lastTapC=0;
+    lpCtrlBtn.addEventListener('pointerdown',e=>{ e.preventDefault();
+      if(Date.now()-lastTapC<(CFG.dblTapMs||300)){ lastTapC=0; setCtrlLock(!ctrlLock); return; }
+      lastTapC=Date.now();
+      if(!ctrlLock) setCtrl(!ctrlOn);
+    });
+  })();
   cv.appendChild(lpCtrlBtn);
   lpAltBtn=document.createElement('div'); lpAltBtn.className='lport-alt'; lpAltBtn.textContent='alt';
   lpAltBtn.style.cssText='left:'+(xTB+lHalf+8)+'px;top:'+modTop+'px;width:'+lHalf+'px;height:'+modH+'px;';
@@ -5062,7 +5100,13 @@ function buildLandPort(){
   lpCtrlBtn=document.createElement('div'); lpCtrlBtn.className='lport-alt'; lpCtrlBtn.textContent='ctrl';
   lpCtrlBtn.style.cssText='left:'+modX+'px;top:'+cTop+'px;width:'+halfW+'px;height:'+togH+'px;';
   lpCtrlBtn.classList.toggle('active',ctrlOn);
-  lpCtrlBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); setCtrl(!ctrlOn); });
+  (function(){ let lastTapC=0;
+    lpCtrlBtn.addEventListener('pointerdown',e=>{ e.preventDefault();
+      if(Date.now()-lastTapC<(CFG.dblTapMs||300)){ lastTapC=0; setCtrlLock(!ctrlLock); return; }
+      lastTapC=Date.now();
+      if(!ctrlLock) setCtrl(!ctrlOn);
+    });
+  })();
   cv.appendChild(lpCtrlBtn);
 
   // alt — symbol shift for landscape. Tap to arm a one-shot, tap again to disengage,
