@@ -1509,6 +1509,51 @@ const THUMB_L=[{fn:'alt'},{fn:SHIFT},{fn:'space',w:2}];
 const THUMB_R=[{fn:BKSP},{fn:ENTER,w:2}];
 let shiftOn=false, altOn=false, shiftBtn=null;
 let capsLock=false, shiftHeld=false, shiftUsed=false;   // shift hold / double-tap caps-lock
+/* Backspace press-and-hold auto-repeat. MODULE-LEVEL (not per-key-closure) so
+   there is exactly ONE repeat across the whole keyboard: a rebuild, a re-press,
+   or a lost touchend can always cancel it. Previously each key had its own
+   delTimer, so an overlapping start / missed touchend / mid-hold DOM rebuild
+   orphaned a delTick loop that nothing could stop — it ran away and wiped whole
+   paragraphs. See startDelRepeat/stopDelRepeat/delTick and the document-level
+   safety-stop below. */
+let delTimer=0, delHeld=false, delCount=0, delTouchId=-1;
+// Absolute backstop: ~300 auto-repeats is ~8s of continuous holding, which no one
+// does on purpose. If every stop path (touchend, rebuild, blur, empty-field) has
+// somehow failed, this bounds the damage so a black-swan dropped-touchend can
+// never wipe an entire long document — a re-press resumes if it was genuine.
+const DEL_MAX=300;
+function delTick(){
+  // Stop the moment the field is empty so a stuck/hidden repeat can't spin
+  // forever on nothing (the normal "held to clear the field" terminator).
+  const had=realBefore(1);
+  doDeleteBack(); delCount++;
+  if((delCount>1 && had==='') || delCount>DEL_MAX){ stopDelRepeat(); return; }
+  const interval=Math.max(26, 145 - delCount*9);   // 145ms → floor 26ms, accelerating
+  delTimer=setTimeout(delTick, interval);
+}
+function startDelRepeat(touchId){
+  stopDelRepeat();                 // NEVER leave a previous timer orphaned
+  delHeld=false; delCount=0; delTouchId=(touchId==null?-1:touchId);
+  delTimer=setTimeout(()=>{ delHeld=true; if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del'); delTick(); }, 360);
+}
+function stopDelRepeat(){ if(delTimer){ clearTimeout(delTimer); delTimer=0; } delTouchId=-1; }
+// Safety net: no matter what happens to the backspace key element (a mid-hold DOM
+// rebuild, a touchend the WebView dropped, the app backgrounding), releasing the
+// finger or losing the window always cancels the repeat. touchend is gated to the
+// delete touch (or the last finger up) so resting a second finger can't cut a
+// legitimate hold; the abnormal-state nets (cancel/blur/hidden) always stop.
+(function(){
+  document.addEventListener('touchend',e=>{
+    if(!delTimer) return;
+    const mine=[...e.changedTouches].some(t=>t.identifier===delTouchId);
+    if(mine || (e.touches && e.touches.length===0)) stopDelRepeat();
+  },{passive:true});
+  document.addEventListener('touchcancel',()=>stopDelRepeat(),{passive:true});
+  document.addEventListener('pointercancel',()=>stopDelRepeat(),{passive:true});
+  document.addEventListener('mouseup',()=>stopDelRepeat());   // desktop/emulator: mouse release anywhere
+  window.addEventListener('blur',()=>stopDelRepeat());
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopDelRepeat(); });
+})();
 let altHeld=false, altUsed=false;   // alt: held = type many symbols; tapped = one-shot
 let altLock=false;   // sticky alt (double-tap alt) — type several numbers/symbols without re-tapping
 
@@ -3652,21 +3697,9 @@ function mkCPkey(opt){
     }
   }
   function clearHold(){ clearTimeout(holdT); }
-  // Backspace press-and-hold → repeat, progressively accelerating. A quick tap
-  // still deletes exactly one char (handled by fire()); only a sustained hold
-  // engages the ramp, so it never runs away on a normal tap.
-  let delTimer=0, delHeld=false, delCount=0;
-  function delTick(){
-    doDeleteBack(); delCount++;
-    // 145ms → floor 26ms over ~14 repeats, then a steady fast clip.
-    const interval=Math.max(26, 145 - delCount*9);
-    delTimer=setTimeout(delTick, interval);
-  }
-  function startDelRepeat(){
-    delHeld=false; delCount=0;
-    delTimer=setTimeout(()=>{ delHeld=true; if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del'); delTick(); }, 360);
-  }
-  function stopDelRepeat(){ if(delTimer){ clearTimeout(delTimer); delTimer=0; } }
+  // Backspace press-and-hold → repeat, progressively accelerating (the timer state
+  // and start/stop/tick live at module scope now — see the top of the file — so a
+  // hold can always be cancelled no matter what happens to this key element).
   function fire(){
     clearHold();
     // A glide word was just committed from this same touch — swallow the key's own
@@ -3692,7 +3725,7 @@ function mkCPkey(opt){
   d.addEventListener('touchstart',e=>{
     touchFired=false;
     const t=e.changedTouches[0]; tid=t.identifier; sx=lx=t.clientX; sy=ly=t.clientY;
-    setPress(true); startHold(); if(fn===BKSP) startDelRepeat();
+    setPress(true); startHold(); if(fn===BKSP) startDelRepeat(t.identifier);
   },{passive:true});
   d.addEventListener('touchmove',e=>{
     for(const t of e.changedTouches){ if(t.identifier!==tid) continue;
@@ -3737,6 +3770,7 @@ function closeMenu(){ if(menuEl) menuEl.classList.remove('show'); }
 
 /* ── build portrait keyboard ─────────────────────── */
 function buildPortrait(){
+  stopDelRepeat();   // a rebuild destroys the backspace element mid-hold; cancel any repeat first
   glideCanvas=null; glideCtx=null; clearGlideTrail();
   landPortActive=false;
   keyReg.length=0;
@@ -4891,6 +4925,7 @@ function buildLandPortLinear(){
 }
 
 function buildLandPort(){
+  stopDelRepeat();   // a mid-hold orientation/layout switch destroys the backspace key
   if((CFG.landLayout||'console')==='linear'){ buildLandPortLinear(); return; }
   keyReg.length=0; landPortActive=true;
   lpStripEl=null; lpClickBoxEl=null; lpModeTogEl=null; lpAltBtn=null;

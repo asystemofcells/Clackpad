@@ -598,14 +598,88 @@ class SettingsActivity : Activity() {
     }
 
     // ── first-run fly-through (folded in from the old landing) ────────────────
+    // A step whose body is this sentinel renders the interactive size chooser
+    // instead of plain copy (see showTutorial).
+    private val TOUR_SIZE_STEP = " size"
+    // Keyboard size presets written to key_h (the Key Height pref, range 0.8–1.5).
+    // Compact suits smaller/"dainty" thumbs; Large is easiest to hit.
+    private val SIZE_OPTIONS = listOf(
+        Triple("Compact", 0.9f, "for dainty fingers"),
+        Triple("Medium", 1.15f, "balanced"),
+        Triple("Large", 1.4f, "easy to hit")
+    )
     private val tour = listOf(
         "Welcome to Clackpad" to "A split QWERTY built for thumbs. Feel every key with real, layered haptics.",
+        "Pick your size" to TOUR_SIZE_STEP,
         "Glide to type" to "Swipe across letters to glide-type whole words. The on-device decoder figures out the rest.",
         "Joystick & trackpad" to "A precision joystick and an optical trackpad move the cursor, even a real pointer with Shizuku.",
         "On-device AI" to "On supported phones, rewrite and tone tools and smart complete run with Gemini Nano, fully on-device.",
         "Two-finger swipes" to "Rest two fingers on the keyboard and swipe: up or down changes the volume, left or right jumps the cursor a whole word at a time.",
         "Make it yours" to "Open any section to theme the keycaps, add rows and gestures, and feel it live in the docked preview."
     )
+
+    /** The three tappable size tiles for the onboarding "Pick your size" step.
+     *  Each writes key_h and lights the selected tile; the live preview behind the
+     *  overlay updates immediately via notifyChanged. */
+    private fun sizeChooser(d: Float): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            setPadding(0, (14*d).toInt(), 0, (18*d).toInt())
+        }
+        val tiles = ArrayList<Triple<Float, android.widget.FrameLayout, TextView>>()
+        fun restyle() {
+            val cur = prefs.getFloat("key_h", 1.2f)
+            // Nearest preset to the stored height is the selected one.
+            val sel = SIZE_OPTIONS.minByOrNull { Math.abs(it.second - cur) }?.second
+            tiles.forEach { (v, frame, lbl) ->
+                val on = v == sel
+                frame.foreground = GradientDrawable().apply {
+                    cornerRadius = 14*d; setColor(Color.TRANSPARENT)
+                    setStroke(((if (on) 2.5f else 1f)*d).toInt(), if (on) ACCENT else Color.parseColor("#2A2738"))
+                }
+                lbl.setTextColor(if (on) ACCENT else FG)
+            }
+        }
+        SIZE_OPTIONS.forEach { (label, value, sub) ->
+            val outer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                isClickable = true
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    .apply { val m = (5*d).toInt(); setMargins(m, 0, m, 0) }
+            }
+            // A keycap whose height scales with the option, so the choice is visual.
+            val capH = (26 + (value - 0.9f) / 0.5f * 22).coerceIn(24f, 52f)
+            val frame = android.widget.FrameLayout(this).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = 14*d
+                    colors = intArrayOf(0xFF2B2B33.toInt(), 0xFF141418.toInt())
+                    orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                }
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (74*d).toInt())
+            }
+            frame.addView(View(this).apply {
+                background = keycapPreview("soft", (capH*d).toInt(), d)
+                layoutParams = android.widget.FrameLayout.LayoutParams((34*d).toInt(), (capH*d).toInt(), Gravity.CENTER)
+            })
+            outer.addView(frame)
+            val lbl = TextView(this).apply {
+                text = label; textSize = 14f; setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+                setPadding(0, (8*d).toInt(), 0, 0)
+            }
+            outer.addView(lbl)
+            outer.addView(TextView(this).apply {
+                text = sub; textSize = 11f; setTextColor(SUB); gravity = Gravity.CENTER
+                setPadding(0, (2*d).toInt(), 0, 0)
+            })
+            tiles.add(Triple(value, frame, lbl))
+            outer.setOnClickListener {
+                prefs.edit().putFloat("key_h", value).apply(); notifyChanged(); restyle()
+            }
+            row.addView(outer)
+        }
+        restyle()
+        return row
+    }
 
     private fun showTutorial(forceFromStart: Boolean) {
         val root = rootFrame ?: return
@@ -623,6 +697,8 @@ class SettingsActivity : Activity() {
         }
         val title = TextView(this).apply { textSize = 22f; setTextColor(FG); setTypeface(null, Typeface.BOLD) }
         val body = TextView(this).apply { textSize = 15f; setTextColor(SUB); setPadding(0, (12*d).toInt(), 0, (20*d).toInt()) }
+        // The interactive size chooser, shown only on the "Pick your size" step.
+        val sizeView = sizeChooser(d).apply { visibility = View.GONE }
         val dots = TextView(this).apply { textSize = 13f; setTextColor(ACCENT) }
         val next = Button(this).apply {
             text = "Next"; isAllCaps = false; setTextColor(Color.WHITE)
@@ -630,7 +706,7 @@ class SettingsActivity : Activity() {
                 setStroke((1*d).toInt(), ACCENT) }
             setPadding((22*d).toInt(), (12*d).toInt(), (22*d).toInt(), (12*d).toInt())
         }
-        card.addView(title); card.addView(body)
+        card.addView(title); card.addView(body); card.addView(sizeView)
         val foot = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         foot.addView(dots, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         foot.addView(next)
@@ -642,7 +718,11 @@ class SettingsActivity : Activity() {
 
         var i = 0
         fun render() {
-            title.text = tour[i].first; body.text = tour[i].second
+            title.text = tour[i].first
+            val isSize = tour[i].second == TOUR_SIZE_STEP
+            sizeView.visibility = if (isSize) View.VISIBLE else View.GONE
+            body.visibility = if (isSize) View.GONE else View.VISIBLE
+            if (!isSize) body.text = tour[i].second
             dots.text = "${i + 1} / ${tour.size}"
             next.text = if (i == tour.lastIndex) "Done" else "Next"
         }
