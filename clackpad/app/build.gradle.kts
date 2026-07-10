@@ -12,8 +12,8 @@ android {
         applicationId = "xyz.mdhv.clackpad"
         minSdk = 28          // Android 9 — covers RedMagic 11 Pro
         targetSdk = 35
-        versionCode = 30
-        versionName = "0.9.26"
+        versionCode = 31
+        versionName = "0.9.27"
         // MediaPipe ships native libs for every ABI; real phones are arm only, so
         // drop the x86/x86_64 (emulator) variants to keep the APK ~28 MB smaller.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }

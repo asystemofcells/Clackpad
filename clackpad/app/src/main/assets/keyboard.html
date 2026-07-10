@@ -803,14 +803,16 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
 [data-cw=black] .cpkb.candy .cpcaps{
   background:linear-gradient(180deg,#232326,#17171a);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.10),inset 0 -2px 4px rgba(0,0,0,.5),0 1px 2px rgba(0,0,0,.6);}
-/* Jelly caps: dark faces inside the reference's thick charcoal outline. */
+/* Jelly caps: dark faces inside the reference's thick charcoal outline.
+   Kept at least as deep as the candy caps (they read lighter at the same
+   values because the big flat face has no dark ends to anchor it). */
 [data-cw=black] .cpkb.jelly .cpk.letterkey,[data-cw=black] .cpkb.jelly .cpk.letterkey.r,
 [data-cw=black] .cpkb.jelly .cpk.cpbksp,[data-cw=black] .cpkb.jelly .cpk.cpenter{
-  background:linear-gradient(168deg,#2e2e32 0%,#212125 100%);
-  box-shadow:inset 0 5px 4px rgba(255,255,255,.10),inset 0 -7px 8px rgba(0,0,0,.4),
+  background:linear-gradient(168deg,#232327 0%,#17171a 100%);
+  box-shadow:inset 0 5px 4px rgba(255,255,255,.07),inset 0 -7px 8px rgba(0,0,0,.4),
    0 5px 6px rgba(0,0,0,.5);}
 [data-cw=black] .cpkb.jelly .cpk.cpspace::before{
-  background:linear-gradient(168deg,#2e2e32 0%,#212125 100%);}
+  background:linear-gradient(168deg,#232327 0%,#17171a 100%);}
 [data-cw=black] .cpkb.jelly .cpk.letterkey span:not(.cpka),
 [data-cw=black] .cpkb.jelly .cpk.letterkey.r span:not(.cpka){color:#e7e7eb;}
 [data-cw=black] .cpkb.jelly .cpk span.cpka,[data-cw=black] .cpkb.jelly .cpk.r span.cpka{color:#a2a2ab;}
@@ -864,21 +866,34 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
     linear-gradient(180deg,#5a5a5a,#383838 20%,#252525);
   box-shadow:0 -4px 14px rgba(0,0,0,.55),inset 0 1.5px 0 rgba(255,255,255,.72),0 3px 8px rgba(0,0,0,.5);}
 .cpk-popup span{color:#fff;font-size:80px;font-weight:500;text-shadow:0 2px 2px rgba(0,0,0,.8);line-height:1;}
-/* Candy/Jelly: the popup is a CIRCLE finished like the caps themselves (white
-   face, dark ring, dark glyph) — showKeyPopup sizes it square for these styles. */
-.cpkb.candy .cpk-popup,.cpkb.jelly .cpk-popup{
-  border-radius:50%;
+/* Candy/Jelly: the popup is the CAP SHAPE itself, finished like the caps
+   (light face, dark ring, dark glyph). Candy = the rotated vertical oval;
+   jelly = the reference's rounded rect in its thick charcoal outline.
+   showKeyPopup sizes these to the key's own aspect, not a square. */
+.cpkb.candy .cpk-popup{
+  border-radius:46% / 40%;transform:rotate(11deg);
   background:linear-gradient(158deg,#f4f5f7 0%,#e2e4e8 42%,#cfd2d7 100%);
   border:6px solid #2c2d2f;
   box-shadow:inset 0 6px 5px rgba(255,255,255,.85),inset 0 -9px 10px rgba(0,0,0,.16),
    0 8px 16px rgba(0,0,0,.45);}
+.cpkb.jelly .cpk-popup{
+  border-radius:64px;
+  background:linear-gradient(168deg,#fbfbfb 0%,#e9e9e9 100%);
+  border:8px solid #4a4a4c;
+  box-shadow:inset 0 5px 4px rgba(255,255,255,.9),inset 0 -7px 8px rgba(0,0,0,.05),
+   0 8px 14px rgba(0,0,0,.35);}
 .cpkb.candy .cpk-popup span,.cpkb.jelly .cpk-popup span{
   color:#202224;text-shadow:none;font-weight:700;}
-/* Full Black + candy/jelly: dark circular popup to match the dark caps below. */
-[data-cw=black] .cpkb.candy .cpk-popup,[data-cw=black] .cpkb.jelly .cpk-popup{
+.cpkb.candy .cpk-popup span{transform:rotate(-11deg);}   /* glyph stays upright */
+/* Full Black + candy/jelly: dark cap-shaped popups to match the dark caps below. */
+[data-cw=black] .cpkb.candy .cpk-popup{
   background:linear-gradient(158deg,#3c3c40 0%,#2b2b2f 45%,#1e1e21 100%);
   border-color:#0c0c0e;
   box-shadow:inset 0 4px 4px rgba(255,255,255,.14),inset 0 -8px 10px rgba(0,0,0,.5),
+   0 8px 16px rgba(0,0,0,.65);}
+[data-cw=black] .cpkb.jelly .cpk-popup{
+  background:linear-gradient(168deg,#26262a 0%,#191a1d 100%);
+  box-shadow:inset 0 4px 4px rgba(255,255,255,.08),inset 0 -8px 10px rgba(0,0,0,.5),
    0 8px 16px rgba(0,0,0,.65);}
 [data-cw=black] .cpkb.candy .cpk-popup span,[data-cw=black] .cpkb.jelly .cpk-popup span{
   color:#ececf0;}
@@ -960,8 +975,14 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpclip-flow{flex:1;display:flex;align-items:center;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
   scroll-snap-type:x mandatory;}
 .cpclip-flow::-webkit-scrollbar{display:none;}
+/* Snap area: an UNTRANSFORMED shell per card. Snap positions follow transformed
+   boxes, so snapping on the card itself (which applyFlowMag re-transforms on every
+   scroll event) gave the snap animation a moving target - one observed failure
+   mode was a self-sustaining scroll that never settled. The shell never moves,
+   so snap geometry is a fixed grid; only the card inside animates. */
+.cpclip-slot{flex:0 0 auto;display:flex;align-items:center;height:100%;scroll-snap-align:center;}
 .cpclip-card{display:inline-flex;flex:0 0 auto;flex-direction:column;box-sizing:border-box;
-  width:620px;height:82%;margin:0 26px;padding:42px 46px;cursor:pointer;scroll-snap-align:center;
+  width:620px;height:82%;margin:0 26px;padding:42px 46px;cursor:pointer;
   touch-action:pan-x;   /* horizontal pans scroll; vertical swipes insert/delete */
   border-radius:36px;background:#26262b;overflow:hidden;
   transform-origin:center center;will-change:transform;transition:opacity .12s;}
@@ -1004,11 +1025,13 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   width:38px;height:5px;border-radius:3px;background:#fff;}
 .cpsym-scroll{flex:1;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;}
 .cpsym-scroll::-webkit-scrollbar{display:none;}
-.cpsym-grid{height:100%;display:grid;grid-template-rows:repeat(3,1fr);grid-auto-flow:column;grid-auto-columns:122px;
-  gap:10px;padding:6px 30px 24px;}
-.cpsym-cell{display:flex;align-items:center;justify-content:center;width:122px;height:122px;border-radius:16px;
-  background:rgba(255,255,255,.035);color:#fff;font-size:52px;cursor:pointer;}
-.cpsym-cell:active{background:rgba(142,123,255,.22);}
+.cpsym-grid{height:100%;display:grid;grid-template-rows:repeat(3,1fr);grid-auto-flow:column;grid-auto-columns:128px;
+  gap:8px;padding:6px 30px 24px;}
+/* Bare glyphs - no tile chrome; the symbol itself is the whole target and press
+   feedback is the glyph swelling + tinting rather than a background flash. */
+.cpsym-cell{display:flex;align-items:center;justify-content:center;
+  color:#fff;font-size:82px;cursor:pointer;transition:transform .06s;}
+.cpsym-cell:active{color:var(--v);transform:scale(1.22);}
 /* First cell of each category (after the first) gets a lead-in gap so the
    groups read as distinct sections within the one continuous scroll. */
 .cpsym-cell.cpsym-catstart{margin-left:34px;}
@@ -3714,11 +3737,13 @@ const IC={
 
 function showKeyPopup(x,y,w,h,ch){
   if(!kbPopupEl) return;
-  // Candy/Jelly popups are circles (matching the round caps), so width and
-  // height must be equal; other styles keep the wider key-shaped bubble.
-  const round=(CFG.keyStyle==='candy'||CFG.keyStyle==='jelly');
-  const pw=round?Math.round(Math.max(w,h)*1.18):Math.round(w*1.3);
-  const ph=round?pw:Math.round(h*1.1);
+  // Candy/Jelly popups mirror the CAP SHAPE (oval / rounded rect), so they
+  // scale with the key's own aspect; other styles keep the wider bubble.
+  const st=CFG.keyStyle;
+  let pw,ph;
+  if(st==='candy'){ pw=Math.round(w*1.12); ph=Math.round(h*1.26); }
+  else if(st==='jelly'){ pw=Math.round(w*1.26); ph=Math.round(h*1.18); }
+  else { pw=Math.round(w*1.3); ph=Math.round(h*1.1); }
   kbPopupEl.style.left=Math.round(x+w/2-pw/2)+'px';
   kbPopupEl.style.top=Math.max(CASE_TOP+LIP,Math.round(y-ph+16))+'px';
   kbPopupEl.style.width=pw+'px';
@@ -4547,14 +4572,15 @@ function renderClipTab(){
       ['Tidy up','Swipe a card down to forget it. Everything stays on your device.']
     ];
     SAMPLES.forEach(function(s){
+      const slot=document.createElement('div'); slot.className='cpclip-slot';
       const card=document.createElement('div'); card.className='cpclip-card sample';
       const hd=document.createElement('div'); hd.className='cpclip-shdr'; hd.textContent=s[0];
       const t=document.createElement('div'); t.className='cpclip-stip'; t.textContent=s[1];
-      card.append(hd,t); flow.appendChild(card);
+      card.append(hd,t); slot.appendChild(card); flow.appendChild(slot);
     });
     clipBodyEl.appendChild(flow);
     flow.addEventListener('scroll',()=>applyFlowMag(flow),{passive:true});
-    centerFlowPad(flow); const f0=flow.querySelector('.cpclip-card'); if(f0) centerStripOn(flow,f0); applyFlowMag(flow); return;
+    centerFlowPad(flow); const f0=flow.querySelector('.cpclip-slot'); if(f0) centerStripOn(flow,f0); applyFlowMag(flow); return;
   }
   // Loop the coverflow when there's more than one clip: render THREE copies of the
   // set (prev/current/next) and, on scroll, silently jump back by exactly one set's
@@ -4563,6 +4589,7 @@ function renderClipTab(){
   const loop=clips.length>1;
   const renderList=loop?clips.concat(clips,clips):clips;
   renderList.forEach(function(txt){
+    const slot=document.createElement('div'); slot.className='cpclip-slot';
     const card=document.createElement('div'); card.className='cpclip-card';
     const t=document.createElement('div'); t.className='cpclip-ctext'; t.textContent=txt;
     card.append(t);
@@ -4575,28 +4602,48 @@ function renderClipTab(){
     card.addEventListener('touchend',e=>{ const dy=e.changedTouches[0].clientY-cy0;
       if(cmoved&&vert&&Math.abs(dy)>40){ if(dy<0) insert(); else remove(); } },{passive:true});
     card.addEventListener('click',()=>{ if(!cmoved) insert(); });
-    flow.appendChild(card);
+    slot.appendChild(card); flow.appendChild(slot);
   });
   clipBodyEl.appendChild(flow);
   centerFlowPad(flow);
-  const cards=[...flow.querySelectorAll('.cpclip-card')];
-  const startCard=cards[loop?clips.length:0];
-  if(startCard) centerStripOn(flow,startCard);
+  const slots=[...flow.querySelectorAll('.cpclip-slot')];
+  const startSlot=slots[loop?clips.length:0];
+  if(startSlot) centerStripOn(flow,startSlot);
   applyFlowMag(flow);
   if(loop){
     let ticking=false;
+    // Runaway guard: a native snap/fling animation can survive a wrap teleport and
+    // keep chasing an offset a whole copy away, re-triggering the wrap forever
+    // (seen once in the field as an endless scroll). Fingers cause at most one
+    // wrap per swipe, so several wraps with no touch in between = runaway: drop
+    // snap for a frame and pin the scroll dead-centre to kill the animation.
+    let wraps=0, lastWrap=0;
+    flow.addEventListener('touchstart',()=>{ wraps=0; },{passive:true});
     flow.addEventListener('scroll',()=>{
       applyFlowMag(flow);
       if(ticking) return; ticking=true;
       requestAnimationFrame(()=>{
         ticking=false;
-        const oneSet=cards[clips.length].offsetLeft-cards[0].offsetLeft;
+        const oneSet=slots[clips.length].offsetLeft-slots[0].offsetLeft;
         if(!oneSet) return;
-        const midStart=cards[clips.length].offsetLeft;
-        const midEnd=cards[2*clips.length-1].offsetLeft+cards[2*clips.length-1].offsetWidth;
+        const midStart=slots[clips.length].offsetLeft;
+        const midEnd=slots[2*clips.length-1].offsetLeft+slots[2*clips.length-1].offsetWidth;
         const center=flow.scrollLeft+flow.clientWidth/2;
+        if(center>=midStart&&center<=midEnd) return;
+        const now=performance.now();
+        if(now-lastWrap>1500) wraps=0;
+        lastWrap=now; wraps++;
+        if(wraps>4){
+          wraps=0;
+          flow.style.scrollSnapType='none';
+          const target=slots[clips.length];
+          flow.scrollLeft=target.offsetLeft+target.offsetWidth/2-flow.clientWidth/2;
+          applyFlowMag(flow);
+          requestAnimationFrame(()=>{ flow.style.scrollSnapType=''; });
+          return;
+        }
         if(center<midStart) flow.scrollLeft+=oneSet;
-        else if(center>midEnd) flow.scrollLeft-=oneSet;
+        else flow.scrollLeft-=oneSet;
       });
     },{passive:true});
   } else {
@@ -4863,6 +4910,9 @@ function centerFlowPad(flow){
    accumulated extra half-widths between it and the centred card, keeping every
    visual gap identical while the sizes dock-curve. */
 function applyFlowMag(flow){
+  // Measure the untransformed .cpclip-slot shells (stable snap/layout geometry);
+  // animate the card INSIDE each, so the transforms never feed back into the
+  // scroll-snap positions (see .cpclip-slot in the CSS).
   const kids=[...flow.children].filter(k=>!k.classList.contains('spc'));
   if(!kids.length) return;
   const vc=flow.scrollLeft+flow.clientWidth/2;
@@ -4882,9 +4932,10 @@ function applyFlowMag(flow){
     let shift=0;
     if(i>ci){ for(let j=ci;j<i;j++) shift+=half[j]+half[j+1]; }
     else if(i<ci){ for(let j=ci;j>i;j--) shift-=half[j]+half[j-1]; }
-    kids[i].style.transform='translateX('+shift.toFixed(1)+'px) scale('+scale[i].toFixed(3)+')';
-    kids[i].style.opacity=(0.62+0.38*Math.max(0,1-Math.abs(i-ci)/4)).toFixed(3);
-    kids[i].classList.toggle('pri',i===ci);
+    const card=kids[i].firstElementChild||kids[i];
+    card.style.transform='translateX('+shift.toFixed(1)+'px) scale('+scale[i].toFixed(3)+')';
+    card.style.opacity=(0.62+0.38*Math.max(0,1-Math.abs(i-ci)/4)).toFixed(3);
+    card.classList.toggle('pri',i===ci);
   }
 }
 
