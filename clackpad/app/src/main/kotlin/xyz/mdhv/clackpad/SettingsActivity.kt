@@ -882,6 +882,12 @@ class SettingsActivity : Activity() {
     private fun modSymToString() = if (prefs.getBoolean("mod_symbols", false)) "mac" else "text"
 
     private fun buildAppearance(d: Float) {
+        // Shape FIRST, colour second: the colour tiles are rendered with the
+        // classic (soft) caps, so picking the shape first sets the context —
+        // candy/jelly/holo wear the colourways very differently.
+        add(sectionHeader("Keycap Shape", d, "Letter keys only: the cap silhouette and bevel. Watch it live below."))
+        add(keyShapeCards(d))
+
         add(sectionHeader("Keys & Case Colour", d))
         add(carSelect(null, "colorway", "black", listOf(
             Opt("black","Full Black", swatch = 0xFF161616.toInt()),
@@ -891,9 +897,6 @@ class SettingsActivity : Activity() {
             Opt("red","Red", swatch = 0xFFC0392B.toInt()),
             Opt("grey","Grey", swatch = 0xFF7A7A7A.toInt())
         ), d, "Themes the keys, lip, bezel, rails, toolbar and chin."))
-
-        add(sectionHeader("Keycap Shape", d, "Letter keys only: the cap silhouette and bevel. Watch it live below."))
-        add(keyShapeCards(d))
 
         add(carSelect("Horizontal Swipe", "swipe_across", "glide", listOf(
             Opt("glide","Glide-type", icon = "ic_swipe"),

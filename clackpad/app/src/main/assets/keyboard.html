@@ -767,13 +767,52 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(180deg,#e2e2e2,#d2d2d2);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -2px 4px rgba(0,0,0,.13),0 1px 2px rgba(0,0,0,.2);}
-/* Light-identity styles under the BLACK colourway: the full-strength black
-   wash would drown the reference's dark-on-white look (dark letters on
-   near-black caps). Soften it here so the caps read graphite instead; the
-   case and chin run the wash twice (see their background stacks), keeping
-   them a step darker than the caps for depth in every colourway. */
-[data-cw=black] .cpkb.candy,[data-cw=black] .cpkb.jelly{--key-tint:rgba(0,0,0,.42);}
-/* ...and the one-board chrome rows go graphite there too, so their dark icons
+/* Light-identity styles under the BLACK colourway: instead of washing the
+   white reference caps with a tint (which read as murky grey), the deck goes
+   PITCH #000 (true off pixels on OLED) and the caps get their own dark
+   charcoal faces — black, but a step above pitch so the cap shapes still
+   read — with the glyphs flipped light. */
+[data-cw=black] .cpkb.candy,[data-cw=black] .cpkb.jelly{--key-tint:transparent;}
+/* Pitch-black board: deck + chin lose the brushed metal / pale plastic. */
+[data-cw=black] .cpkb.candy .cpcasebg,[data-cw=black] .cpkb.candy .cpcasebg.railed,
+[data-cw=black] .cpkb.candy .cpcasebg.railed.flatrail,
+[data-cw=black] .cpkb.jelly .cpcasebg,[data-cw=black] .cpkb.jelly .cpcasebg.railed,
+[data-cw=black] .cpkb.jelly .cpcasebg.railed.flatrail{background:#000;box-shadow:none;}
+[data-cw=black] .cpkb.candy .cpchin,[data-cw=black] .cpkb.jelly .cpchin{
+  background:#000;color:rgba(226,226,232,.38);text-shadow:none;}
+/* Candy caps: dark charcoal ovals, near-black ring, light glyphs. */
+[data-cw=black] .cpkb.candy .cpk.letterkey::before,
+[data-cw=black] .cpkb.candy .cpk.cpbksp::before,[data-cw=black] .cpkb.candy .cpk.cpenter::before,
+[data-cw=black] .cpkb.candy .cpk.cpspace::before{
+  background:linear-gradient(158deg,#3a3a3e 0%,#29292d 45%,#1d1d20 100%);
+  border-color:#0c0c0e;
+  box-shadow:inset 0 5px 4px rgba(255,255,255,.14),inset 0 -9px 10px rgba(0,0,0,.5),
+   0 6px 9px rgba(0,0,0,.6);}
+[data-cw=black] .cpkb.candy .cpk.letterkey span:not(.cpka),
+[data-cw=black] .cpkb.candy .cpk.letterkey.r span:not(.cpka){color:#e9e9ed;}
+[data-cw=black] .cpkb.candy .cpk span.cpka,[data-cw=black] .cpkb.candy .cpk.r span.cpka{color:#8fb8e8;}
+[data-cw=black] .cpkb.candy .cpk.cpbksp svg,[data-cw=black] .cpkb.candy .cpk.cpenter svg{stroke:#8fb8e8;}
+[data-cw=black] .cpkb.candy .cpcaps{
+  background:linear-gradient(180deg,#232326,#17171a);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10),inset 0 -2px 4px rgba(0,0,0,.5),0 1px 2px rgba(0,0,0,.6);}
+/* Jelly caps: dark faces inside the reference's thick charcoal outline. */
+[data-cw=black] .cpkb.jelly .cpk.letterkey,[data-cw=black] .cpkb.jelly .cpk.letterkey.r,
+[data-cw=black] .cpkb.jelly .cpk.cpbksp,[data-cw=black] .cpkb.jelly .cpk.cpenter{
+  background:linear-gradient(168deg,#2e2e32 0%,#212125 100%);
+  box-shadow:inset 0 5px 4px rgba(255,255,255,.10),inset 0 -7px 8px rgba(0,0,0,.4),
+   0 5px 6px rgba(0,0,0,.5);}
+[data-cw=black] .cpkb.jelly .cpk.cpspace::before{
+  background:linear-gradient(168deg,#2e2e32 0%,#212125 100%);}
+[data-cw=black] .cpkb.jelly .cpk.letterkey span:not(.cpka),
+[data-cw=black] .cpkb.jelly .cpk.letterkey.r span:not(.cpka){color:#e7e7eb;}
+[data-cw=black] .cpkb.jelly .cpk span.cpka,[data-cw=black] .cpkb.jelly .cpk.r span.cpka{color:#a2a2ab;}
+[data-cw=black] .cpkb.jelly .cpk.letterkey svg,[data-cw=black] .cpkb.jelly .cpk.cpbksp svg,
+[data-cw=black] .cpkb.jelly .cpk.cpenter svg{stroke:#d2d2d8;}
+[data-cw=black] .cpkb.jelly .cpcaps{background:linear-gradient(180deg,#232326,#17171a);}
+/* Holo: bare glyphs — just make the deck true pitch for OLED. */
+[data-cw=black] .cpkb.holo .cpcasebg,[data-cw=black] .cpkb.holo .cpcasebg.railed,
+[data-cw=black] .cpkb.holo .cpcasebg.railed.flatrail{background:#000;box-shadow:none;}
+/* ...and the one-board chrome rows sit on pitch black now, so their dark icons
    would sink in; flip them light under Black only. */
 [data-cw=black] .cpkb.candy .cpfstrip .fi,[data-cw=black] .cpkb.candy .cpfstrip .fkey,
 [data-cw=black] .cpkb.candy .cptool .ticon,
@@ -817,6 +856,24 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
     linear-gradient(180deg,#5a5a5a,#383838 20%,#252525);
   box-shadow:0 -4px 14px rgba(0,0,0,.55),inset 0 1.5px 0 rgba(255,255,255,.72),0 3px 8px rgba(0,0,0,.5);}
 .cpk-popup span{color:#fff;font-size:80px;font-weight:500;text-shadow:0 2px 2px rgba(0,0,0,.8);line-height:1;}
+/* Candy/Jelly: the popup is a CIRCLE finished like the caps themselves (white
+   face, dark ring, dark glyph) — showKeyPopup sizes it square for these styles. */
+.cpkb.candy .cpk-popup,.cpkb.jelly .cpk-popup{
+  border-radius:50%;
+  background:linear-gradient(158deg,#f4f5f7 0%,#e2e4e8 42%,#cfd2d7 100%);
+  border:6px solid #2c2d2f;
+  box-shadow:inset 0 6px 5px rgba(255,255,255,.85),inset 0 -9px 10px rgba(0,0,0,.16),
+   0 8px 16px rgba(0,0,0,.45);}
+.cpkb.candy .cpk-popup span,.cpkb.jelly .cpk-popup span{
+  color:#202224;text-shadow:none;font-weight:700;}
+/* Full Black + candy/jelly: dark circular popup to match the dark caps below. */
+[data-cw=black] .cpkb.candy .cpk-popup,[data-cw=black] .cpkb.jelly .cpk-popup{
+  background:linear-gradient(158deg,#3c3c40 0%,#2b2b2f 45%,#1e1e21 100%);
+  border-color:#0c0c0e;
+  box-shadow:inset 0 4px 4px rgba(255,255,255,.14),inset 0 -8px 10px rgba(0,0,0,.5),
+   0 8px 16px rgba(0,0,0,.65);}
+[data-cw=black] .cpkb.candy .cpk-popup span,[data-cw=black] .cpkb.jelly .cpk-popup span{
+  color:#ececf0;}
 
 body.dock{padding:0;align-items:stretch;background:#070707;}
 body.single{padding:0;display:block;}
@@ -3643,7 +3700,11 @@ const IC={
 
 function showKeyPopup(x,y,w,h,ch){
   if(!kbPopupEl) return;
-  const pw=Math.round(w*1.3), ph=Math.round(h*1.1);
+  // Candy/Jelly popups are circles (matching the round caps), so width and
+  // height must be equal; other styles keep the wider key-shaped bubble.
+  const round=(CFG.keyStyle==='candy'||CFG.keyStyle==='jelly');
+  const pw=round?Math.round(Math.max(w,h)*1.18):Math.round(w*1.3);
+  const ph=round?pw:Math.round(h*1.1);
   kbPopupEl.style.left=Math.round(x+w/2-pw/2)+'px';
   kbPopupEl.style.top=Math.max(CASE_TOP+LIP,Math.round(y-ph+16))+'px';
   kbPopupEl.style.width=pw+'px';
@@ -3987,23 +4048,31 @@ function buildPortrait(){
     if(!items.length) items=['shift','sym','emoji','tools','pad','hand','punct','ctrl','alt'];
     if((CFG.portCursor||'pad')==='off') items=items.filter(x=>x!=='pad');   // no cursor → drop pad slot
 
+    // Column PITCH = key width + the inter-column gap. Stepping by KEY_W_CUR
+    // alone (the original bug) ignored the 14px gap, so every icon drifted
+    // further left of its key column and the pad sat left of centre.
+    const PITCH=COL_X_CUR.length>1?COL_X_CUR[1]-COL_X_CUR[0]:KEY_W_CUR;
+
     // Places up to [zoneCols] single-column tokens, centred within a zone
     // that starts at key-column [zoneCol0] and is [zoneCols] columns wide.
+    // Each token is exactly one key-column wide and sits exactly on the same
+    // column grid as the letter keys below it (COL_X_CUR positions).
     function placeZone(list, zoneCol0, zoneCols){
       const n=Math.min(list.length, zoneCols);
       const startCol=zoneCol0+(zoneCols-n)/2;
       for(let i=0;i<n;i++){
-        const t=list[i], colX=COL_X_CUR[0]+(startCol+i)*KEY_W_CUR;
+        const t=list[i], colX=COL_X_CUR[0]+(startCol+i)*PITCH;
         if(t!=='blank'){
           if(t==='ctrl'||t==='alt'){ const el=BTN[t]; if(el){ el.style.position='absolute';
             el.style.left=Math.round(colX+KEY_W_CUR/2-FKW/2)+'px'; el.style.top='50%'; el.style.transform='translateY(-50%)'; fstrip.appendChild(el); } }
           else { const el=BTN[t]; if(el){ el.style.left=Math.round(colX)+'px'; el.style.width=Math.round(KEY_W_CUR)+'px';
             el.style.top='0'; el.style.height='100%'; fstrip.appendChild(el); } }
         }
-        // hairline separator between two adjacent non-blank controls
+        // hairline separator between two adjacent non-blank controls, centred
+        // in the column gap between them
         if(i>0 && list[i-1]!=='blank' && t!=='blank'){
           const sep=document.createElement('div'); sep.className='fsep';
-          sep.style.left=Math.round(COL_X_CUR[0]+(startCol+i)*KEY_W_CUR)+'px'; fstrip.appendChild(sep);
+          sep.style.left=Math.round(colX-(PITCH-KEY_W_CUR)/2)+'px'; fstrip.appendChild(sep);
         }
       }
     }
@@ -4014,8 +4083,10 @@ function buildPortrait(){
     } else {
       placeZone(items.slice(0,padIdx).slice(-4), 0, 4);
       placeZone(items.slice(padIdx+1).slice(0,4), 6, 4);
-      if(orbEl){
-        const cx=COL_X_CUR[0]+(4+2/2)*KEY_W_CUR;   // dead-centre of the 2-column pad zone (cols 4–5)
+      if(orbEl&&COL_X_CUR.length>5){
+        // dead-centre of the 2-column pad zone: midpoint of col 4's left edge
+        // and col 5's right edge (also the centre of the whole key area)
+        const cx=(COL_X_CUR[4]+COL_X_CUR[5]+KEY_W_CUR)/2;
         orbEl.style.left=Math.round(cx)+'px'; fstrip.appendChild(orbEl);
       }
     }
