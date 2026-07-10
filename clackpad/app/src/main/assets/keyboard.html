@@ -591,6 +591,16 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
 .cpkb.holo .cpk.pressed{box-shadow:none;filter:brightness(1.35);}
 .cpkb.holo .cpk.cpspace{clip-path:none;background:none;box-shadow:none;}
 .cpkb.holo .cpk.cpspace.pressed{box-shadow:none;filter:brightness(1.35);}
+/* One board: the function/trackpad row and toolbar stop painting their own dark
+   strip so the colourway-washed deck runs straight through them (same one-board
+   treatment as candy/jelly); their light icons already read on the dark wash. */
+.cpkb.holo .cpfstrip,.cpkb.holo .cptool{background:none;box-shadow:none;border-bottom:none;}
+.cpkb.holo .cpbezel{background:none;}
+/* The space bar has no cap to see, so mark it with the classic ⎵ glyph. */
+.cpkb.holo .cpk.cpspace::after{content:'';position:absolute;left:50%;top:50%;
+  transform:translate(-50%,-58%);width:190px;height:34px;
+  border:6px solid var(--glyph,#f2f2f2);border-top:none;border-radius:0 0 14px 14px;
+  opacity:.75;pointer-events:none;}
 
 /* "Candy": the retro-PDA reference art recreated as-is. TILTED oval caps
    (rotated 11°, clockwise on every key) with a bold dark ring, the letter

@@ -51,7 +51,11 @@ function pageHtml(shape) {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 :root{--key-tint:${tint};--glyph:#f2f2f2;--glyph-a:1;--v:#c4c4cc;--vs:rgba(142,123,255,.5);}
 *{margin:0;padding:0;box-sizing:border-box;}
-html,body{background:#ffffff;}
+/* Same stack as keyboard.html's body. Without an explicit font the standalone
+   page falls back to headless Chromium's DEFAULT (a serif), which then gets
+   baked into the PNGs - the picker tiles showed serif Q/W/A/S. */
+html,body{background:#ffffff;
+  font-family:"Inter",ui-sans-serif,system-ui,-apple-system,"Liberation Sans","DejaVu Sans",Arial,sans-serif;}
 .deck{display:inline-block;padding:52px 48px;background:${deck};}
 .grid{display:grid;grid-template-columns:158px 158px;grid-gap:16px;}
 .cpk{position:relative!important;width:158px;height:146px;}
