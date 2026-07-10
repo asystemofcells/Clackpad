@@ -597,7 +597,7 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
   border-radius:0;background:none;box-shadow:none;}
 .cpkb.candy .cpk.letterkey::before,.cpkb.candy .cpk.cpbksp::before,.cpkb.candy .cpk.cpenter::before{
   content:"";position:absolute;inset:2% 10%;z-index:0;
-  transform:rotate(11deg);
+  transform:rotate(11deg) scale(var(--cap-scale,1));
   border-radius:46% / 40%;                       /* the iconic vertical oval */
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
@@ -626,7 +626,7 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
 .cpkb.candy .cpk.cpspace{clip-path:none;border-radius:0;background:none;box-shadow:none;}
 .cpkb.candy .cpk.cpspace::before{
   content:"";position:absolute;inset:8% 4%;z-index:0;
-  transform:skewX(-11deg);
+  transform:skewX(-11deg) scale(var(--cap-scale,1));
   border-radius:19% / 38%;
   background:
    linear-gradient(var(--key-tint),var(--key-tint)),
@@ -692,7 +692,7 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
   border:7px solid #4a4a4c;
   box-shadow:inset 0 5px 4px rgba(255,255,255,.9),inset 0 -7px 8px rgba(0,0,0,.05),
    0 5px 6px rgba(0,0,0,.16);
-  transform:translateY(var(--cpk-oy,0)) skewY(var(--cpk-sk,0));
+  transform:translateY(var(--cpk-oy,0)) skewY(var(--cpk-sk,0)) scale(var(--cap-scale,1));
   transform-origin:center center;}
 .cpkb.jelly .cpk.letterkey span:not(.cpka),.cpkb.jelly .cpk.letterkey.r span:not(.cpka){
   transform:skewY(calc(-1 * var(--cpk-sk,0)));position:absolute;left:0;right:0;bottom:12px;
@@ -706,14 +706,14 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
 .cpkb.jelly .cpk.letterkey.pressed,.cpkb.jelly .cpk.cpbksp.pressed,.cpkb.jelly .cpk.cpenter.pressed{
   filter:brightness(.86);}
 .cpkb.jelly .cpk.letterkey[data-col="0"]{--cpk-sk:10.5deg;--cpk-oy:0px;}
-.cpkb.jelly .cpk.letterkey[data-col="1"]{--cpk-sk:8.2deg;--cpk-oy:7px;}
-.cpkb.jelly .cpk.letterkey[data-col="2"]{--cpk-sk:5.8deg;--cpk-oy:13px;}
-.cpkb.jelly .cpk.letterkey[data-col="3"]{--cpk-sk:3.5deg;--cpk-oy:17px;}
-.cpkb.jelly .cpk.letterkey[data-col="4"]{--cpk-sk:1.2deg;--cpk-oy:19px;}
-.cpkb.jelly .cpk.letterkey[data-col="5"]{--cpk-sk:-1.2deg;--cpk-oy:19px;}
-.cpkb.jelly .cpk.letterkey[data-col="6"]{--cpk-sk:-3.5deg;--cpk-oy:17px;}
-.cpkb.jelly .cpk.letterkey[data-col="7"]{--cpk-sk:-5.8deg;--cpk-oy:13px;}
-.cpkb.jelly .cpk.letterkey[data-col="8"]{--cpk-sk:-8.2deg;--cpk-oy:7px;}
+.cpkb.jelly .cpk.letterkey[data-col="1"]{--cpk-sk:8.2deg;--cpk-oy:15px;}
+.cpkb.jelly .cpk.letterkey[data-col="2"]{--cpk-sk:5.8deg;--cpk-oy:27px;}
+.cpkb.jelly .cpk.letterkey[data-col="3"]{--cpk-sk:3.5deg;--cpk-oy:35px;}
+.cpkb.jelly .cpk.letterkey[data-col="4"]{--cpk-sk:1.2deg;--cpk-oy:39px;}
+.cpkb.jelly .cpk.letterkey[data-col="5"]{--cpk-sk:-1.2deg;--cpk-oy:39px;}
+.cpkb.jelly .cpk.letterkey[data-col="6"]{--cpk-sk:-3.5deg;--cpk-oy:35px;}
+.cpkb.jelly .cpk.letterkey[data-col="7"]{--cpk-sk:-5.8deg;--cpk-oy:27px;}
+.cpkb.jelly .cpk.letterkey[data-col="8"]{--cpk-sk:-8.2deg;--cpk-oy:15px;}
 .cpkb.jelly .cpk.letterkey[data-col="9"],
 .cpkb.jelly .cpk.cpbksp,.cpkb.jelly .cpk.cpenter{--cpk-sk:-10.5deg;--cpk-oy:0px;}
 /* Space bar: the reference's pad key, as-is. Its top and bottom edges BOW
@@ -723,7 +723,7 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
    to the row's deepest point like the reference's --o. */
 .cpkb.jelly .cpk.cpspace{
   clip-path:none;border:none;border-radius:0;background:none;box-shadow:none;
-  transform:translateY(19px);}
+  transform:translateY(38px) scale(var(--cap-scale,1));}
 .cpkb.jelly .cpk.cpspace::before{
   content:"";position:absolute;inset:0;
   background:
@@ -2089,11 +2089,17 @@ const CFG={
   padSens:1.0,               // trackpad cursor sensitivity (0.4 slow … 2.2 fast; 1.0 = default)
   padAccel:0.5,              // trackpad pointer acceleration (0 = linear … 1 = strong ramp with speed)
   padSelectGestures:true,    // double-tap-drag = select, double-tap = select word, triple-tap = right-click
-  multiGestures:true,        // two-finger swipe: vertical = volume, horizontal = jump caret by word
+  multiGestures:true,
+  /* Configurable multi-touch gestures (Settings > Gestures). Actions:
+     none|volume|wordjump|undo|redo|copy|paste|selectall|hidekb|emoji|tools|onehand */
+  gest2up:'volume', gest2down:'volume', gest2left:'wordjump', gest2right:'wordjump',
+  gestPinchIn:'none', gestPinchOut:'none', gest3up:'none', gest3down:'none',        // two-finger swipe: vertical = volume, horizontal = jump caret by word
   ambientGlyph:false,        // ambient-light-reactive glyph brightness (sensor-driven)
   modSymbols:false,          // ctrl/alt labels: false = text, true = Mac glyphs ⌃/⌥
   keySound:'off',            // key click sound: 'off'|'clack'|'thock'|'tick'|'system'|'custom'
   keyStyle:'soft',           // LETTER keycap shape: soft | sharp | angled | candy | jelly | jellybean | blocky | holo
+  capSize:1.0,               // candy/jelly cap art scale within its cell (0.75-1.15)
+  rowGap:8,                  // inter-row gap for NO-FRET styles (candy/jelly/holo), px
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
   glideLen:1.0,              // glide-trail length multiplier (0.4 short comet … 2.0 long ribbon)
   swipeAcross:'glide',       // horizontal swipe over keys: 'glide' (glide-type word) | 'delete' (wipe to delete) | 'off'. Mutually exclusive.
@@ -2181,7 +2187,7 @@ function fretsOn(){ return ['candy','jelly','jellybean','blocky','holo'].indexOf
 function computeLayout(){
   // No-fret shapes still keep a small gap between rows so the keys read as
   // discrete caps — just without the metal bar.
-  const fh=fretsOn()?CFG.fretH:8, kh=CFG.keyH||1.0;
+  const fh=fretsOn()?CFG.fretH:Math.max(0,Math.min(60,(CFG.rowGap!=null?CFG.rowGap:8))), kh=CFG.keyH||1.0;
   const COL_GAP=14;
   // Top bands: the suggestion strip grows with suggSize so large emoji/words can't
   // be cropped; the action strip is fixed (~1.5× the old toolbar).
@@ -3863,6 +3869,7 @@ function buildPortrait(){
   const host=document.getElementById('portkb'); host.innerHTML='';
   const fit=document.createElement('div'); fit.className='cpfit';
   const kb=document.createElement('div'); kb.className='cpkb'+((CFG.keyStyle&&CFG.keyStyle!=='soft')?(' '+CFG.keyStyle):'');
+  kb.style.setProperty('--cap-scale', String(Math.max(0.75,Math.min(1.15,CFG.capSize||1.0))));
   kb.style.height=KBH+'px';
   fit.appendChild(kb); host.appendChild(fit);
   attachScrubClear(kb);   // wipe back-and-forth across the keys to clear the field
@@ -3875,7 +3882,10 @@ function buildPortrait(){
   // function/trackpad row down through the chin, so the row and the key deck
   // share literally the same surface (the row's own background goes
   // transparent in CSS). Other styles keep the deck starting below the row.
-  const boardTop=(CFG.keyStyle==='candy'||CFG.keyStyle==='jelly')?FUNC_Y:CASE_TOP;
+  // The board surface starts right under the suggestion strip (TH), not at the
+  // function row / case top: any padGapTop (and the pop-clearance floor) is then
+  // painted as keyboard BODY instead of a dead-black band below the suggestions.
+  const boardTop=TH;
   casebg.style.cssText='top:'+boardTop+'px;height:'+(KBH-boardTop)+'px;';
   kb.appendChild(casebg);
   caseBgEl=casebg;
@@ -4207,7 +4217,7 @@ function buildPortrait(){
     // Jelly's space bar is CSS-dropped 19px (matching its column arc's
     // deepest point, see .cpkb.jelly .cpk.cpspace) - follow it down here
     // too, or the LED tab is left behind and fuses into the cap's new position.
-    const spDrop=CFG.keyStyle==='jelly'?19:0;
+    const spDrop=CFG.keyStyle==='jelly'?38:0;
     const cw=Math.round(SP_W*0.34), cx=Math.round(SP_X+(SP_W-cw)/2);
     const cy=SP_Y+SP_H+spDrop, ch=Math.min(26, Math.max(14, BEZEL+SP_Y+SP_H<BEZEL_Y? BEZEL : 22));
     capsBarEl=document.createElement('div'); capsBarEl.className='cpcaps'+(capsLock?' on':'');
@@ -5741,15 +5751,29 @@ function attachSwipeGesture(kb){
   let accX=0, accY=0, swipeDels=[], active=false, axis='', startedInKeys=false;
   let selecting=false, lastTapT=0, lastTapX=0, lastTapY=0, realPointer=false;
   let multi=false, twoKind='', pinchStart=0, pinchLast=0, cx=0, cy=0, cx0=0, cy0=0, volAcc=0, wordAcc=0;
+  let multiN=0, gestAction='';   // finger count + the resolved configurable action
+  // One configurable gesture action. dir matters only for the continuous pair
+  // (volume/wordjump); everything else fires once per gesture.
+  function gestureFire(a, dir){
+    if(!a||a==='none') return;
+    if(a==='volume'){ if(bridge&&bridge.volumeAdjust) bridge.volumeAdjust(dir||1); return; }
+    if(a==='wordjump'){ if(bridge&&bridge.wordJump) bridge.wordJump(dir||1); return; }
+    const combo={undo:'z',redo:'y',copy:'c',paste:'v',selectall:'a'}[a];
+    if(combo){ if(bridge&&bridge.keyCombo) bridge.keyCombo(combo); return; }
+    if(a==='hidekb'){ if(bridge&&bridge.hideKeyboard) bridge.hideKeyboard(); return; }
+    if(a==='emoji'){ setMode('emoji'); return; }
+    if(a==='tools'){ showClipboard(); return; }
+    if(a==='onehand'){ cycleOneHand(); return; }
+  }
   const ENGAGE=24, STEP=18, STEPV=26, DTAP_MS=300, DTAP_DIST=40;
   let glideStartKey=null, glideLastKey=null;
-  function reset(){ active=false; axis=''; accX=accY=0; swipeDels=[]; multi=false; twoKind=''; pinchStart=pinchLast=0; }
+  function reset(){ active=false; axis=''; accX=accY=0; swipeDels=[]; multi=false; twoKind=''; gestAction=''; multiN=0; pinchStart=pinchLast=0; }
   function dist2(e){ const a=e.touches[0],b=e.touches[1]; return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY); }
   function cent(e){ const a=e.touches[0],b=e.touches[1]; return [(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2]; }
 
   kb.addEventListener('touchstart',e=>{
     realPointer=!!(cursorModeOn&&bridge&&bridge.pointerReady&&bridge.pointerReady());
-    if(e.touches.length>=2&&!toolsPanelOpen()){ multi=true; twoKind=''; pinchStart=pinchLast=dist2(e); const c=cent(e); cx=cx0=c[0]; cy=cy0=c[1]; volAcc=wordAcc=0; return; }
+    if(e.touches.length>=2&&!toolsPanelOpen()){ multi=true; twoKind=''; gestAction=''; multiN=e.touches.length; pinchStart=pinchLast=dist2(e); const c=cent(e); cx=cx0=c[0]; cy=cy0=c[1]; volAcc=wordAcc=0; return; }
     const t=e.touches[0]; startX=lastX=t.clientX; startY=lastY=t.clientY; active=false; axis=''; accX=accY=0; swipeDels=[]; startedInKeys=false;
     if(!cursorModeOn&&!toolsPanelOpen()){
       const rect2=kb.getBoundingClientRect();
@@ -5769,17 +5793,42 @@ function attachSwipeGesture(kb){
       return;
     }
     if(multi){
-      // No system pointer → two-finger gestures drive permission-free actions:
-      // vertical swipe = VOLUME up/down, horizontal swipe = jump the caret by WORD.
+      // No system pointer → multi-finger gestures drive permission-free actions,
+      // each direction/kind mapped in Settings > Gestures (defaults: two-finger
+      // vertical = volume, horizontal = word jump — the original behaviour).
       if(CFG.multiGestures!==false && e.touches.length>=2){
+        multiN=Math.max(multiN, e.touches.length);
         const c=cent(e), dcx=c[0]-cx, dcy=c[1]-cy; cx=c[0]; cy=c[1];
-        if(!twoKind && Math.hypot(c[0]-cx0,c[1]-cy0)>34) twoKind = Math.abs(c[1]-cy0)>Math.abs(c[0]-cx0)?'vol':'word';
+        const d2=dist2(e);
+        if(!twoKind){
+          const travel=Math.hypot(c[0]-cx0,c[1]-cy0);
+          if(multiN>=3){
+            if(travel>34){ twoKind='fired';
+              gestureFire((c[1]-cy0<0)?(CFG.gest3up||'none'):(CFG.gest3down||'none')); }
+          } else if(Math.abs(d2-pinchStart)>60){
+            twoKind='fired';
+            gestureFire((d2>pinchStart)?(CFG.gestPinchOut||'none'):(CFG.gestPinchIn||'none'));
+          } else if(travel>34){
+            const vert=Math.abs(c[1]-cy0)>Math.abs(c[0]-cx0);
+            gestAction = vert ? ((c[1]-cy0<0)?(CFG.gest2up||'volume'):(CFG.gest2down||'volume'))
+                              : ((c[0]-cx0>0)?(CFG.gest2right||'wordjump'):(CFG.gest2left||'wordjump'));
+            if(gestAction==='volume'){ twoKind=vert?'vol':'volh'; }
+            else if(gestAction==='wordjump'){ twoKind=vert?'wordv':'word'; }
+            else { twoKind='fired'; gestureFire(gestAction); }
+          }
+        }
         if(twoKind==='vol'){ volAcc+=dcy; const SV=46;
-          while(volAcc<=-SV){ if(bridge&&bridge.volumeAdjust) bridge.volumeAdjust(1);  volAcc+=SV; }   // swipe up = louder
-          while(volAcc>= SV){ if(bridge&&bridge.volumeAdjust) bridge.volumeAdjust(-1); volAcc-=SV; } }
+          while(volAcc<=-SV){ gestureFire('volume',1);  volAcc+=SV; }   // swipe up = louder
+          while(volAcc>= SV){ gestureFire('volume',-1); volAcc-=SV; } }
+        else if(twoKind==='volh'){ volAcc+=dcx; const SV=46;
+          while(volAcc>= SV){ gestureFire('volume',1);  volAcc-=SV; }   // swipe right = louder
+          while(volAcc<=-SV){ gestureFire('volume',-1); volAcc+=SV; } }
         else if(twoKind==='word'){ wordAcc+=dcx; const SW=64;
-          while(wordAcc>= SW){ if(bridge&&bridge.wordJump) bridge.wordJump(1);  wordAcc-=SW; }   // swipe right = next word
-          while(wordAcc<=-SW){ if(bridge&&bridge.wordJump) bridge.wordJump(-1); wordAcc+=SW; } }
+          while(wordAcc>= SW){ gestureFire('wordjump',1);  wordAcc-=SW; }   // swipe right = next word
+          while(wordAcc<=-SW){ gestureFire('wordjump',-1); wordAcc+=SW; } }
+        else if(twoKind==='wordv'){ wordAcc+=dcy; const SW=64;
+          while(wordAcc>= SW){ gestureFire('wordjump',1);  wordAcc-=SW; }   // swipe down = next word
+          while(wordAcc<=-SW){ gestureFire('wordjump',-1); wordAcc+=SW; } }
       }
       return;
     }

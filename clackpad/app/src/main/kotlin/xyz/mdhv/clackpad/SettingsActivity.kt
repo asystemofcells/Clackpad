@@ -79,6 +79,15 @@ class SettingsActivity : Activity() {
         previewHandler.postDelayed(refreshRunnable, 60)
     }
 
+    /** Immediate, un-debounced preview refresh that also defeats the unchanged-
+     *  JSON short-circuit. Used by bulk writes (quick themes) where a missed or
+     *  coalesced update leaves the preview visibly stale. */
+    private fun forcePreviewRefresh() {
+        previewHandler.removeCallbacks(refreshRunnable)
+        lastPreviewJson = null
+        refreshPreview()
+    }
+
     // ── sections ─────────────────────────────────────────────────────────────
     private data class Section(val id: String, val title: String, val icon: String)
     private val SECTIONS = listOf(
@@ -86,6 +95,7 @@ class SettingsActivity : Activity() {
         Section("keys",       "Keys & Layout","ic_keys"),
         Section("appearance", "Appearance",   "ic_appearance"),
         Section("trackpad",   "Trackpad",     "ic_trackpad"),
+        Section("gestures",   "Gestures",     "ic_swipe"),
         Section("typing",     "Typing",       "ic_typing"),
         Section("feedback",   "Feedback",     "ic_feedback"),
         Section("gifs",       "GIFs and Stickers", "ic_clip"),
@@ -380,7 +390,10 @@ class SettingsActivity : Activity() {
         SearchEntry("trackpad", "Cursor control", "Cursor Control", "trackpad trackball joystick pointer mouse pad cursor off"),
         SearchEntry("trackpad", "Precision bloom", "Precision Bloom", "dot grid magnifier overlay zoom fine control"),
         SearchEntry("trackpad", "Trackpad spacing", "Trackpad Row Spacing", "gap padding breathing room row height"),
-        SearchEntry("trackpad", "Two-finger gestures", "Two-finger Gestures", "volume word jump multitouch swipe"),
+        SearchEntry("gestures", "Two-finger swipes", "Two-finger Swipes", "volume word jump multitouch swipe up down left right"),
+        SearchEntry("gestures", "Pinch gestures", "Pinch", "pinch in out zoom two finger spread"),
+        SearchEntry("gestures", "Three-finger swipes", "Three-finger Swipes", "three finger swipe up down hide keyboard"),
+        SearchEntry("gestures", "Gesture actions", null, "undo redo copy paste select all hide keyboard emoji tools one handed volume word jump"),
         SearchEntry("trackpad", "Cursor feel", "Cursor Feel", "sensitivity speed acceleration fast slow"),
         SearchEntry("trackpad", "Joystick style", "Joystick Style", "nub analog reactor halo chrome skin"),
         SearchEntry("trackpad", "Trackball colour and ring", null, "orb colour color luminous glow ring marble"),
@@ -461,6 +474,7 @@ class SettingsActivity : Activity() {
             "keys"       -> buildKeys(d)
             "appearance" -> buildAppearance(d)
             "trackpad"   -> buildTrackpad(d)
+            "gestures"   -> buildGestures(d)
             "typing"     -> buildTyping(d)
             "feedback"   -> buildFeedback(d)
             "gifs"       -> buildGifsAndStickers(d)
@@ -735,7 +749,12 @@ class SettingsActivity : Activity() {
 
     private fun buildKeys(d: Float) {
         add(floatSlider("Key Height", "key_h", 0.8f, 1.5f, 0.05f, 1.2f, d, "Makes all key rows taller"))
-        add(intSlider("Fret Bar Height", "fret_h", 12, 80, 28, d, "Height of the separators between key rows"))
+        // The sculpted styles (candy/jelly/holo) have no fret bars — for them the
+        // meaningful control is the SPACE between the key rows instead.
+        if (KbConfig.keyStyle(prefs) in KbConfig.NO_FRET_STYLES)
+            add(intSlider("Row Spacing", "row_gap", 0, 60, 8, d, "Space between the key rows (this style has no fret bars)"))
+        else
+            add(intSlider("Fret Bar Height", "fret_h", 12, 80, 28, d, "Height of the separators between key rows"))
 
         add(carSelect("Keyboard Layout", "layout", "qwerty", listOf(
             Opt("qwerty","QWERTY", seg = "QW"),
@@ -887,6 +906,16 @@ class SettingsActivity : Activity() {
         // candy/jelly/holo wear the colourways very differently.
         add(sectionHeader("Keycap Shape", d, "Letter keys only: the cap silhouette and bevel. Watch it live below."))
         add(keyShapeCards(d))
+        // Cap size only exists for the sculpted candy/jelly caps (they float
+        // within the key cell); the bevel styles always fill their cell. Shown/
+        // hidden live by keyShapeCards' restyle (no section re-render).
+        capSizeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(floatSlider("Keycap size", "cap_size", 0.75f, 1.15f, 0.05f, 1.0f, d,
+                "How large each candy/jelly cap sits within its key."))
+            visibility = if (KbConfig.keyStyle(prefs) in setOf("candy", "jelly")) View.VISIBLE else View.GONE
+        }
+        add(capSizeRow!!)
 
         add(sectionHeader("Keys & Case Colour", d))
         add(carSelect(null, "colorway", "black", listOf(
@@ -1154,9 +1183,7 @@ class SettingsActivity : Activity() {
         add(intSlider("Space below the row", "pad_gap_bottom", 0, 120, 0, d,
             "Adds room between the trackpad row and the top key row."))
 
-        add(sectionHeader("Two-finger Gestures", d))
-        add(boolCar("Two-finger swipe actions", "multi_gestures", true, d,
-            "Swipe with TWO fingers anywhere on the keys: up/down adjusts media volume, left/right jumps the caret a whole word."))
+        // Multi-finger gesture mapping moved to its own Gestures section.
 
         val cursorKind = prefs.getString("port_cursor", "pad") ?: "pad"
         if (cursorKind != "off") {
@@ -1561,6 +1588,74 @@ class SettingsActivity : Activity() {
     }
 
 
+
+    // ── Gestures: what each multi-finger gesture on the keys does ─────────────
+    private val GESTURE_ACTIONS = listOf(
+        "none" to "Off", "volume" to "Volume", "wordjump" to "Word jump",
+        "undo" to "Undo", "redo" to "Redo", "copy" to "Copy", "paste" to "Paste",
+        "selectall" to "Select all", "hidekb" to "Hide keyboard",
+        "emoji" to "Emoji", "tools" to "Tools panel", "onehand" to "One-handed")
+
+    /** One gesture row: name on the left, a scrolling strip of action chips.
+     *  Chips restyle in place (no section rebuild, no scroll jump). */
+    private fun gestureSelect(label: String, key: String, def: String, d: Float): View {
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
+            setPadding(0, (10*d).toInt(), 0, 0) }
+        wrap.addView(TextView(this).apply {
+            text = label; textSize = 15f; setTextColor(FG)
+        })
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (8*d).toInt(), 0, (2*d).toInt()) }
+        val chips = ArrayList<Pair<String, TextView>>()
+        fun restyle() {
+            val cur = prefs.getString(key, def) ?: def
+            chips.forEach { (v, tv) ->
+                val on = v == cur
+                tv.background = GradientDrawable().apply {
+                    cornerRadius = 18*d
+                    setColor(if (on) Color.parseColor("#3A3550") else CARD)
+                    setStroke((1*d).toInt().coerceAtLeast(1), if (on) ACCENT else Color.parseColor("#2A2738"))
+                }
+                tv.setTextColor(if (on) FG else SUB)
+            }
+        }
+        GESTURE_ACTIONS.forEach { (value, name) ->
+            val tv = TextView(this).apply {
+                text = name; textSize = 13f; gravity = Gravity.CENTER
+                setPadding((14*d).toInt(), (8*d).toInt(), (14*d).toInt(), (8*d).toInt())
+                isClickable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { rightMargin = (8*d).toInt() }
+                setOnClickListener {
+                    prefs.edit().putString(key, value).apply(); restyle(); notifyChanged()
+                }
+            }
+            chips.add(value to tv); rowv.addView(tv)
+        }
+        restyle()
+        scroller.addView(rowv)
+        wrap.addView(scroller)
+        return wrap
+    }
+
+    private fun buildGestures(d: Float) {
+        add(hint("Multi-finger gestures work anywhere on the keys. Pick what each one does; Volume and Word jump respond continuously as you swipe, everything else fires once per gesture.", d))
+        add(boolCar("Multi-finger gestures", "multi_gestures", true, d,
+            "Master switch for every gesture below."))
+        add(sectionHeader("Two-finger Swipes", d))
+        add(gestureSelect("Swipe up", "gest_2up", "volume", d))
+        add(gestureSelect("Swipe down", "gest_2down", "volume", d))
+        add(gestureSelect("Swipe left", "gest_2left", "wordjump", d))
+        add(gestureSelect("Swipe right", "gest_2right", "wordjump", d))
+        add(sectionHeader("Pinch", d))
+        add(gestureSelect("Pinch in", "gest_pinch_in", "none", d))
+        add(gestureSelect("Pinch out", "gest_pinch_out", "none", d))
+        add(sectionHeader("Three-finger Swipes", d))
+        add(gestureSelect("Swipe up", "gest_3up", "none", d))
+        add(gestureSelect("Swipe down", "gest_3down", "none", d))
+    }
 
     private fun buildTyping(d: Float) {
         add(boolCar("Auto-capitalize sentences", "autocap_on", true, d, "Capitalizes the first letter and letters after . ! ?"))
@@ -2591,6 +2686,9 @@ class SettingsActivity : Activity() {
     private val ROW_ALL = listOf("shift", "sym", "emoji", "tools", "hand", "punct", "ctrl", "alt", "pad", "blank")
     // Not persisted: purely which face of this ONE section is showing right now.
     private var rowEditorEditing = false
+    // The candy/jelly-only "Keycap size" slider row; keyShapeCards toggles its
+    // visibility in place when the shape changes (avoids a scroll-jumping rebuild).
+    private var capSizeRow: LinearLayout? = null
 
     /**
      * Two faces, one section. AT REST: the real trackpad row, shown as an actual
@@ -3459,6 +3557,8 @@ class SettingsActivity : Activity() {
                 cur = key
                 prefs.edit().putString("key_style", key).apply()
                 restyleTiles(); notifyChanged()   // live preview updates; no scroll jump
+                // Show the cap-size slider only for the sculpted candy/jelly caps.
+                capSizeRow?.visibility = if (key == "candy" || key == "jelly") View.VISIBLE else View.GONE
             }
             rowv.addView(outer)
         }
@@ -3556,8 +3656,16 @@ class SettingsActivity : Activity() {
                 }
                 layoutParams = LinearLayout.LayoutParams(side, side)
             }
-            // A small shaped keycap hint in the middle — bare glyph for holo (no cap).
-            if (theme.keyStyle == "holo") {
+            // Real render of the theme (a true keyboard crop, same idiom as the
+            // colourway/fret tiles). Falls back to the drawn keycap hint if the
+            // snapshot asset is missing.
+            val snapId = resources.getIdentifier("tile_theme_${theme.id}", "drawable", packageName)
+            if (snapId != 0) {
+                frame.addView(ImageView(this).apply {
+                    setImageResource(snapId); scaleType = ImageView.ScaleType.CENTER_CROP
+                }, android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            } else if (theme.keyStyle == "holo") {
                 frame.addView(TextView(this).apply {
                     text = "Aa"; textSize = 20f; setTextColor(Color.WHITE)
                     setTypeface(null, Typeface.BOLD)
@@ -3583,7 +3691,7 @@ class SettingsActivity : Activity() {
             tiles.add(Tile(theme, frame, cap))
             outer.setOnClickListener {
                 theme.apply()
-                restyleTiles(); notifyChanged()
+                restyleTiles(); forcePreviewRefresh()
             }
             rowv.addView(outer)
         }
@@ -4716,6 +4824,9 @@ class SettingsActivity : Activity() {
         val json = KbConfig.buildPreviewJson(prefs, AiEngine.isSupported(this), stickerEdit)
         if (json == lastPreviewJson) return   // config unchanged: skip the costly rebuild
         lastPreviewJson = json
-        pv.evaluateJavascript("typeof applyConfig==='function' && applyConfig($json)", null)
+        // try/catch so a mid-rebuild JS error can't leave the page in a state
+        // where this and every later apply silently no-ops (stale preview).
+        pv.evaluateJavascript(
+            "try{typeof applyConfig==='function' && applyConfig($json)}catch(e){}", null)
     }
 }

@@ -132,6 +132,17 @@ async function main() {
   // ── EXACT: case colourway ──
   for (const cw of ['black', 'silver', 'violet', 'forest', 'red', 'grey'])
     await render('tile_cw_' + cw, { colorway: cw }, keysCrop);
+  // ── EXACT: quick themes (the full preset bundle, rendered for real) ──
+  const THEMES = {
+    ortho:   { colorway: 'black',  keyStyle: 'holo',   fretColorway: 'silver' },
+    classic: { colorway: 'black',  keyStyle: 'soft',   fretColorway: 'silver' },
+    playful: { colorway: 'silver', keyStyle: 'candy',  fretColorway: 'silver', primaryEffect: 'shift', altEffect: 'shift' },
+    fast:    { colorway: 'red',    keyStyle: 'angled', fretColorway: 'black' },
+    vintage: { colorway: 'grey',   keyStyle: 'jelly',  fretColorway: 'silver' },
+  };
+  for (const [id, cfg] of Object.entries(THEMES))
+    await render('tile_theme_' + id, cfg, keysCrop);
+
   // ── EXACT: fret colourway ──
   for (const fc of ['silver', 'black', 'violet', 'forest', 'gold'])
     await render('tile_fret_' + fc, { fretColorway: fc }, fretCrop);
@@ -169,6 +180,7 @@ def save(im,n):
     im.save(os.path.join(OUT,n+'.png'),optimize=True)
     print('wrote',n, os.path.getsize(os.path.join(OUT,n+'.png'))//1024,'KB')
 for n in ['tile_cw_black','tile_cw_silver','tile_cw_violet','tile_cw_forest','tile_cw_red','tile_cw_grey',
+          'tile_theme_ortho','tile_theme_classic','tile_theme_playful','tile_theme_fast','tile_theme_vintage',
           'tile_fret_silver','tile_fret_black','tile_fret_violet','tile_fret_forest','tile_fret_gold',
           'tile_chin_default','tile_chin_leather','tile_chin_carbon','tile_chin_marble',
           'tile_chin_wood','tile_chin_metal','tile_chin_glass']:

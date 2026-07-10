@@ -340,6 +340,12 @@ class HorizKeebService : InputMethodService() {
             }
         }
 
+        /** Dismiss the keyboard (configurable gesture action). */
+        @JavascriptInterface
+        fun hideKeyboard() {
+            handler.post { requestHideSelf(0) }
+        }
+
         /** Select all text in the focused field. */
         @JavascriptInterface
         fun selectAll() {
@@ -1518,9 +1524,10 @@ class HorizKeebService : InputMethodService() {
      */
     private fun portraitCanvasHeight(): Double {
         val p = prefs()
-        // No-fret styles (candy/jelly/holo…) shrink every row gap to 8px, exactly
-        // like keyboard.html computeLayout's `fh=fretsOn()?CFG.fretH:8`.
-        val fretH   = if (KbConfig.keyStyle(p) in KbConfig.NO_FRET_STYLES) 8 else p.getInt("fret_h", 28)
+        // No-fret styles (candy/jelly/holo…) use the user's inter-row spacing
+        // instead of the fret height (keyboard.html: fh=fretsOn()?fretH:rowGap).
+        val fretH   = if (KbConfig.keyStyle(p) in KbConfig.NO_FRET_STYLES) p.getInt("row_gap", 8).coerceIn(0, 60)
+                      else p.getInt("fret_h", 28)
         val keyH    = p.getFloat("key_h", 1.2f).toDouble()
         val chinOn  = p.getBoolean("chin_on", false)
         val chinH   = p.getInt("chin_h", 64)
@@ -1617,6 +1624,13 @@ class HorizKeebService : InputMethodService() {
         val modSymbols   = p.getBoolean("mod_symbols", false)
         val ctrlCombos   = KbConfig.ctrlCombosJson(p)
         val keySound     = (p.getString("key_sound", "off") ?: "off")
+        val capSize      = p.getFloat("cap_size", 1.0f).coerceIn(0.75f, 1.15f)
+        val rowGap       = p.getInt("row_gap", 8).coerceIn(0, 60)
+        fun gest(k: String, def: String) = (p.getString(k, def) ?: def)
+        val g2u = gest("gest_2up", "volume");    val g2d = gest("gest_2down", "volume")
+        val g2l = gest("gest_2left", "wordjump"); val g2r = gest("gest_2right", "wordjump")
+        val gpi = gest("gest_pinch_in", "none"); val gpo = gest("gest_pinch_out", "none")
+        val g3u = gest("gest_3up", "none");      val g3d = gest("gest_3down", "none")
         // Candy/Jellybean/Blocky are parked; clamp any stuck value to soft.
         val keyStyle     = (p.getString("key_style", "soft") ?: "soft")
             .let { if (it in KbConfig.KEY_STYLES) it else "soft" }
@@ -1661,7 +1675,7 @@ class HorizKeebService : InputMethodService() {
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems",""" +
-            """"portCursor":"$portCursor","joyStyle":"$joyStyle","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"portCursor":"$portCursor","joyStyle":"$joyStyle","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"keySound":"$keySound","keyStyle":"$keyStyle","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","dictTier":"$dictTier","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
             """"inputMode":"$currentInputMode"}"""
