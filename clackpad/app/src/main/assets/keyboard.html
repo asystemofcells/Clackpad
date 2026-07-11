@@ -864,6 +864,20 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
 .cpk.letterkey.ctrlhi,.lport-key.ctrlhi{filter:brightness(1.22);}
 .cpk.letterkey.ctrlhi span,.lport-key.ctrlhi span{color:var(--v)!important;
   text-shadow:0 0 18px var(--vs),0 0 5px var(--vs);}
+/* Candy/Jelly caps are big and bold, so a glyph-only recolour barely reads. Tint
+   the whole CAP violet + ring it so the available ctrl combos are unmistakable.
+   Candy's cap is a ::before oval; jelly's cap is the key element itself. */
+.cpkb.candy .cpk.letterkey.ctrlhi::before{
+  background:linear-gradient(158deg,#b9a7ff 0%,#8E7BFF 55%,#6a57c8 100%)!important;
+  border-color:#5a49c9!important;box-shadow:0 0 20px var(--vs),inset 0 6px 5px rgba(255,255,255,.5)!important;}
+.cpkb.candy .cpk.letterkey.ctrlhi span:not(.cpka){color:#fff!important;text-shadow:0 1px 2px rgba(0,0,0,.4)!important;}
+.cpkb.jelly .cpk.letterkey.ctrlhi{
+  background:linear-gradient(168deg,#b9a7ff 0%,#8E7BFF 100%)!important;
+  box-shadow:0 0 20px var(--vs),inset 0 5px 4px rgba(255,255,255,.5)!important;}
+.cpkb.jelly .cpk.letterkey.ctrlhi span:not(.cpka){color:#fff!important;text-shadow:none!important;}
+/* Holo has no cap — give its bare ctrlhi glyph a soft violet chip so it stands out
+   against the plain deck like the other styles' tinted caps. */
+.cpkb.holo .cpk.letterkey.ctrlhi{background:radial-gradient(closest-side,var(--vs),transparent 78%)!important;border-radius:14px;}
 /* A pulsing glow ring keeps the pill from reading as just another dark chip —
    ctrl being on is easy to forget about mid-chord otherwise. */
 @keyframes ctrlpoppulse{
@@ -1007,6 +1021,11 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpclip-ctext{color:#f2f2f4;font-size:39px;line-height:1.36;overflow:hidden;flex:1;min-height:0;
   -webkit-mask-image:linear-gradient(180deg,#000 76%,transparent);
   mask-image:linear-gradient(180deg,#000 76%,transparent);}
+/* Faint up/down flick affordance on each clip card (paste ↑ / remove ↓). */
+.cpclip-aff{position:absolute;left:0;right:0;bottom:20px;display:flex;justify-content:space-between;
+  padding:0 40px;pointer-events:none;font-size:26px;font-weight:600;letter-spacing:.02em;}
+.cpclip-aff .up{color:rgba(142,123,255,.72);}
+.cpclip-aff .dn{color:rgba(255,120,120,.60);}
 .cpclip-card.sample{justify-content:flex-start;}
 .cpclip-shdr{color:var(--v);font-size:26px;font-weight:700;letter-spacing:.05em;
   text-transform:uppercase;margin-bottom:18px;}
@@ -1107,11 +1126,23 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
    stay true circles instead of getting clipped into ovals in a short, wide
    keyboard panel. */
 .cpvoice{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;}
-.cpvoice-ring{position:absolute;left:50%;top:50%;border-radius:50%;background:rgba(46,46,104,.30);
-  transform:translate(-50%,-50%);}
-.cpvoice-ring.on{background:rgba(96,80,220,.34);}
-.cpvoice-mic{position:relative;z-index:1;color:#fff;cursor:pointer;transition:transform .06s;}
-.cpvoice-mic svg{width:126px;height:126px;}
+/* Ripple, not flat discs: outlined rings sized off the panel WIDTH so the biggest
+   overflow the shorter height and get cropped top+bottom (as requested). Each ring
+   emanates from the mic — scaling out + fading — so the set reads as a live ripple. */
+.cpvoice-ring{position:absolute;left:50%;top:50%;border-radius:50%;
+  border:3px solid rgba(142,123,255,.16);background:transparent;
+  transform:translate(-50%,-50%) scale(1);will-change:transform,opacity;}
+.cpvoice-ring.on{border-color:rgba(142,123,255,.55);
+  box-shadow:0 0 26px rgba(142,123,255,.18),inset 0 0 26px rgba(142,123,255,.10);
+  animation:vripple 2.6s cubic-bezier(.2,.6,.3,1) infinite;}
+@keyframes vripple{
+  0%{opacity:0;transform:translate(-50%,-50%) scale(.34);}
+  22%{opacity:.85;}
+  100%{opacity:0;transform:translate(-50%,-50%) scale(1);}
+}
+.cpvoice-mic{position:relative;z-index:1;color:#fff;cursor:pointer;transition:transform .06s;
+  filter:drop-shadow(0 6px 18px rgba(0,0,0,.5));}
+.cpvoice-mic svg{width:196px;height:196px;}
 .cpvoice-mic.on{color:var(--v);}
 .cpvoice-status{position:absolute;bottom:34px;left:0;right:0;text-align:center;color:#9a9aa6;font-size:28px;}
 .cpvoice-partial{position:absolute;top:38px;left:0;right:0;text-align:center;color:#e6e6ee;font-size:34px;padding:0 70px;line-height:1.3;}
@@ -2013,7 +2044,7 @@ const STYLE_ALTS={
         Z:'"',X:'/',C:'(',V:')',B:'!',N:"'",M:'?'},
   jelly:{Q:'#',W:'1',E:'2',R:'3',T:'(',Y:')',U:'_',I:'-',O:'*',P:'@',
         A:'*',S:'4',D:'5',F:'6',G:'/',H:':',J:';',K:"'",L:'"',
-        Z:'7',X:'8',C:'9',V:'?',B:'!',N:',',M:'.'}
+        Z:'7',X:'8',C:'9',V:'0',B:'!',N:',',M:'.'}   /* V carries 0 so the phone-pad digits read 1-9,0 (no digit was missing before) */
 };
 function altFor(letter,def){
   const m=STYLE_ALTS[CFG.keyStyle];
@@ -4615,7 +4646,11 @@ function renderClipTab(){
     const slot=document.createElement('div'); slot.className='cpclip-slot';
     const card=document.createElement('div'); card.className='cpclip-card';
     const t=document.createElement('div'); t.className='cpclip-ctext'; t.textContent=txt;
-    card.append(t);
+    // Up/down flick affordance printed faintly on each card so the paste/delete
+    // gestures are discoverable without a tutorial.
+    const aff=document.createElement('div'); aff.className='cpclip-aff';
+    aff.innerHTML='<span class="up">↑ paste</span><span class="dn">↓ remove</span>';
+    card.append(t,aff);
     const insert=()=>{ if(bridge) bridge.commitText(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); };
     const remove=()=>{ if(bridge&&bridge.clipDelete) bridge.clipDelete(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del'); buildClipboard(); };
     let cy0=0,cx0=0,cmoved=false,vert=false;
@@ -4847,8 +4882,11 @@ window.showStickers=showStickers;
 let voiceState='off', voicePartialEl=null, voiceMicEl=null, voiceRingEls=null;
 function renderVoiceTab(){
   const wrap=document.createElement('div'); wrap.className='cpvoice';
-  voiceRingEls=[0.30,0.52,0.74,0.96].map(function(f){
+  // Five rings, each on a staggered ripple delay so they cascade outward like a
+  // real ripple rather than sitting as static concentric circles.
+  voiceRingEls=[0.40,0.62,0.84,1.06,1.28].map(function(f,i){
     const r=document.createElement('div'); r.className='cpvoice-ring'+(voiceState==='on'?' on':''); r._f=f;
+    r.style.animationDelay=(i*0.52)+'s';
     wrap.appendChild(r); return r;
   });
   voiceMicEl=document.createElement('div'); voiceMicEl.className='cpvoice-mic'+(voiceState==='on'?' on':'');
@@ -4862,11 +4900,12 @@ function renderVoiceTab(){
     wrap.appendChild(status);
   }
   clipBodyEl.appendChild(wrap);
-  // Size the rings from the panel's OWN box (min of width/height) so the outermost
-  // ring never exceeds the short dimension: real circles, never clipped into ovals.
+  // Size the rings off the panel WIDTH (the long dimension) so the larger rings
+  // spill past the shorter height and get cropped top+bottom by .cpvoice's
+  // overflow:hidden — the requested "cropped at top and bottom" ripple look.
   requestAnimationFrame(function(){
-    const d=Math.min(wrap.clientWidth,wrap.clientHeight)*0.92;
-    voiceRingEls.forEach(function(r){ const s=Math.round(d*r._f); r.style.width=s+'px'; r.style.height=s+'px'; });
+    const base=wrap.clientWidth*0.5;
+    voiceRingEls.forEach(function(r){ const s=Math.round(base*r._f); r.style.width=s+'px'; r.style.height=s+'px'; });
   });
 }
 function onVoiceState(s){ voiceState=s||'off';
@@ -5481,7 +5520,7 @@ function attachLandPad(el,geom){
     if(bridge&&bridge.selectStart) bridge.selectStart();
     if(bridge&&bridge.vibrate&&CFG.vibrate) bridge.vibrate('action'); }
   el.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; lx2=startX=t.clientX; ly2=startY=t.clientY; ax2=ay2=0; moved=false; downT=Date.now();
-    el.classList.add('engaged'); if(geom)setGeom(geom.eng);   // POP to the large surface first…
+    padEngaged=true; el.classList.add('engaged'); if(geom)setGeom(geom.eng);   // POP to the large surface first…
     rect=el.getBoundingClientRect();                          // …then cache the enlarged rect
     // Arm a selection drag when this is the 2nd contact right after a single tap.
     const near=Math.hypot(t.clientX-lastTapX,t.clientY-lastTapY)<TAP_DIST;
@@ -5504,7 +5543,22 @@ function attachLandPad(el,geom){
       ax2-=s*stX;}
     if(!selecting){ while(Math.abs(ay2)>=stY){const s=ay2>0?1:-1;if(bridge&&bridge.moveCursorVert)bridge.moveCursorVert(s);ay2-=s*stY;} }
     e.preventDefault(); },{passive:false});
-  const finish=()=>{ clearTimeout(lpTimer); el.classList.remove('engaged'); if(geom)setGeom(geom.base); if(glow)glow.style.opacity='0'; };
+  let padEngaged=false;
+  const finish=()=>{ clearTimeout(lpTimer); padEngaged=false; el.classList.remove('engaged'); if(geom)setGeom(geom.base); if(glow)glow.style.opacity='0'; };
+  // Safety net: this pad pops out to the big centred ENGAGED geometry on touchstart
+  // and only shrinks back in its own touchend/touchcancel. If the WebView drops that
+  // release (a second finger, the app backgrounding, a rebuild mid-touch), the ball
+  // stays popped over the suggestion strip forever — exactly the "trackball
+  // misbehaving in landscape" report. A document-level net force-finishes on the
+  // last finger up / any cancel / losing the window, so it can never stay stuck.
+  (function(){
+    const netEnd=e=>{ if(!padEngaged) return; if(!e || (e.touches&&e.touches.length===0)) finish(); };
+    document.addEventListener('touchend',netEnd,{passive:true});
+    document.addEventListener('touchcancel',()=>{ if(padEngaged) finish(); },{passive:true});
+    document.addEventListener('pointercancel',()=>{ if(padEngaged) finish(); },{passive:true});
+    window.addEventListener('blur',()=>{ if(padEngaged) finish(); });
+    document.addEventListener('visibilitychange',()=>{ if(document.hidden&&padEngaged) finish(); });
+  })();
   el.addEventListener('touchend',e=>{
     // A clean tap (no drag, quick, not a select-drag) feeds the tap streak: a
     // double-tap selects the word, a triple-tap opens the selection menu.

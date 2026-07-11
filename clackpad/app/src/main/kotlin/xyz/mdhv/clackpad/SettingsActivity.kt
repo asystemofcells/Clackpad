@@ -956,14 +956,20 @@ class SettingsActivity : Activity() {
         add(floatSlider("Trail length", "glide_len", 0.4f, 2.0f, 0.1f, 1.0f, d, null,
             R.drawable.ic_comet, R.drawable.ic_ribbon))
 
-        add(sectionHeader("Fret Colour", d))
-        add(carSelect(null, "fret_colorway", "silver", listOf(
-            Opt("silver","Silver", swatch = 0xFFC9C9C9.toInt()),
-            Opt("black","Black", swatch = 0xFF1d1d1d.toInt()),
-            Opt("violet","Violet", swatch = 0xFF8E7BFF.toInt()),
-            Opt("forest","Forest", swatch = 0xFF3F7D56.toInt()),
-            Opt("gold","Gold", swatch = 0xFFD4AF37.toInt())
-        ), d, "The fret bars keep their own colour, independent of the keys."))
+        fretColorRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(sectionHeader("Fret Colour", d))
+            addView(carSelect(null, "fret_colorway", "silver", listOf(
+                Opt("silver","Silver", swatch = 0xFFC9C9C9.toInt()),
+                Opt("black","Black", swatch = 0xFF1d1d1d.toInt()),
+                Opt("violet","Violet", swatch = 0xFF8E7BFF.toInt()),
+                Opt("forest","Forest", swatch = 0xFF3F7D56.toInt()),
+                Opt("gold","Gold", swatch = 0xFFD4AF37.toInt())
+            ), d, "The fret bars keep their own colour, independent of the keys."))
+            // Fret-less styles (candy/jelly/holo/…) draw no frets, so hide this.
+            visibility = if (KbConfig.keyStyle(prefs) in KbConfig.NO_FRET_STYLES) View.GONE else View.VISIBLE
+        }
+        add(fretColorRow!!)
 
         add(sectionHeader("Glyph Colour", d))
         add(carSelect(null, "primary_color", "#f2f2f2", listOf(
@@ -2701,6 +2707,9 @@ class SettingsActivity : Activity() {
     // The candy/jelly-only "Keycap size" slider row; keyShapeCards toggles its
     // visibility in place when the shape changes (avoids a scroll-jumping rebuild).
     private var capSizeRow: LinearLayout? = null
+    // The Fret Colour section, hidden live for fret-less styles (candy/jelly/holo/…)
+    // since they draw no fret bars — an irrelevant option otherwise.
+    private var fretColorRow: LinearLayout? = null
     // Re-fills the Keys & Case Colour tiles for the current key style; keyShapeCards
     // invokes it so the colour tiles swap shape in place (no section rebuild).
     private var cwTileRefresh: (() -> Unit)? = null
@@ -3586,6 +3595,8 @@ class SettingsActivity : Activity() {
                 restyleTiles(); notifyChanged()   // live preview updates; no scroll jump
                 // Show the cap-size slider only for the sculpted candy/jelly caps.
                 capSizeRow?.visibility = if (key == "candy" || key == "jelly") View.VISIBLE else View.GONE
+                // Hide the Fret Colour section for fret-less styles (candy/jelly/holo/…).
+                fretColorRow?.visibility = if (key in KbConfig.NO_FRET_STYLES) View.GONE else View.VISIBLE
                 // Swap the colour tiles below to renders of the newly picked shape.
                 cwTileRefresh?.invoke()
             }
