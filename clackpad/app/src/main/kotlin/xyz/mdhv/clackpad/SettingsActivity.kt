@@ -426,6 +426,7 @@ class SettingsActivity : Activity() {
         SearchEntry("feedback", "Key press popup", null, "bubble preview letter popup show"),
         SearchEntry("gifs", "My GIFs", null, "animations import clips media"),
         SearchEntry("gifs", "My Stickers", "My Stickers", "stickers images import custom stamps"),
+        SearchEntry("gifs", "Search GIFs Online", "Search GIFs Online", "tenor internet web online search gif api key"),
         SearchEntry("ai", "Predictions and smart complete", null, "suggestions next word ai autocomplete sentence"),
         SearchEntry("ai", "Bring your own AI", "Bring Your Own AI", "llm api remote model gpt claude custom rewrite"),
         SearchEntry("ai", "On-device model", "Downloadable On-device Model", "local llm download gemma offline private"),
@@ -626,7 +627,10 @@ class SettingsActivity : Activity() {
     // ── first-run fly-through (folded in from the old landing) ────────────────
     // A step whose body is this sentinel renders the interactive size chooser
     // instead of plain copy (see showTutorial).
-    private val TOUR_SIZE_STEP = " size"
+    private val TOUR_SIZE_STEP = " size"
+    // A step whose body is THIS sentinel renders the AI setup picker instead of
+    // plain copy — same pattern as TOUR_SIZE_STEP.
+    private val TOUR_AI_STEP = " ai"
     // Keyboard size presets written to key_h (the Key Height pref, range 0.8–1.5).
     // Compact suits smaller/"dainty" thumbs; Large is easiest to hit.
     private val SIZE_OPTIONS = listOf(
@@ -639,7 +643,7 @@ class SettingsActivity : Activity() {
         "Pick your size" to TOUR_SIZE_STEP,
         "Glide to type" to "Swipe across letters to glide-type whole words. The on-device decoder figures out the rest.",
         "Joystick & trackpad" to "A precision joystick and an optical trackpad move the cursor, even a real pointer with Shizuku.",
-        "On-device AI" to "On supported phones, rewrite and tone tools and smart complete run with Gemini Nano, fully on-device.",
+        "Set up AI" to TOUR_AI_STEP,
         "Two-finger swipes" to "Rest two fingers on the keyboard and swipe: up or down changes the volume, left or right jumps the cursor a whole word at a time.",
         "Make it yours" to "Open any section to theme the keycaps, add rows and gestures, and feel it live in the docked preview."
     )
@@ -707,6 +711,48 @@ class SettingsActivity : Activity() {
         return row
     }
 
+    /** Three ready paths to on-device AI, each a tap away from the exact Settings
+     *  spot to finish setup — not a fake one-tap model download. There's no
+     *  reusable, verified downloadable-model catalogue to ship (checked; nothing
+     *  usable exists to lift), so the honest "one click" here is landing in the
+     *  right place with context, not a button that pretends to fetch a model
+     *  from a URL nobody's confirmed is live. [onPick] closes the tour and jumps
+     *  to Settings → AI. */
+    private fun aiSetupChooser(d: Float, onPick: () -> Unit): View {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, (10*d).toInt(), 0, (14*d).toInt())
+        }
+        data class Path(val title: String, val sub: String)
+        val paths = listOf(
+            Path("On-device (automatic)", "Gemini Nano runs itself on supported chipsets — nothing to set up."),
+            Path("Download a local model", "Point Clackpad at a .task model file; inference then runs fully offline."),
+            Path("Bring your own API", "Use your own OpenAI-compatible endpoint and key.")
+        )
+        paths.forEach { p ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; isClickable = true
+                background = GradientDrawable().apply {
+                    cornerRadius = 14*d; setColor(CARD)
+                    setStroke((1*d).toInt(), Color.parseColor("#2A2738"))
+                }
+                setPadding((16*d).toInt(), (12*d).toInt(), (16*d).toInt(), (12*d).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (8*d).toInt() }
+            }
+            row.addView(TextView(this).apply {
+                text = p.title; textSize = 14f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+            })
+            row.addView(TextView(this).apply {
+                text = p.sub; textSize = 12f; setTextColor(SUB); setPadding(0, (4*d).toInt(), 0, 0)
+            })
+            row.setOnClickListener { onPick() }
+            col.addView(row)
+        }
+        return col
+    }
+
     private fun showTutorial(forceFromStart: Boolean) {
         val root = rootFrame ?: return
         val d = density
@@ -725,6 +771,13 @@ class SettingsActivity : Activity() {
         val body = TextView(this).apply { textSize = 15f; setTextColor(SUB); setPadding(0, (12*d).toInt(), 0, (20*d).toInt()) }
         // The interactive size chooser, shown only on the "Pick your size" step.
         val sizeView = sizeChooser(d).apply { visibility = View.GONE }
+        // The AI setup picker, shown only on the "Set up AI" step; tapping a path
+        // ends the tour right there and drops the user straight into Settings → AI.
+        val aiView = aiSetupChooser(d) {
+            prefs.edit().putBoolean("tutorial_seen", true).apply()
+            root.removeView(overlay)
+            showSection("ai")
+        }.apply { visibility = View.GONE }
         val dots = TextView(this).apply { textSize = 13f; setTextColor(ACCENT) }
         val next = Button(this).apply {
             text = "Next"; isAllCaps = false; setTextColor(Color.WHITE)
@@ -732,7 +785,7 @@ class SettingsActivity : Activity() {
                 setStroke((1*d).toInt(), ACCENT) }
             setPadding((22*d).toInt(), (12*d).toInt(), (22*d).toInt(), (12*d).toInt())
         }
-        card.addView(title); card.addView(body); card.addView(sizeView)
+        card.addView(title); card.addView(body); card.addView(sizeView); card.addView(aiView)
         val foot = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         foot.addView(dots, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         foot.addView(next)
@@ -746,9 +799,11 @@ class SettingsActivity : Activity() {
         fun render() {
             title.text = tour[i].first
             val isSize = tour[i].second == TOUR_SIZE_STEP
+            val isAi = tour[i].second == TOUR_AI_STEP
             sizeView.visibility = if (isSize) View.VISIBLE else View.GONE
-            body.visibility = if (isSize) View.GONE else View.VISIBLE
-            if (!isSize) body.text = tour[i].second
+            aiView.visibility = if (isAi) View.VISIBLE else View.GONE
+            body.visibility = if (isSize || isAi) View.GONE else View.VISIBLE
+            if (!isSize && !isAi) body.text = tour[i].second
             dots.text = "${i + 1} / ${tour.size}"
             next.text = if (i == tour.lastIndex) "Done" else "Next"
         }
@@ -2036,6 +2091,16 @@ class SettingsActivity : Activity() {
             ?.sortedByDescending { it.lastModified() } ?: emptyArray<java.io.File>().toList()
         if (stickers.isEmpty()) add(emptyBowl("No stickers yet. Tap “Add a sticker” to import one.", d))
         else add(mediaGrid(stickers, d, "gifs"))
+
+        // Optional, off-by-default online GIF search — same "bring your own key,
+        // strictly opt-in" shape as BYO-AI below, so the default experience stays
+        // fully offline unless the user deliberately turns this on and supplies
+        // their own free Tenor API key (developers.google.com/tenor).
+        add(sectionHeader("Search GIFs Online", d))
+        add(hint("Off by default. Turning this on and adding your own free Tenor API key lets the GIFs tab search the web alongside your own collection — results are tagged \"Online\" so it's always clear which is which.", d))
+        add(byoField("Tenor API key", "tenor_key", "paste your key…", true, d))
+        add(boolCar("Search GIFs online", "gif_online_enabled", false, d,
+            "Requires a Tenor API key above. Nothing is sent anywhere until you switch this on."))
     }
 
     private fun pickGif() {
@@ -2248,7 +2313,86 @@ class SettingsActivity : Activity() {
         return wrap
     }
 
+    /** A small showcase card that reacts to the page: it gets a rotation "nudge"
+     *  proportional to scroll delta while it's on screen, then settles into a
+     *  slow, perpetual idle spin once scrolling stops. Purely decorative, so the
+     *  idle animation (and the scroll listener driving it) is torn down the
+     *  moment the card is detached — leaving Advanced, or navigating back to it
+     *  and rebuilding a fresh card, never leaves a stray animator or an orphaned
+     *  ScrollView listener running in the background. */
+    private fun spinShowcaseCard(d: Float): View {
+        val icon = ImageView(this).apply {
+            val id = resources.getIdentifier("ic_advanced", "drawable", packageName)
+            if (id != 0) setImageResource(id)
+            setColorFilter(ACCENT)
+            layoutParams = LinearLayout.LayoutParams((56*d).toInt(), (56*d).toInt())
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = 16*d; setColor(CARD)
+                setStroke((1*d).toInt(), Color.parseColor("#4D8E7BFF"))
+            }
+            setPadding((18*d).toInt(), (16*d).toInt(), (18*d).toInt(), (16*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (10*d).toInt() }
+            addView(icon)
+            addView(TextView(this@SettingsActivity).apply {
+                text = "Clackpad never really stops working for you."
+                textSize = 14f; setTextColor(SUB)
+                setPadding((14*d).toInt(), 0, 0, 0)
+            })
+        }
+
+        val idleMs = 16000L
+        val nudgeDegPerPx = 0.5f
+        var idleSpin: android.animation.ObjectAnimator? = null
+        fun startIdle() {
+            idleSpin?.cancel()
+            // Anchored at the CURRENT rotation (post-nudge), so handing control
+            // back from a scroll-nudge to the idle loop never visually snaps.
+            idleSpin = android.animation.ObjectAnimator.ofFloat(
+                icon, View.ROTATION, icon.rotation, icon.rotation + 360f
+            ).apply {
+                duration = idleMs
+                interpolator = android.view.animation.LinearInterpolator()
+                repeatCount = android.animation.ValueAnimator.INFINITE
+                repeatMode = android.animation.ValueAnimator.RESTART
+                start()
+            }
+        }
+        fun stopIdle() { idleSpin?.cancel(); idleSpin = null }
+
+        val settleHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        var settleRunnable: Runnable? = null
+        card.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                startIdle()
+                val sv = contentHolder.parent as? ScrollView ?: return
+                sv.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                    val dy = scrollY - oldScrollY
+                    if (dy == 0) return@setOnScrollChangeListener
+                    stopIdle()
+                    icon.rotation += dy * nudgeDegPerPx
+                    settleRunnable?.let { settleHandler.removeCallbacks(it) }
+                    settleRunnable = Runnable { startIdle() }
+                    settleHandler.postDelayed(settleRunnable!!, 260)
+                }
+            }
+            override fun onViewDetachedFromWindow(v: View) {
+                stopIdle()
+                settleRunnable?.let { settleHandler.removeCallbacks(it) }
+                (contentHolder.parent as? ScrollView)?.setOnScrollChangeListener(null as View.OnScrollChangeListener?)
+            }
+        })
+        return card
+    }
+
     private fun buildAdvanced(d: Float) {
+        add(spinShowcaseCard(d))
+
         add(sectionHeader("Backup & Restore", d))
         add(actionButton("Save configuration to file", d) { exportConfig() })
         add(actionButton("Load configuration from file", d) { importConfigPick() })
@@ -2264,6 +2408,106 @@ class SettingsActivity : Activity() {
         })
 
         buildProSection(d)
+    }
+
+    /** Native port of the reference flip-card: front is the logo edge-to-edge with
+     *  a slow "breathing" highlight; a tap flips to a back face listing the perks.
+     *  Android has no backface-visibility, so a single rotated view would show its
+     *  content mirrored past 90° — this uses two stacked sibling views instead,
+     *  swapping which one is VISIBLE at the exact halfway point of a two-stage
+     *  rotationY animation, with cameraDistance set for a real perspective feel. */
+    private fun proFlipCard(d: Float, pro: Boolean, perks: List<String>): View {
+        val cardH = (300*d).toInt()
+        val corner = 20*d
+        val container = android.widget.FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, cardH
+            ).apply { topMargin = (10*d).toInt() }
+            cameraDistance = 16000f * d
+        }
+        val front = android.widget.FrameLayout(this).apply {
+            background = GradientDrawable().apply { cornerRadius = corner; setColor(Color.BLACK) }
+            clipToOutline = true
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        val logoId = resources.getIdentifier("clackpad_logo", "drawable", packageName)
+        if (logoId != 0) front.addView(ImageView(this).apply {
+            setImageResource(logoId); scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        })
+        // Slow "breathing" highlight over the logo, matching the reference card.
+        val highlight = View(this).apply {
+            background = GradientDrawable().apply {
+                gradientType = GradientDrawable.RADIAL_GRADIENT
+                gradientRadius = cardH * 0.62f
+                colors = intArrayOf(0x80FFFFFF.toInt(), 0x1AFFFFFF.toInt(), 0x00FFFFFF)
+            }
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            alpha = 0.5f
+        }
+        front.addView(highlight)
+        android.animation.ObjectAnimator.ofFloat(highlight, View.ALPHA, 0.5f, 1f, 0.5f).apply {
+            duration = 3600; repeatCount = android.animation.ValueAnimator.INFINITE; start()
+        }
+
+        val back = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                cornerRadius = corner
+                colors = intArrayOf(0xFF241F45.toInt(), 0xFF15131F.toInt())
+                orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                setStroke((1*d).toInt(), ACCENT)
+            }
+            setPadding((24*d).toInt(), (24*d).toInt(), (24*d).toInt(), (24*d).toInt())
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            visibility = View.GONE
+        }
+        back.addView(TextView(this).apply {
+            text = if (pro) "Clackpad Pro unlocked" else "Clackpad Pro"
+            textSize = 19f; setTextColor(FG); setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+        })
+        perks.forEach { p ->
+            back.addView(TextView(this).apply {
+                text = "*  $p"; textSize = 13f; setTextColor(if (pro) FG else SUB)
+                gravity = Gravity.CENTER; setPadding(0, (7*d).toInt(), 0, 0)
+            })
+        }
+        container.addView(front); container.addView(back)
+        front.cameraDistance = 16000f * d; back.cameraDistance = 16000f * d
+
+        var showingFront = true
+        var animating = false
+        container.setOnClickListener {
+            if (animating) return@setOnClickListener
+            animating = true
+            val leaving = if (showingFront) front else back
+            val entering = if (showingFront) back else front
+            android.animation.ObjectAnimator.ofFloat(leaving, View.ROTATION_Y, 0f, 90f).apply {
+                duration = 190
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(a: android.animation.Animator) {
+                        leaving.visibility = View.GONE
+                        entering.rotationY = -90f
+                        entering.visibility = View.VISIBLE
+                        android.animation.ObjectAnimator.ofFloat(entering, View.ROTATION_Y, -90f, 0f).apply {
+                            duration = 190
+                            addListener(object : android.animation.AnimatorListenerAdapter() {
+                                override fun onAnimationEnd(a2: android.animation.Animator) { animating = false }
+                            })
+                            start()
+                        }
+                    }
+                })
+                start()
+            }
+            showingFront = !showingFront
+        }
+        return container
     }
 
     /** Clackpad Pro - one-time unlock. Lists perks; shows Unlock (with live price)
@@ -2282,30 +2526,8 @@ class SettingsActivity : Activity() {
             "Marble & glowing trackball finishes",
             "On-device AI tools where supported"
         )
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = 16*d
-                colors = intArrayOf(0xFF241F45.toInt(), 0xFF15131F.toInt())
-                orientation = GradientDrawable.Orientation.TOP_BOTTOM
-                setStroke((1*d).toInt(), ACCENT)
-            }
-            setPadding((18*d).toInt(), (16*d).toInt(), (18*d).toInt(), (16*d).toInt())
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = (6*d).toInt() }
-        }
-        card.addView(TextView(this).apply {
-            text = if (pro) "Clackpad Pro unlocked" else "Clackpad Pro"
-            textSize = 19f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
-        })
-        perks.forEach { p ->
-            card.addView(TextView(this).apply {
-                text = "•  $p"; textSize = 14f; setTextColor(if (pro) FG else SUB)
-                setPadding(0, (7*d).toInt(), 0, 0)
-            })
-        }
-        add(card)
+        add(proFlipCard(d, pro, perks))
+        add(hint("Tap the card to flip it.", d))
 
         if (pro) {
             add(hint("Thank you for supporting Clackpad ♥", d))

@@ -12,8 +12,8 @@ android {
         applicationId = "xyz.mdhv.clackpad"
         minSdk = 28          // Android 9 — covers RedMagic 11 Pro
         targetSdk = 35
-        versionCode = 34
-        versionName = "0.9.30"
+        versionCode = 35
+        versionName = "0.9.31"
         // MediaPipe ships native libs for every ABI; real phones are arm only, so
         // drop the x86/x86_64 (emulator) variants to keep the APK ~28 MB smaller.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -55,7 +55,22 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
+            // App optimization (R8 shrink/obfuscate + unused-resource strip) is
+            // wired up in proguard-rules.pro (which explicitly keeps every
+            // @JavascriptInterface method the WebView bridge calls by reflection)
+            // but left OFF here: this AGP version (8.3.2) bundles an R8 whose
+            // kotlinx-metadata-jvm only parses Kotlin metadata up to 2.0.0, and
+            // the genai-rewriting/genai-proofreading dependencies (and the
+            // project's own Kotlin stdlib) ship 2.1.0 metadata, so
+            // minifyReleaseWithR8 hard-fails with "Provided Metadata instance
+            // has version 2.1.0, while maximum supported version is 2.0.0."
+            // The real fix is upgrading AGP to a version with a newer bundled R8
+            // — a build-system-wide change with its own regression surface, not
+            // something to force through blind in the same pass as everything
+            // else here with no emulator to catch a break. Flip both back on
+            // once AGP is upgraded; proguard-rules.pro is ready for it.
             isMinifyEnabled = false
+            isShrinkResources = false
             // Bundle native debug symbols so Play can symbolicate crashes in the
             // ML Kit / MediaPipe .so libraries (clears the "no debug symbols" warning).
             // SYMBOL_TABLE keeps function names for symbolication but omits the full

@@ -373,6 +373,14 @@ class HorizKeebService : InputMethodService() {
                 val multiLine =
                     (inputType and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
                     (inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+                // Search/Go are single-shot "submit and leave" actions that never make
+                // sense on a literal multi-line composer, so they win even if the field
+                // ALSO happens to report the multi-line flag (some search boxes do, for
+                // suggestion-list layout reasons — this is exactly why the Google search
+                // box showed the search glyph yet Enter dropped a newline: the multiLine
+                // check below used to short-circuit before the action ever ran).
+                val searchOrGo = !noEnterAction &&
+                    (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_GO)
                 // The user can force the action key to always Search / Go / Send /
                 // Return, overriding the field's own action.
                 val forced = prefs().getString("enter_action", "auto") ?: "auto"
@@ -386,13 +394,17 @@ class HorizKeebService : InputMethodService() {
                     return@post
                 }
                 when {
+                    searchOrGo -> forceAction(ic, actionId)
                     // Genuine multiline field, or the app says Enter must NOT fire an
                     // action → insert a real newline (Instagram captions, notes, etc.).
                     multiLine || noEnterAction -> ic.commitText("\n", 1)
-                    // A concrete editor action (search / go / send / done / next…) → fire it.
+                    // A concrete editor action (send / done / next…) → fire it, falling
+                    // back to a real Enter key if the target doesn't implement the
+                    // editor-action callback at all (common for WebView-hosted fields,
+                    // which only react to actual key events, not the IME action IPC).
                     actionId != EditorInfo.IME_ACTION_NONE &&
-                        actionId != EditorInfo.IME_ACTION_UNSPECIFIED -> ic.performEditorAction(actionId)
-                    // Single-line field with no declared action (e.g. the Google search
+                        actionId != EditorInfo.IME_ACTION_UNSPECIFIED -> forceAction(ic, actionId)
+                    // Single-line field with no declared action (e.g. a bare search
                     // box) → send a genuine Enter key so it submits like a hardware
                     // keyboard, instead of dropping a newline that does nothing.
                     else -> {
@@ -753,6 +765,43 @@ class HorizKeebService : InputMethodService() {
             }
         }
 
+        // ── Online GIF search (opt-in, BYO Tenor key — off by default) ──────────
+
+        /** Search Tenor with the user's own key; no-ops to an empty result unless
+         *  the user has both switched this on AND supplied a key in Settings. */
+        @JavascriptInterface
+        fun gifSearchOnline(query: String) {
+            if (!RemoteGif.enabled(prefs())) { jsCall("onGifSearchResults", "[]"); return }
+            RemoteGif.search(prefs(), query,
+                onResult = { hits ->
+                    val arr = org.json.JSONArray()
+                    hits.forEach { h ->
+                        arr.put(org.json.JSONObject().put("id", h.id).put("thumb", h.thumbUrl).put("full", h.fullUrl))
+                    }
+                    jsCall("onGifSearchResults", arr.toString())
+                },
+                onError = { msg -> jsCall("onGifSearchError", org.json.JSONObject.quote(msg)) }
+            )
+        }
+
+        /** Download the tapped online result, cache it alongside local GIFs (so it
+         *  works offline afterward too), then insert it exactly like a local GIF. */
+        @JavascriptInterface
+        fun insertGifOnline(url: String) {
+            if (!RemoteGif.enabled(prefs())) return
+            RemoteGif.fetchBytes(url,
+                onResult = { bytes ->
+                    handler.post {
+                        val name = "online_${System.nanoTime()}.gif"
+                        val f = java.io.File(gifsDir(), name)
+                        runCatching { f.writeBytes(bytes) }.onFailure { return@post }
+                        insertGif(name)
+                    }
+                },
+                onError = { }
+            )
+        }
+
         // ── My Stickers: local, import-your-own (no network) ────────────────────
 
         /** Names of the imported stickers, newest first, as a JSON array. */
@@ -829,6 +878,22 @@ class HorizKeebService : InputMethodService() {
                         androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
                 }
             }
+        }
+
+        // ── Sticker editor: save a composited (base + text + emoji + ink) PNG ───
+
+        /** Persist the sticker editor's flattened PNG into the sticker library
+         *  (unlike insertSignature, this SAVES rather than one-shot-inserts, so
+         *  it shows up in the Stickers grid like any imported sticker). */
+        @JavascriptInterface
+        fun saveSticker(dataUrl: String) {
+            val comma = dataUrl.indexOf(',')
+            if (comma < 0) return
+            val bytes = runCatching {
+                android.util.Base64.decode(dataUrl.substring(comma + 1), android.util.Base64.DEFAULT)
+            }.getOrNull() ?: return
+            val f = java.io.File(stickersDir(), "sticker_${System.nanoTime()}.png")
+            runCatching { f.outputStream().use { it.write(bytes) } }
         }
 
         // ── Draw mode: recognise handwriting → text (ML Kit Digital Ink) ───────
@@ -1123,6 +1188,10 @@ class HorizKeebService : InputMethodService() {
         val multiLine =
             (inputType and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
             (inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+        // Kept in lock-step with pressEnter()'s priority: Search/Go win over the bare
+        // multi-line flag so the glyph never promises an action that Enter won't take.
+        if (!noEnterAction && actionId == EditorInfo.IME_ACTION_SEARCH) return "search"
+        if (!noEnterAction && actionId == EditorInfo.IME_ACTION_GO) return "go"
         if (multiLine || noEnterAction) return "return"
         return when (actionId) {
             EditorInfo.IME_ACTION_SEARCH   -> "search"
@@ -1433,6 +1502,25 @@ class HorizKeebService : InputMethodService() {
             isHapticFeedbackEnabled = false
             setOnLongClickListener { true }   // also suppress the long-press haptic
             webViewClient = object : WebViewClient() {
+                // Without this override, a killed/crashed renderer (Chromium's actual
+                // process backing the WebView — most likely to be OOM-killed under
+                // memory pressure, and the "jelly" key style is the heaviest to paint:
+                // dense per-key box-shadow/gradient/skew stacks across all 30 keys,
+                // recomposited on every rebuild) leaves the keyboard silently dead —
+                // no more JS callbacks, no touch response — until the user backgrounds
+                // and reopens the host app, which is exactly the reported symptom.
+                // Handling it ourselves (return true) and rebuilding the view instead
+                // recovers automatically, with no user intervention needed.
+                override fun onRenderProcessGone(
+                    view: WebView, detail: android.webkit.RenderProcessGoneDetail
+                ): Boolean {
+                    runCatching { view.destroy() }
+                    when (view) {
+                        mainView -> { mainView = null; handler.post { populateInputView() } }
+                        leftStrip, rightStrip -> { handler.post { hideOverlay(); showOverlay() } }
+                    }
+                    return true
+                }
                 override fun onPageFinished(view: WebView, url: String) {
                     val cfg = buildConfigJson()
                     view.evaluateJavascript(
@@ -1664,6 +1752,7 @@ class HorizKeebService : InputMethodService() {
         val aiAvailable  = AiEngine.isSupported(this) || RemoteAi.enabled(p) || LocalModelAi.enabled(this, p)
         val aiPredict    = p.getBoolean("ai_predict", true)
         val aiComplete   = p.getBoolean("ai_complete", false)
+        val gifOnline    = RemoteGif.enabled(p)
         val lang2        = (p.getString("lang2", "off") ?: "off")
         val dictTier     = (p.getString("dict_tier", "compact") ?: "compact")
         val snippets     = snippetsJson(p.getString("snippets", "") ?: "")
@@ -1676,7 +1765,7 @@ class HorizKeebService : InputMethodService() {
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems",""" +
             """"portCursor":"$portCursor","joyStyle":"$joyStyle","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"keySound":"$keySound","keyStyle":"$keyStyle","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
-            """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
+            """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,"gifOnlineEnabled":$gifOnline,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","dictTier":"$dictTier","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
             """"inputMode":"$currentInputMode"}"""
     }

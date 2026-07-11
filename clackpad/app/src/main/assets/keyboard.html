@@ -1031,12 +1031,30 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   text-transform:uppercase;margin-bottom:18px;}
 .cpclip-stip{color:#d2d2dc;font-size:35px;line-height:1.4;}
 
-/* GIFs & Stickers share a left rail (search + recents/favourites). */
-.cprail{flex:0 0 152px;display:flex;flex-direction:column;align-items:center;gap:60px;padding:46px 0 0;
-  color:#8b8b93;}
-.cprail .ric{width:66px;height:66px;display:flex;align-items:center;justify-content:center;cursor:pointer;}
-.cprail .ric svg{width:66px;height:66px;stroke:currentColor;fill:none;stroke-width:1.6;}
-.cprail .ric.on{color:var(--v);}
+/* GIFs & Stickers share a left rail (search + recents/favourites). Its own class
+   (NOT .cprail - that name is already the keyboard's physical side-bezel rail,
+   position:absolute; sharing it made this rail inherit that absolute positioning
+   and pop out of the flex layout with no real backdrop, so the GIF/sticker grid
+   showed straight through behind it). Solid gradient + a hard edge so it reads
+   as a real panel the content can't bleed through. */
+.cpmediarail{flex:0 0 152px;display:flex;flex-direction:column;align-items:center;gap:44px;padding:46px 0 0;
+  color:#8b8b93;background:linear-gradient(180deg,#141418,#0c0c10);
+  box-shadow:2px 0 0 rgba(0,0,0,.5),inset -1px 0 0 rgba(255,255,255,.05);z-index:1;position:relative;}
+.cpmediarail .ric{width:66px;height:66px;display:flex;align-items:center;justify-content:center;cursor:pointer;
+  border-radius:18px;transition:background .1s,color .1s;}
+.cpmediarail .ric svg{width:66px;height:66px;stroke:currentColor;fill:none;stroke-width:1.6;}
+.cpmediarail .ric.on{color:var(--v);background:rgba(142,123,255,.14);}
+.cpmediarail .ric:active{background:rgba(255,255,255,.08);}
+/* Inline search box, shown under the rail's search icon when toggled on. */
+.cpmedia-search{flex:0 0 auto;margin:0 20px 20px;padding:14px 20px;border-radius:16px;
+  background:rgba(255,255,255,.06);border:none;outline:none;color:#f2f2f4;font-size:30px;
+  font-family:inherit;width:calc(100% - 40px);}
+.cpmedia-search::placeholder{color:#7a7a82;}
+/* Favourite star badge on a long-pressed cell. */
+.cpmedia-favbadge{position:absolute;top:8px;right:8px;width:34px;height:34px;pointer-events:none;
+  filter:drop-shadow(0 1px 3px rgba(0,0,0,.6));}
+.cpmedia-favbadge svg{width:100%;height:100%;}
+.cpgif-cell,.cpstk-cell{position:relative;}
 
 /* GIFs: horizontal masonry of thumbnails (grey placeholders until you add your own). */
 .cpgif-wrap{flex:1;display:flex;min-height:0;}
@@ -1045,9 +1063,12 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpgif-scroll::-webkit-scrollbar{display:none;}
 .cpgif-masonry{height:100%;display:flex;flex-flow:column wrap;align-content:flex-start;
   gap:16px;padding:16px 16px 16px 0;box-sizing:border-box;}
-.cpgif-cell{flex:0 0 auto;width:300px;border-radius:24px;overflow:hidden;background:#d7d7d7;cursor:pointer;}
+.cpgif-cell{flex:0 0 auto;width:300px;border-radius:24px;overflow:hidden;background:#d7d7d7;cursor:pointer;position:relative;}
 .cpgif-cell img{width:100%;height:100%;object-fit:cover;display:block;}
 .cpgif-cell:active{filter:brightness(.85);}
+.cpgif-onlinetag{position:absolute;left:10px;bottom:10px;padding:6px 14px;border-radius:999px;
+  background:rgba(0,0,0,.6);color:#fff;font-size:22px;font-weight:600;letter-spacing:.02em;}
+.cpgif-nomatch{height:100%;display:flex;align-items:center;justify-content:center;color:#7a7a82;font-size:32px;padding:0 60px;text-align:center;}
 
 /* Symbols: category strip across the top + one CONTINUOUS horizontal glyph
    scroll (every category's chars back to back, like the Stickers/GIFs tabs) —
@@ -1120,6 +1141,49 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   border-radius:30px;font-size:150px;line-height:1;cursor:pointer;}
 .cpstk-cell:active{background:rgba(255,255,255,.06);}
 .cpstk-cell img{width:100%;height:100%;object-fit:contain;}
+/* "Create a sticker" tile - opens the editor on a blank canvas. */
+.cpstk-create{border:3px dashed rgba(255,255,255,.22);color:#8b8b93;}
+.cpstk-create svg{width:64px;height:64px;stroke:currentColor;fill:none;}
+/* Small pencil overlay on each imported sticker so it can be reopened in the
+   editor (add more text/emoji/ink to something you already made). */
+.cpstk-editbtn{position:absolute;left:8px;bottom:8px;width:44px;height:44px;border-radius:50%;
+  background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;pointer-events:auto;}
+.cpstk-editbtn svg{width:24px;height:24px;stroke:#fff;fill:none;}
+
+/* ── Sticker editor: a full-panel stage (base image + ink + draggable text/
+   emoji layers) with a WhatsApp-style top toolbar (close / emoji / text / draw)
+   and a save pill, built on the same canvas idiom as the Sign tab. ── */
+.cpstked{flex:1;position:relative;overflow:hidden;background:repeating-conic-gradient(#141418 0% 25%,#0e0e12 0% 50%) 0 0/48px 48px;}
+.cpstked-top{position:absolute;top:0;left:0;right:0;z-index:6;display:flex;align-items:center;justify-content:space-between;
+  padding:20px 24px;background:linear-gradient(180deg,rgba(0,0,0,.55),transparent);}
+.cpstked-tools{display:flex;gap:16px;}
+.cpstked-tool{width:76px;height:76px;border-radius:50%;background:rgba(20,20,24,.7);
+  display:flex;align-items:center;justify-content:center;color:#fff;}
+.cpstked-tool svg{width:36px;height:36px;stroke:currentColor;fill:none;stroke-width:1.6;}
+.cpstked-tool.on{background:var(--v);}
+.cpstked-stage{position:absolute;inset:0;}
+.cpstked-baseimg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;}
+.cpstked-ink{position:absolute;inset:0;width:100%;height:100%;touch-action:none;}
+.cpstked-layer{position:absolute;transform:translate(-50%,-50%);cursor:grab;user-select:none;
+  padding:8px;touch-action:none;}
+.cpstked-layer.text{color:#fff;font-size:56px;font-weight:800;text-shadow:0 2px 0 #000,0 0 12px rgba(0,0,0,.6);
+  white-space:nowrap;}
+.cpstked-layer.emoji{font-size:110px;line-height:1;}
+.cpstked-layer.sel{outline:2px dashed rgba(255,255,255,.6);border-radius:12px;}
+.cpstked-layer .cpstked-del{position:absolute;top:-18px;right:-18px;width:40px;height:40px;border-radius:50%;
+  background:#e0454f;display:none;align-items:center;justify-content:center;color:#fff;font-size:26px;font-weight:800;}
+.cpstked-layer.sel .cpstked-del{display:flex;}
+.cpstked-emojistrip{position:absolute;left:0;right:0;bottom:0;z-index:6;display:none;overflow-x:auto;white-space:nowrap;
+  padding:18px;background:rgba(10,10,14,.85);scrollbar-width:none;}
+.cpstked-emojistrip::-webkit-scrollbar{display:none;}
+.cpstked-emojistrip.show{display:block;}
+.cpstked-emojistrip span{display:inline-flex;width:96px;height:96px;align-items:center;justify-content:center;
+  font-size:62px;cursor:pointer;}
+.cpstked-save{position:absolute;bottom:36px;right:36px;z-index:6;display:flex;align-items:center;gap:12px;
+  padding:22px 42px;border-radius:36px;background:var(--v);color:#fff;font-size:32px;font-weight:700;}
+.cpstked-save svg{width:38px;height:38px;stroke:currentColor;fill:none;}
+.cpstked-hint{position:absolute;top:120px;left:0;right:0;text-align:center;color:rgba(255,255,255,.55);
+  font-size:26px;pointer-events:none;padding:0 60px;}
 
 /* Voice: concentric sonar rings behind a big mic. Rings are explicit circles
    (equal width/height) sized in JS from the panel's own content box, so they
@@ -2081,6 +2145,19 @@ let emojiPage=0;
 let typedBuffer='';
 let cursorModeOn=false;
 let orbEngaged=false;   // true while the cursor pad/orb is being dragged (suppresses scrub-clear)
+// Landscape trackpad/trackball safety net (shared, installed ONCE): attachLandPad
+// is re-run on every landscape rebuild (rotation, config change, field switch), so
+// the net lives here at module scope instead of inside attachLandPad — otherwise
+// each rebuild would stack a fresh set of document-level listeners forever.
+let landPadEngaged=false, landPadFinish=null;
+(function(){
+  const net=e=>{ if(!landPadEngaged||!landPadFinish) return; if(!e||(e.touches&&e.touches.length===0)) landPadFinish(); };
+  document.addEventListener('touchend',net,{passive:true});
+  document.addEventListener('touchcancel',net,{passive:true});
+  document.addEventListener('pointercancel',net,{passive:true});
+  window.addEventListener('blur',net);
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) net(null); });
+})();
 let chinEl=null, menuEl=null, tpadEl=null, kbPopupEl=null, capsBarEl=null, caseBgEl=null;
 let batteryLevel=-1, batteryCharging=false;
 function updateCapsBar(){
@@ -4564,9 +4641,54 @@ const AI_ICONS={
   casual:'<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v11H9l-4.5 4z"/><path d="M9 11h.02M12.5 11h.02M16 11h.02"/></g></svg>',
   grammar:'<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17L9 5.5 14.5 17M5.7 12.5h6.6"/><path d="M15 14.5l2.4 2.4L21.5 12"/></g></svg>'
 };
-function makeRail(items){
-  const rail=document.createElement('div'); rail.className='cprail';
-  items.forEach(function(it){ const b=document.createElement('div'); b.className='ric'; b.innerHTML=it[1]; rail.appendChild(b); });
+/* Favourites are per-kind (gif/sticker) name lists kept in the WebView's own
+   localStorage — this is a persistent, non-incognito WebView data dir, so they
+   survive app restarts with no Kotlin/bridge round-trip needed. */
+function favKey(kind){ return 'clackpad_favs_'+kind; }
+function getFavs(kind){ try{ return JSON.parse(localStorage.getItem(favKey(kind))||'[]')||[]; }catch(e){ return []; } }
+function isFav(kind,name){ return getFavs(kind).indexOf(name)>=0; }
+function toggleFav(kind,name){
+  const favs=getFavs(kind); const i=favs.indexOf(name);
+  if(i>=0) favs.splice(i,1); else favs.push(name);
+  try{ localStorage.setItem(favKey(kind), JSON.stringify(favs)); }catch(e){}
+  return i<0;   // true if it just became a favourite
+}
+const FAV_STAR='<svg viewBox="0 0 24 24"><path fill="#FFD24A" stroke="#8a6a10" stroke-width="1" stroke-linejoin="round" d="M12 3.5l2.6 5.6 6.1.7-4.55 4.15 1.2 6.05L12 17.9 6.6 20l1.2-6.05L3.3 9.8l6.1-.7z"/></svg>';
+/** Attach a long-press-to-favourite gesture to a media cell (sticker/GIF), plus
+ *  the star badge that shows while it's favourited. Cancels on drag/scroll so it
+ *  never fires alongside a swipe through the strip. */
+function attachFavHold(cell,kind,name,onChange){
+  let badge=null;
+  const paint=()=>{
+    if(isFav(kind,name)){ if(!badge){ badge=document.createElement('div'); badge.className='cpmedia-favbadge'; badge.innerHTML=FAV_STAR; cell.appendChild(badge); } }
+    else if(badge){ badge.remove(); badge=null; }
+  };
+  paint();
+  let t=0,sx=0,sy=0,fired=false;
+  cell.addEventListener('touchstart',e=>{ const p=e.touches[0]; sx=p.clientX; sy=p.clientY; fired=false;
+    clearTimeout(t); t=setTimeout(()=>{ fired=true; const nowFav=toggleFav(kind,name); paint();
+      if(bridge&&bridge.vibrate&&CFG.vibrate) bridge.vibrate('action'); if(onChange) onChange(nowFav); },480);
+  },{passive:true});
+  cell.addEventListener('touchmove',e=>{ const p=e.touches[0];
+    if(Math.hypot(p.clientX-sx,p.clientY-sy)>14) clearTimeout(t); },{passive:true});
+  cell.addEventListener('touchend',()=>{ clearTimeout(t); },{passive:true});
+  return {wasLongPress:()=>fired};
+}
+/** Left rail shared by GIFs/Stickers: search toggle + recents-or-favourites
+ *  toggle. opts.onSearch(bool) and opts.onFav(bool) drive the parent tab's
+ *  filtering; the rail only owns the icon highlight state. */
+function makeRail(items,opts){
+  opts=opts||{};
+  const rail=document.createElement('div'); rail.className='cpmediarail';
+  items.forEach(function(it){
+    const key=it[0];
+    const b=document.createElement('div'); b.className='ric'; b.innerHTML=it[1];
+    b.addEventListener('click',()=>{
+      if(key==='search'){ const on=b.classList.toggle('on'); if(opts.onSearch) opts.onSearch(on); }
+      else if(key==='fav'||key==='recents'){ const on=b.classList.toggle('on'); if(opts.onFav) opts.onFav(on); }
+    });
+    rail.appendChild(b);
+  });
   return rail;
 }
 
@@ -4609,6 +4731,7 @@ function buildClipboard(){
   if(panelTab==='sym'){ renderSymbolsTab(); return; }
   if(panelTab==='ai'){ renderAiTab(); return; }
   if(panelTab==='sticker'){ renderStickersTab(); return; }
+  if(panelTab==='stickeredit'){ renderStickerEditorTab(); return; }
   if(panelTab==='voice'){ renderVoiceTab(); return; }
   if(panelTab==='sign'){ renderSignTab(); return; }
   renderClipTab();
@@ -4727,24 +4850,76 @@ function renderMediaEmpty(msg,sectionId){
   wrap.addEventListener('click',()=>{ if(bridge&&bridge.openSettingsSection) bridge.openSettingsSection(sectionId); hideClipboard(); });
   clipBodyEl.appendChild(wrap);
 }
+let gifSearchQ='', gifFavOnly=false;
+let gifOnlineHits=null;   // last online search results (array of {id,thumb,full}), or null when not searching online
+function onGifSearchResults(json){
+  try{ gifOnlineHits=JSON.parse(json)||[]; }catch(e){ gifOnlineHits=[]; }
+  if(typeof rebuildGifGrid==='function') rebuildGifGrid();
+}
+function onGifSearchError(msg){ gifOnlineHits=[]; if(typeof rebuildGifGrid==='function') rebuildGifGrid(); }
+window.onGifSearchResults=onGifSearchResults; window.onGifSearchError=onGifSearchError;
+let rebuildGifGrid=null;
 function renderGifTab(){
   let names=[];
   try{ names=JSON.parse((bridge&&bridge.gifList)?bridge.gifList():'[]')||[]; }catch(e){ names=[]; }
-  if(!names.length){ renderMediaEmpty('No GIFs added yet. Tap to add some from your gallery.','gifs'); return; }
+  gifOnlineHits=null;
+  // Only the fully-offline empty state short-circuits the tab; once online search
+  // is enabled there's always something useful to show even with zero local GIFs.
+  if(!names.length&&!CFG.gifOnlineEnabled){ renderMediaEmpty('No GIFs added yet. Tap to add some from your gallery.','gifs'); return; }
   const wrap=document.createElement('div'); wrap.className='cpgif-wrap';
-  wrap.appendChild(makeRail([['search',IC_SEARCH],['recents',IC_RECENTS]]));
-  const scroll=document.createElement('div'); scroll.className='cpgif-scroll';
-  const grid=document.createElement('div'); grid.className='cpgif-masonry';
-  const H=[210,272,320,182,250,300,224,286,190,262,306,236];
-  names.forEach(function(n,i){
-    const cell=document.createElement('div'); cell.className='cpgif-cell'; cell.style.height=H[i%H.length]+'px';
-    const img=document.createElement('img'); img.src='https://gifs.clackpad.local/'+encodeURIComponent(n); img.alt='';
-    cell.appendChild(img);
-    cell.addEventListener('click',()=>{ if(bridge&&bridge.insertGif) bridge.insertGif(n);
-      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); });
-    grid.appendChild(cell);
+  wrap.appendChild(makeRail([['search',IC_SEARCH],['recents',IC_RECENTS]],{
+    onSearch:on=>{ searchBox.style.display=on?'block':'none'; if(on) searchBox.focus(); else { gifSearchQ=''; searchBox.value=''; gifOnlineHits=null; buildGrid(); } },
+    onFav:on=>{ gifFavOnly=on; buildGrid(); }
+  }));
+  const body=document.createElement('div'); body.style.cssText='flex:1;display:flex;flex-direction:column;min-height:0;';
+  const searchBox=document.createElement('input'); searchBox.className='cpmedia-search';
+  searchBox.placeholder=CFG.gifOnlineEnabled?'Search GIFs (local + online)':'Search GIFs by name';
+  searchBox.style.display='none'; searchBox.value=gifSearchQ;
+  let debounce=0;
+  searchBox.addEventListener('input',()=>{
+    gifSearchQ=searchBox.value.toLowerCase(); buildGrid();
+    if(CFG.gifOnlineEnabled){ clearTimeout(debounce);
+      debounce=setTimeout(()=>{ if(gifSearchQ.trim()&&bridge&&bridge.gifSearchOnline) bridge.gifSearchOnline(gifSearchQ.trim());
+        else gifOnlineHits=null; },380); }
   });
-  scroll.appendChild(grid); wrap.appendChild(scroll); clipBodyEl.appendChild(wrap);
+  const scroll=document.createElement('div'); scroll.className='cpgif-scroll';
+  const H=[210,272,320,182,250,300,224,286,190,262,306,236];
+  function buildGrid(){
+    scroll.innerHTML='';
+    const grid=document.createElement('div'); grid.className='cpgif-masonry';
+    const shown=names.filter(n=>(!gifSearchQ||n.toLowerCase().indexOf(gifSearchQ)>=0)&&(!gifFavOnly||isFav('gif',n)));
+    shown.forEach(function(n,i){
+      const cell=document.createElement('div'); cell.className='cpgif-cell'; cell.style.height=H[i%H.length]+'px';
+      const img=document.createElement('img'); img.src='https://gifs.clackpad.local/'+encodeURIComponent(n); img.alt='';
+      cell.appendChild(img);
+      const hold=attachFavHold(cell,'gif',n,()=>{ if(gifFavOnly) buildGrid(); });
+      cell.addEventListener('click',()=>{ if(hold.wasLongPress()) return; if(bridge&&bridge.insertGif) bridge.insertGif(n);
+        if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); });
+      grid.appendChild(cell);
+    });
+    // Online results (opt-in only) append after local matches, each tagged so it
+    // reads as a fetched result rather than one of the user's own imports.
+    if(CFG.gifOnlineEnabled&&!gifFavOnly&&gifSearchQ&&gifOnlineHits){
+      gifOnlineHits.forEach(function(h,i){
+        const cell=document.createElement('div'); cell.className='cpgif-cell cpgif-online'; cell.style.height=H[i%H.length]+'px';
+        const img=document.createElement('img'); img.src=h.thumb; img.alt='';
+        const tag=document.createElement('div'); tag.className='cpgif-onlinetag'; tag.textContent='Online';
+        cell.append(img,tag);
+        cell.addEventListener('click',()=>{ if(bridge&&bridge.insertGifOnline) bridge.insertGifOnline(h.full);
+          if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); });
+        grid.appendChild(cell);
+      });
+    }
+    if(!shown.length&&!(CFG.gifOnlineEnabled&&gifOnlineHits&&gifOnlineHits.length)){
+      const msg=document.createElement('div'); msg.className='cpgif-nomatch';
+      msg.textContent=gifSearchQ?('No GIFs match "'+gifSearchQ+'"'):'No GIFs yet';
+      scroll.appendChild(msg); return;
+    }
+    scroll.appendChild(grid);
+  }
+  rebuildGifGrid=buildGrid;
+  buildGrid();
+  body.append(searchBox,scroll); wrap.appendChild(body); clipBodyEl.appendChild(wrap);
 }
 /** No model available: a carousel of greyed-out model/provider chips the user can
  *  go and enable, plus a quick link into Config's AI setup. Monogram badges, not
@@ -4850,33 +5025,194 @@ function renderSymbolsTab(){
 function showSymbols(){ panelTab='sym'; showClipboard(); }
 window.showSymbols=showSymbols;
 /** "Stickers" tab: search + favourites rail, then two rows of stickers scrolling
- *  sideways. Tap to drop one in; the panel stays open to add several in a row. */
+ *  sideways. Tap to drop one in; the panel stays open to add several in a row.
+ *  Long-press any sticker (imported or built-in) to favourite/unfavourite it;
+ *  the star rail icon then filters the grid down to favourites only. */
+let stkSearchQ='', stkFavOnly=false;
 function renderStickersTab(){
   let names=[];
   try{ names=JSON.parse((bridge&&bridge.stickerList)?bridge.stickerList():'[]')||[]; }catch(e){ names=[]; }
   const wrap=document.createElement('div'); wrap.className='cpstk-wrap';
-  wrap.appendChild(makeRail([['search',IC_SEARCH],['fav',IC_STAR]]));
+  wrap.appendChild(makeRail([['search',IC_SEARCH],['fav',IC_STAR]],{
+    onSearch:on=>{ searchBox.style.display=on?'block':'none'; if(on) searchBox.focus(); else { stkSearchQ=''; searchBox.value=''; buildGrid(); } },
+    onFav:on=>{ stkFavOnly=on; buildGrid(); }
+  }));
+  const body=document.createElement('div'); body.style.cssText='flex:1;display:flex;flex-direction:column;min-height:0;';
+  const searchBox=document.createElement('input'); searchBox.className='cpmedia-search'; searchBox.placeholder='Search stickers';
+  searchBox.style.display='none'; searchBox.value=stkSearchQ;
+  searchBox.addEventListener('input',()=>{ stkSearchQ=searchBox.value.toLowerCase(); buildGrid(); });
   const scroll=document.createElement('div'); scroll.className='cpstk-scroll';
-  const grid=document.createElement('div'); grid.className='cpstk-grid';
-  // Your own imported stickers come first, then the built-in emoji set below.
-  names.forEach(function(n){
-    const cell=document.createElement('div'); cell.className='cpstk-cell';
-    const img=document.createElement('img'); img.src='https://stickers.clackpad.local/'+encodeURIComponent(n); img.alt='';
-    cell.appendChild(img);
-    cell.addEventListener('click',()=>{ if(bridge&&bridge.insertSticker) bridge.insertSticker(n);
-      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); });
-    grid.appendChild(cell);
-  });
-  LAND_STICKERS.forEach(function(s){
-    const cell=document.createElement('div'); cell.className='cpstk-cell'; cell.textContent=s;
-    cell.addEventListener('click',()=>{ if(bridge) bridge.commitText(s); typedBuffer+=s; curWord='';
-      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
-    grid.appendChild(cell);
-  });
-  scroll.appendChild(grid); wrap.appendChild(scroll); clipBodyEl.appendChild(wrap);
+  function buildGrid(){
+    scroll.innerHTML='';
+    const grid=document.createElement('div'); grid.className='cpstk-grid';
+    // "Create a sticker" tile - always first, opens the editor on a blank canvas.
+    if(!stkSearchQ&&!stkFavOnly){
+      const create=document.createElement('div'); create.className='cpstk-cell cpstk-create';
+      create.innerHTML='<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>';
+      create.addEventListener('click',()=>openStickerEditor(null));
+      grid.appendChild(create);
+    }
+    // Your own imported stickers come first, then the built-in emoji set below.
+    names.filter(n=>(!stkSearchQ||n.toLowerCase().indexOf(stkSearchQ)>=0)&&(!stkFavOnly||isFav('sticker',n)))
+      .forEach(function(n){
+      const cell=document.createElement('div'); cell.className='cpstk-cell';
+      const img=document.createElement('img'); img.src='https://stickers.clackpad.local/'+encodeURIComponent(n); img.alt='';
+      cell.appendChild(img);
+      const hold=attachFavHold(cell,'sticker',n,()=>{ if(stkFavOnly) buildGrid(); });
+      cell.addEventListener('click',()=>{ if(hold.wasLongPress()) return; if(bridge&&bridge.insertSticker) bridge.insertSticker(n);
+        if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); });
+      // Re-open an existing sticker in the editor to add more text/emoji/ink.
+      const editBtn=document.createElement('div'); editBtn.className='cpstk-editbtn';
+      editBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="m15 4l-4 4l-6 6l0 4l4 0l6-6l4-4z"/></svg>';
+      editBtn.addEventListener('click',e=>{ e.stopPropagation(); openStickerEditor('https://stickers.clackpad.local/'+encodeURIComponent(n)); });
+      cell.appendChild(editBtn);
+      grid.appendChild(cell);
+    });
+    LAND_STICKERS.filter(s=>(!stkSearchQ)&&(!stkFavOnly||isFav('sticker',s))).forEach(function(s){
+      const cell=document.createElement('div'); cell.className='cpstk-cell'; cell.textContent=s;
+      const hold=attachFavHold(cell,'sticker',s,()=>{ if(stkFavOnly) buildGrid(); });
+      cell.addEventListener('click',()=>{ if(hold.wasLongPress()) return; if(bridge) bridge.commitText(s); typedBuffer+=s; curWord='';
+        if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
+      grid.appendChild(cell);
+    });
+    scroll.appendChild(grid);
+  }
+  buildGrid();
+  body.append(searchBox,scroll); wrap.appendChild(body); clipBodyEl.appendChild(wrap);
 }
 function showStickers(){ panelTab='sticker'; showClipboard(); }
 window.showStickers=showStickers;
+
+/* ── Sticker editor: base image (optional) + freehand ink + draggable text/emoji
+   layers, flattened to one PNG and saved into the sticker library. Reuses the
+   Sign tab's canvas/DPR-scale recipe for the ink layer; layers are plain
+   absolutely-positioned DOM nodes dragged by touch, composited at save time by
+   redrawing each at its stage-relative fraction onto a fixed-size output canvas
+   (so position is resolution-independent regardless of the stage's on-screen size). */
+let stkEdLayers=[], stkEdBaseUrl=null, stkEdMode='select';
+function openStickerEditor(baseUrl){
+  stkEdLayers=[]; stkEdBaseUrl=baseUrl||null; stkEdMode='select';
+  panelTab='stickeredit'; showClipboard();
+}
+window.openStickerEditor=openStickerEditor;
+function renderStickerEditorTab(){
+  const wrap=document.createElement('div'); wrap.className='cpstked';
+  const stage=document.createElement('div'); stage.className='cpstked-stage';
+  if(stkEdBaseUrl){ const img=document.createElement('img'); img.className='cpstked-baseimg'; img.src=stkEdBaseUrl; stage.appendChild(img); }
+  const ink=document.createElement('canvas'); ink.className='cpstked-ink'; stage.appendChild(ink);
+  wrap.appendChild(stage);
+
+  const hint=document.createElement('div'); hint.className='cpstked-hint';
+  hint.textContent=(stkEdLayers.length||stkEdBaseUrl)?'':'Add emoji or text, or draw — then save';
+  wrap.appendChild(hint);
+
+  const top=document.createElement('div'); top.className='cpstked-top';
+  const xBtn=document.createElement('div'); xBtn.className='cpstked-tool'; xBtn.innerHTML=IC_X;
+  xBtn.addEventListener('click',()=>{ panelTab='sticker'; buildClipboard(); });
+  const tools=document.createElement('div'); tools.className='cpstked-tools';
+  const emojiBtn=document.createElement('div'); emojiBtn.className='cpstked-tool'; emojiBtn.innerHTML='<span style="font-size:34px">😀</span>';
+  const textBtn=document.createElement('div'); textBtn.className='cpstked-tool'; textBtn.innerHTML='<span style="font-size:30px;font-weight:800">Aa</span>';
+  const pencilBtn=document.createElement('div'); pencilBtn.className='cpstked-tool'; pencilBtn.innerHTML=IC_DOCPEN;
+  tools.append(emojiBtn,textBtn,pencilBtn);
+  top.append(xBtn,tools);
+  wrap.appendChild(top);
+
+  const emojiStrip=document.createElement('div'); emojiStrip.className='cpstked-emojistrip';
+  EMOJI_CATS[0].list.concat(EMOJI_CATS[1].list,EMOJI_CATS[7].list).forEach(function(e){
+    const s=document.createElement('span'); s.textContent=e;
+    s.addEventListener('click',()=>{ addLayer('emoji',e); emojiStrip.classList.remove('show'); });
+    emojiStrip.appendChild(s);
+  });
+  wrap.appendChild(emojiStrip);
+
+  const save=document.createElement('div'); save.className='cpstked-save'; save.innerHTML=IC.check+'<span>Save</span>';
+  wrap.appendChild(save);
+  clipBodyEl.appendChild(wrap);
+
+  function setMode(m){
+    stkEdMode=m; pencilBtn.classList.toggle('on', m==='draw');
+    ink.style.pointerEvents=(m==='draw')?'auto':'none';
+  }
+
+  requestAnimationFrame(function(){
+    const r=ink.getBoundingClientRect(); const dpr=window.devicePixelRatio||1;
+    ink.width=Math.max(1,Math.round(r.width*dpr)); ink.height=Math.max(1,Math.round(r.height*dpr));
+    const ctx=ink.getContext('2d'); ctx.scale(dpr,dpr);
+    ctx.lineWidth=6; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.strokeStyle='#f4f4f6';
+    let cur=null, drawing=false;
+    const pos=e=>{ const t=e.touches?e.touches[0]:e; const rr=ink.getBoundingClientRect(); return [t.clientX-rr.left,t.clientY-rr.top]; };
+    const down=e=>{ if(stkEdMode!=='draw') return; drawing=true; const p=pos(e); cur=[p]; ctx.beginPath(); ctx.moveTo(p[0],p[1]); e.preventDefault(); };
+    const move=e=>{ if(!drawing) return; const p=pos(e); cur.push(p); ctx.lineTo(p[0],p[1]); ctx.stroke(); e.preventDefault(); };
+    const up=()=>{ drawing=false; cur=null; };
+    ink.addEventListener('touchstart',down,{passive:false}); ink.addEventListener('touchmove',move,{passive:false});
+    ink.addEventListener('touchend',up); ink.addEventListener('touchcancel',up);
+    ink.addEventListener('mousedown',down); ink.addEventListener('mousemove',move); ink.addEventListener('mouseup',up); ink.addEventListener('mouseleave',up);
+    setMode('select');
+    stkEdLayers.forEach(renderLayer);   // re-show layers kept across an editor rebuild
+  });
+
+  pencilBtn.addEventListener('click',()=>setMode(stkEdMode==='draw'?'select':'draw'));
+  emojiBtn.addEventListener('click',()=>emojiStrip.classList.toggle('show'));
+  textBtn.addEventListener('click',()=>{
+    const t=(window.prompt&&window.prompt('Sticker text',''))||'';
+    if(t.trim()) addLayer('text',t.trim());
+  });
+  stage.addEventListener('click',()=>{ stage.querySelectorAll('.cpstked-layer.sel').forEach(x=>x.classList.remove('sel')); });
+
+  function addLayer(type,content){
+    const l={id:'l'+Date.now()+Math.random(),type:type,content:content,
+      x:stage.clientWidth/2,y:stage.clientHeight/2};
+    stkEdLayers.push(l); renderLayer(l); hint.textContent='';
+  }
+  function renderLayer(l){
+    const el=document.createElement('div'); el.className='cpstked-layer '+l.type;
+    el.textContent=l.content;
+    el.style.left=l.x+'px'; el.style.top=l.y+'px';
+    const del=document.createElement('div'); del.className='cpstked-del'; del.textContent='×';
+    del.addEventListener('click',e=>{ e.stopPropagation(); stkEdLayers=stkEdLayers.filter(x=>x!==l); el.remove(); });
+    el.appendChild(del);
+    let dragging=false,sx=0,sy=0,ox=0,oy=0;
+    el.addEventListener('touchstart',e=>{
+      stage.querySelectorAll('.cpstked-layer.sel').forEach(x=>x.classList.remove('sel')); el.classList.add('sel');
+      dragging=true; const t=e.touches[0]; sx=t.clientX; sy=t.clientY; ox=l.x; oy=l.y; e.stopPropagation();
+    },{passive:true});
+    el.addEventListener('touchmove',e=>{ if(!dragging) return; const t=e.touches[0];
+      l.x=ox+(t.clientX-sx); l.y=oy+(t.clientY-sy); el.style.left=l.x+'px'; el.style.top=l.y+'px'; e.stopPropagation(); },{passive:true});
+    el.addEventListener('touchend',()=>{ dragging=false; });
+    stage.appendChild(el);
+  }
+
+  save.addEventListener('click',()=>{
+    const r=stage.getBoundingClientRect();
+    const OUT=512;
+    const out=document.createElement('canvas'); out.width=OUT; out.height=OUT;
+    const octx=out.getContext('2d');
+    const finish=()=>{
+      const sx=OUT/r.width, sy=OUT/r.height, sMin=Math.min(sx,sy);
+      stkEdLayers.forEach(function(l){
+        octx.save(); octx.translate(l.x*sx, l.y*sy);
+        octx.textAlign='center'; octx.textBaseline='middle';
+        if(l.type==='emoji'){ octx.font=(110*sMin)+'px sans-serif'; octx.fillText(l.content,0,0); }
+        else {
+          octx.font='800 '+(56*sMin)+'px sans-serif';
+          octx.strokeStyle='#000'; octx.lineWidth=6*sMin; octx.strokeText(l.content,0,0);
+          octx.fillStyle='#fff'; octx.fillText(l.content,0,0);
+        }
+        octx.restore();
+      });
+      octx.drawImage(ink,0,0,OUT,OUT);
+      if(bridge&&bridge.saveSticker) bridge.saveSticker(out.toDataURL('image/png'));
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+      panelTab='sticker'; buildClipboard();
+    };
+    if(stkEdBaseUrl){
+      const baseImg=new Image(); baseImg.crossOrigin='anonymous';
+      baseImg.onload=()=>{ octx.drawImage(baseImg,0,0,OUT,OUT); finish(); };
+      baseImg.onerror=finish;
+      baseImg.src=stkEdBaseUrl;
+    } else finish();
+  });
+}
 
 /* ── Voice dictation tab ─────────────────────────────────────────────────── */
 let voiceState='off', voicePartialEl=null, voiceMicEl=null, voiceRingEls=null;
@@ -5520,7 +5856,7 @@ function attachLandPad(el,geom){
     if(bridge&&bridge.selectStart) bridge.selectStart();
     if(bridge&&bridge.vibrate&&CFG.vibrate) bridge.vibrate('action'); }
   el.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; lx2=startX=t.clientX; ly2=startY=t.clientY; ax2=ay2=0; moved=false; downT=Date.now();
-    padEngaged=true; el.classList.add('engaged'); if(geom)setGeom(geom.eng);   // POP to the large surface first…
+    landPadEngaged=true; landPadFinish=finish; el.classList.add('engaged'); if(geom)setGeom(geom.eng);   // POP to the large surface first…
     rect=el.getBoundingClientRect();                          // …then cache the enlarged rect
     // Arm a selection drag when this is the 2nd contact right after a single tap.
     const near=Math.hypot(t.clientX-lastTapX,t.clientY-lastTapY)<TAP_DIST;
@@ -5543,22 +5879,15 @@ function attachLandPad(el,geom){
       ax2-=s*stX;}
     if(!selecting){ while(Math.abs(ay2)>=stY){const s=ay2>0?1:-1;if(bridge&&bridge.moveCursorVert)bridge.moveCursorVert(s);ay2-=s*stY;} }
     e.preventDefault(); },{passive:false});
-  let padEngaged=false;
-  const finish=()=>{ clearTimeout(lpTimer); padEngaged=false; el.classList.remove('engaged'); if(geom)setGeom(geom.base); if(glow)glow.style.opacity='0'; };
   // Safety net: this pad pops out to the big centred ENGAGED geometry on touchstart
   // and only shrinks back in its own touchend/touchcancel. If the WebView drops that
   // release (a second finger, the app backgrounding, a rebuild mid-touch), the ball
   // stays popped over the suggestion strip forever — exactly the "trackball
-  // misbehaving in landscape" report. A document-level net force-finishes on the
-  // last finger up / any cancel / losing the window, so it can never stay stuck.
-  (function(){
-    const netEnd=e=>{ if(!padEngaged) return; if(!e || (e.touches&&e.touches.length===0)) finish(); };
-    document.addEventListener('touchend',netEnd,{passive:true});
-    document.addEventListener('touchcancel',()=>{ if(padEngaged) finish(); },{passive:true});
-    document.addEventListener('pointercancel',()=>{ if(padEngaged) finish(); },{passive:true});
-    window.addEventListener('blur',()=>{ if(padEngaged) finish(); });
-    document.addEventListener('visibilitychange',()=>{ if(document.hidden&&padEngaged) finish(); });
-  })();
+  // misbehaving in landscape" report. The module-level net (installed once, above)
+  // force-finishes via landPadFinish on the last finger up / any cancel / losing the
+  // window, so it can never stay stuck; it always points at the MOST RECENTLY
+  // engaged pad, which is correct since only one can be engaged at a time.
+  const finish=()=>{ clearTimeout(lpTimer); landPadEngaged=false; el.classList.remove('engaged'); if(geom)setGeom(geom.base); if(glow)glow.style.opacity='0'; };
   el.addEventListener('touchend',e=>{
     // A clean tap (no drag, quick, not a select-drag) feeds the tap streak: a
     // double-tap selects the word, a triple-tap opens the selection menu.
