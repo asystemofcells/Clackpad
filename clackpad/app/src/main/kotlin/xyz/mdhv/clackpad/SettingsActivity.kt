@@ -265,29 +265,41 @@ class SettingsActivity : Activity() {
         renderList("")
     }
 
-    /** The recessed search box on the config home. */
+    /** Minimal search field on the config home: an icon, plain text (no fill/box),
+     *  and a hairline underline — not a recessed input box. */
     private fun searchField(d: Float, onChange: (String) -> Unit): View {
+        val icon = iconView("ic_search", 18, SUB, d).apply {
+            layoutParams = LinearLayout.LayoutParams((18*d).toInt(), (18*d).toInt()).apply {
+                rightMargin = (10*d).toInt()
+            }
+        }
         val box = EditText(this).apply {
-            hint = "Search settings"; setHintTextColor(SUB); setTextColor(FG); textSize = 15f
+            hint = "Search anything"; setHintTextColor(SUB); setTextColor(FG); textSize = 15f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             maxLines = 1
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#0A0A10")); cornerRadius = 13*d
-                setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#2A2738"))
-            }
-            setPadding((16*d).toInt(), (12*d).toInt(), (16*d).toInt(), (12*d).toInt())
-            compoundDrawablePadding = (10*d).toInt()
+            background = null
+            setPadding(0, (10*d).toInt(), 0, (10*d).toInt())
             addTextChangedListener(object : TextWatcher {
                 override fun afterTextChanged(s: Editable?) { onChange(s?.toString() ?: "") }
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             })
         }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(icon)
+            addView(box, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        val underline = View(this).apply {
+            setBackgroundColor(Color.parseColor("#2A2738"))
+        }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 0, 0, (14*d).toInt())
-            addView(box, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(row)
+            addView(underline, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, (1*d).toInt().coerceAtLeast(1)
+            ).apply { topMargin = (2*d).toInt() })
         }
     }
 
@@ -3599,22 +3611,29 @@ class SettingsActivity : Activity() {
         // get set, not just colours). cursor='pad' is the optical trackpad, 'orb' a
         // trackball. chinBg ""=match board, or a raw colour. ring=trackpad/ball trim.
         fun bundle(cw: String, style: String, fret: String, row: String, effect: String,
-                   cursor: String = "pad", chinBg: String = "", ring: String = "") {
+                   cursor: String = "pad", chinBg: String = "", ring: String = "",
+                   tbLively: Boolean = false) {
             prefs.edit()
                 .putString("colorway", cw).putString("key_style", style)
                 .putString("fret_colorway", fret).putString("chin_bg", chinBg)
                 .putString("row_items", row).putString("port_cursor", cursor)
                 .putString("cursor_ring", ring)
+                // Clear any stale custom trackball tint so the preset's own colour
+                // (lively hue-shift, or the default violet) always shows through.
+                .putString("cursor_color", "")
+                .putBoolean("trackball_lively", tbLively)
                 .putString("primary_effect", effect).putString("alt_effect", effect)
                 .apply()
         }
         // Match on the discriminating props (colour + shape + fret + cursor + effect);
         // enough to light the right tile without over-fitting every field.
-        fun matches(cw: String, style: String, fret: String, effect: String, cursor: String = "pad") =
+        fun matches(cw: String, style: String, fret: String, effect: String, cursor: String = "pad",
+                    tbLively: Boolean = false) =
             (prefs.getString("colorway", "black") ?: "black") == cw &&
             (prefs.getString("key_style", "soft") ?: "soft") == style &&
             (prefs.getString("fret_colorway", "silver") ?: "silver") == fret &&
             (prefs.getString("port_cursor", "pad") ?: "pad") == cursor &&
+            prefs.getBoolean("trackball_lively", false) == tbLively &&
             (prefs.getString("primary_effect", "none") ?: "none") == effect
         return listOf(
             // Everything black, no key shapes (holo), no frets (holo hides them).
@@ -3630,8 +3649,8 @@ class SettingsActivity : Activity() {
             // Palm-style (candy) caps, TRACKBALL instead of the pad, all-white, shifting hue.
             QuickTheme("playful", "Playful", "Palm keys, trackball, shifting colours",
                 0xFFE8E8EC.toInt(), "candy",
-                { bundle("silver", "candy", "silver", ROW_PAD_ONLY, "shift", cursor = "orb") },
-                { matches("silver", "candy", "silver", "shift", cursor = "orb") }),
+                { bundle("silver", "candy", "silver", ROW_PAD_ONLY, "shift", cursor = "orb", tbLively = true) },
+                { matches("silver", "candy", "silver", "shift", cursor = "orb", tbLively = true) }),
             // Red keys, black frets, red chin, black (default) trackpad, angled caps.
             QuickTheme("fast", "Fast", "Red keys, black frets, red chin, angled",
                 0xFFC0392B.toInt(), "angled",

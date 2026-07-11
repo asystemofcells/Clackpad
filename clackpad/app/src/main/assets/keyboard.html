@@ -347,6 +347,13 @@ html.icon-glow .cpfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
 .cpoh-hint{color:#9a93c0;font-size:24px;opacity:.7;letter-spacing:.04em;}
 .cpfret{position:absolute;background:var(--fret-bg);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(0,0,0,.42);}
+/* The fret directly under the function/trackpad strip sits flush against it
+   (no row-height gap like the frets further down have) — fade its own top
+   in over a few px so the bright silver edge doesn't read as glued onto the
+   trackpad. Purely a paint-level mask; the element's box/position is untouched. */
+.cpfret-top{
+  -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 8px);
+          mask-image:linear-gradient(180deg,transparent 0,#000 8px);}
 
 /* Bottom chin — engraved label, horizontally centred and sitting a touch HIGH
    (the engraving reads better nearer the top of the chin than dead-centre). */
@@ -4197,8 +4204,14 @@ function buildPortrait(){
     if(CFG.adaptiveRow) fretRows.push(FR_ADP_Y);  // fret above the adaptive row
     if(CFG.symRow)      fretRows.push(FR_SYM_Y);  // fret above the sym/number row
     if(CFG.puncRow)     fretRows.push(FR4_Y);     // fret above the punctuation row
+    // The topmost fret sits with ~0 gap directly under the function/trackpad
+    // strip (by design, so the row above it doesn't shift/grow), which put its
+    // bright silver top edge flush against the trackpad's own bottom edge — it
+    // read as a stray bar stuck onto the pad. Fading just that one fret's top
+    // in from transparent softens the seam without moving anything.
+    const topFretY=Math.min(...fretRows);
     fretRows.forEach(fy=>{
-      const fr=document.createElement('div'); fr.className='cpfret';
+      const fr=document.createElement('div'); fr.className='cpfret'+(fy===topFretY?' cpfret-top':'');
       // Frets run edge-to-edge (full width), under the rails.
       fr.style.cssText='left:0;width:'+KBW+'px;top:'+fy+'px;height:'+CFG.fretH+'px';
       kb.appendChild(fr);
@@ -4624,11 +4637,16 @@ function renderClipTab(){
     let ticking=false;
     // Runaway guard: a native snap/fling animation can survive a wrap teleport and
     // keep chasing an offset a whole copy away, re-triggering the wrap forever
-    // (seen once in the field as an endless scroll). Fingers cause at most one
-    // wrap per swipe, so several wraps with no touch in between = runaway: drop
-    // snap for a frame and pin the scroll dead-centre to kill the animation.
-    let wraps=0, lastWrap=0;
-    flow.addEventListener('touchstart',()=>{ wraps=0; },{passive:true});
+    // (seen once in the field as an endless scroll). That failure mode is defined
+    // by wrapping with NO finger on the glass — while a finger IS down, every wrap
+    // is directly the user's own drag (with few clips, a deliberate back-and-forth
+    // browse can cross a "one set" boundary several times in a row, which is
+    // completely normal and must NOT be treated as runaway). So only count wraps,
+    // and only force-recentre, while the flow is untouched.
+    let wraps=0, lastWrap=0, touching=false;
+    flow.addEventListener('touchstart',()=>{ touching=true; wraps=0; },{passive:true});
+    flow.addEventListener('touchend',()=>{ touching=false; },{passive:true});
+    flow.addEventListener('touchcancel',()=>{ touching=false; },{passive:true});
     flow.addEventListener('scroll',()=>{
       applyFlowMag(flow);
       if(ticking) return; ticking=true;
@@ -4640,17 +4658,19 @@ function renderClipTab(){
         const midEnd=slots[2*clips.length-1].offsetLeft+slots[2*clips.length-1].offsetWidth;
         const center=flow.scrollLeft+flow.clientWidth/2;
         if(center>=midStart&&center<=midEnd) return;
-        const now=performance.now();
-        if(now-lastWrap>1500) wraps=0;
-        lastWrap=now; wraps++;
-        if(wraps>4){
-          wraps=0;
-          flow.style.scrollSnapType='none';
-          const target=slots[clips.length];
-          flow.scrollLeft=target.offsetLeft+target.offsetWidth/2-flow.clientWidth/2;
-          applyFlowMag(flow);
-          requestAnimationFrame(()=>{ flow.style.scrollSnapType=''; });
-          return;
+        if(!touching){
+          const now=performance.now();
+          if(now-lastWrap>1500) wraps=0;
+          lastWrap=now; wraps++;
+          if(wraps>6){
+            wraps=0;
+            flow.style.scrollSnapType='none';
+            const target=slots[clips.length];
+            flow.scrollLeft=target.offsetLeft+target.offsetWidth/2-flow.clientWidth/2;
+            applyFlowMag(flow);
+            requestAnimationFrame(()=>{ flow.style.scrollSnapType=''; });
+            return;
+          }
         }
         if(center<midStart) flow.scrollLeft+=oneSet;
         else flow.scrollLeft-=oneSet;
