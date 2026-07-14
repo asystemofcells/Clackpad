@@ -62,6 +62,12 @@ class SettingsActivity : Activity() {
 
     private var preview: WebView? = null
     private var previewReady = false
+    // The live-preview dock's own body (test field + rendered keyboard) and its
+    // quick-collapse chevron, kept as refs so both the dock's own header AND the
+    // Advanced-section toggle can collapse/expand it without rebuilding the dock
+    // (it's built once in onCreate and lives outside the section content).
+    private var previewBody: View? = null
+    private var previewChevron: TextView? = null
     private lateinit var prefs: android.content.SharedPreferences
     private lateinit var contentHolder: LinearLayout
     private var density = 1f
@@ -2407,17 +2413,22 @@ class SettingsActivity : Activity() {
     private fun buildAdvanced(d: Float) {
         add(spinShowcaseCard(d))
 
+        add(boolCar("Collapse keyboard preview", "preview_collapsed", false, d,
+            "Hides the live keyboard preview docked at the bottom of every screen, for when it's in the way. The chevron next to “LIVE PREVIEW” does the same thing.") {
+            setPreviewCollapsed(prefs.getBoolean("preview_collapsed", false))
+        })
+
         add(sectionHeader("Backup & Restore", d))
-        add(actionButton("Save configuration to file", d) { exportConfig() })
-        add(actionButton("Load configuration from file", d) { importConfigPick() })
+        add(linkAction("Save configuration to file", d) { exportConfig() })
+        add(linkAction("Load configuration from file", d) { importConfigPick() })
         add(hint("Saves all settings as a .json, or loads one to restore them. You can also open a saved Clackpad config from Files.", d))
 
         add(sectionHeader("Play", d))
-        add(actionButton("Clackpad Culture typing game", d) {
+        add(linkAction("Clackpad Culture typing game", d) {
             startActivity(Intent(this, GameActivity::class.java))
         })
         add(hint("A microscope typing-survival game where the keyboard is the controller.", d))
-        add(actionButton("Plain typing speed test", d) {
+        add(linkAction("Plain typing speed test", d) {
             startActivity(Intent(this, TypingGameActivity::class.java))
         })
 
@@ -2431,12 +2442,14 @@ class SettingsActivity : Activity() {
      *  swapping which one is VISIBLE at the exact halfway point of a two-stage
      *  rotationY animation, with cameraDistance set for a real perspective feel. */
     private fun proFlipCard(d: Float, pro: Boolean, perks: List<String>): View {
+        // Square, not a wide banner — the logo art is square and CENTER_CROP into
+        // a wide rectangle was cropping most of it away on the sides.
         val cardH = (300*d).toInt()
         val corner = 20*d
         val container = android.widget.FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, cardH
-            ).apply { topMargin = (10*d).toInt() }
+            layoutParams = LinearLayout.LayoutParams(cardH, cardH).apply {
+                topMargin = (10*d).toInt(); gravity = Gravity.CENTER_HORIZONTAL
+            }
             cameraDistance = 16000f * d
         }
         val front = android.widget.FrameLayout(this).apply {
@@ -4118,7 +4131,10 @@ class SettingsActivity : Activity() {
     }
 
     /** Inline boolean rendered as a compact On/Off car button. */
-    private fun boolCar(label: String, key: String, def: Boolean, d: Float, hintText: String?): View {
+    private fun boolCar(
+        label: String, key: String, def: Boolean, d: Float, hintText: String?,
+        onChange: (() -> Unit)? = null
+    ): View {
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
             setPadding(0, (10*d).toInt(), 0, 0) }
         val row = LinearLayout(this).apply {
@@ -4147,8 +4163,8 @@ class SettingsActivity : Activity() {
             onTv.setTextColor(if (on) Color.WHITE else SUB)
             offTv.setTextColor(if (!on) FG else SUB)
         }
-        onTv.setOnClickListener { prefs.edit().putBoolean(key, true).apply(); restyle(); notifyChanged() }
-        offTv.setOnClickListener { prefs.edit().putBoolean(key, false).apply(); restyle(); notifyChanged() }
+        onTv.setOnClickListener { prefs.edit().putBoolean(key, true).apply(); restyle(); notifyChanged(); onChange?.invoke() }
+        offTv.setOnClickListener { prefs.edit().putBoolean(key, false).apply(); restyle(); notifyChanged(); onChange?.invoke() }
         restyle()
         seg.addView(offTv); seg.addView(onTv)
         row.addView(seg)
@@ -4521,6 +4537,18 @@ class SettingsActivity : Activity() {
         return wrap
     }
 
+    /** A plain text link for a secondary action — same visual weight as "Restore
+     *  purchase" below the Pro button. Several full bordered-pill actionButtons
+     *  stacked one after another read as a wall of boxes; reserve the pill for
+     *  the one action per section that's actually a primary call-to-action. */
+    private fun linkAction(label: String, d: Float, onTap: () -> Unit): View =
+        TextView(this).apply {
+            text = label; textSize = 15f; setTextColor(ACCENT)
+            setPadding(0, (10*d).toInt(), 0, (10*d).toInt())
+            isClickable = true
+            setOnClickListener { onTap() }
+        }
+
     private fun actionButton(label: String, d: Float, onTap: () -> Unit): View =
         Button(this).apply {
             text = label; isAllCaps = false; setTextColor(ACCENT); textSize = 16f
@@ -4698,6 +4726,15 @@ class SettingsActivity : Activity() {
     // ════════════════════════════════════════════════════════════════════════
     //  Docked WYSIWYG preview (unchanged)
     // ════════════════════════════════════════════════════════════════════════
+    /** Collapses/expands the live-preview dock's body (test field + rendered
+     *  keyboard) in place, wherever the dock's own chevron or the Advanced-
+     *  section toggle triggers it — both just call this. */
+    private fun setPreviewCollapsed(v: Boolean) {
+        prefs.edit().putBoolean("preview_collapsed", v).apply()
+        previewBody?.visibility = if (v) View.GONE else View.VISIBLE
+        previewChevron?.text = if (v) "▸" else "▾"
+    }
+
     private fun buildPreviewDock(d: Float): View {
         val gap8 = (8 * d).toInt()
         val dock = LinearLayout(this).apply {
@@ -4708,11 +4745,35 @@ class SettingsActivity : Activity() {
                 setColor(Color.parseColor("#08070D")); setStroke((1*d).toInt(), Color.parseColor("#1C1A28"))
             }
         }
-        dock.addView(TextView(this).apply {
+        val collapsed = prefs.getBoolean("preview_collapsed", false)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(this).apply {
             text = "LIVE PREVIEW"; textSize = 10f; setTextColor(Color.parseColor("#7A6FB0"))
             letterSpacing = 0.18f; setTypeface(null, Typeface.BOLD)
-            setPadding(0, 0, 0, gap8 / 2)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
+        // Quick collapse/expand — for whenever the preview itself is what's in the
+        // way, right where you're looking, no trip to Advanced required.
+        val chevron = TextView(this).apply {
+            text = if (collapsed) "▸" else "▾"; textSize = 14f; setTextColor(Color.parseColor("#7A6FB0"))
+            setPadding((10*d).toInt(), 0, (4*d).toInt(), 0); isClickable = true
+            setOnClickListener { setPreviewCollapsed(previewBody?.visibility == View.VISIBLE) }
+        }
+        previewChevron = chevron
+        header.addView(chevron)
+        header.setPadding(0, 0, 0, gap8 / 2)
+        header.isClickable = true
+        header.setOnClickListener { setPreviewCollapsed(previewBody?.visibility == View.VISIBLE) }
+        dock.addView(header)
+
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (collapsed) View.GONE else View.VISIBLE
+        }
+        previewBody = body
+        dock.addView(body)
         val testField = EditText(this).apply {
             hint = "Type here to feel it: colours, rows, auto-cap, double-space"
             setTextColor(FG); setHintTextColor(Color.parseColor("#666677")); textSize = 15f
@@ -4723,7 +4784,7 @@ class SettingsActivity : Activity() {
             isFocusable = true; isFocusableInTouchMode = true
             showSoftInputOnFocus = false; maxLines = 2
         }
-        dock.addView(testField, LinearLayout.LayoutParams(
+        body.addView(testField, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).also { it.bottomMargin = gap8 })
 
@@ -4760,7 +4821,7 @@ class SettingsActivity : Activity() {
         }
         preview = pv
         val (pw0, ph0) = previewSizePx()
-        dock.addView(pv, LinearLayout.LayoutParams(pw0, ph0).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        body.addView(pv, LinearLayout.LayoutParams(pw0, ph0).apply { gravity = Gravity.CENTER_HORIZONTAL })
         return dock
     }
 

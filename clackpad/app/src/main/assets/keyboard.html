@@ -4087,6 +4087,21 @@ function buildPortrait(){
   ribbonEl.addEventListener('scroll',()=>applyMag(ribbonEl),{passive:true});
   kb.appendChild(ribbonEl);
 
+  // When the pad's pop-out clearance floor (MIN_POP_CLEARANCE, computeLayout)
+  // pushes FUNC_Y below the suggestion strip's own natural height (TH), the
+  // extra gap used to show as a bare seam of casebg's plain backdrop between
+  // the ribbon and the function row — a "grey strip" visible in every style
+  // that gives the function row its own background (every style except the
+  // one-board candy/jelly/holo skins, which already paint that whole region
+  // as a single surface). A filler sharing the function row's own class
+  // closes the gap seamlessly: the per-style .cpfstrip background rules
+  // apply to it automatically, including the one-board skins' "none".
+  if(FUNC_Y>TH){
+    const fgap=document.createElement('div'); fgap.className='cpfstrip';
+    fgap.style.cssText='top:'+TH+'px;height:'+(FUNC_Y-TH)+'px;';
+    kb.appendChild(fgap);
+  }
+
   // Row B — function strip: icons + cursor pad + ctrl/alt, all on the key grid.
   const fstrip=document.createElement('div'); fstrip.className='cpfstrip';
   fstrip.style.cssText='top:'+FUNC_Y+'px;height:'+FUNC_H+'px;';
