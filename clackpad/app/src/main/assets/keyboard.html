@@ -1754,6 +1754,19 @@ function stopDelRepeat(){ if(delTimer){ clearTimeout(delTimer); delTimer=0; } de
   window.addEventListener('blur',()=>stopDelRepeat());
   document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopDelRepeat(); });
 })();
+// Safety net: a stuck key-press popup bubble or a frozen glide trail reads as
+// "the keyboard froze" even though the keys underneath are still fully live —
+// it's just leftover visual state from a touch whose own touchend/touchcancel
+// got lost, which a multi-finger tap storm can absolutely cause. Mirrors the
+// backspace-repeat net above: any global signal that a gesture can't still be
+// legitimately in flight wipes both, unconditionally and idempotently (each
+// call is a no-op if there's nothing to clear).
+(function(){
+  document.addEventListener('touchend',e=>{ if(e.touches&&e.touches.length===0) hideKeyPopup(); },{passive:true});
+  document.addEventListener('touchcancel',()=>{ hideKeyPopup(); clearGlideTrail(); },{passive:true});
+  window.addEventListener('blur',()=>{ hideKeyPopup(); clearGlideTrail(); });
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden){ hideKeyPopup(); clearGlideTrail(); } });
+})();
 let altHeld=false, altUsed=false;   // alt: held = type many symbols; tapped = one-shot
 let altLock=false;   // sticky alt (double-tap alt) — type several numbers/symbols without re-tapping
 
@@ -3959,7 +3972,13 @@ function mkCPkey(opt){
       typePunct(dx>0?',':'.'); return;
     }
     if(!portEmoji && altGestureFire(reg, dist, held)) return;
-    if(dist<14){
+    // Fat-finger tolerance: a real fingertip's contact-point wanders a few px
+    // during an ordinary tap (more on a bigger thumb), and this used to be a
+    // hard 14px cutoff — anything past it typed NOTHING (too far to count as a
+    // tap, nowhere near the ~1 key-width a glide/gesture needs to arm). Widened
+    // so ordinary jitter still commits the tap; still far short of any real
+    // gesture's engage distance.
+    if(dist<20){
       // Per-action haptic. Backspace gets its own 'del' feel on a tap (key-repeat
       // fires its own buzz in startDelRepeat); everything else routes through fbForKey.
       if(fn===BKSP){ if(bridge&&bridge.vibrate&&(CFG.vibrate||(CFG.keySound&&CFG.keySound!=='off'))) bridge.vibrate('del'); }
@@ -3977,7 +3996,7 @@ function mkCPkey(opt){
   d.addEventListener('touchmove',e=>{
     for(const t of e.changedTouches){ if(t.identifier!==tid) continue;
       lx=t.clientX; ly=t.clientY;
-      if(Math.hypot(lx-sx,ly-sy)>14){ setPress(false); clearHold(); stopDelRepeat(); } }
+      if(Math.hypot(lx-sx,ly-sy)>20){ setPress(false); clearHold(); stopDelRepeat(); } }
   },{passive:true});
   d.addEventListener('touchend',e=>{
     setPress(false); touchFired=true; stopDelRepeat();
@@ -6381,7 +6400,18 @@ function attachSwipeGesture(kb){
     glideStartKey=null;
     reset();
   },{passive:true});
-  kb.addEventListener('touchcancel',()=>reset(),{passive:true});
+  kb.addEventListener('touchcancel',()=>{
+    // A cancelled touch used to leave glidePath/glideVisited/glideStartKey and
+    // the drawn trail exactly as they were mid-stroke — reset() never touched
+    // them. touchcancel fires far more than it looks like it should: a second
+    // finger landing anywhere on the keyboard while one is mid-glide cancels
+    // that finger's touch stream on plenty of Android/WebView builds. The
+    // visible symptom was the glide comet staying frozen on screen (reads as
+    // "the keyboard froze"), and — worse — the leftover path/visited-keys
+    // silently prefixing the NEXT glide's data, so a clean new stroke could
+    // decode as a mashup of the old and new words.
+    clearGlideTrail(); glideStartKey=null; reset();
+  },{passive:true});
 }
 
 /* ── thumbstick ──────────────────────────────────── */
