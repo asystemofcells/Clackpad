@@ -34,6 +34,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 class HorizKeebService : InputMethodService() {
 
@@ -1137,6 +1139,20 @@ class HorizKeebService : InputMethodService() {
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         rootContainer = c
+        // targetSdk 35 draws windows edge-to-edge by default, and the IME's own
+        // window is no exception — without this the bottom row of keys can end
+        // up flush against (or under) the system nav bar, exactly "the bottom
+        // row falls together with my home button and the back arrow". Reserve
+        // real clearance for whatever the system bar actually is on this device
+        // (3-button, gesture pill, or an OEM's own take on either) by padding
+        // the container; FrameLayout lays its children out inset by padding, so
+        // the WebView itself ends up shifted up above the reserved gap rather
+        // than stretched — the window just grows a little taller to fit both.
+        ViewCompat.setOnApplyWindowInsetsListener(c) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(0, 0, 0, bars.bottom)
+            insets
+        }
         populateInputView()
         return c
     }

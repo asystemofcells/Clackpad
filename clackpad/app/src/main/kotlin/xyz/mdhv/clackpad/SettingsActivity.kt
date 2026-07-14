@@ -12,6 +12,8 @@ import android.media.AudioManager
 import android.media.SoundPool
 import android.os.Bundle
 import android.provider.Settings as AndroidSettings
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -174,6 +176,18 @@ class SettingsActivity : Activity() {
         root.addView(outer)
         rootFrame = root
         setContentView(root)
+        // targetSdk 35 draws the window edge-to-edge by default, so without this
+        // the bottom of the screen (the live-preview dock, same layout the real
+        // keyboard uses) renders straight under the system nav bar — its bottom
+        // row becomes indistinguishable from the home/back/recents buttons. Pad
+        // the whole layout by the actual nav-bar (and any gesture-inset) height so
+        // there's always real clearance above the system bar, on 3-button nav,
+        // gesture nav, and everything OEMs do in between.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(0, 0, 0, bars.bottom)
+            insets
+        }
 
         showHome()
         // Deep-link straight to a section (e.g. the keyboard's AI panel sends
@@ -2918,12 +2932,12 @@ class SettingsActivity : Activity() {
     // Tokens the function row can hold and how each renders in the editor.
     private val ROW_GLYPH = mapOf(
         "shift" to "⇧", "sym" to "?123", "emoji" to "☺", "tools" to "⋯",
-        "hand" to "✋", "punct" to ".,?", "ctrl" to "ctrl", "alt" to "alt")
+        "hand" to "✋", "punct" to ".,?", "ctrl" to "ctrl", "alt" to "alt", "collapse" to "⌄")
     private val ROW_NAME = mapOf(
         "shift" to "Shift", "sym" to "Symbols", "emoji" to "Emoji", "tools" to "Tools",
         "hand" to "Trackball", "punct" to "Punctuation", "ctrl" to "Ctrl", "alt" to "Alt",
-        "pad" to "Trackpad", "blank" to "Blank")
-    private val ROW_ALL = listOf("shift", "sym", "emoji", "tools", "hand", "punct", "ctrl", "alt", "pad", "blank")
+        "pad" to "Trackpad", "blank" to "Blank", "collapse" to "Collapse keyboard")
+    private val ROW_ALL = listOf("shift", "sym", "emoji", "tools", "hand", "punct", "ctrl", "alt", "collapse", "pad", "blank")
     // Not persisted: purely which face of this ONE section is showing right now.
     private var rowEditorEditing = false
     // The candy/jelly-only "Keycap size" slider row; keyShapeCards toggles its

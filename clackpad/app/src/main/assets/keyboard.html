@@ -3858,6 +3858,8 @@ const IC={
   tools: SVG('<g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"/></g>'),
   hand:  SVG('<path fill="none" stroke="currentColor" stroke-width="1.5" d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>'),
   undo:  SVG('<path fill="none" stroke="currentColor" stroke-width="1.5" d="M3 7v6h6M21 17a9 9 0 0 0-9-9a9 9 0 0 0-6 2.3L3 13"/>'),
+  // Collapse: a plain down-chevron — dismisses the keyboard (optional function-row icon).
+  collapse:SVG('<path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M5 9l7 7l7-7"/>'),
   // tools-panel tab icons
   // Symbols: a 2×2 of typographic glyphs (⊤ ♪ & %); a small HTML grid, not an SVG.
   sym:   '<div class="cpnav-sym"><span>&#8868;</span><span>&#9834;</span><span>&amp;</span><span>%</span></div>',
@@ -4122,6 +4124,11 @@ function buildPortrait(){
   // emoji icon, so it's dropped): Clipboard · One-handed · Theme.
   const clipBtn=mkFicon(IC.tools,()=>showClipboard());
   const handBtn=mkFicon(IC.hand,()=>cycleOneHand());
+  // Optional function-row icon: dismiss/collapse the keyboard on demand. Not in
+  // the row by default (the row is already at its 8-icon capacity either side of
+  // the trackpad) — added to the token catalog so it's a drag-in swap away via
+  // Settings → Trackpad Row editor, same as any other icon.
+  const collapseBtn=mkFicon(IC.collapse,()=>{ if(bridge&&bridge.hideKeyboard) bridge.hideKeyboard(); });
   // Punctuation strip toggle (replaces the old theme/palette icon — theming lives
   // in Settings → Appearance). Tap to swap word suggestions for a punctuation row.
   punctBtn=mkFicon('<span class="f123">.,?</span>',()=>{
@@ -4217,7 +4224,7 @@ function buildPortrait(){
   })();
   // ── Flexible function-row layout (Settings → Trackpad Row editor) ──────────
   // CFG.rowItems is an ordered CSV of tokens laid left→right across the key area:
-  //   shift · sym · emoji · tools · hand · punct · ctrl · alt · pad · blank
+  //   shift · sym · emoji · tools · hand · punct · ctrl · alt · collapse · pad · blank
   // Column-aligned, not proportional: every non-pad icon is exactly ONE
   // key-column wide (the same columns as the letter row below it), and 'pad'
   // is exactly TWO columns wide, always dead-centre. Up to 4 icons sit on
@@ -4229,7 +4236,7 @@ function buildPortrait(){
   const FKW=110;
   (function(){
     const BTN={shift:shiftBtn,sym:symBtn,emoji:emojiBtn,tools:clipBtn,hand:handBtn,
-      punct:punctBtn,ctrl:ctrlBtn,alt:altBtn};
+      punct:punctBtn,ctrl:ctrlBtn,alt:altBtn,collapse:collapseBtn};
     let items=(Array.isArray(CFG.rowItems)?CFG.rowItems:String(CFG.rowItems||'').split(','))
       .map(x=>String(x).trim()).filter(x=>x);
     if(!items.length) items=['shift','sym','emoji','tools','pad','hand','punct','ctrl','alt'];
