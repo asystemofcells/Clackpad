@@ -68,6 +68,14 @@ class SettingsActivity : Activity() {
     // (it's built once in onCreate and lives outside the section content).
     private var previewBody: View? = null
     private var previewChevron: TextView? = null
+    private val autoHideHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    // The settings list's ScrollView only supports ONE real OnScrollChangeListener
+    // — setting a second one silently replaces the first. Preview auto-hide and
+    // the Advanced spinning card's scroll-nudge both need to react to scrolling,
+    // so both subscribe here instead of calling setOnScrollChangeListener
+    // themselves; onCreate installs the one real listener that fans out to all
+    // of them.
+    private val scrollListeners = mutableListOf<(scrollY: Int, oldScrollY: Int) -> Unit>()
     private lateinit var prefs: android.content.SharedPreferences
     private lateinit var contentHolder: LinearLayout
     private var density = 1f
@@ -175,7 +183,36 @@ class SettingsActivity : Activity() {
         val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         outer.addView(scroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        outer.addView(buildPreviewDock(d))
+        // The ONE real scroll listener on this view — everything that wants to
+        // react to scrolling (preview auto-hide, the Advanced spinning card)
+        // subscribes via scrollListeners instead of calling
+        // setOnScrollChangeListener itself, since a second direct call would
+        // silently replace whichever was set first.
+        scroll.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+            scrollListeners.toList().forEach { it(scrollY, oldScrollY) }
+        }
+        // "Show live preview" (Advanced) is an all-or-nothing switch — off means
+        // no dock, no WebView, no PreviewBridge at all, not just collapsed. It's
+        // read once at creation, so toggling it recreates the activity (the same
+        // pattern already used after restoring a config).
+        if (prefs.getBoolean("preview_enabled", true)) {
+            outer.addView(buildPreviewDock(d))
+            // Auto-hide: the preview tucks itself away the moment you start
+            // scrolling the settings list, and comes back a beat after you stop —
+            // so it never has to be manually re-expanded for it to be "in the
+            // way" only while you're actively scrolling past it. A manual
+            // collapse (the toggle above, or the dock's own chevron) always wins:
+            // this never re-shows something you deliberately hid.
+            scrollListeners.add { _, _ ->
+                if (!prefs.getBoolean("preview_autohide", false)) return@add
+                if (prefs.getBoolean("preview_collapsed", false)) return@add
+                previewBody?.visibility = View.GONE
+                autoHideHandler.removeCallbacksAndMessages(null)
+                autoHideHandler.postDelayed({
+                    if (!prefs.getBoolean("preview_collapsed", false)) previewBody?.visibility = View.VISIBLE
+                }, 500)
+            }
+        }
 
         // Flat colour landing screen (no asterisk backdrop).
         val root = android.widget.FrameLayout(this).apply { setBackgroundColor(BG) }
@@ -2387,24 +2424,31 @@ class SettingsActivity : Activity() {
 
         val settleHandler = android.os.Handler(android.os.Looper.getMainLooper())
         var settleRunnable: Runnable? = null
+        // Shares the settings list's one real scroll listener via scrollListeners
+        // (see onCreate) rather than calling setOnScrollChangeListener directly,
+        // which would silently replace preview auto-hide's own subscription.
+        var scrollSub: ((Int, Int) -> Unit)? = null
         card.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
                 startIdle()
-                val sv = contentHolder.parent as? ScrollView ?: return
-                sv.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                val sub: (Int, Int) -> Unit = { scrollY, oldScrollY ->
                     val dy = scrollY - oldScrollY
-                    if (dy == 0) return@setOnScrollChangeListener
-                    stopIdle()
-                    icon.rotation += dy * nudgeDegPerPx
-                    settleRunnable?.let { settleHandler.removeCallbacks(it) }
-                    settleRunnable = Runnable { startIdle() }
-                    settleHandler.postDelayed(settleRunnable!!, 260)
+                    if (dy != 0) {
+                        stopIdle()
+                        icon.rotation += dy * nudgeDegPerPx
+                        settleRunnable?.let { settleHandler.removeCallbacks(it) }
+                        settleRunnable = Runnable { startIdle() }
+                        settleHandler.postDelayed(settleRunnable!!, 260)
+                    }
                 }
+                scrollSub = sub
+                scrollListeners.add(sub)
             }
             override fun onViewDetachedFromWindow(v: View) {
                 stopIdle()
                 settleRunnable?.let { settleHandler.removeCallbacks(it) }
-                (contentHolder.parent as? ScrollView)?.setOnScrollChangeListener(null as View.OnScrollChangeListener?)
+                scrollSub?.let { scrollListeners.remove(it) }
+                scrollSub = null
             }
         })
         return card
@@ -2416,6 +2460,12 @@ class SettingsActivity : Activity() {
         add(boolCar("Collapse keyboard preview", "preview_collapsed", false, d,
             "Hides the live keyboard preview docked at the bottom of every screen, for when it's in the way. The chevron next to “LIVE PREVIEW” does the same thing.") {
             setPreviewCollapsed(prefs.getBoolean("preview_collapsed", false))
+        })
+        add(boolCar("Auto-hide preview while scrolling", "preview_autohide", false, d,
+            "Tucks the preview away the moment you scroll this list, and brings it back a beat after you stop — so it's never in the way while you're actually scrolling past it."))
+        add(boolCar("Show live preview", "preview_enabled", true, d,
+            "Turns the docked keyboard preview off entirely — not just collapsed, gone, along with the screen space and the extra WebView it costs. Restarts Clackpad Config to apply.") {
+            recreate()
         })
 
         add(sectionHeader("Backup & Restore", d))
