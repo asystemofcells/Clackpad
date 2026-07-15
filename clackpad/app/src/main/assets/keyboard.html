@@ -85,6 +85,11 @@
 }
 
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+/* Every key is a real <button>; anything that focuses one (a leaked synthetic
+   click, TalkBack traversal, a Bluetooth keyboard's Tab key) would otherwise
+   leave the browser's native focus ring stuck glowing on it indefinitely —
+   nothing here ever calls blur(). Killed at the root for every button. */
+button{outline:none;}
 html,body{height:100%;}
 body{
   font-family:"Inter",ui-sans-serif,system-ui,-apple-system,sans-serif;
