@@ -3349,7 +3349,7 @@ function altGestureFire(reg, dist, held){
   if(!reg||!reg.a||keyMode!=='letters') return false;
   const ag=CFG.altGesture||'hold';
   if(ag==='swipe'){ return dist>=24 ? typeAlt(reg) : false; }
-  if(ag==='hold'){  return held ? typeAlt(reg) : false; }
+  if(ag==='hold'){  return (held && dist<20) ? typeAlt(reg) : false; }
   if(ag==='doubletap'){
     if(dist>=14) return false;
     const now=Date.now();
@@ -3376,7 +3376,7 @@ function checkAutoCap(){
   // Use our synchronous local buffer (NOT textBeforeCursor — commitText is async,
   // so the field read would be stale and miss the just-typed "." or space).
   const t=typedBuffer;
-  if(t.length===0||/[.!?]["')\]]?\s$/.test(t)||/\n$/.test(t)){ if(!shiftOn) setShift(true); }
+  if(t.length===0||/[.!?]["')\]]?\s+$/.test(t)||/\n$/.test(t)){ if(!shiftOn) setShift(true); }
 }
 /** The user moved the caret (not from typing). Re-sync our buffer to the real
  *  text before the cursor and re-evaluate shift BOTH ways — turn it off when we're
@@ -3388,7 +3388,7 @@ function onCursorContext(before){
   const m = before.match(/[A-Za-z']+$/);
   curWord = m ? m[0].toLowerCase() : '';
   if(CFG.autocap && !capsLock){
-    const atStart = before.length===0 || /[.!?]["')\]]?\s$/.test(before) || /\n$/.test(before);
+    const atStart = before.length===0 || /[.!?]["')\]]?\s+$/.test(before) || /\n$/.test(before);
     if(atStart){ if(!shiftOn) setShift(true); }
     else if(shiftOn){ setShift(false); }
   }
@@ -3447,7 +3447,7 @@ function doDeleteBack(){
   // next letter should capitalise again (and drop shift mid-word).
   if(CFG.autocap){
     const t=typedBuffer;
-    if(t.length===0||/[.!?]["')\]]?\s$/.test(t)||/\n$/.test(t)){ if(!shiftOn) setShift(true); }
+    if(t.length===0||/[.!?]["')\]]?\s+$/.test(t)||/\n$/.test(t)){ if(!shiftOn) setShift(true); }
     else if(shiftOn&&!capsLock) setShift(false);
   }
   refreshSugg();
@@ -3964,9 +3964,14 @@ function mkCPkey(opt){
   // hold can always be cancelled no matter what happens to this key element).
   function fire(){
     clearHold();
-    // A glide word was just committed from this same touch — swallow the key's own
-    // gesture (swipe-alt, spacebar pull, etc.) so nothing extra types.
-    if(typeof glideCommitAt!=='undefined'&&Date.now()-glideCommitAt<350) return;
+    // A glide is (or was just) active on this same touch — swallow the key's own
+    // gesture (swipe-alt, spacebar pull, etc.) so nothing extra types. Checking
+    // glideActive (set during touchmove, before this touchend's target-phase
+    // listener runs) is what actually matters: glideCommitAt alone can't catch
+    // the *same* touchend, since the kb ancestor's touchend (which sets it via
+    // commitGlideWord) only fires in the bubble phase — after this key's own
+    // touchend already ran, so the flag would still read stale/pre-gesture.
+    if((typeof glideActive!=='undefined'&&glideActive)||(typeof glideCommitAt!=='undefined'&&Date.now()-glideCommitAt<350)) return;
     if(fn===BKSP && delHeld){ delHeld=false; return; }   // hold already deleted; don't add one more
     const dx=lx-sx, dy=ly-sy, dist=Math.hypot(dx,dy);
     // Spacebar pull-gesture: drag right → comma, drag left → period.
@@ -3991,10 +3996,11 @@ function mkCPkey(opt){
     }
   }
   d.addEventListener('touchstart',e=>{
-    touchFired=false;
+    e.preventDefault();
+    touchFired=true;
     const t=e.changedTouches[0]; tid=t.identifier; sx=lx=t.clientX; sy=ly=t.clientY;
     setPress(true); startHold(); if(fn===BKSP) startDelRepeat(t.identifier);
-  },{passive:true});
+  },{passive:false});
   d.addEventListener('touchmove',e=>{
     for(const t of e.changedTouches){ if(t.identifier!==tid) continue;
       lx=t.clientX; ly=t.clientY;
@@ -5858,15 +5864,15 @@ function mkLPKey(opt){
   let sx2=0,sy2=0,tid2=-1,tfired=false,held2=false,holdT2=0;
   const setP=v=>d.classList.toggle('pressed',v);
   function fire2(lx2,ly2){
-    if(typeof glideCommitAt!=='undefined'&&Date.now()-glideCommitAt<350) return;
+    if((typeof glideActive!=='undefined'&&glideActive)||(typeof glideCommitAt!=='undefined'&&Date.now()-glideCommitAt<350)) return;
     const dx=lx2-sx2,dy=ly2-sy2, dist=Math.hypot(dx,dy);
     if(altGestureFire(reg, dist, held2)) return;
-    if(dist<14){
+    if(dist<20){
       fbKey();
       if(fn) onFn(fn); else if(reg) pressKey(reg,held2);
     }
   }
-  d.addEventListener('touchstart',e=>{ tfired=false; const t=e.changedTouches[0]; tid2=t.identifier; sx2=t.clientX; sy2=t.clientY; setP(true); if(reg&&keyMode==='letters') holdT2=setTimeout(()=>{held2=true;},CFG.longpressMs||300); },{passive:true});
+  d.addEventListener('touchstart',e=>{ e.preventDefault(); tfired=true; const t=e.changedTouches[0]; tid2=t.identifier; sx2=t.clientX; sy2=t.clientY; setP(true); if(reg&&keyMode==='letters') holdT2=setTimeout(()=>{held2=true;},CFG.longpressMs||300); },{passive:false});
   d.addEventListener('touchend',e=>{ setP(false); tfired=true; clearTimeout(holdT2); const t=[...e.changedTouches].find(t=>t.identifier===tid2)||e.changedTouches[0]; if(t) fire2(t.clientX,t.clientY); held2=false; tid2=-1; },{passive:true});
   d.addEventListener('touchcancel',()=>{ setP(false); clearTimeout(holdT2); held2=false; },{passive:true});
   d.addEventListener('mousedown',e=>{ if(tfired)return; sx2=e.clientX; sy2=e.clientY; setP(true); });
@@ -6196,7 +6202,7 @@ function showGlideRibbon(cands){
   ribbonEl.className='cprbn';   // clean (non-scrolling) chips so they render reliably
   ribbonEl.innerHTML='';
   ribbonEl.style.display='flex';
-  const cap=shiftOn||capsLock||typedBuffer.length===0||/[.!?]\s$/.test(typedBuffer)||/\n$/.test(typedBuffer);
+  const cap=shiftOn||capsLock||typedBuffer.length===0||/[.!?]\s+$/.test(typedBuffer)||/\n$/.test(typedBuffer);
   const mkGItem=(word,isPrimary)=>{
     const text=cap?word.charAt(0).toUpperCase()+word.slice(1):word;
     const el=document.createElement('div');
@@ -6412,7 +6418,7 @@ function attachSwipeGesture(kb){
       if(cands.length){
         // auto-type the best match immediately (real glide-typing); alternatives
         // stay in the strip so you can tap a different word to swap it in.
-        const cap=shiftOn||capsLock||typedBuffer.length===0||/[.!?]\s$/.test(typedBuffer)||/\n$/.test(typedBuffer);
+        const cap=shiftOn||capsLock||typedBuffer.length===0||/[.!?]\s+$/.test(typedBuffer)||/\n$/.test(typedBuffer);
         commitGlideWord(cands[0],cap);
         if(cands.length>1) showGlideRibbon(cands);
       }
