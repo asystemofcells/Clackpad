@@ -3985,6 +3985,12 @@ class SettingsActivity : Activity() {
                 0xFFC0392B.toInt(), "angled",
                 { bundle("red", "angled", "black", ROW_DEFAULT, "none", chinBg = "#8f1f14") },
                 { matches("red", "angled", "black", "none") }),
+            // Silver case, black keys, silver frets, angled caps — Fast's sibling in
+            // the chassis-colour family, just the silver trim instead of red.
+            QuickTheme("fastback", "Fastback", "Silver case, black keys, angled",
+                0xFFC9C9C9.toInt(), "angled",
+                { bundle("silver", "angled", "silver", ROW_DEFAULT, "none") },
+                { matches("silver", "angled", "silver", "none") }),
             // Grey case, curve (jelly) caps, black trackpad with a silver trim ring.
             QuickTheme("vintage", "Vintage", "Grey, curve keys, silver-trim trackpad",
                 0xFF7A7A7A.toInt(), "jelly",
@@ -3993,7 +3999,7 @@ class SettingsActivity : Activity() {
         )
     }
 
-    /** Five named looks, each a full bundle (colours, key shape, rows, effects)
+    /** Named looks, each a full bundle (colours, key shape, rows, effects)
      *  applied in one tap. Tiles show the theme's dominant colour behind a mini
      *  keycap rendered in its actual shape; the docked live preview below shows
      *  the true result the instant you tap. */
