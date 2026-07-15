@@ -2653,12 +2653,12 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Interface Language", d))
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             add(carSelect(null, "app_lang", "", listOf(
-                Opt("", "System", seg = "Auto"),
-                Opt("en", "English", seg = "En"),
-                Opt("hi", "Hindi", seg = "Hi"),
-                Opt("es", "Spanish", seg = "Es"),
-                Opt("de", "German", seg = "De")
-            ), d, "Language of this app's screens. Translations are rolling out; untranslated text stays in English.", onPick = { v ->
+                Opt("", "System", icon = "ic_language", seg = "Auto"),
+                Opt("en", "English", icon = "ic_language", seg = "En"),
+                Opt("hi", "Hindi", icon = "ic_language", seg = "Hi"),
+                Opt("es", "Spanish", icon = "ic_language", seg = "Es"),
+                Opt("de", "German", icon = "ic_language", seg = "De")
+            ), d, null, onPick = { v ->
                 runCatching {
                     val lm = getSystemService(android.app.LocaleManager::class.java)
                     lm.applicationLocales = if (v.isBlank()) android.os.LocaleList.getEmptyLocaleList()
@@ -2681,7 +2681,8 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Links", d))
         add(stepLink("Website: mdhv.xyz", "https://mdhv.xyz", d))
         add(stepLink("Privacy policy", "https://mdhv.xyz/clackpad/privacy", d))
-        add(hint("Icons: Streamline “Sharp” & Lucide sets (CC BY 4.0).", d))
+        add(stepLink("Icons: Streamline “Sharp” (CC BY 4.0)", "https://streamlinehq.com", d))
+        add(stepLink("Icons: Lucide (CC BY 4.0)", "https://lucide.dev", d))
     }
 
     private fun appVersion(): String =
@@ -2877,13 +2878,27 @@ class SettingsActivity : Activity() {
                 setPadding((4*d).toInt(), (12*d).toInt(), (4*d).toInt(), (12*d).toInt())
             }
             when {
+                opt.icon != null && opt.seg != null -> {
+                    // Icon + its always-visible short code (languages): one shared
+                    // glyph can't tell locales apart the way a flag would, so the
+                    // code stays on screen instead of only flashing on press-hold
+                    // like icon-only options do.
+                    seg.addView(iconView(opt.icon, 22, SUB, d).apply {
+                        (layoutParams as LinearLayout.LayoutParams).bottomMargin = (5*d).toInt()
+                    })
+                    seg.addView(TextView(this).apply {
+                        text = opt.seg.uppercase(); textSize = 11.5f
+                        letterSpacing = 0.08f; setTypeface(typeface, Typeface.BOLD)
+                        setTextColor(SUB); gravity = Gravity.CENTER
+                    })
+                }
                 opt.icon != null -> {
                     val iv = iconView(opt.icon, 38, SUB, d)
                     seg.addView(if (opt.badge != null) badgedIcon(iv, opt.badge, d) else iv)
                 }
                 opt.swatch != null -> { /* whole segment is filled with the colour in restyle() */ }
-                // Only used where an icon truly can't convey it (ctrl/alt, languages):
-                // render in refined SMALL CAPS, true to the car-button style.
+                // Only used where an icon truly can't convey it (ctrl/alt): render
+                // in refined SMALL CAPS, true to the car-button style.
                 else -> seg.addView(TextView(this).apply {
                     text = (opt.seg ?: opt.label).uppercase(); textSize = 13f
                     letterSpacing = 0.10f; setTypeface(typeface, Typeface.BOLD)
@@ -2960,12 +2975,16 @@ class SettingsActivity : Activity() {
                     val tint = if (value == "__custom__" && sel)
                             runCatching { Color.parseColor(cur) }.getOrDefault(FG)
                         else if (sel) (if (danger) RED else FG) else SUB
-                    when (val child = seg.getChildAt(0)) {
-                        is ImageView -> child.setColorFilter(tint)
-                        is TextView -> child.setTextColor(tint)
-                        // badged icon: tint the icon (child 0), leave the badge pill styled
-                        is android.widget.FrameLayout -> (child.getChildAt(0) as? ImageView)?.setColorFilter(tint)
-                        else -> {}
+                    // Tint every direct child (icon+code combos have two: the glyph
+                    // and its visible short code) so selection state reads on both.
+                    for (ci in 0 until seg.childCount) {
+                        when (val child = seg.getChildAt(ci)) {
+                            is ImageView -> child.setColorFilter(tint)
+                            is TextView -> child.setTextColor(tint)
+                            // badged icon: tint the icon (child 0), leave the badge pill styled
+                            is android.widget.FrameLayout -> (child.getChildAt(0) as? ImageView)?.setColorFilter(tint)
+                            else -> {}
+                        }
                     }
                 }
             }
