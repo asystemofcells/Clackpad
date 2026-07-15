@@ -2672,6 +2672,10 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Contact", d))
         add(stepLink("Email: hello@mdhv.xyz", "mailto:hello@mdhv.xyz", d))
 
+        add(sectionHeader("Support", d))
+        add(appCard("ic_tipjar", "Tip Jar", "If Clackpad's useful to you, buy me a coffee.",
+            "https://ko-fi.com/asystemofcells", d))
+
         add(sectionHeader("More from mdhv", d))
         add(appCard("ic_animalcules_real", "Animalcules", "A living world of microbes in your pocket.",
             "https://mdhv.xyz/animalcules", d))
