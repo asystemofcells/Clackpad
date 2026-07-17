@@ -2679,8 +2679,12 @@ class SettingsActivity : Activity() {
         add(sectionHeader("More from mdhv", d))
         add(appCard("ic_animalcules_real", "Animalcules", "A living world of microbes in your pocket.",
             "https://mdhv.xyz/animalcules", d))
-        add(appCard("ic_ide", "mdhv IDE", "A real code editor & LLM playground for mobile.",
-            "https://mdhv.xyz", d))
+        add(appCard("ic_mdhv_real", "Fonebrew", "A real code editor & LLM playground for mobile.",
+            "https://fonebrew.app", d))
+        add(appCard("ic_mdhv_real", "Nooz", "A news app from mdhv.",
+            "https://asystemofcells.dev/Nooz", d))
+        add(appCard("ic_mdhv_real", "Odyssey", "Live wallpaper.", null, d))
+        add(appCard("ic_mdhv_real", "Hyle", "Live wallpaper.", null, d))
 
         add(sectionHeader("Links", d))
         add(stepLink("Website: mdhv.xyz", "https://mdhv.xyz", d))
@@ -2692,8 +2696,9 @@ class SettingsActivity : Activity() {
     private fun appVersion(): String =
         runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "" }.getOrDefault("")
 
-    /** A tappable card promoting one of the developer's other apps. */
-    private fun appCard(iconRes: String, name: String, tagline: String, url: String, d: Float): View {
+    /** A tappable card promoting one of the developer's other apps.
+     *  When [url] is null, the card renders as a dimmed, non-interactive "coming soon" placeholder. */
+    private fun appCard(iconRes: String, name: String, tagline: String, url: String?, d: Float): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable().apply {
@@ -2704,9 +2709,13 @@ class SettingsActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = (8*d).toInt() }
-            isClickable = true
-            setOnClickListener {
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            if (url != null) {
+                isClickable = true
+                setOnClickListener {
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+            } else {
+                alpha = 0.55f
             }
         }
         // icon in a rounded tile
@@ -2748,10 +2757,23 @@ class SettingsActivity : Activity() {
                 text = tagline; textSize = 12.5f; setTextColor(SUB)
             })
         })
-        row.addView(TextView(this).apply {
-            text = "↗"; textSize = 18f; setTextColor(ACCENT)
-            setPadding((10*d).toInt(), 0, 0, 0)
-        })
+        if (url != null) {
+            row.addView(TextView(this).apply {
+                text = "↗"; textSize = 18f; setTextColor(ACCENT)
+                setPadding((10*d).toInt(), 0, 0, 0)
+            })
+        } else {
+            row.addView(TextView(this).apply {
+                text = "Soon"; textSize = 11f; setTextColor(SUB)
+                setTypeface(null, Typeface.BOLD); letterSpacing = 0.08f
+                background = GradientDrawable().apply {
+                    cornerRadius = 20*d
+                    setColor(Color.TRANSPARENT)
+                    setStroke((1*d).toInt(), Color.parseColor("#23202F"))
+                }
+                setPadding((10*d).toInt(), (4*d).toInt(), (10*d).toInt(), (4*d).toInt())
+            })
+        }
         return row
     }
 
