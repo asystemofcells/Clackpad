@@ -63,6 +63,25 @@ class HorizKeebService : InputMethodService() {
     // Timestamp of the last text edit WE made (commit/delete) so onUpdateSelection
     // can tell our own typing apart from a user moving the caret.
     @Volatile private var lastSelfEditMs = 0L
+    // moveCursor/moveCursorVert mark themselves as self-edits (see there) so a
+    // trackpad drag doesn't fire onCursorContext on every single step — but that
+    // means shift/autocap never got re-synced for wherever the cursor actually
+    // SETTLED once the drag ended, since every step's onUpdateSelection call got
+    // suppressed, including the last one. Reported as "half-typed word, move the
+    // cursor away and back, shift is still stuck on from before." Debounced
+    // resync: each cursor-pad step reschedules this; once steps stop arriving
+    // (drag paused or finger lifted), it fires once and does exactly what
+    // onUpdateSelection would have, regardless of the self-edit window.
+    private val cursorResyncRunnable = Runnable {
+        val v = mainView ?: return@Runnable
+        val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
+            .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
+        v.evaluateJavascript("typeof onCursorContext==='function'&&onCursorContext('$before')", null)
+    }
+    private fun scheduleCursorResync() {
+        handler.removeCallbacks(cursorResyncRunnable)
+        handler.postDelayed(cursorResyncRunnable, 300)
+    }
     // Live caret/selection, mirrored from onUpdateSelection, plus the drag-select
     // anchor. Selection extend uses InputConnection.setSelection (works across apps,
     // unlike a synthetic Shift+DPAD KeyEvent which Samsung One UI ignores).
@@ -180,6 +199,7 @@ class HorizKeebService : InputMethodService() {
                     ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
                     ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
                 }
+                scheduleCursorResync()
             }
         }
 
@@ -197,6 +217,7 @@ class HorizKeebService : InputMethodService() {
                     ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
                     ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
                 }
+                scheduleCursorResync()
             }
         }
 
