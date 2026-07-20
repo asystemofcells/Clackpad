@@ -1042,20 +1042,22 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
    (NOT .cprail - that name is already the keyboard's physical side-bezel rail,
    position:absolute; sharing it made this rail inherit that absolute positioning
    and pop out of the flex layout with no real backdrop, so the GIF/sticker grid
-   showed straight through behind it). Solid gradient + a hard edge so it reads
-   as a real panel the content can't bleed through. */
+   showed straight through behind it). It's a normal flex sibling of the grid
+   (not overlapping it), so it doesn't need a hard edge to stay legible — a
+   soft left-to-right fade reads as an atmospheric strip rather than a boxed-in
+   panel/toolbar. */
 .cpmediarail{flex:0 0 152px;display:flex;flex-direction:column;align-items:center;gap:44px;padding:46px 0 0;
-  color:#8b8b93;background:linear-gradient(180deg,#141418,#0c0c10);
-  box-shadow:2px 0 0 rgba(0,0,0,.5),inset -1px 0 0 rgba(255,255,255,.05);z-index:1;position:relative;}
+  color:#8b8b93;background:linear-gradient(90deg,#0c0c10,rgba(12,12,16,.5) 75%,transparent);
+  z-index:1;position:relative;}
 .cpmediarail .ric{width:66px;height:66px;display:flex;align-items:center;justify-content:center;cursor:pointer;
-  border-radius:18px;transition:background .1s,color .1s;}
+  border-radius:18px;transition:color .1s;}
 .cpmediarail .ric svg{width:66px;height:66px;stroke:currentColor;fill:none;stroke-width:1.6;}
-.cpmediarail .ric.on{color:var(--v);background:rgba(142,123,255,.14);}
-.cpmediarail .ric:active{background:rgba(255,255,255,.08);}
+.cpmediarail .ric.on{color:var(--v);}
+.cpmediarail .ric:active{color:#fff;}
 /* Inline search box, shown under the rail's search icon when toggled on. */
-.cpmedia-search{flex:0 0 auto;margin:0 20px 20px;padding:14px 20px;border-radius:16px;
-  background:rgba(255,255,255,.06);border:none;outline:none;color:#f2f2f4;font-size:30px;
-  font-family:inherit;width:calc(100% - 40px);}
+.cpmedia-search{flex:0 0 auto;margin:0 24px 24px;padding:22px 26px;border-radius:20px;
+  background:rgba(255,255,255,.07);border:none;outline:none;color:#f2f2f4;font-size:34px;
+  font-family:inherit;width:calc(100% - 48px);}
 .cpmedia-search::placeholder{color:#7a7a82;}
 /* Favourite star badge on a long-pressed cell. */
 .cpmedia-favbadge{position:absolute;top:8px;right:8px;width:34px;height:34px;pointer-events:none;
@@ -1177,9 +1179,12 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   white-space:nowrap;}
 .cpstked-layer.emoji{font-size:110px;line-height:1;}
 .cpstked-layer.sel{outline:2px dashed rgba(255,255,255,.6);border-radius:12px;}
-.cpstked-layer .cpstked-del{position:absolute;top:-18px;right:-18px;width:40px;height:40px;border-radius:50%;
-  background:#e0454f;display:none;align-items:center;justify-content:center;color:#fff;font-size:26px;font-weight:800;}
+.cpstked-layer .cpstked-del{position:absolute;top:-22px;right:-22px;width:44px;height:44px;border-radius:50%;
+  background:#e0454f;display:none;align-items:center;justify-content:center;color:#fff;font-size:26px;font-weight:800;z-index:2;}
 .cpstked-layer.sel .cpstked-del{display:flex;}
+.cpstked-layer .cpstked-h{position:absolute;bottom:-22px;right:-22px;width:40px;height:40px;border-radius:50%;
+  background:var(--v);border:2px solid #fff;display:none;cursor:nwse-resize;z-index:2;box-shadow:0 0 8px var(--vs);}
+.cpstked-layer.sel .cpstked-h{display:block;}
 .cpstked-emojistrip{position:absolute;left:0;right:0;bottom:0;z-index:6;display:none;overflow-x:auto;white-space:nowrap;
   padding:18px;background:rgba(10,10,14,.85);scrollbar-width:none;}
 .cpstked-emojistrip::-webkit-scrollbar{display:none;}
@@ -1191,6 +1196,46 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpstked-save svg{width:38px;height:38px;stroke:currentColor;fill:none;}
 .cpstked-hint{position:absolute;top:120px;left:0;right:0;text-align:center;color:rgba(255,255,255,.55);
   font-size:26px;pointer-events:none;padding:0 60px;}
+
+/* Password generator: a vertical scrolling list of option rows (mode segment,
+   length/word-count stepper, character-set toggles) above a fixed footer with
+   the live preview + New/Copy/Use actions — the key grid is fully replaced,
+   same covering-overlay mechanism the rest of the tools panel already uses. */
+.cppwgen{flex:1;display:flex;flex-direction:column;min-height:0;}
+.cppwgen-top{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:26px 30px 10px;}
+.cppwgen-ttl{color:#f2f2f4;font-size:34px;font-weight:700;}
+.cppwgen-scroll{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding:6px 30px 20px;}
+.cppwgen-scroll::-webkit-scrollbar{display:none;}
+.cppwgen-seg{display:flex;gap:10px;margin-bottom:22px;}
+.cppwgen-segbtn{flex:1;text-align:center;padding:18px 0;border-radius:18px;background:rgba(255,255,255,.06);
+  color:#aaa;font-size:28px;font-weight:600;cursor:pointer;}
+.cppwgen-segbtn.on{background:var(--v);color:#fff;}
+.cppwgen-row{display:flex;align-items:center;justify-content:space-between;padding:24px 6px;
+  border-bottom:1px solid rgba(255,255,255,.08);}
+.cppwgen-lb{color:#e6e6ee;font-size:30px;}
+.cppwgen-step{display:flex;align-items:center;gap:18px;}
+.cppwgen-stepbtn{width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.08);
+  display:flex;align-items:center;justify-content:center;color:#fff;font-size:34px;cursor:pointer;}
+.cppwgen-stepbtn:active{background:rgba(255,255,255,.18);}
+.cppwgen-stepval{min-width:56px;text-align:center;color:#fff;font-size:30px;font-weight:600;}
+.cppwgen-tog{cursor:pointer;color:#c8c8d0;font-size:30px;}
+.cppwgen-tog::after{content:'';width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.25);
+  box-sizing:border-box;}
+.cppwgen-tog.on{color:#fff;}
+.cppwgen-tog.on::after{background:var(--v);border-color:var(--v);}
+.cppwgen-foot{flex:0 0 auto;padding:14px 30px 26px;border-top:1px solid rgba(255,255,255,.08);}
+.cppwgen-preview{display:flex;align-items:center;justify-content:space-between;gap:16px;
+  background:rgba(255,255,255,.06);border-radius:20px;padding:22px 26px;margin-bottom:18px;}
+.cppwgen-previewtxt{flex:1;min-width:0;color:#f2f2f4;font-family:ui-monospace,monospace;font-size:32px;
+  letter-spacing:.02em;word-break:break-all;}
+.cppwgen-eye{flex:0 0 auto;width:48px;height:48px;color:#9a9aa6;cursor:pointer;}
+.cppwgen-eye svg{width:100%;height:100%;stroke:currentColor;fill:none;}
+.cppwgen-btns{display:flex;gap:14px;}
+.cppwgen-btn{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;padding:20px 0;
+  border-radius:20px;background:rgba(255,255,255,.08);color:#e6e6ee;font-size:28px;font-weight:600;cursor:pointer;}
+.cppwgen-btn svg{width:32px;height:32px;stroke:currentColor;fill:none;}
+.cppwgen-btn.primary{background:var(--v);color:#fff;}
+.cppwgen-btn:active{filter:brightness(1.15);}
 
 /* Voice: concentric sonar rings behind a big mic. Rings are explicit circles
    (equal width/height) sized in JS from the panel's own content box, so they
@@ -2159,6 +2204,11 @@ let portEmoji=false, orbEl=null, emojiCatEl=null, padBloomEl=null;   // portrait
 // (default) or a fixed punctuation row. Lets people opt out of so-so word
 // prediction and keep punctuation handy instead. (Symbol mode shows numbers.)
 let stripMode='words';
+// Whether the currently-focused host field is a password field (pushed from
+// Kotlin via setPasswordField, based on EditorInfo's inputType variation).
+let isPwField=false;
+function setPasswordField(v){ isPwField=!!v; refreshSugg(); }
+window.setPasswordField=setPasswordField;
 const NUM_STRIP=['1','2','3','4','5','6','7','8','9','0'];
 const PUNC_STRIP=[',','.','?','!',"'",'"',':',';','-','—','/','@','#','&','*','(',')','+','=','%'];
 let emojiPage=0;
@@ -2511,6 +2561,10 @@ function refreshSugg(){
   if(keyMode==='sym'){ renderNumberRow(); return; }
   if(keyMode!=='letters'){ ribbonEl.className='cprbn'; ribbonEl.style.display='none'; return; }
   ribbonEl.style.display='block';
+  // Focused field is a password field (pushed from Kotlin) — offer the
+  // generator instead of word suggestions/punctuation, unless the user is
+  // deliberately browsing the emoji picker they opened themselves.
+  if(isPwField&&!portEmoji){ renderPasswordChip(); return; }
   // User chose to keep punctuation in the strip instead of word suggestions.
   if(stripMode==='punct'&&!portEmoji){ renderCharStrip(PUNC_STRIP); return; }
   // Emoji mode: magnified emoji from the selected category scroll in the strip;
@@ -2585,6 +2639,10 @@ function renderCharStrip(chars){
   chars.forEach(ch=>{
     const it=document.createElement('div'); it.className='cprbn-sc fixed'; it.textContent=ch;
     it.addEventListener('click',()=>{
+      // The quick punctuation strip has its own tap handler, separate from the
+      // key-grid paths above — bracket/quote pairs living here (( ) ") would
+      // otherwise never reach autoPairHandle at all and just type flat.
+      if(autoPairHandle(ch)){ fbKey(); checkAutoCap(); refreshSugg(); return; }
       emitChar(ch);
       typedBuffer+=ch; curWord=''; autoSpaceComma(ch);
       fbKey(); checkAutoCap();
@@ -2959,6 +3017,159 @@ function requestComplete(){
   try{ bridge.aiComplete(aiContextText()); }catch(e){}
 }
 
+/** R53-6 — strong password generator, offered in the suggestion row whenever
+ *  the focused field is a password field (see isPwField/setPasswordField). */
+function renderPasswordChip(){
+  ribbonEl.className='cprbn'; ribbonEl.style.display='flex';
+  const chip=document.createElement('div');
+  chip.className='cprbn-item primary'; chip.textContent='Generate Strong Password?';
+  chip.addEventListener('click',()=>{ if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); showPwGen(); });
+  ribbonEl.append(chip);
+}
+let pwMode='random', pwLen=16, pwWords=4, pwPinLen=6;
+let pwUpper=true, pwLower=true, pwNumbers=true, pwSymbols=true;
+let pwCapitalize=true, pwAddNumber=true, pwAddSymbolSep=false;
+let pwShow=true, pwCurrent='';
+let PW_PHRASE_WORDS=null;
+// Passphrase words: mid-length, purely-alphabetic entries from the existing
+// autocorrect dictionary — no separate word list to ship/maintain.
+function pwPhraseWords(){
+  if(!PW_PHRASE_WORDS) PW_PHRASE_WORDS=WORDS.filter(w=>w.length>=4&&w.length<=8&&/^[a-z]+$/.test(w));
+  return PW_PHRASE_WORDS;
+}
+// Cryptographically-strong randomness (Web Crypto), not Math.random — this
+// picks the actual password characters, so it has to be unpredictable.
+function pwRandomInt(max){
+  const buf=new Uint32Array(1); crypto.getRandomValues(buf);
+  return buf[0]%max;
+}
+function genRandomPassword(){
+  let pool='';
+  if(pwUpper) pool+='ABCDEFGHJKLMNPQRSTUVWXYZ';     // no I/O — visually ambiguous
+  if(pwLower) pool+='abcdefghijkmnpqrstuvwxyz';      // no l    — visually ambiguous
+  if(pwNumbers) pool+='23456789';                    // no 0/1 — visually ambiguous
+  if(pwSymbols) pool+='!@#$%^&*-_=+?';
+  if(!pool) pool='abcdefghijkmnpqrstuvwxyz';          // all four toggles off: never emit an empty pool
+  let out=''; for(let i=0;i<pwLen;i++) out+=pool[pwRandomInt(pool.length)];
+  return out;
+}
+function genPassphrase(){
+  const list=pwPhraseWords();
+  const parts=[];
+  for(let i=0;i<pwWords;i++){
+    let w=list[pwRandomInt(list.length)];
+    if(pwCapitalize) w=w.charAt(0).toUpperCase()+w.slice(1);
+    parts.push(w);
+  }
+  const sep=pwAddSymbolSep?['-','_','.','#'][pwRandomInt(4)]:'-';
+  let out=parts.join(sep);
+  if(pwAddNumber) out+=sep+(10+pwRandomInt(90));
+  return out;
+}
+function genPin(){
+  let out=''; for(let i=0;i<pwPinLen;i++) out+=pwRandomInt(10);
+  return out;
+}
+function generatePassword(){
+  pwCurrent = pwMode==='passphrase'?genPassphrase() : pwMode==='pin'?genPin() : genRandomPassword();
+  return pwCurrent;
+}
+function showPwGen(){ panelTab='pwgen'; showClipboard(); }
+window.showPwGen=showPwGen;
+function renderPwGenTab(){
+  const wrap=document.createElement('div'); wrap.className='cppwgen';
+  const top=document.createElement('div'); top.className='cppwgen-top';
+  const ttl=document.createElement('div'); ttl.className='cppwgen-ttl'; ttl.textContent='Password Generator';
+  const xBtn=document.createElement('div'); xBtn.className='cpstked-tool'; xBtn.innerHTML=IC_X;
+  xBtn.addEventListener('click',()=>{ panelTab='clip'; buildClipboard(); });
+  top.append(ttl,xBtn);
+  wrap.appendChild(top);
+
+  const scroll=document.createElement('div'); scroll.className='cppwgen-scroll';
+  wrap.appendChild(scroll);
+
+  const seg=document.createElement('div'); seg.className='cppwgen-seg';
+  [['random','Random'],['passphrase','Passphrase'],['pin','PIN']].forEach(function(m){
+    const b=document.createElement('div'); b.className='cppwgen-segbtn'+(pwMode===m[0]?' on':''); b.textContent=m[1];
+    b.addEventListener('click',()=>{ if(pwMode===m[0]) return; pwMode=m[0]; rebuild(); });
+    seg.appendChild(b);
+  });
+  scroll.appendChild(seg);
+
+  function stepperRow(label,val,min,max,onChange){
+    const row=document.createElement('div'); row.className='cppwgen-row';
+    const lb=document.createElement('div'); lb.className='cppwgen-lb'; lb.textContent=label;
+    const step=document.createElement('div'); step.className='cppwgen-step';
+    const dec=document.createElement('div'); dec.className='cppwgen-stepbtn'; dec.textContent='−';
+    const num=document.createElement('div'); num.className='cppwgen-stepval'; num.textContent=val;
+    const inc=document.createElement('div'); inc.className='cppwgen-stepbtn'; inc.textContent='+';
+    dec.addEventListener('click',()=>onChange(Math.max(min,val-1)));
+    inc.addEventListener('click',()=>onChange(Math.min(max,val+1)));
+    step.append(dec,num,inc); row.append(lb,step);
+    return row;
+  }
+  function onlyOneCharsetOn(){ return [pwUpper,pwLower,pwNumbers,pwSymbols].filter(Boolean).length<=1; }
+  function toggleRow(label,on,onToggle){
+    const row=document.createElement('div'); row.className='cppwgen-row cppwgen-tog'+(on?' on':'');
+    row.textContent=label;
+    row.addEventListener('click',onToggle);
+    return row;
+  }
+
+  if(pwMode==='random'){
+    scroll.appendChild(stepperRow('Length: '+pwLen,pwLen,8,64,v=>{ pwLen=v; rebuild(); }));
+    scroll.appendChild(toggleRow('Uppercase (A-Z)',pwUpper,()=>{ if(pwUpper&&onlyOneCharsetOn()) return; pwUpper=!pwUpper; rebuild(); }));
+    scroll.appendChild(toggleRow('Lowercase (a-z)',pwLower,()=>{ if(pwLower&&onlyOneCharsetOn()) return; pwLower=!pwLower; rebuild(); }));
+    scroll.appendChild(toggleRow('Numbers (0-9)',pwNumbers,()=>{ if(pwNumbers&&onlyOneCharsetOn()) return; pwNumbers=!pwNumbers; rebuild(); }));
+    scroll.appendChild(toggleRow('Symbols (!@#…)',pwSymbols,()=>{ if(pwSymbols&&onlyOneCharsetOn()) return; pwSymbols=!pwSymbols; rebuild(); }));
+  } else if(pwMode==='passphrase'){
+    scroll.appendChild(stepperRow('Words: '+pwWords,pwWords,3,8,v=>{ pwWords=v; rebuild(); }));
+    scroll.appendChild(toggleRow('Capitalize words',pwCapitalize,()=>{ pwCapitalize=!pwCapitalize; rebuild(); }));
+    scroll.appendChild(toggleRow('Add a number',pwAddNumber,()=>{ pwAddNumber=!pwAddNumber; rebuild(); }));
+    scroll.appendChild(toggleRow('Random symbol separator',pwAddSymbolSep,()=>{ pwAddSymbolSep=!pwAddSymbolSep; rebuild(); }));
+  } else {
+    scroll.appendChild(stepperRow('Digits: '+pwPinLen,pwPinLen,4,12,v=>{ pwPinLen=v; rebuild(); }));
+  }
+
+  const foot=document.createElement('div'); foot.className='cppwgen-foot';
+  const prevRow=document.createElement('div'); prevRow.className='cppwgen-preview';
+  const prevTxt=document.createElement('div'); prevTxt.className='cppwgen-previewtxt';
+  const eye=document.createElement('div'); eye.className='cppwgen-eye'; eye.innerHTML=pwShow?IC_EYE:IC_EYE_OFF;
+  eye.addEventListener('click',()=>{
+    pwShow=!pwShow; eye.innerHTML=pwShow?IC_EYE:IC_EYE_OFF;
+    prevTxt.textContent=pwShow?pwCurrent:'•'.repeat(pwCurrent.length);
+  });
+  prevRow.append(prevTxt,eye);
+  foot.appendChild(prevRow);
+
+  const btnRow=document.createElement('div'); btnRow.className='cppwgen-btns';
+  const regen=document.createElement('div'); regen.className='cppwgen-btn'; regen.innerHTML=IC_REFRESH+'<span>New</span>';
+  regen.addEventListener('click',()=>{
+    generatePassword(); prevTxt.textContent=pwShow?pwCurrent:'•'.repeat(pwCurrent.length);
+    if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
+  });
+  const copy=document.createElement('div'); copy.className='cppwgen-btn'; copy.innerHTML=IC_COPY+'<span>Copy</span>';
+  copy.addEventListener('click',()=>{
+    if(bridge&&bridge.copyToClipboard) bridge.copyToClipboard(pwCurrent);
+    if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+  });
+  const use=document.createElement('div'); use.className='cppwgen-btn primary'; use.innerHTML=IC.check+'<span>Use</span>';
+  use.addEventListener('click',()=>{
+    if(bridge){ bridge.commitText(pwCurrent); typedBuffer+=pwCurrent; curWord=''; }
+    if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+    panelTab='clip'; hideClipboard(); refreshSugg();
+  });
+  btnRow.append(regen,copy,use);
+  foot.appendChild(btnRow);
+  wrap.appendChild(foot);
+
+  function rebuild(){ clipBodyEl.innerHTML=''; renderPwGenTab(); }
+
+  generatePassword();
+  prevTxt.textContent=pwShow?pwCurrent:'•'.repeat(pwCurrent.length);
+  clipBodyEl.appendChild(wrap);
+}
+
 /* ── async callbacks invoked from Kotlin (jsCall) ── */
 window.onAiSupport=function(ok){ CFG.aiAvailable=(ok===true||ok==='true'); updateAiUi(); refreshSugg(); };
 window.onAiRewrite=function(text){ showAiSheet(text||''); };
@@ -3152,12 +3363,31 @@ function fbForKey(fn){
 }
 const PAIRS={'(':')','[':']','{':'}'};
 const CLOSERS={')':1,']':1,'}':1};
+// Double quotes pair like brackets, but the SAME glyph both opens and closes,
+// so a fixed map can't tell which one the user means — decide from context:
+// after whitespace/an opener/start-of-field reads as opening a new quote,
+// anything else (typically right after a letter) reads as closing one.
+// Single quote/apostrophe deliberately excluded: it's constant in ordinary
+// contractions (don't, it's, I'll) where the character right after it is a
+// letter, not the paired quote, so the same heuristic would misfire on
+// nearly every apostrophe typed and leave a stray trailing ' behind.
+const QUOTES={'"':'"'};
 function autoPairHandle(ch){
   if(!CFG.autoPair) return false;
   if(CLOSERS[ch]){
     let after=''; try{ if(bridge&&bridge.textAfterCursor) after=bridge.textAfterCursor(1)||''; }catch(e){}
     if(after===ch){ if(bridge&&bridge.moveCursor) bridge.moveCursor(1); curWord=''; return true; }
     return false;
+  }
+  if(QUOTES[ch]){
+    let after=''; try{ if(bridge&&bridge.textAfterCursor) after=bridge.textAfterCursor(1)||''; }catch(e){}
+    if(after===ch){ if(bridge&&bridge.moveCursor) bridge.moveCursor(1); curWord=''; return true; }   // step over the closer
+    const before=realBefore(1);
+    const opening=before===''||/[\s([{"]/.test(before);
+    if(!opening) return false;   // right after a letter/word — treat as closing, insert normally
+    if(bridge){ bridge.commitText(ch+ch); if(bridge.moveCursor) bridge.moveCursor(-1); }
+    typedBuffer+=ch; curWord='';
+    return true;
   }
   const close=PAIRS[ch];
   if(!close) return false;
@@ -4695,6 +4925,10 @@ const IC_RECENTS='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" 
 const IC_STAR='<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M12 3.5l2.6 5.6 6.1.7-4.55 4.15 1.2 6.05L12 17.9 6.6 20l1.2-6.05L3.3 9.8l6.1-.7z"/></svg>';
 const IC_X='<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M5 5l14 14M19 5L5 19"/></svg>';
 const IC_DOCPEN='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M13 3.5H6.5A1.5 1.5 0 0 0 5 5v14a1.5 1.5 0 0 0 1.5 1.5h8A1.5 1.5 0 0 0 16 19v-6"/><path d="M18.5 3.5l2 2-6.6 6.6-2.7.7.7-2.7z"/></g></svg>';
+const IC_EYE='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></g></svg>';
+const IC_EYE_OFF='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 3l18 18"/><path d="M10.6 5.2A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a15.6 15.6 0 0 1-3.2 4.1M6.6 6.6C4 8.3 2 12 2 12s3.5 7 10 7c1.4 0 2.7-.3 3.9-.8"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></g></svg>';
+const IC_REFRESH='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11A8 8 0 1 0 18.5 16"/><path d="M20 5v6h-6"/></g></svg>';
+const IC_COPY='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M6 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v2"/></g></svg>';
 const VOICE_MIC='<svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>';
 // Per-tone icons for the AI action cards (rephrase / shorten / formal / casual / grammar).
 const AI_ICONS={
@@ -4795,6 +5029,7 @@ function buildClipboard(){
   if(panelTab==='ai'){ renderAiTab(); return; }
   if(panelTab==='sticker'){ renderStickersTab(); return; }
   if(panelTab==='stickeredit'){ renderStickerEditorTab(); return; }
+  if(panelTab==='pwgen'){ renderPwGenTab(); return; }
   if(panelTab==='voice'){ renderVoiceTab(); return; }
   if(panelTab==='sign'){ renderSignTab(); return; }
   renderClipTab();
@@ -5100,7 +5335,12 @@ function renderStickersTab(){
     onSearch:on=>{ searchBox.style.display=on?'block':'none'; if(on) searchBox.focus(); else { stkSearchQ=''; searchBox.value=''; buildGrid(); } },
     onFav:on=>{ stkFavOnly=on; buildGrid(); }
   }));
-  const body=document.createElement('div'); body.style.cssText='flex:1;display:flex;flex-direction:column;min-height:0;';
+  // min-width:0 is load-bearing: without it this flex item's default auto
+  // min-width equals the sticker grid's full unwrapped content width (every
+  // sticker laid out side by side), so the row never shrinks to the panel's
+  // actual budget and .cpstk-scroll's own overflow never triggers — the grid
+  // just balloons past the visible edge with nothing to scroll to reach it.
+  const body=document.createElement('div'); body.style.cssText='flex:1;display:flex;flex-direction:column;min-height:0;min-width:0;';
   const searchBox=document.createElement('input'); searchBox.className='cpmedia-search'; searchBox.placeholder='Search stickers';
   searchBox.style.display='none'; searchBox.value=stkSearchQ;
   searchBox.addEventListener('input',()=>{ stkSearchQ=searchBox.value.toLowerCase(); buildGrid(); });
@@ -5224,24 +5464,63 @@ function renderStickerEditorTab(){
 
   function addLayer(type,content){
     const l={id:'l'+Date.now()+Math.random(),type:type,content:content,
-      x:stage.clientWidth/2,y:stage.clientHeight/2};
+      x:stage.clientWidth/2,y:stage.clientHeight/2,s:1,r:0};
     stkEdLayers.push(l); renderLayer(l); hint.textContent='';
   }
+  // Move + corner-handle resize/rotate, ported from the chin-sticker editor's
+  // proven pointer-event implementation (renderChinStickers / renderZoomEditor)
+  // rather than the raw touch events this used before. That swap is what
+  // actually fixes the "selecting flickers off instantly" bug: the old
+  // touchstart handler called stopPropagation() on the TOUCH event, but never
+  // suppressed the browser's synthesized compatibility click that follows it —
+  // that click still bubbled up to stage's own click-to-deselect handler and
+  // wiped .sel a moment after it was set, so a selection never survived long
+  // enough to drag, resize, or reliably hit the delete button. preventDefault()
+  // on pointerdown suppresses that whole synthetic-event chain at the source.
   function renderLayer(l){
     const el=document.createElement('div'); el.className='cpstked-layer '+l.type;
     el.textContent=l.content;
-    el.style.left=l.x+'px'; el.style.top=l.y+'px';
+    const place=()=>{ el.style.left=l.x+'px'; el.style.top=l.y+'px';
+      el.style.transform='translate(-50%,-50%) rotate('+(l.r||0)+'deg) scale('+(l.s||1)+')'; };
+    place();
     const del=document.createElement('div'); del.className='cpstked-del'; del.textContent='×';
-    del.addEventListener('click',e=>{ e.stopPropagation(); stkEdLayers=stkEdLayers.filter(x=>x!==l); el.remove(); });
+    del.addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation();
+      stkEdLayers=stkEdLayers.filter(x=>x!==l); el.remove(); });
     el.appendChild(del);
-    let dragging=false,sx=0,sy=0,ox=0,oy=0;
-    el.addEventListener('touchstart',e=>{
+    const handle=document.createElement('div'); handle.className='cpstked-h';
+    el.appendChild(handle);
+    function centre(){ const r=el.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }
+    let mode='',sx=0,sy=0,ox=0,oy=0,cxp=0,cyp=0,baseDist=1,baseAng=0,baseS=1,baseR=0;
+    el.addEventListener('pointerdown',e=>{
+      if(e.target===del||e.target===handle) return;
       stage.querySelectorAll('.cpstked-layer.sel').forEach(x=>x.classList.remove('sel')); el.classList.add('sel');
-      dragging=true; const t=e.touches[0]; sx=t.clientX; sy=t.clientY; ox=l.x; oy=l.y; e.stopPropagation();
-    },{passive:true});
-    el.addEventListener('touchmove',e=>{ if(!dragging) return; const t=e.touches[0];
-      l.x=ox+(t.clientX-sx); l.y=oy+(t.clientY-sy); el.style.left=l.x+'px'; el.style.top=l.y+'px'; e.stopPropagation(); },{passive:true});
-    el.addEventListener('touchend',()=>{ dragging=false; });
+      mode='move'; sx=e.clientX; sy=e.clientY; ox=l.x; oy=l.y;
+      try{el.setPointerCapture(e.pointerId);}catch(_){}
+      e.preventDefault(); e.stopPropagation();
+    });
+    // preventDefault() on pointerdown only suppresses the touch->click compat
+    // click (the case that matters on-device); a genuine mouse/trackpad click
+    // is native and still bubbles regardless, so stop it here too or stage's
+    // click-to-deselect handler wipes .sel a moment after it was set.
+    el.addEventListener('click',e=>e.stopPropagation());
+    handle.addEventListener('pointerdown',e=>{
+      mode='xform'; const c=centre(); cxp=c[0]; cyp=c[1];
+      baseDist=Math.hypot(e.clientX-cxp,e.clientY-cyp)||1; baseAng=Math.atan2(e.clientY-cyp,e.clientX-cxp);
+      baseS=l.s||1; baseR=l.r||0;
+      try{handle.setPointerCapture(e.pointerId);}catch(_){}
+      e.preventDefault(); e.stopPropagation();
+    });
+    function onMove(e){
+      if(mode==='move'){ l.x=ox+(e.clientX-sx); l.y=oy+(e.clientY-sy); place(); }
+      else if(mode==='xform'){
+        const dist=Math.hypot(e.clientX-cxp,e.clientY-cyp)||1, ang=Math.atan2(e.clientY-cyp,e.clientX-cxp);
+        l.s=Math.max(0.4,Math.min(4,baseS*(dist/baseDist))); l.r=Math.round(baseR+(ang-baseAng)*180/Math.PI); place();
+      }
+    }
+    function onUp(){ mode=''; }
+    el.addEventListener('pointermove',onMove); handle.addEventListener('pointermove',onMove);
+    el.addEventListener('pointerup',onUp); handle.addEventListener('pointerup',onUp);
+    el.addEventListener('pointercancel',onUp); handle.addEventListener('pointercancel',onUp);
     stage.appendChild(el);
   }
 
@@ -5253,12 +5532,13 @@ function renderStickerEditorTab(){
     const finish=()=>{
       const sx=OUT/r.width, sy=OUT/r.height, sMin=Math.min(sx,sy);
       stkEdLayers.forEach(function(l){
-        octx.save(); octx.translate(l.x*sx, l.y*sy);
+        octx.save(); octx.translate(l.x*sx, l.y*sy); octx.rotate((l.r||0)*Math.PI/180);
+        const s=l.s||1;
         octx.textAlign='center'; octx.textBaseline='middle';
-        if(l.type==='emoji'){ octx.font=(110*sMin)+'px sans-serif'; octx.fillText(l.content,0,0); }
+        if(l.type==='emoji'){ octx.font=(110*sMin*s)+'px sans-serif'; octx.fillText(l.content,0,0); }
         else {
-          octx.font='800 '+(56*sMin)+'px sans-serif';
-          octx.strokeStyle='#000'; octx.lineWidth=6*sMin; octx.strokeText(l.content,0,0);
+          octx.font='800 '+(56*sMin*s)+'px sans-serif';
+          octx.strokeStyle='#000'; octx.lineWidth=6*sMin*s; octx.strokeText(l.content,0,0);
           octx.fillStyle='#fff'; octx.fillText(l.content,0,0);
         }
         octx.restore();

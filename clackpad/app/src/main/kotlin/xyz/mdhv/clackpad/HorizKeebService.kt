@@ -130,6 +130,17 @@ class HorizKeebService : InputMethodService() {
             }
         }
 
+        /** Copy arbitrary text (e.g. a generated password) to the system clipboard
+         *  without inserting it into the focused field. */
+        @JavascriptInterface
+        fun copyToClipboard(text: String) {
+            handler.post {
+                runCatching {
+                    clipManager()?.setPrimaryClip(android.content.ClipData.newPlainText("Clackpad", text))
+                }
+            }
+        }
+
         /**
          * Type a single character as a real hardware KEY event when possible.
          * OTP / PIN fields are usually a row of separate single-char boxes that
@@ -1245,6 +1256,31 @@ class HorizKeebService : InputMethodService() {
         }
     }
 
+    /** True for any password-variation text/number field, so the suggestion row
+     *  can offer "Generate Strong Password?" instead of normal word suggestions. */
+    private fun isPasswordField(ei: EditorInfo?): Boolean {
+        val inputType = ei?.inputType ?: return false
+        val cls = inputType and android.text.InputType.TYPE_MASK_CLASS
+        val variation = inputType and android.text.InputType.TYPE_MASK_VARIATION
+        if (cls == android.text.InputType.TYPE_CLASS_TEXT) {
+            return variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+        }
+        if (cls == android.text.InputType.TYPE_CLASS_NUMBER) {
+            return variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
+        return false
+    }
+
+    /** Push whether the focused field is a password field to JS. */
+    private fun pushPasswordField(info: EditorInfo?) {
+        val isPw = isPasswordField(info)
+        runCatching {
+            mainView?.evaluateJavascript("typeof setPasswordField==='function'&&setPasswordField($isPw)", null)
+        }
+    }
+
     // ── Voice dictation (SpeechRecognizer, on-device when the device supports it) ──
     private var speech: android.speech.SpeechRecognizer? = null
     @Volatile private var listening = false
@@ -1378,6 +1414,7 @@ class HorizKeebService : InputMethodService() {
         }
         // Tell the keyboard the field's action so the Enter key shows the right glyph.
         pushFieldAction(info)
+        pushPasswordField(info)
         // Pointer service may have become available / authorised since onCreate.
         val dm = resources.displayMetrics
         ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
@@ -1563,6 +1600,8 @@ class HorizKeebService : InputMethodService() {
                     // Set the contextual Enter-key glyph for the field on first load.
                     view.evaluateJavascript(
                         "typeof setFieldAction==='function'&&setFieldAction('${fieldActionName(currentInputEditorInfo)}')", null)
+                    view.evaluateJavascript(
+                        "typeof setPasswordField==='function'&&setPasswordField(${isPasswordField(currentInputEditorInfo)})", null)
                 }
                 // Serve imported GIF bytes to the panel's <img> tags from app-private
                 // storage, so the WebView never needs file:// or content:// access.
