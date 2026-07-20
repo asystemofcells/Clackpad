@@ -3985,6 +3985,15 @@ function mkCPkey(opt){
     if(fn==='space' && Math.abs(dx)>=28 && Math.abs(dx)>Math.abs(dy)){
       typePunct(dx>0?',':'.'); return;
     }
+    // Fallback for the same gesture landing a few px short: the space bar's
+    // touch target is much narrower than a thumb's actual contact patch, so
+    // a swipe aimed at it easily starts on the letter key right next door
+    // instead — V ends up owning a leftward pull meant as a period, B a
+    // rightward pull meant as a comma (touch is target-locked to whichever
+    // key it started on, so it never reaches the space bar's own handler).
+    // Same big-swipe signal, just re-homed to whichever neighbour it landed on.
+    if(reg && reg.p==='V' && dx<=-28 && Math.abs(dx)>Math.abs(dy)){ typePunct('.'); return; }
+    if(reg && reg.p==='B' && dx>=28  && Math.abs(dx)>Math.abs(dy)){ typePunct(','); return; }
     if(!portEmoji && altGestureFire(reg, dist, held)) return;
     // Fat-finger tolerance: a real fingertip's contact-point wanders a few px
     // during an ordinary tap (more on a bigger thumb), and this used to be a

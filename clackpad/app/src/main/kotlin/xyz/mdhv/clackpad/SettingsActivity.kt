@@ -30,6 +30,7 @@ import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.NumberPicker
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -1726,65 +1727,140 @@ class SettingsActivity : Activity() {
         "selectall" to "Select all", "hidekb" to "Hide keyboard",
         "emoji" to "Emoji", "tools" to "Tools panel", "onehand" to "One-handed")
 
-    /** One gesture row: name on the left, a scrolling strip of action chips.
-     *  Chips restyle in place (no section rebuild, no scroll jump). */
-    private fun gestureSelect(label: String, key: String, def: String, d: Float): View {
-        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
-            setPadding(0, (10*d).toInt(), 0, 0) }
-        wrap.addView(TextView(this).apply {
+    /** Hyle's on/off switch: a Material3-style sliding pill (52x32dp track,
+     *  16dp/24dp thumb) reproduced as plain Views since this screen has no
+     *  Compose dependency. Colours match Hyle's own token values exactly
+     *  (ON track/thumb #8E7BFF/#ECE8E4, OFF track/thumb #121212/#ECE8E4@42%,
+     *  OFF track gets Hyle's 8%-white hairline border it uses only when off). */
+    private fun hyleSwitch(checkedInit: Boolean, d: Float, onToggle: (Boolean) -> Unit): View {
+        val trackW = (52*d).toInt(); val trackH = (32*d).toInt()
+        val thumbOnSz = (24*d).toInt(); val thumbOffSz = (16*d).toInt()
+        var checked = checkedInit
+        val track = android.widget.FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(trackW, trackH)
+            isClickable = true
+        }
+        val thumb = View(this)
+        track.addView(thumb)
+        fun paint(animate: Boolean) {
+            track.background = GradientDrawable().apply {
+                cornerRadius = trackH / 2f
+                if (checked) { setColor(ACCENT) }
+                else { setColor(Color.parseColor("#121212")); setStroke((2*d).toInt().coerceAtLeast(1), Color.parseColor("#14FFFFFF")) }
+            }
+            val size = if (checked) thumbOnSz else thumbOffSz
+            val margin = (trackH - size) / 2
+            thumb.layoutParams = android.widget.FrameLayout.LayoutParams(size, size).apply {
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START; marginStart = margin
+            }
+            thumb.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (checked) Color.parseColor("#ECE8E4") else Color.parseColor("#6BECE8E4"))
+            }
+            val targetX = if (checked) (trackW - size - margin).toFloat() else 0f
+            if (animate) thumb.animate().translationX(targetX).setDuration(150).start() else thumb.translationX = targetX
+        }
+        paint(false)
+        track.setOnClickListener {
+            checked = !checked
+            paint(true)
+            onToggle(checked)
+        }
+        return track
+    }
+
+    /** A boolean row using the Hyle switch instead of an Off/On pill — used on
+     *  this screen only (boolCar's pill is still the norm everywhere else). */
+    private fun hyleToggleRow(label: String, key: String, def: Boolean, d: Float): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (10*d).toInt(), 0, (10*d).toInt())
+        }
+        row.addView(TextView(this).apply {
             text = label; textSize = 15f; setTextColor(FG)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
-        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
-            setPadding(0, (8*d).toInt(), 0, (2*d).toInt()) }
-        val chips = ArrayList<Pair<String, TextView>>()
-        fun restyle() {
-            val cur = prefs.getString(key, def) ?: def
-            chips.forEach { (v, tv) ->
-                val on = v == cur
-                tv.background = GradientDrawable().apply {
-                    cornerRadius = 18*d
-                    setColor(if (on) Color.parseColor("#3A3550") else CARD)
-                    setStroke((1*d).toInt().coerceAtLeast(1), if (on) ACCENT else Color.parseColor("#2A2738"))
-                }
-                tv.setTextColor(if (on) FG else SUB)
+        row.addView(hyleSwitch(prefs.getBoolean(key, def), d) { on ->
+            prefs.edit().putBoolean(key, on).apply(); notifyChanged()
+        })
+        return row
+    }
+
+    /** One gesture row: label + Hyle switch to arm/disarm it, and — only while
+     *  armed — an iOS-style vertical spin wheel (NumberPicker) below it to pick
+     *  which action it performs. Turning it off writes "none" to [key] but
+     *  remembers the last real action picked (in "${key}_action") so switching
+     *  back on restores it instead of resetting to the top of the wheel. */
+    private fun gestureToggleWheel(label: String, key: String, def: String, d: Float): View {
+        val actionKey = "${key}_action"
+        val actions = GESTURE_ACTIONS.filter { it.first != "none" }
+        val cur = prefs.getString(key, def) ?: def
+        val isOn = cur != "none"
+        val lastAction = prefs.getString(actionKey, null)
+            ?: cur.takeIf { it != "none" } ?: actions.first().first
+
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, (14*d).toInt(), 0, 0)
+        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(TextView(this).apply {
+            text = label; textSize = 15f; setTextColor(FG)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+
+        val wheelCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            background = GradientDrawable().apply { cornerRadius = 14*d; setColor(CARD) }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = (8*d).toInt() }
+            visibility = if (isOn) View.VISIBLE else View.GONE
+        }
+        val picker = NumberPicker(android.view.ContextThemeWrapper(this, R.style.NumberPickerLight)).apply {
+            minValue = 0; maxValue = actions.size - 1
+            displayedValues = actions.map { it.second }.toTypedArray()
+            wrapSelectorWheel = false
+            value = actions.indexOfFirst { it.first == lastAction }.coerceAtLeast(0)
+            setOnValueChangedListener { _, _, newVal ->
+                val action = actions[newVal].first
+                prefs.edit().putString(key, action).putString(actionKey, action).apply()
+                notifyChanged()
             }
         }
-        GESTURE_ACTIONS.forEach { (value, name) ->
-            val tv = TextView(this).apply {
-                text = name; textSize = 13f; gravity = Gravity.CENTER
-                setPadding((14*d).toInt(), (8*d).toInt(), (14*d).toInt(), (8*d).toInt())
-                isClickable = true
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { rightMargin = (8*d).toInt() }
-                setOnClickListener {
-                    prefs.edit().putString(key, value).apply(); restyle(); notifyChanged()
-                }
+        wheelCard.addView(picker, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = (4*d).toInt(); bottomMargin = (4*d).toInt() })
+
+        header.addView(hyleSwitch(isOn, d) { on ->
+            if (on) {
+                val action = prefs.getString(actionKey, null) ?: actions.first().first
+                prefs.edit().putString(key, action).apply()
+                wheelCard.visibility = View.VISIBLE
+            } else {
+                prefs.edit().putString(key, "none").apply()
+                wheelCard.visibility = View.GONE
             }
-            chips.add(value to tv); rowv.addView(tv)
-        }
-        restyle()
-        scroller.addView(rowv)
-        wrap.addView(scroller)
+            notifyChanged()
+        })
+        wrap.addView(header)
+        wrap.addView(wheelCard)
         return wrap
     }
 
     private fun buildGestures(d: Float) {
-        add(hint("Multi-finger gestures work anywhere on the keys. Pick what each one does; Volume and Word jump respond continuously as you swipe, everything else fires once per gesture.", d))
-        add(boolCar("Multi-finger gestures", "multi_gestures", true, d,
-            "Master switch for every gesture below."))
+        add(hint("Multi-finger gestures work anywhere on the keys. Turn one on, then spin the wheel to pick what it does; Volume and Word jump respond continuously as you swipe, everything else fires once per gesture.", d))
+        add(hyleToggleRow("Multi-finger gestures", "multi_gestures", true, d))
         add(sectionHeader("Two-finger Swipes", d))
-        add(gestureSelect("Swipe up", "gest_2up", "volume", d))
-        add(gestureSelect("Swipe down", "gest_2down", "volume", d))
-        add(gestureSelect("Swipe left", "gest_2left", "wordjump", d))
-        add(gestureSelect("Swipe right", "gest_2right", "wordjump", d))
+        add(gestureToggleWheel("Swipe up", "gest_2up", "volume", d))
+        add(gestureToggleWheel("Swipe down", "gest_2down", "volume", d))
+        add(gestureToggleWheel("Swipe left", "gest_2left", "wordjump", d))
+        add(gestureToggleWheel("Swipe right", "gest_2right", "wordjump", d))
         add(sectionHeader("Pinch", d))
-        add(gestureSelect("Pinch in", "gest_pinch_in", "none", d))
-        add(gestureSelect("Pinch out", "gest_pinch_out", "none", d))
+        add(gestureToggleWheel("Pinch in", "gest_pinch_in", "none", d))
+        add(gestureToggleWheel("Pinch out", "gest_pinch_out", "none", d))
         add(sectionHeader("Three-finger Swipes", d))
-        add(gestureSelect("Swipe up", "gest_3up", "none", d))
-        add(gestureSelect("Swipe down", "gest_3down", "none", d))
+        add(gestureToggleWheel("Swipe up", "gest_3up", "none", d))
+        add(gestureToggleWheel("Swipe down", "gest_3down", "none", d))
     }
 
     private fun buildTyping(d: Float) {
