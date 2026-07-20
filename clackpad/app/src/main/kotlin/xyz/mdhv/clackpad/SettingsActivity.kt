@@ -1929,6 +1929,15 @@ class SettingsActivity : Activity() {
         if (!micOk) add(actionButton("Enable microphone for voice typing", d) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
         }) else add(hint("Microphone enabled.", d))
+        add(boolCar("Press-and-hold to talk", "voice_hold_mode", false, d,
+            "Off: tap the mic once to start, tap again to stop. On: hold the mic down to talk, like a walkie-talkie — let go to stop."))
+
+        add(sectionHeader("Tools Panel Nav", d))
+        add(carSelect(null, "nav_label_mode", "both", listOf(
+            Opt("both","Icon + Text", seg = "Both"),
+            Opt("icon","Icon Only", seg = "Icon"),
+            Opt("text","Text Only", seg = "Text")
+        ), d, "How the bottom bar (Clipboard, GIFs, Symbols, AI, Stickers, Voice, Sign, Done) labels its tabs."))
 
         add(sectionHeader("Snippets", d))
         add(EditText(this).apply {

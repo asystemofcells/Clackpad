@@ -592,6 +592,13 @@ class HorizKeebService : InputMethodService() {
             prefs().edit().putInt("one_hand_mult", mult).putString("one_hand_side", side).apply()
         }
 
+        /** Persist the voice tap-to-talk / press-and-hold mode toggle — settable
+         *  both from Settings and from the in-panel toggle button next to the mic. */
+        @JavascriptInterface
+        fun setVoiceHoldMode(on: Boolean) {
+            prefs().edit().putBoolean("voice_hold_mode", on).apply()
+        }
+
         /** Scrub-to-clear: select-all + delete the whole field, returning the old
             text so the keyboard can offer an Undo. */
         @JavascriptInterface
@@ -642,6 +649,16 @@ class HorizKeebService : InputMethodService() {
         /** Toggle in-keyboard voice dictation (on-device where available). */
         @JavascriptInterface
         fun startVoice() { handler.post { toggleVoice() } }
+
+        /** Press-and-hold mode: pointerdown/pointerup call these explicit
+         *  start/stop methods instead of the toggle above, so a stray extra
+         *  event (e.g. a synthetic click firing after pointerup) can't
+         *  re-toggle listening back on right after release. Both are
+         *  idempotent against the current state. */
+        @JavascriptInterface
+        fun holdVoiceStart() { handler.post { beginVoice() } }
+        @JavascriptInterface
+        fun holdVoiceStop() { handler.post { if (listening) stopVoice() } }
 
         /** Rich haptic feedback with per-type intensity and composition. Also
             plays the selected key click sound (JS calls this when either haptics
@@ -1290,6 +1307,13 @@ class HorizKeebService : InputMethodService() {
 
     private fun toggleVoice() {
         if (listening) { stopVoice(); return }
+        beginVoice()
+    }
+
+    /** Starts listening if not already — the actual start logic, shared by the
+     *  tap-to-toggle path above and the press-and-hold path (holdVoiceStart). */
+    private fun beginVoice() {
+        if (listening) return
         if (!hasMic()) {
             Toast.makeText(this, "Turn on the microphone for voice typing in Clackpad Config → Voice.", Toast.LENGTH_LONG).show()
             jsCall("onVoiceState", "'error'")
@@ -1827,6 +1851,8 @@ class HorizKeebService : InputMethodService() {
         val lang2        = (p.getString("lang2", "off") ?: "off")
         val dictTier     = (p.getString("dict_tier", "compact") ?: "compact")
         val snippets     = snippetsJson(p.getString("snippets", "") ?: "")
+        val voiceHold    = p.getBoolean("voice_hold_mode", false)
+        val navLabelMode = (p.getString("nav_label_mode", "both") ?: "both")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
@@ -1838,6 +1864,7 @@ class HorizKeebService : InputMethodService() {
             """"portCursor":"$portCursor","joyStyle":"$joyStyle","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"keySound":"$keySound","keyStyle":"$keyStyle","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,"gifOnlineEnabled":$gifOnline,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","dictTier":"$dictTier","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
+            """"voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode",""" +
             """"inputMode":"$currentInputMode"}"""
     }
 
