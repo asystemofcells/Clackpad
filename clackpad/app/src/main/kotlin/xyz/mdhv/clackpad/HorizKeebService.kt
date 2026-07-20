@@ -664,48 +664,7 @@ class HorizKeebService : InputMethodService() {
             plays the selected key click sound (JS calls this when either haptics
             or a key sound is enabled). */
         @JavascriptInterface
-        fun vibrate(type: String = "key") {
-            handler.post {
-                playKeySound(type)
-                if (!prefs().getBoolean("vibrate_on", true)) return@post
-                // Autocorrect nudge is opt-in.
-                if (type == "autocorrect" && !prefs().getBoolean("vibrate_autocorrect", false)) return@post
-                val master = prefs().getInt("haptics_intensity_int", 7)
-                val v = getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator ?: return@post
-                if (master <= 0) { runCatching { v.cancel() }; return@post }   // 0 = fully off
-                // Per-action strength (0-10, 0 = silent for that action). The master
-                // slider scales all of them, so users can e.g. keep the trackpad's
-                // tick barely-there while typing stays firm.
-                val actKey = when (type) {
-                    "del" -> "hap_del"; "enter", "action" -> "hap_enter"
-                    "suggest", "autocorrect" -> "hap_suggest"
-                    "trackpad" -> "hap_trackpad"; "trackball" -> "hap_trackball"
-                    else -> "hap_key"
-                }
-                val actDef = when (type) { "trackpad" -> 2; "trackball" -> 5; else -> 10 }
-                val act = prefs().getInt(actKey, actDef)
-                if (act <= 0) return@post
-                val intensity = (master / 10f) * (act / 10f)
-                // Grade by DURATION (felt on every motor; many LRAs ignore amplitude and
-                // composition scale), plus amplitude when the device supports it. Haptics
-                // handles the platform specifics.
-                val base = when (type) {
-                    "del" -> 9L; "action", "enter" -> 20L; "suggest", "autocorrect" -> 16L
-                    "swipe" -> 26L; "trackpad" -> 8L; "trackball" -> 12L; else -> 13L
-                }
-                // Haptic EFFECT / feel: each action can carry its OWN style (Config >
-                // Feedback > Per-Action Haptics), falling back to the global effect.
-                // "custom" plays the imported Workbench waveform. Haptics.playStyled
-                // falls back through primitives, a style-varied waveform, then
-                // predefined effects, so styles stay distinct on most motors.
-                val perStyle = prefs().getString(actKey.replace("hap_", "hap_style_"), "") ?: ""
-                val style = perStyle.ifEmpty { prefs().getString("haptic_effect", "auto") ?: "auto" }
-                if (style == "custom" &&
-                    Haptics.playCustom(v, prefs().getString("custom_haptic", null), intensity)) return@post
-                if (style != "auto" && style != "custom" && Haptics.playStyled(v, style, intensity)) return@post
-                Haptics.playAuto(v, base, intensity)
-            }
-        }
+        fun vibrate(type: String = "key") { handler.post { doVibrate(type) } }
 
         // ── Phase 5 — on-device AI bridge (all inference on-device, nothing logged) ──
 
@@ -1009,6 +968,53 @@ class HorizKeebService : InputMethodService() {
         if (path != null && java.io.File(path).exists()) {
             customSoundId = soundPool?.load(path, 1) ?: 0
         }
+    }
+
+    /** Rich haptic feedback with per-type intensity and composition. Also plays
+     *  the selected key click sound. Callable both from JS (AndroidBridge.vibrate,
+     *  already posted to handler) and directly from other Kotlin call sites that
+     *  are already running on the handler thread (e.g. beginVoice/stopVoice —
+     *  those fire on voice start/stop regardless of trigger: tap, hold, or the
+     *  recognizer ending the session on its own). */
+    private fun doVibrate(type: String = "key") {
+        playKeySound(type)
+        if (!prefs().getBoolean("vibrate_on", true)) return
+        // Autocorrect nudge is opt-in.
+        if (type == "autocorrect" && !prefs().getBoolean("vibrate_autocorrect", false)) return
+        val master = prefs().getInt("haptics_intensity_int", 7)
+        val v = getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator ?: return
+        if (master <= 0) { runCatching { v.cancel() }; return }   // 0 = fully off
+        // Per-action strength (0-10, 0 = silent for that action). The master
+        // slider scales all of them, so users can e.g. keep the trackpad's
+        // tick barely-there while typing stays firm.
+        val actKey = when (type) {
+            "del" -> "hap_del"; "enter", "action" -> "hap_enter"
+            "suggest", "autocorrect" -> "hap_suggest"
+            "trackpad" -> "hap_trackpad"; "trackball" -> "hap_trackball"
+            else -> "hap_key"
+        }
+        val actDef = when (type) { "trackpad" -> 2; "trackball" -> 5; else -> 10 }
+        val act = prefs().getInt(actKey, actDef)
+        if (act <= 0) return
+        val intensity = (master / 10f) * (act / 10f)
+        // Grade by DURATION (felt on every motor; many LRAs ignore amplitude and
+        // composition scale), plus amplitude when the device supports it. Haptics
+        // handles the platform specifics.
+        val base = when (type) {
+            "del" -> 9L; "action", "enter" -> 20L; "suggest", "autocorrect" -> 16L
+            "swipe" -> 26L; "trackpad" -> 8L; "trackball" -> 12L; else -> 13L
+        }
+        // Haptic EFFECT / feel: each action can carry its OWN style (Config >
+        // Feedback > Per-Action Haptics), falling back to the global effect.
+        // "custom" plays the imported Workbench waveform. Haptics.playStyled
+        // falls back through primitives, a style-varied waveform, then
+        // predefined effects, so styles stay distinct on most motors.
+        val perStyle = prefs().getString(actKey.replace("hap_", "hap_style_"), "") ?: ""
+        val style = perStyle.ifEmpty { prefs().getString("haptic_effect", "auto") ?: "auto" }
+        if (style == "custom" &&
+            Haptics.playCustom(v, prefs().getString("custom_haptic", null), intensity)) return
+        if (style != "auto" && style != "custom" && Haptics.playStyled(v, style, intensity)) return
+        Haptics.playAuto(v, base, intensity)
     }
 
     private fun playKeySound(type: String) {
@@ -1338,14 +1344,21 @@ class HorizKeebService : InputMethodService() {
             speech?.startListening(intent)
             listening = true
             jsCall("onVoiceState", "'on'")
+            doVibrate("action")
         }.onFailure { jsCall("onVoiceState", "'error'") }
     }
 
+    /** Ends the current listening session — called on manual stop (tap toggle /
+     *  hold-release) AND every automatic end (recognizer got a result, hit
+     *  silence, or errored), so the stop haptic below fires exactly once per
+     *  real session end regardless of what triggered it. */
     private fun stopVoice() {
+        if (!listening) return
         listening = false
         runCatching { speech?.stopListening() }
         runCatching { speech?.destroy() }; speech = null
         jsCall("onVoiceState", "'off'")
+        doVibrate("suggest")
     }
 
     private fun commitVoiceText(text: String) {
@@ -1361,10 +1374,7 @@ class HorizKeebService : InputMethodService() {
         override fun onRmsChanged(rms: Float) { jsCall("onVoiceRms", rms.toString()) }
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
-        override fun onError(error: Int) {
-            listening = false; runCatching { speech?.destroy() }; speech = null
-            jsCall("onVoiceState", "'off'")
-        }
+        override fun onError(error: Int) { stopVoice() }
         override fun onPartialResults(bundle: Bundle?) {
             val t = bundle?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
             jsCall("onVoicePartial", jsStr(t))
@@ -1372,8 +1382,7 @@ class HorizKeebService : InputMethodService() {
         override fun onResults(bundle: Bundle?) {
             val t = bundle?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
             if (!t.isNullOrBlank()) commitVoiceText(t)
-            listening = false; runCatching { speech?.destroy() }; speech = null
-            jsCall("onVoiceState", "'off'")
+            stopVoice()
         }
         override fun onEvent(eventType: Int, params: Bundle?) {}
     }
