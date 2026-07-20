@@ -980,14 +980,14 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpclip.show{display:flex;}
 .cpclip-body{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;overflow:hidden;}
 
-/* Bottom nav: seven icon+label tabs share the width evenly; Done is a filled pill. */
+/* Bottom nav: a Back pill at the left end, then seven icon+label tabs sharing
+   the rest of the width evenly. */
 .cpclip-nav{flex:0 0 auto;display:flex;align-items:stretch;height:158px;box-sizing:border-box;padding-bottom:10px;
   background:#000;border-top:1px solid rgba(255,255,255,.10);}
 .cpclip-navtab{flex:1 1 0;position:relative;display:flex;flex-direction:column;align-items:center;
   justify-content:center;gap:12px;color:#f3f3f5;cursor:pointer;user-select:none;}
 .cpclip-navtab::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);
   width:1px;height:72px;background:rgba(255,255,255,.14);}
-.cpclip-navtab:first-child::before{display:none;}
 .cpclip-navtab.on{color:var(--v);}
 .cpclip-navtab:active{opacity:.6;}
 .cpnav-ic{height:58px;display:flex;align-items:center;justify-content:center;color:inherit;}
@@ -996,11 +996,11 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpnav-lb{font-size:30px;font-weight:500;color:inherit;}
 .cpnav-sym{display:grid;grid-template-columns:repeat(2,auto);gap:2px 9px;align-items:center;justify-items:center;
   font-size:27px;font-weight:700;line-height:1;color:currentColor;}
-.cpclip-done{flex:0 0 auto;width:214px;margin:16px 16px 16px 9px;position:relative;
+/* Left-end Back pill — no divider on its own left (it's the true edge of the
+   bar); the first tab's own ::before divider now separates it from Back. */
+.cpclip-done{flex:0 0 auto;width:214px;margin:16px 16px 16px 16px;position:relative;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
   border-radius:42px;background:var(--v);color:#fff;cursor:pointer;user-select:none;}
-.cpclip-done::before{content:'';position:absolute;left:-9px;top:50%;transform:translateY(-50%);
-  width:1px;height:72px;background:rgba(255,255,255,.14);}
 .cpclip-done:active{filter:brightness(1.08);}
 .cpclip-done svg{width:66px;height:66px;stroke:currentColor;fill:none;}
 .cpclip-done span{font-size:32px;font-weight:600;}
@@ -1197,49 +1197,49 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpstked-hint{position:absolute;top:120px;left:0;right:0;text-align:center;color:rgba(255,255,255,.55);
   font-size:26px;pointer-events:none;padding:0 60px;}
 
-/* Password generator: a vertical scrolling list of option rows (mode segment,
-   length/word-count stepper, character-set toggles) above a fixed footer with
-   the live preview + New/Copy/Use actions — the key grid is fully replaced,
-   same covering-overlay mechanism the rest of the tools panel already uses. */
+/* Password generator: a dock-magnified horizontal dial (mode picker, styled
+   exactly like the keyboard's own suggestion strip — same applyMag/
+   padStripEnds machinery) where the suggestion strip would sit, above a
+   three-column body — toggles stacked left, the generated password centred
+   and prominent, New/Copy/Use stacked right to match — and a drag slider for
+   length/word-count/digit-count along the bottom. The key grid is fully
+   replaced, same covering-overlay mechanism the rest of the tools panel
+   already uses. */
 .cppwgen{flex:1;display:flex;flex-direction:column;min-height:0;}
 .cppwgen-top{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:26px 30px 10px;}
 .cppwgen-ttl{color:#f2f2f4;font-size:34px;font-weight:700;}
-.cppwgen-scroll{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding:6px 30px 20px;}
-.cppwgen-scroll::-webkit-scrollbar{display:none;}
-.cppwgen-seg{display:flex;gap:10px;margin-bottom:22px;}
-.cppwgen-segbtn{flex:1;text-align:center;padding:18px 0;border-radius:18px;background:rgba(255,255,255,.06);
-  color:#aaa;font-size:28px;font-weight:600;cursor:pointer;}
-.cppwgen-segbtn.on{background:var(--v);color:#fff;}
-.cppwgen-row{display:flex;align-items:center;justify-content:space-between;padding:24px 6px;
-  border-bottom:1px solid rgba(255,255,255,.08);}
-.cppwgen-lb{color:#e6e6ee;font-size:30px;}
-.cppwgen-step{display:flex;align-items:center;gap:18px;}
-.cppwgen-stepbtn{width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.08);
-  display:flex;align-items:center;justify-content:center;color:#fff;font-size:34px;cursor:pointer;}
-.cppwgen-stepbtn:active{background:rgba(255,255,255,.18);}
-.cppwgen-stepval{min-width:56px;text-align:center;color:#fff;font-size:30px;font-weight:600;}
-.cppwgen-chips{display:flex;flex-wrap:wrap;gap:14px;padding:20px 6px 4px;}
-.cppwgen-chip{padding:16px 30px;border-radius:999px;background:rgba(255,255,255,.06);
-  color:#8a8a92;font-size:27px;font-weight:700;letter-spacing:.02em;cursor:pointer;
-  border:2px solid transparent;transition:background .1s,color .1s,border-color .1s;}
-.cppwgen-chip.on{background:rgba(142,123,255,.16);color:#fff;border-color:var(--v);}
-.cppwgen-foot{flex:0 0 auto;padding:14px 30px 26px;border-top:1px solid rgba(255,255,255,.08);}
-.cppwgen-strength{display:flex;align-items:center;gap:16px;margin-bottom:16px;}
+.cppwgen-dial{flex:0 0 140px;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);}
+.cppwgen-dial::-webkit-scrollbar{display:none;}
+.cppwgen-main{flex:1;min-height:0;display:flex;gap:16px;padding:6px 26px;}
+.cppwgen-side{flex:0 0 160px;display:flex;flex-direction:column;gap:14px;}
+.cppwgen-stackbtn{flex:1;border-radius:24px;background:rgba(255,255,255,.07);
+  color:#8a8a92;font-size:27px;font-weight:700;letter-spacing:.01em;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  cursor:pointer;border:2px solid transparent;transition:background .1s,color .1s,border-color .1s;}
+.cppwgen-stackbtn svg{width:36px;height:36px;stroke:currentColor;fill:none;}
+.cppwgen-stackbtn.on{background:rgba(142,123,255,.16);color:#fff;border-color:var(--v);}
+.cppwgen-stackbtn.primary{background:var(--v);color:#fff;border-color:transparent;}
+.cppwgen-stackbtn:active{filter:brightness(1.15);}
+.cppwgen-center{flex:1;min-width:0;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:22px;}
+.cppwgen-bigpreview{display:flex;align-items:center;justify-content:center;gap:20px;
+  background:rgba(255,255,255,.05);border-radius:26px;padding:44px 30px;}
+.cppwgen-bigtxt{flex:1;min-width:0;color:#f2f2f4;font-family:ui-monospace,monospace;font-size:40px;
+  font-weight:600;letter-spacing:.03em;word-break:break-all;text-align:center;line-height:1.3;}
+.cppwgen-eye{flex:0 0 auto;width:48px;height:48px;color:#9a9aa6;cursor:pointer;}
+.cppwgen-eye svg{width:100%;height:100%;stroke:currentColor;fill:none;}
+.cppwgen-strength{display:flex;align-items:center;gap:16px;padding:0 10px;}
 .cppwgen-strength-track{flex:1;height:10px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden;}
 .cppwgen-strength-fill{height:100%;border-radius:6px;transition:width .2s,background .2s;}
 .cppwgen-strength-lb{min-width:160px;text-align:right;font-size:26px;font-weight:700;}
-.cppwgen-preview{display:flex;align-items:center;justify-content:space-between;gap:16px;
-  background:rgba(255,255,255,.06);border-radius:20px;padding:22px 26px;margin-bottom:18px;}
-.cppwgen-previewtxt{flex:1;min-width:0;color:#f2f2f4;font-family:ui-monospace,monospace;font-size:32px;
-  letter-spacing:.02em;word-break:break-all;}
-.cppwgen-eye{flex:0 0 auto;width:48px;height:48px;color:#9a9aa6;cursor:pointer;}
-.cppwgen-eye svg{width:100%;height:100%;stroke:currentColor;fill:none;}
-.cppwgen-btns{display:flex;gap:14px;}
-.cppwgen-btn{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;padding:20px 0;
-  border-radius:20px;background:rgba(255,255,255,.08);color:#e6e6ee;font-size:28px;font-weight:600;cursor:pointer;}
-.cppwgen-btn svg{width:32px;height:32px;stroke:currentColor;fill:none;}
-.cppwgen-btn.primary{background:var(--v);color:#fff;}
-.cppwgen-btn:active{filter:brightness(1.15);}
+.cppwgen-sliderbar{flex:0 0 auto;display:flex;align-items:center;gap:22px;padding:18px 30px 30px;}
+.cppwgen-sliderlb{flex:0 0 auto;color:#9a9aa6;font-size:27px;font-weight:600;}
+.cppwgen-slider{flex:1;-webkit-appearance:none;appearance:none;height:10px;border-radius:6px;
+  background:rgba(255,255,255,.12);outline:none;}
+.cppwgen-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:48px;height:48px;
+  border-radius:50%;background:var(--v);box-shadow:0 2px 10px rgba(0,0,0,.5);cursor:pointer;}
+.cppwgen-sliderval{flex:0 0 auto;min-width:64px;text-align:right;color:#fff;font-size:30px;font-weight:700;}
 
 /* Voice: concentric sonar rings behind a big mic. Rings are explicit circles
    (equal width/height) sized in JS from the panel's own content box, so they
@@ -3104,63 +3104,71 @@ function renderPwGenTab(){
   top.append(ttl,xBtn);
   wrap.appendChild(top);
 
-  const scroll=document.createElement('div'); scroll.className='cppwgen-scroll';
-  wrap.appendChild(scroll);
+  function rebuild(){ clipBodyEl.innerHTML=''; renderPwGenTab(); }
 
-  const seg=document.createElement('div'); seg.className='cppwgen-seg';
-  [['random','Random'],['passphrase','Passphrase'],['pin','PIN']].forEach(function(m){
-    const b=document.createElement('div'); b.className='cppwgen-segbtn'+(pwMode===m[0]?' on':''); b.textContent=m[1];
-    b.addEventListener('click',()=>{ if(pwMode===m[0]) return; pwMode=m[0]; rebuild(); });
-    seg.appendChild(b);
+  // Mode picker: a horizontally-scrolling dock-magnified dial — the exact same
+  // component the real keyboard's suggestion strip uses (applyMag/padStripEnds/
+  // centerStripOn), sitting where that strip would sit, so it reads as "the
+  // suggestion strip, repurposed" rather than a bespoke control. Spin it or tap
+  // an item; either way the change commits once the scroll settles.
+  const MODES=[['random','Random'],['passphrase','Passphrase'],['pin','PIN']];
+  const dial=document.createElement('div'); dial.className='cppwgen-dial sc';
+  const dialItems=[];
+  MODES.forEach(function(m){
+    const it=document.createElement('div'); it.className='cprbn-sc'+(pwMode===m[0]?' pri':''); it.textContent=m[1];
+    it.addEventListener('click',()=>{ if(pwMode===m[0]) return; pwMode=m[0]; rebuild(); });
+    dial.appendChild(it); dialItems.push([m[0],it]);
   });
-  scroll.appendChild(seg);
+  wrap.appendChild(dial);
+  let dialSettleT=0;
+  dial.addEventListener('scroll',()=>{
+    applyMag(dial);
+    clearTimeout(dialSettleT);
+    dialSettleT=setTimeout(()=>{
+      const hit=dialItems.find(p=>p[1].classList.contains('pri'));
+      if(hit&&hit[0]!==pwMode){ pwMode=hit[0]; rebuild(); }
+    },160);
+  },{passive:true});
 
-  function stepperRow(label,val,min,max,onChange){
-    const row=document.createElement('div'); row.className='cppwgen-row';
-    const lb=document.createElement('div'); lb.className='cppwgen-lb'; lb.textContent=label;
-    const step=document.createElement('div'); step.className='cppwgen-step';
-    const dec=document.createElement('div'); dec.className='cppwgen-stepbtn'; dec.textContent='−';
-    const num=document.createElement('div'); num.className='cppwgen-stepval'; num.textContent=val;
-    const inc=document.createElement('div'); inc.className='cppwgen-stepbtn'; inc.textContent='+';
-    dec.addEventListener('click',()=>onChange(Math.max(min,val-1)));
-    inc.addEventListener('click',()=>onChange(Math.min(max,val+1)));
-    step.append(dec,num,inc); row.append(lb,step);
-    return row;
-  }
+  // Three-column body: left = character-set / passphrase toggles (stacked,
+  // tall, one tap each), centre = the generated password itself (the thing
+  // you actually came here for gets the space), right = New/Copy/Use
+  // (stacked the same way as the left toggles for a matched identity).
+  const main=document.createElement('div'); main.className='cppwgen-main';
+  wrap.appendChild(main);
+  const left=document.createElement('div'); left.className='cppwgen-side';
+  const center=document.createElement('div'); center.className='cppwgen-center';
+  const right=document.createElement('div'); right.className='cppwgen-side';
+  main.append(left,center,right);
+
   function onlyOneCharsetOn(){ return [pwUpper,pwLower,pwNumbers,pwSymbols].filter(Boolean).length<=1; }
-  // Compact wrapping chips instead of full-width rows — the same option set
-  // that used to take 4-5 stacked rows (and forced scrolling just to see the
-  // preview) now fits in one line, so the common case needs no scroll at all.
-  function chipRow(items){
-    const row=document.createElement('div'); row.className='cppwgen-chips';
-    items.forEach(function(it){
-      const chip=document.createElement('div'); chip.className='cppwgen-chip'+(it.on?' on':''); chip.textContent=it.label;
-      chip.addEventListener('click',it.onToggle);
-      row.appendChild(chip);
-    });
-    return row;
+  function stackBtn(container,label,on,onToggle){
+    const b=document.createElement('div'); b.className='cppwgen-stackbtn'+(on?' on':''); b.textContent=label;
+    b.addEventListener('click',onToggle);
+    container.appendChild(b);
+    return b;
   }
-
   if(pwMode==='random'){
-    scroll.appendChild(stepperRow('Length: '+pwLen,pwLen,8,64,v=>{ pwLen=v; rebuild(); }));
-    scroll.appendChild(chipRow([
-      {label:'ABC',on:pwUpper,onToggle:()=>{ if(pwUpper&&onlyOneCharsetOn()) return; pwUpper=!pwUpper; rebuild(); }},
-      {label:'abc',on:pwLower,onToggle:()=>{ if(pwLower&&onlyOneCharsetOn()) return; pwLower=!pwLower; rebuild(); }},
-      {label:'123',on:pwNumbers,onToggle:()=>{ if(pwNumbers&&onlyOneCharsetOn()) return; pwNumbers=!pwNumbers; rebuild(); }},
-      {label:'#!%',on:pwSymbols,onToggle:()=>{ if(pwSymbols&&onlyOneCharsetOn()) return; pwSymbols=!pwSymbols; rebuild(); }},
-    ]));
+    stackBtn(left,'ABC',pwUpper,()=>{ if(pwUpper&&onlyOneCharsetOn()) return; pwUpper=!pwUpper; rebuild(); });
+    stackBtn(left,'abc',pwLower,()=>{ if(pwLower&&onlyOneCharsetOn()) return; pwLower=!pwLower; rebuild(); });
+    stackBtn(left,'123',pwNumbers,()=>{ if(pwNumbers&&onlyOneCharsetOn()) return; pwNumbers=!pwNumbers; rebuild(); });
+    stackBtn(left,'#!%',pwSymbols,()=>{ if(pwSymbols&&onlyOneCharsetOn()) return; pwSymbols=!pwSymbols; rebuild(); });
   } else if(pwMode==='passphrase'){
-    scroll.appendChild(stepperRow('Words: '+pwWords,pwWords,3,8,v=>{ pwWords=v; rebuild(); }));
-    scroll.appendChild(chipRow([
-      {label:'Capitalize',on:pwCapitalize,onToggle:()=>{ pwCapitalize=!pwCapitalize; rebuild(); }},
-      {label:'+Number',on:pwAddNumber,onToggle:()=>{ pwAddNumber=!pwAddNumber; rebuild(); }},
-      {label:'Symbol sep',on:pwAddSymbolSep,onToggle:()=>{ pwAddSymbolSep=!pwAddSymbolSep; rebuild(); }},
-    ]));
-  } else {
-    scroll.appendChild(stepperRow('Digits: '+pwPinLen,pwPinLen,4,12,v=>{ pwPinLen=v; rebuild(); }));
-  }
+    stackBtn(left,'Aa',pwCapitalize,()=>{ pwCapitalize=!pwCapitalize; rebuild(); });
+    stackBtn(left,'+9',pwAddNumber,()=>{ pwAddNumber=!pwAddNumber; rebuild(); });
+    stackBtn(left,'-_#',pwAddSymbolSep,()=>{ pwAddSymbolSep=!pwAddSymbolSep; rebuild(); });
+  }   // PIN: no character-set options — the left column stays empty.
 
-  const foot=document.createElement('div'); foot.className='cppwgen-foot';
+  const prevWrap=document.createElement('div'); prevWrap.className='cppwgen-bigpreview';
+  const prevTxt=document.createElement('div'); prevTxt.className='cppwgen-bigtxt';
+  const eye=document.createElement('div'); eye.className='cppwgen-eye'; eye.innerHTML=pwShow?IC_EYE:IC_EYE_OFF;
+  eye.addEventListener('click',()=>{
+    pwShow=!pwShow; eye.innerHTML=pwShow?IC_EYE:IC_EYE_OFF;
+    prevTxt.textContent=pwShow?pwCurrent:'•'.repeat(pwCurrent.length);
+  });
+  prevWrap.append(prevTxt,eye);
+  center.appendChild(prevWrap);
+
   // Rough entropy-based strength meter — a UX cue, not a cryptographic
   // guarantee. Random: length * log2(active pool size). Passphrase: each
   // dictionary word contributes ~log2(pool) bits (pwPhraseWords() is a few
@@ -3184,44 +3192,62 @@ function renderPwGenTab(){
   const strLb=document.createElement('div'); strLb.className='cppwgen-strength-lb'; strLb.textContent=strength.label;
   strLb.style.color=strength.color;
   strRow.append(strTrack,strLb);
-  foot.appendChild(strRow);
+  center.appendChild(strRow);
 
-  const prevRow=document.createElement('div'); prevRow.className='cppwgen-preview';
-  const prevTxt=document.createElement('div'); prevTxt.className='cppwgen-previewtxt';
-  const eye=document.createElement('div'); eye.className='cppwgen-eye'; eye.innerHTML=pwShow?IC_EYE:IC_EYE_OFF;
-  eye.addEventListener('click',()=>{
-    pwShow=!pwShow; eye.innerHTML=pwShow?IC_EYE:IC_EYE_OFF;
-    prevTxt.textContent=pwShow?pwCurrent:'•'.repeat(pwCurrent.length);
-  });
-  prevRow.append(prevTxt,eye);
-  foot.appendChild(prevRow);
-
-  const btnRow=document.createElement('div'); btnRow.className='cppwgen-btns';
-  const regen=document.createElement('div'); regen.className='cppwgen-btn'; regen.innerHTML=IC_REFRESH+'<span>New</span>';
-  regen.addEventListener('click',()=>{
+  const regen=stackBtn(right,'',false,()=>{
     generatePassword(); prevTxt.textContent=pwShow?pwCurrent:'•'.repeat(pwCurrent.length);
     if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
   });
-  const copy=document.createElement('div'); copy.className='cppwgen-btn'; copy.innerHTML=IC_COPY+'<span>Copy</span>';
-  copy.addEventListener('click',()=>{
+  regen.innerHTML=IC_REFRESH+'<span>New</span>';
+  const copy=stackBtn(right,'',false,()=>{
     if(bridge&&bridge.copyToClipboard) bridge.copyToClipboard(pwCurrent);
     if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
   });
-  const use=document.createElement('div'); use.className='cppwgen-btn primary'; use.innerHTML=IC.check+'<span>Use</span>';
-  use.addEventListener('click',()=>{
+  copy.innerHTML=IC_COPY+'<span>Copy</span>';
+  const use=stackBtn(right,'',false,()=>{
     if(bridge){ bridge.commitText(pwCurrent); typedBuffer+=pwCurrent; curWord=''; }
     if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
     panelTab='clip'; hideClipboard(); refreshSugg();
   });
-  btnRow.append(regen,copy,use);
-  foot.appendChild(btnRow);
-  wrap.appendChild(foot);
+  use.classList.add('primary'); use.innerHTML=IC.check+'<span>Use</span>';
 
-  function rebuild(){ clipBodyEl.innerHTML=''; renderPwGenTab(); }
+  // Bottom: a real drag slider for length/word-count/digit-count, in place of
+  // the old +/- stepper — meaning changes as the mode changes but the control
+  // stays put, so switching modes doesn't move the thing your thumb is on.
+  const sliderBar=document.createElement('div'); sliderBar.className='cppwgen-sliderbar';
+  const sliderLb=document.createElement('div'); sliderLb.className='cppwgen-sliderlb';
+  const slider=document.createElement('input'); slider.type='range'; slider.className='cppwgen-slider';
+  const sliderVal=document.createElement('div'); sliderVal.className='cppwgen-sliderval';
+  const sliderCfg = pwMode==='passphrase' ? {label:'Words',min:3,max:8,val:pwWords}
+    : pwMode==='pin' ? {label:'Digits',min:4,max:12,val:pwPinLen}
+    : {label:'Length',min:8,max:64,val:pwLen};
+  sliderLb.textContent=sliderCfg.label;
+  slider.min=sliderCfg.min; slider.max=sliderCfg.max; slider.value=sliderCfg.val;
+  sliderVal.textContent=sliderCfg.val;
+  slider.addEventListener('input',()=>{
+    const v=+slider.value;
+    if(pwMode==='passphrase') pwWords=v; else if(pwMode==='pin') pwPinLen=v; else pwLen=v;
+    sliderVal.textContent=v;
+    generatePassword();
+    prevTxt.textContent=pwShow?pwCurrent:'•'.repeat(pwCurrent.length);
+  });
+  slider.addEventListener('change',()=>{ if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
+  sliderBar.append(sliderLb,slider,sliderVal);
+  wrap.appendChild(sliderBar);
 
   generatePassword();
   prevTxt.textContent=pwShow?pwCurrent:'•'.repeat(pwCurrent.length);
   clipBodyEl.appendChild(wrap);
+  // padStripEnds needs a real measured clientWidth to size its centring
+  // spacers, so it has to run after the dial is actually laid out in the
+  // document — calling it earlier (while wrap was still detached) sized the
+  // spacers off a clientWidth of 0 and left the wrong item centred on open.
+  requestAnimationFrame(()=>{
+    padStripEnds(dial);
+    const cur=dialItems.find(p=>p[0]===pwMode);
+    if(cur) centerStripOn(dial,cur[1]);
+    applyMag(dial);
+  });
 }
 
 /* ── async callbacks invoked from Kotlin (jsCall) ── */
@@ -5081,14 +5107,18 @@ function buildClipboard(){
   if(!clipPanelEl) return;
   clipPanelEl.innerHTML='';
   const body=document.createElement('div'); body.className='cpclip-body'; clipBodyEl=body;
-  // Bottom nav: seven icon+label tabs, then the filled Done pill. Handwriting (Draw)
-  // is gone; Stickers takes its slot before Voice, and Sign stays.
+  // Bottom nav: a Back pill at the LEFT end, then seven icon+label tabs.
+  // Handwriting (Draw) is gone; Stickers takes its slot before Voice, and
+  // Sign stays.
   const nav=document.createElement('div'); nav.className='cpclip-nav';
   const NAV_TABS=[['clip','Clipboard',IC.clip],['gif','GIFs','GIF'],['sym','Symbols',IC.sym],
     ['ai','AI',IC.ai],['sticker','Stickers',IC.sticker],['voice','Voice',IC.mic],['sign','Sign',IC.pen]];
   // Icon+text (default), icon-only, or text-only — user preference, applies
-  // to the whole bar including the Done pill for a consistent look.
+  // to the whole bar including Back for a consistent look.
   const navMode=CFG.navLabelMode||'both';
+  const done=document.createElement('div'); done.className='cpclip-done';
+  done.innerHTML=(navMode!=='text'?IC.back:'')+(navMode!=='icon'?'<span>Back</span>':'');
+  done.addEventListener('click',hideClipboard); nav.appendChild(done);
   NAV_TABS.forEach(function(t){
     const id=t[0], label=t[1], icon=t[2];
     const el=document.createElement('div'); el.className='cpclip-navtab'+(panelTab===id?' on':'');
@@ -5104,9 +5134,6 @@ function buildClipboard(){
     el.addEventListener('click',()=>{ panelTab=id; buildClipboard(); });
     nav.appendChild(el);
   });
-  const done=document.createElement('div'); done.className='cpclip-done';
-  done.innerHTML=(navMode!=='text'?IC.check:'')+(navMode!=='icon'?'<span>Done</span>':'');
-  done.addEventListener('click',hideClipboard); nav.appendChild(done);
   clipPanelEl.append(body,nav);   // body fills; nav pinned at the bottom
   if(panelTab==='gif'){ renderGifTab(); return; }
   if(panelTab==='sym'){ renderSymbolsTab(); return; }
