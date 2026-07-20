@@ -3775,8 +3775,28 @@ function onFn(fn){
     if(bridge) bridge.commitText(' '); typedBuffer+=' '; curWord='';
     checkAutoCap(); refreshSugg(); return;
   }
-  if(fn===BKSP)  { doDeleteBack(); return; }
+  if(fn===BKSP)  {
+    // Ctrl+Backspace: forward-delete (the "Delete" key) instead of backspace —
+    // same one-shot-vs-held/locked disengage rule as the letter combos below.
+    if(ctrlOn){
+      if(bridge&&bridge.deleteForward) bridge.deleteForward();
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del');
+      if(!ctrlHeld&&!ctrlLock) setCtrl(false);
+      return;
+    }
+    doDeleteBack(); return;
+  }
   if(fn===ENTER) {
+    // Ctrl+Enter: force a hard paragraph break (two newlines), bypassing both
+    // list-continuation and the field's contextual action (search/send/etc) —
+    // a deliberate override, so it skips handleListContinue() entirely.
+    if(ctrlOn){
+      if(bridge) bridge.commitText('\n\n');
+      typedBuffer=''; curWord=''; checkAutoCap(); refreshSugg();
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+      if(!ctrlHeld&&!ctrlLock) setCtrl(false);
+      return;
+    }
     if(handleListContinue()) return;
     if(bridge) bridge.pressEnter(); typedBuffer=''; curWord=''; checkAutoCap(); refreshSugg(); return;
   }

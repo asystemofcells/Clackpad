@@ -195,6 +195,19 @@ class HorizKeebService : InputMethodService() {
             }
         }
 
+        /** Forward-delete (the "Delete" key, not Backspace) — the character AFTER
+         *  the cursor instead of before. Bound to Ctrl+Backspace. */
+        @JavascriptInterface
+        fun deleteForward() {
+            lastSelfEditMs = System.currentTimeMillis()
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val sel = ic.getSelectedText(0)
+                if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
+                else ic.deleteSurroundingText(0, 1)
+            }
+        }
+
         /** Move the cursor left (steps<0) or right (steps>0) by sending DPAD keys. */
         @JavascriptInterface
         fun moveCursor(steps: Int) {
