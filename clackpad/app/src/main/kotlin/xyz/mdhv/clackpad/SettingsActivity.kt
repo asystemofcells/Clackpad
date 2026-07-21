@@ -157,6 +157,10 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Checkpoint settings as they stood BEFORE this session touches anything,
+        // so "restore a version" can undo everything done since the last time
+        // Config was opened. Must run before any UI is built / any pref write.
+        maybeSnapshotHistory()
         // Play Billing for the one-time Pro unlock; refreshes the screen on change.
         billing = BillingManager(this) { _ ->
             runOnUiThread { notifyChanged(); if (currentSection == "advanced") showSection("advanced") }
@@ -2558,6 +2562,15 @@ class SettingsActivity : Activity() {
         add(linkAction("Load configuration from file", d) { importConfigPick() })
         add(hint("Saves all settings as a .json, or loads one to restore them. You can also open a saved Clackpad config from Files.", d))
 
+        add(sectionHeader("Version History", d,
+            "Clackpad checkpoints your settings each time you open Config, keeping the last 2 prior versions (3 total including now). Restoring replaces ALL current settings."))
+        val h1 = prefs.getString("cfg_hist_1", null)
+        val h2 = prefs.getString("cfg_hist_2", null)
+        if (h1 != null) add(linkAction("Restore version from " + relTime(prefs.getLong("cfg_hist_1_ts", 0L)), d) { confirmRestoreHistory(1) })
+        if (h2 != null) add(linkAction("Restore version from " + relTime(prefs.getLong("cfg_hist_2_ts", 0L)), d) { confirmRestoreHistory(2) })
+        if (h1 == null && h2 == null) add(hint("No prior versions yet — checkpoints appear here the next time you open Config after changing something.", d))
+        add(actionButton("Restore Defaults", d) { confirmRestoreDefaults() })
+
         add(sectionHeader("Play", d))
         add(linkAction("Clackpad Culture typing game", d) {
             startActivity(Intent(this, GameActivity::class.java))
@@ -4887,23 +4900,87 @@ class SettingsActivity : Activity() {
     private fun importConfigFrom(uri: Uri) {
         try {
             val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return
-            val root = org.json.JSONObject(text)
-            val o = root.optJSONObject("prefs") ?: run { toast("Not a Clackpad config."); return }
-            val e = prefs.edit()
-            for (k in o.keys()) {
-                val it = o.getJSONObject(k)
-                when (it.getString("t")) {
-                    "b" -> e.putBoolean(k, it.getBoolean("v"))
-                    "i" -> e.putInt(k, it.getInt("v"))
-                    "f" -> e.putFloat(k, it.getDouble("v").toFloat())
-                    "l" -> e.putLong(k, it.getLong("v"))
-                    "s" -> e.putString(k, it.getString("v"))
-                }
-            }
-            e.apply()
+            if (!applyConfigJsonText(text)) { toast("Not a Clackpad config."); return }
             toast("Settings restored.")
             recreate()
         } catch (e: Exception) { toast("Couldn't read that config file.") }
+    }
+
+    /** Parses a configJson()-shaped string (from a file import OR a version-
+     *  history slot — same format either way) and overwrites every pref it
+     *  names. Returns false (no prefs touched) if the text isn't shaped right. */
+    private fun applyConfigJsonText(text: String): Boolean {
+        val root = org.json.JSONObject(text)
+        val o = root.optJSONObject("prefs") ?: return false
+        val e = prefs.edit()
+        for (k in o.keys()) {
+            val it = o.getJSONObject(k)
+            when (it.getString("t")) {
+                "b" -> e.putBoolean(k, it.getBoolean("v"))
+                "i" -> e.putInt(k, it.getInt("v"))
+                "f" -> e.putFloat(k, it.getDouble("v").toFloat())
+                "l" -> e.putLong(k, it.getLong("v"))
+                "s" -> e.putString(k, it.getString("v"))
+            }
+        }
+        e.apply()
+        return true
+    }
+
+    // ── Version history: 2 prior checkpoints + the live config (3 total) ──
+    // Snapshotted once per Config session (see onCreate) rather than per
+    // edit, so dragging a slider doesn't spam the history with intermediate
+    // values — each entry is "how things looked the last time you opened
+    // Config", which is the granularity a rollback actually needs.
+    private fun maybeSnapshotHistory() {
+        val current = configJson()
+        val last1 = prefs.getString("cfg_hist_1", null)
+        if (last1 == current) return   // unchanged since the last checkpoint — don't duplicate it
+        val last1Ts = prefs.getLong("cfg_hist_1_ts", 0L)
+        val e = prefs.edit()
+        if (last1 != null) e.putString("cfg_hist_2", last1).putLong("cfg_hist_2_ts", last1Ts)
+        e.putString("cfg_hist_1", current).putLong("cfg_hist_1_ts", System.currentTimeMillis())
+        e.apply()
+    }
+
+    private fun confirmRestoreHistory(slot: Int) {
+        val json = prefs.getString("cfg_hist_$slot", null) ?: return
+        val ts = prefs.getLong("cfg_hist_${slot}_ts", 0L)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Restore this version?")
+            .setMessage("Replaces ALL current settings with how they were ${relTime(ts)}. This can't be undone beyond the next checkpoint.")
+            .setPositiveButton("Restore") { _, _ ->
+                if (applyConfigJsonText(json)) { toast("Settings restored."); recreate() }
+                else toast("Couldn't read that version.")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun confirmRestoreDefaults() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Restore Defaults?")
+            .setMessage("Resets every Clackpad setting to its default. Your current settings are kept as a version-history checkpoint first, so this specific action can be undone from Version History — but nothing further back than that.")
+            .setPositiveButton("Restore Defaults") { _, _ ->
+                maybeSnapshotHistory()
+                prefs.edit().clear().apply()
+                toast("Settings restored to defaults.")
+                recreate()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** Coarse relative-time label ("just now" / "3 hours ago" / "5 days ago"). */
+    private fun relTime(ts: Long): String {
+        if (ts <= 0L) return "previously"
+        val mins = (System.currentTimeMillis() - ts) / 60000
+        return when {
+            mins < 1 -> "just now"
+            mins < 60 -> "$mins minute${if (mins == 1L) "" else "s"} ago"
+            mins < 1440 -> { val h = mins / 60; "$h hour${if (h == 1L) "" else "s"} ago" }
+            else -> { val days = mins / 1440; "$days day${if (days == 1L) "" else "s"} ago" }
+        }
     }
 
     private fun toast(msg: String) =

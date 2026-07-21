@@ -1018,7 +1018,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
    scroll event) gave the snap animation a moving target - one observed failure
    mode was a self-sustaining scroll that never settled. The shell never moves,
    so snap geometry is a fixed grid; only the card inside animates. */
-.cpclip-slot{flex:0 0 auto;display:flex;align-items:center;height:100%;scroll-snap-align:center;}
+.cpclip-slot{flex:0 0 auto;display:flex;align-items:center;height:100%;scroll-snap-align:center;position:relative;}
 .cpclip-card{display:inline-flex;flex:0 0 auto;flex-direction:column;box-sizing:border-box;
   width:620px;height:82%;margin:0 26px;padding:42px 46px;cursor:pointer;
   touch-action:pan-x;   /* horizontal pans scroll; vertical swipes insert/delete */
@@ -1034,6 +1034,23 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpclip-aff .up{color:rgba(142,123,255,.72);}
 .cpclip-aff .dn{color:rgba(255,120,120,.60);}
 .cpclip-card.sample{justify-content:flex-start;}
+/* Paste status overlay: hidden until playPasteAnim() shows it, cycling
+   Paste → Pasting → Pasted while the card itself lifts away (see JS). */
+.cpclip-paststatus{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:16px;background:rgba(20,20,24,.94);border-radius:inherit;
+  opacity:0;pointer-events:none;color:#fff;font-size:38px;font-weight:700;transition:opacity .15s;z-index:2;}
+.cpclip-paststatus.show{opacity:1;}
+.cpclip-paststatus svg{width:52px;height:52px;stroke:currentColor;fill:none;}
+/* Delete-reveal icon: sits on the SLOT (not the card, which clips via
+   overflow:hidden), fixed just above the card's resting position. Swipe down
+   lowers the card (see reveal()/applyFlowMag's _extraY) and pops this in. */
+.cpclip-delicon{position:absolute;left:50%;top:50%;margin-top:-230px;
+  transform:translate(-50%,-50%) scale(0);width:96px;height:96px;border-radius:50%;
+  background:#FF5C5C;color:#fff;display:flex;align-items:center;justify-content:center;
+  z-index:3;cursor:pointer;transition:transform .22s cubic-bezier(.34,1.56,.64,1),opacity .18s;
+  opacity:0;pointer-events:none;box-shadow:0 8px 20px rgba(0,0,0,.5);}
+.cpclip-delicon svg{width:46px;height:46px;stroke:currentColor;fill:none;}
+.cpclip-delicon.show{transform:translate(-50%,-50%) scale(1);opacity:1;pointer-events:auto;}
 .cpclip-shdr{color:var(--v);font-size:26px;font-weight:700;letter-spacing:.05em;
   text-transform:uppercase;margin-bottom:18px;}
 .cpclip-stip{color:#d2d2dc;font-size:35px;line-height:1.4;}
@@ -2556,6 +2573,43 @@ function applyMag(strip){
   }
   for(let i=0;i<kids.length;i++) kids[i].classList.toggle('pri',kids[i]===best&&!kids[i].classList.contains('spc'));
 }
+/* Simple rotation, not dock magnification: every item stays the SAME height/
+   size (no scale at all) — only a darkening shadow grows toward the edges,
+   like a wheel where the far side recedes into shade rather than shrinking.
+   Same distance/falloff math as applyMag, just without the size change. */
+function applyDialRecede(strip){
+  if(!strip) return;
+  const vc=strip.scrollLeft+strip.clientWidth/2;
+  const R=Math.max(160,strip.clientWidth*0.46);
+  const kids=strip.children;
+  const items=[]; let best=null,bestD=1e9;
+  for(let i=0;i<kids.length;i++){
+    const it=kids[i];
+    if(it.classList.contains('spc')) continue;
+    const ic=it.offsetLeft+it.offsetWidth/2;
+    const d=Math.abs(ic-vc);
+    items.push([it,d]);
+    if(d<bestD){bestD=d;best=it;}
+  }
+  items.forEach(function(pair){
+    const it=pair[0], d=pair[1];
+    it.style.transform='none';
+    if(it===best){
+      // Leave the active item to the .pri CSS class (colour + glow pulse) —
+      // an inline override here would fight that intended look, and at
+      // distance≈0 the receding effect has nothing to add anyway.
+      it.style.opacity=''; it.style.textShadow='';
+      return;
+    }
+    const f=Math.max(0,1-d/R);                    // 1 near centre → 0 at radius
+    it.style.opacity=(0.4+0.6*f).toFixed(3);
+    // Receding shadow: negligible near centre, grows into a soft dark blur at
+    // the edges — reads as "turning away into shade", not "getting smaller".
+    const blur=(2+(1-f)*22).toFixed(1), alpha=(0.15+(1-f)*0.65).toFixed(2);
+    it.style.textShadow='0 '+(2+(1-f)*4).toFixed(1)+'px '+blur+'px rgba(0,0,0,'+alpha+')';
+  });
+  for(let i=0;i<kids.length;i++) kids[i].classList.toggle('pri',kids[i]===best&&!kids[i].classList.contains('spc'));
+}
 /* Wrap a scrolling strip with half-width spacers at both ends so ANY item — the
    first and last included — can be scrolled to the centre (so scrolling works in
    both directions, not just rightward). */
@@ -3132,7 +3186,7 @@ function renderPwGenTab(){
   center.appendChild(dial);
   let dialSettleT=0;
   dial.addEventListener('scroll',()=>{
-    applyMag(dial);
+    applyDialRecede(dial);
     clearTimeout(dialSettleT);
     dialSettleT=setTimeout(()=>{
       const hit=dialItems.find(p=>p[1].classList.contains('pri'));
@@ -3245,7 +3299,7 @@ function renderPwGenTab(){
     padStripEnds(dial);
     const cur=dialItems.find(p=>p[0]===pwMode);
     if(cur) centerStripOn(dial,cur[1]);
-    applyMag(dial);
+    applyDialRecede(dial);
   });
 }
 
@@ -5029,6 +5083,7 @@ const IC_EYE_OFF='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" 
 const IC_REFRESH='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11A8 8 0 1 0 18.5 16"/><path d="M20 5v6h-6"/></g></svg>';
 const IC_COPY='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M6 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v2"/></g></svg>';
 const IC_SWAP='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13m0 0l-4-4m4 4l-4 4"/><path d="M20 16H7m0 0l4 4m-4-4l4-4"/></g></svg>';
+const IC_TRASH='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3"/><path d="M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/><path d="M10 11v6M14 11v6"/></g></svg>';
 const VOICE_MIC='<svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>';
 // Per-tone icons for the AI action cards (rephrase / shorten / formal / casual / grammar).
 const AI_ICONS={
@@ -5144,6 +5199,22 @@ function buildClipboard(){
   if(panelTab==='sign'){ renderSignTab(); return; }
   renderClipTab();
 }
+/** Paste feedback: the card lifts up and away while a status overlay cycles
+ *  Paste → Pasting → Pasted✓, then onDone (closes the panel) fires. The text
+ *  is committed into the field the instant paste is triggered (not delayed
+ *  until this finishes) — the animation is a satisfying confirmation, not
+ *  something that should make the actual paste feel laggy. */
+function playPasteAnim(card,status,onDone){
+  status.classList.add('show'); status.textContent='Paste';
+  card.style.transition='transform .55s cubic-bezier(.3,.65,.35,1),opacity .55s';
+  requestAnimationFrame(()=>{
+    card.style.transform=(card.style.transform||'')+' translateY(-260px)';
+    card.style.opacity='0.05';
+  });
+  setTimeout(()=>{ status.textContent='Pasting'; },140);
+  setTimeout(()=>{ status.innerHTML=IC.check+'<span>Pasted</span>'; },340);
+  setTimeout(onDone,600);
+}
 /** Clipboard: a coverflow of clip cards; centre card is magnified. Tap or swipe up
  *  to paste, swipe down to forget. Empty → how-to sample cards. */
 function renderClipTab(){
@@ -5181,17 +5252,43 @@ function renderClipTab(){
     // gestures are discoverable without a tutorial.
     const aff=document.createElement('div'); aff.className='cpclip-aff';
     aff.innerHTML='<span class="up">↑ paste</span><span class="dn">↓ remove</span>';
-    card.append(t,aff);
-    const insert=()=>{ if(bridge) bridge.commitText(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); };
+    // Status overlay for the paste animation (Paste → Pasting → Pasted) — a
+    // sibling layer over the card's own text, shown only while pasting.
+    const status=document.createElement('div'); status.className='cpclip-paststatus';
+    card.append(t,aff,status);
+    // Delete confirmation: swiping down doesn't delete outright — it lowers
+    // the card and reveals a delete icon in the gap above it; tapping THAT
+    // icon is the actual delete. That two-step (swipe, then a deliberate
+    // second tap) IS the confirmation. Lives on the SLOT, not the card —
+    // the card has overflow:hidden (rounded corners + its text fade mask),
+    // which would clip an icon positioned above the card's own box.
+    const delIcon=document.createElement('div'); delIcon.className='cpclip-delicon'; delIcon.innerHTML=IC_TRASH;
+    let pasting=false, revealed=false;
+    const insert=()=>{
+      if(pasting||revealed) return; pasting=true;
+      if(bridge) bridge.commitText(txt);
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
+      playPasteAnim(card,status,()=>hideClipboard());
+    };
     const remove=()=>{ if(bridge&&bridge.clipDelete) bridge.clipDelete(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del'); buildClipboard(); };
-    let cy0=0,cx0=0,cmoved=false,vert=false;
-    card.addEventListener('touchstart',e=>{ const t0=e.touches[0]; cy0=t0.clientY; cx0=t0.clientX; cmoved=false; vert=false; },{passive:true});
-    card.addEventListener('touchmove',e=>{ const t0=e.touches[0]; const dx=t0.clientX-cx0, dy=t0.clientY-cy0;
+    function reveal(){ if(revealed) return; revealed=true; card._extraY=60; applyFlowMag(flow); delIcon.classList.add('show'); }
+    function unreveal(){ if(!revealed) return; revealed=false; card._extraY=0; applyFlowMag(flow); delIcon.classList.remove('show'); }
+    delIcon.addEventListener('click',e=>{ e.stopPropagation(); remove(); });
+    let cy0=0,cx0=0,cmoved=false,vert=false,armedOnStart=false;
+    card.addEventListener('touchstart',e=>{
+      armedOnStart=revealed;
+      if(revealed) unreveal();   // any touch while armed just disarms it — a fresh gesture is needed to act again
+      const t0=e.touches[0]; cy0=t0.clientY; cx0=t0.clientX; cmoved=false; vert=false;
+    },{passive:true});
+    card.addEventListener('touchmove',e=>{ if(armedOnStart) return;
+      const t0=e.touches[0]; const dx=t0.clientX-cx0, dy=t0.clientY-cy0;
       if(Math.hypot(dx,dy)>12){ cmoved=true; vert=Math.abs(dy)>Math.abs(dx); } },{passive:true});
-    card.addEventListener('touchend',e=>{ const dy=e.changedTouches[0].clientY-cy0;
-      if(cmoved&&vert&&Math.abs(dy)>40){ if(dy<0) insert(); else remove(); } },{passive:true});
-    card.addEventListener('click',()=>{ if(!cmoved) insert(); });
-    slot.appendChild(card); flow.appendChild(slot);
+    card.addEventListener('touchend',e=>{ if(armedOnStart) return; const dy=e.changedTouches[0].clientY-cy0;
+      if(cmoved&&vert&&Math.abs(dy)>40){ if(dy<0) insert(); else reveal(); } },{passive:true});
+    card.addEventListener('click',()=>{ if(!cmoved&&!armedOnStart) insert(); });
+    // card must land as the slot's FIRST child (applyFlowMag reads
+    // kids[i].firstElementChild as "the card") — append delIcon after it.
+    slot.appendChild(card); slot.appendChild(delIcon); flow.appendChild(slot);
   });
   clipBodyEl.appendChild(flow);
   centerFlowPad(flow);
@@ -5821,7 +5918,12 @@ function applyFlowMag(flow){
     if(i>ci){ for(let j=ci;j<i;j++) shift+=half[j]+half[j+1]; }
     else if(i<ci){ for(let j=ci;j>i;j--) shift-=half[j]+half[j-1]; }
     const card=kids[i].firstElementChild||kids[i];
-    card.style.transform='translateX('+shift.toFixed(1)+'px) scale('+scale[i].toFixed(3)+')';
+    // _extraY: a per-card vertical nudge for the delete-reveal "lowered" state
+    // (see reveal()/unreveal() in renderClipTab) — has to ride along in this
+    // SAME transform string since this function overwrites card.style.transform
+    // wholesale on every scroll tick; a separate CSS class setting transform
+    // would just get clobbered the next time the flow scrolls.
+    card.style.transform='translateX('+shift.toFixed(1)+'px) translateY('+(card._extraY||0)+'px) scale('+scale[i].toFixed(3)+')';
     card.style.opacity=(0.62+0.38*Math.max(0,1-Math.abs(i-ci)/4)).toFixed(3);
     card.classList.toggle('pri',i===ci);
   }
