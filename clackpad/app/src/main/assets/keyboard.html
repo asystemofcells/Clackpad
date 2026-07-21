@@ -1231,13 +1231,9 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cppwgen-stackbtn.on{background:rgba(142,123,255,.16);color:#fff;border-color:var(--v);}
 .cppwgen-stackbtn.primary{background:var(--v);color:#fff;border-color:transparent;}
 .cppwgen-stackbtn:active{filter:brightness(1.15);}
-.cppwgen-center{flex:1;min-width:0;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:22px;}
-.cppwgen-top{flex:0 0 auto;position:relative;padding:10px 60px 4px;}
+.cppwgen-center{flex:1;min-width:0;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:22px;}
+.cppwgen-top{flex:0 0 auto;padding:0 20px;}
 .cppwgen-ttl{color:#f2f2f4;font-size:34px;font-weight:700;text-align:center;}
-.cppwgen-x{position:absolute;top:0;right:0;width:52px;height:52px;border-radius:50%;
-  display:flex;align-items:center;justify-content:center;color:#c8c8d0;cursor:pointer;
-  background:rgba(255,255,255,.08);}
-.cppwgen-x svg{width:26px;height:26px;stroke:currentColor;fill:none;}
 .cppwgen-dial{flex:0 0 140px;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);
   mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);}
@@ -1252,13 +1248,21 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cppwgen-strength-track{flex:1;height:10px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden;}
 .cppwgen-strength-fill{height:100%;border-radius:6px;transition:width .2s,background .2s;}
 .cppwgen-strength-lb{min-width:160px;text-align:right;font-size:26px;font-weight:700;}
-.cppwgen-sliderbar{flex:0 0 auto;display:flex;align-items:center;gap:22px;padding:18px 30px 30px;}
-.cppwgen-sliderlb{flex:0 0 auto;color:#9a9aa6;font-size:27px;font-weight:600;}
-.cppwgen-slider{flex:1;-webkit-appearance:none;appearance:none;height:10px;border-radius:6px;
-  background:rgba(255,255,255,.12);outline:none;}
+.cppwgen-sliderbar{flex:0 0 auto;display:flex;align-items:center;gap:18px;padding:18px 30px 30px;margin-top:auto;}
+.cppwgen-sliderend{flex:0 0 auto;width:34px;height:34px;color:#9a9aa6;}
+.cppwgen-sliderend svg{width:100%;height:100%;stroke:currentColor;fill:none;}
+.cppwgen-slidertrack{flex:1;position:relative;display:flex;align-items:center;}
+.cppwgen-slider{width:100%;-webkit-appearance:none;appearance:none;height:10px;border-radius:6px;
+  outline:none;transition:background .2s;}
 .cppwgen-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:48px;height:48px;
-  border-radius:50%;background:var(--v);box-shadow:0 2px 10px rgba(0,0,0,.5);cursor:pointer;}
-.cppwgen-sliderval{flex:0 0 auto;min-width:64px;text-align:right;color:#fff;font-size:30px;font-weight:700;}
+  border-radius:50%;background:var(--sv,var(--v));box-shadow:0 2px 10px rgba(0,0,0,.5);cursor:pointer;
+  transition:background .2s;}
+.cppwgen-sliderbub{position:absolute;bottom:100%;margin-bottom:16px;transform:translateX(-50%);
+  background:#1c1c22;color:#fff;font-size:24px;font-weight:700;padding:6px 16px;border-radius:14px;
+  box-shadow:0 4px 14px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .12s;white-space:nowrap;}
+.cppwgen-sliderbub::after{content:'';position:absolute;top:100%;left:50%;transform:translateX(-50%);
+  border:7px solid transparent;border-top-color:#1c1c22;}
+.cppwgen-sliderbub.show{opacity:1;}
 
 /* Voice: concentric sonar rings behind a big mic. Rings are explicit circles
    (equal width/height) sized in JS from the panel's own content box, so they
@@ -3151,6 +3155,17 @@ function generatePassword(){
 }
 function showPwGen(){ panelTab='pwgen'; showClipboard(); }
 window.showPwGen=showPwGen;
+function computePwStrength(){
+  const poolSize=(pwUpper?24:0)+(pwLower?24:0)+(pwNumbers?8:0)+(pwSymbols?13:0)||26;
+  const bits = pwMode==='pin' ? pwPinLen*Math.log2(10)
+    : pwMode==='passphrase' ? pwWords*10.5+(pwAddNumber?6.5:0)
+    : pwLen*Math.log2(poolSize);
+  const capped = pwMode==='pin' ? Math.min(bits,27) : bits;
+  return capped<28 ? {label:'Weak',pct:22,color:'#FF5C5C'}
+    : capped<45 ? {label:'Fair',pct:45,color:'#FFA43D'}
+    : capped<65 ? {label:'Strong',pct:75,color:'#54E0B0'}
+    : {label:'Very Strong',pct:100,color:'#8E7BFF'};
+}
 function renderPwGenTab(){
   // Full-height three-column layout: the left/right button columns run the
   // whole panel height; the title, mode dial, password, strength meter and
@@ -3165,9 +3180,7 @@ function renderPwGenTab(){
 
   const top=document.createElement('div'); top.className='cppwgen-top';
   const ttl=document.createElement('div'); ttl.className='cppwgen-ttl'; ttl.textContent='Password Generator';
-  const xBtn=document.createElement('div'); xBtn.className='cppwgen-x'; xBtn.innerHTML=IC_X;
-  xBtn.addEventListener('click',()=>{ panelTab='clip'; buildClipboard(); });
-  top.append(ttl,xBtn);
+  top.appendChild(ttl);
   center.appendChild(top);
 
   // Mode picker: a horizontally-scrolling dock-magnified dial — the exact same
@@ -3227,28 +3240,21 @@ function renderPwGenTab(){
   // dictionary word contributes ~log2(pool) bits (pwPhraseWords() is a few
   // hundred entries; 10.5 is a conservative round-down), plus ~6.5 bits if a
   // trailing number is appended. PIN is capped "Weak" — digits-only by
-  // definition, however long.
-  const poolSize=(pwUpper?24:0)+(pwLower?24:0)+(pwNumbers?8:0)+(pwSymbols?13:0)||26;
-  const bits = pwMode==='pin' ? pwPinLen*Math.log2(10)
-    : pwMode==='passphrase' ? pwWords*10.5+(pwAddNumber?6.5:0)
-    : pwLen*Math.log2(poolSize);
-  const capped = pwMode==='pin' ? Math.min(bits,27) : bits;
-  const strength = capped<28 ? {label:'Weak',pct:22,color:'#FF5C5C'}
-    : capped<45 ? {label:'Fair',pct:45,color:'#FFA43D'}
-    : capped<65 ? {label:'Strong',pct:75,color:'#54E0B0'}
-    : {label:'Very Strong',pct:100,color:'#8E7BFF'};
+  // definition, however long. Recomputed live as the slider moves (see
+  // paintStrength below), not just once at render time.
   const strRow=document.createElement('div'); strRow.className='cppwgen-strength';
   const strTrack=document.createElement('div'); strTrack.className='cppwgen-strength-track';
   const strFill=document.createElement('div'); strFill.className='cppwgen-strength-fill';
-  strFill.style.width=strength.pct+'%'; strFill.style.background=strength.color;
   strTrack.appendChild(strFill);
-  const strLb=document.createElement('div'); strLb.className='cppwgen-strength-lb'; strLb.textContent=strength.label;
-  strLb.style.color=strength.color;
+  const strLb=document.createElement('div'); strLb.className='cppwgen-strength-lb';
   strRow.append(strTrack,strLb);
   center.appendChild(strRow);
 
+  const xBtn=stackBtn(right,'',false,()=>{ panelTab='clip'; buildClipboard(); });
+  xBtn.innerHTML=IC_X+'<span>Close</span>';
   const regen=stackBtn(right,'',false,()=>{
     generatePassword(); prevTxt.textContent=pwShow?pwCurrent:'•'.repeat(pwCurrent.length);
+    paintStrength();
     if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
   });
   regen.innerHTML=IC_REFRESH+'<span>New</span>';
@@ -3267,25 +3273,47 @@ function renderPwGenTab(){
   // Bottom: a real drag slider for length/word-count/digit-count, in place of
   // the old +/- stepper — meaning changes as the mode changes but the control
   // stays put, so switching modes doesn't move the thing your thumb is on.
+  // No text label — the pacifier/dumbbell end icons and the track's own
+  // strength-matched colour communicate "weak ↔ strong" instead, and a
+  // transient bubble (shown only while dragging) carries the exact number.
   const sliderBar=document.createElement('div'); sliderBar.className='cppwgen-sliderbar';
-  const sliderLb=document.createElement('div'); sliderLb.className='cppwgen-sliderlb';
+  const iconLo=document.createElement('div'); iconLo.className='cppwgen-sliderend'; iconLo.innerHTML=IC_PACIFIER;
+  const sliderTrack=document.createElement('div'); sliderTrack.className='cppwgen-slidertrack';
   const slider=document.createElement('input'); slider.type='range'; slider.className='cppwgen-slider';
-  const sliderVal=document.createElement('div'); sliderVal.className='cppwgen-sliderval';
-  const sliderCfg = pwMode==='passphrase' ? {label:'Words',min:3,max:8,val:pwWords}
-    : pwMode==='pin' ? {label:'Digits',min:4,max:12,val:pwPinLen}
-    : {label:'Length',min:8,max:64,val:pwLen};
-  sliderLb.textContent=sliderCfg.label;
+  const bubble=document.createElement('div'); bubble.className='cppwgen-sliderbub';
+  sliderTrack.append(slider,bubble);
+  const iconHi=document.createElement('div'); iconHi.className='cppwgen-sliderend'; iconHi.innerHTML=IC_DUMBBELL;
+  const sliderCfg = pwMode==='passphrase' ? {min:3,max:8,val:pwWords}
+    : pwMode==='pin' ? {min:4,max:12,val:pwPinLen}
+    : {min:8,max:64,val:pwLen};
   slider.min=sliderCfg.min; slider.max=sliderCfg.max; slider.value=sliderCfg.val;
-  sliderVal.textContent=sliderCfg.val;
+
+  function sliderPct(){ return ((+slider.value)-slider.min)/(slider.max-slider.min)*100; }
+  function positionBubble(){ bubble.style.left=sliderPct().toFixed(2)+'%'; bubble.textContent=slider.value; }
+  function paintStrength(){
+    const s=computePwStrength();
+    strFill.style.width=s.pct+'%'; strFill.style.background=s.color;
+    strLb.textContent=s.label; strLb.style.color=s.color;
+    const p=sliderPct().toFixed(2);
+    slider.style.setProperty('--sv',s.color);
+    slider.style.background='linear-gradient(to right,'+s.color+' 0%,'+s.color+' '+p+'%,rgba(255,255,255,.12) '+p+'%,rgba(255,255,255,.12) 100%)';
+  }
+  paintStrength(); positionBubble();
+
+  function hideBubble(){ bubble.classList.remove('show'); }
+  slider.addEventListener('pointerdown',()=>{ bubble.classList.add('show'); positionBubble(); });
   slider.addEventListener('input',()=>{
     const v=+slider.value;
     if(pwMode==='passphrase') pwWords=v; else if(pwMode==='pin') pwPinLen=v; else pwLen=v;
-    sliderVal.textContent=v;
+    positionBubble(); paintStrength();
     generatePassword();
     prevTxt.textContent=pwShow?pwCurrent:'•'.repeat(pwCurrent.length);
   });
-  slider.addEventListener('change',()=>{ if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
-  sliderBar.append(sliderLb,slider,sliderVal);
+  slider.addEventListener('change',()=>{ hideBubble(); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
+  slider.addEventListener('pointerup',hideBubble);
+  slider.addEventListener('pointercancel',hideBubble);
+  slider.addEventListener('blur',hideBubble);
+  sliderBar.append(iconLo,sliderTrack,iconHi);
   center.appendChild(sliderBar);
 
   generatePassword();
@@ -5084,6 +5112,8 @@ const IC_REFRESH='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" 
 const IC_COPY='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M6 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v2"/></g></svg>';
 const IC_SWAP='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13m0 0l-4-4m4 4l-4 4"/><path d="M20 16H7m0 0l4 4m-4-4l4-4"/></g></svg>';
 const IC_TRASH='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3"/><path d="M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/><path d="M10 11v6M14 11v6"/></g></svg>';
+const IC_PACIFIER='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><circle cx="12" cy="8" r="1.6" fill="currentColor" stroke="none"/><path d="M8.5 12.5C8 15 9.5 18 12 18s4-3 3.5-5.5"/><circle cx="12" cy="19.5" r="2"/></g></svg>';
+const IC_DUMBBELL='<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12h2.4M19.1 12h2.4"/><rect x="4.9" y="9" width="2.6" height="6" rx="1"/><rect x="16.5" y="9" width="2.6" height="6" rx="1"/><path d="M7.5 12h9"/></g></svg>';
 const VOICE_MIC='<svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>';
 // Per-tone icons for the AI action cards (rephrase / shorten / formal / casual / grammar).
 const AI_ICONS={
