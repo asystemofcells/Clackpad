@@ -1197,22 +1197,14 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpstked-hint{position:absolute;top:120px;left:0;right:0;text-align:center;color:rgba(255,255,255,.55);
   font-size:26px;pointer-events:none;padding:0 60px;}
 
-/* Password generator: a dock-magnified horizontal dial (mode picker, styled
+/* Password generator: full-height left/right button columns (character-set/
+   passphrase toggles, New/Copy/Use) flank a centre column holding everything
+   else stacked — the centred title, the dock-magnified mode dial (styled
    exactly like the keyboard's own suggestion strip — same applyMag/
-   padStripEnds machinery) where the suggestion strip would sit, above a
-   three-column body — toggles stacked left, the generated password centred
-   and prominent, New/Copy/Use stacked right to match — and a drag slider for
-   length/word-count/digit-count along the bottom. The key grid is fully
-   replaced, same covering-overlay mechanism the rest of the tools panel
-   already uses. */
-.cppwgen{flex:1;display:flex;flex-direction:column;min-height:0;}
-.cppwgen-top{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:26px 30px 10px;}
-.cppwgen-ttl{color:#f2f2f4;font-size:34px;font-weight:700;}
-.cppwgen-dial{flex:0 0 140px;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
-  -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);
-  mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);}
-.cppwgen-dial::-webkit-scrollbar{display:none;}
-.cppwgen-main{flex:1;min-height:0;display:flex;gap:16px;padding:6px 26px;}
+   padStripEnds machinery), the generated password, the strength meter, and
+   the length/word-count/digit-count slider. The key grid is fully replaced,
+   same covering-overlay mechanism the rest of the tools panel already uses. */
+.cppwgen{flex:1;min-height:0;display:flex;gap:16px;padding:16px 26px;}
 .cppwgen-side{flex:0 0 160px;display:flex;flex-direction:column;gap:14px;}
 .cppwgen-stackbtn{flex:1;border-radius:24px;background:rgba(255,255,255,.07);
   color:#8a8a92;font-size:27px;font-weight:700;letter-spacing:.01em;
@@ -1223,6 +1215,16 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cppwgen-stackbtn.primary{background:var(--v);color:#fff;border-color:transparent;}
 .cppwgen-stackbtn:active{filter:brightness(1.15);}
 .cppwgen-center{flex:1;min-width:0;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:22px;}
+.cppwgen-top{flex:0 0 auto;position:relative;padding:10px 60px 4px;}
+.cppwgen-ttl{color:#f2f2f4;font-size:34px;font-weight:700;text-align:center;}
+.cppwgen-x{position:absolute;top:0;right:0;width:52px;height:52px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;color:#c8c8d0;cursor:pointer;
+  background:rgba(255,255,255,.08);}
+.cppwgen-x svg{width:26px;height:26px;stroke:currentColor;fill:none;}
+.cppwgen-dial{flex:0 0 140px;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);}
+.cppwgen-dial::-webkit-scrollbar{display:none;}
 .cppwgen-bigpreview{display:flex;align-items:center;justify-content:center;gap:20px;
   background:rgba(255,255,255,.05);border-radius:26px;padding:44px 30px;}
 .cppwgen-bigtxt{flex:1;min-width:0;color:#f2f2f4;font-family:ui-monospace,monospace;font-size:40px;
@@ -3096,15 +3098,23 @@ function generatePassword(){
 function showPwGen(){ panelTab='pwgen'; showClipboard(); }
 window.showPwGen=showPwGen;
 function renderPwGenTab(){
+  // Full-height three-column layout: the left/right button columns run the
+  // whole panel height; the title, mode dial, password, strength meter and
+  // length slider all stack in the centre column between them.
   const wrap=document.createElement('div'); wrap.className='cppwgen';
-  const top=document.createElement('div'); top.className='cppwgen-top';
-  const ttl=document.createElement('div'); ttl.className='cppwgen-ttl'; ttl.textContent='Password Generator';
-  const xBtn=document.createElement('div'); xBtn.className='cpstked-tool'; xBtn.innerHTML=IC_X;
-  xBtn.addEventListener('click',()=>{ panelTab='clip'; buildClipboard(); });
-  top.append(ttl,xBtn);
-  wrap.appendChild(top);
+  const left=document.createElement('div'); left.className='cppwgen-side';
+  const center=document.createElement('div'); center.className='cppwgen-center';
+  const right=document.createElement('div'); right.className='cppwgen-side';
+  wrap.append(left,center,right);
 
   function rebuild(){ clipBodyEl.innerHTML=''; renderPwGenTab(); }
+
+  const top=document.createElement('div'); top.className='cppwgen-top';
+  const ttl=document.createElement('div'); ttl.className='cppwgen-ttl'; ttl.textContent='Password Generator';
+  const xBtn=document.createElement('div'); xBtn.className='cppwgen-x'; xBtn.innerHTML=IC_X;
+  xBtn.addEventListener('click',()=>{ panelTab='clip'; buildClipboard(); });
+  top.append(ttl,xBtn);
+  center.appendChild(top);
 
   // Mode picker: a horizontally-scrolling dock-magnified dial — the exact same
   // component the real keyboard's suggestion strip uses (applyMag/padStripEnds/
@@ -3119,7 +3129,7 @@ function renderPwGenTab(){
     it.addEventListener('click',()=>{ if(pwMode===m[0]) return; pwMode=m[0]; rebuild(); });
     dial.appendChild(it); dialItems.push([m[0],it]);
   });
-  wrap.appendChild(dial);
+  center.appendChild(dial);
   let dialSettleT=0;
   dial.addEventListener('scroll',()=>{
     applyMag(dial);
@@ -3129,17 +3139,6 @@ function renderPwGenTab(){
       if(hit&&hit[0]!==pwMode){ pwMode=hit[0]; rebuild(); }
     },160);
   },{passive:true});
-
-  // Three-column body: left = character-set / passphrase toggles (stacked,
-  // tall, one tap each), centre = the generated password itself (the thing
-  // you actually came here for gets the space), right = New/Copy/Use
-  // (stacked the same way as the left toggles for a matched identity).
-  const main=document.createElement('div'); main.className='cppwgen-main';
-  wrap.appendChild(main);
-  const left=document.createElement('div'); left.className='cppwgen-side';
-  const center=document.createElement('div'); center.className='cppwgen-center';
-  const right=document.createElement('div'); right.className='cppwgen-side';
-  main.append(left,center,right);
 
   function onlyOneCharsetOn(){ return [pwUpper,pwLower,pwNumbers,pwSymbols].filter(Boolean).length<=1; }
   function stackBtn(container,label,on,onToggle){
@@ -3233,7 +3232,7 @@ function renderPwGenTab(){
   });
   slider.addEventListener('change',()=>{ if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key'); });
   sliderBar.append(sliderLb,slider,sliderVal);
-  wrap.appendChild(sliderBar);
+  center.appendChild(sliderBar);
 
   generatePassword();
   prevTxt.textContent=pwShow?pwCurrent:'•'.repeat(pwCurrent.length);
