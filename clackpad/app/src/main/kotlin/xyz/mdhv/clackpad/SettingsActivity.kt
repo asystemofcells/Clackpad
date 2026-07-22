@@ -1790,9 +1790,35 @@ class SettingsActivity : Activity() {
         return row
     }
 
-    /** One gesture row: label + Hyle switch to arm/disarm it, and — only while
-     *  armed — an iOS-style vertical spin wheel (NumberPicker) below it to pick
-     *  which action it performs. Turning it off writes "none" to [key] but
+    /** Round on/off toggle used only in the Gestures section — a filled-circle
+     *  power button instead of the pill switch used everywhere else, since it
+     *  sits directly beside its action wheel rather than heading its own row. */
+    private fun roundToggle(checkedInit: Boolean, d: Float, onToggle: (Boolean) -> Unit): View {
+        val sz = (44*d).toInt()
+        var checked = checkedInit
+        val btn = android.widget.FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(sz, sz)
+            isClickable = true
+        }
+        val icon = iconView("ic_power", 20, Color.WHITE, d)
+        btn.addView(icon, android.widget.FrameLayout.LayoutParams(
+            (20*d).toInt(), (20*d).toInt(), Gravity.CENTER))
+        fun paint() {
+            btn.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                if (checked) setColor(ACCENT)
+                else { setColor(Color.parseColor("#121018")); setStroke((2*d).toInt().coerceAtLeast(1), Color.parseColor("#33313E")) }
+            }
+            icon.setColorFilter(if (checked) Color.WHITE else Color.parseColor("#6B6B78"))
+        }
+        paint()
+        btn.setOnClickListener { checked = !checked; paint(); onToggle(checked) }
+        return btn
+    }
+
+    /** One gesture row: label, then a round on/off button, then — immediately to
+     *  its right, only while armed — an iOS-style vertical spin wheel (NumberPicker)
+     *  to pick which action it performs. Turning it off writes "none" to [key] but
      *  remembers the last real action picked (in "${key}_action") so switching
      *  back on restores it instead of resetting to the top of the wheel. */
     private fun gestureToggleWheel(label: String, key: String, def: String, d: Float): View {
@@ -1803,23 +1829,15 @@ class SettingsActivity : Activity() {
         val lastAction = prefs.getString(actionKey, null)
             ?: cur.takeIf { it != "none" } ?: actions.first().first
 
-        val wrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, (14*d).toInt(), 0, 0)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (10*d).toInt(), 0, (10*d).toInt())
         }
-        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        header.addView(TextView(this).apply {
+        row.addView(TextView(this).apply {
             text = label; textSize = 15f; setTextColor(FG)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
 
-        val wheelCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            background = GradientDrawable().apply { cornerRadius = 14*d; setColor(CARD) }
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = (8*d).toInt() }
-            visibility = if (isOn) View.VISIBLE else View.GONE
-        }
         val picker = NumberPicker(android.view.ContextThemeWrapper(this, R.style.NumberPickerLight)).apply {
             minValue = 0; maxValue = actions.size - 1
             displayedValues = actions.map { it.second }.toTypedArray()
@@ -1831,24 +1849,27 @@ class SettingsActivity : Activity() {
                 notifyChanged()
             }
         }
-        wheelCard.addView(picker, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = (4*d).toInt(); bottomMargin = (4*d).toInt() })
+        val pickerWrap = android.widget.FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams((160*d).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { marginStart = (10*d).toInt() }
+            visibility = if (isOn) View.VISIBLE else View.INVISIBLE
+            addView(picker, android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
 
-        header.addView(hyleSwitch(isOn, d) { on ->
+        row.addView(roundToggle(isOn, d) { on ->
             if (on) {
                 val action = prefs.getString(actionKey, null) ?: actions.first().first
                 prefs.edit().putString(key, action).apply()
-                wheelCard.visibility = View.VISIBLE
+                pickerWrap.visibility = View.VISIBLE
             } else {
                 prefs.edit().putString(key, "none").apply()
-                wheelCard.visibility = View.GONE
+                pickerWrap.visibility = View.INVISIBLE
             }
             notifyChanged()
         })
-        wrap.addView(header)
-        wrap.addView(wheelCard)
-        return wrap
+        row.addView(pickerWrap)
+        return row
     }
 
     private fun buildGestures(d: Float) {
