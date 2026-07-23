@@ -1499,11 +1499,15 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);
   mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);}
 .cprbn.sc::-webkit-scrollbar{display:none;}
-/* Items are bottom-aligned and scale from a bottom baseline (centre item largest,
-   neighbours progressively smaller) — JS applyMag() sets per-item transform. */
+/* Items are bottom-aligned (baseline sits at the same row position) but scale
+   from their OWN centre, not the row's bottom edge — a bottom-anchored scale
+   grows purely upward, which reads as the word "rising" toward the centre
+   item, not just enlarging in place. Centre-anchored scale grows evenly in
+   both directions so the enlarge reads as pure size change. JS applyMag()
+   sets per-item transform. */
 .cprbn-sc{display:inline-flex;align-items:flex-end;height:100%;vertical-align:bottom;cursor:pointer;
   color:#cfcdda;opacity:.55;font-size:calc(50px*var(--sugg,1));font-weight:600;padding:0 22px 26px;white-space:nowrap;
-  transform-origin:center bottom;will-change:transform;line-height:1;
+  transform-origin:center;will-change:transform;line-height:1;
   text-shadow:0 2px 6px rgba(0,0,0,.7);}
 .cprbn-sc.pri{color:var(--v);opacity:1;font-weight:700;text-shadow:0 3px 10px rgba(0,0,0,.85),0 0 18px var(--vs);
   animation:priPulse 2.4s ease-in-out infinite;}
@@ -2233,11 +2237,14 @@ function adaptiveChars(){
 }
 
 let curWord='', portMode=false;
-/* Autocorrect memory: the last replacement we made (so a single backspace undoes
-   it, Gboard-style) and the set of originals the user has reverted this session
-   (never re-correct those again — fixes "it keeps changing my word back"). */
+/* Autocorrect memory: the last replacement we made, so a single backspace right
+   after it undoes it, Gboard-style. This is intentionally NOT sticky beyond
+   that one instance — an earlier version also permanently blacklisted the
+   reverted word for the rest of the session, which meant typing the exact
+   same typo again later silently stopped autocorrecting at all, with no
+   visible reason. Undoing a bad correction should just undo it, not opt the
+   word out of autocorrect forever. */
 let lastCorrection=null;
-const revertedWords=new Set();
 let keyMode='letters';
 let lpStripEl=null, lpClickBoxEl=null, lpModeTogEl=null, lpAltBtn=null, lpCtrlBtn=null, landStripMode='text', landPortActive=false;
 let portEmoji=false, orbEl=null, emojiCatEl=null, padBloomEl=null;   // portrait: emoji flag + cursor orb + category picker + dot-grid bloom overlay
@@ -2963,8 +2970,6 @@ function correctionFor(w){
   // Personal exception list: words autocorrect must never touch (names, slang,
   // project jargon the user actually types on purpose).
   if(typeof NO_CORRECT!=='undefined'&&NO_CORRECT.has(w)) return null;
-  // Words the user reverted earlier this session — they meant it; leave it be.
-  if(revertedWords.has(w)) return null;
   if(TYPO[w]) return TYPO[w];
   const strength=CFG.acStrength||'balanced';
   if(strength==='gentle') return null;
@@ -3850,7 +3855,6 @@ function doDeleteBack(){
       if(bridge){ for(let i=0;i<to.length+1;i++) bridge.deleteBack(); bridge.commitText(from); }
       typedBuffer=typedBuffer.slice(0,-(to.length+1))+from;
       curWord=from.toLowerCase();
-      revertedWords.add(lastCorrection.from);
       lastCorrection=null;
       if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del');
       refreshSugg(); return;
