@@ -453,6 +453,7 @@ class SettingsActivity : Activity() {
         SearchEntry("appearance", "Keys and case colour", "Keys & Case Colour", "theme colour color colourway colorway black silver violet forest skin"),
         SearchEntry("appearance", "Keycap shape", "Keycap Shape", "keys form soft sharp angled silhouette bevel style"),
         SearchEntry("appearance", "Keycap legend", "Keycap Legend", "blank braille stealth glyph letters printed hidden low contrast dots"),
+        SearchEntry("appearance", "Space bar animation", "Space Bar Animation", "artisan spacebar glow pulse fire flame burst scene animated cap"),
         SearchEntry("appearance", "Glide trail", "Glide Trail", "swipe trace comet colour color length ribbon gesture typing"),
         SearchEntry("appearance", "Fret colour", "Fret Colour", "bars metallic silver gold strips dividers colour color"),
         SearchEntry("appearance", "Glyph colour", "Glyph Colour", "letters font text print colour color brightness glow gradient shimmer shift effect"),
@@ -1053,6 +1054,15 @@ class SettingsActivity : Activity() {
             Opt("braille","Braille", seg = "Braille"),
             Opt("stealth","Stealth", seg = "Stealth")
         ), d, "What's printed on the letter keys. Blank removes the glyph entirely. Braille swaps it for the matching braille cell. Stealth keeps the letter but low-contrast, barely visible until you look closely."))
+
+        add(carSelect("Space Bar Animation", "space_anim", "none", listOf(
+            Opt("none","Off", seg = "Off"),
+            Opt("glow","Glow", seg = "Glow"),
+            Opt("pulse","Pulse", seg = "Pulse"),
+            Opt("fire","Fire", seg = "Fire"),
+            Opt("burst","Burst", seg = "Burst"),
+            Opt("scene","Scene", seg = "Scene")
+        ), d, "An animated artisan look for the space bar cap. Glow/Pulse/Fire run continuously; Burst and Scene play a one-off animation each time you press space."))
 
         add(sectionHeader("Keys & Case Colour", d))
         add(carSelect(null, "colorway", "black", listOf(

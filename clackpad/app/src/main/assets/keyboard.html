@@ -860,6 +860,64 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
    linear-gradient(var(--key-tint),var(--key-tint)),
    linear-gradient(180deg,#a6a6a6,#6e6e6e 9%,#565656 34%,#4e4e4e 64%,#454545);
   box-shadow:inset 0 2px 1px rgba(255,255,255,.4),inset 0 -3px 5px rgba(0,0,0,.5),0 3px 4px rgba(0,0,0,.5);}
+
+/* Animated "artisan" space bar caps (Settings > Appearance > Space Bar
+   Animation). glow/pulse/fire are a continuous overlay CHILD appended in
+   mkCPkey (.spfx, absolutely positioned over the whole cap — .cpk is already
+   position:absolute so it's a valid positioning context with no extra rule
+   needed) so they render identically regardless of key style, instead of
+   fighting each style's own box-shadow/pseudo-elements. burst/scene are
+   one-shot children created by fireSpaceOneShot() on each press and removed
+   on a timer — see setPress() in mkCPkey. */
+.spfx{position:absolute;inset:0;pointer-events:none;z-index:2;border-radius:inherit;overflow:visible;}
+.spfx-glow{animation:spGlow 3.4s ease-in-out infinite;}
+@keyframes spGlow{
+  0%,100%{box-shadow:0 0 14px 2px rgba(142,123,255,.35);}
+  50%{box-shadow:0 0 34px 7px rgba(142,123,255,.7);}
+}
+.spfx-pulse{animation:spPulse 2s ease-in-out infinite;}
+@keyframes spPulse{
+  0%,100%{box-shadow:0 0 18px 3px #8E7BFF;}
+  33%{box-shadow:0 0 40px 9px #FF5CA2;}
+  66%{box-shadow:0 0 40px 9px #3DA5FF;}
+}
+.spfx-fire{overflow:visible;}
+.spflame{position:absolute;bottom:8%;width:13%;height:44%;border-radius:50% 50% 50% 50% / 60% 60% 40% 40%;
+  background:linear-gradient(0deg,#ff3d00 0%,#ff8f00 45%,#ffd54f 80%,#fff59d 100%);
+  opacity:.92;transform-origin:bottom center;animation:spFlame 1.1s ease-in-out infinite;
+  box-shadow:0 0 10px 2px rgba(255,111,0,.5);}
+.spflame.f1{left:6%;  height:36%; animation-delay:-.10s;}
+.spflame.f2{left:24%; height:50%; animation-delay:-.55s;}
+.spflame.f3{left:43%; height:58%; animation-delay:-.20s;}
+.spflame.f4{left:62%; height:48%; animation-delay:-.70s;}
+.spflame.f5{left:80%; height:38%; animation-delay:-.35s;}
+@keyframes spFlame{
+  0%,100%{transform:scaleY(1) scaleX(1) rotate(-3deg);opacity:.85;}
+  50%{transform:scaleY(1.2) scaleX(.88) rotate(4deg);opacity:1;}
+}
+.spone{position:absolute;inset:0;pointer-events:none;z-index:3;overflow:visible;}
+.spone-burst{}
+.spburst{position:absolute;left:50%;top:50%;width:11px;height:11px;border-radius:50%;
+  background:radial-gradient(circle,#fff 0%,var(--v) 55%,transparent 100%);
+  transform:translate(-50%,-50%);animation:spBurst .5s ease-out forwards;}
+@keyframes spBurst{
+  0%{transform:translate(-50%,-50%) translate(0,0) scale(1);opacity:1;}
+  100%{transform:translate(-50%,-50%) translate(var(--dx),var(--dy)) scale(.2);opacity:0;}
+}
+.spone-scene{display:flex;align-items:center;justify-content:center;}
+/* Travel is kept SMALL and vertical-centred: the cap's own clip-path (the
+   trapezoid space silhouette) clips anything that strays outside its own
+   box, so the sprite has to pop-and-fade WITHIN the cap's bounds rather than
+   floating off above it like it would on an unclipped element. */
+.spone-scene .spscene-sprite{position:absolute;bottom:50%;color:#FFD54F;width:30px;height:30px;
+  filter:drop-shadow(0 0 6px rgba(255,213,79,.7));animation:spScenePop .8s cubic-bezier(.3,1.4,.4,1) forwards;}
+.spone-scene .spscene-sprite svg{width:100%;height:100%;}
+@keyframes spScenePop{
+  0%{transform:translateY(0) scale(.2) rotate(0deg);opacity:0;}
+  35%{transform:translateY(-14px) scale(1.15) rotate(140deg);opacity:1;}
+  70%{transform:translateY(-18px) scale(1) rotate(220deg);opacity:1;}
+  100%{transform:translateY(-22px) scale(.6) rotate(320deg);opacity:0;}
+}
 /* Punc row keys — slightly dimmer face */
 .cpk.cppunc span{font-size:58px;color:#d8d8d8;}
 .cpk.glyph span{font-size:52px;}
@@ -2407,6 +2465,7 @@ const CFG={
   keySound:'off',            // key click sound: 'off'|'clack'|'thock'|'tick'|'system'|'custom'
   keyStyle:'soft',           // LETTER keycap shape: soft | sharp | angled | candy | jelly | jellybean | blocky | holo
   legendStyle:'printed',     // keycap LEGEND: printed (default) | blank (no glyph) | braille (Unicode braille cells) | stealth (dark-on-dark, barely visible)
+  spaceAnim:'none',          // animated "artisan" space bar cap: none (default) | glow | pulse | fire | burst | scene
   capSize:1.0,               // candy/jelly cap art scale within its cell (0.75-1.15)
   rowGap:8,                  // inter-row gap for NO-FRET styles (candy/jelly/holo), px
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
@@ -4382,12 +4441,36 @@ function showKeyPopup(x,y,w,h,ch){
 }
 function hideKeyPopup(){ if(kbPopupEl) kbPopupEl.style.display='none'; }
 
+/* Space-bar "burst"/"scene" artisan effects: one-shot, fired per press (see
+   setPress in mkCPkey), never left in the DOM — appended, animated, then
+   removed on a timer matching the CSS animation duration below. */
+const SPACE_SCENE_ICON='<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2Z"/></svg>';
+function fireSpaceOneShot(el,kind){
+  const fx=document.createElement('div'); fx.className='spone spone-'+kind;
+  if(kind==='burst'){
+    let dots='';
+    for(let i=0;i<8;i++){
+      // Flattened ellipse, not a circle: the cap's own clip-path is much wider
+      // than it is tall, so an equal-radius burst would clip its top/bottom
+      // particles away entirely.
+      const ang=(i/8)*360*Math.PI/180, dx=(Math.cos(ang)*64).toFixed(1), dy=(Math.sin(ang)*26).toFixed(1);
+      dots+='<span class="spburst" style="--dx:'+dx+'px;--dy:'+dy+'px;animation-delay:'+(i*8)+'ms"></span>';
+    }
+    fx.innerHTML=dots;
+    setTimeout(()=>{ fx.remove(); },560);
+  } else {
+    fx.innerHTML='<span class="spscene-sprite">'+SPACE_SCENE_ICON+'</span>';
+    setTimeout(()=>{ fx.remove(); },900);
+  }
+  el.appendChild(fx);
+}
 function mkCPkey(opt){
   const {x,y,w,h,p,a,fn,right,icon,row,col,slot,isPunc,isSym}=opt;
   const d=document.createElement('button'); d.type='button';
   const isLetter=!fn&&!!p&&!isPunc&&!isSym;   // alphabetic keys get the soft/sharp style
   const isEnter=fn===ENTER;
-  d.className='cpk'+(right?' r':'')+(fn==='space'?' cpspace':'')+(isPunc?' cppunc':'')+(isLetter?' letterkey':'')+(isEnter?' cpenter':'')+(fn===BKSP?' cpbksp':'');
+  const spaceAnimCls=(fn==='space'&&CFG.spaceAnim&&CFG.spaceAnim!=='none')?(' spanim-'+CFG.spaceAnim):'';
+  d.className='cpk'+(right?' r':'')+(fn==='space'?' cpspace':'')+spaceAnimCls+(isPunc?' cppunc':'')+(isLetter?' letterkey':'')+(isEnter?' cpenter':'')+(fn===BKSP?' cpbksp':'');
   d.style.cssText='left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px';
   // Column index, for keyStyles whose cap shape varies by column (e.g. the
   // "jelly" smile-curve arc). Harmless on every other shape.
@@ -4398,6 +4481,20 @@ function mkCPkey(opt){
   if(isEnter){ d.innerHTML=enterIcon(); }
   else if(icon){ d.innerHTML=icon; }
   else { span=document.createElement('span'); span.textContent=p||''; d.appendChild(span); }
+
+  // Animated "artisan" space cap — continuous effects (glow/pulse/fire) are a
+  // separate absolutely-positioned overlay CHILD, not styling on .cpk.cpspace
+  // itself. Candy/jelly/holo each draw their own cap via ::before/::after (and
+  // jelly uses BOTH slots already), so piggybacking on box-shadow there would
+  // either lose a specificity fight (candy/jelly explicitly zero it out) or
+  // have nowhere left to attach (no third pseudo-element). An overlay child
+  // works identically across every key style with one implementation.
+  if(fn==='space' && (CFG.spaceAnim==='glow'||CFG.spaceAnim==='pulse'||CFG.spaceAnim==='fire')){
+    const fx=document.createElement('div'); fx.className='spfx spfx-'+CFG.spaceAnim;
+    if(CFG.spaceAnim==='fire') fx.innerHTML='<span class="spflame f1"></span><span class="spflame f2"></span>'+
+      '<span class="spflame f3"></span><span class="spflame f4"></span><span class="spflame f5"></span>';
+    d.appendChild(fx);
+  }
 
   let reg=null;
   if(!fn&&p){
@@ -4435,6 +4532,7 @@ function mkCPkey(opt){
   let tid=-1, sx=0, sy=0, lx=0, ly=0, touchFired=false, held=false, holdT=0;
   const setPress=v=>{
     d.classList.toggle('pressed',v);
+    if(v&&fn==='space'&&(CFG.spaceAnim==='burst'||CFG.spaceAnim==='scene')) fireSpaceOneShot(d,CFG.spaceAnim);
     if(v&&reg&&CFG.popup){
       let pc=reg.p||'';
       if(keyMode==='sym'){ const g=glyphFor(reg); pc=(held&&SYM_VAR[g])?SYM_VAR[g]:g; }
