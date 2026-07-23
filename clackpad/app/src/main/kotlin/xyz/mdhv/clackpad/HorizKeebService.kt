@@ -1841,6 +1841,7 @@ class HorizKeebService : InputMethodService() {
             .let { if (it in KbConfig.KEY_STYLES) it else "soft" }
         val legendStyle  = KbConfig.legendStyle(p)
         val spaceAnim    = KbConfig.spaceAnim(p)
+        val chinMode     = KbConfig.chinMode(p)
         val glideColor   = (p.getString("glide_color", "") ?: "").replace("\"", "")
         val glideLen     = p.getFloat("glide_len", 1.0f)
         val swipeAcross  = (p.getString("swipe_across", "glide") ?: "glide")
@@ -1878,7 +1879,7 @@ class HorizKeebService : InputMethodService() {
         val voiceHold    = p.getBoolean("voice_hold_mode", false)
         val navLabelMode = (p.getString("nav_label_mode", "both") ?: "both")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
-            """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
+            """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
             """"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","enterAction":"$enterAction",""" +
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +

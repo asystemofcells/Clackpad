@@ -462,6 +462,7 @@ class SettingsActivity : Activity() {
         SearchEntry("appearance", "CAPS-lock light", "CAPS-lock Light", "indicator lamp led battery underglow shift caps"),
         SearchEntry("appearance", "Bottom chin", "Bottom Chin", "bar bottom area height zoom watermark"),
         SearchEntry("appearance", "Chin decoration", "Chin Decoration", "stickers background image leather carbon marble customise"),
+        SearchEntry("appearance", "Chin display", "Chin Display", "dot matrix led marquee ticker clock word meter eq equalizer airport stock display"),
         SearchEntry("appearance", "Trackpad row layout", "Trackpad Row", "function row icons rearrange order drag customise toolbar"),
         SearchEntry("trackpad", "Cursor control", "Cursor Control", "trackpad trackball joystick pointer mouse pad cursor off"),
         SearchEntry("trackpad", "Precision bloom", "Precision Bloom", "dot grid magnifier overlay zoom fine control"),
@@ -1222,6 +1223,16 @@ class SettingsActivity : Activity() {
             })
         }
         add(intSlider("Chin height", "chin_h", 36, 120, 64, d, null))
+
+        add(carSelect("Chin Display", "chin_mode", "off", listOf(
+            Opt("off","Off", seg = "Off"),
+            Opt("text","Text", seg = "Text"),
+            Opt("marquee","Marquee", seg = "Marquee"),
+            Opt("clock","Clock", seg = "Clock"),
+            Opt("word","Word", seg = "Word"),
+            Opt("meter","Meter", seg = "Meter"),
+            Opt("eq","EQ", seg = "EQ")
+        ), d, "Swap the plain engraved chin for a live dot-matrix display. Text holds your chin text steady; Marquee crawls it across like an airport board; Clock shows the live time; Word spells out whatever you're currently typing; Meter is a bar graph that reacts to your typing speed; EQ is a stylised ambient bar animation (not real audio). The caps-lock light hides itself automatically while a display is active."))
 
         add(sectionHeader("Chin Decoration", d, "Tap an emoji to drop it on the chin, then arrange it right in the preview below: drag to move, drag the violet corner handle to resize & rotate, tap × to remove."))
         add(stickerPalette(d))

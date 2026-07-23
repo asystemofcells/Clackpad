@@ -38,6 +38,16 @@ object KbConfig {
     fun spaceAnim(p: SharedPreferences): String =
         (p.getString("space_anim", "none") ?: "none").let { if (it in SPACE_ANIMS) it else "none" }
 
+    /** Dot-matrix chin display — an alternate look for the always-present chin
+     *  band, drawn on a canvas instead of the plain engraved label. "off" keeps
+     *  the classic engraved-text chin (chinLabel/chinText). No layout impact
+     *  (chinH/chinShown are unaffected). "eq" is a stylised ambient bar dance,
+     *  not real system-audio capture. */
+    val CHIN_MODES = setOf("off", "text", "marquee", "clock", "word", "meter", "eq")
+
+    fun chinMode(p: SharedPreferences): String =
+        (p.getString("chin_mode", "off") ?: "off").let { if (it in CHIN_MODES) it else "off" }
+
     /**
      * The flexible function-row layout (CSV of shift/sym/emoji/tools/hand/punct/
      * ctrl/alt/pad/blank). Prefers the new "row_items" pref; if unset, derives it
@@ -187,6 +197,7 @@ object KbConfig {
             .let { if (it in KEY_STYLES) it else "soft" }
         val legendStyle  = legendStyle(p)
         val spaceAnim    = spaceAnim(p)
+        val chinMode     = chinMode(p)
         val glideColor   = (p.getString("glide_color", "") ?: "").replace("\"", "")
         val glideLen     = p.getFloat("glide_len", 1.0f)
         val swipeAcross  = (p.getString("swipe_across", "glide") ?: "glide")
@@ -221,7 +232,7 @@ object KbConfig {
         val voiceHold    = p.getBoolean("voice_hold_mode", false)
         val navLabelMode = (p.getString("nav_label_mode", "both") ?: "both")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
-            """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$padOn,""" +
+            """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","toolbarPad":$padOn,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","enterAction":"$enterAction",""" +
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +

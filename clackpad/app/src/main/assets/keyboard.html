@@ -414,6 +414,10 @@ html.icon-glow .cpfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
 .cpchin.cpchin-tip{text-transform:none;font-size:24px;font-weight:600;letter-spacing:.05em;
   color:var(--v);text-shadow:0 0 10px var(--vs);animation:chinFlash 1.3s ease-in-out infinite;}
 @keyframes chinFlash{0%,100%{opacity:.5}50%{opacity:1}}
+/* Dot-matrix chin (item 1): the canvas replaces the plain engraved text;
+   the chin's own flex centring lays it out identically either way. */
+.cpchin.cpchin-dm-on{padding-bottom:0;}
+.cpchin-dm{display:block;}
 
 /* CAPS-lock indicator: a soft-grey plastic tab flush under the spacebar, rounded
    at the bottom, with an LED behind it that lights up when caps-lock is on. */
@@ -2369,6 +2373,7 @@ let landPadEngaged=false, landPadFinish=null;
   document.addEventListener('visibilitychange',()=>{ if(document.hidden) net(null); });
 })();
 let chinEl=null, menuEl=null, tpadEl=null, kbPopupEl=null, capsBarEl=null, caseBgEl=null;
+let chinCanvas=null, chinCtx=null, chinAnimId=null, chinClockTimer=null, chinMarqueeX=0, chinMeterCols=null, chinLastWord='';
 let batteryLevel=-1, batteryCharging=false;
 function updateCapsBar(){
   if(!capsBarEl) return;
@@ -2418,6 +2423,7 @@ const CFG={
   chin:false,
   chinText:'',
   chinH:64,
+  chinMode:'off', // dot-matrix chin display: off (default) | text | marquee | clock | word | meter | eq
   toolbarPad:false,
   autocap:true,
   dblspace:true,
@@ -2653,6 +2659,226 @@ function startChinTips(el){
     setTimeout(()=>{ if(el.isConnected){ el.classList.remove('cpchin-tip'); el.textContent=base; } }, 4500);
   }, 17000);
 }
+
+/* ── Dot-matrix chin display (item 1) ─────────────────────────────────────
+   An alternate, user-selectable look for the chin band: instead of the
+   plain engraved label, a canvas draws an airport/stock-ticker-style dot
+   grid. CFG.chinMode picks the mode:
+     text    - CFG.chinText (or the engraved label) held static, gently
+               breathing in brightness.
+     marquee - the same string crawling continuously right-to-left.
+     clock   - live HH:MM with a blinking colon.
+     word    - the word currently being typed (falls back to the last
+               completed word, then the label, when the buffer is empty).
+     meter   - bars that spike on every key press and decay — a typing-
+               activity meter, not audio.
+     eq      - a stylised, purely ambient bar-dance. This is NOT real
+               system-audio capture (that needs Android's
+               AudioPlaybackCapture API + MediaProjection consent + a
+               foreground service — a separate, much bigger feature) — it's
+               a decorative "it looks alive" visualizer.
+   "off" (default) keeps the classic engraved chin untouched. */
+const DOT_FONT_W=5, DOT_FONT_H=7;
+const DOT_FONT={
+  ' ':['.....','.....','.....','.....','.....','.....','.....'],
+  'A':['.###.','#...#','#...#','#####','#...#','#...#','#...#'],
+  'B':['####.','#...#','#...#','####.','#...#','#...#','####.'],
+  'C':['.####','#....','#....','#....','#....','#....','.####'],
+  'D':['###..','#..#.','#...#','#...#','#...#','#..#.','###..'],
+  'E':['#####','#....','#....','####.','#....','#....','#####'],
+  'F':['#####','#....','#....','####.','#....','#....','#....'],
+  'G':['.####','#....','#....','#.###','#...#','#...#','.####'],
+  'H':['#...#','#...#','#...#','#####','#...#','#...#','#...#'],
+  'I':['#####','..#..','..#..','..#..','..#..','..#..','#####'],
+  'J':['..###','...#.','...#.','...#.','...#.','#..#.','.##..'],
+  'K':['#...#','#..#.','#.#..','##...','#.#..','#..#.','#...#'],
+  'L':['#....','#....','#....','#....','#....','#....','#####'],
+  'M':['#...#','##.##','#.#.#','#...#','#...#','#...#','#...#'],
+  'N':['#...#','##..#','#.#.#','#..##','#...#','#...#','#...#'],
+  'O':['.###.','#...#','#...#','#...#','#...#','#...#','.###.'],
+  'P':['####.','#...#','#...#','####.','#....','#....','#....'],
+  'Q':['.###.','#...#','#...#','#...#','#.#.#','#..#.','.##.#'],
+  'R':['####.','#...#','#...#','####.','#.#..','#..#.','#...#'],
+  'S':['.####','#....','#....','.###.','....#','....#','####.'],
+  'T':['#####','..#..','..#..','..#..','..#..','..#..','..#..'],
+  'U':['#...#','#...#','#...#','#...#','#...#','#...#','.###.'],
+  'V':['#...#','#...#','#...#','#...#','#...#','.#.#.','..#..'],
+  'W':['#...#','#...#','#...#','#.#.#','#.#.#','##.##','#...#'],
+  'X':['#...#','#...#','.#.#.','..#..','.#.#.','#...#','#...#'],
+  'Y':['#...#','#...#','.#.#.','..#..','..#..','..#..','..#..'],
+  'Z':['#####','....#','...#.','..#..','.#...','#....','#####'],
+  '0':['.###.','#...#','#..##','#.#.#','##..#','#...#','.###.'],
+  '1':['..#..','.##..','..#..','..#..','..#..','..#..','#####'],
+  '2':['.###.','#...#','....#','...#.','..#..','.#...','#####'],
+  '3':['.###.','#...#','....#','..##.','....#','#...#','.###.'],
+  '4':['...#.','..##.','.#.#.','#..#.','#####','...#.','...#.'],
+  '5':['#####','#....','####.','....#','....#','#...#','.###.'],
+  '6':['..##.','.#...','#....','####.','#...#','#...#','.###.'],
+  '7':['#####','....#','...#.','..#..','.#...','.#...','.#...'],
+  '8':['.###.','#...#','#...#','.###.','#...#','#...#','.###.'],
+  '9':['.###.','#...#','#...#','.####','....#','...#.','.##..'],
+  '.':['.....','.....','.....','.....','.....','.....','..#..'],
+  ',':['.....','.....','.....','.....','.....','..#..','.#...'],
+  '!':['..#..','..#..','..#..','..#..','..#..','.....','..#..'],
+  '?':['.###.','#...#','....#','..##.','..#..','.....','..#..'],
+  ':':['.....','..#..','.....','.....','..#..','.....','.....'],
+  "'":['..#..','..#..','.....','.....','.....','.....','.....'],
+  '-':['.....','.....','.....','#####','.....','.....','.....']
+};
+function textDotsGrid(text){
+  const chars=(text||' ').toString().toUpperCase().split('');
+  const rows=[]; for(let r=0;r<DOT_FONT_H;r++) rows.push([]);
+  chars.forEach((ch,i)=>{
+    const g=DOT_FONT[ch]||DOT_FONT[' '];
+    for(let r=0;r<DOT_FONT_H;r++) for(let c=0;c<DOT_FONT_W;c++) rows[r].push(g[r][c]==='#'?1:0);
+    if(i<chars.length-1) for(let r=0;r<DOT_FONT_H;r++) rows[r].push(0);
+  });
+  return rows;
+}
+/* Paints the whole dot grid in one pass: onSet(col,row) returns a 0..1
+   brightness (0/near-0 dots render as a dim, always-visible "unlit" dot —
+   the real airport-board look — rather than disappearing entirely). */
+function chinDrawDots(ctx,w,h,onSet){
+  const P=7, R=2.1;
+  const cols=Math.floor(w/P), rows=Math.floor(h/P);
+  const offX=(w-cols*P)/2+P/2, offY=(h-rows*P)/2+P/2;
+  const rgb=hexRGB(CFG.glowColor||'#8E7BFF');
+  ctx.clearRect(0,0,w,h);
+  for(let r=0;r<rows;r++){
+    for(let c=0;c<cols;c++){
+      const b=Math.max(0,Math.min(1,onSet(c,r)));
+      ctx.fillStyle=b<=0.03?'rgba('+rgb+',0.08)':'rgba('+rgb+','+b+')';
+      ctx.beginPath(); ctx.arc(offX+c*P,offY+r*P,R,0,Math.PI*2); ctx.fill();
+    }
+  }
+  return {cols,rows};
+}
+function chinTextSource(){ return (CFG.chinText&&CFG.chinText.trim())?CFG.chinText:chinLabel(); }
+function renderChinTextMode(ctx,w,h,text,mul){
+  mul=mul==null?1:mul;
+  const grid=textDotsGrid(text);
+  const gw=grid[0]?grid[0].length:0, gh=DOT_FONT_H;
+  const {cols,rows}=chinGridDims(w,h);
+  const startCol=Math.floor((cols-gw)/2), startRow=Math.floor((rows-gh)/2);
+  chinDrawDots(ctx,w,h,(c,r)=>{
+    const gc=c-startCol, gr=r-startRow;
+    if(gr<0||gr>=gh||gc<0||gc>=gw) return 0;
+    return grid[gr][gc]*mul;
+  });
+}
+function chinGridDims(w,h){ const P=7; return {cols:Math.floor(w/P),rows:Math.floor(h/P)}; }
+function renderChinMarqueeFrame(ctx,w,h,text){
+  const grid=textDotsGrid(text+'   ');
+  const gw=grid[0]?grid[0].length:1, gh=DOT_FONT_H;
+  const {cols,rows}=chinGridDims(w,h);
+  const startRow=Math.floor((rows-gh)/2);
+  chinMarqueeX+=0.28; if(chinMarqueeX>=gw) chinMarqueeX-=gw;
+  chinDrawDots(ctx,w,h,(c,r)=>{
+    const gr=r-startRow; if(gr<0||gr>=gh) return 0;
+    let gc=Math.floor(c+chinMarqueeX)%gw; if(gc<0) gc+=gw;
+    return grid[gr][gc];
+  });
+}
+function renderChinClockFrame(ctx,w,h){
+  const now=new Date();
+  const hh=String(now.getHours()).padStart(2,'0'), mm=String(now.getMinutes()).padStart(2,'0');
+  const sep=(now.getSeconds()%2===0)?':':' ';
+  renderChinTextMode(ctx,w,h,hh+sep+mm);
+}
+function chinWordText(){
+  if(curWord&&curWord.length){ chinLastWord=curWord; return curWord; }
+  return chinLastWord||chinLabel();
+}
+function updateChinWordDisplay(){
+  if(!chinCanvas||!chinCtx||CFG.chinMode!=='word') return;
+  renderChinTextMode(chinCtx,chinCanvas.width,chinCanvas.height,chinWordText());
+}
+/* Typing-activity meter (item 1d): every key press spikes a small cluster
+   of bars, which then decay each frame — reacts to how fast/hard you're
+   typing, not to audio. */
+function chinKeyActivityPing(){
+  if(CFG.chinMode!=='meter'||!chinMeterCols||!chinMeterCols.length) return;
+  const n=chinMeterCols.length, center=Math.floor(Math.random()*n), spread=Math.max(2,Math.floor(n*0.12));
+  for(let i=-spread;i<=spread;i++){
+    const idx=center+i; if(idx<0||idx>=n) continue;
+    const amt=(1-Math.abs(i)/spread)*(0.6+Math.random()*0.4);
+    chinMeterCols[idx]=Math.min(1,chinMeterCols[idx]+amt);
+  }
+}
+function renderChinMeterFrame(ctx,w,h){
+  const {cols,rows}=chinGridDims(w,h);
+  if(!chinMeterCols||chinMeterCols.length!==cols) chinMeterCols=new Array(cols).fill(0);
+  chinDrawDots(ctx,w,h,(c,r)=>{
+    const lvl=chinMeterCols[c]||0, barRows=Math.round(lvl*rows);
+    return (rows-r)<=barRows?Math.max(0.3,lvl):0;
+  });
+  for(let i=0;i<chinMeterCols.length;i++) chinMeterCols[i]*=0.90;
+}
+/* Ambient "EQ" look (item 1a) — a stylised bar dance, deliberately NOT wired
+   to real audio (see the header comment above). */
+function renderChinEqFrame(ctx,w,h,t){
+  const {cols,rows}=chinGridDims(w,h);
+  chinDrawDots(ctx,w,h,(c,r)=>{
+    const phase=c*0.55;
+    const v=(Math.sin(t*0.0022+phase)+Math.sin(t*0.0037+phase*1.7)*0.6+1.3)/2.9;
+    const lvl=Math.max(0,Math.min(1,v)), barRows=Math.round(lvl*rows);
+    return (rows-r)<=barRows?lvl:0;
+  });
+}
+function stopChinAnimation(){
+  if(chinAnimId){ cancelAnimationFrame(chinAnimId); chinAnimId=null; }
+  if(chinClockTimer){ clearInterval(chinClockTimer); chinClockTimer=null; }
+}
+function initChinCanvas(el){
+  const w=KBW, h=Math.round(CFG.chinH||64);
+  chinCanvas=document.createElement('canvas'); chinCanvas.className='cpchin-dm';
+  chinCanvas.style.cssText='display:block;width:'+w+'px;height:'+h+'px;';
+  chinCanvas.width=w; chinCanvas.height=h;
+  el.appendChild(chinCanvas);
+  chinCtx=chinCanvas.getContext('2d');
+}
+function startChinDotLoop(el){
+  stopChinAnimation();
+  initChinCanvas(el);
+  const mode=CFG.chinMode;
+  if(mode==='clock'){
+    const tick=()=>{ if(chinCanvas&&chinCanvas.isConnected) renderChinClockFrame(chinCtx,chinCanvas.width,chinCanvas.height); };
+    tick(); chinClockTimer=setInterval(tick,1000);
+  } else if(mode==='word'){
+    updateChinWordDisplay();
+  } else if(mode==='text'){
+    const start=performance.now();
+    const loop=(t)=>{
+      if(!chinCanvas||!chinCanvas.isConnected){ chinAnimId=null; return; }
+      renderChinTextMode(chinCtx,chinCanvas.width,chinCanvas.height,chinTextSource(),0.72+0.28*Math.sin((t-start)*0.0016));
+      chinAnimId=requestAnimationFrame(loop);
+    };
+    chinAnimId=requestAnimationFrame(loop);
+  } else if(mode==='marquee'){
+    chinMarqueeX=0;
+    const loop=()=>{
+      if(!chinCanvas||!chinCanvas.isConnected){ chinAnimId=null; return; }
+      renderChinMarqueeFrame(chinCtx,chinCanvas.width,chinCanvas.height,chinTextSource());
+      chinAnimId=requestAnimationFrame(loop);
+    };
+    chinAnimId=requestAnimationFrame(loop);
+  } else if(mode==='meter'){
+    chinMeterCols=null;
+    const loop=()=>{
+      if(!chinCanvas||!chinCanvas.isConnected){ chinAnimId=null; return; }
+      renderChinMeterFrame(chinCtx,chinCanvas.width,chinCanvas.height);
+      chinAnimId=requestAnimationFrame(loop);
+    };
+    chinAnimId=requestAnimationFrame(loop);
+  } else if(mode==='eq'){
+    const loop=(t)=>{
+      if(!chinCanvas||!chinCanvas.isConnected){ chinAnimId=null; return; }
+      renderChinEqFrame(chinCtx,chinCanvas.width,chinCanvas.height,t);
+      chinAnimId=requestAnimationFrame(loop);
+    };
+    chinAnimId=requestAnimationFrame(loop);
+  }
+}
 computeLayout();
 
 /* Dock magnification: the candidate nearest the strip centre is largest, the
@@ -2747,6 +2973,7 @@ function padDialEnds(strip){
   strip.appendChild(mk(rh));
 }
 function refreshSugg(){
+  if(CFG.chinMode==='word') updateChinWordDisplay();
   if(landPortActive){ updateLandStrip(); return; }
   if(!portMode||!ribbonEl) return;
   if(CFG.suggRow===false){ ribbonEl.style.display='none'; return; }   // row hidden by setting
@@ -4532,6 +4759,7 @@ function mkCPkey(opt){
   let tid=-1, sx=0, sy=0, lx=0, ly=0, touchFired=false, held=false, holdT=0;
   const setPress=v=>{
     d.classList.toggle('pressed',v);
+    if(v) chinKeyActivityPing();
     if(v&&fn==='space'&&(CFG.spaceAnim==='burst'||CFG.spaceAnim==='scene')) fireSpaceOneShot(d,CFG.spaceAnim);
     if(v&&reg&&CFG.popup){
       let pc=reg.p||'';
@@ -4644,6 +4872,7 @@ function closeMenu(){ if(menuEl) menuEl.classList.remove('show'); }
 function buildPortrait(){
   stopDelRepeat();   // a rebuild destroys the backspace element mid-hold; cancel any repeat first
   glideCanvas=null; glideCtx=null; clearGlideTrail();
+  stopChinAnimation(); chinCanvas=null; chinCtx=null;
   landPortActive=false;
   keyReg.length=0;
   numpadEl=null;   // canvas is being rebuilt; buildNumpad() will create fresh
@@ -5022,7 +5251,10 @@ function buildPortrait(){
   /* CAPS-lock LED tab — flush under the spacebar, centred on it, hanging into
      the bezel above the chin. Lights up (capsColor) when caps-lock is on. */
   capsBarEl=null;
-  if(CFG.capsBar!==false){
+  // Auto-hidden (without touching the underlying capsBar preference) whenever
+  // a dot-matrix chin mode is active — the LED tab visually collides with the
+  // chin display sitting right below it.
+  if(CFG.capsBar!==false && (!CFG.chinMode || CFG.chinMode==='off')){
     // Jelly's space bar is CSS-dropped 19px (matching its column arc's
     // deepest point, see .cpkb.jelly .cpk.cpspace) - follow it down here
     // too, or the LED tab is left behind and fuses into the cap's new position.
@@ -5060,10 +5292,16 @@ function buildPortrait(){
     const skinned=!!(CFG.chinBg);
     chinEl.style.cssText='top:'+(skinned?BEZEL_Y:(BEZEL_Y+BEZEL))+'px;height:'+
       (skinned?(BEZEL+CFG.chinH):CFG.chinH)+'px'+(skinned?(';padding-top:'+BEZEL+'px'):'');
-    chinEl.textContent=chinLabel();
     kb.appendChild(chinEl);
     applyChinSkin(chinEl);
-    startChinTips(chinEl);
+    if(CFG.chinMode && CFG.chinMode!=='off'){
+      // Dot-matrix mode replaces the plain engraved label with a live canvas.
+      chinEl.classList.add('cpchin-dm-on'); chinEl.textContent='';
+      startChinDotLoop(chinEl);
+    } else {
+      chinEl.classList.remove('cpchin-dm-on'); chinEl.textContent=chinLabel();
+      startChinTips(chinEl);
+    }
     // Emoji sticker decorations sit over the whole chin band (incl. the bezel).
     renderChinStickers(kb, BEZEL_Y, KBH-BEZEL_Y);
     // Settings preview: magnified sticker-editing stage with a minimap. Only when
