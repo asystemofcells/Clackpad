@@ -452,6 +452,7 @@ class SettingsActivity : Activity() {
         SearchEntry("keys", "Ctrl key combos", "Ctrl Key Combos", "shortcuts copy paste cut select all undo redo control commands custom keyboard shortcuts"),
         SearchEntry("appearance", "Keys and case colour", "Keys & Case Colour", "theme colour color colourway colorway black silver violet forest skin"),
         SearchEntry("appearance", "Keycap shape", "Keycap Shape", "keys form soft sharp angled silhouette bevel style"),
+        SearchEntry("appearance", "Keycap legend", "Keycap Legend", "blank braille stealth glyph letters printed hidden low contrast dots"),
         SearchEntry("appearance", "Glide trail", "Glide Trail", "swipe trace comet colour color length ribbon gesture typing"),
         SearchEntry("appearance", "Fret colour", "Fret Colour", "bars metallic silver gold strips dividers colour color"),
         SearchEntry("appearance", "Glyph colour", "Glyph Colour", "letters font text print colour color brightness glow gradient shimmer shift effect"),
@@ -1045,6 +1046,13 @@ class SettingsActivity : Activity() {
             visibility = if (KbConfig.keyStyle(prefs) in setOf("candy", "jelly")) View.VISIBLE else View.GONE
         }
         add(capSizeRow!!)
+
+        add(carSelect("Keycap Legend", "legend_style", "printed", listOf(
+            Opt("printed","Printed", seg = "Printed"),
+            Opt("blank","Blank", seg = "Blank"),
+            Opt("braille","Braille", seg = "Braille"),
+            Opt("stealth","Stealth", seg = "Stealth")
+        ), d, "What's printed on the letter keys. Blank removes the glyph entirely. Braille swaps it for the matching braille cell. Stealth keeps the letter but low-contrast, barely visible until you look closely."))
 
         add(sectionHeader("Keys & Case Colour", d))
         add(carSelect(null, "colorway", "black", listOf(
@@ -2911,7 +2919,7 @@ class SettingsActivity : Activity() {
         // silver base), same asset as the launcher/store icon. Never the monochrome
         // vector: that rendered as a bare white asterisk ("wrong/white logo").
         val logoId = resources.getIdentifier("clackpad_logo", "drawable", packageName)
-            .takeIf { it != 0 } ?: resources.getIdentifier("ic_launcher_monochrome", "drawable", packageName)
+            .takeIf { it != 0 } ?: resources.getIdentifier("ic_launcher_foreground", "mipmap", packageName)
         if (logoId != 0) {
             box.addView(ImageView(this).apply {
                 setImageResource(logoId)

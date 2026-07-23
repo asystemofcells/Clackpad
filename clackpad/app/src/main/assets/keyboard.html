@@ -866,6 +866,31 @@ html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
 /* Active emoji-category key (emoji mode) — violet glow + ring */
 .cpk.ecatactive{box-shadow:inset 0 0 0 2px var(--v),0 0 14px 1px var(--vs);}
 
+/* Legend style — ORTHOGONAL to both key style (a class on .cpkb) and colourway
+   (a data-cw attribute): a third independent attribute, [data-legend], set by
+   applyLegendStyle(). "blank" just hides the glyph (works for every style with
+   one rule, since it doesn't care what colour the hidden text would have been).
+   "braille" is a textContent substitution (see brailleFor/glyphFor) plus a
+   smaller font-size per style (braille cells read wider than a single Latin
+   letter at the same size). "stealth" keeps the letters but recolours them to
+   sit close to each style's own cap-face tone — candy/jelly hardcode their own
+   span colour (and again under the black colourway) so each needs its own
+   override to actually win; the base rule alone only covers soft/sharp/angled/
+   holo, which just inherit the shared --glyph token. */
+[data-legend=blank] .cpk span,[data-legend=blank] .lport-key span{visibility:hidden;}
+[data-legend=braille] .cpk span{font-size:42px;}
+[data-legend=braille] .cpkb.candy .cpk.letterkey span:not(.cpka){font-size:36px;}
+[data-legend=braille] .cpkb.jelly .cpk.letterkey span:not(.cpka){font-size:32px;}
+[data-legend=stealth] .cpk.letterkey span:not(.cpka){color:#5c5c5c;text-shadow:none;opacity:.9;}
+[data-legend=stealth] .cpkb.candy .cpk.letterkey span:not(.cpka),
+[data-legend=stealth] .cpkb.candy .cpk.letterkey.r span:not(.cpka){color:#c9ccd2;}
+[data-legend=stealth] .cpkb.jelly .cpk.letterkey span:not(.cpka),
+[data-legend=stealth] .cpkb.jelly .cpk.letterkey.r span:not(.cpka){color:#dedede;}
+[data-cw=black][data-legend=stealth] .cpkb.candy .cpk.letterkey span:not(.cpka),
+[data-cw=black][data-legend=stealth] .cpkb.candy .cpk.letterkey.r span:not(.cpka){color:#333338;}
+[data-cw=black][data-legend=stealth] .cpkb.jelly .cpk.letterkey span:not(.cpka),
+[data-cw=black][data-legend=stealth] .cpkb.jelly .cpk.letterkey.r span:not(.cpka){color:#2a2a2e;}
+
 /* Ctrl engaged: mapped combo keys light their glyphs so the available commands
    are visible at a glance; a pill above the ctrl key confirms the mode. */
 .cpk.letterkey.ctrlhi,.lport-key.ctrlhi{filter:brightness(1.22);}
@@ -2372,6 +2397,7 @@ const CFG={
   modSymbols:false,          // ctrl/alt labels: false = text, true = Mac glyphs ⌃/⌥
   keySound:'off',            // key click sound: 'off'|'clack'|'thock'|'tick'|'system'|'custom'
   keyStyle:'soft',           // LETTER keycap shape: soft | sharp | angled | candy | jelly | jellybean | blocky | holo
+  legendStyle:'printed',     // keycap LEGEND: printed (default) | blank (no glyph) | braille (Unicode braille cells) | stealth (dark-on-dark, barely visible)
   capSize:1.0,               // candy/jelly cap art scale within its cell (0.75-1.15)
   rowGap:8,                  // inter-row gap for NO-FRET styles (candy/jelly/holo), px
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
@@ -3587,6 +3613,7 @@ function glyphFor(reg){
   // Keycap case: 'capsOnKeys' (default) always shows uppercase glyphs like a
   // classic hardware keyboard; when off, caps follow the shift/caps-lock state
   // (lowercase at rest, uppercase while shifted) as on the stock soft keyboards.
+  if(CFG.legendStyle==='braille' && !reg.isPunc && !reg.isSym) return brailleFor(reg.p);
   if(CFG.capsOnKeys===false && !(shiftOn||capsLock)) return reg.p.toLowerCase();
   return reg.p.toUpperCase();
 }
@@ -4026,6 +4053,17 @@ function applyColorway(cw){
   CFG.colorway=cw||'silver';
   document.documentElement.setAttribute('data-cw',CFG.colorway);
 }
+/* Standard English Grade-1 braille alphabet (Unicode U+2800 block). Legend-style
+   substitution only ever needs a-z — punctuation/symbols/alt-corner glyphs are
+   left printed as-is (see brailleFor callers). */
+const BRAILLE_MAP={a:'⠁',b:'⠃',c:'⠉',d:'⠙',e:'⠑',f:'⠋',g:'⠛',h:'⠓',i:'⠊',j:'⠚',
+  k:'⠅',l:'⠇',m:'⠍',n:'⠝',o:'⠕',p:'⠏',q:'⠟',r:'⠗',s:'⠎',t:'⠞',
+  u:'⠥',v:'⠧',w:'⠺',x:'⠭',y:'⠽',z:'⠵'};
+function brailleFor(letter){ return BRAILLE_MAP[letter.toLowerCase()]||letter; }
+function applyLegendStyle(ls){
+  CFG.legendStyle=ls||'printed';
+  document.documentElement.setAttribute('data-legend',CFG.legendStyle);
+}
 function applyFretColorway(fc){
   CFG.fretColorway=fc||'silver';
   document.documentElement.setAttribute('data-fret',CFG.fretColorway);
@@ -4171,6 +4209,7 @@ function applyConfig(cfg){
   WORDS2 = LANG_DICTS[CFG.lang2] || [];   // 6d second-language suggestions
   applyDict();                            // compose base + add-on dictionary packs
   applyColorway(CFG.colorway);
+  applyLegendStyle(CFG.legendStyle);
   applyFretColorway(CFG.fretColorway);
   applyTrackpadColorway(CFG.trackpadColorway);
   applyTrackballChrome(CFG.trackballChrome);
@@ -4369,8 +4408,10 @@ function mkCPkey(opt){
         if(altEl){ altEl.textContent=p; altEl.style.display='block'; }  // letter to corner
       } else {
         // Keycap case follows the capsOnKeys setting (uppercase always, or lower
-        // at rest / upper while shifted — see glyphFor()).
-        if(span) span.textContent=(CFG.capsOnKeys===false && !(shiftOn||capsLock))?p.toLowerCase():p.toUpperCase();
+        // at rest / upper while shifted — see glyphFor()); braille legend ignores
+        // case entirely (a braille cell has no upper/lower form).
+        if(span) span.textContent=(CFG.legendStyle==='braille')?brailleFor(p)
+          :(CFG.capsOnKeys===false && !(shiftOn||capsLock))?p.toLowerCase():p.toUpperCase();
         if(altEl){ altEl.textContent=a; altEl.style.display=CFG.altGlyphs?'block':'none'; }
       }
     };
