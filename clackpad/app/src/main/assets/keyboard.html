@@ -2548,6 +2548,7 @@ const CFG={
   acUndoFlash:false,         // visible tap-to-undo pill after every autocorrect, alongside the silent one-shot backspace revert
   smartPaste:true,           // auto-clean pasted text: trim, plain-ASCII quotes/dashes, strip URL tracking params
   inlineCalc:true,           // trailing "=" after a math expression or unit conversion auto-replaces it with the result
+  autoIndent:true,           // Enter carries over the current line's leading whitespace, +1 level after an opening bracket
   capSize:1.0,               // candy/jelly cap art scale within its cell (0.75-1.15)
   rowGap:8,                  // inter-row gap for NO-FRET styles (candy/jelly/holo), px
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
@@ -4245,6 +4246,25 @@ function handleListContinue(){
   }
   return false;
 }
+/** Auto-indent (value-add): Enter carries over the current line's leading
+ *  whitespace, plus one extra level (2 spaces) if that line ends with an
+ *  opening bracket. Only fires when there's actually something to carry —
+ *  a genuinely single-line field can't have accumulated an indented line to
+ *  begin with, so this can't misfire there the way a blanket newline-insert
+ *  would. */
+function handleAutoIndent(){
+  if(CFG.autoIndent===false||!bridge) return false;
+  let before=''; try{ before=realBefore(220)||''; }catch(e){ return false; }
+  const line=before.slice(before.lastIndexOf('\n')+1);
+  const m=line.match(/^(\s*)/);
+  let indent=m?m[1]:'';
+  const lastCh=line.replace(/\s+$/,'').slice(-1);
+  if(lastCh==='{'||lastCh==='['||lastCh==='(') indent+='  ';
+  if(!indent) return false;
+  bridge.commitText('\n'+indent);
+  typedBuffer=''; curWord=''; checkAutoCap(); refreshSugg();
+  return true;
+}
 /** After a comma, auto-insert a trailing space so you get ", " without reaching
  *  for the spacebar. Skipped if a space is already the previous char. */
 function autoSpaceComma(ch){
@@ -4461,6 +4481,7 @@ function onFn(fn){
       return;
     }
     if(handleListContinue()) return;
+    if(handleAutoIndent()) return;
     if(bridge) bridge.pressEnter(); typedBuffer=''; curWord=''; checkAutoCap(); refreshSugg(); return;
   }
   if(fn===SHIFT) { setShift(!shiftOn); repaintKeys(); return; }

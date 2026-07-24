@@ -480,6 +480,7 @@ class SettingsActivity : Activity() {
         SearchEntry("typing", "Autocorrect", null, "spelling correction typos fix words strength aggressive gentle"),
         SearchEntry("typing", "Smart paste cleanup", "Smart Paste Cleanup", "clean paste trim quotes dashes url tracking params utm strip"),
         SearchEntry("typing", "Inline calculator", "Inline Calculator", "math equation compute solve unit convert km mi kg lb celsius fahrenheit offline"),
+        SearchEntry("typing", "Auto-indent", "Auto-indent", "code editor indentation bracket brace enter newline whitespace developer"),
         SearchEntry("typing", "Dictionary size", "Dictionary Size", "compact full glide word list vocabulary size reference"),
         SearchEntry("typing", "Extra dictionaries", "Extra Dictionaries", "tech slang names words packs vocabulary"),
         SearchEntry("typing", "Personal dictionary", "Personal Dictionary", "my words custom add learn vocabulary"),
@@ -2034,6 +2035,8 @@ class SettingsActivity : Activity() {
             "A dismissable \"Undo\" pill in the suggestion strip every time a word is corrected, alongside the existing shortcut (one backspace right after also undoes it). Off by default since it'd flash on every correction — turn on if you'd rather have a visible, tappable confirmation."))
         add(boolCar("Auto-close brackets", "auto_pair", true, d, "Typing ( [ { drops in the matching closer; typing the closer when it's next steps over it."))
         add(boolCar("Continue lists", "list_continue", true, d, "Enter inside a bullet/numbered list adds the next marker; an empty marker ends it."))
+        add(boolCar("Auto-indent", "auto_indent", true, d,
+            "Enter carries over the current line's leading whitespace, plus one extra level (2 spaces) if that line ends with an opening bracket ({, [, or (). Bracket/quote skip-over — typing a closer that's already expected steps over it instead of duplicating it — is always on via Auto-close brackets above."))
         add(boolCar("Smart paste cleanup", "smart_paste", true, d,
             "Auto-cleans pasted text: trims stray whitespace, turns smart quotes/dashes into plain ASCII, and strips tracking parameters (utm_*, fbclid, gclid…) from any URL. Applies to both the clipboard panel and Ctrl+V."))
         add(boolCar("Inline calculator", "inline_calc", true, d,
