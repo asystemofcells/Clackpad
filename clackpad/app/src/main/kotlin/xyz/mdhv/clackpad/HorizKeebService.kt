@@ -104,6 +104,27 @@ class HorizKeebService : InputMethodService() {
     private val CODE_PACKAGES = listOf(
         "termux", "com.github", "vscode", "code.dev", "jetbrains", "android.studio",
         "com.google.android.apps.nbu", "com.server", "ssh", "juno", "spck", "acode", "quoda")
+    // App-aware profiles (value-add): the focused app's package name (set in
+    // onStartInputView), used to look up a per-app accent-colour override.
+    private var currentPkg = ""
+
+    /** Parses the "pkgsubstring=#RRGGBB" lines from the app_profiles pref. */
+    private fun appProfilesList(): List<Pair<String, String>> {
+        val raw = prefs().getString("app_profiles", "") ?: ""
+        return raw.lines().mapNotNull { line ->
+            val idx = line.indexOf('=')
+            if (idx <= 0) return@mapNotNull null
+            val pkg = line.substring(0, idx).trim().lowercase()
+            val color = line.substring(idx + 1).trim()
+            if (pkg.isEmpty() || !color.matches(Regex("#[0-9A-Fa-f]{6}"))) null else pkg to color
+        }
+    }
+
+    /** First app_profiles entry whose package substring matches the focused app. */
+    private fun appProfileColorFor(pkg: String): String? {
+        if (pkg.isEmpty()) return null
+        return appProfilesList().firstOrNull { pkg.contains(it.first) }?.second
+    }
 
     // Trackpad → text-cursor accumulators (CSS px).
     private var tpAccX = 0f
@@ -1545,6 +1566,7 @@ class HorizKeebService : InputMethodService() {
         // IDE/terminal apps); there's no manual toggle.
         val pkg = info?.packageName ?: ""
         currentCodeMode = CODE_PACKAGES.any { pkg.contains(it) }
+        currentPkg = pkg.lowercase()
         // Reuse the existing docked WebView across input restarts (e.g. pressing
         // "send" restarts the field) — rebuilding it reloaded the page and caused a
         // visible flash. Only rebuild on first show or a real orientation flip;
@@ -1988,7 +2010,10 @@ class HorizKeebService : InputMethodService() {
         val primaryEffect= (p.getString("primary_effect", "none") ?: "none")
         val altColor     = (p.getString("alt_color", "") ?: "").replace("\"", "")
         val altEffect    = (p.getString("alt_effect", "none") ?: "none")
-        val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
+        // App-aware profiles (value-add): a per-app accent-colour override for the
+        // currently focused app, layered on top of the user's chosen glow colour.
+        val glowColor    = (appProfileColorFor(currentPkg)
+            ?: (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF")).replace("\"", "")
         val glyphBright  = p.getFloat("glyph_bright", 1.0f)
         val capsOnKeys   = p.getBoolean("caps_on_keys", true)
         val capsBar      = p.getBoolean("caps_bar", true)

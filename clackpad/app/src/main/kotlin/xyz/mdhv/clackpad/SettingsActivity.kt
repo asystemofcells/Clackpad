@@ -461,6 +461,7 @@ class SettingsActivity : Activity() {
         SearchEntry("appearance", "Reduce motion", "Reduce Motion", "accessibility animation off calm still vestibular motion sensitive"),
         SearchEntry("appearance", "Alt symbol glyphs", "Alt Symbol Glyphs", "corner symbols small characters colour color effect"),
         SearchEntry("appearance", "Glow and accent colour", "Glow / Accent Colour", "highlight suggestions accent violet tint colour color"),
+        SearchEntry("appearance", "App Profiles", "App Profiles", "per app accent colour package name termux slack discord auto switch context aware profile"),
         SearchEntry("appearance", "CAPS-lock light", "CAPS-lock Light", "indicator lamp led battery underglow shift caps"),
         SearchEntry("appearance", "Bottom chin", "Bottom Chin", "bar bottom area height zoom watermark"),
         SearchEntry("appearance", "Chin decoration", "Chin Decoration", "stickers background image leather carbon marble customise"),
@@ -1265,6 +1266,20 @@ class SettingsActivity : Activity() {
             Opt("#FF7AB6","Pink", swatch = 0xFFFF7AB6.toInt()),
             Opt("#FFA43D","Amber", swatch = 0xFFFFA43D.toInt())
         ), d, "Secondary colour for suggestions, the trackball orb, highlights and glows.", caseInsensitive = true, picker = true))
+
+        add(sectionHeader("App Profiles", d,
+            "Give specific apps their own accent colour — recognised the same way code-aware mode already recognises IDE/terminal apps (by package name)."))
+        add(EditText(this).apply {
+            setText(prefs.getString("app_profiles", "") ?: "")
+            hint = "termux=#39FF14\ncom.slack=#4A154B\ncom.discord=#5865F2"
+            setTextColor(FG); setHintTextColor(Color.parseColor("#555566")); textSize = 15f
+            setBackgroundColor(CARD)
+            setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3
+            addTextChangedListener(simpleWatcher { prefs.edit().putString("app_profiles", it).apply(); notifyChanged() })
+        })
+        add(hint("One per line as packagenamepart=#RRGGBB — a substring match against the focused app's package name (e.g. \"termux\" matches com.termux). The first matching line's colour overrides Glow / Accent Colour above for as long as that app is focused. The Settings preview above can't show this live since it isn't inside a real app.", d))
 
         add(boolCar("Suggestion row", "sugg_row", true, d,
             "Off removes the word/emoji strip entirely; the keyboard gets shorter. Emoji and symbols stay reachable from the tools panel and the emoji key."))
