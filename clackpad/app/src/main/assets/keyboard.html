@@ -1257,6 +1257,20 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpxform-pill{padding:20px 30px;border-radius:16px;background:#1c1c22;color:#e8e6f5;
   font-size:30px;font-weight:600;border:1px solid #2a2738;cursor:pointer;}
 .cpxform-pill:active{background:#26242f;border-color:var(--v);}
+.cpmacro-recrow{display:flex;flex-wrap:wrap;gap:14px;align-items:center;}
+.cpmacro-rec{color:#ff6b6b;}
+.cpmacro-rec.on{background:#2a1418;border-color:#ff6b6b;}
+.cpmacro-nameinput{flex:1;min-width:220px;padding:18px 24px;border-radius:16px;background:#1c1c22;
+  color:#e8e6f5;font-size:28px;border:1px solid #2a2738;}
+.cpmacro-list{display:flex;flex-direction:column;gap:12px;}
+.cpmacro-empty{color:#6b6878;font-size:24px;padding:10px 4px;}
+.cpmacro-row{display:flex;align-items:center;gap:14px;padding:18px 26px;border-radius:16px;
+  background:#1c1c22;border:1px solid #2a2738;}
+.cpmacro-name{flex:1;color:#e8e6f5;font-size:28px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cpmacro-act{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:26px;cursor:pointer;background:#26242f;}
+.cpmacro-act.play{color:#54E0B0;}
+.cpmacro-act.del{color:#ff6b6b;}
 
 /* Shared illustrated empty state (GIFs / Stickers tabs: nothing added yet). */
 .cpempty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:20px 60px;min-height:0;cursor:pointer;}
@@ -5884,7 +5898,8 @@ function buildClipboard(){
   // Sign stays.
   const nav=document.createElement('div'); nav.className='cpclip-nav';
   const NAV_TABS=[['clip','Clipboard',IC.clip],['gif','GIFs','GIF'],['sym','Symbols',IC.sym],
-    ['ai','AI',IC.ai],['xform','Transform','Tt'],['dev','Dev','{}'],['sticker','Stickers',IC.sticker],['voice','Voice',IC.mic],['sign','Sign',IC.pen]];
+    ['ai','AI',IC.ai],['xform','Transform','Tt'],['dev','Dev','{}'],['macro','Macros','●'],
+    ['sticker','Stickers',IC.sticker],['voice','Voice',IC.mic],['sign','Sign',IC.pen]];
   // Icon+text (default), icon-only, or text-only — user preference, applies
   // to the whole bar including Back for a consistent look.
   const navMode=CFG.navLabelMode||'both';
@@ -5912,6 +5927,7 @@ function buildClipboard(){
   if(panelTab==='ai'){ renderAiTab(); return; }
   if(panelTab==='xform'){ renderTransformTab(); return; }
   if(panelTab==='dev'){ renderDevTab(); return; }
+  if(panelTab==='macro'){ renderMacroTab(); return; }
   if(panelTab==='sticker'){ renderStickersTab(); return; }
   if(panelTab==='stickeredit'){ renderStickerEditorTab(); return; }
   if(panelTab==='pwgen'){ renderPwGenTab(); return; }
@@ -6267,6 +6283,109 @@ function renderDevTab(){
     grid2.appendChild(pill);
   });
   wrap.append(hdr1,grid1,hdr2,grid2);
+  clipBodyEl.appendChild(wrap);
+}
+/* ── Macro recorder & playback (value-add) ────────────────────────────────
+   Wraps the handful of bridge calls that already carry every text/cursor
+   action (typed chars, punctuation, symbols, snippet expansions,
+   transforms, dev-tab pills, calculator results, autocorrect…) so recording
+   captures the whole action surface without touching every call site.
+   Saved macros persist in the WebView's own localStorage — the same
+   durable, per-app data dir the GIF/sticker favourites already use. */
+let macroRecording=false;
+let macroSteps=[];
+let macroUiState='idle';   // 'idle' | 'recording' | 'naming'
+const MACRO_HOOK_METHODS=['commitText','typeKey','deleteBack','deleteForward','moveCursor'];
+const macroOrigFns={};
+function macroInstallHooks(){
+  if(!bridge) return;
+  MACRO_HOOK_METHODS.forEach(name=>{
+    if(macroOrigFns[name]||typeof bridge[name]!=='function') return;
+    macroOrigFns[name]=bridge[name].bind(bridge);
+    bridge[name]=function(){
+      const args=Array.prototype.slice.call(arguments);
+      if(macroRecording) macroSteps.push({m:name,a:args});
+      return macroOrigFns[name].apply(bridge,args);
+    };
+  });
+}
+function macroKey(){ return 'clackpad_macros'; }
+function getMacros(){ try{ return JSON.parse(localStorage.getItem(macroKey())||'{}')||{}; }catch(e){ return {}; } }
+function saveMacro(name,steps){
+  const all=getMacros(); all[name]=steps;
+  try{ localStorage.setItem(macroKey(), JSON.stringify(all)); }catch(e){}
+}
+function deleteMacro(name){
+  const all=getMacros(); delete all[name];
+  try{ localStorage.setItem(macroKey(), JSON.stringify(all)); }catch(e){}
+}
+function playMacro(name){
+  const steps=getMacros()[name]; if(!steps||!steps.length) return;
+  macroInstallHooks();
+  steps.forEach(s=>{
+    const fn=macroOrigFns[s.m]; if(typeof fn==='function') fn.apply(bridge,s.a);
+  });
+  if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+}
+function startMacroRecording(){
+  macroInstallHooks();
+  macroRecording=true; macroSteps=[];
+}
+function stopMacroRecording(name){
+  macroRecording=false;
+  if(name&&macroSteps.length) saveMacro(name,macroSteps.slice());
+  macroSteps=[];
+}
+function renderMacroTab(){
+  const wrap=document.createElement('div'); wrap.className='cpxform-wrap';
+  const hdr=document.createElement('div'); hdr.className='cpxform-hdr'; hdr.textContent='Record';
+  const recRow=document.createElement('div'); recRow.className='cpmacro-recrow';
+  if(macroUiState==='recording'){
+    const stopBtn=document.createElement('div'); stopBtn.className='cpxform-pill cpmacro-rec on';
+    stopBtn.textContent='● Stop ('+macroSteps.length+' step'+(macroSteps.length===1?'':'s')+')';
+    stopBtn.addEventListener('click',()=>{ macroUiState='naming'; renderMacroTab(); });
+    recRow.appendChild(stopBtn);
+  } else if(macroUiState==='naming'){
+    const input=document.createElement('input'); input.className='cpmacro-nameinput';
+    input.placeholder='Macro name…'; input.maxLength=24;
+    const saveBtn=document.createElement('div'); saveBtn.className='cpxform-pill'; saveBtn.textContent='Save';
+    saveBtn.addEventListener('click',()=>{
+      const name=(input.value||'').trim();
+      if(name) stopMacroRecording(name); else { macroRecording=false; macroSteps=[]; }
+      macroUiState='idle'; renderMacroTab();
+    });
+    const discardBtn=document.createElement('div'); discardBtn.className='cpxform-pill'; discardBtn.textContent='Discard';
+    discardBtn.addEventListener('click',()=>{ macroRecording=false; macroSteps=[]; macroUiState='idle'; renderMacroTab(); });
+    recRow.append(input,saveBtn,discardBtn);
+  } else {
+    const recBtn=document.createElement('div'); recBtn.className='cpxform-pill cpmacro-rec'; recBtn.textContent='● Record new macro';
+    recBtn.addEventListener('click',()=>{ startMacroRecording(); macroUiState='recording'; renderMacroTab(); });
+    recRow.appendChild(recBtn);
+  }
+  wrap.append(hdr,recRow);
+
+  const hdr2=document.createElement('div'); hdr2.className='cpxform-hdr'; hdr2.textContent='Saved Macros';
+  const list=document.createElement('div'); list.className='cpmacro-list';
+  const macros=getMacros();
+  const names=Object.keys(macros);
+  if(!names.length){
+    const empty=document.createElement('div'); empty.className='cpmacro-empty';
+    empty.textContent='No macros yet — record a sequence above, then replay it here any time.';
+    list.appendChild(empty);
+  } else {
+    names.forEach(name=>{
+      const row=document.createElement('div'); row.className='cpmacro-row';
+      const label=document.createElement('div'); label.className='cpmacro-name';
+      label.textContent=name+' ('+macros[name].length+')';
+      const playBtn=document.createElement('div'); playBtn.className='cpmacro-act play'; playBtn.textContent='▶';
+      playBtn.addEventListener('click',()=>playMacro(name));
+      const delBtn=document.createElement('div'); delBtn.className='cpmacro-act del'; delBtn.textContent='✕';
+      delBtn.addEventListener('click',()=>{ deleteMacro(name); renderMacroTab(); });
+      row.append(label,playBtn,delBtn);
+      list.appendChild(row);
+    });
+  }
+  wrap.append(hdr2,list);
   clipBodyEl.appendChild(wrap);
 }
 /** "AI" tab: a row of tall action cards (rewrite/tone), or (no model) the carousel. */

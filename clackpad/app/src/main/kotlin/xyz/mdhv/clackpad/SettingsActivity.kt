@@ -491,6 +491,7 @@ class SettingsActivity : Activity() {
         SearchEntry("typing", "Voice, stickers and sign", "Voice, Stickers & Sign", "dictation speech speak microphone sign signature stickers"),
         SearchEntry("typing", "Transform tab", "Voice, Stickers & Sign", "uppercase lowercase title camel snake kebab pascal constant case url base64 json encode decode sort dedupe lines"),
         SearchEntry("typing", "Dev tab", "Voice, Stickers & Sign", "code symbols punctuation ligatures arrow fat arrow triple equals not equals brackets braces dev symbol row programming"),
+        SearchEntry("typing", "Macros tab", "Voice, Stickers & Sign", "macro recorder record replay playback automate repeat keystrokes shortcut"),
         SearchEntry("typing", "Snippets", "Snippets", "text expansion shortcuts abbreviation macros templates"),
         SearchEntry("feedback", "Vibration on keypress", null, "haptics buzz vibrate feedback touch"),
         SearchEntry("feedback", "Haptics intensity", null, "vibration strength power buzz level"),
@@ -2122,9 +2123,10 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Voice, Stickers & Sign", d))
         val micOk = androidx.core.content.ContextCompat.checkSelfPermission(
             this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        add(hint("Open the keyboard's tools panel; it has Voice, Stickers and Sign (insert your signature) tabs alongside Clipboard, GIFs, Symbols, AI, Transform and Dev. Voice needs microphone access, used only while you dictate.", d))
+        add(hint("Open the keyboard's tools panel; it has Voice, Stickers and Sign (insert your signature) tabs alongside Clipboard, GIFs, Symbols, AI, Transform, Dev and Macros. Voice needs microphone access, used only while you dictate.", d))
         add(hint("The Transform tab turns the current selection (or recent text) into UPPERCASE/lowercase/Title Case/camelCase/snake_case/kebab-case/PascalCase/CONSTANT_CASE, trims whitespace, sorts/dedupes/joins lines, or encodes/decodes URL, Base64 and JSON — all on-device, no AI involved. Preview then Insert, same as the AI rewrite tools.", d))
         add(hint("The Dev tab is a one-tap panel of code punctuation and common ligatures (=>, ===, !==, ->, &&, ||, ??, ...) plus brackets, quotes and the rest of the symbols you reach for while coding — no long-press or mode switch needed. Ctrl combos and the trackpad already cover cursor/terminal-style navigation, so this tab stays focused on punctuation.", d))
+        add(hint("The Macros tab records any sequence of typing — keystrokes, snippet expansions, transforms, pasted text — and saves it under a name you pick. Tap ▶ any time to replay it verbatim. Recording keeps going even if you close the tools panel to type elsewhere, so you can capture a real multi-step task. Saved on-device only.", d))
         if (!micOk) add(actionButton("Enable microphone for voice typing", d) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
         }) else add(hint("Microphone enabled.", d))
