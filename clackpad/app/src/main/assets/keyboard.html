@@ -522,6 +522,34 @@ html.ae-shimmer .cpk .cpka{
 html.ae-shift .cpk .cpka{ animation:ghue 6s linear infinite; }
 .cpk.pressed{transform:translateY(3px);filter:brightness(.72);
   box-shadow:inset 0 5px 9px rgba(0,0,0,.85),inset 0 1.5px 0 rgba(255,255,255,.18),0 1px 2px rgba(0,0,0,.5);}
+/* ── Board lighting effects (CFG.keyLightEffect, QMK/Planck-style, item R54-4) ──
+   Breathing/gradient/swirl are WHOLE-DECK effects painted on one overlay layer
+   so they never touch any individual key's own background/pseudo-elements —
+   candy/jelly already claim BOTH ::before and ::after per key (see the space-bar
+   animation comment above for why), so a shared overlay CHILD, not a per-key
+   pseudo-element, is what stays safe across every key style. Splash is the one
+   PER-KEY effect; it uses that same overlay-child idiom via JS (fireKeyLightSplash). */
+html.kl-breathing .cpkb{animation:klBreathe 3.4s ease-in-out infinite;}
+@keyframes klBreathe{50%{filter:brightness(1.16);}}
+.kloverlay{position:absolute;left:0;top:0;pointer-events:none;z-index:26;display:none;}
+.kloverlay.kl-gradient{display:block;
+  background:linear-gradient(180deg,transparent 0%,var(--kl-color,var(--v)) 160%);
+  mix-blend-mode:overlay;opacity:.6;}
+.kloverlay.kl-swirl{display:block;
+  background:linear-gradient(115deg,var(--kl-color,var(--v)),transparent 40%,var(--kl-color,var(--v)) 70%,transparent);
+  mix-blend-mode:overlay;opacity:.55;animation:klSwirl 5s linear infinite;}
+@keyframes klSwirl{to{filter:hue-rotate(360deg);}}
+/* One-shot per-key press splash: an expanding, fading ring spawned as an overlay
+   child inside the pressed key (see setPress()/fireKeyLightSplash). */
+.klsplash{position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:5;
+  box-shadow:0 0 0 0 var(--kl-color,var(--v));animation:klSplash .55s ease-out forwards;}
+@keyframes klSplash{from{box-shadow:0 0 0 0 var(--kl-color,var(--v));opacity:.85;}
+  to{box-shadow:0 0 0 16px transparent;opacity:0;}}
+/* Alphas-mods split (CFG.modTint): function/modifier keys read as a distinct
+   group from letter keys via a subtle brightness/contrast lift — filter composes
+   uniformly across every key style (unlike background or a pseudo-element, which
+   candy/jelly already claim), so it needs no per-style override block. */
+html.kl-modtint .cpk:not(.letterkey):not(.cpspace){filter:brightness(1.1) contrast(1.08);}
 /* "Sharp" keycap variant — chiselled / faceted look (letter keys only). Crisp
    corners, a hard top-edge specular, and a strong angular dark facet down the
    right side, matching the reference key render. */
@@ -2485,6 +2513,9 @@ const CFG={
   keyStyle:'soft',           // LETTER keycap shape: soft | sharp | angled | candy | jelly | jellybean | blocky | holo
   legendStyle:'printed',     // keycap LEGEND: printed (default) | blank (no glyph) | braille (Unicode braille cells) | stealth (dark-on-dark, barely visible)
   spaceAnim:'none',          // animated "artisan" space bar cap: none (default) | glow | pulse | fire | burst | scene
+  keyLightEffect:'none',     // QMK/Planck-style board lighting: none (default) | breathing | splash | gradient | swirl
+  keyLightColor:'',          // key-light tint colour ('' = follow the glow colour)
+  modTint:false,             // subtle accent tint on function/modifier keys, distinct from letter keys
   capSize:1.0,               // candy/jelly cap art scale within its cell (0.75-1.15)
   rowGap:8,                  // inter-row gap for NO-FRET styles (candy/jelly/holo), px
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
@@ -4705,6 +4736,25 @@ function fireSpaceOneShot(el,kind){
   }
   el.appendChild(fx);
 }
+/* Board lighting (CFG.keyLightEffect, item R54-4) — "splash" is the one per-key
+   effect; fired on every press from setPress() below. */
+function fireKeyLightSplash(d){
+  const el=document.createElement('div'); el.className='klsplash';
+  d.appendChild(el);
+  setTimeout(()=>{ el.remove(); },560);
+}
+let klOverlayEl=null;
+function paintKeyLightOverlay(kb){
+  if(!klOverlayEl){ klOverlayEl=document.createElement('div'); klOverlayEl.className='kloverlay'; }
+  klOverlayEl.style.width=KBW+'px'; klOverlayEl.style.height=KBH+'px';
+  klOverlayEl.className='kloverlay'+
+    (CFG.keyLightEffect==='gradient'?' kl-gradient':CFG.keyLightEffect==='swirl'?' kl-swirl':'');
+  kb.appendChild(klOverlayEl);
+  document.documentElement.classList.toggle('kl-breathing', CFG.keyLightEffect==='breathing');
+  document.documentElement.classList.toggle('kl-modtint', !!CFG.modTint);
+  if(CFG.keyLightColor) kb.style.setProperty('--kl-color', CFG.keyLightColor);
+  else kb.style.removeProperty('--kl-color');
+}
 function mkCPkey(opt){
   const {x,y,w,h,p,a,fn,right,icon,row,col,slot,isPunc,isSym}=opt;
   const d=document.createElement('button'); d.type='button';
@@ -4774,6 +4824,7 @@ function mkCPkey(opt){
   const setPress=v=>{
     d.classList.toggle('pressed',v);
     if(v) chinKeyActivityPing();
+    if(v&&CFG.keyLightEffect==='splash') fireKeyLightSplash(d);
     if(v&&fn==='space'&&(CFG.spaceAnim==='burst'||CFG.spaceAnim==='scene')) fireSpaceOneShot(d,CFG.spaceAnim);
     if(v&&reg&&CFG.popup){
       let pc=reg.p||'';
@@ -5331,6 +5382,8 @@ function buildPortrait(){
 
   if(!glideCanvas) initGlideCanvas(kb);
   else kb.appendChild(glideCanvas);
+
+  paintKeyLightOverlay(kb);
 
   repaintKeys(); checkAutoCap(); setShift(shiftOn); scalePortrait(); attachSwipeGesture(kb);
 }

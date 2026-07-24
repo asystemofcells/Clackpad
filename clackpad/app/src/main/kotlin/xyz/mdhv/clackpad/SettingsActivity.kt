@@ -457,6 +457,7 @@ class SettingsActivity : Activity() {
         SearchEntry("appearance", "Glide trail", "Glide Trail", "swipe trace comet colour color length ribbon gesture typing"),
         SearchEntry("appearance", "Fret colour", "Fret Colour", "bars metallic silver gold strips dividers colour color"),
         SearchEntry("appearance", "Glyph colour", "Glyph Colour", "letters font text print colour color brightness glow gradient shimmer shift effect"),
+        SearchEntry("appearance", "Board lighting", "Board Lighting", "qmk planck rgb key light breathing splash gradient swirl rainbow mod tint underglow reactive"),
         SearchEntry("appearance", "Alt symbol glyphs", "Alt Symbol Glyphs", "corner symbols small characters colour color effect"),
         SearchEntry("appearance", "Glow and accent colour", "Glow / Accent Colour", "highlight suggestions accent violet tint colour color"),
         SearchEntry("appearance", "CAPS-lock light", "CAPS-lock Light", "indicator lamp led battery underglow shift caps"),
@@ -1127,6 +1128,24 @@ class SettingsActivity : Activity() {
             "Auto-adjusts glyph brightness from the light sensor: softer in the dark, brighter in daylight."))
         add(boolCar("Icons glow on tap", "icon_glow", true, d,
             "Function-row icons stay dull and glow white when tapped or active, instead of turning violet."))
+
+        add(sectionHeader("Board Lighting", d, "QMK/Planck-style whole-board lighting, separate from the glyph finishes above."))
+        add(carSelect(null, "key_light_effect", "none", listOf(
+            Opt("none","Off", seg = "Off"),
+            Opt("breathing","Breathing", seg = "Breathe"),
+            Opt("splash","Splash", seg = "Splash"),
+            Opt("gradient","Gradient", seg = "Grad"),
+            Opt("swirl","Swirl", seg = "Swirl")
+        ), d, "Breathing slowly pulses the whole board's brightness. Splash rings out from every key you press. Gradient washes a static tint top-to-bottom. Swirl is a shifting rainbow wash across the deck."))
+        add(carSelect(null, "key_light_color", "", listOf(
+            Opt("","Follow Glow", swatch = 0xFF8E7BFF.toInt()),
+            Opt("#f2f2f2","White", swatch = 0xFFF2F2F2.toInt()),
+            Opt("#FFA43D","Amber", swatch = 0xFFFFA43D.toInt()),
+            Opt("#36C58F","Green", swatch = 0xFF36C58F.toInt()),
+            Opt("#FF7AB6","Pink", swatch = 0xFFFF7AB6.toInt())
+        ), d, "Tint colour for the board lighting effect above.", caseInsensitive = true, picker = true))
+        add(boolCar("Tint modifier keys", "mod_tint", false, d,
+            "Function/modifier keys (shift, ctrl, backspace, enter, etc.) get a subtle brightness lift so they read as a distinct group from the letter keys."))
 
         add(sectionHeader("Trackpad Row", d, "Your live function row, shown as it really looks on the keyboard. Tap Edit to rearrange it: hold and drag a tile to move it, drag one up into the tray to remove it, or drag a tray tile down into the row to add it. The trackpad stays centred; tiles before it sit on the left, after it on the right, up to 4 each side. Remove the trackpad to fit up to 10 tiles across. Blank gaps are fine."))
         add(rowEditor(d))
