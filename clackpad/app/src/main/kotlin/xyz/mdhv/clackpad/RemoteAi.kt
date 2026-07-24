@@ -42,6 +42,12 @@ object RemoteAi {
         chat(cfg, "Continue the user's text naturally with a SHORT continuation (a few words up to one sentence). Reply with ONLY the continuation — no quotes, no preamble.",
             context, 0.7, onResult, onError)
 
+    /** targetLangName is a plain display name (e.g. "Spanish"), not a BCP-47 tag. */
+    fun translate(cfg: Config, text: String, targetLangName: String, onResult: (String) -> Unit, onError: (String) -> Unit) =
+        chat(cfg, "Detect the language of the user's message and translate it to $targetLangName. " +
+            "If it is already in $targetLangName, reply with it unchanged. Reply with ONLY the translated text — no quotes, no preamble, no explanation.",
+            text, 0.3, onResult, onError)
+
     private fun chat(
         cfg: Config, system: String, user: String, temp: Double,
         onResult: (String) -> Unit, onError: (String) -> Unit

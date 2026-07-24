@@ -119,5 +119,6 @@ class PreviewBridge(
     @JavascriptInterface fun aiNextWords(context: String): String = "[]"
     @JavascriptInterface fun aiComplete(context: String): String = ""
     @JavascriptInterface fun aiRewrite(text: String, tone: String) {}
+    @JavascriptInterface fun translateText(text: String) {}
     @JavascriptInterface fun aiSupported(): Boolean = false
 }

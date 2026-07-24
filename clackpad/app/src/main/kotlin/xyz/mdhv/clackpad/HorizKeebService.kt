@@ -108,6 +108,14 @@ class HorizKeebService : InputMethodService() {
     // onStartInputView), used to look up a per-app accent-colour override.
     private var currentPkg = ""
 
+    // Inline translation (value-add): BCP-47 tag → plain display name, for the
+    // BYO/local-model prompt paths (ML Kit Translate itself just wants the tag).
+    private val TRANSLATE_LANG_NAMES = mapOf(
+        "en" to "English", "hi" to "Hindi", "es" to "Spanish", "fr" to "French", "de" to "German",
+        "it" to "Italian", "pt" to "Portuguese", "nl" to "Dutch", "pl" to "Polish", "tr" to "Turkish",
+        "id" to "Indonesian", "ro" to "Romanian"
+    )
+
     /** Parses the "pkgsubstring=#RRGGBB" lines from the app_profiles pref. */
     private fun appProfilesList(): List<Pair<String, String>> {
         val raw = prefs().getString("app_profiles", "") ?: ""
@@ -852,6 +860,31 @@ class HorizKeebService : InputMethodService() {
                 e.proofread(text, { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
             else
                 e.rewrite(text, tone, { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+        }
+
+        /** Inline translation (value-add): result pushed to onAiRewrite / onAiError,
+         *  reusing the exact same preview+insert flow as AI rewrite. Routes to the
+         *  user's own LLM when BYO-AI is configured, else the local .task model,
+         *  else on-device ML Kit Translate (auto-detects the source language, so
+         *  the same action works both typing-into-a-language and translating
+         *  incoming foreign text back). */
+        @JavascriptInterface
+        fun translateText(text: String) {
+            val p = prefs()
+            val target = p.getString("translate_lang", "es") ?: "es"
+            val targetName = TRANSLATE_LANG_NAMES[target] ?: "Spanish"
+            if (RemoteAi.enabled(p)) {
+                RemoteAi.translate(RemoteAi.configFrom(p), text, targetName,
+                    { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+                return
+            }
+            if (LocalModelAi.enabled(this@HorizKeebService, p)) {
+                LocalModelAi.translate(this@HorizKeebService, text, targetName,
+                    { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+                return
+            }
+            TranslateEngine.translate(text, target,
+                { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
         }
 
         /** 5c — sentence-complete suggestions; result pushed to onAiComplete(jsonArray). */
@@ -2056,6 +2089,7 @@ class HorizKeebService : InputMethodService() {
         val voiceHold    = p.getBoolean("voice_hold_mode", false)
         val navLabelMode = (p.getString("nav_label_mode", "both") ?: "both")
         val speechEcho   = (p.getString("speech_echo", "off") ?: "off")
+        val translateLang = (p.getString("translate_lang", "es") ?: "es")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","chinHints":$chinHints,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
@@ -2067,7 +2101,7 @@ class HorizKeebService : InputMethodService() {
             """"portCursor":"$portCursor","joyStyle":"$joyStyle","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"reducedMotion":$reducedMotion,"acUndoFlash":$acUndoFlash,"smartPaste":$smartPaste,"inlineCalc":$inlineCalc,"autoIndent":$autoIndent,"smartChips":$smartChips,"colorBlindSim":"none","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,"gifOnlineEnabled":$gifOnline,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","dictTier":"$dictTier","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
-            """"voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode","speechEcho":"$speechEcho",""" +
+            """"voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode","speechEcho":"$speechEcho","translateLang":"$translateLang",""" +
             """"inputMode":"$currentInputMode"}"""
     }
 

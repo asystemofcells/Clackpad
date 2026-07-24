@@ -45,6 +45,11 @@ object LocalModelAi {
     fun complete(ctx: Context, context: String, onResult: (String) -> Unit, onError: (String) -> Unit) =
         run(ctx, "Continue the following text naturally with a SHORT continuation (a few words to one sentence). Reply with ONLY the continuation.\n\n$context", onResult, onError)
 
+    /** targetLangName is a plain display name (e.g. "Spanish"), not a BCP-47 tag. */
+    fun translate(ctx: Context, text: String, targetLangName: String, onResult: (String) -> Unit, onError: (String) -> Unit) =
+        run(ctx, "Detect the language of the following text and translate it to $targetLangName. " +
+            "If it is already in $targetLangName, reply with it unchanged. Reply with ONLY the translated text.\n\nText:\n$text", onResult, onError)
+
     @Synchronized
     private fun ensureEngine(ctx: Context): LlmInference? {
         val f = modelFile(ctx)

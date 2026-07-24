@@ -115,6 +115,12 @@ dependencies {
     implementation("com.google.mlkit:digital-ink-recognition:18.1.0")
     implementation("com.google.mlkit:genai-rewriting:1.0.0-beta1")
     implementation("com.google.mlkit:genai-proofreading:1.0.0-beta1")
+    // Inline translation (value-add): classic on-device NMT, not chipset-gated —
+    // works on essentially any device. Per-language models download on first use.
+    implementation("com.google.mlkit:translate:17.0.3")
+    // Detects the source language automatically so translation works both ways
+    // (typing in a foreign language, or translating incoming foreign text).
+    implementation("com.google.mlkit:language-id:17.0.6")
     implementation("com.google.guava:guava:33.2.1-android")
 
     // Google Play Billing — one-time "Clackpad Pro" unlock.

@@ -2600,6 +2600,7 @@ const CFG={
   speechEcho:'off',          // 'off'|'char'|'word' — on-device TTS echo of what's typed (opposite direction of voice dictation)
   smartChips:true,           // detect phone/email/date/address in recent text, offer Call/Email/Calendar/Maps + Copy chips
   colorBlindSim:'none',      // 'none'|'deuteranopia'|'protanopia'|'tritanopia' — Settings-preview-only theme-design aid, never set by the real IME
+  translateLang:'es',        // inline-translation target language (BCP-47-ish code); source is auto-detected
   capSize:1.0,               // candy/jelly cap art scale within its cell (0.75-1.15)
   rowGap:8,                  // inter-row gap for NO-FRET styles (candy/jelly/holo), px
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
@@ -3625,6 +3626,24 @@ function doAiRewrite(tone){
   aiPending=text;
   showAiSheet(null);
   try{ bridge.aiRewrite(text,tone); }catch(e){ onAiError('unavailable'); }
+}
+
+/* Inline translation (value-add): NOT gated on CFG.aiAvailable — unlike the
+   Gemini Nano rewrite tools, translation works via ML Kit Translate (or a
+   configured BYO/local model) on essentially any device, so its card always
+   shows in the AI tab. Reuses the exact same preview+insert flow (aiPending/
+   showAiSheet/insertAiResult/onAiRewrite/onAiError) as AI rewrite. */
+const TRANSLATE_LANG_LABELS={
+  en:'English', hi:'Hindi', es:'Spanish', fr:'French', de:'German', it:'Italian',
+  pt:'Portuguese', nl:'Dutch', pl:'Polish', tr:'Turkish', id:'Indonesian', ro:'Romanian'
+};
+function doTranslate(){
+  if(!bridge||!bridge.translateText) return;
+  const text=aiContextText();
+  if(!text) return;
+  aiPending=text;
+  showAiSheet(null);
+  try{ bridge.translateText(text); }catch(e){ onAiError('unavailable'); }
 }
 
 function showAiSheet(result){
@@ -6485,6 +6504,18 @@ function renderMacroTab(){
 }
 /** "AI" tab: a row of tall action cards (rewrite/tone), or (no model) the carousel. */
 function renderAiTab(){
+  // Translate always shows — it doesn't depend on Gemini Nano (CFG.aiAvailable).
+  const transCards=document.createElement('div'); transCards.className='cpai-cards';
+  const tc=document.createElement('div'); tc.className='cpai-card';
+  const twm=document.createElement('div'); twm.className='wm'; twm.innerHTML=AI_ICONS.formal||IC.ai;
+  const tic=document.createElement('div'); tic.className='ic'; tic.innerHTML=AI_ICONS.formal||IC.ai;
+  const tlb=document.createElement('div'); tlb.className='lb';
+  tlb.textContent='Translate → '+(TRANSLATE_LANG_LABELS[CFG.translateLang]||CFG.translateLang);
+  tc.append(twm,tic,tlb);
+  tc.addEventListener('click',()=>{ hideClipboard(); doTranslate();
+    if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); });
+  transCards.appendChild(tc);
+  clipBodyEl.appendChild(transCards);
   if(!CFG.aiAvailable){ renderAiEmpty(); return; }
   const cards=document.createElement('div'); cards.className='cpai-cards';
   AI_TONES.forEach(function(t){

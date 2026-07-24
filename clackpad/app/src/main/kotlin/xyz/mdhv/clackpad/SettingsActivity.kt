@@ -506,6 +506,7 @@ class SettingsActivity : Activity() {
         SearchEntry("gifs", "My Stickers", "My Stickers", "stickers images import custom stamps"),
         SearchEntry("gifs", "Search GIFs Online", "Search GIFs Online", "tenor internet web online search gif api key"),
         SearchEntry("ai", "Predictions and smart complete", null, "suggestions next word ai autocomplete sentence"),
+        SearchEntry("ai", "Inline Translation", "Inline Translation", "translate translation language spanish french german on device"),
         SearchEntry("ai", "Bring your own AI", "Bring Your Own AI", "llm api remote model gpt claude custom rewrite"),
         SearchEntry("ai", "On-device model", "Downloadable On-device Model", "local llm download gemma offline private"),
         SearchEntry("advanced", "Keep keyboard open", "Keep Keyboard Open", "perpetual always show stay dismiss collapse hide never auto-hide"),
@@ -1892,7 +1893,57 @@ class SettingsActivity : Activity() {
         return scroller
     }
 
-
+    /** Same tile-row idiom as langChips(), for the inline-translation target
+     *  language — "en" is a real, selectable option here (unlike lang2's "off"),
+     *  since translating incoming foreign text back to English is a real case. */
+    private fun translateLangChips(d: Float): View {
+        val langs = listOf(
+            Triple("en", "En", "English"), Triple("hi", "Hi", "Hindi"), Triple("es", "Es", "Spanish"),
+            Triple("fr", "Fr", "French"), Triple("de", "De", "German"), Triple("it", "It", "Italian"),
+            Triple("pt", "Pt", "Portuguese"), Triple("nl", "Nl", "Dutch"), Triple("pl", "Pl", "Polish"),
+            Triple("tr", "Tr", "Turkish"), Triple("id", "Id", "Indonesian"), Triple("ro", "Ro", "Romanian"))
+        val scroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding((2*d).toInt(), (10*d).toInt(), (2*d).toInt(), (4*d).toInt())
+        }
+        lateinit var rebuild: () -> Unit
+        fun tile(value: String, code: String, name: String): View {
+            val sel = value == (prefs.getString("translate_lang", "es") ?: "es")
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true
+                background = GradientDrawable().apply {
+                    cornerRadius = 16*d; setColor(if (sel) SEGSEL else SEG)
+                    setStroke(((if (sel) 1.8f else 1f)*d).toInt().coerceAtLeast(1),
+                        if (sel) ACCENT else Color.parseColor("#2A2738"))
+                }
+                setPadding((18*d).toInt(), (14*d).toInt(), (18*d).toInt(), (12*d).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { rightMargin = (10*d).toInt() }
+            }
+            col.addView(TextView(this).apply {
+                text = code; textSize = 22f; gravity = Gravity.CENTER
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(if (sel) FG else Color.parseColor("#C9C4E6"))
+            })
+            col.addView(TextView(this).apply {
+                text = name; textSize = 12f; gravity = Gravity.CENTER
+                setTextColor(if (sel) ACCENT else Color.parseColor("#8E8E9A"))
+                setPadding(0, (4*d).toInt(), 0, 0)
+            })
+            col.setOnClickListener {
+                prefs.edit().putString("translate_lang", value).apply(); notifyChanged(); rebuild()
+            }
+            return col
+        }
+        rebuild = { row.removeAllViews(); langs.forEach { (v, c, n) -> row.addView(tile(v, c, n)) } }
+        rebuild()
+        scroller.addView(row)
+        return scroller
+    }
 
     // ── Gestures: what each multi-finger gesture on the keys does ─────────────
     private val GESTURE_ACTIONS = listOf(
@@ -2538,6 +2589,11 @@ class SettingsActivity : Activity() {
         add(boolCar("Smart sentence complete", "ai_complete", false, d, "Shows a “Complete” chip at the end of a sentence."))
         add(hint("Three ways to power AI tools: built-in Gemini Nano, your own API key, or a downloadable on-device model.", d))
         add(hint("On-device AI runs entirely on your device; no text leaves it. The optional setting below is the only thing that can use the network.", d))
+
+        add(sectionHeader("Inline Translation", d,
+            "A Translate action in the AI tab detects the language of your recent text (or a BYO/local model if configured) and translates it to the language below — the same action works both ways: type in a foreign language and translate it out, or paste in foreign text and translate it to your language. Preview then Insert, same as Rewrite."))
+        add(translateLangChips(d))
+        add(hint("The on-device translator (used when BYO-AI and a local model are both off) downloads a small language-pair model the first time you translate to a new language.", d))
 
         add(sectionHeader("Bring Your Own AI", d, "Off by default. Enter your own OpenAI-compatible endpoint and key to power Rewrite and Complete on any device. Text is sent only to your endpoint, only when you tap an AI action. Your key stays on this device."))
         add(boolCar("Use my own AI endpoint", "byo_enabled", false, d, "Routes AI Rewrite & Complete to your endpoint instead of on-device."))
