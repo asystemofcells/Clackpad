@@ -485,6 +485,7 @@ class SettingsActivity : Activity() {
         SearchEntry("typing", "Auto-indent", "Auto-indent", "code editor indentation bracket brace enter newline whitespace developer"),
         SearchEntry("typing", "Spoken Feedback", "Spoken Feedback", "text to speech tts speak echo accessibility screen reader read aloud character word"),
         SearchEntry("typing", "Smart action chips", "Spoken Feedback", "phone email date address call maps calendar copy detect suggestion chip contextual"),
+        SearchEntry("typing", "Screen reader support", "Spoken Feedback", "talkback accessibility a11y accessible label aria screen reader blind"),
         SearchEntry("typing", "Dictionary size", "Dictionary Size", "compact full glide word list vocabulary size reference"),
         SearchEntry("typing", "Extra dictionaries", "Extra Dictionaries", "tech slang names words packs vocabulary"),
         SearchEntry("typing", "Personal dictionary", "Personal Dictionary", "my words custom add learn vocabulary"),
@@ -2138,6 +2139,7 @@ class SettingsActivity : Activity() {
             Opt("char","Character", seg = "Char"),
             Opt("word","Word", seg = "Word")
         ), d, "Character speaks every letter, digit, punctuation mark and symbol as you type it. Word speaks each word once you finish it (right after autocorrect has already applied). Uses your device's default TTS voice and language."))
+        add(hint("Every key, including Shift, Ctrl, Alt, Backspace, Enter and Space, carries a proper accessible name for TalkBack — always the real character, even under the braille or blank legend styles that visually hide it. Always on, nothing to configure.", d))
 
         add(boolCar("Smart action chips", "smart_chips", true, d,
             "When recent text looks like a phone number, email, date or street address, the suggestion row temporarily offers a one-tap action (Call, Email, Calendar, Maps) plus Copy, instead of word suggestions. Purely local pattern matching — nothing is sent anywhere. Off automatically while a code-aware app is focused."))

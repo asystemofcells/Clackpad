@@ -5108,9 +5108,15 @@ function mkCPkey(opt){
   let span=null;
   // The Enter key renders a CONTEXTUAL action glyph (search/send/go/…); everything
   // else uses whatever icon was passed.
-  if(isEnter){ d.innerHTML=enterIcon(); }
-  else if(icon){ d.innerHTML=icon; }
-  else { span=document.createElement('span'); span.textContent=p||''; d.appendChild(span); }
+  if(isEnter){ d.innerHTML=enterIcon(); d.setAttribute('aria-label','Enter'); }
+  else if(icon){ d.innerHTML=icon; if(fn===BKSP) d.setAttribute('aria-label','Backspace'); }
+  else { span=document.createElement('span'); span.textContent=p||''; d.appendChild(span);
+    if(fn==='space') d.setAttribute('aria-label','Space');
+    // Punctuation/symbol keys never repaint their glyph (repaintKeys() skips
+    // them — see reg.isPunc/reg.isSym below), so their aria-label must be set
+    // here at creation; letter keys get this as a safe initial value, then
+    // paintFaces()/setGlyph() below keep it in sync as shift/alt state changes.
+    else if(p) d.setAttribute('aria-label',p); }
 
   // Animated "artisan" space cap — continuous effects (glow/pulse/fire) are a
   // separate absolutely-positioned overlay CHILD, not styling on .cpk.cpspace
@@ -5142,20 +5148,25 @@ function mkCPkey(opt){
       if(altOn&&a){
         if(span) span.textContent=a;            // symbol becomes the primary face
         if(altEl){ altEl.textContent=p; altEl.style.display='block'; }  // letter to corner
+        d.setAttribute('aria-label',a);
       } else {
         // Keycap case follows the capsOnKeys setting (uppercase always, or lower
         // at rest / upper while shifted — see glyphFor()); braille legend ignores
         // case entirely (a braille cell has no upper/lower form).
-        if(span) span.textContent=(CFG.legendStyle==='braille')?brailleFor(p)
-          :(CFG.capsOnKeys===false && !(shiftOn||capsLock))?p.toLowerCase():p.toUpperCase();
+        const cased=(CFG.capsOnKeys===false && !(shiftOn||capsLock))?p.toLowerCase():p.toUpperCase();
+        if(span) span.textContent=(CFG.legendStyle==='braille')?brailleFor(p):cased;
         if(altEl){ altEl.textContent=a; altEl.style.display=CFG.altGlyphs?'block':'none'; }
+        // The accessible name always announces the real character, even under
+        // legend styles (braille/blank/stealth) that visually obscure it.
+        d.setAttribute('aria-label',cased);
       }
     };
     reg={el:d,p:p,a:a,x:x,row:row,col:col,slot:slot,isPunc:!!isPunc,isSym:!!isSym,altEl:altEl,
       paintFaces:paintFaces,
       setGlyph:(g,emoji)=>{ d.classList.toggle('glyph',!!emoji);
         if(keyMode==='letters'&&!emoji){ paintFaces(); }
-        else { if(span) span.textContent=g; if(altEl) altEl.style.display='none'; } }};
+        else { if(span) span.textContent=g; if(altEl) altEl.style.display='none';
+          d.setAttribute('aria-label', emoji?'Emoji '+g:g); } }};
     keyReg.push(reg);
   }
 
@@ -5258,8 +5269,10 @@ function mkTicon(content,onClick,opts){
   return d;
 }
 /* Function-strip icon (reference layout): fixed-width, no flex-stretch. */
-function mkFicon(content,onClick){
+function mkFicon(content,onClick,label){
   const d=document.createElement('div'); d.className='fi'; d.innerHTML=content;
+  d.setAttribute('role','button');
+  if(label) d.setAttribute('aria-label',label);
   if(onClick) d.addEventListener('click',e=>{ e.preventDefault(); onClick(); });
   return d;
 }
@@ -5343,7 +5356,7 @@ function buildPortrait(){
   const fstrip=document.createElement('div'); fstrip.className='cpfstrip';
   fstrip.style.cssText='top:'+FUNC_Y+'px;height:'+FUNC_H+'px;';
 
-  shiftBtn =mkFicon(IC.shift,null);
+  shiftBtn =mkFicon(IC.shift,null,'Shift');
   (function(){
     let downT=0, wasOn=false, lastTap=0;
     const down=e=>{ e.preventDefault();
@@ -5363,24 +5376,24 @@ function buildPortrait(){
     // it clears after the next key (one-shot) or when tapped again.
     shiftBtn.addEventListener('pointercancel',()=>{});
   })();
-  symBtn   =mkFicon('<span class="f123">?123</span>',()=>setMode('sym'));
+  symBtn   =mkFicon('<span class="f123">?123</span>',()=>setMode('sym'),'Symbols');
   addLongPress(symBtn, showSymbols);   // hold ?123 → full symbol palette
   // Re-sync the active glow to whatever mode is ALREADY in effect — a rebuild
   // (rotation, config push, reopening the keyboard) creates a fresh icon that
   // otherwise never reflects an already-engaged sym/emoji mode (matches
   // punctBtn's own re-sync below; this was the "sym mode not lit" half of R28).
   symBtn.classList.toggle('active',keyMode==='sym');
-  emojiBtn =mkFicon(IC.emoji,()=>setMode('emoji'));
+  emojiBtn =mkFicon(IC.emoji,()=>setMode('emoji'),'Emoji');
   emojiBtn.classList.toggle('active',portEmoji);
   // Former ⊞-menu items surfaced directly (the menu's Emoji was redundant with the
   // emoji icon, so it's dropped): Clipboard · One-handed · Theme.
-  const clipBtn=mkFicon(IC.tools,()=>showClipboard());
-  const handBtn=mkFicon(IC.hand,()=>cycleOneHand());
+  const clipBtn=mkFicon(IC.tools,()=>showClipboard(),'Tools panel');
+  const handBtn=mkFicon(IC.hand,()=>cycleOneHand(),'One-handed mode');
   // Optional function-row icon: dismiss/collapse the keyboard on demand. Not in
   // the row by default (the row is already at its 8-icon capacity either side of
   // the trackpad) — added to the token catalog so it's a drag-in swap away via
   // Settings → Trackpad Row editor, same as any other icon.
-  const collapseBtn=mkFicon(IC.collapse,()=>{ if(bridge&&bridge.hideKeyboard) bridge.hideKeyboard(); });
+  const collapseBtn=mkFicon(IC.collapse,()=>{ if(bridge&&bridge.hideKeyboard) bridge.hideKeyboard(); },'Hide keyboard');
   // Punctuation strip toggle (replaces the old theme/palette icon — theming lives
   // in Settings → Appearance). Tap to swap word suggestions for a punctuation row.
   punctBtn=mkFicon('<span class="f123">.,?</span>',()=>{
@@ -5391,7 +5404,7 @@ function buildPortrait(){
     }
     punctBtn.classList.toggle('active',stripMode==='punct');
     refreshSugg();
-  });
+  },'Punctuation');
   punctBtn.classList.toggle('active',stripMode==='punct');
 
   // Cursor control — dead-centre of the function strip (drag = move cursor). It
@@ -5432,6 +5445,7 @@ function buildPortrait(){
   const modCls='fkey'+(modSym?' modsym':'');
   // ctrl — command modifier (copy/paste/cut/select-all/undo/redo via Ctrl+key).
   ctrlBtn=document.createElement('div'); ctrlBtn.className=modCls+' fctrl'; ctrlBtn.textContent=modSym?'⌃':'ctrl';
+  ctrlBtn.setAttribute('role','button'); ctrlBtn.setAttribute('aria-label','Control');
   // Hold-capable like alt: hold ctrl and press several keys (c, a, v…) in a row;
   // a quick tap is a one-shot for the next key. Mirrors the alt behaviour so
   // chords work without lifting between keys.
@@ -5455,6 +5469,7 @@ function buildPortrait(){
   })();
   // alt — symbol shift. Tap = one-shot; tap again = off; hold = type many symbols.
   altBtn=document.createElement('div'); altBtn.className=modCls+' falt'; altBtn.textContent=modSym?'⌥':'alt';
+  altBtn.setAttribute('role','button'); altBtn.setAttribute('aria-label','Alt');
   (function(){
     let downT=0, wasOn=false, lastTap=0;
     const down=e=>{ e.preventDefault();
