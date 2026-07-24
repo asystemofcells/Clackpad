@@ -136,6 +136,7 @@ object KbConfig {
         val chinOn       = p.getBoolean("chin_on", false)
         val chinH        = p.getInt("chin_h", 64)
         val chinText     = (p.getString("chin_text", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        val chinHints    = p.getBoolean("chin_hints", true)
         val padOn        = p.getBoolean("toolbar_pad", false)
         val autocap      = p.getBoolean("autocap_on", true)
         val dblspace     = p.getBoolean("dblspace_on", true)
@@ -232,7 +233,7 @@ object KbConfig {
         val voiceHold    = p.getBoolean("voice_hold_mode", false)
         val navLabelMode = (p.getString("nav_label_mode", "both") ?: "both")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
-            """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","toolbarPad":$padOn,""" +
+            """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","chinHints":$chinHints,"toolbarPad":$padOn,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","enterAction":"$enterAction",""" +
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +

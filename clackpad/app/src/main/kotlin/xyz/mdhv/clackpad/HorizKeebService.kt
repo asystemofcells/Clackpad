@@ -1780,6 +1780,7 @@ class HorizKeebService : InputMethodService() {
         val chinOn       = p.getBoolean("chin_on", false)
         val chinH        = p.getInt("chin_h", 64)
         val chinText     = (p.getString("chin_text", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        val chinHints    = p.getBoolean("chin_hints", true)
         val pad          = p.getBoolean("toolbar_pad", false)
         val autocap      = p.getBoolean("autocap_on", true)
         val dblspace     = p.getBoolean("dblspace_on", true)
@@ -1879,7 +1880,7 @@ class HorizKeebService : InputMethodService() {
         val voiceHold    = p.getBoolean("voice_hold_mode", false)
         val navLabelMode = (p.getString("nav_label_mode", "both") ?: "both")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
-            """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","toolbarPad":$pad,""" +
+            """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","chinHints":$chinHints,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
             """"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","enterAction":"$enterAction",""" +
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +

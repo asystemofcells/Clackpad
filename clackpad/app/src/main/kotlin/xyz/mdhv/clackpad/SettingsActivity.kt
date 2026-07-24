@@ -1198,6 +1198,8 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("Bottom Chin", d))
         add(boolCar("Show bottom chin", "chin_on", false, d, null))
+        add(boolCar("Chin discovery tips", "chin_hints", true, d,
+            "Occasional rotating tips flashed over the chin label (e.g. \"Swipe the spacebar for , / .\"). Turn off to keep the chin showing just its label, undisturbed. Only applies when the Chin Display below is Off — a dot-matrix mode already replaces the label outright."))
         add(EditText(this).apply {
             setText(prefs.getString("chin_text", "") ?: "")
             hint = "Engraved chin text (e.g. your name)"; setTextColor(FG)

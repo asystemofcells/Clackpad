@@ -2424,6 +2424,7 @@ const CFG={
   chinText:'',
   chinH:64,
   chinMode:'off', // dot-matrix chin display: off (default) | text | marquee | clock | word | meter | eq
+  chinHints:true, // rotating discovery tips flashed over the plain-label chin; off = just the label, no flashing
   toolbarPad:false,
   autocap:true,
   dblspace:true,
@@ -2659,6 +2660,7 @@ function startChinTips(el){
     setTimeout(()=>{ if(el.isConnected){ el.classList.remove('cpchin-tip'); el.textContent=base; } }, 4500);
   }, 17000);
 }
+function stopChinTips(){ if(chinTipTimer){ clearInterval(chinTipTimer); chinTipTimer=null; } }
 
 /* ── Dot-matrix chin display (item 1) ─────────────────────────────────────
    An alternate, user-selectable look for the chin band: instead of the
@@ -5297,10 +5299,11 @@ function buildPortrait(){
     if(CFG.chinMode && CFG.chinMode!=='off'){
       // Dot-matrix mode replaces the plain engraved label with a live canvas.
       chinEl.classList.add('cpchin-dm-on'); chinEl.textContent='';
+      stopChinTips();
       startChinDotLoop(chinEl);
     } else {
       chinEl.classList.remove('cpchin-dm-on'); chinEl.textContent=chinLabel();
-      startChinTips(chinEl);
+      if(CFG.chinHints!==false) startChinTips(chinEl); else stopChinTips();
     }
     // Emoji sticker decorations sit over the whole chin band (incl. the bezel).
     renderChinStickers(kb, BEZEL_Y, KBH-BEZEL_Y);
