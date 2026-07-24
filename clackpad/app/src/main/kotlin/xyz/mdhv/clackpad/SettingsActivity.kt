@@ -507,6 +507,7 @@ class SettingsActivity : Activity() {
         SearchEntry("gifs", "My Stickers", "My Stickers", "stickers images import custom stamps"),
         SearchEntry("gifs", "Search GIFs Online", "Search GIFs Online", "tenor internet web online search gif api key"),
         SearchEntry("ai", "Predictions and smart complete", null, "suggestions next word ai autocomplete sentence"),
+        SearchEntry("ai", "Nooz Models", "Nooz Models", "nooz download model catalogue free on device llm gguf qwen gemma phi llama"),
         SearchEntry("ai", "Inline Translation", "Inline Translation", "translate translation language spanish french german on device"),
         SearchEntry("ai", "Bring your own AI", "Bring Your Own AI", "llm api remote model gpt claude custom rewrite"),
         SearchEntry("ai", "On-device model", "Downloadable On-device Model", "local llm download gemma offline private"),
@@ -2597,6 +2598,10 @@ class SettingsActivity : Activity() {
         add(translateLangChips(d))
         add(hint("The on-device translator (used when BYO-AI and a local model are both off) downloads a small language-pair model the first time you translate to a new language.", d))
 
+        add(sectionHeader("Nooz Models", d,
+            "Nooz (a companion app from the same maker) maintains a curated, live-checked list of on-device AI models that are actually free and actually downloadable. Cards here are read straight from Nooz — same catalogue, same download, nothing duplicated."))
+        buildNoozModelsSection(d)
+
         add(sectionHeader("Bring Your Own AI", d, "Off by default. Enter your own OpenAI-compatible endpoint and key to power Rewrite and Complete on any device. Text is sent only to your endpoint, only when you tap an AI action. Your key stays on this device."))
         add(boolCar("Use my own AI endpoint", "byo_enabled", false, d, "Routes AI Rewrite & Complete to your endpoint instead of on-device."))
         add(byoField("Endpoint URL", "byo_endpoint", "https://api.openai.com/v1/chat/completions", false, d))
@@ -2629,6 +2634,75 @@ class SettingsActivity : Activity() {
                 notifyChanged(); toast("Model deleted."); showSection("ai")
             })
         }
+    }
+
+    // ── Nooz model catalogue cards (value-add, cross-app) ────────────────────
+    private var noozPollScheduled = false
+    private fun scheduleNoozPoll() {
+        if (noozPollScheduled) return
+        noozPollScheduled = true
+        previewHandler.postDelayed({
+            noozPollScheduled = false
+            if (currentSection == "ai") reRenderSection()
+        }, 1200)
+    }
+
+    private fun buildNoozModelsSection(d: Float) {
+        when (val result = NoozModelCatalog.query(this)) {
+            is NoozModelCatalog.Result.Unavailable -> add(hint(
+                "Nooz isn't installed (or doesn't support this yet), so no models to show. Install Nooz to get this list.", d))
+            is NoozModelCatalog.Result.Available -> {
+                if (result.models.isEmpty()) {
+                    add(hint("Nooz doesn't have any free models listed right now — check back later.", d))
+                } else {
+                    result.models.forEach { m -> add(noozModelCard(m, d)) }
+                    if (result.models.any { it.state == "downloading" }) scheduleNoozPoll()
+                }
+            }
+        }
+    }
+
+    private fun noozModelCard(m: NoozModelCatalog.NoozModel, d: Float): View {
+        val fits = NoozModelCatalog.fitsOnDevice(this, m.sizeBytes)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { cornerRadius = 14*d; setColor(CARD) }
+            setPadding((14*d).toInt(), (12*d).toInt(), (14*d).toInt(), (12*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = (10*d).toInt() }
+        }
+        card.addView(TextView(this).apply {
+            text = m.name; textSize = 15f; setTextColor(FG); setTypeface(typeface, Typeface.BOLD)
+        })
+        val sizeLabel = NoozModelCatalog.humanReadableSize(m.sizeBytes) + (if (fits) " · fits your phone" else " · not enough free space")
+        card.addView(TextView(this).apply {
+            text = sizeLabel; textSize = 12.5f
+            setTextColor(if (fits) SUB else Color.parseColor("#FF6B6B"))
+            setPadding(0, (2*d).toInt(), 0, 0)
+        })
+        val statusText = when (m.state) {
+            "downloading" -> "Downloading… ${m.progressPct}%"
+            "ready" -> "Ready to use"
+            "failed" -> "Failed: ${m.reason.ifBlank { "unknown error" }}"
+            else -> "Not downloaded"
+        }
+        card.addView(TextView(this).apply {
+            text = statusText; textSize = 12.5f
+            setTextColor(when (m.state) { "ready" -> ACCENT; "failed" -> Color.parseColor("#FF6B6B"); else -> SUB })
+            setPadding(0, (2*d).toInt(), 0, 0)
+        })
+        when (m.state) {
+            "downloading" -> card.addView(actionButton("Cancel", d) {
+                NoozModelCatalog.cancelDownload(this, m.id); reRenderSection()
+            })
+            "ready" -> card.addView(actionButton("Delete", d) {
+                NoozModelCatalog.deleteModel(this, m.id); reRenderSection()
+            })
+            else -> if (fits) card.addView(actionButton("Download", d) {
+                NoozModelCatalog.startDownload(this, m.id); reRenderSection()
+            })
+        }
+        return card
     }
 
     private fun pickModelFile() {
