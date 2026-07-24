@@ -1934,9 +1934,42 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   *{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;}
 }
 html.reduced-motion *{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;}
+/* Colour-blind theme-preview (Settings-only design aid, see CFG.colorBlindSim). */
+html.cb-deuteranopia .cpkb{filter:url(#cb-deuteranopia);}
+html.cb-protanopia .cpkb{filter:url(#cb-protanopia);}
+html.cb-tritanopia .cpkb{filter:url(#cb-tritanopia);}
 </style>
 </head>
 <body>
+
+<!-- Colour-blind theme-preview filters (Settings-only design aid — see
+     CFG.colorBlindSim / html.cb-* classes below). Standard Machado/Oliveira/
+     Fairchild sRGB simulation matrices for full dichromacy. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="cb-deuteranopia" color-interpolation-filters="sRGB">
+      <feColorMatrix type="matrix" values="
+        0.625 0.375 0     0 0
+        0.7   0.3   0     0 0
+        0     0.3   0.7   0 0
+        0     0     0     1 0"/>
+    </filter>
+    <filter id="cb-protanopia" color-interpolation-filters="sRGB">
+      <feColorMatrix type="matrix" values="
+        0.567 0.433 0     0 0
+        0.558 0.442 0     0 0
+        0     0.242 0.758 0 0
+        0     0     0     1 0"/>
+    </filter>
+    <filter id="cb-tritanopia" color-interpolation-filters="sRGB">
+      <feColorMatrix type="matrix" values="
+        0.95  0.05  0     0 0
+        0     0.433 0.567 0 0
+        0     0.475 0.525 0 0
+        0     0     0     1 0"/>
+    </filter>
+  </defs>
+</svg>
 
 <div class="halves" id="halves">
   <section class="half left" id="halfL">
@@ -2566,6 +2599,7 @@ const CFG={
   autoIndent:true,           // Enter carries over the current line's leading whitespace, +1 level after an opening bracket
   speechEcho:'off',          // 'off'|'char'|'word' — on-device TTS echo of what's typed (opposite direction of voice dictation)
   smartChips:true,           // detect phone/email/date/address in recent text, offer Call/Email/Calendar/Maps + Copy chips
+  colorBlindSim:'none',      // 'none'|'deuteranopia'|'protanopia'|'tritanopia' — Settings-preview-only theme-design aid, never set by the real IME
   capSize:1.0,               // candy/jelly cap art scale within its cell (0.75-1.15)
   rowGap:8,                  // inter-row gap for NO-FRET styles (candy/jelly/holo), px
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
@@ -4834,6 +4868,8 @@ function applyConfig(cfg){
   applyColorway(CFG.colorway);
   applyLegendStyle(CFG.legendStyle);
   document.documentElement.classList.toggle('reduced-motion', !!CFG.reducedMotion);
+  document.documentElement.classList.remove('cb-deuteranopia','cb-protanopia','cb-tritanopia');
+  if(CFG.colorBlindSim&&CFG.colorBlindSim!=='none') document.documentElement.classList.add('cb-'+CFG.colorBlindSim);
   applyFretColorway(CFG.fretColorway);
   applyTrackpadColorway(CFG.trackpadColorway);
   applyTrackballChrome(CFG.trackballChrome);

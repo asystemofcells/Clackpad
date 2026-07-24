@@ -462,6 +462,7 @@ class SettingsActivity : Activity() {
         SearchEntry("appearance", "Alt symbol glyphs", "Alt Symbol Glyphs", "corner symbols small characters colour color effect"),
         SearchEntry("appearance", "Glow and accent colour", "Glow / Accent Colour", "highlight suggestions accent violet tint colour color"),
         SearchEntry("appearance", "App Profiles", "App Profiles", "per app accent colour package name termux slack discord auto switch context aware profile"),
+        SearchEntry("appearance", "Colour-Blind Preview", "Colour-Blind Preview", "colorblind color blind deuteranopia protanopia tritanopia contrast wcag accessibility simulate theme checker"),
         SearchEntry("appearance", "CAPS-lock light", "CAPS-lock Light", "indicator lamp led battery underglow shift caps"),
         SearchEntry("appearance", "Bottom chin", "Bottom Chin", "bar bottom area height zoom watermark"),
         SearchEntry("appearance", "Chin decoration", "Chin Decoration", "stickers background image leather carbon marble customise"),
@@ -1168,7 +1169,7 @@ class SettingsActivity : Activity() {
             Opt("forest","Forest", swatch = 0xFF3F7D56.toInt()),
             Opt("red","Red", swatch = 0xFFC0392B.toInt()),
             Opt("grey","Grey", swatch = 0xFF7A7A7A.toInt())
-        ), d, "Themes the keys, lip, bezel, rails, toolbar and chin."))
+        ), d, "Themes the keys, lip, bezel, rails, toolbar and chin.", onPick = { reRenderSection() }))
 
         add(carSelect("Horizontal Swipe", "swipe_across", "glide", listOf(
             Opt("glide","Glide-type", icon = "ic_swipe"),
@@ -1209,8 +1210,19 @@ class SettingsActivity : Activity() {
             Opt("#CFE8FF","Ice Blue", swatch = 0xFFCFE8FF.toInt()),
             Opt("#FFE6B0","Warm Amber", swatch = 0xFFFFE6B0.toInt()),
             Opt("#BFF3C8","Mint", swatch = 0xFFBFF3C8.toInt())
-        ), d, "Colour of letters, numbers and symbols printed on the keycaps.", caseInsensitive = true, picker = true))
+        ), d, "Colour of letters, numbers and symbols printed on the keycaps.", caseInsensitive = true, picker = true,
+            onPick = { reRenderSection() }))
+        add(contrastCheckHint(d))
         add(floatSlider("Glyph brightness", "glyph_bright", 0.3f, 1.0f, 0.05f, 1.0f, d, "Dim or brighten the printed glyphs."))
+
+        add(sectionHeader("Colour-Blind Preview", d,
+            "Simulates the preview above under a form of colour blindness — a design aid for checking your theme, not a setting for daily typing (the real keyboard is never affected)."))
+        add(carSelect(null, "color_blind_sim", "none", listOf(
+            Opt("none","Off", seg = "Off"),
+            Opt("deuteranopia","Deuteranopia", seg = "Deut"),
+            Opt("protanopia","Protanopia", seg = "Prot"),
+            Opt("tritanopia","Tritanopia", seg = "Trit")
+        ), d, "Deuteranopia and Protanopia (red-green) are the most common forms; Tritanopia (blue-yellow) is rarer."))
         add(carSelect("Glyph effect", "primary_effect", "none", listOf(
             Opt("none","None", seg = "Off"),
             Opt("glow","Glow", seg = "Glow"),
@@ -4882,6 +4894,45 @@ class SettingsActivity : Activity() {
     // spending a whole line on it. This standalone form is for notes with no
     // header of their own to ride along on: just the icon, over at the side
     // (not a growing "What's this?" label) so it stays a quiet, secondary mark.
+    // ── Colour-blind-safe theme checker (value-add) ─────────────────────────
+    // "Keys & Case Colour" is a fixed preset (colorway), not a raw hex, so the
+    // WCAG check runs against the same swatch hexes the picker itself shows
+    // for each preset — the truest available proxy for the rendered key face.
+    private val COLORWAY_SWATCH_HEX = mapOf(
+        "black" to "#161616", "silver" to "#C9C9C9", "violet" to "#8E7BFF",
+        "forest" to "#3F7D56", "red" to "#C0392B", "grey" to "#7A7A7A"
+    )
+    private fun relLuminance(hex: String): Double {
+        val c = runCatching { Color.parseColor(hex) }.getOrDefault(Color.GRAY)
+        fun chan(v: Int): Double {
+            val s = v / 255.0
+            return if (s <= 0.03928) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * chan(Color.red(c)) + 0.7152 * chan(Color.green(c)) + 0.0722 * chan(Color.blue(c))
+    }
+    private fun contrastRatio(hexA: String, hexB: String): Double {
+        val l1 = relLuminance(hexA); val l2 = relLuminance(hexB)
+        val lighter = maxOf(l1, l2); val darker = minOf(l1, l2)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+    /** Live WCAG contrast readout for the current glyph colour against the
+     *  current key-face preset. 3:1 is the WCAG AA threshold for large/bold
+     *  text, which is the closest match to a printed keycap legend. */
+    private fun contrastCheckHint(d: Float): View {
+        val glyphHex = prefs.getString("primary_color", "#f2f2f2") ?: "#f2f2f2"
+        val colorway = prefs.getString("colorway", "black") ?: "black"
+        val faceHex = COLORWAY_SWATCH_HEX[colorway] ?: "#161616"
+        val ratio = runCatching { contrastRatio(glyphHex, faceHex) }.getOrDefault(0.0)
+        val pass = ratio >= 3.0
+        return TextView(this).apply {
+            text = (if (pass) "✓ " else "⚠ ") + "Contrast %.1f:1 against %s keys — %s".format(
+                ratio, colorway, if (pass) "readable" else "hard to read, try a lighter or darker glyph colour")
+            textSize = 12.5f
+            setTextColor(if (pass) Color.parseColor("#54E0B0") else Color.parseColor("#FF6B6B"))
+            setPadding(0, (2*d).toInt(), 0, (10*d).toInt())
+        }
+    }
+
     private fun hint(msg: String, d: Float): View {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val body = TextView(this).apply {
