@@ -2533,6 +2533,7 @@ const CFG={
   keyLightColor:'',          // key-light tint colour ('' = follow the glow colour)
   modTint:false,             // subtle accent tint on function/modifier keys, distinct from letter keys
   reducedMotion:false,       // manual override — OS-level "Remove animations" is already honoured automatically
+  acUndoFlash:false,         // visible tap-to-undo pill after every autocorrect, alongside the silent one-shot backspace revert
   capSize:1.0,               // candy/jelly cap art scale within its cell (0.75-1.15)
   rowGap:8,                  // inter-row gap for NO-FRET styles (candy/jelly/holo), px
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
@@ -3405,6 +3406,19 @@ function autocorrectWord(){
   if(bridge&&bridge.vibrate) bridge.vibrate('autocorrect');
   // Remember it so the next backspace can undo the swap (see doDeleteBack).
   lastCorrection={ from:w, to:out, lead:leadCap };
+  // Optional VISIBLE undo pill alongside the silent one-shot-backspace revert
+  // above — opt-in (default off) since flashing on every correction would be
+  // noisy for fast typists who already know the backspace shortcut.
+  if(CFG.acUndoFlash) showUndoFlash('Corrected to "'+out+'"', ()=>{
+    if(!lastCorrection||lastCorrection.to!==out) return;   // more has happened since
+    if(!typedBuffer.endsWith(out+' ')) return;
+    const from=leadCap?w.charAt(0).toUpperCase()+w.slice(1):w;
+    if(bridge){ for(let i=0;i<out.length+1;i++) bridge.deleteBack(); bridge.commitText(from); }
+    typedBuffer=typedBuffer.slice(0,-(out.length+1))+from;
+    curWord=from.toLowerCase();
+    lastCorrection=null;
+    if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del');
+  });
 }
 
 /* ── Phase 5 — on-device AI (Gemini Nano via ML Kit) ───────────────── */
@@ -7132,20 +7146,33 @@ function scrubClear(){
   let old=''; try{ old=bridge.clearField()||''; }catch(e){}
   typedBuffer=''; curWord=''; checkAutoCap();
   if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('action');
-  showUndoFlash(old);
+  showUndoFlash('Cleared', ()=>{ if(old&&bridge){ bridge.commitText(old); typedBuffer=old; } });
 }
-function showUndoFlash(old){
+/* Confirm-and-undo safety net (value-add): a brief, dismissable pill in the
+   suggestion strip after a destructive/correcting action, with a tap-to-undo.
+   Generalised from the original field-clear-only flash so cut/autocorrect can
+   reuse the exact same affordance. */
+function showUndoFlash(label, onUndo){
   if(!ribbonEl) return;
   ribbonEl.className='cprbn'; ribbonEl.innerHTML=''; ribbonEl.style.display='flex';
   const lbl=document.createElement('div'); lbl.className='cprbn-swipe-hint';
   lbl.style.cssText='position:relative;left:0;transform:none;flex:1;font-size:28px;';
-  lbl.textContent='Cleared';
+  lbl.textContent=label;
   const undo=document.createElement('div'); undo.className='cprbn-item primary';
   undo.style.cssText='flex:0 0 auto;margin:6px 4px;'; undo.textContent='Undo';
-  undo.addEventListener('click',()=>{ if(old&&bridge){ bridge.commitText(old); typedBuffer=old; } refreshSugg(); });
+  undo.addEventListener('click',()=>{ onUndo(); refreshSugg(); });
   ribbonEl.append(lbl,undo);
   clearTimeout(flashMsg._t); flashMsg._t=setTimeout(refreshSugg,4000);
 }
+/** Called from Kotlin (keyCombo's "cut" branch) right after a Ctrl+X actually
+ *  removed a selection, with the text that was removed — offers the same
+ *  tap-to-undo pill as field-clear. Cut also copies to the clipboard, so this
+ *  is a convenience for restoring position, not the only way back. */
+function onCutUndo(text){
+  if(!text) return;
+  showUndoFlash('Cut', ()=>{ if(bridge) bridge.commitText(text); });
+}
+window.onCutUndo=onCutUndo;
 function flashMsg(msg){
   if(!ribbonEl) return;
   ribbonEl.innerHTML='';

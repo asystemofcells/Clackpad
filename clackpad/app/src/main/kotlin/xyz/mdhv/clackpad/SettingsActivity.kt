@@ -2027,6 +2027,8 @@ class SettingsActivity : Activity() {
         add(boolCar("Auto-capitalize sentences", "autocap_on", true, d, "Capitalizes the first letter and letters after . ! ?"))
         add(boolCar("Double-space inserts period", "dblspace_on", true, d, "Tap space twice to end a sentence with “. ”."))
         add(boolCar("Auto-replace spelling mistakes", "autocorrect_on", true, d, "Corrects typos on space. Tune how boldly it acts below."))
+        add(boolCar("Show Undo after autocorrect", "ac_undo_flash", false, d,
+            "A dismissable \"Undo\" pill in the suggestion strip every time a word is corrected, alongside the existing shortcut (one backspace right after also undoes it). Off by default since it'd flash on every correction — turn on if you'd rather have a visible, tappable confirmation."))
         add(boolCar("Auto-close brackets", "auto_pair", true, d, "Typing ( [ { drops in the matching closer; typing the closer when it's next steps over it."))
         add(boolCar("Continue lists", "list_continue", true, d, "Enter inside a bullet/numbered list adds the next marker; an empty marker ends it."))
         add(hint("Tip: the spacebar is full-width. Pull it RIGHT for a comma, LEFT for a period.", d))
