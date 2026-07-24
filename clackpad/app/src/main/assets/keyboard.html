@@ -2535,6 +2535,7 @@ const CFG={
   reducedMotion:false,       // manual override — OS-level "Remove animations" is already honoured automatically
   acUndoFlash:false,         // visible tap-to-undo pill after every autocorrect, alongside the silent one-shot backspace revert
   smartPaste:true,           // auto-clean pasted text: trim, plain-ASCII quotes/dashes, strip URL tracking params
+  inlineCalc:true,           // trailing "=" after a math expression or unit conversion auto-replaces it with the result
   capSize:1.0,               // candy/jelly cap art scale within its cell (0.75-1.15)
   rowGap:8,                  // inter-row gap for NO-FRET styles (candy/jelly/holo), px
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
@@ -4067,6 +4068,56 @@ function runShortcutAction(action, letter){
   if(action==='onehand'){ cycleOneHand(); return; }
   if(bridge&&bridge.keyComboShift) bridge.keyComboShift(letter);
 }
+/* Inline calculator / unit converter (value-add): a trailing "=" auto-replaces
+   a math expression or unit conversion just typed with its result, fully
+   offline. Deliberately narrow trigger surface (only fires right after typing
+   "="), so it never interferes with ordinary typing. */
+const CALC_UNITS={
+  km:{to:'mi',factor:0.621371}, mi:{to:'km',factor:1.609344},
+  kg:{to:'lb',factor:2.20462},  lb:{to:'kg',factor:0.453592},
+  m:{to:'ft',factor:3.28084},   ft:{to:'m',factor:0.3048},
+  cm:{to:'in',factor:0.393701}, in:{to:'cm',factor:2.54},
+  l:{to:'gal',factor:0.264172}, gal:{to:'l',factor:3.78541}
+};
+function tryUnitConvert(expr){
+  const m=expr.match(/^(-?[\d.]+)\s*([a-zA-Z]+)\s+to\s+([a-zA-Z]+)$/i);
+  if(!m) return null;
+  const val=parseFloat(m[1]); if(isNaN(val)) return null;
+  const from=m[2].toLowerCase(), to=m[3].toLowerCase();
+  if(from==='c'&&to==='f') return (val*9/5+32).toFixed(1)+'°F';
+  if(from==='f'&&to==='c') return ((val-32)*5/9).toFixed(1)+'°C';
+  const u=CALC_UNITS[from];
+  if(u&&u.to===to) return (Math.round(val*u.factor*100)/100)+' '+to;
+  return null;
+}
+function tryMathEval(expr){
+  // Whitelist arithmetic-only characters before it ever reaches Function() —
+  // no letters, no semicolons, nothing that could reference outer scope.
+  if(!/^[\d+\-*/().\s]+$/.test(expr)||!/\d/.test(expr)) return null;
+  try{
+    const result=Function('"use strict";return ('+expr+')')();
+    if(typeof result!=='number'||!isFinite(result)) return null;
+    return String(Math.round(result*1e6)/1e6);
+  }catch(e){ return null; }
+}
+function maybeEvalCalc(){
+  if(CFG.inlineCalc===false) return false;
+  if(!typedBuffer.endsWith('=')) return false;
+  const m=typedBuffer.slice(0,-1).match(/([^\n]{1,40})$/);
+  if(!m) return false;
+  const raw=m[1], expr=raw.trim();
+  if(!expr) return false;
+  let result=tryUnitConvert(expr);
+  if(result==null) result=tryMathEval(expr);
+  if(result==null) return false;
+  const delLen=raw.length+1;   // the raw expression chars + the '=' just typed
+  if(bridge){ for(let i=0;i<delLen;i++) bridge.deleteBack(); bridge.commitText(result+' '); }
+  typedBuffer=typedBuffer.slice(0,-delLen)+result+' ';
+  curWord='';
+  if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+  refreshSugg();
+  return true;
+}
 function pressKey(reg, forceUpper){
   if(cursorModeOn) return;
   if(portEmoji){                                   // emoji mode: keys are cats/emoji
@@ -4081,14 +4132,18 @@ function pressKey(reg, forceUpper){
     fixLoneI(); autocorrectWord();   // correct the word before the punctuation closes it (space isn't the only trigger)
     if(autoPairHandle(reg.p)){ checkAutoCap(); refreshSugg(); return; }
     if(bridge) bridge.commitText(reg.p);
-    typedBuffer+=reg.p; curWord=''; autoSpaceComma(reg.p); checkAutoCap(); refreshSugg(); return;
+    typedBuffer+=reg.p; curWord=''; autoSpaceComma(reg.p); checkAutoCap();
+    if(maybeEvalCalc()) return;
+    refreshSugg(); return;
   }
   if(reg.isSym){
     fixLoneI();
     const ch=(forceUpper&&reg.a)?reg.a:reg.p;
     if(autoPairHandle(ch)){ checkAutoCap(); refreshSugg(); return; }
     if(bridge) bridge.commitText(ch);
-    typedBuffer+=ch; curWord=''; checkAutoCap(); refreshSugg(); return;
+    typedBuffer+=ch; curWord=''; checkAutoCap();
+    if(maybeEvalCalc()) return;
+    refreshSugg(); return;
   }
   // Ctrl+SHIFT combo tier (item R54-1) — checked BEFORE the plain-Ctrl combo
   // below, so a configured Ctrl+Shift+<letter> shortcut wins over whatever that
@@ -4148,7 +4203,9 @@ function pressKey(reg, forceUpper){
   if(forceUpper && keyMode==='sym' && SYM_VAR[g]) g=SYM_VAR[g];
   if(autoPairHandle(g)){ refreshSugg(); return; }   // sym-mode brackets auto-pair
   if(g&&bridge) bridge.commitText(g);
-  typedBuffer+=g; curWord=''; refreshSugg();
+  typedBuffer+=g; curWord='';
+  if(maybeEvalCalc()) return;
+  refreshSugg();
 }
 /** On Enter, continue a bullet/number list on the next line; an empty marker ends
    the list (the marker is removed). Returns true if it handled the Enter. */

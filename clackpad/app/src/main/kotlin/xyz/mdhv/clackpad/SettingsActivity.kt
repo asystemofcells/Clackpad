@@ -479,6 +479,7 @@ class SettingsActivity : Activity() {
         SearchEntry("trackpad", "Trackball colour and ring", null, "orb colour color luminous glow ring marble"),
         SearchEntry("typing", "Autocorrect", null, "spelling correction typos fix words strength aggressive gentle"),
         SearchEntry("typing", "Smart paste cleanup", "Smart Paste Cleanup", "clean paste trim quotes dashes url tracking params utm strip"),
+        SearchEntry("typing", "Inline calculator", "Inline Calculator", "math equation compute solve unit convert km mi kg lb celsius fahrenheit offline"),
         SearchEntry("typing", "Dictionary size", "Dictionary Size", "compact full glide word list vocabulary size reference"),
         SearchEntry("typing", "Extra dictionaries", "Extra Dictionaries", "tech slang names words packs vocabulary"),
         SearchEntry("typing", "Personal dictionary", "Personal Dictionary", "my words custom add learn vocabulary"),
@@ -2034,6 +2035,8 @@ class SettingsActivity : Activity() {
         add(boolCar("Continue lists", "list_continue", true, d, "Enter inside a bullet/numbered list adds the next marker; an empty marker ends it."))
         add(boolCar("Smart paste cleanup", "smart_paste", true, d,
             "Auto-cleans pasted text: trims stray whitespace, turns smart quotes/dashes into plain ASCII, and strips tracking parameters (utm_*, fbclid, gclid…) from any URL. Applies to both the clipboard panel and Ctrl+V."))
+        add(boolCar("Inline calculator", "inline_calc", true, d,
+            "Type a math expression or unit conversion ending in \"=\" — e.g. \"24*7=\" or \"10km to mi=\" — and it auto-replaces with the answer. Fully offline. Supports + − × ÷ and parentheses, plus km/mi, kg/lb, m/ft, cm/in, l/gal, and °C/°F conversions."))
         add(hint("Tip: the spacebar is full-width. Pull it RIGHT for a comma, LEFT for a period.", d))
 
         add(carSelect("Correction strength", "ac_strength", "balanced", listOf(
