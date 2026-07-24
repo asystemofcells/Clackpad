@@ -92,6 +92,31 @@ object KbConfig {
         }.getOrDefault(def)
     }
 
+    /** The Ctrl+SHIFT combo tier (item R54-1) — an independent map above the
+     *  plain Ctrl combos above, entirely user-configured (no built-in default
+     *  letters). Adds hidekb/emoji/tools/onehand (pure JS-side actions,
+     *  resolved in keyboard.html) alongside the same six InputConnection
+     *  commands the base tier offers. */
+    val CTRL_SHIFT_ACTIONS = setOf(
+        "selectall", "copy", "paste", "cut", "undo", "redo", "hidekb", "emoji", "tools", "onehand"
+    )
+
+    fun ctrlShiftCombosJson(p: SharedPreferences): String {
+        val raw = p.getString("ctrl_shift_combos", "") ?: ""
+        if (raw.isBlank()) return "{}"
+        return runCatching {
+            val o = org.json.JSONObject(raw)
+            val ok = org.json.JSONObject()
+            for (k in o.keys()) {
+                val letter = k.lowercase()
+                val act = o.optString(k, "")
+                if (letter.length == 1 && letter[0] in 'a'..'z' && act in CTRL_SHIFT_ACTIONS)
+                    ok.put(letter, act)
+            }
+            ok.toString()
+        }.getOrDefault("{}")
+    }
+
     /**
      * Portrait canvas height in 1637-wide design units — identical formula to
      * HorizKeebService.portraitCanvasHeight(), so the Settings/home preview docks
@@ -190,6 +215,7 @@ object KbConfig {
         val ambientGlyph = p.getBoolean("ambient_glyph", false)
         val modSymbols   = p.getBoolean("mod_symbols", false)
         val ctrlCombos   = ctrlCombosJson(p)
+        val ctrlShiftCombos = ctrlShiftCombosJson(p)
         val keySound     = (p.getString("key_sound", "off") ?: "off")
         val capSize      = p.getFloat("cap_size", 1.0f).coerceIn(0.75f, 1.15f)
         val rowGap       = p.getInt("row_gap", 8).coerceIn(0, 60)
@@ -247,7 +273,7 @@ object KbConfig {
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +
-            """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems","portCursor":"$portCursor","joyStyle":"$joyStyle","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"keySound":"$keySound","keyStyle":"$keyStyle","legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":$chinEdit,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems","portCursor":"$portCursor","joyStyle":"$joyStyle","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":$chinEdit,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"lang2":"$lang2","dictTier":"$dictTier","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode",""" +
             // preview:true marks the non-typing showcase/live-preview so it renders resting

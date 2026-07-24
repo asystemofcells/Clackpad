@@ -472,6 +472,7 @@ class SettingsActivity : Activity() {
         SearchEntry("gestures", "Pinch gestures", "Pinch", "pinch in out zoom two finger spread"),
         SearchEntry("gestures", "Three-finger swipes", "Three-finger Swipes", "three finger swipe up down hide keyboard"),
         SearchEntry("gestures", "Gesture actions", null, "undo redo copy paste select all hide keyboard emoji tools one handed volume word jump"),
+        SearchEntry("gestures", "Ctrl+Shift shortcuts", "Ctrl+Shift Shortcuts", "custom shortcut mapper modifier combo any key assign command"),
         SearchEntry("trackpad", "Cursor feel", "Cursor Feel", "sensitivity speed acceleration fast slow"),
         SearchEntry("trackpad", "Joystick style", "Joystick Style", "nub analog reactor halo chrome skin"),
         SearchEntry("trackpad", "Trackball colour and ring", null, "orb colour color luminous glow ring marble"),
@@ -954,6 +955,86 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("Ctrl Key Combos", d, "Pick which letter runs each command while ctrl is engaged. The mapped keys light up on the keyboard whenever ctrl is held, so the shortcuts are always visible."))
         add(ctrlComboEditor(d))
+
+        add(sectionHeader("Ctrl+Shift Shortcuts", d, "A second, independent tier above the plain Ctrl combos: pick a letter for each command and it only fires with BOTH ctrl and shift engaged, leaving that same letter's plain-Ctrl assignment (if any) untouched. Blank means that command has no Ctrl+Shift shortcut."))
+        add(ctrlShiftComboEditor(d))
+    }
+
+    /** Editable letter assignments for the Ctrl+SHIFT tier (item R54-1), stored as
+     *  JSON letter->action in "ctrl_shift_combos" — independent of, and checked
+     *  before, the plain Ctrl combos above. No built-in default letters (unlike
+     *  ctrlComboEditor): every row starts blank until the user assigns one. */
+    private fun ctrlShiftComboEditor(d: Float): View {
+        data class Cmd(val action: String, val label: String)
+        val cmds = listOf(
+            Cmd("copy", "Copy"), Cmd("paste", "Paste"), Cmd("cut", "Cut"),
+            Cmd("selectall", "Select all"), Cmd("undo", "Undo"), Cmd("redo", "Redo"),
+            Cmd("hidekb", "Hide keyboard"), Cmd("emoji", "Open emoji"),
+            Cmd("tools", "Open tools"), Cmd("onehand", "One-handed mode")
+        )
+        val cur = HashMap<String, String>()   // action -> letter
+        runCatching {
+            val o = org.json.JSONObject(prefs.getString("ctrl_shift_combos", "") ?: "")
+            for (k in o.keys()) cur[o.optString(k)] = k.lowercase()
+        }
+        val fields = HashMap<String, EditText>()
+        fun persist() {
+            val o = org.json.JSONObject()
+            for (c in cmds) {
+                val letter = fields[c.action]?.text?.toString()?.trim()?.lowercase() ?: ""
+                if (letter.length == 1 && letter[0] in 'a'..'z') o.put(letter, c.action)
+            }
+            prefs.edit().putString("ctrl_shift_combos", o.toString()).apply()
+            notifyChanged()
+        }
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        cmds.chunked(2).forEach { pair ->
+            val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            pair.forEach { c ->
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    background = GradientDrawable().apply {
+                        setColor(CARD); cornerRadius = 14*d
+                        setStroke((1*d).toInt(), Color.parseColor("#23202F"))
+                    }
+                    setPadding((14*d).toInt(), (10*d).toInt(), (10*d).toInt(), (10*d).toInt())
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        .apply { rightMargin = (8*d).toInt(); bottomMargin = (8*d).toInt() }
+                }
+                cell.addView(TextView(this).apply {
+                    text = c.label; textSize = 14f; setTextColor(FG)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                val field = EditText(this).apply {
+                    setText(cur[c.action] ?: ""); textSize = 16f; setTextColor(ACCENT)
+                    typeface = Typeface.MONOSPACE; gravity = Gravity.CENTER
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    filters = arrayOf(android.text.InputFilter.LengthFilter(1))
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#0A0A10")); cornerRadius = 10*d
+                        setStroke((1*d).toInt(), Color.parseColor("#2A2738"))
+                    }
+                    setPadding(0, (8*d).toInt(), 0, (8*d).toInt())
+                    layoutParams = LinearLayout.LayoutParams((44*d).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+                    addTextChangedListener(object : TextWatcher {
+                        override fun afterTextChanged(s: Editable?) {
+                            val v = (s?.toString() ?: "").lowercase()
+                            if (v.length == 1) fields.forEach { (a, f) ->
+                                if (a != c.action && f.text.toString().lowercase() == v) f.setText("")
+                            }
+                            persist()
+                        }
+                        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, cc: Int) {}
+                        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, cc: Int) {}
+                    })
+                }
+                fields[c.action] = field
+                cell.addView(field)
+                rowv.addView(cell)
+            }
+            grid.addView(rowv)
+        }
+        return grid
     }
 
     /** Editable letter assignments for the ctrl commands (stored as JSON letter to

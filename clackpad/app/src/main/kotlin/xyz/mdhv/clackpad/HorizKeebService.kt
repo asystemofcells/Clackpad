@@ -298,6 +298,46 @@ class HorizKeebService : InputMethodService() {
         }
 
         /**
+         * Ctrl+Shift+<letter> command (item R54-1) — the independent tier above
+         * keyCombo(), resolved from the separate "ctrl_shift_combos" pref (no
+         * built-in default letters; unmapped just returns). Only called for the
+         * six InputConnection actions — the JS side handles the other four
+         * (hidekb/emoji/tools/onehand) itself and never reaches this bridge call.
+         * Mirrors keyCombo()'s own execution exactly, kept as its own method
+         * rather than refactored into a shared helper so keyCombo() itself stays
+         * untouched.
+         */
+        @JavascriptInterface
+        fun keyComboShift(ch: String) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val c = ch.lowercase().firstOrNull() ?: return@post
+                val action = runCatching {
+                    org.json.JSONObject(prefs().getString("ctrl_shift_combos", "") ?: "")
+                        .optString(c.toString(), "")
+                }.getOrDefault("")
+                if (action.isEmpty()) return@post
+                val sdk = android.os.Build.VERSION.SDK_INT
+                val menuId = when (action) {
+                    "selectall" -> android.R.id.selectAll
+                    "copy" -> android.R.id.copy
+                    "paste" -> android.R.id.paste
+                    "cut" -> android.R.id.cut
+                    "undo" -> if (sdk >= 33) android.R.id.undo else 0
+                    "redo" -> if (sdk >= 33) android.R.id.redo else 0
+                    else -> return@post
+                }
+                if (menuId != 0) { ic.performContextMenuAction(menuId); return@post }
+                val code = if (c in 'a'..'z') KeyEvent.KEYCODE_A + (c - 'a') else return@post
+                val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
+                    KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+                val t = android.os.SystemClock.uptimeMillis()
+                ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
+                ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+            }
+        }
+
+        /**
          * Double-tap-to-select: select the word surrounding the cursor by
          * inspecting the text on each side and re-anchoring the selection.
          * Play-Store-safe — uses only InputConnection, no system pointer.
@@ -1856,6 +1896,7 @@ class HorizKeebService : InputMethodService() {
         val ambientGlyph = p.getBoolean("ambient_glyph", false)
         val modSymbols   = p.getBoolean("mod_symbols", false)
         val ctrlCombos   = KbConfig.ctrlCombosJson(p)
+        val ctrlShiftCombos = KbConfig.ctrlShiftCombosJson(p)
         val keySound     = (p.getString("key_sound", "off") ?: "off")
         val capSize      = p.getFloat("cap_size", 1.0f).coerceIn(0.75f, 1.15f)
         val rowGap       = p.getInt("row_gap", 8).coerceIn(0, 60)
@@ -1917,7 +1958,7 @@ class HorizKeebService : InputMethodService() {
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems",""" +
-            """"portCursor":"$portCursor","joyStyle":"$joyStyle","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"keySound":"$keySound","keyStyle":"$keyStyle","legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"portCursor":"$portCursor","joyStyle":"$joyStyle","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,"gifOnlineEnabled":$gifOnline,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","dictTier":"$dictTier","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
             """"voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode",""" +

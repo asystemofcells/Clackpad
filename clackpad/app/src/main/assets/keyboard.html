@@ -2482,6 +2482,11 @@ const CFG={
   // ctrl combo map: letter -> command. User-editable in Config (Layout > Ctrl Key
   // Combos); while ctrl is engaged these letters light up on the keycaps.
   ctrlCombos:{a:'selectall',c:'copy',v:'paste',x:'cut',z:'undo',y:'redo'},
+  // Ctrl+SHIFT combo map (item R54-1): letter -> command, an independent tier
+  // above the plain Ctrl combos, entirely user-configured (no built-in default
+  // letters, unlike ctrlCombos above). Adds hidekb/emoji/tools/onehand — pure
+  // JS-side actions, alongside the same six InputConnection commands.
+  ctrlShiftCombos:{},
   vibrate:true,       // haptic on keypress
   trackpadMode:'optical',    // 'optical' | 'trackball'
   trackballColor:'#8E7BFF',
@@ -4010,6 +4015,17 @@ function typeChar(ch, forceUpper){
   autoSpaceComma(out);
   refreshSugg();
 }
+/* Ctrl+Shift shortcut actions (item R54-1): four are pure JS-side UI actions;
+   the rest (copy/paste/cut/selectall/undo/redo) go through the SAME
+   letter-resolves-to-action path the base Ctrl combos already use, just
+   against the separate ctrl_shift_combos pref on the Kotlin side. */
+function runShortcutAction(action, letter){
+  if(action==='hidekb'){ if(bridge&&bridge.hideKeyboard) bridge.hideKeyboard(); return; }
+  if(action==='emoji'){ setMode('emoji'); return; }
+  if(action==='tools'){ showClipboard(); return; }
+  if(action==='onehand'){ cycleOneHand(); return; }
+  if(bridge&&bridge.keyComboShift) bridge.keyComboShift(letter);
+}
 function pressKey(reg, forceUpper){
   if(cursorModeOn) return;
   if(portEmoji){                                   // emoji mode: keys are cats/emoji
@@ -4032,6 +4048,21 @@ function pressKey(reg, forceUpper){
     if(autoPairHandle(ch)){ checkAutoCap(); refreshSugg(); return; }
     if(bridge) bridge.commitText(ch);
     typedBuffer+=ch; curWord=''; checkAutoCap(); refreshSugg(); return;
+  }
+  // Ctrl+SHIFT combo tier (item R54-1) — checked BEFORE the plain-Ctrl combo
+  // below, so a configured Ctrl+Shift+<letter> shortcut wins over whatever that
+  // same letter does under plain Ctrl. shiftOn is also true while caps-lock is
+  // engaged (setCapsLock sets shiftOn=v), so this can also fire with caps-lock
+  // on rather than shift physically held — an accepted, minor edge case.
+  if(ctrlOn&&shiftOn&&reg.p&&/[a-z]/i.test(reg.p)){
+    const action=(CFG.ctrlShiftCombos||{})[reg.p.toLowerCase()];
+    if(action&&action!=='none'){
+      runShortcutAction(action, reg.p.toLowerCase());
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+      ctrlUsed=true;
+      if(!ctrlHeld&&!ctrlLock) setCtrl(false);
+      return;
+    }
   }
   // ctrl modifier: a letter becomes a command (Ctrl+C/V/X/A/Z/Y …) sent to the field.
   // While ctrl is physically held, OR sticky-locked (double-tap), stay engaged so
