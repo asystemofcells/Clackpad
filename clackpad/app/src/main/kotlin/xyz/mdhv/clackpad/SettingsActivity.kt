@@ -2110,7 +2110,7 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Snippets", d))
         add(EditText(this).apply {
             setText(prefs.getString("snippets", "") ?: "")
-            hint = "/addr=221B Baker Street, London\n/sig=Sent from Clackpad"
+            hint = "/addr=221B Baker Street, London\n/sig=Sent from Clackpad, {date}\n/todo=- {cursor}"
             setTextColor(FG); setHintTextColor(Color.parseColor("#555566")); textSize = 15f
             setBackgroundColor(CARD)
             setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
@@ -2119,6 +2119,7 @@ class SettingsActivity : Activity() {
             addTextChangedListener(simpleWatcher { prefs.edit().putString("snippets", it).apply(); notifyChanged() })
         })
         add(hint("One per line as shortcut=expansion. Type the shortcut then space to expand. Stored on-device only.", d))
+        add(hint("Variables: {date} and {time} insert the current date/time; {clipboard} inserts your most recent clipboard item. Add {cursor} once anywhere in the expansion to leave the caret there instead of at the end — handy for fill-in-the-blank templates.", d))
         add(hint("Code Mode auto-enables in IDE and terminal apps: a code-symbol strip plus long-press variants (hold F for false, T for true, N for null).", d))
     }
 

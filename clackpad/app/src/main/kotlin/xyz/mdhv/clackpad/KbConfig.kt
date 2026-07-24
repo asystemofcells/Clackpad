@@ -101,6 +101,26 @@ object KbConfig {
         "selectall", "copy", "paste", "cut", "undo", "redo", "hidekb", "emoji", "tools", "onehand"
     )
 
+    /** JSON-encode a single string (with surrounding quotes) for JS injection. */
+    private fun jsStr(s: String): String =
+        "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"")
+            .replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\""
+
+    /** Parse the "shortcut=expansion" lines pref into a JSON array for keyboard.html
+     *  (item 6b) — mirrors HorizKeebService's own private copy so the Settings
+     *  preview actually shows snippet expansion too, not just the real IME. */
+    fun snippetsJson(raw: String): String {
+        if (raw.isBlank()) return "[]"
+        val items = raw.lines().mapNotNull { line ->
+            val i = line.indexOf('=')
+            if (i <= 0) return@mapNotNull null
+            val k = line.substring(0, i).trim(); val v = line.substring(i + 1).trim()
+            if (k.isEmpty() || v.isEmpty()) null
+            else """{"k":${jsStr(k)},"v":${jsStr(v)}}"""
+        }
+        return items.joinToString(",", "[", "]")
+    }
+
     fun ctrlShiftCombosJson(p: SharedPreferences): String {
         val raw = p.getString("ctrl_shift_combos", "") ?: ""
         if (raw.isBlank()) return "{}"
@@ -238,6 +258,7 @@ object KbConfig {
         val acUndoFlash    = p.getBoolean("ac_undo_flash", false)
         val smartPaste     = p.getBoolean("smart_paste", true)
         val inlineCalc     = p.getBoolean("inline_calc", true)
+        val snippets       = snippetsJson(p.getString("snippets", "") ?: "")
         val glideColor   = (p.getString("glide_color", "") ?: "").replace("\"", "")
         val glideLen     = p.getFloat("glide_len", 1.0f)
         val swipeAcross  = (p.getString("swipe_across", "glide") ?: "glide")
@@ -279,7 +300,7 @@ object KbConfig {
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +
             """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems","portCursor":"$portCursor","joyStyle":"$joyStyle","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"reducedMotion":$reducedMotion,"acUndoFlash":$acUndoFlash,"smartPaste":$smartPaste,"inlineCalc":$inlineCalc,"capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":$chinEdit,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
-            """"lang2":"$lang2","dictTier":"$dictTier","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode",""" +
+            """"lang2":"$lang2","dictTier":"$dictTier","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode","snippets":$snippets,""" +
             // preview:true marks the non-typing showcase/live-preview so it renders resting
             // (unshifted) keycaps; without it the always-empty field arms autocap and every
             // keycap shows uppercase, masking the "uppercase keycaps" toggle. The real IME

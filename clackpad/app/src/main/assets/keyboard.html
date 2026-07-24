@@ -4380,13 +4380,38 @@ function matchSnippet(buf){
   }
   return null;
 }
+/* Snippet engine variables + cursor placement (value-add): {date}/{time}
+   substitute right at expansion time; {clipboard} pulls the most recent
+   clipboard-history entry; a single {cursor} marker leaves the caret there
+   instead of at the end, for a fill-in-the-blank template. */
+function expandSnippetValue(v){
+  if(v.indexOf('{date}')>=0) v=v.split('{date}').join(new Date().toLocaleDateString());
+  if(v.indexOf('{time}')>=0) v=v.split('{time}').join(new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));
+  if(v.indexOf('{clipboard}')>=0){
+    let clip='';
+    if(bridge&&bridge.clipHistory){
+      try{ const arr=JSON.parse(bridge.clipHistory()||'[]'); if(arr.length) clip=arr[0]; }catch(e){}
+    }
+    v=v.split('{clipboard}').join(clip);
+  }
+  return v;
+}
 function onFn(fn){
   if(fn==='space'){
     const snip=matchSnippet(typedBuffer);
     if(snip&&bridge){
+      const expanded=expandSnippetValue(snip.v);
+      const cursorAt=expanded.indexOf('{cursor}');
+      const finalText=cursorAt>=0?expanded.split('{cursor}').join(''):expanded;
       for(let i=0;i<snip.k.length;i++) bridge.deleteBack();
-      bridge.commitText(snip.v+' ');
-      typedBuffer=typedBuffer.slice(0,-snip.k.length)+snip.v+' '; curWord='';
+      bridge.commitText(finalText+' ');
+      typedBuffer=typedBuffer.slice(0,-snip.k.length)+finalText+' '; curWord='';
+      if(cursorAt>=0){
+        // Step the caret back to where {cursor} was — the chars after it in
+        // finalText, plus the trailing space just committed.
+        const afterLen=(finalText.length-cursorAt)+1;
+        if(bridge.moveCursor) bridge.moveCursor(-afterLen);
+      }
       if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('action');
       checkAutoCap(); refreshSugg(); return;
     }
