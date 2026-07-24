@@ -1895,7 +1895,18 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpai-act.ins{background:var(--v);color:#fff;}
 .cpai-act.cxl{background:rgba(255,255,255,.08);color:#cfcdd8;}
 
-@media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half,.cpk,.cpnk,.lport-key{transition:none;}}
+/* Reduced motion (value-add): suppresses every decorative CSS animation/
+   transition at once — spacebar glow/pulse/fire, mic pulse, chin marquee/
+   breathing/tips, board lighting, ctrl/caps pulses, glyph shimmer/shift — while
+   leaving functionality untouched. Fires automatically from the OS-level
+   accessibility setting, or manually via CFG.reducedMotion (html.reduced-motion,
+   toggled in applyConfig). Canvas/rAF-driven surfaces that don't use CSS
+   `animation` (the chin dot-matrix continuous modes) are guarded separately in
+   startChinDotLoop, since this rule can't reach them. */
+@media(prefers-reduced-motion:reduce){
+  *{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;}
+}
+html.reduced-motion *{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;}
 </style>
 </head>
 <body>
@@ -2521,6 +2532,7 @@ const CFG={
   keyLightEffect:'none',     // QMK/Planck-style board lighting: none (default) | breathing | splash | gradient | swirl
   keyLightColor:'',          // key-light tint colour ('' = follow the glow colour)
   modTint:false,             // subtle accent tint on function/modifier keys, distinct from letter keys
+  reducedMotion:false,       // manual override — OS-level "Remove animations" is already honoured automatically
   capSize:1.0,               // candy/jelly cap art scale within its cell (0.75-1.15)
   rowGap:8,                  // inter-row gap for NO-FRET styles (candy/jelly/holo), px
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
@@ -2887,16 +2899,27 @@ function initChinCanvas(el){
   el.appendChild(chinCanvas);
   chinCtx=chinCanvas.getContext('2d');
 }
+/* Reduced motion also has to cover the chin's continuously-animated modes,
+   since they redraw a canvas every rAF frame rather than using a CSS
+   `animation` — the blanket CSS rule above can't reach them. When on, render
+   ONE static frame and skip the loop instead. Clock/word aren't "motion" in
+   the decorative sense (a once-a-second digit tick, an on-input update), so
+   they're left running either way. */
+function prefersReducedMotion(){
+  return !!CFG.reducedMotion || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
 function startChinDotLoop(el){
   stopChinAnimation();
   initChinCanvas(el);
   const mode=CFG.chinMode;
+  const reduceMotion=prefersReducedMotion();
   if(mode==='clock'){
     const tick=()=>{ if(chinCanvas&&chinCanvas.isConnected) renderChinClockFrame(chinCtx,chinCanvas.width,chinCanvas.height); };
     tick(); chinClockTimer=setInterval(tick,1000);
   } else if(mode==='word'){
     updateChinWordDisplay();
   } else if(mode==='text'){
+    if(reduceMotion){ renderChinTextMode(chinCtx,chinCanvas.width,chinCanvas.height,chinTextSource(),1); return; }
     const start=performance.now();
     const loop=(t)=>{
       if(!chinCanvas||!chinCanvas.isConnected){ chinAnimId=null; return; }
@@ -2906,6 +2929,7 @@ function startChinDotLoop(el){
     chinAnimId=requestAnimationFrame(loop);
   } else if(mode==='marquee'){
     chinMarqueeX=0;
+    if(reduceMotion){ renderChinTextMode(chinCtx,chinCanvas.width,chinCanvas.height,chinTextSource(),1); return; }
     const loop=()=>{
       if(!chinCanvas||!chinCanvas.isConnected){ chinAnimId=null; return; }
       renderChinMarqueeFrame(chinCtx,chinCanvas.width,chinCanvas.height,chinTextSource());
@@ -2914,6 +2938,7 @@ function startChinDotLoop(el){
     chinAnimId=requestAnimationFrame(loop);
   } else if(mode==='meter'){
     chinMeterCols=null;
+    if(reduceMotion){ renderChinMeterFrame(chinCtx,chinCanvas.width,chinCanvas.height); return; }
     const loop=()=>{
       if(!chinCanvas||!chinCanvas.isConnected){ chinAnimId=null; return; }
       renderChinMeterFrame(chinCtx,chinCanvas.width,chinCanvas.height);
@@ -2921,6 +2946,7 @@ function startChinDotLoop(el){
     };
     chinAnimId=requestAnimationFrame(loop);
   } else if(mode==='eq'){
+    if(reduceMotion){ renderChinEqFrame(chinCtx,chinCanvas.width,chinCanvas.height,0); return; }
     const loop=(t)=>{
       if(!chinCanvas||!chinCanvas.isConnected){ chinAnimId=null; return; }
       renderChinEqFrame(chinCtx,chinCanvas.width,chinCanvas.height,t);
@@ -4581,6 +4607,7 @@ function applyConfig(cfg){
   applyDict();                            // compose base + add-on dictionary packs
   applyColorway(CFG.colorway);
   applyLegendStyle(CFG.legendStyle);
+  document.documentElement.classList.toggle('reduced-motion', !!CFG.reducedMotion);
   applyFretColorway(CFG.fretColorway);
   applyTrackpadColorway(CFG.trackpadColorway);
   applyTrackballChrome(CFG.trackballChrome);

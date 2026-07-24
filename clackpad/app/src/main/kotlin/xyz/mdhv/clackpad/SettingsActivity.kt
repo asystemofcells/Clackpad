@@ -458,6 +458,7 @@ class SettingsActivity : Activity() {
         SearchEntry("appearance", "Fret colour", "Fret Colour", "bars metallic silver gold strips dividers colour color"),
         SearchEntry("appearance", "Glyph colour", "Glyph Colour", "letters font text print colour color brightness glow gradient shimmer shift effect"),
         SearchEntry("appearance", "Board lighting", "Board Lighting", "qmk planck rgb key light breathing splash gradient swirl rainbow mod tint underglow reactive"),
+        SearchEntry("appearance", "Reduce motion", "Reduce Motion", "accessibility animation off calm still vestibular motion sensitive"),
         SearchEntry("appearance", "Alt symbol glyphs", "Alt Symbol Glyphs", "corner symbols small characters colour color effect"),
         SearchEntry("appearance", "Glow and accent colour", "Glow / Accent Colour", "highlight suggestions accent violet tint colour color"),
         SearchEntry("appearance", "CAPS-lock light", "CAPS-lock Light", "indicator lamp led battery underglow shift caps"),
@@ -1116,6 +1117,8 @@ class SettingsActivity : Activity() {
     private fun modSymToString() = if (prefs.getBoolean("mod_symbols", false)) "mac" else "text"
 
     private fun buildAppearance(d: Float) {
+        add(boolCar("Reduce motion", "reduced_motion", false, d,
+            "Suppresses every decorative animation at once — spacebar glow/pulse/fire, mic pulse, chin marquee/breathing, board lighting, ctrl/caps pulses, glyph shimmer — while typing itself works exactly the same. Also honoured automatically when your phone's own \"Remove animations\" accessibility setting is on."))
         // Shape FIRST, colour second: the colour tiles are rendered with the
         // classic (soft) caps, so picking the shape first sets the context —
         // candy/jelly/holo wear the colourways very differently.
