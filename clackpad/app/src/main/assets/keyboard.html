@@ -2534,6 +2534,7 @@ const CFG={
   modTint:false,             // subtle accent tint on function/modifier keys, distinct from letter keys
   reducedMotion:false,       // manual override — OS-level "Remove animations" is already honoured automatically
   acUndoFlash:false,         // visible tap-to-undo pill after every autocorrect, alongside the silent one-shot backspace revert
+  smartPaste:true,           // auto-clean pasted text: trim, plain-ASCII quotes/dashes, strip URL tracking params
   capSize:1.0,               // candy/jelly cap art scale within its cell (0.75-1.15)
   rowGap:8,                  // inter-row gap for NO-FRET styles (candy/jelly/holo), px
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
@@ -5845,7 +5846,7 @@ function renderClipTab(){
     let pasting=false, revealed=false;
     const insert=()=>{
       if(pasting||revealed) return; pasting=true;
-      if(bridge) bridge.commitText(txt);
+      if(bridge) bridge.commitText(cleanPasteText(txt));
       if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
       playPasteAnim(card,status,()=>hideClipboard());
     };
@@ -7173,6 +7174,35 @@ function onCutUndo(text){
   showUndoFlash('Cut', ()=>{ if(bridge) bridge.commitText(text); });
 }
 window.onCutUndo=onCutUndo;
+/* Smart paste (value-add): auto-clean pasted text — trim stray whitespace,
+   normalise smart quotes/dashes to plain ASCII, and strip common tracking
+   query params from any URL(s) inside it. */
+const TRACKING_PARAMS=/^(utm_[a-z]+|fbclid|gclid|dclid|msclkid|mc_eid|mc_cid|igshid|ref_src|ref)$/i;
+function stripTrackingParams(url){
+  try{
+    const u=new URL(url);
+    const drop=[]; u.searchParams.forEach((v,k)=>{ if(TRACKING_PARAMS.test(k)) drop.push(k); });
+    drop.forEach(k=>u.searchParams.delete(k));
+    let s=u.toString();
+    if(s.endsWith('?')) s=s.slice(0,-1);
+    return s;
+  }catch(e){ return url; }
+}
+function cleanPasteText(text){
+  if(CFG.smartPaste===false||!text) return text;
+  let t=text
+    .replace(/[‘’]/g,"'").replace(/[“”]/g,'"')
+    .replace(/[–—]/g,'-').replace(/…/g,'...')
+    .replace(/[ \t]+$/gm,'').replace(/\n{3,}/g,'\n\n').trim();
+  t=t.replace(/https?:\/\/\S+/g,m=>stripTrackingParams(m));
+  return t;
+}
+/** Called from Kotlin (keyCombo's "paste" branch) with the raw clipboard text
+ *  so Ctrl+V gets the same cleanup as the clipboard-panel paste above. */
+function onSmartPaste(text){
+  if(bridge) bridge.commitText(cleanPasteText(text));
+}
+window.onSmartPaste=onSmartPaste;
 function flashMsg(msg){
   if(!ribbonEl) return;
   ribbonEl.innerHTML='';

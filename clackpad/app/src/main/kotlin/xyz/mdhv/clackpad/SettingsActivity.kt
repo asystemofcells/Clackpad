@@ -478,6 +478,7 @@ class SettingsActivity : Activity() {
         SearchEntry("trackpad", "Joystick style", "Joystick Style", "nub analog reactor halo chrome skin"),
         SearchEntry("trackpad", "Trackball colour and ring", null, "orb colour color luminous glow ring marble"),
         SearchEntry("typing", "Autocorrect", null, "spelling correction typos fix words strength aggressive gentle"),
+        SearchEntry("typing", "Smart paste cleanup", "Smart Paste Cleanup", "clean paste trim quotes dashes url tracking params utm strip"),
         SearchEntry("typing", "Dictionary size", "Dictionary Size", "compact full glide word list vocabulary size reference"),
         SearchEntry("typing", "Extra dictionaries", "Extra Dictionaries", "tech slang names words packs vocabulary"),
         SearchEntry("typing", "Personal dictionary", "Personal Dictionary", "my words custom add learn vocabulary"),
@@ -2031,6 +2032,8 @@ class SettingsActivity : Activity() {
             "A dismissable \"Undo\" pill in the suggestion strip every time a word is corrected, alongside the existing shortcut (one backspace right after also undoes it). Off by default since it'd flash on every correction — turn on if you'd rather have a visible, tappable confirmation."))
         add(boolCar("Auto-close brackets", "auto_pair", true, d, "Typing ( [ { drops in the matching closer; typing the closer when it's next steps over it."))
         add(boolCar("Continue lists", "list_continue", true, d, "Enter inside a bullet/numbered list adds the next marker; an empty marker ends it."))
+        add(boolCar("Smart paste cleanup", "smart_paste", true, d,
+            "Auto-cleans pasted text: trims stray whitespace, turns smart quotes/dashes into plain ASCII, and strips tracking parameters (utm_*, fbclid, gclid…) from any URL. Applies to both the clipboard panel and Ctrl+V."))
         add(hint("Tip: the spacebar is full-width. Pull it RIGHT for a comma, LEFT for a period.", d))
 
         add(carSelect("Correction strength", "ac_strength", "balanced", listOf(
