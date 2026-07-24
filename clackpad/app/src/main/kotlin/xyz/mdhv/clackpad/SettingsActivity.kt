@@ -481,6 +481,7 @@ class SettingsActivity : Activity() {
         SearchEntry("typing", "Smart paste cleanup", "Smart Paste Cleanup", "clean paste trim quotes dashes url tracking params utm strip"),
         SearchEntry("typing", "Inline calculator", "Inline Calculator", "math equation compute solve unit convert km mi kg lb celsius fahrenheit offline"),
         SearchEntry("typing", "Auto-indent", "Auto-indent", "code editor indentation bracket brace enter newline whitespace developer"),
+        SearchEntry("typing", "Spoken Feedback", "Spoken Feedback", "text to speech tts speak echo accessibility screen reader read aloud character word"),
         SearchEntry("typing", "Dictionary size", "Dictionary Size", "compact full glide word list vocabulary size reference"),
         SearchEntry("typing", "Extra dictionaries", "Extra Dictionaries", "tech slang names words packs vocabulary"),
         SearchEntry("typing", "Personal dictionary", "Personal Dictionary", "my words custom add learn vocabulary"),
@@ -2049,6 +2050,14 @@ class SettingsActivity : Activity() {
             Opt("balanced","Balanced", seg = "Std"),
             Opt("aggressive","Aggressive", seg = "Bold")
         ), d, "Gentle fixes only known typos (teh becomes the). Balanced adds confident one-letter fixes. Aggressive also corrects fat-finger and two-letter slips. Valid words are never changed."))
+
+        add(sectionHeader("Spoken Feedback", d,
+            "On-device text-to-speech, nothing leaves your phone. This speaks what you're TYPING — the opposite direction of the Voice tab's dictation."))
+        add(carSelect(null, "speech_echo", "off", listOf(
+            Opt("off","Off", seg = "Off"),
+            Opt("char","Character", seg = "Char"),
+            Opt("word","Word", seg = "Word")
+        ), d, "Character speaks every letter, digit, punctuation mark and symbol as you type it. Word speaks each word once you finish it (right after autocorrect has already applied). Uses your device's default TTS voice and language."))
 
         add(sectionHeader("Dictionary Size", d))
         add(carSelect(null, "dict_tier", "compact", listOf(

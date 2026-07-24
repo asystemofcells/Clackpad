@@ -21,6 +21,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -132,6 +133,18 @@ class HorizKeebService : InputMethodService() {
             lastSelfEditMs = System.currentTimeMillis()
             handler.post {
                 currentInputConnection?.commitText(text, 1)
+            }
+        }
+
+        /** Spoken key/word echo (value-add): speak `text` via on-device TTS.
+         *  Fire-and-forget — JS only calls this when speech echo is enabled, so
+         *  the engine is lazily created on first real use. */
+        @JavascriptInterface
+        fun speak(text: String) {
+            if (text.isBlank()) return
+            handler.post {
+                ensureTts()
+                if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "cp_echo")
             }
         }
 
@@ -1036,6 +1049,18 @@ class HorizKeebService : InputMethodService() {
     private var customSoundId = 0
     private var customSoundPath: String? = null
 
+    // ──────────────────────────────────────────────
+    // Spoken key/word echo (value-add): on-device TextToSpeech, lazily
+    // created on first use so speech-echo-off users never pay for it.
+    // ──────────────────────────────────────────────
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+
+    private fun ensureTts() {
+        if (tts != null) return
+        tts = TextToSpeech(this) { status -> ttsReady = (status == TextToSpeech.SUCCESS) }
+    }
+
     private fun initSounds() {
         soundPool = SoundPool.Builder().setMaxStreams(4)
             .setAudioAttributes(AudioAttributes.Builder()
@@ -1646,6 +1671,7 @@ class HorizKeebService : InputMethodService() {
         runCatching { soundPool?.release() }; soundPool = null
         clipListener?.let { l -> runCatching { clipManager()?.removePrimaryClipChangedListener(l) } }
         clipListener = null
+        runCatching { tts?.stop(); tts?.shutdown() }; tts = null; ttsReady = false
         super.onDestroy()
     }
 
@@ -1988,6 +2014,7 @@ class HorizKeebService : InputMethodService() {
         val snippets     = snippetsJson(p.getString("snippets", "") ?: "")
         val voiceHold    = p.getBoolean("voice_hold_mode", false)
         val navLabelMode = (p.getString("nav_label_mode", "both") ?: "both")
+        val speechEcho   = (p.getString("speech_echo", "off") ?: "off")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","chinHints":$chinHints,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
@@ -1999,7 +2026,7 @@ class HorizKeebService : InputMethodService() {
             """"portCursor":"$portCursor","joyStyle":"$joyStyle","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"reducedMotion":$reducedMotion,"acUndoFlash":$acUndoFlash,"smartPaste":$smartPaste,"inlineCalc":$inlineCalc,"autoIndent":$autoIndent,"capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,"gifOnlineEnabled":$gifOnline,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","dictTier":"$dictTier","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
-            """"voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode",""" +
+            """"voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode","speechEcho":"$speechEcho",""" +
             """"inputMode":"$currentInputMode"}"""
     }
 

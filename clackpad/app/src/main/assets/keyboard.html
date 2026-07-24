@@ -2549,6 +2549,7 @@ const CFG={
   smartPaste:true,           // auto-clean pasted text: trim, plain-ASCII quotes/dashes, strip URL tracking params
   inlineCalc:true,           // trailing "=" after a math expression or unit conversion auto-replaces it with the result
   autoIndent:true,           // Enter carries over the current line's leading whitespace, +1 level after an opening bracket
+  speechEcho:'off',          // 'off'|'char'|'word' — on-device TTS echo of what's typed (opposite direction of voice dictation)
   capSize:1.0,               // candy/jelly cap art scale within its cell (0.75-1.15)
   rowGap:8,                  // inter-row gap for NO-FRET styles (candy/jelly/holo), px
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
@@ -3188,6 +3189,23 @@ function emitChar(ch){
   if(!bridge) return;
   if(ch&&ch.length===1&&/[0-9A-Za-z]/.test(ch)&&bridge.typeKey) bridge.typeKey(ch);
   else bridge.commitText(ch);
+  speakCharEcho(ch);
+}
+/* ── Spoken key/word echo (value-add, accessibility) ──────────────────────
+   On-device TTS via bridge.speak(); off by default. Independent of voice
+   dictation (opposite direction: speaks what's being typed, not the other
+   way around). "char" speaks every letter/digit/punctuation/symbol as it's
+   typed; "word" speaks each word once it's finished (right after any
+   autocorrect has already applied, at the same point the undo window
+   would open). */
+function speakCharEcho(ch){
+  if(CFG.speechEcho!=='char'||!bridge||!bridge.speak||!ch) return;
+  bridge.speak(ch===' '?'space':ch);
+}
+function speakWordEcho(){
+  if(CFG.speechEcho!=='word'||!bridge||!bridge.speak) return;
+  if(!curWord) return;
+  bridge.speak(curWord);
 }
 
 /* 6a — code-aware quick symbols + long-press variants */
@@ -4143,8 +4161,10 @@ function pressKey(reg, forceUpper){
   }
   if(reg.isPunc){
     fixLoneI(); autocorrectWord();   // correct the word before the punctuation closes it (space isn't the only trigger)
+    speakWordEcho();
     if(autoPairHandle(reg.p)){ checkAutoCap(); refreshSugg(); return; }
     if(bridge) bridge.commitText(reg.p);
+    speakCharEcho(reg.p);
     typedBuffer+=reg.p; curWord=''; autoSpaceComma(reg.p); checkAutoCap();
     if(maybeEvalCalc()) return;
     refreshSugg(); return;
@@ -4154,6 +4174,7 @@ function pressKey(reg, forceUpper){
     const ch=(forceUpper&&reg.a)?reg.a:reg.p;
     if(autoPairHandle(ch)){ checkAutoCap(); refreshSugg(); return; }
     if(bridge) bridge.commitText(ch);
+    speakCharEcho(ch);
     typedBuffer+=ch; curWord=''; checkAutoCap();
     if(maybeEvalCalc()) return;
     refreshSugg(); return;
@@ -4216,6 +4237,7 @@ function pressKey(reg, forceUpper){
   if(forceUpper && keyMode==='sym' && SYM_VAR[g]) g=SYM_VAR[g];
   if(autoPairHandle(g)){ refreshSugg(); return; }   // sym-mode brackets auto-pair
   if(g&&bridge) bridge.commitText(g);
+  speakCharEcho(g);
   typedBuffer+=g; curWord='';
   if(maybeEvalCalc()) return;
   refreshSugg();
@@ -4448,6 +4470,7 @@ function onFn(fn){
       checkAutoCap(); refreshSugg(); return;
     }
     autocorrectWord();
+    speakWordEcho();
     fixLoneI();
     // double-space → ". " (uses the synchronous local buffer, not the async field)
     if(CFG.dblspace&&/[^\s.!?]\s$/.test(typedBuffer)){
@@ -4455,7 +4478,7 @@ function onFn(fn){
       typedBuffer=typedBuffer.replace(/\s$/,'')+'. '; curWord='';
       checkAutoCap(); refreshSugg(); return;
     }
-    if(bridge) bridge.commitText(' '); typedBuffer+=' '; curWord='';
+    if(bridge) bridge.commitText(' '); speakCharEcho(' '); typedBuffer+=' '; curWord='';
     checkAutoCap(); refreshSugg(); return;
   }
   if(fn===BKSP)  {
