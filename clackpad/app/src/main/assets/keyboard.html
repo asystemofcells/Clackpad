@@ -886,6 +886,116 @@ html.kl-modtint .cpk:not(.letterkey):not(.cpspace){filter:brightness(1.1) contra
 [data-cw=black] .cpkb.jelly .cptool .ticon{color:#d6d8dc;}
 [data-cw=black] .cpkb.candy .fsep,[data-cw=black] .cpkb.jelly .fsep{background:rgba(255,255,255,.22);}
 
+/* ── Landscape key styles (item R62) — candy/jelly/holo brought to the
+   console (buildLandPort) and linear (buildLandPortLinear) layouts, both of
+   which share the same .lport-cv/.lport-key markup. Landscape splits the
+   space bar across the two halves instead of one wide bar, so rather than
+   inventing a bespoke split-space shape, both space keys get the EXACT SAME
+   per-key art as every other key (candy's tilted oval, jelly's per-column
+   pill) — jelly's two space keys specifically inherit V's and B's own
+   [data-col] (wired in buildLandPort/buildLandPortLinear) so they're
+   literally the same shape as their neighbour, not just the same style.
+   Holo has no cap shape to begin with, so it needs the least work. Alt/ctrl,
+   the mode toggle and the click-box are self-contained dark widgets (own
+   background, not the deck) so they stay legible without any recolouring. ── */
+
+/* Candy — tilted oval cap, identical for letters/space/bksp/enter. */
+.lport-cv.candy .lport-key,.lport-cv.candy .lport-key.r,
+.lport-cv.candy .lport-key.spc,.lport-cv.candy .lport-key.fn{
+  border-radius:0;background:none;box-shadow:none;clip-path:none;}
+.lport-cv.candy .lport-key::before{
+  content:"";position:absolute;inset:2% 10%;z-index:0;
+  transform:rotate(11deg);border-radius:46% / 40%;
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(158deg,#f4f5f7 0%,#e2e4e8 42%,#cfd2d7 78%,#c4c7cd 100%);
+  border:6px solid #2c2d2f;
+  box-shadow:inset 0 6px 5px rgba(255,255,255,.85),inset 0 -9px 10px rgba(0,0,0,.16),
+   0 6px 9px rgba(0,0,0,.40);}
+.lport-cv.candy .lport-key span{
+  transform:none;position:absolute;left:0;right:0;bottom:10px;text-align:center;
+  z-index:1;color:#202224;opacity:1;text-shadow:none;letter-spacing:0;
+  font-family:Arial,Helvetica,sans-serif;font-weight:800;font-size:40px;}
+.lport-cv.candy .lport-key svg{position:relative;z-index:1;stroke:#2f63a6;filter:none;}
+.lport-cv.candy .lport-key.pressed::before{filter:brightness(.9);
+  box-shadow:inset 0 5px 9px rgba(0,0,0,.3),inset 0 2px 0 rgba(255,255,255,.4),0 1px 2px rgba(0,0,0,.4);}
+.lport-cv.candy .lport-key.pressed{transform:translateY(3px);}
+.lport-cv.candy .lport-lip,.lport-cv.candy .lport-fret,.lport-cv.candy .lport-bezel{
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   repeating-linear-gradient(91deg,rgba(255,255,255,.12) 0 1px,rgba(0,0,0,.035) 1px 2.5px),
+   linear-gradient(177deg,#dfe1e5 0%,#cccfd4 42%,#b9bcc2 100%);
+  box-shadow:none;}
+[data-cw=black] .lport-cv.candy{--key-tint:transparent;}
+[data-cw=black] .lport-cv.candy .lport-lip,[data-cw=black] .lport-cv.candy .lport-fret,
+[data-cw=black] .lport-cv.candy .lport-bezel{background:#000;box-shadow:none;}
+[data-cw=black] .lport-cv.candy .lport-key::before{
+  background:linear-gradient(158deg,#3a3a3e 0%,#29292d 45%,#1d1d20 100%);border-color:#0c0c0e;}
+[data-cw=black] .lport-cv.candy .lport-key span{color:#e9e9ed;}
+[data-cw=black] .lport-cv.candy .lport-key svg{stroke:#8fb8e8;}
+
+/* Jelly — per-column skewed smile-arc pill, identical for letters/space/
+   bksp/enter; the two space keys' [data-col] is set to V's (3) and B's (6)
+   in buildLandPort/buildLandPortLinear so they share that key's exact curve. */
+.lport-cv.jelly .lport-key,.lport-cv.jelly .lport-key.r,
+.lport-cv.jelly .lport-key.spc,.lport-cv.jelly .lport-key.fn{
+  border-radius:50px;clip-path:none;
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(168deg,#fbfbfb 0%,#e9e9e9 100%);
+  border:7px solid #4a4a4c;
+  box-shadow:inset 0 5px 4px rgba(255,255,255,.9),inset 0 -7px 8px rgba(0,0,0,.05),
+   0 5px 6px rgba(0,0,0,.16);
+  transform:translateY(var(--cpk-oy,0)) skewY(var(--cpk-sk,0));
+  transform-origin:center center;}
+.lport-cv.jelly .lport-key span{
+  transform:skewY(calc(-1 * var(--cpk-sk,0)));position:absolute;left:0;right:0;bottom:10px;
+  text-align:center;color:#3a3a3c;opacity:1;text-shadow:none;font-weight:600;font-size:38px;
+  letter-spacing:0;}
+.lport-cv.jelly .lport-key svg{z-index:1;stroke:#444;filter:none;transform:skewY(calc(-1 * var(--cpk-sk,0)));}
+.lport-cv.jelly .lport-key.pressed{filter:brightness(.86);}
+.lport-cv.jelly .lport-key[data-col="0"]{--cpk-sk:10.5deg;--cpk-oy:0px;}
+.lport-cv.jelly .lport-key[data-col="1"]{--cpk-sk:8.2deg;--cpk-oy:15px;}
+.lport-cv.jelly .lport-key[data-col="2"]{--cpk-sk:5.8deg;--cpk-oy:27px;}
+.lport-cv.jelly .lport-key[data-col="3"]{--cpk-sk:3.5deg;--cpk-oy:35px;}
+.lport-cv.jelly .lport-key[data-col="4"]{--cpk-sk:1.2deg;--cpk-oy:39px;}
+.lport-cv.jelly .lport-key[data-col="5"]{--cpk-sk:-1.2deg;--cpk-oy:39px;}
+.lport-cv.jelly .lport-key[data-col="6"]{--cpk-sk:-3.5deg;--cpk-oy:35px;}
+.lport-cv.jelly .lport-key[data-col="7"]{--cpk-sk:-5.8deg;--cpk-oy:27px;}
+.lport-cv.jelly .lport-key[data-col="8"]{--cpk-sk:-8.2deg;--cpk-oy:15px;}
+.lport-cv.jelly .lport-key[data-col="9"]{--cpk-sk:-10.5deg;--cpk-oy:0px;}
+.lport-cv.jelly .lport-key.fn{--cpk-sk:-10.5deg;--cpk-oy:0px;}
+.lport-cv.jelly .lport-lip,.lport-cv.jelly .lport-fret,.lport-cv.jelly .lport-bezel{
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(178deg,#f4f4f4 0%,#e9e9e9 45%,#dbdbdb 100%);
+  box-shadow:none;}
+[data-cw=black] .lport-cv.jelly{--key-tint:transparent;}
+[data-cw=black] .lport-cv.jelly .lport-lip,[data-cw=black] .lport-cv.jelly .lport-fret,
+[data-cw=black] .lport-cv.jelly .lport-bezel{background:#000;box-shadow:none;}
+[data-cw=black] .lport-cv.jelly .lport-key{
+  background:linear-gradient(168deg,#232327 0%,#17171a 100%);}
+[data-cw=black] .lport-cv.jelly .lport-key span{color:#e7e7eb;}
+[data-cw=black] .lport-cv.jelly .lport-key svg{stroke:#d2d2d8;}
+
+/* Holo — bare glyph, no cap; the deck carries the colourway wash instead.
+   Much simpler: no per-key shape and no space-bar special case at all. */
+.lport-cv.holo .lport-key,.lport-cv.holo .lport-key.r{background:none;box-shadow:none;border:none;}
+.lport-cv.holo .lport-key.pressed{box-shadow:none;filter:brightness(1.35);}
+.lport-cv.holo .lport-key.spc{clip-path:none;background:none;box-shadow:none;}
+.lport-cv.holo .lport-key.spc::after{content:'';position:absolute;left:50%;top:50%;
+  transform:translate(-50%,-58%);width:120px;height:22px;
+  border:5px solid var(--glyph,#f2f2f2);border-top:none;border-radius:0 0 10px 10px;
+  opacity:.75;pointer-events:none;}
+.lport-cv.holo .lport-lip,.lport-cv.holo .lport-fret,.lport-cv.holo .lport-bezel{background:none;}
+.lport-cv.holo .lport-center{
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   radial-gradient(120% 70% at 50% 0%,rgba(255,255,255,.05),transparent 60%),
+   #0a0a0c;}
+[data-cw=black] .lport-cv.holo .lport-lip,[data-cw=black] .lport-cv.holo .lport-fret,
+[data-cw=black] .lport-cv.holo .lport-bezel,[data-cw=black] .lport-cv.holo .lport-center{background:#000;}
+
 /* Trapezoidal space bar */
 .cpk.cpspace{border-radius:6px;clip-path:polygon(0 0,100% 0,91.5% 100%,8.5% 100%);
   background:linear-gradient(90deg,rgba(255,255,255,.28),rgba(0,0,0,0) 28%) top/100% 9% no-repeat,
@@ -7082,7 +7192,8 @@ function buildLandPortLinear(){
   const xTB=PAD, xL=xTB+TBW+GAP, xSUG=xL+leftW+GAP, xR=xSUG+SUGW+GAP, xFR=xR+leftW+GAP;
   const lxk=c=>xL+c*(KWL+KGAP), rxk=c=>xR+c*(KWL+KGAP);
 
-  const cv=document.createElement('div'); cv.className='lport-cv';
+  const cv=document.createElement('div');
+  cv.className='lport-cv'+((CFG.keyStyle&&CFG.keyStyle!=='soft')?(' '+CFG.keyStyle):'');
   cv.style.width=LW+'px'; cv.style.height=LKH+'px';
   const cPanel=document.createElement('div'); cPanel.className='lport-center';
   cPanel.style.cssText='left:0;top:0;width:'+LW+'px;height:'+LKH+'px;background:#070707;';
@@ -7144,11 +7255,11 @@ function buildLandPortLinear(){
   ['Q','W','E','R','T'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lxk(i),y:R1Y,w:KWL,h:R1HL,p:c,a:R1N[i],row:1,col:i,slot:slot++})));
   ['A','S','D','F','G'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lxk(i),y:R2Y,w:KWL,h:R2HL,p:c,a:R2S[i],row:2,col:i,slot:slot++})));
   ['Z','X','C','V'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lxk(i),y:R3Y,w:KWL,h:R3HL,p:c,a:['*','"',"'",'!'][i],row:3,col:i,slot:slot++})));
-  cv.appendChild(mkLPKey({x:lxk(4),y:R3Y,w:KWL,h:R3HL,fn:'space'}));
+  cv.appendChild(mkLPKey({x:lxk(4),y:R3Y,w:KWL,h:R3HL,fn:'space',col:3}));
   ['Y','U','I','O','P'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rxk(i),y:R1Y,w:KWL,h:R1HL,p:c,a:R1N[5+i],row:1,col:5+i,slot:slot++,right:true})));
   ['H','J','K','L'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rxk(i),y:R2Y,w:KWL,h:R2HL,p:c,a:R2S[5+i],row:2,col:5+i,slot:slot++,right:true})));
   cv.appendChild(mkLPKey({x:rxk(4),y:R2Y,w:KWL,h:R2HL,fn:BKSP,icon:BKICON,right:true}));
-  cv.appendChild(mkLPKey({x:rxk(0),y:R3Y,w:KWL,h:R3HL,fn:'space',right:true}));
+  cv.appendChild(mkLPKey({x:rxk(0),y:R3Y,w:KWL,h:R3HL,fn:'space',right:true,col:6}));
   ['B','N','M'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rxk(1+i),y:R3Y,w:KWL,h:R3HL,p:c,a:[':',';','?'][i],row:3,col:6+i,slot:slot++,right:true})));
   cv.appendChild(mkLPKey({x:rxk(4),y:R3Y,w:KWL,h:R3HL,fn:ENTER,icon:ENTERICON,right:true}));
 
@@ -7215,7 +7326,8 @@ function buildLandPort(){
   const lx=(col,kw)=>LP+col*(kw+KGAP);
   const rx=(col,kw)=>RX+LP+col*(kw+KGAP);
 
-  const cv=document.createElement('div'); cv.className='lport-cv';
+  const cv=document.createElement('div');
+  cv.className='lport-cv'+((CFG.keyStyle&&CFG.keyStyle!=='soft')?(' '+CFG.keyStyle):'');
   cv.style.width=LW+'px'; cv.style.height=LKH+'px';
 
   /* ── metallic lip (each half) ── */
@@ -7373,9 +7485,13 @@ function buildLandPort(){
   cv.appendChild(mkLPKey({x:rx(4,KW5),y:R2Y,w:KW5,h:R2HL,fn:BKSP,icon:BKICON,right:true}));
   // Row 3 left: Z X C V + SPACE (space is the 5th key, inner edge — per reference)
   ['Z','X','C','V'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lx(i,KW5),y:R3Y,w:KW5,h:R3HL,p:c,a:['*','"',"'",'!'][i],row:3,col:i,slot:slot++})));
-  cv.appendChild(mkLPKey({x:lx(4,KW5),y:R3Y,w:KW5,h:R3HL,fn:'space'}));
-  // Row 3 right: SPACE (inner edge, mirrors the left) + B N M + Enter
-  cv.appendChild(mkLPKey({x:rx(0,KW5),y:R3Y,w:KW5,h:R3HL,fn:'space',right:true}));
+  // Space carries V's own column (col:3) rather than a sequential col:4, so
+  // key styles with per-column art (jelly's smile-arc) give it the exact
+  // same shape as its neighbour instead of inventing a bespoke space shape.
+  cv.appendChild(mkLPKey({x:lx(4,KW5),y:R3Y,w:KW5,h:R3HL,fn:'space',col:3}));
+  // Row 3 right: SPACE (inner edge, mirrors the left) + B N M + Enter — carries
+  // B's column (col:6) for the same reason.
+  cv.appendChild(mkLPKey({x:rx(0,KW5),y:R3Y,w:KW5,h:R3HL,fn:'space',right:true,col:6}));
   ['B','N','M'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rx(1+i,KW5),y:R3Y,w:KW5,h:R3HL,p:c,a:[':',';','?'][i],row:3,col:6+i,slot:slot++,right:true})));
   cv.appendChild(mkLPKey({x:rx(4,KW5),y:R3Y,w:KW5,h:R3HL,fn:ENTER,icon:ENTERICON,right:true}));
 
@@ -7476,6 +7592,11 @@ function mkLPKey(opt){
   const d=document.createElement('button'); d.type='button';
   d.className='lport-key'+(right?' r':'')+(fn==='space'?' spc':(fn?' fn':''));
   d.style.cssText='position:absolute;left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px;';
+  // Per-column key-style art (jelly's smile-arc skew) reads this; the space
+  // keys pass V's/B's own column below instead of a natural sequential one,
+  // so they carry the SAME per-key shape as their neighbour, twice over,
+  // rather than a bespoke split-space shape (item R62).
+  if(col!=null) d.dataset.col=col;
   let span=null;
   if(icon){ d.innerHTML=icon; const sv=d.querySelector('svg'); if(sv){sv.style.width='54px';sv.style.height='54px';} }
   else{ span=document.createElement('span'); span.textContent=p||''; d.appendChild(span); }
