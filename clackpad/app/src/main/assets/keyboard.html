@@ -5861,7 +5861,7 @@ function buildClipboard(){
   // Sign stays.
   const nav=document.createElement('div'); nav.className='cpclip-nav';
   const NAV_TABS=[['clip','Clipboard',IC.clip],['gif','GIFs','GIF'],['sym','Symbols',IC.sym],
-    ['ai','AI',IC.ai],['xform','Transform','Tt'],['sticker','Stickers',IC.sticker],['voice','Voice',IC.mic],['sign','Sign',IC.pen]];
+    ['ai','AI',IC.ai],['xform','Transform','Tt'],['dev','Dev','{}'],['sticker','Stickers',IC.sticker],['voice','Voice',IC.mic],['sign','Sign',IC.pen]];
   // Icon+text (default), icon-only, or text-only — user preference, applies
   // to the whole bar including Back for a consistent look.
   const navMode=CFG.navLabelMode||'both';
@@ -5888,6 +5888,7 @@ function buildClipboard(){
   if(panelTab==='sym'){ renderSymbolsTab(); return; }
   if(panelTab==='ai'){ renderAiTab(); return; }
   if(panelTab==='xform'){ renderTransformTab(); return; }
+  if(panelTab==='dev'){ renderDevTab(); return; }
   if(panelTab==='sticker'){ renderStickersTab(); return; }
   if(panelTab==='stickeredit'){ renderStickerEditorTab(); return; }
   if(panelTab==='pwgen'){ renderPwGenTab(); return; }
@@ -6213,6 +6214,36 @@ function renderTransformTab(){
     });
     wrap.append(hdr,grid);
   });
+  clipBodyEl.appendChild(wrap);
+}
+/* ── Dev symbol row (value-add) ───────────────────────────────────────────
+   High-frequency code punctuation plus the most common multi-char ligatures,
+   each a direct-insert pill (same click→commitText flow as the Symbols tab).
+   Deliberately excludes terminal-control-codes/arrow-keys — Ctrl combos and
+   the trackpad already cover that ground. */
+const DEV_LIGATURES=['=>','===','!==','->','&&','||','??','...','<=','>='];
+const DEV_PUNC=['{','}','(',')','[',']',';',':','_','<','>','=','!','&','|','+','-','*','/','%','.',',','`','"',"'",'\\','^','~','#','$','@'];
+function insertDevToken(tok){
+  if(bridge) bridge.commitText(tok); typedBuffer+=tok; curWord='';
+  if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
+}
+function renderDevTab(){
+  const wrap=document.createElement('div'); wrap.className='cpxform-wrap';
+  const hdr1=document.createElement('div'); hdr1.className='cpxform-hdr'; hdr1.textContent='Ligatures';
+  const grid1=document.createElement('div'); grid1.className='cpxform-grid';
+  DEV_LIGATURES.forEach(tok=>{
+    const pill=document.createElement('div'); pill.className='cpxform-pill'; pill.textContent=tok;
+    pill.addEventListener('click',()=>insertDevToken(tok));
+    grid1.appendChild(pill);
+  });
+  const hdr2=document.createElement('div'); hdr2.className='cpxform-hdr'; hdr2.textContent='Punctuation';
+  const grid2=document.createElement('div'); grid2.className='cpxform-grid';
+  DEV_PUNC.forEach(tok=>{
+    const pill=document.createElement('div'); pill.className='cpxform-pill'; pill.textContent=tok;
+    pill.addEventListener('click',()=>insertDevToken(tok));
+    grid2.appendChild(pill);
+  });
+  wrap.append(hdr1,grid1,hdr2,grid2);
   clipBodyEl.appendChild(wrap);
 }
 /** "AI" tab: a row of tall action cards (rewrite/tone), or (no model) the carousel. */
