@@ -935,6 +935,29 @@ html.kl-modtint .cpk:not(.letterkey):not(.cpspace){filter:brightness(1.1) contra
   background:linear-gradient(158deg,#3a3a3e 0%,#29292d 45%,#1d1d20 100%);border-color:#0c0c0e;}
 [data-cw=black] .lport-cv.candy .lport-key span{color:#e9e9ed;}
 [data-cw=black] .lport-cv.candy .lport-key svg{stroke:#8fb8e8;}
+/* Console screen backplate + the "physical" widgets sitting on it (trackpad,
+   ctrl/alt, mode toggle, click box) take on the SAME brushed-aluminium
+   material as the deck — like a light-coloured laptop's trackpad/palm-rest
+   matching its own chassis — instead of staying a fixed dark island. The
+   suggestion strip stays its own dark display (see .lport-strip) since a
+   laptop's screen doesn't recolour to match the case either. */
+.lport-cv.candy .lport-center,.lport-cv.candy .lport-tpad,.lport-cv.candy .lport-alt,
+.lport-cv.candy .lport-modetog,.lport-cv.candy .lport-clickbox{
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   repeating-linear-gradient(91deg,rgba(255,255,255,.12) 0 1px,rgba(0,0,0,.035) 1px 2.5px),
+   linear-gradient(177deg,#dfe1e5 0%,#cccfd4 42%,#b9bcc2 100%);}
+.lport-cv.candy .lport-tpad,.lport-cv.candy .lport-alt,.lport-cv.candy .lport-modetog{
+  border-color:rgba(0,0,0,.22);}
+.lport-cv.candy .lport-clickbox{border-color:rgba(0,0,0,.16);}
+.lport-cv.candy .lport-tplabel,.lport-cv.candy .lport-modetog .mt-ico,
+.lport-cv.candy .lport-alt,.lport-cv.candy .lport-clickbtn{color:#33383f;}
+.lport-cv.candy .lport-alt.active{color:#fff;}
+[data-cw=black] .lport-cv.candy .lport-center,[data-cw=black] .lport-cv.candy .lport-tpad,
+[data-cw=black] .lport-cv.candy .lport-alt,[data-cw=black] .lport-cv.candy .lport-modetog,
+[data-cw=black] .lport-cv.candy .lport-clickbox{background:#000;}
+[data-cw=black] .lport-cv.candy .lport-tplabel,[data-cw=black] .lport-cv.candy .lport-modetog .mt-ico,
+[data-cw=black] .lport-cv.candy .lport-alt,[data-cw=black] .lport-cv.candy .lport-clickbtn{color:#e9e9ed;}
 
 /* Jelly — per-column skewed smile-arc pill, identical for letters/space/
    bksp/enter; the two space keys' [data-col] is set to V's (3) and B's (6)
@@ -979,6 +1002,23 @@ html.kl-modtint .cpk:not(.letterkey):not(.cpspace){filter:brightness(1.1) contra
   background:linear-gradient(168deg,#232327 0%,#17171a 100%);}
 [data-cw=black] .lport-cv.jelly .lport-key span{color:#e7e7eb;}
 [data-cw=black] .lport-cv.jelly .lport-key svg{stroke:#d2d2d8;}
+/* Same "matches the chassis" treatment as candy — see the comment there. */
+.lport-cv.jelly .lport-center,.lport-cv.jelly .lport-tpad,.lport-cv.jelly .lport-alt,
+.lport-cv.jelly .lport-modetog,.lport-cv.jelly .lport-clickbox{
+  background:
+   linear-gradient(var(--key-tint),var(--key-tint)),
+   linear-gradient(178deg,#f4f4f4 0%,#e9e9e9 45%,#dbdbdb 100%);}
+.lport-cv.jelly .lport-tpad,.lport-cv.jelly .lport-alt,.lport-cv.jelly .lport-modetog{
+  border-color:rgba(0,0,0,.18);}
+.lport-cv.jelly .lport-clickbox{border-color:rgba(0,0,0,.14);}
+.lport-cv.jelly .lport-tplabel,.lport-cv.jelly .lport-modetog .mt-ico,
+.lport-cv.jelly .lport-alt,.lport-cv.jelly .lport-clickbtn{color:#3a3a3c;}
+.lport-cv.jelly .lport-alt.active{color:#fff;}
+[data-cw=black] .lport-cv.jelly .lport-center,[data-cw=black] .lport-cv.jelly .lport-tpad,
+[data-cw=black] .lport-cv.jelly .lport-alt,[data-cw=black] .lport-cv.jelly .lport-modetog,
+[data-cw=black] .lport-cv.jelly .lport-clickbox{background:#000;}
+[data-cw=black] .lport-cv.jelly .lport-tplabel,[data-cw=black] .lport-cv.jelly .lport-modetog .mt-ico,
+[data-cw=black] .lport-cv.jelly .lport-alt,[data-cw=black] .lport-cv.jelly .lport-clickbtn{color:#e7e7eb;}
 
 /* Holo — bare glyph, no cap; the deck carries the colourway wash instead.
    Much simpler: no per-key shape and no space-bar special case at all. */
@@ -1671,6 +1711,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .lport-tpad{border-radius:26px;position:relative;overflow:hidden;touch-action:none;cursor:crosshair;
   transition:transform .14s cubic-bezier(.34,1.56,.64,1),box-shadow .14s;transform-origin:center;
   background:
+    linear-gradient(var(--key-tint),var(--key-tint)),
     radial-gradient(ellipse 88% 56% at 50% 38%,rgba(255,255,255,.08),transparent 65%),
     repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 4px),
     repeating-linear-gradient(90deg,rgba(255,255,255,.013) 0 1px,transparent 1px 4px),
@@ -1712,8 +1753,12 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   font-size:24px;letter-spacing:.22em;color:rgba(255,255,255,.34);pointer-events:none;text-transform:uppercase;}
 /* Multi-row contextual content: suggestions/emoji/stickers/GIF wrap into several
    rows and scroll vertically inside the console (design 2026-06-25). */
+/* Always its own dark "display" panel — like a laptop's status LCD, it
+   doesn't recolour to match a light chassis (candy/jelly), so the suggestion
+   text stays legible no matter what the surrounding console plate looks like. */
 .lport-strip{position:absolute;display:flex;flex-wrap:wrap;align-content:safe center;justify-content:center;
   gap:6px 30px;overflow-x:hidden;overflow-y:auto;padding:10px 26px;box-sizing:border-box;
+  background:#0d0d15;border:1px solid rgba(255,255,255,.08);border-radius:16px;
   -webkit-overflow-scrolling:touch;scrollbar-width:none;
   -webkit-mask-image:linear-gradient(180deg,transparent,#000 12%,#000 88%,transparent);
   mask-image:linear-gradient(180deg,transparent,#000 12%,#000 88%,transparent);}
@@ -1728,17 +1773,20 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 /* emoji are full-colour glyphs — never dim them (fixes the "dulled" middle). */
 .lport-sitem.emo{font-size:calc(74px*var(--sugg,1));opacity:1;padding:6px 10px;}
 .lport-modetog{position:absolute;display:flex;align-items:center;justify-content:space-between;
-  background:#13131c;border:1px solid rgba(255,255,255,.10);border-radius:16px;padding:0 14px;}
+  background:linear-gradient(var(--key-tint),var(--key-tint)),#13131c;
+  border:1px solid rgba(255,255,255,.10);border-radius:16px;padding:0 14px;}
 .lport-alt{position:absolute;display:flex;align-items:center;justify-content:center;
-  background:#13131c;border:1px solid rgba(255,255,255,.12);border-radius:16px;
+  background:linear-gradient(var(--key-tint),var(--key-tint)),#13131c;
+  border:1px solid rgba(255,255,255,.12);border-radius:16px;
   font-size:32px;font-weight:700;letter-spacing:.03em;color:var(--tool-ic);
   cursor:pointer;user-select:none;touch-action:none;}
 .lport-alt.active{color:#fff;background:var(--v);border-color:var(--v);box-shadow:0 0 16px 2px var(--vs);}
 .lport-alt:active{filter:brightness(1.2);}
 .lport-modetog .mt-ico{font-size:40px;font-weight:700;color:#f2f2f5;}
 .lport-modetog .mt-ar{font-size:34px;color:var(--v);padding:0 6px;cursor:pointer;}
-.lport-clickbox{position:absolute;display:flex;background:#0d0d15;border:1px solid rgba(255,255,255,.08);
-  border-radius:16px;overflow:hidden;}
+.lport-clickbox{position:absolute;display:flex;
+  background:linear-gradient(var(--key-tint),var(--key-tint)),#0d0d15;
+  border:1px solid rgba(255,255,255,.08);border-radius:16px;overflow:hidden;}
 .lport-clickbtn{flex:1;display:flex;align-items:flex-end;justify-content:center;padding-bottom:14px;
   font-size:22px;color:rgba(255,255,255,.5);cursor:pointer;}
 .lport-clickbtn:active{background:rgba(142,123,255,.22);}
@@ -7218,14 +7266,18 @@ function buildLandPortLinear(){
   if(!cursorOff){
     const isTB=(CFG.portCursor||'orb')==='orb';
     const lpTpad=document.createElement('div'); lpTpad.className=isTB?'lport-tball':'lport-tpad';
-    const tsz=isTB?Math.min(TBW-28,tbAreaH-12):Math.min(TBW,tbAreaH);
-    const tL=xTB+(TBW-tsz)/2, tT=colY+(tbAreaH-tsz)/2;
-    lpTpad.style.cssText='position:absolute;left:'+tL+'px;top:'+tT+'px;width:'+tsz+'px;height:'+tsz+'px;';
+    // Wide rectangle filling the column's full width (like a real laptop
+    // trackpad), not a square centred with dead space on either side.
+    let padW,padH;
+    if(isTB){ padW=padH=Math.min(TBW-28,tbAreaH-12); }
+    else { padW=TBW-8; padH=Math.min(tbAreaH,Math.round(padW*0.56)); }
+    const tL=xTB+(TBW-padW)/2, tT=colY+(tbAreaH-padH)/2;
+    lpTpad.style.cssText='position:absolute;left:'+tL+'px;top:'+tT+'px;width:'+padW+'px;height:'+padH+'px;';
     if(isTB){ applyTbFinish(lpTpad); if(CFG.trackballLively) lpTpad.classList.add('lively'); }
     else lpTpad.innerHTML='<div class="lport-tpad-glow"></div><div class="lport-tplabel">Trackpad</div>';
     const engGeom=isTB?(function(){const s=tbAreaH;return{l:Math.max(6,xTB+TBW/2-s/2),t:colY,w:s,h:s};})()
                       :{l:xTB,t:colY,w:TBW,h:tbAreaH};
-    attachLandPad(lpTpad,{base:{l:tL,t:tT,w:tsz,h:tsz},eng:engGeom});
+    attachLandPad(lpTpad,{base:{l:tL,t:tT,w:padW,h:padH},eng:engGeom});
     cv.appendChild(lpTpad);
   }
   // ctrl + alt under the trackball (or filling the whole column when it's off)
@@ -7377,29 +7429,37 @@ function buildLandPort(){
   const MIDW=cursorOff?(CW-2*PADIN-RCW-COLG):(CW-2*PADIN-TPW-RCW-2*COLG);   // middle width
   const RCX=CGX+CW-PADIN-RCW;                     // right cluster x
 
-  /* trackpad / trackball (left column; a SQUARE that fills the console height and
-     pops on engage). Style follows the single Trackpad/cursor setting (portCursor):
-     orb → trackball sphere, otherwise → optical pad. */
+  /* trackpad / trackball (left column, pops on engage). Style follows the
+     single Trackpad/cursor setting (portCursor): orb → round trackball sphere,
+     otherwise → a WIDE RECTANGLE optical pad (like a real laptop's trackpad)
+     that fills the column's full width instead of a square centred with dead
+     space on either side. */
   if(!cursorOff){
     const isTrackball=(CFG.portCursor||'orb')==='orb';
     const lpTpad=document.createElement('div');
     lpTpad.className=isTrackball?'lport-tball':'lport-tpad';
-    // The round trackball gets extra inset so its chrome ring/glow never touches the
-    // console edges; the flat pad can fill more of the column.
-    const padSz=isTrackball?Math.min(TPW-28, cH-40):Math.min(TPW, cH-24);
-    const padLeft=CGX+PADIN+(TPW-padSz)/2, padTop=cTop+(cH-padSz)/2;
+    let padW,padH;
+    if(isTrackball){
+      // The round trackball keeps a true circle, with extra inset so its
+      // chrome ring/glow never touches the console edges.
+      padW=padH=Math.min(TPW-28, cH-40);
+    } else {
+      padW=TPW-8;
+      padH=Math.min(cH-24, Math.round(padW*0.56));
+    }
+    const padLeft=CGX+PADIN+(TPW-padW)/2, padTop=cTop+(cH-padH)/2;
     if(isTrackball&&CFG.trackballLively) lpTpad.classList.add('lively');
     if(isTrackball){
-      lpTpad.style.cssText='position:absolute;left:'+padLeft+'px;top:'+padTop+'px;width:'+padSz+'px;height:'+padSz+'px;';
+      lpTpad.style.cssText='position:absolute;left:'+padLeft+'px;top:'+padTop+'px;width:'+padW+'px;height:'+padH+'px;';
       applyTbFinish(lpTpad);
     } else {
-      lpTpad.style.cssText='position:absolute;left:'+padLeft+'px;top:'+padTop+'px;width:'+padSz+'px;height:'+padSz+'px;';
+      lpTpad.style.cssText='position:absolute;left:'+padLeft+'px;top:'+padTop+'px;width:'+padW+'px;height:'+padH+'px;';
       lpTpad.innerHTML='<div class="lport-tpad-glow"></div><div class="lport-tplabel">Trackpad</div>';
     }
     // Resting (base) geometry + the much-larger ENGAGED geometry the pad pops to on
     // touch: the optical pad fills nearly the whole console; the ball grows to a big
     // centred circle. Far more finger travel than a thumb-sized pad = fine control.
-    const baseGeom={l:padLeft,t:padTop,w:padSz,h:padSz};
+    const baseGeom={l:padLeft,t:padTop,w:padW,h:padH};
     const engGeom=isTrackball
       ? (function(){ const s=cH-12; return {l:CGX+(CW-s)/2,t:cTop+6,w:s,h:s}; })()
       : {l:CGX+PADIN,t:cTop+6,w:CW-2*PADIN,h:cH-12};
@@ -7615,6 +7675,16 @@ function mkLPKey(opt){
   function fire2(lx2,ly2){
     if((typeof glideActive!=='undefined'&&glideActive)||(typeof glideCommitAt!=='undefined'&&Date.now()-glideCommitAt<350)) return;
     const dx=lx2-sx2,dy=ly2-sy2, dist=Math.hypot(dx,dy);
+    // Spacebar pull-gesture (parity with portrait's mkCPkey): drag right →
+    // comma, drag left → period. Landscape splits the bar into two keys, but
+    // each still sits directly beside V (left half) / B (right half) exactly
+    // like portrait's single bar does, so the same neighbour fallback for an
+    // imprecise touch landing on the key next door applies unchanged.
+    if(fn==='space' && Math.abs(dx)>=28 && Math.abs(dx)>Math.abs(dy)){
+      typePunct(dx>0?',':'.'); return;
+    }
+    if(reg && reg.p==='V' && dx<=-28 && Math.abs(dx)>Math.abs(dy)){ typePunct('.'); return; }
+    if(reg && reg.p==='B' && dx>=28  && Math.abs(dx)>Math.abs(dy)){ typePunct(','); return; }
     if(altGestureFire(reg, dist, held2)) return;
     if(dist<20){
       fbKey();
