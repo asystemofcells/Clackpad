@@ -57,6 +57,11 @@ class HorizKeebService : InputMethodService() {
     // Input mode detected from the focused field's inputType.
     private var currentInputMode = "letters"
     private var currentCodeMode = false
+    // Perpetual keyboard-on (R54-2): set only by the user's own manual collapse
+    // (AndroidBridge.hideKeyboard), cleared on the next field focus. Lets
+    // onFinishInputView/onWindowHidden tell "the user dismissed us" apart from
+    // an incidental system-driven hide it should re-assert itself against.
+    private var userCollapsedKeyboard = false
     // Orientation the docked WebView was last built for — so we only rebuild on a
     // real flip, not on every input restart (which would reload & flash).
     private var builtLandscape: Boolean? = null
@@ -388,6 +393,7 @@ class HorizKeebService : InputMethodService() {
         /** Dismiss the keyboard (configurable gesture action). */
         @JavascriptInterface
         fun hideKeyboard() {
+            userCollapsedKeyboard = true
             handler.post { requestHideSelf(0) }
         }
 
@@ -1430,6 +1436,9 @@ class HorizKeebService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // A fresh field focus means the user is back to typing — any earlier
+        // manual collapse no longer applies.
+        userCollapsedKeyboard = false
         // Number/phone fields stay on the normal QWERTY — its alt-glyph layer
         // already carries the digits, which the user prefers over the old squished
         // T9-style numpad. (Numpad removed; the layout never auto-switches.)
@@ -1527,12 +1536,30 @@ class HorizKeebService : InputMethodService() {
         hideOverlay()
         stopJoyRepeat()
         stopAmbientGlyph()
+        maybeReassertPerpetual()
     }
 
     override fun onWindowHidden() {
         super.onWindowHidden()
         hideOverlay()
         stopAmbientGlyph()
+        maybeReassertPerpetual()
+    }
+
+    /**
+     * Perpetual keyboard-on (R54-2): when enabled, re-show the window if the
+     * system hides it while a field is still logically focused, rather than
+     * letting the hide stick. Deliberately narrow: it only fights an
+     * incidental/transient hide — never the user's own manual collapse
+     * (userCollapsedKeyboard) and never a genuine teardown (no live input
+     * connection means there's nothing left to type into, so re-asserting
+     * would be pointless/visibly wrong).
+     */
+    private fun maybeReassertPerpetual() {
+        if (!prefs().getBoolean("perpetual_on", false)) return
+        if (userCollapsedKeyboard) return
+        if (currentInputConnection == null) return
+        handler.post { requestShowSelf(InputMethodManager.SHOW_FORCED) }
     }
 
     override fun onFinishInput() {

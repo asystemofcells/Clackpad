@@ -496,6 +496,7 @@ class SettingsActivity : Activity() {
         SearchEntry("ai", "Predictions and smart complete", null, "suggestions next word ai autocomplete sentence"),
         SearchEntry("ai", "Bring your own AI", "Bring Your Own AI", "llm api remote model gpt claude custom rewrite"),
         SearchEntry("ai", "On-device model", "Downloadable On-device Model", "local llm download gemma offline private"),
+        SearchEntry("advanced", "Keep keyboard open", "Keep Keyboard Open", "perpetual always show stay dismiss collapse hide never auto-hide"),
         SearchEntry("advanced", "Backup and restore", "Backup & Restore", "export import settings save transfer config json"),
         SearchEntry("advanced", "Clackpad Pro", "Clackpad Pro", "purchase unlock premium buy upgrade billing"),
         SearchEntry("about", "About Clackpad", null, "version links privacy policy website contact apps")
@@ -2617,6 +2618,8 @@ class SettingsActivity : Activity() {
     private fun buildAdvanced(d: Float) {
         add(spinShowcaseCard(d))
 
+        add(boolCar("Keep keyboard open", "perpetual_on", false, d,
+            "Re-shows the keyboard if the system hides it for an incidental moment (like a brief focus blip) instead of letting it disappear. Only your own collapse (the trackpad row's collapse icon/gesture, if you've added one) dismisses it — a genuine app switch or leaving the field still closes it normally."))
         add(boolCar("Collapse keyboard preview", "preview_collapsed", false, d,
             "Hides the live keyboard preview docked at the bottom of every screen, for when it's in the way. The chevron next to “LIVE PREVIEW” does the same thing.") {
             setPreviewCollapsed(prefs.getBoolean("preview_collapsed", false))
