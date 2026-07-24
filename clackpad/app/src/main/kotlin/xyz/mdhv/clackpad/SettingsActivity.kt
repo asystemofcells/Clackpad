@@ -486,6 +486,7 @@ class SettingsActivity : Activity() {
         SearchEntry("typing", "Never correct", "Never Correct", "exceptions dont change ignore words blacklist"),
         SearchEntry("typing", "Second language", "Second Language", "bilingual spanish french german language multilingual"),
         SearchEntry("typing", "Voice, stickers and sign", "Voice, Stickers & Sign", "dictation speech speak microphone sign signature stickers"),
+        SearchEntry("typing", "Transform tab", "Voice, Stickers & Sign", "uppercase lowercase title camel snake kebab pascal constant case url base64 json encode decode sort dedupe lines"),
         SearchEntry("typing", "Snippets", "Snippets", "text expansion shortcuts abbreviation macros templates"),
         SearchEntry("feedback", "Vibration on keypress", null, "haptics buzz vibrate feedback touch"),
         SearchEntry("feedback", "Haptics intensity", null, "vibration strength power buzz level"),
@@ -2093,7 +2094,8 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Voice, Stickers & Sign", d))
         val micOk = androidx.core.content.ContextCompat.checkSelfPermission(
             this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        add(hint("Open the keyboard's tools panel; it has Voice, Stickers and Sign (insert your signature) tabs alongside Clipboard, GIFs, Symbols and AI. Voice needs microphone access, used only while you dictate.", d))
+        add(hint("Open the keyboard's tools panel; it has Voice, Stickers and Sign (insert your signature) tabs alongside Clipboard, GIFs, Symbols, AI and Transform. Voice needs microphone access, used only while you dictate.", d))
+        add(hint("The Transform tab turns the current selection (or recent text) into UPPERCASE/lowercase/Title Case/camelCase/snake_case/kebab-case/PascalCase/CONSTANT_CASE, trims whitespace, sorts/dedupes/joins lines, or encodes/decodes URL, Base64 and JSON — all on-device, no AI involved. Preview then Insert, same as the AI rewrite tools.", d))
         if (!micOk) add(actionButton("Enable microphone for voice typing", d) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
         }) else add(hint("Microphone enabled.", d))
