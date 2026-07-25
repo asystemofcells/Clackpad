@@ -1670,7 +1670,12 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 
 /* ── Landscape portrait-split keyboard ── */
 .lport-fit{width:100%;position:relative;overflow:hidden;}
-.lport-cv{position:absolute;left:0;top:0;transform-origin:top left;background:#070707;overflow:hidden;}
+/* The colourway tint is layered here too (not just on the keys) so the
+   KGAP gaps between keys and the fret/lip/bezel-less margins show the same
+   wash instead of raw black seams — candy/jelly/holo override this whole
+   rule with their own richer background (which already includes the tint). */
+.lport-cv{position:absolute;left:0;top:0;transform-origin:top left;overflow:hidden;
+  background:linear-gradient(var(--key-tint),var(--key-tint)),#070707;}
 .lport-tb{position:absolute;left:0;top:0;display:flex;align-items:center;
   background:var(--tool-bg);border-bottom:1px solid rgba(0,0,0,.6);z-index:6;}
 .lport-key{position:absolute;border:none;cursor:pointer;font:inherit;border-radius:10px;padding:0;
@@ -1693,7 +1698,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
    inset 0 -2px 0 rgba(170,170,170,.20),inset 0 -7px 9px rgba(0,0,0,.46),
    0 1px 1px rgba(255,255,255,.06),0 4px 5px rgba(0,0,0,.66);}
 .lport-key span{color:var(--glyph);opacity:var(--glyph-a,1);font-size:46px;font-weight:500;line-height:1;pointer-events:none;text-shadow:0 2px 3px rgba(0,0,0,.92);}
-.lport-key.fn{background:linear-gradient(180deg,#2d2d32,#18181c);color:#cfcfd4;}
+.lport-key.fn{background:linear-gradient(var(--key-tint),var(--key-tint)),linear-gradient(180deg,#2d2d32,#18181c);color:#cfcfd4;}
 .lport-key.spc{border-radius:6px;clip-path:polygon(0 0,100% 0,92% 100%,8% 100%);
   background:linear-gradient(90deg,rgba(255,255,255,.28),transparent 28%) top/100% 9% no-repeat,
    linear-gradient(var(--key-tint),var(--key-tint)),
@@ -7266,11 +7271,11 @@ function buildLandPortLinear(){
   if(!cursorOff){
     const isTB=(CFG.portCursor||'orb')==='orb';
     const lpTpad=document.createElement('div'); lpTpad.className=isTB?'lport-tball':'lport-tpad';
-    // Wide rectangle filling the column's full width (like a real laptop
-    // trackpad), not a square centred with dead space on either side.
+    // A big SQUARE, as large as the column allows (tight 8px margin instead
+    // of the old generous inset, so it reads as a proper full-size trackpad).
     let padW,padH;
     if(isTB){ padW=padH=Math.min(TBW-28,tbAreaH-12); }
-    else { padW=TBW-8; padH=Math.min(tbAreaH,Math.round(padW*0.56)); }
+    else { padW=padH=Math.min(TBW-8,tbAreaH-8); }
     const tL=xTB+(TBW-padW)/2, tT=colY+(tbAreaH-padH)/2;
     lpTpad.style.cssText='position:absolute;left:'+tL+'px;top:'+tT+'px;width:'+padW+'px;height:'+padH+'px;';
     if(isTB){ applyTbFinish(lpTpad); if(CFG.trackballLively) lpTpad.classList.add('lively'); }
@@ -7431,9 +7436,7 @@ function buildLandPort(){
 
   /* trackpad / trackball (left column, pops on engage). Style follows the
      single Trackpad/cursor setting (portCursor): orb → round trackball sphere,
-     otherwise → a WIDE RECTANGLE optical pad (like a real laptop's trackpad)
-     that fills the column's full width instead of a square centred with dead
-     space on either side. */
+     otherwise → a big SQUARE optical pad, as large as the column allows. */
   if(!cursorOff){
     const isTrackball=(CFG.portCursor||'orb')==='orb';
     const lpTpad=document.createElement('div');
@@ -7444,8 +7447,9 @@ function buildLandPort(){
       // chrome ring/glow never touches the console edges.
       padW=padH=Math.min(TPW-28, cH-40);
     } else {
-      padW=TPW-8;
-      padH=Math.min(cH-24, Math.round(padW*0.56));
+      // Tight 8px margin instead of the old generous inset, so the square
+      // reads as a proper full-size trackpad rather than a small tile.
+      padW=padH=Math.min(TPW-8, cH-8);
     }
     const padLeft=CGX+PADIN+(TPW-padW)/2, padTop=cTop+(cH-padH)/2;
     if(isTrackball&&CFG.trackballLively) lpTpad.classList.add('lively');
