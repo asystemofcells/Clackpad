@@ -1947,6 +1947,80 @@ class SettingsActivity : Activity() {
         return scroller
     }
 
+    /** Horizontal Fixed nav layout needs exactly 7 of the 10 tools-panel tabs
+     *  chosen — same tile-row idiom as langChips(), but multi-select capped at
+     *  7 (tapping an 8th does nothing; deselect one first). Stored as a CSV
+     *  pref ("nav_fixed_tabs") that keyboard.html reads as an ordered array. */
+    private fun navTabsPicker(d: Float): View {
+        val allTabs = listOf(
+            "clip" to "Clipboard", "gif" to "GIFs", "sym" to "Symbols", "ai" to "AI",
+            "xform" to "Transform", "dev" to "Dev", "macro" to "Macros",
+            "sticker" to "Stickers", "voice" to "Voice", "sign" to "Sign"
+        )
+        val defaultTabs = listOf("clip","gif","sym","ai","xform","dev","macro")
+        fun current(): MutableList<String> {
+            val csv = prefs.getString("nav_fixed_tabs", "") ?: ""
+            val list = if (csv.isBlank()) defaultTabs
+                else csv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            return list.toMutableList()
+        }
+        fun persist(list: List<String>) {
+            prefs.edit().putString("nav_fixed_tabs", list.joinToString(",")).apply(); notifyChanged()
+        }
+
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val countLabel = TextView(this).apply {
+            textSize = 13f; setTextColor(SUB); gravity = Gravity.CENTER
+            setPadding(0, 0, 0, (8*d).toInt())
+        }
+        val scroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding((2*d).toInt(), (4*d).toInt(), (2*d).toInt(), (6*d).toInt())
+        }
+        lateinit var rebuild: () -> Unit
+        fun tile(id: String, label: String): View {
+            val sel = current().contains(id)
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true
+                background = GradientDrawable().apply {
+                    cornerRadius = 16*d; setColor(if (sel) SEGSEL else SEG)
+                    setStroke(((if (sel) 1.8f else 1f)*d).toInt().coerceAtLeast(1),
+                        if (sel) ACCENT else Color.parseColor("#2A2738"))
+                }
+                setPadding((18*d).toInt(), (16*d).toInt(), (18*d).toInt(), (16*d).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { rightMargin = (10*d).toInt() }
+            }
+            col.addView(TextView(this).apply {
+                text = label; textSize = 14f; gravity = Gravity.CENTER
+                setTypeface(typeface, if (sel) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(if (sel) FG else Color.parseColor("#C9C4E6"))
+            })
+            col.setOnClickListener {
+                val list = current()
+                if (list.contains(id)) { list.remove(id); persist(list); rebuild() }
+                else if (list.size < 7) { list.add(id); persist(list); rebuild() }
+                // already at 7 and this tab isn't in it — tap does nothing;
+                // the count label below already explains why.
+            }
+            return col
+        }
+        rebuild = {
+            row.removeAllViews(); allTabs.forEach { (id, label) -> row.addView(tile(id, label)) }
+            val n = current().size
+            countLabel.text = "$n of 7 selected" + (if (n < 7) " — pick ${7-n} more" else "")
+        }
+        rebuild()
+        scroller.addView(row)
+        wrap.addView(countLabel)
+        wrap.addView(scroller)
+        return wrap
+    }
+
     // ── Gestures: what each multi-finger gesture on the keys does ─────────────
     private val GESTURE_ACTIONS = listOf(
         "none" to "Off", "volume" to "Volume", "wordjump" to "Word jump",
@@ -2209,6 +2283,15 @@ class SettingsActivity : Activity() {
             Opt("icon","Icon Only", seg = "Icon"),
             Opt("text","Text Only", seg = "Text")
         ), d, "How the bottom bar (Clipboard, GIFs, Symbols, AI, Stickers, Voice, Sign, Done) labels its tabs."))
+        add(carSelect(null, "nav_bar_layout", "hscroll", listOf(
+            Opt("hscroll","Horizontal Scroll", seg = "Scroll"),
+            Opt("vscroll","Vertical Scroll", seg = "Vertical"),
+            Opt("hfixed","Horizontal Fixed", seg = "Fixed 7")
+        ), d, "Ten tabs no longer fit one comfortable row. Horizontal Scroll (default): every tab at a natural width, swipe to reach the rest. Vertical Scroll: every tab in a scrollable column beside Back. Horizontal Fixed: pick exactly 7 tabs below to keep the classic single row.",
+            onPick = { reRenderSection() }))
+        if ((prefs.getString("nav_bar_layout", "hscroll") ?: "hscroll") == "hfixed") {
+            add(navTabsPicker(d))
+        }
 
         add(sectionHeader("Snippets", d))
         add(EditText(this).apply {

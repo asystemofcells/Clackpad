@@ -1247,10 +1247,17 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpclip{position:absolute;display:none;z-index:15;background:#000;
   box-sizing:border-box;flex-direction:column;overflow:hidden;}
 .cpclip.show{display:flex;}
+/* vscroll swaps the panel to a ROW so the nav becomes a side column instead
+   of a bottom bar (see .cpclip-nav.vscroll below). */
+.cpclip.vnav{flex-direction:row;}
 .cpclip-body{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;overflow:hidden;}
 
-/* Bottom nav: a Back pill at the left end, then seven icon+label tabs sharing
-   the rest of the width evenly. */
+/* Bottom nav — three user-selectable layouts (Settings > Tools Panel Nav),
+   since ten tabs no longer fit one comfortable fixed-width row:
+    hfixed  (default look, unmarked) — the classic single row, equal widths,
+             but capped to the 7 tabs the user picked (see navFixedTabs)
+    hscroll — every tab at a natural width, bar scrolls horizontally
+    vscroll — every tab in a scrollable column, Back pinned at the bottom */
 .cpclip-nav{flex:0 0 auto;display:flex;align-items:stretch;height:158px;box-sizing:border-box;padding-bottom:10px;
   background:#000;border-top:1px solid rgba(255,255,255,.10);}
 .cpclip-navtab{flex:1 1 0;position:relative;display:flex;flex-direction:column;align-items:center;
@@ -1273,6 +1280,26 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpclip-done:active{filter:brightness(1.08);}
 .cpclip-done svg{width:66px;height:66px;stroke:currentColor;fill:none;}
 .cpclip-done span{font-size:32px;font-weight:600;}
+
+/* hscroll — fixed comfortable tab width instead of equal-divide squishing;
+   the bar scrolls, Back stays pinned (sticky) at the left edge. */
+.cpclip-nav.hscroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;}
+.cpclip-nav.hscroll::-webkit-scrollbar{display:none;}
+.cpclip-nav.hscroll .cpclip-navtab{flex:0 0 176px;}
+.cpclip-nav.hscroll .cpclip-done{position:sticky;left:0;z-index:2;background:#000;}
+
+/* vscroll — a narrow full-height column: a scrollable list of tabs, with
+   Back pinned at the bottom (not scrolling with the rest). */
+.cpclip-nav.vscroll{flex-direction:column;height:100%;width:236px;flex:0 0 236px;
+  padding-bottom:0;border-top:none;border-left:1px solid rgba(255,255,255,.10);}
+.cpclip-navlist{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;
+  flex-direction:column;scrollbar-width:none;}
+.cpclip-navlist::-webkit-scrollbar{display:none;}
+.cpclip-nav.vscroll .cpclip-navtab{flex:0 0 152px;width:100%;}
+.cpclip-nav.vscroll .cpclip-navtab::before{left:24px;right:24px;top:0;bottom:auto;
+  transform:none;width:auto;height:1px;}
+.cpclip-nav.vscroll .cpclip-navtab:first-child::before{display:none;}
+.cpclip-nav.vscroll .cpclip-done{width:auto;margin:14px 18px;}
 
 /* generic empty/centred message */
 .cpclip-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -6189,20 +6216,20 @@ function buildClipboard(){
   if(!clipPanelEl) return;
   clipPanelEl.innerHTML='';
   const body=document.createElement('div'); body.className='cpclip-body'; clipBodyEl=body;
-  // Bottom nav: a Back pill at the LEFT end, then seven icon+label tabs.
-  // Handwriting (Draw) is gone; Stickers takes its slot before Voice, and
-  // Sign stays.
-  const nav=document.createElement('div'); nav.className='cpclip-nav';
+  // Bottom-menu layout is user-configurable (Settings > Tools Panel Nav) —
+  // ten tabs no longer fit one comfortable fixed-width row:
+  //  'hfixed'  — the classic single row, equal widths, capped to the 7 tabs
+  //              the user picked (navFixedTabs)
+  //  'hscroll' — every tab at a natural width, bar scrolls horizontally (default)
+  //  'vscroll' — every tab stacked in a scrollable column, Back pinned at the bottom
   const NAV_TABS=[['clip','Clipboard',IC.clip],['gif','GIFs','GIF'],['sym','Symbols',IC.sym],
     ['ai','AI',IC.ai],['xform','Transform','Tt'],['dev','Dev','{}'],['macro','Macros','●'],
     ['sticker','Stickers',IC.sticker],['voice','Voice',IC.mic],['sign','Sign',IC.pen]];
   // Icon+text (default), icon-only, or text-only — user preference, applies
   // to the whole bar including Back for a consistent look.
   const navMode=CFG.navLabelMode||'both';
-  const done=document.createElement('div'); done.className='cpclip-done';
-  done.innerHTML=(navMode!=='text'?IC.back:'')+(navMode!=='icon'?'<span>Back</span>':'');
-  done.addEventListener('click',hideClipboard); nav.appendChild(done);
-  NAV_TABS.forEach(function(t){
+  const navLayout=CFG.navBarLayout||'hscroll';
+  function mkNavTab(t){
     const id=t[0], label=t[1], icon=t[2];
     const el=document.createElement('div'); el.className='cpclip-navtab'+(panelTab===id?' on':'');
     if(navMode!=='text'){
@@ -6215,9 +6242,35 @@ function buildClipboard(){
       el.appendChild(lb);
     }
     el.addEventListener('click',()=>{ panelTab=id; buildClipboard(); });
-    nav.appendChild(el);
-  });
-  clipPanelEl.append(body,nav);   // body fills; nav pinned at the bottom
+    return el;
+  }
+  function mkDone(){
+    const done=document.createElement('div'); done.className='cpclip-done';
+    done.innerHTML=(navMode!=='text'?IC.back:'')+(navMode!=='icon'?'<span>Back</span>':'');
+    done.addEventListener('click',hideClipboard);
+    return done;
+  }
+  const nav=document.createElement('div'); nav.className='cpclip-nav '+navLayout;
+  clipPanelEl.classList.toggle('vnav',navLayout==='vscroll');
+  if(navLayout==='vscroll'){
+    const list=document.createElement('div'); list.className='cpclip-navlist';
+    NAV_TABS.forEach(t=>list.appendChild(mkNavTab(t)));
+    nav.append(list,mkDone());   // Back pinned at the bottom, options scroll above it
+  } else {
+    const tabs = navLayout==='hfixed'
+      ? (function(){
+          // Exactly 7 tabs, user-picked (Settings > Tools Panel Nav); falls
+          // back to the first 7 if the picker was never touched.
+          const chosen=(Array.isArray(CFG.navFixedTabs)&&CFG.navFixedTabs.length)
+            ? CFG.navFixedTabs : ['clip','gif','sym','ai','xform','dev','macro'];
+          const byId={}; NAV_TABS.forEach(t=>{byId[t[0]]=t;});
+          return chosen.map(id=>byId[id]).filter(Boolean);
+        })()
+      : NAV_TABS;   // hscroll: every tab, natural width
+    nav.appendChild(mkDone());
+    tabs.forEach(t=>nav.appendChild(mkNavTab(t)));
+  }
+  clipPanelEl.append(body,nav);   // body fills; nav pinned at the bottom (or side, in vscroll)
   if(panelTab==='gif'){ renderGifTab(); return; }
   if(panelTab==='sym'){ renderSymbolsTab(); return; }
   if(panelTab==='ai'){ renderAiTab(); return; }
