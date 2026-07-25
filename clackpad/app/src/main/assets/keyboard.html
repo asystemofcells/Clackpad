@@ -7061,13 +7061,18 @@ function renderVoiceTab(){
   }
   wrap.appendChild(voiceMicEl);
   voicePartialEl=document.createElement('div'); voicePartialEl.className='cpvoice-partial'; wrap.appendChild(voicePartialEl);
-  if(voiceState==='on'||voiceState==='error'){
-    const status=document.createElement('div'); status.className='cpvoice-status';
-    status.textContent = voiceState==='on'
-      ? (CFG.voiceHoldMode ? 'Listening — release to stop' : 'Listening, tap to stop')
-      : 'Enable the mic in Clackpad Config under Voice';
-    wrap.appendChild(status);
-  }
+  // Always shown, not just for 'on'/'error' — the panel opens straight into
+  // 'off' (before the bridge's first onVoiceState callback lands, or if the
+  // mic permission flow never fires one), and with no status element at all
+  // in that state the bottom of the panel was just blank, reading as a
+  // rendering glitch rather than an idle mic waiting for a tap.
+  const status=document.createElement('div'); status.className='cpvoice-status';
+  status.textContent = voiceState==='on'
+    ? (CFG.voiceHoldMode ? 'Listening — release to stop' : 'Listening, tap to stop')
+    : voiceState==='error'
+    ? 'Enable the mic in Clackpad Config under Voice'
+    : (CFG.voiceHoldMode ? 'Hold the mic to speak' : 'Tap the mic to speak');
+  wrap.appendChild(status);
   clipBodyEl.appendChild(wrap);
   // Size the rings off the panel WIDTH (the long dimension) so the larger rings
   // spill past the shorter height and get cropped top+bottom by .cpvoice's
@@ -8132,7 +8137,7 @@ function attachLandSwipeDelete(cv){
 }
 function attachSwipeGesture(kb){
   let startX=0, startY=0, lastX=0, lastY=0;
-  let accX=0, accY=0, swipeDels=[], active=false, axis='', startedInKeys=false;
+  let accX=0, accY=0, swipeDels=[], active=false, axis='', startedInKeys=false, startedOnSpace=false;
   let selecting=false, lastTapT=0, lastTapX=0, lastTapY=0, realPointer=false;
   let multi=false, twoKind='', pinchStart=0, pinchLast=0, cx=0, cy=0, cx0=0, cy0=0, volAcc=0, wordAcc=0;
   let multiN=0, gestAction='';   // finger count + the resolved configurable action
@@ -8158,13 +8163,22 @@ function attachSwipeGesture(kb){
   kb.addEventListener('touchstart',e=>{
     realPointer=!!(cursorModeOn&&bridge&&bridge.pointerReady&&bridge.pointerReady());
     if(e.touches.length>=2&&!toolsPanelOpen()){ multi=true; twoKind=''; gestAction=''; multiN=e.touches.length; pinchStart=pinchLast=dist2(e); const c=cent(e); cx=cx0=c[0]; cy=cy0=c[1]; volAcc=wordAcc=0; return; }
-    const t=e.touches[0]; startX=lastX=t.clientX; startY=lastY=t.clientY; active=false; axis=''; accX=accY=0; swipeDels=[]; startedInKeys=false;
+    const t=e.touches[0]; startX=lastX=t.clientX; startY=lastY=t.clientY; active=false; axis=''; accX=accY=0; swipeDels=[]; startedInKeys=false; startedOnSpace=false;
     if(!cursorModeOn&&!toolsPanelOpen()){
       const rect2=kb.getBoundingClientRect();
       const scale2=rect2.width/KBW;
       const cx2=(t.clientX-rect2.left)/scale2, cy2=(t.clientY-rect2.top)/scale2;
       startedInKeys = cy2>CASE_TOP - R1H_CUR*0.5;   // over the keys (with a half-row grace so near-edge starts still glide), not the strip/pad
-      if(startedInKeys){ glidePath=[{x:cx2,y:cy2}]; glideActive=false; glideVisited=[]; const k=nearestKeyAt(cx2,cy2); if(k){glideStartKey=k;glideVisited=[k];} }
+      // The space bar has no keyReg entry (it's an fn key, not a letter), so
+      // nearestKeyAt() falls back to whichever LETTER key is geometrically
+      // closest — often V or B, right next to the bar's own edges. A short
+      // pull gesture on the space bar then reads as a "V → B" (or similar)
+      // 2-key glide path, flips glideActive true, and the space key's own
+      // fire() sees that flag and silently swallows its comma/period pull.
+      // Starting the touch on the space bar's own footprint opts the whole
+      // gesture out of glide-path tracking so that race can't happen.
+      startedOnSpace = cx2>=SP_X && cx2<=SP_X+SP_W && cy2>=SP_Y && cy2<=SP_Y+SP_H;
+      if(startedInKeys&&!startedOnSpace){ glidePath=[{x:cx2,y:cy2}]; glideActive=false; glideVisited=[]; const k=nearestKeyAt(cx2,cy2); if(k){glideStartKey=k;glideVisited=[k];} }
     }
   },{passive:true});
 
@@ -8223,7 +8237,7 @@ function attachSwipeGesture(kb){
     // a gap/fret the start key was null and the whole gesture used to be skipped.
     // Now we lazily latch the first key we pass over, so a glide always registers.
     // Letters mode only: gliding over symbols/emoji faces must never spell words.
-    if(CFG.swipeAcross==='glide'&&!cursorModeOn&&!multi&&startedInKeys&&keyMode==='letters'&&!portEmoji){
+    if(CFG.swipeAcross==='glide'&&!cursorModeOn&&!multi&&startedInKeys&&!startedOnSpace&&keyMode==='letters'&&!portEmoji){
       const rect3=kb.getBoundingClientRect();
       const scale3=rect3.width/KBW;
       const cx3=(t.clientX-rect3.left)/scale3, cy3=(t.clientY-rect3.top)/scale3;
