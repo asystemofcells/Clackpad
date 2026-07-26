@@ -2267,10 +2267,15 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Voice, Stickers & Sign", d))
         val micOk = androidx.core.content.ContextCompat.checkSelfPermission(
             this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        add(hint("Open the keyboard's tools panel; it has Voice, Stickers and Sign (insert your signature) tabs alongside Clipboard, GIFs, Symbols, AI, Transform, Dev and Macros. Voice needs microphone access, used only while you dictate.", d))
-        add(hint("The Transform tab turns the current selection (or recent text) into UPPERCASE/lowercase/Title Case/camelCase/snake_case/kebab-case/PascalCase/CONSTANT_CASE, trims whitespace, sorts/dedupes/joins lines, or encodes/decodes URL, Base64 and JSON — all on-device, no AI involved. Preview then Insert, same as the AI rewrite tools.", d))
-        add(hint("The Dev tab is a one-tap panel of code punctuation and common ligatures (=>, ===, !==, ->, &&, ||, ??, ...) plus brackets, quotes and the rest of the symbols you reach for while coding — no long-press or mode switch needed. Ctrl combos and the trackpad already cover cursor/terminal-style navigation, so this tab stays focused on punctuation.", d))
-        add(hint("The Macros tab records any sequence of typing — keystrokes, snippet expansions, transforms, pasted text — and saves it under a name you pick. Tap ▶ any time to replay it verbatim. Recording keeps going even if you close the tools panel to type elsewhere, so you can capture a real multi-step task. Saved on-device only.", d))
+        // These general blurbs used to be FOUR separate standalone hint() rows
+        // stacked with nothing else between them, which rendered as orphaned
+        // floating (i) icons with no adjacent label (each hint() row is just an
+        // END-aligned icon with no other content on the same line). Merging the
+        // panel-overview + Transform notes into one hint keeps them collapsed
+        // behind a single icon instead of two; Dev's note is gone with the tab
+        // itself, and Macros' is its own short note below.
+        add(hint("Open the keyboard's tools panel; it has Voice, Stickers and Sign (insert your signature) tabs alongside Clipboard, GIFs, Symbols, AI, Transform and Macros. Voice needs microphone access, used only while you dictate. Transform turns the current selection (or recent text) into UPPERCASE/lowercase/Title Case/camelCase/snake_case/kebab-case/PascalCase/CONSTANT_CASE, trims whitespace, sorts/dedupes/joins lines, or encodes/decodes URL, Base64 and JSON — all on-device. Preview then Insert, same as the AI rewrite tools.", d))
+        add(hint("Macros: tap Record, close this panel and type or paste your sequence, then reopen the panel and tap Stop to name and save it. Tap ▶ to replay it anytime.", d))
         if (!micOk) add(actionButton("Enable microphone for voice typing", d) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
         }) else add(hint("Microphone enabled.", d))
@@ -2673,8 +2678,9 @@ class SettingsActivity : Activity() {
         }
         add(boolCar("AI next-word predictions", "ai_predict", true, d, "Augments suggestions with on-device AI when supported; falls back to the dictionary otherwise."))
         add(boolCar("Smart sentence complete", "ai_complete", false, d, "Shows a “Complete” chip at the end of a sentence."))
-        add(hint("Three ways to power AI tools: built-in Gemini Nano, your own API key, or a downloadable on-device model.", d))
-        add(hint("On-device AI runs entirely on your device; no text leaves it. The optional setting below is the only thing that can use the network.", d))
+        // Same orphan-icon pattern as Voice/Stickers & Sign: two standalone hint()
+        // rows back to back with nothing else between them. Merged into one.
+        add(hint("Three ways to power AI tools: built-in Gemini Nano, your own API key, or a downloadable on-device model. On-device AI runs entirely on your device; no text leaves it. The optional setting below is the only thing that can use the network.", d))
 
         add(sectionHeader("Inline Translation", d,
             "A Translate action in the AI tab detects the language of your recent text (or a BYO/local model if configured) and translates it to the language below — the same action works both ways: type in a foreign language and translate it out, or paste in foreign text and translate it to your language. Preview then Insert, same as Rewrite."))
