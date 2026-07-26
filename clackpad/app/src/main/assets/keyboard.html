@@ -1468,19 +1468,6 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   text-align:center;padding:26px 22px;border-radius:24px;background:#1b1b1f;color:#f2f2f4;
   font-size:34px;font-weight:600;border:1px solid #2a2738;cursor:pointer;}
 .cpxform-card:active{background:#232329;border-color:var(--v);}
-/* Dev tab — "a dev row" instead of a wrapping pill grid: one horizontally
-   scrolling strip per group. Keeps a pill-like button boundary (unlike
-   Symbols' bare glyph cells) since multi-char ligatures like "==="/"!=="
-   still need a readable, tappable shape — just sized for short tokens
-   rather than word-length labels. */
-.cpdev-row{display:flex;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
-  scrollbar-width:none;gap:10px;padding:4px 0 18px;}
-.cpdev-row::-webkit-scrollbar{display:none;}
-.cpdev-cell{flex:0 0 auto;min-width:64px;height:96px;padding:0 22px;
-  display:flex;align-items:center;justify-content:center;border-radius:16px;
-  background:#1c1c22;color:#e8e6f5;font-size:34px;font-weight:600;
-  border:1px solid #2a2738;cursor:pointer;}
-.cpdev-cell:active{background:#26242f;border-color:var(--v);}
 .cpmacro-recrow{display:flex;flex-wrap:wrap;gap:14px;align-items:center;}
 .cpmacro-rec{color:#ff6b6b;}
 .cpmacro-rec.on{background:#2a1418;border-color:#ff6b6b;}
@@ -1488,6 +1475,11 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   color:#e8e6f5;font-size:28px;border:1px solid #2a2738;}
 .cpmacro-list{display:flex;flex-direction:column;gap:12px;}
 .cpmacro-empty{color:#6b6878;font-size:24px;padding:10px 4px;}
+.cpmacro-howto{display:flex;flex-direction:column;gap:14px;padding:16px 4px 6px;}
+.cpmacro-howto-step{display:flex;align-items:flex-start;gap:16px;}
+.cpmacro-howto-step .n{flex:0 0 auto;width:36px;height:36px;border-radius:50%;background:#26242f;
+  color:#b8b4d0;font-size:22px;font-weight:700;display:flex;align-items:center;justify-content:center;}
+.cpmacro-howto-step .t{flex:1;color:#a8a4bc;font-size:25px;line-height:1.4;padding-top:4px;}
 .cpmacro-row{display:flex;align-items:center;gap:14px;padding:18px 26px;border-radius:16px;
   background:#1c1c22;border:1px solid #2a2738;}
 .cpmacro-name{flex:1;color:#e8e6f5;font-size:28px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -2138,6 +2130,17 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpai-btn:active{background:rgba(142,123,255,.3);}
 .cpai-btn.on{background:var(--v);} .cpai-btn.on svg{fill:#fff;}
 .cpai-cmpl{color:var(--v)!important;font-weight:700;}
+/* Ambient macro-recording banner — takes over the whole suggestion ribbon
+   (same spot the password-chip / symbols-number-row exclusive modes already
+   claim) rather than floating a corner badge that would collide with actual
+   suggestion chips. Hidden except while a recording is actually running. */
+.cpmacrorec-badge{position:absolute;display:none;align-items:center;justify-content:center;gap:14px;
+  background:#2a1418;border-bottom:1px solid rgba(255,90,90,.4);z-index:8;cursor:pointer;user-select:none;}
+.cpmacrorec-badge.show{display:flex;}
+.cpmacrorec-badge:active{background:#3a1a1f;}
+.cpmacrorec-badge .dot{width:22px;height:22px;border-radius:50%;background:#ff5050;flex:0 0 auto;
+  animation:macroRecPulse 1.4s ease-in-out infinite;}
+.cpmacrorec-badge .lb{color:#ffdcdc;font-size:30px;font-weight:600;white-space:nowrap;}
 /* tone toolbar */
 .cpai-tb{position:absolute;display:none;align-items:center;gap:14px;z-index:7;
   background:linear-gradient(180deg,#15122a,#0d0b1c);border-bottom:1px solid rgba(142,123,255,.25);
@@ -2757,6 +2760,7 @@ let ribbonEl=null, numpadEl=null, clipPanelEl=null, ohHandleEl=null;
 function toolsPanelOpen(){ return !!(clipPanelEl && clipPanelEl.classList.contains('show')); }
 let panelTab='clip';   // bottom panel tab: 'clip' (clipboard) | 'gif' (My GIFs)
 let aiBtnEl=null, aiTbEl=null, aiSheetEl=null, aiPending='';
+let macroRecEl=null;   // ambient "still recording" badge, visible on the keyboard itself while typing (see startMacroRecording)
 let symBtn=null, emojiBtn=null, cursorBtn=null, altBtn=null, punctBtn=null;
 let ctrlOn=false, ctrlBtn=null, ctrlHeld=false, ctrlUsed=false;   // ctrl modifier for copy/paste/select-all/undo…
 let ctrlLock=false;   // sticky ctrl (double-tap ctrl) — mirrors altLock
@@ -3840,6 +3844,32 @@ function updateAiUi(){
   if(aiBtnEl) aiBtnEl.style.display=ok?'flex':'none';
   if(!ok){ if(aiTbEl) aiTbEl.classList.remove('show'); if(aiBtnEl) aiBtnEl.classList.remove('on'); hideAiSheet(); }
 }
+
+/** Ambient "still recording a macro" badge, at the OPPOSITE corner of the
+ *  ribbon from the AI button. The Macros tab's own rec-live nav dot (see
+ *  mkNavTab) only shows while the tools panel is open — but recording
+ *  deliberately keeps running with the panel CLOSED so the user can actually
+ *  type the sequence, which is exactly when there was previously no signal
+ *  anywhere that keystrokes were being captured. Tapping it jumps straight to
+ *  the Stop/name screen instead of making the user hunt for Macros again. */
+function buildMacroRecBadge(kb){
+  // A corner badge would sit right where word-suggestion chips render (the
+  // ribbon is full-width and chips start flush left) — any size that reads as
+  // a badge from across the keyboard also collides with the very suggestions
+  // the user is watching while typing the macro. Instead this OWNS the whole
+  // ribbon strip while active (same real estate, above ribbonEl in z-order),
+  // same trade every other exclusive ribbon mode (password chip, number row
+  // in symbols) already makes rather than trying to squeeze in beside it.
+  macroRecEl=document.createElement('div'); macroRecEl.className='cpmacrorec-badge';
+  macroRecEl.style.cssText='left:0;top:0;width:'+KBW+'px;height:'+SUGG_H+'px;';
+  macroRecEl.innerHTML='<span class="dot"></span><span class="lb">Recording macro… tap to stop</span>';
+  macroRecEl.addEventListener('click',()=>{
+    panelTab='macro'; macroUiState='recording'; showClipboard();
+  });
+  kb.appendChild(macroRecEl);
+  updateMacroRecBadge();
+}
+function updateMacroRecBadge(){ if(macroRecEl) macroRecEl.classList.toggle('show',macroRecording); }
 
 function toggleAiTb(){
   if(!CFG.aiAvailable||!aiTbEl) return;
@@ -5538,7 +5568,7 @@ function buildPortrait(){
   keyReg.length=0;
   numpadEl=null;   // canvas is being rebuilt; buildNumpad() will create fresh
   ribbonEl=null; clipPanelEl=null; ohHandleEl=null;
-  aiBtnEl=null; aiTbEl=null; aiSheetEl=null; orbEl=null; emojiCatEl=null; padBloomEl=null;
+  aiBtnEl=null; aiTbEl=null; aiSheetEl=null; orbEl=null; emojiCatEl=null; padBloomEl=null; macroRecEl=null;
   const host=document.getElementById('portkb'); host.innerHTML='';
   const fit=document.createElement('div'); fit.className='cpfit';
   const kb=document.createElement('div'); kb.className='cpkb'+((CFG.keyStyle&&CFG.keyStyle!=='soft')?(' '+CFG.keyStyle):'');
@@ -5806,6 +5836,7 @@ function buildPortrait(){
 
   /* ── Phase 5 — AI surfaces (revealed only when CFG.aiAvailable) ── */
   buildAiUi(kb);
+  buildMacroRecBadge(kb);
 
   /* The ⊞ feature menu was removed — Clipboard / One-handed / Theme now live
      directly on the function strip (Emoji was redundant with the emoji icon). */
@@ -6272,6 +6303,20 @@ function sizeClipPanel(){
   clipPanelEl.style.left='0px';
   clipPanelEl.style.width=KBW+'px';
   clipPanelEl.style.height=KBH+'px';
+  // Re-validate the scale against the REAL current host height every time the
+  // panel is sized, not just at boot. scalePortrait()'s own height check only
+  // shrinks the board when content would overflow the actual native container —
+  // but that check is only as good as the last time it ran. showClipboard()/
+  // buildClipboard() never called it, so the vscroll nav (tall enough that its
+  // Back pill sits with only a few px of margin against the resting keyboard's
+  // own height) relied on whatever scale happened to still be in effect from
+  // the last unrelated resize — any drift between the native WebView height and
+  // this page's own KBH (rounding, a config field that changed after the WebView
+  // was last sized, etc.) pushed Back below the visible edge with no way back,
+  // since it sits outside the nav column's own scroll region by design. Calling
+  // this here means opening/rebuilding the panel always re-fits to what's really
+  // on screen right now.
+  if(portMode) scalePortrait();
 }
 function showClipboard(){
   const kbEl=document.querySelector('.cpkb'); if(!kbEl) return;
@@ -6293,7 +6338,7 @@ function buildClipboard(){
   //  'hscroll' — every tab at a natural width, bar scrolls horizontally (default)
   //  'vscroll' — every tab stacked in a scrollable column, Back pinned at the bottom
   const NAV_TABS=[['clip','Clipboard',IC.clip],['gif','GIFs','GIF'],['sym','Symbols',IC.sym],
-    ['ai','AI',IC.ai],['xform','Transform','Tt'],['dev','Dev','{}'],['macro','Macros','●'],
+    ['ai','AI',IC.ai],['xform','Transform','Tt'],['macro','Macros','●'],
     ['sticker','Stickers',IC.sticker],['voice','Voice',IC.mic],['sign','Sign',IC.pen]];
   // Icon+text (default), icon-only, or text-only — user preference, applies
   // to the whole bar including Back for a consistent look.
@@ -6337,7 +6382,7 @@ function buildClipboard(){
           // Exactly 7 tabs, user-picked (Settings > Tools Panel Nav); falls
           // back to the first 7 if the picker was never touched.
           const chosen=(Array.isArray(CFG.navFixedTabs)&&CFG.navFixedTabs.length)
-            ? CFG.navFixedTabs : ['clip','gif','sym','ai','xform','dev','macro'];
+            ? CFG.navFixedTabs : ['clip','gif','sym','ai','xform','macro','sticker'];
           const byId={}; NAV_TABS.forEach(t=>{byId[t[0]]=t;});
           return chosen.map(id=>byId[id]).filter(Boolean);
         })()
@@ -6350,7 +6395,6 @@ function buildClipboard(){
   if(panelTab==='sym'){ renderSymbolsTab(); return; }
   if(panelTab==='ai'){ renderAiTab(); return; }
   if(panelTab==='xform'){ renderTransformTab(); return; }
-  if(panelTab==='dev'){ renderDevTab(); return; }
   if(panelTab==='macro'){ renderMacroTab(); return; }
   if(panelTab==='sticker'){ renderStickersTab(); return; }
   if(panelTab==='stickeredit'){ renderStickerEditorTab(); return; }
@@ -6700,40 +6744,6 @@ function renderTransformTab(){
   wrap.append(cats,body);
   clipBodyEl.appendChild(wrap);
 }
-/* ── Dev symbol row (value-add) ───────────────────────────────────────────
-   High-frequency code punctuation plus the most common multi-char ligatures,
-   each a direct-insert pill (same click→commitText flow as the Symbols tab).
-   Deliberately excludes terminal-control-codes/arrow-keys — Ctrl combos and
-   the trackpad already cover that ground. */
-const DEV_LIGATURES=['=>','===','!==','->','&&','||','??','...','<=','>='];
-const DEV_PUNC=['{','}','(',')','[',']',';',':','_','<','>','=','!','&','|','+','-','*','/','%','.',',','`','"',"'",'\\','^','~','#','$','@'];
-function insertDevToken(tok){
-  if(bridge) bridge.commitText(tok); typedBuffer+=tok; curWord='';
-  if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
-}
-/* "As a dev row instead": each group is ONE horizontally-scrolling row of
-   compact cells (like the panel's Symbols/Stickers/GIF strips) rather than
-   the Transform tab's word-label pill grid it used to clone — that pill
-   shape wraps single/short glyphs across many short lines and forces
-   vertical scrolling, so only a few tokens showed at once even though all
-   40 were already there. Content (DEV_LIGATURES/DEV_PUNC) and the click→
-   insertDevToken() behaviour are unchanged, only the layout. */
-function renderDevTab(){
-  const wrap=document.createElement('div'); wrap.className='cpxform-wrap';
-  function mkDevRow(label,tokens){
-    const hdr=document.createElement('div'); hdr.className='cpxform-hdr'; hdr.textContent=label;
-    const row=document.createElement('div'); row.className='cpdev-row';
-    tokens.forEach(tok=>{
-      const cell=document.createElement('div'); cell.className='cpdev-cell'; cell.textContent=tok;
-      cell.addEventListener('click',()=>insertDevToken(tok));
-      row.appendChild(cell);
-    });
-    wrap.append(hdr,row);
-  }
-  mkDevRow('Ligatures',DEV_LIGATURES);
-  mkDevRow('Punctuation',DEV_PUNC);
-  clipBodyEl.appendChild(wrap);
-}
 /* ── Macro recorder & playback (value-add) ────────────────────────────────
    Wraps the handful of bridge calls that already carry every text/cursor
    action (typed chars, punctuation, symbols, snippet expansions,
@@ -6779,11 +6789,13 @@ function playMacro(name){
 function startMacroRecording(){
   macroInstallHooks();
   macroRecording=true; macroSteps=[];
+  updateMacroRecBadge();
 }
 function stopMacroRecording(name){
   macroRecording=false;
   if(name&&macroSteps.length) saveMacro(name,macroSteps.slice());
   macroSteps=[];
+  updateMacroRecBadge();
 }
 function renderMacroTab(){
   // renderMacroTab() re-renders itself in place on every state change (Record/
@@ -6800,6 +6812,7 @@ function renderMacroTab(){
     stopBtn.textContent='● Stop ('+macroSteps.length+' step'+(macroSteps.length===1?'':'s')+')';
     stopBtn.addEventListener('click',()=>{
       macroRecording=false;   // actually halt capture now, not only once Save/Discard runs
+      updateMacroRecBadge();
       macroUiState='naming'; renderMacroTab();
     });
     recRow.appendChild(stopBtn);
@@ -6831,9 +6844,21 @@ function renderMacroTab(){
   // for good after the first save) — the panel is the ONE place the user is
   // actually looking at while using this feature, so the "close the panel to
   // type, recording keeps going" mechanic needs to be said here too, not only
-  // in Settings.
-  const howto=document.createElement('div'); howto.className='cpmacro-empty';
-  howto.textContent='Tap Record, then close this panel and type, paste or transform as usual — recording keeps going even while the panel is closed. Reopen Macros and tap Stop when you’re done, then name it to save. Tap ▶ any time to replay a saved macro.';
+  // in Settings. A dense paragraph of this read as one wall of text no matter
+  // how it was worded — a numbered list of the four actual steps is what
+  // finally makes the "close the panel, it's still recording" part land.
+  const howto=document.createElement('div'); howto.className='cpmacro-howto';
+  [
+    'Tap Record to start.',
+    'Close this panel and type, paste or transform like normal — a red "Recording…" badge stays on the keyboard the whole time.',
+    'Tap that badge (or reopen Macros) and hit Stop, then give it a name to save.',
+    'Tap ▶ next to any saved macro to replay it.'
+  ].forEach((step,i)=>{
+    const row=document.createElement('div'); row.className='cpmacro-howto-step';
+    const n=document.createElement('div'); n.className='n'; n.textContent=String(i+1);
+    const t=document.createElement('div'); t.className='t'; t.textContent=step;
+    row.append(n,t); howto.appendChild(row);
+  });
   wrap.appendChild(howto);
 
   const hdr2=document.createElement('div'); hdr2.className='cpxform-hdr'; hdr2.textContent='Saved Macros';
@@ -6874,7 +6899,12 @@ function renderAiTab(){
     if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); });
   transCards.appendChild(tc);
   clipBodyEl.appendChild(transCards);
-  if(!CFG.aiAvailable){ renderAiEmpty(); return; }
+  // No on-device model yet: the empty-state card below is the ONLY real content,
+  // so it should own the whole remaining height (it's laid out to fill and
+  // vertically-center a heading/carousel/button, not share a 50/50 split with a
+  // single Translate card up top) — shrink this row to its natural size instead
+  // of the flex:1 it uses when a full row of AI_TONES cards follows it.
+  if(!CFG.aiAvailable){ transCards.style.flex='0 0 auto'; renderAiEmpty(); return; }
   const cards=document.createElement('div'); cards.className='cpai-cards';
   AI_TONES.forEach(function(t){
     const k=t[0], label=t[1];
@@ -7260,12 +7290,7 @@ function renderVoiceTab(){
 }
 function onVoiceState(s){ voiceState=s||'off';
   if(panelTab==='voice' && clipPanelEl && clipPanelEl.classList.contains('show')){
-    buildClipboard();
-    // Engaging the mic is exactly when Android is most likely to transiently
-    // resize the IME window's real visible height (permission trampoline /
-    // mic-privacy indicator) — re-validate the scale/height right away rather
-    // than waiting for an unrelated resize event to catch it.
-    if(portMode) scalePortrait();
+    buildClipboard();   // sizeClipPanel() inside it already re-validates the scale
   }
 }
 function onVoicePartial(t){ if(voicePartialEl) voicePartialEl.textContent=t||''; }

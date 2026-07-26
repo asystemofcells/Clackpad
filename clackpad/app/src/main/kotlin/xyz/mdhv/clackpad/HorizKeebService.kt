@@ -2090,7 +2090,7 @@ class HorizKeebService : InputMethodService() {
         val navLabelMode = (p.getString("nav_label_mode", "both") ?: "both")
         val navBarLayout = (p.getString("nav_bar_layout", "hscroll") ?: "hscroll")
         val navFixedTabsCsv = (p.getString("nav_fixed_tabs", "") ?: "")
-        val navFixedTabs = (if (navFixedTabsCsv.isBlank()) listOf("clip","gif","sym","ai","xform","dev","macro")
+        val navFixedTabs = (if (navFixedTabsCsv.isBlank()) listOf("clip","gif","sym","ai","xform","macro","sticker")
             else navFixedTabsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() })
             .joinToString(",", "[", "]") { "\"$it\"" }
         val speechEcho   = (p.getString("speech_echo", "off") ?: "off")
