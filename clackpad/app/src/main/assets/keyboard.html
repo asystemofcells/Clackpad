@@ -1266,6 +1266,14 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   width:1px;height:72px;background:rgba(255,255,255,.14);}
 .cpclip-navtab.on{color:var(--v);}
 .cpclip-navtab:active{opacity:.6;}
+/* Ambient "still recording" signal on the Macros nav tab — a pulsing red dot,
+   same palette as .cpmacro-rec.on's record-button treatment, visible however
+   the panel is currently laid out (hscroll/vscroll/hfixed all share this class). */
+.cpclip-navtab.rec-live .cpnav-ic{position:relative;}
+.cpclip-navtab.rec-live .cpnav-ic::after{content:'';position:absolute;top:-4px;right:-8px;
+  width:16px;height:16px;border-radius:50%;background:#ff6b6b;
+  box-shadow:0 0 0 3px #000;animation:macroRecPulse 1.4s ease-in-out infinite;}
+@keyframes macroRecPulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.55;transform:scale(.82);}}
 .cpnav-ic{height:58px;display:flex;align-items:center;justify-content:center;color:inherit;}
 .cpnav-ic svg{width:56px;height:56px;stroke:currentColor;fill:none;}
 .cpnav-txt{font-size:40px;font-weight:800;letter-spacing:.01em;color:currentColor;}
@@ -1299,7 +1307,10 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpclip-nav.vscroll .cpclip-navtab::before{left:24px;right:24px;top:0;bottom:auto;
   transform:none;width:auto;height:1px;}
 .cpclip-nav.vscroll .cpclip-navtab:first-child::before{display:none;}
-.cpclip-nav.vscroll .cpclip-done{width:auto;margin:14px 18px;}
+/* Sticky (not just last-flex-child) so a stale/oversized outer panel box
+   can't clip Back below the real visible area — it stays reachable via the
+   nav column's own scroll even if something upstream miscalculates height. */
+.cpclip-nav.vscroll .cpclip-done{width:auto;margin:14px 18px;position:sticky;bottom:0;z-index:2;background:#000;}
 
 /* generic empty/centred message */
 .cpclip-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -1438,6 +1449,38 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpxform-pill{padding:20px 30px;border-radius:16px;background:#1c1c22;color:#e8e6f5;
   font-size:30px;font-weight:600;border:1px solid #2a2738;cursor:pointer;}
 .cpxform-pill:active{background:#26242f;border-color:var(--v);}
+/* Transform category-tab row — cloned from Symbols' .cpsym-cats/.cpsym-cat
+   look (same grey→white + underline-bar treatment) for visual parity. */
+.cpxform-cats{flex:0 0 auto;display:flex;gap:8px;padding:30px 30px 22px;}
+.cpxform-cat{flex:1;position:relative;text-align:center;color:#7e7e88;font-size:32px;
+  font-weight:600;cursor:pointer;white-space:nowrap;padding-top:16px;}
+.cpxform-cat.on{color:#fff;}
+.cpxform-cat.on::before{content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);
+  width:38px;height:5px;border-radius:3px;background:#fff;}
+.cpxform-body{flex:1;overflow-y:auto;padding:0 30px 26px;scrollbar-width:none;}
+.cpxform-body::-webkit-scrollbar{display:none;}
+/* Transform action cards — AI-card DNA (dark surface, big radius, active-
+   lighten) dialled down proportionally: AI's 340px/46px-font cards only ever
+   show 1-6 at once, but Case alone has 8, so this size lets 3-4 sit per row
+   instead of AI's 1-2 without eating the whole panel height. */
+.cpxform-cardgrid{display:flex;flex-wrap:wrap;gap:18px;padding-top:2px;}
+.cpxform-card{flex:1 0 210px;min-height:130px;display:flex;align-items:center;justify-content:center;
+  text-align:center;padding:26px 22px;border-radius:24px;background:#1b1b1f;color:#f2f2f4;
+  font-size:34px;font-weight:600;border:1px solid #2a2738;cursor:pointer;}
+.cpxform-card:active{background:#232329;border-color:var(--v);}
+/* Dev tab — "a dev row" instead of a wrapping pill grid: one horizontally
+   scrolling strip per group. Keeps a pill-like button boundary (unlike
+   Symbols' bare glyph cells) since multi-char ligatures like "==="/"!=="
+   still need a readable, tappable shape — just sized for short tokens
+   rather than word-length labels. */
+.cpdev-row{display:flex;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+  scrollbar-width:none;gap:10px;padding:4px 0 18px;}
+.cpdev-row::-webkit-scrollbar{display:none;}
+.cpdev-cell{flex:0 0 auto;min-width:64px;height:96px;padding:0 22px;
+  display:flex;align-items:center;justify-content:center;border-radius:16px;
+  background:#1c1c22;color:#e8e6f5;font-size:34px;font-weight:600;
+  border:1px solid #2a2738;cursor:pointer;}
+.cpdev-cell:active{background:#26242f;border-color:var(--v);}
 .cpmacro-recrow{display:flex;flex-wrap:wrap;gap:14px;align-items:center;}
 .cpmacro-rec{color:#ff6b6b;}
 .cpmacro-rec.on{background:#2a1418;border-color:#ff6b6b;}
@@ -5087,7 +5130,14 @@ function applyConfig(cfg){
   applyTrackpadColorway(CFG.trackpadColorway);
   applyTrackballChrome(CFG.trackballChrome);
   applyColors();
-  if(portMode){ computeLayout(); buildPortrait(); scalePortrait(); refreshSugg(); }
+  // buildPortrait() unconditionally tears down and recreates the whole board,
+  // nulling clipPanelEl along the way — if a native config push (e.g. after a
+  // permission grant) lands while the tools panel is open, that silently
+  // closes it with no way back in until the user reopens it manually. Note
+  // whether it was open first and restore it on the same tab afterward.
+  const clipWasOpen=!!(clipPanelEl&&clipPanelEl.classList.contains('show'));
+  if(portMode){ computeLayout(); buildPortrait(); scalePortrait(); refreshSugg();
+    if(clipWasOpen) showClipboard(); }
   else if(landPortActive){ buildLandPort(); }
   // Switch to/from the numpad as the focused field type changes (round-trip, so
   // reusing the WebView across fields lands in the right mode without a reload).
@@ -6097,7 +6147,16 @@ window.renderChinStickers=renderChinStickers;
 function scalePortrait(){
   const fit=document.querySelector('.cpfit'), kb=document.querySelector('.cpkb');
   if(!fit||!kb) return;
-  const baseS=fit.clientWidth/KBW;
+  let baseS=fit.clientWidth/KBW;
+  // Clamp against the REAL available height, not just width: something like
+  // the mic-permission trampoline or the OS's mic-privacy indicator can
+  // transiently shrink the IME window's actual visible height without any
+  // resize event of our own firing, and a width-only scale would then render
+  // (and the tools panel, sized off the same KBH, would clip) taller than
+  // what's actually on screen.
+  const host=fit.parentElement;
+  const availH=host?host.clientHeight:window.innerHeight;
+  if(availH>0 && KBH*baseS>availH) baseS=availH/KBH;
   fit.style.height=(KBH*baseS)+'px';
   kb.style.transformOrigin='top left';
   kb.style.transform='scale('+baseS+')';
@@ -6199,21 +6258,32 @@ function makeRail(items,opts){
   return rail;
 }
 
-function showClipboard(){
-  const kbEl=document.querySelector('.cpkb'); if(!kbEl) return;
-  if(!clipPanelEl){ clipPanelEl=document.createElement('div'); clipPanelEl.className='cpclip'; kbEl.appendChild(clipPanelEl); }
-  // Cover the ENTIRE keyboard (suggestion strip + keys + chin) so the whole area
-  // is the picker and no strip peeks above it (matches the reference).
+// Cover the ENTIRE keyboard (suggestion strip + keys + chin) so the whole area
+// is the picker and no strip peeks above it (matches the reference). Called on
+// every open AND every rebuild (not just once at open time) — a rebuild mid-
+// session (e.g. onVoiceState() while the mic is engaged) must re-clamp against
+// the CURRENT KBW/KBH, or a real viewport-height change (the mic permission
+// trampoline / privacy indicator resizing the IME window) leaves the panel's
+// box stale and too tall, clipping whatever sits at its true bottom edge —
+// Back, in the vscroll nav layout — off the visible screen.
+function sizeClipPanel(){
+  if(!clipPanelEl) return;
   clipPanelEl.style.top='0px';
   clipPanelEl.style.left='0px';
   clipPanelEl.style.width=KBW+'px';
   clipPanelEl.style.height=KBH+'px';
+}
+function showClipboard(){
+  const kbEl=document.querySelector('.cpkb'); if(!kbEl) return;
+  if(!clipPanelEl){ clipPanelEl=document.createElement('div'); clipPanelEl.className='cpclip'; kbEl.appendChild(clipPanelEl); }
+  sizeClipPanel();
   clipPanelEl.classList.add('show');   // show first so widths measure non-zero
   buildClipboard();
 }
 function hideClipboard(){ if(clipPanelEl) clipPanelEl.classList.remove('show'); }
 function buildClipboard(){
   if(!clipPanelEl) return;
+  sizeClipPanel();
   clipPanelEl.innerHTML='';
   const body=document.createElement('div'); body.className='cpclip-body'; clipBodyEl=body;
   // Bottom-menu layout is user-configurable (Settings > Tools Panel Nav) —
@@ -6231,7 +6301,12 @@ function buildClipboard(){
   const navLayout=CFG.navBarLayout||'hscroll';
   function mkNavTab(t){
     const id=t[0], label=t[1], icon=t[2];
-    const el=document.createElement('div'); el.className='cpclip-navtab'+(panelTab===id?' on':'');
+    // Recording continues in the background even after the panel closes (see
+    // renderMacroTab's recBtn), so the Macros tab needs an ambient "still
+    // recording" signal — otherwise there is no indication anywhere in the
+    // keyboard chrome that keystrokes are being captured.
+    const el=document.createElement('div');
+    el.className='cpclip-navtab'+(panelTab===id?' on':'')+(id==='macro'&&macroRecording?' rec-live':'');
     if(navMode!=='text'){
       const ic=document.createElement('div'); ic.className='cpnav-ic';
       ic.innerHTML=/^\s*</.test(icon)?icon:'<span class="cpnav-txt">'+icon+'</span>';
@@ -6588,20 +6663,41 @@ function doTransform(key){
   let out; try{ out=spec.fn(text); }catch(e){ out=text; }
   showAiSheet(out);
 }
+// Which TRANSFORM_GROUPS category tab is active — same pattern as symCat below.
+let xformCat=0;
+/* Bigger cards (AI tab's card language, scaled down since Case alone has 8
+   items vs AI's 1-2) grouped under category tabs (Symbols' chip-row look)
+   instead of three flat, always-visible pill sections. Category click swaps
+   ONLY the inner card grid, never re-invokes renderTransformTab() itself —
+   renderMacroTab's bug (re-calling the outer render fn without clearing its
+   container, stacking duplicate DOM) is exactly the trap this avoids. */
 function renderTransformTab(){
   const wrap=document.createElement('div'); wrap.className='cpxform-wrap';
-  TRANSFORM_GROUPS.forEach(([groupLabel,keys])=>{
-    const hdr=document.createElement('div'); hdr.className='cpxform-hdr'; hdr.textContent=groupLabel;
-    const grid=document.createElement('div'); grid.className='cpxform-grid';
+  const cats=document.createElement('div'); cats.className='cpxform-cats';
+  const chips=[];
+  TRANSFORM_GROUPS.forEach(([groupLabel],i)=>{
+    const chip=document.createElement('div'); chip.className='cpxform-cat'+(i===xformCat?' on':'');
+    chip.textContent=groupLabel;
+    chip.addEventListener('click',()=>{ if(xformCat===i) return; xformCat=i; renderBody(); });
+    cats.appendChild(chip); chips.push(chip);
+  });
+  const body=document.createElement('div'); body.className='cpxform-body';
+  function renderBody(){
+    body.innerHTML='';
+    chips.forEach((c,i)=>c.classList.toggle('on',i===xformCat));
+    const [,keys]=TRANSFORM_GROUPS[xformCat];
+    const grid=document.createElement('div'); grid.className='cpxform-cardgrid';
     keys.forEach(k=>{
       const spec=TRANSFORMS[k]; if(!spec) return;
-      const pill=document.createElement('div'); pill.className='cpxform-pill'; pill.textContent=spec.label;
-      pill.addEventListener('click',()=>{ doTransform(k);
+      const card=document.createElement('div'); card.className='cpxform-card'; card.textContent=spec.label;
+      card.addEventListener('click',()=>{ doTransform(k);
         if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); });
-      grid.appendChild(pill);
+      grid.appendChild(card);
     });
-    wrap.append(hdr,grid);
-  });
+    body.appendChild(grid);
+  }
+  renderBody();
+  wrap.append(cats,body);
   clipBodyEl.appendChild(wrap);
 }
 /* ── Dev symbol row (value-add) ───────────────────────────────────────────
@@ -6615,23 +6711,27 @@ function insertDevToken(tok){
   if(bridge) bridge.commitText(tok); typedBuffer+=tok; curWord='';
   if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
 }
+/* "As a dev row instead": each group is ONE horizontally-scrolling row of
+   compact cells (like the panel's Symbols/Stickers/GIF strips) rather than
+   the Transform tab's word-label pill grid it used to clone — that pill
+   shape wraps single/short glyphs across many short lines and forces
+   vertical scrolling, so only a few tokens showed at once even though all
+   40 were already there. Content (DEV_LIGATURES/DEV_PUNC) and the click→
+   insertDevToken() behaviour are unchanged, only the layout. */
 function renderDevTab(){
   const wrap=document.createElement('div'); wrap.className='cpxform-wrap';
-  const hdr1=document.createElement('div'); hdr1.className='cpxform-hdr'; hdr1.textContent='Ligatures';
-  const grid1=document.createElement('div'); grid1.className='cpxform-grid';
-  DEV_LIGATURES.forEach(tok=>{
-    const pill=document.createElement('div'); pill.className='cpxform-pill'; pill.textContent=tok;
-    pill.addEventListener('click',()=>insertDevToken(tok));
-    grid1.appendChild(pill);
-  });
-  const hdr2=document.createElement('div'); hdr2.className='cpxform-hdr'; hdr2.textContent='Punctuation';
-  const grid2=document.createElement('div'); grid2.className='cpxform-grid';
-  DEV_PUNC.forEach(tok=>{
-    const pill=document.createElement('div'); pill.className='cpxform-pill'; pill.textContent=tok;
-    pill.addEventListener('click',()=>insertDevToken(tok));
-    grid2.appendChild(pill);
-  });
-  wrap.append(hdr1,grid1,hdr2,grid2);
+  function mkDevRow(label,tokens){
+    const hdr=document.createElement('div'); hdr.className='cpxform-hdr'; hdr.textContent=label;
+    const row=document.createElement('div'); row.className='cpdev-row';
+    tokens.forEach(tok=>{
+      const cell=document.createElement('div'); cell.className='cpdev-cell'; cell.textContent=tok;
+      cell.addEventListener('click',()=>insertDevToken(tok));
+      row.appendChild(cell);
+    });
+    wrap.append(hdr,row);
+  }
+  mkDevRow('Ligatures',DEV_LIGATURES);
+  mkDevRow('Punctuation',DEV_PUNC);
   clipBodyEl.appendChild(wrap);
 }
 /* ── Macro recorder & playback (value-add) ────────────────────────────────
@@ -6644,7 +6744,7 @@ function renderDevTab(){
 let macroRecording=false;
 let macroSteps=[];
 let macroUiState='idle';   // 'idle' | 'recording' | 'naming'
-const MACRO_HOOK_METHODS=['commitText','typeKey','deleteBack','deleteForward','moveCursor'];
+const MACRO_HOOK_METHODS=['commitText','typeKey','deleteBack','deleteForward','moveCursor','moveCursorVert','selectExtend'];
 const macroOrigFns={};
 function macroInstallHooks(){
   if(!bridge) return;
@@ -6686,13 +6786,22 @@ function stopMacroRecording(name){
   macroSteps=[];
 }
 function renderMacroTab(){
+  // renderMacroTab() re-renders itself in place on every state change (Record/
+  // Stop/Save/Discard/Delete), unlike the other self-refreshing tabs (see
+  // renderPwGenTab's rebuild()) — without clearing clipBodyEl first, each tap
+  // appended another full copy of this tab's DOM on top of the last, which is
+  // exactly the "many stacked RECORD rows" bug.
+  if(clipBodyEl) clipBodyEl.innerHTML='';
   const wrap=document.createElement('div'); wrap.className='cpxform-wrap';
   const hdr=document.createElement('div'); hdr.className='cpxform-hdr'; hdr.textContent='Record';
   const recRow=document.createElement('div'); recRow.className='cpmacro-recrow';
   if(macroUiState==='recording'){
     const stopBtn=document.createElement('div'); stopBtn.className='cpxform-pill cpmacro-rec on';
     stopBtn.textContent='● Stop ('+macroSteps.length+' step'+(macroSteps.length===1?'':'s')+')';
-    stopBtn.addEventListener('click',()=>{ macroUiState='naming'; renderMacroTab(); });
+    stopBtn.addEventListener('click',()=>{
+      macroRecording=false;   // actually halt capture now, not only once Save/Discard runs
+      macroUiState='naming'; renderMacroTab();
+    });
     recRow.appendChild(stopBtn);
   } else if(macroUiState==='naming'){
     const input=document.createElement('input'); input.className='cpmacro-nameinput';
@@ -6708,10 +6817,24 @@ function renderMacroTab(){
     recRow.append(input,saveBtn,discardBtn);
   } else {
     const recBtn=document.createElement('div'); recBtn.className='cpxform-pill cpmacro-rec'; recBtn.textContent='● Record new macro';
-    recBtn.addEventListener('click',()=>{ startMacroRecording(); macroUiState='recording'; renderMacroTab(); });
+    // The tools panel covers the ENTIRE keyboard, so the on-screen keys are
+    // unreachable while it's open — starting a recording has to hand control
+    // straight back to the keyboard, or there is no way to actually type the
+    // macro's steps. Recording keeps running in the background (macroRecording
+    // stays true) until the user reopens Macros and taps Stop.
+    recBtn.addEventListener('click',()=>{ startMacroRecording(); macroUiState='recording'; hideClipboard(); });
     recRow.appendChild(recBtn);
   }
   wrap.append(hdr,recRow);
+
+  // Always-visible explanation (not gated on "no macros yet", which vanishes
+  // for good after the first save) — the panel is the ONE place the user is
+  // actually looking at while using this feature, so the "close the panel to
+  // type, recording keeps going" mechanic needs to be said here too, not only
+  // in Settings.
+  const howto=document.createElement('div'); howto.className='cpmacro-empty';
+  howto.textContent='Tap Record, then close this panel and type, paste or transform as usual — recording keeps going even while the panel is closed. Reopen Macros and tap Stop when you’re done, then name it to save. Tap ▶ any time to replay a saved macro.';
+  wrap.appendChild(howto);
 
   const hdr2=document.createElement('div'); hdr2.className='cpxform-hdr'; hdr2.textContent='Saved Macros';
   const list=document.createElement('div'); list.className='cpmacro-list';
@@ -7136,7 +7259,14 @@ function renderVoiceTab(){
   });
 }
 function onVoiceState(s){ voiceState=s||'off';
-  if(panelTab==='voice' && clipPanelEl && clipPanelEl.classList.contains('show')) buildClipboard();
+  if(panelTab==='voice' && clipPanelEl && clipPanelEl.classList.contains('show')){
+    buildClipboard();
+    // Engaging the mic is exactly when Android is most likely to transiently
+    // resize the IME window's real visible height (permission trampoline /
+    // mic-privacy indicator) — re-validate the scale/height right away rather
+    // than waiting for an unrelated resize event to catch it.
+    if(portMode) scalePortrait();
+  }
 }
 function onVoicePartial(t){ if(voicePartialEl) voicePartialEl.textContent=t||''; }
 function onVoiceRms(v){ if(voiceMicEl){ const s=1+Math.max(0,Math.min(1,(v||0)/10))*0.14; voiceMicEl.style.transform='scale('+s.toFixed(2)+')'; } }
