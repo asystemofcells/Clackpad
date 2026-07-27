@@ -129,9 +129,51 @@ class SettingsActivity : Activity() {
 
         showHome()
 
-        if (intent?.action == Intent.ACTION_VIEW) intent?.data?.let { importConfigFrom(it) }
+        handleIncomingIntent(intent)
         // First-run fly-through.
         if (!prefs.getBoolean("tutorial_seen", false)) root.post { showTutorial(false) }
+    }
+
+    // SettingsActivity is the launcher activity, so it may already be on the
+    // back stack (e.g. re-focused from recents) when a share/view intent
+    // arrives — onCreate won't fire again in that case.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    /** Routes an inbound VIEW/SEND intent by (action, type) rather than
+     *  unconditionally handing every VIEW to [importConfigFrom]. Per the
+     *  Clackpad ⟷ Haptics + Audio Workbench integration contract §2
+     *  ("Guarding the existing ACTION_VIEW handler"): a generically-delivered
+     *  clackpad-haptic payload has no top-level "prefs" key, so routing it
+     *  into the full-config importer unchanged would just toast
+     *  "Not a Clackpad config." and drop it. Only WorkbenchHandoff.HAPTIC_MIME
+     *  peels off into the new importer; everything else (plain ACTION_VIEW,
+     *  any other/no mime type) keeps today's behaviour exactly. */
+    private fun handleIncomingIntent(intent: Intent?) {
+        val action = intent?.action ?: return
+        val type = intent.type
+        when {
+            action == Intent.ACTION_SEND && type == WorkbenchHandoff.HAPTIC_MIME ->
+                extraStreamUri(intent)?.let { importHapticFrom(it) }
+            action == Intent.ACTION_VIEW && type == WorkbenchHandoff.HAPTIC_MIME ->
+                intent.data?.let { importHapticFrom(it) }
+            action == Intent.ACTION_VIEW ->
+                intent.data?.let { importConfigFrom(it) }
+        }
+    }
+
+    /** [Intent.EXTRA_STREAM] as a [Uri], API-appropriately (the single-arg
+     *  getParcelableExtra is deprecated from API 33 but minSdk here is 28). */
+    private fun extraStreamUri(intent: Intent): Uri? {
+        return if (android.os.Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
     }
 
     private var rootFrame: android.widget.FrameLayout? = null
@@ -1402,12 +1444,13 @@ class SettingsActivity : Activity() {
         val pro = prefs.getBoolean("pro_unlocked", false)
         add(hint("Clackpad is free forever: every key, gesture, the trackpad and glide typing. Pro is a one-time unlock that makes it yours and supports development.", d))
 
+        val workbenchPerk = "Design and use your own key sound effects and haptics with the Audio Effects and Haptics Workbench"
         val perks = listOf(
             "Hide the chin watermark, or engrave your own name",
             "Custom chin skins & your own background image",
             "Custom colours everywhere (keys, glow, trackball, caps LED)",
             "Custom key-press sounds",
-            "Design and use your own key sound effects and haptics with the Audio Effects and Haptics Workbench",
+            workbenchPerk,
             "Marble & glowing trackball finishes",
             "On-device AI tools where supported"
         )
@@ -1429,10 +1472,27 @@ class SettingsActivity : Activity() {
             textSize = 19f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
         })
         perks.forEach { p ->
-            card.addView(TextView(this).apply {
-                text = "•  $p"; textSize = 14f; setTextColor(if (pro) FG else SUB)
-                setPadding(0, (7*d).toInt(), 0, 0)
-            })
+            if (p == workbenchPerk) {
+                // Real actionable row once Pro is unlocked (not just descriptive
+                // copy): reaches the Haptics + Audio Workbench per §1 (Launch
+                // contract: Clackpad → Workbench) of the Clackpad ⟷ Workbench
+                // integration contract. Same pro gate as everything else in
+                // this card — inert text until purchased, tappable after.
+                card.addView(TextView(this).apply {
+                    text = "•  $p" + (if (pro) "  ↗" else "")
+                    textSize = 14f; setTextColor(if (pro) ACCENT else SUB)
+                    setPadding(0, (7*d).toInt(), 0, 0)
+                    if (pro) {
+                        isClickable = true
+                        setOnClickListener { launchHapticsWorkbench("key") }
+                    }
+                })
+            } else {
+                card.addView(TextView(this).apply {
+                    text = "•  $p"; textSize = 14f; setTextColor(if (pro) FG else SUB)
+                    setPadding(0, (7*d).toInt(), 0, 0)
+                })
+            }
         }
         add(card)
 
@@ -2528,7 +2588,38 @@ class SettingsActivity : Activity() {
     private val REQ_GIF = 4805
     private val REQ_MODEL = 4806
     private val REQ_MIC = 4807
+    private val REQ_HAPTIC_WORKBENCH = 4808
     private val MAX_KEYSOUND_BYTES = 512 * 1024
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  Haptics + Audio Workbench hand-off (Clackpad Pro perk)
+    //  Per §1 (Launch contract: Clackpad → Workbench) of the Clackpad ⟷ Haptics
+    //  + Audio Workbench integration contract. Literal action/extra strings and
+    //  the target component live in WorkbenchHandoff.kt.
+    // ════════════════════════════════════════════════════════════════════════
+    /** Opens the Haptics + Audio Workbench pre-seeded for [role] (one of
+     *  WorkbenchHandoff.VALID_ROLES). Explicit-component intent, so
+     *  `startActivityForResult` itself needs no <queries> entry on this
+     *  manifest. Deliberately does NOT pre-check with
+     *  `packageManager.resolveActivity()`/`queryIntentActivities()` first —
+     *  per the integration contract, those query APIs (unlike a plain
+     *  explicit-component `startActivity`) are still subject to Android 11+
+     *  package-visibility filtering and would need their own <queries>
+     *  declaration Clackpad otherwise has no reason to add; instead we just
+     *  attempt the launch and catch `ActivityNotFoundException`. */
+    private fun launchHapticsWorkbench(role: String) {
+        if (android.os.Build.VERSION.SDK_INT < 31) {
+            toast("The Haptics + Audio Workbench needs Android 12 or newer.")
+            return
+        }
+        val intent = Intent(WorkbenchHandoff.ACTION_DESIGN_HAPTIC).apply {
+            component = android.content.ComponentName(WorkbenchHandoff.PACKAGE, WorkbenchHandoff.ACTIVITY_CLASS)
+            putExtra(WorkbenchHandoff.EXTRA_ROLE, role)
+            putExtra(WorkbenchHandoff.EXTRA_SOURCE, packageName)
+        }
+        runCatching { startActivityForResult(intent, REQ_HAPTIC_WORKBENCH) }
+            .onFailure { toast("Haptics + Audio Workbench isn't installed.") }
+    }
 
     private fun pickChinImage() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -2625,6 +2716,15 @@ class SettingsActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != Activity.RESULT_OK) return
+        // Round-trip hand-off (delivery mechanism (a) in the integration contract):
+        // the Workbench returns the exported JSON as a plain string extra, with no
+        // data:// URI at all — must be handled before the `data?.data ?: return`
+        // below, which would otherwise silently drop this case.
+        if (requestCode == REQ_HAPTIC_WORKBENCH) {
+            val json = data?.getStringExtra(WorkbenchHandoff.EXTRA_RESULT_JSON) ?: return
+            importHapticJson(json)
+            return
+        }
         val uri = data?.data ?: return
         when (requestCode) {
             REQ_EXPORT -> try {
@@ -2667,6 +2767,72 @@ class SettingsActivity : Activity() {
             toast("Settings restored.")
             recreate()
         } catch (e: Exception) { toast("Couldn't read that config file.") }
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  Haptics + Audio Workbench pattern import
+    //  Per §2 (Export contract: Workbench → Clackpad) of the Clackpad ⟷
+    //  Haptics + Audio Workbench integration contract. Deliberately separate
+    //  from importConfigFrom/configJson above, which own the unrelated
+    //  full-settings-backup shape ({"clackpad_config":1,"prefs":{...}}) and
+    //  must stay untouched by this path — a clackpad-haptic payload has no
+    //  "prefs" key and would just be rejected as "Not a Clackpad config." if
+    //  routed there (see handleIncomingIntent, which is what keeps that from
+    //  happening for inbound VIEW/SEND intents).
+    // ════════════════════════════════════════════════════════════════════════
+
+    /** Reads a clackpad-haptic JSON file delivered as a content/file URI —
+     *  delivery mechanism (b), the Workbench's standalone "Send to Clackpad"
+     *  hand-off via ACTION_SEND/ACTION_VIEW — and validates+persists it via
+     *  [importHapticJson]. */
+    private fun importHapticFrom(uri: Uri) {
+        try {
+            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                ?: run { toast("Couldn't read that pattern."); return }
+            importHapticJson(text)
+        } catch (e: Exception) { toast("Couldn't read that pattern.") }
+    }
+
+    /** Validates one clackpad-haptic JSON payload and, if it checks out,
+     *  persists it into [ClackpadHapticStore] keyed by its `role`. Called
+     *  from both delivery mechanisms in the contract: the in-memory Activity
+     *  Result round trip (REQ_HAPTIC_WORKBENCH in [onActivityResult], for a
+     *  Clackpad-initiated session) and the file-based standalone hand-off
+     *  (via [importHapticFrom]). Only understands `version == 1` — an
+     *  unrecognized major version is "don't understand this file," toast +
+     *  no-op, per the contract's "who owns the format" resolution (the
+     *  Workbench/hnm_playground owns schema version bumps). */
+    private fun importHapticJson(text: String) {
+        try {
+            val root = org.json.JSONObject(text)
+            if (root.optString("format") != "clackpad-haptic") {
+                toast("That file isn't a Haptics + Audio Workbench pattern.")
+                return
+            }
+            if (root.optInt("version", -1) != 1) {
+                toast("That pattern was exported by a version of the Workbench Clackpad doesn't understand yet.")
+                return
+            }
+            val role = root.optString("role")
+            if (role !in WorkbenchHandoff.VALID_ROLES) {
+                toast("That pattern doesn't name a role Clackpad recognizes.")
+                return
+            }
+            // render.timings/render.amplitudes is the whole playable contract (§2 of
+            // the integration doc) — everything else in the file is provenance. Sanity
+            // check the shape now so a malformed file fails loudly here, once, rather
+            // than silently on every keystroke inside HorizKeebService.vibrate().
+            val render = root.optJSONObject("render")
+            val timings = render?.optJSONArray("timings")
+            val amplitudes = render?.optJSONArray("amplitudes")
+            if (timings == null || amplitudes == null || timings.length() == 0 ||
+                timings.length() != amplitudes.length()) {
+                toast("That pattern is missing a playable render.")
+                return
+            }
+            ClackpadHapticStore.put(this, role, text)
+            toast("Haptic pattern set for \"$role\".")
+        } catch (e: Exception) { toast("Couldn't read that pattern.") }
     }
 
     private fun toast(msg: String) =

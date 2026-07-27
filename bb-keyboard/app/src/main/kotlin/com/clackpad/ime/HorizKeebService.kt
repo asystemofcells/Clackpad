@@ -34,6 +34,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
+import kotlin.math.roundToInt
 
 class HorizKeebService : InputMethodService() {
 
@@ -502,6 +503,25 @@ class HorizKeebService : InputMethodService() {
                 // composition scale, which is why the slider seemed dead), plus amplitude
                 // when the device actually supports it.
                 val O = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+                // Imported Haptics + Audio Workbench pattern for this role, if any
+                // (Clackpad ⟷ Workbench integration contract §2/§3). render.timings/
+                // render.amplitudes is the whole playable contract — sharpness/voice/
+                // intensity in the source file were already baked into these arrays by
+                // the Workbench at export time, so nothing else about them is
+                // reinterpreted here. The existing intensity slider stays meaningful
+                // over an imported pattern rather than being silently ignored: scale
+                // amplitudes by the same lvl/10f fraction the formula path below
+                // already uses, keeping an explicit "off" (0) segment at 0 rather than
+                // flooring it up to 1.
+                val stored = ClackpadHapticStore.get(this@HorizKeebService, type)
+                if (stored != null && O) {
+                    val (timings, amps) = stored
+                    val scaled = IntArray(amps.size) { i ->
+                        (amps[i] * intensity).roundToInt().coerceIn(if (amps[i] == 0) 0 else 1, 255)
+                    }
+                    v.vibrate(android.os.VibrationEffect.createWaveform(timings, scaled, -1))
+                    return@post
+                }
                 val base = when (type) { "del" -> 9L; "action" -> 22L; "suggest" -> 16L; "swipe" -> 26L; else -> 13L }
                 val ms = (base * (0.25f + 1.9f * intensity)).toLong().coerceAtLeast(3L)
                 if (O) {

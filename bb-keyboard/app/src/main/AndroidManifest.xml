@@ -46,6 +46,24 @@
                 <data android:scheme="content" android:mimeType="application/json" />
                 <data android:scheme="file" android:mimeType="application/json" />
             </intent-filter>
+            <!-- Haptics + Audio Workbench standalone hand-off (delivery mechanism (b)
+                 in the Clackpad ⟷ Workbench integration contract §2): the Workbench's
+                 own "Send to Clackpad" action ships a clackpad-haptic pattern via
+                 ACTION_SEND with setPackage() pointed straight at Clackpad. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/vnd.clackpad.haptic+json" />
+            </intent-filter>
+            <!-- Same payload opened via a file manager / ACTION_VIEW, mirroring the
+                 application/json filter above. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" android:mimeType="application/vnd.clackpad.haptic+json" />
+                <data android:scheme="file" android:mimeType="application/vnd.clackpad.haptic+json" />
+            </intent-filter>
         </activity>
 
         <activity
