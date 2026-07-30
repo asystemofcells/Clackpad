@@ -2103,7 +2103,7 @@ class HorizKeebService : InputMethodService() {
         val snippets     = snippetsJson(p.getString("snippets", "") ?: "")
         val voiceHold    = p.getBoolean("voice_hold_mode", false)
         val navLabelMode = (p.getString("nav_label_mode", "both") ?: "both")
-        val navBarLayout = (p.getString("nav_bar_layout", "hscroll") ?: "hscroll")
+        val navBarLayout = (p.getString("nav_bar_layout", "vscroll") ?: "vscroll")
         val navFixedTabsCsv = (p.getString("nav_fixed_tabs", "") ?: "")
         val navFixedTabs = (if (navFixedTabsCsv.isBlank()) listOf("clip","gif","sym","ai","xform","macro","sticker")
             else navFixedTabsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() })

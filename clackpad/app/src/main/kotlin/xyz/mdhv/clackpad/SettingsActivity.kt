@@ -2281,13 +2281,13 @@ class SettingsActivity : Activity() {
             Opt("icon","Icon Only", seg = "Icon"),
             Opt("text","Text Only", seg = "Text")
         ), d, "How the bottom bar (Clipboard, GIFs, Symbols, AI, Stickers, Voice, Sign, Done) labels its tabs."))
-        add(carSelect(null, "nav_bar_layout", "hscroll", listOf(
+        add(carSelect(null, "nav_bar_layout", "vscroll", listOf(
             Opt("hscroll","Horizontal Scroll", seg = "Scroll"),
             Opt("vscroll","Vertical Scroll", seg = "Vertical"),
             Opt("hfixed","Horizontal Fixed", seg = "Fixed 7")
-        ), d, "Ten tabs no longer fit one comfortable row. Horizontal Scroll (default): every tab at a natural width, swipe to reach the rest. Vertical Scroll: every tab in a scrollable column beside Back. Horizontal Fixed: pick exactly 7 tabs below to keep the classic single row.",
+        ), d, "Ten tabs no longer fit one comfortable row. Vertical Scroll (default): every tab in a scrollable column on the left, Back pinned at the bottom. Horizontal Scroll: every tab at a natural width along the bottom, swipe to reach the rest. Horizontal Fixed: pick exactly 7 tabs below to keep the classic single row.",
             onPick = { reRenderSection() }))
-        if ((prefs.getString("nav_bar_layout", "hscroll") ?: "hscroll") == "hfixed") {
+        if ((prefs.getString("nav_bar_layout", "vscroll") ?: "vscroll") == "hfixed") {
             add(navTabsPicker(d))
         }
 

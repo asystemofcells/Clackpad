@@ -1299,7 +1299,7 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 /* vscroll — a narrow full-height column: a scrollable list of tabs, with
    Back pinned at the bottom (not scrolling with the rest). */
 .cpclip-nav.vscroll{flex-direction:column;height:100%;width:236px;flex:0 0 236px;
-  padding-bottom:0;border-top:none;border-left:1px solid rgba(255,255,255,.10);}
+  padding-bottom:0;border-top:none;border-right:1px solid rgba(255,255,255,.10);}
 .cpclip-navlist{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;
   flex-direction:column;scrollbar-width:none;}
 .cpclip-navlist::-webkit-scrollbar{display:none;}
@@ -6719,7 +6719,7 @@ function buildClipboard(){
   // Icon+text (default), icon-only, or text-only — user preference, applies
   // to the whole bar including Back for a consistent look.
   const navMode=CFG.navLabelMode||'both';
-  const navLayout=CFG.navBarLayout||'hscroll';
+  const navLayout=CFG.navBarLayout||'vscroll';
   function mkNavTab(t){
     const id=t[0], label=t[1], icon=t[2];
     // Recording continues in the background even after the panel closes (see
@@ -6766,7 +6766,11 @@ function buildClipboard(){
     nav.appendChild(mkDone());
     tabs.forEach(t=>nav.appendChild(mkNavTab(t)));
   }
-  clipPanelEl.append(body,nav);   // body fills; nav pinned at the bottom (or side, in vscroll)
+  // vscroll's side column reads as a nav rail and sits on the LEFT, same as the
+  // rest of the app's vertical icon rails; the bottom-bar layouts (hscroll/
+  // hfixed) keep nav after body so it stays pinned at the bottom.
+  if(navLayout==='vscroll') clipPanelEl.append(nav,body);
+  else clipPanelEl.append(body,nav);
   if(panelTab==='gif'){ renderGifTab(); return; }
   if(panelTab==='sym'){ renderSymbolsTab(); return; }
   if(panelTab==='ai'){ renderAiTab(); return; }
