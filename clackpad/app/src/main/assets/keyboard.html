@@ -3276,7 +3276,7 @@ function computeLayout(){
 }
 /* Free builds always carry the "mdhv.xyz" chin watermark; a one-time $1 Pro
    unlock removes it (then the chin is whatever the user configured). */
-function chinShown(){ return true; }   // always show the engraved chin for now
+function chinShown(){ return CFG.chin || !CFG.proUnlocked; }
 function chinLabel(){ return 'BALIGA'; }   // fixed, uppercase (editable later with Pro)
 /* Occasional discovery tips flashed on the always-present chin (item 4c). */
 let chinTipTimer=null, chinTipIdx=0;

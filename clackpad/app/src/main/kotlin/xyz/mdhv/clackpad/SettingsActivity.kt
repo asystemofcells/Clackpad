@@ -1304,12 +1304,12 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("CAPS-lock Light", d))
         add(boolCar("Show CAPS indicator", "caps_bar", true, d, "A soft-plastic LED tab under the spacebar that glows when caps-lock is on."))
-        add(carSelect("Light shows", "caps_mode", "caps", listOf(
+        add(carSelect("Light shows", "caps_mode", "battery", listOf(
             Opt("caps","Caps lock", seg = "Caps"),
             Opt("battery","Battery", seg = "Batt")
         ), d, "Battery keeps the light on as a lamp: green when healthy, amber when middling, red when low; it pulses while charging.",
             onPick = { reRenderSection() }))   // swap the colour block for the battery rules
-        if ((prefs.getString("caps_mode", "caps") ?: "caps") == "battery") {
+        if ((prefs.getString("caps_mode", "battery") ?: "battery") == "battery") {
             // Battery lamp: three level colours + the % thresholds that switch between
             // them (mirrors the live rule in keyboard.html's updateCapsBar).
             add(carSelect("Healthy colour", "batt_high_color", "#54E0B0", listOf(
@@ -2278,8 +2278,11 @@ class SettingsActivity : Activity() {
         if (!micOk) add(actionButton("Enable microphone for voice typing", d) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
         }) else add(hint("Microphone enabled.", d))
-        add(boolCar("Press-and-hold to talk", "voice_hold_mode", false, d,
-            "Off: tap the mic once to start, tap again to stop. On: hold the mic down to talk, like a walkie-talkie — let go to stop."))
+        add(carSelect("Voice Input", "voice_hold_mode", "false", listOf(
+            Opt("false", "Tap to talk", icon = "ic_tap"),
+            Opt("true", "Press & hold", icon = "ic_hold")
+        ), d, "Tap to talk: tap the mic once to start, tap again to stop. Press & hold: hold the mic down to talk, like a walkie-talkie — let go to stop.",
+            boolKey = true))
 
         add(sectionHeader("Tools Panel Nav", d))
         add(carSelect(null, "nav_label_mode", "both", listOf(
@@ -2905,16 +2908,15 @@ class SettingsActivity : Activity() {
             val id = resources.getIdentifier("ic_advanced", "drawable", packageName)
             if (id != 0) setImageResource(id)
             setColorFilter(ACCENT)
-            layoutParams = LinearLayout.LayoutParams((56*d).toInt(), (56*d).toInt())
+            layoutParams = LinearLayout.LayoutParams((26*d).toInt(), (26*d).toInt())
         }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = 16*d; setColor(CARD)
-                setStroke((1*d).toInt(), Color.parseColor("#4D8E7BFF"))
-            }
-            setPadding((18*d).toInt(), (16*d).toInt(), (18*d).toInt(), (16*d).toInt())
+            // No card background/stroke here on purpose — this reads as a plain
+            // inline note (icon + text), not another boxed card competing with the
+            // real content below it (see R50's "fewer boxes in Advanced" pass).
+            setPadding(0, (4*d).toInt(), 0, (4*d).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = (10*d).toInt() }
@@ -3118,6 +3120,12 @@ class SettingsActivity : Activity() {
             }
             showingFront = !showingFront
         }
+        // Nothing about a flat, static image hints that it's tappable, so demo the
+        // flip once automatically shortly after the card appears — flip to the back,
+        // hold long enough to read a perk or two, then flip back — instead of leaving
+        // the interaction a secret only discovered by accident.
+        container.postDelayed({ if (showingFront && !animating) container.performClick() }, 900)
+        container.postDelayed({ if (!showingFront && !animating) container.performClick() }, 900 + 380 + 1600)
         return container
     }
 
@@ -3352,7 +3360,12 @@ class SettingsActivity : Activity() {
     private fun carSelect(
         sectionTitle: String?, key: String, def: String, options: List<Opt>,
         d: Float, hintText: String?, caseInsensitive: Boolean = false,
-        picker: Boolean = false, luminous: Boolean = false, onPick: ((String) -> Unit)? = null
+        picker: Boolean = false, luminous: Boolean = false,
+        // When true, [key] is a Boolean pref ("true"/"false" option values map to
+        // putBoolean/getBoolean) instead of a String pref — lets an existing boolCar
+        // toggle upgrade to this icon car-button look without migrating its stored type.
+        boolKey: Boolean = false,
+        onPick: ((String) -> Unit)? = null
     ): View {
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         if (sectionTitle != null) wrap.addView(sectionHeader(sectionTitle, d))
@@ -3437,6 +3450,20 @@ class SettingsActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                 setPadding((4*d).toInt(), (12*d).toInt(), (4*d).toInt(), (12*d).toInt())
             }
+            // Hidden name label under icon options (icons alone can be ambiguous). It is
+            // INVISIBLE (reserves space, no layout jump) and flashed on press-hold below.
+            fun ghostNameLbl() = TextView(this).apply {
+                text = opt.label; textSize = 9.5f; setTextColor(SUB)
+                gravity = Gravity.CENTER; maxLines = 1
+                setPadding(0, (3*d).toInt(), 0, 0)
+                visibility = View.INVISIBLE
+            }
+            // A twin of the flash label goes ABOVE the icon too (never made visible,
+            // never flashed) purely so its reserved height balances the real one below.
+            // Without this, the icon+label block centres as a whole and the icon itself
+            // reads as pushed above true-centre — the "car" buttons look vertically
+            // misaligned even though the row is honestly centring its full content.
+            if (opt.icon != null) seg.addView(ghostNameLbl())
             when {
                 opt.icon != null && opt.seg != null -> {
                     // Icon + its always-visible short code (languages): one shared
@@ -3465,15 +3492,8 @@ class SettingsActivity : Activity() {
                     setTextColor(SUB); gravity = Gravity.CENTER
                 })
             }
-            // Hidden name label under icon options (icons alone can be ambiguous). It is
-            // INVISIBLE (reserves space, no layout jump) and flashed on press-hold below.
             if (opt.icon != null) {
-                val nameLbl = TextView(this).apply {
-                    text = opt.label; textSize = 9.5f; setTextColor(SUB)
-                    gravity = Gravity.CENTER; maxLines = 1
-                    setPadding(0, (3*d).toInt(), 0, 0)
-                    visibility = View.INVISIBLE
-                }
+                val nameLbl = ghostNameLbl()
                 seg.addView(nameLbl); nameLabels.add(nameLbl)
             }
             container.addView(seg)
@@ -3519,7 +3539,8 @@ class SettingsActivity : Activity() {
             if (caseInsensitive) it.equals(cur, true) else it == cur
         }
         fun restyle() {
-            val cur = prefs.getString(key, def) ?: def
+            val cur = if (boolKey) prefs.getBoolean(key, def == "true").toString()
+                      else (prefs.getString(key, def) ?: def)
             val custom = isCustom(cur)
             segViews.forEachIndexed { idx, (value, seg, danger) ->
                 val sel = if (value == "__custom__") custom
@@ -3557,7 +3578,8 @@ class SettingsActivity : Activity() {
         segViews.forEach { (value, seg, _) ->
             if (value == "__custom__") return@forEach   // its own handler opens the picker
             seg.setOnClickListener {
-                prefs.edit().putString(key, value).apply()
+                if (boolKey) prefs.edit().putBoolean(key, value == "true").apply()
+                else prefs.edit().putString(key, value).apply()
                 onPick?.invoke(value)
                 restyle(); notifyChanged()
             }

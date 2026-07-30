@@ -1656,7 +1656,7 @@ class HorizKeebService : InputMethodService() {
      * spacebar. Refreshed whenever the keyboard is (re)shown.
      */
     private fun pushBattery() {
-        if ((prefs().getString("caps_mode", "caps") ?: "caps") != "battery") return
+        if ((prefs().getString("caps_mode", "battery") ?: "battery") != "battery") return
         runCatching {
             val i = registerReceiver(null, android.content.IntentFilter(
                 android.content.Intent.ACTION_BATTERY_CHANGED)) ?: return
@@ -2065,7 +2065,7 @@ class HorizKeebService : InputMethodService() {
         val glyphBright  = p.getFloat("glyph_bright", 1.0f)
         val capsOnKeys   = p.getBoolean("caps_on_keys", true)
         val capsBar      = p.getBoolean("caps_bar", true)
-        val capsMode     = (p.getString("caps_mode", "caps") ?: "caps")
+        val capsMode     = (p.getString("caps_mode", "battery") ?: "battery")
         val capsColor    = (p.getString("caps_color", "#3DA5FF") ?: "#3DA5FF").replace("\"", "")
         val battHiCol    = (p.getString("batt_high_color", "#54E0B0") ?: "#54E0B0").replace("\"", "")
         val battMidCol   = (p.getString("batt_mid_color", "#FFA43D") ?: "#FFA43D").replace("\"", "")
