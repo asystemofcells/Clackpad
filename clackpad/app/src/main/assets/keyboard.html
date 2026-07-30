@@ -1622,14 +1622,18 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cppwgen-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:48px;height:48px;
   border-radius:50%;background:var(--sv,var(--v));box-shadow:0 2px 10px rgba(0,0,0,.5);cursor:pointer;
   transition:background .2s;}
-.cppwgen-sliderword{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:14px;
+.cppwgen-sliderword{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:44px;
   font-size:28px;font-weight:700;white-space:nowrap;opacity:1;pointer-events:none;transition:opacity .12s;}
 .cppwgen-sliderword.hide{opacity:0;}
-.cppwgen-sliderbub{position:absolute;bottom:100%;margin-bottom:16px;transform:translateX(-50%);
-  background:#1c1c22;color:#fff;font-size:24px;font-weight:700;padding:6px 16px;border-radius:14px;
+/* Lifted well clear of the 48px thumb (a real fingertip's contact shadow is
+   bigger than the drawn thumb) so dragging never covers the number you're
+   dragging to — was sitting just 16px above the track, right under where a
+   thumb presses. Bigger text/padding too, so it reads at arm's length. */
+.cppwgen-sliderbub{position:absolute;bottom:100%;margin-bottom:44px;transform:translateX(-50%);
+  background:#1c1c22;color:#fff;font-size:30px;font-weight:700;padding:10px 22px;border-radius:16px;
   box-shadow:0 4px 14px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .12s;white-space:nowrap;}
 .cppwgen-sliderbub::after{content:'';position:absolute;top:100%;left:50%;transform:translateX(-50%);
-  border:7px solid transparent;border-top-color:#1c1c22;}
+  border:8px solid transparent;border-top-color:#1c1c22;}
 .cppwgen-sliderbub.show{opacity:1;}
 
 /* Voice: concentric sonar rings behind a big mic. Rings are explicit circles
@@ -2967,7 +2971,17 @@ let stripMode='words';
 // Whether the currently-focused host field is a password field (pushed from
 // Kotlin via setPasswordField, based on EditorInfo's inputType variation).
 let isPwField=false;
-function setPasswordField(v){ isPwField=!!v; refreshSugg(); }
+function setPasswordField(v){
+  const wasPw=isPwField;
+  isPwField=!!v;
+  // The generator is only useful while a password field is actually focused —
+  // close it the moment focus moves elsewhere instead of leaving it open over
+  // an unrelated field the user has since tapped into.
+  if(wasPw&&!isPwField&&panelTab==='pwgen'&&clipPanelEl&&clipPanelEl.classList.contains('show')){
+    panelTab='clip'; hideClipboard();
+  }
+  refreshSugg();
+}
 window.setPasswordField=setPasswordField;
 const NUM_STRIP=['1','2','3','4','5','6','7','8','9','0'];
 const PUNC_STRIP=[',','.','?','!',"'",'"',':',';','-','—','/','@','#','&','*','(',')','+','=','%'];
@@ -4309,9 +4323,22 @@ function requestComplete(){
 }
 
 /** R53-6 — strong password generator, offered in the suggestion row whenever
- *  the focused field is a password field (see isPwField/setPasswordField). */
+ *  the focused field is a password field (see isPwField/setPasswordField).
+ *  When a password was already generated+used this session (lastGeneratedPw),
+ *  also offer a one-tap "use it again" chip — covering a confirm-password
+ *  field right after the original, without regenerating a different string. */
 function renderPasswordChip(){
   ribbonEl.className='cprbn'; ribbonEl.style.display='flex';
+  if(lastGeneratedPw){
+    const again=document.createElement('div');
+    again.className='cprbn-item'; again.textContent='Use previous password';
+    again.addEventListener('click',()=>{
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+      if(bridge){ bridge.commitText(lastGeneratedPw); typedBuffer+=lastGeneratedPw; curWord=''; }
+      refreshSugg();
+    });
+    ribbonEl.append(again);
+  }
   const chip=document.createElement('div');
   chip.className='cprbn-item primary'; chip.textContent='Generate Strong Password?';
   chip.addEventListener('click',()=>{ if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); showPwGen(); });
@@ -4320,7 +4347,7 @@ function renderPasswordChip(){
 let pwMode='random', pwLen=16, pwWords=4, pwPinLen=6;
 let pwUpper=true, pwLower=true, pwNumbers=true, pwSymbols=true;
 let pwCapitalize=true, pwAddNumber=true, pwAddSymbolSep=false;
-let pwShow=true, pwCurrent='';
+let pwShow=true, pwCurrent='', lastGeneratedPw='';
 let PW_PHRASE_WORDS=null;
 // Passphrase words: mid-length, purely-alphabetic entries from the existing
 // autocorrect dictionary — no separate word list to ship/maintain.
@@ -4453,6 +4480,7 @@ function renderPwGenTab(){
   copy.innerHTML=IC_COPY+'<span>Copy</span>';
   const use=stackBtn(right,'',false,()=>{
     if(bridge){ bridge.commitText(pwCurrent); typedBuffer+=pwCurrent; curWord=''; }
+    lastGeneratedPw=pwCurrent;
     if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
     panelTab='clip'; hideClipboard(); refreshSugg();
   });
