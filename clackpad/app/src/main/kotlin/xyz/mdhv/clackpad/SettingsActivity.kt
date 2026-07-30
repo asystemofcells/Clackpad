@@ -490,7 +490,7 @@ class SettingsActivity : Activity() {
         SearchEntry("typing", "Extra dictionaries", "Extra Dictionaries", "tech slang names words packs vocabulary"),
         SearchEntry("typing", "Personal dictionary", "Personal Dictionary", "my words custom add learn vocabulary"),
         SearchEntry("typing", "Never correct", "Never Correct", "exceptions dont change ignore words blacklist"),
-        SearchEntry("typing", "Second language", "Second Language", "bilingual spanish french german language multilingual"),
+        SearchEntry("typing", "Second language", "Second Language", "bilingual spanish french german hindi language multilingual hinglish spanglish code-switching code-mixing mixed"),
         SearchEntry("typing", "Voice, stickers and sign", "Voice, Stickers & Sign", "dictation speech speak microphone sign signature stickers"),
         SearchEntry("typing", "Transform tab", "Voice, Stickers & Sign", "uppercase lowercase title camel snake kebab pascal constant case url base64 json encode decode sort dedupe lines"),
         SearchEntry("typing", "Dev tab", "Voice, Stickers & Sign", "code symbols punctuation ligatures arrow fat arrow triple equals not equals brackets braces dev symbol row programming"),
@@ -2260,7 +2260,7 @@ class SettingsActivity : Activity() {
             })
         })
 
-        add(sectionHeader("Second Language", d, "Suggestions interleave English with your pick, ranked by likelihood. All on-device, same Latin layout."))
+        add(sectionHeader("Second Language", d, "For code-mixed typing like Hinglish or Spanglish — pick the language you switch into mid-sentence. Suggestions interleave English with it, and autocorrect/swipe-typing both know its words too, so they're never mistaken for English typos. All on-device, same Latin layout."))
         add(langChips(d))
 
         add(sectionHeader("Voice, Stickers & Sign", d))

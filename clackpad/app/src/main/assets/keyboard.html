@@ -2581,15 +2581,248 @@ const EMOJI_CATS=[
 let emojiCat=0;
 
 /* 6d — bundled second-language dictionaries (romanized, on-device, no network). */
-const WORDS_HI=("hai hain ho hoon tha thi the kya kyun kaise kahan kaun kab nahi nahin haan "+
-"main mujhe mera meri mere tum tumhara aap aapka hum hamara woh yeh kuch sab bahut thoda "+
-"accha theek bohot pyaar dost ghar paani khana kaam din raat aaj kal abhi phir bhi aur ya "+
-"lekin agar toh matlab samajh raha rahi rahe karo karna kiya gaya jaana aana dekho suno bolo "+
-"shukriya dhanyavaad namaste bhai didi yaar zindagi dil khush pareshan jaldi dhire").split(' ');
-const WORDS_ES=("el la los las un una unos unas de en que es son está están por para con sin "+
-"como pero porque cuando donde quien cual muy mucho poco bien mal gracias hola adios "+
-"hoy ayer mañana ahora siempre nunca tambien aqui alli esto eso casa agua comida trabajo "+
-"amigo amor familia dia noche bueno malo grande pequeño hacer tener poder querer saber decir").split(' ');
+const WORDS_HI=("hai hain ho hoon tha thi the kya kyun kaise kahan kaun kab nahi nahin haan main mujhe "+
+"mera meri mere tum tumhara aap aapka hum hamara woh yeh kuch sab bahut thoda accha theek "+
+"bohot pyaar dost ghar paani khana kaam din raat aaj kal abhi phir bhi aur ya lekin agar "+
+"toh matlab samajh raha rahi rahe karo karna kiya gaya jaana aana dekho suno bolo shukriya "+
+"dhanyavaad namaste bhai didi yaar zindagi dil khush pareshan jaldi dhire karta karti "+
+"karte kar karenge karega karegi karoge karke kiye karu karunga kariye kardo hona hota "+
+"hoti hote hoga hogi hoge honge hongi hua hui hue hokar hogaya hogayi hogaye jata jati "+
+"jate jaunga jaogi jaoge jayega jayegi jaenge gayi gaye jaake ja jaakar aata aati aate "+
+"aaunga aaogi aaoge aayega aayegi aaye aaya aayi aa aaja aajao aaraha aarahi aarahe aakar "+
+"dena deta deti dete diya di diye dunga doge dega degi denge dekar dedo dediya de lena "+
+"leta leti lete liya li liye lunga loge lega legi lenge lekar lelo leliya le bolna bola "+
+"boli bole bolta bolti bolte bolenge bolega bolegi boldiya bolkar bol dekhna dekha dekhi "+
+"dekhe dekhta dekhti dekhte dekhenge dekhega dekhegi dekhlo dekh sunna suna suni sune "+
+"sunta sunti sunte sunenge sunega sunlo sunkar sun khaya khayi khaye khata khati khate "+
+"khaunga khaoge khayega khayegi khaliya khalo peena piya peeta peeti peete piyo pilo "+
+"peeoge peeyega peekar sona soya soyi soye sota soti sote sounga soyega soyegi so sojao "+
+"sokar uthna utha uthi uthe uthta uthti uthte uthunga uthega uthogi uth uthao uthaya "+
+"uthkar chalna chala chali chale chalta chalti chalte chalega chalegi chalenge chalo "+
+"chalke chal rehna rehta rehti rehte rahunga rahoge rahega rahegi rahenge rehkar rakhna "+
+"rakha rakhi rakhe rakhta rakhti rakhte rakhenge rakhega rakhdo rakhkar chahiye chahta "+
+"chahti chahte chaha chahenge chahoge milna milta milti milte mila mili mile milega milegi "+
+"milenge miljao milkar padhna padha padhi padhe padhta padhti padhte padhega padhenge "+
+"padhoge padhkar padhai likhna likha likhi likhe likhta likhti likhte likhega likhenge "+
+"likhkar samajhna samjha samjhi samjhe samajhta samajhti samajhte samjhoge samjhega "+
+"samjhaya samjhana samjhaungi bhoolna bhoola bhooli bhoole bhoolta bhoolti bhoolte "+
+"bhoolunga bhoolega bhoolegi khelna khela kheli khele khelta khelti khelte khelenge "+
+"khelega khelegi nikalna nikla nikli nikle nikalta nikalti nikalte nikalega nikalenge "+
+"nikaal nikaalo girna gira giri gire girta girti girte giregi giroge baithna baitha baithi "+
+"baithe baithta baithti baithte baithoge baithenge lagna laga lagi lage lagta lagti lagte "+
+"lagega lagegi lagenge bhejna bheja bheji bheje bhejta bhejti bhejte bhejega bhejunga "+
+"rukna ruka ruki ruke rukta rukti rukte rukega rukoge ruko ruk chhodna chhoda chhodi "+
+"chhode chhodta chhodti chhodte chhodega chhodunga chhodo khulna khula khuli khule khulta "+
+"khulti khulte khulega khulenge banana banaya banayi banaye banata banati banate banaunga "+
+"banaega todna toda todi tode todta todti todte todega ghumna ghooma ghoomi ghoome ghumta "+
+"ghumti ghumte ghumenge ghumoge thakna thaka thaki thake thakta thakti thakte bhagna bhaga "+
+"bhagi bhage bhagta bhagti bhagte bhagega rona roya royi roye rota roti rote roega hasna "+
+"hasa hasi hase hasta hasti haste hasega muskurana muskuraya muskurayi muskurata muskurati "+
+"sochna socha sochi soche sochta sochti sochte sochenge sochoge batana bataya batayi "+
+"bataye batata batati batate bataunga batao bata poochna poocha poochi poochein poochta "+
+"poochti poochte dhoondhna dhoonda dhoondi dhoondo dhoondta dhoondti shuru shuruaat khatam "+
+"acchi acche bura buri bure bada badi bade chota choti chote naya nayi naye purana purani "+
+"purane sasta sasti saste mehenga mehengi mehenge garam thanda thandi saaf ganda gandi "+
+"gande lamba lambi lambe mota moti mote patla patli patle khoobsurat sundar gora gori gore "+
+"kala kali kale safed lal neela neeli peela peeli hara hari tez dheema dheemi mushkil "+
+"aasan mumkin namumkin zaroori khaali bhara bhari jhooth jhoothi jhootha jhoothe pyara "+
+"pyari pyare shaant khatarnak asli nakli sacha meetha meethi namkeen teekha teekhi khatta "+
+"khatti swaad swaadisht garmi sardi paisa paise samay jagah cheez cheezein log aadmi aurat "+
+"bachcha bachche bachchi gaadi sadak dukaan bazaar mahina mahine saal hafta hafte kitaab "+
+"kalam mez kursi darwaza khidki chaabi jeb kapde joote chappal chai doodh sabzi chawal "+
+"daal namak mirch chini naukri shaher gaon mausam baarish dhoop hawa aasman zameen pahad "+
+"nadi samundar ped patta phool patthar raasta safar subah shaam dopahar mahol awaaz khabar "+
+"kahani geet gaana khel jeet haar koshish mehnat taakat himmat waqt maut jaan sehat bimari "+
+"dawai aspatal bhookh bhooka bhooki bhooke pyaas pyaasa pyaasi ghanta ghante pal lamha "+
+"chutti chuttiyan shaadi mehendi tyohar dikkat museebat tareef shikayat jhagda ladai dosti "+
+"dushmani dushman rishta rishtedar sawaal jawaab aasani pareshani faayda nuksaan tareeka "+
+"wajah kaaran maksad izzat shauk khwaish sapna sapne manzil raah arzoo gazab nani dada "+
+"chachi mami mausi mausa tau tayi bua phoopha sasur saas jija saali saala devar nanad "+
+"bhabhi chachu mamu massi chinta udaas pyar gham ghabrahat dukhi bechaini sukoon thakaan "+
+"akela akeli tanhai junoon jazba ehsaas mohabbat ishq chahat naraz narazgi maafi maaf "+
+"galti wada vaada kasam roz hamesha kabhi zyada kam poora aadha poori aadhi turant thodi "+
+"thode sirf saara saari sare arre arey waah wah bas bass sach sachi sacchi pakka pakki "+
+"ekdum bilkul shayad zaroor faltu faaltu bakwas mast badhiya zabardast kamaal oye uff "+
+"khuda bhagwan acha acchha waise vaise thik koi baat bindaas jhakaas jordar lajawab "+
+"behtareen naseeb kismat apna apni apne uska uski uske iska iski iske unka unki unke inka "+
+"inki inke khud kisi jiska jiski jiske jo jab tab jitna jitni utna utni itna itni waisa "+
+"waisi jaisa jaisi aisa aisi kuchh kyunki isliye warna magar chahe idhar udhar yahan wahan "+
+"yahin wahin kahin kidhar jidhar andar bahar upar neeche aage peeche paas door beech saath "+
+"sabse kaafi zara ek do teen char chaar panch paanch cheh chhe saat aath nau das gyarah "+
+"barah terah chaudah pandrah solah satrah atharah unnees bees somwar mangalwar budhwar "+
+"guruwar shukrawar shanivar raviwar maa papa beta beti behen bhaiya chacha mama dadi nana "+
+"gussa dukh dard khushi ummeed fikr sharam sahi galat seedha seedhi ulta ulti achha "+
+"bewakoof pagal paagal shaitan farishta bakwaas dukaandar raste zyaada adhik yakeen "+
+"bharosa dhoka jhoot sachai samasya uljhan pareshaani fikar matlabi jhagdalu sharmeela "+
+"sharmeeli ganwaar nazar nazrana tohfa uphaar salaah sujhaav zid ziddi shauqeen fitrat "+
+"aadat aadatein imaandaar imaandaari beimaan beimaani insaan insaaniyat samaj samajik "+
+"azaadi gulaami hifazat suraksha khatra tarika sthiti haalat mahaul mizaaj tabiyat bimar "+
+"bimaar sehatmand kamzor kamzori taakatwar umar budha buddhi jawaan jawani bachpan budhapa "+
+"suraj chand taare aasmaan baadal toofan andhera ujala parso aane hafton mahinon saalon "+
+"ginti ginna dus tees chalis pachas sau hazaar lakh").split(' ');
+const WORDS_ES=("el la los las un una unos unas de en que es son está están por para con sin como pero "+
+"porque cuando donde quien cual muy mucho poco bien mal gracias hola adios hoy ayer mañana "+
+"ahora siempre nunca tambien aqui alli esto eso casa agua comida trabajo amigo amor "+
+"familia dia noche bueno malo grande pequeño hacer tener poder querer saber decir abierto "+
+"abre abren abres abriendo abrieron abrimos abriste abrió abro abrí abría abuela abuelas "+
+"abuelo abuelos aburrida aburridas aburrido aburridos acaso además aeropuerto ahorra "+
+"ahorrado ahorramos ahorran ahorrando ahorras ahorraste ahorro ahorré ahorró aja ajá algo "+
+"alguien allá alta altas alto altos amable amables amistad antes apenas aplicación aquel "+
+"aquella arroz así avisa avisado avisamos avisan avisando avisas avisaste aviso avisé "+
+"avisó avión ay ayuda ayudaba ayudado ayudamos ayudan ayudando ayudaron ayudas ayudaste "+
+"ayudo ayudé ayudó año años bacán baila bailaba bailado bailamos bailan bailando bailaron "+
+"bailas bailaste bailo bailé bailó baja bajaba bajado bajamos bajan bajando bajaron bajas "+
+"bajaste bajita bajito bajo bajé bajó banco barata baratas barato baratos barre barremos "+
+"barres barrio barro bastante batería baño bebe bebemos beben bebes bebido bebiendo "+
+"bebiste bebió bebo bebé bebés bebí bella bello bici bolsa bonita bonitas bonito bonitos "+
+"borracha borrachas borracho borrachos broma bromas bus busca buscaba buscado buscamos "+
+"buscan buscando buscaron buscas buscaste busco buscó busqué café calificación calle "+
+"calles calor cama camas cambia cambiaba cambiado cambiamos cambian cambiando cambiaron "+
+"cambias cambiaste cambio cambié cambió camina caminaba caminado caminamos caminan "+
+"caminando caminaron caminas caminaste camino caminé caminó camisa camión cansada cansadas "+
+"cansado cansados canta cantaba cantado cantamos cantan cantando cantaron cantas cantaste "+
+"canto canté cantó capaz cara caras cargador carne caro caros carro carros catorce celebra "+
+"celebrado celebramos celebran celebrando celebras celebraste celebro celebré celebró "+
+"celosa celosas celoso celosos celular celulares cerca cerraba cerrado cerramos cerrando "+
+"cerraron cerraste cerré cerró cerveza cervezas chale checa checado checamos checan "+
+"checando checas checaste checo checó chequea chequeado chequeamos chequean chequeando "+
+"chequeas chequeo chequeó chicle chido chiquita chiquito chisme chismes chiste chistes "+
+"chistosa chistoso chévere cierra cierran cierras cierro cinco cine cita citas ciudad "+
+"ciudades claro clase clases cobra cobrado cobramos cobran cobrando cobras cobraste cobro "+
+"cobré cobró coche cocina cocinaba cocinado cocinamos cocinan cocinando cocinaron cocinas "+
+"cocinaste cocino cociné cocinó come comemos comen comes comido comiendo comieron comimos "+
+"comiste comió comparte comparten compartes compartimos compartiste compartió comparto "+
+"compartí compañera compañeras compañero compañeros compra compraba comprado compramos "+
+"compran comprando compraron compras compraste compro compré compró computadora comí comía "+
+"conmigo contenta contentas contento contentos contesta contestaba contestado contestamos "+
+"contestan contestando contestaron contestas contestaste contesto contesté contestó "+
+"contigo contraseña corre corremos corren correo corres corrido corriendo corrieron "+
+"corrimos corriste corrió corro corrí corría cree creemos creen crees creo creyendo "+
+"creyeron creyó creí creía creído creímos creíste cruda crudo cuaderno cualquier "+
+"cualquiera cuarto cuartos cuatro curiosa curioso cuánta cuántas cuánto cuántos cuñada "+
+"cuñado daba dabas dado dale damos dan dando dar daremos dará darás daré das debe debemos "+
+"deben debes debido debiendo debiste debió debo debí decimos decía decíamos decías "+
+"definitivamente deja dejaba dejado dejamos dejan dejando dejaron dejas dejaste dejo dejé "+
+"dejó demasiado después di dicen dices dicho diciendo diecinueve dieciocho diecisiete "+
+"dieciséis dieron diez difícil difíciles digamos digo dije dijeron dijimos dijiste dijo "+
+"dimos dinero dio diremos dirá dirás diré diste divertida divertidas divertido divertidos "+
+"doce dormido dormimos dormiste dormí dormía dos doy duerme duermen duermes duermo dulce "+
+"dulces durmiendo durmieron durmió dábamos débil débiles efectivo eh ella ellas ellos "+
+"emocionada emocionadas emocionado emocionados empecé empezaba empezado empezamos "+
+"empezando empezaron empezaste empezó empieza empiezan empiezas empiezo enamorada "+
+"enamoradas enamorado enamorados encanta encantan encontraba encontrado encontramos "+
+"encontrando encontraron encontraste encontré encontró encuentra encuentran encuentras "+
+"encuentro enojada enojadas enojado enojados ensalada enserio entendemos entendido "+
+"entendiendo entendieron entendimos entendiste entendió entendí entendía entiende "+
+"entienden entiendes entiendo entonces entra entraba entrado entramos entran entrando "+
+"entraron entras entraste entro entré entró enviaba enviado enviamos enviando enviaron "+
+"enviaste envié envió envía envían envías envío era eras eres esa esas escribe escriben "+
+"escribes escribiendo escribieron escribimos escribiste escribió escribo escribí escribía "+
+"escrito escucha escuchaba escuchado escuchamos escuchan escuchando escucharon escuchas "+
+"escuchaste escucho escuché escuchó escuela escuelas ese esos especial especiales "+
+"especialmente esposa esposas esposo esposos esquina estaba estabas estación estado "+
+"estamos estando estar estaremos estará estarás estaré este estos estoy estudia estudiaba "+
+"estudiado estudiamos estudian estudiando estudiaron estudias estudiaste estudio estudié "+
+"estudió estuve estuvieron estuvimos estuviste estuvo estábamos estás exactamente examen "+
+"explica explicaba explicado explicamos explican explicando explicaron explicas explicaste "+
+"explico explicó expliqué exámenes falta faltan famosa famosas famoso famosos fea feas "+
+"felices feliz feo feos festeja festejamos festejan festejando festejas festejaste festejo "+
+"festejé festejó fiesta fiestas finde flaca flaco flaquita flaquito foto fotos frijoles "+
+"fruta frío fue fueron fuerte fuertes fui fuimos fuiste fuma fumado fumamos fuman fumando "+
+"fumas fumaste fumo fumé fumó fácil fáciles gana ganaba ganado ganamos ganan ganando "+
+"ganaron ganas ganaste gano gané ganó gasta gastado gastamos gastan gastando gastas "+
+"gastaste gasto gasté gastó gata gatas gato gatos genial geniales gimnasio gorda gordita "+
+"gordito gordo graba grabado grabamos grabando grabas grabaste grabo grabé grabó graciosa "+
+"gracioso grandota grandote grita gritaba gritado gritamos gritan gritando gritaron gritas "+
+"gritaste grito grité gritó guapa guapas guapo guapos guarda guardado guardamos guardan "+
+"guardando guardas guardaste guardo guardé guardó guay gusta gustan gustaría gustarían "+
+"güey habla hablaba hablado hablamos hablan hablando hablaron hablas hablaste hablo hablé "+
+"habló hace hacemos hacen haces haciendo hacía hacíamos hacías hago hambre hamburguesa "+
+"haremos hará harás haré hecho helado hermana hermanas hermano hermanos hice hicieron "+
+"hicimos hiciste hija hijas hijo hijos hizo hora horas horrible horribles hospital huevo "+
+"huevos iba ibas ido iglesia igual importa importan importante importantes incluso "+
+"increíble increíbles interesante interesantes internet invita invitado invitamos invitan "+
+"invitando invitas invitaste invito invité invitó ir iremos irá irás iré jefa jefe jefes "+
+"joder joven juega juegan juegas juego jugaba jugado jugamos jugando jugaron jugaste jugo "+
+"jugué jugó jóvenes lava lavamos lavan lavando lavas lavaste lavo lavé lavó le leche lee "+
+"leemos leen lees lejos lenta lentas lento lentos leo les leyendo leyeron leyó leí leía "+
+"leído leímos leíste libro libros likea likeamos likean likeando likeas likeaste likeo "+
+"likeé likeó limpia limpiaba limpiado limpiamos limpian limpiando limpiaron limpias "+
+"limpiaste limpio limpié limpió limón linda lindas lindo lindos lista listas listo listos "+
+"literal llama llamaba llamada llamadas llamado llamamos llaman llamando llamaron llamas "+
+"llamaste llamo llamé llamó llave llaves llega llegaba llegabas llegado llegamos llegan "+
+"llegando llegar llegaremos llegaron llegará llegarás llegaré llegas llegaste llego "+
+"llegábamos llegó llora lloraba llorado lloramos lloran llorando lloraron lloras lloraste "+
+"lloro lloré lloró lluvia lo loca locas loco locos luego lápiz maestra maestro mamá manda "+
+"mandaba mandado mandamos mandan mandando mandaron mandas mandaste mando mandé mandó "+
+"maneja manejaba manejado manejamos manejan manejando manejaron manejas manejaste manejo "+
+"manejé manejó manzana mensaje mensajes mercado mes mesa mesas meses metro miedo minuto "+
+"minutos mira mis mochila molesta molestan momento momentos moto muchacha muchachas "+
+"muchacho muchachos mundo mí música nada nadie naranja necesita necesitaba necesitado "+
+"necesitamos necesitan necesitando necesitaron necesitas necesitaste necesito necesité "+
+"necesitó nerviosa nerviosas nervioso nerviosos neta nieta nieto nieve niña niñas niño "+
+"niños normal normales nos nosotros novia novias novio novios nuestra nuestro nueva nuevas "+
+"nueve nuevo nuevos obviamente obvio ocho ocupada ocupadas ocupado ocupados oficina ojalá "+
+"olvida olvidaba olvidado olvidamos olvidan olvidando olvidaron olvidas olvidaste olvido "+
+"olvidé olvidó once osea oye padre padrísimo paga pagado pagamos pagan pagando pagas "+
+"pagaste pago pagué pagó pan pantalla pantalones pantalón papas papá parada parece parecen "+
+"parecía pareja parejas parque parquea parqueado parqueamos parquean parqueando parqueas "+
+"parqueaste parqueo parqueé parqueó particularmente pasa pasaba pasabas pasado pasamos "+
+"pasan pasando pasar pasaremos pasaron pasará pasarás pasaré pasas pasaste paso pastel "+
+"pasábamos pasó país países pelea peleaba peleado peleamos pelean peleando pelearon peleas "+
+"peleaste peleo peleé peleó película películas pena pensaba pensado pensamos pensando "+
+"pensaron pensaste pensé pensó perdemos perdido perdiendo perdieron perdimos perdiste "+
+"perdió perdí perdía perfecta perfectas perfecto perfectos perra perras perro perros "+
+"pescado piensa piensan piensas pienso pierde pierden pierdes pierdo pizza plan plancha "+
+"planchas plancho planes platica platicaba platicado platicamos platican platicando "+
+"platicaron platicas platicaste platico platicó platiqué playa playas pluma plátano pobre "+
+"pobres podemos podido podremos podrá podrás podré podía podíamos podías pollo pone "+
+"ponemos ponen pones pongo poniendo ponía postea posteado posteamos postean posteando "+
+"posteas posteaste posteo posteé posteó postre pregunta preguntaba preguntado preguntamos "+
+"preguntan preguntando preguntaron preguntas preguntaste pregunto pregunté preguntó "+
+"preocupada preocupadas preocupado preocupados presta prestado prestamos prestan prestando "+
+"prestas prestaste presto presté prestó prima primas primo primos printea printeas printeo "+
+"printeó probablemente profesor profesora pude pudiendo pudiera pudieras pudieron pudimos "+
+"pudiste pudo pueblo puedes puedo puerta puertas pues puesto puse pusieron pusimos pusiste "+
+"puso queda quedaba quedado quedamos quedan quedando quedaron quedaste quedé quedó "+
+"queremos querido queriendo querremos querrá querrás querré quería queríamos querías "+
+"quesadilla queso quiere quieren quieres quiero quince quisiera quisieras quisieron "+
+"quisimos quisiéramos quiso quizás rara raras raro raros rato realmente recordaba "+
+"recordado recordamos recordando recordaron recordaste recordé recordó recuerda recuerdan "+
+"recuerdas recuerdo refresco regresa regresado regresamos regresan regresando regresas "+
+"regresaste regreso regresé regresó renta rentado rentamos rentan rentando rentas rentaste "+
+"rento renté rentó responde respondemos responden respondes respondido respondiendo "+
+"respondieron respondimos respondiste respondió respondo respondí respondía restaurante "+
+"reí reía reído reímos reíste rica ricas rico ricos riendo rieron risa risas rompe "+
+"rompemos rompen rompes rompiendo rompieron rompimos rompiste rompió rompo rompí rompía "+
+"ropa roto rápida rápidas rápido rápidos ríe ríen ríes río sabe saben sabes sabido "+
+"sabiendo sabremos sabrá sabrás sabré sabía sabíamos sabías saca sacaba sacado sacamos "+
+"sacan sacando sacaron sacas sacaste saco sacó saldremos saldrá saldrás saldré sale salen "+
+"sales salgo salido saliendo salieron salimos salir saliste salió salía salíamos salías "+
+"saqué se sea sed seguido seguimos seguiste segundo segundos seguramente seguí seguía seis "+
+"semana semanas sentido sentimos sentiste sentí sentía ser seremos será serás seré sería "+
+"seríamos serías señor señora señorita sido siendo siente sienten sientes siento siete "+
+"sigo sigue siguen sigues siguiendo siguieron siguió silla sillas sintiendo sintieron "+
+"sintió sobrina sobrino sol solamente solo somos sopa soy su sube suben subes subido "+
+"subiendo subieron subimos subiste subió subo subí subía suegra suegro suerte sueño supe "+
+"supermercado supieron supimos supiste supo sus sé taco tacos tal tarde tarea tareas "+
+"tarjeta tarjetas teléfono teléfonos temprano tendremos tendrá tendrás tendré tenemos "+
+"tengo tenido teniendo tenía teníamos tenías termina terminaba terminado terminamos "+
+"terminan terminando terminaron terminas terminaste termino terminé terminó textea "+
+"texteado texteamos textean texteando texteas texteaste texteo texteé texteó ti tiempo "+
+"tienda tiendas tiene tienen tienes tipo toca tocaba tocado tocamos tocan tocando tocaron "+
+"tocas tocaste toco tocó todavía toma tomado tomamos toman tomando tomas tomaste tomo tomé "+
+"tomó tonta tontas tonto tontos toqué torta trabaja trabajaba trabajado trabajamos "+
+"trabajan trabajando trabajaron trabajas trabajaste trabajé trabajó tranquila tranquilas "+
+"tranquilo tranquilos trapea trapeas trapeo trece tren tres triste tristes tus tuve "+
+"tuvieron tuvimos tuviste tuvo té tía tías tío tíos uf universidad universidades uno usted "+
+"ustedes uy va vamos van vas veinte vemos ven vende vendemos venden vendes vendido "+
+"vendiendo vendieron vendimos vendiste vendió vendo vendremos vendrá vendrás vendré vendí "+
+"vendía vengo venido venimos venir ventana ventanas venía veníamos venías veo ver veremos "+
+"vergüenza verá verás veré ves vestido vez veía veíamos veías vi viaje viajes video videos "+
+"vieja viejas viejo viejos viendo viene vienen vienes viento vieron vimos viniendo "+
+"vinieron vinimos viniste vino vio viste visto volvemos volviendo volviste volvió volví "+
+"voy vuelto vuelve vuelven vuelves vuelvo wey wifi ya yendo zapatos ánimo él éramos íbamos").split(' ');
 const WORDS_FR=("le la les un une des de du en que qui est sont être avoir et ou mais donc car "+
 "je tu il elle nous vous ils elles me te se mon ton son notre votre leur ce cette ces "+
 "bonjour salut merci oui non pour avec sans dans sur sous chez très bien mal beaucoup peu "+
@@ -2629,6 +2862,19 @@ const WORDS_RO=("și sau dar pentru că eu tu el ea noi voi ei ele mine tine meu
 "azi ieri mâine acum mereu niciodată și aici casă apă timp muncă prieten dragoste zi noapte "+
 "mare mic face putea vrea ști merge veni vedea spune avea fi").split(' ');
 let WORDS2=[];
+// Fast membership check for the active second language (Hinglish/Spanglish/etc
+// code-mixed typing, see CFG.lang2) — kept SEPARATE from ACTIVE_SET/ACTIVE_WORDS
+// (rather than merging WORDS2 into them) because suggestWords() already
+// interleaves WORDS2 into its OWN candidate list by hand; folding it into
+// ACTIVE_WORDS too would make every lang2 word appear twice in that interleave
+// AND skew glide/autocorrect's frequency-ranked scoring against words that
+// were never meant to carry an English frequency rank. Rebuilt alongside
+// WORDS2 itself in applyConfig(). Consulted wherever code asks "is this
+// already a real word, leave it alone" (autocorrect's correctionFor, the
+// fat-finger nudge in refreshSugg) so a genuine code-switched word never gets
+// silently "corrected" into English nonsense, and by decodeGlide() so
+// swipe-typing a second-language word actually works.
+let WORDS2_SET=new Set();
 
 /* Optional add-on dictionary packs (CFG.dictPacks). Merged into suggestions AND the
    autocorrect candidate pool when enabled — kept separate so the base English stays
@@ -3441,7 +3687,7 @@ function refreshSugg(){
   let cands=w?suggestWords(w).slice(0,12):REST;
   // Fat-finger: offer the nearest adjacent-key word as a tappable suggestion
   // (NON-destructive — never auto-replaces) when what's typed isn't a known word.
-  if(w && w.length>=3 && !wordSet().has(w)){
+  if(w && w.length>=3 && !wordSet().has(w) && !WORDS2_SET.has(w)){
     const ff=fatFingerFix(w);
     if(ff && cands.indexOf(ff)<0) cands=[ff].concat(cands).slice(0,12);
   }
@@ -3786,6 +4032,10 @@ function correctionFor(w){
   // already told us — via the always-on typed-vs-fixed choice — that this
   // exact fix was wrong, so don't offer it again this session.
   if(sessionNoCorrect.has(w)) return null;
+  // Code-mixed typing (Hinglish/Spanglish/etc, see CFG.lang2): a word that's
+  // valid in the active second language is a real word here, full stop — never
+  // run it through the TYPO map or edit-distance matching against English.
+  if(WORDS2_SET.has(w)) return null;
   if(TYPO[w]) return TYPO[w];
   const strength=CFG.acStrength||'balanced';
   if(strength==='gentle') return null;
@@ -5260,6 +5510,7 @@ function applyConfig(cfg){
   const LANG_DICTS={hi:WORDS_HI,es:WORDS_ES,fr:WORDS_FR,de:WORDS_DE,it:WORDS_IT,pt:WORDS_PT,
     nl:WORDS_NL,pl:WORDS_PL,tr:WORDS_TR,id:WORDS_ID,ro:WORDS_RO};
   WORDS2 = LANG_DICTS[CFG.lang2] || [];   // 6d second-language suggestions
+  WORDS2_SET = new Set(WORDS2);
   applyDict();                            // compose base + add-on dictionary packs
   applyColorway(CFG.colorway);
   applyLegendStyle(CFG.legendStyle);
@@ -8354,9 +8605,13 @@ function decodeGlide(visited){
   const endLetters=Object.keys(centers).filter(c=>c===end||near(c,end));
   const scored=[];
   const useIndex=!!WORD_BY_ENDFL;
-  const seenW=useIndex?new Set():null;
+  // Always tracked (not just under useIndex) now that a second pass below also
+  // scores WORDS2 (Hinglish/Spanglish/etc) candidates against the SAME
+  // start/end/shape gates — a word present in both dictionaries (rare, but
+  // possible) would otherwise take two of the four returned slots.
+  const seenW=new Set();
   const scoreWord=(w)=>{
-    if(useIndex){ if(seenW.has(w)) return; seenW.add(w); }
+    if(seenW.has(w)) return; seenW.add(w);
     if(w.length<2||w.length>visited.length+4) return;
     const f=w[0], l=w[w.length-1];
     if(f!==start&&!near(f,start)) return;
@@ -8395,6 +8650,11 @@ function decodeGlide(visited){
     const dict=(typeof ACTIVE_WORDS!=='undefined'&&ACTIVE_WORDS.length)?ACTIVE_WORDS:WORDS;
     for(let i=0;i<dict.length;i++) scoreWord(dict[i]);
   }
+  // Code-mixed typing: also decode against the active second language (small
+  // enough — a few hundred to ~1000 words — that a plain scan needs no index
+  // of its own) so swiping a Hindi/Spanish/etc word actually lands on it
+  // instead of the nearest English shape.
+  if(typeof WORDS2!=='undefined'&&WORDS2.length) for(let i=0;i<WORDS2.length;i++) scoreWord(WORDS2[i]);
   scored.sort((a,b)=>a.s-b.s);
   return scored.slice(0,4).map(x=>x.w);
 }
