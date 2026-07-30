@@ -1914,6 +1914,16 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   min-width:calc(60px*var(--sugg,1));justify-content:center;padding:0 6px;
   font-size:calc(44px*var(--sugg,1));}
 .cprbn-sc.smartchip{color:var(--v);font-weight:700;text-shadow:0 0 14px var(--vs);}
+/* Typed-vs-fixed (autocorrect) and glide-decode alternative chips — real words,
+   not single punctuation glyphs, so they read as pill-shaped choices rather
+   than bare characters; the fix/top-pick is already blue+glowing via .pri. */
+.cprbn-sc.ac-choice{padding:10px 30px;margin:0 10px;border-radius:999px;
+  background:rgba(255,255,255,.06);color:#d8d6e0;}
+.cprbn-sc.ac-choice.pri{background:rgba(142,123,255,.14);}
+/* "Noted" — the user just told us their original word was the one they meant;
+   a brief, distinctly non-blue confirmation before the choice clears itself. */
+.cprbn-sc.ac-choice.ac-noted{background:rgba(84,224,176,.16);color:#54E0B0;
+  text-shadow:0 0 14px rgba(84,224,176,.5);}
 /* digit centred above a key column */
 .cprbn-numkey{color:#dcdce6;font-weight:600;font-size:calc(46px*var(--sugg,1));line-height:1;
   cursor:pointer;text-shadow:0 2px 5px rgba(0,0,0,.7);}
@@ -2684,14 +2694,23 @@ function adaptiveChars(){
 }
 
 let curWord='', portMode=false;
-/* Autocorrect memory: the last replacement we made, so a single backspace right
-   after it undoes it, Gboard-style. This is intentionally NOT sticky beyond
-   that one instance — an earlier version also permanently blacklisted the
-   reverted word for the rest of the session, which meant typing the exact
-   same typo again later silently stopped autocorrecting at all, with no
-   visible reason. Undoing a bad correction should just undo it, not opt the
-   word out of autocorrect forever. */
-let lastCorrection=null;
+/* Autocorrect memory: the last replacement we made. Unlike the old one-shot
+   silent version, this now DRIVES a visible, always-on choice in the
+   suggestion strip (see renderPendingChoice/acceptAcChoice) — both the typed
+   word and the fix stay on screen, equidistant from centre, until the next
+   word is finalised, the caret moves, or the user taps one. A single
+   backspace right after is still the fast Gboard-style shortcut and now just
+   calls the same acceptAcChoice('orig') the chip tap does.
+   A prior version of this file permanently blacklisted a reverted word from
+   ever being auto-corrected again, and reverted that because it silently
+   changed behaviour later with no visible reason. sessionNoCorrect below is
+   deliberately narrower than that: it only ever gets a word added via this
+   SAME visible choice UI (an explicit tap or its backspace shortcut, both
+   shown on screen at the moment they happen), and only lasts this session —
+   so there's always a visible reason, and it clears itself on IME restart. */
+let acChoice=null;              // {from, to, lead, picked} — pending typed-vs-fixed choice
+let glideChoice=null;           // {cands, cap} — pending glide-decode alternatives
+let sessionNoCorrect=new Set(); // words explicitly reverted via the choice UI this session
 let keyMode='letters';
 let lpStripEl=null, lpClickBoxEl=null, lpModeTogEl=null, lpAltBtn=null, lpCtrlBtn=null, landStripMode='text', landPortActive=false;
 let portEmoji=false, orbEl=null, emojiCatEl=null, padBloomEl=null;   // portrait: emoji flag + cursor orb + category picker + dot-grid bloom overlay
@@ -2834,7 +2853,6 @@ const CFG={
   keyLightColor:'',          // key-light tint colour ('' = follow the glow colour)
   modTint:false,             // subtle accent tint on function/modifier keys, distinct from letter keys
   reducedMotion:false,       // manual override — OS-level "Remove animations" is already honoured automatically
-  acUndoFlash:false,         // visible tap-to-undo pill after every autocorrect, alongside the silent one-shot backspace revert
   smartPaste:true,           // auto-clean pasted text: trim, plain-ASCII quotes/dashes, strip URL tracking params
   inlineCalc:true,           // trailing "=" after a math expression or unit conversion auto-replaces it with the result
   autoIndent:true,           // Enter carries over the current line's leading whitespace, +1 level after an opening bracket
@@ -3373,6 +3391,11 @@ function refreshSugg(){
   // generator instead of word suggestions/punctuation, unless the user is
   // deliberately browsing the emoji picker they opened themselves.
   if(isPwField&&!portEmoji){ renderPasswordChip(); return; }
+  // A pending typed-vs-fixed (autocorrect) or glide-decode choice always wins
+  // over the punctuation-strip preference / smart chips / normal suggestions —
+  // it's a time-boxed, high-value "did we get this right?" the user asked to
+  // always be able to answer, not something a background mode should hide.
+  if((acChoice||glideChoice)&&!portEmoji){ renderPendingChoice(); return; }
   // User chose to keep punctuation in the strip instead of word suggestions.
   if(stripMode==='punct'&&!portEmoji){ renderCharStrip(PUNC_STRIP); return; }
   // Emoji mode: magnified emoji from the selected category scroll in the strip;
@@ -3750,6 +3773,10 @@ function correctionFor(w){
   // Personal exception list: words autocorrect must never touch (names, slang,
   // project jargon the user actually types on purpose).
   if(typeof NO_CORRECT!=='undefined'&&NO_CORRECT.has(w)) return null;
+  // Same idea, but scoped to this session and set automatically: the user
+  // already told us — via the always-on typed-vs-fixed choice — that this
+  // exact fix was wrong, so don't offer it again this session.
+  if(sessionNoCorrect.has(w)) return null;
   if(TYPO[w]) return TYPO[w];
   const strength=CFG.acStrength||'balanced';
   if(strength==='gentle') return null;
@@ -3770,7 +3797,7 @@ function correctionFor(w){
   return null;
 }
 function autocorrectWord(){
-  lastCorrection=null;                       // any fresh space closes the undo window
+  acChoice=null; glideChoice=null;            // any fresh word finalising closes the previous choice
   if(!CFG.autocorrect) return;
   const w=curWord; if(!w||w.length<2||!/^[a-z]+$/.test(w)) return;
   const fix=correctionFor(w);
@@ -3786,21 +3813,88 @@ function autocorrectWord(){
   typedBuffer=typedBuffer.slice(0,-w.length)+out; curWord=out.toLowerCase();
   // Optional nudge when a word gets auto-corrected (opt-in via Settings).
   if(bridge&&bridge.vibrate) bridge.vibrate('autocorrect');
-  // Remember it so the next backspace can undo the swap (see doDeleteBack).
-  lastCorrection={ from:w, to:out, lead:leadCap };
-  // Optional VISIBLE undo pill alongside the silent one-shot-backspace revert
-  // above — opt-in (default off) since flashing on every correction would be
-  // noisy for fast typists who already know the backspace shortcut.
-  if(CFG.acUndoFlash) showUndoFlash('Corrected to "'+out+'"', ()=>{
-    if(!lastCorrection||lastCorrection.to!==out) return;   // more has happened since
-    if(!typedBuffer.endsWith(out+' ')) return;
-    const from=leadCap?w.charAt(0).toUpperCase()+w.slice(1):w;
-    if(bridge){ for(let i=0;i<out.length+1;i++) bridge.deleteBack(); bridge.commitText(from); }
-    typedBuffer=typedBuffer.slice(0,-(out.length+1))+from;
-    curWord=from.toLowerCase();
-    lastCorrection=null;
-    if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del');
-  });
+  // Always offer a way back: the suggestion strip shows BOTH the original typed
+  // word and this fix side by side (renderPendingChoice), the fix styled as the
+  // app's pick, until the next word is finalised, the caret moves, or the user
+  // taps one. A fat-finger slip that triggered autocorrect could just as easily
+  // mean the FIX itself is the typo — the previous silent one-shot-backspace
+  // revert is now just the fast-path into the same choice (see doDeleteBack).
+  acChoice={ from:orig, to:out, w:w, lead:leadCap, picked:null };
+}
+/** User acted on the pending typed-vs-fixed choice (see autocorrectWord).
+ *  which==='fix'  — the app's pick is already the committed text; just close
+ *                   the choice (a tap, or simply moving on, both just accept it).
+ *  which==='orig' — revert the text to exactly what was typed, remember not to
+ *                   offer this exact fix again this session (sessionNoCorrect),
+ *                   and flash the "noted" highlight briefly before clearing —
+ *                   shared by both the chip tap AND the one-backspace shortcut
+ *                   (doDeleteBack), so either path behaves identically. */
+function acceptAcChoice(which){
+  if(!acChoice) return;
+  if(which==='fix'){
+    acChoice=null;
+    if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
+    refreshSugg();
+    return;
+  }
+  const {from,to,w,lead}=acChoice;
+  if(!typedBuffer.endsWith(to+' ')&&typedBuffer!==to){ acChoice=null; refreshSugg(); return; }   // text moved on since
+  const hadSpace=typedBuffer.endsWith(to+' ');
+  const restore=hadSpace?from+' ':from;
+  const removeLen=(hadSpace?to.length+1:to.length);
+  if(bridge){ for(let i=0;i<removeLen;i++) bridge.deleteBack(); bridge.commitText(restore); }
+  typedBuffer=typedBuffer.slice(0,-removeLen)+restore;
+  curWord=hadSpace?'':from.toLowerCase();
+  sessionNoCorrect.add(w);
+  if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del');
+  acChoice={ from, to, w, lead, picked:'orig' };   // brief "noted" flash, then clear
+  refreshSugg();
+  setTimeout(()=>{ if(acChoice&&acChoice.picked==='orig'&&acChoice.w===w){ acChoice=null; refreshSugg(); } },900);
+}
+/** Render the pending typed-vs-fixed pair (autocorrect) or glide-decode
+ *  alternatives, equidistant from centre in the suggestion strip — takes
+ *  priority over punctuation-strip/smart-chips/normal suggestions since it's a
+ *  time-boxed, high-value choice the user asked to always be able to make. */
+function renderPendingChoice(){
+  ribbonEl.className='cprbn nomag punctrow';
+  ribbonEl.style.display='flex';
+  ribbonEl.onscroll=null;
+  if(acChoice){
+    const origEl=document.createElement('div');
+    origEl.className='cprbn-sc fixed ac-choice'+(acChoice.picked==='orig'?' ac-noted':'');
+    origEl.textContent=acChoice.from;
+    origEl.addEventListener('click',()=>acceptAcChoice('orig'));
+    const fixEl=document.createElement('div');
+    fixEl.className='cprbn-sc fixed pri ac-choice';
+    fixEl.textContent=acChoice.to;
+    fixEl.addEventListener('click',()=>acceptAcChoice('fix'));
+    ribbonEl.append(origEl,fixEl);
+    return;
+  }
+  // glideChoice: up to 4 candidates, already-decoded order (best first); centre
+  // the top pick with alternates flanking it, mirroring the autocorrect pair's
+  // "equidistant from centre" layout at any candidate count.
+  const {cands,cap}=glideChoice;
+  const disp=w=>cap?w.charAt(0).toUpperCase()+w.slice(1):w;
+  const mk=(word,isPrimary)=>{
+    const el=document.createElement('div');
+    el.className='cprbn-sc fixed ac-choice'+(isPrimary?' pri':'');
+    el.textContent=disp(word);
+    el.addEventListener('click',()=>{
+      if(word===cands[0]){ glideChoice=null; if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); refreshSugg(); return; }
+      // Guard against the text having moved on since (more typed, cursor moved) —
+      // lastGlideOut only names what to delete when it's still exactly what's
+      // right before the cursor; otherwise this would delete the WRONG text.
+      if(!lastGlideOut||!typedBuffer.endsWith(lastGlideOut+' ')){ glideChoice=null; refreshSugg(); return; }
+      if(bridge) for(let i=0;i<lastGlideOut.length+1;i++) bridge.deleteBack();
+      typedBuffer=typedBuffer.slice(0,-(lastGlideOut.length+1));
+      glideChoice=null;
+      commitGlideWord(word,cap);
+    });
+    return el;
+  };
+  const ordered = cands.length>=3 ? [cands[1],cands[0],cands[2]] : cands.length===2 ? [cands[1],cands[0]] : [cands[0]];
+  ordered.forEach(w=>ribbonEl.appendChild(mk(w,w===cands[0])));
 }
 
 /* ── Phase 5 — on-device AI (Gemini Nano via ML Kit) ───────────────── */
@@ -4472,6 +4566,7 @@ function setEmojiCat(i){
   paintEmojiMode(); refreshSugg();
 }
 function typeChar(ch, forceUpper){
+  glideChoice=null;   // typing on invalidates a pending glide-decode choice
   const out=/[a-zA-Z]/.test(ch)?((forceUpper||shiftOn)?ch.toUpperCase():ch.toLowerCase()):ch;
   emitChar(out);
   typedBuffer+=out;
@@ -4748,7 +4843,7 @@ function checkAutoCap(){
  *  no longer at a sentence start (fixes shift sticking on after a cursor jump). */
 function onCursorContext(before){
   before = before || '';
-  lastCorrection=null;   // caret moved; the undo window no longer applies
+  acChoice=null; glideChoice=null;   // caret moved; the pending choice no longer applies
   typedBuffer = before;
   const m = before.match(/[A-Za-z']+$/);
   curWord = m ? m[0].toLowerCase() : '';
@@ -4774,7 +4869,7 @@ function fixLoneI(){
 }
 function onLetter(k){
   if(cursorModeOn) return;
-  lastCorrection=null;   // typing on closes the one-backspace undo window
+  acChoice=null; glideChoice=null;   // typing on closes the pending-choice window
   const ch=altOn?(k.a||k.p):k.p;
   const out=altOn?ch:(shiftOn?ch.toUpperCase():ch.toLowerCase());
   if(bridge) bridge.commitText(out);
@@ -4787,22 +4882,28 @@ function onLetter(k){
   if(altOn&&!altLock) setAlt(false);
 }
 function doDeleteBack(){
-  // Undo the last autocorrect: one backspace right after "word "→"fix " restores
-  // exactly what was typed and remembers not to correct it again this session.
-  if(lastCorrection){
-    const to=lastCorrection.to;
-    if(typedBuffer.endsWith(to+' ')){
-      const from=lastCorrection.lead
-        ? lastCorrection.from.charAt(0).toUpperCase()+lastCorrection.from.slice(1)
-        : lastCorrection.from;
-      if(bridge){ for(let i=0;i<to.length+1;i++) bridge.deleteBack(); bridge.commitText(from); }
-      typedBuffer=typedBuffer.slice(0,-(to.length+1))+from;
-      curWord=from.toLowerCase();
-      lastCorrection=null;
-      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del');
+  // Undo the last autocorrect: one backspace right after "word "→"fix " is the
+  // fast-path into the SAME choice a chip tap makes (see acceptAcChoice).
+  if(acChoice&&(typedBuffer.endsWith(acChoice.to+' ')||typedBuffer===acChoice.to)){
+    acceptAcChoice('orig'); return;
+  }
+  acChoice=null;
+  // An auto-paired bracket/quote with nothing typed between the two halves
+  // (cursor sits right between them) backspaces as ONE unit — otherwise the
+  // opener alone gets deleted and the closer is stranded to the right of the
+  // cursor with nothing left to pair with, forcing a separate forward-delete
+  // or cursor-drag to clean up (reported: "#:(" -> "#:()" -> backspace ->
+  // stray ")" left dangling).
+  const justBefore=typedBuffer.slice(-1);
+  const pairedClose=PAIRS[justBefore]||(QUOTES[justBefore]?justBefore:null);
+  if(CFG.autoPair&&pairedClose&&bridge&&bridge.textAfterCursor&&bridge.deleteForward){
+    let after=''; try{ after=bridge.textAfterCursor(1)||''; }catch(e){}
+    if(after===pairedClose){
+      bridge.deleteBack(); bridge.deleteForward();
+      typedBuffer=typedBuffer.slice(0,-1);
+      if(curWord.length) curWord=curWord.slice(0,-1);
       refreshSugg(); return;
     }
-    lastCorrection=null;
   }
   if(bridge) bridge.deleteBack();
   if(typedBuffer.length) typedBuffer=typedBuffer.slice(0,-1);
@@ -5166,8 +5267,22 @@ function applyConfig(cfg){
   // closes it with no way back in until the user reopens it manually. Note
   // whether it was open first and restore it on the same tab afterward.
   const clipWasOpen=!!(clipPanelEl&&clipPanelEl.classList.contains('show'));
-  if(portMode){ computeLayout(); buildPortrait(); scalePortrait(); refreshSugg();
-    if(clipWasOpen) showClipboard(); }
+  if(portMode){
+    computeLayout();
+    // applyConfig() fires on every routine config push (ambient-light glyph
+    // brightness, Settings changes, permission grants…), often several times
+    // over a real session — a single uncaught exception partway through a
+    // rebuild (a bad custom rowItems string, an edge-case in a less-common
+    // key style, etc.) would otherwise abort this whole function, silently
+    // leaving ribbonEl/curWord wherever the throw caught them: text keeps
+    // committing fine (that's native-side), but the suggestion strip is stuck
+    // showing stale content for the rest of the session with no visible error
+    // anywhere. Isolating just the rebuild means one bad build can't also take
+    // down scalePortrait/refreshSugg/the tools-panel restore below with it.
+    try{ buildPortrait(); }catch(e){ console.error('buildPortrait failed, suggestion strip may be stale until the next rebuild:',e); }
+    scalePortrait(); refreshSugg();
+    if(clipWasOpen) showClipboard();
+  }
   else if(landPortActive){ buildLandPort(); }
   // Switch to/from the numpad as the focused field type changes (round-trip, so
   // reusing the WebView across fields lands in the right mode without a reload).
@@ -6075,7 +6190,7 @@ function renderZoomReopen(host, regionTop){
   chip.textContent='✎ Stickers';
   chip.style.top=(regionTop-64)+'px';
   chip.addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation();
-    zoomOpen=true; if(portMode){ buildPortrait(); scalePortrait(); } });
+    zoomOpen=true; if(portMode){ try{ buildPortrait(); }catch(e){ console.error('buildPortrait failed:',e); } scalePortrait(); } });
   host.appendChild(chip);
 }
 function renderZoomEditor(host, regionTop, regionH){
@@ -6198,7 +6313,7 @@ function scalePortrait(){
 function setOneHand(mult,side){
   CFG.oneHandMult=mult; if(side) CFG.oneHandSide=side;
   if(bridge&&bridge.setOneHand) bridge.setOneHand(mult, CFG.oneHandSide);
-  if(portMode){ computeLayout(); buildPortrait(); scalePortrait(); refreshSugg(); }
+  if(portMode){ computeLayout(); try{ buildPortrait(); }catch(e){ console.error('buildPortrait failed:',e); } scalePortrait(); refreshSugg(); }
 }
 function cycleOneHand(){
   const next={0:2,2:3,3:4,4:0}[CFG.oneHandMult||0];
@@ -8275,35 +8390,6 @@ function decodeGlide(visited){
   return scored.slice(0,4).map(x=>x.w);
 }
 
-function showGlideRibbon(cands){
-  if(!ribbonEl||!cands.length) return;
-  ribbonEl.className='cprbn';   // clean (non-scrolling) chips so they render reliably
-  ribbonEl.innerHTML='';
-  ribbonEl.style.display='flex';
-  const cap=shiftOn||capsLock||typedBuffer.length===0||/[.!?]\s+$/.test(typedBuffer)||/\n$/.test(typedBuffer);
-  const mkGItem=(word,isPrimary)=>{
-    const text=cap?word.charAt(0).toUpperCase()+word.slice(1):word;
-    const el=document.createElement('div');
-    el.className='cprbn-item'+(isPrimary?' primary':'');
-    el.textContent=text;
-    // tapping an alternative swaps it for the word glide just auto-typed
-    el.addEventListener('click',()=>{
-      if(lastGlideOut&&bridge){ for(let i=0;i<lastGlideOut.length+1;i++) bridge.deleteBack();
-        typedBuffer=typedBuffer.slice(0,-(lastGlideOut.length+1)); }
-      commitGlideWord(word,cap);
-    });
-    return el;
-  };
-  const sep=()=>{ const s=document.createElement('div'); s.className='cprbn-sep'; return s; };
-  if(cands.length===1){
-    ribbonEl.append(mkGItem(cands[0],true));
-  } else if(cands.length===2){
-    ribbonEl.append(mkGItem(cands[0],true), sep(), mkGItem(cands[1],false));
-  } else {
-    ribbonEl.append(mkGItem(cands[1],false), sep(), mkGItem(cands[0],true), sep(), mkGItem(cands[2],false));
-  }
-}
-
 let lastGlideOut='', glideCommitAt=0;
 function commitGlideWord(word,cap){
   glideCommitAt=Date.now();   // suppress per-key gesture fallout from the same touch
@@ -8504,10 +8590,15 @@ function attachSwipeGesture(kb){
       clearGlideTrail();
       if(cands.length){
         // auto-type the best match immediately (real glide-typing); alternatives
-        // stay in the strip so you can tap a different word to swap it in.
+        // stay pinned in the strip (glideChoice, rendered by renderPendingChoice)
+        // so you can tap a different word to swap it in — set BEFORE the
+        // refreshSugg() inside commitGlideWord runs, so that first render
+        // already shows the alternatives instead of a stray punct-strip/normal
+        // render that a later refreshSugg() (e.g. a cursor-context resync) used
+        // to clobber this with before the user got a chance to see it.
         const cap=shiftOn||capsLock||typedBuffer.length===0||/[.!?]\s+$/.test(typedBuffer)||/\n$/.test(typedBuffer);
+        glideChoice=cands.length>1?{cands,cap}:null;
         commitGlideWord(cands[0],cap);
-        if(cands.length>1) showGlideRibbon(cands);
       }
     } else if(glideStartKey){
       clearGlideTrail();
@@ -8580,7 +8671,7 @@ function attachSwipeGesture(kb){
     halves.style.display='none';
     pk.classList.add('show');
     document.body.classList.add('dock');
-    buildPortrait();
+    try{ buildPortrait(); }catch(e){ console.error('buildPortrait failed on boot:',e); }
     new ResizeObserver(scalePortrait).observe(pk);
     addEventListener('resize',scalePortrait);
     refreshSugg();
