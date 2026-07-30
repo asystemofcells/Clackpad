@@ -83,3 +83,9 @@ Implemented: `WorkbenchHandoff.kt`, `ClackpadHapticStore.kt`, the
 intent-filters. **Not yet verified:** Android compilation and on-device
 haptic playback — no SDK or device was available in the environment this was
 built in. Build and test on a real Android 12+ device before shipping.
+
+A step-by-step on-device checklist (launch, round trip, playback comparison,
+fallback behavior, a regression sweep, and how to reach the roles/paths that
+have no UI entry point yet) lives in the Workbench repo at
+`docs/CLACKPAD_MANUAL_TEST_PLAN.md` (`mbaliga/hnm_playground`) — it covers
+both apps together, so it's kept there rather than duplicated here.
