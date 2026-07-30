@@ -3215,15 +3215,8 @@ class SettingsActivity : Activity() {
         add(appCard("ic_tipjar", "Tip Jar", "If Clackpad's useful to you, buy me a coffee.",
             "https://ko-fi.com/asystemofcells", d))
 
-        add(sectionHeader("More from mdhv", d))
-        add(appCard("ic_animalcules_real", "Animalcules", "A living world of microbes in your pocket.",
-            "https://mdhv.xyz/animalcules", d))
-        add(appCard("ic_mdhv_real", "Fonebrew", "A real code editor & LLM playground for mobile.",
-            "https://fonebrew.app", d))
-        add(appCard("ic_mdhv_real", "Nooz", "A news app from mdhv.",
-            "https://asystemofcells.dev/Nooz", d))
-        add(appCard("ic_mdhv_real", "Odyssey", "Live wallpaper.", null, d))
-        add(appCard("ic_mdhv_real", "Hyle", "Live wallpaper.", null, d))
+        add(sectionHeader("More from asystemofcells", d))
+        add(appShowcaseCoverflow(d))
 
         add(sectionHeader("Links", d))
         add(stepLink("Website: mdhv.xyz", "https://mdhv.xyz", d))
@@ -3314,6 +3307,60 @@ class SettingsActivity : Activity() {
             })
         }
         return row
+    }
+
+    /** One app's icon tile for the showcase coverflow below — the same rounded
+     *  gradient tile appCard() uses, just sized to the coverflow's slot instead
+     *  of a fixed 48dp. Dimmed for "Soon" apps (no url yet), matching appCard's
+     *  own alpha treatment for those rows. */
+    private fun appTile(iconRes: String, sizePx: Int, dimmed: Boolean, d: Float): View {
+        val tile = android.widget.FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = sizePx * 0.27f
+                colors = intArrayOf(0xFF2A2740.toInt(), 0xFF15131F.toInt())
+                orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                setStroke((1*d).toInt(), 0x33FFFFFF)
+            }
+            if (dimmed) alpha = 0.55f
+        }
+        if (iconRes.endsWith("_real")) {
+            val resId = resources.getIdentifier(iconRes, "drawable", packageName)
+            tile.clipToOutline = true
+            if (resId != 0) tile.addView(ImageView(this).apply {
+                setImageResource(resId); scaleType = ImageView.ScaleType.CENTER_CROP
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            })
+        } else {
+            tile.addView(iconView(iconRes, (sizePx*0.5f/d).toInt(), FG, d).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    (sizePx*0.5f).toInt(), (sizePx*0.5f).toInt(), Gravity.CENTER)
+            })
+        }
+        return tile
+    }
+
+    /** "More from asystemofcells" as a real coverflow (reuses the same
+     *  coverflowStrip physics as the cursor/colour pickers): scroll to browse,
+     *  tap an icon to open its link. "Soon" apps (no link yet) show dimmed and
+     *  do nothing when tapped, same as appCard's disabled state did. */
+    private fun appShowcaseCoverflow(d: Float): View {
+        data class ShowcaseApp(val icon: String, val name: String, val url: String?)
+        val apps = listOf(
+            ShowcaseApp("ic_animalcules_real", "Animalcules", "https://mdhv.xyz/animalcules"),
+            ShowcaseApp("ic_mdhv_real", "Fonebrew", "https://fonebrew.app"),
+            ShowcaseApp("ic_mdhv_real", "Nooz", "https://asystemofcells.dev/Nooz"),
+            ShowcaseApp("ic_mdhv_real", "Odyssey", null),
+            ShowcaseApp("ic_mdhv_real", "Hyle", null)
+        )
+        val items = apps.map { Triple(it.name, it.name, false) }
+        return coverflowStrip(items, 0,
+            render = { value, sizePx, _ -> appTile(apps.first { it.name == value }.icon, sizePx, apps.first { it.name == value }.url == null, d) },
+            onPick = { value ->
+                val url = apps.first { it.name == value }.url
+                if (url != null) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            },
+            onCustom = {}, d = d)
     }
 
     // ════════════════════════════════════════════════════════════════════════
