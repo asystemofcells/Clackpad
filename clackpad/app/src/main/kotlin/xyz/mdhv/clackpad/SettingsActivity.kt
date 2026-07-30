@@ -492,7 +492,7 @@ class SettingsActivity : Activity() {
         SearchEntry("typing", "Extra dictionaries", "Extra Dictionaries", "tech slang names words packs vocabulary"),
         SearchEntry("typing", "Personal dictionary", "Personal Dictionary", "my words custom add learn vocabulary"),
         SearchEntry("typing", "Never correct", "Never Correct", "exceptions dont change ignore words blacklist"),
-        SearchEntry("typing", "Second language", "Second Language", "bilingual spanish french german hindi language multilingual hinglish spanglish code-switching code-mixing mixed"),
+        SearchEntry("typing", "Second language", "Second Language", "bilingual spanish french german hindi tagalog tamil malayalam japanese korean chinese language multilingual hinglish spanglish taglish tanglish manglish japanglish konglish chinglish code-switching code-mixing mixed"),
         SearchEntry("typing", "Voice, stickers and sign", "Voice, Stickers & Sign", "dictation speech speak microphone sign signature stickers"),
         SearchEntry("typing", "Transform tab", "Voice, Stickers & Sign", "uppercase lowercase title camel snake kebab pascal constant case url base64 json encode decode sort dedupe lines"),
         SearchEntry("typing", "Dev tab", "Voice, Stickers & Sign", "code symbols punctuation ligatures arrow fat arrow triple equals not equals brackets braces dev symbol row programming"),
@@ -1854,7 +1854,9 @@ class SettingsActivity : Activity() {
             Triple("off", "En", "English"), Triple("hi", "Hi", "Hindi"), Triple("es", "Es", "Spanish"),
             Triple("fr", "Fr", "French"), Triple("de", "De", "German"), Triple("it", "It", "Italian"),
             Triple("pt", "Pt", "Portuguese"), Triple("nl", "Nl", "Dutch"), Triple("pl", "Pl", "Polish"),
-            Triple("tr", "Tr", "Turkish"), Triple("id", "Id", "Indonesian"), Triple("ro", "Ro", "Romanian"))
+            Triple("tr", "Tr", "Turkish"), Triple("id", "Id", "Indonesian"), Triple("ro", "Ro", "Romanian"),
+            Triple("tl", "Tl", "Tagalog"), Triple("ta", "Ta", "Tamil"), Triple("ml", "Ml", "Malayalam"),
+            Triple("ja", "Ja", "Japanese"), Triple("ko", "Ko", "Korean"), Triple("zh", "Zh", "Chinese"))
         val scroller = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
         }
@@ -2256,7 +2258,7 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Never Correct", d, "Words autocorrect must leave exactly as typed (they will not be suggested). Type a word and hit space to add it — tap the × on any chip to remove it. Words you revert an autocorrect fix on (tapping your original spelling in the suggestion strip) land here automatically too."))
         add(tagChipField("no_correct", d, "ok, teh…"))
 
-        add(sectionHeader("Second Language", d, "For code-mixed typing like Hinglish or Spanglish — pick the language you switch into mid-sentence. Suggestions interleave English with it, and autocorrect/swipe-typing both know its words too, so they're never mistaken for English typos. All on-device, same Latin layout."))
+        add(sectionHeader("Second Language", d, "For code-mixed typing like Hinglish, Spanglish, Taglish, Tanglish, Manglish, Japanglish, Konglish or Chinglish — pick the language you switch into mid-sentence. Suggestions interleave English with it, and autocorrect/swipe-typing both know its words too, so they're never mistaken for English typos. All on-device, same Latin layout — Tamil, Malayalam and the East Asian entries are the common informal romanized/loanword spellings people actually type, not native script."))
         add(langChips(d))
 
         add(sectionHeader("Voice, Stickers & Sign", d))

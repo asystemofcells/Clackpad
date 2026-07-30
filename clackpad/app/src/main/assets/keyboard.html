@@ -2834,44 +2834,1121 @@ const WORDS_ES=("el la los las un una unos unas de en que es son está están po
 "vieja viejas viejo viejos viendo viene vienen vienes viento vieron vimos viniendo "+
 "vinieron vinimos viniste vino vio viste visto volvemos volviendo volviste volvió volví "+
 "voy vuelto vuelve vuelven vuelves vuelvo wey wifi ya yendo zapatos ánimo él éramos íbamos").split(' ');
-const WORDS_FR=("le la les un une des de du en que qui est sont être avoir et ou mais donc car "+
-"je tu il elle nous vous ils elles me te se mon ton son notre votre leur ce cette ces "+
-"bonjour salut merci oui non pour avec sans dans sur sous chez très bien mal beaucoup peu "+
-"aujourd hier demain maintenant toujours jamais aussi ici la maison eau temps travail ami "+
-"amour famille jour nuit bon grand petit faire pouvoir vouloir savoir aller venir voir dire").split(' ');
-const WORDS_DE=("der die das ein eine und oder aber denn ich du er sie es wir ihr mich dich sich "+
-"mein dein sein unser euer ihr dieser diese dieses hallo danke ja nein bitte für mit ohne "+
-"in auf unter sehr gut schlecht viel wenig heute gestern morgen jetzt immer nie auch hier "+
-"haus wasser zeit arbeit freund liebe tag nacht gross klein machen können wollen wissen "+
-"gehen kommen sehen sagen haben werden müssen sollen dürfen schön natürlich vielleicht").split(' ');
-const WORDS_IT=("il lo la i gli le un uno una di da in con su per tra che chi è sono essere avere "+
-"e o ma però perché quando dove quale molto poco bene male ciao grazie si no prego oggi "+
-"ieri domani adesso sempre mai anche qui casa acqua tempo lavoro amico amore famiglia "+
-"giorno notte buono grande piccolo fare potere volere sapere andare venire vedere dire").split(' ');
-const WORDS_PT=("o a os as um uma uns umas de do da em no na que quem qual é são ser ter estar "+
-"e ou mas porque quando onde muito pouco bem mal olá oi obrigado sim não por para com sem "+
-"hoje ontem amanhã agora sempre nunca também aqui casa água tempo trabalho amigo amor "+
-"família dia noite bom grande pequeno fazer poder querer saber ir vir ver dizer").split(' ');
-const WORDS_NL=("de het een en of maar want ik jij hij zij wij jullie mij jou mijn jouw zijn haar "+
-"deze dit die dat hallo dank ja nee alsjeblieft voor met zonder in op onder zeer goed slecht "+
-"veel weinig vandaag gisteren morgen nu altijd nooit ook hier huis water tijd werk vriend "+
-"liefde dag nacht groot klein maken kunnen willen weten gaan komen zien zeggen hebben worden").split(' ');
-const WORDS_PL=("i lub ale bo ja ty on ona my wy mnie ciebie mój twój jego jej ten ta to tamto "+
-"cześć dziękuję tak nie proszę dla z bez w na pod bardzo dobrze źle dużo mało dziś wczoraj "+
-"jutro teraz zawsze nigdy też tutaj dom woda czas praca przyjaciel miłość dzień noc duży "+
-"mały robić móc chcieć wiedzieć iść przyjść widzieć mówić mieć być").split(' ');
-const WORDS_TR=("ve veya ama çünkü ben sen o biz siz onlar beni seni benim senin onun bizim "+
-"bu şu o merhaba teşekkür evet hayır lütfen için ile olmadan içinde üstünde altında çok "+
-"iyi kötü az bugün dün yarın şimdi her zaman asla burada ev su zaman iş arkadaş aşk gün "+
-"gece büyük küçük yapmak olmak istemek bilmek gitmek gelmek görmek söylemek var yok").split(' ');
-const WORDS_ID=("dan atau tapi karena saya kamu dia kami kita kalian mereka aku ini itu yang "+
-"halo terima kasih ya tidak tolong untuk dengan tanpa di pada bawah sangat baik buruk banyak "+
-"sedikit hari ini kemarin besok sekarang selalu tidak pernah juga sini rumah air waktu kerja "+
-"teman cinta hari malam besar kecil membuat bisa mau tahu pergi datang lihat bilang ada").split(' ');
-const WORDS_RO=("și sau dar pentru că eu tu el ea noi voi ei ele mine tine meu tău său nostru "+
-"acest această acel salut mulțumesc da nu te rog cu fără în pe sub foarte bine rău mult puțin "+
-"azi ieri mâine acum mereu niciodată și aici casă apă timp muncă prieten dragoste zi noapte "+
-"mare mic face putea vrea ști merge veni vedea spune avea fi").split(' ');
+const WORDS_FR=("le la les un une des de du en que qui est sont être avoir et ou mais donc car je tu il elle nous "+
+"vous ils elles me te se mon ton son notre votre leur ce cette ces bonjour salut merci oui non pour "+
+"avec sans dans sur sous chez très bien mal beaucoup peu aujourd hier demain maintenant toujours "+
+"jamais aussi ici maison eau temps travail ami amour famille jour nuit bon grand petit faire pouvoir "+
+"vouloir savoir aller venir voir dire on moi toi lui eux y cela ça ceci celui celle ceux celles ma "+
+"mes ta tes sa ses nos vos leurs quoi dont où lequel laquelle lesquels lesquelles à au aux ne pas "+
+"plus rien personne aucun aucune nul nulle suis es sommes êtes étais était étions étiez étaient "+
+"serai seras sera serons serez seront serais serait soit soyez soyons été étant c'est ai as a avons "+
+"avez ont avais avait avions aviez avaient aurai auras aura aurons aurez auront aurais aurait eu aie "+
+"ayons ayez ayant vais vas va allons allez vont allais allait irai iras ira iront irais irait aille "+
+"allé allée fais fait faisons faites font faisais faisait ferai feras fera feront ferais ferait "+
+"fasse faisant peux peut pouvons pouvez peuvent pouvais pouvait pourrai pourras pourra pourrais "+
+"pourrait puisse pu veux veut voulons voulez veulent voulais voulait voudrai voudras voudra voudrais "+
+"voudrait veuille voulu dois doit devons devez doivent devais devait devrai devras devra devrais "+
+"devrait dû due sais sait savons savez savent savais savait saurai sauras saura saurais saurait "+
+"sache su viens vient venons venez viennent venais venait viendrai viendras viendra viendrais "+
+"viendrait venu venue dis dit disons dites disent disais disait dirai diras dira dirais dirait dite "+
+"vois voit voyons voyez voient voyais voyait verrai verras verra verrais verrait vu vue prends prend "+
+"prenons prenez prennent prenais prenait prendrai prendras prendra prendrais prendrait pris prise "+
+"mets met mettons mettez mettent mettais mettait mettrai mettras mettra mettrais mettrait mis mise "+
+"pars part partons partez partent partais partait partirai partira partirait parti partie sors sort "+
+"sortons sortez sortent sortais sortait sortirai sortira sortirait sorti sortie donne donnes donnait "+
+"donné parle parles parlait parlé pense penses pensait pensé trouve trouves trouvait trouvé regarde "+
+"regardes regardait regardé aime aimes aimait aimé comprends comprend comprenait compris connais "+
+"connaît connaissait connu crois croit croyait cru arrive arrives arrivait arrivé reste restes "+
+"restait resté passe passes passait passé demande demandes demandait demandé semble semblait semblé "+
+"laisse laisses laissait laissé tiens tient tenait tenu entends entend entendait entendu attends "+
+"attend attendait attendu réponds répond répondait répondu sens sent sentait senti rends rend "+
+"rendait rendu perds perd perdait perdu vis vit vivait vécu travaille travailles travaillait "+
+"travaillé mange manges mangeait mangé bois boit buvait bu dors dort dormait dormi écris écrit "+
+"écrivait lis lit lisait lu achète achètes achetait acheté cherche cherches cherchait cherché essaie "+
+"essaies essayait essayé joue joues jouait joué appelle appelles appelait appelé commence commences "+
+"commençait commencé finis finit finissait fini choisis choisit choisissait choisi réussis réussit "+
+"réussi deviens devient devenait devenu faut fallait faudra fallu pleut pleuvait plu plaît plaisait "+
+"tombe tombes tombait tombé arrête arrêtes arrêtait arrêté continue continues continuait continué "+
+"change changes changeait changé ouvre ouvres ouvrait ouvert ferme fermes fermait fermé appartiens "+
+"appartient appartenu rappelle rappelles rappelait rappelé oublie oublies oubliait oublié montre "+
+"montres montrait montré apprends apprend apprenait appris gagne gagnes gagnait gagné utilise "+
+"utilises utilisait utilisé propose proposes proposait proposé décide décides décidait décidé "+
+"accepte acceptes acceptait accepté refuse refuses refusait refusé paie paies payait payé coûte "+
+"coûtait coûté vends vend vendait vendu livre livres livrait livré répète répètes répétait répété "+
+"explique expliques expliquait expliqué discute discutes discutait discuté raconte racontes "+
+"racontait raconté occupe occupes occupait occupé prépare prépares préparait préparé souviens "+
+"souvient souvenait souvenu inquiète inquiètes inquiétait inquiété amuse amuses amusait amusé marche "+
+"marches marchait marché cours court courait couru saute sautes sautait sauté lève lèves levait levé "+
+"assieds assied assis couche couches couchait couché réveille réveilles réveillait réveillé habille "+
+"habilles habillait habillé douche douches douchait douché lave laves lavait lavé brosse brosses "+
+"brossait brossé range ranges rangeait rangé nettoie nettoies nettoyait nettoyé espère espères "+
+"espérait espéré doute doutes doutait douté préfère préfères préférait préféré compte comptes "+
+"comptait compté manque manques manquait manqué sers sert servait servi suit suivait suivi tais tait "+
+"taisait rêve rêves rêvait rêvé pleure pleures pleurait pleuré souris sourit souriait souri ris rit "+
+"riait ri crie cries criait crié chante chantes chantait chanté danse danses dansait dansé nage "+
+"nages nageait nagé vole voles volait volé conduis conduit conduisait tourne tournes tournait tourné "+
+"pousse pousses poussait poussé tire tires tirait tiré casse casses cassait cassé construis "+
+"construit construisait détruis détruit détruisait réalise réalises réalisait réalisé crée crées "+
+"créait créé sauve sauves sauvait sauvé protège protèges protégeait protégé soigne soignes soignait "+
+"soigné guéris guérit guéri souffre souffres souffrait souffert respire respires respirait respiré "+
+"existe existes existait existé concerne concernait concerné signifie signifiait signifié suffit "+
+"suffisait suffi importe importait importé trop assez moins encore souvent parfois quelquefois "+
+"aujourd'hui bientôt tard tôt déjà enfin alors ensuite puis après avant pendant depuis dès là là-bas "+
+"partout ailleurs dedans dehors dessus dessous devant derrière par entre vers contre selon malgré "+
+"sauf jusque jusqu'à comme comment pourquoi quand combien ainsi cependant néanmoins toutefois "+
+"pourtant d'ailleurs bref voilà voici si peut-être sûrement vraiment absolument exactement justement "+
+"franchement honnêtement évidemment certainement probablement heureusement malheureusement "+
+"finalement actuellement récemment rapidement lentement doucement fort mieux pire presque environ "+
+"exprès gratuitement ensemble seulement notamment également surtout particulièrement spécialement "+
+"vite bonsoir coucou pardon désolé désolée bienvenue félicitations bravo dommage zut mince écoute "+
+"hein bah ben euh hum d'accord ok tant pis lundi mardi mercredi jeudi vendredi samedi dimanche "+
+"janvier février mars avril mai juin juillet août septembre octobre novembre décembre deux trois "+
+"quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize dix-sept dix-huit "+
+"dix-neuf vingt trente quarante cinquante soixante cent mille million premier première deuxième "+
+"troisième quatrième cinquième dernier dernière journée matin soir soirée semaine mois année heure "+
+"minute seconde homme femme enfant fille garçon amie amis amies mère père frère sœur maman papa "+
+"grand-père grand-mère oncle tante cousin cousine mari époux épouse fils chambre école ville pays "+
+"monde vie mort cœur tête main pied yeux œil visage corps feu air terre ciel soleil lune étoile mer "+
+"montagne rivière route rue voiture train avion bateau vélo argent prix chose gens monsieur madame "+
+"mademoiselle voix mot phrase langue page histoire question réponse idée problème raison façon "+
+"manière moment fois endroit place côté groupe équipe jeu musique film photo image couleur nombre "+
+"chiffre quantité niveau exemple cas sujet effet résultat cause condition situation état système "+
+"service société entreprise gouvernement loi droit force énergie matière produit client patron chef "+
+"directeur employé étudiant professeur docteur médecin avocat ingénieur grande petite bonne mauvais "+
+"mauvaise beau belle joli jolie jeune vieux vieille nouveau nouvelle ancien ancienne seul seule même "+
+"autre tout toute tous toutes chaque plusieurs quelques certain certaine différent différente "+
+"important importante difficile facile possible impossible vrai vraie faux fausse sûr sûre content "+
+"contente heureux heureuse triste fatigué fatiguée malade gentil gentille méchant méchante "+
+"intelligent intelligente drôle sympa cool super génial géniale magnifique superbe incroyable "+
+"terrible horrible bizarre étrange simple compliqué compliquée rapide lent lente cher chère gratuit "+
+"gratuite libre occupée prêt prête rouge bleu bleue vert verte jaune noir noire blanc blanche gris "+
+"grise rose violet violette marron bras jambe dos ventre oreille nez bouche dent cheveux doigt "+
+"épaule genou pain vin café thé lait sucre sel poivre fromage viande poisson légume fruit pomme "+
+"orange banane gâteau chocolat soupe salade œuf beurre riz pâtes appartement bureau magasin "+
+"restaurant hôpital gare aéroport hôtel banque église parc jardin plage forêt petit-déjeuner "+
+"déjeuner dîner goûter week-end vacances anniversaire fête cadeau téléphone message appel internet "+
+"ordinateur écran clavier réseau vidéo boulot job métier carrière monnaie carte facture impôt "+
+"salaire santé maladie médicament fatigue douleur sport football tennis natation course lecture "+
+"cinéma théâtre concert exposition climat pluie neige vent nuage orage chaleur froid banlieue "+
+"quartier centre-ville campagne billet valise passeport douane ").split(' ');
+const WORDS_DE=("der die das ein eine und oder aber denn ich du er sie es wir ihr mich dich sich mein dein sein "+
+"unser euer dieser diese dieses hallo danke ja nein bitte für mit ohne in auf unter sehr gut "+
+"schlecht viel wenig heute gestern morgen jetzt immer nie auch hier haus wasser zeit arbeit freund "+
+"liebe tag nacht gross klein machen können wollen wissen gehen kommen sehen sagen haben werden "+
+"müssen sollen dürfen schön natürlich vielleicht ab abend absicht absolut ach acht alle allerdings "+
+"alles als also alt am an andererseits anfang angst anruf antwort antworte antworten antwortest "+
+"antwortet antwortete apfel apotheke april arbeite arbeiten arbeitest arbeitet arbeitete art arzt "+
+"aufzug auge august aus ausschließlich auto außer außerdem außerhalb aß aßen bad bahnhof bald balkon "+
+"banane bank bargeld baum begann begannen beginne beginnen beginnst beginnt begonnen bei beim "+
+"beispiel beispielsweise berg beschäftigt besen besonders besprechung besuche besuchen besuchst "+
+"besucht besuchte bett bevor bezahle bezahlen bezahlst bezahlt bezahlte bier bild billig bin birne "+
+"bis bist bitteschön blatt bleibe bleiben bleibst bleibt blieb blieben blume boden brachte brachten "+
+"brauche brauchen brauchst braucht brauchte breit brief bringe bringen bringst bringt brot bruder "+
+"buch bus büro chance chatte chatten chattest chattet chattete chef circa computer dach dachte "+
+"dachten daher damit dankeschön darf darfst darum dass decke deine deinem deinen deiner denke denken "+
+"denkst denkt dennoch deshalb deswegen deutsch dezember dick dienstag ding dir direkt doch "+
+"donnerstag drei dreizehn dreißig dritte dumm dunkel durch durchschnittlich durfte durften durst "+
+"durstig dusche duschen duschst duscht duschte dünn dürft eben echt ehrlich ei eier eifersucht "+
+"eigentlich einerseits einfach einige eins einstellungen elf ende enden endet endete endlich "+
+"englisch entlang entscheide entscheiden entscheidest entscheidet entscheidung entschied entschieden "+
+"entschuldige entschuldigung entwicklung erde erfahrung erfolg erinnerung ernst erste erzähle "+
+"erzählen erzählst erzählt erzählte esse essen etwa etwas euch eure eurem euren eurer fahre fahren "+
+"fahrkarte fahrrad fahrstuhl falsch familie fand fanden farbe faul februar feierabend feiere feiern "+
+"feierst feiert feiertag feierte fenster ferien ferner fernseher fertig feuer film finde finden "+
+"findest findet firma fisch flasche fleisch fleißig fliege fliegen fliegst fliegt flog flogen "+
+"flughafen fluss folglich fortschritt foto frage fragen fragst fragt fragte frau frei freiheit "+
+"freitag freude freundin freundlich früher fuhr fuhren fuß fußball fährst fährt fünf fünfzehn "+
+"fünfzig gab gabel gaben ganz garten geantwortet gearbeitet gebe geben geblieben gebracht gebraucht "+
+"geburtstag gechattet gedacht gedanke geduld geduscht geendet gefahr gefahren gefeiert geflogen "+
+"gefragt gefunden gegangen gegeben gegen gegenwart gegenüber gegessen geglaubt gehabt gehasst gehe "+
+"geheimnis geholfen geholt gehst geht gehört geil gekauft geklickt gekocht gekommen gekonnt gekostet "+
+"gekämpft gelaufen geld gelebt gelegen gelernt gelesen geliebt gemacht gemietet gemusst gemüse genau "+
+"genial genommen genug geplant gepostet geputzt gerade gerechtigkeit geredet gereist gern gerne "+
+"gesagt geschafft geschaut geschenk geschichte geschickt geschlafen geschlossen geschrieben gesehen "+
+"gesellschaft gesessen gespart gespielt gesprochen gestanden gesund gesundheit geteilt getroffen "+
+"getrunken gewann gewannen gewartet gewaschen gewesen gewinne gewinnen gewinnst gewinnt gewohnt "+
+"gewollt gewonnen geworden gewusst gewählt gezahlt gezeigt gezogen geöffnet gibst gibt ging gingen "+
+"glas glaube glauben glaubst glaubt glaubte gleich glück glücklich gras groß grund gruppe habe habt "+
+"halb half halfen halt hand handtuch handy hasse hassen hasst hasste hast hat hatte hatten hattest "+
+"hattet hauptsächlich heiß helfe helfen hell herd herz hi hilfst hilft himmel hinter hmm hoch "+
+"hoffentlich hoffnung hole holen holst holt holte hotel hund hundert hunger hungrig hässlich "+
+"höchstens höflich höre hören hörst hört hörte idee ihm ihn ihnen ihre ihrem ihren ihrer im immerhin "+
+"innerhalb ins insbesondere insel insgesamt intelligent interessant internet irgendwann irgendwas "+
+"irgendwer irgendwie irgendwo isst ist jahr januar jede jedenfalls jeder jedes jedoch jemand jene "+
+"jener jenes job juli jung juni kaffee kalt kam kamen kann kannst kaputt kartoffel katze kaufe "+
+"kaufen kaufst kauft kaufte kein keine keinen keiner keller kind kinder kissen klar klasse klicke "+
+"klicken klickst klickt klickte klug koche kochen kochst kocht kochte koffer kollege kollegin "+
+"komisch komme kommst kommt komplett konnte konnten konntest konto kopf kosten kostet kostete krank "+
+"krankenhaus krankheit krass kreditkarte kuchen kultur kunde kundin kurz kämpfe kämpfen kämpfst "+
+"kämpft kämpfte käse könnt körper küche kühlschrank lag lagen lampe land lang langsam langweilig las "+
+"lasen laufe laufen laut lebe leben lebst lebt lebte leer leicht leider leise leistung lerne lernen "+
+"lernst lernt lernte lese lesen letzte letztlich licht lieben liebst liebt liebte lief liefen liege "+
+"liegen liegst liegt liest link luft lustig läufst läuft löffel lösung lüge mache machst macht "+
+"machte machten mag magst mai mal man manche mancher manchmal mann medizin meer mega mehr meine "+
+"meinem meinen meiner meines meinung meiste meistens mensch menschen messer miete mieten mietest "+
+"mietet mietete mikrowelle milch million mindestens minute mir misserfolg mittag mittagspause mitte "+
+"mittwoch mochte mochten moin monat mond montag motorrad mund musik muss musst musste mussten mutig "+
+"mutter märz möchte möchten möchtest möchtet mögen möglich möglichkeit mögt müde mühe müsst na nach "+
+"nachdem nachricht nachrichten nahm nahmen nase natur neben nehme nehmen nervös nett neu neun nicht "+
+"nichts niedrig niemand nimmst nimmt noch normal normalerweise november nudeln null nur nächste "+
+"nötig ob obendrein obst obwohl ofen offen oft ohr ok okay oktober oma opa ort ostern park party "+
+"passwort pause pech perfekt pfanne pferd pflanze plan plane planen planst plant plante platz "+
+"plötzlich politik poste posten postest postet postete problem profil prost putze putzen putzt "+
+"putzte quasi quittung radio raum rechnung rede reden redest redet redete regal regen reis reise "+
+"reisen reist reiste religion respekt restaurant reue richtig richtung risiko ruhig sache sage sagst "+
+"sagt sagte sagten sah sahen salz samstag sand satz sauber saß saßen schaffe schaffen schaffst "+
+"schafft schaffte scham schaue schauen schaust schaut schaute schicke schicken schickst schickt "+
+"schickte schlafe schlafen schlief schliefen schließe schließen schließlich schließt schloss "+
+"schlossen schläfst schläft schlüssel schmal schmerz schmutzig schnee schnell schokolade schon "+
+"schrank schreibe schreiben schreibst schreibt schrieb schrieben schuld schule schwach schwer "+
+"schwester schwierig sechs see sehe seid seife seine seinem seinen seiner seit seitdem seite sekunde "+
+"selber selbst selten seltsam september servus shampoo sicher sicherheit sieben siehst sieht sind "+
+"sitze sitzen sitzt sodass sofort sogar sohn soll sollst sollt sollte sollten sondern sonne sonntag "+
+"sorge sorgen sowie sowieso sozusagen spare sparen sparst spart sparte spaß spiegel spiel spiele "+
+"spielen spielst spielt spielte sport sprach sprache sprachen spreche sprechen sprichst spricht "+
+"später spülmaschine stadt stand standen stark statt staubsauger stehe stehen stehst steht stein "+
+"stern stolz strand straße straßenbahn stuhl stunde stück super suppe tasche tasse tausend tee teil "+
+"teile teilen teilst teilt teilte telefon teller teppich termin teuer ticket tier tisch tja tochter "+
+"toll topf total traf trafen trank tranken traum traurig traurigkeit treffe treffen treppe triffst "+
+"trifft trinke trinken trinkst trinkt trotz trotzdem tschüs tschüss typisch tür um umwelt ungefähr "+
+"unhöflich universität unmöglich unnötig uns unschuld unsere unserem unseren unserer unsicher urlaub "+
+"vater verabredung verantwortung verdiene verdienen verdienst verdient verdiente vergangenheit "+
+"vergaß vergaßen vergesse vergessen vergisst verkaufe verkaufen verkaufst verkauft verkaufte "+
+"verliere verlieren verlierst verliert verlor verloren verrückt versagen verstand verstanden "+
+"verstehe verstehen verstehst versteht versuche versuchen versuchst versucht versuchte vertrauen "+
+"verzeihung veränderung video viele vier vierzehn vierzig vogel voll vom von vor vorgestern vorhang "+
+"wach wahrheit wahrscheinlich wald wand wann war waren warm warst wart warte warten wartest wartet "+
+"wartete warum was wasche waschen waschmaschine wechselgeld weg wegen weihnachten weil wein weise "+
+"weiß weißt welche welcher welches welt wem wen wenige weniger wenigstens wenn wer werde werdet "+
+"weshalb wessen wetter wichtig wie wieso will willkommen willst wind wird wirklich wirst wirtschaft "+
+"wo woche wochenende woher wohin wohne wohnen wohnst wohnt wohnte wohnung wollt wollte wollten wort "+
+"wow wunder wurde wurden wurdest wurdet wusch wuschen wusste wussten wut wähle wählen wählst wählt "+
+"wählte während wäschst wäscht wütend zahle zahlen zahlst zahlt zahlte zahnbürste zahnpasta zehn "+
+"zeige zeigen zeigst zeigt zeigte zeitung ziehe ziehen ziehst zieht ziel ziemlich zimmer zog zogen "+
+"zu zucker zudem zufall zug zukunft zum zumindest zur zwanzig zwar zwei zweite zwischen zwölf äh ähm "+
+"ängstlich öffne öffnen öffnest öffnet öffnete über überhaupt übermorgen überraschung übrigens ").split(' ');
+const WORDS_IT=("il lo la i gli le un uno una di da in con su per tra che chi è sono essere avere e o ma però perché "+
+"quando dove quale molto poco bene male ciao grazie si no prego oggi ieri domani adesso sempre mai "+
+"anche qui casa acqua tempo lavoro amico amore famiglia giorno notte buono grande piccolo fare "+
+"potere volere sapere andare venire vedere dire a abbastanza abbia abbiamo abbiano abbiate accidenti "+
+"acque aerei aereo aeroporti aeroporto affinché agli agosto ah ai al alberi albero alcune alcuni "+
+"alla alle allo allora alta alto altra altre altri altrimenti altro amara amaro amica amiche amici "+
+"ancora andata andate andati andato andava andavamo andavano andavate andavi andavo andiamo andrai "+
+"andranno andrebbe andrebbero andrei andremmo andremo andreste andresti andrete andrà andrò animale "+
+"animali anni anno antipatica antipatico anzi aperta aperto appena appetito apre apri aprile aprire "+
+"apro aprono arance arancia arrabbiata arrabbiato arriva arrivano arrivare arrivata arrivate "+
+"arrivato arrivederci arrivi arriviamo arrivo ascolta ascoltano ascoltare ascoltato ascolti ascolto "+
+"aspetta aspettano aspettare aspettato aspetti aspetto attuale auguri autobus avesse avessero avessi "+
+"avete aveva avevamo avevano avevate avevi avevo avrai avranno avrebbe avrebbero avrei avremmo "+
+"avremo avreste avresti avrete avrà avrò avuta avute avuti avuto bagni bagno bambina bambine bambini "+
+"bambino banana banane banca banche bar bassa basso basta bastano bastare bastato beh bella belle "+
+"belli bello benché benissimo bere berrai berrà berrò beve beveva bevevo bevi bevo bevono bevuto "+
+"bicicletta biciclette birra birre bocca bocche boh brutta brutto buon buona buonanotte buonasera "+
+"buone buongiorno buoni caffè calda caldo camera camere cammina camminano camminare cammini cammino "+
+"cane cani canzone canzoni capelli capello capiamo capire capirò capisce capisci capisco capiscono "+
+"capite capito capiva capivo cara care cari carne carni caro case cattiva cattivo cavolo ce cento "+
+"cerca cercano cercare cercato cerchi cerco certamente certe certi certo chiama chiamano chiamare "+
+"chiamarsi chiamato chiami chiamo chiaro chiesa chiese chiude chiudere chiudi chiudo chiudono "+
+"chiunque chiusa chiuso ci ciascuno cibi cibo cieli cielo cinquanta cinque cioè circa città coi col "+
+"colore colori come cominci comincia cominciano cominciare cominciato comincio complicata complicato "+
+"compra comprano comprare comprato compri compro computer comunque congratulazioni contenta contento "+
+"conti conto contro corpi corpo corre correre corri corro corrono corsa corso corta corto cosa così "+
+"crede credere crederò credete credeva credevo credi crediamo credo credono creduto cucina cucine "+
+"cugina cugine cugini cugino cuore cuori curiosa curioso d'accordo dagli dai dal dalla dalle dallo "+
+"danno dappertutto darai dare darà darò data date dati dato dava davanti davi davo davvero debole "+
+"deboli decide decidere decidi decido decidono decisa deciso degli dei del della delle dello dentro "+
+"destra detta dette detti detto deve devi devo devono diamo dice dicembre diceva dicevi dicevo dici "+
+"diciamo diciannove diciassette diciotto dico dicono dieci dietro difficile difficili dimentica "+
+"dimenticano dimenticare dimenticato dimentichi dimentico dio dirai dirà dirò dite diventa diventano "+
+"diventare diventato diventi divento diversa diverso divertimento do dobbiamo dodici dolce dolci "+
+"domanda domande domenica donna donne dopo dopodomani dovere dovete doveva dovevi dovevo dovrai "+
+"dovrebbe dovrebbero dovrei dovremmo dovreste dovresti dovrà dovrò dovuto due dunque durante dà "+
+"eccetto ecco economica economico eh ehi entra entrano entrare entrato entri entro eppure era erano "+
+"eravamo eravate eri ero esatto esce esci esco escono esse essi euro evviva fa facce faccia facciamo "+
+"facciano facciate faccio faceva facevamo facevano facevate facevi facevo facile facili fai falsa "+
+"falso famiglie fanno farai faranno farebbe farebbero farei faremmo faremo fareste faresti farete "+
+"farà farò fate fatta fatte fatti fatto febbraio felice felici felicitazioni figli figlia figlie "+
+"figlio film finché finestra finestre finiamo finire finisce finisci finisco finiscono finita finite "+
+"finito finora fiore fiori fiume fiumi forse forte forti fortuna fortunatamente forza fosse fossero "+
+"fossi fossimo foto fra fratelli fratello fredda freddo frutta fuori futuro gatti gatto gennaio "+
+"gente gentile gentili giardini giardino gioca giocano giocare giocato giochi gioco giornale "+
+"giornali giorni giovane giovani giovedì giugno giusta giusto già grandi gratis guarda guardano "+
+"guardare guardato guardi guardo ha hai hanno ho idea idee importante importanti infatti infine "+
+"inizi inizia iniziano iniziare iniziato inizio inoltre insieme insomma intanto intelligente "+
+"intelligenti interessante interessanti internet invece io laghi lago larga largo lasci lascia "+
+"lasciano lasciare lasciato lascio latte lavora lavorano lavorare lavorato lavori legge leggere "+
+"leggi leggo leggono lei lenta lente lenti lento letta lettera lettere letti letto li libera libero "+
+"libri libro limone limoni lontano loro luglio lui luna lunedì lunga lungo lupo là lì macchina "+
+"macchine madre madri magari maggio maggiore mah malgrado malissimo mamma mangerò mangi mangia "+
+"mangiamo mangiano mangiare mangiate mangiato mangiava mangiavo mangio mani maniera mano mare mari "+
+"mariti marito martedì marzo massimo mattina mattine mela mele meno mentre mercati mercato mercoledì "+
+"mese mesi messa messaggi messaggio messo mette mettere metti metto mettono mi mia mie miei migliore "+
+"milione mille minimo minore minuti minuto mio modo mogli moglie molta molte molti moltissimo mondi "+
+"mondo montagna montagne morire morta morte morto muoio muoiono muore muori musica nasi naso "+
+"naturalmente nave navi ne neanche negli negozi negozio nella nelle nello nemmeno neppure nessuna "+
+"nessuno niente noi nome nomi nonna nonne nonni nonno nonostante normale normali nostra nostre "+
+"nostri nostro notti novanta nove novembre nulla numeri numero nuova nuovo né occhi occhio occupata "+
+"occupato ogni ognuno oh ok olio oltre ora ore orecchie orecchio ormai ospedale ospedali ottanta "+
+"ottimo otto ottobre ovunque ovvero ovviamente padre padri paese paesi paga pagano pagare pagato "+
+"paghi pago pane parecchi parecchie parecchio parla parlano parlare parlate parlato parlava parlavo "+
+"parlerai parlerà parlerò parli parliamo parlo parola parole parte parti partire partita partite "+
+"partito parto partono passato pasta patata patate peccato peggiore penna penne pensa pensano "+
+"pensare pensate pensato pensava pensavo penserò pensi pensiamo penso perciò perfino permesso "+
+"persino persona persone pesce pesci pessimo piacciamo piaccio piacciono piace piacere piacerebbe "+
+"piacete piaci piaciuto piazza piazze piccola piccole piccoli piede piedi piena pieno pigra pigro "+
+"pizza più poca poche pochi poiché pomeriggi pomeriggio pomodori pomodoro porta portano portare "+
+"portato porte porti porto possiamo posso possono posto potete poteva potevi potevo potrai potrebbe "+
+"potrebbero potrei potremmo potreste potresti potrà potrò potuto povera povero prende prendere "+
+"prendi prendo prendono preoccupata preoccupato presa presente preso presso presto prezzi prezzo "+
+"prima primo probabilmente problema problemi pronta pronto proprio prossimo pulita pulito puoi pure "+
+"purtroppo può qua qualche qualcosa qualcuno quali qualsiasi qualunque quanta quante quanti quanto "+
+"quaranta quarto quasi quattordici quattro quella quelle quelli quello questa queste questi questo "+
+"quindi quindici quinto raga ragazza ragazze ragazzi ragazzo raramente resta restano restare restato "+
+"resti resto ricca ricco ricorda ricordano ricordare ricordato ricordi ricordo rimane rimanere "+
+"rimango rimangono rimani rimasto risposta risposte ristorante ristoranti roba sa sabato sai sale "+
+"salute salve salvo sanno sapete sapeva sapevi sapevo sappiamo saprai saprà saprò saputo sarai "+
+"saranno sarebbe sarebbero sarei saremmo saremo sareste saresti sarete sarà sarò sbagliata sbagliato "+
+"scorso scritta scritto scrive scrivere scrivi scrivo scrivono scuola scuole scusa scusami scusi se "+
+"sebbene secondi secondo sedia sedici sedie sei sembra sembrano sembrare sembrato sembri sembro "+
+"semplice semplici sennò sente senti sentire sentirò sentito sentiva sentivo sento sentono senza "+
+"sera sere serve servire servito servono sessanta settanta sette settembre settimana settimane sia "+
+"siamo siano siate siccome sicura sicuramente sicuro siete silenzio simile simili simpatica "+
+"simpatico sinistra so soldi sole sopra sorella sorelle sotto speciale speciali spesso spiega "+
+"spiegano spiegare spiegato spieghi spiego sporca sporco sport squadra squadre sta stai stamattina "+
+"stanca stanco stanno stanotte starai stare starà starò stasera stata state stati stato stava stavi "+
+"stavo stavolta stazione stazioni stella stelle stessa stesse stessi stesso stiamo sto storia storie "+
+"strada strade strana strano stretta stretto studi studia studiano studiare studiato studio stupida "+
+"stupido sua subito sue sugli sulla sulle sullo suo suoi tanta tante tanti tantissimo tanto tardi "+
+"tavoli tavolo telefoni telefono tempi terza terzo tesoro testa teste ti torna tornano tornare "+
+"tornato torni torno tranne tre tredici treni treno trenta triste tristi troppa troppe troppi troppo "+
+"trova trovano trovare trovato trovi trovo tu tua tue tuo tuoi tutta tuttavia tutte tutti tutto "+
+"tuttora uffici ufficio uguale uguali uh ultimo undici università uomini uomo uscire uscita uscito "+
+"va vado vai vanno ve vecchia vecchio vede vedete vedeva vedevi vedevo vedi vediamo vedo vedono "+
+"vedrai vedrà vedrò veloce veloci vende vendere vendi vendo vendono venduto venerdì vengo vengono "+
+"veniamo venite veniva venivi venivo venti venuta venuti venuto vera veramente verdura verdure vero "+
+"verrai verrà verrò verso vi via viaggio vicino video vie viene vieni vini vino vissuto vista visto "+
+"vita vite vive vivere vivi vivo vivono vogliamo voglio vogliono voi volete voleva volevi volevo "+
+"volta voluto vorrai vorrebbe vorrei vorresti vorrà vorrò vostra vostre vostri vostro vuoi vuole "+
+"vuota vuoto zia zie zii zio zitto zucchero ").split(' ');
+const WORDS_PT=("o a os as um uma uns umas de do da em no na que quem qual é são ser ter estar e ou mas porque "+
+"quando onde muito pouco bem mal olá oi obrigado sim não por para com sem hoje ontem amanhã agora "+
+"sempre nunca também aqui casa água tempo trabalho amigo amor família dia noite bom grande pequeno "+
+"fazer poder querer saber ir vir ver dizer aberta aberto abraça abraço abre abrem abril abrimos "+
+"abriu abro acha acham achamos achava achei acho acontece acontecendo aconteceu acredita acreditei "+
+"acredito adeus adora adoro agosto ainda ajuda ajudei ajudo ajudou algum alguma algumas alguns ali "+
+"alta alto aluno além ama amarelo amiga amo amou anda andam andamos andei ando animal aniversário "+
+"ano antes apenas aquela aquelas aquele aqueles aquilo ar arroz assim através até avenida avó avô "+
+"azul açúcar aí bairro baixa baixo banana barata barato bastante bebe bebem bebemos bebi bebo beija "+
+"beijo beleza bem-vinda bem-vindo boa boas boca bonita bonito bons bora branco brava bravo braço "+
+"brinca brinco brincou brinquei burra burro cabelo cabeça cachorro cada cadeira café cai caio caiu "+
+"calma calmo calor calça caminho camisa canta canto cara caramba carne caro carro caso catorze cedo "+
+"celular cem certa certamente certo chama chamam chamamos chamei chamo chata chato chega chegam "+
+"chegamos chego chegou cheguei cheia cheio chora choro chorou chuva chá cidade cinco cinquenta cinza "+
+"claro coisa come comecei comem comemos comeu começa começam começamos começo começou comi comida "+
+"comigo como complicada complicado compra compram compramos comprei compro computador conforme "+
+"conhece conhecem conhecemos conheceu conheci conheço consegue consegui conseguiu consigo contigo "+
+"continua continuei continuo contra contudo cor coração corpo corre correm corremos correu corro "+
+"criança céu damos dança danço dava davam decide decidiu decido dei deixa deixam deixamos deixei "+
+"deixo deixou dela delas dele deles demais demos dente dentro depois deram desce desceu desculpa "+
+"desculpe desde desço deu deus devagar dez dezembro dezenove dezesseis dezessete dezoito diferente "+
+"diferentes difícil digo dinheiro direito diria dirá disse dissemos disseram dito diz dizem dizemos "+
+"dizendo dizia diziam doença dois domingo dor dorme dormem dormi dormimos dou doze durante durmo dá "+
+"dão ela elas ele eles embora empresa encontra encontram encontramos encontrei encontro encontrou "+
+"enquanto entende entendem entendemos entendeu entendi entendo entra entram entramos entre entrei "+
+"entretanto entro então era eram eras errada errado escola escolhe escolheu escolho escreve escreveu "+
+"escrevi escrevo escrito escritório espera esperam esperamos esperava esperei espero esporte esposa "+
+"esquece esqueci esqueço essa essas esse esses esta estado estamos estando estas estava estavam este "+
+"esteja estejam estes esteve estive estivemos estiveram estou estrela estuda estudante estudei "+
+"estudo estudou está estão eu existe existiu explica explico expliquei fala falam falamos falava "+
+"falei falo falou farei fará favor faz fazem fazemos fazendo fazia faziam faça façam faço fecha "+
+"fechada fecham fechamos fecho fechou feia feijão feio feito felicidade feliz festa fevereiro fez "+
+"fica ficam ficamos ficando ficava fico ficou filha filho filme fiquei fiz fizemos fizeram flor fogo "+
+"foi fome fomos fora foram forte foto fraca fraco frango frase fria frio fruta fui fácil ganha "+
+"ganhei ganho ganhou gato gente gorda gordo gosta gostam gostamos gostava gostei gosto governo grita "+
+"grito gritou guerra história homem hora hospital há ia iam ideia ido igreja imagina imagino "+
+"importante indo inteligente interessante internet irei irmã irmão irá isso isto jamais janeiro "+
+"janela jeito joga jogo jogou joguei jovem julho junho já laranja legal lei leio leite lembra "+
+"lembrei lembro lenta lento letra leu leva levam levamos leve levei levo levou lhe lhes li licença "+
+"liga ligo ligou liguei limpa limpo limão livro logo loja longe louca louco lua lugar lá lê língua "+
+"magra magro maio maior mais manda mandei mando mandou manhã mano mar marido marrom março massa mau "+
+"maus maçã me melhor menina menino menor menos mensagem mentira mercado mesa mesma mesmo meu meus "+
+"mil milhão mim minha minhas minuto mora morei moro morou morrendo morreu morri morte mostra mostrei "+
+"mostro muda mudei mudo mudou muitas muitos mulher mundo má más mãe mão médico mês música nada nado "+
+"namorada namorado nariz nascendo nasceu nasci nenhum nenhuma nos nossa nossas nosso nossos notícia "+
+"nova nove novembro noventa novo nós número obrigada odeia odeio oitenta oito olha olham olhamos "+
+"olhei olho onze orelha outra outras outro outros outubro ouve ouvi ouviu ouço paga pagamos pago "+
+"paguei pai palavra parabéns parece parecem parecemos pareceu pareço paro parou passa passam "+
+"passamos passarinho passei passo passou paz país peixe pele pensa pensam pensamos pensava pensei "+
+"penso pequena perco perde perdeu perdi pergunta perguntei pergunto perguntou perna perto pesada "+
+"pesado pessoa pimenta pior pobre pode podem podemos podendo poderia poderá podia podiam pois porquê "+
+"porta portanto porém posso pouca poucas poucos povo praia praça precisa precisei preciso presidente "+
+"preto preço prima primeiro primo problema professor provavelmente própria próprio pude pudemos "+
+"puderam pão pé péssima péssimo pôde qualquer quanta quantas quanto quantos quarenta quarta quarto "+
+"quase quatro queijo queira quente quer querem queremos querendo quererá queria queriam quero quinta "+
+"quinto quinze quis quisemos quiseram quê rapidamente realmente religião remédio responde respondeu "+
+"respondi respondo resposta ri rica rico rio riu rosa roupa roxo rua rápida rápido sabe sabem "+
+"sabemos sabendo sabia sabiam saem sai saio sal sapato saí saímos saúde se sede segue seguiu segunda "+
+"segundo sei seis seja sejam semana sendo sente sentem senti sentia sentimos seria seriam será serão "+
+"sessenta sete setembro setenta seu seus sexta show si sido sigo simples sinto sobe sobre sol somos "+
+"sou soube soubemos souberam sua suas subiu subo suja sujo sábado só tal talvez tanta tanto tarde "+
+"tchau te telefone tem temos tendo tenha tenham tenho tenta tentei tento tentou terceiro teria terra "+
+"terá terão terça teu teus teve ti tia tido time tinha tinham tio tipo tive tivemos tiveram toda "+
+"todas todo todos trabalha trabalham trabalhamos trabalhava trabalhei trago traz trazendo treze "+
+"trinta triste tristeza trouxe três tu tua tuas tudo tá tão têm tô universidade usa usei uso usou "+
+"vai valeu vamos vazia vazio veem veio vejo velha velho vem vemos vende vendem vendemos vendo venho "+
+"vento verdade verde vermelho vestido vi via viagem viam vida viemos vieram vim vimos vinha vinham "+
+"vinte viram visto viu vive vivem vivemos vivi vivo voa você volta voltam voltamos voltei volto voo "+
+"vou vá várias vários vão vê vêm vídeo árvore éramos és ótima ótimo ").split(' ');
+const WORDS_NL=("de het een en of maar want ik jij hij zij wij jullie mij jou mijn jouw zijn haar deze dit die dat "+
+"hallo dank ja nee alsjeblieft voor met zonder in op onder zeer goed slecht veel weinig vandaag "+
+"gisteren morgen nu altijd nooit ook hier huis water tijd werk vriend liefde dag nacht groot klein "+
+"maken kunnen willen weten gaan komen zien zeggen hebben worden u ze we hem hen hun ons onze uw zich "+
+"elkaar zo geen alle alles iets niets niemand iemand iedereen elk elke sommige meer meest minder "+
+"minst andere ander anders zelf zelfde ben bent is was waren geweest heb hebt heeft had hadden gehad "+
+"word wordt werd werden geworden kan kun kunt kon konden gekund wil wilt wilde wilden gewild zal "+
+"zult zullen zou zouden moet moeten moest moesten gemoeten mag mogen mocht mochten gemogen doe doet "+
+"doen deed deden gedaan ga gaat ging gingen gegaan kom komt kwam kwamen gekomen zie ziet zag zagen "+
+"gezien weet wist wisten geweten denk denkt denken dacht dachten gedacht zeg zegt zei zeiden gezegd "+
+"maak maakt maakte maakten gemaakt geef geeft geven gaf gaven gegeven neem neemt nemen nam namen "+
+"genomen vind vindt vinden vond vonden gevonden hoor hoort horen hoorde hoorden gehoord praat praten "+
+"praatte praatten gepraat spreek spreekt spreken sprak spraken gesproken loop loopt lopen liep "+
+"liepen gelopen sta staat staan stond stonden gestaan zit zitten zat zaten gezeten lig ligt liggen "+
+"lag lagen gelegen eet eten at aten gegeten drink drinkt drinken dronk dronken gedronken slaap "+
+"slaapt slapen sliep sliepen geslapen werkt werken werkte werkten gewerkt speel speelt spelen "+
+"speelde speelden gespeeld koop koopt kopen kocht kochten gekocht betaal betaalt betalen betaalde "+
+"betaalden betaald breng brengt brengen bracht brachten gebracht help helpt helpen hielp hielpen "+
+"geholpen begin begint beginnen begon begonnen leef leeft leven leefde geleefd blijf blijft blijven "+
+"bleef bleven gebleven val valt vallen viel vielen gevallen leer leert leren leerde leerden geleerd "+
+"lees leest lezen las lazen gelezen schrijf schrijft schrijven schreef schreven geschreven roep "+
+"roept roepen riep riepen geroepen kijk kijkt kijken keek keken gekeken luister luistert luisteren "+
+"luisterde geluisterd vraag vraagt vragen vroeg vroegen gevraagd antwoord antwoordt antwoorden "+
+"antwoordde geantwoord open opent openen opende geopend sluit sluiten sloot sloten gesloten begrijp "+
+"begrijpt begrijpen begreep begrepen probeer probeert proberen probeerde geprobeerd houd houdt "+
+"houden hield hielden gehouden laat laten liet lieten gelaten krijg krijgt krijgen kreeg kregen "+
+"gekregen wacht wachten wachtte gewacht gebruik gebruikt gebruiken gebruikte bel belt bellen belde "+
+"gebeld ken kent kennen kende gekend zoek zoekt zoeken zocht zochten gezocht vertel vertelt "+
+"vertellen vertelde verteld danken dankte gedankt vergeet vergeten vergat vergaten herinner "+
+"herinnert herinneren herinnerde herinnerd geloof gelooft geloven geloofde geloofd hoop hoopt hopen "+
+"hoopte gehoopt twijfel twijfelt twijfelen twijfelde getwijfeld voel voelt voelen voelde gevoeld "+
+"lach lacht lachen lachte gelachen huil huilt huilen huilde gehuild schreeuw schreeuwt schreeuwen "+
+"schreeuwde geschreeuwd zing zingt zingen zong zongen gezongen dans danst dansen danste gedanst rijd "+
+"rijdt rijden reed reden gereden vlieg vliegt vliegen vloog vlogen gevlogen zwem zwemt zwemmen zwom "+
+"zwommen gezwommen ren rent rennen rende gerend spring springt springen sprong sprongen gesprongen "+
+"kook kookt koken kookte gekookt bak bakt bakken bakte gebakken wast wassen waste gewassen poets "+
+"poetst poetsen poetste gepoetst ruim ruimt ruimen ruimde geruimd stop stopt stoppen stopte gestopt "+
+"eindig eindigt eindigen eindigde geëindigd start starten startte gestart verander verandert "+
+"veranderen veranderde veranderd aan van bij door over tussen achter na tot sinds tijdens tegen om "+
+"uit langs rond binnen buiten boven beneden volgens ondanks dankzij vanaf vanuit richting rondom "+
+"omtrent als omdat hoewel terwijl zodat tenzij mits dus toch echter daarom dan wanneer zodra nadat "+
+"voordat noch ofwel oftewel daar waar hoe waarom wat wie welke nog al soms vaak meestal misschien "+
+"natuurlijk gewoon eigenlijk trouwens inderdaad precies ongeveer bijna helemaal echt heel erg best "+
+"wel niet niks weer terug samen alleen apart snel langzaam direct meteen straks zometeen overmorgen "+
+"eergisteren vanmorgen vanavond vannacht vanmiddag vroeger later tegenwoordig binnenkort onlangs "+
+"steeds telkens plotseling ineens eindelijk tenslotte uiteindelijk verder zeker vast waarschijnlijk "+
+"absoluut totaal volledig speciaal vooral overigens twee drie vier vijf zes zeven acht negen tien "+
+"elf twaalf dertien veertien vijftien zestien zeventien achttien negentien twintig dertig veertig "+
+"vijftig zestig zeventig tachtig negentig honderd duizend miljoen eerste tweede derde vierde vijfde "+
+"laatste volgende vorige half kwart maandag dinsdag woensdag donderdag vrijdag zaterdag zondag "+
+"januari februari maart april mei juni juli augustus september oktober november december weekend "+
+"vakantie feestdag verjaardag hoi doei welkom alstublieft bedankt sorry pardon gefeliciteerd proost "+
+"smakelijk welterusten goedemorgen goedemiddag goedenavond goedenacht prima uitstekend geweldig "+
+"jammer helaas gelukkig oké oke nou tja hè joh nietwaar toedeloe daag thuis school week maand jaar "+
+"mens mensen vrouw man kind kinderen familie vrienden vriendin moeder vader broer zus oma opa zoon "+
+"dochter baby hond kat dier dieren brood kaas melk koffie thee bier wijn geld euro tafel stoel bed "+
+"deur raam auto fiets trein bus straat stad dorp land wereld zon regen wind sneeuw winter zomer "+
+"lente herfst hoofd hand handen voet voeten oog ogen oor oren mond neus hart lichaam boek telefoon "+
+"computer internet foto muziek film spel winkel markt restaurant café bar ziekenhuis dokter "+
+"universiteit baan bedrijf kantoor vergadering project probleem oplossing idee plan manier ding "+
+"dingen plek plaats kant kamer keuken badkamer tuin weg naam nummer adres papier pen potlood tas "+
+"broek jas schoen schoenen shirt jurk hoed bril horloge sleutel portemonnee rugzak koffer vliegtuig "+
+"schip boot brug park bos zee rivier berg strand eiland hemel maan ster sterren licht ochtend middag "+
+"avond uur minuut seconde einde reis afspraak nieuws bericht groep team baas collega buurman "+
+"buurvrouw gast klant prijs korting betaling rekening bank kaart wachtwoord account bestand mail app "+
+"scherm knop lang kort hoog laag breed smal dik dun zwaar donker mooi lelijk leuk saai blij boos "+
+"verdrietig bang moe wakker ziek gezond sterk zwak oud jong nieuw vies schoon warm koud heet nat "+
+"droog vol leeg dicht makkelijk moeilijk duur goedkoop rijk arm dom slim gek raar normaal belangrijk "+
+"interessant vervelend gezellig druk rustig stil hard zacht ver dichtbij veilig gevaarlijk vals "+
+"eerlijk oneerlijk aardig lief vriendelijk onvriendelijk verlegen nieuwsgierig trots jaloers "+
+"verbaasd rood blauw groen geel wit zwart grijs bruin oranje roze paars hoeveel welk keer eens even "+
+"graag klopt top fantastisch perfect gaaf tof lekker heerlijk stinkt kapot stuk klaar allemaal "+
+"overal nergens ergens weleens woon woont wonen woonde woonden gewoond verhuis verhuist verhuizen "+
+"verhuisde verhuisd studeer studeert studeren studeerde gestudeerd solliciteer solliciteert "+
+"solliciteren solliciteerde gesolliciteerd typ typt typen typte getypt download downloadt downloaden "+
+"downloadde gedownload deel deelt delen deelde gedeeld volg volgt volgen volgde gevolgd reageer "+
+"reageert reageren reageerde gereageerd ontvang ontvangt ontvangen ontving stuur stuurt sturen "+
+"stuurde gestuurd verstuur verstuurt versturen verstuurde verstuurd mis mist missen miste gemist "+
+"wens wenst wensen wenste gewenst feliciteer feliciteert feliciteren feliciteerde nodig nodigt "+
+"uitnodigen nodigde uitgenodigd organiseer organiseert organiseren organiseerde georganiseerd plant "+
+"plannen plande gepland regel regelt regelen regelde geregeld bespreek bespreekt bespreken besprak "+
+"besproken besluit besluiten besloot besloten kies kiest kiezen koos kozen gekozen beslis beslist "+
+"beslissen besliste overweeg overweegt overwegen overwoog overwogen controleer controleert "+
+"controleren controleerde gecontroleerd check checkt checken checkte gecheckt oefen oefent oefenen "+
+"oefende geoefend train traint trainen trainde getraind verbeter verbetert verbeteren verbeterde "+
+"verbeterd herhaal herhaalt herhalen herhaalde herhaald onthoud onthoudt onthouden onthield leg legt "+
+"uitleggen legde uitgelegd snap snapt snappen snapte gesnapt realiseer realiseert realiseren "+
+"realiseerde gerealiseerd besef beseft beseffen besefte merk merkt merken merkte gemerkt let letten "+
+"lette gelet concentreer concentreert concentreren concentreerde geconcentreerd ontspan ontspant "+
+"ontspannen ontspande geniet genieten genoot genoten verwacht verwachten verwachtte neef nicht "+
+"schoonmoeder schoonvader zwager schoonzus buurt wijk gemeente provincie hoofdstad regering politiek "+
+"wet recht les cursus examen cijfer diploma opleiding carrière salaris belasting verzekering "+
+"contract agenda kalender klok wekker batterij oplader wifi netwerk map document presentatie rapport "+
+"verslag brief envelop postzegel pakket bezorging levering kassa aanbieding reclame kwaliteit "+
+"garantie retour ruilen appel peer banaan sinaasappel druif aardbei tomaat aardappel ui knoflook "+
+"wortel sla rijst pasta soep salade vlees kip vis ei eieren boter suiker zout peper saus snack koek "+
+"koekje taart chocolade ijs fruit groente groenten ontbijt lunch diner maaltijd slaapkamer woonkamer "+
+"zolder kelder garage balkon muur vloer plafond trap lift kast lade spiegel lamp gordijn kussen "+
+"deken handdoek zeep shampoo tandenborstel tandpasta temperatuur graden storm onweer bliksem donder "+
+"wolk wolken klimaat ach oeps oei goh wow jeetje simpel complex grappig serieus nuttig nutteloos "+
+"handig onhandig comfortabel oncomfortabel smerig netjes rommelig gestrest enthousiast teleurgesteld "+
+"verliefd getrouwd gescheiden single vrijgezel oom tante beetje stukje hartstikke één hoezo ").split(' ');
+const WORDS_PL=("i lub ale bo ja ty on ona my wy mnie ciebie mój twój jego jej ten ta to tamto cześć dziękuję tak "+
+"nie proszę dla z bez w na pod bardzo dobrze źle dużo mało dziś wczoraj jutro teraz zawsze nigdy też "+
+"tutaj dom woda czas praca przyjaciel miłość dzień noc duży mały robić móc chcieć wiedzieć iść "+
+"przyjść widzieć mówić mieć być oni one nas was ich im nim niej nią nimi sobie się swój swoja swoje "+
+"swoi nasz nasza nasze nasi wasz wasza wasze wasi ktoś coś nikt nic każdy każda każde każdego "+
+"wszystko wszyscy wszystkie jakiś jakaś jakieś taki taka takie tacy tamten tamta tamci owszem a więc "+
+"czy że żeby aby gdyż ponieważ jednak natomiast albo ani czyli zatem oraz za do od po przy przez nad "+
+"między o u ku wśród podczas mimo według dzięki wobec poza oprócz jeśli jeżeli chociaż choć nawet "+
+"jestem jesteś jest jesteśmy jesteście są był była było byli były będę będziesz będzie będziemy "+
+"będziecie będą bądź mam masz ma mamy macie mają miałem miałam miał miała mieliśmy miały chcę chcesz "+
+"chce chcemy chcecie chcą chciałem chciałam chciałabym chciałbym mogę możesz może możemy możecie "+
+"mogą mógłbym mogłabym muszę musisz musi musimy musicie muszą wiem wiesz wie wiemy wiecie wiedzą "+
+"wiedziałem wiedziałam robię robisz robi robimy robicie robią zrobię zrobisz zrobi zrobimy "+
+"zrobiliśmy idę idziesz idzie idziemy idziecie idą poszedł poszła poszliśmy poszli przyjdę "+
+"przyjdziesz przyjdzie mówię mówisz mówi mówimy mówicie mówią powiedziałem powiedziałam powiedział "+
+"powiedziała myślę myślisz myśli myślimy myślicie myślą myślałem widzę widzisz widzi widzimy "+
+"widzicie widzą widziałem widziałam słyszę słyszysz słyszy słyszymy lubię lubisz lubi lubimy lubicie "+
+"lubią kocham kochasz kocha kochamy kochacie kochają dam dasz da damy dacie dadzą daję dajesz daje "+
+"dajemy dajecie dają weź wezmę weźmiesz weźmie biorę bierzesz bierze bierzemy pomóż pomogę pomożesz "+
+"pomoże czekam czekasz czeka czekamy czekacie patrzę patrzysz patrzy patrzymy słucham słuchasz "+
+"słucha słuchamy rozumiem rozumiesz rozumie rozumiemy pamiętam pamiętasz pamięta pamiętamy "+
+"zapomniałem zapomniałam zapomniał zapomniała sądzę uważam myślałam chodź chodźmy chodźcie siadaj "+
+"usiądź wstawaj śpię śpisz śpi śpimy jem jesz je jemy jecie jedzą piję pijesz pije pijemy kupuję "+
+"kupujesz kupuje kupujemy sprzedaję pracuję pracujesz pracuje pracujemy uczę uczysz uczy gram grasz "+
+"gra gramy bawię bawisz śmieję śmiejesz płaczę płaczesz mieszkam mieszkasz mieszka mieszkamy "+
+"otwieram otwierasz otwiera zamykam zamykasz zamyka zaczynam zaczynasz zaczyna kończę kończysz "+
+"kończy zaczekaj poczekaj spróbuj próbuję próbujesz znajduję znajdujesz szukam szukasz szuka "+
+"znalazłem znalazłam tracę gubię zgubiłem wracam wracasz wraca wracamy przychodzę wychodzę "+
+"wychodzisz wychodzi jadę jedziesz jedzie jedziemy latam lecę lecisz leci płynę biegnę biegniesz "+
+"biegnie staję stoję stoisz stoi siedzę siedzisz siedzi leżę leżysz leży wstaję wstajesz myję myjesz "+
+"ubieram ubierasz płacę płacisz płaci kosztuje jechać jeździć musieć lubić kochać słyszeć myśleć "+
+"pamiętać zapomnieć dawać brać wziąć kupować sprzedawać pracować uczyć grać bawić spać jeść pić żyć "+
+"umierać rodzić zaczynać kończyć otwierać zamykać czekać szukać znajdować gubić tracić wygrywać "+
+"przegrywać śpiewać tańczyć czytać pisać rysować malować gotować sprzątać prać myć golić czesać "+
+"ubierać rozbierać płakać śmiać uśmiechać całować przytulać kłócić godzić zgadzać obiecywać kłamać "+
+"pytać odpowiadać prosić dziękować przepraszać wybaczać pomagać przeszkadzać denerwować martwić "+
+"cieszyć bać wstydzić nudzić dziwić spieszyć spóźniać zdążyć zostawać wchodzić wjeżdżać wysiadać "+
+"wsiadać parkować prowadzić pływać biegać chodzić skakać wspinać spadać upadać budzić śnić marzyć "+
+"planować decydować wybierać zmieniać poprawiać naprawiać psuć niszczyć budować tworzyć kontynuować "+
+"przerywać powtarzać ćwiczyć trenować odpoczywać podróżować zwiedzać fotografować nagrywać oglądać "+
+"rozmawiać dyskutować negocjować oszczędzać wydawać pożyczać oddawać zwracać dzwonić odbierać "+
+"wysyłać otrzymywać łączyć rozłączać szkoła sklep samochód telefon komputer internet jedzenie chleb "+
+"mleko herbata kawa piwo wino cukier sól masło ser jajko mięso ryba owoce warzywa jabłko banan "+
+"ziemniak ryż zupa obiad śniadanie kolacja restauracja pieniądze karta gotówka rachunek cena godzina "+
+"minuta ranek wieczór tydzień miesiąc rok dzisiaj potem wcześniej później czasem często rzadko "+
+"wkrótce rodzina matka ojciec mama tata syn córka brat siostra babcia dziadek mąż żona dziecko "+
+"dzieci przyjaciółka kolega koleżanka sąsiad narzeczony narzeczona chłopak dziewczyna miasto wieś "+
+"ulica droga kraj świat mieszkanie pokój kuchnia łazienka biuro szpital lotnisko dworzec stacja "+
+"przystanek kościół park las góra morze rzeka jezioro plaża wyspa most dobry zły wysoki niski długi "+
+"krótki nowy stary młody ładny brzydki szybki wolny ciepły zimny gorący mokry suchy czysty brudny "+
+"drogi tani łatwy trudny ważny ciekawy nudny szczęśliwy smutny zmęczony głodny spragniony chory "+
+"zdrowy wesoły miły głupi mądry silny słaby gruby chudy otwarty zamknięty prawdziwy fałszywy pełny "+
+"pusty pierwszy ostatni następny inny wspólny piękny okropny straszny cichy głośny miękki twardy "+
+"ostry tępy jasny ciemny lekki ciężki płytki głęboki wąski szeroki równy krzywy prosty skomplikowany "+
+"możliwy niemożliwy pewny niepewny gotowy zajęty bogaty biedny normalny dziwny znany nieznany "+
+"podobny różny czerwony niebieski zielony żółty czarny biały szary różowy fioletowy brązowy "+
+"pomarańczowy zero jeden dwa trzy cztery pięć sześć siedem osiem dziewięć dziesięć jedenaście "+
+"dwanaście trzynaście czternaście piętnaście dwadzieścia trzydzieści czterdzieści pięćdziesiąt sto "+
+"tysiąc drugi trzeci czwarty piąty poniedziałek wtorek środa czwartek piątek sobota niedziela "+
+"styczeń luty marzec kwiecień maj czerwiec lipiec sierpień wrzesień październik listopad grudzień "+
+"hej siema witaj dobranoc pa wszystkiego dobrego świetnie fajnie spoko dokładnie właśnie naprawdę "+
+"serio niesamowite wspaniale przykro gratulacje powodzenia smacznego zdrowie uwaga oczywiście jasne "+
+"co kto gdzie kiedy jak dlaczego który ile czyj skąd dokąd trochę wszędzie nigdzie gdzieś tam tu "+
+"blisko daleko szybko wolno głośno cicho prosto razem osobno sam sama samo jeszcze już wciąż ciągle "+
+"znowu znów ponownie natychmiast zaraz dopiero prawie zupełnie całkiem wystarczy zawód nauczyciel "+
+"lekarz pielęgniarka inżynier prawnik policjant kierowca kucharz kelner sprzedawca student uczeń "+
+"dyrektor szef pracownik klient gość wiadomość email hasło konto aplikacja program plik folder ekran "+
+"klawiatura mysz drukarka bateria ładowarka kabel sieć strona przeglądarka zdjęcie film gazeta "+
+"książka artykuł list kartka długopis ołówek zeszyt torba plecak portfel klucze okulary zegarek "+
+"pierścionek naszyjnik bransoletka buty spodnie koszula sukienka spódnica kurtka płaszcz sweter "+
+"czapka szalik rękawiczki skarpetki bielizna piżama ręcznik mydło szampon szczoteczka pasta grzebień "+
+"lustro łóżko poduszka kołdra koc szafa stół krzesło fotel kanapa telewizor lodówka kuchenka "+
+"piekarnik zlew prysznic wanna toaleta okno drzwi ściana podłoga sufit schody winda ogród balkon "+
+"taras garaż piwnica strych pogoda słońce deszcz śnieg wiatr chmura burza mgła mróz upał zimno "+
+"ciepło temperatura prognoza szczęście smutek radość strach złość gniew zazdrość nadzieja tęsknota "+
+"spokój stres nerwy głowa oko oczy nos usta ucho uszy ręka ręce noga nogi palec palce brzuch plecy "+
+"serce włosy twarz szyja ramię kolano stopa bułka dżem miód sok cukierki czekolada ciasto ciasteczka "+
+"lody frytki kanapka sałatka makaron pierogi kotlet kurczak wołowina wieprzowina szynka kiełbasa "+
+"jogurt śmietana przyprawy pieprz papryka cebula czosnek marchewka pomidor ogórek sałata kapusta "+
+"cytryna pomarańcza truskawka wiśnia winogrona arbuz gruszka uniwersytet klasa lekcja egzamin test "+
+"ocena zadanie tablica przerwa wakacje ferie kurs wykład projekt spotkanie prezentacja raport umowa "+
+"faktura pensja wynagrodzenie awans zwolnienie urlop autobus tramwaj pociąg metro samolot statek "+
+"rower motocykl taksówka bilet pasażer korek parking paliwo tenis piłka mecz drużyna sport siłownia "+
+"basen wycieczka impreza urodziny prezent kwiaty muzyka piosenka koncert taniec teatr kino sztuka "+
+"wystawa muzeum biblioteka słodki kochanie skarbie każdemu wszystkim komuś czegoś kogoś czymś kimś "+
+"tego tej tych temu tym tamtego tamtej stąd stamtąd tędy wtedy odtąd dotąd niestety chociażby "+
+"przecież właściwie generalnie zasadniczo ogólnie szczególnie zwłaszcza mianowicie ponadto również "+
+"także zarówno pomimo wprawdzie raczej ewentualnie prawdopodobnie zapewne pewnie chyba niby jakby "+
+"niejako ").split(' ');
+const WORDS_TR=("ve veya ama çünkü ben sen o biz siz onlar beni seni benim senin onun bizim bu şu merhaba teşekkür "+
+"evet hayır lütfen için ile olmadan içinde üstünde altında çok iyi kötü az bugün dün yarın şimdi her "+
+"zaman asla burada ev su iş arkadaş aşk gün gece büyük küçük yapmak olmak istemek bilmek gitmek "+
+"gelmek görmek söylemek var yok bana sana ona bize size onlara benden senden ondan bizden sizden "+
+"onlardan bende sende onda bizde sizde onlarda sizin onların bunun şunun bunlar şunlar bunu şunu "+
+"buna şuna bundan şundan kendim kendin kendisi kendimiz kendiniz kendileri kendi kendine kendisine "+
+"şey ne kim nerede nereye nereden nasıl niçin niye kaç hangi neden kimin kime kimi geliyorum "+
+"geliyorsun geliyor geliyoruz geliyorsunuz geliyorlar gidiyorum gidiyorsun gidiyor gidiyoruz "+
+"gidiyorsunuz gidiyorlar yapıyorum yapıyorsun yapıyor yapıyoruz yapıyorsunuz yapıyorlar istiyorum "+
+"istiyorsun istiyor istiyoruz istiyorsunuz istiyorlar biliyorum biliyorsun biliyor biliyoruz "+
+"biliyorsunuz biliyorlar görüyorum görüyorsun görüyor görüyoruz görüyorsunuz görüyorlar seviyorum "+
+"seviyorsun seviyor seviyoruz seviyorsunuz seviyorlar düşünüyorum düşünüyorsun düşünüyor düşünüyoruz "+
+"düşünüyorsunuz düşünüyorlar anlıyorum anlıyorsun anlıyor anlıyoruz anlıyorsunuz anlıyorlar "+
+"konuşuyorum konuşuyorsun konuşuyor konuşuyoruz konuşuyorsunuz konuşuyorlar çalışıyorum çalışıyorsun "+
+"çalışıyor çalışıyoruz çalışıyorsunuz çalışıyorlar bekliyorum bekliyorsun bekliyor bekliyoruz "+
+"bekliyorsunuz bekliyorlar yiyorum yiyorsun yiyor yiyoruz yiyorsunuz yiyorlar içiyorum içiyorsun "+
+"içiyor içiyoruz içiyorsunuz içiyorlar uyuyorum uyuyorsun uyuyor uyuyoruz uyuyorsunuz uyuyorlar "+
+"oturuyorum oturuyorsun oturuyor oturuyoruz koşuyorum koşuyorsun koşuyor yazıyorum yazıyorsun "+
+"yazıyor yazıyoruz yazıyorsunuz yazıyorlar okuyorum okuyorsun okuyor okuyoruz okuyorsunuz okuyorlar "+
+"oynuyorum oynuyorsun oynuyor oynuyoruz ağlıyorum ağlıyorsun ağlıyor gülüyorum gülüyorsun gülüyor "+
+"arıyorum arıyorsun arıyor arıyoruz arıyorsunuz arıyorlar buluyorum buluyorsun buluyor veriyorum "+
+"veriyorsun veriyor veriyoruz veriyorsunuz veriyorlar alıyorum alıyorsun alıyor alıyoruz alıyorsunuz "+
+"alıyorlar götürüyorum götürüyorsun götürüyor getiriyorum getiriyorsun getiriyor kalıyorum "+
+"kalıyorsun kalıyor başlıyorum başlıyorsun başlıyor bitiyor bitiyorum yaşıyorum yaşıyorsun yaşıyor "+
+"düşüyorum düşüyor kaçıyorum kaçıyor dönüyorum dönüyorsun dönüyor duruyorum duruyor çıkıyorum "+
+"çıkıyorsun çıkıyor giriyorum giriyorsun giriyor iniyorum iniyor biniyorum biniyor yüzüyorum yüzüyor "+
+"geldim geldin geldi geldik geldiniz geldiler gittim gittin gitti gittik gittiniz gittiler yaptım "+
+"yaptın yaptı yaptık yaptınız yaptılar istedim istedin istedi istedik istediniz istediler bildim "+
+"bildin bildi bildik gördüm gördün gördü gördük gördünüz gördüler sevdim sevdin sevdi sevdik dedim "+
+"dedin dedi dedik dediniz dediler oldum oldun oldu olduk oldunuz oldular aldım aldın aldı aldık "+
+"aldınız aldılar verdim verdin verdi verdik verdiniz verdiler buldum buldun buldu bulduk yazdım "+
+"yazdın yazdı yazdık okudum okudun okudu okuduk uyudum uyudun uyudu yedim yedin yedi yedik yediniz "+
+"yediler içtim içtin içti içtik koştum koştun koştu kaldım kaldın kaldı kaldık başladım başladın "+
+"başladı başladık bitirdim bitirdin bitirdi düşündüm düşündün düşündü düşündük anladım anladın "+
+"anladı anladık konuştum konuştun konuştu konuştuk çalıştım çalıştın çalıştı çalıştık bekledim "+
+"bekledin bekledi bekledik aradım aradın aradı aradık düştüm düştü kaçtım kaçtı döndüm döndü döndük "+
+"durdum durdu çıktım çıktı çıktık girdim girdi indim indi bindim bindi yüzdüm yüzdü geleceğim "+
+"geleceksin gelecek geleceğiz geleceksiniz gelecekler gideceğim gideceksin gidecek gideceğiz "+
+"yapacağım yapacaksın yapacak yapacağız isteyeceğim isteyeceksin isteyecek olacağım olacaksın olacak "+
+"olacağız vereceğim verecek alacağım alacak göreceğim görecek bileceğim bilecek gelmiyorum gelmiyor "+
+"gelmedim gelmedi gelmeyeceğim gelmeyecek istemiyorum istemiyor istemedim istemedi istemem "+
+"bilmiyorum bilmiyor bilmedim bilmedi yapmıyorum yapmıyor yapmadım yapmadı yapmayacağım gitmiyorum "+
+"gitmiyor gitmedim gitmedi gitmeyeceğim sevmiyorum sevmedim anlamıyorum anlamadım görmüyorum "+
+"görmedim olmuyor olmadı olmayacak değil değilim değilsin değildi mı mu mi gel git yap et ver al bak "+
+"dur otur kalk çık gir in bin çal koş yaz oku iç ye uyu gelsene gitsene yapsana baksana dursana "+
+"otursana hadi haydi çabuk yavaşça beklesene gelin gidin yapın edin verin alın bakın durun oturun "+
+"kalkın çıkın gelmeyin gitmeyin yapmayın bakmayın dokunmayın tamam peki yani işte belki galiba "+
+"sanırım aslında tabii tabi kesinlikle hiç hiçbir herkes hepsi kimse birisi biri bazı bazen "+
+"genellikle sonra önce öbür an hemen fazla biraz birazcık gerçekten süper harika mükemmel berbat "+
+"fena aynen doğru yanlış olur olmaz neyse boşver önemli sorun rica ederim teşekkürler sağol sağ ol "+
+"affedersin özür dilerim pardon selam günaydın akşamlar geceler hoşça kal görüşürüz güle nasılsın "+
+"iyiyim naber haber misin iyiyiz kolay gelsin afiyet olsun sağlıcakla hoş araba okul aile anne baba "+
+"kardeş abla abi ağabey teyze dayı hala amca çocuk dost sevgili eş koca karı bebek hafta ay yıl saat "+
+"dakika saniye para telefon bilgisayar internet mesaj yemek çay kahve ekmek tavuk balık meyve sebze "+
+"şeker tuz süt yumurta pilav çorba salata tatlı kitap kalem defter masa sandalye kapı pencere oda "+
+"mutfak banyo bahçe sokak şehir ülke dünya gökyüzü güneş yıldız deniz nehir dağ orman ağaç çiçek "+
+"hayvan kedi köpek kuş at inek koyun güzel çirkin uzun kısa yeni eski genç yaşlı hızlı yavaş sıcak "+
+"soğuk ılık temiz kirli zor mutlu üzgün kızgın yorgun aç tok acı ekşi tuzlu pahalı ucuz zengin fakir "+
+"güçlü zayıf sağlıklı hasta akıllı aptal cesur korkak nazik kaba sessiz gürültülü açık kapalı dolu "+
+"boş bir iki üç dört beş altı sekiz dokuz on yirmi otuz kırk elli altmış yetmiş seksen doksan yüz "+
+"milyon pazartesi salı çarşamba perşembe cuma cumartesi pazar ocak şubat mart nisan mayıs haziran "+
+"temmuz ağustos eylül ekim kasım aralık gibi kadar de da ki mü ancak fakat lakin oysa halbuki yoksa "+
+"hem ya veyahut dahi bile üzere diye rağmen beri dolayı yüzünden sayesinde hani yalnız üstelik zaten "+
+"madem meğer keşke sanki güya illa mutlaka elbette şüphesiz merak etme boşuna kızma sinirlenme "+
+"üzülme gülümse hep birlikte beraber tek başka diğer öteki bütün tüm içeri dışarı yukarı aşağı ileri "+
+"geri sol karşı yan şurada orada şurası burası orası şuraya buraya oraya neredesin canım aşkım "+
+"tatlım güzelim hayatım tanem katılıyorum bence sence göre merhabalar selamlar günler vay be vallahi "+
+"kesin olabilir bilmem bilemiyorum emin eminim duydum baktım şaka ciddiyim artık anlaştık görüşmek "+
+"yaa öyle ciddi gerçek lazım borç verir ödünç işim vaktim müsait inanmıyorum sıkkın keyfim moralim "+
+"bozuk sevindim üzüldüm şaşırdım korktum kızdım merakla sabırsızlanıyorum eyvallah bay geç bırak "+
+"konuyu değiştirelim yapabilirim yapamam yapabilir gelebilir gelebilirim gelemem gerekiyor gerek "+
+"istersen istemezsen bakarım haklısın haksızsın haklı olabilirsin farkında farkındayım umurumda "+
+"canımı sıkma keyfimi kaçırma yaşa kutlarım tebrikler geçmiş sağlık allah aman canına tanrım "+
+"inşallah maşallah tövbe estağfurullah elhamdülillah bereket versin hayırlısı kısmet gözün aydın "+
+"hayırlı kolaylıklar başarılar şanslar bol şans seninle gurur duyuyorum özledim dikkat sağlığına "+
+"üşütme yolun sefalar getirdiniz buyurun buyrun geçin ikram edeyim ister açım susadım yorgunum uykum "+
+"dinlenmem çekiyor içim aklıma unuttum hatırladım hatırlıyor musun unuttun acele sabret bekle "+
+"tamamdır anlaşıldı işin bitince ara attım cevap telefonu açmıyorsun şarj bitti internetim sinyalim "+
+"duyamıyorum sesin kısık tekrar söyler daha söyle güzelmiş harikaymış inanılmaz muhteşem şahane "+
+"nefis tadı kokusu rengi şık beğendim beğenmedim hoşuma sıkıyor sinirimi bozuyor böyle geçer yoluna "+
+"girecek inan güven söz yalan söylemiyorum bilirsin kalmış kararını karar veremiyorum düşüneceğim "+
+"bakacağım göreceğiz kararsızım ikisi farketmez seç tercih isterim yeterli yeter azalt tam kararında "+
+"olmuş elinize ellerinize yiyin doyduk lezzetliydi sofraya hazır acıktım karnım içeyim üşüdüm "+
+"ısındım terledim hava yağmur yağıyor kar rüzgar açtı bulutlu durumu trafik yoğun yol erken kaçta "+
+"buluşalım saatte adresi konumunu paylaş yolu tarif gidilir uzak yakın sürer taksi çağırayım otobüs "+
+"metroya trene yetiştim uçak kalkıyor rötar bilet yer ayırttım valiz hazırladım pasaportu unutma "+
+"tatil planı yapalım gidelim kenarına dağa çıkalım fotoğraf çekelim video kaydedelim gönder link "+
+"göndersene dosyayı yolla indirdim yükledim sildim kaydettim kaydetmedim uygulama açılmıyor donuyor "+
+"şifremi şifre giriş yapamıyorum kayıt hesabımı kapattım açtım ekle takip beğen yorum etiketle "+
+"gündem haberleri duydun maç kazandı takımın hangisi maça oyun oynayalım şarkı dinleyelim film "+
+"izleyelim dizi izliyorum bölüm kaçıncı sayfası ders sınav ödev sınavdan notun okula derse öğretmen "+
+"hoca üniversite maaş patron toplantı proje teslim tarihi yatırdım fatura ödedim hesap kart market "+
+"alışverişi indirim kaça pazarlık ucuza üstü fiş kredi kartıyla ödeyeceğim nakit banka şubesi "+
+"doktora hastaneye ilaç reçete ateşim başım ağrıyor midem bulanıyor iyileş sigortası diş ağrım "+
+"dişçiye gözlük taktım kontakt lens saçımı kestirdim boyattım kıyafet ayakkabı beden renk durağı "+
+"sağa dön sola düz karşıya kaldırımdan yürü ışığı kırmızı yeşil dikkatli emniyet kemerini tak sür "+
+"hız yapma benzin dolum yaptır çağır arkadaşım kirası komşumuz gürültü apartman asansör elektrik "+
+"kesildi faturaları öde şarjı bitmesin kulaklık bataryası kablosu priz şifresi bağlanamıyorum sinyal "+
+"virüs dosya bulamıyorum kaydet yazıcı kağıt linki kaybolduk yardım eder misiniz polis itfaiye "+
+"ambulans acil durum imdat yangın kaza yaralı sakin olun panik düzelecek yanındayım korkma buradayım "+
+"elimi tut arkamdan kaygan zemin merdivenden asansörü kullan kapıyı kapat kilitle anahtarı çantanı "+
+"cüzdanım telefonum vurdular şekerli sade buzlu misafir oturma odasında bekleyin telefonda "+
+"bekleyebilir ararım meşgulüm bıraktım sesli dinle görüntülü konuşalım kamerayı özel gizli kimseye "+
+"söyleme söylemem şüphelendim yanılıyorum tartışmayalım kavga etmeyelim barışalım affet affediyorum "+
+"hata kusura bakma yapar çıkardım yapmam değişeceğim güveniyorum inanıyorum mutluyum sensiz "+
+"görüşüyoruz sonu plan sinemaya yiyelim içelim yürüyüş spor koşuya kalktım yattım yatmam alarmımı "+
+"kurdum uyanamadım kahvaltı acıktın öğle yemeği akşam krizi diyet kilo salonuna şişmanladım "+
+"besleniyorum içmeyi vitamin bağışıklığını güçlendir hastalanmışsın grip öksürüyorum boğazım burnum "+
+"akıyor hapşırıyorum dinlen muayene tahlil sonuçları ameliyat iyileşiyor yıllar doğum günün kutlu "+
+"nice yıllara dilek mum üfle hediye beğendin sürpriz şaşırdın kutlama parti verelim davet ettim "+
+"düğün nişan tebrik mutluluklar evlendiler nişanlandılar doğdu kısmetli başlarım ").split(' ');
+const WORDS_ID=("dan atau tapi karena saya kamu dia kami kita kalian mereka aku ini itu yang halo terima kasih ya "+
+"tidak tolong untuk dengan tanpa di pada bawah sangat baik buruk banyak sedikit hari kemarin besok "+
+"sekarang selalu pernah juga sini rumah air waktu kerja teman cinta malam besar kecil membuat bisa "+
+"mau tahu pergi datang lihat bilang ada abang abu-abu acara adik aduh agak agama agar agustus ahad "+
+"aja ajak akan akar akhir akurat alasan alhamdulillah aman amat ambil ampun anak anak-anak anda aneh "+
+"angin angkot anjing antara antre antri apa apakah apapun api aplikasi april artinya asalkan asam "+
+"asik asin assalamualaikum astaga astaghfirullah asyik atap atas atasan awan ayah ayam babi baca "+
+"badai badan bagaimana bagaimanapun bagi bagus bahagia bahan bahaya bahkan bahu bahwa baju bakar "+
+"bakso balas banget bangga bangun banjir bank bantal bantu bantuin bapak baper barangkali bareng "+
+"barengan baru basah batu bawa bawahan bayar bayi beberapa beda begini begitu bekerja belajar "+
+"belakang belanja belasan beli beliau belum benar benci bensin berani berantakan berapa berat "+
+"berawan berbagi berbahaya berbarengan berbeda berbelanja berbicara bercerita berdiri berdoa berdua "+
+"berharap berhenti beri berjalan berjanji berkata berlari bermain bernapas berolahraga berpikir "+
+"bersama bersiap bersih bersumpah bersyukur bertanya bertiga bertumbuh besi betul betul-betul biasa "+
+"biasanya bibi bibir bicara bikin bila bintang biru bodoh bohong bola boleh bolpoin bos bosan buah "+
+"buat bubur buka bukan bukannya bukit buku bulan bumi bunga buruh burung bus buset busuk butuh cakep "+
+"camilan cantik capek cari celana cemas cemburu cepat cerdas cerita cermin coba cocok cokelat coklat "+
+"contoh cuaca cucu cukup cuma cuti dada daging dahulu dalam damai danau dapat dapatkan dapur darah "+
+"dari darurat daun debit deh dekat delapan dengar depan desa desember detik dewasa dilarang dinding "+
+"dingin diri disana disini disitu diskon doa dokter dolar dompet dong dosen dua duduk duh duit dulu "+
+"dunia emang emangnya emas empat enam enggak engkau entah es eyang februari film foto gado-gado "+
+"gagasan gajah gaji gak galak gambar gampang ganteng ganti garam garpu gelap gelas gelisah gembira "+
+"gempa gemuk gereja gigi gila gimana gini gitu gokil goreng gotong-royong gratis gula gunakan guntur "+
+"gunung gurih guru hai haji halus hampir handphone hangat hanya harap harga harimau harus hati haus "+
+"hei hidung hidup hijau hingga hitam hp hubungi hujan hutan hutang ibadah ibu ide ikan ikut iman "+
+"indah ingat ingin insyaallah internet intinya ipar iri istimewa istirahat istri iya izin jadi "+
+"jadinya jaga jahat jajan jaket jalan jam jangan janji jantung januari jarang jari jauh jawab "+
+"jawaban jelas jelasin jelek jelita jendela jenis jika jingga jual jujur juli jumat juni jus justru "+
+"juta kabar kabarnya kacamata kadang kadang-kadang kafe kagak kakak kakek kaki kalau kali kalo kamar "+
+"kambing kamis kampus kangen kantor kaos kapal kapan kapanpun kartu karyawan kasar kasur kata "+
+"katanya kau kawan kaya kayak kayaknya kayu ke kebun kecap kecewa kecuali kedai kedua kek kekasih "+
+"kelas keluar keluarga kemarau kembali kemeja kemudian kenal kenapa kenyang kepala kepo keponakan "+
+"keras keren kereta kering keringat kerjaan kerjakan kertas kerupuk kesal kesana kesini kesitu "+
+"ketawa ketiga ketika khawatir khusus kilat kilo kini kipas kira-kira kirim kirimkan kok kompor "+
+"komputer kopi koran kosong kota kotor kredit kritik ku kuat kucing kuda kue kuku kulit kulkas "+
+"kuning kursi kurus lagi lagi-lagi lagu lahir lain lakukan lalat lalu lama lambat lampu langit "+
+"langsung lanjut lantai lapar laper laptop lari lauk laut lebar lebaran leher lelah lemah lemari "+
+"lembut letih lho libur lidah lima loh luar luas lucu lumayan lunak lupa lusa lutut maaf maafkan "+
+"macam macet mager mahal mahasiswa main majalah mak makan makanan makanya makasih maksud maksudnya "+
+"malah malas malu mama mami mana manapun mandi manis mantap mantul marah maret mas masalah masih "+
+"masing masing-masing masjid masuk masyaallah mata matahari matang mati maupun mbak mei meja "+
+"melainkan melakukan melanjutkan melihat melupakan memaafkan memahami memakai memang memasuki "+
+"membaca membagi membalas membantu membawa membayar membeli membenci memberi membesar membosankan "+
+"membuka membutuhkan memikirkan memilih memimpin meminjam mempercayai memulai memutuskan menaikkan "+
+"menakutkan menangis menarik menawar mencari menceritakan mencintai mencoba mendapatkan mendekati "+
+"mendengar mendung menemukan menentukan menerima menetap mengajak mengajar mengaku mengambil mengapa "+
+"mengatakan mengecil mengeluarkan mengenai mengenal mengerjakan mengerti mengetahui mengganti "+
+"menggunakan menghubungi mengikuti mengingat mengirim mengizinkan mengobati mengubah mengurus "+
+"meninggal menit menjaga menjawab menjelaskan menjual menolong menonton mentah menteri menulis "+
+"menunggu menurunkan menutup menyadari menyediakan menyelesaikan menyesal menyimpan menyukai merah "+
+"merawat merencanakan mertua meski meskipun mesti meter mie mikir miliar minggu minum minuman minyak "+
+"mirip misalnya miskin mobil monyet motor mu muda mudah mudik muka mulai mulut mungkin murah murid "+
+"musik musim nah naik nakal namun nangis nanti nantikan napa napas nasi natal negara nelayan nelpon "+
+"nenek ngambil ngantuk ngasih ngerti nggak ngobrol ngomong nih nilai nol nonton november nya nyaman "+
+"nyamuk ojek oke oktober olahraga oleh om omong omong-omong opini orangtua oranye otak otomatis otot "+
+"pacar padahal pagi paham pahit pakai paling paman panas panci pandai panjang pantai papa papi parah "+
+"parkir paru-paru pas pasangan pasir pasti pedagang pedas pegawai pekan pekerjaan pelajaran "+
+"pelanggan pembeli pemerintah pendapat pendek pengen penghujan penjual pensil penting penuh perak "+
+"perawat percaya perlu permisi persis pertama pertanyaan perut pesan pesawat pesta petani petir "+
+"pikir pikirkan pilih pilot pimpin pinjam pink pintar pintu piring pisau pohon pokoknya polisi "+
+"ponsel presiden pribadi puas puasa pujian pula pulang pulau pulpen puluh pun punggung putih putra "+
+"putri putuskan rabu ragu rahasia rajin ramah ramai ramai-ramai rambut rapi ratus rawat raya "+
+"rekening remaja renang rencana rendah rendang restoran ribu rindu ringan roti ruang rumit rumput "+
+"rupa rupanya rupiah saat sabar sabtu sadar sahabat saja sakit salah salam salat sama sama-sama "+
+"sambal sampai sana sandal santai sapi saran sate satu saudara saudari sawah sayang sayur sebagai "+
+"sebagian sebaliknya sebelas sebelum sebentar sedang sederhana sedia sediakan sedih segala segar "+
+"segera sehat sehingga sejak sejenak sejuk sekali sekalian sekaligus seketika sekitar sekolah selain "+
+"selama selamat selasa selesai selimut seluruh semangat sembilan sembuh semoga sempat sempit semua "+
+"semut senang sendiri sendirian sendok senin senyum sepak sepatu sepeda seperti sepi september "+
+"sepuluh sepupu seragam seratus seribu sering serta seru serupa sesuai sesudah setelah setengah "+
+"setiap setor setuju sholat siang siap siapa siapapun siapkan sibuk sih silahkan silakan simpan "+
+"simpel siswa situ sms soalnya soda solusi sopan sopir sore soto spesial suami subuh sudah suka "+
+"sukar sukses sulit sumpah sungai sungguh sunyi sup supaya supir surat susah suster susu syukur "+
+"tabungan tadi tahun tak taksi takut taman tampan tamu tanah tangan tante tanya tarik tas tawar "+
+"tebal teh telah telat telepon televisi telinga telur tembok tempe temukan tenang tengah tentang "+
+"tentara tentu tentukan tepat terakhir terang terhadap terik terlalu terlambat ternyata tersenyum "+
+"tertawa terus terus-menerus tetangga tetapi tiap tidur tiga tikus tinggal tinggi tipe tipis tol "+
+"topi transfer trims trotoar tua tubuh tugas tuh tuhan tujuan tujuh tukang tulang tulis tumbuh "+
+"tunggu turun tutup uang ubah udah udara ujian ukuran ulang ular umum ungu unik universitas urus "+
+"urusan utama utang video waalaikumsalam waduh wah wajah wajan wajib walau walaupun warung yah yakin "+
+"yasudah yaudah zakat ").split(' ');
+const WORDS_RO=("și sau dar pentru că eu tu el ea noi voi ei ele mine tine meu tău său nostru acest această acel "+
+"salut mulțumesc da nu te rog cu fără în pe sub foarte bine rău mult puțin azi ieri mâine acum mereu "+
+"niciodată aici casă apă timp muncă prieten dragoste zi noapte mare mic face putea vrea ști merge "+
+"veni vedea spune avea fi mie ție lui nouă vouă lor sine îmi îți îi ne vă le se mă îl o mi ți mea ta "+
+"sa noastră voastră mei tăi săi noștri voștri mele tale sale noastre voastre al ai ale acesta "+
+"aceasta aceștia acestea acela aceea acea aceia acelea ăsta asta ăla aia ăștia astea ălea cine ce "+
+"care cât câtă câți câte cum unde când oare însă deci așadar totuși deoarece fiindcă deși dacă ca "+
+"iar ori fie nici ba chiar doar numai decât la de din spre către prin peste lângă între printre "+
+"despre până contra asupra atunci poimâine alaltăieri acolo aproape departe sus jos înainte înapoi "+
+"afară înăuntru repede încet mai nou deja încă tot totul întotdeauna uneori adesea rareori curând "+
+"târziu devreme imediat apoi astfel așa cam prea destul abia tocmai exact probabil poate sigur "+
+"desigur evident clar sunt ești este e suntem sunteți eram erai era erați erau fost fii fiind am are "+
+"avem aveți au aveam aveai aveați aveau avut având fac faci facem faceți făceam făcea făcut făcând "+
+"merg mergi mergem mergeți mergeam mergea mers mergând vin vii vine venim veniți veneam venea venit "+
+"venind vreau vrei vrem vreți vor voiam voia vrut pot poți putem puteți puteam putut știu știi știe "+
+"știm știți știam știut spun spui spunem spuneți spuneam spunea spus zic zici zice zicem ziceți "+
+"ziceam zicea zis văd vezi vede vedem vedeți vedeam văzut dau dai dă dăm dați dădeam dădea dat iau "+
+"iei ia luăm luați luam luat stau stai stă stăm stați stăteam stătea stat trebuie trebuia trebuiau "+
+"place plac plăcea plăcut cred crezi crede credem credeți credeam crezut gândesc gândești gândește "+
+"gândim gândiți gândit vorbesc vorbești vorbește vorbim vorbiți vorbit mănânc mănânci mănâncă mâncăm "+
+"mâncați mâncat beau bei bea bem beți băut dorm dormi doarme dormim dormiți dormit muncesc muncești "+
+"muncește muncim munciți muncit lucrez lucrezi lucrează lucrăm lucrați lucrat învăț înveți învață "+
+"învățăm învățați învățat citesc citești citește citim citiți citit scriu scrii scrie scriem scrieți "+
+"scris ascult asculți ascultă ascultăm ascultați ascultat privesc privești privește privim priviți "+
+"privit caut cauți caută căutăm căutați căutat găsesc găsești găsește găsim găsiți găsit întreb "+
+"întrebi întreabă întrebăm întrebați întrebat răspund răspunzi răspunde răspundem răspundeți răspuns "+
+"aștept aștepți așteaptă așteptăm așteptați așteptat încep începi începe începem începeți început "+
+"termin termini termină terminăm terminați terminat continui continuă continuăm continuați continuat "+
+"opresc oprești oprește oprim opriți oprit plec pleci pleacă plecăm plecați plecat ajung ajungi "+
+"ajunge ajungem ajungeți ajuns întorc întorci întoarce întoarcem întoarceți întors rămân rămâi "+
+"rămâne rămânem rămâneți rămas trăiesc trăiești trăiește trăim trăiți trăit mor mori moare murim "+
+"muriți murit mort iubesc iubești iubește iubim iubiți iubit simt simți simte simțim simțiți simțit "+
+"uit uiți uită uităm uitați uitat amintesc amintești amintește amintit iert ierți iartă iertăm "+
+"iertați iertat mulțumești mulțumește mulțumim mulțumiți mulțumit rogi roagă rugăm rugați rugat "+
+"promit promiți promite promitem promiteți promis plâng plângi plânge plângem plângeți plâns râd "+
+"râzi râde râdem râdeți râs zâmbesc zâmbești zâmbește zâmbit strig strigi strigă strigăm strigați "+
+"strigat tac taci tace tăcem tăceți tăcut cumpăr cumperi cumpără cumpărăm cumpărați cumpărat vând "+
+"vinzi vinde vindem vindeți vândut plătesc plătești plătește plătim plătiți plătit joc joci joacă "+
+"jucăm jucați jucat cânt cânți cântă cântăm cântați cântat dansez dansezi dansează dansăm dansați "+
+"dansat alerg alergi aleargă alergăm alergați alergat sar sari sare sărim săriți sărit cad cazi cade "+
+"cădem cădeți căzut ridic ridici ridică ridicăm ridicați ridicat deschid deschizi deschide deschidem "+
+"deschideți deschis închid închizi închide închidem închideți închis arăt arăți arată arătăm arătați "+
+"arătat schimb schimbi schimbă schimbăm schimbați schimbat încerc încerci încearcă încercăm "+
+"încercați încercat ajut ajuți ajută ajutăm ajutați ajutat las lași lasă lăsăm lăsați lăsat trimit "+
+"trimiți trimite trimitem trimiteți trimis primesc primești primește primim primiți primit folosesc "+
+"folosești folosește folosim folosiți folosit întâlnesc întâlnești întâlnește întâlnit cunosc "+
+"cunoști cunoaște cunoaștem cunoașteți cunoscut înțeleg înțelegi înțelege înțelegem înțelegeți "+
+"înțeles observ observi observă observăm observați observat doresc dorești dorește dorim doriți "+
+"dorit spăl speli spală spălăm spălați spălat îmbrac îmbraci îmbracă îmbrăcăm îmbrăcați îmbrăcat "+
+"visez visezi visează visat zbor zbori zboară zburăm zburați zburat conduc conduci conduce conducem "+
+"conduceți condus bună servus noroc ceau pa revedere dimineața ziua seara mersi poftim scuze "+
+"scuză-mă pardon plăcere felicitări sănătate hai haide haideți na uite bineînțeles corect greșit "+
+"adevărat fals super minunat grozav frumos urât interesant plictisitor ciudat normal păi adică gen "+
+"oricum oricât oricine oricare orice undeva oricând cumva măi bre fa vai aoleu bravo ura aha unu doi "+
+"trei patru cinci șase șapte opt zece unsprezece doisprezece douăzeci treizeci patruzeci cincizeci "+
+"șaizeci șaptezeci optzeci nouăzeci sută prima primul ultima ultimul întâi oră minut secundă "+
+"săptămână lună an dimineață prânz seară weekend luni marți miercuri joi vineri sâmbătă duminică "+
+"ianuarie februarie martie aprilie iunie iulie august septembrie octombrie noiembrie decembrie "+
+"primăvară vară toamnă iarnă familie mamă tată frate soră bunic bunică unchi mătușă văr verișoară "+
+"soț soție copil copii fiu fiică băiat fată bebeluș prietenă iubită vecin vecină cap ochi nas gură "+
+"ureche mână picior deget inimă stomac spate umăr genunchi păr dinte piele sânge mâncare pâine lapte "+
+"cafea ceai zahăr ulei unt brânză ou carne pui pește legume fructe măr banană portocală cartof roșie "+
+"ceapă usturoi orez paste supă ciorbă salată desert prăjitură ciocolată înghețată bere suc cameră "+
+"ușă fereastră masă scaun pat baie bucătărie telefon calculator mașină bani chei geantă carte hârtie "+
+"pix creion ceas oglindă lumină foc oraș sat țară stradă parc magazin piață spital școală biserică "+
+"gară aeroport restaurant hotel birou serviciu bun rea mică frumoasă urâtă vechi veche tânăr tânără "+
+"bătrân bătrână înalt înaltă scund scundă gras grasă slab slabă deștept deșteaptă prost proastă "+
+"harnic harnică leneș leneșă fericit fericită trist tristă obosit obosită bolnav bolnavă sănătos "+
+"sănătoasă curat curată murdar murdară ușor ușoară greu grea cald caldă rece fierbinte uscat uscată "+
+"ud udă plin plină gol goală deschisă închisă liber liberă ocupat ocupată scump scumpă ieftin "+
+"ieftină sigură adevărată falsă roșu albastru verde galben negru alb portocaliu roz mov gri maro "+
+"auriu argintiu lucru lucruri om oameni persoană viață lume popor guvern lege drept preț job șef "+
+"coleg companie firmă afacere produs marfă economie politică război pace ură prietenie boală moarte "+
+"naștere nuntă botez înmormântare ").split(' ');
+const WORDS_TL=("aalis aba abo abril adobo agad agad-agad agahan agham akin aklat ako akyat alaala alin alis aliw "+
+"aliwin alon ama amin anak ang angkop anim animnapu ano antok anuman apat apatnapu apo apoy aral "+
+"araw araw-araw arte asahan asar asawa asignatura asin astig asukal asul at ate atin away ay ayaw "+
+"ayoko ayos ayun ayusin ba baba babae babayaran baboy bag bago bagyo baha bahala bahay baka bakasyon "+
+"bakit bakuran balae balat balikat baluktot bansa banyo barko basa basahin basta bastos bata bati "+
+"bawal bawang bawat bayad bayan bayaw benta berde bes bibig bibili bibingka bigay bigla biglaan "+
+"bihasa bihira bili bilis binabayaran binili bintana binti biro bituin biyenan biyernes blusa bobo "+
+"boss braso bubong buhat buhay buhok bukang-liwayway bukas bukod buksan bulaklak bulok bumaba "+
+"bumalik bumati bumibili bumili bumisita bundok buong bus busog buti buto buwan buwan-buwan byahe "+
+"char charot chika daan dagat dahan-dahan dahil dahon dala dalawa dalawampu dalhin daliri damit "+
+"dapat darating dating daw desisyon di dibdib dila dilaw din dingding diskwento dito diyan diyos "+
+"doktor doon dugo dumaan dumalaw dumating duwag dyip edad edi eh eksamen enero epal eroplano "+
+"espiritu estudyante eto ewan gabi gagawin galit gamot ganito ganon ganoon ganun ganyan garahe gatas "+
+"gawa gaya gigil gigising ginagawa ginawa ginto gitna grabe gulat gulay gulo gumaling gumawa "+
+"gumigising gumising gumulo gupitin guro gusto gustuhin gutom habang hagdan hahanapin hala halik "+
+"halo-halo halos hamog hanap handa handaan hanggang hangin hapon hapunan harap hardin hatid "+
+"hatinggabi hay heto hikaw hila hilaga hilahin hinahanap hindi hinggil hinintay hintay hipag hiram "+
+"hiwalay hiya hoy hugas hugasan huli hulog hulyo humalik humiga humiram hunyo huwad huwag huwebes "+
+"huy iba ibabaw ibalik ibang ibenta ibibigay ibig ibigay ibinigay ideya ihatid ihulog iinom ikaanim "+
+"ikaapat ikalawa ikalima ikapito ikasampu ikasiyam ikatlo ikaw ikawalo ilabas ilalim ilan ilaw ilog "+
+"ilong ina inaanak ingat inggit ininom inip inis init inumin inyo ipakilala ipaliwanag isa isama "+
+"isang isara isda isigaw isinara isulat itaas itanong itigil itim itlog ito itulak ituro iwan iwanan "+
+"iyak iyan iyo iyon jowa jusko ka kaarawan kaaway kadalasan kadiri kagaya kahapon kahel kahihiyan "+
+"kahit kaibigan kailan kailangan kain kakainin kakanin kalahati kaligayahan kalimutan kaliwa kalsada "+
+"kaluluwa kalungkutan kalusugan kalye kama kamag-anak kamatayan kamatis kamay kami kamusta kanan "+
+"kanila kanin kanina kaniya kanluran kanta kanya kanya-kanya kapag kapatid kape kapitbahay "+
+"kasalukuyan kasamahan kasaysayan kasi kasinungalingan kasiyahan katulad kaunti kausap kausapin kaya "+
+"kayo kaysa kayumanggi keri kilala kilay kilig kinain kinakain kinuha kinukuha kita klase kliyente "+
+"ko kompyuter konti kotse kuha kuko kukunin kulay kulit kulot kumain kumakain kumanta kumpanya "+
+"kumuha kumusta kumustahin kung kunwari kuryente kusina kuwarto kuya kwento kwintas laban labas "+
+"labindalawa labing-apat labing-isa labinlima labintatlo lagi lagnat lahat lakad lakas lalaki lamang "+
+"lamig landi lang langit lantay lapis laro laruin leeg libo libro ligaw likod likuran lila lima "+
+"limampu limutin lindol linggo linggo-linggo linis linisin lipad litson lodi lola lolo loob lugar "+
+"luma lumaban lumabas lumakad lumipad lumpia lundag lunes lungkot lupa luto lutuin maalaga maalala "+
+"maalat maasim maayos mababa mabagal mabaho mabait mabango mabigat mabilis mabuhay mabusisi madalas "+
+"madaldal madali madaling-araw mag-aaral mag-aral mag-away mag-ingat mag-usap magaan magalang "+
+"magaling magalit maganda magandang magbalik magbasa magbayad magbenta magbigay magbiro magbukas "+
+"magchika magdala magdesisyon maghain maghanap maghatid maghintay maghiwalay maghugas magkano "+
+"magkita magkwento maglakad maglaro maglinis magpahinga magpalit magplano magsabi magsalita "+
+"magsimula magsinungaling magtaka magtanong magtiis magtinda magtrabaho magturo magulang magulat "+
+"magulo mahaba mahal mahalin mahigpit mahina mahirap mahiya mahiyain mahulog mahusay maikli mainam "+
+"maingat maingay mainggitin mainis mainit maitim makapal makilala makipag-usap makipot makita "+
+"makulit malabo malakas malaki malamang malambot malamig malapad malapit malawak malayo mali maliban "+
+"maliit malinaw malinis malungkot malusog maluwag mamasyal mamatay mamaya manalo manipis maniwala "+
+"manliligaw manok mapagbigay mapaglaro mapagmahal mapagpakumbaba mapait maputi marahil marami "+
+"maraming marangal marso martes marumi masakit masama masarap masaya masikip masipag masira maski "+
+"masungit masyado mata mataas mataba matabang matakaw matakot matalino matalo matamis matanda "+
+"matapang matapat matapos matarik matematika matibay matigas matulog matulungin matuto matututunan "+
+"matuwa may mayabang mayaman mayo mayroon maysakit medyo meron meryenda mesa mga milyon minsan "+
+"minuto miyerkules mo mukha mula mundo mura na nabigla nadala nagising nagkita nagtatrabaho nagulat "+
+"nahihiya naiinip naiinis nakakagutom nakakahiya nakakainip nakakainis nakakaiyak nakakalibang "+
+"nakakalungkot nakakatawa nakakatuwa nakikita nakita naku naman namangha namin nanay nang nars natin "+
+"natulog natutulog negosyo ng nga ngayon ngipin ngiti ngumiti ngunit nila ninang ninong ninyo nito "+
+"niya niyan niyon nobyembre o oktubre oo opinyon opisina opo oras ospital pa paa paalam paano "+
+"paaralan pag-aaral pag-asa pagkakaibigan pagkatapos pagmamahal pagod pagpapasya pagsusulit pahinga "+
+"paikot pala palagi palakaibigan palda palengke palit paliwanag pamasahe pamilya pana-panahon panalo "+
+"pananampalataya pangalan pangarap panghuli panginoon pangit paniwalaan pantalon papel para parang "+
+"pare pari pasalubong pasensya pasok patag patawad patay patis patungkol payat pebrero peke pera "+
+"pero petmalu pila pilak pilikmata pinakbet pinsan pinto pisara pista pito pitumpu plano po pogi "+
+"presyo problema prutas pula pumasok pumila pumunit pumunta pumupunta punit puno pupunta puso puti "+
+"puwede pwede radyo raw regalo relasyon relihiyon relo resibo rin rito riyan roon rosas sa saan "+
+"sabado sabi sabihin sabik saglit sagot sahig sakaling sakay sakit sala salamat sama samantala sampu "+
+"sana sanay sandali sangkatutak sapat sapatos sarili sariwa sasabihin sasagutin sasakyan saya sayang "+
+"sayaw segundo seryoso setyembre sibuyas sigaw sige siguradong siguro sila silangan silya simbahan "+
+"simula simulan sinabi sinasabi sinasagot singil singsing sinigang sino sinta sinturon sinungaling "+
+"sipon sira sirain siya siyam siyamnapu siyudad sobra sobrang sorpresa subalit subukan suka sukli "+
+"sulat sumagot sumakay sumali sumama suman sumayaw sumigaw sumubok sumuko sumulat sumundo sundo "+
+"sunduin sungit sus susmaryosep sweldo syempre syota tabas tabi tag-init tag-ulan taglamig tahimik "+
+"taho takbo takipsilim takot talaga talunin tama tamad tampo tampuhan tandaan tanga tanggap "+
+"tanggapin tanggi tanghali tanghalian tanong tao taon taon-taon tapos tapusin tara tatanungin "+
+"tatawagan tatay tatlo tatlumpu tawa tawag tayo teka telebisyon telepono tenga tigil tiisin tila "+
+"timog tinapay tinatanong tinatawagan tindahan tingin tingnan tinutulungan tita titingnan tito "+
+"titser tiyak tiyan totoo toyo trabaho trapiko tren tsaka tsika tsinelas tsismis tubig tuksuhin "+
+"tulad tulak tulog tulong tulungan tumalon tumanggap tumanggi tumatakbo tumatawag tumawa tumawag "+
+"tumayo tumigil tumingin tumitingin tumulong tunay tungkol tungo turo tutulungan tuwa tuwid tuwing "+
+"tuyo ubo uhaw ukol ulam ulan ulap ulo umaga umakyat umalis umasa umiinom uminom umiyak umupo "+
+"umutang umuwi una unahan unang-una unti-unti upang usapan utak utang utol uuwi uwi uy wag wakas "+
+"wala walang walo walumpu waring weh yakap yata yelo yumakap ").split(' ');
+const WORDS_TA=("naan nee thaan avan aval adhu idhu ithu athu avaru ivan iva ivaru ivanga avanga neenga naanga namma "+
+"nammaloda enakku unakku avanukku avalukku ivanukku nammakku ungalukku enkitta unkitta avankitta "+
+"avalkitta ivankitta enoda unoda avanoda avaloda ivanoda namakku ungaluku engaluku thangalukku "+
+"thangaloda ivalukku ennoda ithoda adhoda ivangaloda avangaloda ungaloda enna unna avana avala ivana "+
+"ivala thangalai naangaloda ivargal avargal irukku irukken irukka irukkan irukkeenga iruken irundhen "+
+"irundhuchu irundhathu irundha iruka illa illai illama irukkiya irukkiyaa irukkanum irukkuma "+
+"irukkaathu irundhuchi irundhutu irukkumnu irukkum irukkuthu irukalam irunthudhu irundhutan "+
+"irundhutanga irukkaan irukkaanga irukkaal irundhirukku irundhutten iruppen iruppan iruppa iruppanga "+
+"irundhiye irukkiye irukkumo poren poga po poi poyitu poyiten poitu poitten poitanga ponen ponaan "+
+"pona ponadhu pogalam poganum ponalum poidalam poikonde poitiya poitutan poitutanga povom povaan "+
+"povaanga povean pogum pogadhu poganuma pogatha poyachu pogudhu pogaadhu poidu poganumnu poravan "+
+"poravanga vaa vaanga vandhu vandhen vandhuten vandhutan vandhuchu vanthu vandhutiya vandhutinga "+
+"vandravan vandravanga varen varuven varuvan varuva varum varadhu varakoodathu vandhurukken "+
+"varattuma varreanga varraan varraanga vandhuduven vandhirukken sollu sollunga sonnen sonnaan sonna "+
+"solren sollen sollala solliten sonnaanga sonnaale solradhu solriye sollirukken sonnadhu solravan "+
+"solravanga solraan solraanga sollamudiyuma sollividu ketta kettu ketkanum ketpen ketuko ketkiran "+
+"ketka ketkalaam ketkathinga ketutu ketutanga ketuvom ketkiren ketkama ketkadha paaru paakalam "+
+"paathen paathutu paakuren paaka paakattum paakalaama paarunga paathaan paathaanga paakanum paakadhu "+
+"paarthadhu paathadhu paakiren paakiya paathutanga paarthutu paathukonga paarthachu paakalama panren "+
+"pannu pannunga pannitten pannitanga pannala panniten panniduven pandra pannuvom pannuvaan "+
+"panniyachu pannirukken panradhu pannalaam pannitan pannikonga panniko panniyirukken pannadha "+
+"pannalama pannirukka mudinjuchu mudiyala mudiyum mudiyaathu mudiyuma mudinjita mudichitanga mudivu "+
+"mudinjidum mudikanum mudinjadhu mudikalama mudichuko venum venam vendam vendaam venuma venumnu "+
+"venamnu venumna venaam venumo vendiyathu theriyum theriyala theriyathu theriyaadhu theriyuma "+
+"theriyudhu therinjuchu therinjukitten theriyumaa theriyathey puriyala puriyudhu purinjuchu "+
+"purinjukitten puriyum puriyaadhu puriyuma purinjukiten edu eduthukko edutharen edunga eduthiya "+
+"eduthutan eduthaan eduthukonga kudu kudukalam kuduthen kuduthuten kudunga kuduka kudukiren "+
+"kudukaadha kuduthaanga sapadu sapten saptuten saptaacha saptiya saapadalam sapdunga sapditen "+
+"saptaachaa sapdanum sapdatha saptutiya sapdalama thoonga thoongu thoongiten thoonguren thoongitiya "+
+"thoonguven thoongadhu thoongama thoongidu ezhundhu ezhundhuten ezhundhutan ezhunthirunga "+
+"ezhundhirukiya ezhundhiruken ezhundhidu nadandhuchu nadakku nadakkum nadakalaam nadakuthu nadakathu "+
+"nadanthadhu nadakuma ninaikiren ninacha nenachen nenaikaadha ninaipu ninaichukonga nenachutan "+
+"ninaikaama aaguthu aagum aaidichi aayiduchu aayiduchi aachu aagala aagathu aaguma aagiduchu "+
+"aagattum aagiyachu aayidum aagaadhu aagumaa aagathey vidu vidunga vidalam vittutan vittaan vittu "+
+"vidamaten vittachu vittiya vidaadhe vaikanum vachuko vachukonga vachiruken vachiten vachikonga "+
+"vachukitu pudikkum pudikala pudichirukku pudichiruken pudikuma pudikaadhu pidikkanum pidicha "+
+"pidichitten pudikuthu pesu pesuren pesitu pesama pesaadhe pesalam pesikonde pesuvom pesuven "+
+"pesugiren siri sirikaadha sirichuko siripu siriveru siripa siritutan azhu azhaadhe azhudhutan "+
+"azhudhuten azhuga azhuvadhu koopidu koopidunga koopittu koopiduven koopdunga koopittaan marandhu "+
+"marandhuten marandhutan marakkadha marandhutiya ninaivu kaathiru kaathirukanum kaathirukken "+
+"kaathirundhen kaathirukka odu odura oduren oduthu oditen odipoyiten vilaiyadu vilaiyadanum "+
+"vilaiyaduven vilaiyadalam vilaiyadura padi padikaren padikanum padichen padikiran padikiraanga "+
+"padipu ezhudhu ezhudhanum ezhuthu ezhuthinen ezhuthala thira thirakanum thirandhuchu thirakalama "+
+"moodu moodunga mooditen moodiyachu kazhuvu kazhuvunga kazhuvitten suthu suthanum suthikonde vettu "+
+"vettunga vettitten kattu kattanum kattiten udai udaichuten udaiyaathu podu podunga poduven podura "+
+"pottu potanga pottutan thodu thodadhe thodama thottu thottutan vikkanum vaangu vaangalam vaanginen "+
+"vaangitten vaangiya thooku thookiten thookunga thallu thallunga thalliten izhu izhunga izhutten "+
+"kadhavu jannal veedu vaasal nagaram gramam theru mudhal kadaisi nadu mel keezh munnadi pinnadi "+
+"arugil dhooram idathu valathu modhalla mudhalla mudivaa aaramba aarambam thodangu mudinjuduchu "+
+"yenna enge engeye epdi eppadi evlo evvalavu yean yeandaa yaaru yaar edhuku yedhuku evan evalo epo "+
+"eppo evvidam edhavadhu ennadhu yaaraachum engeyachum eppadiyo ippo appo innaiku nalaikku nethu "+
+"netraiku indraiku varaikum eppovum eppadiyavadhu munnadiye pinnadiye adutha thadava pothuva innoru "+
+"romba konjam niraya thumba mikka adhigam kammiyaa pothum innum ellam onnume edhume sila palaa "+
+"mattum thaniya onna serndhu seri sari aama aamaam apdiye apadiye ippadiye appuram adhukapram "+
+"appadinaa apparam aiyo aiyayo aiyoda oho aha dei da di machi machaan mama thala mapla saami aiyya "+
+"ushaar jaakirathai chumma summa mokka dhaan ivvalo appadiye ovvoru ellarum yaarum edhachum yedho "+
+"edho ethanaiyo palaperu palamurai adikadi eppavume nalla nallaa semma kevalam mosam azhaga azhagu "+
+"alaga periya sinna pudhusa pudhu pazhaya kastam kashtama dhairiyam bayama santhosham sandhosham "+
+"kobam kastapadu mosama sariya thavara thavaraana arumai arumaiya semmaya adhigama konjum nereya "+
+"sudu kulir rusi rusiya suvai suvaiyaana nallavan nallava kettavan azhagan azhagi moraiyaa sathama "+
+"amaidhi theliva sulabama kadinama medhuva veetu veetla pasangal ponnunga ponnu paiyan uravu ooru "+
+"oorla kadai kadaila panam kaasu velai velaila olunga velaikaaran samayal saapadu thanni kaalai "+
+"maalai iravu pagal naal vaaram maasam varusham neram samayam mazhai veyil kaathu sooriyan nilavu "+
+"vaanam boomi kaal kai kannu mudi vayaru udambu thalai mukham vaai mooku sevi pallu nenju ratham "+
+"uyir manasu kanavu nambikai nesam kavalai bayam aasai sondham naadu ulagam padam paatu kadhai "+
+"vishayam prachanai thevai thagaval kanakku kadan sambalam thozhil maruthuvar marundhu noi udalnalam "+
+"sadam kozhambu rasam thayir paal vennai ennai uppu sakkarai kaaram pulippu inippu kaikari pazham "+
+"thengai vazhaipazham maampazham thanneer thuni sattai pandhu puthagam pena kalvi aasiriyar maanavan "+
+"maanavi kadavul bhagavan kovil pooja pandigai deepavali pongal thamizh onnu rendu moonu naalu anju "+
+"aaru ezhu ettu onbathu pathu nooru aayiram karuppu vellai sivappu pachai manjal neelam saambal appa "+
+"amma anna akka thambi thangachi thatha paati mami athai chithi chithappa periyappa periyamma "+
+"maapillai marumagal manaivi kanavan pillai magal magan peran pethi chinnamma periyava thozhi nanban "+
+"natpu kaadhal kaadhali aana aanaal adhanaal adhanaale endral matrum illati illatta varai kooda "+
+"koodave mattumalla aanalum irundhaalum endralum nu nnu pa ga ma ippadi appadi vera arputham "+
+"arivaana kalakku seriyaa seriyaana seriya aduthu kadaisila veetukaaran ur padikaadha parava "+
+"paravala paravamale thappilla apdi panra solra sapta sapdiya thoonguriya veetuku iruku kaalam "+
+"paathu unnala aaganum aaidum sirippu azhugai kaduppu vanakkam nandri sugam sugama sugamaa nalam "+
+"kalyanam pirandhanaal vaazhthukal seithi veru inneram appadiyum iththanai aththanai poru porunga "+
+"porren kaathiruken vaguppu thervu madhippen palli kalluri kaaichal thalaivali sali irumal "+
+"vayitruvali maruthuvamanai pani veppam vilai malivu virpanai vatti payanam rayil vimanam perundhu "+
+"maram poo elai kaadu malai kadal manal naai poonai maadu aadu kurangu paravai meen samaikanum "+
+"samachen thudai kalakkiten kalakkuriye kalakkitiya thalaiva thalaivi ulle velile pakkathula pakkam "+
+"arugila dhoorama mele keezhe naduvula kaditham kootam koottam thozhan sondhakaran uravinar "+
+"pakkathuveedu adichitan adichuten adikaadha adikanum adithachu soru curd idli dosai sambar poriyal "+
+"appalam vadai ovvoruthar thaniyaaga renduperum moonuperum ellorum yaarachum edhuvaachum "+
+"kastapadaadhe kavalaipadaadhe bayapadaadhe santhosamaa irunga sowkiyama sowkiyam thirumbavum "+
+"meendum munnaadi naala nalvaravu ellarukkum mudinjuttu aarambichuten nambu namburen nambama "+
+"nambungale azhagana paarvai pramaadham jaakirathaiya illatha vegama saadharana pannanumnu "+
+"sollanumnu ").split(' ');
+const WORDS_ML=("njan njaan nee ningal ningalude avan aval avar avaru ivan ival ivar nammal nammude njangal "+
+"njangalude ithu ith athu ath ivide avide evide ente ninte avante avalude thanne swantham oral "+
+"aarelum onnum evanum evideyum eppolum avarude ivarude entha enthu enthina enthaanu enthokke "+
+"enthelum aara aaru aaranu eppo eppol eppozha eppozhaanu evideya ethra ethrayo engane enthuvenu "+
+"endin evideyaanu ithra atho itho engott ethrem ennu ariyilla namaskaram sukhamano sukhamaanu "+
+"sukhamalle sukham und vishesham karyam vare kollam adipoli kidilan mass poli polichu kidu "+
+"thakarppan kalakki kalakkee chumma veruthe swagatham vanakkam bye poyi po pokunnu pokum pokande vaa "+
+"vaada varu varunnu varum varatte vannu vanno vannallo poyallo poyirunnu varaam pokaam pokamo "+
+"pokaruthu varaathe varanam pokanam pokendathilla varendathilla ingott angott innu innale naale "+
+"naalathe paranju parayu parayam parayunnu paranjilla parayathe ketto kettu kelkkunnu kelkkam "+
+"kettilla ariyam ariyunnu ariyillallo ariyathe kandu kaanam kaanunnu kandilla kandille nokku nokkam "+
+"nokkunnu nokkiyilla nokkatte kaanichu kanikkam ariyikkam ariyichu ariyichille kettallo paranjallo "+
+"cheythu cheyyam cheyyunnu cheyyilla cheyyanam cheyyande cheyyu cheythallo edukku eduthu edukkam "+
+"edukkunnilla vekku vechu vekkam vekkatte koduthu koduku koduthilla koodum koodilla venam venda "+
+"vendathilla venamenkil thonnunnu thonni thonniyilla venangilla venamallo ninnu nilkkunnu nilkkam "+
+"nilkkatte irunnu irikkunnu irikkam irikkatte irangu irangi irangunnu kayari kayaram kayaruka "+
+"thudangi thudangunnu thudangam thudangatte nirthi nirthunnu nirthatte theernnu theerum theerunnilla "+
+"nadannu nadakkunnu nadakkum nadakkilla odi odunnu odum kalikkam kalikkunnu kalikkatte padichu "+
+"padikkam padikkunnu padikkatte ezhuthi ezhuthunnu ezhuthum urangi urangam urangunnu urangatte "+
+"ezhunettu ezhunelkkam kalichu kalikkumo padikkumo padikkanam padikkende ninachu chinthichu "+
+"chinthikkam manasilayi manasilakunnu manasilakathe pattilla pattum pattunnilla sadikilla sadikkum "+
+"maranju marannu ormayilla ormayund vishwasikkam vishwasilla vayya vayyathe patto patille kudichu "+
+"kudikkam kudikkatte thinnu thinnam thinnittilla thinnunnilla vishakunnu vishannu kulichu kulikkam "+
+"kulikkatte snanam kazhichu kazhinjilla kazhiyilla kazhiyum kazhikkam soonam vishakkunnu nalla "+
+"nallath chetta valiya cheriya sundaram vrithikedu azhaku azhakulla thanuppu choodu pediyanu "+
+"santhosham sangadam dukham deshyam kastam eluppam prayasam sheriyaya thettaya correct aanu mosham "+
+"moshamaanu kollathe nallavan pavam buddhimaan medhavi thanthram alasan josyam nalloru valiyoru "+
+"cheriyoru sheri sherikkum aano allallo alle alla allatte illatte ille illa athe atheyo thanneyo "+
+"athukondu athinaal ennittu ennalum enkilum pakshe allengil allenkil angane ingane athupole ithupole "+
+"kurach kurachu kurey ellam ellaam ellavarum pinne appol ippol undo samsaram enthundu enthaayi pani "+
+"paripadi thirakku amma achan chettan chechi aniyan aniyathi mone mole mol muthashi muthashan ammayi "+
+"ammavan achamma appooppan kuttavan kutty kuttikal veedu veetil veettil achante ammayude bharya "+
+"bhartavu kettikaran kettiyavan koottukaran koottukari aliya myru myre eda edi patti thendi chekkan "+
+"pennu machan machane ikka umma uppa ikkakka bharyaveedu bhagavan daivam amme achaa panikal samayam "+
+"divasam raavu pakal kaashu panam thallu thallukoodi kaaryam vishayam katha kadha cinema pattu "+
+"pattukal bhakshanam choru curry chaya kaappi vellam madhyaham athazham rathri veetilekku "+
+"veetilninnu joli joly kada paisa prashnam prashnangal sneham bhayam natakam drama kali kalikal veed "+
+"veettukaar naadu naattil oorilekku sheriyaanu super aayi vere aayittundu mwone enthinaanu "+
+"cheyyunnathu oru randu moonu naalu anju ezhu ettu ompathu pathu nooru aayiram onnaam randaam "+
+"moonnaam koodathal ellarum ippozhathe innathe ithinu munp shesham ippozhum eppozhum enthayalum "+
+"athonnum vendaa vendennu venamennu parayanam kettittilla kanditilla ariyathilla ariyaruthu appa "+
+"athava enthenkilum onnokke athokke ithokke thanneyalle thanneyanu thanneyaano tension scene gethu "+
+"maathram namukku vendi ningalkku avarkku athinu aayirunnu kollaam cheythathu paranjathu vannath "+
+"edutthathu poyathu vachath kandathu sheriyaayi kittiyo manasilayo ariyamo kaanamo vaangi vangi "+
+"vaangikko vaangatte vaangunnu vaangunnilla vaangumo vaangenda kacha kachavadam vilkkuka vilkkam "+
+"vilkkunnu vilkkilla vilpana manassilayo manasilakunnilla manasilakkanam manasilakkiyilla "+
+"ariyikkatte ariyikkende ariyikkanam paranjukotto paranjukodukkam kettukotto kettalle kettano "+
+"thirichu thirichuvannu thirichettikko thirichettikkanam onnu koodi thiruthu thiruthanam "+
+"thiruthiyillallo sherikkathe cheytho sherikkalle sherikkano thettu paranjo vellamundo choodulla "+
+"kudikkanam thanuppulla vendam avasarangal cheyy paranjekko kelkkatte kaanikko vaayikko padikkan "+
+"cheyyan kalikkan parayan paattu paadan paadi paadam kalyanam kazhinja nadathi pirannaal pirannaalu "+
+"pirannedivasam pirannu veendum sughamalle sughamano sughamaanu chodichathaanu paranjathaanu "+
+"vannathaanu vishamikkunnu vishamikkende vishamam matram mathi manassil vicharam manassinu "+
+"sughamillallo undallo thonniyathaanu muzhuvan nale ippo ipozhathanne veno kaanunnathu "+
+"evideyaayirunnu ivideyilla enthupatti povukayaanu ivideninnu pokukayaanu sherikkumo enikkariyilla "+
+"enikku ariyaam enikkonnu tharumo venamo peru avanu avalkku avanoru avaloru parannu ee kazhinjo "+
+"ithonnu tharu deshyappedunnu raavile uchakku vaikitte raathri pularchu vaikunneram pularunneram "+
+"kalathu kaalathu munnottu pinnottu kettittund cheythund vaangiyund kudichund enik manasilayilla "+
+"sughamilla ningalodu chodikkanam avanodu chodichu avalodu avarodu myruvinu pattiyo enthupattiyo "+
+"poyath theerkkanam nokkanam thinnanam urakkam sughamayi irikku ini kettille parayunnathu ariyille "+
+"samshayam undu ishtamaanu ishtamalla ishtamayirunnu aavunnu chekkane pennee kuttee vishamamano aayo "+
+"evideninnu kittiyathu pathinonnu panthrandu pathimoonu pathinaalu pathinanju irupathu muppathu "+
+"nalpathu anpathu arupathu ezhupathu ettupathu thonnooru laksham crore onnara randara kaalu chuvappu "+
+"veluppu karuppu manja pachcha neela kai kaal thala mukham kannu mooku vaayi chevi vayaru nenchu "+
+"muthuku viral nakham poocha pashu aana kuthira kozhi aadu panni eli kili pambu meen mazha veyil "+
+"kaattu aakasham bhoomi samudram mala kaadu nadi chandran sooryan nakshathram thingal chovva budhan "+
+"vyazham velli shani njayar aazhcha kizhakku padinjaru vadakku thekku mukalil thazhe munnil pinnil "+
+"aduthu doore puthiya pazhaya valuthu cheruthu neetiya kuruthu karutha thanutha kaduthu adikkuka "+
+"adichu adikkam adikkunnu adi vidu vittu vidum vidilla pidi pidichu pidikkam pidikkilla chithappan "+
+"chithi valyachan valyamma kochamma kochachan maman mami makan makal makkal aascharyam bhayankaram "+
+"kashtam kashtapadu kashtapettu sahayam sahayikku sahayicho upakaram nandi kshamikku kshamikkanam "+
+"sradhikkanam sradha madi madiyanu kalippu kalippaanu josh pwoli muri janal vathil mundu puttu appam "+
+"dosa idli sambar rasam payasam pazham mutta pal thairu irachi adhyapakan vidyarthi ayyo aha daivame "+
+"athalle shariyavilla kuzhappam kuzhappamilla prashnamilla seri valare eniku ninakku ninak nimisham "+
+"manikkoor neram samayamayi sradhichu sradhikkatte vishwasam vishwasamilla asooya karutham "+
+"thettidharanam thettidharana sughakedu asukham panivarunnu panichu vedana parayaam parayanda "+
+"ammachi appachan manavan manavatti thirakkilaanu thirakkilla samayamilla aayallo pediyaayallo "+
+"adipoliyaanu kidilanaanu thannu kandappol kettappol paranjappol vannappol poyappol nannayittund "+
+"nannayirikkum nannalle kollamallo adipoliyallo kidilanallo enthokkeyo entho oronnu paatti thatha "+
+"veedum naadum kuttiyude nambar sthalam vazhi sathyam sathyamayittum kallam orupadu pinneyum "+
+"aashamsakal pareeksha reethi reethiyil manju idi minnal kasera mesa thorthu onam vishu sadya kadam "+
+"shambalam marunnu aashupathri kore polum matrame ullu cheruppam vayassu aayirikkam aayirikkum "+
+"undakum undakilla pattumo polichadi kanakku kanakkilla uduppu udukku aduppu pattanam gramam yathra "+
+"vandi vimanam kappal kadal thanni chellam ponnu kunju chiri chirikku chirichu chirikkam karachu "+
+"karayunnu karayaruthu vegam pathukke muttam vidyabhyasam thamasham thamashathinu peyyunnu aakunnu "+
+"aakum aakilla aayittilla aayirunno kanunnundu kelkkunnundu parayunnundu cheyyunnundu nadakkunnundu "+
+"illatha ulla aaya koodathe koode swalpam koodutal ellarodum ivarodu swayam kazhinjaal vannaal "+
+"poyaal cheythaal paranjaal ariyenkil adyam avasanam pinneedu munpe thottam kulam kinar vishappu "+
+"dhaham ksheenam aayaasam orikkalum nishchayamayi kaathirikku kaathirunnu kaathirikkam poyivaram "+
+"kudumbam ardham pakuthi vedanikkunnu sukhamillayma arogyam ").split(' ');
+const WORDS_JA=("kawaii sugoi yabai baka otsukare otsukaresama ganbatte ganbare arigatou arigato sumimasen gomen "+
+"gomennasai gomenasai genki senpai kouhai sensei tsundere yandere kuudere dandere otaku waifu moe "+
+"nakama kakkoii urusai uzai kimoi dasai majide maji honto hontou uso nani dame chotto muzukashii "+
+"tanoshii ureshii kanashii samui atsui oishii saikou sasuga yatta yosh ikuzo hai iie sou naruhodo "+
+"kekkou mendokusai shouganai shoganai daijoubu daijobu konnichiwa ohayou ohayo oyasumi moshimoshi "+
+"sayonara tadaima okaeri itadakimasu gochisousama yoroshiku hajimemashite ittekimasu itterasshai "+
+"domo doumo desu chan kun san sama oniichan oneechan imouto otouto ojisan obasan ojiisan obaasan "+
+"gaijin gyaru yankii hikikomori chuunibyou shounen shoujo seinen josei mecha kaiju isekai chibi "+
+"bishounen bishoujo doujinshi cosplay tokusatsu ecchi hentai dokidoki wakuwaku nyan banzai kamikaze "+
+"ninja samurai dojo karate judo sumo geisha kimono yukata tatami futon bonsai origami ikebana manga "+
+"anime ramen sushi bento onigiri mochi wasabi sake umami matcha dango takoyaki okonomiyaki gyoza "+
+"tempura miso nori wagyu kuso yareyare neko kyaa araara suki daisuki kirai aishiteru wakatta kowai "+
+"abunai matte yada onegai kudasai yamete chikushou izakaya onsen kotatsu karaage taiyaki ").split(' ');
+const WORDS_KO=("daebak jinjja oppa unnie hyung noona aegyo maknae sunbae hoobae chingu fighting aigoo saranghae "+
+"oppa-ya kamsahamnida gomawo mianhae annyeong annyeonghaseyo bogoshipda ottoke jjang daebakida ppali "+
+"kkap michin omo eottokhae aish yaaa neomu yeppeo jal saeng deul manhae wae kyeopta kyopta hwaiting "+
+"hul heol babo pabo eung ne ani molla gwaenchana gwaenchanh andwae jebal juseyo hyungnim eonni "+
+"oppadeul sunbaenim maknaeline bias ultbias oppaya jjinjja daebakinde hallyu chaebol soju maekju "+
+"kimchi bap mukbang bujarim ssaeng kkomsu nunchi jeong han sarang haru manhwa webtoon aigoodeul "+
+"geurae jinjjayo eodi wassuh eottae eotteoke sseom skinship gongju wangja jjangna keke kekeke hehe "+
+"ya ige mwoya yeah aja daebakness eol jjal gomapda saranghaeyo bogoshipeo neol oppayaa unnideul "+
+"hyungdeul chingudeul jinjjaa yeoja namja yeojachingu namjachingu jjinccha ga hajima gaja balli "+
+"hoobaenim sunbaeyo eonniya jinaeyo annyeonghi gaseyo mannaseo bangapseumnida chukhahae saengil aigo "+
+"geurigo geokjeong michigesseo daebakiya wanjeon keopi ramyeon chimaek jan meogeosseo ").split(' ');
+const WORDS_ZH=("ni hao nihaoma zaijian wanan zao baibai xiexie bukeqi duibuqi buhaoyisi meiguanxi meishi dui budui "+
+"shide bushi dangran haode bu xing buxing keyi bukeyi meiyou you yao bucuo meicuo mingbai bumingbai "+
+"dong budong zhidao buzhidao hui buhui xihuan buxihuan keneng yiding jiayou xinkule fangxin "+
+"biejinzhang manmanlai aiya aiyo tianna wodetian zhende zhendema bukeneng wanle hen taihaole mafan "+
+"luan haowan wuliao lei henlei kaixin henkaixin bukaixin shengqi ganga jinzhang haoxiang xiangjia "+
+"lihai gaoxiao youyisi meiyisi laoban laoshi tongxue pengyou haopengyou xiongdi jiemei gege didi "+
+"jiejie meimei shushu ayi laowai shifu xiaojie xiansheng taitai laopo laogong baba mama yeye nainai "+
+"baobei qinaide niubi dalao xiaobai tuhao fuerdai gaofushuai baifumei diaosi meng kelian keai shagua "+
+"bendan sha chicu diulian guanxi mianzi renqing hongbao yuanfen ganbei meiwenti zenmele zenmeyang "+
+"weishenme shenme ganma meibanfa suibian kuaidian dengyixia dengdeng haole xingle zouba zoule huijia "+
+"haojiubujian gongxi gongxifacai xinniankuaile shengrikuaile haochi chifan chibaole ele ").split(' ');
+
 let WORDS2=[];
 // Fast membership check for the active second language (Hinglish/Spanglish/etc
 // code-mixed typing, see CFG.lang2) — kept SEPARATE from ACTIVE_SET/ACTIVE_WORDS
@@ -5676,7 +6753,8 @@ function applyConfig(cfg){
   // A sticker was just added from the palette → pop the editor back open to place it.
   if(getStickers().length>prevStickerN) zoomOpen=true;
   const LANG_DICTS={hi:WORDS_HI,es:WORDS_ES,fr:WORDS_FR,de:WORDS_DE,it:WORDS_IT,pt:WORDS_PT,
-    nl:WORDS_NL,pl:WORDS_PL,tr:WORDS_TR,id:WORDS_ID,ro:WORDS_RO};
+    nl:WORDS_NL,pl:WORDS_PL,tr:WORDS_TR,id:WORDS_ID,ro:WORDS_RO,
+    tl:WORDS_TL,ta:WORDS_TA,ml:WORDS_ML,ja:WORDS_JA,ko:WORDS_KO,zh:WORDS_ZH};
   WORDS2 = LANG_DICTS[CFG.lang2] || [];   // 6d second-language suggestions
   WORDS2_SET = new Set(WORDS2);
   applyDict();                            // compose base + add-on dictionary packs
