@@ -1957,10 +1957,15 @@ class SettingsActivity : Activity() {
     private fun navTabsPicker(d: Float): View {
         val allTabs = listOf(
             "clip" to "Clipboard", "gif" to "GIFs", "sym" to "Symbols", "ai" to "AI",
-            "xform" to "Transform", "dev" to "Dev", "macro" to "Macros",
-            "sticker" to "Stickers", "voice" to "Voice", "sign" to "Sign"
+            "xform" to "Transform", "macro" to "Macros",
+            "sticker" to "Stickers", "voice" to "Voice", "sign" to "Sign", "pwgen" to "Generator"
         )
-        val defaultTabs = listOf("clip","gif","sym","ai","xform","dev","macro")
+        // Mirrors keyboard.html's own hfixed fallback exactly (see NAV_TABS/
+        // navTabsPicker default in buildClipboard) — this list had drifted to
+        // reference a "dev" tab the Dev panel removal already deleted, which
+        // would render as a dead/blank slot for anyone who never touched this
+        // picker.
+        val defaultTabs = listOf("clip","gif","sym","ai","xform","macro","sticker")
         fun current(): MutableList<String> {
             val csv = prefs.getString("nav_fixed_tabs", "") ?: ""
             val list = if (csv.isBlank()) defaultTabs

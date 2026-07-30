@@ -1603,6 +1603,13 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cppwgen-center{flex:1;min-width:0;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:22px;}
 .cppwgen-top{flex:0 0 auto;padding:0 20px;}
 .cppwgen-ttl{color:#f2f2f4;font-size:34px;font-weight:700;text-align:center;}
+/* Password/Username toggle up top, and the Anonymous/From-Recent-Text toggle
+   reuses the same look inside the username body. */
+.cppwgen-kindrow{display:flex;gap:8px;justify-content:center;margin-bottom:6px;}
+.cppwgen-kindtab{padding:8px 20px;border-radius:16px;background:rgba(255,255,255,.06);
+  color:#9a9aa6;font-size:15px;font-weight:600;cursor:pointer;transition:background .1s,color .1s;}
+.cppwgen-kindtab.on{background:var(--v);color:#fff;}
+.cppwgen-seednote{flex:0 0 auto;color:#8a8a92;font-size:14px;line-height:1.4;padding:10px 6px;text-align:center;}
 .cppwgen-dial{flex:0 0 140px;position:relative;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);
   mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);}
@@ -4405,6 +4412,51 @@ function computePwStrength(){
     : capped<65 ? {label:'Strong',pct:75,color:'#54E0B0'}
     : {label:'Very Strong',pct:100,color:'#8E7BFF'};
 }
+
+/** Username generator — same panel as the password generator (a "kind" toggle
+ *  up top switches between the two), since both are "generate me an identity
+ *  string and insert it" tools that belong in the same place. Two styles:
+ *  "Anonymous" (adjective+noun+optional digits, Reddit-suggestion style) and
+ *  "From Recent Text" (Gmail-suggestion style: firstname.lastname / initials
+ *  + digits, derived from whatever the user typed most recently — there's no
+ *  separate text-entry field here since opening this panel replaces the key
+ *  rows, so it reads the real field's own recent text via aiContextText()
+ *  instead of asking for a fresh typed name). */
+let genKind='password';
+const UN_ADJ=['Swift','Icy','Lucky','Bold','Quiet','Bright','Cosmic','Amber','Velvet','Wild',
+  'Gentle','Rusty','Sunny','Misty','Golden','Silver','Electric','Lunar','Solar','Nimble',
+  'Fuzzy','Crimson','Azure','Jolly','Sneaky','Mellow','Vivid','Frosty','Stormy','Silent',
+  'Clever','Brave','Merry','Plucky','Zesty','Chill','Dapper','Spry','Whimsical','Curious'];
+const UN_NOUN=['Otter','Falcon','Comet','Maple','Ember','Panda','Wren','Badger','Cobra','Lynx',
+  'Nebula','Pixel','Raven','Willow','Ferret','Sparrow','Cactus','Harbor','Meadow','Quartz',
+  'Tundra','Marble','Puffin','Beacon','Thistle','Cinder','Anchor','Juniper','Griffin','Basil',
+  'Clover','Hazel','Onyx','Sable','Voyager','Zephyr','Orbit','Ripple','Canyon','Ember'];
+let unStyle='anon', unDigits=2, unSeed='', unCandidates=[], unCandIdx=0, unCurrent='';
+function genAnonUsername(){
+  const adj=UN_ADJ[pwRandomInt(UN_ADJ.length)], noun=UN_NOUN[pwRandomInt(UN_NOUN.length)];
+  const num=unDigits>0?String(pwRandomInt(Math.pow(10,unDigits))).padStart(unDigits,'0'):'';
+  return adj+noun+num;
+}
+/** Gmail-suggestion-style candidates from a free-text seed (first/last name,
+ *  or just one word) — several shapes, since which one is actually available
+ *  on a given site is never knowable in advance. */
+function genNameUsernames(seed){
+  const parts=(seed||'').toLowerCase().replace(/[^a-z\s'-]/g,'').trim().split(/\s+/).filter(Boolean);
+  if(!parts.length) return [];
+  const first=parts[0], last=parts.length>1?parts[parts.length-1]:'';
+  const two=()=>String(10+pwRandomInt(90));
+  const cands=last ? [
+    first+last+two(), first+'.'+last, first[0]+last+two(),
+    first+'_'+last, last+first+two()
+  ] : [ first+two(), first+'_'+two(), first+two()+two() ];
+  return [...new Set(cands)];
+}
+function generateUsername(cycle){
+  if(unStyle==='anon'){ unCurrent=genAnonUsername(); return; }
+  if(!cycle || !unCandidates.length) unCandidates=genNameUsernames(unSeed);
+  unCandIdx = cycle && unCandidates.length ? (unCandIdx+1)%unCandidates.length : 0;
+  unCurrent = unCandidates[unCandIdx] || '';
+}
 function renderPwGenTab(){
   // Full-height three-column layout: the left/right button columns run the
   // whole panel height; the title, mode dial, password, strength meter and
@@ -4418,9 +4470,23 @@ function renderPwGenTab(){
   function rebuild(){ clipBodyEl.innerHTML=''; renderPwGenTab(); }
 
   const top=document.createElement('div'); top.className='cppwgen-top';
-  const ttl=document.createElement('div'); ttl.className='cppwgen-ttl'; ttl.textContent='Password Generator';
+  const kindRow=document.createElement('div'); kindRow.className='cppwgen-kindrow';
+  const pwKindTab=document.createElement('div');
+  pwKindTab.className='cppwgen-kindtab'+(genKind==='password'?' on':''); pwKindTab.textContent='Password';
+  pwKindTab.addEventListener('click',()=>{ if(genKind!=='password'){ genKind='password'; rebuild(); } });
+  const unKindTab=document.createElement('div');
+  unKindTab.className='cppwgen-kindtab'+(genKind==='username'?' on':''); unKindTab.textContent='Username';
+  unKindTab.addEventListener('click',()=>{
+    if(genKind!=='username'){ genKind='username'; unSeed=aiContextText().split(/\s+/).slice(-4).join(' '); rebuild(); }
+  });
+  kindRow.append(pwKindTab,unKindTab);
+  top.appendChild(kindRow);
+  const ttl=document.createElement('div'); ttl.className='cppwgen-ttl';
+  ttl.textContent=genKind==='username'?'Username Generator':'Password Generator';
   top.appendChild(ttl);
   center.appendChild(top);
+
+  if(genKind==='username'){ renderUsernameBody(wrap,left,center,right,rebuild); return; }
 
   // Mode picker: a horizontally-scrolling dock-magnified dial — the exact same
   // component the real keyboard's suggestion strip uses (applyMag/padStripEnds/
@@ -4572,6 +4638,79 @@ function renderPwGenTab(){
       },160);
     },{passive:true});
   });
+}
+
+/** Username body for the shared generator panel (see renderPwGenTab's kind
+ *  toggle) — simpler than the password side: just a two-way style toggle,
+ *  no length slider, no scrolling dial, since there are only two shapes. */
+function renderUsernameBody(wrap,left,center,right,rebuild){
+  const MODES=[['anon','Anonymous'],['name','From Recent Text']];
+  const styleRow=document.createElement('div'); styleRow.className='cppwgen-kindrow';
+  MODES.forEach(function(m){
+    const t=document.createElement('div');
+    t.className='cppwgen-kindtab'+(unStyle===m[0]?' on':'');
+    t.textContent=m[1];
+    t.addEventListener('click',()=>{
+      if(unStyle===m[0]) return;
+      unStyle=m[0];
+      if(unStyle==='name') unSeed=aiContextText().split(/\s+/).slice(-4).join(' ');
+      rebuild();
+    });
+    styleRow.appendChild(t);
+  });
+  center.appendChild(styleRow);
+
+  if(unStyle==='anon'){
+    [0,2,4].forEach(function(n){
+      const b=document.createElement('div');
+      b.className='cppwgen-stackbtn'+(unDigits===n?' on':''); b.textContent=n===0?'No #':n+' digits';
+      b.addEventListener('click',()=>{
+        if(unDigits===n) return; unDigits=n; generateUsername(false); prevTxt.textContent=unCurrent;
+      });
+      left.appendChild(b);
+    });
+  } else {
+    const note=document.createElement('div'); note.className='cppwgen-seednote';
+    note.textContent=unSeed?('From: "'+unSeed+'"'):'Type a name into the field first, then reopen this.';
+    left.appendChild(note);
+    const recap=document.createElement('div'); recap.className='cppwgen-stackbtn'; recap.textContent='Recapture text';
+    recap.addEventListener('click',()=>{
+      unSeed=aiContextText().split(/\s+/).slice(-4).join(' '); generateUsername(false); rebuild();
+    });
+    left.appendChild(recap);
+  }
+
+  const prevWrap=document.createElement('div'); prevWrap.className='cppwgen-bigpreview';
+  const prevTxt=document.createElement('div'); prevTxt.className='cppwgen-bigtxt';
+  prevWrap.appendChild(prevTxt);
+  center.appendChild(prevWrap);
+
+  function stackBtnU(container,onClick){
+    const b=document.createElement('div'); b.className='cppwgen-stackbtn';
+    b.addEventListener('click',onClick); container.appendChild(b); return b;
+  }
+  const xBtn=stackBtnU(right,()=>{ panelTab='clip'; buildClipboard(); });
+  xBtn.innerHTML=IC_X+'<span>Close</span>';
+  const regen=stackBtnU(right,()=>{
+    generateUsername(true); prevTxt.textContent=unCurrent;
+    if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('key');
+  });
+  regen.innerHTML=IC_REFRESH+'<span>New</span>';
+  const copy=stackBtnU(right,()=>{
+    if(bridge&&bridge.copyToClipboard) bridge.copyToClipboard(unCurrent);
+    if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+  });
+  copy.innerHTML=IC_COPY+'<span>Copy</span>';
+  const use=stackBtnU(right,()=>{
+    if(bridge&&unCurrent){ bridge.commitText(unCurrent); typedBuffer+=unCurrent; curWord=''; }
+    if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+    panelTab='clip'; hideClipboard(); refreshSugg();
+  });
+  use.classList.add('primary'); use.innerHTML=IC.check+'<span>Use</span>';
+
+  generateUsername(false);
+  prevTxt.textContent=unCurrent;
+  clipBodyEl.appendChild(wrap);
 }
 
 /* ── async callbacks invoked from Kotlin (jsCall) ── */
@@ -6743,7 +6882,11 @@ function buildClipboard(){
   //  'vscroll' — every tab stacked in a scrollable column, Back pinned at the bottom
   const NAV_TABS=[['clip','Clipboard',IC.clip],['gif','GIFs','GIF'],['sym','Symbols',IC.sym],
     ['ai','AI',IC.ai],['xform','Transform','Tt'],['macro','Macros','●'],
-    ['sticker','Stickers',IC.sticker],['voice','Voice',IC.mic],['sign','Sign',IC.pen]];
+    ['sticker','Stickers',IC.sticker],['voice','Voice',IC.mic],['sign','Sign',IC.pen],
+    // Password/username generator — otherwise only reachable via the
+    // auto-suggested chip when Android happens to flag the focused field as
+    // a password field, which never fires for a plain username field.
+    ['pwgen','Generator','ID']];
   // Icon+text (default), icon-only, or text-only — user preference, applies
   // to the whole bar including Back for a consistent look.
   const navMode=CFG.navLabelMode||'both';
