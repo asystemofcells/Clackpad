@@ -11,6 +11,10 @@ clackpad/local.properties
 .DS_Store
 *.iml
 
+# Claude Code session-local tooling (e.g. isolated worktrees for background
+# agents) — not part of the project, never meant to be committed.
+.claude/
+
 # Signing keys & secrets — NEVER commit release signing material or credentials.
 # The release keystore + passwords are supplied at build time via env vars
 # (CLACKPAD_KEYSTORE / _PASSWORD / _ALIAS / _KEY_PASSWORD). The only key that is
