@@ -1981,7 +1981,7 @@ class HorizKeebService : InputMethodService() {
         val autocap      = p.getBoolean("autocap_on", true)
         val dblspace     = p.getBoolean("dblspace_on", true)
         val autocorrect  = p.getBoolean("autocorrect_on", true)
-        val longpress    = p.getInt("longpress_ms", 300)
+        val longpress    = p.getInt("longpress_ms", 400)
         val dblTapMs     = p.getInt("dbltap_ms", 300)
         val tbLively     = p.getBoolean("trackball_lively", false)
         val landLayout   = (p.getString("land_layout", "console") ?: "console")

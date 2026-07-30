@@ -2800,7 +2800,16 @@ const CFG={
   autocap:true,
   dblspace:true,
   autocorrect:true,   // auto-replace obvious spelling mistakes on space
-  longpressMs:300,
+  // 300 (the old default) is well under how long an ordinary, unhurried typing
+  // tap actually rests on a key — reported as "symbols/numbers typed while the
+  // letters were showing" (e.g. B's alt corner ':' committing instead of 'b',
+  // W's '2' instead of 'w'): the key-press ripple in both cases lines up with
+  // the LETTER the user meant to hit, but the hold timer had already fired by
+  // the time they lifted off, so the tap-vs-hold split (see startHold/fire in
+  // the key-press handler) silently read it as a long-press. 400ms still keeps
+  // the alt gesture feeling quick relative to Android's own long-press default
+  // (500ms) while giving normal typing enough room not to misfire.
+  longpressMs:400,
   dblTapMs:300,        // double-tap detection window (ms) for alt/shift gestures
   landLayout:'console',// landscape arrangement: 'console' | 'linear'
   layout:'qwerty',     // letter layout: 'qwerty' | 'qwertz' | 'azerty'

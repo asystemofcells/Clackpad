@@ -198,7 +198,7 @@ object KbConfig {
         val landSplit    = p.getFloat("land_split", 1.0f).coerceIn(0.7f, 1.3f)
         val layout       = (p.getString("layout", "qwerty") ?: "qwerty")
         val enterAction  = (p.getString("enter_action", "auto") ?: "auto")
-        val longpress    = p.getInt("longpress_ms", 300)
+        val longpress    = p.getInt("longpress_ms", 400)
         val puncRow      = p.getBoolean("punc_row", false)
         val symRow       = p.getBoolean("sym_row", false)
         val popup        = p.getBoolean("popup_on", true)

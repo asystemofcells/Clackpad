@@ -937,7 +937,7 @@ class SettingsActivity : Activity() {
             Opt("off","Off", icon = "ic_power", danger = true)
         ), d, "Type a key's alt symbol without the alt key. Long Press is the default; switching to Double-tap or Swipe frees long-press back up for a quick single-letter CAPS instead. Double-tap the alt key itself any time to lock it on for several numbers or symbols in a row."))
 
-        add(intSlider("Long-press hold (ms)", "longpress_ms", 150, 600, 300, d, "How long to hold a key before the long-press action fires."))
+        add(intSlider("Long-press hold (ms)", "longpress_ms", 150, 600, 400, d, "How long to hold a key before the long-press action fires. Raised from 300 by default — that was short enough that an ordinary, unhurried tap could misfire as a long-press and type a key's alt symbol/number instead of its letter."))
         // Turtle (right, longer window = slower taps still count) ↔ rabbit (left,
         // shorter window = you must tap fast), so the direction reads at a glance.
         add(intSlider("Double-tap window (ms)", "dbltap_ms", 150, 500, 300, d,
