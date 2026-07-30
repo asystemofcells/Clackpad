@@ -18,8 +18,10 @@ import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
@@ -1295,6 +1297,7 @@ class SettingsActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 3
             addTextChangedListener(simpleWatcher { prefs.edit().putString("app_profiles", it).apply(); notifyChanged() })
+            fixMultilineCaret(this)
         })
         add(hint("One per line as packagenamepart=#RRGGBB — a substring match against the focused app's package name (e.g. \"termux\" matches com.termux). The first matching line's colour overrides Glow / Accent Colour above for as long as that app is focused. The Settings preview above can't show this live since it isn't inside a real app.", d))
 
@@ -2243,22 +2246,10 @@ class SettingsActivity : Activity() {
                     .filter { w -> w.matches(Regex("[a-z']{1,32}")) }.distinct().joinToString(",")
                 prefs.edit().putString("user_words", csv).apply(); notifyChanged()
             })
+            fixMultilineCaret(this)
         })
-        add(sectionHeader("Never Correct", d, "Words autocorrect must leave exactly as typed, one per line (they will not be suggested)."))
-        add(EditText(this).apply {
-            setText((prefs.getString("no_correct", "") ?: "").replace(",", "\n"))
-            hint = "ok\nteh"
-            setTextColor(FG); setHintTextColor(Color.parseColor("#555566")); textSize = 15f
-            setBackgroundColor(CARD)
-            setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines = 2
-            addTextChangedListener(simpleWatcher {
-                val csv = it.lines().map { w -> w.trim().lowercase() }
-                    .filter { w -> w.matches(Regex("[a-z']{1,32}")) }.distinct().joinToString(",")
-                prefs.edit().putString("no_correct", csv).apply(); notifyChanged()
-            })
-        })
+        add(sectionHeader("Never Correct", d, "Words autocorrect must leave exactly as typed (they will not be suggested). Type a word and hit space to add it — tap the × on any chip to remove it. Words you revert an autocorrect fix on (tapping your original spelling in the suggestion strip) land here automatically too."))
+        add(tagChipField("no_correct", d, "ok, teh…"))
 
         add(sectionHeader("Second Language", d, "For code-mixed typing like Hinglish or Spanglish — pick the language you switch into mid-sentence. Suggestions interleave English with it, and autocorrect/swipe-typing both know its words too, so they're never mistaken for English typos. All on-device, same Latin layout."))
         add(langChips(d))
@@ -2310,6 +2301,7 @@ class SettingsActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 3
             addTextChangedListener(simpleWatcher { prefs.edit().putString("snippets", it).apply(); notifyChanged() })
+            fixMultilineCaret(this)
         })
         add(hint("One per line as shortcut=expansion. Type the shortcut then space to expand. Stored on-device only.", d))
         add(hint("Variables: {date} and {time} insert the current date/time; {clipboard} inserts your most recent clipboard item. Add {cursor} once anywhere in the expansion to leave the caret there instead of at the end — handy for fill-in-the-blank templates.", d))
@@ -5202,6 +5194,156 @@ class SettingsActivity : Activity() {
         override fun afterTextChanged(s: Editable?) = onChange(s?.toString() ?: "")
         override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+    }
+
+    /** Multi-line EditTexts sitting inside the settings screen's outer ScrollView
+     *  fight it for touch events: tapping to place the caret on any line but the
+     *  first can get swallowed as a scroll gesture instead, so the caret lands
+     *  somewhere other than where you tapped. Disallowing the parent's intercept
+     *  for the duration of the touch (not just at ACTION_DOWN) fixes it, releasing
+     *  the hold once the gesture ends so the page scrolls normally again. */
+    private fun fixMultilineCaret(et: EditText) {
+        et.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_MOVE ->
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                else -> v.parent?.requestDisallowInterceptTouchEvent(false)
+            }
+            false
+        }
+    }
+
+    /** Wraps children onto additional rows instead of clipping or scrolling —
+     *  just enough flow-layout to stack word chips left-to-right and wrap, with
+     *  no external dependency (the app otherwise avoids pulling in a design
+     *  library just for this). */
+    private class FlowLayout(context: Context) : ViewGroup(context) {
+        var hGap = 0
+        var vGap = 0
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            val maxWidth = MeasureSpec.getSize(widthSpec)
+            var x = 0; var y = 0; var rowH = 0
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (child.visibility == GONE) continue
+                child.measure(
+                    MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.AT_MOST),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                val cw = child.measuredWidth; val ch = child.measuredHeight
+                if (x > 0 && x + cw > maxWidth) { x = 0; y += rowH + vGap; rowH = 0 }
+                x += cw + hGap
+                rowH = maxOf(rowH, ch)
+            }
+            setMeasuredDimension(maxWidth, y + rowH)
+        }
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val maxWidth = r - l
+            var x = 0; var y = 0; var rowH = 0
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (child.visibility == GONE) continue
+                val cw = child.measuredWidth; val ch = child.measuredHeight
+                if (x > 0 && x + cw > maxWidth) { x = 0; y += rowH + vGap; rowH = 0 }
+                child.layout(x, y, x + cw, y + ch)
+                x += cw + hGap
+                rowH = maxOf(rowH, ch)
+            }
+        }
+    }
+
+    /**
+     * A removable-chip word field backing a CSV pref: existing words render as
+     * pill chips with an inline × to delete, stacking and wrapping like the
+     * recipient chips in an email "To:" field, with a trailing plain text input
+     * that appends a new word on space/enter/done — or, on backspace against an
+     * already-empty input, deletes the last chip (same "To:" field muscle memory).
+     * Used for both manually-typed and auto-detected (never-correct) entries,
+     * since both are just words in the same CSV pref underneath.
+     */
+    private fun tagChipField(prefKey: String, d: Float, hintText: String): View {
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { cornerRadius = 14*d; setColor(CARD) }
+            setPadding((10*d).toInt(), (8*d).toInt(), (10*d).toInt(), (8*d).toInt())
+        }
+        val flow = FlowLayout(this).apply { hGap = (6*d).toInt(); vGap = (6*d).toInt() }
+
+        fun currentWords(): MutableList<String> =
+            (prefs.getString(prefKey, "") ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+        fun persist(words: List<String>) {
+            prefs.edit().putString(prefKey, words.distinct().joinToString(",")).apply()
+            notifyChanged()
+        }
+
+        lateinit var input: EditText
+        lateinit var rebuild: () -> Unit
+
+        fun addChip(word: String, words: MutableList<String>) {
+            val chip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                background = GradientDrawable().apply { cornerRadius = 16*d; setColor(SEG) }
+                setPadding((12*d).toInt(), (6*d).toInt(), (8*d).toInt(), (6*d).toInt())
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            chip.addView(TextView(this).apply { text = word; textSize = 14f; setTextColor(FG) })
+            chip.addView(TextView(this).apply {
+                text = "✕"; textSize = 12f; setTextColor(SUB)
+                setPadding((8*d).toInt(), 0, 0, 0)
+                isClickable = true
+                setOnClickListener { words.remove(word); persist(words); rebuild() }
+            })
+            flow.addView(chip)
+        }
+
+        fun tryCommit() {
+            val raw = input.text.toString().trim().lowercase()
+            if (raw.isEmpty() || !raw.matches(Regex("[a-z']{1,32}"))) { input.setText(""); return }
+            val words = currentWords()
+            if (raw !in words) { words.add(raw); persist(words) }
+            input.setText("")
+            rebuild()
+        }
+
+        input = EditText(this).apply {
+            setTextColor(FG); setHintTextColor(Color.parseColor("#555566")); textSize = 14f
+            setBackgroundColor(Color.TRANSPARENT)
+            setPadding((6*d).toInt(), (6*d).toInt(), (6*d).toInt(), (6*d).toInt())
+            minWidth = (70*d).toInt()
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            inputType = InputType.TYPE_CLASS_TEXT
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            setOnEditorActionListener { _, actionId, ev ->
+                if (actionId == EditorInfo.IME_ACTION_DONE || ev?.keyCode == KeyEvent.KEYCODE_ENTER) { tryCommit(); true }
+                else false
+            }
+            setOnKeyListener { _, keyCode, ev ->
+                if (keyCode == KeyEvent.KEYCODE_DEL && ev.action == KeyEvent.ACTION_DOWN && text.isEmpty()) {
+                    val words = currentWords()
+                    if (words.isNotEmpty()) { words.removeAt(words.size - 1); persist(words); rebuild() }
+                    true
+                } else false
+            }
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    // Space (or a trailing comma, pasted lists) commits the word just
+                    // typed, exactly like tapping "," does in an email "To:" field.
+                    if (s != null && (s.endsWith(" ") || s.endsWith(","))) tryCommit()
+                }
+            })
+        }
+
+        rebuild = {
+            flow.removeAllViews()
+            val words = currentWords()
+            words.forEach { addChip(it, words) }
+            input.hint = if (words.isEmpty()) hintText else ""
+            flow.addView(input)
+        }
+        rebuild()
+        outer.addView(flow)
+        return outer
     }
 
     private fun stepLink(label: String, url: String, d: Float): TextView = TextView(this).apply {

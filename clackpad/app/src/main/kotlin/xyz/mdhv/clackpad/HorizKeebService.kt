@@ -735,6 +735,22 @@ class HorizKeebService : InputMethodService() {
                 .edit().putString("colorway", cw).apply()
         }
 
+        /** Called when the user reverts an autocorrect fix back to what they typed
+         *  (the always-on typed-vs-fixed choice) — sessionNoCorrect already stops
+         *  autocorrect offering that fix again this session, but that's in-memory
+         *  only. Mirror the word into the persistent "no_correct" pref too, so it
+         *  actually shows up in Settings' Never Correct list and stays excluded in
+         *  future sessions, not just this one. */
+        @JavascriptInterface
+        fun addNeverCorrectWord(w: String) {
+            val word = w.trim().lowercase()
+            if (!word.matches(Regex("[a-z']{1,32}"))) return
+            val p = getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+            val existing = (p.getString("no_correct", "") ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (word in existing) return
+            p.edit().putString("no_correct", (existing + word).joinToString(",")).apply()
+        }
+
         /** Persist the one-handed side rail: width multiplier + side. */
         @JavascriptInterface
         fun setOneHand(mult: Int, side: String) {
