@@ -1480,6 +1480,11 @@ class SettingsActivity : Activity() {
         ), d, "Drag to move the text cursor. Pad/Orb track your finger; Joystick is an analog stick: deflect to steer the caret, faster the further you push. “Off” hides the portrait control.",
             onPick = { reRenderSection() }))   // swap the colour picker to match the device
 
+        if (KbConfig.keyStyle(prefs) == "holo") {
+            add(boolCar("Discreet holo trackpad", "holo_tpad_discreet", false, d,
+                "Fades the optical pad into the case — just faint grid lines and a barely-there rim, instead of the solid dark pad. Matches holo's background-free keys better. Doesn't change the trackball orb."))
+        }
+
         add(sectionHeader("Precision Bloom", d))
         add(carSelect(null, "pad_bloom", "keyboard", listOf(
             Opt("keyboard","Whole Keyboard", icon = "ic_keys"),

@@ -282,6 +282,24 @@ body{
 .cptpad-lbl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   color:var(--tool-ic);opacity:.32;font-size:28px;letter-spacing:.10em;pointer-events:none;font-weight:600;}
 
+/* Discreet holo trackpad (opt-in, Trackpad > Cursor Control) — the solid dark pad
+   clashes with holo's glassy, background-free keys, so this fades the pad into
+   the case entirely: just faint grid lines mark its bounds, with a barely-there
+   rim instead of the usual bevelled edge. The optical pad only (.cp-trackball/
+   .lport-tball keep their look — a ball doesn't have a "rim" the same way). */
+.cpkb.holo.tpad-discreet .cptpad:not(.cp-trackball),
+.lport-cv.holo.tpad-discreet .lport-tpad{
+  background:
+    repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,transparent 1px 8px),
+    repeating-linear-gradient(90deg,rgba(255,255,255,.05) 0 1px,transparent 1px 8px);
+  border:1px solid rgba(255,255,255,.06);
+  box-shadow:none;
+}
+.cpkb.holo.tpad-discreet .cptpad.engaged:not(.cp-trackball),
+.lport-cv.holo.tpad-discreet .lport-tpad.engaged{
+  box-shadow:0 0 0 1px var(--vs);
+}
+
 /* Function strip (reference design): icons left · trackball orb centred · alt right.
    Replaces the old Gboard toolbar in portrait. */
 .cpfstrip{position:absolute;left:0;width:1637px;display:flex;align-items:center;
@@ -4200,6 +4218,7 @@ const CFG={
   modSymbols:false,          // ctrl/alt labels: false = text, true = Mac glyphs ⌃/⌥
   keySound:'off',            // key click sound: 'off'|'clack'|'thock'|'tick'|'system'|'custom'
   keyStyle:'soft',           // LETTER keycap shape: soft | sharp | angled | candy | jelly | jellybean | blocky | holo
+  holoTpadDiscreet:false,    // holo only: trackpad fades into the case — faint grid lines, no/barely-there rim, instead of the solid pad
   legendStyle:'printed',     // keycap LEGEND: printed (default) | blank (no glyph) | braille (Unicode braille cells) | stealth (dark-on-dark, barely visible)
   spaceAnim:'none',          // animated "artisan" space bar cap: none (default) | glow | pulse | fire | burst | scene
   keyLightEffect:'none',     // QMK/Planck-style board lighting: none (default) | breathing | splash | gradient | swirl
@@ -7192,7 +7211,7 @@ function buildPortrait(){
   aiBtnEl=null; aiTbEl=null; aiSheetEl=null; orbEl=null; emojiCatEl=null; padBloomEl=null; macroRecEl=null;
   const host=document.getElementById('portkb'); host.innerHTML='';
   const fit=document.createElement('div'); fit.className='cpfit';
-  const kb=document.createElement('div'); kb.className='cpkb'+((CFG.keyStyle&&CFG.keyStyle!=='soft')?(' '+CFG.keyStyle):'');
+  const kb=document.createElement('div'); kb.className='cpkb'+((CFG.keyStyle&&CFG.keyStyle!=='soft')?(' '+CFG.keyStyle):'')+(CFG.holoTpadDiscreet?' tpad-discreet':'');
   kb.style.setProperty('--cap-scale', String(Math.max(0.75,Math.min(1.15,CFG.capSize||1.0))));
   kb.style.height=KBH+'px';
   fit.appendChild(kb); host.appendChild(fit);
@@ -9092,7 +9111,7 @@ function buildLandPortLinear(){
   const lxk=c=>xL+c*(KWL+KGAP), rxk=c=>xR+c*(KWL+KGAP);
 
   const cv=document.createElement('div');
-  cv.className='lport-cv'+((CFG.keyStyle&&CFG.keyStyle!=='soft')?(' '+CFG.keyStyle):'');
+  cv.className='lport-cv'+((CFG.keyStyle&&CFG.keyStyle!=='soft')?(' '+CFG.keyStyle):'')+(CFG.holoTpadDiscreet?' tpad-discreet':'');
   cv.style.width=LW+'px'; cv.style.height=LKH+'px';
   // Unlike the console layout, linear has no separate centre-console screen —
   // this whole canvas IS the backdrop, so it's just .lport-cv's own background
@@ -9230,7 +9249,7 @@ function buildLandPort(){
   const rx=(col,kw)=>RX+LP+col*(kw+KGAP);
 
   const cv=document.createElement('div');
-  cv.className='lport-cv'+((CFG.keyStyle&&CFG.keyStyle!=='soft')?(' '+CFG.keyStyle):'');
+  cv.className='lport-cv'+((CFG.keyStyle&&CFG.keyStyle!=='soft')?(' '+CFG.keyStyle):'')+(CFG.holoTpadDiscreet?' tpad-discreet':'');
   cv.style.width=LW+'px'; cv.style.height=LKH+'px';
 
   /* ── metallic lip (each half) ── */
