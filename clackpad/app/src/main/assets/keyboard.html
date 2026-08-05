@@ -1058,6 +1058,104 @@ html.kl-modtint .cpk:not(.letterkey):not(.cpspace){filter:brightness(1.1) contra
    #0a0a0c;}
 [data-cw=black] .lport-cv.holo,[data-cw=black] .lport-cv.holo .lport-center{background:#000;}
 
+/* ── "Stone" — carved dark granite (reference: HTML_Keyboard_Recreation_6).
+   Grooved rounded caps sunk into ONE stone slab (the groove is a double
+   outline ring: near-black cut + faint mineral lip), a tiny coloured LED pip
+   glowing under each letter (--pip, hashed per letter in mkCPkey/mkLPKey so
+   portrait and landscape agree), coral-glow backspace/enter glyphs, and a
+   full-pill space bar with a glowing coral nub. Fretless one-board style like
+   candy/jelly/holo; the slab carries a fine feTurbulence granite grain. */
+.cpkb.stone .cpcasebg,.cpkb.stone .cpcasebg.railed,.cpkb.stone .cpcasebg.railed.flatrail{
+  background:
+    linear-gradient(var(--key-tint),var(--key-tint)),
+    radial-gradient(120% 90% at 50% 0%,rgba(255,255,255,.03),rgba(0,0,0,0) 55%),
+    radial-gradient(140% 100% at 50% 100%,rgba(0,0,0,.5),rgba(0,0,0,0) 60%),
+    linear-gradient(180deg,#38373c 0%,#302f34 25%,#252428 43%,#1e1d21 61%,#18171a 79%,#111013 98%);}
+.cpkb.stone .cpcasebg::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='matrix' values='0.33 0.33 0.33 0 0 0.33 0.33 0.33 0 0 0.33 0.33 0.33 0 0 0 0 0 0 1'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+  mix-blend-mode:overlay;opacity:.5;}
+.cpkb.stone .cpk,.cpkb.stone .cpk.r{
+  border-radius:56px;
+  background:
+    linear-gradient(180deg,#0f0f13 2%,#17161b 20%,#1e1d24 45%,#34333a 88%,#2a2930 96%,#0a090e 100%);
+  box-shadow:
+    inset 0 3px 3px rgba(140,139,150,.28),
+    inset 0 -3px 6px rgba(0,0,0,.55),
+    0 0 0 4px #0d0c11,
+    0 0 0 6px rgba(94,93,100,.22),
+    0 14px 22px rgba(0,0,0,.35);}
+.cpkb.stone .cpk span,.cpkb.stone .cpk.r span{
+  color:#b9b7c1;font-size:56px;font-weight:500;
+  text-shadow:0 2px 3px rgba(0,0,0,.7);transform:translateY(-6%);}
+.cpkb.stone .cpk .cpka,.cpkb.stone .cpk.r .cpka{
+  color:#87868f;opacity:.8;text-shadow:0 1px 2px rgba(0,0,0,.7);}
+/* The letter's LED pip, resting low in the cap. */
+.cpkb.stone .cpk.letterkey::after{content:"";position:absolute;bottom:13px;left:50%;
+  width:24px;height:24px;margin-left:-12px;border-radius:50%;
+  background:radial-gradient(circle,var(--pip,#7a7a42) 0%,var(--pip,#7a7a42) 35%,transparent 72%);
+  opacity:.75;pointer-events:none;}
+.cpkb.stone .cpk svg{stroke:#dcae9c;filter:drop-shadow(0 0 10px rgba(225,150,128,.55));}
+.cpkb.stone .cpk.pressed{transform:scale(.96);filter:brightness(.85);box-shadow:
+  inset 0 3px 3px rgba(140,139,150,.28),inset 0 -3px 6px rgba(0,0,0,.55),
+  0 0 0 4px #0d0c11,0 0 0 6px rgba(94,93,100,.22),0 6px 10px rgba(0,0,0,.4);}
+/* Full-pill space bar with the reference's glowing coral nub. */
+.cpkb.stone .cpk.cpspace{clip-path:none;border-radius:999px;
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 88%,rgba(58,57,64,.9),rgba(58,57,64,0) 70%),
+    linear-gradient(180deg,#0f0f13 2%,#17161b 20%,#1e1d24 45%,#34333a 88%,#2a2930 96%,#0a090e 100%);}
+.cpkb.stone .cpk.cpspace::after{content:"";position:absolute;left:50%;top:50%;
+  width:104px;height:44px;margin:-20px 0 0 -52px;border-radius:22px;
+  background:
+    repeating-linear-gradient(90deg,rgba(52,22,18,.35) 0 2px,transparent 2px 8px),
+    repeating-linear-gradient(0deg,rgba(52,22,18,.22) 0 1.6px,transparent 1.6px 5.5px),
+    radial-gradient(ellipse 90% 80% at 50% 45%,#dcb0aa 0%,#bd8788 40%,#9c6a64 68%,#5f3c36 88%,#452c27 100%);
+  box-shadow:0 0 26px 7px rgba(216,130,112,.32),0 0 60px 20px rgba(190,105,90,.18),
+    inset 0 0 10px rgba(70,30,24,.6);
+  pointer-events:none;}
+/* One board: strips stop painting their own dark bars so the slab runs through. */
+.cpkb.stone .cpfstrip,.cpkb.stone .cptool{background:none;box-shadow:none;border-bottom:none;}
+.cpkb.stone .cpbezel{background:none;}
+[data-cw=black] .cpkb.stone .cpcasebg,[data-cw=black] .cpkb.stone .cpcasebg.railed,
+[data-cw=black] .cpkb.stone .cpcasebg.railed.flatrail{background:#000;box-shadow:none;}
+
+/* Stone — landscape port: same carved caps at console scale. Letter keys are
+   the ones carrying [data-col] (wired in mkLPKey), which scopes the pips;
+   the space pill's own ::after nub rule is later in the sheet, so it wins
+   over the pip rule on the two split-space keys. */
+.lport-cv.stone .lport-key,.lport-cv.stone .lport-key.r{
+  border-radius:40px;
+  background:
+    linear-gradient(180deg,#0f0f13 2%,#17161b 20%,#1e1d24 45%,#34333a 88%,#2a2930 96%,#0a090e 100%);
+  box-shadow:
+    inset 0 2px 2px rgba(140,139,150,.28),inset 0 -2px 4px rgba(0,0,0,.55),
+    0 0 0 4px #0d0c11,0 0 0 6px rgba(94,93,100,.22),0 10px 16px rgba(0,0,0,.35);}
+.lport-cv.stone .lport-key span{color:#b9b7c1;text-shadow:0 2px 3px rgba(0,0,0,.7);}
+.lport-cv.stone .lport-key[data-col]::after{content:"";position:absolute;bottom:9px;left:50%;
+  width:18px;height:18px;margin-left:-9px;border-radius:50%;
+  background:radial-gradient(circle,var(--pip,#7a7a42) 0%,var(--pip,#7a7a42) 35%,transparent 72%);
+  opacity:.75;pointer-events:none;}
+.lport-cv.stone .lport-key svg{stroke:#dcae9c;filter:drop-shadow(0 0 8px rgba(225,150,128,.55));}
+.lport-cv.stone .lport-key.pressed{transform:scale(.96);filter:brightness(.85);}
+.lport-cv.stone .lport-key.spc{clip-path:none;border-radius:999px;
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 88%,rgba(58,57,64,.9),rgba(58,57,64,0) 70%),
+    linear-gradient(180deg,#0f0f13 2%,#17161b 20%,#1e1d24 45%,#34333a 88%,#2a2930 96%,#0a090e 100%);}
+.lport-cv.stone .lport-key.spc::after{content:"";position:absolute;left:50%;top:50%;
+  width:70px;height:30px;margin:-14px 0 0 -35px;border-radius:15px;
+  background:
+    repeating-linear-gradient(90deg,rgba(52,22,18,.35) 0 1.6px,transparent 1.6px 6px),
+    radial-gradient(ellipse 90% 80% at 50% 45%,#dcb0aa 0%,#bd8788 40%,#9c6a64 68%,#5f3c36 88%,#452c27 100%);
+  box-shadow:0 0 18px 5px rgba(216,130,112,.32),0 0 40px 14px rgba(190,105,90,.18),
+    inset 0 0 7px rgba(70,30,24,.6);
+  pointer-events:none;}
+.lport-cv.stone,.lport-cv.stone .lport-center{
+  background:
+    linear-gradient(var(--key-tint),var(--key-tint)),
+    radial-gradient(120% 90% at 50% 0%,rgba(255,255,255,.03),rgba(0,0,0,0) 55%),
+    linear-gradient(180deg,#38373c 0%,#302f34 25%,#252428 43%,#1e1d21 61%,#18171a 79%,#111013 98%);}
+.lport-cv.stone .lport-lip,.lport-cv.stone .lport-fret,.lport-cv.stone .lport-bezel{background:none;}
+[data-cw=black] .lport-cv.stone,[data-cw=black] .lport-cv.stone .lport-center{background:#000;}
+
 /* Trapezoidal space bar */
 .cpk.cpspace{border-radius:6px;clip-path:polygon(0 0,100% 0,91.5% 100%,8.5% 100%);
   background:linear-gradient(90deg,rgba(255,255,255,.28),rgba(0,0,0,0) 28%) top/100% 9% no-repeat,
@@ -4217,7 +4315,7 @@ const CFG={
   ambientGlyph:false,        // ambient-light-reactive glyph brightness (sensor-driven)
   modSymbols:false,          // ctrl/alt labels: false = text, true = Mac glyphs ⌃/⌥
   keySound:'off',            // key click sound: 'off'|'clack'|'thock'|'tick'|'system'|'custom'
-  keyStyle:'soft',           // LETTER keycap shape: soft | sharp | angled | candy | jelly | jellybean | blocky | holo
+  keyStyle:'soft',           // LETTER keycap shape: soft | sharp | angled | candy | jelly | jellybean | blocky | holo | stone
   holoTpadDiscreet:false,    // holo only: trackpad fades into the case — faint grid lines, no/barely-there rim, instead of the solid pad
   legendStyle:'printed',     // keycap LEGEND: printed (default) | blank (no glyph) | braille (Unicode braille cells) | stealth (dark-on-dark, barely visible)
   spaceAnim:'none',          // animated "artisan" space bar cap: none (default) | glow | pulse | fire | burst | scene
@@ -4316,7 +4414,15 @@ function accelGain(delta){
 }
 
 /** Candy/Jelly/Jellybean/Blocky are discrete-key shapes with no metallic fret rails. */
-function fretsOn(){ return ['candy','jelly','jellybean','blocky','holo'].indexOf(CFG.keyStyle)<0; }
+function fretsOn(){ return ['candy','jelly','jellybean','blocky','holo','stone'].indexOf(CFG.keyStyle)<0; }
+/* "Stone" pips: every letter gets its own tiny muted LED colour. Hashed from
+   the letter itself (not the slot) so the assignment is stable across rebuilds
+   and identical between portrait and landscape. Palette from the reference art;
+   the ×7 stride walks the 19-colour palette without repeating for a-z. */
+const STONE_PIPS=['#8a3f3f','#7a7a42','#8a7d40','#3f7a68','#40507a','#8a4040','#8a6540',
+  '#6f7a40','#7a8a42','#3f7a75','#8a7040','#8a8245','#6f8a45','#3f7a7a','#7a7540',
+  '#3f7a5f','#3f7570','#8a8040','#3f7580'];
+function stonePip(ch){ return STONE_PIPS[(ch.toLowerCase().charCodeAt(0)*7)%STONE_PIPS.length]; }
 
 function computeLayout(){
   // No-fret shapes still keep a small gap between rows so the keys read as
@@ -7019,6 +7125,7 @@ function mkCPkey(opt){
   // Column index, for keyStyles whose cap shape varies by column (e.g. the
   // "jelly" smile-curve arc). Harmless on every other shape.
   if(isLetter&&col!=null) d.dataset.col=col;
+  if(isLetter) d.style.setProperty('--pip',stonePip(p));   // stone LED pip (consumed only by that style)
   let span=null;
   // The Enter key renders a CONTEXTUAL action glyph (search/send/go/…); everything
   // else uses whatever icon was passed.
@@ -8552,6 +8659,22 @@ function renderAiTab(){
   // vertically-center a heading/carousel/button, not share a 50/50 split with a
   // single Translate card up top) — shrink this row to its natural size instead
   // of the flex:1 it uses when a full row of AI_TONES cards follows it.
+  /* The tone/rewrite tools are a Clackpad Pro perk ("On-device AI tools where
+     supported"). Translate above stays free — it's ML Kit NMT, marketed
+     separately. Free users get a single upsell card that deep-links to the
+     Pro card in Settings instead of the tone grid. */
+  if(!CFG.proUnlocked){
+    transCards.style.flex='0 0 auto';
+    const up=document.createElement('div'); up.className='cpai-cards'; up.style.flex='1';
+    const uc=document.createElement('div'); uc.className='cpai-card';
+    const uic=document.createElement('div'); uic.className='ic'; uic.innerHTML=IC.ai;
+    const ulb=document.createElement('div'); ulb.className='lb';
+    ulb.textContent='Tone & rewrite tools are part of Clackpad Pro';
+    uc.append(uic,ulb);
+    uc.addEventListener('click',()=>{ if(bridge&&bridge.openSettingsSection) bridge.openSettingsSection('advanced'); });
+    up.appendChild(uc); clipBodyEl.appendChild(up);
+    return;
+  }
   if(!CFG.aiAvailable){ transCards.style.flex='0 0 auto'; renderAiEmpty(); return; }
   const cards=document.createElement('div'); cards.className='cpai-cards';
   AI_TONES.forEach(function(t){
@@ -9526,6 +9649,7 @@ function mkLPKey(opt){
   // so they carry the SAME per-key shape as their neighbour, twice over,
   // rather than a bespoke split-space shape (item R62).
   if(col!=null) d.dataset.col=col;
+  if(!fn&&p) d.style.setProperty('--pip',stonePip(p));   // stone LED pip (consumed only by that style)
   let span=null;
   if(icon){ d.innerHTML=icon; const sv=d.querySelector('svg'); if(sv){sv.style.width='54px';sv.style.height='54px';} }
   else{ span=document.createElement('span'); span.textContent=p||''; d.appendChild(span); }

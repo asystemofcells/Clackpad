@@ -13,12 +13,12 @@ object KbConfig {
     /** Keycap shapes the picker offers and the keyboard actually renders. Any other
      *  stored value (legacy jellybean/blocky) clamps to soft. Shared by the preview
      *  and the real IME so both honour the same set. */
-    val KEY_STYLES = setOf("soft", "sharp", "angled", "candy", "jelly", "holo")
+    val KEY_STYLES = setOf("soft", "sharp", "angled", "candy", "jelly", "holo", "stone")
 
     /** Styles that hide the fret bars (keyboard.html fretsOn()). For these the row
      *  gaps shrink to a fixed 8px instead of the configured fret height, so the
      *  canvas-height math below must use 8 to stay pixel-identical to the JS. */
-    val NO_FRET_STYLES = setOf("candy", "jelly", "jellybean", "blocky", "holo")
+    val NO_FRET_STYLES = setOf("candy", "jelly", "jellybean", "blocky", "holo", "stone")
 
     /** The clamped keycap style actually in effect (mirrors the buildConfigJson clamp). */
     fun keyStyle(p: SharedPreferences): String =
@@ -186,14 +186,18 @@ object KbConfig {
         val keyH         = p.getFloat("key_h", 1.2f)
         val chinOn       = p.getBoolean("chin_on", false)
         val chinH        = p.getInt("chin_h", 64)
-        val chinText     = (p.getString("chin_text", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+                // ── Pro clamps: gated perks are enforced at the source of truth, not just
+        // in the Settings UI — a stale pref (set pre-refund, or hand-edited)
+        // can't smuggle a Pro perk into a free build. ──
+        val proNow       = p.getBoolean("pro_unlocked", false)
+        val chinText     = (p.getString("chin_text", "") ?: "").let { if (proNow) it else "" }.replace("\\", "\\\\").replace("\"", "\\\"")
         val chinHints    = p.getBoolean("chin_hints", true)
         val padOn        = p.getBoolean("toolbar_pad", false)
         val autocap      = p.getBoolean("autocap_on", true)
         val dblspace     = p.getBoolean("dblspace_on", true)
         val autocorrect  = p.getBoolean("autocorrect_on", true)
         val dblTapMs     = p.getInt("dbltap_ms", 300)
-        val tbLively     = p.getBoolean("trackball_lively", false)
+        val tbLively     = proNow && p.getBoolean("trackball_lively", false)
         val landLayout   = (p.getString("land_layout", "console") ?: "console")
         val landSplit    = p.getFloat("land_split", 1.0f).coerceIn(0.7f, 1.3f)
         val layout       = (p.getString("layout", "qwerty") ?: "qwerty")
@@ -236,7 +240,7 @@ object KbConfig {
         val modSymbols   = p.getBoolean("mod_symbols", false)
         val ctrlCombos   = ctrlCombosJson(p)
         val ctrlShiftCombos = ctrlShiftCombosJson(p)
-        val keySound     = (p.getString("key_sound", "off") ?: "off")
+        val keySound     = (p.getString("key_sound", "off") ?: "off").let { if (it == "custom" && !proNow) "off" else it }
         val capSize      = p.getFloat("cap_size", 1.0f).coerceIn(0.75f, 1.15f)
         val rowGap       = p.getInt("row_gap", 8).coerceIn(0, 60)
         fun gest(k: String, def: String) = (p.getString(k, def) ?: def)
@@ -289,7 +293,7 @@ object KbConfig {
         val chinBg       = (p.getString("chin_bg", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
         val chinStickers = (p.getString("chin_stickers", "[]") ?: "[]").replace("\\", "\\\\").replace("\"", "\\\"")
         val padTint      = (p.getString("pad_tint", "") ?: "").replace("\"", "")
-        val cursorColor  = (p.getString("cursor_color", "") ?: "").replace("\"", "")
+        val cursorColor  = (p.getString("cursor_color", "") ?: "").let { if (it.startsWith("marble:") && !proNow) "" else it }.replace("\"", "")
         val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\"", "")
         val proUnlocked  = p.getBoolean("pro_unlocked", false)
         val aiPredict    = p.getBoolean("ai_predict", true)

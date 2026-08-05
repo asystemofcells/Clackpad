@@ -23,13 +23,16 @@ function extractCss() {
   return HTML.slice(start, end);
 }
 
-const SHAPES = ['soft', 'sharp', 'angled', 'candy', 'jelly', 'jellybean', 'blocky', 'holo'];
+const SHAPES = ['soft', 'sharp', 'angled', 'candy', 'jelly', 'jellybean', 'blocky', 'holo', 'stone'];
 const KEYCSS = extractCss();
 // Light, colourway-independent identity shapes: their defining look IS the pale
 // metal/plastic finish from the real hardware, so the tile skips the black
 // --key-tint wash every other shape gets (that would just blacken them out and
 // hide the whole point of the preview).
 const LIGHT_SHAPES = new Set(['candy', 'jelly']);
+// Stone's caps are already carved from near-black granite; the black wash would
+// flatten the carved gradient, so it renders untinted like the light shapes.
+LIGHT_SHAPES.add('stone');
 
 function pageHtml(shape) {
   // 2x2 cluster: Q W (left/right) over A S (left/right). Keys are normally
@@ -46,7 +49,14 @@ function pageHtml(shape) {
       + 'linear-gradient(177deg,#dfe1e5 0%,#cccfd4 42%,#b9bcc2 100%)'
     : shape === 'jelly'
     ? 'linear-gradient(178deg,#f4f4f4 0%,#e9e9e9 45%,#dbdbdb 100%)'
+    : shape === 'stone'
+    ? 'linear-gradient(180deg,#38373c 0%,#2c2b30 30%,#201f24 60%,#161519 100%)'
     : 'radial-gradient(120% 120% at 50% 36%,#1c1c20,#0d0d0f 70%,#070708)';
+  // Stone: each sample key carries its own LED pip colour (set live by
+  // mkCPkey's per-letter hash; inlined here since this page is static).
+  const pips = shape === 'stone'
+    ? ['#8a3f3f', '#7a7a42', '#8a7040', '#8a8245'] : ['', '', '', ''];
+  const pipAttr = (i) => pips[i] ? ` style="--pip:${pips[i]}"` : '';
   const tint = LIGHT_SHAPES.has(shape) ? 'transparent' : 'rgba(0,0,0,.74)';
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 :root{--key-tint:${tint};--glyph:#f2f2f2;--glyph-a:1;--v:#c4c4cc;--vs:rgba(142,123,255,.5);}
@@ -62,10 +72,10 @@ html,body{background:#ffffff;
 ${KEYCSS}
 </style></head><body>
 <div class="deck ${cls}"><div class="grid">
-  <div class="cpk letterkey" data-col="0"><span>Q</span></div>
-  <div class="cpk letterkey r" data-col="1"><span>W</span></div>
-  <div class="cpk letterkey" data-col="0"><span>A</span></div>
-  <div class="cpk letterkey r" data-col="1"><span>S</span></div>
+  <div class="cpk letterkey" data-col="0"${pipAttr(0)}><span>Q</span></div>
+  <div class="cpk letterkey r" data-col="1"${pipAttr(1)}><span>W</span></div>
+  <div class="cpk letterkey" data-col="0"${pipAttr(2)}><span>A</span></div>
+  <div class="cpk letterkey r" data-col="1"${pipAttr(3)}><span>S</span></div>
 </div></div>
 </body></html>`;
 }

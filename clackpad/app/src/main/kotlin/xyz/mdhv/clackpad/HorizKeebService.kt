@@ -861,6 +861,9 @@ class HorizKeebService : InputMethodService() {
         @JavascriptInterface
         fun aiRewrite(text: String, tone: String) {
             val p = prefs()
+            // Pro perk ("On-device AI tools") — the JS tab already gates the UI;
+            // this backstop stops a stale/forged CFG from invoking it anyway.
+            if (!p.getBoolean("pro_unlocked", false)) { jsCall("onAiError", jsStr("Clackpad Pro perk")); return }
             if (RemoteAi.enabled(p)) {
                 RemoteAi.rewrite(RemoteAi.configFrom(p), text, tone,
                     { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
@@ -907,6 +910,8 @@ class HorizKeebService : InputMethodService() {
         @JavascriptInterface
         fun aiComplete(context: String) {
             val p = prefs()
+            // Pro perk — same backstop as aiRewrite; free builds just get no completions.
+            if (!p.getBoolean("pro_unlocked", false)) { jsCall("onAiComplete", "[]"); return }
             if (RemoteAi.enabled(p)) {
                 RemoteAi.complete(RemoteAi.configFrom(p), context,
                     { jsCall("onAiComplete", jsonStringArray(listOf(it))) },
@@ -1991,7 +1996,11 @@ class HorizKeebService : InputMethodService() {
         val keyH         = p.getFloat("key_h", 1.2f)
         val chinOn       = p.getBoolean("chin_on", false)
         val chinH        = p.getInt("chin_h", 64)
-        val chinText     = (p.getString("chin_text", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+                // ── Pro clamps: gated perks are enforced at the source of truth, not just
+        // in the Settings UI — a stale pref (set pre-refund, or hand-edited)
+        // can't smuggle a Pro perk into a free build. ──
+        val proNow       = p.getBoolean("pro_unlocked", false)
+        val chinText     = (p.getString("chin_text", "") ?: "").let { if (proNow) it else "" }.replace("\\", "\\\\").replace("\"", "\\\"")
         val chinHints    = p.getBoolean("chin_hints", true)
         val pad          = p.getBoolean("toolbar_pad", false)
         val autocap      = p.getBoolean("autocap_on", true)
@@ -1999,7 +2008,7 @@ class HorizKeebService : InputMethodService() {
         val autocorrect  = p.getBoolean("autocorrect_on", true)
         val longpress    = p.getInt("longpress_ms", 400)
         val dblTapMs     = p.getInt("dbltap_ms", 300)
-        val tbLively     = p.getBoolean("trackball_lively", false)
+        val tbLively     = proNow && p.getBoolean("trackball_lively", false)
         val landLayout   = (p.getString("land_layout", "console") ?: "console")
         val landSplit    = p.getFloat("land_split", 1.0f).coerceIn(0.7f, 1.3f)
         val layout       = (p.getString("layout", "qwerty") ?: "qwerty")
@@ -2042,7 +2051,7 @@ class HorizKeebService : InputMethodService() {
         val modSymbols   = p.getBoolean("mod_symbols", false)
         val ctrlCombos   = KbConfig.ctrlCombosJson(p)
         val ctrlShiftCombos = KbConfig.ctrlShiftCombosJson(p)
-        val keySound     = (p.getString("key_sound", "off") ?: "off")
+        val keySound     = (p.getString("key_sound", "off") ?: "off").let { if (it == "custom" && !proNow) "off" else it }
         val capSize      = p.getFloat("cap_size", 1.0f).coerceIn(0.75f, 1.15f)
         val rowGap       = p.getInt("row_gap", 8).coerceIn(0, 60)
         fun gest(k: String, def: String) = (p.getString(k, def) ?: def)
@@ -2092,7 +2101,7 @@ class HorizKeebService : InputMethodService() {
         val chinBg       = (p.getString("chin_bg", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
         val chinStickers = (p.getString("chin_stickers", "[]") ?: "[]").replace("\\", "\\\\").replace("\"", "\\\"")
         val padTint      = (p.getString("pad_tint", "") ?: "").replace("\"", "")
-        val cursorColor  = (p.getString("cursor_color", "") ?: "").replace("\"", "")
+        val cursorColor  = (p.getString("cursor_color", "") ?: "").let { if (it.startsWith("marble:") && !proNow) "" else it }.replace("\"", "")
         val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\"", "")
         val proUnlocked  = p.getBoolean("pro_unlocked", false)
         val aiAvailable  = AiEngine.isSupported(this) || RemoteAi.enabled(p) || LocalModelAi.enabled(this, p)

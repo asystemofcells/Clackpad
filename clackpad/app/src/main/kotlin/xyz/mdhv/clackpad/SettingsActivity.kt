@@ -453,7 +453,7 @@ class SettingsActivity : Activity() {
         SearchEntry("keys", "Modifier labels", "Modifier Labels", "ctrl alt mac glyphs control option labels"),
         SearchEntry("keys", "Ctrl key combos", "Ctrl Key Combos", "shortcuts copy paste cut select all undo redo control commands custom keyboard shortcuts"),
         SearchEntry("appearance", "Keys and case colour", "Keys & Case Colour", "theme colour color colourway colorway black silver violet forest skin"),
-        SearchEntry("appearance", "Keycap shape", "Keycap Shape", "keys form soft sharp angled silhouette bevel style"),
+        SearchEntry("appearance", "Keycap shape", "Keycap Shape", "keys form soft sharp angled candy jelly holo stone granite silhouette bevel style"),
         SearchEntry("appearance", "Keycap legend", "Keycap Legend", "blank braille stealth glyph letters printed hidden low contrast dots"),
         SearchEntry("appearance", "Space bar animation", "Space Bar Animation", "artisan spacebar glow pulse fire flame burst scene animated cap"),
         SearchEntry("appearance", "Glide trail", "Glide Trail", "swipe trace comet colour color length ribbon gesture typing"),
@@ -538,6 +538,47 @@ class SettingsActivity : Activity() {
     }
 
     private fun showSection(id: String) = showSection(id, null)
+
+    // ── Clackpad Pro gating ─────────────────────────────────────────────
+    // ONE choke point for every promised perk (the exact list on the Pro card:
+    // chin identity, custom colours, custom sounds, marble/lively finishes, AI
+    // tools). Free presets always stay free — only the "make it yours" layer
+    // locks. When locked, the tap is a guided upsell: short toast + jump to the
+    // Pro card, so the price and the perk list are one tap from the lock.
+    private fun isPro() = prefs.getBoolean("pro_unlocked", false)
+    private fun proGate(feature: String): Boolean {
+        if (isPro()) return true
+        toast("$feature is part of Clackpad Pro")
+        showSection("advanced", "Clackpad Pro")
+        return false
+    }
+
+    /** A dimmed stand-in row for a Pro-locked control (label + PRO pill).
+     *  Tapping it runs the same guided upsell as proGate. Used where the live
+     *  control writes its pref on touch, so showing the real widget to a free
+     *  user would mean letting it half-work and then snatching it back. */
+    private fun proLockedRow(label: String, feature: String, d: Float): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (10*d).toInt(), 0, (10*d).toInt())
+            isClickable = true
+            setOnClickListener { proGate(feature) }
+        }
+        row.addView(TextView(this).apply {
+            text = label; textSize = 16f; setTextColor(SUB)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        row.addView(TextView(this).apply {
+            text = "PRO"; textSize = 11f; setTextColor(ACCENT)
+            setTypeface(null, Typeface.BOLD); letterSpacing = 0.08f
+            background = GradientDrawable().apply {
+                cornerRadius = 20*d; setColor(Color.TRANSPARENT)
+                setStroke((1*d).toInt(), ACCENT)
+            }
+            setPadding((10*d).toInt(), (3*d).toInt(), (10*d).toInt(), (3*d).toInt())
+        })
+        return row
+    }
 
     /** Show a section; when [anchor] names a group header, scroll to it and flash it. */
     private fun showSection(id: String, anchor: String?) {
@@ -1345,14 +1386,14 @@ class SettingsActivity : Activity() {
         add(boolCar("Show bottom chin", "chin_on", false, d, null))
         add(boolCar("Chin discovery tips", "chin_hints", true, d,
             "Occasional rotating tips flashed over the chin label (e.g. \"Swipe the spacebar for , / .\"). Turn off to keep the chin showing just its label, undisturbed. Only applies when the Chin Display below is Off — a dot-matrix mode already replaces the label outright."))
-        add(EditText(this).apply {
+        if (isPro()) add(EditText(this).apply {
             setText(prefs.getString("chin_text", "") ?: "")
             hint = "Engraved chin text (e.g. your name)"; setTextColor(FG)
             setHintTextColor(Color.parseColor("#666677")); textSize = 15f
             setBackgroundColor(CARD)
             setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
             addTextChangedListener(simpleWatcher { prefs.edit().putString("chin_text", it).apply(); notifyChanged() })
-        })
+        }) else add(proLockedRow("Engrave your own chin text", "Engraving your own chin text", d))
         add(carSelect("Chin skin", "chin_bg", "", listOf(
             Opt("","Match board",swatch = 0xFF0D0D10.toInt()),
             Opt("leather","Leather", swatch = 0xFF2A1C14.toInt()),
@@ -1523,20 +1564,25 @@ class SettingsActivity : Activity() {
                 add(joyStyleScroller(d))
                 return
             }
-            if (isOrb) add(boolCar("Lively trackball colour", "trackball_lively", false, d,
-                "Continuously cycles the trackball hue instead of a static colour."))
+            if (isOrb) {
+                if (isPro()) add(boolCar("Lively trackball colour", "trackball_lively", false, d,
+                    "Continuously cycles the trackball hue instead of a static colour."))
+                else add(proLockedRow("Lively trackball colour", "The lively trackball finish", d))
+            }
             val noun = if (isOrb) "Trackball" else "Optical Pad"
             add(sectionHeader("$noun Colour & Ring", d, "Swipe LEFT/RIGHT to change the ${if (isOrb) "ball" else "pad"} colour, UP/DOWN to change the ring. The centred one is your pick."))
             add(cursorPlusPicker(isOrb, d))
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
                 setPadding(0, (8*d).toInt(), 0, 0) }
             row.addView(actionButton("Custom colour", d) {
+                if (!proGate("Custom colours")) return@actionButton
                 val initC = runCatching { Color.parseColor(prefs.getString("cursor_color", "#8E7BFF")) }.getOrDefault(ACCENT)
                 ColorPickerDialog.show(this, initC) { c ->
                     prefs.edit().putString("cursor_color", String.format("#%06X", 0xFFFFFF and c)).apply()
                     notifyChanged(); reRenderSection() }
             }.apply { (layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f; rightMargin = (6*d).toInt() } })
             row.addView(actionButton("⭕ Custom ring", d) {
+                if (!proGate("Custom colours")) return@actionButton
                 val initC = runCatching { Color.parseColor(prefs.getString("cursor_ring", "#C9C9C9")) }.getOrDefault(0xFFC9C9C9.toInt())
                 ColorPickerDialog.show(this, initC) { c ->
                     prefs.edit().putString("cursor_ring", String.format("#%06X", 0xFFFFFF and c)).apply()
@@ -1638,6 +1684,7 @@ class SettingsActivity : Activity() {
             layout(curDx, curDy)
         }
         fun commit() {
+            if (colours[ci].first.startsWith("marble:") && !proGate("Marble trackball finishes")) return
             prefs.edit().putString("cursor_color", colours[ci].first)
                 .putString("cursor_ring", rings[ri].first).apply()
             notifyChanged()
@@ -1728,8 +1775,12 @@ class SettingsActivity : Activity() {
                 else cursorDeviceMini(isOrb,
                     if (custom && cur.isNotEmpty()) cur else value, null, sizePx, custom, d)
             },
-            onPick = { v -> prefs.edit().putString(key, v).apply(); notifyChanged() },
+            onPick = { v ->
+                if (v.startsWith("marble:") && !proGate("Marble trackball finishes")) return@coverflowStrip
+                prefs.edit().putString(key, v).apply(); notifyChanged()
+            },
             onCustom = {
+                if (!proGate("Custom colours")) return@coverflowStrip
                 val initC = runCatching { Color.parseColor(if (cur.isNotEmpty()) cur else if (ring) "#C9C9C9" else "#8E7BFF") }
                     .getOrDefault(ACCENT)
                 ColorPickerDialog.show(this, initC) { c ->
@@ -3576,6 +3627,7 @@ class SettingsActivity : Activity() {
             seg.addView(iconView("ic_dropper", 32, SUB, d))
             container.addView(seg)
             seg.setOnClickListener {
+                if (!proGate("Custom colours")) return@setOnClickListener
                 val curC = runCatching { Color.parseColor(prefs.getString(key, def) ?: def) }.getOrDefault(ACCENT)
                 ColorPickerDialog.show(this, curC) { c ->
                     prefs.edit().putString(key, String.format("#%06X", 0xFFFFFF and c)).apply()
@@ -4013,6 +4065,7 @@ class SettingsActivity : Activity() {
         sws.forEach { sw ->
             sw.host.setOnClickListener {
                 if (sw.isCustom) {
+                    if (!proGate("Custom colours")) return@setOnClickListener
                     val curC = runCatching { Color.parseColor(prefs.getString(key, def) ?: def) }.getOrDefault(ACCENT)
                     ColorPickerDialog.show(this, curC) { c ->
                         prefs.edit().putString(key, String.format("#%06X", 0xFFFFFF and c)).apply()
@@ -4147,6 +4200,7 @@ class SettingsActivity : Activity() {
             tiles.add(Tile(value, frame, ring, cap, isCustom))
             outer.setOnClickListener {
                 if (isCustom) {
+                    if (!proGate("Custom colours")) return@setOnClickListener
                     val curC = runCatching { Color.parseColor(prefs.getString(key, def) ?: def) }.getOrDefault(ACCENT)
                     ColorPickerDialog.show(this, curC) { c ->
                         prefs.edit().putString(key, String.format("#%06X", 0xFFFFFF and c)).apply()
@@ -4416,6 +4470,7 @@ class SettingsActivity : Activity() {
             val baseColor = runCatching { Color.parseColor(if (v.startsWith("#")) v else cur) }.getOrDefault(ACCENT)
             rowv.addView(orbSlot(orbVal, label, sel, isCustom, baseColor, slot, d) {
                 if (isCustom) {
+                    if (!proGate("Custom colours")) return@orbSlot
                     val init = runCatching { Color.parseColor(cur) }.getOrDefault(ACCENT)
                     ColorPickerDialog.show(this, init) { c -> choose(String.format("#%06X", 0xFFFFFF and c)) }
                 } else choose(v)
@@ -4475,7 +4530,7 @@ class SettingsActivity : Activity() {
         // Jelly are the fresh colourway-aware tilted-cap builds.
         val shapes = listOf(
             "soft" to "Soft", "sharp" to "Sharp", "angled" to "Angled",
-            "candy" to "Candy", "jelly" to "Jelly", "holo" to "Holo")
+            "candy" to "Candy", "jelly" to "Jelly", "holo" to "Holo", "stone" to "Stone")
         var cur = prefs.getString("key_style", "soft") ?: "soft"
         // Reset any parked shape so it can't override the colourway on the live keys.
         if (shapes.none { it.first == cur }) { cur = "soft"; prefs.edit().putString("key_style", "soft").apply() }
@@ -5477,6 +5532,7 @@ class SettingsActivity : Activity() {
     private val MAX_KEYSOUND_BYTES = 512 * 1024
 
     private fun pickChinImage() {
+        if (!proGate("Your own chin image")) return
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
         }
@@ -6066,6 +6122,7 @@ class SettingsActivity : Activity() {
         }
         outer.addView(cap)
         outer.setOnClickListener {
+            if (value == "custom" && !proGate("Custom key sounds")) return@setOnClickListener
             if (value == "custom" && !customUploaded()) { pickKeySound(); return@setOnClickListener }
             prefs.edit().putString("key_sound", value).apply()
             notifyChanged(); refreshSoundTiles()
