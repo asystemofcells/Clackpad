@@ -29,6 +29,7 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -46,6 +47,27 @@ class HorizKeebService : InputMethodService() {
     /** The docked portrait/landscape keyboard WebView — target for async JS pushes. */
     private var mainView: WebView? = null
     private var overlayShown = false
+
+    // ──────────────────────────────────────────────
+    // P1.1 — renderer-crash recovery / P1.3 — WebView pre-warm.
+    // ──────────────────────────────────────────────
+    /** Renderer-process-gone recoveries handled THIS IME instance; resets to 0
+     *  whenever a fresh HorizKeebService instance is created (e.g. after the OS
+     *  relaunches the IME process). 1st/2nd crash this session: rebuild the
+     *  WebView in place. 3rd+: give up rebuilding and drop into the P1.2
+     *  fallback keyboard permanently for the rest of this instance's life —
+     *  see the guard at the top of [populateInputView]. */
+    private var rendererCrashSessionCount = 0
+
+    /** A single pre-built, not-yet-attached spare WebView (never a pool — at
+     *  most one instance at a time) so the next real keyboard build can skip
+     *  process spin-up + library load. Consumed (and nulled) the moment
+     *  [obtainKeyboardWebView] hands it out; torn down in [onDestroy] if it
+     *  was never consumed. */
+    private var warmWebView: WebView? = null
+    private var warmWebViewMode: String? = null
+    private var warmWebViewSide: String? = null
+    private var warmWebViewOpaque: Boolean = false
 
     // Joystick key-repeat state
     private var joyRepeat: Runnable? = null
@@ -335,52 +357,7 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun pressEnter() {
-            handler.post {
-                val ic = currentInputConnection ?: return@post
-                val ei = currentInputEditorInfo
-                val imeOptions = ei?.imeOptions ?: 0
-                val inputType = ei?.inputType ?: 0
-                val actionId = imeOptions and EditorInfo.IME_MASK_ACTION
-                val noEnterAction = (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
-                val multiLine =
-                    (inputType and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
-                    (inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
-                // The user can force the action key to always Search / Go / Send /
-                // Return, overriding the field's own action.
-                val forced = prefs().getString("enter_action", "auto") ?: "auto"
-                if (forced != "auto") {
-                    when (forced) {
-                        "return" -> ic.commitText("\n", 1)
-                        "search" -> forceAction(ic, EditorInfo.IME_ACTION_SEARCH)
-                        "go"     -> forceAction(ic, EditorInfo.IME_ACTION_GO)
-                        "send"   -> forceAction(ic, EditorInfo.IME_ACTION_SEND)
-                    }
-                    return@post
-                }
-                when {
-                    // Genuine multiline field, or the app says Enter must NOT fire an
-                    // action → insert a real newline (Instagram captions, notes, etc.).
-                    multiLine || noEnterAction -> ic.commitText("\n", 1)
-                    // A concrete editor action (search / go / send / done / next…) → fire it.
-                    actionId != EditorInfo.IME_ACTION_NONE &&
-                        actionId != EditorInfo.IME_ACTION_UNSPECIFIED -> ic.performEditorAction(actionId)
-                    // Single-line field with no declared action (e.g. the Google search
-                    // box) → send a genuine Enter key so it submits like a hardware
-                    // keyboard, instead of dropping a newline that does nothing.
-                    else -> {
-                        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
-                        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
-                    }
-                }
-            }
-        }
-
-        /** Fire [action] on the field; if it doesn't handle it, fall back to Enter. */
-        private fun forceAction(ic: android.view.inputmethod.InputConnection, action: Int) {
-            if (!ic.performEditorAction(action)) {
-                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
-                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
-            }
+            handler.post { performEnter() }
         }
 
         /**
@@ -768,6 +745,123 @@ class HorizKeebService : InputMethodService() {
         }
     }
 
+    /**
+     * Enter behaviour matching the platform keyboards — the body of the old
+     * AndroidBridge.pressEnter(), factored out so both the JS bridge AND the
+     * pure-Kotlin fallback keyboard (see [activateFallbackKeyboard]) drive the
+     * exact same enter-action logic. Must be called on the main thread.
+     */
+    private fun performEnter() {
+        val ic = currentInputConnection ?: return
+        val ei = currentInputEditorInfo
+        val imeOptions = ei?.imeOptions ?: 0
+        val inputType = ei?.inputType ?: 0
+        val actionId = imeOptions and EditorInfo.IME_MASK_ACTION
+        val noEnterAction = (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+        val multiLine =
+            (inputType and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
+            (inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+        // The user can force the action key to always Search / Go / Send /
+        // Return, overriding the field's own action.
+        val forced = prefs().getString("enter_action", "auto") ?: "auto"
+        if (forced != "auto") {
+            when (forced) {
+                "return" -> ic.commitText("\n", 1)
+                "search" -> forceAction(ic, EditorInfo.IME_ACTION_SEARCH)
+                "go"     -> forceAction(ic, EditorInfo.IME_ACTION_GO)
+                "send"   -> forceAction(ic, EditorInfo.IME_ACTION_SEND)
+            }
+            return
+        }
+        when {
+            // Genuine multiline field, or the app says Enter must NOT fire an
+            // action → insert a real newline (Instagram captions, notes, etc.).
+            multiLine || noEnterAction -> ic.commitText("\n", 1)
+            // A concrete editor action (search / go / send / done / next…) → fire it.
+            actionId != EditorInfo.IME_ACTION_NONE &&
+                actionId != EditorInfo.IME_ACTION_UNSPECIFIED -> ic.performEditorAction(actionId)
+            // Single-line field with no declared action (e.g. the Google search
+            // box) → send a genuine Enter key so it submits like a hardware
+            // keyboard, instead of dropping a newline that does nothing.
+            else -> {
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+            }
+        }
+    }
+
+    /** Fire [action] on the field; if it doesn't handle it, fall back to Enter. */
+    private fun forceAction(ic: android.view.inputmethod.InputConnection, action: Int) {
+        if (!ic.performEditorAction(action)) {
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+        }
+    }
+
+    // ──────────────────────────────────────────────
+    // P1.2 — pure-Kotlin/View fallback keyboard (zero WebView dependency).
+    // A lifeboat: if the real WebView keyboard can't come up (or the user
+    // explicitly asks for it via Settings → Advanced → "Use simple keyboard"),
+    // this replaces rootContainer's content with a basic QWERTY grid that
+    // drives the SAME InputConnection operations as AndroidBridge, just
+    // without a WebView in the loop. A teammate wires the automatic
+    // renderer-crash/init-failure/timeout triggers on top of
+    // activateFallbackKeyboard(reason) — this only wires the manual path
+    // (Settings toggle).
+    // ──────────────────────────────────────────────
+
+    /** True while the fallback keyboard (not the WebView) is showing. */
+    private var usingFallback = false
+    private var fallbackView: FallbackKeyboardView? = null
+
+    private val fallbackListener = object : FallbackKeyboardListener {
+        override fun onChar(ch: String) {
+            lastSelfEditMs = System.currentTimeMillis()
+            currentInputConnection?.commitText(ch, 1)
+        }
+        override fun onBackspace() {
+            lastSelfEditMs = System.currentTimeMillis()
+            val ic = currentInputConnection ?: return
+            val sel = ic.getSelectedText(0)
+            if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
+            else ic.deleteSurroundingText(1, 0)
+        }
+        override fun onEnter() {
+            lastSelfEditMs = System.currentTimeMillis()
+            performEnter()
+        }
+        override fun onRestart() {
+            // Tear down the fallback view and retry the normal WebView path.
+            usingFallback = false
+            populateInputView()
+        }
+    }
+
+    /**
+     * Show the pure-Kotlin fallback keyboard instead of (or in place of) the
+     * WebView. [reason] is just for logging (e.g. "manual_setting",
+     * "renderer_crash", "init_timeout" — the latter two wired by a teammate).
+     * Safe to call repeatedly; reuses the FallbackKeyboardView if one exists.
+     */
+    private fun activateFallbackKeyboard(reason: String) {
+        android.util.Log.w("Clackpad", "Fallback keyboard engaged: $reason")
+        usingFallback = true
+        hideOverlay()
+        // Any existing docked WebView is either absent or presumed broken — drop it.
+        mainView?.let { v -> runCatching { v.destroy() } }
+        mainView = null
+        val c = rootContainer ?: return
+        c.removeAllViews()
+        val view = fallbackView ?: FallbackKeyboardView(this).also {
+            it.listener = fallbackListener
+            fallbackView = it
+        }
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.enterLabel = fieldActionName(currentInputEditorInfo)
+        c.addView(view, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
     // ──────────────────────────────────────────────
     // IME lifecycle
     // ──────────────────────────────────────────────
@@ -782,6 +876,10 @@ class HorizKeebService : InputMethodService() {
         loadClipHistory()
         registerClipListener()
         initSounds()
+        // P1.3 — pay the WebView process spin-up + library load cost now,
+        // ahead of the first real keyboard show, instead of on the user's
+        // first cold tap into a text field.
+        prewarmWebView()
     }
 
     // ──────────────────────────────────────────────
@@ -1011,6 +1109,22 @@ class HorizKeebService : InputMethodService() {
      */
     private fun populateInputView() {
         val c = rootContainer ?: return
+        // P1.1 — after 3 renderer-process crashes this IME instance, stop
+        // trying to rebuild the WebView keyboard at all (rotation, refocus, the
+        // fallback view's own "restart" banner…) and permanently show the
+        // pure-Kotlin fallback for the rest of this instance's life. A fresh
+        // instance (e.g. the OS relaunching the IME process) gets a clean slate.
+        if (rendererCrashSessionCount >= 3) {
+            activateFallbackKeyboard("renderer_crashed_3x")
+            return
+        }
+        // Settings → Advanced → "Use simple keyboard": skip the WebView entirely
+        // and always show the pure-Kotlin recovery keyboard.
+        if (prefs().getBoolean("force_fallback_keyboard", false)) {
+            activateFallbackKeyboard("manual_setting")
+            return
+        }
+        usingFallback = false
         c.removeAllViews()
         val dm = resources.displayMetrics
         if (isLandscape()) {
@@ -1019,7 +1133,7 @@ class HorizKeebService : InputMethodService() {
             // same proportion (LANDPORT_CANVAS_H, kept in sync with keyboard.html
             // buildLandPort()). No overlay permission required — always docked.
             val h = (dm.widthPixels * LANDPORT_CANVAS_H / 3200.0).toInt()
-            mainView = makeKeyboardWebView("landport", null, opaque = true)
+            mainView = obtainKeyboardWebView("landport", null, opaque = true)
             c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
         } else {
             // Portrait: the keyboard is a 1637-wide canvas scaled to the view
@@ -1028,7 +1142,7 @@ class HorizKeebService : InputMethodService() {
             val h = (dm.widthPixels * portraitCanvasHeight() / 1637.0).toInt()
             // Transparent so the immersive suggestion strip can fade to reveal the
             // app/wallpaper behind it (the keys get their own opaque backdrop in CSS).
-            mainView = makeKeyboardWebView("port", null, opaque = false)
+            mainView = obtainKeyboardWebView("port", null, opaque = false)
             c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
         }
         builtLandscape = isLandscape()
@@ -1277,6 +1391,12 @@ class HorizKeebService : InputMethodService() {
         runCatching { soundPool?.release() }; soundPool = null
         clipListener?.let { l -> runCatching { clipManager()?.removePrimaryClipChangedListener(l) } }
         clipListener = null
+        // P1.3 — a pre-warmed spare that was never consumed would otherwise
+        // leak its WebView (and renderer process) past the IME's lifetime.
+        warmWebView?.let { runCatching { it.destroy() } }
+        warmWebView = null
+        warmWebViewMode = null
+        warmWebViewSide = null
         super.onDestroy()
     }
 
@@ -1329,8 +1449,14 @@ class HorizKeebService : InputMethodService() {
     // WebView factory + helpers
     // ──────────────────────────────────────────────
 
-    private fun makeKeyboardWebView(mode: String, side: String?, opaque: Boolean): WebView =
-        WebView(this).apply {
+    /**
+     * [ctx] defaults to the service instance itself (unchanged behaviour for
+     * every normal call site). P1.3's pre-warm call passes an
+     * application-context-wrapped Context instead, so the spare WebView built
+     * before it's ever shown isn't tied to a window/service context this early.
+     */
+    private fun makeKeyboardWebView(mode: String, side: String?, opaque: Boolean, ctx: Context = this): WebView =
+        WebView(ctx).apply {
             settings.apply {
                 javaScriptEnabled    = true
                 domStorageEnabled    = true
@@ -1352,7 +1478,7 @@ class HorizKeebService : InputMethodService() {
                 // long-press anywhere toggle the rolling-stats overlay. Never
                 // consumes the event — the WebView still handles it normally.
                 val longPress = android.view.GestureDetector(
-                    this@HorizKeebService,
+                    ctx,
                     object : android.view.GestureDetector.SimpleOnGestureListener() {
                         override fun onLongPress(e: android.view.MotionEvent) {
                             toggleMetricsOverlay()
@@ -1397,11 +1523,164 @@ class HorizKeebService : InputMethodService() {
                     }
                     return super.shouldInterceptRequest(view, request)
                 }
+
+                /**
+                 * P1.1 — the WebView's renderer (a separate OS process) can be
+                 * killed under memory pressure or crash outright. The default
+                 * (returning false / not overriding this at all) takes the
+                 * WHOLE IME host process down with it — the user loses the
+                 * keyboard entirely until Android relaunches us. Returning
+                 * true keeps the host alive so [handleRendererGone] can
+                 * recover in place instead.
+                 */
+                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    handleRendererGone(view ?: this@apply, mode, side, opaque)
+                    return true
+                }
             }
             addJavascriptInterface(AndroidBridge(), "AndroidBridge")
             val sideParam = if (side != null) "&side=$side" else ""
             loadUrl("file:///android_asset/keyboard.html?mode=$mode$sideParam")
         }
+
+    /**
+     * P1.3 — like [makeKeyboardWebView], but reuses [warmWebView] when it was
+     * pre-built for the exact same (mode, side, opaque) tuple, instead of
+     * paying WebView process spin-up + library load again. A mismatched spare
+     * is destroyed rather than kept around, so at most one WebView beyond the
+     * one actually in use ever exists at a time (never a pool).
+     */
+    private fun obtainKeyboardWebView(mode: String, side: String?, opaque: Boolean): WebView {
+        val warm = warmWebView
+        if (warm != null && warmWebViewMode == mode && warmWebViewSide == side && warmWebViewOpaque == opaque) {
+            warmWebView = null
+            warmWebViewMode = null
+            warmWebViewSide = null
+            return warm
+        }
+        if (warm != null) {
+            // Pre-warmed for a different mode than what's needed right now —
+            // drop it rather than holding two WebViews at once.
+            runCatching { warm.destroy() }
+            warmWebView = null
+            warmWebViewMode = null
+            warmWebViewSide = null
+        }
+        return makeKeyboardWebView(mode, side, opaque)
+    }
+
+    /**
+     * P1.3 — construct ONE spare WebView ahead of time (application-context-
+     * wrapped, not tied to this service instance's window) so the next real
+     * keyboard build can skip process spin-up + library load. Never a pool —
+     * a no-op if a spare already exists. Skips entirely on low-RAM devices,
+     * where a pre-warmed WebView's memory cost isn't worth paying speculatively.
+     */
+    private fun prewarmWebView() {
+        if (warmWebView != null) return
+        val am = getSystemService(ACTIVITY_SERVICE) as? android.app.ActivityManager
+        if (am?.isLowRamDevice == true) return
+        val mode = if (isLandscape()) "landport" else "port"
+        val opaque = mode == "landport"
+        runCatching {
+            warmWebView = makeKeyboardWebView(mode, null, opaque, ctx = applicationContext)
+            warmWebViewMode = mode
+            warmWebViewSide = null
+            warmWebViewOpaque = opaque
+        }
+    }
+
+    /**
+     * P1.1 — central recovery path for a crashed keyboard-WebView renderer
+     * process, reached from every WebView's onRenderProcessGone (see
+     * [makeKeyboardWebView]). [crashed] is the WebView instance that died;
+     * [mode]/[side]/[opaque] are the exact params it was originally built
+     * with, so a rebuilt replacement is pixel-for-pixel the same keyboard.
+     * The first two crashes this IME instance sees are rebuilt in place; the
+     * third+ escalates permanently to the pure-Kotlin P1.2 fallback keyboard
+     * for the rest of this instance's life (see the guard this adds to the
+     * top of [populateInputView]).
+     */
+    private fun handleRendererGone(crashed: WebView, mode: String, side: String?, opaque: Boolean) {
+        if (crashed === warmWebView) {
+            // Crashed before it was ever attached/shown — still just a
+            // pre-warmed spare, nothing visible to recover. Doesn't count
+            // against the session cap below since the user never saw a
+            // failure; just discard it.
+            android.util.Log.w("Clackpad", "Pre-warmed spare WebView's renderer process gone before use; discarding")
+            runCatching { warmWebView?.destroy() }
+            warmWebView = null; warmWebViewMode = null; warmWebViewSide = null
+            return
+        }
+
+        rendererCrashSessionCount++
+        android.util.Log.w("Clackpad",
+            "WebView renderer process gone (mode=$mode, crash #$rendererCrashSessionCount this session)")
+
+        // Lifetime diagnostic counter — a separate concept from the per-session
+        // cap below; purely informational, never read back to change behaviour.
+        val p = prefs()
+        p.edit().putInt("renderer_crash_total_lifetime",
+            p.getInt("renderer_crash_total_lifetime", 0) + 1).apply()
+
+        // Work out exactly where this WebView was attached so a rebuilt
+        // instance (or the fallback keyboard) can take the identical slot.
+        val wasMain = crashed === mainView
+        val wasLeft = crashed === leftStrip
+        val wasRight = crashed === rightStrip
+        val dockedLayoutParams = crashed.layoutParams
+
+        if (wasLeft || wasRight) {
+            runCatching { windowManager.removeView(crashed) }
+        } else {
+            (crashed.parent as? ViewGroup)?.removeView(crashed)
+        }
+        runCatching { crashed.destroy() }
+        if (wasMain) mainView = null
+        if (wasLeft) leftStrip = null
+        if (wasRight) rightStrip = null
+
+        if (rendererCrashSessionCount >= 3) {
+            // Give up rebuilding the WebView for the rest of this IME
+            // instance's life — a renderer that keeps dying just burns
+            // battery/memory for a keyboard the user can't use anyway.
+            clackMetric("renderer_gone", 0.0)
+            activateFallbackKeyboard("renderer_crashed_3x")
+            Toast.makeText(this, "Clackpad switched to recovery mode after repeated crashes.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val fresh = makeKeyboardWebView(mode, side, opaque)
+        var reattached = true
+        when {
+            wasMain -> {
+                mainView = fresh
+                rootContainer?.addView(fresh, dockedLayoutParams ?: FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            wasLeft -> {
+                leftStrip = fresh
+                overlayShown = true
+                runCatching { windowManager.addView(fresh, landParams()) }
+            }
+            wasRight -> {
+                rightStrip = fresh
+                overlayShown = true
+                runCatching { windowManager.addView(fresh, landParams()) }
+            }
+            else -> {
+                // Couldn't identify which slot this crashed view occupied
+                // (shouldn't happen in practice) — don't leak an unattached
+                // WebView.
+                runCatching { fresh.destroy() }
+                reattached = false
+            }
+        }
+        clackMetric("renderer_gone", if (reattached) 1.0 else 0.0)
+        // Pre-warm a fresh spare for next time now that we've paid the
+        // rebuild cost once already.
+        if (reattached) prewarmWebView()
+    }
 
     // ──────────────────────────────────────────────
     // SharedPreferences helpers

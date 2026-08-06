@@ -1392,6 +1392,10 @@ class SettingsActivity : Activity() {
             startActivity(Intent(this, TypingGameActivity::class.java))
         })
 
+        add(sectionHeader("Troubleshooting", d))
+        add(boolCar("Use simple keyboard", "force_fallback_keyboard", false, d,
+            "Skip the full keyboard and always use the plain recovery keyboard. For troubleshooting."))
+
         buildProSection(d)
     }
 
