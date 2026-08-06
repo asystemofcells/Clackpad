@@ -138,6 +138,54 @@ class HorizKeebService : InputMethodService() {
         jsCall("setScreenReader", currentScreenReader.toString())
     }
 
+    /**
+     * P4.2 — true while the OS-level "Remove animations" accessibility setting is
+     * on. Recon finding: CLACKPAD_BUILD_PLAN.md's P4.2 text asserted this was
+     * "already honoured — confirm"; it was NOT. The only existing signal was a
+     * `@media(prefers-reduced-motion:reduce)` CSS block in keyboard.html that (a)
+     * depends on this WebView's Chromium build actually mapping the OS setting to
+     * that media feature, which isn't guaranteed across OEM WebView versions, and
+     * (b) even where it fires, only killed key-press `transition`s plus two minor
+     * pulses — NOT the board-lighting glyph shimmer/hue-cycle, the trackball's
+     * lively hue-cycle, the spacebar-adjacent CAPS/battery underglow pulse (set via
+     * inline `style.animation`, which no stylesheet media query can ever override),
+     * the chin's rotating-tip flash, or the glide-trail draw calls (plain JS, not
+     * CSS at all). This flag is the authoritative native-side replacement: read
+     * directly from Settings.Global (both scales the system "Remove animations"
+     * toggle is documented to zero), watched live via [reducedMotionObserver] the
+     * same way [accessibilityStateListener] keeps the screen-reader flag live, and
+     * pushed to JS as `window.setReducedMotion(on)` — same mechanism as
+     * `setScreenReader`/`setPrivateMode` (onCreate initial push, onStartInputView,
+     * onPageFinished re-push). JS combines it with the manual `reduced_motion`
+     * Settings toggle (plain [CFG] key, see buildConfigJson) — either one being on
+     * silences the affected animation paths; see keyboard.html's `motionReduced()`.
+     */
+    private var currentReducedMotion = false
+    private val reducedMotionObserver = object : android.database.ContentObserver(handler) {
+        override fun onChange(selfChange: Boolean) { pushReducedMotion() }
+    }
+
+    /** Settings.Global.ANIMATOR_DURATION_SCALE / TRANSITION_ANIMATION_SCALE are the
+     *  two scales Android's Accessibility ▸ "Remove animations" toggle zeroes
+     *  together (WINDOW_ANIMATION_SCALE too, but that one governs window-manager
+     *  transitions we don't render, so it's not read here). Either being 0 is
+     *  treated as "reduce motion" — a developer manually zeroing just one of them
+     *  via Developer Options (rather than the accessibility toggle) is a reasonable
+     *  signal too, and erring toward silencing more often than missing a real
+     *  reduce-motion user is the safer default for a vestibular-safety feature. */
+    private fun computeReducedMotionActive(): Boolean = try {
+        Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f ||
+            Settings.Global.getFloat(contentResolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f) == 0f
+    } catch (e: Exception) { false }
+
+    /** Recompute + push `window.setReducedMotion(on)` to the live WebView. Mirrors
+     *  [pushScreenReader] exactly — safe to call anytime, no-ops silently if the
+     *  page hasn't finished loading yet. */
+    private fun pushReducedMotion() {
+        currentReducedMotion = computeReducedMotionActive()
+        jsCall("setReducedMotion", currentReducedMotion.toString())
+    }
+
     // Orientation the docked WebView was last built for — so we only rebuild on a
     // real flip, not on every input restart (which would reload & flash).
     private var builtLandscape: Boolean? = null
@@ -1006,6 +1054,17 @@ class HorizKeebService : InputMethodService() {
         currentScreenReader = computeScreenReaderActive()
         accessibilityManager.addAccessibilityStateChangeListener(accessibilityStateListener)
         accessibilityManager.addTouchExplorationStateChangeListener(touchExplorationStateListener)
+        // P4.2 — initial reduced-motion read + a live ContentObserver so toggling
+        // the OS "Remove animations" setting mid-session (no field refocus needed)
+        // still reaches JS, mirroring the screen-reader listeners just above.
+        // Unregistered in onDestroy.
+        currentReducedMotion = computeReducedMotionActive()
+        runCatching {
+            contentResolver.registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, reducedMotionObserver)
+            contentResolver.registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.TRANSITION_ANIMATION_SCALE), false, reducedMotionObserver)
+        }
         loadClipHistory()
         purgeExpiredClips()   // P2.2 — sweep point #1: whatever expired while the IME was gone
         registerClipListener()
@@ -1684,6 +1743,8 @@ class HorizKeebService : InputMethodService() {
         // onPageFinished re-push below and the live listeners registered in
         // onCreate).
         pushScreenReader()
+        // P4.2 — same re-push, same rationale, for the reduced-motion flag.
+        pushReducedMotion()
         // Pointer service may have become available / authorised since onCreate.
         // Deliberately still DisplayMetrics (not availableWidthPx/laid-out width):
         // Shizuku injects raw absolute-coordinate touch/motion events at the OS
@@ -1770,6 +1831,8 @@ class HorizKeebService : InputMethodService() {
         // P4.1 — unregister the live screen-reader listeners.
         runCatching { accessibilityManager.removeAccessibilityStateChangeListener(accessibilityStateListener) }
         runCatching { accessibilityManager.removeTouchExplorationStateChangeListener(touchExplorationStateListener) }
+        // P4.2 — unregister the live reduced-motion observer.
+        runCatching { contentResolver.unregisterContentObserver(reducedMotionObserver) }
         hideOverlay()
         stopAmbientGlyph()
         runCatching { soundPool?.release() }; soundPool = null
@@ -1910,6 +1973,9 @@ class HorizKeebService : InputMethodService() {
                     // window.setScreenReader.
                     view.evaluateJavascript(
                         "typeof setScreenReader==='function'&&setScreenReader($currentScreenReader)", null)
+                    // P4.2 — same load-race re-push, for window.setReducedMotion.
+                    view.evaluateJavascript(
+                        "typeof setReducedMotion==='function'&&setReducedMotion($currentReducedMotion)", null)
                 }
                 // Serve imported GIF bytes to the panel's <img> tags from app-private
                 // storage, so the WebView never needs file:// or content:// access.
@@ -2228,6 +2294,11 @@ class HorizKeebService : InputMethodService() {
         val cursorColor  = (p.getString("cursor_color", "") ?: "").replace("\"", "")
         val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\"", "")
         val proUnlocked  = p.getBoolean("pro_unlocked", false)
+        // P4.2 — manual reduced-motion override (Settings ▸ Keys ▸ Accessibility).
+        // ORed with the live OS signal JS-side (see motionReduced() in
+        // keyboard.html) — either one silences board lighting, the spacebar/CAPS
+        // underglow pulse, glide trails, and the chin's rotating tips.
+        val reducedMotion = p.getBoolean("reduced_motion", false)
         val aiAvailable  = AiEngine.isSupported(this) || RemoteAi.enabled(p) || LocalModelAi.enabled(this, p)
         val aiPredict    = p.getBoolean("ai_predict", true)
         val aiComplete   = p.getBoolean("ai_complete", false)
@@ -2246,7 +2317,7 @@ class HorizKeebService : InputMethodService() {
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder",""" +
-            """"portCursor":"$portCursor","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"portCursor":"$portCursor","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,"reducedMotion":$reducedMotion,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,"clipExpiry":"$clipExpiry",""" +
             """"inputMode":"$currentInputMode"}"""

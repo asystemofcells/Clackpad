@@ -120,6 +120,9 @@ object KbConfig {
         val cursorColor  = (p.getString("cursor_color", "") ?: "").replace("\"", "")
         val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\"", "")
         val proUnlocked  = p.getBoolean("pro_unlocked", false)
+        // P4.2 — manual reduced-motion override; see HorizKeebService.buildConfigJson()'s
+        // matching comment for the full contract (JS ORs this with the live OS signal).
+        val reducedMotion = p.getBoolean("reduced_motion", false)
         val aiPredict    = p.getBoolean("ai_predict", true)
         val aiComplete   = p.getBoolean("ai_complete", false)
         val lang2        = (p.getString("lang2", "off") ?: "off")
@@ -132,7 +135,7 @@ object KbConfig {
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +
-            """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","portCursor":"$portCursor","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":true,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","portCursor":"$portCursor","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":true,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,"reducedMotion":$reducedMotion,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","clipExpiry":"$clipExpiry",""" +
             """"inputMode":"letters"}"""

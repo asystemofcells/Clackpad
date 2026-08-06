@@ -25,6 +25,12 @@ device verification:
   static heuristic only, not proof a screen reader can actually use this
   keyboard — treat P4.1 as unverified until a human runs the checklist on a
   real device.
+- P4.2 reduced motion + touch-target feel — the entire manual pass in
+  `docs/MANUAL_TEST_CHECKLIST.md`'s new P4.2 section (does "Remove animations"
+  actually stop the glow/trail/pulse effects on real hardware; does the
+  minimum-settings combination still feel tappable). The dp numbers in
+  `docs/ARCHITECTURE_NOTES.md` §6.6 are computed from the code's own geometry
+  formulas, not measured on a device.
 
 ## P4.1 scope note — tools panel accessibility deferred
 
@@ -54,6 +60,28 @@ hasn't been built yet in this codebase, so there's nothing to expose yet.
 The existing landscape trackpad/joystick control got a baseline
 role/aria-label of its own so it isn't a silent gap in the meantime, but
 the real P5-commands-as-buttons work is blocked on Phase 5 landing first.
+
+## P4.2 follow-up — found but out of scope
+
+- **Landscape row height ignores `CFG.keyH` entirely.** `buildLandPortLinear`/
+  `buildLandPort`'s row-height constants (`R1HL=108, R2HL=104, R3HL=108`) are
+  never multiplied by `keyH`, unlike portrait's `R1H_CUR=Math.round(112*kh)`
+  etc. — the "Key Height" Settings slider silently does nothing while the
+  keyboard is in landscape. P4.2's task list named "the tools panel and AI
+  panel" as the scale-verification surfaces, not landscape, so this wasn't
+  fixed here; also, fixing it properly requires updating
+  `HorizKeebService.LANDPORT_CANVAS_H` (a hardcoded `390.0` with a kdoc
+  explicitly noting it "MUST match keyboard.html buildLandPort() LKH") to a
+  `keyH`-aware formula, a bigger and riskier change than this pass's budget.
+  See `docs/ARCHITECTURE_NOTES.md` §6.6.
+- **Touch targets at the most extreme settings still fall short of ~48dp**,
+  even after P4.2's invisible-hitbox expansion (measured +11-26% tappable
+  area, not enough to close a ~2.5x gap). Closing it fully would mean the
+  hitbox visibly encroaching past the midpoint into a neighbouring key's own
+  territory (trading small keys for ambiguous-tap boundaries) or a product
+  decision to narrow the one-handed width ceiling / raise the key-height
+  floor — out of scope for a CSS-only fix. See the worked numbers in
+  `docs/ARCHITECTURE_NOTES.md` §6.6.
 
 ## Explicitly deferred / not built, with reasoning
 

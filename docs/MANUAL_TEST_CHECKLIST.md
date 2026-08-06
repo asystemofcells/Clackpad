@@ -1016,6 +1016,90 @@ exploration timing/synthesis can behave differently under emulation).
    it on-device).
    - [ ] Focus order is not visibly scrambled/backwards in either orientation
 
+### P4.2 — accessibility settings hygiene
+
+**This entire section is unverified.** The build/JS-side reasoning is static
+(computed dp numbers, code paths traced by hand — see
+`docs/ARCHITECTURE_NOTES.md`'s §6.6) and `npm test` stays green, but whether
+reduced motion *feels* right and whether small/narrow settings are actually
+comfortable to type on is exactly the kind of judgment this build environment
+cannot make. **Do not treat either sub-feature as confirmed until every box
+below is checked by a human on a real device.**
+
+Prereqs: same as P4.1 — a debug build installed and Clackpad active as the
+keyboard.
+
+1. **OS "Remove animations" — actually stops things, not just dims them**:
+   Settings → Accessibility → "Remove animations" (exact path is OEM-
+   dependent; on stock Android it's under Accessibility ▸ general settings,
+   sometimes surfaced as a Developer Options "Window/Transition/Animator
+   scale = Off" instead — either should trigger this). With it ON, open
+   Clackpad on a field and:
+   - [ ] If a glyph colour effect ("Glow"/"Shimmer"/"Shift" etc. under
+         Settings ▸ Appearance ▸ Glyph Colour, or Alt Symbol Glyphs) is
+         configured, the shimmer sheen / hue-cycle is fully stopped, not just
+         slowed or dimmed
+   - [ ] If the trackball is set to "Lively" (Settings ▸ Trackpad), its
+         colour-cycling stops
+   - [ ] A word in the suggestion strip that would normally glow-pulse (the
+         top/primary candidate) holds a steady glow instead of pulsing
+   - [ ] Wait out a full ~17s chin-tip cycle (bottom watermark/chin band) with
+         the app closed and reopened once first — confirm the tip text is
+         either never shown or, if shown, does NOT pulse/flash
+   - [ ] If CAPS-lock LED mode is set to "Battery" (Settings ▸ CAPS-lock
+         Light) and the device is plugged in charging, the underglow bar
+         below the spacebar glows steady, not pulsing
+   - [ ] Glide-type a word (drag across letters) — no moving comet/trail
+         stroke is drawn across the keys during the drag (the word should
+         still commit correctly; only the visual trail should be gone)
+   - [ ] Toggle "Remove animations" OFF again *while the keyboard is still
+         showing* (don't dismiss the field) and confirm the effects above come
+         back live, without needing to switch fields — this exercises the
+         `ContentObserver` in `HorizKeebService`, not just the once-at-open
+         read (mirrors P4.1's TalkBack-toggle-mid-session check)
+2. **Manual override toggle, independent of the OS setting**: with OS "Remove
+   animations" OFF, go to Settings ▸ Keys ▸ Accessibility ▸ "Reduce motion"
+   and turn it ON.
+   - [ ] The same set of effects in step 1 stop, confirming the manual
+         toggle works on its own (not merely riding along with the OS
+         setting)
+   - [ ] Turn the manual toggle back OFF (OS setting still off) and confirm
+         animations resume
+3. **Suggestion/key scale reaches the tools panel and AI panel, not just the
+   main keyboard**: Settings ▸ Keys ▸ "Key Height" and Settings ▸ Suggestion
+   size — push each to its minimum, then its maximum, and for each extreme
+   check both the main keyboard AND (open the tools icon) the clipboard tab,
+   symbols tab, GIF tab, and voice tab, and (if AI is available on your
+   device/build) the AI toolbar and preview sheet.
+   - [ ] At max Suggestion size, text in the clipboard list, symbol grid
+         labels, voice status text, and the AI sheet's body text are all
+         visibly larger than at the minimum — not just the main keyboard's
+         suggestion strip
+   - [ ] At max Key Height, the symbol-grid keys, the clipboard search
+         "keyboard" keys, the voice mic button, the clipboard Clear-all/Done
+         buttons, and the AI accept/cancel buttons are all visibly larger
+         (taller/bigger tap targets) than at the minimum
+   - [ ] Nothing overflows, clips, or overlaps at either extreme in either
+         panel
+4. **Small/narrow settings still feel tappable**: set Key Height to its
+   minimum (0.8) and, from the keyboard's own one-handed icon, cycle the
+   one-handed rail to its widest (4×) on either side.
+   - [ ] Typing a full sentence at this combination is uncomfortable/fiddly
+         (expected — see `docs/ARCHITECTURE_NOTES.md`'s §6.6 worked numbers,
+         this combination is genuinely below the ~48dp guideline even after
+         the P4.2 hitbox fix) but **not so bad that adjacent keys are
+         genuinely ambiguous** — note any specific key-pair you keep
+         mis-hitting, since that's exactly the boundary-overlap risk the
+         hitbox expansion was designed to avoid
+   - [ ] Tapping just outside a key's visible face (in the thin gap between
+         rows/columns) still reliably registers as a press on the nearest key
+         instead of doing nothing — this is the actual, on-finger effect of
+         the `.bbk::before` hitbox expansion and can only be judged by touch,
+         not by reading the CSS
+   - [ ] Return Key Height and one-handed width to comfortable settings and
+         confirm normal typing still feels right (no regression from the
+         hitbox change at non-extreme settings)
+
 ## Phase 5 — trackpad moat
 
 *(scaffold — filled in when P5 lands)*

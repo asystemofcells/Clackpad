@@ -372,6 +372,139 @@ panel.
   `aria-label` needs an accurate underlying value to read from — a small,
   in-scope correction, not a new feature.
 
+### 6.6 P4.2 — accessibility settings hygiene
+
+**Reduced motion — plan claim vs. reality.** The plan's P4.2 text asserted the
+OS "Remove animations" setting was "already honoured — confirm". It was not.
+Before this pass the only signal was a single
+`@media(prefers-reduced-motion:reduce)` block in keyboard.html's `<style>`,
+and it only did two things: killed `transition` on key elements, and set
+`animation:none` on the private-mode badge (`.bbprivate`) and network-activity
+dot (`.bbnetdot`). Everything else kept looping regardless of the OS setting:
+- Board-lighting glyph effects — `CFG.primaryEffect`/`CFG.altEffect`'s
+  `shimmer`/`shift` variants (`gshimmer`/`ghue` `@keyframes`, `html.pe-shimmer
+  .bbk span` etc., ~line 444-472).
+- The trackball's "lively" hue-cycle (`tbHue`, `.bborb.lively` etc., ~line
+  1012).
+- The suggestion-strip glow pulse (`priPulse`, `.bbrbn-sc.pri`, ~line 948).
+- The chin's rotating-tip flash (`chinFlash`, `.bbchin-tip`, ~line 369) *and*
+  the `startChinTips()` `setInterval` driving the text swap underneath it —
+  the CSS pulse was the only visible symptom, but the 17s text-swap timer kept
+  running regardless.
+- The spacebar-adjacent CAPS/battery underglow pulse (`bbcapspulse`,
+  `updateCapsBar()`) — set via **inline** `style.animation`, which no
+  stylesheet rule (media query or otherwise) can ever override; this one was
+  structurally unfixable by CSS alone.
+- The glide-typing trail comet (`drawGlideTrail()`) — a plain per-touchmove
+  canvas repaint, not a CSS animation at all; `prefers-reduced-motion` cannot
+  touch it by construction.
+
+There's also a second-order question the plan didn't ask but is worth
+recording: even where `prefers-reduced-motion` *would* have applied, whether
+this app's WebView actually maps Android's `ANIMATOR_DURATION_SCALE`/
+`TRANSITION_ANIMATION_SCALE` = 0 to that CSS media feature is a Chromium/
+WebView-version question this repo has no way to assert statically. Given
+that uncertainty plus the coverage gap above, P4.2 added an authoritative
+**native-side** signal instead of relying on the CSS media query: Kotlin reads
+`Settings.Global` directly (`HorizKeebService.computeReducedMotionActive()`),
+watches it live via a `ContentObserver` (mirrors P4.1's
+`AccessibilityStateChangeListener` pattern exactly), and pushes
+`window.setReducedMotion(on)` the same way `setScreenReader`/`setPrivateMode`
+are pushed (onCreate initial read, onStartInputView, onPageFinished re-push).
+JS ORs it with a new manual override (`CFG.reducedMotion`, Settings ▸ Keys ▸
+Accessibility ▸ "Reduce motion") in `motionReduced()`; every path above now
+checks that single function. The existing `prefers-reduced-motion` CSS block
+is left in place as harmless belt-and-suspenders in case the WebView *does*
+honour it.
+
+**Text/key scale — tools panel and AI panel were hardcoded, now fixed.** The
+plan asked to verify `CFG.suggSize` (Settings "Suggestion size", 0.8-1.6,
+pref `sugg_size`) and `CFG.keyH` (Settings "Key Height", 0.8-1.5, pref
+`key_h`) "apply everywhere, including the tools panel and AI panel". They did
+not: the main keyboard already read `--sugg` (a CSS var driven by
+`CFG.suggSize`, set in `applyColors()`) for its own suggestion-strip text, but
+the clipboard/GIF/symbols/voice tools panel (`.bbclip-*`/`.bbsym-*`/
+`.bbvoice-*`/`.bbgif-*`) and the AI toolbar/sheet (`.bbai-*`) had their own,
+completely independent hardcoded `font-size`/dimension values. Fixed by (a)
+routing every text `font-size` in both panels through
+`calc(Npx*var(--sugg,1))`, and (b) adding a new `--keyh` CSS var (same
+`applyColors()`, clamped 0.8-1.5) that fixed-dimension touch targets now scale
+through — the voice-tab mic button, the clipboard "Clear all"/"Done" buttons,
+the delete/pin icon buttons, the AI accept/cancel buttons, and — notably —
+the two places the tools panel builds its own literal key *grids* that behave
+exactly like the main keyboard's rows for this purpose: the symbol palette
+(`.bbsym-cell`) and the in-panel clipboard-search "keyboard"
+(`.bbclip-searchkey`). `--keyh` is scoped to these non-canvas surfaces only —
+the main portrait/landscape keyboard rows are still computed directly in
+`computeLayout()`/`mkBBkey` from `CFG.keyH`, unchanged.
+
+**Known gap found but NOT fixed here (scope discipline):** the landscape
+split keyboard's row heights (`buildLandPortLinear`/`buildLandPort`'s
+`R1HL=108, R2HL=104, R3HL=108`) are **literal constants** — `CFG.keyH` is
+never multiplied in for landscape, unlike portrait's `R1H_CUR = Math.round(112
+*kh)` etc. "Key Height" silently does nothing while the keyboard is in
+landscape. This wasn't in the plan's named "tools panel and AI panel" scope,
+and fixing it properly means also updating
+`HorizKeebService`'s `LANDPORT_CANVAS_H` constant (hardcoded `390.0`, with a
+kdoc explicitly noting it "MUST match keyboard.html buildLandPort() LKH") to
+a `keyH`-aware formula, which is a bigger, riskier change than this pass's
+budget — flagged here for a follow-up, not silently dropped.
+
+**Minimum touch-target sizing — worked numbers.** The canvas is authored at a
+fixed 1637-design-unit width (`KBW`) and rendered via
+`kb.style.transform='scale(baseS)'` where `baseS = fit.clientWidth/KBW`
+(`~line 3769-3772`); `fit.clientWidth` is the WebView's CSS-px viewport width,
+which — given `<meta name="viewport" content="width=device-width,
+initial-scale=1.0">` — equals the device's dp width 1:1. So **1 design unit ≈
+(device dp width / 1637) dp**. This ratio isn't recorded anywhere else in the
+repo (the plan assumed it was; it wasn't), so it's captured here. Using
+**360dp** as a representative small-Android reference width (a common
+"sw360dp" bucket; the conclusion below is not sensitive to this choice — it
+holds at 412dp too, see below) gives `baseS ≈ 0.2199`.
+
+At the worst realistic combination the plan named — `key_h` at its Settings
+floor (0.8) stacked with `one_hand_mult` at its Settings ceiling (4) — plus
+the cosmetic side rail (`rails_on`, defaults off but a legal combination)
+also switched on, the single most conservative/narrowest pairing achievable —
+home-row (`R2H_CUR`) keys are the shortest row and the one-handed side's key
+columns are the narrowest:
+- Row height: `R2H_CUR = round(108*0.8) = 86` units → **≈18.9dp** tappable
+  height before any fix.
+- Column width: `KEY_W_CUR = floor((1637 − 62·2 − 480 − 9·14)/10) = 90` units
+  → **≈19.8dp** tappable width before any fix.
+
+Both are far under the ~48dp guideline — and so, for what it's worth, is the
+**default** configuration (`key_h=1.2`, no one-hand rail): `R2H_CUR=130u≈
+28.6dp`, `KEY_W_CUR=151u≈33.2dp`. This isn't a P4.2 regression; it's how dense
+10-column soft keyboards work on phone-width screens generally (Gboard-class
+keyboards land in a similar 30-40dp range) — 48dp per-key on a 360dp-wide
+screen would need roughly 480dp+ of keyboard width for 10 columns.
+
+The invisible-hitbox fix (`.bbk::before`, `--hitpad-v`/`--hitpad-h`, computed
+in `computeLayout()` as ~42% of the current fret gap / column gap on each
+side — bounded so two adjacent keys' expanded hitboxes can never overlap, even
+at the Settings floor for "Fret Bar Height" of 12 units) reclaims real but
+bounded area:
+- Row height after: `86 + 2×11 = 108` units → **≈23.8dp** (+26%).
+- Column width after: `90 + 2×5 = 100` units → **≈22.0dp** (+11%).
+
+**Honest bottom line: this does not reach 48dp at the extreme stacked
+combination**, on a 360dp phone or a 412dp one (`baseS≈0.2517`: 86u→21.6dp
+before/27.2dp after; 90u→22.7dp before/25.2dp after). Reaching literal 48dp
+there would require the hitbox to visibly encroach well past the midpoint of
+the fret/column gap into a neighbouring key's own territory, which trades one
+usability problem (small keys) for another (ambiguous taps at the boundary
+always resolving to whichever key is later in DOM paint order) — worse, not
+better. The fix measurably helps (+11-26% tappable area) without touching the
+visual design (the plan's explicit constraint) and without any boundary
+ambiguity, but closing the remaining gap at the most extreme user-chosen
+settings would need a product decision (e.g. narrowing the `one_hand_mult`
+ceiling or raising the `key_h` floor), not a CSS trick — out of scope here,
+flagged for follow-up. The spacebar is excluded from the numbers above: its
+`clip-path` trapezoid also clips its own `::before`, so the hitbox expansion
+degrades to a no-op there — harmless (it's already the widest key on the
+board) but worth knowing if it's ever investigated later.
+
 ---
 
 ## 7. Config surface (`KbConfig.kt` / `SettingsActivity.kt` / `PreviewBridge.kt`)

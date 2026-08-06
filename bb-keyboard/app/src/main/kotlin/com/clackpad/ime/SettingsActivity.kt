@@ -461,6 +461,14 @@ class SettingsActivity : Activity() {
         add(floatSlider("Key Height", "key_h", 0.8f, 1.5f, 0.05f, 1.2f, d, "Makes all key rows taller"))
         add(intSlider("Fret Bar Height", "fret_h", 12, 80, 28, d, "Height of the separators between key rows"))
 
+        // P4.2 — manual reduced-motion override. The OS-level Accessibility ▸
+        // "Remove animations" setting is honoured automatically and needs no
+        // toggle here (HorizKeebService watches it live); this is for people who
+        // want the same effect without changing a system-wide setting.
+        add(sectionHeader("Accessibility", d))
+        add(boolCar("Reduce motion", "reduced_motion", false, d,
+            "Stops board-lighting glow/shimmer, the trackball's colour cycle, the spacebar-adjacent CAPS/battery underglow pulse, the glide-typing trail, and the chin's rotating tips. The OS \"Remove animations\" accessibility setting does the same automatically — this is only needed if you want it without changing a system-wide setting."))
+
         add(carSelect("Keyboard Layout", "layout", "qwerty", listOf(
             Opt("qwerty","QWERTY", seg = "QW"),
             Opt("qwertz","QWERTZ", seg = "QZ"),

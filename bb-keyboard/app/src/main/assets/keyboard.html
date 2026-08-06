@@ -428,6 +428,19 @@ html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
   box-shadow:inset 0 2px 0 rgba(255,255,255,.78),inset -1.5px 0 0 rgba(225,225,225,.40),
    inset 0 -2px 0 rgba(170,170,170,.20),inset 0 -7px 9px rgba(0,0,0,.46),
    0 1px 1px rgba(255,255,255,.06),0 4px 5px rgba(0,0,0,.66),0 7px 12px -3px rgba(0,0,0,.55);}
+/* P4.2 — invisible tap-target expansion. A transparent ::before, positioned
+   absolute with a negative inset, extends OUT past the visible keycap box into
+   the fret gap above/below and half the column gap left/right — a tap landing
+   there still hits this pseudo-element, which (being a rendering descendant of
+   the real <button>, not a separate node) dispatches to the SAME touchstart/etc
+   listeners already bound to it, with no JS changes needed. The keycap's own
+   background/box-shadow/border-radius stay exactly as designed since none of
+   that moves — only the invisible hit region grows. --hitpad-v/--hitpad-h are
+   computed in computeLayout() as a bounded fraction of the current fret/column
+   gap, so this can never grow into (or ambiguously overlap) a neighbouring
+   key's own expanded hitbox, at any Fret Bar Height / Key Height setting. */
+.bbk::before{content:'';position:absolute;
+  inset:calc(-1*var(--hitpad-v,0)) calc(-1*var(--hitpad-h,0));}
 .bbk span{color:var(--glyph);opacity:var(--glyph-a,1);font-size:63px;font-weight:500;line-height:1;transform:translateX(-9%);text-shadow:0 2px 3px rgba(0,0,0,.92),0 0 1px rgba(0,0,0,.6);}
 /* Alt-symbol printed in the keycap corner */
 .bbk .bbka{position:absolute;top:9px;right:13px;left:auto;transform:none;
@@ -637,24 +650,29 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   box-sizing:border-box;padding:18px 22px;flex-direction:column;gap:14px;overflow-y:auto;}
 .bbclip.show{display:flex;}
 .bbclip-top{display:flex;align-items:center;justify-content:space-between;flex:0 0 auto;}
-.bbclip-title{color:#d6d6dc;font-size:34px;font-weight:600;}
+/* P4.2 — text sizes below use calc(...*var(--sugg,1)) and fixed touch-target
+   dimensions use calc(...*var(--keyh,1)) so this whole panel (clipboard/GIF/
+   symbols/voice/draw tabs) tracks the same "Suggestion size" / "Key Height"
+   Settings sliders the main keyboard does, instead of shipping its own
+   independently-hardcoded sizes (recon finding: it previously did). */
+.bbclip-title{color:#d6d6dc;font-size:calc(34px*var(--sugg,1));font-weight:600;}
 .bbclip-tabs{display:flex;gap:22px;align-items:center;overflow-x:auto;scrollbar-width:none;flex:1;min-width:0;}
 .bbclip-tabs::-webkit-scrollbar{display:none;}
-.bbclip-tab{color:#8a84a8;font-size:34px;font-weight:600;cursor:pointer;padding:16px 10px;border-bottom:3px solid transparent;white-space:nowrap;flex:0 0 auto;}
+.bbclip-tab{color:#8a84a8;font-size:calc(34px*var(--sugg,1));font-weight:600;cursor:pointer;padding:16px 10px;border-bottom:3px solid transparent;white-space:nowrap;flex:0 0 auto;}
 .bbclip-tab.on{color:#e6e6ee;border-bottom-color:var(--v);}
 /* Voice tab */
 .bbvoice{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:20px;}
-.bbvoice-mic{width:150px;height:150px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+.bbvoice-mic{width:calc(150px*var(--keyh,1));height:calc(150px*var(--keyh,1));border-radius:50%;display:flex;align-items:center;justify-content:center;
   background:radial-gradient(circle at 40% 32%,#2a2a34,#15151c);border:1.5px solid rgba(255,255,255,.10);
   color:#cfcdda;cursor:pointer;transition:transform .06s,box-shadow .2s;}
-.bbvoice-mic svg{width:74px;height:74px;stroke:currentColor;fill:none;stroke-width:1.5;}
+.bbvoice-mic svg{width:calc(74px*var(--keyh,1));height:calc(74px*var(--keyh,1));stroke:currentColor;fill:none;stroke-width:1.5;}
 .bbvoice-mic.on{color:#fff;background:radial-gradient(circle at 40% 32%,#7a68e6,#4a3fae);
   box-shadow:0 0 0 10px rgba(142,123,255,.18),0 0 40px 6px var(--vs);}
-.bbvoice-status{color:#b7b3cc;font-size:30px;text-align:center;}
-.bbvoice-partial{color:#e6e6ee;font-size:34px;text-align:center;min-height:44px;line-height:1.3;padding:0 18px;}
+.bbvoice-status{color:#b7b3cc;font-size:calc(30px*var(--sugg,1));text-align:center;}
+.bbvoice-partial{color:#e6e6ee;font-size:calc(34px*var(--sugg,1));text-align:center;min-height:44px;line-height:1.3;padding:0 18px;}
 /* Draw / Sign tabs */
 .bbdraw{flex:1;display:flex;flex-direction:column;gap:12px;padding:6px 4px 12px;min-height:0;}
-.bbdraw-hint{color:#b7b3cc;font-size:29px;text-align:center;flex:0 0 auto;}
+.bbdraw-hint{color:#b7b3cc;font-size:calc(29px*var(--sugg,1));text-align:center;flex:0 0 auto;}
 .bbdraw-canvas{flex:1;min-height:0;border-radius:16px;background:rgba(255,255,255,.03);
   border:1.5px dashed rgba(255,255,255,.16);touch-action:none;}
 .bbdraw-bar{display:flex;gap:12px;justify-content:flex-end;flex:0 0 auto;}
@@ -670,20 +688,23 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbsym-wrap{flex:1;display:flex;flex-direction:column;min-height:0;}
 .bbsym-cats{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 12px;flex:0 0 auto;}
 .bbsym-cats::-webkit-scrollbar{display:none;}
-.bbsym-cat{flex:0 0 auto;color:#8a84a8;font-size:30px;font-weight:600;padding:16px 30px;border-radius:18px;
+.bbsym-cat{flex:0 0 auto;color:#8a84a8;font-size:calc(30px*var(--sugg,1));font-weight:600;padding:16px 30px;border-radius:18px;
   background:#15151c;cursor:pointer;white-space:nowrap;}
 .bbsym-cat.on{color:#e6e6ee;background:rgba(142,123,255,.20);box-shadow:inset 0 0 0 1.5px var(--v);}
 .bbsym-scroll{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;}
 .bbsym-scroll::-webkit-scrollbar{display:none;}
 .bbsym-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:13px;padding:4px 2px 22px;}
-.bbsym-cell{display:flex;align-items:center;justify-content:center;height:112px;border-radius:18px;
-  background:#15151c;border:1px solid rgba(255,255,255,.07);color:#e6e6ee;font-size:52px;cursor:pointer;}
+/* This grid IS a "key" board (tap a symbol to type it) in every sense the
+   plan's "per-row key height" language means for the main keyboard, so its
+   cell height scales with --keyh the same way. */
+.bbsym-cell{display:flex;align-items:center;justify-content:center;height:calc(112px*var(--keyh,1));border-radius:18px;
+  background:#15151c;border:1px solid rgba(255,255,255,.07);color:#e6e6ee;font-size:calc(52px*var(--sugg,1));cursor:pointer;}
 .bbsym-cell:active{background:rgba(142,123,255,.22);}
-.bbclip-clear{color:var(--v);font-size:28px;font-weight:600;cursor:pointer;padding:6px 14px;border-radius:10px;
+.bbclip-clear{color:var(--v);font-size:calc(28px*var(--sugg,1));font-weight:600;cursor:pointer;padding:6px 14px;border-radius:10px;
   background:rgba(142,123,255,.12);border:1px solid rgba(142,123,255,.28);}
 .bbclip-clear:active{background:rgba(142,123,255,.28);}
 /* physical-style clipboard buttons (Clear all / Done) — large, easy hit targets */
-.bbclip-btn{font-size:36px;font-weight:700;cursor:pointer;padding:24px 46px;border-radius:18px;color:#e8e6f5;
+.bbclip-btn{font-size:calc(36px*var(--sugg,1));font-weight:700;cursor:pointer;padding:calc(24px*var(--keyh,1)) 46px;border-radius:18px;color:#e8e6f5;
   background:linear-gradient(180deg,#2a2740,#1a1828);
   border:1px solid rgba(255,255,255,.14);border-top-color:rgba(255,255,255,.22);
   box-shadow:0 6px 0 rgba(0,0,0,.55),0 10px 16px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.12);
@@ -699,17 +720,17 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 /* sample/how-to cards shown when the clipboard is empty */
 .bbclip-item.sample{border-style:dashed;opacity:.9;cursor:default;align-items:flex-start;
   background:linear-gradient(180deg,#191922,#121218);}
-.bbclip-shdr{color:var(--v);font-size:22px;font-weight:700;margin-bottom:12px;letter-spacing:.05em;text-transform:uppercase;}
-.bbclip-stip{color:#cfcbe6;font-size:29px;line-height:1.32;}
-.bbclip-empty{color:var(--dim);font-size:30px;text-align:center;padding:60px 0;opacity:.7;}
+.bbclip-shdr{color:var(--v);font-size:calc(22px*var(--sugg,1));font-weight:700;margin-bottom:12px;letter-spacing:.05em;text-transform:uppercase;}
+.bbclip-stip{color:#cfcbe6;font-size:calc(29px*var(--sugg,1));line-height:1.32;}
+.bbclip-empty{color:var(--dim);font-size:calc(30px*var(--sugg,1));text-align:center;padding:60px 0;opacity:.7;}
 .bbclip-item{display:flex;align-items:center;gap:14px;background:linear-gradient(180deg,#1c1c24,#141419);
   border:1px solid rgba(255,255,255,.08);border-top-color:rgba(255,255,255,.14);border-radius:16px;
   padding:18px 20px;cursor:pointer;color:#e6e6ee;}
 .bbclip-item:active{background:linear-gradient(180deg,#26263a,#1a1a26);}
-.bbclip-text{flex:1;font-size:30px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;
+.bbclip-text{flex:1;font-size:calc(30px*var(--sugg,1));line-height:1.25;overflow:hidden;text-overflow:ellipsis;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
-.bbclip-del{flex:0 0 auto;width:54px;height:54px;border-radius:12px;display:flex;align-items:center;justify-content:center;
-  color:var(--dim);font-size:38px;line-height:1;background:rgba(255,255,255,.05);}
+.bbclip-del{flex:0 0 auto;width:calc(54px*var(--keyh,1));height:calc(54px*var(--keyh,1));border-radius:12px;display:flex;align-items:center;justify-content:center;
+  color:var(--dim);font-size:calc(38px*var(--sugg,1));line-height:1;background:rgba(255,255,255,.05);}
 .bbclip-del:active{background:rgba(255,80,80,.22);color:#ffb4b4;}
 /* coverflow: horizontally-scrolling clipboard cards, centre one magnified */
 .bbclip-flow{flex:1;display:block;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
@@ -732,16 +753,16 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
    badge so "this is hidden on purpose" reads consistently across the app. */
 .bbclip-card.masked{border-color:rgba(255,176,32,.4);}
 .bbclip-card.masked .bbclip-ctext{color:#ffd27a;letter-spacing:.2em;font-weight:700;}
-.bbclip-ctext{color:#e6e6ee;font-size:30px;line-height:1.3;overflow:hidden;
+.bbclip-ctext{color:#e6e6ee;font-size:calc(30px*var(--sugg,1));line-height:1.3;overflow:hidden;
   display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;}
 .bbclip-cfoot{display:flex;align-items:center;justify-content:space-between;margin-top:14px;}
-.bbclip-clen{color:#8a84a8;font-size:22px;}
+.bbclip-clen{color:#8a84a8;font-size:calc(22px*var(--sugg,1));}
 .bbclip-cactions{display:flex;align-items:center;gap:10px;flex:0 0 auto;}
 /* P2.3 — pinned clip: a warm accent border, distinct from the amber "masked"
    accent so the two states read differently at a glance. */
 .bbclip-card.pinned{border-color:rgba(255,210,122,.35);}
-.bbclip-pin{flex:0 0 auto;width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;
-  font-size:26px;line-height:1;opacity:.55;filter:grayscale(1);background:rgba(255,255,255,.05);}
+.bbclip-pin{flex:0 0 auto;width:calc(48px*var(--keyh,1));height:calc(48px*var(--keyh,1));border-radius:12px;display:flex;align-items:center;justify-content:center;
+  font-size:calc(26px*var(--sugg,1));line-height:1;opacity:.55;filter:grayscale(1);background:rgba(255,255,255,.05);}
 .bbclip-pin:active{background:rgba(142,123,255,.22);}
 .bbclip-pin.on{opacity:1;filter:none;background:rgba(255,176,32,.16);}
 /* Masked-and-not-yet-revealed: pin is visible (so its state is legible) but
@@ -755,18 +776,20 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbclip-search-box.open{border-color:rgba(142,123,255,.5);box-shadow:inset 0 0 0 1.5px rgba(142,123,255,.25);}
 .bbclip-search-ic{width:28px;height:28px;flex:0 0 auto;display:flex;}
 .bbclip-search-ic svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:1.5;}
-.bbclip-search-text{flex:1;color:#e6e6ee;font-size:28px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.bbclip-search-text{flex:1;color:#e6e6ee;font-size:calc(28px*var(--sugg,1));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .bbclip-search-text.ph{color:#6d6885;}
-.bbclip-search-clear{flex:0 0 auto;color:#8a84a8;font-size:34px;line-height:1;padding:0 6px;}
+.bbclip-search-clear{flex:0 0 auto;color:#8a84a8;font-size:calc(34px*var(--sugg,1));line-height:1;padding:0 6px;}
 .bbclip-search-clear:active{color:#ffb4b4;}
 .bbclip-searchkb{display:grid;grid-template-columns:repeat(9,1fr);gap:8px;}
-.bbclip-searchkey{display:flex;align-items:center;justify-content:center;height:60px;border-radius:10px;
-  background:#1c1c24;border:1px solid rgba(255,255,255,.07);color:#e6e6ee;font-size:24px;cursor:pointer;}
+/* Another literal key grid (the panel's own in-place search "keyboard") — same
+   --keyh treatment as .bbsym-cell above. */
+.bbclip-searchkey{display:flex;align-items:center;justify-content:center;height:calc(60px*var(--keyh,1));border-radius:10px;
+  background:#1c1c24;border:1px solid rgba(255,255,255,.07);color:#e6e6ee;font-size:calc(24px*var(--sugg,1));cursor:pointer;}
 .bbclip-searchkey:active{background:rgba(142,123,255,.22);}
-.bbclip-searchkey.wide{grid-column:span 4;font-size:20px;letter-spacing:.03em;color:#b7b3cc;}
+.bbclip-searchkey.wide{grid-column:span 4;font-size:calc(20px*var(--sugg,1));letter-spacing:.03em;color:#b7b3cc;}
 .bbclip-chips{flex:0 0 auto;display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;}
 .bbclip-chips::-webkit-scrollbar{display:none;}
-.bbclip-chip{flex:0 0 auto;color:#8a84a8;font-size:26px;font-weight:600;padding:12px 26px;border-radius:16px;
+.bbclip-chip{flex:0 0 auto;color:#8a84a8;font-size:calc(26px*var(--sugg,1));font-weight:600;padding:12px 26px;border-radius:16px;
   background:#15151c;cursor:pointer;white-space:nowrap;border:1px solid rgba(255,255,255,.07);}
 .bbclip-chip.on{color:#e6e6ee;background:rgba(142,123,255,.20);box-shadow:inset 0 0 0 1.5px var(--v);}
 
@@ -1065,19 +1088,22 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   background:linear-gradient(180deg,#15122a,#0d0b1c);border-bottom:1px solid rgba(142,123,255,.25);
   padding:0 18px;overflow-x:auto;white-space:nowrap;}
 .bbai-tb.show{display:flex;}
-.bbai-chip{flex:0 0 auto;padding:12px 26px;border-radius:18px;font-size:30px;font-weight:600;
+/* P4.2 — same --sugg/--keyh treatment as the tools panel above; the AI toolbar
+   + preview sheet previously shipped its own hardcoded sizes independent of
+   the Settings "Suggestion size" / "Key Height" sliders. */
+.bbai-chip{flex:0 0 auto;padding:12px 26px;border-radius:18px;font-size:calc(30px*var(--sugg,1));font-weight:600;
   color:#e9e7ff;background:rgba(142,123,255,.14);border:1px solid rgba(142,123,255,.34);}
 .bbai-chip:active{background:var(--v);color:#fff;}
 /* preview sheet */
 .bbai-sheet{position:absolute;left:0;top:0;width:100%;height:100%;z-index:30;display:none;
   flex-direction:column;background:rgba(6,5,13,.93);backdrop-filter:blur(3px);padding:40px;}
 .bbai-sheet.show{display:flex;}
-.bbai-sheet .ttl{color:var(--v);font-size:30px;font-weight:700;letter-spacing:.04em;margin-bottom:18px;}
-.bbai-sheet .body{flex:1;overflow-y:auto;color:#f2f2f5;font-size:36px;line-height:1.42;
+.bbai-sheet .ttl{color:var(--v);font-size:calc(30px*var(--sugg,1));font-weight:700;letter-spacing:.04em;margin-bottom:18px;}
+.bbai-sheet .body{flex:1;overflow-y:auto;color:#f2f2f5;font-size:calc(36px*var(--sugg,1));line-height:1.42;
   background:rgba(255,255,255,.05);border-radius:18px;padding:26px;border:1px solid rgba(255,255,255,.08);}
 .bbai-sheet .body.wait{color:var(--dim);font-style:italic;}
 .bbai-row{display:flex;gap:18px;margin-top:24px;}
-.bbai-act{flex:1;padding:26px;border-radius:18px;text-align:center;font-size:34px;font-weight:700;}
+.bbai-act{flex:1;padding:calc(26px*var(--keyh,1));border-radius:18px;text-align:center;font-size:calc(34px*var(--sugg,1));font-weight:700;}
 .bbai-act.ins{background:var(--v);color:#fff;}
 .bbai-act.cxl{background:rgba(255,255,255,.08);color:#cfcdd8;}
 
@@ -1124,6 +1150,32 @@ body.bb-private-mode .lport-cv{box-shadow:inset 0 0 0 5px rgba(255,176,32,.65);}
 @media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half,.bbk,.bbnk,.lport-key{transition:none;}
   .bbprivate{animation:none;}
   .bbnetdot{animation:none;}}
+
+/* ── P4.2 — reduced motion (manual override + native OS push) ────────────
+   html.reduce-motion is toggled by applyReducedMotionState() (keyboard.html JS)
+   whenever OS_REDUCED_MOTION (native Settings.Global push) or CFG.reducedMotion
+   (manual Settings toggle) is on — see that function's comment for the full
+   contract. This covers every LOOPING decorative animation that the
+   prefers-reduced-motion media query above does not: board-lighting glyph
+   effects (primaryEffect/altEffect "shimmer"/"shift"), the trackball's lively
+   hue-cycle, the suggestion-strip glow pulse, and the chin-tip flash (also
+   stopped at the source in startChinTips(), this is belt-and-suspenders for a
+   tip already mid-flash when the toggle flips). The spacebar-adjacent CAPS/
+   battery underglow pulse is inline-styled and gated in updateCapsBar() JS
+   instead, since no stylesheet rule — media query or class — can ever beat an
+   inline `style.animation`. The glide-trail comet is gated at its draw call in
+   JS, since it's a plain canvas repaint, not a CSS animation. A blinking text
+   caret (.lport-clickbox .caret, "lpcaret") is deliberately left alone — a
+   low-amplitude functional cursor indicator, not decorative motion, matching
+   how OS-level reduced-motion settings elsewhere don't stop text-caret blink
+   either. */
+html.reduce-motion.pe-shimmer .bbk span,html.reduce-motion.pe-shimmer .bbnk span,html.reduce-motion.pe-shimmer .lport-key span,
+html.reduce-motion.pe-shift .bbk span,html.reduce-motion.pe-shift .bbnk span,html.reduce-motion.pe-shift .lport-key span,
+html.reduce-motion.ae-shimmer .bbk .bbka,html.reduce-motion.ae-shift .bbk .bbka{ animation:none!important; }
+html.reduce-motion .bborb.lively,html.reduce-motion .lport-tball.lively,html.reduce-motion .bbtpad.bb-trackball.lively{ animation:none!important; }
+html.reduce-motion .bbrbn-sc.pri{ animation:none!important; }
+html.reduce-motion .bbchin.bbchin-tip{ animation:none!important; }
+html.reduce-motion .bbprivate,html.reduce-motion .bbnetdot{ animation:none!important; }
 </style>
 </head>
 <body>
@@ -1270,6 +1322,40 @@ function setScreenReader(on){
   SCREEN_READER = (on===true||on==='true');
 }
 window.setScreenReader=setScreenReader;
+
+/* ── P4.2 — reduced motion ───────────────────────────────────────────────
+   Two independent "reduce motion" signals, either one enough:
+     OS_REDUCED_MOTION — pushed from Kotlin (HorizKeebService.pushReducedMotion():
+       initial read in onCreate, a live Settings.Global ContentObserver so a
+       mid-session OS "Remove animations" toggle is caught without a field
+       refocus, and re-sent on every onStartInputView / onPageFinished — same
+       load-race-safe mechanism as setScreenReader/setPrivateMode above).
+     CFG.reducedMotion — the manual Settings ▸ Keys ▸ Accessibility toggle,
+       flows through applyConfig() like any other [CFG] key.
+   Recon finding: the plan text this shipped against claimed the OS setting was
+   "already honoured — confirm". It was NOT: the only prior signal was a
+   `@media(prefers-reduced-motion:reduce)` CSS block (below) that only killed
+   key-press transitions + two minor pulses, leaving board-lighting glyph
+   shimmer/hue-cycle, the trackball's lively hue-cycle, the spacebar-adjacent
+   CAPS/battery underglow pulse (inline `style.animation` — no stylesheet media
+   query can ever reach it), the chin's rotating-tip flash, and the glide-trail
+   draw calls (plain JS, not CSS) all still running. motionReduced() below is
+   now the single source of truth every one of those paths checks. */
+let OS_REDUCED_MOTION=false;
+function motionReduced(){ return OS_REDUCED_MOTION || !!CFG.reducedMotion; }
+/** Toggle the class every gated CSS rule keys off, and stop the two paths that
+ *  aren't reachable by CSS alone (the chin-tip timer, the battery-charging
+ *  CAPS-bar pulse). Safe to call anytime; idempotent. */
+function applyReducedMotionState(){
+  document.documentElement.classList.toggle('reduce-motion', motionReduced());
+  if(motionReduced() && chinTipTimer){ clearInterval(chinTipTimer); chinTipTimer=null; }
+  if(typeof updateCapsBar==='function') updateCapsBar();   // re-evaluate the inline-styled battery pulse
+}
+function setReducedMotion(on){
+  OS_REDUCED_MOTION = (on===true||on==='true');
+  applyReducedMotionState();
+}
+window.setReducedMotion=setReducedMotion;
 
 /* ── P4.1 — shared accessible-label helpers ──────────────────────────
    A handful of punctuation glyphs get a spoken-word label instead of the bare
@@ -1530,7 +1616,10 @@ function updateCapsBar(){
     const col=batteryLevel>60?'#54E0B0':batteryLevel>25?'#FFA43D':'#FF5C5C';
     capsBarEl.classList.add('on');
     capsBarEl.style.setProperty('--caps',col);
-    capsBarEl.style.animation=batteryCharging?'bbcapspulse 2.2s ease-in-out infinite':'';
+    // P4.2 — this pulse is set via inline style.animation, so it's invisible to
+    // any CSS reduced-motion rule (inline style always wins the cascade); gate
+    // it here instead, same source of truth as every other reduce-motion path.
+    capsBarEl.style.animation=(batteryCharging&&!motionReduced())?'bbcapspulse 2.2s ease-in-out infinite':'';
     return;
   }
   capsBarEl.style.removeProperty('--caps');
@@ -1642,6 +1731,7 @@ const CFG={
   lang2:'off',               // 6d — second language for dual suggestions ('off' or one of LANG2_CODES); dictionary is lazy-fetched, see loadLang2()
   snippets:[],               // 6b — [{k:'/addr',v:'…'}] text shortcuts, on-device only
   clipExpiry:'24h',          // P2.2 — clip-history retention window; enforcement is Kotlin-side (server-filtered), not read by JS logic today
+  reducedMotion:false,       // P4.2 — manual "reduce motion" override; ORed with the live OS signal, see motionReduced()
   inputMode:'letters'        // 'letters' | 'num' — set by Kotlin on field focus
 };
 
@@ -1691,6 +1781,20 @@ function computeLayout(){
   // discrete caps — just without the metal bar.
   const fh=fretsOn()?CFG.fretH:8, kh=CFG.keyH||1.0;
   const COL_GAP=14;
+  // P4.2 — invisible hit-target expansion (see the .bbk::before rule in <style>).
+  // Each key's real tappable area is padded, via a ::before pseudo-element with a
+  // negative inset, OUT into the dead space between rows/columns (the fret gap,
+  // half of the column gap) WITHOUT touching the visible keycap box — reclaims
+  // real tap area at small key-height / narrow one-handed settings without
+  // shrinking the visual design (the plan's explicit constraint). Sized as a
+  // fraction of the CURRENT fret/column gap (not a fixed constant) so it can
+  // never overlap a neighbouring key's own expanded hitbox even at the smallest
+  // "Fret Bar Height" setting (12 design units) — each side only claims ~42% of
+  // the gap, leaving a neutral strip between two adjacent expanded hitboxes.
+  // See docs/ARCHITECTURE_NOTES.md's P4.2 section for the worked dp numbers this
+  // is meant to fix.
+  document.documentElement.style.setProperty('--hitpad-v', Math.max(0, Math.floor(fh*0.42))+'px');
+  document.documentElement.style.setProperty('--hitpad-h', Math.max(0, Math.floor(COL_GAP*0.42))+'px');
   // Top bands: the suggestion strip grows with suggSize so large emoji/words can't
   // be cropped; the action strip is fixed (~1.5× the old toolbar).
   const ss=Math.max(1,Math.min(1.7,CFG.suggSize||1.0));
@@ -1774,9 +1878,15 @@ const CHIN_TIPS=[
 ];
 function startChinTips(el){
   if(chinTipTimer){ clearInterval(chinTipTimer); chinTipTimer=null; }
+  // P4.2 — this is the chin "marquee/ticker": a periodic text swap + a pulsing
+  // opacity animation (.bbchin-tip's chinFlash) while the tip shows. Reduced
+  // motion stops the whole cycle at the source (not just the CSS pulse) so the
+  // chin label doesn't keep silently swapping text every 17s either.
+  if(motionReduced()) return;
   const base=chinLabel();
   chinTipTimer=setInterval(()=>{
     if(!el.isConnected){ clearInterval(chinTipTimer); chinTipTimer=null; return; }
+    if(motionReduced()){ clearInterval(chinTipTimer); chinTipTimer=null; return; }
     const tip=CHIN_TIPS[chinTipIdx++%CHIN_TIPS.length];
     el.classList.add('bbchin-tip'); el.textContent=tip;
     setTimeout(()=>{ if(el.isConnected){ el.classList.remove('bbchin-tip'); el.textContent=base; } }, 4500);
@@ -2835,6 +2945,13 @@ function applyColors(){
   if(CFG.altEffect&&CFG.altEffect!=='none') de.classList.add('ae-'+CFG.altEffect);
   de.classList.toggle('icon-glow', CFG.iconGlow!==false);
   root.setProperty('--sugg', String(Math.max(0.7,Math.min(1.8, CFG.suggSize||1.0))));
+  // P4.2 — same idea as --sugg, but for CFG.keyH (per-row key height, 0.8-1.5 in
+  // Settings): a CSS var so touch-target-sized elements OUTSIDE the canvas-drawn
+  // main keyboard (tools/clipboard panel, AI sheet — see .bbclip-btn/.bbsym-cell/
+  // .bbvoice-mic/.bbai-act etc.) can scale in step with it instead of shipping a
+  // second, independent hardcoded size. Main-keyboard rows themselves don't use
+  // this var — they're computed directly in computeLayout()/mkBBkey from CFG.keyH.
+  root.setProperty('--keyh', String(Math.max(0.8,Math.min(1.5, CFG.keyH||1.0))));
   // CAPS-lock LED colour
   const caps=CFG.capsColor||'#3DA5FF', crgb=hexRGB(caps);
   root.setProperty('--caps', caps);
@@ -2921,6 +3038,7 @@ function applyConfig(cfg){
   applyTrackpadColorway(CFG.trackpadColorway);
   applyTrackballChrome(CFG.trackballChrome);
   applyColors();
+  applyReducedMotionState();   // P4.2 — CFG.reducedMotion may have just changed
   if(portMode){ computeLayout(); buildPortrait(); scalePortrait(); refreshSugg(); }
   else if(landPortActive){ buildLandPort(); }
   // Switch to/from the numpad as the focused field type changes (round-trip, so
@@ -5152,7 +5270,11 @@ function attachSwipeGesture(kb){
             if(glideVisited.length>=2) glideActive=true;
           }
         }
-        if(glidePath.length>=2) drawGlideTrail();   // trail visible from the first move
+        // P4.2 — the trail is a per-touchmove canvas repaint, not a CSS/rAF loop,
+        // so "reduced motion" means skipping the draw call itself (the moving
+        // comet stroke), not just hiding a finished result; decoding above is
+        // untouched since it needs the full glidePath regardless.
+        if(glidePath.length>=2 && !motionReduced()) drawGlideTrail();   // trail visible from the first move
       }
     }
     const tdx=t.clientX-startX, tdy=t.clientY-startY;
