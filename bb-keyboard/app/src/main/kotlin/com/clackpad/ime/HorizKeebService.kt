@@ -87,6 +87,83 @@ class HorizKeebService : InputMethodService() {
     // ──────────────────────────────────────────────
     // JavaScript → Kotlin bridge
     // ──────────────────────────────────────────────
+    // P0.3 — latency instrumentation. Everything here is gated on
+    // BuildConfig.CLACKPAD_DEBUG_METRICS (on by default in debug, off in
+    // release) so it costs nothing in shipped builds.
+    /** Set at onCreateInputView; cleared the first time JS signals "ready". */
+    @Volatile private var coldStartBeganMs = 0L
+    /** Set on ACTION_DOWN in the keyboard WebView; cleared on the next committed char. */
+    @Volatile private var lastTouchDownRt = 0L
+    private val touch2charSamples = ArrayDeque<Double>()
+    private var lastColdStartMs = -1.0
+    private var metricsOverlay: android.widget.TextView? = null
+    private var metricsOverlayUpdater: Runnable? = null
+
+    /** Emits one ClackMetric|name|ms logcat line; see scripts/parse_metrics.sh. */
+    private fun clackMetric(name: String, ms: Double) {
+        if (!BuildConfig.CLACKPAD_DEBUG_METRICS) return
+        android.util.Log.d("ClackMetric", "$name|" + "%.2f".format(ms))
+    }
+
+    /** Closes the touch→character span opened by the WebView's ACTION_DOWN listener. */
+    private fun reportTouch2Char() {
+        if (!BuildConfig.CLACKPAD_DEBUG_METRICS) return
+        val down = lastTouchDownRt
+        if (down == 0L) return
+        lastTouchDownRt = 0L
+        val elapsed = (android.os.SystemClock.elapsedRealtime() - down).toDouble()
+        clackMetric("touch2char", elapsed)
+        touch2charSamples.addLast(elapsed)
+        while (touch2charSamples.size > 200) touch2charSamples.removeFirst()
+        metricsOverlay?.let { updateMetricsOverlayText(it) }
+    }
+
+    /** Long-press anywhere on the keyboard (debug builds only) shows/hides the
+     *  rolling p50/p95 touch→character + last cold-start overlay. */
+    private fun toggleMetricsOverlay() {
+        if (!BuildConfig.CLACKPAD_DEBUG_METRICS) return
+        val root = rootContainer ?: return
+        val existing = metricsOverlay
+        if (existing != null) {
+            root.removeView(existing)
+            metricsOverlay = null
+            metricsOverlayUpdater?.let { handler.removeCallbacks(it) }
+            metricsOverlayUpdater = null
+            return
+        }
+        val tv = android.widget.TextView(this).apply {
+            setBackgroundColor(0xAA000000.toInt())
+            setTextColor(0xFF39FF88.toInt())
+            textSize = 10f
+            setPadding(16, 8, 16, 8)
+        }
+        root.addView(
+            tv,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { gravity = Gravity.TOP or Gravity.END }
+        )
+        metricsOverlay = tv
+        val updater = object : Runnable {
+            override fun run() {
+                updateMetricsOverlayText(tv)
+                handler.postDelayed(this, 500)
+            }
+        }
+        metricsOverlayUpdater = updater
+        handler.post(updater)
+    }
+
+    private fun updateMetricsOverlayText(tv: android.widget.TextView) {
+        fun pct(p: Double): String {
+            if (touch2charSamples.isEmpty()) return "—"
+            val sorted = touch2charSamples.sorted()
+            val idx = ((sorted.size - 1) * p).toInt().coerceIn(0, sorted.size - 1)
+            return "%.0fms".format(sorted[idx])
+        }
+        val cold = if (lastColdStartMs >= 0) "%.0fms".format(lastColdStartMs) else "—"
+        tv.text = "touch→char p50 ${pct(0.5)} / p95 ${pct(0.95)} (n=${touch2charSamples.size})\ncold start: $cold"
+    }
+
     inner class AndroidBridge {
 
         /** Commit printable text into the focused field. */
@@ -95,6 +172,7 @@ class HorizKeebService : InputMethodService() {
             lastSelfEditMs = System.currentTimeMillis()
             handler.post {
                 currentInputConnection?.commitText(text, 1)
+                reportTouch2Char()
             }
         }
 
@@ -126,6 +204,7 @@ class HorizKeebService : InputMethodService() {
                 } else {
                     ic.commitText(ch, 1)
                 }
+                reportTouch2Char()
             }
         }
 
@@ -663,6 +742,30 @@ class HorizKeebService : InputMethodService() {
                 { text -> jsCall("onInkResult", jsStr(text)) },
                 { jsCall("onInkResult", jsStr("")) })
         }
+
+        /**
+         * P0.3 latency harness — JS reports a span it measured itself (frame
+         * time, glide decode) under the shared `ClackMetric` logcat tag. The
+         * special name "ready" instead closes the native-started cold-start
+         * span (see [coldStartBeganMs]); its `ms` argument is ignored.
+         * No-op entirely outside debug-metrics builds.
+         */
+        @JavascriptInterface
+        fun metric(name: String, ms: Double) {
+            if (!BuildConfig.CLACKPAD_DEBUG_METRICS) return
+            if (name == "ready") {
+                val began = coldStartBeganMs
+                if (began != 0L) {
+                    coldStartBeganMs = 0L
+                    val elapsed = (android.os.SystemClock.elapsedRealtime() - began).toDouble()
+                    lastColdStartMs = elapsed
+                    clackMetric("cold_start", elapsed)
+                    metricsOverlay?.let { handler.post { updateMetricsOverlayText(it) } }
+                }
+            } else {
+                clackMetric(name, ms)
+            }
+        }
     }
 
     // ──────────────────────────────────────────────
@@ -886,6 +989,7 @@ class HorizKeebService : InputMethodService() {
      * landscape fallback so something always appears.
      */
     override fun onCreateInputView(): View {
+        coldStartBeganMs = if (BuildConfig.CLACKPAD_DEBUG_METRICS) android.os.SystemClock.elapsedRealtime() else 0L
         val c = FrameLayout(this)
         c.layoutParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1243,6 +1347,26 @@ class HorizKeebService : InputMethodService() {
             // the ONLY haptic source is our controlled vibrate().
             isHapticFeedbackEnabled = false
             setOnLongClickListener { true }   // also suppress the long-press haptic
+            if (BuildConfig.CLACKPAD_DEBUG_METRICS) {
+                // P0.3: stamp touch-down for the touch→character span, and let a
+                // long-press anywhere toggle the rolling-stats overlay. Never
+                // consumes the event — the WebView still handles it normally.
+                val longPress = android.view.GestureDetector(
+                    this@HorizKeebService,
+                    object : android.view.GestureDetector.SimpleOnGestureListener() {
+                        override fun onLongPress(e: android.view.MotionEvent) {
+                            toggleMetricsOverlay()
+                        }
+                    }
+                )
+                setOnTouchListener { _, event ->
+                    if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                        lastTouchDownRt = android.os.SystemClock.elapsedRealtime()
+                    }
+                    longPress.onTouchEvent(event)
+                    false
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
                     val cfg = buildConfigJson()

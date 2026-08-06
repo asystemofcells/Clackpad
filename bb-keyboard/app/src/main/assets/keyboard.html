@@ -1353,6 +1353,7 @@ const keyReg=[];
 
 /* ── runtime config ── */
 const CFG={
+  debugMetrics:false, // P0.3 — mirrors BuildConfig.CLACKPAD_DEBUG_METRICS; not user-facing, no settings row
   colorway:'black',         // case + keys colorway (data-cw) — all-black default
   fretColorway:'silver',    // fret bars colorway (data-fret) — independent metal frets
   rails:false,
@@ -2631,7 +2632,11 @@ function applyConfig(cfg){
   // reusing the WebView across fields lands in the right mode without a reload).
   if(CFG.inputMode==='num'){ if(keyMode!=='num') setMode('num'); }
   else if(keyMode==='num'){ setMode('letters'); }
+  // P0.3 cold-start span: first successful config apply + render == "ready".
+  // Kotlin owns the start timestamp (onCreateInputView); this just signals the end.
+  if(!_readySignalled){ _readySignalled=true; _metric('ready',0); }
 }
+let _readySignalled=false;
 /** Called by the service when a field (re)gains focus — clear the local typing
  *  buffer so autocap/suggestions start clean without reloading the keyboard. */
 function resetForNewField(){
@@ -4350,6 +4355,17 @@ function resamplePoly(pts,n){
   }
   return out;
 }
+/* ── P0.3 latency spans (debug builds only — see CFG.debugMetrics) ── */
+function _metric(name,ms){ if(CFG.debugMetrics&&bridge&&bridge.metric) bridge.metric(name,ms); }
+let _frameMetricsLastTs=null;
+function _frameMetricsTick(ts){
+  if(!CFG.debugMetrics){ _frameMetricsLastTs=null; return; }
+  if(_frameMetricsLastTs!=null) _metric('frame',ts-_frameMetricsLastTs);
+  _frameMetricsLastTs=ts;
+  requestAnimationFrame(_frameMetricsTick);
+}
+requestAnimationFrame(_frameMetricsTick);
+
 function decodeGlide(visited){
   if(visited.length<2||glidePath.length<3) return [];
   const centers=glideLetterCenters();
@@ -4572,7 +4588,9 @@ function attachSwipeGesture(kb){
     let glideLen=0;
     for(let gi=1;gi<glidePath.length;gi++) glideLen+=Math.hypot(glidePath[gi].x-glidePath[gi-1].x,glidePath[gi].y-glidePath[gi-1].y);
     if(glideActive&&glideVisited.length>=2&&!cursorModeOn&&glideLen>=KEY_W_CUR*1.4){
+      const _glideT0=CFG.debugMetrics?performance.now():0;
       const cands=decodeGlide(glideVisited);
+      if(CFG.debugMetrics) _metric('glide_decode',performance.now()-_glideT0);
       clearGlideTrail();
       if(cands.length){
         // auto-type the best match immediately (real glide-typing); alternatives
