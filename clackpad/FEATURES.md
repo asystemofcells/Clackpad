@@ -1,0 +1,552 @@
+# Clackpad — Feature List & Specification
+
+**Package** `xyz.mdhv.clackpad` · **Version** 1.0.2 (versionCode 45)
+**minSdk** 28 (Android 9) · **compileSdk / targetSdk** 35 (Android 15)
+
+Clackpad is an Android input method (IME) that recreates a split-QWERTY mechanical
+keyboard with an optical trackpad built into the middle of the board. The visible
+keyboard is a single WebView rendering `assets/keyboard.html` onto a fixed
+**1637-unit-wide design canvas** that is scaled to whatever width the window gives
+it; the Kotlin service owns the Android side (InputConnection, sensors, ML, audio,
+haptics, billing) and hands the WebView a JSON config blob.
+
+Everything below is what the app actually does today, taken from the shipping
+source rather than from a roadmap.
+
+---
+
+## Table of contents
+
+1. [Architecture](#1-architecture)
+2. [Layouts & form factors](#2-layouts--form-factors)
+3. [Typing engine](#3-typing-engine)
+4. [Dictionary & languages](#4-dictionary--languages)
+5. [Trackpad & cursor control](#5-trackpad--cursor-control)
+6. [Gestures](#6-gestures)
+7. [The tools panel](#7-the-tools-panel)
+8. [AI & translation](#8-ai--translation)
+9. [Appearance](#9-appearance)
+10. [Sound, haptics & lighting](#10-sound-haptics--lighting)
+11. [Accessibility](#11-accessibility)
+12. [Settings app](#12-settings-app)
+13. [Extras](#13-extras)
+14. [Privacy & network](#14-privacy--network)
+15. [Clackpad Pro](#15-clackpad-pro)
+16. [Configuration reference](#16-configuration-reference)
+
+---
+
+## 1. Architecture
+
+| Piece | File | Role |
+|---|---|---|
+| Keyboard UI | `assets/keyboard.html` (~700 KB) | Every pixel of the keyboard, all layout maths, autocorrect, glide decoding, the tools panel |
+| IME service | `HorizKeebService.kt` | InputConnection, WebView hosting, config push, sensors, speech, ML, clipboard |
+| Settings | `SettingsActivity.kt` | Full configuration UI with a live keyboard preview |
+| Config bridge | `KbConfig.kt` | Builds the same config JSON for the Settings preview |
+| Preview bridge | `PreviewBridge.kt` | No-op JS bridge so the preview renders without a live input field |
+
+**Rendering model.** The keyboard draws on a 1637-unit canvas and applies a single
+CSS `scale()` to fit the window width. One consequence worth knowing when editing:
+a `1px` CSS value becomes sub-pixel on a real phone, so hairlines are specified in
+canvas units (3 units), not pixels.
+
+**Bridge API.** `keyboard.html` reaches Android through `window.AndroidBridge`,
+which exposes 60+ `@JavascriptInterface` methods across text editing
+(`commitText`, `deleteBack`, `moveCursor`, `selectWord`, `keyCombo`…), pointer
+control (`padMove`, `padClick`, `padScroll`, `padPinch`), media (`gifList`,
+`stickerList`, `insertSignature`), AI (`aiRewrite`, `aiComplete`, `translateText`,
+`autoTranslate`) and system integration (`vibrate`, `speak`, `volumeAdjust`,
+`openSettings`).
+
+**Sizing.** The docked view's height is derived from the render width and the
+canvas aspect. It is measured from the container's real laid-out width, not from
+`DisplayMetrics` — those differ in split-screen, freeform windowing and on
+unfolded foldables — and a layout listener re-derives it on every window resize.
+
+---
+
+## 2. Layouts & form factors
+
+### Portrait — split QWERTY with a centre trackpad
+
+The signature layout. Two key halves flank an optical trackpad occupying the
+middle column, with a function row and an optional chin below.
+
+- **Letter layouts:** QWERTY, QWERTZ, AZERTY
+- **Optional rows:** a number/symbol row above QWERTY, a punctuation row below
+  row 3, or a single *adaptive* row that changes content by context
+  (numbers / punctuation / code)
+- **Side rails:** optional curved or flat cheeks down the outer edges
+- **Key height:** per-row multiplier, 0.8×–1.5× (default 1.2×)
+- **One-handed mode:** collapses the board toward one side at 2×, 3× or 4× rail
+  width, flippable left/right by long-press
+- **Suggestion row:** can be hidden entirely for a shorter keyboard
+
+### Landscape — docked console
+
+Two thumb halves with the trackpad between them, on a 3200-unit canvas. Two
+arrangements — **console** (curved, thumb-oriented) and **linear** — plus a width
+multiplier (0.7×–1.3×) that the key halves absorb.
+
+### Function row
+
+A drag-editable strip of up to nine items: `shift`, `sym`, `emoji`, `tools`,
+`pad`, `hand`, `punct`, `ctrl`, `alt`. Order and membership are user-defined.
+
+---
+
+## 3. Typing engine
+
+### Correction & prediction
+
+- **Autocorrect** with three strengths:
+  - *Gentle* — known typo list only
+  - *Balanced* (default) — plus confident edit-distance-1 corrections
+  - *Aggressive* — plus adjacent-key slips (fat-finger)
+- **Auto-capitalise** at sentence starts, re-evaluated on caret moves
+- **Double-space → period**
+- **Never-correct list** — words autocorrect must leave alone
+- **Personal dictionary** — suggested but never auto-corrected
+- **Undo-correct** — the correction is reversible from the suggestion strip
+
+### Glide typing
+
+Draw through the letters to type a word. The decoder resamples the stroke to 24
+points, scores candidates on stroke shape, and uses fat-finger tolerance on the
+first and last letters (a stroke that starts one key over still counts). Lookup is
+indexed by first letter, first+last letter and length, so decode stays at
+~0.2 ms even against the 119,000-word dictionary.
+
+Horizontal swipe across keys is a mutually exclusive choice: **glide-type**
+(default), **swipe-to-delete**, or off. The glide trail has a configurable colour
+and length (0.4× comet → 2.0× ribbon).
+
+### Text intelligence
+
+| Feature | Behaviour |
+|---|---|
+| **Auto-pair** | Brackets and double quotes close themselves — but only where the closer lands sensibly (end of field, before whitespace, before other closing punctuation), so typing `(` in front of existing prose doesn't staple `()` into the middle of a sentence. Apostrophes are deliberately excluded so contractions aren't broken. |
+| **Inline calculator** | Type `12*7=` and it becomes `84 `. Also does unit conversion. The expression is whitelisted to arithmetic characters before evaluation — no identifiers can reach the evaluator. |
+| **Smart paste** | Trims, normalises smart quotes/dashes to ASCII, strips URL tracking parameters |
+| **Auto-indent** | Enter carries the current line's leading whitespace, plus one level after an opening bracket |
+| **List continue** | Enter continues bullet and numbered lists |
+| **Smart action chips** | When recent text looks like a phone number, email, date or street address, the suggestion row offers Call / Email / Calendar / Maps plus Copy. Purely local pattern matching; automatically off in code-aware apps. |
+| **Snippets** | `/addr`-style shortcuts expanding to stored text, on-device |
+| **Code-aware mode** | Auto-enables in editors and terminals: symbol strip and code-oriented long-press variants. Matched on whole dot-separated package segments, so an ordinary app can't trip it. |
+
+### Modifiers & shortcuts
+
+- **Ctrl combos** — user-editable letter→command map (defaults: A select-all,
+  C copy, V paste, X cut, Z undo, Y redo). Mapped letters light up on the keycaps
+  while Ctrl is held.
+- **Ctrl+Shift combos** — a second, entirely user-defined tier that also reaches
+  keyboard-side actions (hide keyboard, emoji, tools, one-handed).
+- **Modifier labels** — text (`ctrl`/`alt`) or Mac glyphs (`⌃`/`⌥`).
+- **Contextual Enter key** — the action glyph follows the field
+  (search / go / send / done / next / return), or can be pinned.
+
+### Alt glyphs
+
+Every key carries a secondary symbol in its corner. Reaching it is a configurable
+gesture: **hold** (default, 400 ms), **double-tap**, **swipe**, or off. The
+long-press window is deliberately 400 ms rather than Android's 500 ms — long
+enough that unhurried typing doesn't misfire into the symbol layer, short enough
+that the gesture still feels quick.
+
+---
+
+## 4. Dictionary & languages
+
+### Two tiers
+
+| Tier | Size | Delivery |
+|---|---|---|
+| **Full** *(default)* | **118,708 words** | `assets/dict_full_en.txt` (1.0 MB), lazily fetched |
+| Compact | 3,002 words | Inline in `keyboard.html`, no extra load |
+
+Both are frequency-ordered and fully on-device.
+
+The Full list is built from wordfreq's frequency ranking, with everything past
+rank 60,000 filtered against a real English lexicon (web2 + gcide). The raw
+frequency tail past that point is mostly surnames and place names, which don't
+help glide typing and actively prevent genuine typos being corrected. Inflections
+absent from the lexicon are admitted only where they follow ordinary English
+spelling rules — so `showpieces` and `skewing` are in, while misspellings like
+`prefered` and `worrys` are not.
+
+Measured cost of the larger list against the old 60k one: glide decode
+0.18 ms → 0.21 ms, autocorrect 1.33 ms → 2.96 ms per word.
+
+### Extra dictionary packs
+
+Tech & coding terms · Internet slang · Common names
+
+### Second language
+
+Dual-language suggestions alongside English, for: Hindi, Spanish, French, German,
+Italian, Portuguese, Dutch, Polish, Turkish, Indonesian, Romanian, Tagalog
+(Taglish), Tamil (Tanglish), Malayalam (Manglish), Japanese, Korean, Chinese.
+
+The last six are romanised/loanword vocabularies — the way those languages are
+actually typed on a Latin keyboard, not transliteration tables.
+
+---
+
+## 5. Trackpad & cursor control
+
+Four cursor-control modes: **pad** (default optical trackpad), **orb**,
+**joystick**, or off.
+
+### In-field caret control
+
+Moves the caret through the InputConnection. Tunable sensitivity (0.4–2.2) and
+pointer acceleration (0 linear → 1 strong ramp).
+
+### Selection gestures
+
+Double-tap-drag to select · double-tap to select a word · triple-tap for
+right-click.
+
+### System pointer (optional, via Shizuku)
+
+With Shizuku installed, running and authorised, cursor mode upgrades to a **real
+Android mouse pointer** that can move, click, scroll and pinch in any app —
+exactly as if a physical mouse were connected. No restricted permission is ever
+requested; injection happens inside Shizuku's own process, so the same APK stays
+Play-Store-safe. When Shizuku isn't present the controller stays inert and the
+keyboard falls back silently.
+
+### Appearance
+
+- **Modes:** optical pad or trackball
+- **Colourways:** dark, steel, violet
+- **Trackball chrome:** silver, gold, rose, blue (plus marble and glowing
+  finishes under Pro)
+- **Precision bloom:** the dot-grid glow can scope to the whole keyboard or just
+  the pad
+- **Spacing:** independent gaps above and below the trackpad row
+- **Discreet mode** *(holo style only):* the pad dissolves into the case — faint
+  grid lines, no rim
+
+---
+
+## 6. Gestures
+
+### Multi-touch (fully configurable)
+
+| Gesture | Default |
+|---|---|
+| Two-finger swipe up / down | Volume |
+| Two-finger swipe left / right | Jump caret by word |
+| Pinch in / out | None |
+| Three-finger swipe up / down | None |
+
+Any of them can be bound to: volume, word-jump, undo, redo, copy, paste,
+select-all, hide keyboard, emoji, tools panel, or one-handed mode.
+
+### Single-touch
+
+- Spacebar pull right → `,`, pull left → `.`
+- Swipe across keys → glide type, or wipe to delete
+- Swipe up/down on a clipboard card → paste / forget
+- Long-press the one-handed icon → flip side
+
+---
+
+## 7. The tools panel
+
+A full-keyboard overlay with a bottom navigation bar. Ten tabs; the fixed bar
+shows seven of them, user-chosen.
+
+### Navigation layouts
+
+- **hfixed** *(default)* — one row, equal widths, seven chosen tabs
+- **hscroll** — every tab at natural width, bar scrolls
+- **vscroll** — a narrow scrollable column down the left
+
+The accent key at the left end is **Back** (166 × 175 units, near-square with a
+20-unit gutter). Labels can be icon+text, icon-only or text-only.
+
+### Tabs
+
+| Tab | What it does |
+|---|---|
+| **Clipboard** | Coverflow of clip history. Cards overlap with geometric depth falloff (0.70× per position). Tap or swipe up to paste, swipe down to forget. Everything stays on-device. |
+| **GIFs** | Your imported GIFs by default. Optional online search via your own free Tenor key — nothing embedded, no request without explicit opt-in. |
+| **Symbols** | Categorised symbol picker |
+| **AI** | Rephrase · Shorten · Formal · Casual · Fix grammar · Translate. Preview then insert. |
+| **Transform** | 17 text operations in three groups — **Case:** UPPERCASE, lowercase, Title Case, camelCase, PascalCase, snake_case, kebab-case, CONSTANT_CASE · **Lines:** trim whitespace, sort, dedupe, join · **Encode/Decode:** URL encode/decode, Base64 encode/decode, JSON pretty-print |
+| **Macros** | Record a keystroke sequence and replay it. Recording continues in the background with a pulsing red dot on the nav tab. |
+| **Stickers** | Your own images, insertable into any app that accepts rich content |
+| **Voice** | On-device dictation. Tap-to-talk or press-and-hold (walkie-talkie), switchable in-panel. Live waveform-reactive mic and ripple. |
+| **Sign** | Handwriting → text via on-device ML Kit Digital Ink, plus signature capture |
+| **Generator** | Password and username generator with a length slider |
+
+---
+
+## 8. AI & translation
+
+### Three routes, in priority order
+
+1. **Built-in Gemini Nano** (on-device, where the chipset supports it)
+2. **Bring your own API key** (the only feature in the app that can use the network)
+3. **A downloadable on-device model** (`.task`), browsable through the **Nooz**
+   catalogue — a curated list of models that are actually free and actually
+   downloadable
+
+### Features
+
+- **AI rewrite** — five tones, preview-then-insert
+- **Smart sentence complete** — a "Complete" chip at the end of a sentence
+  (opt-in, default off)
+- **AI next-word prediction** — augments dictionary suggestions where supported
+
+### Inline translation
+
+A **Translate** action in the AI tab auto-detects the source language and
+translates to your chosen target. It works both directions: type in a foreign
+language and translate out, or paste foreign text and translate it in.
+
+### Translate as you type *(Pro)*
+
+Translates what you have just written, the moment you finish it. Three positions:
+
+- **Off**
+- **Each sentence** — swaps as soon as a sentence closes. Closer to what you
+  meant, but less context for the translator.
+- **Each paragraph** — waits for a line break. Slower to appear, usually a better
+  translation, because the model sees the whole thing.
+
+Design notes:
+
+- **Always on-device**, even when a BYO API key is configured. This fires by
+  itself every few seconds while you type — a network round trip per sentence
+  would be slow, would spend your API quota unasked, and would quietly ship
+  everything you write to a third party. The manual action keeps its routing.
+- **Safe to type through.** The model runs asynchronously, so the field is
+  re-read before the swap and only replaced if it still ends with exactly what
+  was sent (plus at most whitespace typed since). Carrying on with the next word,
+  backspacing, or moving the caret all cause the translation to be dropped rather
+  than stamped over text that has moved. The swap is one atomic batch edit.
+
+**Target languages:** English, Hindi, Spanish, French, German, Italian,
+Portuguese, Dutch, Polish, Turkish, Indonesian, Romanian.
+Language-pair models download once on first use, then run entirely locally.
+
+---
+
+## 9. Appearance
+
+### Case colourways
+
+Black *(default)* · Violet · Forest · Red · Grey — with independent fret-bar
+colouring (silver and others).
+
+### Keycap shapes (7)
+
+| Shape | Character |
+|---|---|
+| **Soft** *(default)* | Rounded classic caps with fret bars |
+| **Sharp** | Hard-edged |
+| **Angled** | Bevelled |
+| **Candy** | Pale ribbed plastic over a brushed deck |
+| **Jelly** | Translucent, with a per-column smile-curve arc |
+| **Holo** | Frosted glass, no frets — optional discreet trackpad |
+| **Stone** | Near-black carved granite with a per-letter LED pip (19-colour hash) |
+
+Candy, Jelly, Holo and Stone hide the fret bars and use a fixed row gap instead.
+Settings previews are generated by screenshotting the *real* keycap CSS pulled
+verbatim out of `keyboard.html`, so the tiles are pixel-true rather than
+hand-drawn approximations.
+
+### Legends
+
+- **Printed** *(default)* · **Blank** · **Braille** (Unicode cells) ·
+  **Stealth** (dark-on-dark)
+- Keycaps can stay uppercase always, or follow shift/caps-lock state
+- Glyph colour, brightness (0.3–1.0), and effects: glow, gradient, shimmer, shift
+- Alt corner glyphs have their own independent colour and effect
+
+### The chin
+
+A dot-matrix strip below the spacebar with seven modes: off, text, marquee,
+clock, word-of-the-day, meter, EQ. Under Pro it takes a custom background
+(colour, CSS gradient or image) and draggable/resizable emoji stickers.
+
+### CAPS-lock light
+
+A soft-plastic LED bar under the spacebar. Shows caps-lock state, or doubles as a
+**battery lamp** — colour by level with configurable thresholds and colours, and
+a pulse while charging.
+
+### App profiles
+
+Per-app accent-colour overrides, matched on package substring.
+
+---
+
+## 10. Sound, haptics & lighting
+
+- **Key click sounds:** off *(default)*, clack, thock, tick, system, or custom
+- **Haptics:** global effect plus per-action overrides — follow, auto, click,
+  tick, double, heavy, soft, custom
+- **Audio Effects & Haptics Workbench** *(Pro)* — design your own key sounds and
+  haptic curves in-app
+- **Board lighting:** none *(default)*, breathing, splash, gradient, swirl —
+  QMK/Planck-style, with an independent tint
+- **Space bar animation:** none *(default)*, glow, pulse, fire, burst, scene
+- **Ambient glyph brightness** — keycap legends react to the light sensor
+
+---
+
+## 11. Accessibility
+
+- **Spoken feedback** — on-device TTS echoes what's typed, per character or per
+  word (the opposite direction from dictation)
+- **Braille legends** — Unicode braille cells on the keycaps
+- **Colour-blind preview** — deuteranopia / protanopia / tritanopia simulation as
+  a theme-design aid. Settings-preview only; never applied by the real keyboard.
+- **Reduced motion** — manual override; the OS-level "Remove animations" setting
+  is already honoured automatically
+- **Suggestion text scale** — 0.8×–1.6×
+- **Key height** — 0.8×–1.5× per row
+
+---
+
+## 12. Settings app
+
+A ten-section configuration app with **live keyboard preview** — every change
+renders immediately on a real, non-typing instance of the keyboard driven by the
+same config JSON the IME uses.
+
+**Sections:** Setup · Keys · Appearance · Trackpad · Typing · Gestures · GIFs ·
+AI · Advanced · About
+
+Also included:
+
+- **Full-text settings search** with synonyms (prefix-matched across title,
+  synonyms and section)
+- **Backup & restore** — export/import the whole configuration as JSON
+- **Version history**
+- **Guided setup** with a quick-theme picker
+
+---
+
+## 13. Extras
+
+- **Typing speed game** — pick a prompt, type it, get WPM and accuracy. Fully
+  offline.
+- **Clackpad "Culture"** — a typing-survival game that uses the keyboard itself
+  (keys, trackpad orb, glide, long-press) as its controller. Self-contained
+  WebView, fully offline.
+- **Perpetual keyboard-on** — re-shows the window if the system hides it while a
+  field is still focused. Deliberately narrow: it never fights a manual collapse
+  and never fires when there's no live input connection.
+- **Password/username generator** with a length slider
+- **Clipboard history** with per-item delete and clear-all
+- **Cross-promo** to other apps from the same maker, as a coverflow
+
+---
+
+## 14. Privacy & network
+
+The Play data-safety declaration is **no data collected, no data shared**, and the
+code is written to keep that true.
+
+**Runs entirely on-device:** typing, autocorrect, glide, dictionaries, clipboard,
+snippets, macros, transforms, voice dictation, handwriting recognition,
+translation, Gemini Nano, local `.task` models, smart action chips, the games.
+
+**Only three things can touch the network, all opt-in and all off by default:**
+
+| Feature | Network use |
+|---|---|
+| Bring-your-own AI | Your API key, your endpoint |
+| Online GIF search | Your own free Tenor key |
+| ML Kit model downloads | One-time fetch of a translation or ink model from Google's model host; everything afterwards is local |
+
+The dictionary asset is served to the WebView through an intercepted
+`dict.clackpad.local` host rather than a plain `file://` fetch, which modern
+WebView blocks outright. The interceptor sends
+`Access-Control-Allow-Origin` — without it the page's opaque `file://` origin
+makes the request cross-origin and the fetch rejects silently.
+
+---
+
+## 15. Clackpad Pro
+
+The whole keyboard is free forever — every key, gesture, the trackpad and glide
+typing. Pro is a **one-time unlock** ($4.99).
+
+**Perks:**
+
+- Hide the chin watermark, or engrave your own name
+- Custom chin skins and your own background image
+- Custom colours everywhere (keys, glow, trackball, caps LED)
+- Custom key-press sounds
+- Design your own key sounds and haptics in the Audio Effects & Haptics Workbench
+- Marble and glowing trackball finishes
+- On-device AI tools where supported — including **translate as you type**
+
+Gating is enforced in three places: the Settings UI (locked rows that route to the
+Pro section), the config builders (a `proNow` clamp so a stale preference can't
+smuggle a perk into the keyboard), and the service itself (backstops inside
+`aiRewrite`, `aiComplete` and `autoTranslate`).
+
+---
+
+## 16. Configuration reference
+
+Roughly 100 settings reach the keyboard as a single JSON blob. Selected keys:
+
+### Layout
+`layout` · `landLayout` · `landSplit` · `keyH` · `puncRow` · `symRow` ·
+`adaptiveRow` · `rails` · `railShape` · `oneHandMult` · `oneHandSide` ·
+`rowItems` · `suggRow` · `enterAction`
+
+### Typing
+`autocorrect` · `acStrength` · `autocap` · `dblspace` · `autoPair` ·
+`listContinue` · `autoIndent` · `smartPaste` · `inlineCalc` · `smartChips` ·
+`dictTier` · `dictPacks` · `userWords` · `noCorrect` · `lang2` · `snippets` ·
+`swipeAcross` · `glideLen` · `glideColor`
+
+### Input behaviour
+`longpressMs` (400) · `dblTapMs` (300) · `altGesture` · `altGlyphs` ·
+`ctrlCombos` · `ctrlShiftCombos` · `modSymbols`
+
+### Trackpad
+`trackpadMode` · `portCursor` · `padSens` · `padAccel` · `padSelectGestures` ·
+`padBloom` · `padGapTop` · `padGapBottom` · `padTint` · `joyStyle` ·
+`trackballColor` · `trackballChrome` · `cursorColor` · `cursorRing`
+
+### Gestures
+`multiGestures` · `gest2up` · `gest2down` · `gest2left` · `gest2right` ·
+`gestPinchIn` · `gestPinchOut` · `gest3up` · `gest3down`
+
+### Appearance
+`colorway` · `fretColorway` · `keyStyle` · `legendStyle` · `capSize` · `rowGap` ·
+`fretH` · `primaryColor` · `primaryEffect` · `altColor` · `altEffect` ·
+`glyphBright` · `glowColor` · `capsOnKeys` · `modTint` · `iconGlow` ·
+`holoTpadDiscreet`
+
+### Chin & lighting
+`chin` · `chinMode` · `chinText` · `chinH` · `chinBg` · `chinStickers` ·
+`chinHints` · `capsBar` · `capsMode` · `capsColor` · `battHigh` · `battLow` ·
+`battHighColor` · `battMidColor` · `battLowColor` · `keyLightEffect` ·
+`keyLightColor` · `spaceAnim`
+
+### Feedback
+`vibrate` · `keySound` · `popup` · `ambientGlyph` · `speechEcho` ·
+`reducedMotion` · `suggSize` · `colorBlindSim`
+
+### AI & translation
+`aiAvailable` · `aiPredict` · `aiComplete` · `codeMode` · `translateLang` ·
+`autoTranslate`
+
+### Tools panel
+`navBarLayout` · `navLabelMode` · `navFixedTabs`
+
+---
+
+*Generated from the Clackpad source at version 1.0.2 (vc45).*
