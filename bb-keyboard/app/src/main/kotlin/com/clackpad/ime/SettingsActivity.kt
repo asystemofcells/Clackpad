@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as AndroidSettings
 import android.text.Editable
@@ -133,11 +134,33 @@ class SettingsActivity : Activity() {
         if (intent?.action == Intent.ACTION_VIEW) intent?.data?.let { importConfigFrom(it) }
         // First-run fly-through.
         if (!prefs.getBoolean("tutorial_seen", false)) root.post { showTutorial(false) }
+
+        // P3.2 — platform predictive-back migration. This app stays on plain
+        // android.app.Activity (not androidx ComponentActivity/AppCompatActivity —
+        // switching base class is out of scope here), so the AndroidX
+        // OnBackPressedDispatcher compatibility shim isn't available; the raw
+        // platform android.window.OnBackInvokedCallback (API 33+) is the correct
+        // idiomatic path for this class shape. Registered defensively behind an
+        // SDK gate; onBackPressed() below remains the sole active path on API <33
+        // AND, as of this phase, on API 33+ too — the system only ever dispatches
+        // to a registered OnBackInvokedCallback when the app opts in via the
+        // android:enableOnBackInvokedCallback manifest attribute, which is left
+        // unset (defaults to false at targetSdk 34) and is bundled with the same
+        // reserved targetSdk-36 decision noted in docs/REMAINING.md. So this is
+        // forward-looking/defensive work only — no behavior change this phase.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            backInvokedCallback = android.window.OnBackInvokedCallback { performBackNavigation() }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                backInvokedCallback!!
+            )
+        }
     }
 
     private var rootFrame: android.widget.FrameLayout? = null
     private var asteriskField: AsteriskField? = null
     private var billing: BillingManager? = null
+    private var backInvokedCallback: android.window.OnBackInvokedCallback? = null
 
     override fun onResume() {
         super.onResume()
@@ -173,8 +196,19 @@ class SettingsActivity : Activity() {
         }
     }
 
-    override fun onBackPressed() {
+    /** Shared back-navigation logic: close the current section, or exit if
+     *  already home. Invoked from both the legacy [onBackPressed] override
+     *  (API <33, and API 33+ until enableOnBackInvokedCallback is turned on —
+     *  see the P3.2 comment in [onCreate]) and the API 33+ platform callback,
+     *  so the two paths can never drift apart. */
+    @Suppress("DEPRECATION")
+    private fun performBackNavigation() {
         if (currentSection != null) showHome() else super.onBackPressed()
+    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onBackPressed() {
+        performBackNavigation()
     }
 
     // ── navigation ───────────────────────────────────────────────────────────
@@ -3301,6 +3335,12 @@ class SettingsActivity : Activity() {
         preview = null
         runCatching { previewPool?.release() }; previewPool = null
         runCatching { billing?.end() }; billing = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            backInvokedCallback?.let {
+                runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+            }
+            backInvokedCallback = null
+        }
         super.onDestroy()
     }
 

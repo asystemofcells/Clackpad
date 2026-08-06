@@ -17,6 +17,8 @@ device verification:
 - P1.2 fallback keyboard (visual/interactive correctness of `FallbackKeyboardView`)
 - P1.3 WebView pre-warm (actual cold-start improvement; **resident-memory delta — if a real device shows the pre-warmed WebView costing more than ~20MB RSS over baseline, that needs to come back for a decision per the plan's own stated threshold, not ship silently**)
 - P1.4 lazy dictionary fetch (file:// `fetch()` reliability across WebView/API-level versions; a failure degrades to an empty word list rather than crashing, but the happy path — a second language actually working after being selected — is unverified)
+- P3.1 keyboard sizing across window shapes (split-screen, landscape 3-button-nav insets, unfolded foldables) and the one-shot first-build width-correction listener (no thrash across repeated rotation/split-screen toggles)
+- P3.2 predictive-back navigation in `SettingsActivity` (nested-section back, home-screen back) — functionally identical to the pre-P3.2 `onBackPressed()` path on this build (see below), so risk is low, but unverified interactively in this environment
 
 ## Explicitly deferred / not built, with reasoning
 
@@ -25,9 +27,19 @@ device verification:
   an app whose whole pitch is 'no data collected'." Not building until asked.
 - **`targetSdk` 36 bump (P3.2)** — left at 34 by default; the plan reserves the
   decision behind a 🛑 (compliance/store-listing consequences). The
-  `OnBackInvokedCallback` migration itself will still be implemented when
-  Phase 3 lands, independent of the targetSdk decision, per the plan's own
-  "implement the callback path either way" instruction.
+  `OnBackInvokedCallback` migration landed in `SettingsActivity` as part of
+  Phase 3 (SDK-gated, API 33+, registered alongside the existing
+  `onBackPressed()` fallback), independent of the targetSdk decision, per the
+  plan's own "implement the callback path either way" instruction — but it's
+  dormant in this build: the system only dispatches to a registered
+  `OnBackInvokedCallback` when `android:enableOnBackInvokedCallback` is `true`
+  in the manifest, which stays unset (defaults to `false` at `targetSdk` 34)
+  and is bundled with this same reserved targetSdk-36 decision, not flipped
+  independently. `GameActivity`/`TypingGameActivity` needed no changes (no
+  existing back override; default finish() behavior is preserved
+  automatically under predictive back). `HorizKeebService`'s tools/AI panels
+  have no back-wiring, before or after — confirmed nothing to migrate there
+  (see `docs/MANUAL_TEST_CHECKLIST.md` P3.2 for the full investigation).
 - **Cloud sync / accounts / any new network egress** — explicit "do not
   build" in the plan (§9, §P7.5). Not on the table regardless of other
   instructions.

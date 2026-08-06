@@ -768,7 +768,162 @@ the rest of the time.
 
 ## Phase 3 — platform compliance
 
-*(scaffold — filled in when P3 lands)*
+### P3.1 — edge-to-edge / IME insets (keyboard sizing across window shapes)
+
+Prereqs: a debug build installed (`adb install -r
+app/build/outputs/apk/debug/app-debug.apk`), Clackpad enabled and selected as
+the active keyboard. `compileSdk`/`targetSdk` stay at 34 this phase (a later,
+reserved decision — see `docs/REMAINING.md`), so none of this is about
+edge-to-edge *enforcement* kicking in; it's about `HorizKeebService` deriving
+the correct keyboard height across window shapes it doesn't fully control.
+
+What this phase found and changed: `populateInputView()` /
+`relayoutPortraitHeight()` derived the docked keyboard's height from
+`resources.displayMetrics.widthPixels`. Investigation (see the P3 build
+report for the full reasoning and sources) found this is **not** the
+split-screen bug it looked like — Android's soft-keyboard window is a
+per-*display* system window that docks full display-width regardless of
+which split-screen pane has focus (it's documented to visually overlap the
+*other*, unfocused pane rather than confine itself to the focused one), so
+DisplayMetrics and the real window width converge to the same number there.
+It's still not the most robust source of truth in general — e.g. left/right
+navigation-bar insets on landscape 3-button-nav phones, or an unconfirmed
+future Android freeform/desktop-windowing change, could make the two diverge
+— so `HorizKeebService` now prefers the input-view container's actual
+laid-out width (`availableWidthPx()`), falling back to DisplayMetrics only
+for the very first build before any layout has happened yet, with a one-shot
+`OnGlobalLayoutListener` correcting the height once the real width is known.
+The overlay-window path (`landParams()`, landscape + `SYSTEM_ALERT_WINDOW`
+permission) and `ShizukuMouseController.setScreen()` deliberately still use
+raw DisplayMetrics — both are keyed to the *physical display*, not this
+window, on purpose (see the code comments at each site).
+
+1. **Normal portrait**: open the keyboard in a plain full-screen app in
+   portrait. Confirm all rows (letters, number row if enabled, trackpad,
+   suggestion strip, chin) render fully — no clipped row at the bottom, no
+   extra blank gap, and the keyboard's visible height looks the same as
+   before this change (nothing should look different device-to-device from a
+   normal single-app portrait session).
+2. **Normal landscape**: rotate to landscape in a plain full-screen app.
+   Confirm the split thumb-keyboard + centre trackpad layout renders at the
+   correct aspect ratio (matches `LANDPORT_CANVAS_H:3200`) — no squish, no
+   clipped edge, no letterboxing.
+3. **Split-screen, portrait**: put Clackpad's host app into split-screen
+   (top/bottom) with another app, in portrait. Focus a field in the Clackpad
+   pane. Confirm the keyboard renders at full width with the correct height
+   (same proportions as step 1) — per the investigation above, expect it to
+   still span the *physical* screen width (may visually extend past/over the
+   other split pane — that's expected existing Android behavior, not a
+   regression from this change) rather than being squeezed into just the
+   focused pane's half.
+4. **Split-screen, landscape** (tablet/large-screen or a phone that supports
+   landscape split): same as step 3 but with the device rotated to landscape.
+   Confirm no clipped rows and no overlap with the navigation bar.
+5. **Re-derived height after entering/leaving split-screen**: with the
+   keyboard already showing, enter split-screen, then leave it again (back to
+   single full-screen). Confirm the keyboard's height visibly adjusts back
+   correctly both times — no leftover "half-sized" or oversized keyboard from
+   the previous window shape, no visible flash/jump beyond the normal
+   rebuild-on-configuration-change flicker.
+6. **Landscape 3-button nav bar (if available on your test device)**: on a
+   phone using 3-button (not gesture) navigation, rotate to landscape so the
+   nav bar renders as a vertical bar on one edge. Confirm the docked keyboard
+   isn't clipped under/behind that bar and fills the actual visible width
+   correctly.
+7. **Unfolded foldable (if available)**: unfold the device with the keyboard
+   already showing (or fold→unfold while it's showing). Confirm the keyboard
+   rebuilds at the new (larger) width with correct proportions — no stale
+   cover-screen-sized keyboard left over, no clipped rows.
+8. **No layout-thrash regression sanity**: with `adb logcat -s Clackpad`
+   running, rotate the device back and forth a few times and enter/leave
+   split-screen a few times. Confirm no repeating/looping layout log spam and
+   the keyboard settles quickly each time (the first-build width-correction
+   listener is one-shot and should never fire more than once per fresh
+   `onCreateInputView`).
+
+- [ ] Normal portrait renders all rows with no clipping
+- [ ] Normal landscape renders at the correct split-keyboard aspect ratio
+- [ ] Split-screen portrait shows the keyboard at the correct full-width height (no squeeze into the half-pane)
+- [ ] Split-screen landscape shows no clipped rows or nav-bar overlap
+- [ ] Height re-derives correctly both entering and leaving split-screen with the keyboard already open
+- [ ] Landscape 3-button-nav bar (if available) doesn't clip the keyboard
+- [ ] An unfolded foldable (if available) rebuilds the keyboard at the new width with no stale sizing
+- [ ] No layout-thrash/log-spam from the one-shot first-build width correction across repeated rotation/split-screen toggles
+
+### P3.2 — predictive back (`OnBackInvokedCallback` migration)
+
+Prereqs: a debug build installed (`adb install -r
+app/build/outputs/apk/debug/app-debug.apk`).
+
+What this phase built: `SettingsActivity`'s deprecated `onBackPressed()` now
+delegates to a shared `performBackNavigation()` (close the current section →
+else exit), and on API 33+ that same logic is *also* registered via the raw
+platform `android.window.OnBackInvokedCallback` (SDK-gated;
+`SettingsActivity` stays a plain `Activity`, not AndroidX
+`ComponentActivity`/`AppCompatActivity`, so the AndroidX
+`OnBackPressedDispatcher` compatibility path isn't available here without a
+much larger, out-of-scope base-class change). **This is forward-looking,
+defensive work only — it changes nothing about current behavior.** The
+system only ever dispatches to a registered `OnBackInvokedCallback` when the
+app opts in via the `android:enableOnBackInvokedCallback` manifest
+attribute, which stays unset this phase (defaults to `false` at `targetSdk`
+34) — confirmed absent from `AndroidManifest.xml` both before and after this
+phase. Flipping it is bundled with the same reserved `targetSdk`-36 decision
+noted in `docs/REMAINING.md`. So predictive back's system-level gesture
+preview will **not** activate for this app in this build regardless of
+device OS version, even on an Android 13+/14+/15+ phone with predictive back
+turned on in Developer Options — that's expected, not a bug, until a later
+phase flips the manifest flag.
+
+`HorizKeebService` (the IME itself) has no back-press handling at all,
+before or after this phase — confirmed by a full grep of the file for
+`onBackPressed`/`KEYCODE_BACK`/`OnBackInvoked` (no matches) and by reading
+how the tools/AI panels in `keyboard.html` actually close: every panel
+(clipboard, AI sheet, emoji, numpad, menu) toggles a CSS `show` class off via
+an explicit close/✕ button click handler or a tap-outside dismiss, never a
+key/back listener. So there's genuinely nothing to migrate there — closing
+those panels via the hardware/gesture back action was never supported before
+this phase and still isn't after it; adding that would be a new feature, out
+of scope here. `GameActivity`/`TypingGameActivity` also have no back
+overrides before or after this phase — both rely on the platform's default
+back behavior (finish the activity), which continues to work correctly
+under predictive back with zero code changes needed (default back-callback
+behavior is preserved automatically by the framework when no app callback
+intercepts it).
+
+1. **Back from a nested Settings section (device back button/gesture)**: open
+   Clackpad Settings, tap into any section (e.g. **Appearance**), then press
+   the hardware back button or perform the back gesture. Confirm it returns
+   to the section list (home), NOT out of Settings entirely — matches the
+   existing "close current section" behavior exactly.
+2. **Back from the Settings home screen**: from the section list (home),
+   press back again. Confirm Settings exits normally (same as before this
+   phase — a plain `finish()`-equivalent).
+3. **Repeat 1–2 with a Bluetooth/hardware keyboard's Back/Escape key** (if
+   available) as an alternate back-trigger path, and confirm identical
+   behavior.
+4. **Tools/AI panels are unaffected by back**: open the keyboard, open the
+   Clipboard tab (or AI sheet), then press back/perform the back gesture
+   while it's open. Confirm the panel does NOT close via back (this is the
+   documented existing behavior, not a bug) — only the panel's own close/✕
+   button or tapping outside it closes it.
+5. **GameActivity / TypingGameActivity back**: open Clackpad Culture (or the
+   Typing Speed Test) from Settings, then press back. Confirm it exits the
+   activity normally, same as before this phase.
+6. **Future check, once a later phase bumps `targetSdk` and flips
+   `enableOnBackInvokedCallback`**: on an Android 13+ device with predictive
+   back enabled in Developer Options, repeat steps 1–2 and confirm the
+   predictive-back preview animation (the section content slightly shrinking
+   /following your finger before committing) plays correctly and still lands
+   on the same "close section → else exit" behavior. Not applicable to this
+   phase's build — included here so it isn't forgotten later.
+
+- [ ] Back from a nested Settings section returns to the section list, not out of Settings
+- [ ] Back from the Settings home screen exits Settings normally
+- [ ] A hardware/Bluetooth keyboard's Back/Escape key behaves identically to the gesture/button back
+- [ ] Tools/AI panels in the keyboard do not close on back (confirmed as existing, unchanged behavior)
+- [ ] GameActivity and TypingGameActivity both exit normally on back
+- [ ] (Future, post-targetSdk-bump) predictive-back preview animation plays correctly and lands on the same behavior
 
 ## Phase 4 — accessibility
 

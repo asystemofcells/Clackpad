@@ -944,6 +944,10 @@ class HorizKeebService : InputMethodService() {
         super.onCreate()
         // Best-effort: if the user has already granted Shizuku, bind the pointer
         // service now. Harmless no-op when Shizuku is absent.
+        // Deliberately still DisplayMetrics (not availableWidthPx/laid-out width):
+        // Shizuku injects raw absolute-coordinate touch/motion events at the OS
+        // input layer across the whole physical display, not into our own view
+        // hierarchy — it needs the true physical screen size, not our window's.
         val dm = resources.displayMetrics
         ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
         ShizukuMouseController.connect(this)
@@ -1274,9 +1278,82 @@ class HorizKeebService : InputMethodService() {
     // Never enter landscape fullscreen "extract" mode — we manage our own UI.
     override fun onEvaluateFullscreenMode(): Boolean = false
 
+    /**
+     * Deliberately still DisplayMetrics, not the container's laid-out aspect: this
+     * picks which *ergonomic design* to show (split thumb-typing vs docked normal
+     * keyboard), which is meant to track the physical device's rotation, not the
+     * shape of whatever window happens to be granted right now — see
+     * availableWidthPx's doc comment for the corresponding *sizing-math* question,
+     * which this is intentionally a separate concern from.
+     */
     private fun isLandscape(): Boolean {
         val dm = resources.displayMetrics
         return dm.widthPixels > dm.heightPixels
+    }
+
+    /**
+     * P3.1 — the real usable width for docked-keyboard sizing math (aspect-ratio
+     * height derivation in [populateInputView] / [relayoutPortraitHeight]).
+     *
+     * Investigated whether split-screen multi-window makes `resources.displayMetrics`
+     * wrong here (it's a per-*display* value — see
+     * source.android.com/docs/core/display/multi_display/ime-support, which
+     * documents the IME's Resources being updated per-display via
+     * ContextImpl#updateDisplay in InputMethodService#attachToken(), not per-task).
+     * Conclusion: for ordinary split-screen, DisplayMetrics is *not* the bug it
+     * looks like — Android's soft-keyboard window (TYPE_INPUT_METHOD) is a
+     * per-display system window that docks full display-width regardless of which
+     * split-screen pane has focus (well documented as visually overlapping the
+     * *other* pane, not confined to the focused one), so the container's real
+     * laid-out width converges to the same number as DisplayMetrics there anyway.
+     *
+     * It's still the more robust source of truth in general, though: it also
+     * transparently absorbs any real difference between "the physical screen" and
+     * "what this window actually got" that DisplayMetrics can't see — e.g. left/right
+     * navigation-bar insets on landscape 3-button-nav phones, or however a future
+     * Android desktop-windowing revision ends up sizing the IME window for freeform
+     * (no authoritative documentation found either way for freeform specifically,
+     * so this is deliberately not assumed). Preferring the laid-out width costs
+     * nothing once the view has been through a layout pass, so we do that — falling
+     * back to DisplayMetrics only for the very first build, before [rootContainer]
+     * has ever been laid out (width == 0).
+     */
+    private fun availableWidthPx(): Int {
+        val w = rootContainer?.width ?: 0
+        return if (w > 0) w else resources.displayMetrics.widthPixels
+    }
+
+    /**
+     * First-build-only correction for [availableWidthPx]'s DisplayMetrics fallback:
+     * [rootContainer] has width 0 until the system actually lays out the IME window
+     * (which hasn't happened yet when [populateInputView] runs from
+     * [onCreateInputView]), so the very first height is computed from the
+     * DisplayMetrics guess. Once the container's first real layout pass lands, this
+     * one-shot listener re-derives the height from the now-known-real width and
+     * corrects [mainView]'s height if it turns out to differ — then detaches itself
+     * immediately, unconditionally, so it can never fire twice or loop.
+     *
+     * No-ops (attaches nothing) if the container is already laid out — the normal
+     * case for rotation/reuse, where [availableWidthPx] already reads the real width
+     * with no deferral needed.
+     */
+    private fun deferFirstLayoutWidthFix() {
+        val c = rootContainer ?: return
+        if (c.width > 0) return
+        val v = mainView ?: return
+        val wasLandscape = isLandscape()
+        c.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                // One-shot: detach first, unconditionally, before doing anything else.
+                runCatching { c.viewTreeObserver.removeOnGlobalLayoutListener(this) }
+                val realW = c.width
+                if (realW <= 0 || v !== mainView || rootContainer !== c) return
+                val h = if (wasLandscape) (realW * LANDPORT_CANVAS_H / 3200.0).toInt()
+                        else (realW * portraitCanvasHeight() / 1637.0).toInt()
+                val lp = v.layoutParams
+                if (lp != null && lp.height != h) { lp.height = h; v.layoutParams = lp }
+            }
+        })
     }
 
     private fun canOverlay(): Boolean = Settings.canDrawOverlays(this)
@@ -1329,25 +1406,30 @@ class HorizKeebService : InputMethodService() {
         }
         usingFallback = false
         c.removeAllViews()
-        val dm = resources.displayMetrics
+        // P3.1 — width for the height-ratio math: the container's real laid-out
+        // width once known, DisplayMetrics only as the first-build guess before
+        // that (see availableWidthPx doc comment for the split-screen/freeform
+        // investigation behind this).
+        val w = availableWidthPx()
         if (isLandscape()) {
             // Landscape: docked split keyboard (two thumb halves + centre trackpad).
             // The 3200-wide canvas is scaled to the view width; height follows the
             // same proportion (LANDPORT_CANVAS_H, kept in sync with keyboard.html
             // buildLandPort()). No overlay permission required — always docked.
-            val h = (dm.widthPixels * LANDPORT_CANVAS_H / 3200.0).toInt()
+            val h = (w * LANDPORT_CANVAS_H / 3200.0).toInt()
             mainView = obtainKeyboardWebView("landport", null, opaque = true)
             c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
         } else {
             // Portrait: the keyboard is a 1637-wide canvas scaled to the view
             // width; its height grows with the fret/chin settings (see
             // portraitCanvasHeight, kept in sync with keyboard.html computeLayout).
-            val h = (dm.widthPixels * portraitCanvasHeight() / 1637.0).toInt()
+            val h = (w * portraitCanvasHeight() / 1637.0).toInt()
             // Transparent so the immersive suggestion strip can fade to reveal the
             // app/wallpaper behind it (the keys get their own opaque backdrop in CSS).
             mainView = obtainKeyboardWebView("port", null, opaque = false)
             c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
         }
+        deferFirstLayoutWidthFix()
         builtLandscape = isLandscape()
         // Phase 5: resolve on-device AI support in the background; when it lands,
         // re-push config so the keyboard reveals its AI surfaces (no stub UI until then).
@@ -1498,8 +1580,11 @@ class HorizKeebService : InputMethodService() {
     private fun relayoutPortraitHeight() {
         if (isLandscape()) return
         val v = mainView ?: return
-        val dm = resources.displayMetrics
-        val h = (dm.widthPixels * portraitCanvasHeight() / 1637.0).toInt()
+        // P3.1 — same real-width preference as populateInputView (see
+        // availableWidthPx); the container is already showing by the time this is
+        // called (a reused view, not a first build), so this always reads the real
+        // laid-out width with no deferral needed.
+        val h = (availableWidthPx() * portraitCanvasHeight() / 1637.0).toInt()
         val lp = v.layoutParams
         if (lp != null && lp.height != h) { lp.height = h; v.layoutParams = lp }
     }
@@ -1544,6 +1629,10 @@ class HorizKeebService : InputMethodService() {
         // it again once loaded, so first-ever focus on a new WebView is still covered.
         jsCall("setPrivateMode", currentPrivateMode.toString())
         // Pointer service may have become available / authorised since onCreate.
+        // Deliberately still DisplayMetrics (not availableWidthPx/laid-out width):
+        // Shizuku injects raw absolute-coordinate touch/motion events at the OS
+        // input layer across the whole physical display, not into our own view
+        // hierarchy — it needs the true physical screen size, not our window's.
         val dm = resources.displayMetrics
         ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
         ShizukuMouseController.connect(this)
@@ -1640,7 +1729,19 @@ class HorizKeebService : InputMethodService() {
     // Overlay strip windows
     // ──────────────────────────────────────────────
 
-    /** Layout params for the full-width landscape portrait-split overlay. */
+    /**
+     * Layout params for the full-width landscape portrait-split overlay.
+     *
+     * Deliberately still DisplayMetrics (not availableWidthPx): this is a real
+     * [WindowManager.LayoutParams]-level `TYPE_APPLICATION_OVERLAY` window, added
+     * directly via `windowManager.addView` — a floating system overlay outside our
+     * own view hierarchy entirely, not a view laid out inside the IME's input-view
+     * window. Its width has to be specified up front as an explicit pixel count
+     * (there's no parent to hand it MATCH_PARENT from), and it's meant to float
+     * over the whole physical display regardless of which app/pane has focus — the
+     * same reasoning as the docked case (see availableWidthPx's doc comment)
+     * concludes the physical display width is the *correct* value here, not a bug.
+     */
     private fun landParams(): WindowManager.LayoutParams {
         val dm = resources.displayMetrics
         // Canvas design width is 3200; derive keyboard height from the same
