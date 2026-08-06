@@ -348,6 +348,30 @@ panel.
   click/touch handlers only.
 - **P4.1 is a from-scratch build, not an enhancement pass.**
 
+**P4.1 build findings (recon corrections):**
+- The old split twin-thumb keyboard (`#padL`/`#padR`/`#thumbL`/`#thumbR`/
+  `#stick`/`.trackpad`, built by `mkKey`/`mkFn`/`buildCols`/`buildThumb`) is
+  **dead code in the shipping app**. It only renders for
+  `mode=land&side=left|right`; a full grep of every real
+  `makeKeyboardWebView`/`loadUrl` call site in `HorizKeebService.kt` and
+  `SettingsActivity.kt` found only `mode=port` and `mode=landport` ever
+  loaded. "Landscape split halves" in the plan's P4.1 text refers to the
+  *other* landscape implementation — `buildLandPort`/`buildLandPortLinear`'s
+  `mkLPKey`-built two-half split canvas (its own comment literally describes
+  itself as `[left 5-col] | [center trackpad] | [right 5-col]`) — which is
+  the one that's actually reachable and got the real fix. `mkKey`/`mkFn` got
+  role/aria-label coverage anyway (cheap, guards against the path becoming
+  reachable again), but it's excluded from the manual TalkBack checklist.
+- `mkLPKey`'s Enter key (landport mode) was built with a **static** icon
+  (`ENTERICON`, the generic return-arrow glyph) rather than the same dynamic,
+  field-contextual `enterIcon()` portrait's `mkBBkey` already used — i.e. it
+  never actually showed the search/send/go/done glyph the plan's P4.1 text
+  assumed already existed ("the Enter key already shows the right glyph per
+  field type") for landscape users. Fixed as part of P4.1 (now shares
+  `enterIcon()`/`.bbenter`'s live refresh with portrait) since an accurate
+  `aria-label` needs an accurate underlying value to read from — a small,
+  in-scope correction, not a new feature.
+
 ---
 
 ## 7. Config surface (`KbConfig.kt` / `SettingsActivity.kt` / `PreviewBridge.kt`)
