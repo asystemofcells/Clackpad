@@ -20,6 +20,7 @@ android {
 
     buildFeatures {
         aidl = true          // Shizuku user-service interface
+        buildConfig = true   // CLACKPAD_DEBUG_METRICS flag (P0.2)
     }
 
     signingConfigs {
@@ -52,6 +53,9 @@ android {
             applicationIdSuffix = ".debug"
             isDebuggable = true
             signingConfig = signingConfigs.getByName("debug")
+            // Gates ClackMetric span instrumentation (P0.3) and the debug
+            // perf overlay. On by default in debug, off in release.
+            buildConfigField("boolean", "CLACKPAD_DEBUG_METRICS", "true")
         }
         release {
             isMinifyEnabled = false
@@ -64,6 +68,7 @@ android {
             if (System.getenv("CLACKPAD_KEYSTORE") != null) {
                 signingConfig = signingConfigs.getByName("release")
             }
+            buildConfigField("boolean", "CLACKPAD_DEBUG_METRICS", "false")
         }
     }
 
