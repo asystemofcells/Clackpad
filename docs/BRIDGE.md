@@ -93,6 +93,7 @@ table above.
 |---|---|---|---|
 | `setPrivateMode` | `on: Boolean` | `HorizKeebService.onStartInputView`, on every field focus change (after `pushFieldAction`); re-sent from `makeKeyboardWebView`'s `onPageFinished` so a freshly built WebView's very first field focus isn't missed (the first push can silently no-op if the page hadn't finished loading yet). | **P2.1.** Tells `keyboard.html` the focused field is privacy-sensitive (password field, `IME_FLAG_NO_PERSONALIZED_LEARNING` / incognito, or a P2.4 force-incognito app rule) so it can show the "Private field" indicator and hide/disable the AI tab, AI button/toolbar/sheet, sentence-completion chip, and voice-dictation start. This is a best-effort UX layer only — the real boundary is Kotlin checking `currentPrivateMode` inside each `@JavascriptInterface` method (see the table above). |
 | `setNetworkActive` | `on: Boolean` | `NetworkIndicator.start()`/`stop()` — called from `RemoteAi.chat` (wrapped in try/finally around the BYO-AI HTTP request), `SettingsActivity.downloadModel`/`pollModelDownload` (start before `DownloadManager.enqueue()`, exactly-once stop on the poll's success/failure/give-up paths), `AiEngine`'s ML Kit GenAI `DownloadCallback` (`onDownloadStarted` → start, `onDownloadCompleted`/`onDownloadFailed` → stop), and `InkRecognizer.ensureModel` (start before `RemoteModelManager.download(...)`, stop in both its success and failure listeners). `NetworkIndicator` itself is attached to the live `HorizKeebService`'s `jsCall` in `onCreate` and detached in `onDestroy`, and is reference-counted so two overlapping egress calls don't let the first one's completion turn the indicator off early. | **P2.5 (second half).** Lights a small always-present dot (`#bbnetdot`, near the chin/fret band, fixed like `#bbprivate` so it survives layout rebuilds) on `keyboard.html` for exactly the span of a real, teammate-audited network call — never during normal typing, on-device-only AI inference, glide, dictation, or translation, all of which stay entirely on-device and never call `NetworkIndicator.start()`. Purely a visibility signal; unlike `setPrivateMode` it never gates or hides anything client-side. See `NetworkIndicator.kt`'s kdoc for the full call-site list and why it can't just read `HorizKeebService.mainView` directly (three of the four call sites only ever hold a plain `Context`, sometimes literally `SettingsActivity`, not the IME service). |
+| `setScreenReader` | `on: Boolean` | `HorizKeebService.pushScreenReader()` — called once from `onCreate` (initial state), again from `onStartInputView`, re-sent from `makeKeyboardWebView`'s `onPageFinished` (same load-race reasoning as `setPrivateMode`), and live via `AccessibilityManager.AccessibilityStateChangeListener`/`TouchExplorationStateChangeListener` registered in `onCreate` and unregistered in `onDestroy` — so toggling TalkBack while the keyboard is already showing updates it without needing a fresh field focus. `currentScreenReader` requires BOTH `AccessibilityManager.isEnabled()` AND `isTouchExplorationEnabled()` (bare `isEnabled()` can be true for a non-touch-exploration service, e.g. Braille/switch-access-only, which isn't the drag-to-explore model this gates). | **P4.1.** Sets `keyboard.html`'s `SCREEN_READER` flag, which disarms the long-press-to-alt-glyph timer (`mkBBkey`/`mkLPKey`'s `startHold()`) so it can't fight TalkBack's own explore-by-touch + double-tap-to-activate model — every key's `role`/`aria-label` apply regardless of this flag; only the long-press gesture is gated. |
 
 ## Changes by phase
 
@@ -215,3 +216,15 @@ table above.
   write to it — see the P2.5a entry above), this view says so explicitly
   in a release build rather than silently rendering an empty list that
   could read as "proof nothing happened."
+- **Phase 4 — P4.1**: no new `@JavascriptInterface` methods. Added one new
+  Kotlin → JS push, `setScreenReader` (documented above), plus a live
+  `AccessibilityStateChangeListener`/`TouchExplorationStateChangeListener`
+  pair so it stays current if TalkBack is toggled mid-session. Every
+  interactive key (portrait `mkBBkey`, landscape `mkLPKey`, the numpad's
+  button builder) is now a real `<button>` with `role="button"` and a
+  state-accurate `aria-label` kept in sync everywhere the key's face
+  repaints (shift/alt-layer swap, sym/emoji mode, the Enter key's
+  contextual action). The suggestion strip (`#bbribbon`) is a
+  `role="listbox"`/`role="option"` structure. The existing long-press
+  (alt-glyph reveal) gesture is disarmed while `SCREEN_READER` is true, so
+  it can't fight TalkBack's own explore-by-touch/lift-to-type model.

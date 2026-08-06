@@ -1128,19 +1128,26 @@ body.bb-private-mode .lport-cv{box-shadow:inset 0 0 0 5px rgba(255,176,32,.65);}
 </head>
 <body>
 
+<!-- P4.1: mkKey/mkFn (this legacy split #padL/#padR/#thumbL/#thumbR twin-thumb
+     layout, only ever shown for `mode=land&side=left|right`) got role/label
+     coverage defensively even though a full-repo grep of every real
+     makeKeyboardWebView/loadUrl call site found this mode is currently
+     unreachable from the shipping app (only mode=port and mode=landport are
+     ever loaded) — see mkKey/mkFn's own comment. #stick/#tpSrf/#tpClick/#tpAlt
+     below get the same defensive treatment. -->
 <div class="halves" id="halves">
   <section class="half left" id="halfL">
     <div class="kpad" id="padL"></div>
     <div class="thumb" id="thumbL"></div>
-    <div class="stick" id="stick"><div class="nub" id="nub"></div></div>
+    <div class="stick" id="stick" role="button" aria-label="cursor joystick, drag to move the text cursor"><div class="nub" id="nub" aria-hidden="true"></div></div>
     <div class="lbl">stick</div>
   </section>
   <section class="half right" id="halfR">
     <div class="kpad" id="padR"></div>
     <div class="thumb" id="thumbR"></div>
     <div class="trackpad">
-      <div class="tp-srf" id="tpSrf"><div class="tp-glow" id="tpGlow"></div></div>
-      <div class="tp-row"><div class="tp-btn" id="tpClick">click</div><div class="tp-btn" id="tpAlt">&#x2325; alt</div></div>
+      <div class="tp-srf" id="tpSrf" role="button" aria-label="cursor trackpad, drag to move the text cursor"><div class="tp-glow" id="tpGlow" aria-hidden="true"></div></div>
+      <div class="tp-row"><div class="tp-btn" id="tpClick" role="button" aria-label="click">click</div><div class="tp-btn" id="tpAlt" role="button" aria-label="alt click">&#x2325; alt</div></div>
     </div>
     <div class="lbl">trackpad</div>
   </section>
@@ -1235,6 +1242,55 @@ function setNetworkActive(on){
   if(dot) dot.classList.toggle('show', NETWORK_ACTIVE);
 }
 window.setNetworkActive=setNetworkActive;
+
+/* ── P4.1 — screen-reader / touch-exploration flag ──────────────────
+   Pushed from Kotlin (HorizKeebService.pushScreenReader(): the initial read in
+   onCreate, live AccessibilityManager.AccessibilityStateChangeListener /
+   TouchExplorationStateChangeListener callbacks so a mid-session TalkBack
+   toggle is caught without a field refocus, and on every onStartInputView —
+   re-sent from makeKeyboardWebView's onPageFinished for the same load-race
+   reason setPrivateMode/setNetworkActive are above: the very first push can
+   silently no-op if the page hadn't finished loading yet). True while
+   TalkBack (or an equivalent touch-exploration screen reader) is active.
+   Unlike PRIVATE_MODE this never hides or gates any feature — its only job is
+   to turn OFF two gesture mechanisms that conflict with TalkBack's own
+   explore-by-touch + double-tap-to-activate interaction model: the long-press
+   alt-glyph/caps-lock timer (mkBBkey's startHold(), mkLPKey's touchstart
+   holdT2 arm) and the double-tap/swipe/hold alt-symbol gesture
+   (altGestureFire()) — see each site's own comment for why. Every other key
+   already gets role="button" + a state-accurate aria-label regardless of this
+   flag; TalkBack's own touch-exploration + double-tap gesture is expected to
+   work against those real, labelled, hit-testable elements without further
+   JS-side hover/pointer plumbing (Chromium's accessibility bridge intercepts
+   the raw drag for the OS and only ever forwards a page a synthesized tap on
+   double-tap-activate) — but this is unverified against a real device; see
+   docs/MANUAL_TEST_CHECKLIST.md's Phase 4 section. */
+let SCREEN_READER=false;
+function setScreenReader(on){
+  SCREEN_READER = (on===true||on==='true');
+}
+window.setScreenReader=setScreenReader;
+
+/* ── P4.1 — shared accessible-label helpers ──────────────────────────
+   A handful of punctuation glyphs get a spoken-word label instead of the bare
+   character (comma/period are called out explicitly in the plan; the rest of
+   this list is a cheap, opportunistic bonus for the most common symbol keys —
+   NOT an exhaustive glyph→name dictionary). Anything not in the map falls
+   back to the character itself, which the plan explicitly allows ("the
+   character itself is usually fine"). Used by every key-builder's
+   aria-label so a key's accessible name always matches what a sighted user
+   sees printed on it. */
+const PUNCT_NAMES={
+  ',':'comma', '.':'period', ';':'semicolon', ':':'colon', "'":'apostrophe',
+  '"':'quote', '!':'exclamation mark', '?':'question mark', '-':'hyphen',
+  '_':'underscore', '/':'slash', '\\':'backslash', '(':'open parenthesis',
+  ')':'close parenthesis', '@':'at sign', '#':'hash', '$':'dollar sign',
+  '%':'percent', '^':'caret', '&':'ampersand', '*':'asterisk', '+':'plus',
+  '=':'equals', '~':'tilde', '`':'backtick', '[':'open bracket',
+  ']':'close bracket', '{':'open brace', '}':'close brace', '<':'less than',
+  '>':'greater than', '|':'pipe'
+};
+function charLabel(ch){ return (ch==null||ch==='') ? '' : (PUNCT_NAMES[ch]||ch); }
 
 /* ── word list (sorted roughly by frequency) ──────── */
 const WORDS=("the of and a to in is it that have for on are with he was as at be this but his by from "+
@@ -1354,6 +1410,11 @@ const EMOJI_CATS=[
   {ic:'❤️',list:("❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 ✅ ❌ ⭐ 🌟 🔥 💥 💫 ⚡ ☀️ 🌙 ⭐ ♻️ ✔️ ➕ ➖ ❓ ❗ 💲 🔔 🎵").split(' ')},
   {ic:'🚩',list:("🚩 🏁 🏳️ 🏴 🏳️‍🌈 🇺🇸 🇬🇧 🇨🇦 🇮🇳 🇯🇵 🇰🇷 🇨🇳 🇫🇷 🇩🇪 🇮🇹 🇪🇸 🇧🇷 🇲🇽 🇦🇺 🇷🇺 🇿🇦 🇳🇬 🇪🇬 🇸🇦 🇦🇪 🇸🇬 🇮🇩 🇹🇭").split(' ')}
 ];
+/* P4.1 — human-readable names for the EMOJI_CATS above, same order, used only
+   for the category-tab keys' aria-label (paintEmojiMode) since EMOJI_CATS
+   itself only carries a representative icon glyph, not a name. */
+const EMOJI_CAT_NAMES=['smileys and emotion','people and body','animals and nature',
+  'food and drink','activities and sports','travel and places','objects','symbols','flags'];
 let emojiCat=0;
 
 /* 6d/P1.4 — bundled second-language dictionaries (romanized, on-device, no network)
@@ -1751,6 +1812,7 @@ function applyMag(strip){
 function padStripEnds(strip){
   const half=Math.max(0,Math.round(strip.clientWidth/2)-40);
   const mk=()=>{ const s=document.createElement('div'); s.className='bbrbn-sc spc';
+    s.setAttribute('aria-hidden','true');   // P4.1 — pure layout spacer, not a real option
     s.style.width=half+'px'; s.style.flex='0 0 '+half+'px'; return s; };
   strip.insertBefore(mk(),strip.firstChild);
   strip.appendChild(mk());
@@ -1783,6 +1845,7 @@ function refreshSugg(){
     const REPS=14;
     for(let r=0;r<REPS;r++) list.forEach(e=>{
       const it=document.createElement('div'); it.className='bbrbn-sc emo'; it.textContent=e;
+      it.setAttribute('role','option'); it.setAttribute('aria-label',e);
       it.addEventListener('click',()=>{ if(bridge) bridge.commitText(e); typedBuffer+=e; curWord=''; fbKey(); });
       ribbonEl.appendChild(it);
     });
@@ -1813,17 +1876,19 @@ function refreshSugg(){
   if(CFG.codeMode){
     CODE_SYMS.forEach(s=>{
       const it=document.createElement('div'); it.className='bbrbn-sc'; it.style.opacity='.92'; it.textContent=s;
+      it.setAttribute('role','option'); it.setAttribute('aria-label',charLabel(s));
       it.addEventListener('click',()=>{ if(bridge) bridge.commitText(s); typedBuffer+=s; curWord='';
         fbKey(); refreshSugg(); });
       ribbonEl.appendChild(it);
     });
-    if(cands.length){ const sp=document.createElement('div'); sp.className='bbrbn-sep'; sp.style.cssText='display:inline-block;width:1px;height:60%;margin:0 10px;vertical-align:middle;'; ribbonEl.appendChild(sp); }
+    if(cands.length){ const sp=document.createElement('div'); sp.className='bbrbn-sep'; sp.setAttribute('aria-hidden','true'); sp.style.cssText='display:inline-block;width:1px;height:60%;margin:0 10px;vertical-align:middle;'; ribbonEl.appendChild(sp); }
   }
   const cap=curWord[0]&&curWord[0]!==curWord[0].toLowerCase();
   const mid=Math.floor(cands.length/2);
   cands.forEach((c,i)=>{
     const disp=cap?c.charAt(0).toUpperCase()+c.slice(1):c;
     const it=document.createElement('div'); it.className='bbrbn-sc'+(i===mid?' pri':''); it.textContent=disp;
+    it.setAttribute('role','option'); it.setAttribute('aria-label',disp); it.setAttribute('aria-selected',i===mid?'true':'false');
     it.addEventListener('click',()=>{ acceptWord(c); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); });
     ribbonEl.appendChild(it);
   });
@@ -1844,6 +1909,7 @@ function renderCharStrip(chars){
   ribbonEl.onscroll=null;
   chars.forEach(ch=>{
     const it=document.createElement('div'); it.className='bbrbn-sc fixed'; it.textContent=ch;
+    it.setAttribute('role','option'); it.setAttribute('aria-label',charLabel(ch));
     it.addEventListener('click',()=>{
       emitChar(ch);
       typedBuffer+=ch; curWord=''; autoSpaceComma(ch);
@@ -1862,6 +1928,7 @@ function renderNumberRow(){
     if(COL_X_CUR[i]==null) return;
     const x=COL_X_CUR[i]+KEY_W_CUR/2;
     const it=document.createElement('div'); it.className='bbrbn-numkey'; it.textContent=ch;
+    it.setAttribute('role','option'); it.setAttribute('aria-label',ch);
     it.style.cssText='position:absolute;left:'+x+'px;top:50%;transform:translate(-50%,-50%);';
     it.addEventListener('click',()=>{ emitChar(ch); typedBuffer+=ch; curWord=''; fbKey(); });
     ribbonEl.appendChild(it);
@@ -2036,6 +2103,7 @@ const AI_TONES=[['rephrase','Rephrase'],['shorten','Shorten'],['formal','Formal'
 function buildAiUi(kb){
   // Small ✦ button at the right edge of the ribbon → toggles the tone toolbar.
   aiBtnEl=document.createElement('div'); aiBtnEl.className='bbai-btn';
+  aiBtnEl.setAttribute('role','button'); aiBtnEl.setAttribute('aria-label','AI rewrite tools');   // P4.1
   const bs=Math.round(SUGG_H*0.74);
   aiBtnEl.style.cssText='top:'+(Math.round((SUGG_H-bs)/2))+'px;left:'+(KBW-bs-14)+'px;width:'+bs+'px;height:'+bs+'px;';
   aiBtnEl.innerHTML=AI_ICON;
@@ -2047,6 +2115,7 @@ function buildAiUi(kb){
   aiTbEl.style.cssText='left:0;top:0;width:'+KBW+'px;height:'+SUGG_H+'px;';
   AI_TONES.forEach(([k,label])=>{
     const c=document.createElement('div'); c.className='bbai-chip'; c.textContent=label;
+    c.setAttribute('role','button'); c.setAttribute('aria-label',label);   // P4.1
     c.addEventListener('click',()=>doAiRewrite(k));
     aiTbEl.appendChild(c);
   });
@@ -2134,6 +2203,7 @@ function maybeCompleteChip(){
   if(!/[.!?]$|[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]$/u.test(t)) return;
   const chip=document.createElement('div');
   chip.className='bbrbn-item primary bbai-cmpl'; chip.textContent='Complete';
+  chip.setAttribute('role','button'); chip.setAttribute('aria-label','AI sentence completion');   // P4.1
   chip.addEventListener('click',requestComplete);
   ribbonEl.append(chip);
 }
@@ -2334,12 +2404,21 @@ function paintEmojiMode(){
     if(reg.row===1 && reg.col<cats.length){           // top row → category tabs
       reg._cat=reg.col;
       reg.setGlyph(cats[reg.col].ic, true);
-      if(reg.el) reg.el.classList.toggle('ecatactive', reg.col===emojiCat);
+      if(reg.el){
+        reg.el.classList.toggle('ecatactive', reg.col===emojiCat);
+        // P4.1 — override the generic "emoji, on"-ish label setGlyph() just set
+        // with the actual category name (setGlyph doesn't know it's building a
+        // category tab vs. a plain emoji cell — only this loop does).
+        const name=EMOJI_CAT_NAMES[reg.col]||('category '+(reg.col+1));
+        reg.el.setAttribute('aria-label','emoji category: '+name+(reg.col===emojiCat?', selected':''));
+        reg.el.setAttribute('role','button');
+        reg.el.setAttribute('aria-pressed', reg.col===emojiCat?'true':'false');
+      }
     } else {                                           // other keys → tappable emoji
       const e=list[ei++]||'';
       reg._emoji=e;
       reg.setGlyph(e, true);
-      if(reg.el) reg.el.classList.remove('ecatactive');
+      if(reg.el){ reg.el.classList.remove('ecatactive'); reg.el.removeAttribute('aria-pressed'); }
     }
   });
 }
@@ -2476,6 +2555,11 @@ function typeAlt(reg){
    portrait and landscape key handlers. `dist` is the touch travel, `held` the
    long-press flag. */
 function altGestureFire(reg, dist, held){
+  // P4.1 — the double-tap/swipe/hold alt-symbol gesture also conflicts with
+  // TalkBack's touch-exploration model (a synthesized double-tap-to-activate
+  // tap looks identical to this gesture's own double-tap detection); skip it
+  // entirely while a screen reader is active, same as startHold() above.
+  if(SCREEN_READER) return false;
   if(!reg||!reg.a||keyMode!=='letters') return false;
   const ag=CFG.altGesture||'doubletap';
   if(ag==='swipe'){ return dist>=24 ? typeAlt(reg) : false; }
@@ -2596,15 +2680,62 @@ function onFn(fn){
   }
   if(fn===SHIFT) { setShift(!shiftOn); repaintKeys(); return; }
 }
+/** P4.1 — set aria-pressed + a state-accurate aria-label on a modifier-key
+ *  element (shift/alt/ctrl), wherever it lives (portrait's shiftBtn/altBtn/
+ *  ctrlBtn, landport's lpAltBtn/lpCtrlBtn, or the legacy split's
+ *  legacyShiftFnBtn/legacyAltFnBtn). Called from every place the underlying
+ *  boolean state changes below — NOT just once at key creation — so the
+ *  announced state never goes stale. */
+function syncModA11y(el,pressed,label){
+  if(!el) return;
+  el.setAttribute('aria-pressed', pressed?'true':'false');
+  el.setAttribute('aria-label', label);
+}
+/** Caps-lock is a third, "locked" state layered on top of the boolean
+ *  shift-on/off the plan asks aria-pressed to track — carried in the spoken
+ *  label text (aria-pressed itself stays a clean boolean: on for
+ *  shiftOn||capsLock, off otherwise). */
+function shiftAriaLabel(){ return capsLock?'shift, locked':(shiftOn?'shift, on':'shift, off'); }
 function setShift(v){
   shiftOn=v;
   if(!v) capsLock=false;                       // dropping shift clears caps-lock
   if(shiftBtn){ shiftBtn.classList.toggle('active',v); shiftBtn.classList.toggle('caps',capsLock); }
+  syncModA11y(shiftBtn, shiftOn||capsLock, shiftAriaLabel());
+  syncModA11y(legacyShiftFnBtn, shiftOn||capsLock, shiftAriaLabel());
   updateCapsBar();
 }
-function setCapsLock(v){ capsLock=v; shiftOn=v; if(shiftBtn){ shiftBtn.classList.toggle('active',v); shiftBtn.classList.toggle('caps',v); } updateCapsBar(); repaintKeys(); }
-function setAlt(v){ altOn=v; if(altBtn) altBtn.classList.toggle('active',v); if(lpAltBtn) lpAltBtn.classList.toggle('active',v); repaintKeys(); }
-function setCtrl(v){ ctrlOn=v; if(ctrlBtn) ctrlBtn.classList.toggle('active',v); if(lpCtrlBtn) lpCtrlBtn.classList.toggle('active',v); }
+function setCapsLock(v){
+  capsLock=v; shiftOn=v;
+  if(shiftBtn){ shiftBtn.classList.toggle('active',v); shiftBtn.classList.toggle('caps',v); }
+  syncModA11y(shiftBtn, shiftOn||capsLock, shiftAriaLabel());
+  syncModA11y(legacyShiftFnBtn, shiftOn||capsLock, shiftAriaLabel());
+  updateCapsBar(); repaintKeys();
+}
+function setAlt(v){
+  altOn=v;
+  if(altBtn) altBtn.classList.toggle('active',v);
+  if(lpAltBtn) lpAltBtn.classList.toggle('active',v);
+  const lbl=altOn?'alt, on':'alt, off';
+  syncModA11y(altBtn, altOn, lbl); syncModA11y(lpAltBtn, altOn, lbl); syncModA11y(legacyAltFnBtn, altOn, lbl);
+  repaintKeys();
+}
+function setCtrl(v){
+  ctrlOn=v;
+  if(ctrlBtn) ctrlBtn.classList.toggle('active',v);
+  if(lpCtrlBtn) lpCtrlBtn.classList.toggle('active',v);
+  const lbl=ctrlOn?'ctrl, on':'ctrl, off';
+  syncModA11y(ctrlBtn, ctrlOn, lbl); syncModA11y(lpCtrlBtn, ctrlOn, lbl);
+}
+/** P4.1 — sync aria-pressed/aria-label on the strip-mode toggle buttons (sym
+ *  "?123", emoji, punctuation) to the actual keyMode/portEmoji/stripMode
+ *  state. Called from every exit path of setMode() and from punctBtn's own
+ *  click handler below, since these are exactly the "mode-toggle keys" the
+ *  plan calls out alongside shift/alt for aria-pressed. */
+function syncModeButtonsA11y(){
+  syncModA11y(symBtn, keyMode==='sym', keyMode==='sym' ? 'symbols and numbers, on' : 'symbols and numbers, off');
+  syncModA11y(emojiBtn, portEmoji, portEmoji ? 'emoji, on' : 'emoji, off');
+  syncModA11y(punctBtn, stripMode==='punct', stripMode==='punct' ? 'punctuation strip, on' : 'punctuation strip, off');
+}
 function setMode(mode){
   if(mode==='num'){
     if(keyMode==='num') return;
@@ -2614,6 +2745,7 @@ function setMode(mode){
     if(symBtn)   symBtn.classList.remove('active');
     if(emojiBtn) emojiBtn.classList.remove('active');
     if(ribbonEl) ribbonEl.innerHTML='';
+    syncModeButtonsA11y();
     return;
   }
   if(numpadEl) numpadEl.classList.remove('show');
@@ -2625,7 +2757,7 @@ function setMode(mode){
     if(portEmoji){ stripMode='words'; if(punctBtn) punctBtn.classList.remove('active'); }  // exclusive
     if(symBtn)   symBtn.classList.remove('active');
     if(emojiBtn) emojiBtn.classList.toggle('active',portEmoji);
-    repaintKeys(); refreshSugg(); return;
+    repaintKeys(); refreshSugg(); syncModeButtonsA11y(); return;
   }
   portEmoji=false;
   if(emojiCatEl) emojiCatEl.classList.remove('show');
@@ -2634,7 +2766,7 @@ function setMode(mode){
   if(keyMode==='sym'){ stripMode='words'; if(punctBtn) punctBtn.classList.remove('active'); }  // exclusive
   if(symBtn)   symBtn.classList.toggle('active',keyMode==='sym');
   if(emojiBtn) emojiBtn.classList.remove('active');
-  repaintKeys(); refreshSugg();
+  repaintKeys(); refreshSugg(); syncModeButtonsA11y();
 }
 function toggleCursorMode(){
   cursorModeOn=!cursorModeOn;
@@ -2840,20 +2972,38 @@ function setGlyphBright(v){
 window.setGlyphBright=setGlyphBright;
 
 /* ── landscape key builders ──────────────────────── */
+/* NOTE (P4.1): mkKey/mkFn build the old split twin-thumb #padL/#padR/#thumbL/
+   #thumbR keyboard, only ever shown for `mode=land&side=left|right` (see the
+   "mode wiring" IIFE near the end of this file). Grepping every real caller
+   of makeKeyboardWebView/loadUrl in HorizKeebService.kt and SettingsActivity.kt
+   found only `mode=port` and `mode=landport` — this path is currently
+   unreachable from the shipping app. Given a11y roles/labels here anyway
+   (cheap, and guards against it becoming reachable again later), but it's not
+   part of the manual TalkBack test plan since it can't currently be shown. */
 function mkKey(k){
   const d=document.createElement('div'); d.className='key';
   d.dataset.primary=k.p;
+  d.setAttribute('role','button');
+  d.setAttribute('aria-label', charLabel(k.p));
   const lbl=document.createElement('span'); lbl.textContent=k.p; d.appendChild(lbl);
   if(k.a){ d.dataset.alt=k.a; const a=document.createElement('span'); a.className='ka'; a.textContent=k.a; d.appendChild(a); }
   d.addEventListener('click',()=>onLetter(k));
   return d;
 }
+const FN_LABELS={space:'space', alt:'alt, off'};
+FN_LABELS[BKSP]='backspace';
+FN_LABELS[ENTER]='return';
+let legacyShiftFnBtn=null, legacyAltFnBtn=null;
 function mkFn(f){
   const d=document.createElement('div'); d.className='key fn';
   if(f.fn==='space') d.classList.add('spc');
   if(f.fn===SHIFT) d.classList.add('k-shift');
   if(f.w) d.dataset.w=f.w;
   d.textContent=f.fn==='space'?'SPACE':f.fn==='alt'?'alt':f.fn;
+  d.setAttribute('role','button');
+  if(f.fn===SHIFT){ d.setAttribute('aria-label','shift, off'); d.setAttribute('aria-pressed','false'); legacyShiftFnBtn=d; }
+  else if(f.fn==='alt'){ d.setAttribute('aria-label','alt, off'); d.setAttribute('aria-pressed','false'); legacyAltFnBtn=d; }
+  else { d.setAttribute('aria-label', FN_LABELS[f.fn]||f.fn); }
   d.addEventListener('click',()=>onFn(f.fn));
   return d;
 }
@@ -2884,7 +3034,16 @@ let curFieldAction='return';   // action the focused field declares (pushed by t
 /** Effective action: the user's forced choice, else the field's own action. */
 function effEnterAction(){ const u=CFG.enterAction||'auto'; return (u&&u!=='auto')?u:(curFieldAction||'return'); }
 function enterIcon(){ return ACT_ICONS[effEnterAction()]||ENTERICON; }
-function updateEnterKey(){ document.querySelectorAll('.bbenter').forEach(el=>{ el.innerHTML=enterIcon(); }); }
+/* P4.1 — the Enter key's accessible name is the SAME contextual action value
+   that already drives its glyph (curFieldAction, pushed by Kotlin's
+   fieldActionName() via setFieldAction below) — spoken word instead of icon
+   shape, so "search"/"send"/"go"/"done"/"return" etc. match what the key
+   actually does for the focused field. */
+const ENTER_ARIA_NAMES={next:'next field', prev:'previous field'};
+function enterAriaLabel(){ const a=effEnterAction(); return ENTER_ARIA_NAMES[a]||a||'return'; }
+function updateEnterKey(){
+  document.querySelectorAll('.bbenter').forEach(el=>{ el.innerHTML=enterIcon(); el.setAttribute('aria-label', enterAriaLabel()); });
+}
 function setFieldAction(a){ curFieldAction=a||'return'; updateEnterKey(); }
 window.setFieldAction=setFieldAction;
 /* Icon set: Streamline Sharp (Iconify "streamline-sharp", CC BY 4.0). Authentic
@@ -2923,6 +3082,16 @@ function mkBBkey(opt){
   const isEnter=fn===ENTER;
   d.className='bbk'+(right?' r':'')+(fn==='space'?' bbspace':'')+(isPunc?' bbpunc':'')+(isLetter?' letterkey':'')+(isEnter?' bbenter':'');
   d.style.cssText='left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px';
+  // P4.1 — every key on this shared factory (portrait letters, punctuation row,
+  // adaptive row, symbol/number row, space, backspace, enter — see the call
+  // sites in buildPortrait) is a real <button>, which already carries an
+  // implicit ARIA role; role="button" is set explicitly anyway per the plan's
+  // literal requirement / for the grep-based audit in scripts/a11y_audit.mjs.
+  d.setAttribute('role','button');
+  if(fn===BKSP) d.setAttribute('aria-label','backspace');
+  else if(fn==='space') d.setAttribute('aria-label','space');
+  else if(isEnter) d.setAttribute('aria-label', enterAriaLabel());
+  else if(p) d.setAttribute('aria-label', charLabel(p));   // overwritten live below for letter/sym/emoji glyphs
   let span=null;
   // The Enter key renders a CONTEXTUAL action glyph (search/send/go/…); everything
   // else uses whatever icon was passed.
@@ -2946,16 +3115,25 @@ function mkBBkey(opt){
       if(altOn&&a){
         if(span) span.textContent=a;            // symbol becomes the primary face
         if(altEl){ altEl.textContent=p; altEl.style.display='block'; }  // letter to corner
+        d.setAttribute('aria-label', charLabel(a));   // P4.1 — label follows whichever face is primary
       } else {
         if(span) span.textContent=p.toUpperCase();
         if(altEl){ altEl.textContent=a; altEl.style.display=CFG.altGlyphs?'block':'none'; }
+        d.setAttribute('aria-label', charLabel(p));
       }
     };
     reg={el:d,p:p,a:a,x:x,row:row,col:col,slot:slot,isPunc:!!isPunc,isSym:!!isSym,altEl:altEl,
       paintFaces:paintFaces,
       setGlyph:(g,emoji)=>{ d.classList.toggle('glyph',!!emoji);
         if(keyMode==='letters'&&!emoji){ paintFaces(); }
-        else { if(span) span.textContent=g; if(altEl) altEl.style.display='none'; } }};
+        else { if(span) span.textContent=g; if(altEl) altEl.style.display='none';
+          // P4.1 — sym/emoji-mode repaint of the SAME physical button (see
+          // paintEmojiMode/repaintKeys): keep the accessible name matching
+          // whatever's now actually printed on the key. Emoji category tabs
+          // get a friendlier override straight after this call, in
+          // paintEmojiMode itself, since only it knows which category index
+          // this button currently represents.
+          d.setAttribute('aria-label', emoji ? (g||'emoji') : charLabel(g)); } }};
     keyReg.push(reg);
   }
 
@@ -2971,6 +3149,11 @@ function mkBBkey(opt){
   };
   function startHold(){
     held=false;
+    // P4.1 — while a screen reader is active, DON'T arm the long-press timer:
+    // it conflicts with TalkBack's own explore-by-touch + double-tap-to-activate
+    // model (see the SCREEN_READER flag's own comment for why). Everything else
+    // about this key (role, aria-label, real hit-testable bounds) still applies.
+    if(SCREEN_READER) return;
     // Arm long-press in letters (alt/caps) AND ?123 (symbol variant, e.g. "-"→"_").
     if(reg&&!reg.isPunc&&(keyMode==='letters'||keyMode==='sym')){
       holdT=setTimeout(()=>{ held=true; setPress(true); }, CFG.longpressMs||300);
@@ -3043,8 +3226,10 @@ function mkTicon(content,onClick,opts){
   return d;
 }
 /* Function-strip icon (reference layout): fixed-width, no flex-stretch. */
-function mkFicon(content,onClick){
+function mkFicon(content,onClick,ariaLabel){
   const d=document.createElement('div'); d.className='fi'; d.innerHTML=content;
+  d.setAttribute('role','button');
+  if(ariaLabel) d.setAttribute('aria-label',ariaLabel);
   if(onClick) d.addEventListener('click',e=>{ e.preventDefault(); onClick(); });
   return d;
 }
@@ -3092,7 +3277,15 @@ function buildPortrait(){
   /* ── Reference layout: top suggestion strip, then function strip ── */
 
   // Row A — scrolling word/emoji suggestion strip (top), with dock magnification.
+  // P4.1 — this single element is reused (repopulated) for every strip content
+  // type: word suggestions, the punctuation/number/code-symbol char strips, and
+  // the emoji picker (see refreshSugg/renderCharStrip/renderNumberRow below) —
+  // all of them are "pick one item from a horizontal list" interactions, so a
+  // listbox/option structure fits uniformly; each render function below sets
+  // role="option" + a real aria-label on every item it appends.
   ribbonEl=document.createElement('div'); ribbonEl.className='bbrbn';
+  ribbonEl.setAttribute('role','listbox');
+  ribbonEl.setAttribute('aria-label','suggestions');
   ribbonEl.style.cssText='left:0;top:0;width:'+KBW+'px;height:'+SUGG_H+'px;';
   ribbonEl.style.display='none';
   ribbonEl.addEventListener('scroll',()=>applyMag(ribbonEl),{passive:true});
@@ -3102,7 +3295,8 @@ function buildPortrait(){
   const fstrip=document.createElement('div'); fstrip.className='bbfstrip';
   fstrip.style.cssText='top:'+FUNC_Y+'px;height:'+FUNC_H+'px;';
 
-  shiftBtn =mkFicon(IC.shift,null);
+  shiftBtn =mkFicon(IC.shift,null,shiftAriaLabel());
+  shiftBtn.setAttribute('aria-pressed', (shiftOn||capsLock)?'true':'false');
   (function(){
     let downT=0, wasOn=false, lastTap=0;
     const down=e=>{ e.preventDefault();
@@ -3122,13 +3316,15 @@ function buildPortrait(){
     // it clears after the next key (one-shot) or when tapped again.
     shiftBtn.addEventListener('pointercancel',()=>{});
   })();
-  symBtn   =mkFicon('<span class="f123">?123</span>',()=>setMode('sym'));
+  symBtn   =mkFicon('<span class="f123">?123</span>',()=>setMode('sym'),'symbols and numbers, off');
+  symBtn.setAttribute('aria-pressed','false');
   addLongPress(symBtn, showSymbols);   // hold ?123 → full symbol palette
-  emojiBtn =mkFicon(IC.emoji,()=>setMode('emoji'));
+  emojiBtn =mkFicon(IC.emoji,()=>setMode('emoji'),'emoji, off');
+  emojiBtn.setAttribute('aria-pressed','false');
   // Former ⊞-menu items surfaced directly (the menu's Emoji was redundant with the
   // emoji icon, so it's dropped): Clipboard · One-handed · Theme.
-  const clipBtn=mkFicon(IC.tools,()=>showClipboard());
-  const handBtn=mkFicon(IC.hand,()=>cycleOneHand());
+  const clipBtn=mkFicon(IC.tools,()=>showClipboard(),'tools and clipboard');
+  const handBtn=mkFicon(IC.hand,()=>cycleOneHand(),'one-handed mode');
   // Punctuation strip toggle (replaces the old theme/palette icon — theming lives
   // in Settings → Appearance). Tap to swap word suggestions for a punctuation row.
   punctBtn=mkFicon('<span class="f123">.,?</span>',()=>{
@@ -3138,8 +3334,10 @@ function buildPortrait(){
       if(keyMode==='sym'){ keyMode='letters'; if(symBtn) symBtn.classList.remove('active'); repaintKeys(); }
     }
     punctBtn.classList.toggle('active',stripMode==='punct');
+    syncModeButtonsA11y();
     refreshSugg();
-  });
+  },'punctuation strip, off');
+  punctBtn.setAttribute('aria-pressed','false');
   // Place each control on a key column so the strip shares the keys' grid pitch:
   // left → shift ?123 emoji clipboard ; centre → cursor pad ; right → one-handed
   // punctuation ; far edge → ctrl alt.
@@ -3186,6 +3384,17 @@ function buildPortrait(){
       orbEl.style.cssText='left:'+cx+'px;top:50%;width:'+sz+'px;height:'+sz+'px;';
       attachOrb(orbEl);
     }
+    // P4.1 — this IS the trackpad/joystick control for portrait mode (drag to
+    // move the text cursor; see attachOrb/attachJoystick). The plan's "expose
+    // the P5 editing commands as labeled buttons" bullet can't be done yet —
+    // Phase 5 (select word/line, delete word, etc.) hasn't landed in this
+    // codebase — so this is deliberately just a role+label on the control
+    // itself, not a new panel of editing-command buttons. See the P4.1 build
+    // report / docs/REMAINING.md for that deferral.
+    orbEl.setAttribute('role','button');
+    orbEl.setAttribute('aria-label', CFG.portCursor==='joystick' ? 'cursor joystick, drag to move the text cursor'
+      : CFG.portCursor==='orb' ? 'cursor trackball, drag to move the text cursor'
+      : 'cursor trackpad, drag to move the text cursor');
     fstrip.appendChild(orbEl);
   }
 
@@ -3196,6 +3405,7 @@ function buildPortrait(){
   const modCls='fkey'+(modSym?' modsym':'');
   // ctrl — command modifier (copy/paste/cut/select-all/undo/redo via Ctrl+key).
   ctrlBtn=document.createElement('div'); ctrlBtn.className=modCls+' fctrl'; ctrlBtn.textContent=modSym?'⌃':'ctrl';
+  ctrlBtn.setAttribute('role','button'); ctrlBtn.setAttribute('aria-pressed','false'); ctrlBtn.setAttribute('aria-label','ctrl, off');
   // Hold-capable like alt: hold ctrl and press several keys (c, a, v…) in a row;
   // a quick tap is a one-shot for the next key. Mirrors the alt behaviour so
   // chords work without lifting between keys.
@@ -3215,6 +3425,7 @@ function buildPortrait(){
   })();
   // alt — symbol shift. Tap = one-shot; tap again = off; hold = type many symbols.
   altBtn=document.createElement('div'); altBtn.className=modCls+' falt'; altBtn.textContent=modSym?'⌥':'alt';
+  altBtn.setAttribute('role','button'); altBtn.setAttribute('aria-pressed','false'); altBtn.setAttribute('aria-label','alt, off');
   (function(){
     let downT=0, wasOn=false;
     const down=e=>{ e.preventDefault(); downT=Date.now(); wasOn=altOn; altHeld=true; altUsed=false; setAlt(true); };
@@ -3279,6 +3490,8 @@ function buildPortrait(){
     const caseH=BEZEL_Y+BEZEL-CASE_TOP;
     const railL=(CFG.oneHandSide==='left')?0:(KBW-OH_W);
     const rail=document.createElement('div'); rail.className='bboh-rail';
+    rail.setAttribute('role','button');   // P4.1
+    rail.setAttribute('aria-label','one-handed mode, '+CFG.oneHandMult+'x width, tap to cycle width, hold to flip side');
     rail.style.cssText='left:'+railL+'px;top:'+CASE_TOP+'px;height:'+caseH+'px;width:'+OH_W+'px;';
     const lbl=document.createElement('div'); lbl.className='bboh-lbl';
     lbl.innerHTML='<span class="bboh-x">'+CFG.oneHandMult+'×</span><span class="bboh-hint">tap&nbsp;·&nbsp;hold to flip</span>';
@@ -4050,6 +4263,8 @@ function buildNumpad(){
   NPKEYS.forEach(k=>{
     const btn=document.createElement('button');
     btn.type='button'; btn.className='bbnk'+(k.fn==='abc'?' fn':'');
+    btn.setAttribute('role','button');   // P4.1
+    btn.setAttribute('aria-label', k.fn==='bksp' ? 'backspace' : k.fn==='abc' ? 'switch to letters' : charLabel(k.p));
     if(k.icon){
       btn.innerHTML=k.icon;
       const svg=btn.querySelector('svg');
@@ -4113,6 +4328,12 @@ function buildLandPortLinear(){
   const modH=84, tbAreaH=colH-modH-10;
   const isTB=(CFG.portCursor||'orb')==='orb';
   const lpTpad=document.createElement('div'); lpTpad.className=isTB?'lport-tball':'lport-tpad';
+  // P4.1 — the trackpad/trackball IS the accessible cursor-movement control the
+  // plan asks for here; P5's editing-command buttons (select word/line, delete
+  // word, etc.) haven't landed in this codebase yet, so this is a plain
+  // role+label, not a new panel — see docs/REMAINING.md.
+  lpTpad.setAttribute('role','button');
+  lpTpad.setAttribute('aria-label', isTB?'cursor trackball, drag to move the text cursor':'cursor trackpad, drag to move the text cursor');
   const tsz=isTB?Math.min(TBW-28,tbAreaH-12):Math.min(TBW,tbAreaH);
   const tL=xTB+(TBW-tsz)/2, tT=colY+(tbAreaH-tsz)/2;
   lpTpad.style.cssText='position:absolute;left:'+tL+'px;top:'+tT+'px;width:'+tsz+'px;height:'+tsz+'px;';
@@ -4125,13 +4346,17 @@ function buildLandPortLinear(){
   // ctrl + alt under the trackball
   const modTop=colY+tbAreaH+10, lHalf=Math.round((TBW-8)/2);
   lpCtrlBtn=document.createElement('div'); lpCtrlBtn.className='lport-alt'; lpCtrlBtn.textContent='ctrl';
+  lpCtrlBtn.setAttribute('role','button');   // P4.1
   lpCtrlBtn.style.cssText='left:'+xTB+'px;top:'+modTop+'px;width:'+lHalf+'px;height:'+modH+'px;';
   lpCtrlBtn.classList.toggle('active',ctrlOn);
+  syncModA11y(lpCtrlBtn, ctrlOn, ctrlOn?'ctrl, on':'ctrl, off');   // P4.1 — initial state
   lpCtrlBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); setCtrl(!ctrlOn); });
   cv.appendChild(lpCtrlBtn);
   lpAltBtn=document.createElement('div'); lpAltBtn.className='lport-alt'; lpAltBtn.textContent='alt';
+  lpAltBtn.setAttribute('role','button');   // P4.1
   lpAltBtn.style.cssText='left:'+(xTB+lHalf+8)+'px;top:'+modTop+'px;width:'+lHalf+'px;height:'+modH+'px;';
   lpAltBtn.classList.toggle('active',altOn);
+  syncModA11y(lpAltBtn, altOn, altOn?'alt, on':'alt, off');   // P4.1 — initial state
   (function(){ let downT=0, wasOn=false;
     lpAltBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); downT=Date.now(); wasOn=altOn; altHeld=true; altUsed=false; setAlt(true); });
     lpAltBtn.addEventListener('pointerup',e=>{ e.preventDefault(); const quick=(Date.now()-downT)<260; altHeld=false;
@@ -4153,6 +4378,7 @@ function buildLandPortLinear(){
   cv.appendChild(mkLPKey({x:rxk(4),y:R3Y,w:KWL,h:R3HL,fn:ENTER,icon:ENTERICON,right:true}));
 
   lpStripEl=document.createElement('div'); lpStripEl.className='lport-strip';
+  lpStripEl.setAttribute('role','listbox'); lpStripEl.setAttribute('aria-label','suggestions');   // P4.1
   lpStripEl.style.cssText='left:'+xSUG+'px;top:'+colY+'px;width:'+SUGW+'px;height:'+colH+'px;';
   cv.appendChild(lpStripEl);
 
@@ -4163,6 +4389,9 @@ function buildLandPortLinear(){
   const arL=document.createElement('div'); arL.className='mt-ar'; arL.textContent='‹';
   const togIco=document.createElement('div'); togIco.className='mt-ico';
   const arR=document.createElement('div'); arR.className='mt-ar'; arR.textContent='›';
+  arL.setAttribute('role','button'); arL.setAttribute('aria-label','previous panel');   // P4.1
+  arR.setAttribute('role','button'); arR.setAttribute('aria-label','next panel');
+  togIco.setAttribute('role','button'); togIco.setAttribute('aria-label','switch panel');   // refined live in updateLandStrip()
   arL.addEventListener('click',()=>cycleLandStrip(-1));
   arR.addEventListener('click',()=>cycleLandStrip(1));
   togIco.addEventListener('click',()=>cycleLandStrip(1));
@@ -4263,6 +4492,9 @@ function buildLandPort(){
   const isTrackball=(CFG.portCursor||'orb')==='orb';
   const lpTpad=document.createElement('div');
   lpTpad.className=isTrackball?'lport-tball':'lport-tpad';
+  // P4.1 — see the matching comment in buildLandPortLinear above.
+  lpTpad.setAttribute('role','button');
+  lpTpad.setAttribute('aria-label', isTrackball?'cursor trackball, drag to move the text cursor':'cursor trackpad, drag to move the text cursor');
   // The round trackball gets extra inset so its chrome ring/glow never touches the
   // console edges; the flat pad can fill more of the column.
   const padSz=isTrackball?Math.min(TPW-28, cH-40):Math.min(TPW, cH-24);
@@ -4288,6 +4520,7 @@ function buildLandPort(){
   /* contextual content strip (middle) — Touch-Bar style, vertically centred.
      Text mode = word suggestions; emoji mode = scrolling emoji. */
   lpStripEl=document.createElement('div'); lpStripEl.className='lport-strip';
+  lpStripEl.setAttribute('role','listbox'); lpStripEl.setAttribute('aria-label','suggestions');   // P4.1
   lpStripEl.style.cssText='left:'+MIDX+'px;top:'+cTop+'px;width:'+MIDW+'px;height:'+cH+'px;';
   cv.appendChild(lpStripEl);
 
@@ -4299,6 +4532,9 @@ function buildLandPort(){
   const arL=document.createElement('div'); arL.className='mt-ar'; arL.textContent='‹';
   const togIco=document.createElement('div'); togIco.className='mt-ico';
   const arR=document.createElement('div'); arR.className='mt-ar'; arR.textContent='›';
+  arL.setAttribute('role','button'); arL.setAttribute('aria-label','previous panel');   // P4.1
+  arR.setAttribute('role','button'); arR.setAttribute('aria-label','next panel');
+  togIco.setAttribute('role','button'); togIco.setAttribute('aria-label','switch panel');   // refined live in updateLandStrip()
   arL.addEventListener('click',()=>cycleLandStrip(-1));
   arR.addEventListener('click',()=>cycleLandStrip(1));
   togIco.addEventListener('click',()=>cycleLandStrip(1));
@@ -4308,16 +4544,20 @@ function buildLandPort(){
   const modX=RCX+tgW+tgGap, halfW=Math.round((modSlot-8)/2);
   // ctrl — command modifier for landscape (copy/paste/select-all/undo…)
   lpCtrlBtn=document.createElement('div'); lpCtrlBtn.className='lport-alt'; lpCtrlBtn.textContent='ctrl';
+  lpCtrlBtn.setAttribute('role','button');   // P4.1
   lpCtrlBtn.style.cssText='left:'+modX+'px;top:'+cTop+'px;width:'+halfW+'px;height:'+togH+'px;';
   lpCtrlBtn.classList.toggle('active',ctrlOn);
+  syncModA11y(lpCtrlBtn, ctrlOn, ctrlOn?'ctrl, on':'ctrl, off');   // P4.1 — initial state
   lpCtrlBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); setCtrl(!ctrlOn); });
   cv.appendChild(lpCtrlBtn);
 
   // alt — symbol shift for landscape. Tap to arm a one-shot, tap again to disengage,
   // or hold to type several symbols in a row.
   lpAltBtn=document.createElement('div'); lpAltBtn.className='lport-alt'; lpAltBtn.textContent='alt';
+  lpAltBtn.setAttribute('role','button');   // P4.1
   lpAltBtn.style.cssText='left:'+(modX+halfW+8)+'px;top:'+cTop+'px;width:'+halfW+'px;height:'+togH+'px;';
   lpAltBtn.classList.toggle('active',altOn);
+  syncModA11y(lpAltBtn, altOn, altOn?'alt, on':'alt, off');   // P4.1 — initial state
   (function(){
     let downT=0, wasOn=false;
     lpAltBtn.addEventListener('pointerdown',e=>{ e.preventDefault(); downT=Date.now(); wasOn=altOn; altHeld=true; altUsed=false; setAlt(true); });
@@ -4374,6 +4614,7 @@ function buildLandPort(){
 /* The console hosts multiple content kinds; the switcher cycles through them and
    the middle fills with MULTIPLE ROWS of that content (item 12). */
 const LAND_STRIP_ICONS={text:'T',emoji:'😀',stickers:'🦄',gif:'GIF'};
+const LAND_STRIP_NAMES={text:'word suggestions',emoji:'emoji',stickers:'stickers',gif:'GIF'};   // P4.1
 function landStripModes(){ return ['text','emoji','stickers','gif']; }
 function cycleLandStrip(dir){
   const m=landStripModes(); let i=m.indexOf(landStripMode);
@@ -4386,11 +4627,13 @@ function updateLandStrip(){
   if(!lpStripEl) return;
   lpStripEl.innerHTML='';
   lpStripEl.scrollTop=0;
-  if(lpModeTogEl){ const ic=lpModeTogEl.querySelector('.mt-ico'); if(ic) ic.textContent=LAND_STRIP_ICONS[landStripMode]||'T'; }
+  if(lpModeTogEl){ const ic=lpModeTogEl.querySelector('.mt-ico'); if(ic){ ic.textContent=LAND_STRIP_ICONS[landStripMode]||'T';
+    ic.setAttribute('aria-label','switch panel, currently '+(LAND_STRIP_NAMES[landStripMode]||landStripMode)); } }   // P4.1
 
   if(landStripMode==='emoji'){
     EMOJI.forEach(e=>{
       const it=document.createElement('div'); it.className='lport-sitem emo'; it.textContent=e;
+      it.setAttribute('role','option'); it.setAttribute('aria-label',e);   // P4.1
       it.addEventListener('click',()=>{ if(bridge){bridge.commitText(e);} typedBuffer+=e; curWord=''; fbKey(); });
       lpStripEl.appendChild(it);
     });
@@ -4399,6 +4642,7 @@ function updateLandStrip(){
   if(landStripMode==='stickers'){
     LAND_STICKERS.forEach(s=>{
       const it=document.createElement('div'); it.className='lport-sticker'; it.textContent=s;
+      it.setAttribute('role','option'); it.setAttribute('aria-label',s);   // P4.1
       it.addEventListener('click',()=>{ if(bridge){bridge.commitText(s);} typedBuffer+=s; curWord=''; fbKey(); });
       lpStripEl.appendChild(it);
     });
@@ -4407,6 +4651,7 @@ function updateLandStrip(){
   if(landStripMode==='gif'){
     const note=document.createElement('div'); note.className='lport-sitem';
     note.style.opacity='.7'; note.textContent='GIF search — coming soon';
+    note.setAttribute('role','option'); note.setAttribute('aria-label','GIF search, coming soon');   // P4.1
     lpStripEl.appendChild(note);
     return;
   }
@@ -4421,6 +4666,7 @@ function updateLandStrip(){
   cands.forEach((c,i)=>{
     const disp=cap?c.charAt(0).toUpperCase()+c.slice(1):c;
     const it=document.createElement('div'); it.className='lport-sitem'+(i===mid?' pri':''); it.textContent=disp;
+    it.setAttribute('role','option'); it.setAttribute('aria-label',disp); it.setAttribute('aria-selected',i===mid?'true':'false');   // P4.1
     if(w&&c!==curWord) it.addEventListener('click',()=>{ acceptWord(c); });
     lpStripEl.appendChild(it);
   });
@@ -4430,6 +4676,7 @@ function updateLandClickBox(){
   lpClickBoxEl.innerHTML='';
   // Always present (per design): left = select / mouse-left, right = options.
   const mk=(label,secondary)=>{ const b=document.createElement('div'); b.className='lport-clickbtn'; b.textContent=label;
+    b.setAttribute('role','button'); b.setAttribute('aria-label',label);   // P4.1
     b.addEventListener('click',()=>{
       fbKey();
       if(secondary){ openLandOptions(); return; }
@@ -4459,15 +4706,31 @@ function scaleLandPort(){
 function mkLPKey(opt){
   const {x,y,w,h,p,a,fn,right,icon,row,col,slot}=opt;
   const d=document.createElement('button'); d.type='button';
-  d.className='lport-key'+(right?' r':'')+(fn==='space'?' spc':(fn?' fn':''));
+  const isEnter=fn===ENTER;
+  d.className='lport-key'+(right?' r':'')+(fn==='space'?' spc':(fn?' fn':''))+(isEnter?' bbenter':'');
   d.style.cssText='position:absolute;left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px;';
+  d.setAttribute('role','button');   // P4.1
   let span=null;
-  if(icon){ d.innerHTML=icon; const sv=d.querySelector('svg'); if(sv){sv.style.width='54px';sv.style.height='54px';} }
-  else{ span=document.createElement('span'); span.textContent=p||''; d.appendChild(span); }
+  // P4.1 — the enter key uses the SAME contextual icon/label as portrait's
+  // (enterIcon()/enterAriaLabel(), kept live via the shared '.bbenter'
+  // updateEnterKey() query) rather than the static icon param it used to be
+  // built with — landport's Enter key was otherwise stuck on a generic glyph
+  // regardless of the focused field's real action, which also would have made
+  // its aria-label a lie about what tapping it does.
+  if(isEnter){ d.innerHTML=enterIcon(); d.setAttribute('aria-label', enterAriaLabel()); }
+  else if(icon){ d.innerHTML=icon; const sv=d.querySelector('svg'); if(sv){sv.style.width='54px';sv.style.height='54px';}
+    if(fn===BKSP) d.setAttribute('aria-label','backspace'); }
+  else{ span=document.createElement('span'); span.textContent=p||''; d.appendChild(span);
+    if(fn==='space') d.setAttribute('aria-label','space');
+    else if(p) d.setAttribute('aria-label', charLabel(p)); }
   let reg=null;
   if(!fn&&p){
     reg={el:d,p:p,a:a,x:x,row:row,col:col,slot:slot,isPunc:false,isSym:false,
-      setGlyph:(g,emoji)=>{ if(span) span.textContent=g; d.classList.toggle('glyph',!!emoji); }};
+      setGlyph:(g,emoji)=>{ if(span) span.textContent=g; d.classList.toggle('glyph',!!emoji);
+        // P4.1 — keep the label matching whatever's actually displayed as this
+        // shared button gets repainted for letters/sym/emoji modes (mirrors
+        // mkBBkey's setGlyph above).
+        d.setAttribute('aria-label', emoji ? (g||'emoji') : charLabel(g)); }};
     keyReg.push(reg);
   }
   let sx2=0,sy2=0,tid2=-1,tfired=false,held2=false,holdT2=0;
@@ -4481,7 +4744,10 @@ function mkLPKey(opt){
       if(fn) onFn(fn); else if(reg) pressKey(reg,held2);
     }
   }
-  d.addEventListener('touchstart',e=>{ tfired=false; const t=e.changedTouches[0]; tid2=t.identifier; sx2=t.clientX; sy2=t.clientY; setP(true); if(reg&&keyMode==='letters') holdT2=setTimeout(()=>{held2=true;},CFG.longpressMs||300); },{passive:true});
+  d.addEventListener('touchstart',e=>{ tfired=false; const t=e.changedTouches[0]; tid2=t.identifier; sx2=t.clientX; sy2=t.clientY; setP(true);
+    // P4.1 — don't arm the long-press timer while a screen reader is active
+    // (same reasoning as mkBBkey's startHold() above).
+    if(reg&&keyMode==='letters'&&!SCREEN_READER) holdT2=setTimeout(()=>{held2=true;},CFG.longpressMs||300); },{passive:true});
   d.addEventListener('touchend',e=>{ setP(false); tfired=true; clearTimeout(holdT2); const t=[...e.changedTouches].find(t=>t.identifier===tid2)||e.changedTouches[0]; if(t) fire2(t.clientX,t.clientY); held2=false; tid2=-1; },{passive:true});
   d.addEventListener('touchcancel',()=>{ setP(false); clearTimeout(holdT2); held2=false; },{passive:true});
   d.addEventListener('mousedown',e=>{ if(tfired)return; sx2=e.clientX; sy2=e.clientY; setP(true); });
@@ -4586,6 +4852,7 @@ function showUndoFlash(old){
   lbl.style.cssText='position:relative;left:0;transform:none;flex:1;font-size:28px;';
   lbl.textContent='Cleared';
   const undo=document.createElement('div'); undo.className='bbrbn-item primary';
+  undo.setAttribute('role','button'); undo.setAttribute('aria-label','undo clear');   // P4.1
   undo.style.cssText='flex:0 0 auto;margin:6px 4px;'; undo.textContent='Undo';
   undo.addEventListener('click',()=>{ if(old&&bridge){ bridge.commitText(old); typedBuffer=old; } refreshSugg(); });
   ribbonEl.append(lbl,undo);
@@ -4757,6 +5024,7 @@ function showGlideRibbon(cands){
     const el=document.createElement('div');
     el.className='bbrbn-item'+(isPrimary?' primary':'');
     el.textContent=text;
+    el.setAttribute('role','option'); el.setAttribute('aria-label',text); el.setAttribute('aria-selected',isPrimary?'true':'false');   // P4.1
     // tapping an alternative swaps it for the word glide just auto-typed
     el.addEventListener('click',()=>{
       if(lastGlideOut&&bridge){ for(let i=0;i<lastGlideOut.length+1;i++) bridge.deleteBack();

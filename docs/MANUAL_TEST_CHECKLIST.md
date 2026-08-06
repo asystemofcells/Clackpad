@@ -927,7 +927,94 @@ intercepts it).
 
 ## Phase 4 — accessibility
 
-*(scaffold — filled in when P4 lands)*
+### P4.1 — TalkBack-navigable keys
+
+**This entire section is unverified.** Everything below builds and the
+static/heuristic checks in `scripts/a11y_audit.mjs` (wired into `npm test` as
+`tests/a11y-audit.test.js`) pass, but a real screen reader against real touch
+hardware inside a WebView is exactly the kind of interaction this build
+environment cannot exercise. **Do not treat TalkBack support as confirmed
+until every box below is checked by a human on a real device.**
+
+Prereqs: a debug build installed (`adb install -r
+app/build/outputs/apk/debug/app-debug.apk`), Clackpad enabled and selected as
+the active keyboard, a device (not just an emulator, if possible — touch
+exploration timing/synthesis can behave differently under emulation).
+
+1. **Turn on TalkBack**: Settings → Accessibility → TalkBack → on. (Or
+   Settings → Accessibility → Text-to-speech / shortcut, depending on OEM.)
+   Confirm TalkBack's own onboarding/tutorial doesn't interfere — dismiss it,
+   then open any app with a text field and tap in to bring up Clackpad.
+   - [ ] Clackpad's board comes up and TalkBack immediately announces
+         something sensible when you explore the first key (not silence, not
+         "unlabeled button").
+2. **Screen-reader push sanity**: with TalkBack already on BEFORE opening the
+   keyboard, confirm the long-press-to-reveal-alt-glyph timer and the
+   double-tap/swipe/hold alt-symbol gesture do NOT interfere with a normal
+   TalkBack double-tap-to-activate on a letter key (i.e. double-tapping a
+   focused key types exactly that one letter, nothing extra, no accidental
+   alt-symbol substitution). Then toggle TalkBack OFF and immediately ON again
+   *while the keyboard is still showing* (don't dismiss the field) — this
+   exercises `HorizKeebService`'s live `AccessibilityStateChangeListener`/
+   `TouchExplorationStateChangeListener` (see `docs/BRIDGE.md`'s
+   `setScreenReader` entry) rather than only the once-at-creation read.
+   - [ ] Long-press/alt-glyph gestures are inert while TalkBack is on
+   - [ ] Toggling TalkBack off/on mid-session updates behavior without needing
+         to switch away from the field and back
+3. **Type a sentence via touch-explore + lift**: drag a finger slowly across
+   the letter keys (touch exploration) and confirm each key is announced by
+   name as the finger passes over it, then lift/double-tap to commit a
+   character. Type a short sentence this way, including at least one use of
+   the space key (should announce "space") and one punctuation key from the
+   punctuation row or suggestion-strip punctuation mode (should announce
+   "comma"/"period", not the bare glyph).
+   - [ ] Each key is announced by a meaningful name while exploring
+   - [ ] Lifting/double-tapping commits the explored key, not some other key
+   - [ ] Space and punctuation keys announce word names, not raw symbols
+4. **Shift**: explore to the shift key. Confirm the announcement includes
+   "shift" and its current state ("off"). Activate it once (single tap
+   equivalent) and confirm the announcement changes to "shift, on" (state
+   actually re-announced, not stale). Double-tap it quickly (caps-lock
+   gesture) and confirm it announces "shift, locked". Type a letter with caps
+   lock on, then tap shift again to drop back to "shift, off".
+   - [ ] Shift's announced state matches its actual off/on/locked state at
+         every step, not just the state it had when first explored
+5. **Backspace**: explore to the backspace key, confirm it announces
+   "backspace", activate it, confirm it deletes the last character typed.
+6. **Suggestion strip**: type a partial word so the suggestion strip
+   populates. Explore into the strip and confirm TalkBack treats it as a list
+   of selectable options (announces something like "list" entering it, and
+   each candidate is announced by its actual word, not a generic label).
+   Select one and confirm it's accepted into the field.
+   - [ ] Suggestion strip reads as a list/listbox of options, not a wall of
+         unlabeled generic elements
+   - [ ] Selecting a suggestion actually accepts that word
+7. **Tools panel**: explore to the tools/clipboard icon in the function strip,
+   activate it, and confirm the panel opens and TalkBack can navigate into it.
+   **Known gap**: the clipboard cards, GIF grid, symbols-tab grid, voice mic,
+   and Settings-only sticker editor inside this panel do NOT yet have
+   role/aria-label coverage (out of scope for P4.1 — see
+   `docs/REMAINING.md`'s P4.1 entry) — confirm they're at least reachable
+   (not that they're well-labeled) and note anything that's a hard dead-end
+   for a screen-reader-only user.
+8. **Landscape (landport) mode**: rotate to landscape and repeat steps 3–6
+   against the split-canvas landscape layout (`buildLandPort`/
+   `buildLandPortLinear`, `mkLPKey`) — it's a separate key-builder from
+   portrait's, fixed independently in this phase.
+   - [ ] Landscape keys are announced correctly and the same gesture-gating
+         applies
+   - [ ] The landscape trackpad/trackball control announces as a cursor
+         control (not silent) when explored — confirm it does NOT attempt to
+         expose Phase-5 text-editing commands (select word/line, delete word,
+         etc.) since those don't exist in this build; see `docs/REMAINING.md`
+9. **Focus order**: with TalkBack's linear swipe-navigation (not touch
+   explore), swipe through the whole keyboard once in each orientation and
+   confirm the order roughly follows visual reading order (top strip → letter
+   rows top-to-bottom, left-to-right; landscape's two halves in a sensible
+   left-then-right or interleaved-by-row order — whichever it turns out to be,
+   note it here since this can only be confirmed by actually swiping through
+   it on-device).
+   - [ ] Focus order is not visibly scrambled/backwards in either orientation
 
 ## Phase 5 — trackpad moat
 

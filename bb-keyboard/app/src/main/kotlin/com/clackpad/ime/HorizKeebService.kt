@@ -26,6 +26,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
@@ -94,6 +95,49 @@ class HorizKeebService : InputMethodService() {
      * clipboard-capture listener.
      */
     private var currentPrivateMode = false
+
+    /**
+     * P4.1 — true while a screen reader / touch-exploration service (TalkBack or
+     * equivalent) is active. Unlike [currentPrivateMode] this is NOT per-field —
+     * it's system-wide accessibility state, so it's recomputed from
+     * [AccessibilityManager] itself (not derived from an [EditorInfo]) and can
+     * change at any time while the keyboard is showing (the user can toggle
+     * TalkBack from Settings/quick-settings without dismissing the field), which
+     * is why [accessibilityStateListener]/[touchExplorationStateListener] below
+     * keep it live rather than only checking once in [onCreate]. Pushed to JS via
+     * `window.setScreenReader(on)` — see the dedicated push in [pushScreenReader]
+     * and its mirrors of [jsCall]("setPrivateMode", …)'s exact call sites
+     * (onCreate initial push, onStartInputView, and onPageFinished's load-race
+     * re-push). JS uses it to gate the long-press (400ms-ish) and alt-glyph
+     * gestures off while touch exploration is active, since those conflict with
+     * TalkBack's own explore-by-touch/lift-to-type model — see keyboard.html's
+     * `SCREEN_READER` flag.
+     */
+    private var currentScreenReader = false
+    private val accessibilityManager: AccessibilityManager by lazy {
+        getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+    }
+    private val accessibilityStateListener =
+        AccessibilityManager.AccessibilityStateChangeListener { pushScreenReader() }
+    private val touchExplorationStateListener =
+        AccessibilityManager.TouchExplorationStateChangeListener { pushScreenReader() }
+
+    /** [AccessibilityManager.isEnabled] alone can be true with touch exploration
+     *  off (e.g. a Braille/switch-access-only service) — that isn't the
+     *  drag-to-explore interaction model P4.1 targets, so both flags are
+     *  required, matching the plan's "isEnabled + isTouchExplorationEnabled". */
+    private fun computeScreenReaderActive(): Boolean =
+        accessibilityManager.isEnabled && accessibilityManager.isTouchExplorationEnabled
+
+    /** Recompute + push `window.setScreenReader(on)` to the live WebView. Safe to
+     *  call anytime (listener callbacks, lifecycle points, or a fresh page load);
+     *  no-ops silently via [jsCall]'s `typeof` guard if the page hasn't finished
+     *  loading yet. */
+    private fun pushScreenReader() {
+        currentScreenReader = computeScreenReaderActive()
+        jsCall("setScreenReader", currentScreenReader.toString())
+    }
+
     // Orientation the docked WebView was last built for — so we only rebuild on a
     // real flip, not on every input restart (which would reload & flash).
     private var builtLandscape: Boolean? = null
@@ -956,6 +1000,12 @@ class HorizKeebService : InputMethodService() {
         // hold a HorizKeebService reference, only a plain Context — see
         // NetworkIndicator.kt's kdoc). Detached in onDestroy.
         NetworkIndicator.attach { on -> jsCall("setNetworkActive", on.toString()) }
+        // P4.1 — initial screen-reader read + live listeners so a TalkBack toggle
+        // mid-session (no field refocus needed) still reaches JS. Unregistered in
+        // onDestroy.
+        currentScreenReader = computeScreenReaderActive()
+        accessibilityManager.addAccessibilityStateChangeListener(accessibilityStateListener)
+        accessibilityManager.addTouchExplorationStateChangeListener(touchExplorationStateListener)
         loadClipHistory()
         purgeExpiredClips()   // P2.2 — sweep point #1: whatever expired while the IME was gone
         registerClipListener()
@@ -1628,6 +1678,12 @@ class HorizKeebService : InputMethodService() {
         // yet (fresh WebView build) — onPageFinished (see makeKeyboardWebView) pushes
         // it again once loaded, so first-ever focus on a new WebView is still covered.
         jsCall("setPrivateMode", currentPrivateMode.toString())
+        // P4.1 — re-push the screen-reader flag on every field focus too (mirrors
+        // setPrivateMode above): cheap, and covers the same "page wasn't loaded
+        // yet" no-op race as any other push (belt-and-suspenders alongside the
+        // onPageFinished re-push below and the live listeners registered in
+        // onCreate).
+        pushScreenReader()
         // Pointer service may have become available / authorised since onCreate.
         // Deliberately still DisplayMetrics (not availableWidthPx/laid-out width):
         // Shizuku injects raw absolute-coordinate touch/motion events at the OS
@@ -1711,6 +1767,9 @@ class HorizKeebService : InputMethodService() {
     override fun onDestroy() {
         // P2.5b — stop pushing into a WebView that's about to be gone.
         NetworkIndicator.detach()
+        // P4.1 — unregister the live screen-reader listeners.
+        runCatching { accessibilityManager.removeAccessibilityStateChangeListener(accessibilityStateListener) }
+        runCatching { accessibilityManager.removeTouchExplorationStateChangeListener(touchExplorationStateListener) }
         hideOverlay()
         stopAmbientGlyph()
         runCatching { soundPool?.release() }; soundPool = null
@@ -1847,6 +1906,10 @@ class HorizKeebService : InputMethodService() {
                     // didn't exist yet).
                     view.evaluateJavascript(
                         "typeof setPrivateMode==='function'&&setPrivateMode($currentPrivateMode)", null)
+                    // P4.1 — same load-race re-push as setPrivateMode above, for
+                    // window.setScreenReader.
+                    view.evaluateJavascript(
+                        "typeof setScreenReader==='function'&&setScreenReader($currentScreenReader)", null)
                 }
                 // Serve imported GIF bytes to the panel's <img> tags from app-private
                 // storage, so the WebView never needs file:// or content:// access.

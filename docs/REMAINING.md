@@ -19,6 +19,41 @@ device verification:
 - P1.4 lazy dictionary fetch (file:// `fetch()` reliability across WebView/API-level versions; a failure degrades to an empty word list rather than crashing, but the happy path — a second language actually working after being selected — is unverified)
 - P3.1 keyboard sizing across window shapes (split-screen, landscape 3-button-nav insets, unfolded foldables) and the one-shot first-build width-correction listener (no thrash across repeated rotation/split-screen toggles)
 - P3.2 predictive-back navigation in `SettingsActivity` (nested-section back, home-screen back) — functionally identical to the pre-P3.2 `onBackPressed()` path on this build (see below), so risk is low, but unverified interactively in this environment
+- P4.1 TalkBack support — the entire manual TalkBack pass in
+  `docs/MANUAL_TEST_CHECKLIST.md`'s Phase 4 section. `scripts/a11y_audit.mjs`
+  (wired into `npm test` via `tests/a11y-audit.test.js`, baseline 23) is a
+  static heuristic only, not proof a screen reader can actually use this
+  keyboard — treat P4.1 as unverified until a human runs the checklist on a
+  real device.
+
+## P4.1 scope note — tools panel accessibility deferred
+
+P4.1 covered every key-builder path the plan enumerates for the main typing
+surface: portrait letters/symbols/numpad (`mkBBkey`, the numpad button
+builder), landscape split halves (`mkLPKey`, `buildLandPort`/
+`buildLandPortLinear`), the suggestion strip (now `role="listbox"`/
+`role="option"`), and all shift/alt/mode-toggle keys (state-synced
+`aria-pressed`/`aria-label`) — see `docs/BRIDGE.md`'s Phase 4 entry and
+`docs/MANUAL_TEST_CHECKLIST.md`'s Phase 4 section.
+
+**Deliberately out of scope for P4.1**: the tools/clipboard panel's internal
+UI — clipboard history cards, the pin/delete controls added in P2.3, the
+GIF grid, the symbols-tab grid, the voice-dictation mic, and the
+Settings-preview-only chin-sticker drag editor. `scripts/a11y_audit.mjs`
+currently reports 23 interactive-looking elements without role/aria-label,
+all inside this panel (see `tests/a11y-audit.test.js`'s `BASELINE = 23` —
+a regression guard so this number can't silently grow, not a target to
+leave alone). This is real, sizeable follow-up accessibility work for
+whoever picks up the tools panel next — it was out of scope here only
+because P4.1's own task list didn't name it, not because it doesn't matter.
+
+Also explicitly deferred per the plan's own text ("expose the P5 editing
+commands as labeled buttons when a screen reader is active"): Phase 5
+(trackpad text-editing commands — select word/line, delete word, etc.)
+hasn't been built yet in this codebase, so there's nothing to expose yet.
+The existing landscape trackpad/joystick control got a baseline
+role/aria-label of its own so it isn't a silent gap in the meantime, but
+the real P5-commands-as-buttons work is blocked on Phase 5 landing first.
 
 ## Explicitly deferred / not built, with reasoning
 
