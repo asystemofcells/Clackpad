@@ -1,0 +1,472 @@
+# Clackpad — Architecture Notes (Phase 0 recon)
+
+> Written against commit `d8f543b` on `claude/build-out-x4gcad`, 2026-08-06.
+> Produced per `CLACKPAD_BUILD_PLAN.md` §P0.1. Where the plan and the source
+> disagree, **the source wins** — every disagreement is called out explicitly
+> below, not just implied.
+
+## 0. The build plan's baseline is stale — read this first
+
+The plan was written against a codebase state that does not match this repo.
+Concretely:
+
+| Plan assumed | Actual |
+|---|---|
+| Package `xyz.mdhv.clackpad` | Package **`com.clackpad.ime`** (`applicationId`/`namespace`). `mdhv.xyz` only appears as marketing text/watermark, never as a package/class identifier. |
+| Baseline v1.0.2, versionCode 45 | `versionName = "0.9.0"`, **versionCode = 1** |
+| `compileSdk`/`targetSdk` 35 → moving to 36 | `compileSdk = 34`, `targetSdk = 34` (installed for this recon) |
+| `keyboard.html` ~700 KB | **275,188 bytes** (~275 KB), 4,672 lines |
+| Files under `com/mdhv/horizkeeb` (per stale README) | All Kotlin lives under `app/src/main/kotlin/com/clackpad/ime/`. The `IShizukuInput.aidl` path (`com/clackpad/ime/`) and `README.md`'s file map (`com/mdhv/horizkeeb`) also disagree with each other — the README is stale too. |
+| An "inline calculator" exists in `keyboard.html` and needs a whitelist audit (P0.1, P0.4) | **No calculator exists anywhere in `keyboard.html`** (grepped `calc`, `Calculator`, `eval(`, `expression` — zero hits beyond layout-math `Math.*` calls). P0.4's calculator-whitelist test target doesn't exist; drop it or confirm with the user before inventing one. |
+| A per-app privacy/profile system exists today, overriding only accent colour (§P2.4 says "extend" it) | **Does not exist at all.** No per-package override table of any kind. The only package-name matching anywhere is `CODE_PACKAGES.any { pkg.contains(it) }` for code-aware mode (substring match, not whole-segment — see §5). P2.4 must build this from scratch, not extend it, and should NOT reuse the `contains()` matcher for a privacy-sensitive feature. |
+| Repo has a `SCOPE.md` describing app profiles (referenced by one recon pass) | `SCOPE.md` exists at repo root (not under `bb-keyboard/`) and describes product phases **1–7 that are entirely different from this plan's Phase 0–7** (suggestion ribbon, glide typing, haptics, on-device AI, code-aware mode, compliance docs — already implemented per `STATE.md`). The plan's phase numbering is unrelated to and does not supersede this prior history; don't conflate "Phase 5" in `SCOPE.md` (on-device AI) with "Phase 5" in the build plan (trackpad moat). |
+| A prior README describing "H-Keeb" / "BB Split" keyboard-switcher name, Phase-2-stub Shizuku mouse control | Shizuku mouse control is **already implemented**, not stubbed: `ShizukuMouseController.kt`, `ShizukuInputService.kt`, and an AIDL contract (`IShizukuInput.aidl`) exist and are wired into the bridge (`padMove`/`padClick`/`padScroll`/`padPinch`, `pointerReady()`). The README under `bb-keyboard/README.md` is stale and describes a much earlier state of the project — do not treat it as current documentation. |
+
+**Net assessment:** this plan's phase *content* (safety net, privacy hardening,
+platform compliance, accessibility, trackpad editing, typing intelligence,
+power-user surface) is still directionally sound and worth doing — the
+architecture described in §0.4 of the plan (one WebView, JS bridge, config
+JSON, canvas-unit hairlines) **is** accurate in shape. But every concrete
+number, file path, and "already exists" claim needs to be re-derived from
+this document, not from the plan text.
+
+---
+
+## 1. `@JavascriptInterface` bridge surface
+
+Two bridge implementations exist, registered under the same JS-visible name
+`"AndroidBridge"`:
+
+- **`HorizKeebService.AndroidBridge`** (inner class, `HorizKeebService.kt`) —
+  the real IME, installed via `addJavascriptInterface(AndroidBridge(),
+  "AndroidBridge")` in `makeKeyboardWebView()`.
+- **`PreviewBridge`** (`PreviewBridge.kt`, standalone class) — used by the
+  Settings live preview and the home-screen showcase, so `keyboard.html` runs
+  unmodified against either host.
+
+### 1.1 Real bridge — `HorizKeebService.AndroidBridge` (40 methods)
+
+| # | Signature | What it does |
+|---|---|---|
+| 1 | `commitText(text: String)` | Commits printable text via `InputConnection.commitText`. |
+| 2 | `typeKey(ch: String)` | Types one char as a real `KeyEvent` when it maps to a keycode (OTP/PIN auto-advance); else falls back to `commitText`. |
+| 3 | `deleteBack()` | Deletes selection if any, else one char before cursor. |
+| 4 | `moveCursor(steps: Int)` | DPAD_LEFT/RIGHT repeat, capped at 50. |
+| 5 | `moveCursorVert(steps: Int)` | DPAD_UP/DOWN repeat, capped at 50. |
+| 6 | `keyCombo(ch: String)` | Ctrl+letter combo (a/c/v/x/z/y → select-all/copy/paste/cut/undo/redo) as a real `KeyEvent`. |
+| 7 | `selectWord()` | Re-anchors selection to the surrounding word via `setSelection`. |
+| 8 | `selectExtend(steps: Int)` | Shift+DPAD extend, capped at 50. |
+| 9 | `selectAll()` | `performContextMenuAction(android.R.id.selectAll)`. |
+| 10 | `pressEnter()` | Contextual Enter: newline / declared editor action / real Enter KeyEvent, honoring a user override pref. |
+| 11 | `onArrowStart(direction: String)` | Starts ~10Hz joystick key-repeat for one direction. |
+| 12 | `onArrowEnd()` | Stops the repeat loop. |
+| 13 | `onTrackpadDelta(dx: Float, dy: Float)` | Raw trackpad delta; moves real pointer if Shizuku ready, else emulated DPAD cursor scrub. |
+| 14 | `onTrackpadClick(secondary: Boolean)` | Click on overlay trackpad. |
+| 15 | `pointerReady(): Boolean` | Whether a real system pointer is available (Shizuku). |
+| 16 | `padMove(dx, dy: Float)` | Moves the real Shizuku pointer by a screen-px delta. |
+| 17 | `padClick(secondary: Boolean)` | Primary/secondary click via Shizuku. |
+| 18 | `padScroll(dx, dy: Float)` | Scroll wheel via Shizuku. |
+| 19 | `padPinch(factor: Float)` | Pinch-zoom via Shizuku. |
+| 20 | `volumeAdjust(dir: Int)` | Two-finger swipe → `STREAM_MUSIC` volume. |
+| 21 | `wordJump(dir: Int)` | Two-finger horizontal swipe → Ctrl+DPAD word jump. |
+| 22 | `setColorway(cw: String)` | Persists `colorway` pref. |
+| 23 | `setOneHand(mult: Int, side: String)` | Persists `one_hand_mult`/`one_hand_side`. |
+| 24 | `clearField(): String` | Select-all + delete, returns old text for JS-side undo. |
+| 25 | `clipHistory(): String` | Clipboard history as JSON array, newest first. |
+| 26 | `clipDelete(text: String)` | Removes one entry, persists. |
+| 27 | `clipClear()` | Clears history, persists. |
+| 28 | `openSettings()` | Launches `SettingsActivity`. |
+| 29 | `startVoice()` | Toggles in-keyboard voice dictation. |
+| 30 | `vibrate(type: String = "key")` | Key-click sound + graded haptic, scaled by intensity pref. |
+| 31 | `aiSupported(): Boolean` | Whether on-device / BYO / local-model AI is available. |
+| 32 | `aiRequestSupport()` | Re-checks AI support async, result via `onAiSupport`. |
+| 33 | `textBeforeCursor(n: Int): String` | Up to `n` (clamped 1–2000) chars before cursor. |
+| 34 | `textAfterCursor(n: Int): String` | Up to `n` (clamped 1–2000) chars after cursor. |
+| 35 | `aiRewrite(text: String, tone: String)` | Routes to RemoteAi (BYO) → LocalModelAi → on-device AiEngine; async via `onAiRewrite`/`onAiError`. |
+| 36 | `aiComplete(context: String)` | Same routing precedence; async via `onAiComplete`. |
+| 37 | `gifList(): String` | Imported GIF filenames, JSON array. |
+| 38 | `insertGif(name: String)` | Inserts via `commitContent`, checked against the field's accepted MIME types, served through a `FileProvider`. |
+| 39 | `insertSignature(dataUrl: String)` | Decodes base64 PNG, writes to `gifs/sig_<nanoTime>.png`, inserts via `commitContent`. |
+| 40 | `recognizeInk(payload: String)` | ML Kit Digital Ink handwriting recognition; async via `onInkResult`. |
+
+None of these were confirmed as **definitely unused** — cross-checking against
+`keyboard.html`'s JS call sites (§2 below) shows every method name has at
+least one call site in JS, so **nothing to delete from the real bridge** based
+on this pass. (P0.1 asked to flag unused ones; none found.)
+
+Reverse direction — functions Kotlin calls into JS via `evaluateJavascript`,
+hung on `window.*`: `applyConfig`, `resetForNewField`, `onFieldStart`,
+`setGlyphBright`, `applyColorway`/`applyFretColorway`/`applyTrackpadColorway`/
+`applyTrackballChrome`/`applyColors`, `onVoiceState`/`onVoicePartial`/
+`onVoiceRms`, `onInkResult`, `setFieldAction`, `showSymbols`/`showVoice`/
+`showDraw`/`showSign`, `onAiSupport`, `onAiRewrite`/`onAiError`/`onAiComplete`.
+
+### 1.2 Preview bridge — `PreviewBridge` (42 methods) — real divergences from #1.1
+
+`PreviewBridge` mirrors the real bridge's method *names* so `keyboard.html`
+runs unmodified, but several are no-ops (expected — no real InputConnection,
+no clipboard, no GIFs, no Shizuku in a Settings preview) and a few are
+**structural mismatches worth fixing under Bridge discipline (§8.2 of the
+plan)**:
+
+- `setOneHanded(mode: String)` and `setCodeMode(on: Boolean)` exist on
+  `PreviewBridge` but **do not exist on the real bridge at all** — dead/legacy
+  stubs, candidates for deletion.
+- `aiNextWords(context: String): String` exists on `PreviewBridge` only —
+  the real bridge has no such method (it uses `aiComplete` for suggestions).
+  Dead/legacy stub.
+- `aiComplete(text, tone)` **signature/async mismatch**: real bridge's
+  `aiComplete(context: String)` returns `Unit` and replies async via
+  `onAiComplete(jsonArray)`; `PreviewBridge.aiComplete` returns `String`
+  synchronously (always `""`). If `keyboard.html` ever assumes the async
+  callback pattern unconditionally, the preview path silently diverges in
+  behavior (not a crash — Android's bridge marshals return values — but a
+  correctness gap worth a comment or fix if this file is touched).
+- `moveCursorVert` and `padScroll` are **repurposed** in preview to scroll the
+  *Settings list* (via an `onScrollStep` callback) rather than move a text
+  caret — an intentional, not accidental, divergence; worth documenting in
+  `docs/BRIDGE.md` so it's not "fixed" by mistake later.
+
+---
+
+## 2. `EditorInfo` handling — the P2.1 gap, confirmed
+
+**There is no `onStartInput` override at all.** Only `onStartInputView(info:
+EditorInfo?, restarting: Boolean)` (`HorizKeebService.kt:1062`), plus a
+`fieldActionName(ei: EditorInfo?)` helper (`:936`) and matching inline logic
+duplicated inside `pressEnter()`.
+
+Fields actually read from `EditorInfo`, exhaustively, across the whole file:
+
+- `info.packageName` — substring-matched against `CODE_PACKAGES` to toggle
+  `currentCodeMode` (`:1070-1071`). This is the **only** IME-side use of
+  `EditorInfo` for anything beyond the Enter key.
+- `ei.imeOptions` — masked with `IME_MASK_ACTION`, checked against
+  `IME_FLAG_NO_ENTER_ACTION` (Enter-key glyph/action only).
+- `ei.inputType` — masked with `TYPE_MASK_CLASS`, checked against
+  `TYPE_CLASS_TEXT` / `TYPE_TEXT_FLAG_MULTI_LINE` (Enter-key glyph only).
+- `EditorInfoCompat.getContentMimeTypes(ei)` — rich-content MIME check inside
+  `insertGif`/`insertSignature`.
+
+**Confirmed absent, exactly as the plan suspected but worse than assumed:**
+- `IME_FLAG_NO_PERSONALIZED_LEARNING` — zero references anywhere in Kotlin.
+- Password variation types (`TYPE_TEXT_VARIATION_PASSWORD`,
+  `TYPE_TEXT_VARIATION_VISIBLE_PASSWORD`, `TYPE_TEXT_VARIATION_WEB_PASSWORD`,
+  `TYPE_NUMBER_VARIATION_PASSWORD`) — never checked in `HorizKeebService.kt`.
+  The one `VARIATION_PASSWORD` hit in the whole Kotlin tree is unrelated
+  Settings UI (the BYO-AI API key input field).
+- **Consequence**: clipboard capture, AI context (`textBeforeCursor`/
+  `textAfterCursor`/`aiComplete`/`aiRewrite`), voice dictation, and clip
+  history are **all active regardless of field sensitivity today.** There is
+  currently no `privateMode` concept anywhere in the codebase. P2.1 is not
+  "harden an existing check" — it's "add the check from zero," on both
+  `EditorInfo` inspection and the bridge/JS gating side.
+- `currentInputMode` is hardcoded to `"letters"` unconditionally in
+  `onStartInputView` — `inputType` class/variation never drives layout
+  switching (a comment confirms the old T9 numpad auto-switch was
+  deliberately removed). Relevant context for P7 layout work, not a bug.
+
+---
+
+## 3. Clipboard history
+
+Implemented in `HorizKeebService.kt:736-775` ("Phase 5 — fully on-device").
+
+- **State**: in-memory `ArrayDeque<String>`, capped at 20.
+- **Capture**: `ClipboardManager.OnPrimaryClipChangedListener`, registered in
+  `onCreate()`, seeded from whatever's currently on the system clipboard at
+  registration time. Fires globally on *any* system clipboard change — **not
+  gated on IME focus or field type at all.**
+- **Persistence**: `SharedPreferences` (`"clackpad_prefs"`), single string key
+  `"clip_history"`, entries joined with a private separator ``.
+- **Bridge surface**: `clipHistory()` (read as JSON array), `clipDelete(text)`,
+  `clipClear()`.
+- **Exclusion logic today: none.** `pushClip()` only filters blank/whitespace
+  text. No check of `currentInputEditorInfo`'s type/variation, no check of
+  `ClipDescription.EXTRA_IS_SENSITIVE`, no gating by focused-field type at
+  all. This directly confirms the P2.2 need for masking/exclusion — build
+  it from scratch, nothing to "extend."
+
+---
+
+## 4. Autocorrect / prediction learning persistence
+
+**No Kotlin-side persistence of learned words, frequency tables, or per-app
+adaptive data exists anywhere** (grepped `UserDictionary`, Room, `.db`,
+`SQLiteOpenHelper`, "learned" — zero hits).
+
+What *is* persisted via `SharedPreferences` and looks superficially similar
+but is **user-authored, not learned**:
+- `user_words` — free-text the user manually types in Settings.
+- `no_correct` — user-authored exclusion list.
+- `snippets` — user-authored `shortcut=expansion` lines.
+- `dict_tech`/`dict_slang`/`dict_names` — boolean toggles for bundled
+  word-list packs shipped inline in `keyboard.html` (not learned).
+
+**Implication for P6.1**: the "local personalization store" is not a
+hardening/extension task, it's greenfield — there is no existing learned-word
+substrate on either side (Kotlin confirmed empty; `keyboard.html` uses no
+`localStorage`/`IndexedDB` calls either — see §6, dictionaries are static
+inline literals, `domStorageEnabled=true` is set but unused for persistence
+as far as this recon found). Confirm with a targeted grep before P6 lands in
+case something writes to WebView local storage that these three passes missed
+(none of the three recon passes found such a call, but none did an exhaustive
+`localStorage`/`indexedDB` grep either — worth a 30-second check before P6.1 starts).
+
+---
+
+## 5. WebView setup
+
+Single factory: `makeKeyboardWebView(mode, side, opaque): WebView`
+(`HorizKeebService.kt:1228-1280`), called from `populateInputView()` (docked
+keyboard) and `showOverlay()` (landscape overlay). No separate factory
+elsewhere.
+
+**`WebSettings`** (`:1230-1239`):
+```kotlin
+javaScriptEnabled    = true
+domStorageEnabled    = true
+setSupportZoom(false)
+builtInZoomControls  = false
+displayZoomControls  = false
+loadWithOverviewMode = true
+useWideViewPort      = true
+cacheMode = WebSettings.LOAD_NO_CACHE
+```
+Plus `setBackgroundColor(...)`, `isHapticFeedbackEnabled = false` (WebView's
+own virtual-key haptic is disabled so `vibrate()` is the only haptic source),
+`setOnLongClickListener { true }` (suppresses the long-press haptic).
+
+**`WebViewClient`**: yes, anonymous subclass (`:1246-1276`) overriding:
+- `onPageFinished` — pushes initial config via `applyConfig($cfg)`, sets the
+  Enter-key glyph via `setFieldAction(...)`.
+- `shouldInterceptRequest` — serves imported GIFs from
+  `gifs.clackpad.local` with a path-containment check
+  (`canonicalPath.startsWith(gifsDir().canonicalPath)`) against traversal.
+
+**`WebChromeClient`: not set anywhere.** No console logging, no permission
+handling, no fullscreen video support.
+
+**`onRenderProcessGone`: not overridden anywhere** (zero grep hits). **P1.1 is
+not hardening — there is currently zero renderer-crash recovery.** A render
+process crash today presumably leaves the keyboard dead until something
+external (rotation, input restart, IME recreation) happens to reload it —
+this needs verification on device but there's no code path that would catch
+it proactively.
+
+**WebView pre-warming: none.** WebViews are created lazily on first
+`onCreateInputView`/`showOverlay`. `onCreate()` only does Shizuku connect,
+clipboard load, sound pool init — no WebView work ahead of first show. **P1.3
+is genuinely new work, not a tune-up.**
+
+**Bridge injection & load**: `addJavascriptInterface(AndroidBridge(),
+"AndroidBridge")` then `loadUrl("file:///android_asset/keyboard.html?mode=$mode$sideParam")`.
+
+---
+
+## 6. `keyboard.html` — JS-side structure (4,672 lines: ~1,040 CSS `<style>`, ~3,600 JS `<script>`)
+
+### 6.1 Config JSON
+
+- `const CFG={...}` defaults, starting **line 1355**.
+- Entry point from Kotlin: **`function applyConfig(cfg)`** (line **2617**) —
+  parses if string, then `Object.assign(CFG, cfg)` (a **merge**, so Kotlin can
+  push partial updates), then re-derives second-language dictionary,
+  colorways, and layout as side effects.
+- A lighter sibling, **`function onFieldStart(mode, code)`** (line **2653**),
+  handles per-field-focus updates (sets `CFG.codeMode`, calls
+  `resetForNewField()`) without a full config rebuild — this is the reused-WebView-across-fields path.
+- 74 distinct `CFG.<key>` reads found via grep (full list in the raw recon
+  transcript if needed) — this is the JS-side half of the config surface
+  cross-referenced against `KbConfig.kt`/`SettingsActivity.kt` in §7 below.
+
+### 6.2 Tools/clipboard panel — lazy, confirmed
+
+There's no separate "tools panel" built at boot. The `bbclip` panel
+(`clipPanelEl`) is created on first `showClipboard()` call
+(**line 3412**) and its *contents* — not just first load — are fully torn
+down and rebuilt (`innerHTML=''` then rebuild) on **every** open and every
+tab switch, via `buildClipboard()` (**3427-3499**). Tabs: Clipboard, GIFs,
+Symbols, AI (gated on `CFG.aiAvailable`), Voice, Draw, Sign — each with its
+own lazy render function, only invoked when active. **P1.4's "load tab
+content on first open, not at boot" is already true today** — nothing to fix
+there; if cold-start budget is still missed, the cost isn't in the tools
+panel.
+
+### 6.3 Decorative assets — lighter than assumed
+
+- **No inline base64/data-URI images anywhere.** Chin skins are external JPGs
+  referenced by relative path (`skins/{leather,carbon,marble,wood,glass}.jpg`,
+  15-46 KB each on disk, not inline in the HTML). One skin (`metal`) is pure
+  CSS.
+- Icons are inline SVG path strings (small — not "heavy").
+- Colorway/lighting-effect system (glow/gradient/shimmer/hue-shift keyframes,
+  keycap style variants) is pure CSS, no image/binary assets, roughly
+  300-400 of the ~1040 CSS lines.
+- `game.html` (27 KB) is **fully separate and has zero references from
+  `keyboard.html`** — it must be launched directly from Kotlin
+  (`GameActivity.kt`/`TypingGameActivity.kt`), not lazy-loaded from within the
+  keyboard WebView. P1.4's "split the two games into separate assets loaded
+  on demand" is **already the case** — there's only one game entry point
+  referenced from `keyboard.html`'s JS at all... actually zero, confirm
+  against `GameActivity`/`TypingGameActivity` before assuming any change is
+  needed here.
+- Word dictionaries (base English + 10 bundled second-language lists +
+  tech/slang/names packs) are **all inline JS string literals, eagerly
+  parsed** — not lazily fetched. **Contradicts the plan's §P1.4 claim that
+  "the full dictionary is already lazily fetched — confirm and don't regress
+  it."** There is no `fetch()` call anywhere in the file (zero grep hits).
+  If dictionary lazy-loading is wanted for cold-start budget, it doesn't
+  exist yet and would need to be built, changing how `applyDict()`/`ACTIVE_WORDS`
+  work.
+
+### 6.4 Core logic locations (for P0.4's headless harness)
+
+| Feature | Function(s) | Lines |
+|---|---|---|
+| Autocorrect / spell scoring | `TYPO`, `editDistCap` (banded Levenshtein), `bestCorrection`, `KEY_ADJ`, `isAdjSub`, `fatFingerFix`, `applyDict`, `wordRank`, `correctionFor`, `autocorrectWord` | 1745-1882 |
+| Glide/swipe decode | `glideLetterCenters`, `resamplePoly`, `decodeGlide` (coverage + path-shape + frequency scoring), `showGlideRibbon`, `commitGlideWord` | 4265-4436 |
+| Swipe gesture plumbing | `attachSwipeGesture` | 4466-4592 |
+| Auto-pair bracket/quote | `PAIRS`, `CLOSERS`, `autoPairHandle(ch)` | 2123-2137 |
+| Code-mode symbol/variant matching | `CODE_SYMS`, `CODE_VARS` (F→false, T→true, N→null, U→undefined, C→const, L→let, R→return, I→import, E→export) | 1731-1733, consumer 2234-2238 |
+| List-continue | `handleListContinue()` | 2260-2282 |
+| **Inline calculator** | **does not exist** — see §0 | — |
+
+### 6.5 Accessibility — confirmed near-zero, worse than "no ARIA"
+
+- `role=` : **0 occurrences** in the entire file.
+- `aria-` : **2 occurrences total**, both `aria-hidden="true"` on decorative
+  icon SVGs — i.e. the only existing ARIA usage actively **hides** icons from
+  assistive tech, it doesn't label anything.
+- No `tabindex`, no `<label>`, no live regions. Keys are plain `<div>`s with
+  click/touch handlers only.
+- **P4.1 is a from-scratch build, not an enhancement pass.**
+
+---
+
+## 7. Config surface (`KbConfig.kt` / `SettingsActivity.kt` / `PreviewBridge.kt`)
+
+### 7.1 Two independently-maintained JSON builders — already drifting
+
+- **Settings/preview**: `KbConfig.buildPreviewJson(p, aiAvailable)`
+  (`KbConfig.kt:42-136`), called from `SettingsActivity.refreshPreview()`.
+- **Real IME**: `HorizKeebService.buildConfigJson()` (`:1340-1439`), called
+  from `pushConfig()`.
+
+Both are hand-written string builders reading the same `"clackpad_prefs"`
+keys, meant to stay in lock-step. **Confirmed divergences today:**
+- `buildConfigJson()` includes `snippets` and `codeMode`; `buildPreviewJson()`
+  has **neither** — Snippets and Code Mode can't be felt in the Settings
+  preview at all.
+- `chinEdit` is hardcoded `true` in preview vs `false` in the real IME
+  (intentional — sticker drag affordance — but a manually-kept-in-sync
+  literal with no shared source of truth).
+- `aiAvailable` computation differs: preview only checks on-device
+  `AiEngine.isSupported()`; the real service also OR's in BYO-enabled and
+  local-model-enabled. **Preview can under-report AI availability** for the
+  two opt-in paths even though Settings lets you configure them.
+- **No schema or test asserts field parity between the two builders.** Any
+  future `[CFG]` key added to one and forgotten in the other (§8.3 of the
+  plan) will silently desync with nothing catching it. Worth a harness test
+  once P0.4 lands (assert both builders emit the same key set for a given
+  prefs snapshot).
+
+### 7.2 Settings-backed keys — ~80 reachable from the UI, plus dead ones
+
+Full enumeration lives in the raw recon transcript (organized by Settings
+section: Setup, Keys & Layout, Appearance, Trackpad, Typing, Feedback, My
+GIFs, AI, Advanced/Pro, About). Notable findings:
+
+- **3 fully orphaned prefs** — read by `KbConfig.kt`/`HorizKeebService.kt`
+  but never written by any code path: `trackball_color`, `trackpad_colorway`,
+  `trackball_chrome`. (The UI actually writes `cursor_color`/`cursor_ring`
+  instead — those work; the three orphans are dead reads with no writer.)
+- **1 dead shadow key**: `mod_symbols_s` — written by a `carSelect(...)` call
+  but never read back anywhere; the real value comes from the paired
+  `mod_symbols` boolean.
+- `one_hand_mult` is **not settable from the Settings UI at all** — only
+  written by the live keyboard's own bridge (`setOneHand()`) when the user
+  cycles the one-hand icon on the keyboard itself.
+
+### 7.3 Backup/restore — exists, but as an unscoped raw dump
+
+`configJson()`/`importConfigFrom()` (`SettingsActivity.kt:2591-2670`) do a
+**generic dump/restore of the entire `SharedPreferences` map**, not a curated
+field list. Because it's unscoped:
+- Nothing from §7.2 can be "orphaned by omission" — the mechanism can't miss
+  a key.
+- But it **will** export/import `key_sound_custom` (a local absolute file
+  path — meaningless after reinstall/device change), internal bookkeeping
+  like `tutorial_seen`, and the dead `mod_symbols_s`.
+- **It exports/imports `pro_unlocked` directly**, with no special-casing —
+  a hand-edited or shared config file can set `pro_unlocked:true` and grant
+  Pro without going through `BillingManager` at all. This is a real gap, not
+  hypothetical — flagging for whoever owns billing integrity, independent of
+  this plan's scope.
+
+### 7.4 Pro-gating — a single boolean, weakly enforced
+
+`pro_unlocked` is set **only** by `BillingManager.kt:109-110` on verified
+purchase/restore. The gating pattern is **not** "hide the Settings control" —
+every picker/toggle stays interactive regardless of `pro_unlocked`. The one
+concrete enforcement point found in Kotlin, identical in both JSON builders:
+```kotlin
+val chinShown = chinOn || !pro   // watermark chin forced on until Pro
+```
+Most other advertised "Pro perks" (custom colours, key sounds, trackball
+chrome finishes, AI tools) are **not enforced anywhere in Kotlin** as of this
+recon — they render/function today regardless of `pro_unlocked`. Relevant if
+any Phase 6/7 work is meant to be Pro-gated per §8.3 of the plan — there's no
+established `proNow`-clamp pattern to imitate; check with the user before
+inventing one.
+
+### 7.5 Settings search — does not exist
+
+No search box, no keyword/synonym index on any setting row. Navigation is a
+flat 10-item home list → section drill-down. Any `[CFG]` key added per §8.3
+of the plan ("a settings-search synonym") has **no existing mechanism to hook
+into** — that requirement is currently unsatisfiable as written and should be
+either descoped or built as new infrastructure, which is a bigger lift than
+the plan implies for a single new key.
+
+### 7.6 Per-app override / privacy-tier system — does not exist (repeats §0)
+
+Confirmed via full-package grep: no `AppProfile`, no per-package pref
+namespace, no `PackageManager`-keyed table anywhere. The only package
+matching in the app is `CODE_PACKAGES.any { pkg.contains(it) }` for code-aware
+mode (`HorizKeebService.kt:66-71`) — a **plain substring match**, not a
+whole-dot-segment match, and it only toggles the code-symbol strip, never any
+accent/colour. P2.4 and P5.3 both need this matcher to reject bad matches like
+`notcom.github.evil` — write a proper segment-anchored matcher (e.g. split on
+`.` and compare segment-for-segment, or anchor with `^`/`.` boundaries), don't
+reuse `contains()`.
+
+---
+
+## 8. Cross-cutting corrections to the plan text
+
+1. **§0.4 table** — `PreviewBridge.kt`'s role description ("No-op JS bridge
+   for the preview") undersells it: most methods are no-ops, but
+   `onStickersChanged`, `moveCursorVert`/`padScroll` (Settings-list scroll
+   repurposing), haptics, and cursor/text manipulation on the preview
+   `EditText` are real, non-trivial behavior. Treat it as "the preview's
+   bridge implementation," not literally a no-op stub, when touching it.
+2. **§8.2 "delete unused bridge methods found in P0.1"** — none found unused
+   on the *real* bridge. Three methods on `PreviewBridge` specifically
+   (`setOneHanded`, `setCodeMode`, `aiNextWords`) look like dead legacy
+   stubs and are reasonable deletion candidates, but confirm no JS call site
+   depends on them existing (even as a no-op) before removing — a
+   `bridge.setCodeMode?.(...)`-style optional call would silently no-op
+   either way, but an unconditional call without a null-guard would throw if
+   removed.
+3. **P0.4's calculator test target doesn't exist** — see §0. Either drop that
+   bullet from P0.4's DoD or confirm with the user whether a calculator was
+   expected/planned elsewhere and got cut.
+4. **P1.4's "dictionary is already lazily fetched"** — false; it's eager and
+   inline (§6.3). If cold-start P1.4 work is scoped to *confirm and not
+   regress* lazy dictionary loading, there's nothing to confirm — it needs to
+   be **built** if dictionary weight turns out to matter for the P0.3 cold-start
+   budget once real numbers come back from the device.
+5. **P2.4 "today app profiles only override accent colour... extend the
+   profile model"** — there is no profile model today at all (§7.6). This is
+   new-build work, not an extension.
