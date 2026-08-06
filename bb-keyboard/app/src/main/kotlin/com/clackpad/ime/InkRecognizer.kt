@@ -32,7 +32,7 @@ object InkRecognizer {
     fun recognize(ctx: Context, payload: String, onResult: (String) -> Unit, onError: () -> Unit) {
         val ink = runCatching { buildInk(payload) }.getOrNull()
         if (ink == null) { main.post { onError() }; return }
-        ensureModel {
+        ensureModel(ctx) {
             if (!it) { main.post { onError() }; return@ensureModel }
             runCatching {
                 val recognizer = DigitalInkRecognition.getClient(
@@ -47,15 +47,26 @@ object InkRecognizer {
         }
     }
 
-    private fun ensureModel(cb: (Boolean) -> Unit) {
+    private fun ensureModel(ctx: Context, cb: (Boolean) -> Unit) {
         if (ready) { cb(true); return }
         runCatching {
             val mm = RemoteModelManager.getInstance()
             mm.isModelDownloaded(model).addOnSuccessListener { downloaded ->
                 if (downloaded) { ready = true; cb(true) }
-                else mm.download(model, DownloadConditions.Builder().build())
-                    .addOnSuccessListener { ready = true; cb(true) }
-                    .addOnFailureListener { cb(false) }
+                else {
+                    // P2.5 — this SDK (ML Kit Digital Ink) opens the actual connection
+                    // internally; mm.download(...) is the earliest hook this app's code
+                    // has, so the audit witness fires right before calling it (there is
+                    // no finer-grained "request about to fire" callback ML Kit exposes
+                    // here — unlike AiEngine's DownloadCallback.onDownloadStarted).
+                    NetworkAudit.record(ctx, "InkRecognizer.modelDownload", "google-mlkit-digitalink-model-host")
+                    // P2.5b — light the on-keyboard indicator; matching stop() is in
+                    // BOTH listeners below so it can never get stuck lit.
+                    NetworkIndicator.start()
+                    mm.download(model, DownloadConditions.Builder().build())
+                        .addOnSuccessListener { NetworkIndicator.stop(); ready = true; cb(true) }
+                        .addOnFailureListener { NetworkIndicator.stop(); cb(false) }
+                }
             }.addOnFailureListener { cb(false) }
         }.onFailure { cb(false) }
     }

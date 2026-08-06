@@ -1309,6 +1309,11 @@ class SettingsActivity : Activity() {
         if (url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
             toast("Enter a valid model URL first."); return
         }
+        // P2.5 — runtime audit witness, debug builds only. Logged BEFORE
+        // DownloadManager.enqueue() fires the request; host only, never the
+        // full user-supplied URL (path/query could be arbitrary user input).
+        NetworkAudit.record(this, "SettingsActivity.downloadModel",
+            runCatching { Uri.parse(url).host ?: "(no host)" }.getOrDefault("(unparsable)"))
         val dm = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
         val partName = "models/local.task.part"
         java.io.File(getExternalFilesDir(null), partName).also { it.parentFile?.mkdirs(); if (it.exists()) it.delete() }
@@ -1321,11 +1326,30 @@ class SettingsActivity : Activity() {
         }
         val id = runCatching { dm.enqueue(req) }.getOrElse { toast("Couldn't start download."); return }
         statusTv.setTextColor(ACCENT)
-        pollModelDownload(dm, id, statusTv)
+        // P2.5b — light the on-keyboard network indicator for the span of this
+        // download. DownloadManager runs it out-of-process, so there's no
+        // single try/finally to wrap it in — instead onDone below is guaranteed
+        // to fire exactly once (success, failure, or giving up because the
+        // user navigated away) via the indicatorStopped guard, so a second
+        // call from a later poll can never double-decrement NetworkIndicator's
+        // counter and prematurely turn off an unrelated concurrent operation.
+        NetworkIndicator.start()
+        var indicatorStopped = false
+        val stopIndicatorOnce: () -> Unit = {
+            if (!indicatorStopped) { indicatorStopped = true; NetworkIndicator.stop() }
+        }
+        pollModelDownload(dm, id, statusTv, stopIndicatorOnce)
     }
 
-    private fun pollModelDownload(dm: android.app.DownloadManager, id: Long, statusTv: TextView) {
-        if (currentSection != "ai" || !statusTv.isAttachedToWindow) return
+    private fun pollModelDownload(
+        dm: android.app.DownloadManager, id: Long, statusTv: TextView, onDone: () -> Unit
+    ) {
+        if (currentSection != "ai" || !statusTv.isAttachedToWindow) {
+            // Gave up tracking this download (user navigated away) — stop the
+            // indicator rather than risk it getting stuck lit forever; we can
+            // no longer observe whether DownloadManager itself is still going.
+            onDone(); return
+        }
         val q = android.app.DownloadManager.Query().setFilterById(id)
         val c = dm.query(q)
         var reschedule = true
@@ -1336,13 +1360,15 @@ class SettingsActivity : Activity() {
             when (status) {
                 android.app.DownloadManager.STATUS_SUCCESSFUL -> {
                     reschedule = false
+                    onDone()
                     val part = java.io.File(getExternalFilesDir(null), "models/local.task.part")
                     val dest = LocalModelAi.modelFile(this)
                     runCatching { if (dest.exists()) dest.delete(); part.renameTo(dest); LocalModelAi.reset() }
                     statusTv.text = "Status: ready"; toast("Model downloaded."); showSection("ai")
                 }
                 android.app.DownloadManager.STATUS_FAILED -> {
-                    reschedule = false; statusTv.text = "Status: download failed"; statusTv.setTextColor(RED)
+                    reschedule = false; onDone()
+                    statusTv.text = "Status: download failed"; statusTv.setTextColor(RED)
                 }
                 else -> {
                     val pct = if (total > 0) (sofar * 100 / total).toInt() else 0
@@ -1352,7 +1378,7 @@ class SettingsActivity : Activity() {
             }
         }
         c?.close()
-        if (reschedule) statusTv.postDelayed({ pollModelDownload(dm, id, statusTv) }, 800)
+        if (reschedule) statusTv.postDelayed({ pollModelDownload(dm, id, statusTv, onDone) }, 800)
     }
 
     /** A labelled text field for the bring-your-own-AI config (key field is masked). */
@@ -1414,7 +1440,105 @@ class SettingsActivity : Activity() {
             add(sectionHeader("${rules.size} rule${if (rules.size == 1) "" else "s"}", d))
             rules.forEach { add(privacyRuleRow(it, d)) }
         }
+
+        buildNetworkActivity(d)
     }
+
+    /**
+     * P2.5b — "Privacy activity" view onto the P2.5a network-egress audit log
+     * (`NetworkAudit.kt`). Kept inside the existing Privacy section rather
+     * than a separate screen, per this phase's own house style (P2.1–P2.4
+     * are all here too) — a second privacy-adjacent entry point would just
+     * be more places to look for the same thing.
+     *
+     * This is a LOCAL, on-device log only — nothing rendered here is itself
+     * transmitted anywhere; it exists purely so the user can see, in their
+     * own words, exactly when Clackpad made one of its few opt-in network
+     * calls and to which host. "Clear log" (below) wipes it — matching every
+     * other destructive action in this screen, it acts immediately, no
+     * confirmation dialog, same as e.g. "Remove" on a per-app rule above.
+     */
+    private fun buildNetworkActivity(d: Float) {
+        add(sectionHeader("Network activity", d))
+        add(hint("Clackpad makes a network call only for things you explicitly turn on: your own AI endpoint (\"Bring your own AI\"), a model URL you paste in AI settings, or a one-time on-device model download (handwriting recognition, or Gemini Nano / AICore rewriting) the first time you use that feature. Nothing here is transmitted anywhere — this is a log of what already happened, kept only on this device, so you can check it yourself.", d))
+
+        if (!BuildConfig.CLACKPAD_DEBUG_METRICS) {
+            add(hint("Logging below is compiled into debug builds only, so this list isn't one more thing a release build persists about you. This build will always show empty here below, whether or not a call above has ever actually fired.", d))
+        }
+
+        val events = NetworkAudit.readPersisted(this).sortedByDescending { it.atMs }
+        val byoEvents = events.filter { it.site == "RemoteAi.chat" }
+        val modelSites = setOf("SettingsActivity.downloadModel", "AiEngine.downloadFeature", "InkRecognizer.modelDownload")
+        val modelEvents = events.filter { it.site in modelSites }
+
+        add(sectionHeader("Bring-your-own AI", d))
+        val lastByo = byoEvents.firstOrNull()
+        if (lastByo == null) {
+            add(hint("No BYO-AI requests logged.", d))
+        } else {
+            add(networkEventRow(lastByo, d))
+            if (byoEvents.size > 1) add(hint("+ ${byoEvents.size - 1} earlier request${if (byoEvents.size - 1 == 1) "" else "s"} in the log.", d))
+        }
+
+        add(sectionHeader("Model downloads", d))
+        if (modelEvents.isEmpty()) {
+            add(hint("No model downloads logged.", d))
+        } else {
+            modelEvents.take(20).forEach { add(networkEventRow(it, d)) }
+        }
+
+        add(sectionHeader("GIFs", d))
+        add(hint("Clackpad's GIF picker (My GIFs) only ever shows GIFs you've imported into local storage — there is no GIF search and no network call of any kind behind it, so there is nothing to log here, ever.", d))
+
+        add(actionButton("Clear log", d) {
+            NetworkAudit.clear(this)
+            toast("Network activity log cleared.")
+            showSection("privacy")
+        })
+    }
+
+    /** Friendly label for a NetworkAudit.NetworkEvent's raw `site` id — the
+     *  same four strings NetworkAudit.kt's kdoc documents as the definitive
+     *  call-site list. Falls back to the raw id for forward-compat with any
+     *  future site this UI hasn't been updated to name yet. */
+    private fun networkAuditSiteLabel(site: String): String = when (site) {
+        "RemoteAi.chat" -> "Bring-your-own AI request"
+        "SettingsActivity.downloadModel" -> "On-device model download (pasted URL)"
+        "AiEngine.downloadFeature" -> "On-device AI feature download (Gemini Nano / AICore)"
+        "InkRecognizer.modelDownload" -> "Handwriting recognition model download"
+        else -> site
+    }
+
+    /** One logged network-egress event: a compact read-only card with a
+     *  friendly label, timestamp, and destination host (never the full
+     *  endpoint URL/path/query — NetworkAudit.record only ever stores a bare
+     *  host, see its kdoc). There is no per-row delete; "Clear log" in
+     *  [buildNetworkActivity] wipes the whole log at once. */
+    private fun networkEventRow(ev: NetworkAudit.NetworkEvent, d: Float): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#101018")); cornerRadius = 12*d
+                setStroke((1*d).toInt(), Color.parseColor("#23202F"))
+            }
+            setPadding((14*d).toInt(), (10*d).toInt(), (14*d).toInt(), (10*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (8*d).toInt() }
+        }
+        card.addView(TextView(this).apply {
+            text = networkAuditSiteLabel(ev.site); textSize = 14f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+        })
+        card.addView(TextView(this).apply {
+            text = "${formatAuditTime(ev.atMs)}  ·  ${ev.host}"; textSize = 12f; setTextColor(SUB)
+        })
+        return card
+    }
+
+    /** "MMM d, yyyy HH:mm" in the device's local time/format conventions. */
+    private fun formatAuditTime(atMs: Long): String =
+        if (atMs <= 0L) "unknown time"
+        else android.text.format.DateFormat.format("MMM d, yyyy HH:mm", atMs).toString()
 
     /** One app's rule: label/package header + Remove, then two independent toggles. */
     private fun privacyRuleRow(rule: AppPrivacyRule, d: Float): View {

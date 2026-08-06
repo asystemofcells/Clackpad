@@ -33,6 +33,22 @@ See `scripts/extract_logic.mjs` for what's extracted and why, and
 `tests/*.test.js` for coverage. These are regression snapshots of current
 behavior, not a claim that it's optimal.
 
+## Network egress allowlist (no device or build needed)
+
+"No new network egress. Ever." is Clackpad's core differentiator. A static
+guard greps the whole Kotlin tree for network-capable API usage
+(`HttpURLConnection`, `.openConnection(`, `DownloadManager`, OkHttp/Retrofit/
+Volley, raw sockets, …) and fails if any match falls outside the small,
+individually-justified allowlist of confirmed legitimate call sites:
+
+```bash
+./scripts/audit_network_calls.sh
+```
+
+See the script's header comment for the current allowlist and why each entry
+is on it, and `docs/ARCHITECTURE_NOTES.md` / `docs/BRIDGE.md` for the full
+network-call-site audit it was derived from.
+
 ## Do not touch
 
 - **Signed-release / Play Billing config** once set — don't churn it.

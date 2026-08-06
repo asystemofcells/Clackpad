@@ -1104,8 +1104,26 @@ body.bb-private-mode .bbkb{box-shadow:inset 0 0 0 5px rgba(255,176,32,.65);}
 body.bb-private-mode .lport-cv{box-shadow:inset 0 0 0 5px rgba(255,176,32,.65);}
 .bbvoice-mic.disabled{opacity:.4;pointer-events:none;}
 
+/* P2.5b — small network-activity dot. Lit ONLY while a real, teammate-audited
+   egress call (BYO-AI request, local-model download, or an ML Kit on-device
+   model download — see window.setNetworkActive below) is actively in flight;
+   never during normal typing, on-device-only AI, glide, dictation, or
+   translation. Fixed like .bbprivate above (survives portrait↔landscape
+   rebuilds without being recreated) but deliberately tiny + corner-placed
+   near the chin/fret band rather than a banner — this fires during ordinary,
+   user-initiated actions (not a privacy violation), so it should read as
+   "present but quiet," the opposite tone of the amber .bbprivate alert.
+   pointer-events:none so it never steals a tap. */
+.bbnetdot{position:fixed;right:12px;bottom:8px;z-index:9999;width:13px;height:13px;
+  border-radius:50%;background:#3ddc84;
+  box-shadow:0 0 0 3px rgba(61,220,132,.28),0 0 7px rgba(61,220,132,.85);
+  display:none;pointer-events:none;animation:bbnetPulse 1.1s ease-in-out infinite;}
+.bbnetdot.show{display:block;}
+@keyframes bbnetPulse{0%,100%{opacity:1}50%{opacity:.4}}
+
 @media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half,.bbk,.bbnk,.lport-key{transition:none;}
-  .bbprivate{animation:none;}}
+  .bbprivate{animation:none;}
+  .bbnetdot{animation:none;}}
 </style>
 </head>
 <body>
@@ -1137,6 +1155,13 @@ body.bb-private-mode .lport-cv{box-shadow:inset 0 0 0 5px rgba(255,176,32,.65);}
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10V8a6 6 0 0 1 12 0v2"/><rect x="4" y="10" width="16" height="11" rx="2.5"/></svg>
   <span>Private field</span>
 </div>
+
+<!-- P2.5b — small network-activity dot. Lit ONLY while a real egress call
+     (BYO-AI request / model download) from window.setNetworkActive(on) is in
+     flight — see the .bbnetdot CSS above and the script below. Deliberately
+     tiny and corner-placed (not a banner like #bbprivate) since this fires
+     during ordinary, user-initiated actions, not a privacy violation. -->
+<div class="bbnetdot" id="bbnetdot" aria-hidden="true" title="Network activity"></div>
 
 <script>
 /* ── landscape layout ───────────────────────── */
@@ -1190,6 +1215,26 @@ function setPrivateMode(on){
   applyPrivateModeUi();
 }
 window.setPrivateMode=setPrivateMode;
+
+/* ── P2.5b — network-activity indicator ─────────────
+   Pushed from Kotlin (NetworkIndicator.kt, attached to the live
+   HorizKeebService in onCreate/onDestroy) immediately BEFORE each of the
+   app's real, teammate-audited network calls starts — RemoteAi's BYO-AI
+   request, SettingsActivity's pasted-URL local-model download, or either ML
+   Kit on-device model download (handwriting recognition / GenAI rewriting) —
+   and again the instant it completes or errors, via try/finally or the
+   operation's own completion callback so it can never get stuck lit. Never
+   pushed for normal typing, on-device-only AI inference, glide, dictation, or
+   translation — those stay entirely on-device and never touch this. Purely a
+   visibility signal; unlike PRIVATE_MODE above it never gates or hides
+   anything client-side. */
+let NETWORK_ACTIVE=false;
+function setNetworkActive(on){
+  NETWORK_ACTIVE = (on===true||on==='true');
+  const dot=document.getElementById('bbnetdot');
+  if(dot) dot.classList.toggle('show', NETWORK_ACTIVE);
+}
+window.setNetworkActive=setNetworkActive;
 
 /* ── word list (sorted roughly by frequency) ──────── */
 const WORDS=("the of and a to in is it that have for on are with he was as at be this but his by from "+

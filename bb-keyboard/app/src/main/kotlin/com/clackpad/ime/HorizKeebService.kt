@@ -674,7 +674,7 @@ class HorizKeebService : InputMethodService() {
             if (currentPrivateMode) return
             val p = prefs()
             if (RemoteAi.enabled(p)) {
-                RemoteAi.rewrite(RemoteAi.configFrom(p), text, tone,
+                RemoteAi.rewrite(this@HorizKeebService, RemoteAi.configFrom(p), text, tone,
                     { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
                 return
             }
@@ -697,7 +697,7 @@ class HorizKeebService : InputMethodService() {
             if (currentPrivateMode) return
             val p = prefs()
             if (RemoteAi.enabled(p)) {
-                RemoteAi.complete(RemoteAi.configFrom(p), context,
+                RemoteAi.complete(this@HorizKeebService, RemoteAi.configFrom(p), context,
                     { jsCall("onAiComplete", jsonStringArray(listOf(it))) },
                     { jsCall("onAiComplete", "[]") })
                 return
@@ -947,6 +947,11 @@ class HorizKeebService : InputMethodService() {
         val dm = resources.displayMetrics
         ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
         ShizukuMouseController.connect(this)
+        // P2.5b — attach the on-keyboard network-activity indicator's actual
+        // push target (RemoteAi/SettingsActivity/AiEngine/InkRecognizer don't
+        // hold a HorizKeebService reference, only a plain Context — see
+        // NetworkIndicator.kt's kdoc). Detached in onDestroy.
+        NetworkIndicator.attach { on -> jsCall("setNetworkActive", on.toString()) }
         loadClipHistory()
         purgeExpiredClips()   // P2.2 — sweep point #1: whatever expired while the IME was gone
         registerClipListener()
@@ -1615,6 +1620,8 @@ class HorizKeebService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        // P2.5b — stop pushing into a WebView that's about to be gone.
+        NetworkIndicator.detach()
         hideOverlay()
         stopAmbientGlyph()
         runCatching { soundPool?.release() }; soundPool = null

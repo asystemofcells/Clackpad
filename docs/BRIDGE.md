@@ -69,12 +69,12 @@ both rows below.
 | `aiRequestSupport` | — → `Unit` (async `onAiSupport`) | — | none |
 | `textBeforeCursor` | `n: Int` (clamped 1–2000) → `String` | — | **Returns field content to JS**, used as AI context. **P2.1: returns `""` while `currentPrivateMode` is true** (password field / incognito imeOptions flag / P2.4 force-incognito app rule) — independent of whether JS itself chose not to call it. |
 | `textAfterCursor` | `n: Int` (clamped 1–2000) → `String` | — | Used for AI context AND (separately) auto-pair overtype detection. **P2.1: returns `""` while `currentPrivateMode` is true**, same as `textBeforeCursor`. JS's auto-pair caller does not additionally gate this client-side (see `keyboard.html` `autoPairHandle` comment) — it relies on this Kotlin-side `""` and degrades gracefully (stops overtype-stepping, still inserts a fresh pair). |
-| `aiRewrite` | `text: String, tone: String` → `Unit` (async `onAiRewrite`/`onAiError`) | — | May route to a BYO remote endpoint (opt-in, user-configured) — the one legitimate network egress path besides Tenor GIF search and ML Kit model download. On-device/local-model paths never leave the device. **P2.1: no-ops entirely while `currentPrivateMode` is true** (no network call, no on-device inference, no callback fires). |
+| `aiRewrite` | `text: String, tone: String` → `Unit` (async `onAiRewrite`/`onAiError`) | — | May route to a BYO remote endpoint (opt-in, user-configured) — see P2.5 below for the definitive network-call-site list (this doc previously said "besides Tenor GIF search"; **P2.5 confirmed Tenor GIF search does not exist anywhere in this codebase — that was a stale/incorrect claim in this file, not a real feature**; corrected here). On-device/local-model paths never leave the device. **P2.1: no-ops entirely while `currentPrivateMode` is true** (no network call, no on-device inference, no callback fires). |
 | `aiComplete` | `context: String` → `Unit` (async `onAiComplete`) | — | Same routing/privacy notes as `aiRewrite`. **P2.1: no-ops while `currentPrivateMode` is true**, same as `aiRewrite`. |
 | `gifList` | — → `String` (JSON array) | — | Lists locally-imported GIF filenames only; no network. |
 | `insertGif` | `name: String` → `Unit` | — | Reads a local file, served via `FileProvider`; path-containment-checked against `gifsDir()`. |
 | `insertSignature` | `dataUrl: String` → `Unit` | — | Decodes and writes a local PNG file; no network. |
-| `recognizeInk` | `payload: String` → `Unit` (async `onInkResult`) | — | Runs ML Kit Digital Ink recognition on-device; the model itself may require a one-time download (the one legitimate ML Kit egress path). |
+| `recognizeInk` | `payload: String` → `Unit` (async `onInkResult`) | — | Runs ML Kit Digital Ink recognition on-device; the model itself may require a one-time download (one of two ML Kit SDK-internal egress paths — see P2.5 below for the full list). |
 
 **None flagged as unused** — every method has at least one JS call site
 (cross-checked in Phase 0 recon). Nothing removed this phase.
@@ -92,6 +92,7 @@ table above.
 | JS function | Called with | When | Purpose |
 |---|---|---|---|
 | `setPrivateMode` | `on: Boolean` | `HorizKeebService.onStartInputView`, on every field focus change (after `pushFieldAction`); re-sent from `makeKeyboardWebView`'s `onPageFinished` so a freshly built WebView's very first field focus isn't missed (the first push can silently no-op if the page hadn't finished loading yet). | **P2.1.** Tells `keyboard.html` the focused field is privacy-sensitive (password field, `IME_FLAG_NO_PERSONALIZED_LEARNING` / incognito, or a P2.4 force-incognito app rule) so it can show the "Private field" indicator and hide/disable the AI tab, AI button/toolbar/sheet, sentence-completion chip, and voice-dictation start. This is a best-effort UX layer only — the real boundary is Kotlin checking `currentPrivateMode` inside each `@JavascriptInterface` method (see the table above). |
+| `setNetworkActive` | `on: Boolean` | `NetworkIndicator.start()`/`stop()` — called from `RemoteAi.chat` (wrapped in try/finally around the BYO-AI HTTP request), `SettingsActivity.downloadModel`/`pollModelDownload` (start before `DownloadManager.enqueue()`, exactly-once stop on the poll's success/failure/give-up paths), `AiEngine`'s ML Kit GenAI `DownloadCallback` (`onDownloadStarted` → start, `onDownloadCompleted`/`onDownloadFailed` → stop), and `InkRecognizer.ensureModel` (start before `RemoteModelManager.download(...)`, stop in both its success and failure listeners). `NetworkIndicator` itself is attached to the live `HorizKeebService`'s `jsCall` in `onCreate` and detached in `onDestroy`, and is reference-counted so two overlapping egress calls don't let the first one's completion turn the indicator off early. | **P2.5 (second half).** Lights a small always-present dot (`#bbnetdot`, near the chin/fret band, fixed like `#bbprivate` so it survives layout rebuilds) on `keyboard.html` for exactly the span of a real, teammate-audited network call — never during normal typing, on-device-only AI inference, glide, dictation, or translation, all of which stay entirely on-device and never call `NetworkIndicator.start()`. Purely a visibility signal; unlike `setPrivateMode` it never gates or hides anything client-side. See `NetworkIndicator.kt`'s kdoc for the full call-site list and why it can't just read `HorizKeebService.mainView` directly (three of the four call sites only ever hold a plain `Context`, sometimes literally `SettingsActivity`, not the IME service). |
 
 ## Changes by phase
 
@@ -161,3 +162,56 @@ table above.
   configuration of their own (`pinned` lives inside the existing
   `clip_history` SharedPreferences value, already covered by the existing
   unscoped backup/restore dump).
+- **Phase 2 — P2.5 (first half — enumerate + guard)**: no `@JavascriptInterface`
+  surface changes. Full-repo audit of every network-capable call site found
+  exactly **two** real ones, both already user opt-in and both already
+  documented above: `RemoteAi.kt:59` (`HttpURLConnection` to the BYO-AI
+  endpoint, inside `aiRewrite`/`aiComplete`'s routing) and
+  `SettingsActivity.kt`'s `downloadModel()` (`android.app.DownloadManager`
+  fetch of the user-pasted `localmodel_url`, gating `aiRewrite`/`aiComplete`'s
+  `LocalModelAi` routing once a model is present) — **not** inside
+  `LocalModelAi.kt` itself, which only reads the already-downloaded file; see
+  the P2.5 build report for why that differs from the plan's phrasing. Two
+  further paths are ML Kit SDK-internal downloads this app's code merely
+  triggers and observes via callback, never opens a connection for directly:
+  `AiEngine.kt`'s `ensureReady()` (`DownloadCallback` around GenAI
+  Rewriting/Proofreading's on-device feature download) and
+  `InkRecognizer.kt`'s `ensureModel()` (`RemoteModelManager.download()` for
+  the Digital Ink model, used by `recognizeInk` above). **"Tenor GIF search"
+  does not exist anywhere in this codebase** — `gifList`/`insertGif` above
+  are, and always were, local-file-only; this doc's prior wording implying a
+  live Tenor network path was wrong and has been corrected in place (see
+  those two rows above). Added `NetworkAudit.kt` (not bridge-exposed — pure
+  Kotlin-side debug instrument): `record(ctx, site, host)` /
+  `recent()` / `readPersisted(ctx)` / `clear(ctx)`, gated end-to-end on
+  `BuildConfig.CLACKPAD_DEBUG_METRICS`, wired into all four call sites above
+  (the two real ones pre-request, the two ML Kit ones on their earliest
+  download callback). Added `scripts/audit_network_calls.sh`, a static
+  grep-based allowlist guard (see `README.md`) that fails the moment any new
+  file uses a network-capable API without an explicit, reviewed allowlist
+  entry — the permanent guard against a fifth path appearing unnoticed.
+- **Phase 2 — P2.5 (second half — on-keyboard indicator + Settings activity
+  view)**: no `@JavascriptInterface` surface changes. Added the one new
+  Kotlin → JS push documented above (`setNetworkActive`), a new
+  `NetworkIndicator.kt` (reference-counted attach/detach — see its kdoc) and
+  a new `#bbnetdot` element/CSS/script block in `keyboard.html`, wired around
+  all four real call sites from the first half's audit
+  (`RemoteAi.chat`, `SettingsActivity.downloadModel`, `AiEngine`'s GenAI
+  `DownloadCallback`, `InkRecognizer.ensureModel`) with a `try/finally` or
+  paired-completion-callback `start()`/`stop()` at each, so the dot can never
+  get stuck lit. `scripts/audit_network_calls.sh`'s allowlist gained one more
+  entry, `NetworkIndicator.kt`, for the same reason `NetworkAudit.kt` is on
+  it — its kdoc names "DownloadManager" in prose without ever calling it.
+  Also added a **Settings → Privacy → Network activity** subsection
+  (`SettingsActivity.buildNetworkActivity`, called from the existing
+  `buildPrivacy`, not a new top-level section — kept consistent with where
+  P2.1–P2.4's privacy controls already live) that reads
+  `NetworkAudit.readPersisted(this)` and shows the last BYO-AI request
+  (time + host), all logged model downloads (if any), an explicit "GIFs
+  never touch the network" note (P2.5's own audit found no live GIF-search
+  path — see the P2.5a build report), and a "Clear log" button
+  (`NetworkAudit.clear(this)`). Since `NetworkAudit.record` is itself
+  `BuildConfig.CLACKPAD_DEBUG_METRICS`-gated end to end (release builds never
+  write to it — see the P2.5a entry above), this view says so explicitly
+  in a release build rather than silently rendering an empty list that
+  could read as "proof nothing happened."

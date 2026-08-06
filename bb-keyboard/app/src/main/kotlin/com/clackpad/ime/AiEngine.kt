@@ -177,10 +177,23 @@ class AiEngine private constructor(appContext: Context) {
                         FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING ->
                             runCatching {
                                 download(object : com.google.mlkit.genai.common.DownloadCallback {
-                                    override fun onDownloadStarted(bytesToDownload: Long) {}
+                                    // P2.5 — this SDK (ML Kit GenAI) opens the actual connection
+                                    // internally; there is no call site in this file to wrap "before
+                                    // the request fires" the way RemoteAi/downloadModel are wrapped.
+                                    // onDownloadStarted is the earliest hook ML Kit exposes, so that's
+                                    // where the audit witness fires — after-the-fact from the wire's
+                                    // perspective, but the earliest this app's code can observe it.
+                                    override fun onDownloadStarted(bytesToDownload: Long) {
+                                        NetworkAudit.record(ctx, "AiEngine.downloadFeature", "google-mlkit-genai-model-host")
+                                        // P2.5b — light the on-keyboard indicator; matching stop()
+                                        // is in BOTH terminal callbacks below so it can never get
+                                        // stuck lit (ML Kit guarantees exactly one of the two fires
+                                        // after onDownloadStarted).
+                                        NetworkIndicator.start()
+                                    }
                                     override fun onDownloadProgress(totalBytesDownloaded: Long) {}
-                                    override fun onDownloadCompleted() { onReady() }
-                                    override fun onDownloadFailed(e: com.google.mlkit.genai.common.GenAiException) { onUnavailable() }
+                                    override fun onDownloadCompleted() { NetworkIndicator.stop(); onReady() }
+                                    override fun onDownloadFailed(e: com.google.mlkit.genai.common.GenAiException) { NetworkIndicator.stop(); onUnavailable() }
                                 })
                             }.onFailure { onUnavailable() }
                         else -> onUnavailable()

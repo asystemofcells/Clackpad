@@ -631,6 +631,141 @@ not this checklist.
 - [ ] Curated-preset check lists only installed preset apps, adds nothing without an explicit confirm tap, and is idempotent on a second run
 - [ ] Rules round-trip through Save/Load configuration (backup/restore)
 
+### P2.5 — network egress allowlist + audit log
+
+Prereqs: a **debug** build installed (`adb install -r
+app/build/outputs/apk/debug/app-debug.apk` — debug builds have
+`CLACKPAD_DEBUG_METRICS=true`, which is what gates all logging below; a
+release build must show **zero** log lines and an unchanged
+`network_audit_log` pref for the same steps).
+
+This phase found exactly **two** real app-code network call sites
+(`RemoteAi.kt`'s BYO-AI HTTP request, `SettingsActivity.kt`'s local-model
+`DownloadManager` fetch — see the build report for the full enumeration and
+why the plan's "Tenor GIF search" assumption doesn't correspond to any real
+code) plus two ML Kit SDK-internal model-download paths (`AiEngine.kt`,
+`InkRecognizer.kt`) instrumented via their own completion/progress callbacks.
+`scripts/audit_network_calls.sh` is a static, no-device guard for all of
+this — run it any time from a repo checkout, no build required:
+```bash
+./scripts/audit_network_calls.sh
+```
+It must print `audit_network_calls: OK …` and exit 0 against a clean tree.
+
+1. **Static guard passes clean**: run `./scripts/audit_network_calls.sh`
+   above from repo root. Confirm exit code 0 and the printed allowlist names
+   exactly `RemoteAi.kt`, `SettingsActivity.kt`, `NetworkAudit.kt`.
+2. **Static guard catches a new call site**: temporarily add a throwaway
+   `.kt` file anywhere under `bb-keyboard/app/src/main/kotlin` containing an
+   `HttpURLConnection`/`.openConnection(` call, re-run the script, confirm it
+   exits non-zero and names the exact offending file:line, then delete the
+   throwaway file.
+3. **RemoteAi audit log (debug build)**: enable **Use my own AI endpoint** in
+   Settings → AI with any syntactically valid `https://` endpoint + a dummy
+   key, then trigger **AI Rewrite** or **AI Complete** on some text (the
+   request itself will fail with a bad key/host — that's fine, the log entry
+   fires before the connection attempt). Capture logcat:
+   ```bash
+   adb logcat -s ClackNetworkAudit
+   ```
+   Confirm one `RemoteAi.chat -> <your endpoint's host>` line with a
+   multi-frame Kotlin stack trace, and that the endpoint's **path/query is
+   never printed** — host only.
+4. **Local-model download audit log (debug build)**: in Settings → AI →
+   **Downloadable On-device Model**, paste any `https://…` URL into **Model
+   URL (.task)** and tap **Download model** (a 404/unreachable host is fine —
+   the log entry fires before `DownloadManager.enqueue()`). Confirm a
+   `SettingsActivity.downloadModel -> <host>` line in `adb logcat -s
+   ClackNetworkAudit`.
+5. **Release build stays silent**: repeat steps 3–4 against a **release**
+   build (or a debug build with `CLACKPAD_DEBUG_METRICS` hand-flipped false)
+   and confirm zero `ClackNetworkAudit` lines appear, and
+   `NetworkAudit.readPersisted()` (inspect via a temporary debug hook, or via
+   `adb shell run-as com.clackpad.ime.debug cat
+   shared_prefs/clackpad_prefs.xml` and check the `network_audit_log` key) is
+   unchanged/absent.
+6. **Persistence survives process death**: after step 3 or 4, force-stop the
+   app (`adb shell am force-stop com.clackpad.ime.debug`), relaunch Settings,
+   and confirm `NetworkAudit.readPersisted(context)` (or the raw
+   `network_audit_log` SharedPreferences value, same `adb shell run-as` pull
+   as above) still contains the earlier entry — i.e. it round-tripped through
+   SharedPreferences, not just the in-memory ring buffer.
+
+- [ ] `scripts/audit_network_calls.sh` passes against the clean tree and exits 0
+- [ ] The script correctly fails (non-zero, exact file:line) on an injected new network call site
+- [ ] `RemoteAi.chat` audit log line appears on a BYO-AI request, host-only, with a stack trace
+- [ ] `SettingsActivity.downloadModel` audit log line appears on a model-URL download tap, host-only
+- [ ] No `ClackNetworkAudit` log lines and no `network_audit_log` writes in a release build
+- [ ] Persisted log survives a force-stop / process restart
+
+#### P2.5 (second half) — on-keyboard network indicator + Settings activity view
+
+This half is impossible to verify from the JS test harness or a `gradlew`
+build alone — it needs a real device/emulator to confirm the indicator
+actually lights during a real request and, just as importantly, stays off
+the rest of the time.
+
+7. **Indicator is off during ordinary typing/AI**: open the keyboard in any
+   text field, type normally for a while, then (with BYO-AI OFF and no local
+   model configured, so `aiRewrite`/`aiComplete` route to on-device
+   `AiEngine`/on-device Smart Reply only) trigger AI Rewrite/Complete, draw
+   mode ink recognition (once its model is already downloaded), voice
+   dictation, and glide typing. Confirm the small dot near the bottom-right
+   corner of the keyboard (`#bbnetdot`) never lights up for any of these —
+   they're either on-device inference or pure UI/input, never one of the
+   four real egress paths.
+8. **Indicator lights for a real BYO-AI request**: enable **Use my own AI
+   endpoint** in Settings → AI with a real (or at least reachable)
+   `https://` endpoint + key, return to the keyboard, and tap **AI Rewrite**
+   or **AI Complete**. Confirm the dot lights the moment you tap (or very
+   shortly after) and turns back off once the response (or an error, e.g. a
+   bad key) comes back — it should not stay lit past the request completing,
+   and should not flicker on for on-device-only fallback paths when BYO-AI
+   is off.
+9. **Indicator lights for a local-model download**: in Settings → AI →
+   **Downloadable On-device Model**, paste a real reachable `.task` URL and
+   tap **Download model**. Confirm the dot lights while the download is
+   running (this may be the one case where the keyboard isn't currently
+   shown — reopen it mid-download to check) and turns off once the download
+   finishes (success or failure). Also test navigating away from the AI
+   section mid-download (Settings stops polling at that point) and confirm
+   the dot does not stay stuck on if you reopen the keyboard afterward.
+10. **Indicator lights for the on-device model's own first-time download**:
+    on a device that hasn't yet downloaded the ML Kit Digital Ink model
+    (fresh install, or after clearing the app's data), open the keyboard's
+    draw/handwriting mode and write something. Confirm the dot lights during
+    that one-time model fetch and turns off once recognition is ready to
+    run; repeat the same gesture again and confirm the dot does NOT light
+    the second time (model is already downloaded, `ready` short-circuits).
+11. **Settings → Privacy → Network activity shows real logged events**: on a
+    **debug** build, after steps 8–10 above, open Settings → Privacy and
+    scroll to the new **Network activity** subsection. Confirm: the
+    "Bring-your-own AI" card shows the endpoint's host (not the full URL)
+    and a plausible timestamp from step 8; "Model downloads" lists entries
+    for steps 9 and/or 10 with friendly labels; the "GIFs" note explicitly
+    says GIFs never touch the network (no fabricated GIF entry appears, ever
+    — confirm by trying My GIFs / importing a GIF and checking the log gains
+    no new row for it).
+12. **"Clear log" works**: tap **Clear log** in that same subsection, confirm
+    a confirmation toast, and that the subsection now shows "No BYO-AI
+    requests logged." / "No model downloads logged." Re-trigger one of steps
+    8–10 and confirm a fresh entry reappears (clearing doesn't disable
+    future logging).
+13. **Release build shows the honest empty state**: repeat step 11 on a
+    **release** build (or a debug build with `CLACKPAD_DEBUG_METRICS`
+    hand-flipped false, matching step 5 above). Confirm the subsection shows
+    the explicit "logging is compiled into debug builds only" note plus
+    "No … logged" for every category — never a stale or misleadingly-empty
+    list with no explanation.
+
+- [ ] `#bbnetdot` stays off through normal typing, on-device AI, glide, dictation, and draw-mode recognition once its model is already downloaded
+- [ ] `#bbnetdot` lights during a real BYO-AI request and turns off when it completes or errors
+- [ ] `#bbnetdot` lights during the local-model `DownloadManager` fetch and turns off on completion, failure, or after navigating away mid-download
+- [ ] `#bbnetdot` lights during the Digital Ink model's one-time download and stays off on a repeat recognition once the model is cached
+- [ ] Settings → Privacy → Network activity shows the real logged BYO-AI host + timestamp, model download entries, and an explicit "GIFs never touch the network" note
+- [ ] "Clear log" empties the subsection immediately and future events still log correctly afterward
+- [ ] A release build's Network activity subsection explicitly says logging is debug-build-only rather than silently showing an empty list
+
 ## Phase 3 — platform compliance
 
 *(scaffold — filled in when P3 lands)*

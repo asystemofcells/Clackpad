@@ -1,5 +1,6 @@
 package com.clackpad.ime
 
+import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
@@ -35,44 +36,58 @@ object RemoteAi {
         else        -> "Rephrase the user's message to read better while keeping the meaning and tone. Reply with ONLY the rewritten text."
     }
 
-    fun rewrite(cfg: Config, text: String, tone: String, onResult: (String) -> Unit, onError: (String) -> Unit) =
-        chat(cfg, systemFor(tone), text, 0.6, onResult, onError)
+    fun rewrite(ctx: Context, cfg: Config, text: String, tone: String, onResult: (String) -> Unit, onError: (String) -> Unit) =
+        chat(ctx, cfg, systemFor(tone), text, 0.6, onResult, onError)
 
-    fun complete(cfg: Config, context: String, onResult: (String) -> Unit, onError: (String) -> Unit) =
-        chat(cfg, "Continue the user's text naturally with a SHORT continuation (a few words up to one sentence). Reply with ONLY the continuation — no quotes, no preamble.",
+    fun complete(ctx: Context, cfg: Config, context: String, onResult: (String) -> Unit, onError: (String) -> Unit) =
+        chat(ctx, cfg, "Continue the user's text naturally with a SHORT continuation (a few words up to one sentence). Reply with ONLY the continuation — no quotes, no preamble.",
             context, 0.7, onResult, onError)
 
     private fun chat(
-        cfg: Config, system: String, user: String, temp: Double,
+        ctx: Context, cfg: Config, system: String, user: String, temp: Double,
         onResult: (String) -> Unit, onError: (String) -> Unit
     ) {
         if (cfg.endpoint.isBlank() || cfg.key.isBlank()) {
             main.post { onError("set your AI endpoint & key in Settings") }; return
         }
         Thread {
-            val res = runCatching {
-                val con = (URL(cfg.endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 12_000; readTimeout = 30_000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("Authorization", "Bearer ${cfg.key}")
+            // P2.5b — light the on-keyboard network indicator for exactly the span
+            // of the real HTTP request. start() happens right before the earliest
+            // possible failure inside the try, and the outer finally guarantees a
+            // matching stop() no matter how the request finishes (success, HTTP
+            // error, thrown exception) — it can never get stuck lit.
+            val res = try {
+                runCatching {
+                    NetworkIndicator.start()
+                    // P2.5 — runtime audit witness, debug builds only (BuildConfig.CLACKPAD_DEBUG_METRICS
+                    // gate lives inside NetworkAudit.record itself). Logged BEFORE the request fires,
+                    // host only — never the full endpoint (which may embed a path/query) or the key/body.
+                    NetworkAudit.record(ctx, "RemoteAi.chat", runCatching { URL(cfg.endpoint).host }.getOrDefault("(unparsable)"))
+                    val con = (URL(cfg.endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 12_000; readTimeout = 30_000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Authorization", "Bearer ${cfg.key}")
+                    }
+                    val body = JSONObject().apply {
+                        put("model", cfg.model.ifBlank { "gpt-4o-mini" })
+                        put("temperature", temp)
+                        put("messages", JSONArray().apply {
+                            put(JSONObject().put("role", "system").put("content", system))
+                            put(JSONObject().put("role", "user").put("content", user))
+                        })
+                    }.toString()
+                    con.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    val code = con.responseCode
+                    val stream = if (code in 200..299) con.inputStream else con.errorStream
+                    val resp = stream?.bufferedReader()?.use(BufferedReader::readText) ?: ""
+                    if (code !in 200..299) throw RuntimeException("HTTP $code")
+                    JSONObject(resp).getJSONArray("choices").getJSONObject(0)
+                        .getJSONObject("message").getString("content").trim()
                 }
-                val body = JSONObject().apply {
-                    put("model", cfg.model.ifBlank { "gpt-4o-mini" })
-                    put("temperature", temp)
-                    put("messages", JSONArray().apply {
-                        put(JSONObject().put("role", "system").put("content", system))
-                        put(JSONObject().put("role", "user").put("content", user))
-                    })
-                }.toString()
-                con.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                val code = con.responseCode
-                val stream = if (code in 200..299) con.inputStream else con.errorStream
-                val resp = stream?.bufferedReader()?.use(BufferedReader::readText) ?: ""
-                if (code !in 200..299) throw RuntimeException("HTTP $code")
-                JSONObject(resp).getJSONArray("choices").getJSONObject(0)
-                    .getJSONObject("message").getString("content").trim()
+            } finally {
+                NetworkIndicator.stop()
             }
             main.post {
                 res.fold(
