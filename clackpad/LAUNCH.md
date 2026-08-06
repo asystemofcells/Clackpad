@@ -5,7 +5,7 @@ track and turning on the one-time **Clackpad Pro** in-app purchase.
 
 Key facts:
 - **applicationId / package:** `xyz.mdhv.clackpad`
-- **versionCode:** 42  **versionName:** 1.0.0 (bump `versionCode` for every upload, in `app/build.gradle.kts`)
+- **versionCode:** 43  **versionName:** 1.0.0 (bump `versionCode` for every upload, in `app/build.gradle.kts`)
 - **In-app product id:** `clackpad_pro` (must match `BillingManager.PRO_SKU`)
 - **Privacy policy URL:** https://mdhv.xyz/clackpad/privacy
 - **Data safety page:** https://mdhv.xyz/clackpad/data-safety

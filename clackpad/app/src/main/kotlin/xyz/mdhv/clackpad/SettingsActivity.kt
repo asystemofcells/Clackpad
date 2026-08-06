@@ -136,10 +136,21 @@ class SettingsActivity : Activity() {
     /** Wraps an option icon with a tiny accent pill badge (e.g. "2x") pinned to its
      *  top-right corner, so a double-tap gesture reads as double-tap, not single. */
     private fun badgedIcon(icon: ImageView, badge: String, d: Float): android.widget.FrameLayout {
+        // The badge used to be pushed outside the frame with NEGATIVE margins, so it
+        // overflowed this view's bounds and the enclosing segment (which clips its
+        // children) sliced the pill off — the "2x" on Alt Symbol Gesture came out
+        // cropped. Instead the frame carries symmetric padding the size of the
+        // overhang: the badge sits INSIDE its own bounds at the top-right, the icon
+        // stays optically centred, and no ancestor can clip it.
+        val pad = (7*d).toInt()
+        val iconSize = (icon.layoutParams?.width ?: ViewGroup.LayoutParams.WRAP_CONTENT)
+        val iconH = (icon.layoutParams?.height ?: ViewGroup.LayoutParams.WRAP_CONTENT)
         return android.widget.FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            addView(icon)
+            setPadding(pad, pad, pad, pad)
+            clipChildren = false; clipToPadding = false
+            addView(icon, android.widget.FrameLayout.LayoutParams(iconSize, iconH, Gravity.CENTER))
             addView(TextView(this@SettingsActivity).apply {
                 text = badge
                 setTextColor(Color.WHITE)
@@ -151,7 +162,7 @@ class SettingsActivity : Activity() {
                 background = GradientDrawable().apply { cornerRadius = 100f; setColor(ACCENT) }
                 layoutParams = android.widget.FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { gravity = Gravity.TOP or Gravity.END; topMargin = (-4*d).toInt(); marginEnd = (-6*d).toInt() }
+                ).apply { gravity = Gravity.TOP or Gravity.END }
             })
         }
     }
@@ -2023,7 +2034,7 @@ class SettingsActivity : Activity() {
         // reference a "dev" tab the Dev panel removal already deleted, which
         // would render as a dead/blank slot for anyone who never touched this
         // picker.
-        val defaultTabs = listOf("clip","gif","sym","ai","xform","macro","sticker")
+        val defaultTabs = listOf("clip","gif","sym","ai","sticker","voice","sign")
         fun current(): MutableList<String> {
             val csv = prefs.getString("nav_fixed_tabs", "") ?: ""
             val list = if (csv.isBlank()) defaultTabs
@@ -2344,13 +2355,13 @@ class SettingsActivity : Activity() {
             Opt("icon","Icon Only", seg = "Icon"),
             Opt("text","Text Only", seg = "Text")
         ), d, "How the bottom bar (Clipboard, GIFs, Symbols, AI, Stickers, Voice, Sign, Done) labels its tabs."))
-        add(carSelect(null, "nav_bar_layout", "vscroll", listOf(
+        add(carSelect(null, "nav_bar_layout", "hfixed", listOf(
             Opt("hscroll","Horizontal Scroll", seg = "Scroll"),
             Opt("vscroll","Vertical Scroll", seg = "Vertical"),
             Opt("hfixed","Horizontal Fixed", seg = "Fixed 7")
-        ), d, "Ten tabs no longer fit one comfortable row. Vertical Scroll (default): every tab in a scrollable column on the left, Back pinned at the bottom. Horizontal Scroll: every tab at a natural width along the bottom, swipe to reach the rest. Horizontal Fixed: pick exactly 7 tabs below to keep the classic single row.",
+        ), d, "Ten tabs no longer fit one comfortable row. Horizontal Fixed (default): the classic single row along the bottom with Done at the right — pick exactly 7 tabs below. Horizontal Scroll: every tab at a natural width, swipe to reach the rest. Vertical Scroll: every tab in a scrollable column on the left, Done pinned at the bottom.",
             onPick = { reRenderSection() }))
-        if ((prefs.getString("nav_bar_layout", "vscroll") ?: "vscroll") == "hfixed") {
+        if ((prefs.getString("nav_bar_layout", "hfixed") ?: "hfixed") == "hfixed") {
             add(navTabsPicker(d))
         }
 

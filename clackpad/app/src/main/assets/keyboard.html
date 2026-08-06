@@ -1370,16 +1370,21 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 
 /* Bottom nav — three user-selectable layouts (Settings > Tools Panel Nav),
    since ten tabs no longer fit one comfortable fixed-width row:
-    hfixed  (default look, unmarked) — the classic single row, equal widths,
-             but capped to the 7 tabs the user picked (see navFixedTabs)
+    hfixed  (DEFAULT — the reference design) — one row, equal widths, capped to
+             the 7 tabs the user picked (see navFixedTabs), Done at the right
     hscroll — every tab at a natural width, bar scrolls horizontally
-    vscroll — every tab in a scrollable column, Back pinned at the bottom */
-.cpclip-nav{flex:0 0 auto;display:flex;align-items:stretch;height:158px;box-sizing:border-box;padding-bottom:10px;
+    vscroll — every tab in a scrollable column, Done pinned at the bottom */
+.cpclip-nav{flex:0 0 auto;display:flex;align-items:stretch;height:168px;box-sizing:border-box;padding-bottom:10px;
   background:#000;border-top:1px solid rgba(255,255,255,.10);}
 .cpclip-navtab{flex:1 1 0;position:relative;display:flex;flex-direction:column;align-items:center;
   justify-content:center;gap:12px;color:#f3f3f5;cursor:pointer;user-select:none;}
+/* Hairline between tabs. At 1px of a 1637-unit canvas this rendered as a
+   sub-pixel smudge and effectively vanished on a real phone (the reference art
+   shows a clear seam), so it's 3 units — still a hairline once scaled. The
+   first tab has no seam on its left: that's the true edge of the bar. */
 .cpclip-navtab::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);
-  width:1px;height:72px;background:rgba(255,255,255,.14);}
+  width:3px;height:88px;background:rgba(255,255,255,.16);border-radius:2px;}
+.cpclip-navtab:first-child::before{display:none;}
 .cpclip-navtab.on{color:var(--v);}
 .cpclip-navtab:active{opacity:.6;}
 /* Ambient "still recording" signal on the Macros nav tab — a pulsing red dot,
@@ -1390,17 +1395,18 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   width:16px;height:16px;border-radius:50%;background:#ff6b6b;
   box-shadow:0 0 0 3px #000;animation:macroRecPulse 1.4s ease-in-out infinite;}
 @keyframes macroRecPulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.55;transform:scale(.82);}}
-.cpnav-ic{height:58px;display:flex;align-items:center;justify-content:center;color:inherit;}
-.cpnav-ic svg{width:56px;height:56px;stroke:currentColor;fill:none;}
-.cpnav-txt{font-size:40px;font-weight:800;letter-spacing:.01em;color:currentColor;}
+.cpnav-ic{height:66px;display:flex;align-items:center;justify-content:center;color:inherit;}
+.cpnav-ic svg{width:64px;height:64px;stroke:currentColor;fill:none;}
+.cpnav-txt{font-size:44px;font-weight:800;letter-spacing:.01em;color:currentColor;}
 .cpnav-lb{font-size:30px;font-weight:500;color:inherit;}
 .cpnav-sym{display:grid;grid-template-columns:repeat(2,auto);gap:2px 9px;align-items:center;justify-items:center;
   font-size:27px;font-weight:700;line-height:1;color:currentColor;}
-/* Left-end Back pill — no divider on its own left (it's the true edge of the
-   bar); the first tab's own ::before divider now separates it from Back. */
-.cpclip-done{flex:0 0 auto;width:214px;margin:16px 16px 16px 16px;position:relative;
+/* Right-end Done key — the filled accent block from the reference art: a
+   softly-rounded rectangle (not a full pill), checkmark over the label, and no
+   divider beside it (its own fill is the separation). */
+.cpclip-done{flex:0 0 auto;width:186px;margin:14px 14px 14px 10px;position:relative;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
-  border-radius:42px;background:var(--v);color:#fff;cursor:pointer;user-select:none;}
+  border-radius:26px;background:var(--v);color:#fff;cursor:pointer;user-select:none;}
 .cpclip-done:active{filter:brightness(1.08);}
 .cpclip-done svg{width:66px;height:66px;stroke:currentColor;fill:none;}
 .cpclip-done span{font-size:32px;font-weight:600;}
@@ -1410,7 +1416,11 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpclip-nav.hscroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;}
 .cpclip-nav.hscroll::-webkit-scrollbar{display:none;}
 .cpclip-nav.hscroll .cpclip-navtab{flex:0 0 176px;}
-.cpclip-nav.hscroll .cpclip-done{position:sticky;left:0;z-index:2;background:#000;}
+/* Done stays reachable while the tabs scroll under it — pinned to the RIGHT
+   edge now that it lives at the end of the bar. The accent fill is its own, so
+   it needs a solid backdrop to stop tabs showing through as they pass beneath. */
+.cpclip-nav.hscroll .cpclip-done{position:sticky;right:0;z-index:2;
+  box-shadow:-14px 0 14px 6px #000;}
 
 /* vscroll — a narrow full-height column: a scrollable list of tabs, with
    Back pinned at the bottom (not scrolling with the rest). */
@@ -8094,7 +8104,7 @@ function buildClipboard(){
   // Icon+text (default), icon-only, or text-only — user preference, applies
   // to the whole bar including Back for a consistent look.
   const navMode=CFG.navLabelMode||'both';
-  const navLayout=CFG.navBarLayout||'vscroll';
+  const navLayout=CFG.navBarLayout||'hfixed';
   function mkNavTab(t){
     const id=t[0], label=t[1], icon=t[2];
     // Recording continues in the background even after the panel closes (see
@@ -8117,7 +8127,7 @@ function buildClipboard(){
   }
   function mkDone(){
     const done=document.createElement('div'); done.className='cpclip-done';
-    done.innerHTML=(navMode!=='text'?IC.back:'')+(navMode!=='icon'?'<span>Back</span>':'');
+    done.innerHTML=(navMode!=='text'?IC.check:'')+(navMode!=='icon'?'<span>Done</span>':'');
     done.addEventListener('click',hideClipboard);
     return done;
   }
@@ -8133,13 +8143,14 @@ function buildClipboard(){
           // Exactly 7 tabs, user-picked (Settings > Tools Panel Nav); falls
           // back to the first 7 if the picker was never touched.
           const chosen=(Array.isArray(CFG.navFixedTabs)&&CFG.navFixedTabs.length)
-            ? CFG.navFixedTabs : ['clip','gif','sym','ai','xform','macro','sticker'];
+            ? CFG.navFixedTabs : ['clip','gif','sym','ai','sticker','voice','sign'];
           const byId={}; NAV_TABS.forEach(t=>{byId[t[0]]=t;});
           return chosen.map(id=>byId[id]).filter(Boolean);
         })()
       : NAV_TABS;   // hscroll: every tab, natural width
-    nav.appendChild(mkDone());
+    // Tabs first, Done LAST — the accent key anchors the right end of the bar.
     tabs.forEach(t=>nav.appendChild(mkNavTab(t)));
+    nav.appendChild(mkDone());
   }
   // vscroll's side column reads as a nav rail and sits on the LEFT, same as the
   // rest of the app's vertical icon rails; the bottom-bar layouts (hscroll/
