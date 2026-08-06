@@ -35,6 +35,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
 
 class HorizKeebService : InputMethodService() {
 
@@ -79,6 +81,19 @@ class HorizKeebService : InputMethodService() {
     // Input mode detected from the focused field's inputType.
     private var currentInputMode = "letters"
     private var currentCodeMode = false
+    /**
+     * P2.1 — true when the currently focused field is privacy-sensitive: a
+     * password field (text or numeric), a field whose host app requested no
+     * personalized learning (Chrome/Firefox incognito set this), or an app
+     * the user force-marked "incognito" via Settings → Privacy (P2.4, see
+     * [AppPrivacyRules.isForceIncognitoApp]). Recomputed on every
+     * [onStartInputView] (i.e. every field focus). Bridge methods that read
+     * field text or start voice dictation MUST check this synchronously and
+     * no-op when true — this is the actual security boundary, not JS's own
+     * (best-effort) gating. A teammate's P2.2 task also reads this from the
+     * clipboard-capture listener.
+     */
+    private var currentPrivateMode = false
     // Orientation the docked WebView was last built for — so we only rebuild on a
     // real flip, not on every input restart (which would reload & flash).
     private var builtLandscape: Boolean? = null
@@ -102,7 +117,12 @@ class HorizKeebService : InputMethodService() {
         // MUST match keyboard.html buildLandPort() LKH:
         // LIPL(10)+FRL(14)+R1(108)+FRL(14)+R2(104)+FRL(14)+R3(108)+BEZELL(18) = 390.
         private const val LANDPORT_CANVAS_H = 390.0
-        // Separator used to serialise the on-device clipboard history list.
+        // Pre-P2.2 separator used to serialise the on-device clipboard history as
+        // a flat list of plain strings. The store is now a JSON array of
+        // {id,text,at,sensitive} objects (see ClipItem/loadClipHistory) -- this
+        // constant is kept only so loadClipHistory() can still parse a history
+        // written by a pre-upgrade build once, and immediately re-save it in the
+        // new format.
         private const val CLIP_SEP = "\u0001"
     }
 
@@ -512,21 +532,62 @@ class HorizKeebService : InputMethodService() {
             return old
         }
 
-        /** Recent clipboard entries as a JSON array of strings (newest first). */
+        /** Recent clipboard entries as a JSON array of
+         *  `{id,text,at,sensitive}` objects (newest first). `at` is the
+         *  capture time in epoch ms; `sensitive` (P2.2 step 3) means the text
+         *  matched a card-number/OTP/high-entropy-token heuristic (see
+         *  ClipSensitivity) and should be rendered masked with an explicit
+         *  reveal tap rather than plain text. Expired items (per the
+         *  `clip_expiry` setting) are purged before this returns — see
+         *  [purgeExpiredClips]. */
         @JavascriptInterface
-        fun clipHistory(): String = jsonStringArray(clipHistory.toList())
+        fun clipHistory(): String {
+            purgeExpiredClips()
+            return clipHistoryJson()
+        }
 
-        /** Remove a single clip from the on-device history. */
+        /** Remove a single clip from the on-device history by [id] (its
+         *  `ClipItem.id`, NOT its text — P2.2 changed this parameter's
+         *  meaning; see docs/BRIDGE.md). */
         @JavascriptInterface
-        fun clipDelete(text: String) {
-            clipHistory.remove(text)
+        fun clipDelete(id: String) {
+            clipHistory.removeAll { it.id == id }
             saveClipHistory()
         }
 
-        /** Clear the entire on-device clipboard history. */
+        /** Clear the entire on-device clipboard history. P2.3 note: this is
+         *  unscoped — it clears pinned items too, same as before P2.3 added
+         *  pinning. Only [purgeExpiredClips] (the passive age-based sweep)
+         *  exempts pinned items; this remains a deliberate, explicit,
+         *  user-initiated "wipe everything" action. */
         @JavascriptInterface
         fun clipClear() {
             clipHistory.clear()
+            saveClipHistory()
+        }
+
+        /** P2.3 — pin/unpin a clip so it's exempt from [purgeExpiredClips]'s
+         *  age-based expiry (see that method's kdoc). [revealed] must be true
+         *  when [pinned] is true and the item is [ClipItem.sensitive] — the
+         *  UI (`keyboard.html`'s `buildClipboard()`) already hides/disables
+         *  the pin action on a masked-and-not-yet-revealed card, but Kotlin
+         *  independently re-checks this as a defense-in-depth backstop (same
+         *  pattern as `currentPrivateMode` gating in other bridge methods)
+         *  rather than trusting the caller. Kotlin has no notion of
+         *  "revealed" on its own — that's an ephemeral, panel-session-only
+         *  JS concept ([revealedClipIds] never crosses the bridge — see
+         *  `keyboard.html`) — so this parameter is the caller's honest report
+         *  of that local state; it's a best-effort check, not a guarantee,
+         *  same caveat as every other JS-reported signal in this bridge.
+         *  Unpinning ([pinned] = false) is always allowed, masked or not —
+         *  there's no secrecy risk in removing a protection. */
+        @JavascriptInterface
+        fun clipPin(id: String, pinned: Boolean, revealed: Boolean) {
+            val idx = clipHistory.indexOfFirst { it.id == id }
+            if (idx < 0) return
+            val item = clipHistory[idx]
+            if (pinned && item.sensitive && !revealed) return
+            clipHistory[idx] = item.copy(pinned = pinned)
             saveClipHistory()
         }
 
@@ -538,9 +599,11 @@ class HorizKeebService : InputMethodService() {
             startActivity(i)
         }
 
-        /** Toggle in-keyboard voice dictation (on-device where available). */
+        /** Toggle in-keyboard voice dictation (on-device where available).
+         *  P2.1: no-op while [currentPrivateMode] is set — defense in depth,
+         *  independent of whether JS itself chose not to call this. */
         @JavascriptInterface
-        fun startVoice() { handler.post { toggleVoice() } }
+        fun startVoice() { if (currentPrivateMode) return; handler.post { toggleVoice() } }
 
         /** Rich haptic feedback with per-type intensity and composition. Also
             plays the selected key click sound (JS calls this when either haptics
@@ -586,20 +649,29 @@ class HorizKeebService : InputMethodService() {
             AiEngine.get(this@HorizKeebService).checkSupport { ok -> jsCall("onAiSupport", ok.toString()) }
         }
 
-        /** Up to [n] chars of text before the cursor — AI context. On-device only. */
+        /** Up to [n] chars of text before the cursor — AI context. On-device only.
+         *  P2.1: returns "" while [currentPrivateMode] is set — defense in depth,
+         *  independent of whether JS itself chose not to call this. */
         @JavascriptInterface
-        fun textBeforeCursor(n: Int): String =
-            currentInputConnection?.getTextBeforeCursor(n.coerceIn(1, 2000), 0)?.toString() ?: ""
+        fun textBeforeCursor(n: Int): String {
+            if (currentPrivateMode) return ""
+            return currentInputConnection?.getTextBeforeCursor(n.coerceIn(1, 2000), 0)?.toString() ?: ""
+        }
 
-        /** Up to [n] chars of text after the cursor (auto-pair overtype detection). */
+        /** Up to [n] chars of text after the cursor (auto-pair overtype detection).
+         *  P2.1: returns "" while [currentPrivateMode] is set (see [textBeforeCursor]). */
         @JavascriptInterface
-        fun textAfterCursor(n: Int): String =
-            currentInputConnection?.getTextAfterCursor(n.coerceIn(1, 2000), 0)?.toString() ?: ""
+        fun textAfterCursor(n: Int): String {
+            if (currentPrivateMode) return ""
+            return currentInputConnection?.getTextAfterCursor(n.coerceIn(1, 2000), 0)?.toString() ?: ""
+        }
 
         /** 5b — rewrite/tone the text; result pushed to onAiRewrite / onAiError.
-         *  Routes to the user's own LLM when BYO-AI is configured, else on-device. */
+         *  Routes to the user's own LLM when BYO-AI is configured, else on-device.
+         *  P2.1: no-op while [currentPrivateMode] is set (see [textBeforeCursor]). */
         @JavascriptInterface
         fun aiRewrite(text: String, tone: String) {
+            if (currentPrivateMode) return
             val p = prefs()
             if (RemoteAi.enabled(p)) {
                 RemoteAi.rewrite(RemoteAi.configFrom(p), text, tone,
@@ -618,9 +690,11 @@ class HorizKeebService : InputMethodService() {
                 e.rewrite(text, tone, { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
         }
 
-        /** 5c — sentence-complete suggestions; result pushed to onAiComplete(jsonArray). */
+        /** 5c — sentence-complete suggestions; result pushed to onAiComplete(jsonArray).
+         *  P2.1: no-op while [currentPrivateMode] is set (see [textBeforeCursor]). */
         @JavascriptInterface
         fun aiComplete(context: String) {
+            if (currentPrivateMode) return
             val p = prefs()
             if (RemoteAi.enabled(p)) {
                 RemoteAi.complete(RemoteAi.configFrom(p), context,
@@ -874,6 +948,7 @@ class HorizKeebService : InputMethodService() {
         ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
         ShizukuMouseController.connect(this)
         loadClipHistory()
+        purgeExpiredClips()   // P2.2 — sweep point #1: whatever expired while the IME was gone
         registerClipListener()
         initSounds()
         // P1.3 — pay the WebView process spin-up + library load cost now,
@@ -934,30 +1009,153 @@ class HorizKeebService : InputMethodService() {
     }
 
     // ──────────────────────────────────────────────
-    // Clipboard history (Phase 5) — fully on-device.
+    // Clipboard history (Phase 5, upgraded in P2.2) — fully on-device.
     // ──────────────────────────────────────────────
 
-    private val clipHistory = ArrayDeque<String>()
+    /** One clipboard-history entry. [id] is a locally-generated identifier
+     *  (NOT derived from [text] — two different captures of the same text at
+     *  different times get different ids) used for delete/pin/etc so the UI
+     *  doesn't need to key off the (possibly masked, possibly duplicated)
+     *  text itself. [at] is the capture time in epoch ms, used for P2.2
+     *  expiry. [sensitive] is P2.2 step 3's heuristic classification (see
+     *  [ClipSensitivity]) — the JS clipboard panel renders these masked with
+     *  an explicit reveal tap. [pinned] (P2.3) exempts the item from
+     *  [purgeExpiredClips] and is toggled via the `clipPin` bridge method —
+     *  see that method's kdoc for the "can't pin a masked secret you haven't
+     *  revealed" rule. Deliberately a plain data class (not a sealed/locked-
+     *  down shape) so a later phase can still add fields without another
+     *  storage-format migration. */
+    private data class ClipItem(val id: String, val text: String, val at: Long, val sensitive: Boolean, val pinned: Boolean = false)
+
+    private val clipHistory = ArrayDeque<ClipItem>()
     private var clipListener: android.content.ClipboardManager.OnPrimaryClipChangedListener? = null
+    /** Monotonic counter (per process) appended to [nextClipId]'s timestamp so
+     *  two captures landing in the same millisecond still get distinct ids. */
+    private var clipIdSeq = 0L
+    private fun nextClipId(): String = "${System.currentTimeMillis()}-${clipIdSeq++}"
 
     private fun clipManager(): android.content.ClipboardManager? =
         getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
 
+    /** Loads the persisted clip history. Understands two on-disk formats:
+     *  the current JSON array of `{id,text,at,sensitive,pinned}` objects, and
+     *  the pre-P2.2 flat `CLIP_SEP`-joined plain-string format (auto-migrated
+     *  in place — parsed once here, then immediately re-saved as JSON so this
+     *  branch only ever runs a single time per install). Legacy entries have
+     *  no real capture timestamp, so they're stamped "now" on migration
+     *  (meaning a fresh P2.2 expiry window starts from the upgrade moment,
+     *  not from whenever they were actually originally copied — we simply
+     *  don't have that information), freshly classified for sensitivity, and
+     *  unpinned (P2.3's `pinned` field didn't exist pre-migration either).
+     *  A pre-P2.3 JSON store (has `{id,text,at,sensitive}` but no `pinned`
+     *  key) is handled the same way as any other forward-compatible field:
+     *  `optBoolean("pinned", false)` below just defaults it, no separate
+     *  migration branch needed. */
     private fun loadClipHistory() {
         val raw = prefs().getString("clip_history", "") ?: ""
         clipHistory.clear()
-        raw.split(CLIP_SEP).filter { it.isNotEmpty() }.take(20).forEach { clipHistory.add(it) }
+        if (raw.isBlank()) return
+        val parsed = runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val text = o.optString("text", "")
+                if (text.isEmpty()) null
+                else ClipItem(
+                    id = o.optString("id", "").ifEmpty { nextClipId() },
+                    text = text,
+                    at = o.optLong("at", System.currentTimeMillis()),
+                    sensitive = o.optBoolean("sensitive", false),
+                    pinned = o.optBoolean("pinned", false)
+                )
+            }
+        }.getOrNull()
+        if (parsed != null) {
+            parsed.take(20).forEach { clipHistory.add(it) }
+            return
+        }
+        // Legacy (pre-P2.2) format — see kdoc above.
+        val now = System.currentTimeMillis()
+        raw.split(CLIP_SEP).filter { it.isNotEmpty() }.take(20).forEach { legacyText ->
+            clipHistory.add(ClipItem(nextClipId(), legacyText, now, ClipSensitivity.isSensitive(legacyText)))
+        }
+        saveClipHistory()
     }
 
     private fun saveClipHistory() {
-        prefs().edit().putString("clip_history", clipHistory.joinToString(CLIP_SEP)).apply()
+        val arr = JSONArray()
+        clipHistory.forEach { item ->
+            arr.put(JSONObject()
+                .put("id", item.id)
+                .put("text", item.text)
+                .put("at", item.at)
+                .put("sensitive", item.sensitive)
+                .put("pinned", item.pinned))
+        }
+        prefs().edit().putString("clip_history", arr.toString()).apply()
+    }
+
+    /** [clipHistory] serialised for JS — see the `clipHistory()` bridge
+     *  method's kdoc for the exact per-item shape. Uses [jsStr] (not
+     *  org.json) purely to match this file's existing JS-payload-building
+     *  convention (`buildConfigJson`, `jsonStringArray`, etc). */
+    private fun clipHistoryJson(): String =
+        clipHistory.joinToString(",", "[", "]") { item ->
+            """{"id":${jsStr(item.id)},"text":${jsStr(item.text)},"at":${item.at},"sensitive":${item.sensitive},"pinned":${item.pinned}}"""
+        }
+
+    /** P2.2 — clip-history retention window from the `clip_expiry` setting
+     *  ("off"/"1h"/"24h"/"7d", default "24h"). `null` means "off" (never
+     *  expire). Any unrecognized stored value falls back to the 24h default
+     *  rather than silently disabling expiry. */
+    private fun clipExpiryMillis(): Long? = when (prefs().getString("clip_expiry", "24h")) {
+        "off" -> null
+        "1h"  -> 60L * 60_000L
+        "7d"  -> 7L * 24 * 60 * 60_000L
+        else  -> 24L * 60 * 60_000L   // "24h" and any unrecognized/legacy value
+    }
+
+    /** Physically removes (and persists the removal of) any clip older than
+     *  the current expiry window. Called opportunistically — on IME creation,
+     *  on every clipboard-change capture, and on every `clipHistory()` read
+     *  from JS — rather than on a timer/loop, since those three points cover
+     *  "app just started", "something just changed", and "the user is about
+     *  to look at the list" without any busy-waiting.
+     *
+     *  P2.3 — pinned items are exempt: the whole point of pinning something
+     *  is that it survives past its would-be expiry, so [ClipItem.pinned]
+     *  short-circuits the age check here regardless of how old [at] is. */
+    private fun purgeExpiredClips() {
+        val ttl = clipExpiryMillis() ?: return
+        val cutoff = System.currentTimeMillis() - ttl
+        val before = clipHistory.size
+        clipHistory.removeAll { !it.pinned && it.at < cutoff }
+        if (clipHistory.size != before) saveClipHistory()
     }
 
     private fun pushClip(text: String) {
+        // Opportunistic P2.2 expiry sweep — see [purgeExpiredClips] kdoc for why
+        // this call site (rather than a timer) is one of the three sweep points.
+        purgeExpiredClips()
+        // P2.2 — don't capture anything at all while the currently-focused field
+        // is private/incognito (see currentPrivateMode's kdoc). Note this is a
+        // best-effort signal, not a guarantee: this listener fires globally for
+        // ANY clipboard change on the device, decoupled from which field (if
+        // any) currently has IME focus, so "currentPrivateMode is false" only
+        // means Clackpad's OWN last-focused field wasn't private — the copy that
+        // just happened could equally have come from a totally different app.
+        // That's exactly why step 3's content-shape heuristics (ClipSensitivity)
+        // exist as a second layer below.
+        if (currentPrivateMode) return
         val t = text.trim()
         if (t.isEmpty()) return
-        clipHistory.remove(t)
-        clipHistory.addFirst(t)
+        // P2.3 — if this exact text is already in the history (possibly
+        // pinned), carry its pinned flag forward onto the fresh capture below
+        // rather than silently unpinning it just because the same text got
+        // copied again.
+        val wasPinned = clipHistory.firstOrNull { it.text == t }?.pinned ?: false
+        clipHistory.removeAll { it.text == t }
+        clipHistory.addFirst(ClipItem(nextClipId(), t, System.currentTimeMillis(), ClipSensitivity.isSensitive(t), wasPinned))
         while (clipHistory.size > 20) clipHistory.removeLast()
         saveClipHistory()
     }
@@ -1173,6 +1371,30 @@ class HorizKeebService : InputMethodService() {
         }
     }
 
+    /**
+     * P2.1 — core privacy gate. True when the focused field is a password
+     * field (text or numeric variation), the host app asked for no
+     * personalized learning (Chrome incognito / Firefox private browsing set
+     * [EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING]), or the host app is on
+     * the user's "force incognito" list (P2.4). Same inputType/imeOptions
+     * bit-masking style as [fieldActionName].
+     */
+    private fun computePrivateMode(info: EditorInfo?): Boolean {
+        val inputType = info?.inputType ?: 0
+        val imeOptions = info?.imeOptions ?: 0
+        val cls = inputType and android.text.InputType.TYPE_MASK_CLASS
+        val variation = inputType and android.text.InputType.TYPE_MASK_VARIATION
+        val isTextPassword = cls == android.text.InputType.TYPE_CLASS_TEXT && (
+            variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+            variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+            variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
+        val isNumberPassword = cls == android.text.InputType.TYPE_CLASS_NUMBER &&
+            variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        val noPersonalizedLearning = (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        val forcedIncognitoApp = AppPrivacyRules.isForceIncognitoApp(this, info?.packageName ?: "")
+        return isTextPassword || isNumberPassword || noPersonalizedLearning || forcedIncognitoApp
+    }
+
     /** Push the focused field's action to JS so the Enter key shows the right glyph. */
     private fun pushFieldAction(info: EditorInfo?) {
         val fa = fieldActionName(info)
@@ -1287,6 +1509,8 @@ class HorizKeebService : InputMethodService() {
         // IDE/terminal apps); there's no manual toggle.
         val pkg = info?.packageName ?: ""
         currentCodeMode = CODE_PACKAGES.any { pkg.contains(it) }
+        // P2.1 — recompute the privacy gate on every field focus change.
+        currentPrivateMode = computePrivateMode(info)
         // Reuse the existing docked WebView across input restarts (e.g. pressing
         // "send" restarts the field) — rebuilding it reloaded the page and caused a
         // visible flash. Only rebuild on first show or a real orientation flip;
@@ -1309,6 +1533,11 @@ class HorizKeebService : InputMethodService() {
         }
         // Tell the keyboard the field's action so the Enter key shows the right glyph.
         pushFieldAction(info)
+        // P2.1 — push the privacy gate so JS can show the indicator and hide/disable
+        // AI + voice affordances. No-ops silently if the page hasn't finished loading
+        // yet (fresh WebView build) — onPageFinished (see makeKeyboardWebView) pushes
+        // it again once loaded, so first-ever focus on a new WebView is still covered.
+        jsCall("setPrivateMode", currentPrivateMode.toString())
         // Pointer service may have become available / authorised since onCreate.
         val dm = resources.displayMetrics
         ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
@@ -1504,6 +1733,12 @@ class HorizKeebService : InputMethodService() {
                     // Set the contextual Enter-key glyph for the field on first load.
                     view.evaluateJavascript(
                         "typeof setFieldAction==='function'&&setFieldAction('${fieldActionName(currentInputEditorInfo)}')", null)
+                    // P2.1 — re-push the privacy gate: covers the case where the very
+                    // first field focus happened while this WebView was still loading
+                    // (the push from onStartInputView silently no-op'd since setPrivateMode
+                    // didn't exist yet).
+                    view.evaluateJavascript(
+                        "typeof setPrivateMode==='function'&&setPrivateMode($currentPrivateMode)", null)
                 }
                 // Serve imported GIF bytes to the panel's <img> tags from app-private
                 // storage, so the WebView never needs file:// or content:// access.
@@ -1827,6 +2062,11 @@ class HorizKeebService : InputMethodService() {
         val aiComplete   = p.getBoolean("ai_complete", false)
         val lang2        = (p.getString("lang2", "off") ?: "off")
         val snippets     = snippetsJson(p.getString("snippets", "") ?: "")
+        // P2.2 — clip-history retention window ("off"|"1h"|"24h"|"7d"). Enforcement
+        // itself is server-side (purgeExpiredClips()); JS doesn't currently act on
+        // this value, it's exposed purely so keyboard.html/Settings preview stay
+        // consistent with every other [CFG] key living in this one JSON blob.
+        val clipExpiry   = (p.getString("clip_expiry", "24h") ?: "24h")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
@@ -1837,7 +2077,7 @@ class HorizKeebService : InputMethodService() {
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder",""" +
             """"portCursor":"$portCursor","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
-            """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
+            """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,"clipExpiry":"$clipExpiry",""" +
             """"inputMode":"$currentInputMode"}"""
     }
 

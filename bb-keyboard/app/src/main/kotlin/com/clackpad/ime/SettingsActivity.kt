@@ -78,6 +78,7 @@ class SettingsActivity : Activity() {
         Section("feedback",   "Feedback",     "ic_feedback"),
         Section("gifs",       "My GIFs",      "ic_clip"),
         Section("ai",         "AI",           "ic_ai"),
+        Section("privacy",    "Privacy",      "ic_privacy"),
         Section("advanced",   "Advanced",     "ic_advanced"),
         Section("about",      "About",        "ic_about")
     )
@@ -258,6 +259,7 @@ class SettingsActivity : Activity() {
             "feedback"   -> buildFeedback(d)
             "gifs"       -> buildGifs(d)
             "ai"         -> buildAi(d)
+            "privacy"    -> buildPrivacy(d)
             "advanced"   -> buildAdvanced(d)
             "about"      -> buildAbout(d)
         }
@@ -1375,6 +1377,244 @@ class SettingsActivity : Activity() {
             addTextChangedListener(simpleWatcher { prefs.edit().putString(key, it.trim()).apply(); notifyChanged() })
         })
         return wrap
+    }
+
+    // ── Privacy: per-app rules (P2.4) ──────────────────────────────────────────
+    // Rules are stored/queried via AppPrivacyRules (AppPrivacyRules.kt) — a
+    // teammate's P2.1 privateMode computation calls
+    // AppPrivacyRules.isNeverLearnApp(ctx, pkg) / isForceIncognitoApp(ctx, pkg)
+    // directly from HorizKeebService. This screen is just CRUD over that store.
+    private fun buildPrivacy(d: Float) {
+        add(hint("Set rules for specific apps: never learn from what you type there, or force full incognito (no clipboard capture, no AI context, no voice dictation) the moment that app is focused. Nothing here is on by default, and nothing is added without you tapping something.", d))
+
+        // P2.2 — clip-history retention. Enforcement lives in HorizKeebService's
+        // purgeExpiredClips() (SharedPreferences "clip_expiry", read by both
+        // buildConfigJson() and KbConfig.buildPreviewJson() for consistency with
+        // every other [CFG] key, though JS itself doesn't act on it).
+        add(carSelect("Clipboard", "clip_expiry", "24h", listOf(
+            Opt("off", "Off", seg = "Off"),
+            Opt("1h", "1 Hour", seg = "1h"),
+            Opt("24h", "24 Hours", seg = "24h"),
+            Opt("7d", "7 Days", seg = "7d")
+        ), d, "Clackpad's on-device clipboard history automatically forgets items older than this. \"Off\" keeps them until you delete them yourself or hit Clear all. Card numbers, one-time codes and long token-looking pastes are also masked (••••) in the Clipboard tab until you tap to reveal them — and nothing is captured at all while a password or incognito field is focused."))
+
+        add(sectionHeader("Curated presets", d))
+        add(hint("A short, illustrative list of well-known authenticator and password-manager apps — not exhaustive, and deliberately NOT including banking apps (too many, too regional, impossible to keep current). Checks only what's actually installed on this device; adds nothing until you confirm.", d))
+        add(actionButton("Check for known sensitive apps", d) { checkCuratedPresets() })
+
+        add(sectionHeader("Per-app rules", d))
+        add(actionButton("+ Add app rule", d) { showAppPickerDialog { pkg, label ->
+            AppPrivacyRules.addOrUpdateRule(this, AppPrivacyRule(pkg, neverLearn = true, forceIncognito = true))
+            toast("Added a rule for $label."); showSection("privacy")
+        } })
+        val rules = AppPrivacyRules.loadRules(this).sortedBy { it.packageName }
+        if (rules.isEmpty()) {
+            add(hint("No per-app rules yet.", d))
+        } else {
+            add(sectionHeader("${rules.size} rule${if (rules.size == 1) "" else "s"}", d))
+            rules.forEach { add(privacyRuleRow(it, d)) }
+        }
+    }
+
+    /** One app's rule: label/package header + Remove, then two independent toggles. */
+    private fun privacyRuleRow(rule: AppPrivacyRule, d: Float): View {
+        val label = runCatching {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(rule.packageName, 0)).toString()
+        }.getOrDefault(rule.packageName)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#101018")); cornerRadius = 14*d
+                setStroke((1*d).toInt(), Color.parseColor("#23202F"))
+            }
+            setPadding((14*d).toInt(), (12*d).toInt(), (14*d).toInt(), (10*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (10*d).toInt() }
+        }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(TextView(this@SettingsActivity).apply {
+                text = label; textSize = 15f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = rule.packageName; textSize = 11.5f; setTextColor(SUB)
+            })
+        })
+        head.addView(TextView(this).apply {
+            text = "Remove"; textSize = 13f; setTextColor(RED)
+            setPadding((10*d).toInt(), (6*d).toInt(), (10*d).toInt(), (6*d).toInt())
+            isClickable = true
+            setOnClickListener {
+                AppPrivacyRules.removeRule(this@SettingsActivity, rule.packageName)
+                showSection("privacy")
+            }
+        })
+        card.addView(head)
+        card.addView(privacyToggleRow("Never learn from this app", rule.neverLearn, d) { on ->
+            updatePrivacyRule(rule.packageName) { it.copy(neverLearn = on) }
+        })
+        card.addView(privacyToggleRow("Force incognito in this app", rule.forceIncognito, d) { on ->
+            updatePrivacyRule(rule.packageName) { it.copy(forceIncognito = on) }
+        })
+        return card
+    }
+
+    private fun updatePrivacyRule(pkg: String, transform: (AppPrivacyRule) -> AppPrivacyRule) {
+        val updated = AppPrivacyRules.loadRules(this).map { if (it.packageName == pkg) transform(it) else it }
+        AppPrivacyRules.saveRules(this, updated)
+    }
+
+    /** Compact inline On/Off pair — same idiom as [boolCar] but bound to a plain
+     *  callback instead of a SharedPreferences key (rule fields live inside the
+     *  "app_privacy_rules" JSON blob, not as their own pref keys). */
+    private fun privacyToggleRow(label: String, current: Boolean, d: Float, onChange: (Boolean) -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (8*d).toInt(), 0, 0)
+        }
+        row.addView(TextView(this).apply {
+            text = label; textSize = 13.5f; setTextColor(SUB)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val seg = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = GradientDrawable().apply { cornerRadius = 10*d; setColor(SEG) }
+            setPadding((3*d).toInt(), (3*d).toInt(), (3*d).toInt(), (3*d).toInt())
+        }
+        lateinit var offTv: TextView; lateinit var onTv: TextView
+        fun cell(text: String) = TextView(this).apply {
+            this.text = text; textSize = 12f; gravity = Gravity.CENTER
+            setPadding((12*d).toInt(), (5*d).toInt(), (12*d).toInt(), (5*d).toInt())
+            isClickable = true
+        }
+        offTv = cell("Off"); onTv = cell("On")
+        fun restyle(on: Boolean) {
+            onTv.background = GradientDrawable().apply { cornerRadius = 8*d; setColor(if (on) ACCENT else Color.TRANSPARENT) }
+            offTv.background = GradientDrawable().apply { cornerRadius = 8*d; setColor(if (!on) Color.parseColor("#3A3550") else Color.TRANSPARENT) }
+            onTv.setTextColor(if (on) Color.WHITE else SUB)
+            offTv.setTextColor(if (!on) FG else SUB)
+        }
+        onTv.setOnClickListener { onChange(true); restyle(true) }
+        offTv.setOnClickListener { onChange(false); restyle(false) }
+        restyle(current)
+        seg.addView(offTv); seg.addView(onTv)
+        row.addView(seg)
+        return row
+    }
+
+    /** Checks which CURATED_PRESET packages are actually installed and, only on
+     *  explicit confirmation, bulk-adds neverLearn+forceIncognito rules for just
+     *  those. Never touches a package that isn't installed; never adds silently. */
+    private fun checkCuratedPresets() {
+        val pm = packageManager
+        val installed = AppPrivacyRules.CURATED_PRESET.filter { pkg ->
+            runCatching { pm.getApplicationInfo(pkg, 0); true }.getOrDefault(false)
+        }
+        if (installed.isEmpty()) { toast("None of the curated preset apps are installed on this device."); return }
+        val existing = AppPrivacyRules.loadRules(this).map { it.packageName }.toSet()
+        val addable = installed.filterNot { it in existing }
+        if (addable.isEmpty()) { toast("All installed preset apps already have a rule."); return }
+        val labels = addable.map { pkg ->
+            runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Add ${addable.size} rule${if (addable.size == 1) "" else "s"}?")
+            .setMessage("Found installed: ${labels.joinToString(", ")}\n\nEach gets \"Never learn\" and \"Force incognito\" turned on. You can adjust or remove any of them afterward.")
+            .setPositiveButton("Add") { _, _ ->
+                addable.forEach { pkg -> AppPrivacyRules.addOrUpdateRule(this, AppPrivacyRule(pkg, neverLearn = true, forceIncognito = true)) }
+                toast("Added ${addable.size} rule${if (addable.size == 1) "" else "s"}.")
+                showSection("privacy")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** Apps with a launcher icon (the standard "installed, user-facing apps"
+     *  set), sorted by label. Resolved fresh on each picker open — the device's
+     *  installed-app list rarely changes mid-session and this keeps things simple. */
+    private fun launchableApps(): List<Triple<String, String, android.graphics.drawable.Drawable?>> {
+        val pm = packageManager
+        val intent = Intent(Intent.ACTION_MAIN, null).addCategory(Intent.CATEGORY_LAUNCHER)
+        return runCatching {
+            pm.queryIntentActivities(intent, 0).mapNotNull { ri ->
+                val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
+                val label = runCatching { ri.loadLabel(pm).toString() }.getOrDefault(pkg)
+                val icon = runCatching { ri.loadIcon(pm) }.getOrNull()
+                Triple(pkg, label, icon)
+            }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+        }.getOrDefault(emptyList())
+    }
+
+    /** A simple search-filterable app picker dialog: icon + name + package per
+     *  row. No app-picker pattern existed elsewhere in the codebase to reuse
+     *  (checked: no AlertDialog/ListView/Filterable usage anywhere prior to this
+     *  file), so this is a small purpose-built one, matching the app's existing
+     *  flat-list-in-a-dialog idioms (plain LinearLayout rows, no RecyclerView). */
+    private fun showAppPickerDialog(onPick: (pkg: String, label: String) -> Unit) {
+        val d = density
+        val apps = launchableApps()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((4*d).toInt(), (4*d).toInt(), (4*d).toInt(), 0)
+        }
+        val filterEt = EditText(this).apply {
+            hint = "Search apps…"; setHintTextColor(SUB); setTextColor(FG); textSize = 15f
+            background = GradientDrawable().apply { cornerRadius = 10*d; setColor(SEG) }
+            setPadding((14*d).toInt(), (10*d).toInt(), (14*d).toInt(), (10*d).toInt())
+            setSingleLine(true)
+        }
+        container.addView(filterEt)
+        val listHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroller = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, (380*d).toInt()
+            ).apply { topMargin = (8*d).toInt() }
+            addView(listHolder)
+        }
+        container.addView(scroller)
+
+        lateinit var dialog: android.app.AlertDialog
+        fun rowFor(pkg: String, label: String, icon: android.graphics.drawable.Drawable?): View {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                setPadding((6*d).toInt(), (10*d).toInt(), (6*d).toInt(), (10*d).toInt())
+                setOnClickListener { dialog.dismiss(); onPick(pkg, label) }
+            }
+            row.addView(ImageView(this).apply {
+                icon?.let { setImageDrawable(it) }
+                layoutParams = LinearLayout.LayoutParams((34*d).toInt(), (34*d).toInt())
+                    .apply { rightMargin = (12*d).toInt() }
+            })
+            row.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addView(TextView(this@SettingsActivity).apply { text = label; textSize = 15f; setTextColor(FG) })
+                addView(TextView(this@SettingsActivity).apply { text = pkg; textSize = 11f; setTextColor(SUB) })
+            })
+            return row
+        }
+        val rows = apps.map { (pkg, label, icon) -> Triple(pkg, label, rowFor(pkg, label, icon)) }
+        rows.forEach { (_, _, v) -> listHolder.addView(v) }
+        if (rows.isEmpty()) listHolder.addView(hint("No launchable apps found.", d))
+
+        filterEt.addTextChangedListener(simpleWatcher { q ->
+            val ql = q.trim().lowercase()
+            rows.forEach { (pkg, label, v) ->
+                v.visibility = if (ql.isEmpty() || label.lowercase().contains(ql) || pkg.lowercase().contains(ql))
+                    View.VISIBLE else View.GONE
+            }
+        })
+
+        dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Add app rule")
+            .setView(container)
+            .setNegativeButton("Cancel", null)
+            .create()
+        dialog.show()
     }
 
     private fun buildAdvanced(d: Float) {

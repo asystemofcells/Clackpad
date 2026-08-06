@@ -727,10 +727,48 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   box-shadow:0 8px 24px rgba(0,0,0,.5);transform-origin:center center;will-change:transform;
   transition:opacity .1s;}
 .bbclip-card.pri{border-color:rgba(142,123,255,.5);box-shadow:0 10px 30px rgba(0,0,0,.6),0 0 0 1px var(--vs);}
+/* P2.2 — sensitive-but-not-yet-revealed clip (card-number/OTP/token-shaped
+   content, see ClipSensitivity.kt). Amber accent echoes the P2.1 private-mode
+   badge so "this is hidden on purpose" reads consistently across the app. */
+.bbclip-card.masked{border-color:rgba(255,176,32,.4);}
+.bbclip-card.masked .bbclip-ctext{color:#ffd27a;letter-spacing:.2em;font-weight:700;}
 .bbclip-ctext{color:#e6e6ee;font-size:30px;line-height:1.3;overflow:hidden;
   display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;}
 .bbclip-cfoot{display:flex;align-items:center;justify-content:space-between;margin-top:14px;}
 .bbclip-clen{color:#8a84a8;font-size:22px;}
+.bbclip-cactions{display:flex;align-items:center;gap:10px;flex:0 0 auto;}
+/* P2.3 — pinned clip: a warm accent border, distinct from the amber "masked"
+   accent so the two states read differently at a glance. */
+.bbclip-card.pinned{border-color:rgba(255,210,122,.35);}
+.bbclip-pin{flex:0 0 auto;width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+  font-size:26px;line-height:1;opacity:.55;filter:grayscale(1);background:rgba(255,255,255,.05);}
+.bbclip-pin:active{background:rgba(142,123,255,.22);}
+.bbclip-pin.on{opacity:1;filter:none;background:rgba(255,176,32,.16);}
+/* Masked-and-not-yet-revealed: pin is visible (so its state is legible) but
+   inert — no click handler is attached in JS, this just signals that. */
+.bbclip-pin.disabled{opacity:.22;filter:grayscale(1);pointer-events:none;}
+/* P2.3 — search bar + in-panel search "keyboard" (see buildClipSearchKeys()'s
+   comment for why this can't be a native text input) + category chips. */
+.bbclip-search-wrap{flex:0 0 auto;display:flex;flex-direction:column;gap:12px;}
+.bbclip-search-box{display:flex;align-items:center;gap:14px;background:#15151c;
+  border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:16px 20px;cursor:pointer;color:#8a84a8;}
+.bbclip-search-box.open{border-color:rgba(142,123,255,.5);box-shadow:inset 0 0 0 1.5px rgba(142,123,255,.25);}
+.bbclip-search-ic{width:28px;height:28px;flex:0 0 auto;display:flex;}
+.bbclip-search-ic svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:1.5;}
+.bbclip-search-text{flex:1;color:#e6e6ee;font-size:28px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.bbclip-search-text.ph{color:#6d6885;}
+.bbclip-search-clear{flex:0 0 auto;color:#8a84a8;font-size:34px;line-height:1;padding:0 6px;}
+.bbclip-search-clear:active{color:#ffb4b4;}
+.bbclip-searchkb{display:grid;grid-template-columns:repeat(9,1fr);gap:8px;}
+.bbclip-searchkey{display:flex;align-items:center;justify-content:center;height:60px;border-radius:10px;
+  background:#1c1c24;border:1px solid rgba(255,255,255,.07);color:#e6e6ee;font-size:24px;cursor:pointer;}
+.bbclip-searchkey:active{background:rgba(142,123,255,.22);}
+.bbclip-searchkey.wide{grid-column:span 4;font-size:20px;letter-spacing:.03em;color:#b7b3cc;}
+.bbclip-chips{flex:0 0 auto;display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;}
+.bbclip-chips::-webkit-scrollbar{display:none;}
+.bbclip-chip{flex:0 0 auto;color:#8a84a8;font-size:26px;font-weight:600;padding:12px 26px;border-radius:16px;
+  background:#15151c;cursor:pointer;white-space:nowrap;border:1px solid rgba(255,255,255,.07);}
+.bbclip-chip.on{color:#e6e6ee;background:rgba(142,123,255,.20);box-shadow:inset 0 0 0 1.5px var(--v);}
 
 /* ── One-handed handle (Phase 6) ── */
 .bboh-handle{position:absolute;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;
@@ -1043,7 +1081,31 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbai-act.ins{background:var(--v);color:#fff;}
 .bbai-act.cxl{background:rgba(255,255,255,.08);color:#cfcdd8;}
 
-@media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half,.bbk,.bbnk,.lport-key{transition:none;}}
+/* ── P2.1 — private/incognito field indicator ──────────────────────────
+   Deliberately its OWN alert colour (amber), independent of --v/colorway,
+   so it reads as "different from normal" in every case/fret theme. Fixed to
+   the viewport (not a child of the rebuilt .bbkb/.lport-cv trees) so it
+   survives portrait↔landscape rebuilds without being recreated; pointer-
+   events:none so it never steals a tap from the keys underneath. */
+.bbprivate{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:9999;
+  display:none;align-items:center;gap:10px;pointer-events:none;
+  background:rgba(40,20,0,.92);border:2px solid #ffb020;border-radius:999px;
+  padding:8px 22px;box-shadow:0 2px 14px rgba(0,0,0,.5),0 0 0 1px rgba(255,176,32,.25);
+  animation:bbprivatePulse 1.8s ease-in-out infinite;}
+.bbprivate.show{display:flex;}
+.bbprivate svg{width:26px;height:26px;stroke:#ffb020;fill:none;stroke-width:2;flex:0 0 auto;}
+.bbprivate span{color:#ffd27a;font-size:26px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;}
+@keyframes bbprivatePulse{0%,100%{box-shadow:0 2px 14px rgba(0,0,0,.5),0 0 0 1px rgba(255,176,32,.25);}
+  50%{box-shadow:0 2px 18px rgba(0,0,0,.6),0 0 0 5px rgba(255,176,32,.30);}}
+/* Border tint around whichever keyboard tree is currently built (portrait's
+   .bbkb, or landscape's .lport-cv) — visible even if the fixed badge is
+   scrolled/clipped oddly by an unusual host-app window inset. */
+body.bb-private-mode .bbkb{box-shadow:inset 0 0 0 5px rgba(255,176,32,.65);}
+body.bb-private-mode .lport-cv{box-shadow:inset 0 0 0 5px rgba(255,176,32,.65);}
+.bbvoice-mic.disabled{opacity:.4;pointer-events:none;}
+
+@media(prefers-reduced-motion:reduce){.key,.nub,.tp-btn,.half,.bbk,.bbnk,.lport-key{transition:none;}
+  .bbprivate{animation:none;}}
 </style>
 </head>
 <body>
@@ -1067,6 +1129,14 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 </div>
 
 <div class="portkb" id="portkb"></div>
+
+<!-- P2.1 — private/incognito field indicator. A fixed sibling of #portkb (not
+     rebuilt on every layout change) so window.setPrivateMode(on) just toggles
+     one class; see the .bbprivate CSS rule for why it's fixed-position. -->
+<div class="bbprivate" id="bbprivate">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10V8a6 6 0 0 1 12 0v2"/><rect x="4" y="10" width="16" height="11" rx="2.5"/></svg>
+  <span>Private field</span>
+</div>
 
 <script>
 /* ── landscape layout ───────────────────────── */
@@ -1094,6 +1164,32 @@ let altHeld=false, altUsed=false;   // alt: held = type many symbols; tapped = o
 
 /* ── bridge ──────────────────────────────────────── */
 const bridge=window.AndroidBridge||null;
+
+/* ── P2.1 — private/incognito field gate ────────────
+   Pushed from Kotlin (HorizKeebService.onStartInputView → jsCall("setPrivateMode",…),
+   re-pushed in onPageFinished for the very first field focus on a fresh WebView) on
+   every field focus change. True for password fields, fields with
+   IME_FLAG_NO_PERSONALIZED_LEARNING set (Chrome/Firefox incognito), or apps the user
+   force-marked "incognito" in Settings → Privacy (P2.4). While true: AI context
+   reads + rewrite/complete + voice dictation are all blocked — both here (best-
+   effort, so the UI doesn't even offer them) AND, more importantly, on the Kotlin
+   side of every relevant @JavascriptInterface method (the actual security boundary
+   — see HorizKeebService's currentPrivateMode checks). Clipboard-capture gating is
+   a Kotlin-only concern (P2.2) and deliberately NOT handled here. */
+let PRIVATE_MODE=false;
+function applyPrivateModeUi(){
+  document.body.classList.toggle('bb-private-mode', PRIVATE_MODE);
+  const badge=document.getElementById('bbprivate');
+  if(badge) badge.classList.toggle('show', PRIVATE_MODE);
+  if(PRIVATE_MODE && panelTab==='ai') panelTab='clip';   // tab is about to be hidden
+  updateAiUi();
+  if(clipPanelEl && clipPanelEl.classList.contains('show')) buildClipboard();
+}
+function setPrivateMode(on){
+  PRIVATE_MODE = (on===true||on==='true');
+  applyPrivateModeUi();
+}
+window.setPrivateMode=setPrivateMode;
 
 /* ── word list (sorted roughly by frequency) ──────── */
 const WORDS=("the of and a to in is it that have for on are with he was as at be this but his by from "+
@@ -1339,6 +1435,18 @@ function updateCapsBar(){
 function onBattery(level,charging){ batteryLevel=level; batteryCharging=!!charging; updateCapsBar(); }
 window.onBattery=onBattery;
 let ribbonEl=null, numpadEl=null, clipPanelEl=null, ohHandleEl=null;
+/* P2.2 — clip ids the user has explicitly tapped to reveal THIS panel session.
+   Reset on hideClipboard() so re-opening the panel always starts masked again
+   (a "reveal" is a deliberate, momentary action, not a sticky preference). */
+let revealedClipIds=new Set();
+/* P2.3 — clipboard search/filter UI state, all panel-session-only (reset on
+   hideClipboard(), same rationale as revealedClipIds — these are transient
+   browsing aids, not saved preferences). clipSearchQuery is matched against
+   clip text lowercase-substring; clipCategoryFilter is one of
+   'all'|'link'|'number'|'email'|'text' (see classifyClip); clipSearchKbOpen
+   toggles the small in-panel key strip built by buildClipSearchKeys() — see
+   its comment for why a real native text input can't be used here. */
+let clipSearchQuery='', clipCategoryFilter='all', clipSearchKbOpen=false;
 let panelTab='clip';   // bottom panel tab: 'clip' (clipboard) | 'gif' (My GIFs)
 let aiBtnEl=null, aiTbEl=null, aiSheetEl=null, aiPending='';
 let symBtn=null, emojiBtn=null, cursorBtn=null, altBtn=null, punctBtn=null;
@@ -1427,6 +1535,7 @@ const CFG={
   noCorrect:'',              // exception list (comma list) — typed words autocorrect must leave alone
   lang2:'off',               // 6d — second language for dual suggestions ('off' or one of LANG2_CODES); dictionary is lazy-fetched, see loadLang2()
   snippets:[],               // 6b — [{k:'/addr',v:'…'}] text shortcuts, on-device only
+  clipExpiry:'24h',          // P2.2 — clip-history retention window; enforcement is Kotlin-side (server-filtered), not read by JS logic today
   inputMode:'letters'        // 'letters' | 'num' — set by Kotlin on field focus
 };
 
@@ -1910,22 +2019,28 @@ function buildAiUi(kb){
   updateAiUi();
 }
 
-/** Show/hide every AI surface based on detected device support. No stub UI. */
+/** Show/hide every AI surface based on detected device support. No stub UI.
+ *  P2.1: also hidden whenever PRIVATE_MODE is on, regardless of device support. */
 function updateAiUi(){
-  const ok=!!CFG.aiAvailable;
+  const ok=!!CFG.aiAvailable && !PRIVATE_MODE;
   if(aiBtnEl) aiBtnEl.style.display=ok?'flex':'none';
   if(!ok){ if(aiTbEl) aiTbEl.classList.remove('show'); if(aiBtnEl) aiBtnEl.classList.remove('on'); hideAiSheet(); }
 }
 
 function toggleAiTb(){
-  if(!CFG.aiAvailable||!aiTbEl) return;
+  if(!CFG.aiAvailable||!aiTbEl||PRIVATE_MODE) return;
   const show=!aiTbEl.classList.contains('show');
   aiTbEl.classList.toggle('show',show);
   aiBtnEl.classList.toggle('on',show);
 }
 
-/** Selected text, else recent text before the cursor (≤500 chars) for context. */
+/** Selected text, else recent text before the cursor (≤500 chars) for context.
+ *  P2.1: never reads real field text (nor falls back to it) while PRIVATE_MODE
+ *  is on — the Kotlin bridge would return "" anyway (defense in depth), but we
+ *  skip the call and the typedBuffer fallback entirely so callers never see
+ *  private-field content, belt and suspenders. */
 function aiContextText(){
+  if(PRIVATE_MODE) return '';
   let t='';
   if(bridge&&bridge.textBeforeCursor) try{ t=bridge.textBeforeCursor(500)||''; }catch(e){}
   if(!t) t=typedBuffer.slice(-500);
@@ -1933,7 +2048,7 @@ function aiContextText(){
 }
 
 function doAiRewrite(tone){
-  if(!CFG.aiAvailable||!bridge||!bridge.aiRewrite) return;
+  if(!CFG.aiAvailable||!bridge||!bridge.aiRewrite||PRIVATE_MODE) return;
   const text=aiContextText();
   if(!text){ return; }
   aiPending=text;
@@ -1968,7 +2083,8 @@ function insertAiResult(){
 function maybeCompleteChip(){
   // 5c uses Smart Reply, which runs broadly — gate on the opt-in only, not on
   // Gemini-Nano availability (that gates the 5b rewrite tools).
-  if(!CFG.aiComplete||!ribbonEl) return;
+  // P2.1: never offer sentence-completion for a private/incognito field.
+  if(!CFG.aiComplete||!ribbonEl||PRIVATE_MODE) return;
   const t=typedBuffer.replace(/\s+$/,'');
   if(!/[.!?]$|[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]$/u.test(t)) return;
   const chip=document.createElement('div');
@@ -1977,7 +2093,7 @@ function maybeCompleteChip(){
   ribbonEl.append(chip);
 }
 function requestComplete(){
-  if(!bridge||!bridge.aiComplete) return;
+  if(!bridge||!bridge.aiComplete||PRIVATE_MODE) return;
   if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('suggest');
   try{ bridge.aiComplete(aiContextText()); }catch(e){}
 }
@@ -2120,6 +2236,14 @@ const CLOSERS={')':1,']':1,'}':1};
 function autoPairHandle(ch){
   if(!CFG.autoPair) return false;
   if(CLOSERS[ch]){
+    // NOTE (P2.1): this textAfterCursor() call is auto-pair overtype detection, not
+    // an AI-context read — deliberately NOT gated on PRIVATE_MODE here. The Kotlin
+    // bridge method itself already returns "" while currentPrivateMode is true (see
+    // HorizKeebService.AndroidBridge.textAfterCursor), so overtype-stepping degrades
+    // to "insert a fresh pair" automatically during a private/incognito field with no
+    // JS-side special-casing needed — and this keeps the headless auto-pair.test.js
+    // suite (which extracts this exact block, sans PRIVATE_MODE, via
+    // scripts/extract_logic.mjs) working unmodified.
     let after=''; try{ if(bridge&&bridge.textAfterCursor) after=bridge.textAfterCursor(1)||''; }catch(e){}
     if(after===ch){ if(bridge&&bridge.moveCursor) bridge.moveCursor(1); curWord=''; return true; }
     return false;
@@ -2328,6 +2452,7 @@ function altGestureFire(reg, dist, held){
    Using the live field keeps auto-cap/double-space correct even after the cursor
    is moved with the trackpad or the host app edits the text. */
 function realBefore(n){
+  if(PRIVATE_MODE) return typedBuffer.slice(-n);
   try{ if(bridge&&bridge.textBeforeCursor){ const s=bridge.textBeforeCursor(n); if(s!=null) return s; } }catch(e){}
   return typedBuffer.slice(-n);
 }
@@ -3421,19 +3546,46 @@ function showClipboard(){
   clipPanelEl.classList.add('show');
   buildClipboard();
 }
-function hideClipboard(){ if(clipPanelEl) clipPanelEl.classList.remove('show'); }
+function hideClipboard(){
+  if(clipPanelEl) clipPanelEl.classList.remove('show');
+  revealedClipIds=new Set();   // P2.2 — re-mask everything the next time the panel opens
+  // P2.3 — search/category/mini-keyboard state is likewise panel-session-only.
+  clipSearchQuery=''; clipCategoryFilter='all'; clipSearchKbOpen=false;
+}
 function buildClipboard(){
   if(!clipPanelEl) return;
+  // P2.2 — clipHistory() now returns [{id,text,at,sensitive,pinned}, …]
+  // (newest first, already expiry-filtered server-side; P2.3 added `pinned`).
+  // Tolerate a stray pre-upgrade string item defensively (shouldn't happen —
+  // Kotlin migrates the store on first load — but a malformed/partial entry
+  // here should just be skipped, not crash the whole panel).
   let clips=[];
-  try{ clips=JSON.parse((bridge&&bridge.clipHistory)?bridge.clipHistory():'[]')||[]; }catch(e){ clips=[]; }
+  try{
+    const raw=JSON.parse((bridge&&bridge.clipHistory)?bridge.clipHistory():'[]')||[];
+    clips=raw.filter(it=>it&&typeof it==='object'&&typeof it.text==='string');
+  }catch(e){ clips=[]; }
+  const hasAnyClips=clips.length>0;
+  // P2.3 — pinned items float to the top. Array.prototype.sort is stable, so
+  // within each group (pinned / not) the server's newest-first order is kept.
+  clips=clips.slice().sort((a,b)=>(b.pinned?1:0)-(a.pinned?1:0));
   clipPanelEl.innerHTML='';
   const top=document.createElement('div'); top.className='bbclip-top';
   const tabs=document.createElement('div'); tabs.className='bbclip-tabs';
   const mkTab=(id,label)=>{ const t=document.createElement('div'); t.className='bbclip-tab'+(panelTab===id?' on':''); t.textContent=label;
     t.addEventListener('click',()=>{ panelTab=id; buildClipboard(); }); return t; };
-  tabs.append(mkTab('clip','Clipboard'), mkTab('gif','GIFs'), mkTab('sym','Symbols'),
-              mkTab('ai','AI'), mkTab('voice','Voice'), mkTab('draw','Draw'), mkTab('sign','Sign'));
+  // P2.1 — the AI tab is dropped entirely while PRIVATE_MODE is on (not merely
+  // disabled) so there is nothing to tap through to. Voice stays visible (it
+  // explains itself and shows why it's off — see renderVoiceTab) since the plan
+  // only asked to block STARTING dictation, not to hide the tab.
+  const tabDefs=[['clip','Clipboard'],['gif','GIFs'],['sym','Symbols']];
+  if(!PRIVATE_MODE) tabDefs.push(['ai','AI']);
+  tabDefs.push(['voice','Voice'],['draw','Draw'],['sign','Sign']);
+  tabs.append(...tabDefs.map(([id,label])=>mkTab(id,label)));
   const right=document.createElement('div'); right.style.cssText='display:flex;gap:12px;align-items:center;';
+  // P2.3 note: "Clear all" stays unscoped (wipes the FULL history, ignoring
+  // any active search/category filter and including pinned items) — same
+  // "explicit, unambiguous, wipe-everything" behavior it already had before
+  // this phase. It does NOT clear only what's currently visible.
   if(panelTab==='clip'){ const clear=document.createElement('div'); clear.className='bbclip-btn'; clear.textContent='Clear all';
     clear.addEventListener('click',()=>{ if(bridge&&bridge.clipClear) bridge.clipClear(); buildClipboard(); }); right.append(clear); }
   const done=document.createElement('div'); done.className='bbclip-btn primary'; done.textContent='Done';
@@ -3445,14 +3597,30 @@ function buildClipboard(){
   if(panelTab==='voice'){ renderVoiceTab(); return; }
   if(panelTab==='draw'){ renderDrawTab(false); return; }
   if(panelTab==='sign'){ renderDrawTab(true); return; }
+  // P2.3 — search box + category chips, only once there's something to
+  // search/filter. Both compose: category narrows first, then the search
+  // text narrows further (order doesn't matter for the result, both are
+  // plain array filters, but this is the natural reading order).
+  let filtered=clips;
+  if(hasAnyClips){
+    clipPanelEl.appendChild(buildClipSearchBar());
+    clipPanelEl.appendChild(buildClipCategoryChips());
+    if(clipCategoryFilter!=='all') filtered=filtered.filter(it=>classifyClip(it.text)===clipCategoryFilter);
+    if(clipSearchQuery){
+      const q=clipSearchQuery.toLowerCase();
+      filtered=filtered.filter(it=>it.text.toLowerCase().includes(q));
+    }
+  }
   // Coverflow: horizontally-scrolling preview cards, the centred one magnified.
   const flow=document.createElement('div'); flow.className='bbclip-flow sc';
-  if(!clips.length){
+  if(!hasAnyClips){
     // Empty state: how-to sample cards so the feature explains itself.
     const SAMPLES=[
       ['How it works','Copy text in any app and it lands here automatically, newest first.'],
       ['Paste','Tap a card to drop that text straight into what you\'re typing.'],
-      ['Tidy up','Hit × on a card to forget it, or “Clear all” to wipe the history.']
+      ['Tidy up','Hit × on a card to forget it, or “Clear all” to wipe the history.'],
+      ['Stay hidden','Card numbers, one-time codes and long token-looking pastes show as •••• until you tap to reveal them. Nothing is captured at all while a password/incognito field is focused.'],
+      ['Find fast','Search the box above, filter by Link / Number / Email / Text, or tap the pin to keep a card forever (once it\'s not hidden).']
     ];
     SAMPLES.forEach(([h,b])=>{
       const card=document.createElement('div'); card.className='bbclip-card sample';
@@ -3466,25 +3634,71 @@ function buildClipboard(){
     const f0=flow.querySelector('.bbclip-card'); if(f0) centerStripOn(flow,f0);
     applyFlowMag(flow); return;
   }
-  clips.forEach(txt=>{
-    const card=document.createElement('div'); card.className='bbclip-card';
-    const t=document.createElement('div'); t.className='bbclip-ctext'; t.textContent=txt;
+  if(!filtered.length){
+    // P2.3 — there ARE clips, just none matching the current search/category.
+    // Distinct from the true-empty SAMPLES state above so it's clear this is
+    // a filter, not "you have no clipboard history".
+    const empty=document.createElement('div'); empty.className='bbclip-empty';
+    empty.textContent = clipSearchQuery
+      ? 'No clips match “'+clipSearchQuery+'”.'
+      : 'No clips in this category.';
+    clipPanelEl.appendChild(empty); return;
+  }
+  filtered.forEach(item=>{
+    const txt=item.text;
+    // P2.2 — mask sensitive-shaped clips (ClipSensitivity.kt) until the user
+    // explicitly taps to reveal THIS panel session (see revealedClipIds).
+    const masked=!!item.sensitive && !revealedClipIds.has(item.id);
+    const card=document.createElement('div'); card.className='bbclip-card'+(masked?' masked':'')+(item.pinned?' pinned':'');
+    const t=document.createElement('div'); t.className='bbclip-ctext';
+    t.textContent = masked ? '••••••••••' : txt;
     const foot=document.createElement('div'); foot.className='bbclip-cfoot';
-    const len=document.createElement('div'); len.className='bbclip-clen'; len.textContent='up inserts · down deletes';
+    const len=document.createElement('div'); len.className='bbclip-clen';
+    len.textContent = masked ? 'tap to reveal · swipe up inserts' : 'up inserts · down deletes';
+    // P2.3 — pin toggle. Disabled (no click handler, dimmed) on a masked-and-
+    // not-yet-revealed card: pinning something you can't currently see the
+    // contents of would let a secret quietly outlive its expiry window
+    // without the user ever having consciously looked at it. The Kotlin
+    // bridge (`clipPin`) independently re-checks the same rule server-side.
+    const pin=document.createElement('div');
+    pin.className='bbclip-pin'+(item.pinned?' on':'')+(masked?' disabled':'');
+    pin.textContent='📌';
     const del=document.createElement('div'); del.className='bbclip-del'; del.textContent='×';
-    foot.append(len,del);
+    const actions=document.createElement('div'); actions.className='bbclip-cactions';
+    actions.append(pin,del);
+    foot.append(len,actions);
     card.append(t,foot);
+    const reveal=()=>{ revealedClipIds.add(item.id); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); buildClipboard(); };
     const insert=()=>{ if(bridge) bridge.commitText(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); };
-    const remove=()=>{ if(bridge&&bridge.clipDelete) bridge.clipDelete(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del'); buildClipboard(); };
-    // Vertical swipes: up = insert, down = delete. Horizontal pans scroll the flow
-    // (touch-action:pan-x), so only a clear vertical move is treated as a command.
+    const remove=()=>{ if(bridge&&bridge.clipDelete) bridge.clipDelete(item.id); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del'); buildClipboard(); };
+    if(!masked){
+      pin.addEventListener('click',e=>{ e.stopPropagation();
+        // "revealed" here means "not masked", i.e. either never sensitive to
+        // begin with or already tapped-to-reveal this session — matches the
+        // `masked` computation above and is what Kotlin's clipPin() expects.
+        const revealedNow=!item.sensitive||revealedClipIds.has(item.id);
+        if(bridge&&bridge.clipPin) bridge.clipPin(item.id, !item.pinned, revealedNow);
+        if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+        buildClipboard();
+      });
+    }
+    // Vertical swipes: up = insert, down = delete — unconditionally, even while
+    // masked. That's deliberate: swiping up to paste a still-masked secret
+    // (e.g. a password straight into a login field) without ever displaying it
+    // on screen is the point of masking, not a gap in it. Horizontal pans
+    // scroll the flow (touch-action:pan-x), so only a clear vertical move is
+    // treated as a command.
     let cy0=0,cx0=0,cmoved=false,vert=false;
     card.addEventListener('touchstart',e=>{ const t0=e.touches[0]; cy0=t0.clientY; cx0=t0.clientX; cmoved=false; vert=false; },{passive:true});
     card.addEventListener('touchmove',e=>{ const t0=e.touches[0]; const dx=t0.clientX-cx0, dy=t0.clientY-cy0;
       if(Math.hypot(dx,dy)>12){ cmoved=true; vert=Math.abs(dy)>Math.abs(dx); } },{passive:true});
     card.addEventListener('touchend',e=>{ const dy=e.changedTouches[0].clientY-cy0;
       if(cmoved&&vert&&Math.abs(dy)>40){ if(dy<0) insert(); else remove(); } },{passive:true});
-    card.addEventListener('click',()=>{ if(!cmoved) insert(); });   // tap still inserts
+    // Tap: a masked card reveals first (an explicit second action then inserts,
+    // same as any other card) rather than pasting a secret you never chose to
+    // look at from a single accidental tap. Non-sensitive cards keep the
+    // original one-tap-inserts behavior.
+    card.addEventListener('click',()=>{ if(cmoved) return; if(masked) reveal(); else insert(); });
     del.addEventListener('click',e=>{ e.stopPropagation(); remove(); });
     flow.appendChild(card);
   });
@@ -3494,6 +3708,77 @@ function buildClipboard(){
   const firstCard=flow.querySelector('.bbclip-card');
   if(firstCard) centerStripOn(flow,firstCard);
   applyFlowMag(flow);
+}
+/** P2.3 — search bar for the Clipboard tab. There is no way to summon a
+ *  NATIVE soft keyboard here: this WebView IS the IME's own window, and
+ *  Android does not stack a second input method on top of the one currently
+ *  showing (the one precedent for a real, native, filterable search `<input>`
+ *  in this codebase — SettingsActivity's app-picker dialog — lives in an
+ *  ordinary Activity, not inside keyboard.html, precisely because that's
+ *  where a normal soft keyboard is actually available). So tapping the box
+ *  below opens a small self-contained key strip (buildClipSearchKeys()) that
+ *  only ever mutates the local `clipSearchQuery` string — it never touches
+ *  `typeChar`/`pressKey` or calls `bridge.commitText`, so it can't leak a
+ *  search query into whatever app field is actually focused, and doesn't
+ *  risk the main (heavily-tested) typing pipeline at all. */
+function buildClipSearchBar(){
+  const wrap=document.createElement('div'); wrap.className='bbclip-search-wrap';
+  const box=document.createElement('div'); box.className='bbclip-search-box'+(clipSearchKbOpen?' open':'');
+  const ic=document.createElement('span'); ic.className='bbclip-search-ic'; ic.innerHTML=ACT_ICONS.search;
+  const txt=document.createElement('span'); txt.className='bbclip-search-text'+(clipSearchQuery?'':' ph');
+  txt.textContent=clipSearchQuery||'Search clips';
+  box.append(ic,txt);
+  if(clipSearchQuery){
+    const clr=document.createElement('span'); clr.className='bbclip-search-clear'; clr.textContent='×';
+    clr.addEventListener('click',e=>{ e.stopPropagation(); clipSearchQuery=''; buildClipboard(); });
+    box.appendChild(clr);
+  }
+  box.addEventListener('click',()=>{ clipSearchKbOpen=!clipSearchKbOpen; buildClipboard(); });
+  wrap.appendChild(box);
+  if(clipSearchKbOpen) wrap.appendChild(buildClipSearchKeys());
+  return wrap;
+}
+/** a–z / 0–9 + space + backspace — deliberately no punctuation/shift, kept
+ *  small on purpose (P2.3 is "cheap parity work"); the search match itself
+ *  is a case-insensitive substring test, so this covers the overwhelming
+ *  majority of real searches. */
+const CLIP_SEARCH_KEYS='abcdefghijklmnopqrstuvwxyz0123456789'.split('');
+function buildClipSearchKeys(){
+  const kb=document.createElement('div'); kb.className='bbclip-searchkb';
+  CLIP_SEARCH_KEYS.forEach(ch=>{
+    const k=document.createElement('div'); k.className='bbclip-searchkey'; k.textContent=ch;
+    k.addEventListener('click',()=>{ clipSearchQuery+=ch; buildClipboard(); });
+    kb.appendChild(k);
+  });
+  const sp=document.createElement('div'); sp.className='bbclip-searchkey wide'; sp.textContent='space';
+  sp.addEventListener('click',()=>{ clipSearchQuery+=' '; buildClipboard(); });
+  const bk=document.createElement('div'); bk.className='bbclip-searchkey wide'; bk.textContent='⌫';
+  bk.addEventListener('click',()=>{ clipSearchQuery=clipSearchQuery.slice(0,-1); buildClipboard(); });
+  kb.append(sp,bk);
+  return kb;
+}
+/** P2.3 — cheap regex-based category, derived at render time from the clip's
+ *  OWN text (never persisted — nothing to migrate/store). Order matters:
+ *  link is checked before email (a URL won't match the email shape anyway,
+ *  but checking link first keeps the intent obvious), email before number
+ *  (an email can contain digits), and "text" is the catch-all default. */
+function classifyClip(text){
+  const t=(text||'').trim();
+  if(!t) return 'text';
+  if(/^(https?:\/\/|www\.)\S+$/i.test(t)) return 'link';
+  if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)) return 'email';
+  if(/^[+]?[0-9()\-.\s]+$/.test(t) && /\d/.test(t)) return 'number';
+  return 'text';
+}
+const CLIP_CATS=[['all','All'],['link','Link'],['number','Number'],['email','Email'],['text','Text']];
+function buildClipCategoryChips(){
+  const wrap=document.createElement('div'); wrap.className='bbclip-chips';
+  CLIP_CATS.forEach(([id,label])=>{
+    const chip=document.createElement('div'); chip.className='bbclip-chip'+(clipCategoryFilter===id?' on':''); chip.textContent=label;
+    chip.addEventListener('click',()=>{ clipCategoryFilter=id; buildClipboard(); });
+    wrap.appendChild(chip);
+  });
+  return wrap;
 }
 /** "My GIFs" tab: a scrolling grid of the user's imported GIFs. Tap to insert via
  *  commitContent. Bytes are served by the IME from app-private storage (no network). */
@@ -3520,6 +3805,14 @@ function renderGifTab(){
 /** "AI" tab — rewrite / tone tools, or a plain explanation of how to enable
  *  them when nothing can run (no Gemini Nano, no downloaded model, no API key). */
 function renderAiTab(){
+  // Defense in depth: the tab itself is dropped from the strip while
+  // PRIVATE_MODE is on (see buildClipboard), but if this ever gets called
+  // anyway (stale panelTab, direct call), don't render rewrite tools.
+  if(PRIVATE_MODE){
+    const empty=document.createElement('div'); empty.className='bbclip-empty';
+    empty.textContent='AI tools are off for this private/incognito field.';
+    clipPanelEl.appendChild(empty); return;
+  }
   if(!CFG.aiAvailable){
     const empty=document.createElement('div'); empty.className='bbclip-empty';
     empty.innerHTML='AI tools need one of:<br>a phone with Gemini Nano (many Pixels),<br>'+
@@ -3574,12 +3867,16 @@ window.showSymbols=showSymbols;
 let voiceState='off', voicePartialEl=null, voiceMicEl=null;
 function renderVoiceTab(){
   const wrap=document.createElement('div'); wrap.className='bbvoice';
-  voiceMicEl=document.createElement('div'); voiceMicEl.className='bbvoice-mic'+(voiceState==='on'?' on':'');
+  voiceMicEl=document.createElement('div'); voiceMicEl.className='bbvoice-mic'+(voiceState==='on'?' on':'')+(PRIVATE_MODE?' disabled':'');
   voiceMicEl.innerHTML=IC.mic;
-  voiceMicEl.addEventListener('click',()=>{ if(bridge&&bridge.startVoice) bridge.startVoice(); });
+  // P2.1: block starting voice dictation while PRIVATE_MODE is on. The Kotlin
+  // side no-ops startVoice() regardless (defense in depth), but skip the call
+  // client-side too so there's no dead tap / spinner-that-never-resolves.
+  voiceMicEl.addEventListener('click',()=>{ if(PRIVATE_MODE) return; if(bridge&&bridge.startVoice) bridge.startVoice(); });
   wrap.appendChild(voiceMicEl);
   const status=document.createElement('div'); status.className='bbvoice-status';
-  status.textContent = voiceState==='on'?'Listening… tap to stop' : voiceState==='error'?'Enable the mic in Clackpad Config under Voice' : 'Tap the mic and start speaking';
+  status.textContent = PRIVATE_MODE ? 'Voice dictation is off for private/incognito fields'
+    : voiceState==='on'?'Listening… tap to stop' : voiceState==='error'?'Enable the mic in Clackpad Config under Voice' : 'Tap the mic and start speaking';
   wrap.appendChild(status);
   voicePartialEl=document.createElement('div'); voicePartialEl.className='bbvoice-partial'; wrap.appendChild(voicePartialEl);
   clipPanelEl.appendChild(wrap);

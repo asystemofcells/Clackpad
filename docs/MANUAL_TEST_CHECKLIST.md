@@ -269,7 +269,367 @@ is the first real verification.
 
 ## Phase 2 — privacy hardening
 
-*(scaffold — filled in when P2 lands)*
+### P2.1 — honor password and incognito fields
+
+Prereqs: a debug build installed (`adb install -r
+app/build/outputs/apk/debug/app-debug.apk`), Clackpad enabled and selected as
+the active keyboard. This is the core privacy gate and is genuinely
+impossible to verify interactively without a device — everything below is
+📱 DEVICE-only.
+
+What this phase built: `HorizKeebService.currentPrivateMode: Boolean`,
+recomputed on every `onStartInputView` (i.e. every field focus, including a
+reused-WebView field switch — not just a fresh keyboard show) from `EditorInfo`
+inputType/imeOptions plus a teammate's P2.4
+`AppPrivacyRules.isForceIncognitoApp(this, pkg)`. Pushed to `keyboard.html`
+via a new Kotlin → JS push, `window.setPrivateMode(on)` (see
+`docs/BRIDGE.md`'s "Kotlin → JS pushes" section — this is NOT a
+`@JavascriptInterface` method, JS cannot call it). JS shows a pulsing amber
+"Private field" badge (fixed to the top of the keyboard, survives
+portrait/landscape rebuilds) plus an inset border tint on the keyboard body,
+and hides/disables the AI tab, AI ✦ button/tone-toolbar/rewrite-sheet, the
+"Complete →" chip, and voice-dictation start. Kotlin independently no-ops
+`textBeforeCursor`/`textAfterCursor`/`aiRewrite`/`aiComplete`/`startVoice`
+whenever `currentPrivateMode` is true, regardless of what JS does — **that
+Kotlin-side check is the real boundary being tested here, not the JS UI**, so
+don't stop at "the badge showed up."
+
+1. **Password field, text**: open any app with a normal password field (e.g.
+   a login screen's password box, or Chrome's "New account" password field on
+   a signup form). Focus it. Confirm: the amber "Private field" badge appears
+   at the top of the keyboard immediately; the keyboard's case gets a visible
+   amber inset border; the AI tab is absent from the Clipboard/Tools panel's
+   tab strip (not just greyed out — gone); the ✦ AI button (if it was visible
+   on a prior normal field) is hidden; opening the Voice tab shows "Voice
+   dictation is off for private/incognito fields" and tapping the mic does
+   nothing (no "Listening…" state, no permission prompt).
+2. **Password field, numeric (PIN)**: focus a PIN-style field that uses the
+   numeric keyboard with `TYPE_NUMBER_VARIATION_PASSWORD` (e.g. many banking
+   app PIN screens, or a "set device PIN" style field if you can find one that
+   still docks Clackpad instead of switching to the system numeric pad).
+   Confirm the same indicator/gating as step 1.
+3. **Chrome / Firefox incognito**: open Chrome in an Incognito tab (or Firefox
+   in a Private tab), navigate to any page with a text field (a search box,
+   a comment box, google.com's search bar), and focus it. Confirm the same
+   indicator/gating as step 1 — this path goes through
+   `EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING`, not a password inputType,
+   so it's testing a genuinely different code path than steps 1–2.
+4. **Normal field — no false positive**: focus an ordinary text field in a
+   normal (non-incognito) tab/app with no privacy rule configured for it (e.g.
+   a Notes app, or Chrome in a regular tab). Confirm: no badge, no border
+   tint, the AI tab is present in the tools panel (assuming AI is otherwise
+   available/configured — see the AI section of this checklist if separate),
+   voice dictation starts normally on mic tap.
+5. **Field switch within one app (reused WebView)**: in a login form with
+   separate username then password fields, tab from username → password
+   without the keyboard fully closing/reopening. Confirm the badge/tint
+   appear the moment the password field gains focus (not delayed, not stuck
+   from the previous field) and disappear again if you tab back to username.
+6. **P2.4 force-incognito app rule**: in Settings → Privacy, add a rule for
+   some ordinary app (e.g. a notes or messaging app you don't mind testing
+   with) with **Force incognito** On. Open that app and focus ANY plain text
+   field (not a password field) — confirm the badge/gating fire purely off
+   the app-level rule, with no password inputType or incognito imeOptions
+   involved. Then remove the rule and confirm a normal field in that same app
+   no longer shows the badge.
+7. **Landscape**: repeat step 1 (or 3) with the device rotated to landscape.
+   Confirm the badge and border tint still appear (landscape's `.lport-cv`
+   board gets the same tint rule) — landscape has no AI/voice tools panel at
+   all today, so there's nothing to hide/disable there, just confirm the
+   visual indicator.
+8. **Defense-in-depth sanity (optional, requires ADB/logcat or a debug
+   build with visible errors)**: with a password field focused, if the AI
+   tab/button were somehow still reachable (e.g. a stale build), confirm
+   tapping a rewrite tone or the Complete chip produces no result (no
+   `onAiRewrite`/`onAiComplete` callback, no text change) — i.e. the Kotlin
+   bridge method itself is refusing, not just the JS UI being hidden.
+
+- [ ] Password field (text variation) shows the badge/tint and hides/blocks AI + voice
+- [ ] Password field (numeric/PIN variation) shows the badge/tint and hides/blocks AI + voice
+- [ ] Chrome/Firefox incognito or private browsing shows the badge/tint and hides/blocks AI + voice
+- [ ] A normal field shows no badge/tint and AI/voice work normally (no false positive)
+- [ ] Switching fields within one app (reused WebView) updates the badge live, no stale state
+- [ ] A P2.4 force-incognito app rule triggers the gate on a plain (non-password) field in that app
+- [ ] Landscape orientation shows the same badge/border tint as portrait
+
+### P2.2 — sensitive clipboard handling
+
+Prereqs: a debug build installed (`adb install -r
+app/build/outputs/apk/debug/app-debug.apk`), Clackpad enabled and selected as
+the active keyboard. Everything below is 📱 DEVICE-only.
+
+What this phase built: (1) **capture gating** — `HorizKeebService`'s global
+`ClipboardManager.OnPrimaryClipChangedListener` → `pushClip()` now skips
+capturing anything at all while `currentPrivateMode` (P2.1) is true for the
+last-focused field, though this is best-effort — the listener fires for ANY
+clipboard change on the device, not only ones that went through Clackpad, so
+"currentPrivateMode was false" only describes Clackpad's own last-focused
+field, not necessarily where the copy actually happened; (2) **content-shape
+masking** — a new `ClipSensitivity.kt` heuristic flags Luhn-valid
+card-number-shaped digit runs (13–19 digits), bare 4–8 digit OTP-shaped runs,
+and long (>20 char) mixed-case+digit token-shaped strings as `sensitive`;
+flagged items render as `••••••••••` in the keyboard's Clipboard tab until
+explicitly tapped to reveal (swiping up still inserts them unrevealed — see
+`keyboard.html`'s `buildClipboard()` comment for why that's intentional, not
+a leak); (3) **expiry** — a new Settings → Privacy → **Clipboard** setting
+(`clip_expiry`: Off / 1 Hour / 24 Hours / 7 Days, default 24 Hours) purges
+clip-history entries older than the window, enforced on every
+`clipHistory()` read plus opportunistic sweeps at IME creation and on every
+new capture. The on-disk format changed from a flat joined string list to a
+JSON array of `{id,text,at,sensitive}` objects; a pre-upgrade history
+auto-migrates the first time it's loaded (existing entries get "now" as
+their captured-at time, since the old format didn't record one, and are
+freshly re-classified for sensitivity).
+
+**Step 1 finding — no system-clipboard-write test applies here**: Clackpad
+was confirmed (full-repo grep, see the P2.2 build report) to never call
+`ClipboardManager.setPrimaryClip`/construct `ClipData` itself anywhere —
+"Copy" is implemented by sending a Ctrl+C `KeyEvent` for the focused app to
+handle, and there is no password-generator feature in the app. So there is
+no `ClipDescription.EXTRA_IS_SENSITIVE`-flagged write path to verify a
+redacted system paste-preview for — skip that check, it doesn't apply to
+this codebase as it stands today.
+
+1. **Card-number-shaped paste masked**: in any app (e.g. Notes), type or
+   paste a Luhn-valid test card number, e.g. `4111 1111 1111 1111`, and copy
+   it (select the text, Copy). Open Clackpad's Clipboard tab (tools panel →
+   Clipboard). Confirm the entry shows as a dotted `••••••••••` card with an
+   amber-tinted border, NOT the plain digits, and its caption reads "tap to
+   reveal · swipe up inserts". Tap the card once: confirm it now shows the
+   real digits (still doesn't insert on that tap). Tap it again (now
+   revealed): confirm it inserts into the focused field. Close and reopen
+   the Clipboard tab: confirm it's masked again (reveal state doesn't
+   persist across panel opens).
+2. **OTP-shaped paste masked**: copy a bare 6-digit string, e.g. `482913`
+   (no spaces/letters). Confirm the same masked-card treatment as step 1.
+   As a negative check, copy a 6-digit string WITH separators, e.g.
+   `48-2913` or `482 913`, and confirm it is NOT masked (the OTP heuristic
+   only fires on a bare digit run).
+3. **High-entropy token masked**: copy a long random-looking string with
+   mixed case, digits, and no spaces and no `http(s)://`/`www.` prefix (25+
+   chars), e.g. `aB3xQ9zK7mP2wR5tY8uV1nJ4`. Confirm it's masked the same way.
+4. **No false positives on ordinary text**: copy a normal sentence, a short
+   word, a URL (e.g. `https://example.com/some/long/path?query=1234567890`),
+   and a short (<13 digit) plain number. Confirm NONE of these are masked —
+   they should render and insert exactly as before this phase.
+5. **Swipe-up inserts a still-masked card without revealing it**: with a
+   masked card present and NOT yet tapped-to-reveal, swipe up on the card
+   (rather than tapping). Confirm the real text is inserted into the focused
+   field even though the card itself never displayed it on screen — this is
+   the intended "paste a secret without ever showing it" behavior.
+6. **Delete works on masked entries**: tap × on a still-masked card. Confirm
+   it's removed from the history immediately (delete is keyed by a stable
+   per-item id now, not the — possibly never-displayed — text, so this
+   should work identically for masked and plain entries).
+7. **Capture gated while a private field is focused**: focus a password
+   field (so the P2.1 badge/tint is showing — see the P2.1 section above),
+   then, in a DIFFERENT normal text field in that SAME app/keyboard session
+   (or via Android's own text-selection toolbar in that password field, on
+   apps that even allow copying from one), copy some new, distinctive text.
+   Immediately open the Clipboard tab: confirm that specific text does NOT
+   appear — note the "best-effort" caveat above; this is really testing
+   "content copied while Clackpad's last-known field was private doesn't get
+   captured", not a perfect global guarantee. Then focus a normal field and
+   copy something else: confirm THAT one appears normally, proving capture
+   resumed correctly.
+8. **Expiry removes an old item**: Settings → Privacy → **Clipboard**, set
+   expiry to **1 Hour**. Copy something distinctive, confirm it appears in
+   the Clipboard tab. Force the item to look old enough to expire without
+   waiting a full hour: either (a) change your device clock forward by
+   >1 hour, reopen the keyboard (triggers the IME-creation sweep) or copy
+   something new (triggers the capture-time sweep) or simply reopen the
+   Clipboard tab (triggers the read-time filter in `clipHistory()`), then
+   confirm the old item is gone and a freshly-copied item after the clock
+   change still appears; or (b) if clock changes are impractical on your
+   test device, just confirm the round-trip the other direction — set
+   expiry to **Off**, copy something, wait, confirm it's still there no
+   matter how long the keyboard stays open (i.e. "Off" really means never).
+9. **Expiry survives Settings relaunch**: after step 8, back out of Settings
+   entirely and reopen it. Confirm Privacy → Clipboard still shows the
+   expiry option you picked (SharedPreferences-backed, so this should be
+   automatic — same guarantee as every other setting in this app).
+
+- [ ] Card-number-shaped clip (Luhn-valid, 13–19 digits) renders masked with a working reveal tap
+- [ ] Bare 4–8 digit OTP-shaped clip renders masked; the same digits WITH separators do not
+- [ ] Long mixed-case+digit no-whitespace token-shaped clip renders masked
+- [ ] Ordinary sentences/words/URLs/short numbers are never masked (no false positives)
+- [ ] Swipe-up inserts a still-masked card's real text without ever displaying it
+- [ ] Delete (×) works on a masked entry
+- [ ] Clipboard capture is skipped while the last-focused field was private/incognito, and resumes correctly afterward
+- [ ] Setting expiry to a short window actually removes an old entry (via any sweep trigger); "Off" never expires anything
+- [ ] The clip-expiry choice persists across a Settings relaunch
+
+### P2.3 — clipboard usability: search, pin, categories
+
+Prereqs: a debug build installed (`adb install -r
+app/build/outputs/apk/debug/app-debug.apk`), Clackpad enabled and selected as
+the active keyboard. Everything below is 📱 DEVICE-only. Builds directly on
+P2.2's store — the exact clip-history item shape is now
+`{id,text,at,sensitive,pinned}` (see `docs/BRIDGE.md`).
+
+What this phase built: (1) **search** — a search box at the top of the
+Clipboard tab; since `keyboard.html`'s WebView IS the IME's own window
+(Android does not stack a second soft keyboard on top of the one currently
+showing), the box does NOT use a native `<input>` — tapping it opens a small
+self-contained a–z0–9+space+backspace key strip (`buildClipSearchKeys()`)
+that only mutates a local JS string and re-filters the rendered list, never
+touching `bridge.commitText` or the main typing pipeline; (2) **pin** — a 📌
+button per card (`clipPin` bridge method) that exempts the item from P2.2's
+`purgeExpiredClips()` age sweep; disabled on a masked-and-not-yet-revealed
+card both in the JS UI and, independently, in the Kotlin `clipPin` handler
+(the "revealed" flag JS passes it is a self-report, not independently
+verifiable — see `docs/BRIDGE.md`); (3) **category filter chips** — All /
+Link / Number / Email / Text, computed client-side from each clip's text via
+cheap regexes (`classifyClip()`), nothing persisted. Search and category
+compose (both narrow the same list); pinned items sort to the top of
+whatever's currently visible. "Clear all" remains unscoped — it wipes the
+FULL history (ignoring any active search/category filter, and including
+pinned items), unchanged from before this phase.
+
+1. **Search narrows the list**: with several distinct clips in history (copy
+   3–4 different short phrases first), open the Clipboard tab, tap the search
+   box to open the key strip, and type a few letters that appear in only ONE
+   of your clips. Confirm the coverflow narrows to just that matching card
+   (others disappear) as you type each letter — not just after a full word.
+   Tap ⌫ a few times and confirm the list widens back out as the query
+   shrinks; tap the × next to the query and confirm the full list returns.
+2. **Search with no matches**: type a query that matches none of your clips
+   (e.g. random letters). Confirm a "No clips match…" message appears in
+   place of the coverflow (NOT the first-run "How it works" sample cards —
+   those should only appear when the history is truly empty, not when a
+   search/filter just narrows it to zero).
+3. **Category chips filter correctly**: copy one of each: a URL (e.g.
+   `https://example.com`), an email address (e.g. `someone@example.com`), a
+   phone-number-shaped string (e.g. `555-123-4567`), and a plain sentence.
+   Open the Clipboard tab and tap each chip in turn — **Link**: confirm only
+   the URL card shows. **Email**: confirm only the email card shows.
+   **Number**: confirm only the phone-shaped card shows. **Text**: confirm
+   the plain sentence shows (and NOT the URL/email/number ones). **All**:
+   confirm every card returns. Tap **All** again is a no-op sanity check.
+4. **Search + category compose**: with the same clips as step 3, tap the
+   **Text** chip, then type a search query that matches your plain sentence.
+   Confirm it still shows. Then change the query to something that only
+   matches the URL's text (which is filtered out by the **Text** chip).
+   Confirm NOTHING shows (i.e. the category filter and the search filter both
+   apply — this is testing "at the same time", not "either/or").
+5. **Pin an item and confirm it survives past its would-be expiry**: Settings
+   → Privacy → **Clipboard**, set expiry to **1 Hour**. Copy something
+   distinctive, confirm it appears in the Clipboard tab, and tap its 📌 to pin
+   it (confirm the card gets a warm-tinted border and the pin icon lights up,
+   and the card moves to the front of the coverflow). Force it past the
+   1-hour window the same way the P2.2 checklist does (change the device
+   clock forward >1 hour, then trigger any sweep — reopen the keyboard, copy
+   something new, or just reopen the Clipboard tab) and confirm the PINNED
+   item is still there while a genuinely non-pinned item copied before the
+   clock change is gone. Tap the 📌 again to unpin it, trigger another sweep,
+   and confirm it now expires like anything else.
+6. **A masked/unrevealed item cannot be pinned**: copy a card-number-shaped
+   or OTP-shaped string (see the P2.2 checklist for exact test values) so it
+   renders masked (••••••••••). Confirm its 📌 button is visibly
+   dimmed/inert and tapping it does nothing (no border tint change, no
+   "pinned" state). Tap the card once to reveal it (per P2.2 behavior),
+   confirm the 📌 button now looks normal/active, tap it, and confirm it
+   pins successfully (border tint + icon light up). Close and reopen the
+   Clipboard tab (which re-masks the card, per P2.2 — reveal state doesn't
+   persist across panel opens): confirm the card is masked again BUT still
+   shows as pinned (the pin itself did persist — only the "revealed" display
+   state is panel-session-only).
+7. **Delete, clear-all, and swipe-insert still work alongside filters**: with
+   a search query and/or category chip active narrowing the list, tap × on a
+   still-visible card and confirm it's removed (and doesn't reappear if you
+   clear the filter). With a filter still active, tap **Clear all** and
+   confirm it removes the ENTIRE history (including cards the current filter
+   was hiding), not just the filtered-visible ones — this is the documented
+   "unscoped" behavior, not a bug. Swipe up on an unfiltered masked card to
+   confirm insert-without-reveal still works exactly as in the P2.2
+   checklist.
+
+- [ ] Typing in the search box narrows the coverflow live, character by character, and clearing it restores the full list
+- [ ] An unmatched search query shows a distinct "no matches" message, not the empty-history sample cards
+- [ ] Each category chip (Link / Number / Email / Text) shows only matching clips; "All" restores everything
+- [ ] An active category chip and a search query compose (both apply at once)
+- [ ] A pinned item survives past its configured expiry window; unpinning it makes it expire normally again
+- [ ] A masked/unrevealed clip's pin button is inert; it becomes pinnable immediately after reveal
+- [ ] A pin persists across closing/reopening the panel even though its "revealed" display state does not
+- [ ] Delete and swipe-insert still work correctly with a filter active; "Clear all" still wipes the entire history regardless of any active filter
+
+### P2.4 — per-app privacy rules
+
+Prereqs: a debug build installed (`adb install -r
+app/build/outputs/apk/debug/app-debug.apk`), Clackpad enabled and selected as
+the active keyboard.
+
+This phase built the storage/query API (`AppPrivacyRules.kt`) and the
+Settings → **Privacy** section CRUD UI over it. It deliberately did **not**
+wire `isNeverLearnApp()`/`isForceIncognitoApp()` into `HorizKeebService`
+itself — that was left to P2.1 (computing a `privateMode` flag), which has
+since landed (`isForceIncognitoApp` now feeds
+`HorizKeebService.computePrivateMode()` — see the P2.1 section above; step 6
+there specifically exercises a force-incognito rule end-to-end). The plan's
+stated P2.4 DoD ("verified via the learned-words viewer") still can't be run
+— no learned-word store exists anywhere in this codebase yet (a later,
+unrelated phase builds one; confirmed via full-repo grep, see
+`docs/ARCHITECTURE_NOTES.md` §4). Everything below is UI/storage-only
+verification; the matcher itself (`packageMatchesRule`) was already verified
+by direct execution of the compiled bytecode against 14 cases (exact match,
+sub-package, sibling-package false positive, lookalike-prefix false positive,
+rule-longer-than-pkg, case sensitivity, blank inputs) — see the build report,
+not this checklist.
+
+1. **Add a rule via the picker**: Settings → **Privacy** → **+ Add app rule**.
+   Confirm a dialog opens with a search box and a scrollable list of installed
+   apps (icon + name + package name). Type a few letters of an installed
+   app's name and confirm the list filters live to matching name/package.
+   Tap an app. Confirm the dialog closes and a new rule card appears in
+   **Per-app rules** for that app, with both **Never learn** and **Force
+   incognito** already On (the picker's default).
+2. **Toggle a rule's fields independently**: on that rule card, tap **Never
+   learn** Off, leave **Force incognito** On. Back out of Settings entirely
+   (home → relaunch Settings) and confirm the rule still shows Never
+   learn=Off, Force incognito=On — i.e. it actually persisted, not just an
+   in-memory UI state.
+3. **Remove a rule**: tap **Remove** on a rule card. Confirm it disappears
+   immediately and does not reappear after leaving/re-entering the Privacy
+   section.
+4. **Curated presets — none installed**: on a device/profile with none of the
+   curated preset apps installed (see `AppPrivacyRules.CURATED_PRESET` for
+   the current list), tap **Check for known sensitive apps**. Confirm a toast
+   says none are installed and **no rule is added** (check the Per-app rules
+   list is unchanged).
+5. **Curated presets — some installed**: install (or use a device that
+   already has) at least one app from the curated preset list, e.g. Google
+   Authenticator, Microsoft Authenticator, Authy, LastPass, Bitwarden,
+   1Password, or Dashlane. Tap **Check for known sensitive apps**. Confirm a
+   confirmation dialog lists exactly the installed preset app(s) by name and
+   requires an explicit **Add** tap — canceling must add nothing (verify by
+   reopening Privacy afterward). After tapping **Add**, confirm each listed
+   app now has a rule with both toggles On.
+6. **Curated presets — idempotent**: with the same preset app(s) already
+   ruled from step 5, tap **Check for known sensitive apps** again. Confirm a
+   toast says all installed preset apps already have a rule, and no duplicate
+   rule/card appears.
+7. **Backup/restore carries rules**: with at least one rule present, go to
+   Settings → **Advanced** → **Save configuration to file**. Remove all rules
+   (or reinstall the app to reset `clackpad_prefs`), then **Load configuration
+   from file** using the saved file. Confirm the Privacy section shows the
+   same rule(s) restored — this is expected for free (SharedPreferences-backed
+   settings are covered by the existing unscoped backup/restore dump), but
+   worth confirming the JSON blob round-trips cleanly through
+   `configJson()`/`importConfigFrom()`.
+8. **Segment-boundary sanity on-device**: add a rule for a short, generic
+   package prefix that also happens to be a prefix of some other installed
+   app's package name at the *string* level but not the *segment* level (e.g.
+   if both `com.example` and `com.example2.somepackage` are resolvable/
+   installed) — with P2.1 now wired in, confirm only the true sub-package
+   (`com.example.*`) triggers the private-field indicator when focusing a
+   field in that app, and the sibling package (`com.example2.*`) does not.
+
+- [ ] App picker opens, filters by name/package, and adding a rule works end-to-end
+- [ ] Per-rule toggles (Never learn / Force incognito) persist independently across a Settings relaunch
+- [ ] Remove takes a rule out immediately and permanently
+- [ ] Curated-preset check reports "none installed" correctly and adds nothing when none are present
+- [ ] Curated-preset check lists only installed preset apps, adds nothing without an explicit confirm tap, and is idempotent on a second run
+- [ ] Rules round-trip through Save/Load configuration (backup/restore)
 
 ## Phase 3 — platform compliance
 

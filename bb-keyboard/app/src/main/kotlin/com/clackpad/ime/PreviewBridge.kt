@@ -111,8 +111,13 @@ class PreviewBridge(
     @JavascriptInterface fun setColorway(cw: String) {}
     @JavascriptInterface fun setOneHanded(mode: String) {}
     @JavascriptInterface fun setCodeMode(on: Boolean) {}
-    @JavascriptInterface fun clipDelete(text: String) {}
+    // P2.2: real bridge's clipDelete now takes a ClipItem id, not raw text — kept
+    // in sync here even though it's a no-op (nothing to delete in preview mode).
+    @JavascriptInterface fun clipDelete(id: String) {}
     @JavascriptInterface fun clipClear() {}
+    // P2.3: real bridge's pin/unpin toggle — no-op here too (clipHistory() above
+    // always returns "[]" in preview mode, so there's never anything to pin).
+    @JavascriptInterface fun clipPin(id: String, pinned: Boolean, revealed: Boolean) {}
     @JavascriptInterface fun openSettings() {}
     @JavascriptInterface fun startVoice() {}
     // AI bridge surface — preview never has a live model.
