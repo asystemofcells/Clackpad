@@ -104,6 +104,24 @@ class HorizKeebService : InputMethodService() {
     private val CODE_PACKAGES = listOf(
         "termux", "com.github", "vscode", "code.dev", "jetbrains", "android.studio",
         "com.google.android.apps.nbu", "com.server", "ssh", "juno", "spck", "acode", "quoda")
+
+    /**
+     * Does this package look like a code editor / terminal?
+     *
+     * Matched on whole dot-separated SEGMENTS, not raw substrings. A plain
+     * `pkg.contains("ssh")` fires on any package with those three letters buried
+     * in a word, and short entries like "ssh"/"juno"/"acode" made that a real
+     * hazard: an ordinary app silently got code mode, which changes the symbol
+     * strip and the long-press variants under the user with no way to see why.
+     */
+    private fun isCodeApp(pkg: String): Boolean {
+        if (pkg.isEmpty()) return false
+        val segs = pkg.lowercase().split('.')
+        return CODE_PACKAGES.any { entry ->
+            val want = entry.split('.')
+            (0..segs.size - want.size).any { i -> segs.subList(i, i + want.size) == want }
+        }
+    }
     // App-aware profiles (value-add): the focused app's package name (set in
     // onStartInputView), used to look up a per-app accent-colour override.
     private var currentPkg = ""
@@ -1399,6 +1417,7 @@ class HorizKeebService : InputMethodService() {
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         rootContainer = c
+        attachWidthCorrection()
         // A previous fix padded this container by the system bars' bottom inset
         // to keep the last key row clear of the nav bar, on the theory that
         // targetSdk 35's edge-to-edge default reaches IME windows too. It
@@ -1427,19 +1446,20 @@ class HorizKeebService : InputMethodService() {
         val c = rootContainer ?: return
         c.removeAllViews()
         val dm = resources.displayMetrics
+        val renderW = renderWidthPx()
         if (isLandscape()) {
             // Landscape: docked split keyboard (two thumb halves + centre trackpad).
             // The 3200-wide canvas is scaled to the view width; height follows the
             // same proportion (LANDPORT_CANVAS_H, kept in sync with keyboard.html
             // buildLandPort()). No overlay permission required — always docked.
-            val h = (dm.widthPixels * LANDPORT_CANVAS_H / 3200.0).toInt()
+            val h = (renderW * LANDPORT_CANVAS_H / 3200.0).toInt()
             mainView = makeKeyboardWebView("landport", null, opaque = true)
             c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
         } else {
             // Portrait: the keyboard is a 1637-wide canvas scaled to the view
             // width; its height grows with the fret/chin settings (see
             // portraitCanvasHeight, kept in sync with keyboard.html computeLayout).
-            val h = (dm.widthPixels * portraitCanvasHeight() / 1637.0).toInt()
+            val h = (renderW * portraitCanvasHeight() / 1637.0).toInt()
             // Transparent so the immersive suggestion strip can fade to reveal the
             // app/wallpaper behind it (the keys get their own opaque backdrop in CSS).
             mainView = makeKeyboardWebView("port", null, opaque = false)
@@ -1613,11 +1633,45 @@ class HorizKeebService : InputMethodService() {
      * portraitCanvasHeight(); without this the reused container would clip or leave a
      * gap after such a change. No-op in landscape (fixed-proportion canvas).
      */
+    /**
+     * The width the keyboard is actually being drawn at.
+     *
+     * NOT [android.util.DisplayMetrics.widthPixels]: for a Service that reports
+     * the whole display, while the IME window is only as wide as the window it
+     * belongs to. In split-screen, freeform/desktop windowing and on an unfolded
+     * foldable running a narrow app, the two differ a lot — and since every key
+     * height here is derived from the width (the canvas has a fixed 1637:H aspect),
+     * using the display width sized the container far taller than the keyboard the
+     * WebView actually rendered at MATCH_PARENT. The result was a correctly-drawn
+     * but small keyboard stranded at the top of a big empty container.
+     *
+     * rootContainer.width is 0 until the first layout pass, so the display metric
+     * stays as the initial estimate; [attachWidthCorrection] fixes it up as soon
+     * as a real measurement exists.
+     */
+    private fun renderWidthPx(): Int {
+        val w = rootContainer?.width ?: 0
+        return if (w > 0) w else resources.displayMetrics.widthPixels
+    }
+
+    /**
+     * Re-derive the docked view's height whenever the container's width changes.
+     * Covers the first layout pass (where [renderWidthPx] could only guess) plus
+     * every later window resize that doesn't go through onStartInputView —
+     * dragging a split-screen divider, unfolding, entering freeform.
+     */
+    private fun attachWidthCorrection() {
+        val c = rootContainer ?: return
+        c.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or_, _ ->
+            if ((r - l) != (or_ - ol)) handler.post { relayoutPortraitHeight() }
+        }
+    }
+
     private fun relayoutPortraitHeight() {
         if (isLandscape()) return
         val v = mainView ?: return
-        val dm = resources.displayMetrics
-        val h = (dm.widthPixels * portraitCanvasHeight() / 1637.0).toInt()
+        val h = (renderWidthPx() * portraitCanvasHeight() / 1637.0).toInt()
+        if (h <= 0) return
         val lp = v.layoutParams
         if (lp != null && lp.height != h) { lp.height = h; v.layoutParams = lp }
     }
@@ -1634,7 +1688,7 @@ class HorizKeebService : InputMethodService() {
         // 6a — code-aware: code mode is now purely contextual (auto-on in known
         // IDE/terminal apps); there's no manual toggle.
         val pkg = info?.packageName ?: ""
-        currentCodeMode = CODE_PACKAGES.any { pkg.contains(it) }
+        currentCodeMode = isCodeApp(pkg)
         currentPkg = pkg.lowercase()
         // Reuse the existing docked WebView across input restarts (e.g. pressing
         // "send" restarts the field) — rebuilding it reloaded the page and caused a
@@ -1676,6 +1730,21 @@ class HorizKeebService : InputMethodService() {
      * no registered receiver) and hand level + charging to the LED under the
      * spacebar. Refreshed whenever the keyboard is (re)shown.
      */
+
+    /** The bundled "Full" (~119k) dictionary, served to keyboard.html's loadFullDict().
+     *  It is fetched with fetch() from a file:// page, whose origin is opaque, so the
+     *  request is cross-origin and the browser enforces CORS on the reply. Without an
+     *  Access-Control-Allow-Origin header the fetch REJECTS, loadFullDict()'s .catch
+     *  quietly falls back to the 3k compact list, and picking "Full" in Settings does
+     *  nothing at all on-device (real words like "patent" keep getting corrected into
+     *  "parent"). The GIF panel gets away with no header because <img> isn't CORS-gated;
+     *  fetch() is. */
+    private fun dictFullResponse(): android.webkit.WebResourceResponse =
+        android.webkit.WebResourceResponse(
+            "text/plain", "utf-8", 200, "OK",
+            mapOf("Access-Control-Allow-Origin" to "*"),
+            assets.open("dict_full_en.txt"))
+
     private fun pushBattery() {
         if ((prefs().getString("caps_mode", "battery") ?: "battery") != "battery") return
         runCatching {
@@ -1901,9 +1970,7 @@ class HorizKeebService : InputMethodService() {
                     // The "Full" dictionary tier: a bundled asset, served the same way as GIFs
                     // above (modern WebView blocks file:// fetch of sibling assets outright).
                     if (u.host == "dict.clackpad.local") {
-                        return runCatching {
-                            android.webkit.WebResourceResponse("text/plain", "utf-8", assets.open("dict_full_en.txt"))
-                        }.getOrNull()
+                        return runCatching { dictFullResponse() }.getOrNull()
                     }
                     return super.shouldInterceptRequest(view, request)
                 }
@@ -2109,7 +2176,7 @@ class HorizKeebService : InputMethodService() {
         val aiComplete   = p.getBoolean("ai_complete", false)
         val gifOnline    = RemoteGif.enabled(p)
         val lang2        = (p.getString("lang2", "off") ?: "off")
-        val dictTier     = (p.getString("dict_tier", "compact") ?: "compact")
+        val dictTier     = (p.getString("dict_tier", "full") ?: "full")
         val snippets     = snippetsJson(p.getString("snippets", "") ?: "")
         val voiceHold    = p.getBoolean("voice_hold_mode", false)
         val navLabelMode = (p.getString("nav_label_mode", "both") ?: "both")

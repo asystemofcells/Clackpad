@@ -1374,16 +1374,16 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
              the 7 tabs the user picked (see navFixedTabs), Done at the right
     hscroll — every tab at a natural width, bar scrolls horizontally
     vscroll — every tab in a scrollable column, Done pinned at the bottom */
-.cpclip-nav{flex:0 0 auto;display:flex;align-items:stretch;height:168px;box-sizing:border-box;padding-bottom:10px;
+.cpclip-nav{flex:0 0 auto;display:flex;align-items:stretch;height:214px;box-sizing:border-box;padding-bottom:0;
   background:#000;border-top:1px solid rgba(255,255,255,.10);}
 .cpclip-navtab{flex:1 1 0;position:relative;display:flex;flex-direction:column;align-items:center;
-  justify-content:center;gap:12px;color:#f3f3f5;cursor:pointer;user-select:none;}
+  justify-content:center;gap:20px;color:#f3f3f5;cursor:pointer;user-select:none;}
 /* Hairline between tabs. At 1px of a 1637-unit canvas this rendered as a
    sub-pixel smudge and effectively vanished on a real phone (the reference art
    shows a clear seam), so it's 3 units — still a hairline once scaled. The
    first tab has no seam on its left: that's the true edge of the bar. */
 .cpclip-navtab::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);
-  width:3px;height:88px;background:rgba(255,255,255,.16);border-radius:2px;}
+  width:3px;height:63px;background:rgba(255,255,255,.16);border-radius:2px;}
 .cpclip-navtab:first-child::before{display:none;}
 .cpclip-navtab.on{color:var(--v);}
 .cpclip-navtab:active{opacity:.6;}
@@ -1395,27 +1395,38 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   width:16px;height:16px;border-radius:50%;background:#ff6b6b;
   box-shadow:0 0 0 3px #000;animation:macroRecPulse 1.4s ease-in-out infinite;}
 @keyframes macroRecPulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.55;transform:scale(.82);}}
-.cpnav-ic{height:66px;display:flex;align-items:center;justify-content:center;color:inherit;}
-.cpnav-ic svg{width:64px;height:64px;stroke:currentColor;fill:none;}
-.cpnav-txt{font-size:44px;font-weight:800;letter-spacing:.01em;color:currentColor;}
-.cpnav-lb{font-size:30px;font-weight:500;color:inherit;}
-.cpnav-sym{display:grid;grid-template-columns:repeat(2,auto);gap:2px 9px;align-items:center;justify-items:center;
-  font-size:27px;font-weight:700;line-height:1;color:currentColor;}
+/* One shared 92-unit-tall box for EVERY tab glyph. The three kinds of glyph
+   (line-art SVG, the word "GIF", the 2x2 symbol grid) were previously sized
+   independently — 64 / 44 / 27 units — so they read as three different scales
+   sitting in one row. Fixing the box and tuning each glyph to fill it makes the
+   row optically even, which is what the reference art shows (measured icon
+   heights there are a consistent 86-96 units). */
+.cpnav-ic{height:92px;display:flex;align-items:center;justify-content:center;color:inherit;}
+.cpnav-ic svg{width:90px;height:90px;stroke:currentColor;fill:none;}
+.cpnav-txt{font-size:38px;font-weight:800;letter-spacing:.01em;color:currentColor;}
+.cpnav-lb{font-size:34px;font-weight:500;color:inherit;}
+.cpnav-sym{display:grid;grid-template-columns:repeat(2,auto);gap:4px 12px;align-items:center;justify-items:center;
+  font-size:40px;font-weight:700;line-height:1;color:currentColor;}
 /* Right-end Done key — the filled accent block from the reference art: a
    softly-rounded rectangle (not a full pill), checkmark over the label, and no
    divider beside it (its own fill is the separation). */
-.cpclip-done{flex:0 0 auto;width:186px;margin:14px 14px 14px 10px;position:relative;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
-  border-radius:26px;background:var(--v);color:#fff;cursor:pointer;user-select:none;}
+/* Measured off the reference art: 166 x 175 units — very nearly SQUARE, with a
+   20-unit gutter all round. The earlier 186 x 140 made it a squat letterbox
+   that looked squeezed next to the tall tabs. The 20-unit top/bottom margin
+   inside a 214-unit bar is what gives it its breathing room, so the bar height
+   and this margin have to move together. */
+.cpclip-done{flex:0 0 auto;width:166px;margin:20px 20px 20px 12px;position:relative;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  border-radius:24px;background:var(--v);color:#fff;cursor:pointer;user-select:none;}
 .cpclip-done:active{filter:brightness(1.08);}
-.cpclip-done svg{width:66px;height:66px;stroke:currentColor;fill:none;}
-.cpclip-done span{font-size:32px;font-weight:600;}
+.cpclip-done svg{width:62px;height:62px;stroke:currentColor;fill:none;}
+.cpclip-done span{font-size:34px;font-weight:600;}
 
 /* hscroll — fixed comfortable tab width instead of equal-divide squishing;
    the bar scrolls, Back stays pinned (sticky) at the left edge. */
 .cpclip-nav.hscroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;}
 .cpclip-nav.hscroll::-webkit-scrollbar{display:none;}
-.cpclip-nav.hscroll .cpclip-navtab{flex:0 0 176px;}
+.cpclip-nav.hscroll .cpclip-navtab{flex:0 0 208px;}
 /* Done stays reachable while the tabs scroll under it — pinned to the RIGHT
    edge now that it lives at the end of the bar. The accent fill is its own, so
    it needs a solid backdrop to stop tabs showing through as they pass beneath. */
@@ -1453,12 +1464,21 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
    so snap geometry is a fixed grid; only the card inside animates. */
 .cpclip-slot{flex:0 0 auto;display:flex;align-items:center;height:100%;scroll-snap-align:center;position:relative;}
 .cpclip-card{display:inline-flex;flex:0 0 auto;flex-direction:column;box-sizing:border-box;
-  width:620px;height:82%;margin:0 26px;padding:42px 46px;cursor:pointer;
+  /* Cards OVERLAP: the layout pitch (width + the two margins = 573 - 128 = 445
+     units) is deliberately narrower than the card, so each neighbour tucks in
+     behind the centred one. Measured off the reference art, where the centre
+     card is 573 units wide and neighbouring card centres sit 445 units away —
+     i.e. ~43 units of overlap on each side. Laying them out gap-positive (as
+     before, 620 wide on a 672 pitch) is what made the flow read as a plain
+     carousel instead of a coverflow. */
+  width:573px;height:88%;margin:0 -64px;padding:56px 48px;cursor:pointer;
   touch-action:pan-x;   /* horizontal pans scroll; vertical swipes insert/delete */
   border-radius:36px;background:#26262b;overflow:hidden;
+  /* Overlapping cards need depth or the stack reads as a flat collage. */
+  box-shadow:0 10px 34px rgba(0,0,0,.55);
   transform-origin:center center;will-change:transform;transition:opacity .12s;}
 .cpclip-card.pri{background:#303036;}
-.cpclip-ctext{color:#f2f2f4;font-size:39px;line-height:1.36;overflow:hidden;flex:1;min-height:0;
+.cpclip-ctext{color:#f2f2f4;font-size:38px;line-height:1.5;overflow:hidden;flex:1;min-height:0;
   -webkit-mask-image:linear-gradient(180deg,#000 76%,transparent);
   mask-image:linear-gradient(180deg,#000 76%,transparent);}
 /* Faint up/down flick affordance on each clip card (paste ↑ / remove ↓). */
@@ -1774,42 +1794,45 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
    stay true circles instead of getting clipped into ovals in a short, wide
    keyboard panel. */
 .cpvoice{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;}
-/* Ripple, not flat discs: outlined rings sized off the panel WIDTH so the biggest
-   overflow the shorter height and get cropped top+bottom (as requested). Each ring
-   emanates from the mic — scaling out + fading — so the set reads as a live ripple. */
-.cpvoice-ring{position:absolute;left:50%;top:50%;border-radius:50%;
-  border:3px solid rgba(142,123,255,.16);background:transparent;
+/* Each "ring" is a soft FILLED disc, not a hairline outline. The mockup's glow
+   is five overlapping translucent navy discs: alpha accumulates where they
+   overlap, so the field gets steadily brighter toward the mic and each disc's
+   soft edge reads as a visible boundary. A 3px border can't produce that — it
+   rendered as thin violet wireframe circles with black holes punched through
+   the middle. Colour is near-pure blue over black (the mockup peaks at about
+   rgb(1,1,61) in the innermost band), hence no hue cycling: the palette is
+   deliberately monochrome. Discs are big — the outermost overflows the panel
+   on all four sides and gets cropped, exactly as in the mockup. */
+.cpvoice-ring{position:absolute;left:50%;top:50%;border-radius:50%;border:0;
+  background:radial-gradient(closest-side,
+    rgba(12,16,180,.095) 0%,
+    rgba(12,16,180,.095) 91%,
+    rgba(12,16,180,.055) 97%,
+    rgba(12,16,180,0) 100%);
   transform:translate(-50%,-50%) scale(1);will-change:transform,opacity;}
-/* vripple (expand+fade) is unchanged; vriphue is a SEPARATE animation on the
-   same element targeting a different property (filter, not transform/opacity),
-   so the two compose freely without fighting — it recolours whatever's already
-   drawn (border/box-shadow) as it cycles, syncing the ring's hue drift to the
-   mic icon's own colour cycle below. */
-.cpvoice-ring.on{border-color:rgba(142,123,255,.55);
-  box-shadow:0 0 26px rgba(142,123,255,.18),inset 0 0 26px rgba(142,123,255,.10);
-  animation:vripple 2.6s cubic-bezier(.2,.6,.3,1) infinite,vriphue 4.4s linear infinite;}
+/* Listening: the stack breathes rather than sweeping outward from nothing.
+   A full sonar sweep (scale .3 → 1) collapses the nested-disc look for most of
+   the cycle; a shallow staggered pulse keeps the mockup's composition on screen
+   at every frame while still reading as live. */
+.cpvoice-ring.on{animation:vripple 3.2s ease-in-out infinite;}
 @keyframes vripple{
-  0%{opacity:0;transform:translate(-50%,-50%) scale(.34);}
-  22%{opacity:.85;}
-  100%{opacity:0;transform:translate(-50%,-50%) scale(1);}
+  0%,100%{opacity:.72;transform:translate(-50%,-50%) scale(.955);}
+  50%{opacity:1;transform:translate(-50%,-50%) scale(1.045);}
 }
-@keyframes vriphue{from{filter:hue-rotate(0deg);}to{filter:hue-rotate(360deg);}}
 .cpvoice-mic{position:relative;z-index:1;color:#fff;cursor:pointer;transition:transform .06s;
   filter:drop-shadow(0 6px 18px rgba(0,0,0,.5));}
-.cpvoice-mic svg{width:196px;height:196px;}
-/* The mic icon breathes a deep, colour-cycling halo while actively listening —
-   a single @keyframes drives BOTH the glow's blur radius (pulsing) and its hue
-   (violet → magenta → blue → violet) so it reads as "alive", not just
-   brighter/dimmer. Two drop-shadow layers at different blur radii give it
-   depth. Deliberately does NOT touch transform/opacity: onVoiceRms() sets an
-   inline transform:scale() on this same element live from real mic volume,
-   and a second animation fighting over that property would make the two
-   fight every frame instead of composing. */
-.cpvoice-mic.on{color:var(--v); animation:vmicpulse 2.2s ease-in-out infinite;}
+.cpvoice-mic svg{width:168px;height:168px;}
+/* While listening the mic stays WHITE (as in the mockup) and only its halo
+   breathes — brightening and widening in the same blue as the rings. Earlier
+   this cycled violet→magenta→blue, which fought the monochrome ripple and made
+   the whole panel look like a different app. Deliberately does NOT touch
+   transform/opacity: onVoiceRms() sets an inline transform:scale() on this same
+   element live from real mic volume, and a second animation fighting over that
+   property would make the two fight every frame instead of composing. */
+.cpvoice-mic.on{color:#fff; animation:vmicpulse 3.2s ease-in-out infinite;}
 @keyframes vmicpulse{
-  0%,100%{color:#8E7BFF;filter:drop-shadow(0 6px 20px rgba(0,0,0,.55)) drop-shadow(0 0 10px #8E7BFF) drop-shadow(0 0 24px rgba(142,123,255,.5));}
-  33%{color:#C15CFF;filter:drop-shadow(0 6px 20px rgba(0,0,0,.55)) drop-shadow(0 0 52px #C15CFF) drop-shadow(0 0 80px rgba(193,92,255,.55));}
-  66%{color:#5C8FFF;filter:drop-shadow(0 6px 20px rgba(0,0,0,.55)) drop-shadow(0 0 52px #5C8FFF) drop-shadow(0 0 80px rgba(92,143,255,.55));}
+  0%,100%{filter:drop-shadow(0 0 14px rgba(70,90,235,.30)) drop-shadow(0 0 40px rgba(60,80,220,.16));}
+  50%{filter:drop-shadow(0 0 22px rgba(96,116,255,.42)) drop-shadow(0 0 62px rgba(70,90,235,.22));}
 }
 .cpvoice-modebtn{position:absolute;top:26px;right:26px;z-index:2;display:flex;align-items:center;gap:10px;
   padding:14px 22px;border-radius:999px;background:rgba(255,255,255,.08);color:#c8c8d0;
@@ -2465,8 +2488,11 @@ let altLock=false;   // sticky alt (double-tap alt) — type several numbers/sym
 const bridge=window.AndroidBridge||null;
 
 /* word list (frequency-ranked, top ~3,000 English words via wordfreq).
-   This is the "Compact" dictionary tier (CFG.dictTier==="compact", the default);
-   selecting "Full" in Settings lazy-loads dict_full_en.txt (top ~60,000 words) on
+   This is the "Compact" dictionary tier (CFG.dictTier==="compact"); Full is the
+   default now — see CFG.dictTier — because a small dictionary "corrects" real
+   words it has never heard of (the reported "patent" -> "parent"), and glide
+   typing has far fewer candidates to aim at;
+   selecting "Full" in Settings lazy-loads dict_full_en.txt (~119,000 words) on
    top of this. Both stay fully on-device, no network. */
 const WORDS=("the to and of in is for that you it on with this was be "+
 "as are have at he not by but from my or we an your all "+
@@ -4376,7 +4402,7 @@ const CFG={
   aiComplete:false,          // 5c — sentence-complete chip (opt-in, default off)
   codeMode:false,            // 6a — code-aware mode (symbol strip + code long-press variants)
   acStrength:'balanced',     // autocorrect aggressiveness: 'gentle' (known typos only) | 'balanced' (+confident edit-distance) | 'aggressive' (+adjacent-key slips)
-  dictTier:'compact',        // glide/autocorrect dictionary size: 'compact' (~3,000 words) | 'full' (~60,000, lazy-loaded)
+  dictTier:'full',           // glide/autocorrect dictionary size: 'full' (~119,000, DEFAULT — bundled asset) | 'compact' (~3,000)
   dictPacks:'',              // extra dictionary packs merged into suggestions/correction (comma list: 'tech','slang','names')
   userWords:'',              // personal dictionary (comma list) — suggested, never auto-corrected
   noCorrect:'',              // exception list (comma list) — typed words autocorrect must leave alone
@@ -5175,7 +5201,7 @@ const KEY_ADJ={q:'wa',w:'qes',e:'wrd',r:'etf',t:'ryg',y:'tuh',u:'yij',i:'uok',o:
 const BASE_WORDS=Array.from(new Set(WORDS));
 let ACTIVE_WORDS=BASE_WORDS, ACTIVE_SET=new Set(BASE_WORDS), ACTIVE_RANK=null;
 let NO_CORRECT=new Set();
-/* "Full" dictionary tier (CFG.dictTier==='full'): ~60,000 more words, fetched
+/* "Full" dictionary tier (CFG.dictTier==='full'): ~119,000 words, fetched
    lazily so picking "Compact" (the default) never pays for it. Served from the
    bundled dict_full_en.txt asset via the intercepted dict.clackpad.local host
    (mirrors the GIF panel's gifs.clackpad.local): modern WebView blocks a plain
@@ -5192,7 +5218,7 @@ function loadFullDict(){
   return FULL_DICT_PROMISE;
 }
 /* Indexed lookup so decodeGlide/bestCorrection/fatFingerFix/suggestWords never
-   scan the full dictionary (a real cost once "Full" is ~60,000 words): buckets
+   scan the full dictionary (a real cost once "Full" is ~119,000 words): buckets
    by first letter, first+last letter, and length. Rebuilt whenever ACTIVE_WORDS
    changes. Bucket order matches ACTIVE_WORDS (frequency) order throughout. */
 let WORD_BY_FL=null, WORD_BY_ENDFL=null, WORD_BY_LEN=null;
@@ -6146,6 +6172,15 @@ function autoPairHandle(ch){
   }
   const close=PAIRS[ch];
   if(!close) return false;
+  // Only auto-close where the closer would actually land somewhere sensible:
+  // end of field, before whitespace, or before other closing punctuation. The
+  // bracket branch used to staple a closer on unconditionally — so typing "(" in
+  // front of existing prose ("I meant |that thing") produced "()" wedged into
+  // the middle of the sentence. Editors have used this next-char rule forever;
+  // the quote branch above already had its own version of it.
+  let nxt='';
+  try{ if(bridge&&bridge.textAfterCursor) nxt=bridge.textAfterCursor(1)||''; }catch(e){}
+  if(nxt && !/[\s)\]}>,.;:!?'"]/.test(nxt)) return false;
   if(bridge){ bridge.commitText(ch+close); if(bridge.moveCursor) bridge.moveCursor(-1); }
   typedBuffer+=ch; curWord='';
   return true;
@@ -7942,9 +7977,19 @@ function scalePortrait(){
   // resize event of our own firing, and a width-only scale would then render
   // (and the tools panel, sized off the same KBH, would clip) taller than
   // what's actually on screen.
-  const host=fit.parentElement;
-  const availH=host?host.clientHeight:window.innerHeight;
-  if(availH>0 && KBH*baseS>availH) baseS=availH/KBH;
+  //
+  // Measured off the WebView VIEWPORT rather than fit.parentElement. #portkb is
+  // only ever as tall as the docked body makes it, so reading its clientHeight
+  // is reading a value one layout hop away from the thing we actually care
+  // about (how much room the IME window really has) — and .cpfit's own height,
+  // which this function sets on the very next line, feeds into it. innerHeight
+  // is the same number without the indirection.
+  const availH=window.innerHeight||0;
+  // Floor at half the width-derived size. A viewport read taken mid-resize can
+  // come back implausibly small, and nothing would later re-enlarge the board:
+  // overflowing for one frame is recoverable, a sliver the user has to restart
+  // the keyboard to escape is not.
+  if(availH>0 && KBH*baseS>availH) baseS=Math.max(baseS*0.5, availH/KBH);
   fit.style.height=(KBH*baseS)+'px';
   kb.style.transformOrigin='top left';
   kb.style.transform='scale('+baseS+')';
@@ -9011,9 +9056,11 @@ function renderVoiceTab(){
   const wrap=document.createElement('div'); wrap.className='cpvoice';
   // Five rings, each on a staggered ripple delay so they cascade outward like a
   // real ripple rather than sitting as static concentric circles.
-  voiceRingEls=[0.40,0.62,0.84,1.06,1.28].map(function(f,i){
+  voiceRingEls=[0.52,0.68,0.83,0.99,1.20].map(function(f,i){
     const r=document.createElement('div'); r.className='cpvoice-ring'+(voiceState==='on'?' on':''); r._f=f;
-    r.style.animationDelay=(i*0.52)+'s';
+    // Evenly spread across the 2.9s vripple cycle (2.9/5) so the outward
+    // cascade is continuous — an uneven stagger leaves a visible gap.
+    r.style.animationDelay=(i*0.58)+'s';
     wrap.appendChild(r); return r;
   });
   // Tap-to-talk (default: tap once to start, tap again to stop) vs
@@ -9066,7 +9113,7 @@ function renderVoiceTab(){
   // spill past the shorter height and get cropped top+bottom by .cpvoice's
   // overflow:hidden — the requested "cropped at top and bottom" ripple look.
   requestAnimationFrame(function(){
-    const base=wrap.clientWidth*0.5;
+    const base=wrap.clientWidth;
     voiceRingEls.forEach(function(r){ const s=Math.round(base*r._f); r.style.width=s+'px'; r.style.height=s+'px'; });
   });
 }
@@ -9133,15 +9180,21 @@ function addLongPress(el, fn){
 /** Symmetric end-padding so the first & last cards can sit dead-centre — cleaner
  *  and more predictable than the suggestion-strip half-spacers. */
 function centerFlowPad(flow){
-  const cardW=620+52;   // card width + L/R margin (keep in sync with .cpclip-card)
+  const cardW=573-128;  // card width + L/R margin — the margins are NEGATIVE, so
+                        // this is the layout PITCH (keep in sync with .cpclip-card)
   const pad=Math.max(24, Math.round((flow.clientWidth-cardW)/2));
   flow.style.paddingLeft=pad+'px'; flow.style.paddingRight=pad+'px';
 }
-/* Coverflow magnifier with GAP COMPENSATION. Plain scaling grows the centre card
-   toward its neighbours (their layout slots don't move), so the centre gap looked
-   smaller than the outer gaps. Each card is also translated outward by the
-   accumulated extra half-widths between it and the centred card, keeping every
-   visual gap identical while the sizes dock-curve. */
+/* Coverflow magnifier. The scale falls off GEOMETRICALLY with distance from the
+   centre — each card one pitch further out is 0.70x the previous — which is what
+   the reference art measures (centre card 415px tall, its neighbour 290px = .70,
+   the one beyond it 195px = .70^2). Cards are NOT translated apart: the layout
+   pitch already overlaps them (see .cpclip-card), and the old gap-compensation
+   pass — which shifted each card outward by the accumulated extra half-widths to
+   keep every visual gap equal — is precisely what prevented the stack from ever
+   overlapping, so the depth effect never appeared. Fixed pitch + geometric scale
+   + z-ordering IS the coverflow. */
+const FLOW_FALLOFF=0.70, FLOW_MINSCALE=0.34;
 function applyFlowMag(flow){
   // Measure the untransformed .cpclip-slot shells (stable snap/layout geometry);
   // animate the card INSIDE each, so the transforms never feed back into the
@@ -9149,30 +9202,30 @@ function applyFlowMag(flow){
   const kids=[...flow.children].filter(k=>!k.classList.contains('spc'));
   if(!kids.length) return;
   const vc=flow.scrollLeft+flow.clientWidth/2;
-  const R=Math.max(220,flow.clientWidth*0.52);
+  // Pitch = one slot's laid-out width; distance is expressed in pitches so the
+  // falloff constant above is exactly "per card", independent of card sizing.
+  const pitch=Math.max(1,kids[0].offsetWidth);
   let ci=0,bestD=1e9;
-  const scale=[],half=[];
+  const scale=[],dist=[];
   for(let i=0;i<kids.length;i++){
     const it=kids[i];
-    const icx=it.offsetLeft+it.offsetWidth/2;
-    const d=Math.abs(icx-vc);
-    const f=Math.max(0,1-d/R);
-    scale[i]=0.78+0.30*f*f;                 // 0.78 … 1.08
-    half[i]=it.offsetWidth*(scale[i]-1)/2;  // signed extra half-width
+    const d=Math.abs(it.offsetLeft+it.offsetWidth/2-vc);
+    dist[i]=d/pitch;
+    scale[i]=Math.max(FLOW_MINSCALE,Math.pow(FLOW_FALLOFF,dist[i]));
     if(d<bestD){bestD=d;ci=i;}
   }
   for(let i=0;i<kids.length;i++){
-    let shift=0;
-    if(i>ci){ for(let j=ci;j<i;j++) shift+=half[j]+half[j+1]; }
-    else if(i<ci){ for(let j=ci;j>i;j--) shift-=half[j]+half[j-1]; }
     const card=kids[i].firstElementChild||kids[i];
     // _extraY: a per-card vertical nudge for the delete-reveal "lowered" state
     // (see reveal()/unreveal() in renderClipTab) — has to ride along in this
     // SAME transform string since this function overwrites card.style.transform
     // wholesale on every scroll tick; a separate CSS class setting transform
     // would just get clobbered the next time the flow scrolls.
-    card.style.transform='translateX('+shift.toFixed(1)+'px) translateY('+(card._extraY||0)+'px) scale('+scale[i].toFixed(3)+')';
+    card.style.transform='translateY('+(card._extraY||0)+'px) scale('+scale[i].toFixed(3)+')';
     card.style.opacity=(0.62+0.38*Math.max(0,1-Math.abs(i-ci)/4)).toFixed(3);
+    // Nearer the centre = nearer the viewer. Without this the DOM order decides
+    // who covers whom, so the cards to the LEFT of centre would sit on top of it.
+    kids[i].style.zIndex=String(200-Math.round(dist[i]*10));
     card.classList.toggle('pri',i===ci);
   }
 }
@@ -10007,7 +10060,7 @@ function decodeGlide(visited){
   // Indexed lookup: only words whose first+last letter could possibly pass the
   // near-start/near-end gate below are ever scored. Letters "near" the actual
   // start/end are found once (≤26 checks each), then only those bucket
-  // combinations are scanned - the whole point once the dictionary is ~60,000
+  // combinations are scanned - the whole point once the dictionary is ~119,000
   // words (the "Full" tier) instead of every word paying a shape-cost computation.
   const startLetters=Object.keys(centers).filter(c=>c===start||near(c,start));
   const endLetters=Object.keys(centers).filter(c=>c===end||near(c,end));

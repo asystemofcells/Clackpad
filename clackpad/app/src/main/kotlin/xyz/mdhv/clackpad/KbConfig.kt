@@ -299,7 +299,7 @@ object KbConfig {
         val aiPredict    = p.getBoolean("ai_predict", true)
         val aiComplete   = p.getBoolean("ai_complete", false)
         val lang2        = (p.getString("lang2", "off") ?: "off")
-        val dictTier     = (p.getString("dict_tier", "compact") ?: "compact")
+        val dictTier     = (p.getString("dict_tier", "full") ?: "full")
         val voiceHold    = p.getBoolean("voice_hold_mode", false)
         val navLabelMode = (p.getString("nav_label_mode", "both") ?: "both")
         val navBarLayout = (p.getString("nav_bar_layout", "hfixed") ?: "hfixed")

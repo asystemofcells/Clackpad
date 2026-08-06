@@ -2296,10 +2296,10 @@ class SettingsActivity : Activity() {
             "When recent text looks like a phone number, email, date or street address, the suggestion row temporarily offers a one-tap action (Call, Email, Calendar, Maps) plus Copy, instead of word suggestions. Purely local pattern matching — nothing is sent anywhere. Off automatically while a code-aware app is focused."))
 
         add(sectionHeader("Dictionary Size", d))
-        add(carSelect(null, "dict_tier", "compact", listOf(
+        add(carSelect(null, "dict_tier", "full", listOf(
             Opt("compact","Compact", seg = "3K"),
             Opt("full","Full", seg = "60K")
-        ), d, "Compact covers everyday typing with about 3,000 common words. Full adds roughly 60,000 more (less common words, names, jargon) for broader glide-typing and spelling correction. Full is bundled with the app and loads once on first use; both stay fully on-device, no network."))
+        ), d, "Full (the default) knows about 119,000 words, so ordinary-but-less-common words like \"patent\" are recognised instead of being corrected into something else, and glide typing has far more to aim at. Compact drops to about 3,000 very common words — lighter, but it will \"fix\" real words it doesn't know. Both are bundled and fully on-device, no network."))
 
         add(sectionHeader("Extra Dictionaries", d, "Add specialist words to suggestions and spell-check. On-device only."))
         add(boolCar("Tech & coding terms", "dict_tech", false, d, "api, async, kotlin, webhook, endpoint…"))
@@ -5748,6 +5748,21 @@ class SettingsActivity : Activity() {
         }
     }
 
+
+    /** The bundled "Full" (~119k) dictionary, served to keyboard.html's loadFullDict().
+     *  It is fetched with fetch() from a file:// page, whose origin is opaque, so the
+     *  request is cross-origin and the browser enforces CORS on the reply. Without an
+     *  Access-Control-Allow-Origin header the fetch REJECTS, loadFullDict()'s .catch
+     *  quietly falls back to the 3k compact list, and picking "Full" in Settings does
+     *  nothing at all on-device (real words like "patent" keep getting corrected into
+     *  "parent"). The GIF panel gets away with no header because <img> isn't CORS-gated;
+     *  fetch() is. */
+    private fun dictFullResponse(): android.webkit.WebResourceResponse =
+        android.webkit.WebResourceResponse(
+            "text/plain", "utf-8", 200, "OK",
+            mapOf("Access-Control-Allow-Origin" to "*"),
+            assets.open("dict_full_en.txt"))
+
     private fun toast(msg: String) =
         android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
 
@@ -5838,9 +5853,7 @@ class SettingsActivity : Activity() {
                     view: WebView, request: android.webkit.WebResourceRequest
                 ): android.webkit.WebResourceResponse? {
                     if (request.url.host == "dict.clackpad.local") {
-                        return runCatching {
-                            android.webkit.WebResourceResponse("text/plain", "utf-8", assets.open("dict_full_en.txt"))
-                        }.getOrNull()
+                        return runCatching { dictFullResponse() }.getOrNull()
                     }
                     return super.shouldInterceptRequest(view, request)
                 }
