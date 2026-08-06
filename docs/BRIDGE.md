@@ -220,11 +220,32 @@ table above.
   Kotlin → JS push, `setScreenReader` (documented above), plus a live
   `AccessibilityStateChangeListener`/`TouchExplorationStateChangeListener`
   pair so it stays current if TalkBack is toggled mid-session. Every
-  interactive key (portrait `mkBBkey`, landscape `mkLPKey`, the numpad's
-  button builder) is now a real `<button>` with `role="button"` and a
-  state-accurate `aria-label` kept in sync everywhere the key's face
-  repaints (shift/alt-layer swap, sym/emoji mode, the Enter key's
-  contextual action). The suggestion strip (`#bbribbon`) is a
-  `role="listbox"`/`role="option"` structure. The existing long-press
-  (alt-glyph reveal) gesture is disarmed while `SCREEN_READER` is true, so
-  it can't fight TalkBack's own explore-by-touch/lift-to-type model.
+  interactive key across every key-builder found in a full-file grep
+  (portrait's `mkBBkey` — covers letters, punctuation row, adaptive row,
+  symbol/number row, space, backspace, enter; landscape's `mkLPKey`; the
+  legacy split `mkKey`/`mkFn`, dead code in the shipping app but fixed
+  defensively; the numpad's inline button builder) now carries
+  `role="button"` and a state-accurate `aria-label`, kept in sync everywhere
+  the key's face repaints (letters/alt-layer swap, sym mode, emoji mode incl.
+  category tabs, the Enter key's contextual action via the same
+  `curFieldAction` value `setFieldAction` already drove the glyph from).
+  Modifier/mode-toggle keys (shift incl. caps-lock, alt, ctrl, `?123`, emoji,
+  punctuation-strip toggle) get `aria-pressed`, resynced at every state
+  change, not just at creation. Both suggestion-strip implementations —
+  portrait's `ribbonEl` (`refreshSugg`/`renderCharStrip`/`renderNumberRow`)
+  and landport's separate `lpStripEl` (`updateLandStrip`) — are now
+  `role="listbox"` containers of `role="option"` items. The trackpad/
+  joystick controls (portrait's cursor pad/orb/joystick, landport's
+  trackpad/trackball) get a plain role+label; Phase 5's editing-command
+  buttons (select word/line, delete word, …) are explicitly NOT built here —
+  Phase 5 hasn't landed, see `docs/REMAINING.md`. The existing long-press
+  (alt-glyph reveal/caps) timer and the double-tap/swipe/hold alt-symbol
+  gesture (`altGestureFire`) are both disarmed while `SCREEN_READER` is true,
+  so they can't fight TalkBack's own explore-by-touch + double-tap-to-activate
+  model. `scripts/a11y_audit.mjs` (wired into `npm test` via
+  `tests/a11y-audit.test.js`) adds a best-effort static regression guard —
+  see its own header comment for exactly what it can and can't catch; it is
+  explicitly NOT a substitute for the on-device manual pass in
+  `docs/MANUAL_TEST_CHECKLIST.md`'s new Phase 4 section. Deliberately left
+  uncovered this phase (deferred, see `docs/REMAINING.md`): the clipboard/
+  GIF/symbols-tab/voice/Settings-only sticker-editor "tools panel" contents.
