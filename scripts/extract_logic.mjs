@@ -38,11 +38,20 @@ const wordsBlock = slice(
 ) + '").split(/\\s+/);';
 
 // ── Region B: optional add-on dictionary packs (6a/6d tech/slang/names) ──
-const dictPacksBlock = slice(
-  'DICT_PACKS',
-  'const DICT_PACKS={',
-  '\n};\n'
-) + '\n};';
+// P1.4 moved these out of keyboard.html into standalone JSON so the WebView
+// doesn't parse all 3 packs (~190 words) at cold boot when at most a handful
+// are ever active — see assets/dicts/pack_*.json and keyboard.html's
+// loadDictPacks()/fetchDictJson(). There's no inline literal left to slice
+// out of the source, so build the same `const DICT_PACKS = {...}` shape the
+// tests expect directly from those JSON files instead.
+const dictsDir = join(repoRoot, 'bb-keyboard/app/src/main/assets/dicts');
+const dictPackNames = ['tech', 'slang', 'names'];
+const dictPacksObj = {};
+for (const name of dictPackNames) {
+  const p = join(dictsDir, `pack_${name}.json`);
+  dictPacksObj[name] = JSON.parse(readFileSync(p, 'utf8'));
+}
+const dictPacksBlock = `const DICT_PACKS=${JSON.stringify(dictPacksObj)};`;
 
 // ── Region C: code-aware quick-symbol row + long-press variant table (6a) ──
 const codeVarsBlock = slice(

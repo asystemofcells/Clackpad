@@ -1215,74 +1215,68 @@ const EMOJI_CATS=[
 ];
 let emojiCat=0;
 
-/* 6d — bundled second-language dictionaries (romanized, on-device, no network). */
-const WORDS_HI=("hai hain ho hoon tha thi the kya kyun kaise kahan kaun kab nahi nahin haan "+
-"main mujhe mera meri mere tum tumhara aap aapka hum hamara woh yeh kuch sab bahut thoda "+
-"accha theek bohot pyaar dost ghar paani khana kaam din raat aaj kal abhi phir bhi aur ya "+
-"lekin agar toh matlab samajh raha rahi rahe karo karna kiya gaya jaana aana dekho suno bolo "+
-"shukriya dhanyavaad namaste bhai didi yaar zindagi dil khush pareshan jaldi dhire").split(' ');
-const WORDS_ES=("el la los las un una unos unas de en que es son está están por para con sin "+
-"como pero porque cuando donde quien cual muy mucho poco bien mal gracias hola adios "+
-"hoy ayer mañana ahora siempre nunca tambien aqui alli esto eso casa agua comida trabajo "+
-"amigo amor familia dia noche bueno malo grande pequeño hacer tener poder querer saber decir").split(' ');
-const WORDS_FR=("le la les un une des de du en que qui est sont être avoir et ou mais donc car "+
-"je tu il elle nous vous ils elles me te se mon ton son notre votre leur ce cette ces "+
-"bonjour salut merci oui non pour avec sans dans sur sous chez très bien mal beaucoup peu "+
-"aujourd hier demain maintenant toujours jamais aussi ici la maison eau temps travail ami "+
-"amour famille jour nuit bon grand petit faire pouvoir vouloir savoir aller venir voir dire").split(' ');
-const WORDS_DE=("der die das ein eine und oder aber denn ich du er sie es wir ihr mich dich sich "+
-"mein dein sein unser euer ihr dieser diese dieses hallo danke ja nein bitte für mit ohne "+
-"in auf unter sehr gut schlecht viel wenig heute gestern morgen jetzt immer nie auch hier "+
-"haus wasser zeit arbeit freund liebe tag nacht gross klein machen können wollen wissen "+
-"gehen kommen sehen sagen haben werden müssen sollen dürfen schön natürlich vielleicht").split(' ');
-const WORDS_IT=("il lo la i gli le un uno una di da in con su per tra che chi è sono essere avere "+
-"e o ma però perché quando dove quale molto poco bene male ciao grazie si no prego oggi "+
-"ieri domani adesso sempre mai anche qui casa acqua tempo lavoro amico amore famiglia "+
-"giorno notte buono grande piccolo fare potere volere sapere andare venire vedere dire").split(' ');
-const WORDS_PT=("o a os as um uma uns umas de do da em no na que quem qual é são ser ter estar "+
-"e ou mas porque quando onde muito pouco bem mal olá oi obrigado sim não por para com sem "+
-"hoje ontem amanhã agora sempre nunca também aqui casa água tempo trabalho amigo amor "+
-"família dia noite bom grande pequeno fazer poder querer saber ir vir ver dizer").split(' ');
-const WORDS_NL=("de het een en of maar want ik jij hij zij wij jullie mij jou mijn jouw zijn haar "+
-"deze dit die dat hallo dank ja nee alsjeblieft voor met zonder in op onder zeer goed slecht "+
-"veel weinig vandaag gisteren morgen nu altijd nooit ook hier huis water tijd werk vriend "+
-"liefde dag nacht groot klein maken kunnen willen weten gaan komen zien zeggen hebben worden").split(' ');
-const WORDS_PL=("i lub ale bo ja ty on ona my wy mnie ciebie mój twój jego jej ten ta to tamto "+
-"cześć dziękuję tak nie proszę dla z bez w na pod bardzo dobrze źle dużo mało dziś wczoraj "+
-"jutro teraz zawsze nigdy też tutaj dom woda czas praca przyjaciel miłość dzień noc duży "+
-"mały robić móc chcieć wiedzieć iść przyjść widzieć mówić mieć być").split(' ');
-const WORDS_TR=("ve veya ama çünkü ben sen o biz siz onlar beni seni benim senin onun bizim "+
-"bu şu o merhaba teşekkür evet hayır lütfen için ile olmadan içinde üstünde altında çok "+
-"iyi kötü az bugün dün yarın şimdi her zaman asla burada ev su zaman iş arkadaş aşk gün "+
-"gece büyük küçük yapmak olmak istemek bilmek gitmek gelmek görmek söylemek var yok").split(' ');
-const WORDS_ID=("dan atau tapi karena saya kamu dia kami kita kalian mereka aku ini itu yang "+
-"halo terima kasih ya tidak tolong untuk dengan tanpa di pada bawah sangat baik buruk banyak "+
-"sedikit hari ini kemarin besok sekarang selalu tidak pernah juga sini rumah air waktu kerja "+
-"teman cinta hari malam besar kecil membuat bisa mau tahu pergi datang lihat bilang ada").split(' ');
-const WORDS_RO=("și sau dar pentru că eu tu el ea noi voi ei ele mine tine meu tău său nostru "+
-"acest această acel salut mulțumesc da nu te rog cu fără în pe sub foarte bine rău mult puțin "+
-"azi ieri mâine acum mereu niciodată și aici casă apă timp muncă prieten dragoste zi noapte "+
-"mare mic face putea vrea ști merge veni vedea spune avea fi").split(' ');
-let WORDS2=[];
+/* 6d/P1.4 — bundled second-language dictionaries (romanized, on-device, no network)
+   and optional add-on dictionary packs (CFG.dictPacks). At most ONE language and
+   any subset of the 3 packs are ever active at once, so none of these ~13 word
+   lists are worth parsing at cold boot. They now live as standalone JSON files
+   under assets/dicts/ and are fetched on demand (relative to keyboard.html's own
+   file:///android_asset/ origin) the first time a config actually selects them,
+   then cached in memory so a repeat applyConfig() for the same language/pack is
+   free. Every fetch is wrapped so a failure (older WebView / API level quirks
+   with file:// fetch are the known risk here) degrades to an empty word list
+   instead of throwing or leaving the previous language's words stuck in place. */
+const DICT_ASSET_BASE='dicts/';
+/** fetch()+parse dicts/[name].json, resolving to [] (never rejecting) on any
+ *  failure — bad HTTP status, network/file:// error, or malformed JSON alike. */
+function fetchDictJson(name){
+  try{
+    return fetch(DICT_ASSET_BASE+name+'.json').then(function(r){
+      if(!r || !r.ok) throw new Error('dict fetch failed: '+name);
+      return r.json();
+    }).then(function(list){ return Array.isArray(list)?list:[]; })
+      .catch(function(){ return []; });
+  }catch(e){ return Promise.resolve([]); }
+}
 
-/* Optional add-on dictionary packs (CFG.dictPacks). Merged into suggestions AND the
-   autocorrect candidate pool when enabled — kept separate so the base English stays
-   lean for people who don't want jargon corrected into their messages. */
-const DICT_PACKS={
-  tech:("api app async await backend boolean bug cache callback class cli cloud commit compile "+
-    "config const cursor data database debug deploy dev devops docker endpoint enum error event "+
-    "export framework frontend function git github import integer javascript json kotlin kubernetes "+
-    "lambda library linux merge method module node npm null object param parse promise pull push "+
-    "query react regex repo request response runtime schema script server stack string sync syntax "+
-    "terminal token typescript ubuntu undefined variable webhook widget yaml").split(/\s+/),
-  slang:("lol lmao rofl omg btw idk imo imho tbh fyi brb gtg ttyl smh nvm np ikr fomo yolo "+
-    "bae bestie bruh dude vibe vibes lowkey highkey salty sus cap nocap legit deadass fr ngl "+
-    "gonna wanna gotta kinda sorta dunno gimme lemme cuz cause yall yeah yep nope nah yikes oof "+
-    "mood goals slay flex ghosted simp stan woke based cringe rizz").split(/\s+/),
-  names:("aria leo noah liam emma olivia ava mia sophia isabella ethan mason logan lucas james "+
-    "benjamin henry alex sam chris john mike dave sarah anna laura maria julia nina raj priya "+
-    "arjun aisha omar fatima wei chen yuki hiro andre marco luca sofia elena ivan dmitri").split(/\s+/)
-};
+const LANG2_CODES=['hi','es','fr','de','it','pt','nl','pl','tr','id','ro'];
+const _lang2Cache={};     // code -> word array, once fetched
+const _lang2Pending={};   // code -> in-flight Promise (avoids duplicate fetches)
+let WORDS2=[];
+/** Point WORDS2 at the second-language dictionary for [code] ('off'/unknown ⇒
+ *  empty). Synchronous when cached; otherwise WORDS2 is [] until the background
+ *  fetch resolves, at which point (if [code] is still the active language) WORDS2
+ *  is updated in place and suggestions are refreshed. */
+function loadLang2(code){
+  if(!code||code==='off'||LANG2_CODES.indexOf(code)<0){ WORDS2=[]; return; }
+  if(_lang2Cache[code]){ WORDS2=_lang2Cache[code]; return; }
+  WORDS2=[];
+  if(!_lang2Pending[code]){
+    _lang2Pending[code]=fetchDictJson('lang_'+code).then(function(arr){
+      _lang2Cache[code]=arr;
+      if(CFG.lang2===code){ WORDS2=arr; if(typeof refreshSugg==='function') refreshSugg(); }
+      return arr;
+    });
+  }
+}
+
+const DICT_PACK_NAMES=['tech','slang','names'];
+const DICT_PACKS={};      // pack name -> word array; populated lazily below
+const _dictPackPending={};   // pack name -> in-flight Promise (avoids duplicate fetches)
+/** Kick off (or reuse) a background fetch for each pack name in [packs] that
+ *  isn't already loaded/loading. applyDict() is re-run once a fetch lands so
+ *  the just-arrived pack's words join the active dictionary. */
+function loadDictPacks(packs){
+  packs.forEach(function(p){
+    if(DICT_PACK_NAMES.indexOf(p)<0) return;
+    if(DICT_PACKS[p]||_dictPackPending[p]) return;
+    _dictPackPending[p]=fetchDictJson('pack_'+p).then(function(arr){
+      DICT_PACKS[p]=arr;
+      const active=(CFG.dictPacks||'').split(',').map(function(s){return s.trim();}).filter(Boolean);
+      if(active.indexOf(p)>=0) applyDict();
+      return arr;
+    });
+  });
+}
 
 /* Punctuation keys shown both as quick chips on the fret AND as the optional punc row */
 const PUNC_CHARS=[',','.','?','!',"'",':',';','-','@','#'];
@@ -1431,7 +1425,7 @@ const CFG={
   dictPacks:'',              // extra dictionary packs merged into suggestions/correction (comma list: 'tech','slang','names')
   userWords:'',              // personal dictionary (comma list) — suggested, never auto-corrected
   noCorrect:'',              // exception list (comma list) — typed words autocorrect must leave alone
-  lang2:'off',               // 6d — second language for dual suggestions ('off'|'hi'|'es'|'fr'|'de'|'it'|'pt')
+  lang2:'off',               // 6d — second language for dual suggestions ('off' or one of LANG2_CODES); dictionary is lazy-fetched, see loadLang2()
   snippets:[],               // 6b — [{k:'/addr',v:'…'}] text shortcuts, on-device only
   inputMode:'letters'        // 'letters' | 'num' — set by Kotlin on field focus
 };
@@ -2617,10 +2611,9 @@ function applyChinSkin(el){
 
 function applyConfig(cfg){
   try{ if(typeof cfg==='string') cfg=JSON.parse(cfg); if(cfg) Object.assign(CFG,cfg); }catch(e){}
-  const LANG_DICTS={hi:WORDS_HI,es:WORDS_ES,fr:WORDS_FR,de:WORDS_DE,it:WORDS_IT,pt:WORDS_PT,
-    nl:WORDS_NL,pl:WORDS_PL,tr:WORDS_TR,id:WORDS_ID,ro:WORDS_RO};
-  WORDS2 = LANG_DICTS[CFG.lang2] || [];   // 6d second-language suggestions
-  applyDict();                            // compose base + add-on dictionary packs
+  loadLang2(CFG.lang2);                   // 6d second-language suggestions (lazy fetch, P1.4)
+  loadDictPacks((CFG.dictPacks||'').split(',').map(function(s){return s.trim();}).filter(Boolean));
+  applyDict();                            // compose base + any already-loaded add-on packs
   applyColorway(CFG.colorway);
   applyFretColorway(CFG.fretColorway);
   applyTrackpadColorway(CFG.trackpadColorway);
