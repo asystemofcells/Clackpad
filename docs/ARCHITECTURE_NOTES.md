@@ -311,14 +311,20 @@ panel.
   referenced from `keyboard.html`'s JS at all... actually zero, confirm
   against `GameActivity`/`TypingGameActivity` before assuming any change is
   needed here.
-- Word dictionaries (base English + 10 bundled second-language lists +
-  tech/slang/names packs) are **all inline JS string literals, eagerly
-  parsed** — not lazily fetched. **Contradicts the plan's §P1.4 claim that
-  "the full dictionary is already lazily fetched — confirm and don't regress
-  it."** There is no `fetch()` call anywhere in the file (zero grep hits).
-  If dictionary lazy-loading is wanted for cold-start budget, it doesn't
-  exist yet and would need to be built, changing how `applyDict()`/`ACTIVE_WORDS`
-  work.
+- Word dictionaries (base English + 11 bundled second-language lists — the
+  plan text says 10, but `WORDS_HI/ES/FR/DE/IT/PT/NL/PL/TR/ID/RO` and
+  `SettingsActivity`'s `langChips()` list both count 11 — + tech/slang/names
+  packs) **were** all inline JS string literals, eagerly parsed at cold boot
+  regardless of whether `CFG.lang2`/`CFG.dictPacks` ever selected them. **P1.4
+  fixed this**: each of the 11 language lists and 3 packs now lives as its
+  own file under `assets/dicts/` (`lang_<code>.json`, `pack_<name>.json`) and
+  is fetched on demand — `loadLang2()` / `loadDictPacks()` /
+  `fetchDictJson()`, wired into `applyConfig()` — the first time a config
+  actually selects it, then cached in memory (`_lang2Cache`/`DICT_PACKS`).
+  Base English (`WORDS`) is unaffected — still inline, since it's always
+  needed. The on-device reliability of `file://` `fetch()` inside the
+  WebView has not been verified on a real device from this build
+  environment — see `docs/MANUAL_TEST_CHECKLIST.md`'s P1.4 section.
 
 ### 6.4 Core logic locations (for P0.4's headless harness)
 
