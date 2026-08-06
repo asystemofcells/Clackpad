@@ -924,6 +924,34 @@ class HorizKeebService : InputMethodService() {
                 { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
         }
 
+        /**
+         * Auto-translate as you type (Pro). The keyboard calls this the moment a
+         * sentence or a paragraph closes — whichever boundary the user picked in
+         * Settings > AI > Inline Translation — with the segment that just ended.
+         *
+         * Always the ON-DEVICE ML Kit engine, never the BYO/remote path that the
+         * manual Translate action can route through: this fires on its own every
+         * few seconds while someone types, so a network round trip per sentence
+         * would be slow, would meter someone's API key without them asking, and
+         * would quietly send everything they type to a third party. The manual
+         * action keeps its routing; automatic translation stays local.
+         */
+        @JavascriptInterface
+        fun autoTranslate(source: String) {
+            val p = prefs()
+            // Pro backstop, same shape as aiRewrite/aiComplete: a stale pref in a
+            // free build can't smuggle the perk past the JS-side gate.
+            if (!p.getBoolean("pro_unlocked", false)) return
+            if ((p.getString("auto_translate", "off") ?: "off") == "off") return
+            val src = source.trim()
+            if (src.length < 2) return
+            val target = p.getString("translate_lang", "es") ?: "es"
+            TranslateEngine.translate(src, target,
+                { out -> handler.post { applyAutoTranslation(src, out) } },
+                { /* silent: an unsupported pair or a model still downloading must
+                     not interrupt typing with an error the user didn't ask for */ })
+        }
+
         /** 5c — sentence-complete suggestions; result pushed to onAiComplete(jsonArray). */
         @JavascriptInterface
         fun aiComplete(context: String) {
@@ -1306,6 +1334,43 @@ class HorizKeebService : InputMethodService() {
     private fun jsStr(s: String): String =
         "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"")
             .replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\""
+
+    /**
+     * Swap a just-finished sentence/paragraph for its translation, in place.
+     *
+     * The model runs asynchronously and people keep typing while it does, so the
+     * field is re-read and the replacement only happens if it still ends with
+     * exactly what was sent (plus, at most, trailing whitespace typed since).
+     * Anything else — the user carried on with the next word, hit backspace,
+     * moved the caret — and the translation is dropped rather than stamped over
+     * text it no longer matches. Wrapped in a batch edit so the target app sees
+     * one atomic change, not a delete followed by an insert.
+     */
+    private fun applyAutoTranslation(source: String, translated: String) {
+        if (translated.isBlank() || translated == source) return
+        val ic = currentInputConnection ?: return
+        val window = ic.getTextBeforeCursor(source.length + 24, 0)?.toString() ?: return
+        val idx = window.lastIndexOf(source)
+        if (idx < 0) return
+        val tail = window.substring(idx + source.length)
+        if (tail.isNotEmpty() && tail.isNotBlank()) return
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(source.length + tail.length, 0)
+        ic.commitText(translated + tail, 1)
+        ic.endBatchEdit()
+        // Re-seed the keyboard's own synchronous before-cursor mirror; without
+        // this typedBuffer still holds the pre-translation text and both autocap
+        // and the next boundary check would reason about text that is gone.
+        val before = ic.getTextBeforeCursor(120, 0)?.toString() ?: ""
+        jsCall("onCursorContext", jsStr(before))
+        // Tell the keyboard what landed, so its boundary check treats the
+        // translated sentence as already handled. Without this the very next
+        // keystroke sees a freshly-closed sentence sitting before the cursor and
+        // sends it off again — harmless (the translator returns it unchanged when
+        // it is already in the target language) but a wasted model run per
+        // sentence, every sentence.
+        jsCall("onAutoTranslated", jsStr(translated))
+    }
 
     /** Call a JS global function on the docked keyboard with one pre-encoded arg. */
     private fun jsCall(fn: String, arg: String) {
@@ -2187,6 +2252,9 @@ class HorizKeebService : InputMethodService() {
             .joinToString(",", "[", "]") { "\"$it\"" }
         val speechEcho   = (p.getString("speech_echo", "off") ?: "off")
         val translateLang = (p.getString("translate_lang", "es") ?: "es")
+        // Auto-translate is a Pro perk ("On-device AI tools where supported"), so a
+        // pref left over from a refunded/expired unlock can't keep it running.
+        val autoTranslate = (p.getString("auto_translate", "off") ?: "off").let { if (proNow) it else "off" }
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","chinHints":$chinHints,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
@@ -2198,7 +2266,7 @@ class HorizKeebService : InputMethodService() {
             """"portCursor":"$portCursor","joyStyle":"$joyStyle","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","holoTpadDiscreet":$holoTpadDiscreet,"legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"reducedMotion":$reducedMotion,"smartPaste":$smartPaste,"inlineCalc":$inlineCalc,"autoIndent":$autoIndent,"smartChips":$smartChips,"colorBlindSim":"none","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,"gifOnlineEnabled":$gifOnline,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","dictTier":"$dictTier","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
-            """"voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode","navBarLayout":"$navBarLayout","navFixedTabs":$navFixedTabs,"speechEcho":"$speechEcho","translateLang":"$translateLang",""" +
+            """"voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode","navBarLayout":"$navBarLayout","navFixedTabs":$navFixedTabs,"speechEcho":"$speechEcho","translateLang":"$translateLang","autoTranslate":"$autoTranslate",""" +
             """"inputMode":"$currentInputMode"}"""
     }
 

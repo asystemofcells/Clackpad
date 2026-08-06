@@ -1371,17 +1371,19 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 /* Bottom nav — three user-selectable layouts (Settings > Tools Panel Nav),
    since ten tabs no longer fit one comfortable fixed-width row:
     hfixed  (DEFAULT — the reference design) — one row, equal widths, capped to
-             the 7 tabs the user picked (see navFixedTabs), Done at the right
+             the 7 tabs the user picked (see navFixedTabs), Back at the left
     hscroll — every tab at a natural width, bar scrolls horizontally
-    vscroll — every tab in a scrollable column, Done pinned at the bottom */
+    vscroll — every tab in a scrollable column, Back pinned at the bottom */
 .cpclip-nav{flex:0 0 auto;display:flex;align-items:stretch;height:214px;box-sizing:border-box;padding-bottom:0;
   background:#000;border-top:1px solid rgba(255,255,255,.10);}
 .cpclip-navtab{flex:1 1 0;position:relative;display:flex;flex-direction:column;align-items:center;
   justify-content:center;gap:20px;color:#f3f3f5;cursor:pointer;user-select:none;}
 /* Hairline between tabs. At 1px of a 1637-unit canvas this rendered as a
    sub-pixel smudge and effectively vanished on a real phone (the reference art
-   shows a clear seam), so it's 3 units — still a hairline once scaled. The
-   first tab has no seam on its left: that's the true edge of the bar. */
+   shows a clear seam), so it's 3 units — still a hairline once scaled.
+   :first-child suppresses the seam only when a tab really is the bar's first
+   element — in the bottom-bar layouts Back holds that slot, so the leading tab
+   keeps its divider and it reads as the seam between Back and the tab strip. */
 .cpclip-navtab::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);
   width:3px;height:63px;background:rgba(255,255,255,.16);border-radius:2px;}
 .cpclip-navtab:first-child::before{display:none;}
@@ -1410,12 +1412,16 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 /* Right-end Done key — the filled accent block from the reference art: a
    softly-rounded rectangle (not a full pill), checkmark over the label, and no
    divider beside it (its own fill is the separation). */
-/* Measured off the reference art: 166 x 175 units — very nearly SQUARE, with a
-   20-unit gutter all round. The earlier 186 x 140 made it a squat letterbox
-   that looked squeezed next to the tall tabs. The 20-unit top/bottom margin
-   inside a 214-unit bar is what gives it its breathing room, so the bar height
-   and this margin have to move together. */
-.cpclip-done{flex:0 0 auto;width:166px;margin:20px 20px 20px 12px;position:relative;
+/* Left-end Back key. Its SIZE and SHAPE come from the reference art's accent
+   key — 166 x 175 units, very nearly square, with a 20-unit gutter all round;
+   the earlier 186 x 140 was a squat letterbox that looked squeezed next to the
+   tall tabs, and the 20-unit top/bottom margin inside a 214-unit bar is what
+   gives it its breathing room (so the bar height and this margin move
+   together). What it SAYS and where it SITS are ours, not the art's: it's a
+   Back key at the left edge, which is where a back affordance belongs and what
+   was asked for. No divider on its own left — that's the true edge of the bar;
+   the first tab's own ::before separates it from Back. */
+.cpclip-done{flex:0 0 auto;width:166px;margin:20px 12px 20px 20px;position:relative;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
   border-radius:24px;background:var(--v);color:#fff;cursor:pointer;user-select:none;}
 .cpclip-done:active{filter:brightness(1.08);}
@@ -1427,11 +1433,11 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpclip-nav.hscroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;}
 .cpclip-nav.hscroll::-webkit-scrollbar{display:none;}
 .cpclip-nav.hscroll .cpclip-navtab{flex:0 0 208px;}
-/* Done stays reachable while the tabs scroll under it — pinned to the RIGHT
-   edge now that it lives at the end of the bar. The accent fill is its own, so
-   it needs a solid backdrop to stop tabs showing through as they pass beneath. */
-.cpclip-nav.hscroll .cpclip-done{position:sticky;right:0;z-index:2;
-  box-shadow:-14px 0 14px 6px #000;}
+/* Back stays reachable while the tabs scroll under it — pinned to the LEFT
+   edge, where it lives in the bar. The accent fill is its own, so it needs a
+   solid backdrop to stop tabs showing through as they pass beneath. */
+.cpclip-nav.hscroll .cpclip-done{position:sticky;left:0;z-index:2;
+  box-shadow:14px 0 14px 6px #000;}
 
 /* vscroll — a narrow full-height column: a scrollable list of tabs, with
    Back pinned at the bottom (not scrolling with the rest). */
@@ -4366,6 +4372,7 @@ const CFG={
   smartChips:true,           // detect phone/email/date/address in recent text, offer Call/Email/Calendar/Maps + Copy chips
   colorBlindSim:'none',      // 'none'|'deuteranopia'|'protanopia'|'tritanopia' — Settings-preview-only theme-design aid, never set by the real IME
   translateLang:'es',        // inline-translation target language (BCP-47-ish code); source is auto-detected
+  autoTranslate:'off',       // translate as you type: 'off' | 'sentence' | 'paragraph' (Pro)
   capSize:1.0,               // candy/jelly cap art scale within its cell (0.75-1.15)
   rowGap:8,                  // inter-row gap for NO-FRET styles (candy/jelly/holo), px
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
@@ -6504,7 +6511,52 @@ function realBefore(n){
   try{ if(bridge&&bridge.textBeforeCursor){ const s=bridge.textBeforeCursor(n); if(s!=null) return s; } }catch(e){}
   return typedBuffer.slice(-n);
 }
+/* Auto-translate as you type. Fires when the boundary the user picked in
+   Settings > AI > Inline Translation goes past — the end of a sentence, or the
+   end of a paragraph — handing the segment that just closed to the service,
+   which translates it on-device and swaps it in place.
+   
+   The segment comes out of typedBuffer, our synchronous mirror of the text
+   before the cursor, for exactly the reason autocap uses it: commitText is
+   async, so reading the field back here would miss the very character that
+   created the boundary.
+   
+   atrLast suppresses re-firing while the caret sits at a boundary the user has
+   already had translated (typing further spaces, say) — and, once the swap
+   lands and typedBuffer is re-seeded with the translated text, it stops the
+   translated sentence being fed straight back in as a fresh segment. */
+let atrLast='';
+function maybeAutoTranslate(){
+  const mode=CFG.autoTranslate;
+  if(!mode||mode==='off') return;
+  if(CFG.preview||isPwField) return;              // never a password field
+  if(!bridge||!bridge.autoTranslate) return;
+  const t=typedBuffer;
+  let seg='';
+  if(mode==='sentence'){
+    // A sentence closed: its text, its terminator, and the whitespace after it.
+    // [^.!?\n]+ can't cross a terminator, so this captures only the sentence
+    // that just ended, never the whole paragraph before it.
+    const m=t.match(/([^.!?\n]+[.!?]["')\]]?)\s+$/);
+    if(m) seg=m[1];
+  } else {
+    if(!/\n$/.test(t)) return;
+    const body=t.slice(0,-1);
+    seg=body.slice(body.lastIndexOf('\n')+1);
+  }
+  seg=seg.trim();
+  if(seg.length<2||seg===atrLast) return;
+  atrLast=seg;
+  try{ bridge.autoTranslate(seg); }catch(e){}
+}
+/* The service just swapped a segment for its translation — mark that text as
+   already handled so the next keystroke doesn't resubmit it (see atrLast). */
+window.onAutoTranslated=function(t){ atrLast=(t||'').trim(); };
 function checkAutoCap(){
+  // Ahead of the early returns below: the translate boundary is the same
+  // post-commit moment autocap watches for, but it has to be checked whether or
+  // not autocap itself is switched on.
+  maybeAutoTranslate();
   if(CFG.preview){ shiftOn=false; return; }  // preview shows resting keycaps (no autocap), so the "uppercase keycaps" toggle is visible
   if(!CFG.autocap) return;
   // Use our synchronous local buffer (NOT textBeforeCursor — commitText is async,
@@ -8172,7 +8224,7 @@ function buildClipboard(){
   }
   function mkDone(){
     const done=document.createElement('div'); done.className='cpclip-done';
-    done.innerHTML=(navMode!=='text'?IC.check:'')+(navMode!=='icon'?'<span>Done</span>':'');
+    done.innerHTML=(navMode!=='text'?IC.back:'')+(navMode!=='icon'?'<span>Back</span>':'');
     done.addEventListener('click',hideClipboard);
     return done;
   }
@@ -8193,9 +8245,10 @@ function buildClipboard(){
           return chosen.map(id=>byId[id]).filter(Boolean);
         })()
       : NAV_TABS;   // hscroll: every tab, natural width
-    // Tabs first, Done LAST — the accent key anchors the right end of the bar.
-    tabs.forEach(t=>nav.appendChild(mkNavTab(t)));
+    // Back FIRST — it anchors the left end of the bar, and the first tab's own
+    // ::before divider then reads as the seam between Back and the tab strip.
     nav.appendChild(mkDone());
+    tabs.forEach(t=>nav.appendChild(mkNavTab(t)));
   }
   // vscroll's side column reads as a nav rail and sits on the LEFT, same as the
   // rest of the app's vertical icon rails; the bottom-bar layouts (hscroll/

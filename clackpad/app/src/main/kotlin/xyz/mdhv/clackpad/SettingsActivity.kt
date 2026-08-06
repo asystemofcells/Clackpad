@@ -522,6 +522,7 @@ class SettingsActivity : Activity() {
         SearchEntry("ai", "Predictions and smart complete", null, "suggestions next word ai autocomplete sentence"),
         SearchEntry("ai", "Nooz Models", "Nooz Models", "nooz download model catalogue free on device llm gguf qwen gemma phi llama"),
         SearchEntry("ai", "Inline Translation", "Inline Translation", "translate translation language spanish french german on device"),
+        SearchEntry("ai", "Translate As You Type", "Translate As You Type", "auto translate automatic sentence paragraph live as you type"),
         SearchEntry("ai", "Bring your own AI", "Bring Your Own AI", "llm api remote model gpt claude custom rewrite"),
         SearchEntry("ai", "On-device model", "Downloadable On-device Model", "local llm download gemma offline private"),
         SearchEntry("advanced", "Keep keyboard open", "Keep Keyboard Open", "perpetual always show stay dismiss collapse hide never auto-hide"),
@@ -2754,6 +2755,18 @@ class SettingsActivity : Activity() {
             "A Translate action in the AI tab detects the language of your recent text (or a BYO/local model if configured) and translates it to the language below — the same action works both ways: type in a foreign language and translate it out, or paste in foreign text and translate it to your language. Preview then Insert, same as Rewrite."))
         add(translateLangChips(d))
         add(hint("The on-device translator (used when BYO-AI and a local model are both off) downloads a small language-pair model the first time you translate to a new language.", d))
+
+        add(sectionHeader("Translate As You Type", d,
+            "Instead of reaching for the Translate action, let Clackpad translate what you have just written the moment you finish it — type in your own language and watch each sentence (or each paragraph) turn into the target language above."))
+        if (isPro()) {
+            add(carSelect(null, "auto_translate", "off", listOf(
+                Opt("off", "Off"),
+                Opt("sentence", "Each sentence", seg = "."),
+                Opt("paragraph", "Each paragraph", seg = "¶")
+            ), d, "Each sentence swaps the text as soon as you finish one, which keeps you close to what you meant but gives the translator less to work with. Each paragraph waits for a line break and translates the whole thing at once — slower to appear, and usually the better translation, since the model can see the full context.\n\nThis one is always the on-device translator, even if you have a BYO API key set up: it fires by itself every few seconds while you type, so it never sends what you write over the network and never spends your API quota. It only replaces text that is still exactly as you left it, so carrying on typing while it works is safe."))
+        } else {
+            add(proLockedRow("Translate as you type", "Translate as you type", d))
+        }
 
         add(sectionHeader("Nooz Models", d,
             "Nooz (a companion app from the same maker) maintains a curated, live-checked list of on-device AI models that are actually free and actually downloadable. Cards here are read straight from Nooz — same catalogue, same download, nothing duplicated."))

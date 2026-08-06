@@ -120,5 +120,6 @@ class PreviewBridge(
     @JavascriptInterface fun aiComplete(context: String): String = ""
     @JavascriptInterface fun aiRewrite(text: String, tone: String) {}
     @JavascriptInterface fun translateText(text: String) {}
+    @JavascriptInterface fun autoTranslate(source: String) {}
     @JavascriptInterface fun aiSupported(): Boolean = false
 }
