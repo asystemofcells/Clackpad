@@ -744,8 +744,8 @@ class SettingsActivity : Activity() {
             if (isOrb) add(boolCar("Lively trackball colour", "trackball_lively", false, d,
                 "Continuously cycles the trackball hue instead of a static colour."))
             val noun = if (isOrb) "Trackball" else "Optical Pad"
-            add(sectionHeader("$noun Colour & Ring", d))
-            add(hint("Swipe LEFT/RIGHT to change the ${if (isOrb) "ball" else "pad"} colour, UP/DOWN to change the ring. The centred one is your pick.", d))
+            add(sectionHeader("$noun Colour & Bezel", d))
+            add(hint("Swipe LEFT/RIGHT to change the ${if (isOrb) "ball" else "pad"} colour, UP/DOWN to change the bezel. The centred one is your pick.", d))
             add(cursorPlusPicker(isOrb, d))
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
                 setPadding(0, (8*d).toInt(), 0, 0) }
@@ -755,7 +755,7 @@ class SettingsActivity : Activity() {
                     prefs.edit().putString("cursor_color", String.format("#%06X", 0xFFFFFF and c)).apply()
                     notifyChanged(); reRenderSection() }
             }.apply { (layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f; rightMargin = (6*d).toInt() } })
-            row.addView(actionButton("⭕ Custom ring", d) {
+            row.addView(actionButton("⭕ Custom bezel", d) {
                 val initC = runCatching { Color.parseColor(prefs.getString("cursor_ring", "#C9C9C9")) }.getOrDefault(0xFFC9C9C9.toInt())
                 ColorPickerDialog.show(this, initC) { c ->
                     prefs.edit().putString("cursor_ring", String.format("#%06X", 0xFFFFFF and c)).apply()
@@ -767,8 +767,8 @@ class SettingsActivity : Activity() {
 
     /**
      * The plus picker: device in the centre, colour neighbours on the horizontal
-     * arm, ring neighbours on the vertical arm. A drag locks to ONE axis — swipe
-     * horizontally to step the colour, vertically to step the ring (coverflow
+     * arm, bezel neighbours on the vertical arm. A drag locks to ONE axis — swipe
+     * horizontally to step the colour, vertically to step the bezel (coverflow
      * falloff toward the arms). Updates in place; no scroll jump.
      */
     private fun cursorPlusPicker(isOrb: Boolean, d: Float): View {
@@ -853,7 +853,7 @@ class SettingsActivity : Activity() {
             cell(colours[wrap(ci+1, colours.size)].first, curRing,  hx, 0f)
             cell(colours[wrap(ci+2, colours.size)].first, curRing,  2*hx, 0f)
             cell(curColour, curRing, 0f, 0f)   // centre last (drawn on top)
-            label.text = "${colours[ci].second}  ·  ${rings[ri].second} ring"
+            label.text = "${colours[ci].second}  ·  ${rings[ri].second} bezel"
             layout(curDx, curDy)
         }
         fun commit() {
@@ -919,7 +919,9 @@ class SettingsActivity : Activity() {
      * A horizontal coverflow strip of cursor previews (orb or pad). Scroll it —
      * the centred tile magnifies and becomes the pick; the last tile is an
      * eyedropper for any custom colour. Used for both the cursor colour and the
-     * ring colour (ring=true renders the device in a neutral colour with the ring).
+     * bezel colour (ring=true renders the device in a neutral colour with the
+     * bezel) — the internal `ring` naming stays as-is (matches the `cursor_ring`
+     * pref key), only the user-facing "bezel" term changed.
      */
     private fun cursorCoverflow(isOrb: Boolean, ring: Boolean, d: Float): View {
         val colours = if (isOrb)
