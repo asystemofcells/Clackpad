@@ -11,6 +11,28 @@ WebView.
 The Android IME app lives in [`bb-keyboard/`](bb-keyboard/) — see its
 [README](bb-keyboard/README.md) for architecture and build instructions.
 
+## Docs
+
+- [`docs/ARCHITECTURE_NOTES.md`](docs/ARCHITECTURE_NOTES.md) — bridge surface,
+  config surface, WebView setup; ground truth vs. any stale planning doc.
+- [`docs/PERF_BUDGETS.md`](docs/PERF_BUDGETS.md) — latency spans + budgets.
+- [`docs/MANUAL_TEST_CHECKLIST.md`](docs/MANUAL_TEST_CHECKLIST.md) — every
+  device-only verification step, with exact `adb` commands.
+
+## JS logic tests (headless, no device needed)
+
+`assets/keyboard.html`'s pure logic (autocorrect, glide decode, auto-pair,
+code-mode tables) is extracted into a DOM-free CommonJS module and tested
+under Node's built-in test runner:
+
+```bash
+npm test    # regenerates tests/generated/ then runs node --test
+```
+
+See `scripts/extract_logic.mjs` for what's extracted and why, and
+`tests/*.test.js` for coverage. These are regression snapshots of current
+behavior, not a claim that it's optimal.
+
 ## Do not touch
 
 - **Signed-release / Play Billing config** once set — don't churn it.

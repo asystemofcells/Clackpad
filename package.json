@@ -1,0 +1,9 @@
+{
+  "name": "clackpad-logic-tests",
+  "private": true,
+  "description": "Headless Node test harness for keyboard.html's DOM-free logic (P0.4). Not a build artifact — the shipped app is the bb-keyboard/ Android project.",
+  "scripts": {
+    "pretest": "node scripts/extract_logic.mjs",
+    "test": "node --test tests/*.test.js"
+  }
+}
