@@ -34,8 +34,9 @@ Everything is gated on `BuildConfig.CLACKPAD_DEBUG_METRICS` /
 
 | Metric | Budget | Status |
 |---|---|---|
-| Proofread pass (visible sentence) | < 5 ms | Not yet implemented (P6.2) |
-| Autocorrect per word | < 5 ms (baseline ~2.96 ms per plan) | Existing `autocorrectWord` (keyboard.html:1867) not yet harness-timed — add to P0.4's `tests/` |
+| Deterministic proofread pass (P6.2, on-demand) | < 5 ms | Implemented as a small number of single-pass regex replacements over the on-screen sentence (`deterministicProofread()`, keyboard.html) — not yet device-timed, but bounded by design (no loops beyond the repeated-word collapse's fixed-point regex, which only re-runs while it's still finding a match on already-short input). Runs on-demand (button tap), never on the keystroke path. |
+| Trackpad drag-select granularity flush (P5.2) | ≤ 1 `extendSelection` bridge call batch per animation frame | Implemented via `flushSelDrag()`'s `requestAnimationFrame` gate — by construction, not measured; feel/smoothness is device-only, unverified (see `docs/MANUAL_TEST_CHECKLIST.md` P5.2). |
+| Autocorrect per word | < 5 ms (baseline ~2.96 ms per plan) | Existing `autocorrectWord()` (keyboard.html:2386 — re-grep, line drifted across phases) not yet harness-timed — candidate for P0.4's `tests/` if this becomes a real bottleneck on-device. |
 | Memory growth over 30 min session | ~0 (no leak) | Device-only, unverified |
 | Memory after opening every tools tab | flag if > baseline + 40 MB | Device-only, unverified |
 
@@ -43,3 +44,14 @@ Everything is gated on `BuildConfig.CLACKPAD_DEBUG_METRICS` /
 
 - 2026-08-06 — P0.3 instrumentation landed (span plumbing + `parse_metrics.sh`
   smoke-tested against synthetic log lines). No real-device numbers yet.
+- 2026-08-07 — Phases 1-7 landed (safety net, privacy hardening, platform
+  compliance, accessibility, trackpad moat, typing intelligence, power-user
+  surface). None of this work touched the four P0.3 span instrumentation
+  points themselves; the plan's own ground rule ("never regress typing
+  latency") was maintained by design at every phase — see each phase's
+  `docs/ARCHITECTURE_NOTES.md` section for the specific latency reasoning
+  (e.g. P5.2's rAF-coalesced bridge calls, P6.1's word-boundary-only
+  learning hook, P6.4's memoized calibration lookup). Still no real-device
+  numbers for any row in this file — that remains the single biggest
+  pending item before this build-out can be called verified rather than
+  just "implemented and reasoned about."
