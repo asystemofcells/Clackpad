@@ -1443,4 +1443,206 @@ alone.
 
 ## Phase 7 — power-user surface
 
-*(scaffold — filled in when P7 lands)*
+Nothing in this build environment has a real Android device/emulator — every
+item below is implemented and builds/tests clean (JS syntax-checked, 29/29
+`npm test` passing — up from 23, see `tests/layouts.test.js` — Kotlin
+`assembleDebug` succeeds) but is UNVERIFIED on real hardware. Do not treat
+anything below as confirmed working until run. This is the FINAL phase of
+the build plan — P7.3 (floating/resizable mode) and P7.5's undo/content-
+recovery half were evaluated and deliberately NOT built (see
+`docs/ARCHITECTURE_NOTES.md` §11.3/§11.5 and `docs/REMAINING.md`'s
+"Explicitly deferred" list for the full reasoning), so there is nothing to
+test for either — noted below rather than silently omitted.
+
+### P7.1 — Dvorak/Colemak layouts
+
+Prereqs: a debug build installed, Clackpad enabled and selected.
+
+1. Settings → Keys & Layout → "Keyboard Layout" — confirm two new options
+   appear alongside QWERTY/QWERTZ/AZERTY: Dvorak ("DV") and Colemak ("CM").
+   - [ ] Both are selectable and the hint text below the picker explains
+     the compaction caveat (this keyboard's fixed grid isn't a perfect
+     physical match for either).
+2. Select Dvorak:
+   - [ ] The top-row keys now read `P Y F G C R L W V Z` left to right
+     (portrait letters mode), home row `A O E U I D H T N`, bottom row
+     `Q J K X B M S` — matches `LAYOUTS.dvorak` in
+     `docs/ARCHITECTURE_NOTES.md` §11.1 exactly (also enforced statically
+     by `tests/layouts.test.js`).
+   - [ ] Type a full sentence using only the on-screen keys — confirm
+     every letter commits the expected character, no dead/blank keys.
+   - [ ] Long-press/alt-symbol behavior on these keys still works normally
+     (this only remaps which LETTER a slot shows, not the alt-symbol/
+     long-press mechanism itself).
+3. Select Colemak: repeat step 2's checks against `LAYOUTS.colemak`
+   (`Q W F P G J L U Y O` / `A R S T D H N E I` / `Z X C V B K M`).
+4. Switch back to QWERTY:
+   - [ ] Confirm the keyboard reverts to the exact original layout — no
+     leftover state from Dvorak/Colemak (this should be a pure, stateless
+     re-render from `activeLayout()`).
+5. Landscape mode (`buildLandPort`/`mkLPKey`) with Dvorak or Colemak
+   selected:
+   - [ ] Confirm the landscape split keyboard ALSO reflects the selected
+     layout (it shares the same `activeLayout()`/`LAYOUTS` source — this
+     step is really just confirming there's no separate, un-updated
+     landscape-only letter table).
+
+- [ ] Dvorak and Colemak both selectable in Settings, with explanatory
+      hint text
+- [ ] Every physical key slot in both new layouts produces its documented
+      letter — no blank/dead keys — in both portrait and landscape
+- [ ] Switching layouts and back to QWERTY leaves no stale state
+- [ ] A real Dvorak/Colemak typist's subjective feel (muscle-memory
+      transfer, given the documented compaction) — record as open
+      feedback, not pass/fail; see `docs/ARCHITECTURE_NOTES.md` §11.1 for
+      why perfect physical fidelity isn't achievable on this key grid
+
+### P7.2 — recently-used emoji tray
+
+Prereqs: same as above.
+
+1. Fresh install (or clear app data): open the emoji panel (portrait —
+   tap the emoji key).
+   - [ ] Category tabs on the top row show the ORIGINAL categories
+     starting from Smileys — no empty "Recent" tab shown by default (the
+     tray starts on Smileys when there's no history yet).
+2. Tap a handful of different emoji (e.g. 5-6 across a couple of
+   categories) to commit them into a text field.
+   - [ ] Re-open the emoji panel — confirm a new 🕐 "Recent" tab now
+     appears as the FIRST category tab (top-row, leftmost).
+   - [ ] Tap it — confirm it shows exactly the emoji you tapped, most
+     recently used FIRST.
+3. Tap one of the OLDER emoji in the Recent tray again:
+   - [ ] Confirm it moves to the front (most-recent-first re-ordering),
+     not duplicated.
+4. Tap more than 30 distinct emoji total across a session:
+   - [ ] Confirm the Recent tray caps at 30 entries (oldest fall off).
+5. Focus a private/incognito field (password field, or an app on your
+   Settings → Privacy → Per-App Rules force-incognito list) and tap an
+   emoji you've never used before:
+   - [ ] Confirm it does NOT appear in the Recent tray afterward (private-
+     mode gating actually blocks recording, not just display).
+6. Force-close and reopen the app (or restart the IME process, e.g. via
+   Settings → apps → force stop) to confirm the tray isn't just an
+   in-memory session artifact:
+   - [ ] Recent emoji from before the restart still appear (persisted via
+     `localStorage`, survives a WebView rebuild).
+7. Settings → Backup & Restore → export a config file, clear app data
+   entirely, reinstall/reopen, then import that same file back:
+   - [ ] Confirm the Recent emoji tray is EMPTY after import (this is
+     deliberate — see `docs/ARCHITECTURE_NOTES.md` §11.2 — recent emoji
+     are device/install-local and intentionally do NOT travel with a
+     Settings backup, unlike P6.1's learned words).
+8. Tap an emoji from the landscape strip's emoji tab (not the portrait
+   category grid):
+   - [ ] Confirm it ALSO shows up in the portrait Recent tray afterward
+     (both surfaces feed the same underlying store).
+
+- [ ] Recent tab appears only once there's history, and shows the correct
+      most-recent-first order
+- [ ] Re-tapping a recent emoji bumps it to the front, not duplicated
+- [ ] Caps at 30 entries
+- [ ] Private-mode fields do not contribute to the Recent tray
+- [ ] Recent emoji persist across an IME/app restart
+- [ ] Recent emoji do NOT travel through Settings export/import (by
+      design — device/install-local, same treatment as P6.4 touch
+      calibration)
+- [ ] Landscape and portrait emoji taps share one Recent list
+
+### P7.3 — floating/resizable mode: NOT BUILT, nothing to test
+
+Deliberately deferred — no code shipped this phase. See
+`docs/ARCHITECTURE_NOTES.md` §11.3 for the full recon finding (the
+existing overlay-window mechanism this item would have extended turned out
+to be dead/never-exercised code, not the proven mechanism the plan
+assumed) and `docs/REMAINING.md` for the tracked deferral. Nothing to
+manually verify here; do not spend a device pass looking for a feature
+that was not built.
+
+### P7.4 — automatic reduced motion in Battery Saver
+
+Prereqs: same as above. A device/emulator where you can toggle Battery
+Saver on demand (Quick Settings tile, or Settings → Battery → Battery
+Saver).
+
+1. With Battery Saver OFF and the manual "Reduce motion" toggle OFF
+   (Settings → Keys & Layout → Accessibility), confirm animations run
+   normally (board-lighting glow/shimmer if enabled, chin rotating tips,
+   etc. — baseline, unrelated to this item, just establishing a clean
+   starting state).
+2. Turn Battery Saver ON (without touching either Clackpad Settings
+   toggle):
+   - [ ] Confirm the keyboard's animations stop WITHOUT needing to open
+     Clackpad's own Settings — board-lighting glow/shimmer, trackball
+     hue-cycle, glide-typing trail, chin rotating-tip flash, spacebar/CAPS
+     underglow pulse all silence themselves automatically (same full list
+     P4.2's manual toggle already covers — see
+     `docs/ARCHITECTURE_NOTES.md` §6.6).
+   - [ ] Do this WITHOUT closing/reopening the keyboard first — confirm
+     it reacts live, mid-session (the `BroadcastReceiver` on
+     `ACTION_POWER_SAVE_MODE_CHANGED` should catch this without a field
+     refocus).
+3. Turn Battery Saver back OFF:
+   - [ ] Confirm animations resume automatically (live, no refocus
+     needed).
+4. Settings → Keys & Layout → Accessibility → turn OFF "Auto-reduce motion
+   in Battery Saver", then turn Battery Saver ON again:
+   - [ ] Confirm animations keep running DESPITE Battery Saver being on —
+     the opt-out actually suppresses the automatic behavior.
+5. With the opt-out from step 4 still off, manually turn on "Reduce
+   motion" (the separate P4.2 toggle) with Battery Saver OFF:
+   - [ ] Confirm animations still stop — the manual toggle is completely
+     independent of the new opt-out (the opt-out only controls the
+     AUTOMATIC Battery-Saver-driven trigger, not the manual one).
+6. Re-enable the opt-out (turn "Auto-reduce motion in Battery Saver" back
+   on) — confirm it's the default state for a fresh install too (check
+   with a clean app-data install if convenient).
+
+- [ ] Battery Saver ON automatically silences the full P4.2 animation list
+      with no manual Settings visit
+- [ ] Reacts live, mid-session, in both directions (on → off and off → on)
+- [ ] "Auto-reduce motion in Battery Saver" opt-out toggle actually
+      suppresses the automatic behavior when off
+- [ ] The opt-out doesn't affect the separate manual "Reduce motion"
+      toggle's own behavior
+- [ ] Default (fresh install) is opt-out ON (auto-behavior active by
+      default)
+
+### P7.5 — backup verification, and undo/content-recovery: NOT BUILT
+
+**Backup half** — this phase made no code changes (verified only, see
+`docs/ARCHITECTURE_NOTES.md` §11.5), so this is a regression check against
+Phase 6's existing backup/restore pass, now also covering Phase 7's own
+new prefs:
+
+1. Set several Phase 7 preferences to non-default values: pick a non-
+   QWERTY layout (P7.1), build up some Recent emoji history (P7.2 — note
+   this should NOT be expected to survive, see below), turn OFF "Auto-
+   reduce motion in Battery Saver" (P7.4).
+2. Settings → Backup & Restore → export a config file.
+3. Change those same settings back to their defaults (or clear app data
+   and reinstall, for a stronger test), then import the exported file.
+   - [ ] Confirm the selected layout (P7.1) is restored correctly.
+   - [ ] Confirm the "Auto-reduce motion in Battery Saver" toggle's OFF
+     state (P7.4) is restored correctly.
+   - [ ] Confirm P6.1's learned words are STILL restored correctly (no
+     regression from Phase 7's changes to this same file/pass).
+   - [ ] Confirm the Recent emoji tray (P7.2) is EMPTY after import,
+     REGARDLESS of what it contained before export — this is correct,
+     deliberate behavior (device/install-local, not part of the backup by
+     design), not a bug to file.
+   - [ ] Confirm P6.4's touch-calibration data is similarly untouched by
+     import (still device-local, unaffected either way).
+
+- [ ] All Phase 7 SharedPreferences-backed settings (layout,
+      auto-battery-reduced-motion) survive export → import
+- [ ] Phase 6 learned words still survive export → import (no Phase 7
+      regression)
+- [ ] Recent emoji (P7.2) and touch calibration (P6.4) correctly do NOT
+      travel through backup/restore — confirm this is what actually
+      happens, not just what the docs claim
+
+**Undo/content-recovery half** — deliberately NOT built this phase. See
+`docs/ARCHITECTURE_NOTES.md` §11.5 for the full privacy/scope reasoning
+and `docs/REMAINING.md` for the tracked deferral. Nothing to manually
+verify here.

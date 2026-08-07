@@ -468,12 +468,20 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Accessibility", d))
         add(boolCar("Reduce motion", "reduced_motion", false, d,
             "Stops board-lighting glow/shimmer, the trackball's colour cycle, the spacebar-adjacent CAPS/battery underglow pulse, the glide-typing trail, and the chin's rotating tips. The OS \"Remove animations\" accessibility setting does the same automatically — this is only needed if you want it without changing a system-wide setting."))
+        // P7.4 — automatic trigger for the SAME reduced-motion path above, driven
+        // by the OS's own Battery Saver state rather than a manual flip. On by
+        // default (matches the spirit of Battery Saver itself); this toggle exists
+        // purely for someone who wants full animations regardless of OS power state.
+        add(boolCar("Auto-reduce motion in Battery Saver", "auto_battery_reduced_motion", true, d,
+            "When Android's Battery Saver is on, automatically apply the same reduced-motion effect as above — no need to find and flip it yourself. Turn this off to keep full animations even while Battery Saver is on."))
 
         add(carSelect("Keyboard Layout", "layout", "qwerty", listOf(
             Opt("qwerty","QWERTY", seg = "QW"),
             Opt("qwertz","QWERTZ", seg = "QZ"),
-            Opt("azerty","AZERTY", seg = "AZ")
-        ), d, "The letter arrangement. QWERTZ (German/Central-Europe) swaps Y and Z; AZERTY (French) uses the A-Z-E-R-T-Y top row."))
+            Opt("azerty","AZERTY", seg = "AZ"),
+            Opt("dvorak","Dvorak", seg = "DV"),
+            Opt("colemak","Colemak", seg = "CM")
+        ), d, "The letter arrangement. QWERTZ (German/Central-Europe) swaps Y and Z; AZERTY (French) uses the A-Z-E-R-T-Y top row; Dvorak and Colemak are alternate layouts optimized for typing speed/comfort — note that on this keyboard's fixed 10/9/7 physical key grid, both are a close compaction of the real desktop layout rather than a perfect match (see docs/ARCHITECTURE_NOTES.md), so muscle memory carries over closely but not 100%."))
 
         add(carSelect("Action / Enter Key", "enter_action", "auto", listOf(
             Opt("auto","Auto", seg = "Auto"),

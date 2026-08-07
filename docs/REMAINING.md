@@ -50,6 +50,50 @@ device verification:
   (Phase 5's own device-verification items — P5.1/P5.2/P5.3 — were tracked
   directly in `docs/MANUAL_TEST_CHECKLIST.md` rather than backfilled into
   this list; not repeated/fixed here, out of scope for this phase.)
+- P7.1 Dvorak/Colemak layouts — the letter-position math was verified
+  programmatically (26 unique letters, correct 10/9/7 row counts — see
+  `docs/ARCHITECTURE_NOTES.md` §11.1), but whether the compacted mapping
+  actually FEELS usable to a real Dvorak/Colemak typist on this physical
+  key grid is unverifiable without one. Full steps in
+  `docs/MANUAL_TEST_CHECKLIST.md`'s new Phase 7 section.
+- P7.2 recent-emoji tray — the MRU list logic (cap, de-dup, ordering,
+  `!PRIVATE_MODE` gating) is unit-testable in principle but not currently
+  covered by `npm test` (no new test added this pass — see the "not
+  covered by npm test" note below); real-device confirmation needed that
+  taps from all three emoji-commit sites (magnified strip, key-grid tap,
+  landscape strip) correctly land in the tray and that it survives a
+  WebView rebuild (rotation, renderer crash recovery) since it's read
+  fresh from `localStorage` at each page load.
+- P7.4 automatic reduced-motion in Battery Saver — the `PowerManager.
+  isPowerSaveMode()` read and the `ACTION_POWER_SAVE_MODE_CHANGED`
+  broadcast receiver both compile clean and follow the exact pattern of
+  the already-shipped (if still itself device-unverified — see the P4.2
+  entry above) OS "Remove animations" `ContentObserver`, but live
+  confirmation that toggling Battery Saver mid-session actually silences
+  the animations, and that the new opt-out toggle actually suppresses it,
+  needs a real device. Full steps in `docs/MANUAL_TEST_CHECKLIST.md`'s new
+  Phase 7 section.
+
+**`npm test` coverage added this phase**: `tests/layouts.test.js` — a
+regression guard (not just a one-off check) that pulls the `LAYOUTS`
+literal directly out of `keyboard.html` (a small standalone marker-based
+slice, deliberately NOT routed through `scripts/extract_logic.mjs`'s
+shared logic-extraction pipeline, since `LAYOUTS` is a plain data literal
+with no DOM/runtime dependency to strip out) and asserts every layout
+(including the two new ones) is a genuine 26-letter, 10/9/7-row partition
+of A-Z — same property verified by hand in
+`docs/ARCHITECTURE_NOTES.md` §11.1, now enforced on every future change.
+6 new tests, baseline `npm test` count moves from 23 to 29.
+
+**Still not covered by `npm test`**: P7.2's `RECENT_EMOJI` MRU logic
+(cap/de-dup/ordering/`!PRIVATE_MODE` gating) has no dedicated unit test —
+it's small enough it was reasoned through directly rather than extracted,
+but a future pass could cheaply add one the same way `layouts.test.js`
+does (pull `recordRecentEmoji`/`RECENT_EMOJI` out with a similar marker
+slice, or fold it into `scripts/extract_logic.mjs` alongside the existing
+autocorrect/glide/auto-pair/code-mode blocks if more of this file's logic
+ends up needing headless coverage over time). Not attempted this pass —
+flagged as a natural extension, not a gap unique to this phase.
 
 ## P4.1 scope note — tools panel accessibility deferred
 
@@ -104,6 +148,53 @@ the real P5-commands-as-buttons work is blocked on Phase 5 landing first.
 
 ## Explicitly deferred / not built, with reasoning
 
+- **P7.3 floating/resizable keyboard mode** — evaluated and deliberately
+  NOT built. Real infrastructure exists (`TYPE_APPLICATION_OVERLAY` +
+  `windowManager.addView`, `SYSTEM_ALERT_WINDOW` already a granted
+  manifest permission with an existing Settings affordance to request it),
+  but a full-file recon found `HorizKeebService.showOverlay()` — the
+  function that actually creates that overlay window — has **zero call
+  sites anywhere in this codebase**. The landscape "overlay" this item's
+  own brief assumed was proven-in-production is in fact dead code; the
+  real, shipping landscape keyboard is fully docked. This is a genuine
+  recon correction, not a restatement of the brief's own framing — it
+  means extending this mechanism for a NEW draggable/resizable mode would
+  mean building on top of never-exercised code, materially riskier than
+  assumed, for a feature class (IME floating windows) that already has a
+  well-known failure mode (touch/focus routing breaking core typing) and
+  in a build environment with no device to verify against before shipping.
+  Full reasoning, including what a future pass would need to do this
+  safely (prove out the existing overlay path for its CURRENT landscape
+  use first, on a real device, before layering anything new on it), in
+  `docs/ARCHITECTURE_NOTES.md` §11.3.
+- **P7.5 undo/content-recovery history** — evaluated and deliberately NOT
+  built. Every existing "derived from typing" store in this app (P6.1
+  learned-word frequency counts, P6.4 geometric touch offsets, P2.2
+  explicitly-user-copied clip history) is a materially weaker/narrower
+  signal than what a real recovery buffer needs: verbatim, recoverable,
+  recently-typed TEXT — the first store of its kind in this app, not an
+  incremental extension of an existing one. Also found: the most available
+  trigger design (snapshot on field blur/switch) would capture the FULL
+  field content, not just what this keyboard typed, which is a bigger and
+  more surprising footprint than intended; and the feature is in tension
+  with itself — a deliberate delete-before-send is a real, common reason
+  text disappears, which this would work directly against. No trigger
+  design was found that's both narrowly correct AND fully reasoned through
+  in the time available, and this build environment has no device to
+  verify the masking/gating actually behaves correctly before shipping —
+  a materially higher-stakes gap for a feature that stores raw content
+  than for P7.3's window-routing risk. Full reasoning, including the bar a
+  future attempt should clear (matching or exceeding `ClipSensitivity.kt`'s
+  existing masking treatment, Kotlin-side privacy gating at the point of
+  capture, exclusion from the Settings backup dump, mandatory device
+  verification before shipping), in `docs/ARCHITECTURE_NOTES.md` §11.5.
+- **P7.1 full user-programmable custom-remap editor** — the plan's P7.1
+  text names this as a possible extension beyond fixed layout presets.
+  Evaluated and judged a materially larger, open-ended UI/UX surface (a
+  full remap-editing screen, validation, import/export of a user-defined
+  map) than the "well-defined, low-risk" shape the five fixed presets
+  (QWERTY/QWERTZ/AZERTY/Dvorak/Colemak, the last two new this phase) share
+  — not attempted. See `docs/ARCHITECTURE_NOTES.md` §11.6.
 - **P6.1 contacts-import path** — the plan itself reserves this behind a 🛑:
   "Ask before implementing the contacts path — it adds a runtime permission to
   an app whose whole pitch is 'no data collected'." Not building until asked.

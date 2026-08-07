@@ -11,7 +11,7 @@ Two implementations exist under the same JS-visible name `"AndroidBridge"`:
 `ARCHITECTURE_NOTES.md` §1.2 for the handful of real divergences). This file
 documents the real bridge; assume Preview no-ops unless noted.
 
-## Current surface (52 methods, +9 as of Phase 5 P5.1, +2 as of Phase 6 P6.1; P5.2/P5.3/P6.2/P6.3/P6.4 add none)
+## Current surface (52 methods, +9 as of Phase 5 P5.1, +2 as of Phase 6 P6.1; P5.2/P5.3/P6.2/P6.3/P6.4 add none; Phase 7 adds none — see the Phase 7 entry below)
 
 P2.1 added no new `@JavascriptInterface` methods — it gates four existing
 ones (`textBeforeCursor`, `textAfterCursor`, `aiRewrite`, `aiComplete`,
@@ -116,7 +116,7 @@ table above.
 | `setPrivateMode` | `on: Boolean` | `HorizKeebService.onStartInputView`, on every field focus change (after `pushFieldAction`); re-sent from `makeKeyboardWebView`'s `onPageFinished` so a freshly built WebView's very first field focus isn't missed (the first push can silently no-op if the page hadn't finished loading yet). | **P2.1.** Tells `keyboard.html` the focused field is privacy-sensitive (password field, `IME_FLAG_NO_PERSONALIZED_LEARNING` / incognito, or a P2.4 force-incognito app rule) so it can show the "Private field" indicator and hide/disable the AI tab, AI button/toolbar/sheet, sentence-completion chip, and voice-dictation start. This is a best-effort UX layer only — the real boundary is Kotlin checking `currentPrivateMode` inside each `@JavascriptInterface` method (see the table above). |
 | `setNetworkActive` | `on: Boolean` | `NetworkIndicator.start()`/`stop()` — called from `RemoteAi.chat` (wrapped in try/finally around the BYO-AI HTTP request), `SettingsActivity.downloadModel`/`pollModelDownload` (start before `DownloadManager.enqueue()`, exactly-once stop on the poll's success/failure/give-up paths), `AiEngine`'s ML Kit GenAI `DownloadCallback` (`onDownloadStarted` → start, `onDownloadCompleted`/`onDownloadFailed` → stop), and `InkRecognizer.ensureModel` (start before `RemoteModelManager.download(...)`, stop in both its success and failure listeners). `NetworkIndicator` itself is attached to the live `HorizKeebService`'s `jsCall` in `onCreate` and detached in `onDestroy`, and is reference-counted so two overlapping egress calls don't let the first one's completion turn the indicator off early. | **P2.5 (second half).** Lights a small always-present dot (`#bbnetdot`, near the chin/fret band, fixed like `#bbprivate` so it survives layout rebuilds) on `keyboard.html` for exactly the span of a real, teammate-audited network call — never during normal typing, on-device-only AI inference, glide, dictation, or translation, all of which stay entirely on-device and never call `NetworkIndicator.start()`. Purely a visibility signal; unlike `setPrivateMode` it never gates or hides anything client-side. See `NetworkIndicator.kt`'s kdoc for the full call-site list and why it can't just read `HorizKeebService.mainView` directly (three of the four call sites only ever hold a plain `Context`, sometimes literally `SettingsActivity`, not the IME service). |
 | `setScreenReader` | `on: Boolean` | `HorizKeebService.pushScreenReader()` — called once from `onCreate` (initial state), again from `onStartInputView`, re-sent from `makeKeyboardWebView`'s `onPageFinished` (same load-race reasoning as `setPrivateMode`), and live via `AccessibilityManager.AccessibilityStateChangeListener`/`TouchExplorationStateChangeListener` registered in `onCreate` and unregistered in `onDestroy` — so toggling TalkBack while the keyboard is already showing updates it without needing a fresh field focus. `currentScreenReader` requires BOTH `AccessibilityManager.isEnabled()` AND `isTouchExplorationEnabled()` (bare `isEnabled()` can be true for a non-touch-exploration service, e.g. Braille/switch-access-only, which isn't the drag-to-explore model this gates). | **P4.1.** Sets `keyboard.html`'s `SCREEN_READER` flag, which disarms the long-press-to-alt-glyph timer (`mkBBkey`/`mkLPKey`'s `startHold()`) so it can't fight TalkBack's own explore-by-touch + double-tap-to-activate model — every key's `role`/`aria-label` apply regardless of this flag; only the long-press gesture is gated. |
-| `setReducedMotion` | `on: Boolean` | `HorizKeebService.pushReducedMotion()` — same push shape as `setScreenReader`: once from `onCreate` (initial `Settings.Global` read), again from `onStartInputView`, re-sent from `onPageFinished`, and live via a `ContentObserver` (registered `onCreate`, unregistered `onDestroy`) watching `Settings.Global.ANIMATOR_DURATION_SCALE`/`TRANSITION_ANIMATION_SCALE` — either reading `0f` counts as "on" (both are the scales Android's Accessibility ▸ "Remove animations" toggle zeroes together). | **P4.2.** Sets `keyboard.html`'s `OS_REDUCED_MOTION` flag. JS ORs it with the manual `CFG.reducedMotion` Settings toggle in `motionReduced()`; either one silences the board-lighting glyph shimmer/hue-cycle, the trackball's lively hue-cycle, the suggestion-strip glow pulse, the chin's rotating-tip flash (both the CSS pulse and the underlying `setInterval`), the spacebar-adjacent CAPS/battery underglow pulse (gated in `updateCapsBar()` since it's inline-styled, unreachable by any CSS rule), and the glide-trail comet draw (gated at its `drawGlideTrail()` call site, since it's a plain canvas repaint, not CSS). Recon finding: the plan text this shipped against claimed the OS setting was already honoured via a pre-existing `@media(prefers-reduced-motion:reduce)` CSS block — that block only ever covered key-press `transition`s plus two minor pulses (`.bbprivate`/`.bbnetdot`), not any of the paths above; this push is the actual fix, not a confirmation. See `docs/ARCHITECTURE_NOTES.md` §6.6 for the full before/after. |
+| `setReducedMotion` | `on: Boolean` | `HorizKeebService.pushReducedMotion()` — same push shape as `setScreenReader`: once from `onCreate` (initial `Settings.Global` read), again from `onStartInputView`, re-sent from `onPageFinished`, and live via a `ContentObserver` (registered `onCreate`, unregistered `onDestroy`) watching `Settings.Global.ANIMATOR_DURATION_SCALE`/`TRANSITION_ANIMATION_SCALE` — either reading `0f` counts as "on" (both are the scales Android's Accessibility ▸ "Remove animations" toggle zeroes together). **As of P7.4**, `computeReducedMotionActive()` ALSO returns true while `PowerManager.isPowerSaveMode()` is true (unless the new `auto_battery_reduced_motion` Settings toggle, default on, has been turned off) — same push, same live-update shape, now via a second live source (a `BroadcastReceiver` on `PowerManager.ACTION_POWER_SAVE_MODE_CHANGED`, registered/unregistered alongside the `ContentObserver`). | **P4.2 (+P7.4).** Sets `keyboard.html`'s `OS_REDUCED_MOTION` flag. JS ORs it with the manual `CFG.reducedMotion` Settings toggle in `motionReduced()`; either one silences the board-lighting glyph shimmer/hue-cycle, the trackball's lively hue-cycle, the suggestion-strip glow pulse, the chin's rotating-tip flash (both the CSS pulse and the underlying `setInterval`), the spacebar-adjacent CAPS/battery underglow pulse (gated in `updateCapsBar()` since it's inline-styled, unreachable by any CSS rule), and the glide-trail comet draw (gated at its `drawGlideTrail()` call site, since it's a plain canvas repaint, not CSS). Recon finding: the plan text this shipped against claimed the OS setting was already honoured via a pre-existing `@media(prefers-reduced-motion:reduce)` CSS block — that block only ever covered key-press `transition`s plus two minor pulses (`.bbprivate`/`.bbnetdot`), not any of the paths above; this push is the actual fix, not a confirmation. See `docs/ARCHITECTURE_NOTES.md` §6.6 for the full before/after. **P7.4** reuses this exact same flag/push/JS-side function for a second, automatic trigger (OS Battery Saver) rather than inventing a parallel "lite mode" signal — see the Phase 7 changelog entry below and `docs/ARCHITECTURE_NOTES.md`'s Phase 7 section. |
 
 ## Changes by phase
 
@@ -572,3 +572,51 @@ table above.
   DOM/CSS/Cancel-Insert flow under a `'PROOFREAD'` heading — every
   existing call site (`doAiRewrite`, `onAiRewrite`) is unaffected, since
   omitting the new parameter reproduces the exact prior title.
+
+- **Phase 7 (power-user surface, final plan phase) — P7.1 (Dvorak/Colemak
+  layouts) and P7.2 (recent-emoji tray): no bridge changes at all.** Both
+  are pure `keyboard.html`-side additions with zero Kotlin involvement:
+  P7.1 adds two entries to the existing `LAYOUTS` map (already fully wired
+  end to end via the pre-existing `layout` string pref — `CFG.layout` →
+  `activeLayout()` — no enum anywhere to extend on the Kotlin side; see
+  `docs/ARCHITECTURE_NOTES.md`'s Phase 7 section for the letter-compaction
+  reasoning both new layouts needed). P7.2's `RECENT_EMOJI`/
+  `recordRecentEmoji()` follow the exact same "local `localStorage` store,
+  not routed through Kotlin/SharedPreferences" pattern P6.4's `TCAL_KEY`
+  touch-calibration store already established in this file, for the same
+  reason: this is a per-install/device convenience list, not something
+  that should silently reappear after a Settings backup/restore onto a
+  different device.
+
+  **P7.4 (automatic reduced-motion in Battery Saver): no new bridge
+  methods, but changes the meaning of an existing Kotlin→JS push** —
+  `setReducedMotion`'s `on` value now also reflects OS Battery Saver
+  state, not just the Accessibility "Remove animations" setting. See the
+  updated `setReducedMotion` row above and `docs/ARCHITECTURE_NOTES.md`'s
+  Phase 7 section for the full reasoning (short version: this
+  deliberately reuses the exact P4.2 flag/push/JS function rather than
+  inventing a second "lite mode" signal, per the plan's own instruction
+  for this item). New native-only Settings pref, `auto_battery_reduced_motion`
+  (default `true`) — read directly by `HorizKeebService.computeReducedMotionActive()`,
+  never sent to JS itself (JS only ever sees the single combined
+  `on` boolean, same as before).
+
+  **P7.3 (floating/resizable keyboard mode) and P7.5's undo-history half
+  were evaluated and deliberately NOT built** — no bridge changes, because
+  no feature landed. Both are real, non-trivial-risk items where a
+  half-built version was judged worse than a well-reasoned deferral; full
+  writeups (including a concrete recon finding for P7.3 that changes its
+  risk assessment from what the plan assumed) are in
+  `docs/ARCHITECTURE_NOTES.md`'s Phase 7 section and
+  `docs/REMAINING.md`'s "Explicitly deferred" list.
+
+  **P7.5's backup half required no changes** — verified (not modified)
+  that `SettingsActivity.configJson()`'s unscoped `prefs.all` dump still
+  correctly includes Phase 6's `PersonalDict` learned-word store (same
+  `"clackpad_prefs"` SharedPreferences file, rides along automatically,
+  exactly as P6.1's own doc comment already claimed) and still correctly
+  EXCLUDES P6.4's touch-calibration data and P7.2's new recent-emoji list
+  (both `localStorage`, never touched by `configJson()`/`importConfigFrom()`
+  at all, by construction — there was nothing to break either way, but
+  worth confirming explicitly for a doc that already made the same claim
+  about `localStorage` stores staying out of the dump).

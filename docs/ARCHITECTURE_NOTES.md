@@ -876,3 +876,295 @@ displaying, say, a symbol-mode digit. Given the small bound (4px) and that
 `keyMode==='letters'`, this is judged low-risk and was left as a known,
 documented scope edge rather than adding mode-transition nudge-clearing
 logic for a comparatively rare case.
+
+## 11. Phase 7 — power-user surface (final plan phase)
+
+Five items (P7.1–P7.5). Three landed (P7.1, P7.2, P7.4), one was evaluated
+and deliberately deferred with a recon finding that changes its risk
+assessment from what the plan assumed (P7.3), and one was evaluated and
+deliberately deferred on privacy-scope grounds (P7.5's undo half). P7.5's
+backup half needed no changes — verified only, see `docs/BRIDGE.md`'s Phase
+7 changelog entry.
+
+### 11.1 P7.1 — Dvorak/Colemak layouts: the compaction problem
+
+The plan text frames this as "well-defined, low-risk" and it is — for the
+Kotlin/config-plumbing side. `CFG.layout` is (and was already, pre-Phase-7)
+a plain string pref with no enum anywhere to extend: `SettingsActivity`'s
+`carSelect("Keyboard Layout", "layout", …)` just needed two more `Opt`
+entries, and `HorizKeebService.buildConfigJson()`/`KbConfig.kt` already pass
+whatever string is stored straight through to `activeLayout()` in
+`keyboard.html`. Zero Kotlin logic changes.
+
+The actual work was in the LETTER DATA itself. `LAYOUTS` is a fixed
+10/9/7-letter-count grid (`r1`/`r2`/`r3`), because that's exactly how many
+of the 26 physical alpha-key slots a real QWERTY/QWERTZ/AZERTY keyboard
+puts on each row too (row2's semicolon and row3's comma/period/slash are
+punctuation keys, never letters, so they were never part of this grid to
+begin with) — which is exactly why QWERTZ and AZERTY dropped in with only
+minor, signature swaps.
+
+Dvorak and Colemak do **not** split 10/9/7 on a real desktop keyboard, so
+both needed a deliberate compaction to fit this fixed grid:
+
+- **Colemak** — true layout is row1 9 letters + 1 punctuation slot (the
+  semicolon moves to where QWERTY's `P` is), row2 10 letters (Colemak fills
+  the home row's old semicolon slot with `O`), row3 unchanged from QWERTY's
+  shape (7 letters). Row2's one-letter overflow (`O`) moves to fill row1's
+  one-letter gap — mechanically the same "an overflow letter from a full
+  row plugs a punctuation-shaped gap elsewhere" move AZERTY's row3 already
+  used pre-Phase-7 (see the `LAYOUTS` comment in `keyboard.html`), just
+  applied row2→row1 instead of row2→row3. Row3 needs no adjustment.
+- **Dvorak** — true layout is row1 7 letters + 3 punctuation slots, row2 10
+  letters (fills the semicolon slot with `S`), and row3 6 letters +
+  semicolon within the first 7 QWERTY-row3-shaped slots — with three MORE
+  real Dvorak letters (`W`, `V`, `Z`) living further right on the same
+  physical bottom row, on the comma/period/slash keys, i.e. genuinely
+  outside this grid's 7-slot row3 on a real keyboard. Compaction: row2's
+  one-letter overflow (`S`) plus those three "keys that don't exist in this
+  grid" letters (`W`/`V`/`Z`) — four homeless letters total — exactly fill
+  row1's 3-letter gap and row3's 1-letter gap.
+
+Both were verified programmatically (not just by eye) to be genuine
+26-letter partitions — every letter used exactly once, none dropped or
+duplicated — see the full reasoning and the exact resulting strings in
+`keyboard.html`'s `LAYOUTS` comment. **Honest limitation, stated in both the
+code comment and the new Settings hint text**: this compaction means
+neither Dvorak nor Colemak on this keyboard is a 100% physically-faithful
+reproduction of the real desktop layout — muscle memory transfers closely
+but not perfectly. Reshaping the physical key grid itself to fit either
+layout's true row lengths was explicitly out of scope (the plan's own
+framing: "don't touch the physical key layout/shape, only which character
+each position produces").
+
+The much bigger, open-ended "fully user-programmable custom-remap editor"
+the plan also gestures at was evaluated and NOT built — see §11.6/
+`docs/REMAINING.md`.
+
+### 11.2 P7.2 — recently-used emoji tray
+
+Added as a live pseudo-category prepended to `EMOJI_CATS` at index 0 (icon
+🕐), whose `list` field IS the `RECENT_EMOJI` array itself (not a copy) —
+`recordRecentEmoji()`'s in-place `unshift`/`splice` is therefore reflected
+immediately everywhere `EMOJI_CATS[0]` is read, with no separate sync step.
+This has one clean, un-asked-for side effect worth recording: row1 (10
+physical top-row slots) previously only had 9 real categories, so its 10th
+key fell through `paintEmojiMode`'s category-tab condition
+(`reg.col<cats.length`) into the "else" branch and rendered as a plain
+tappable emoji cell instead of a tab. With 10 categories now, row1 becomes
+ALL category tabs — a more consistent shape for a category-tab row, and not
+a regression (that 10th cell's emoji is still reachable, just one tap-a-
+category away instead of directly on row1).
+
+**Storage**: `localStorage` (key `clackpad_recent_emoji_v1`), capped at 30
+entries, most-recent-first, de-duplicated on re-use — same mechanism and
+same reasoning as P6.4's `TCAL_KEY` touch-calibration store (§10.4): this is
+a per-install/device "what have I actually tapped recently" convenience,
+not vocabulary that should silently reappear after a Settings backup/
+restore lands on a different device. Recording is gated on `!PRIVATE_MODE`,
+matching every other "recorded from what the user actually committed" store
+in this file (P6.1 `learnWord`, P6.4 touch calibration) — an emoji tap is a
+real committed keystroke like any other, even though on its own an emoji
+choice reveals far less than committed text. Reading the list back to paint
+the tray is NOT gated, for the same reason P6.1's `learnedWords()` isn't:
+it's already-committed, already-vetted-non-private past data being
+displayed, not a live read of the currently-focused field.
+
+**Deliberately not built this pass, see `docs/REMAINING.md`**: skin-tone
+variants and in-panel emoji search. Both are real, larger features (a
+variant picker needs its own UI affordance per-emoji; search needs either a
+real text input wired into this panel or a lot more curated keyword
+metadata than `EMOJI_CATS` currently carries) that the recon flagged as
+"use your judgment" rather than in-scope, and the recent-emoji tray was
+judged the clearly higher-value, lower-risk item to spend this pass's
+budget on.
+
+### 11.3 P7.3 — floating/resizable mode: DEFERRED, with a recon correction
+
+**This is the one item in Phase 7 where recon handed down a claim that
+turned out to be materially wrong, and the correction changes the whole
+risk calculus.** The task brief for this item asserted: *"read how the
+existing overlay mechanism keeps InputConnection routing correct today (it
+must, since the landscape overlay already works)."*
+
+**That's not true.** `HorizKeebService.showOverlay()` — the function that
+actually calls `windowManager.addView(kbView, landParams())` to put a real
+`TYPE_APPLICATION_OVERLAY` window on screen — has **zero call sites**
+anywhere in this codebase, verified by a full-file grep of
+`HorizKeebService.kt` (its only other appearance is inside its own
+neighbor's doc comment, which itself describes an aspirational design that
+the actual `populateInputView()` code doesn't implement). `hideOverlay()`
+IS called, in several cleanup paths (`onFinishInput`, `onDestroy`, etc.),
+but as a defensive no-op — `overlayShown` is always `false` because nothing
+ever sets it true via a real `showOverlay()` invocation. The actual,
+shipping landscape keyboard is fully **docked**: `populateInputView()`
+always builds `mainView` via `obtainKeyboardWebView("landport", …)` and
+`c.addView(mainView, …)` into the ordinary `TYPE_INPUT_METHOD` input-view
+window — the exact same mechanism portrait uses, just a different HTML
+`mode=` query param. `onCreateInputView()`'s own doc comment ("the visible
+keyboard is drawn in two full-height overlay windows... the IME's own input
+view is just a 1px placeholder") describes a mode this app does not
+currently run in.
+
+In other words: `TYPE_APPLICATION_OVERLAY` + `windowManager.addView` is
+real, compiles, and (per `canOverlay()`/`Settings.canDrawOverlays()` plus
+`SettingsActivity`'s existing "Allow display over other apps (optional)"
+checklist row) has a working permission-grant path already wired to a user
+affordance — but it has **never actually run in production in this app**.
+Building a NEW draggable/resizable floating mode on top of it would mean
+extending genuinely untested, never-exercised code, not a proven mechanism
+— the opposite of the recon's framing.
+
+**Why this matters for the specific risk this item's own instructions
+flagged**: IME floating windows have a real, well-documented failure mode
+where a `TYPE_APPLICATION_OVERLAY` window's touch handling and the actual
+`InputConnection`-bound window's focus can get out of sync, breaking core
+typing. The one thing that would make extending this mechanism low-risk is
+if it already had a proven track record in this exact app under real
+device use — and it doesn't. There is also no device/emulator anywhere in
+this build environment, so the empirical fallback ("build it carefully,
+verify it doesn't regress typing on a real device before calling it done")
+isn't available either. Stacking "genuinely first-use code path" on top of
+"cannot be empirically verified before this phase ships" for a feature this
+brief itself calls "the riskiest item in this phase" is exactly the
+combination the brief's own instructions say to defer on: *"If it's not
+achievable without real risk to typing reliability in the time you have,
+DEFER it... a well-reasoned deferral is a fine outcome here."*
+
+**What a future pass would need, to do this safely**: (1) first spend a
+pass actually turning on `showOverlay()`/`hideOverlay()` for the EXISTING
+landscape case (replacing the current docked landport build) as a
+standalone, device-verified change, so the overlay mechanism has a real
+production track record before anything new is layered on it; (2) only
+then extend it to a draggable/resizable floating mode — likely: keep
+`onCreateInputView()`'s docked window as a minimal/collapsed anchor (so
+Android's normal IME lifecycle, focus, and `InputConnection` establishment
+are completely untouched — this is the part that must never regress), add
+a SEPARATE `FLAG_NOT_FOCUSABLE` `TYPE_APPLICATION_OVERLAY` window carrying
+the actual visible/draggable keyboard UI (bridge calls already route
+through `currentInputConnection` regardless of which WebView/window
+initiated them, per every existing `@JavascriptInterface` method — this
+part of the design is genuinely sound), with drag-to-reposition via
+`WindowManager.LayoutParams.x/y` + `updateViewLayout()` and 2-3 fixed size
+presets (not freeform resize, per the brief's own "plenty" bar); (3) a
+mandatory device pass confirming typing reliability is unaffected BEFORE
+shipping, given the stakes. None of this was attempted this pass — see
+`docs/REMAINING.md` for the tracked deferral.
+
+### 11.4 P7.4 — automatic reduced motion in Battery Saver
+
+Deliberately reuses P4.2's existing mechanism end to end rather than adding
+a parallel signal: `HorizKeebService.computeReducedMotionActive()` now ALSO
+returns true while `PowerManager.isPowerSaveMode()` is true, unless the new
+`auto_battery_reduced_motion` Settings pref (default `true`) has been
+turned off. Same push (`setReducedMotion`), same JS-side flag
+(`OS_REDUCED_MOTION`), same `motionReduced()` consumer — see §6.6 and
+`docs/BRIDGE.md`'s updated `setReducedMotion` row. A `BroadcastReceiver` on
+`PowerManager.ACTION_POWER_SAVE_MODE_CHANGED`, registered in `onCreate`/
+unregistered in `onDestroy`, mirrors the existing `ContentObserver` pattern
+exactly so toggling Battery Saver mid-session (no field refocus needed)
+reaches JS live, same as toggling the OS "Remove animations" setting
+already does.
+
+`ACTION_POWER_SAVE_MODE_CHANGED` is a protected system broadcast, so no
+`RECEIVER_EXPORTED`/`RECEIVER_NOT_EXPORTED` flag is required on this app's
+API 33+ targeting even though `registerReceiver` is called with a real
+listener instance (that flag requirement applies to unprotected/custom
+broadcasts, not system ones) — confirmed against current Android
+documentation, not assumed.
+
+The opt-out toggle is intentionally **native-only** — it gates what
+`computeReducedMotionActive()` computes on the Kotlin side and is never
+sent to JS as its own `[CFG]` key; JS only ever sees the single already-
+existing combined `on` boolean via `setReducedMotion`, unchanged in shape.
+This keeps the change minimal: no new JS-side concept, no new `CFG` key to
+keep in sync between `HorizKeebService.buildConfigJson()` and
+`KbConfig.kt` (see §7.1's two-builder-drift caveat) — a real reason to
+prefer a native-only gate here over threading a new flag through the
+existing JSON blob for a decision JS never needs to know the REASON for
+(only the final on/off).
+
+### 11.5 P7.5 — backup verification, and the undo-history deferral
+
+**Backup half — verified, not changed.** `SettingsActivity.configJson()`
+dumps `prefs.all` from the single `"clackpad_prefs"` SharedPreferences file
+unscoped and type-tagged; `importConfigFrom()` restores it the same way.
+Confirmed by reading `PersonalDict.kt` directly: it stores its learned-word
+JSON under a key in that exact same SharedPreferences file, so it rides
+along in the dump automatically, exactly as claimed in `docs/BRIDGE.md`'s
+P6.1 changelog entry. Confirmed the opposite for the two things that
+should NOT travel: P6.4's touch-calibration data and P7.2's new
+recent-emoji list are both `localStorage`, which `configJson()` never
+touches (it only ever reads the Kotlin-side SharedPreferences instance) —
+by construction, not by any check that could have been forgotten. Nothing
+needed fixing; this is recorded here because the brief specifically asked
+for confirmation, not because a bug was found.
+
+**Undo/content-recovery half — evaluated and deliberately NOT built.** The
+brief's own framing already flagged the bar this needed to clear: *"if the
+privacy/scope tradeoffs don't clearly clear that bar in your judgment, it
+is completely fine to defer this — a half-built, under-gated content-
+recovery buffer would be a real regression against this whole project's
+privacy posture, worse than not building it."* It doesn't clear that bar,
+for reasons genuinely distinct from every other "derived from typing"
+store this app already has:
+
+- **P6.1's learned words are frequency counts, not text.** They cannot
+  reconstruct what the user actually typed, in what order, or in what
+  sentence. **P6.4's touch calibration is a per-letter geometric offset**
+  with no sequence/content information at all. **P2.2's clip history
+  captures only what the user explicitly, deliberately copied** — an
+  opt-in action with its own already-substantial sensitivity-classification
+  and reveal-tap-masking machinery (`ClipSensitivity.kt`) built specifically
+  because THAT weaker case still needed it. An undo/recovery buffer, by
+  definition, would store **verbatim recently-typed text the user is
+  recoverably keeping around** — the first store of its kind in this app,
+  a full step up in sensitivity from every existing precedent, not an
+  incremental extension of one.
+- **The most useful trigger for this feature is in direct tension with
+  itself.** A user deleting text they just typed is sometimes an accident
+  worth recovering — and sometimes a deliberate "I don't want this to
+  exist" decision (typed into the wrong field, typed something and
+  reconsidered before sending). A recovery buffer that's actually useful
+  for the first case necessarily also defeats the second, silently, unless
+  it's scoped and gated with a level of care this pass could not fully
+  reason through AND verify (no device to confirm the gating/masking
+  actually behaves correctly before shipping — the same class of risk
+  P7.3 was deferred over, but here applied to a feature that stores raw
+  content rather than just touching window/focus behavior).
+- **No clean, narrow trigger design was found that stays honest to "what
+  you typed through THIS keyboard."** A field-blur/field-switch snapshot
+  (the most naturally available signal, and the same shape clip-history
+  already uses) would capture the field's FULL current content — including
+  text pasted, autofilled, or already present before this keyboard ever
+  touched it, not just what the user typed here — which is a materially
+  bigger and more surprising footprint than "recover what I just typed and
+  lost." A pure client-side `typedBuffer`-accumulation-plus-large-deletion-
+  heuristic design was sketched (see the reasoning trail in this section)
+  and is more narrowly correct, but still needs real device feel-testing
+  to tune the "was that a significant loss worth saving" threshold — work
+  this pass didn't have a way to validate.
+
+If a future pass revisits this, the bar to clear should match or exceed
+`ClipSensitivity.kt`'s existing masking/reveal-tap treatment (arguably a
+stronger bar, given the involuntary-capture concern above), plus: bounded
+size (a handful of entries, not a log), `!currentPrivateMode`- and P2.4-
+force-incognito-gated at the point of capture (mirroring `learnWord`'s
+Kotlin-side enforcement, not just a JS-side check), excluded from
+`configJson()`'s backup dump (device/session-scoped, same reasoning as
+P6.4), and — given the elevated stakes of a gating bug in a feature that
+stores raw content — real device verification of the masking/gating before
+it ships, not just before-and-after code review. See `docs/REMAINING.md`
+for the tracked deferral entry.
+
+### 11.6 Also evaluated and out of scope: full custom-remap editor (P7.1)
+
+A fully user-programmable "assign any character to any key" remap editor
+(as opposed to P7.1's fixed Dvorak/Colemak/QWERTZ/AZERTY presets) was
+named in the plan's P7.1 text as a possible extension. Evaluated and judged
+out of scope for this pass: it's a materially larger, open-ended UI/UX
+surface (a full remap-editing screen, validation that every physical slot
+still maps to something, import/export of a user's custom map, probably
+its own new `[CFG]` key holding a full custom layout rather than a
+5-value enum) that doesn't share P7.1's "well-defined, low-risk" shape the
+five fixed presets do. See `docs/REMAINING.md`.

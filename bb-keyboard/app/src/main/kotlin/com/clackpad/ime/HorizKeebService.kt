@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -20,6 +21,7 @@ import android.inputmethodservice.InputMethodService
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyEvent
@@ -186,6 +188,13 @@ class HorizKeebService : InputMethodService() {
     private val reducedMotionObserver = object : android.database.ContentObserver(handler) {
         override fun onChange(selfChange: Boolean) { pushReducedMotion() }
     }
+    /** P7.4 — Android's system Battery Saver toggling on/off mid-session (no field
+     *  refocus needed), same live-update shape as [reducedMotionObserver] above.
+     *  Registered in [onCreate], unregistered in [onDestroy]. */
+    private val powerSaveReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) { pushReducedMotion() }
+    }
+    private val powerManager by lazy { getSystemService(Context.POWER_SERVICE) as PowerManager }
 
     /** Settings.Global.ANIMATOR_DURATION_SCALE / TRANSITION_ANIMATION_SCALE are the
      *  two scales Android's Accessibility ▸ "Remove animations" toggle zeroes
@@ -194,10 +203,28 @@ class HorizKeebService : InputMethodService() {
      *  treated as "reduce motion" — a developer manually zeroing just one of them
      *  via Developer Options (rather than the accessibility toggle) is a reasonable
      *  signal too, and erring toward silencing more often than missing a real
-     *  reduce-motion user is the safer default for a vestibular-safety feature. */
+     *  reduce-motion user is the safer default for a vestibular-safety feature.
+     *
+     *  P7.4 — ALSO true while the OS is in Battery Saver (`PowerManager.
+     *  isPowerSaveMode()`), unless the user has explicitly opted out via the new
+     *  Settings ▸ Keys ▸ Accessibility ▸ "Auto-reduce motion in Battery Saver"
+     *  toggle (`auto_battery_reduced_motion` pref, default true). This is
+     *  deliberately reusing the EXISTING reduced-motion plumbing end-to-end
+     *  (this same function → [pushReducedMotion] → `window.setReducedMotion` →
+     *  keyboard.html's `motionReduced()`) rather than inventing a second "lite
+     *  mode" concept — Battery Saver is just a second, automatic trigger for the
+     *  animation-silencing path P4.2 already built (board-lighting glow/shimmer,
+     *  trackball hue-cycle, glide trail, chin tip flash, spacebar/CAPS underglow
+     *  pulse). The plan's own framing for this item was "detect Android's system
+     *  power-save state and automatically apply the existing reduced-motion path
+     *  — do not build a second mechanism," which this satisfies directly. */
     private fun computeReducedMotionActive(): Boolean = try {
-        Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f ||
-            Settings.Global.getFloat(contentResolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f) == 0f
+        val a11yOff =
+            Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f ||
+                Settings.Global.getFloat(contentResolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f) == 0f
+        val autoBatterySave = prefs().getBoolean("auto_battery_reduced_motion", true) &&
+            runCatching { powerManager.isPowerSaveMode }.getOrDefault(false)
+        a11yOff || autoBatterySave
     } catch (e: Exception) { false }
 
     /** Recompute + push `window.setReducedMotion(on)` to the live WebView. Mirrors
@@ -1472,6 +1499,11 @@ class HorizKeebService : InputMethodService() {
             contentResolver.registerContentObserver(
                 Settings.Global.getUriFor(Settings.Global.TRANSITION_ANIMATION_SCALE), false, reducedMotionObserver)
         }
+        // P7.4 — live Battery Saver on/off, same reasoning as the ContentObserver
+        // just above. Unregistered in onDestroy.
+        runCatching {
+            registerReceiver(powerSaveReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        }
         loadClipHistory()
         purgeExpiredClips()   // P2.2 — sweep point #1: whatever expired while the IME was gone
         registerClipListener()
@@ -2240,6 +2272,8 @@ class HorizKeebService : InputMethodService() {
         runCatching { accessibilityManager.removeTouchExplorationStateChangeListener(touchExplorationStateListener) }
         // P4.2 — unregister the live reduced-motion observer.
         runCatching { contentResolver.unregisterContentObserver(reducedMotionObserver) }
+        // P7.4 — unregister the live Battery Saver receiver.
+        runCatching { unregisterReceiver(powerSaveReceiver) }
         hideOverlay()
         stopAmbientGlyph()
         runCatching { soundPool?.release() }; soundPool = null

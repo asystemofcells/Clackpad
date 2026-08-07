@@ -1538,9 +1538,59 @@ const SYMBOL_CATS=[
   {name:'Marks',    chars:('© ® ™ ℠ ℗ ° ✓ ✔ ✗ ✘ ★ ☆ ♥ ♦ ♣ ♠ ♪ ♫ ☺ ☹ ⚡ ☀ ☁ ☂ ☎ ✉ ✈ ⌘ ⌥ ⇧ ⌫ ⏎ ⎋ № ‰ ‱ ¤ ✦ ✧ ❖ ◆ ● ○ ■ □ ▪ ▫').split(' ')}
 ];
 
+/* P7.2 — recently-used emoji tray. A small, capped MRU list, most-recent
+ * first, de-duplicated (re-using an emoji moves it back to the front rather
+ * than appearing twice). Local-only: plain localStorage, same mechanism (and
+ * same reasoning) as P6.4's TCAL_KEY touch-calibration store just above in
+ * this file — this is a "what have I actually tapped on THIS keyboard
+ * recently" convenience, not vocabulary that should silently reappear after
+ * restoring a Settings backup onto a different device/install, so it
+ * deliberately does NOT go through Kotlin/SharedPreferences and is therefore
+ * NOT part of SettingsActivity's configJson()/importConfigFrom() dump — see
+ * docs/ARCHITECTURE_NOTES.md. No debounce (unlike TCAL_KEY's per-tap-on-move
+ * write pattern): an emoji commit is a discrete, infrequent event, not a
+ * touchmove-adjacent hot path, so a synchronous write per commit is fine.
+ *
+ * PRIVACY: recording is gated on !PRIVATE_MODE, matching every other
+ * "recorded from what the user actually committed" store in this file (P6.1
+ * learnWord, P6.4 touch calibration) — an emoji tap is a real committed
+ * keystroke like any other and gets the same treatment, even though on its
+ * own it reveals less than committed text. Reading the list back (to paint
+ * the tray) is NOT gated — same rationale as P6.1's learnedWords(): it's
+ * already-committed-in-the-past, already-vetted-non-private data being
+ * displayed, not a live read of the currently-focused field. */
+const RECENT_EMOJI_KEY='clackpad_recent_emoji_v1';
+const RECENT_EMOJI_MAX=30;
+let RECENT_EMOJI=[];
+try{
+  const _re=JSON.parse(localStorage.getItem(RECENT_EMOJI_KEY)||'[]');
+  if(Array.isArray(_re)) RECENT_EMOJI=_re.filter(e=>typeof e==='string').slice(0,RECENT_EMOJI_MAX);
+}catch(e){ RECENT_EMOJI=[]; }
+/** Record one committed emoji at the front of the MRU list. Safe to call from
+ *  any of this file's emoji-commit sites (the magnified suggestion-strip
+ *  tap, the emoji-mode key grid, the landscape strip's emoji tab). */
+function recordRecentEmoji(e){
+  if(PRIVATE_MODE || !e) return;
+  const i=RECENT_EMOJI.indexOf(e);
+  if(i>=0) RECENT_EMOJI.splice(i,1);
+  RECENT_EMOJI.unshift(e);
+  if(RECENT_EMOJI.length>RECENT_EMOJI_MAX) RECENT_EMOJI.length=RECENT_EMOJI_MAX;
+  try{ localStorage.setItem(RECENT_EMOJI_KEY, JSON.stringify(RECENT_EMOJI)); }catch(err){}
+}
+
 /* Emoji categories — the key grid becomes a category picker in emoji mode; the
-   chosen category's emoji scroll (magnified) in the strip above. */
+   chosen category's emoji scroll (magnified) in the strip above.
+   P7.2 — "Recent" is a live pseudo-category prepended at index 0: its `list`
+   IS the RECENT_EMOJI array itself (not a copy), so recordRecentEmoji()'s
+   in-place unshift/splice is immediately reflected here with no separate
+   sync step. This also cleanly fills what used to be a minor asymmetry: row1
+   (10 physical slots) only had 9 real categories before P7.2, so its 10th
+   key fell through to paintEmojiMode's "else" branch and rendered as a plain
+   tappable emoji cell instead of a tab — see that function below. With 10
+   categories now, row1 becomes ALL category tabs, which is the more
+   consistent/expected shape for a category-tab row anyway. */
 const EMOJI_CATS=[
+  {ic:'🕐',list:RECENT_EMOJI},
   {ic:'😀',list:("😀 😁 😂 🤣 😊 😇 🙂 🙃 😉 😍 🥰 😘 😗 😜 🤪 🤨 🧐 🤓 😎 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 😬 🙄 😴 🤤 😪 🥴 😵 🤐").split(' ')},
   {ic:'👍',list:("👍 👎 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 👋 🤚 🖐️ ✋ 🖖 👏 🙌 🙏 🤝 💪 🦾 👀 🫶 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 💯 ✨").split(' ')},
   {ic:'🐱',list:("🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦄 🐴 🦋 🐌 🐝 🐢 🐙 🐬 🐳 🐟 🌵 🌲 🌴 🌸 🌺 🌻 🌹 🍀 🍁").split(' ')},
@@ -1553,10 +1603,15 @@ const EMOJI_CATS=[
 ];
 /* P4.1 — human-readable names for the EMOJI_CATS above, same order, used only
    for the category-tab keys' aria-label (paintEmojiMode) since EMOJI_CATS
-   itself only carries a representative icon glyph, not a name. */
-const EMOJI_CAT_NAMES=['smileys and emotion','people and body','animals and nature',
+   itself only carries a representative icon glyph, not a name.
+   P7.2 — 'recently used' prepended to match the new index-0 category. */
+const EMOJI_CAT_NAMES=['recently used','smileys and emotion','people and body','animals and nature',
   'food and drink','activities and sports','travel and places','objects','symbols','flags'];
-let emojiCat=0;
+// P7.2 — start on Recent once it's actually got something in it (closer to
+// Gboard-style muscle memory once the user has a history); a brand-new
+// install with an empty tray starts on Smileys as before, rather than
+// showing an empty grid.
+let emojiCat=RECENT_EMOJI.length?0:1;
 
 /* 6d/P1.4 — bundled second-language dictionaries (romanized, on-device, no network)
    and optional add-on dictionary packs (CFG.dictPacks). At most ONE language and
@@ -1628,11 +1683,51 @@ const SYM_CHARS=['1','2','3','4','5','6','7','8','9','0'];
 const SYM_ALT  =['!','@','#','$','%','^','&','*','(',')'];
 /* Letter layouts that fit the BlackBerry-style 10 / 9 / 7 grid (row3 splits 4|3
    around the spacebar). AZERTY/QWERTZ keep their signature swaps; the trailing
-   letter of a full middle row drops to the bottom row (standard compact form). */
+   letter of a full middle row drops to the bottom row (standard compact form).
+   This grid ONLY remaps which LETTER each of the 26 physical alpha-key slots
+   produces (row1=10, row2=9, row3=7) — it never touches key shape/count/
+   position, punctuation-row placement, or anything else about the physical
+   layout. QWERTY/QWERTZ both distribute letters 10/9/7 on a real keyboard too
+   (row2's semicolon and row3's comma/period/slash are punctuation, not
+   letters, so they were never part of this grid), so those two drop straight
+   in with no reshaping.
+   P7.1 — Dvorak and Colemak (added here) do NOT split 10/9/7 on a real
+   keyboard, so both needed a deliberate, documented compaction to fit this
+   fixed alpha-only grid — full physical fidelity (and therefore 100% desktop
+   muscle-memory transfer) isn't achievable here for either, same caveat as
+   AZERTY's own "drop the overflow letter to row3" compromise above, just
+   applied more than once:
+     - Colemak: true layout is row1 9 letters + semicolon (Q W F P G J L U Y ;),
+       row2 10 letters (A R S T D H N E I O — Colemak fills the home row's
+       semicolon slot with O), row3 7 letters (Z X C V B K M, unchanged from
+       QWERTY's row3 shape). Row2's one-letter overflow (O, the letter sitting
+       in the "extra" slot) moves to fill row1's one-letter gap (P's old
+       physical slot, semicolon in true Colemak) — the exact same "overflow
+       from a full row2 plugs a punctuation-shaped gap" move AZERTY's r3
+       already uses above, just going row2→row1 instead of row2→row3. Row3
+       needs no adjustment at all.
+     - Dvorak: true layout is row1 7 letters + 3 punctuation (' , . P Y F G C
+       R L), row2 10 letters (A O E U I D H T N S — Dvorak fills the home
+       row's semicolon slot with S), row3 6 letters + semicolon within the
+       first 7 QWERTY-row3-shaped slots (; Q J K X B M), with THREE more real
+       Dvorak letters (W V Z) living further right on the same physical bottom
+       row, on the comma/period/slash keys — outside this grid's 7-slot row3
+       entirely on a real keyboard. Compaction: row2's one-letter overflow (S)
+       plus the three keys-that-don't-exist-in-this-grid letters (W, V, Z) —
+       4 "homeless" letters total — exactly fill row1's 3-letter gap and
+       row3's 1-letter gap (S appended to row3, W/V/Z appended to row1).
+       Every one of the 26 letters is used exactly once by construction; this
+       is a genuine, checkable partition, not an approximation with dropped
+       or duplicated letters. Muscle memory for Dvorak/Colemak typists will be
+       close but not perfect on this compact grid (nothing this app can do
+       about that without reshaping the physical key grid itself, which is
+       explicitly out of scope — see the note above this block). */
 const LAYOUTS={
   qwerty:{ r1:'QWERTYUIOP', r2:'ASDFGHJKL', r3:'ZXCVBNM' },
   qwertz:{ r1:'QWERTZUIOP', r2:'ASDFGHJKL', r3:'YXCVBNM' },
-  azerty:{ r1:'AZERTYUIOP', r2:'QSDFGHJKL', r3:'WXCVBNM' }
+  azerty:{ r1:'AZERTYUIOP', r2:'QSDFGHJKL', r3:'WXCVBNM' },
+  dvorak:{ r1:'PYFGCRLWVZ', r2:'AOEUIDHTN', r3:'QJKXBMS' },
+  colemak:{ r1:'QWFPGJLUYO', r2:'ARSTDHNEI', r3:'ZXCVBKM' }
 };
 function activeLayout(){ return LAYOUTS[CFG.layout] || LAYOUTS.qwerty; }
 /* Adaptive row presets — picked by context (number field / code mode / default). */
@@ -1722,7 +1817,7 @@ const CFG={
   longpressMs:300,
   dblTapMs:300,        // double-tap detection window (ms) for alt/shift gestures
   landLayout:'console',// landscape arrangement: 'console' | 'linear'
-  layout:'qwerty',     // letter layout: 'qwerty' | 'qwertz' | 'azerty'
+  layout:'qwerty',     // letter layout: 'qwerty' | 'qwertz' | 'azerty' | 'dvorak' | 'colemak'
   enterAction:'auto',  // action-key style: 'auto' (match the field) | 'search' | 'go' | 'send' | 'return'
   railShape:'round',   // side-rail edges: 'round' (curved cheeks) | 'flat' (hard edges)
   keyH:1.2,           // per-row key height multiplier (0.8–1.5; 1.2 = comfortable default)
@@ -2017,7 +2112,7 @@ function refreshSugg(){
     for(let r=0;r<REPS;r++) list.forEach(e=>{
       const it=document.createElement('div'); it.className='bbrbn-sc emo'; it.textContent=e;
       it.setAttribute('role','option'); it.setAttribute('aria-label',e);
-      it.addEventListener('click',()=>{ if(bridge) bridge.commitText(e); typedBuffer+=e; curWord=''; fbKey(); });
+      it.addEventListener('click',()=>{ if(bridge) bridge.commitText(e); recordRecentEmoji(e); typedBuffer+=e; curWord=''; fbKey(); });
       ribbonEl.appendChild(it);
     });
     // Start a few blocks in so there's content to the LEFT (scroll both ways);
@@ -3181,7 +3276,7 @@ function pressKey(reg, forceUpper){
   if(portEmoji){                                   // emoji mode: keys are cats/emoji
     if(reg._cat!=null){ setEmojiCat(reg._cat); return; }
     if(reg._emoji){
-      if(bridge) bridge.commitText(reg._emoji); typedBuffer+=reg._emoji; curWord='';
+      if(bridge) bridge.commitText(reg._emoji); recordRecentEmoji(reg._emoji); typedBuffer+=reg._emoji; curWord='';
       fbKey();
     }
     return;
@@ -5443,7 +5538,7 @@ function updateLandStrip(){
     EMOJI.forEach(e=>{
       const it=document.createElement('div'); it.className='lport-sitem emo'; it.textContent=e;
       it.setAttribute('role','option'); it.setAttribute('aria-label',e);   // P4.1
-      it.addEventListener('click',()=>{ if(bridge){bridge.commitText(e);} typedBuffer+=e; curWord=''; fbKey(); });
+      it.addEventListener('click',()=>{ if(bridge){bridge.commitText(e);} recordRecentEmoji(e); typedBuffer+=e; curWord=''; fbKey(); });
       lpStripEl.appendChild(it);
     });
     return;
