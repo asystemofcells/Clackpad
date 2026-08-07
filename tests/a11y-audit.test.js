@@ -35,7 +35,15 @@ function runAudit() {
 // just lost its label; investigate with `node scripts/a11y_audit.mjs` before
 // raising the baseline. If it decreases, lower the baseline to match (don't
 // leave slack) — someone made real progress on the deferred panel.
-const BASELINE = 23;
+//
+// 23 → 21: the tools-panel tab factory (mkTab in buildClipboard) now sets
+// role/aria-label/aria-selected, which labels all NINE tabs at once — including
+// the two P8/P8.1 added ('Recovery', 'Float'). Worth recording why that matters
+// beyond the number: the audit keys on the VARIABLE NAME the element is built
+// under, so every tab collapsed into a single `t` finding and adding tabs
+// through that factory could never have moved the count. The count staying flat
+// was not evidence about those two elements; labelling them at the factory is.
+const BASELINE = 21;
 
 test('a11y_audit: interactive-looking elements without role/aria-label stay at or below the known baseline', () => {
   const { count, findings } = runAudit();

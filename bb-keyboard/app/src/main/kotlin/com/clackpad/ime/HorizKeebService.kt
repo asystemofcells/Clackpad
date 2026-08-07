@@ -103,6 +103,58 @@ class HorizKeebService : InputMethodService() {
     // The IME's input view is a stable container we repopulate on rotation.
     private var rootContainer: FrameLayout? = null
 
+    // ──────────────────────────────────────────────
+    // P8 — floating keyboard mode.
+    //
+    // The floating keyboard is NOT a second window. It is a repositionable
+    // child view inside the IME's own (framework-owned) TYPE_INPUT_METHOD
+    // window, which we grow to full display height for the duration of the
+    // float session; [onComputeInsets] then publishes a zero-height content
+    // inset plus a TOUCHABLE_INSETS_REGION equal to the float frame, so the
+    // host app neither resizes nor swallows-vs-loses touches outside it.
+    //
+    // Deliberately NOT a TYPE_APPLICATION_OVERLAY window (which is what
+    // ARCHITECTURE_NOTES §11.3 originally sketched): that needs
+    // SYSTEM_ALERT_WINDOW, is defeated by Window.setHideOverlayWindows(), and
+    // — worst — makes every host-app view with filterTouchesWhenObscured
+    // (banking/payment/MDM/password apps) silently drop ALL touches while the
+    // keyboard overlaps it. See docs/ARCHITECTURE_NOTES.md §11.3 for the full
+    // adjudication. The invariant that makes this cheap: the floating WebView
+    // *is* [mainView], still at ?mode=port, so every Kotlin→JS push site
+    // ([jsCall], [pushConfig], [pushFieldAction], onUpdateSelection) and the
+    // renderer-crash `wasMain` branch keep working untouched.
+    // ──────────────────────────────────────────────
+    /** Positioned child of [rootContainer] holding the chrome bar + [mainView]
+     *  while floating. Non-null iff [floatActive]. */
+    private var floatFrame: FrameLayout? = null
+    private var floatChrome: FloatChromeView? = null
+    /** RUNTIME truth (what is actually built right now), NOT the pref — read by
+     *  [onComputeInsets], [relayoutPortraitHeight] and [applyWindowGeometry].
+     *  [floatWanted] is the pref-plus-policy question; these two can disagree
+     *  for one show cycle, which is exactly what the rebuild gate in
+     *  [onStartInputView] keys off. */
+    private var floatActive = false
+    /** Companion to [builtLandscape] so the [onStartInputView] rebuild gate
+     *  notices a float-mode change (there is no SharedPreferences change
+     *  listener in this service — settings land at the next field focus). */
+    private var builtFloat: Boolean? = null
+    /** 0 small · 1 medium · 2 large — index into [FLOAT_PRESETS]. */
+    private var floatPreset = 2
+    /** Position as a fraction (0..1) of the free travel inside the container. */
+    private var floatXFrac = 0.5f
+    private var floatYFrac = 1.0f
+    /** Settled usable container height in px; 0 = not measured yet. */
+    private var floatWindowPx = 0
+    /** Unclamped virtual drag position so dragging into an edge and back out
+     *  doesn't silently eat travel. */
+    private var dragVx = 0
+    private var dragVy = 0
+    /** Consecutive failed float builds; 3 force-disables the pref (self-heal). */
+    private var floatFailCount = 0
+    /** Preallocated — [onComputeInsets] runs on EVERY traversal of a window
+     *  containing a 60fps WebView, so it must not allocate. */
+    private val insetsLoc = IntArray(2)
+
     // Input mode detected from the focused field's inputType.
     private var currentInputMode = "letters"
     private var currentCodeMode = false
@@ -265,6 +317,63 @@ class HorizKeebService : InputMethodService() {
         // written by a pre-upgrade build once, and immediately re-save it in the
         // new format.
         private const val CLIP_SEP = "\u0001"
+
+        // ── P8 floating mode ─────────────────────────────────────
+        /** Height of the Kotlin-drawn grab/dock/size bar above the floating
+         *  WebView, in dp. Deliberately OUTSIDE the 1637-unit design canvas
+         *  (it is a Kotlin dp band, not HTML), so neither copy of
+         *  portraitCanvasHeight() has to learn a new term. Note this does mix
+         *  two unit systems inside [floatSizePx] — contained only because the
+         *  bar is 100% Kotlin and keyboard.html knows nothing about it. The
+         *  moment someone puts an HTML element in that bar it becomes a
+         *  two-copy sync problem exactly like portraitCanvasHeight(). */
+        private const val FLOAT_CHROME_DP = 34f
+        /** Never let a preset produce a frame narrower than this. */
+        private const val FLOAT_MIN_W_DP = 260f
+        /**
+         * P8 size presets — S · M · L as fractions of the SHORTEST display side.
+         *
+         * The honest arithmetic: KEY_W_CUR is 151 of KBW=1637, i.e. one key is
+         * 9.22% of the rendered keyboard width, so on a 393dp-wide phone the
+         * shipping DOCKED portrait keyboard already has ~36dp keys — below the
+         * 48dp guidance P4.2's hit-target expansion was aiming at. Floating
+         * cannot improve that; it can only make it worse. Hence L (1.00) is the
+         * default and reproduces today's docked key size exactly (a phone's
+         * portrait width and its landscape height are the same physical
+         * dimension), and nothing below 0.78 ships. Floating buys POSITION,
+         * not size reduction. See docs/ARCHITECTURE_NOTES.md §11.3.
+         */
+        private val FLOAT_PRESETS = floatArrayOf(0.78f, 0.89f, 1.00f)
+        /** How many global-layout callbacks [deferFloatWindowSettle] will look at
+         *  before giving up. > 1 because a dispatch can arrive without a real
+         *  layout having happened (ViewRootImpl fires it on a global-attribute
+         *  recompute too), and bounded because a tree that never reports a usable
+         *  height must not keep a listener attached forever. */
+        private const val FLOAT_SETTLE_TRIES = 5
+
+        // ── P8.1 typed-content recovery ──────────────────────────
+        /** Hard cap on the authorship ledger AND on any single recovery entry.
+         *  Both are tails, so overflow trims from the FRONT — the most recently
+         *  typed characters are the ones worth keeping. A loss longer than this
+         *  is truncated, documented, not silently dropped. */
+        private const val RECOVERY_LEDGER_MAX = 2000
+        /** §11.5 re-entry item 2's "a handful, not a log". Visibly below clip
+         *  history's 20 because the content is strictly more sensitive: clip
+         *  entries are text the user chose to copy, these are not. */
+        private const val RECOVERY_MAX_ENTRIES = 5
+        /** Below this, retyping beats recovering — and, more importantly, this
+         *  keeps the single most common DELIBERATE delete (backspacing a word
+         *  or two you reconsidered) out of the buffer entirely. */
+        private const val RECOVERY_MIN_DELETE = 12
+        /** Higher than [RECOVERY_MIN_DELETE] because field-leave is the one
+         *  trigger that can retain a draft the host app did NOT actually
+         *  discard — see §11.7's answer to objection 3. */
+        private const val RECOVERY_MIN_LEAVE = 40
+        /** Coalescing window. Comfortably above the 145 ms auto-repeat start and
+         *  the 26 ms floor (keyboard.html delTick), so one held backspace = one
+         *  entry rather than ~38/second; short enough that two separate
+         *  deliberate deletions stay two separate entries. */
+        private const val RECOVERY_COALESCE_MS = 1200L
     }
 
     // ──────────────────────────────────────────────
@@ -308,7 +417,8 @@ class HorizKeebService : InputMethodService() {
         val root = rootContainer ?: return
         val existing = metricsOverlay
         if (existing != null) {
-            root.removeView(existing)
+            // P8 — the overlay may have been parented to floatFrame, not root.
+            ((existing.parent as? ViewGroup) ?: root).removeView(existing)
             metricsOverlay = null
             metricsOverlayUpdater?.let { handler.removeCallbacks(it) }
             metricsOverlayUpdater = null
@@ -320,7 +430,10 @@ class HorizKeebService : InputMethodService() {
             textSize = 10f
             setPadding(16, 8, 16, 8)
         }
-        root.addView(
+        // P8 — while floating, rootContainer is the whole screen, so a TOP|END
+        // overlay would land in the corner of an empty, non-touchable region.
+        // Pin it to the float frame instead. Debug-only either way.
+        (floatFrame ?: root).addView(
             tv,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { gravity = Gravity.TOP or Gravity.END }
@@ -355,6 +468,105 @@ class HorizKeebService : InputMethodService() {
             lastSelfEditMs = System.currentTimeMillis()
             handler.post {
                 currentInputConnection?.commitText(text, 1)
+                // P8.1 — the authorship ledger. No IPC, no extra handler.post: this
+                // rides the post that was already happening. Known, bounded limit
+                // (documented in §11.7): commitText silently REPLACES any active
+                // selection per the Android contract, and reading the selection to
+                // detect that would cost an IPC round trip on the hottest path in
+                // the app — so after typing over a selection the ledger's tail can
+                // name characters the field no longer holds. They are still
+                // characters this keyboard typed, so the structural guarantee holds;
+                // only the "was it lost just now" precision degrades.
+                noteAuthored(text)
+                reportTouch2Char()
+            }
+        }
+
+        /**
+         * P8.1 — commit text this keyboard did NOT author. Same InputConnection
+         * call as [commitText]; the ONLY difference is what it tells the
+         * authorship ledger, which is exactly why it is a separate method rather
+         * than a flag on a hot path.
+         *
+         * WHY IT EXISTS. `commitText` is the shared "put characters in the field"
+         * bridge method, and several of its callers are not typing at all: the
+         * scrub-clear Undo hands back the WHOLE previous field contents (which
+         * `clearField` read with getExtractedText and which therefore includes
+         * pasted, autofilled and pre-existing text), and the Clipboard tab /
+         * trackpad clip strip / Recovery tab insert stored text — including clips
+         * ClipSensitivity flagged as card numbers or OTPs. Routing those through
+         * `noteAuthored` would let the ledger adopt them, and a later backspace
+         * run over the inserted text would promote them into the recovery buffer.
+         * That would falsify the feature's headline structural guarantee ("the
+         * buffer cannot contain text the keyboard did not author") and four
+         * separate user-facing claims (docs/privacy.md, docs/data-safety.md, the
+         * Settings hint, the in-keyboard explainer). Provenance has to be decided
+         * by the CALLER, because only the caller knows where the characters came
+         * from.
+         *
+         * Ledger effect: [clearAuthored] — the same treatment `keyCombo('v')`
+         * (system paste) already gets, and for the same reason. It is not merely
+         * "do not append": after foreign text lands, the ledger no longer
+         * describes what precedes the caret at all, so it must be dropped, and
+         * any still-open coalescing loss sealed. Deliberately NOT
+         * [noteAuthored]'s no-op-on-empty shape: a zero-length insert cannot
+         * happen from these call sites, and clearing is always safe.
+         *
+         * Privacy: strictly reduces what the buffer can hold. Reads nothing.
+         */
+        @JavascriptInterface
+        fun commitPastedText(text: String) {
+            lastSelfEditMs = System.currentTimeMillis()
+            handler.post {
+                currentInputConnection?.commitText(text, 1)
+                clearAuthored()
+                // Deliberately no reportTouch2Char(): the touch→character span is
+                // the TYPING latency budget (PERF_BUDGETS.md), and a panel tap
+                // that inserts a stored clip is not a keystroke. Sampling it would
+                // quietly pollute the p50/p95 the budget is defended with.
+            }
+        }
+
+        /**
+         * P8.1 — the restore half of swipe-to-delete: keyboard.html's horizontal
+         * swipe gesture calls [deleteBack] as the finger travels left and puts a
+         * character back for each step it travels right again
+         * (attachSwipeGesture / attachLandSwipeDelete). This is that put-back.
+         *
+         * WHY IT IS NOT [commitText]. The ledger's coalescing window is still
+         * open when the restore arrives, and a character that was deleted and
+         * immediately un-deleted was never actually lost — sealing it into a
+         * recovery entry would retain text the user still has. The put-back
+         * therefore *un-records* the head of the open loss instead of sealing it.
+         *
+         * WHY IT IS AN EXPLICIT METHOD rather than a heuristic inside
+         * [noteAuthored]. Inferring "this commit is a swipe restore" from the
+         * committed text being a prefix of the open loss matches far more than
+         * the gesture it was written for: deleting a run and then RETYPING it —
+         * the single most ordinary thing a user does after a mis-hold of
+         * backspace — reproduces exactly that shape, and would silently eat the
+         * head of the pending entry (or shrink it below [RECOVERY_MIN_DELETE] and
+         * discard it entirely), handing the user back a mangled fragment of their
+         * own draft from the one feature whose whole job is not to do that.
+         * Timing/length narrowing only shrinks that window; it cannot close it,
+         * because the two cases are genuinely indistinguishable from the Kotlin
+         * side. keyboard.html already KNOWS which one it is doing, so it says so.
+         * One extra bridge method is a much better price than a safety net that
+         * truncates.
+         *
+         * Falls back to ordinary authorship when the character is not in fact the
+         * head of the open loss (keyboard.html's `typedBuffer` can drift from the
+         * real field), so a mismatch degrades to "this is new text", never to a
+         * wrong un-record.
+         *
+         * Privacy: strictly reduces what the buffer can hold. Reads nothing.
+         */
+        @JavascriptInterface
+        fun restoreChar(ch: String) {
+            lastSelfEditMs = System.currentTimeMillis()
+            handler.post {
+                currentInputConnection?.commitText(ch, 1)
+                noteRestored(ch)
                 reportTouch2Char()
             }
         }
@@ -387,6 +599,7 @@ class HorizKeebService : InputMethodService() {
                 } else {
                     ic.commitText(ch, 1)
                 }
+                noteAuthored(ch)   // P8.1 — see commitText
                 reportTouch2Char()
             }
         }
@@ -403,8 +616,19 @@ class HorizKeebService : InputMethodService() {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 val sel = ic.getSelectedText(0)
-                if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
-                else ic.deleteSurroundingText(1, 0)
+                if (!sel.isNullOrEmpty()) {
+                    ic.commitText("", 1)   // clear the selection
+                    // P8.1 — `sel` is already in hand; ZERO added IPC. It is only
+                    // captured if it is a suffix of the ledger (see noteSelectionLoss).
+                    noteSelectionLoss(sel.toString())
+                } else {
+                    ic.deleteSurroundingText(1, 0)
+                    // P8.1 — the deleted character comes from the LEDGER, never from
+                    // a getTextBeforeCursor(1,0). At the 26 ms auto-repeat floor that
+                    // would be ~38 extra synchronous IPC round trips per second on the
+                    // hottest path in the app; PERF_BUDGETS.md exists to protect it.
+                    noteBackwardLoss(1)
+                }
             }
         }
 
@@ -458,6 +682,14 @@ class HorizKeebService : InputMethodService() {
                 val t = android.os.SystemClock.uptimeMillis()
                 ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
                 ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+                // P8.1 — captures NOTHING, for every letter. Cut and paste-over-
+                // selection destroy text we cannot see; undo/redo drive the HOST
+                // app's own stack, which this keyboard neither mirrors nor hears
+                // back from; and we cannot even confirm the app honoured Ctrl at
+                // all. Select-all is included because whatever follows it will
+                // replace the field opaquely. All we can honestly do is admit the
+                // ledger no longer describes what precedes the caret.
+                clearAuthored()
             }
         }
 
@@ -736,6 +968,11 @@ class HorizKeebService : InputMethodService() {
                     val delLen = before.length - i
                     if (delLen > 0) ic.deleteSurroundingText(delLen, 0)
                     else if (before.isNotEmpty()) ic.deleteSurroundingText(1, 0)
+                    // P8.1 — only the LENGTH is needed; the characters come from the
+                    // ledger. `before` is already fetched here, but it is deliberately
+                    // not used as the capture source: it is field content, and reading
+                    // field content is the exact thing §11.5's objection 3 was about.
+                    noteBackwardLoss(if (delLen > 0) delLen else if (before.isNotEmpty()) 1 else 0)
                 } else {
                     val after = ic.getTextAfterCursor(300, 0)?.toString() ?: return@post
                     var i = 0
@@ -743,6 +980,9 @@ class HorizKeebService : InputMethodService() {
                     while (i < after.length && isWordChar(after[i])) i++
                     if (i > 0) ic.deleteSurroundingText(0, i)
                     else if (after.isNotEmpty()) ic.deleteSurroundingText(0, 1)
+                    // P8.1 — forward deletions capture NOTHING. The ledger is a tail
+                    // ending at the caret, so text AFTER the caret is never
+                    // ledger-backed; there is nothing here we can prove we authored.
                 }
             }
         }
@@ -763,6 +1003,12 @@ class HorizKeebService : InputMethodService() {
                 val b = lineBounds(ic) ?: return@post
                 if (b.toStart == 0 && b.toEnd == 0) return@post
                 ic.deleteSurroundingText(b.toStart, b.toEnd)
+                // P8.1 — `b.toStart` is a LENGTH, which is all the ledger needs, so
+                // BoundScan does NOT have to be widened to carry the scanned strings
+                // (an earlier sketch of this feature proposed exactly that). Only the
+                // backward half is ledger-backed; b.toEnd is forward of the caret and
+                // is deliberately ignored — see the deleteWord forward branch.
+                noteBackwardLoss(b.toStart)
             }
         }
 
@@ -1017,6 +1263,45 @@ class HorizKeebService : InputMethodService() {
             prefs().edit().putInt("one_hand_mult", mult).putString("one_hand_side", side).apply()
         }
 
+        /**
+         * P8 — JS→Kotlin. Request floating keyboard mode on/off.
+         *
+         * Returns a STATUS TOKEN rather than void so the keyboard can explain a
+         * refusal in ONE round trip instead of polling a second bridge call for
+         * the reason:  "ok" | "screen_reader" | "fallback".
+         *
+         * Returning a value means this runs synchronously on the WebView's JS
+         * thread, so it does ONLY cheap, thread-safe checks (SharedPreferences
+         * is thread-safe; AccessibilityManager.isTouchExplorationEnabled is a
+         * cheap binder read) and defers all window/view work to handler.post —
+         * the same discipline every other bridge method uses. Precedent for a
+         * value-returning @JavascriptInterface: clearField(), clipHistory().
+         *
+         * Privacy: none. Reads no field content and never touches the
+         * InputConnection; it only changes the geometry of the IME's own window.
+         */
+        @JavascriptInterface
+        fun setFloatMode(on: Boolean): String {
+            if (on) {
+                val why = floatBlockReason()
+                if (why.isNotEmpty()) return why
+            }
+            handler.post { this@HorizKeebService.setFloatMode(on) }
+            return "ok"
+        }
+
+        /**
+         * P8 — JS→Kotlin. Floating size preset: 0 small · 1 medium · 2 large.
+         * No-op unless currently floating. Mirrors the Kotlin chrome bar's own
+         * S/M/L control so neither surface is the sole owner of the state — the
+         * SharedPreferences key "float_preset" is the single source of truth.
+         * Privacy: none.
+         */
+        @JavascriptInterface
+        fun setFloatPreset(i: Int) {
+            handler.post { this@HorizKeebService.setFloatPreset(i.coerceIn(0, 2)) }
+        }
+
         /** Scrub-to-clear: select-all + delete the whole field, returning the old
             text so the keyboard can offer an Undo. */
         @JavascriptInterface
@@ -1029,6 +1314,22 @@ class HorizKeebService : InputMethodService() {
             ic.performContextMenuAction(android.R.id.selectAll)
             ic.commitText("", 1)
             ic.endBatchEdit()
+            // P8.1 — captures the LEDGER, never `old`. `old` is the whole field
+            // (pasted, autofilled and pre-existing text included) and it is right
+            // there in a local, which is exactly why it is worth being explicit:
+            // it stays a JS closure variable driving the existing 4-second Undo
+            // flash with zero retention, and the recovery buffer never sees it.
+            // That always-on, no-retention safety net is unchanged by this feature
+            // and still covers the worst single loss even with recovery OFF.
+            //
+            // "Zero retention" is only true because the Undo tap hands `old` back
+            // through `commitPastedText`, NOT `commitText`: a plain commitText
+            // would run noteAuthored() over the whole previous field contents and
+            // promote pre-existing / autofilled / host-app-pasted text into the
+            // ledger, from where a later backspace run or a field-leave would put
+            // it in the buffer. The read here and the re-entry there are the two
+            // halves of the same invariant, so they are documented together.
+            noteWholeLedgerLost()
             return old
         }
 
@@ -1045,6 +1346,62 @@ class HorizKeebService : InputMethodService() {
             purgeExpiredClips()
             return clipHistoryJson()
         }
+
+        // ── P8.1 · typed-content recovery buffer ──────────────────────────
+        // Three methods, all READ/FORGET. There is deliberately no capture method
+        // on this bridge: JS never initiates a capture, so currentPrivateMode is
+        // the real and only boundary (re-entry item 3) with no JS weak link to be
+        // "best-effort" about. See the P8.1 block above and docs/BRIDGE.md.
+
+        /** The in-memory typed-content recovery buffer as a JSON array of
+         *  `{id,text,at,kind}` (newest first). `at` is the capture time in epoch
+         *  ms; `kind` is "delete" or "leave" and drives the card's footer wording
+         *  only. Seals any still-open coalescing loss and purges expired entries
+         *  before returning — sweep point #2, the same no-timer pattern as
+         *  [purgeExpiredClips].
+         *
+         *  The caller MUST render EVERY entry masked with an explicit reveal tap.
+         *  Unlike `clipHistory()` there is no per-item `sensitive` flag, because
+         *  there is no unmasked case: every entry is verbatim text the user typed
+         *  and did NOT choose to save. Running [ClipSensitivity] here would be a
+         *  downgrade — it would imply the non-matching entries are safe to show.
+         *
+         *  Returns `[]` while [currentPrivateMode] is true. This deliberately
+         *  breaks with `learnedWords()`/`clipHistory()`'s "reads of already-vetted
+         *  past data are ungated" convention: those return a frequency-ordered
+         *  word list and explicitly-copied text respectively, whereas this returns
+         *  reconstructable prose FOR DISPLAY, and painting recovered plaintext on
+         *  screen while a password or incognito field is focused is the one
+         *  context this app's posture is most careful about. The entries are not
+         *  deleted by the gate — they reappear on leaving the private field,
+         *  subject to TTL.
+         *
+         *  Returns `[]` when `recovery_window` is "off", which is the default. */
+        @JavascriptInterface
+        fun recoveryHistory(): String {
+            if (currentPrivateMode) return "[]"
+            // Re-reads the setting live (this is a cold path) so the panel is
+            // never stale, and — see refreshRecoveryTtl — wipes the buffer if the
+            // feature has been switched off since the last field focus.
+            refreshRecoveryTtl()
+            if (recoveryTtlMs == 0L) return "[]"
+            return recoveryHistoryJson()
+        }
+
+        /** Forget one entry by its [RecoveryItem.id] — locally generated, never
+         *  derived from the text, so this works on an entry the caller has only
+         *  ever displayed masked (same rationale as [ClipItem.id]). */
+        @JavascriptInterface
+        fun recoveryDelete(id: String) {
+            synchronized(recoveryLock) { recoveryItems.removeAll { it.id == id } }
+        }
+
+        /** Wipe the whole buffer, including the open coalescing window and the
+         *  live ledger. Unscoped and unconditional, matching `clipClear()`'s
+         *  "deliberate, explicit, user-initiated wipe-everything" framing — and
+         *  here there is no pinning to exempt anything from it, by design. */
+        @JavascriptInterface
+        fun recoveryClear() = wipeRecovery()
 
         /** Remove a single clip from the on-device history by [id] (its
          *  `ClipItem.id`, NOT its text — P2.2 changed this parameter's
@@ -1275,6 +1632,10 @@ class HorizKeebService : InputMethodService() {
                         ic, ei, info,
                         androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
                 }
+                // P8.1 — commitContent inserts a media span whose character length in
+                // the field is unknown to us, which breaks the ledger's "N characters
+                // before the caret" relationship. Drop it rather than let it drift.
+                clearAuthored()
             }
         }
 
@@ -1308,6 +1669,7 @@ class HorizKeebService : InputMethodService() {
                         ic, ei, info,
                         androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
                 }
+                clearAuthored()   // P8.1 — see insertGif
             }
         }
 
@@ -1366,26 +1728,34 @@ class HorizKeebService : InputMethodService() {
         val forced = prefs().getString("enter_action", "auto") ?: "auto"
         if (forced != "auto") {
             when (forced) {
-                "return" -> ic.commitText("\n", 1)
-                "search" -> forceAction(ic, EditorInfo.IME_ACTION_SEARCH)
-                "go"     -> forceAction(ic, EditorInfo.IME_ACTION_GO)
-                "send"   -> forceAction(ic, EditorInfo.IME_ACTION_SEND)
+                // P8.1 — a newline is an ordinary authored character.
+                "return" -> { ic.commitText("\n", 1); noteAuthored("\n") }
+                // P8.1 — SEND, and therefore no capture at all. A sent message was
+                // delivered, not lost; putting every sent message in the buffer is
+                // precisely the "log, not a buffer" failure §11.5 warns about. This
+                // mirrors keyboard.html's own `typedBuffer=''` on the enter path.
+                "search" -> { forceAction(ic, EditorInfo.IME_ACTION_SEARCH); clearAuthored() }
+                "go"     -> { forceAction(ic, EditorInfo.IME_ACTION_GO);     clearAuthored() }
+                "send"   -> { forceAction(ic, EditorInfo.IME_ACTION_SEND);   clearAuthored() }
             }
             return
         }
         when {
             // Genuine multiline field, or the app says Enter must NOT fire an
             // action → insert a real newline (Instagram captions, notes, etc.).
-            multiLine || noEnterAction -> ic.commitText("\n", 1)
+            multiLine || noEnterAction -> { ic.commitText("\n", 1); noteAuthored("\n") }
             // A concrete editor action (search / go / send / done / next…) → fire it.
             actionId != EditorInfo.IME_ACTION_NONE &&
-                actionId != EditorInfo.IME_ACTION_UNSPECIFIED -> ic.performEditorAction(actionId)
+                actionId != EditorInfo.IME_ACTION_UNSPECIFIED -> {
+                    ic.performEditorAction(actionId); clearAuthored()   // P8.1 — send, no capture
+                }
             // Single-line field with no declared action (e.g. the Google search
             // box) → send a genuine Enter key so it submits like a hardware
             // keyboard, instead of dropping a newline that does nothing.
             else -> {
                 ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
                 ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+                clearAuthored()   // P8.1 — send, no capture
             }
         }
     }
@@ -1414,10 +1784,20 @@ class HorizKeebService : InputMethodService() {
     private var usingFallback = false
     private var fallbackView: FallbackKeyboardView? = null
 
+    // P8.1 — the fallback keyboard deliberately does NOT feed the recovery buffer.
+    // It is the lifeboat for a broken WebView: adding a content store to the
+    // emergency path is the wrong risk trade, and the viewing UI lives in the very
+    // WebView that is by definition unavailable here. What these three DO call is
+    // clearAuthored() — the opposite of wiring it up. Without that the ledger would
+    // silently go stale (it would keep describing a caret that fallback typing has
+    // since moved), and a later delete back in the WebView could then name the
+    // wrong characters. Clearing is free, stores nothing, and keeps the ledger's
+    // invariant honest in the one place this feature does not run.
     private val fallbackListener = object : FallbackKeyboardListener {
         override fun onChar(ch: String) {
             lastSelfEditMs = System.currentTimeMillis()
             currentInputConnection?.commitText(ch, 1)
+            clearAuthored()
         }
         override fun onBackspace() {
             lastSelfEditMs = System.currentTimeMillis()
@@ -1425,10 +1805,12 @@ class HorizKeebService : InputMethodService() {
             val sel = ic.getSelectedText(0)
             if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
             else ic.deleteSurroundingText(1, 0)
+            clearAuthored()
         }
         override fun onEnter() {
             lastSelfEditMs = System.currentTimeMillis()
             performEnter()
+            clearAuthored()
         }
         override fun onRestart() {
             // Tear down the fallback view and retry the normal WebView path.
@@ -1451,6 +1833,17 @@ class HorizKeebService : InputMethodService() {
         mainView?.let { v -> runCatching { v.destroy() } }
         mainView = null
         val c = rootContainer ?: return
+        // P8 — MANDATORY, and the single most important line in the floating
+        // teardown matrix. Without it the lifeboat renders inside a still-
+        // full-height IME window whose touchable region still points at a
+        // destroyed float frame: VISIBLE BUT UNTAPPABLE, i.e. exactly the
+        // failure the lifeboat exists to prevent. Reset before removeAllViews()
+        // so nothing can read a stale frame in between.
+        floatActive = false
+        floatFrame = null
+        floatChrome = null
+        builtFloat = false
+        floatWindowPx = 0
         c.removeAllViews()
         val view = fallbackView ?: FallbackKeyboardView(this).also {
             it.listener = fallbackListener
@@ -1460,6 +1853,12 @@ class HorizKeebService : InputMethodService() {
         view.enterLabel = fieldActionName(currentInputEditorInfo)
         c.addView(view, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // P8 — shrink the window back to WRAP_CONTENT. Synchronously (closes the
+        // one-frame window in which super()'s insets would report a full-screen
+        // IME) AND posted (in case the container's LayoutParams are replaced
+        // during this attach).
+        applyWindowGeometry()
+        handler.post { applyWindowGeometry() }
     }
 
     // ──────────────────────────────────────────────
@@ -1507,6 +1906,11 @@ class HorizKeebService : InputMethodService() {
         loadClipHistory()
         purgeExpiredClips()   // P2.2 — sweep point #1: whatever expired while the IME was gone
         registerClipListener()
+        // P8.1 — there is deliberately no loadRecoveryHistory() counterpart to
+        // loadClipHistory() above: the recovery buffer is never persisted, so a
+        // fresh IME process always starts empty. All this reads is the on/off +
+        // window setting.
+        refreshRecoveryTtl()
         initSounds()
         // P1.3 — pay the WebView process spin-up + library load cost now,
         // ahead of the first real keyboard show, instead of on the user's
@@ -1730,6 +2134,411 @@ class HorizKeebService : InputMethodService() {
         }.also { cm.addPrimaryClipChangedListener(it) }
     }
 
+    // ──────────────────────────────────────────────
+    // P8.1 — typed-content recovery buffer.
+    //
+    // THE ONE IDEA THIS RESTS ON. Every earlier sketch of this feature tried to
+    // capture "the text that is disappearing from the field" and then filter it
+    // for provenance. That ordering is what generated ARCHITECTURE_NOTES §11.5's
+    // objection 3, and it cannot be fixed — a filter you APPLY is a filter
+    // someone can forget to apply.
+    //
+    // So it is inverted. [authoredTail] is an authorship LEDGER: the trailing run
+    // of characters THIS KEYBOARD committed into the currently-focused field,
+    // bounded and privacy-gated at every append. The ledger is then the SOLE data
+    // source for every capture. Destructive operations do not donate text; they
+    // only report how MANY characters of the ledger just died.
+    //
+    // The consequence is structural, not procedural:
+    //
+    //     The recovery buffer cannot contain text the keyboard did not author,
+    //     because it has no code path that reads the field. Not one capture site
+    //     calls getExtractedText / getTextBeforeCursor / getTextAfterCursor.
+    //
+    // That is the same species of guarantee §11.5 praises for P6.4/P7.2's
+    // localStorage choice — "by construction, not by any check that could have
+    // been forgotten."
+    //
+    // MEMORY ONLY, KOTLIN SIDE. Nothing here is persisted: not SharedPreferences,
+    // not a second prefs file, not localStorage. §11.5's re-entry items 3 (gate in
+    // Kotlin at the point of capture) and 4 (stay out of configJson()'s dump) pull
+    // in opposite directions for any SharedPreferences-backed design — that unscoped
+    // `prefs.all` loop already exports clip_history verbatim. Process memory makes
+    // the two requirements the SAME requirement, with nothing left to remember.
+    // Kotlin rather than JS because the ledger must outlive a WebView page reload
+    // (populateInputView builds a fresh WebView on first show and every rotation,
+    // and renderer-crash recovery reloads the page — all three zero JS state), and
+    // because currentPrivateMode is only authoritative here.
+    //
+    // See docs/ARCHITECTURE_NOTES.md §11.7 for the full design + the objection-by-
+    // objection answer, and docs/BRIDGE.md for the three bridge methods.
+    // ──────────────────────────────────────────────
+
+    /** One recovered-text entry. [id] is locally generated and NOT derived from
+     *  [text] (same rationale as [ClipItem.id]: the UI only ever displays these
+     *  masked, so it must be able to address one without keying off its content).
+     *  [kind] is "delete" or "leave" and drives the card's footer wording only.
+     *  There is deliberately no `sensitive` flag and no `pinned` flag — every
+     *  entry is masked unconditionally, and pinning is refused by construction
+     *  (see [recoveryClearAll]'s neighbours in docs/BRIDGE.md).
+     *
+     *  [pkg] is the package of the app the text was typed in, and it is the
+     *  entry's SCOPE, not metadata: `recoveryHistoryJson` only serialises entries
+     *  whose [pkg] matches the currently focused field's. Without it a private
+     *  message drafted in one app would be revealable — and insertable — from
+     *  inside any other app, which nothing in privacy.md, data-safety.md, the
+     *  Settings hint or the in-keyboard explainer discloses, and which the
+     *  feature's own framing ("put back text you typed and deleted") reads as
+     *  excluded. Deliberately NOT displayed anywhere: showing "from Signal" on a
+     *  card would leak the source app to a shoulder-surfer for no benefit, since
+     *  the only app that can see the entry is the one it came from. It is also
+     *  never persisted — like the rest of this store it dies with the process. */
+    private data class RecoveryItem(
+        val id: String, val text: String, val at: Long, val kind: String, val pkg: String)
+
+    /** Package of the currently focused field — the capture scope for
+     *  [RecoveryItem.pkg] and the filter for [recoveryHistoryJson]. Set beside
+     *  [currentPrivateMode] on every field focus; "" when unknown (which then
+     *  only matches other unknown-package captures). */
+    @Volatile private var currentFieldPkg = ""
+
+    /** Guards ALL recovery state. Bridge methods run on the WebView's JS binder
+     *  thread while every ledger mutation runs on the main thread inside the
+     *  existing `handler.post` blocks, so the two genuinely race. [clipHistory]'s
+     *  ArrayDeque is read cross-thread with no synchronization at all; rather
+     *  than replicate that, this store takes one uncontended monitor. The cost is
+     *  a few nanoseconds — nowhere near the typing budget (see PERF_BUDGETS.md) —
+     *  and it is strictly better than the precedent it sits next to. */
+    private val recoveryLock = Any()
+
+    /** The authorship ledger: the trailing run of characters this keyboard
+     *  committed immediately before the caret, capped at [RECOVERY_LEDGER_MAX].
+     *  Cleared — never merely truncated — the moment provenance is lost. */
+    private val authoredTail = StringBuilder()
+
+    /** The still-open coalescing window. Deletions travel right-to-left through
+     *  the field, so each new loss is INSERTED AT THE FRONT and the buffer reads
+     *  in original text order. Sealed (and possibly promoted to an entry) by
+     *  [sealPendingLossLocked]. */
+    private val pendingLoss = StringBuilder()
+    private var pendingLossAt = 0L
+
+    private val recoveryItems = ArrayDeque<RecoveryItem>()
+    private var recoveryIdSeq = 0L
+
+    /** Retention window in ms; 0 means the feature is OFF, which is the default
+     *  and the shipping posture (see SettingsActivity.buildPrivacy). Cached from
+     *  the pref rather than re-read per keystroke: this is consulted on the
+     *  backspace auto-repeat path at up to ~38 Hz, and the service has no
+     *  OnSharedPreferenceChangeListener anyway — every other setting in this file
+     *  also lands at the next field focus. Refreshed in [onCreate],
+     *  [onStartInputView] and on every `recoveryHistory()` read. */
+    @Volatile private var recoveryTtlMs = 0L
+
+    /** The recovery block's OWN self-edit clock, deliberately separate from
+     *  [lastSelfEditMs]. deleteWord/deleteLine/clearField/keyCombo never stamp
+     *  lastSelfEditMs (a pre-existing coherence bug — see §11.7, observed and NOT
+     *  fixed here, because stamping it would suppress onCursorContext and change
+     *  existing autocap/suggestion behaviour). Without a private clock,
+     *  onUpdateSelection would wipe the ledger microseconds after each of those
+     *  ops. This costs one long and couples to nothing. */
+    @Volatile private var lastLedgerEditMs = 0L
+
+    // Instrumentation (P0.3 convention; costs nothing in release). Captures sit
+    // near the typing path, so what matters is the per-capture cost — accumulated
+    // here and emitted ONCE as a mean when a loss seals, deliberately not per
+    // backspace tick, so the hot path never logs at 38 Hz.
+    private var recoveryCostNs = 0L
+    private var recoveryOps = 0
+
+    private fun nextRecoveryId(): String = "r${System.currentTimeMillis()}-${recoveryIdSeq++}"
+
+    /** P8.1 — retention window from the `recovery_window` setting.
+     *
+     *  NOTE this deliberately INVERTS [clipExpiryMillis]'s fail-to-24h
+     *  convention: an unrecognized or missing value falls through to 0 (feature
+     *  off), not to a default retention. For a store this sensitive the safe
+     *  direction is disabled, not defaulted-on. Breaking a local precedent on
+     *  purpose, hence the comment. */
+    private fun refreshRecoveryTtl() {
+        val next = when (prefs().getString("recovery_window", "off")) {
+            "60s" -> 60_000L
+            "5m"  -> 5L * 60_000L
+            else  -> 0L
+        }
+        recoveryTtlMs = next
+        // A window that got SHORTER (5m → 1min) can retire entries immediately,
+        // and this runs on every field focus, so sweep here too rather than
+        // waiting for the next capture or panel read.
+        if (next != 0L) synchronized(recoveryLock) { purgeExpiredRecoveryLocked() }
+        // Turning the feature OFF is a WIPE, not a pause — and it has to happen
+        // here rather than only in the sweep, because the sweep runs on capture
+        // and on read: with the feature off there are no more captures, and the
+        // panel returns [] without reading, so entries captured before the switch
+        // would otherwise sit in memory unreachable-but-present until the process
+        // died. That would make the Settings hint's "cleared whenever…" promise
+        // narrower than it reads. This is the one place the setting is read, so
+        // wiping here makes the invariant hold everywhere.
+        if (next == 0L) wipeRecovery()
+    }
+
+    /** True when a capture may proceed at all. Both terms are the point:
+     *  [currentPrivateMode] already folds in P2.4's force-incognito app rule
+     *  (see [computePrivateMode]), so re-entry item 3's two halves are one test. */
+    private fun recoveryArmed(): Boolean = recoveryTtlMs != 0L && !currentPrivateMode
+
+    /** Append to the tail and trim from the front. Caller holds [recoveryLock]. */
+    private fun appendAuthoredLocked(text: String) {
+        authoredTail.append(text)
+        if (authoredTail.length > RECOVERY_LEDGER_MAX)
+            authoredTail.delete(0, authoredTail.length - RECOVERY_LEDGER_MAX)
+    }
+
+    /** THE ledger append. Every character this keyboard AUTHORS passes through
+     *  here and nothing else ever adds to [authoredTail].
+     *
+     *  "Authors" is the whole point, and it is decided by the CALLER, not
+     *  inferred here: text arriving from the clipboard panel, the recovery panel
+     *  or the scrub-clear Undo goes through `commitPastedText` (→
+     *  [clearAuthored]) instead, and the swipe-delete put-back goes through
+     *  `restoreChar` (→ [noteRestored]). Adding a `noteAuthored` call site is
+     *  therefore a provenance decision; tests/recovery-source.test.js enumerates
+     *  every one of them so a new one cannot be added by accident. */
+    private fun noteAuthored(text: String) {
+        if (text.isEmpty() || !recoveryArmed()) return
+        val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) System.nanoTime() else 0L
+        synchronized(recoveryLock) {
+            sealPendingLossLocked()
+            appendAuthoredLocked(text)
+        }
+        lastLedgerEditMs = System.currentTimeMillis()
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS) { recoveryCostNs += System.nanoTime() - t0; recoveryOps++ }
+    }
+
+    /** The swipe-delete gesture put [text] back (see the `restoreChar` bridge
+     *  method for why this is an explicit signal from JS and not a heuristic).
+     *  If it is exactly the head of the still-open loss, UN-record it — that
+     *  deletion did not survive the gesture, so it must not seal into an entry.
+     *  Anything else is ordinary authorship. Either way the characters are back
+     *  in front of the caret, so they re-enter the ledger. */
+    private fun noteRestored(text: String) {
+        if (text.isEmpty() || !recoveryArmed()) return
+        val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) System.nanoTime() else 0L
+        synchronized(recoveryLock) {
+            if (pendingLoss.length >= text.length && pendingLoss.startsWith(text)) {
+                pendingLoss.delete(0, text.length)
+                if (pendingLoss.isEmpty()) pendingLossAt = 0L
+            } else {
+                sealPendingLossLocked()
+            }
+            appendAuthoredLocked(text)
+        }
+        lastLedgerEditMs = System.currentTimeMillis()
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS) { recoveryCostNs += System.nanoTime() - t0; recoveryOps++ }
+    }
+
+    /** A destructive op removed [n] characters immediately before the caret.
+     *  The characters themselves come from the ledger — this method is never
+     *  told what died, and never asks the field. If the deletion reaches past
+     *  everything we authored, only the authored part is captured (the rest was
+     *  not ours) and the ledger empties. */
+    private fun noteBackwardLoss(n: Int) {
+        if (n <= 0 || !recoveryArmed()) return
+        val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) System.nanoTime() else 0L
+        synchronized(recoveryLock) {
+            val k = minOf(n, authoredTail.length)
+            if (k > 0) {
+                val lost = authoredTail.substring(authoredTail.length - k)
+                authoredTail.setLength(authoredTail.length - k)
+                recordLossLocked(lost)
+            }
+        }
+        lastLedgerEditMs = System.currentTimeMillis()
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS) { recoveryCostNs += System.nanoTime() - t0; recoveryOps++ }
+    }
+
+    /** Everything before the caret just died (scrub-clear). */
+    private fun noteWholeLedgerLost() = noteBackwardLoss(Int.MAX_VALUE)
+
+    /** A selection was replaced/deleted. [sel] is already in the caller's hand
+     *  (deleteBack reads it anyway), but it is NOT trusted as content: it is
+     *  captured only if it is exactly a suffix of the ledger, which proves this
+     *  keyboard typed it. Anything else — a selection containing pasted,
+     *  autofilled or pre-existing text — captures nothing and drops the ledger. */
+    private fun noteSelectionLoss(sel: String) {
+        if (sel.isEmpty() || !recoveryArmed()) return
+        val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) System.nanoTime() else 0L
+        synchronized(recoveryLock) {
+            if (authoredTail.endsWith(sel)) {
+                authoredTail.setLength(authoredTail.length - sel.length)
+                recordLossLocked(sel)
+            } else {
+                sealPendingLossLocked()
+                authoredTail.setLength(0)
+            }
+        }
+        lastLedgerEditMs = System.currentTimeMillis()
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS) { recoveryCostNs += System.nanoTime() - t0; recoveryOps++ }
+    }
+
+    /** Provenance for the current caret is gone — the caret moved somewhere we
+     *  did not put it, an opaque edit happened, or a new field took focus. Seals
+     *  whatever loss was still coalescing (that deletion was real and still
+     *  deserves its entry) and drops the ledger. Deliberately NOT gated on
+     *  [recoveryArmed]: clearing must always work, in every state. */
+    private fun clearAuthored() {
+        synchronized(recoveryLock) {
+            sealPendingLossLocked()
+            authoredTail.setLength(0)
+        }
+    }
+
+    /** The user is leaving this field (see [onFinishInput] / [onFinishInputView]).
+     *  Snapshots the LEDGER — never the field — so a draft abandoned by
+     *  navigating away is recoverable. This is the one trigger that can retain
+     *  text the host app did not actually discard, which is why it needs
+     *  [RECOVERY_MIN_LEAVE] rather than [RECOVERY_MIN_DELETE] and why the
+     *  Settings hint says so in as many words. */
+    private fun captureFieldLeave() {
+        synchronized(recoveryLock) {
+            sealPendingLossLocked()
+            if (recoveryTtlMs != 0L && !currentPrivateMode && authoredTail.length >= RECOVERY_MIN_LEAVE)
+                pushRecoveryLocked(authoredTail.toString(), "leave")
+            authoredTail.setLength(0)
+            // Sweep point #3, UNCONDITIONALLY — not only when we happened to push
+            // (pushRecoveryLocked sweeps, but it only runs when a capture actually
+            // qualifies). Leaving a field is the cheapest, most frequent moment we
+            // get, and it costs one list scan of at most RECOVERY_MAX_ENTRIES.
+            purgeExpiredRecoveryLocked()
+        }
+    }
+
+    /** Prepend [text] to the open coalescing window. Caller holds [recoveryLock]. */
+    private fun recordLossLocked(text: String) {
+        val now = System.currentTimeMillis()
+        if (pendingLoss.isNotEmpty() && now - pendingLossAt > RECOVERY_COALESCE_MS) sealPendingLossLocked()
+        pendingLoss.insert(0, text)
+        if (pendingLoss.length > RECOVERY_LEDGER_MAX)
+            pendingLoss.delete(0, pendingLoss.length - RECOVERY_LEDGER_MAX)
+        pendingLossAt = now
+    }
+
+    /** Close the coalescing window and promote it to an entry if it is big
+     *  enough. A 3-second backspace hold that destroyed ~110 characters yields
+     *  exactly ONE entry here; a 4-character correction yields none.
+     *  Caller holds [recoveryLock]. */
+    private fun sealPendingLossLocked() {
+        if (pendingLoss.isEmpty()) { pendingLossAt = 0L; return }
+        val text = pendingLoss.toString()
+        pendingLoss.setLength(0)
+        pendingLossAt = 0L
+        if (text.length >= RECOVERY_MIN_DELETE) pushRecoveryLocked(text, "delete")
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS && recoveryOps > 0) {
+            clackMetric("recovery_capture", (recoveryCostNs.toDouble() / recoveryOps) / 1_000_000.0)
+            recoveryCostNs = 0L; recoveryOps = 0
+        }
+    }
+
+    /** Caller holds [recoveryLock]. Re-checks both gates rather than trusting
+     *  callers: this is the single funnel every entry passes through, so it is
+     *  the cheapest place to make "nothing is ever stored while private" true by
+     *  inspection rather than by auditing five call sites. */
+    private fun pushRecoveryLocked(text: String, kind: String) {
+        if (recoveryTtlMs == 0L || currentPrivateMode || text.isEmpty()) return
+        val t = if (text.length > RECOVERY_LEDGER_MAX)
+            text.substring(text.length - RECOVERY_LEDGER_MAX) else text
+        purgeExpiredRecoveryLocked()
+        recoveryItems.addFirst(
+            RecoveryItem(nextRecoveryId(), t, System.currentTimeMillis(), kind, currentFieldPkg))
+        while (recoveryItems.size > RECOVERY_MAX_ENTRIES) recoveryItems.removeLast()
+        scheduleRecoverySweepLocked()
+    }
+
+    /** Age sweep. Runs on every capture, on every read, on field leave — and,
+     *  unlike [purgeExpiredClips]'s purely opportunistic pattern, on a timer too
+     *  (see [scheduleRecoverySweepLocked]). Turning the feature OFF empties the
+     *  buffer at the next sweep, so "Off" is a wipe, not just a pause. Caller
+     *  holds [recoveryLock]. */
+    private fun purgeExpiredRecoveryLocked() {
+        val ttl = recoveryTtlMs
+        if (ttl <= 0L) { recoveryItems.clear(); return }
+        val cutoff = System.currentTimeMillis() - ttl
+        recoveryItems.removeAll { it.at < cutoff }
+    }
+
+    /** The one-shot expiry sweep, re-armed on every push. */
+    private val recoverySweep = Runnable {
+        synchronized(recoveryLock) { purgeExpiredRecoveryLocked() }
+    }
+
+    /**
+     * Arm [recoverySweep] for the moment the OLDEST surviving entry expires.
+     * Caller holds [recoveryLock].
+     *
+     * WHY A TIMER HERE, when [purgeExpiredClips] deliberately has none. The
+     * clipboard's entries are persisted anyway, so a lazy sweep changes only
+     * *when* a file is rewritten. This buffer's entire safety argument is that
+     * it is memory-only with a 1- or 5-minute expiry — that is what
+     * docs/privacy.md ("forgotten automatically") and docs/data-safety.md say,
+     * and it is why the feature declares no Play data type. Purely lazy sweeping
+     * makes that claim false in the most ordinary case there is: type, delete,
+     * put the phone down. IMEs are kept warm, so with no further capture and no
+     * panel read the entry would sit in the process heap for hours — unreachable
+     * through the bridge (every read purges first), but visible to a bugreport,
+     * an ANR/tombstone dump, a debugger or swap.
+     *
+     * Costs nothing on the typing path: it is armed only when an entry is
+     * actually created (a rare, already-expensive moment), never per keystroke,
+     * and one pending message replaces the previous one.
+     */
+    private fun scheduleRecoverySweepLocked() {
+        handler.removeCallbacks(recoverySweep)
+        val ttl = recoveryTtlMs
+        if (ttl <= 0L || recoveryItems.isEmpty()) return
+        val oldest = recoveryItems.minOf { it.at }
+        // +50 ms so the sweep lands just PAST the cutoff rather than on it (the
+        // purge is a strict `at < cutoff`), and can never need a second pass.
+        val delay = (oldest + ttl - System.currentTimeMillis()).coerceAtLeast(0L) + 50L
+        handler.postDelayed(recoverySweep, delay)
+    }
+
+    /** Everything, gone. Used by the `recoveryClear()` bridge method and by
+     *  [onDestroy] (belt-and-braces: the store is process memory, so IME death
+     *  already takes it — but an explicit wipe is what the Settings hint
+     *  promises, and promises should be executable). */
+    private fun wipeRecovery() {
+        synchronized(recoveryLock) {
+            authoredTail.setLength(0)
+            pendingLoss.setLength(0)
+            pendingLossAt = 0L
+            recoveryItems.clear()
+            handler.removeCallbacks(recoverySweep)   // nothing left to expire
+        }
+    }
+
+    /** [recoveryItems] serialised for JS — see the `recoveryHistory()` bridge
+     *  method's kdoc for the per-item shape. Seals the open coalescing window
+     *  first (sweep point #2: "the user is about to look at the list"), so a
+     *  deletion that just happened is present the moment the panel opens. */
+    private fun recoveryHistoryJson(): String {
+        val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) System.nanoTime() else 0L
+        val here = currentFieldPkg
+        val out = synchronized(recoveryLock) {
+            sealPendingLossLocked()
+            purgeExpiredRecoveryLocked()
+            // SCOPED to the focused app — see [RecoveryItem.pkg]. Entries from
+            // other apps are filtered out of the serialisation, not deleted: the
+            // user gets them back by returning to the app they typed them in,
+            // which is the only place they are of any use anyway.
+            recoveryItems.filter { it.pkg == here }.joinToString(",", "[", "]") { item ->
+                """{"id":${jsStr(item.id)},"text":${jsStr(item.text)},"at":${item.at},"kind":${jsStr(item.kind)}}"""
+            }
+        }
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS)
+            clackMetric("recovery_read", (System.nanoTime() - t0) / 1_000_000.0)
+        return out
+    }
+
     private fun jsonStringArray(items: List<String>): String =
         items.joinToString(",", "[", "]") { jsStr(it) }
 
@@ -1827,6 +2636,100 @@ class HorizKeebService : InputMethodService() {
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     /**
+     * P8 — floating mode's entire contract with the window manager.
+     *
+     * Docked behaviour is byte-identical to today: super() computes it and the
+     * `!floatActive` guard returns before anything is changed. The added cost on
+     * the docked typing path is one boolean test per traversal.
+     *
+     * While floating we assert three things:
+     *  (1) contentTopInsets = window height — "the IME's content area is
+     *      zero-height", so no app reserves space or resizes for us. This is the
+     *      same value InputMethodService's own default uses when the input view
+     *      is not visible; we are using the documented field for exactly its
+     *      documented purpose.
+     *  (2) visibleTopInsets = window height — "the IME visibly covers nothing",
+     *      which feeds the app's mVisibleInsets and therefore ViewRootImpl's
+     *      adjustPan scroll-into-view. Without this, adjustPan apps pan as if a
+     *      full-screen IME had appeared.
+     *  (3) touchableInsets = REGION with touchableRegion = exactly the float
+     *      frame, so taps outside the keyboard reach the app underneath.
+     *
+     * (2) and (3) are COUPLED: the default TOUCHABLE_INSETS_VISIBLE combined
+     * with (2) would make the whole window untouchable and the keyboard a
+     * picture. A partial implementation of this override is worse than none.
+     *
+     * The region comes from a LIVE getLocationInWindow on the frame, never from
+     * stored screen coordinates: the IME window origin is not the screen origin,
+     * and Android 11+'s NavigationBarController inserts its own chrome inside
+     * the window. Reading the frame's post-layout position in window space is
+     * self-correcting for both.
+     *
+     * DEGENERATE CASE (frame not laid out yet) publishes an EMPTY touchable
+     * region, i.e. the whole window passes touches through to the app. That is
+     * the safe direction, and the reasoning is the mirror image of what an
+     * earlier revision of this comment claimed: with no laid-out frame there is
+     * no keyboard on screen to hit, so "keep the window touchable" would not
+     * preserve a single keystroke — it would turn a full-screen, almost entirely
+     * transparent window into a touch sink that swallows every tap and leaves
+     * the user unable to type OR to use the app underneath. Passing through
+     * costs nothing (there was nothing to hit) and stays recoverable: the next
+     * tap reaches the app, which re-focuses the field and rebuilds.
+     *
+     * Written explicitly rather than by falling out of super()'s
+     * TOUCHABLE_INSETS_VISIBLE: combined with (2) above, VISIBLE already yields
+     * an empty region — WindowState.getTouchableRegion() applies the visible
+     * insets to the frame, and visibleTopInsets is the full window height — so
+     * this is the SAME on-device behaviour, spelled out. The previous form
+     * asserted the opposite of what it did, which is exactly the kind of
+     * last-resort branch a future maintainer must be able to trust.
+     *
+     * Allocation-free and idempotent — ViewRootImpl short-circuits the setInsets
+     * IPC when the computed insets are unchanged, so a stationary floating
+     * keyboard costs one getLocationInWindow + one Region.set per traversal and
+     * no IPC at all.
+     */
+    override fun onComputeInsets(outInsets: InputMethodService.Insets) {
+        super.onComputeInsets(outInsets)
+        if (!floatActive) return
+        val c = rootContainer ?: return
+        val f = floatFrame ?: return
+        // Hiding: leave super's values. Safe — when the input view is not shown,
+        // InputMethodService's own default already reports a zero-height content
+        // area, which is what we would be asserting anyway.
+        if (!isInputViewShown) return
+        val winH = c.rootView.height
+        if (winH <= 0) return                             // nothing sensible to say yet
+        // Assert "we reserve no space" FIRST, before the frame-laid-out check.
+        // If the frame has not been measured yet we would otherwise fall through
+        // to super's *shown* computation, which reports the whole (now
+        // full-height) input frame as content — telling every adjustResize app
+        // that a full-screen IME just appeared, for one frame. The keyboard is
+        // not visible in that frame either, so "we cover nothing" is simply true.
+        outInsets.contentTopInsets = winH
+        outInsets.visibleTopInsets = winH
+        val w = f.width
+        val h = f.height
+        // Degenerate frame → publish an EMPTY touchable region: there is no
+        // keyboard on screen to hit, so every touch should reach the app
+        // underneath rather than die in a transparent full-screen window (see
+        // the DEGENERATE CASE paragraph in the block comment above).
+        if (w <= 0 || h <= 0) {
+            outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+            outInsets.touchableRegion.setEmpty()
+            return
+        }
+        f.getLocationInWindow(insetsLoc)
+        outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+        // touchableRegion is a `final` field (verified with javap against
+        // android-34) — mutate it, never reassign. No padding: exactly the
+        // frame. Larger creates a dead zone that neither types nor reaches the
+        // app; smaller drops taps on the outer key columns.
+        outInsets.touchableRegion.set(
+            insetsLoc[0], insetsLoc[1], insetsLoc[0] + w, insetsLoc[1] + h)
+    }
+
+    /**
      * Deliberately still DisplayMetrics, not the container's laid-out aspect: this
      * picks which *ergonomic design* to show (split thumb-typing vs docked normal
      * keyboard), which is meant to track the physical device's rotation, not the
@@ -1904,6 +2807,407 @@ class HorizKeebService : InputMethodService() {
         })
     }
 
+    // ──────────────────────────────────────────────
+    // P8 — floating keyboard: policy, geometry, build, drag.
+    //
+    // Read the block comment next to [floatFrame] first — it explains why this
+    // is a child view inside the IME's own window rather than a second
+    // TYPE_APPLICATION_OVERLAY window.
+    // ──────────────────────────────────────────────
+
+    /**
+     * Why floating is refused right now; "" means allowed.
+     *
+     * Cheap and thread-safe on purpose (SharedPreferences reads are thread-safe;
+     * AccessibilityManager.isTouchExplorationEnabled is a cheap binder read), so
+     * the value-returning bridge method [AndroidBridge.setFloatMode] can call it
+     * synchronously on the WebView's JS thread and explain a refusal in ONE
+     * round trip instead of a second polling call.
+     *
+     * TalkBack: floating is a stated functional LIMITATION, not a mitigation. A
+     * full-height IME window makes the IME's accessibility window bounds the
+     * whole screen; explore-by-touch ordering and window navigation under that
+     * are unverified and could quietly undercut the real P4.1 work, so we
+     * decline rather than ship something we can't check. Re-evaluated live —
+     * [touchExplorationStateListener] fires, and the next onStartInputView's
+     * rebuild gate drops float.
+     */
+    private fun floatBlockReason(): String = when {
+        rendererCrashSessionCount >= 3                       -> "fallback"
+        prefs().getBoolean("force_fallback_keyboard", false) -> "fallback"
+        computeScreenReaderActive()                          -> "screen_reader"
+        else                                                 -> ""
+    }
+
+    /** The pref-plus-policy question ("should we be floating?"), as opposed to
+     *  [floatActive] ("are we floating?"). Re-read on every show, which is what
+     *  makes a Settings toggle / TalkBack switch-on / 3rd renderer crash /
+     *  "use simple keyboard" all drop float at the next field focus. */
+    private fun floatWanted(): Boolean =
+        prefs().getBoolean("float_mode", false) && floatBlockReason().isEmpty()
+
+    /** float_preset is a STRING pref ("0"/"1"/"2") because SettingsActivity's
+     *  carSelect() reads/writes String prefs; two prefs for one value would be
+     *  worse than parsing here. */
+    private fun loadFloatPrefs() {
+        val p = prefs()
+        floatPreset = (p.getString("float_preset", "2")?.toIntOrNull() ?: 2).coerceIn(0, 2)
+        // Position is persisted PER ORIENTATION: a spot that's comfortable in
+        // portrait is not the same spot in landscape.
+        val land = isLandscape()
+        floatXFrac = p.getFloat(if (land) "float_x_land" else "float_x_port", 0.5f).coerceIn(0f, 1f)
+        floatYFrac = p.getFloat(if (land) "float_y_land" else "float_y_port", 1.0f).coerceIn(0f, 1f)
+        // Default 0.5/1.0 == centred at the bottom, i.e. exactly where the
+        // docked keyboard already was: the first entry into float mode should
+        // look like nothing moved except that a grab bar appeared.
+    }
+
+    /** Margins → fractions of free travel → prefs. Called once per drag gesture
+     *  (on pointer up), never per move. */
+    private fun saveFloatPos() {
+        val c = rootContainer ?: return
+        val lp = floatFrame?.layoutParams as? FrameLayout.LayoutParams ?: return
+        val maxX = (c.width - lp.width).coerceAtLeast(0)
+        val maxY = (c.height - lp.height).coerceAtLeast(0)
+        floatXFrac = if (maxX > 0) (lp.leftMargin.toFloat() / maxX).coerceIn(0f, 1f) else 0.5f
+        floatYFrac = if (maxY > 0) (lp.topMargin.toFloat() / maxY).coerceIn(0f, 1f) else 1.0f
+        val land = isLandscape()
+        prefs().edit()
+            .putFloat(if (land) "float_x_land" else "float_x_port", floatXFrac)
+            .putFloat(if (land) "float_y_land" else "float_y_port", floatYFrac)
+            .apply()
+    }
+
+    private fun floatChromePx(): Int = (FLOAT_CHROME_DP * resources.displayMetrics.density).toInt()
+
+    private fun floatUsableHeightPx(): Int =
+        if (floatWindowPx > 0) floatWindowPx else resources.displayMetrics.heightPixels
+
+    /**
+     * (width, height) of [floatFrame] in px, aspect-locked to the portrait
+     * canvas and clamped to fit the IME window.
+     *
+     * Reuses [portraitCanvasHeight] — the SAME ratio the docked path uses — so
+     * there is no second height model to keep in sync.
+     *
+     * NEVER distort the aspect: keyboard.html's scalePortrait() is a single
+     * uniform scalar, and both attachSwipeGesture's hit-testing and
+     * recordTapCalibration assume `rect.width / KBW` is the only scale in play.
+     * The height clamp therefore shrinks the WIDTH and re-derives, degrading to
+     * "smaller than requested" rather than "clipped". That clamp is not
+     * theoretical: with every optional row on and sugg_size 1.7 the ratio
+     * reaches ~0.92, which overflows a 1080-tall landscape display at preset L.
+     */
+    private fun floatSizePx(): Pair<Int, Int> {
+        val dm = resources.displayMetrics
+        val shortest = minOf(dm.widthPixels, dm.heightPixels)
+        // MUST be availableWidthPx(), not `rootContainer?.width ?: …`: on the
+        // cold-start path the container is non-null but has never been laid out
+        // (width == 0 — see deferFirstLayoutWidthFix's kdoc), so an elvis that
+        // only guards null collapses maxW to 1 and builds a 1px-wide keyboard
+        // for the whole first float session. availableWidthPx() is the existing
+        // zero-checking helper the docked branch already uses, and it is the
+        // same rule applyFloatPosition() and floatUsableHeightPx() encode.
+        val maxW = availableWidthPx().coerceAtLeast(1)
+        val maxH = floatUsableHeightPx().coerceAtLeast(1)
+        val minW = (FLOAT_MIN_W_DP * dm.density).toInt().coerceAtMost(maxW)
+        val chrome = floatChromePx()
+        val ratio = portraitCanvasHeight() / 1637.0
+        var w = (FLOAT_PRESETS[floatPreset.coerceIn(0, 2)] * shortest).toInt().coerceIn(minW, maxW)
+        var h = (w * ratio).toInt() + chrome
+        if (h > maxH) {                                   // height-bound: shrink w, keep aspect
+            w = ((maxH - chrome) / ratio).toInt().coerceIn(minW, maxW)
+            h = (w * ratio).toInt() + chrome
+        }
+        return w to h
+    }
+
+    /**
+     * Grow the IME window to full display height while floating; restore
+     * WRAP_CONTENT when docked.
+     *
+     * The IME window is MATCH_PARENT × WRAP_CONTENT, so its height is driven by
+     * [rootContainer]'s explicit LayoutParams.height, clamped by the decor's
+     * AT_MOST measure against the display frame. There is no getMaxHeight() on
+     * InputMethodService (verified against android-34's stubs — only
+     * getMaxWidth() exists), so we OVER-ASK and read the real value back in
+     * [deferFloatWindowSettle].
+     *
+     * Deliberately not WindowInsets-derived: over-asking is safe (the window
+     * manager clamps, and the settle corrects), whereas under-asking silently
+     * loses drag reach at the top of the screen with no signal at all.
+     *
+     * Idempotent, and called from several places on purpose — including after
+     * the build/reuse branch in [onStartInputView], which is the one place
+     * guaranteed to run post-attach. That makes correctness independent of
+     * whether setInputView() replaces the LayoutParams set in onCreateInputView.
+     *
+     * WHY the window stays full height for the whole float session instead of
+     * hugging the keyboard: a hugging window would force a WindowManagerService
+     * relayout IPC *per drag frame*, plus an insets recomputation and an
+     * app-side inset dispatch each time. Constant window geometry makes a drag
+     * a pure in-process child reposition — no IPC, no app-visible churn, no
+     * chance of an inset storm reaching the focused app mid-drag. The price is
+     * a full-screen translucent surface composited while floating (see
+     * docs/PERF_BUDGETS.md).
+     */
+    private fun applyWindowGeometry() {
+        val c = rootContainer ?: return
+        val want = if (floatActive)
+            (if (floatWindowPx > 0) floatWindowPx else resources.displayMetrics.heightPixels)
+        else ViewGroup.LayoutParams.WRAP_CONTENT
+        val lp = c.layoutParams ?: return
+        if (lp.height != want) { lp.height = want; c.layoutParams = lp }   // width untouched
+    }
+
+    /**
+     * Read back the height the window manager actually granted, after the next
+     * layout pass. Modelled on [deferFirstLayoutWidthFix] — detaches FIRST and
+     * unconditionally on every callback, then identity-guards — with one
+     * deliberate divergence: it re-arms on a callback that carried nothing
+     * usable (see RE-ARM below), because unlike the docked width fix it is the
+     * only corrector on its path.
+     *
+     * RESIDUAL-ERROR POLICY: this is best-effort and may converge one
+     * status-bar height short on some decors, and an OEM that hard-clamps IME
+     * window height will simply settle smaller. That costs DRAG RANGE ONLY,
+     * never correctness — the touchable region published by [onComputeInsets]
+     * always comes from a live getLocationInWindow on the frame, never from
+     * [floatWindowPx]. [relayoutFloat] re-derives on every subsequent show, so
+     * any residual converges.
+     *
+     * RE-ARM, not self-destruct, on a *useless* callback. ViewRootImpl dispatches
+     * onGlobalLayout whenever it recomputes global attributes, not only when a
+     * real layout happened, so the first callback this sees can legitimately
+     * carry `decorH <= 0` / `usable <= 0`. Detaching unconditionally in that case
+     * would forfeit the only correction this path has. The re-arm is bounded
+     * ([FLOAT_SETTLE_TRIES]) and identity-guarded, so it can neither loop nor
+     * outlive the frame it was armed for; a callback that DID produce a usable
+     * number still detaches for good, exactly as before.
+     */
+    private fun deferFloatWindowSettle() {
+        val c = rootContainer ?: return
+        val f = floatFrame ?: return
+        c.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            private var tries = 0
+            /** Keep listening for one more layout pass; give up after
+             *  [FLOAT_SETTLE_TRIES] so a permanently-degenerate tree can never
+             *  keep a listener attached. */
+            private fun retry() {
+                if (++tries >= FLOAT_SETTLE_TRIES) return
+                runCatching { c.viewTreeObserver.addOnGlobalLayoutListener(this) }
+            }
+            override fun onGlobalLayout() {
+                runCatching { c.viewTreeObserver.removeOnGlobalLayoutListener(this) }
+                if (rootContainer !== c || floatFrame !== f || !floatActive) return
+                val decorH = c.rootView.height
+                if (decorH <= 0) { retry(); return }
+                // Local array, not the shared insetsLoc: applyWindowGeometry()
+                // below can provoke a traversal, and a future edit that reads
+                // this after that call must not see clobbered values.
+                val loc = IntArray(2)
+                c.getLocationInWindow(loc)
+                // Visible extent of the container inside the window — correct
+                // whether the container overflows the top (loc[1] < 0, because
+                // the IME window is bottom-anchored) or fits inside it.
+                val visTop = maxOf(0, loc[1])
+                val visBot = minOf(decorH, loc[1] + c.height)
+                val usable = visBot - visTop
+                if (usable <= 0) { retry(); return }
+                if (usable != floatWindowPx) {
+                    floatWindowPx = usable
+                    applyWindowGeometry()
+                    relayoutFloat()
+                }
+            }
+        })
+    }
+
+    /** Position [floatFrame] from the persisted fractions of free travel. */
+    private fun applyFloatPosition() {
+        val c = rootContainer ?: return
+        val f = floatFrame ?: return
+        val lp = f.layoutParams as? FrameLayout.LayoutParams ?: return
+        val contW = if (c.width > 0) c.width else resources.displayMetrics.widthPixels
+        val contH = if (c.height > 0) c.height else floatUsableHeightPx()
+        val maxX = (contW - lp.width).coerceAtLeast(0)
+        val maxY = (contH - lp.height).coerceAtLeast(0)
+        val nx = Math.round(floatXFrac * maxX).coerceIn(0, maxX)
+        val ny = Math.round(floatYFrac * maxY).coerceIn(0, maxY)
+        if (lp.leftMargin != nx || lp.topMargin != ny) {
+            lp.leftMargin = nx; lp.topMargin = ny; f.requestLayout()
+        }
+    }
+
+    /**
+     * Build the floating frame + chrome bar + keyboard WebView into [c].
+     *
+     * The WebView tuple is ("port", null, opaque = false) — byte-identical to
+     * the docked portrait build — so [obtainKeyboardWebView]'s warm-view reuse
+     * still works across a float↔dock toggle in portrait, and no new HTML mode
+     * is introduced (keyboard.html's mode-regex dispatch is never exercised by
+     * this feature).
+     *
+     * Corner rounding + shadow come from the frame's own GradientDrawable, NOT
+     * from CSS: keyboard.html's `body.dock{background:#070707}` already paints
+     * the WebView's interior, and in float mode the WebView *is* the panel, so
+     * that is exactly the wanted fill. If clipToOutline fails to clip a
+     * hardware-layered WebView on some device the corners are square —
+     * cosmetic only, no functional fallback needed. keyboard.html gets zero CSS
+     * edits for this feature.
+     */
+    private fun buildFloatingPortrait(c: FrameLayout) {
+        floatWindowPx = 0                                 // never size against the old orientation
+        loadFloatPrefs()
+        val (fw, fh) = floatSizePx()
+        val chrome = floatChromePx()
+        val dens = resources.displayMetrics.density
+        val frame = FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 16f * dens
+                setColor(0xFF070707.toInt())              // matches keyboard.html body.dock
+            }
+            clipToOutline = true
+            elevation = 8f * dens
+            layoutParams = FrameLayout.LayoutParams(fw, fh, Gravity.TOP or Gravity.START)
+        }
+        val v = obtainKeyboardWebView("port", null, opaque = false)
+        // The service fields are assigned only once the whole tree is attached,
+        // and a partial build is unwound here rather than leaving an orphaned
+        // WebView behind for the docked fallback to leak past.
+        try {
+            frame.addView(v, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, (fh - chrome).coerceAtLeast(1), Gravity.TOP)
+                .apply { topMargin = chrome })
+            val bar = FloatChromeView(this).apply {
+                listener = floatListener
+                setPresetLabel(floatPreset)
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, chrome, Gravity.TOP)
+            }
+            // Added after the WebView. They do not overlap (the WebView carries
+            // topMargin = chrome), so this is ordering hygiene, not a z-fight —
+            // which is also why a post-crash re-add at a different child index
+            // is harmless.
+            frame.addView(bar)
+            c.addView(frame)
+            mainView = v; floatFrame = frame; floatChrome = bar
+        } catch (t: Throwable) {
+            runCatching { c.removeView(frame) }
+            runCatching { frame.removeAllViews() }
+            runCatching { v.destroy() }
+            throw t
+        }
+        applyFloatPosition()
+    }
+
+    private val floatListener = object : FloatChromeListener {
+        /** Debug-metrics only: accumulated onDragBy handler cost this gesture. */
+        private var dragCostNs = 0L
+        private var dragMoves = 0
+        private var dragBeganMs = 0L
+
+        override fun onDragStart() {
+            val lp = floatFrame?.layoutParams as? FrameLayout.LayoutParams ?: return
+            dragVx = lp.leftMargin; dragVy = lp.topMargin
+            if (BuildConfig.CLACKPAD_DEBUG_METRICS) {
+                dragCostNs = 0L; dragMoves = 0
+                dragBeganMs = android.os.SystemClock.elapsedRealtime()
+            }
+        }
+
+        override fun onDragBy(dxPx: Int, dyPx: Int) {
+            val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) System.nanoTime() else 0L
+            val c = rootContainer ?: return
+            val f = floatFrame ?: return
+            val lp = f.layoutParams as? FrameLayout.LayoutParams ?: return
+            // Accumulate UNCLAMPED so pushing into an edge and coming back out
+            // doesn't lose travel; clamp only what we actually apply.
+            dragVx += dxPx; dragVy += dyPx
+            val nx = dragVx.coerceIn(0, (c.width - lp.width).coerceAtLeast(0))
+            val ny = dragVy.coerceIn(0, (c.height - lp.height).coerceAtLeast(0))
+            if (nx != lp.leftMargin || ny != lp.topMargin) {
+                // Reposition by MARGIN + requestLayout, never setTranslationX/Y:
+                // onComputeInsets is dispatched from performTraversals() AFTER
+                // layout, so a change that goes through requestLayout() is
+                // reflected in the same traversal. A translation is not
+                // guaranteed to be — and the touchable region decides whether
+                // keystrokes land at all.
+                lp.leftMargin = nx; lp.topMargin = ny; f.requestLayout()
+            }
+            if (BuildConfig.CLACKPAD_DEBUG_METRICS) { dragCostNs += System.nanoTime() - t0; dragMoves++ }
+        }
+
+        override fun onDragEnd() {
+            saveFloatPos()
+            if (BuildConfig.CLACKPAD_DEBUG_METRICS) {
+                clackMetric("float_drag", (android.os.SystemClock.elapsedRealtime() - dragBeganMs).toDouble())
+                // Mean cost of one reposition, emitted ONCE per gesture rather
+                // than per frame so the drag path never logs at 60Hz.
+                if (dragMoves > 0) clackMetric("float_move", dragCostNs / dragMoves / 1_000_000.0)
+            }
+        }
+
+        override fun onCyclePreset() = setFloatPreset((floatPreset + 1) % 3)
+        /** Posted, not inline: setFloatMode(false) runs populateInputView(),
+         *  whose removeAllViews() would detach THIS bar in the middle of its own
+         *  touch dispatch. Same discipline the bridge methods use. */
+        override fun onDock() { handler.post { setFloatMode(false) } }
+    }
+
+    /**
+     * Float sibling of [relayoutPortraitHeight]: re-derive the frame size from
+     * the current preset and settings, and re-clamp the position against it.
+     *
+     * Resize is genuinely free: only `.bbfit`'s width changes, so keyboard.html's
+     * existing ResizeObserver(scalePortrait) reflows with NO buildPortrait(), no
+     * applyConfig() and no page reload.
+     */
+    private fun relayoutFloat() {
+        val f = floatFrame ?: return
+        val v = mainView ?: return
+        val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) android.os.SystemClock.elapsedRealtime() else 0L
+        loadFloatPrefs()                                  // picks up a Settings-side preset change
+        val (w, h) = floatSizePx()
+        val chrome = floatChromePx()
+        var changed = false
+        (f.layoutParams as? FrameLayout.LayoutParams)?.let {
+            if (it.width != w || it.height != h) { it.width = w; it.height = h; changed = true }
+        }
+        (v.layoutParams as? FrameLayout.LayoutParams)?.let {
+            val vh = (h - chrome).coerceAtLeast(1)
+            if (it.height != vh) { it.height = vh; changed = true }
+        }
+        floatChrome?.setPresetLabel(floatPreset)
+        applyFloatPosition()                              // re-clamps against the new size
+        if (changed) f.requestLayout()
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS) {
+            clackMetric("float_relayout", (android.os.SystemClock.elapsedRealtime() - t0).toDouble())
+        }
+    }
+
+    /** Persist float_mode and rebuild. The rebuild is a full [populateInputView]
+     *  (same cost as a rotation), which is the accepted price of a mode change —
+     *  exactly like keyboard.html's one-handed rail. */
+    private fun setFloatMode(on: Boolean) {
+        prefs().edit().putBoolean("float_mode", on).apply()
+        val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) android.os.SystemClock.elapsedRealtime() else 0L
+        populateInputView()
+        applyWindowGeometry()
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS) {
+            clackMetric(if (on) "float_show" else "float_dock",
+                (android.os.SystemClock.elapsedRealtime() - t0).toDouble())
+        }
+    }
+
+    /** Persist the size preset (a String pref — see [loadFloatPrefs]) and
+     *  relayout. No-op unless we are actually floating. */
+    private fun setFloatPreset(i: Int) {
+        val n = i.coerceIn(0, 2)
+        prefs().edit().putString("float_preset", n.toString()).apply()
+        if (floatActive) relayoutFloat()
+    }
+
     private fun canOverlay(): Boolean = Settings.canDrawOverlays(this)
 
     /**
@@ -1954,31 +3258,87 @@ class HorizKeebService : InputMethodService() {
         }
         usingFallback = false
         c.removeAllViews()
+        // P8 — c.removeAllViews() just detached whatever the float frame was;
+        // drop the stale references BEFORE anything can read them (notably
+        // onComputeInsets, which must never publish a region for a dead frame).
+        floatActive = false
+        floatFrame = null
+        floatChrome = null
         // P3.1 — width for the height-ratio math: the container's real laid-out
         // width once known, DisplayMetrics only as the first-build guess before
         // that (see availableWidthPx doc comment for the split-screen/freeform
         // investigation behind this).
         val w = availableWidthPx()
-        if (isLandscape()) {
-            // Landscape: docked split keyboard (two thumb halves + centre trackpad).
-            // The 3200-wide canvas is scaled to the view width; height follows the
-            // same proportion (LANDPORT_CANVAS_H, kept in sync with keyboard.html
-            // buildLandPort()). No overlay permission required — always docked.
-            val h = (w * LANDPORT_CANVAS_H / 3200.0).toInt()
-            mainView = obtainKeyboardWebView("landport", null, opaque = true)
-            c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
-        } else {
-            // Portrait: the keyboard is a 1637-wide canvas scaled to the view
-            // width; its height grows with the fret/chin settings (see
-            // portraitCanvasHeight, kept in sync with keyboard.html computeLayout).
-            val h = (w * portraitCanvasHeight() / 1637.0).toInt()
-            // Transparent so the immersive suggestion strip can fade to reveal the
-            // app/wallpaper behind it (the keys get their own opaque backdrop in CSS).
-            mainView = obtainKeyboardWebView("port", null, opaque = false)
-            c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
+        // P8 — floating keyboard: the vertical (portrait) canvas in a small,
+        // draggable frame, in BOTH orientations. Built first because it replaces
+        // the docked branches entirely; any failure falls straight through to
+        // them, so the user always gets a keyboard.
+        if (floatWanted()) {
+            val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) android.os.SystemClock.elapsedRealtime() else 0L
+            val ok = runCatching { buildFloatingPortrait(c) }.isSuccess && floatFrame != null
+            if (ok) {
+                floatActive = true
+                floatFailCount = 0
+                if (BuildConfig.CLACKPAD_DEBUG_METRICS) {
+                    clackMetric("float_build", (android.os.SystemClock.elapsedRealtime() - t0).toDouble())
+                }
+            } else {
+                // Self-heal: three consecutive failed float builds turn the pref
+                // off, so a user who can't see why their keyboard keeps flashing
+                // ends up back on the known-good docked path without a support
+                // round-trip.
+                android.util.Log.w("Clackpad", "Floating keyboard build failed; falling back to docked")
+                floatFrame = null
+                floatChrome = null
+                c.removeAllViews()
+                if (++floatFailCount >= 3) prefs().edit().putBoolean("float_mode", false).apply()
+            }
         }
-        deferFirstLayoutWidthFix()
+        if (!floatActive) {
+            if (isLandscape()) {
+                // Landscape: docked split keyboard (two thumb halves + centre trackpad).
+                // The 3200-wide canvas is scaled to the view width; height follows the
+                // same proportion (LANDPORT_CANVAS_H, kept in sync with keyboard.html
+                // buildLandPort()). No overlay permission required — always docked.
+                val h = (w * LANDPORT_CANVAS_H / 3200.0).toInt()
+                mainView = obtainKeyboardWebView("landport", null, opaque = true)
+                c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
+            } else {
+                // Portrait: the keyboard is a 1637-wide canvas scaled to the view
+                // width; its height grows with the fret/chin settings (see
+                // portraitCanvasHeight, kept in sync with keyboard.html computeLayout).
+                val h = (w * portraitCanvasHeight() / 1637.0).toInt()
+                // Transparent so the immersive suggestion strip can fade to reveal the
+                // app/wallpaper behind it (the keys get their own opaque backdrop in CSS).
+                mainView = obtainKeyboardWebView("port", null, opaque = false)
+                c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
+            }
+        }
+        // P8 — CRITICAL: deferFirstLayoutWidthFix() derives mainView's height
+        // from the CONTAINER's width, which in float mode is the whole screen —
+        // it would clobber the float height on the first layout pass. The float
+        // path gets its own one-shot settle instead.
+        if (floatActive) deferFloatWindowSettle() else deferFirstLayoutWidthFix()
         builtLandscape = isLandscape()
+        builtFloat = floatActive
+        // P8 — grow/restore the IME window height to match the mode we just built.
+        applyWindowGeometry()
+        // P8 — CONFIG MUST BE PUSHED HERE, not left to makeKeyboardWebView's
+        // onPageFinished. A rebuild does not imply a page load: P1.3's
+        // obtainKeyboardWebView can adopt a PRE-WARMED WebView whose page already
+        // finished loading (prewarmWebView loadUrl()s immediately, and the float
+        // build's ("port", null, opaque=false) tuple matches the spare exactly),
+        // in which case onPageFinished has ALREADY fired — with a configJson built
+        // before floatActive was known. The keyboard would then run with
+        // CFG.floatMode disagreeing with reality, which silently defeats
+        // computeLayout()'s `!CFG.floatMode` one-handed suppression (keyboard.html
+        // calls that "mandatory, not a nicety") and inverts the Float tab's
+        // toggle. Pushing unconditionally makes the config authoritative and
+        // removes the dependence on an unsequenced page-load callback: on a
+        // genuinely fresh page this is a silent no-op (`typeof
+        // applyConfig==='function'&&`) and onPageFinished — which rebuilds the
+        // JSON at fire time, so it sees the same floatActive — still covers it.
+        pushConfig()
         // Phase 5: resolve on-device AI support in the background; when it lands,
         // re-push config so the keyboard reveals its AI surfaces (no stub UI until then).
         AiEngine.get(this).checkSupport { ok -> if (ok) handler.post { pushConfig() } }
@@ -2086,6 +3446,12 @@ class HorizKeebService : InputMethodService() {
         val before = ic.getTextBeforeCursor(1, 0)?.toString() ?: ""
         val prefix = if (before.isNotEmpty() && !before.endsWith(" ") && !before.endsWith("\n")) " " else ""
         ic.commitText(prefix + text, 1)
+        // P8.1 — dictation THROUGH this keyboard is authored by it. (keyboard.html's
+        // typedBuffer misses this path entirely, which is one of the reasons the
+        // ledger is a fresh Kotlin-side store rather than a re-use of typedBuffer.)
+        // Note startVoice() is already refused while currentPrivateMode is set, so
+        // this can only ever run in a non-private field; noteAuthored re-checks anyway.
+        noteAuthored(prefix + text)
     }
 
     private val voiceListener = object : android.speech.RecognitionListener {
@@ -2126,6 +3492,10 @@ class HorizKeebService : InputMethodService() {
      * gap after such a change. No-op in landscape (fixed-proportion canvas).
      */
     private fun relayoutPortraitHeight() {
+        // P8 — MUST precede the isLandscape() bail: the floating keyboard uses
+        // the portrait canvas in landscape too, so the landscape short-circuit
+        // below would skip its relayout entirely.
+        if (floatActive) { relayoutFloat(); return }
         if (isLandscape()) return
         val v = mainView ?: return
         // P3.1 — same real-width preference as populateInputView (see
@@ -2139,6 +3509,24 @@ class HorizKeebService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // P8.1 — FIRST, and specifically BEFORE currentPrivateMode is recomputed
+        // below. Anything still pending belongs to the field we are leaving, and
+        // currentPrivateMode is sticky (nothing resets it on unfocus), so at this
+        // instant it still describes THAT field — which is the privacy state a
+        // pending capture must be judged against. Recompute first and a deletion
+        // made in an ordinary field would be judged by the incoming field's
+        // policy: silently dropped when tapping into a password box, and (far
+        // worse in principle, though pushRecoveryLocked re-checks and would still
+        // refuse) judged permissive when leaving one. Then drop the ledger: a new
+        // or restarted field means we no longer know what precedes the caret.
+        // NOTE this is a pure clear, not a leave-capture — the leave capture
+        // belongs to onFinishInput/onFinishInputView(true), which have already run
+        // by now in every real field-switch and app-switch.
+        clearAuthored()
+        // P8.1 — pick up a Settings change to `recovery_window`. Field focus is
+        // where every other setting in this service lands too (there is no
+        // OnSharedPreferenceChangeListener anywhere in this file).
+        refreshRecoveryTtl()
         // Number/phone fields stay on the normal QWERTY — its alt-glyph layer
         // already carries the digits, which the user prefers over the old squished
         // T9-style numpad. (Numpad removed; the layout never auto-switches.)
@@ -2149,11 +3537,26 @@ class HorizKeebService : InputMethodService() {
         currentCodeMode = CODE_PACKAGES.any { pkg.contains(it) }
         // P2.1 — recompute the privacy gate on every field focus change.
         currentPrivateMode = computePrivateMode(info)
+        // P8.1 — recovery entries are scoped to the app that produced them, so the
+        // focused package is part of the field state. Set in exactly the same
+        // place, and for exactly the same reason, as currentPrivateMode above:
+        // BOTH describe the field being entered, and both must land AFTER the
+        // clearAuthored() at the top of this method, which seals a capture that
+        // still belongs to the field being LEFT.
+        currentFieldPkg = pkg
         // Reuse the existing docked WebView across input restarts (e.g. pressing
         // "send" restarts the field) — rebuilding it reloaded the page and caused a
         // visible flash. Only rebuild on first show or a real orientation flip;
         // otherwise just re-apply config (mode/code) and clear the field buffer.
-        if (mainView == null || builtLandscape != isLandscape()) {
+        // P8 — `builtFloat != floatWanted()` is a deliberately MINIMAL extension
+        // of this gate (not a builtLandscape → KbMode enum refactor): this line
+        // is on the typing-reliability critical path, and getting it wrong means
+        // either a rebuild flash on every "press send" restart or a mode change
+        // that never takes. It is also the ONLY thing that makes the Settings
+        // toggle take effect — this service has no SharedPreferences change
+        // listener, so settings land at the next field focus — and the only
+        // thing that drops float when TalkBack is switched on mid-session.
+        if (mainView == null || builtLandscape != isLandscape() || builtFloat != floatWanted()) {
             populateInputView()
         } else {
             // Reused view: RE-PUSH the full config first, so any settings changed in
@@ -2169,6 +3572,12 @@ class HorizKeebService : InputMethodService() {
                     "typeof onFieldStart==='function'&&onFieldStart('$currentInputMode',$currentCodeMode)", null)
             }
         }
+        // P8 — the one place guaranteed to run AFTER the input view is attached
+        // to its window, on both the rebuild and the reuse path. That is what
+        // makes the window height correct regardless of whether setInputView()
+        // replaced the LayoutParams we set in onCreateInputView (unverifiable
+        // offline — no AOSP sources here — so the design does not depend on it).
+        applyWindowGeometry()
         // Tell the keyboard the field's action so the Enter key shows the right glyph.
         pushFieldAction(info)
         // P2.1 — push the privacy gate so JS can show the indicator and hide/disable
@@ -2232,6 +3641,27 @@ class HorizKeebService : InputMethodService() {
         candidatesStart: Int, candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        // P8.1 — the caret moved. Unless one of OUR OWN ledger-affecting edits just
+        // caused it, we no longer know what precedes it, so the ledger is dropped.
+        // Uses the recovery block's own clock, NOT lastSelfEditMs: deleteWord /
+        // deleteLine / clearField / keyCombo never stamp lastSelfEditMs (a
+        // pre-existing coherence bug, deliberately observed-not-fixed here — see
+        // §11.7 — because stamping it would suppress onCursorContext and change
+        // existing autocap/suggestion behaviour). Placed BEFORE the `mainView ?:
+        // return` below on purpose: the ledger is Kotlin state and must stay honest
+        // even when there is no WebView left to notify.
+        // recoveryArmed() FIRST, and not merely for symmetry with the capture
+        // hooks: lastLedgerEditMs is only stamped INSIDE them, i.e. behind their
+        // own recoveryArmed() gate, so with the feature off (the shipped default)
+        // it stays 0 forever and the staleness test below is vacuously true —
+        // clearAuthored()'s synchronized block would then run on every single
+        // onUpdateSelection, which the framework dispatches per keystroke, ahead
+        // of the pre-existing lastSelfEditMs early return. Measurably free, but
+        // dead code in the shipped configuration and not what PERF_BUDGETS.md
+        // describes. Skipping is SAFE: nothing can append to the ledger while
+        // disarmed (all three note* hooks share this gate), and disarming via
+        // refreshRecoveryTtl() wipes, so there is provably nothing to clear.
+        if (recoveryArmed() && System.currentTimeMillis() - lastLedgerEditMs >= 250) clearAuthored()
         if (System.currentTimeMillis() - lastSelfEditMs < 250) return   // our own edit
         val v = mainView ?: return
         val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
@@ -2244,10 +3674,19 @@ class HorizKeebService : InputMethodService() {
         // Orientation may have flipped — rebuild the docked view and re-place overlays.
         hideOverlay()
         populateInputView()
+        // P8 — the container's LayoutParams can be re-applied by the framework
+        // as part of the configuration change; re-assert the window height once
+        // the dust settles. populateInputView() already called it synchronously.
+        handler.post { applyWindowGeometry() }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        // P8.1 — `finishingInput` is what disambiguates "the user is LEAVING this
+        // field" (true) from "the keyboard was merely hidden, the field still has
+        // focus" (false). Until now this parameter was ignored. Only the former is
+        // a leave; a hide is not a loss and captures nothing.
+        if (finishingInput) captureFieldLeave()
         hideOverlay()
         stopJoyRepeat()
         stopAmbientGlyph()
@@ -2261,6 +3700,13 @@ class HorizKeebService : InputMethodService() {
 
     override fun onFinishInput() {
         super.onFinishInput()
+        // P8.1 — the correct "leaving this field" hook: it fires on app-switch and
+        // on field-switch, but NOT on a mere keyboard hide. Capturing at both this
+        // and onFinishInputView(true) is deliberate and idempotent — an app-switch
+        // fires both, and captureFieldLeave() clears the ledger, so the second call
+        // finds nothing and does nothing. Belt and braces, because a field-switch
+        // within an app typically fires only this one (the input view stays up).
+        captureFieldLeave()
         stopJoyRepeat()
     }
 
@@ -2276,6 +3722,10 @@ class HorizKeebService : InputMethodService() {
         runCatching { unregisterReceiver(powerSaveReceiver) }
         hideOverlay()
         stopAmbientGlyph()
+        // P8.1 — the recovery buffer is process memory, so IME death already takes
+        // it; this is the explicit form of the promise the Settings hint makes
+        // ("cleared whenever the keyboard restarts"). Promises should be executable.
+        wipeRecovery()
         runCatching { soundPool?.release() }; soundPool = null
         clipListener?.let { l -> runCatching { clipManager()?.removePrimaryClipChangedListener(l) } }
         clipListener = null
@@ -2493,7 +3943,14 @@ class HorizKeebService : InputMethodService() {
         if (warmWebView != null) return
         val am = getSystemService(ACTIVITY_SERVICE) as? android.app.ActivityManager
         if (am?.isLowRamDevice == true) return
-        val mode = if (isLandscape()) "landport" else "port"
+        // P8 — a floating keyboard is always the portrait canvas, in either
+        // orientation, so pre-warm "port" whenever floating is wanted. `opaque`
+        // stays a PURE FUNCTION OF MODE on purpose: float uses opaque = false
+        // exactly like docked portrait, which keeps obtainKeyboardWebView's
+        // (mode, side, opaque) reuse tuple matching across a float↔dock toggle
+        // and leaves warmWebViewOpaque's never-reset quirk latent rather than
+        // activating it.
+        val mode = if (floatWanted() || !isLandscape()) "port" else "landport"
         val opaque = mode == "landport"
         runCatching {
             warmWebView = makeKeyboardWebView(mode, null, opaque, ctx = applicationContext)
@@ -2542,6 +3999,12 @@ class HorizKeebService : InputMethodService() {
         val wasLeft = crashed === leftStrip
         val wasRight = crashed === rightStrip
         val dockedLayoutParams = crashed.layoutParams
+        // P8 — in floating mode the keyboard WebView's parent is floatFrame, not
+        // rootContainer. Capture the real parent so the replacement goes back
+        // where the dead one was; combined with dockedLayoutParams (which in
+        // float mode already carries the frame-relative width/height/topMargin),
+        // POSITION AND SIZE SURVIVE A RENDERER CRASH for free.
+        val crashedParent = crashed.parent as? ViewGroup
 
         if (wasLeft || wasRight) {
             runCatching { windowManager.removeView(crashed) }
@@ -2568,8 +4031,12 @@ class HorizKeebService : InputMethodService() {
         when {
             wasMain -> {
                 mainView = fresh
-                rootContainer?.addView(fresh, dockedLayoutParams ?: FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                // P8 — crashedParent is floatFrame while floating, rootContainer
+                // when docked. Hard-coding rootContainer here would re-add the
+                // fresh view as a full-width SIBLING of the float frame.
+                (crashedParent ?: rootContainer)?.addView(fresh, dockedLayoutParams
+                    ?: FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
             wasLeft -> {
                 leftStrip = fresh
@@ -2762,6 +4229,14 @@ class HorizKeebService : InputMethodService() {
         val personalize  = p.getBoolean("personalize_on", true)   // P6.1 — learn from committed words
         val localProof   = p.getBoolean("proofread_on", true)     // P6.2 — deterministic proofread chip
         val touchCal     = p.getBoolean("touch_cal_on", true)     // P6.4 — adaptive touch calibration
+        // P8.1 — typed-content recovery window ("off"|"60s"|"5m", default "off").
+        // Unlike clipExpiry above, JS DOES act on this one: it picks between the
+        // Recovery tab's live list and its "turn this on in Settings" explainer.
+        // Enforcement is entirely server-side regardless (recoveryArmed() /
+        // purgeExpiredRecoveryLocked()); this key is a rendering hint, not a gate.
+        val recoveryWin  = (p.getString("recovery_window", "off") ?: "off")
+        // P8 — read straight from the pref; see the emit site below for why.
+        val floatPresetCfg = (p.getString("float_preset", "2")?.toIntOrNull() ?: 2).coerceIn(0, 2)
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
@@ -2773,7 +4248,19 @@ class HorizKeebService : InputMethodService() {
             """"portCursor":"$portCursor","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"editIcon":$editIcon,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,"reducedMotion":$reducedMotion,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,"clipExpiry":"$clipExpiry",""" +
-            """"personalize":$personalize,"localProofread":$localProof,"touchCal":$touchCal,""" +
+            """"personalize":$personalize,"localProofread":$localProof,"touchCal":$touchCal,"recoveryWindow":"$recoveryWin",""" +
+            // P8 — deliberately the RUNTIME floatActive, not the float_mode pref:
+            // JS uses this to suppress one-handed mode, and that suppression must
+            // match what is actually on screen (the pref can be on while policy —
+            // TalkBack, fallback mode — has us docked).
+            //
+            // floatPreset conversely reads the PREF, not the floatPreset field:
+            // onStartInputView's reuse path calls pushConfig() BEFORE
+            // relayoutPortraitHeight() → relayoutFloat() → loadFloatPrefs(), so
+            // the field can be one push stale after a Settings-side change. The
+            // pref is the single source of truth for both this and the Kotlin
+            // chrome bar (see loadFloatPrefs for why it's a String pref).
+            """"floatMode":$floatActive,"floatPreset":$floatPresetCfg,""" +
             """"inputMode":"$currentInputMode"}"""
     }
 

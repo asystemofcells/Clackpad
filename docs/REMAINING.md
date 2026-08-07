@@ -13,6 +13,14 @@ clean, but only static-verified — not run. Full steps are in
 device verification:
 
 - P0.3 latency baseline capture (cold start / touch→char / frame / glide spans)
+- **P8.1 typed-content recovery buffer — the whole privacy-gating matrix.**
+  `docs/MANUAL_TEST_CHECKLIST.md` §10.1 is a *precondition*, not a regression
+  pass: `docs/ARCHITECTURE_NOTES.md` §11.5's re-entry checklist made real-device
+  verification of the masking/gating a condition of building this at all, and it
+  is the one item of the six that could not be met here. Nothing is captured in a
+  password field, an incognito tab, or a P2.4 force-incognito app **by
+  construction and by source-level test, but not by observation.** Default-OFF is
+  the mitigation, not a substitute.
 - P1.1 renderer-crash recovery (1st/2nd rebuild-in-place, 3rd→permanent fallback)
 - P1.2 fallback keyboard (visual/interactive correctness of `FallbackKeyboardView`)
 - P1.3 WebView pre-warm (actual cold-start improvement; **resident-memory delta — if a real device shows the pre-warmed WebView costing more than ~20MB RSS over baseline, that needs to come back for a decision per the plan's own stated threshold, not ship silently**)
@@ -21,7 +29,7 @@ device verification:
 - P3.2 predictive-back navigation in `SettingsActivity` (nested-section back, home-screen back) — functionally identical to the pre-P3.2 `onBackPressed()` path on this build (see below), so risk is low, but unverified interactively in this environment
 - P4.1 TalkBack support — the entire manual TalkBack pass in
   `docs/MANUAL_TEST_CHECKLIST.md`'s Phase 4 section. `scripts/a11y_audit.mjs`
-  (wired into `npm test` via `tests/a11y-audit.test.js`, baseline 23) is a
+  (wired into `npm test` via `tests/a11y-audit.test.js`, baseline 21) is a
   static heuristic only, not proof a screen reader can actually use this
   keyboard — treat P4.1 as unverified until a human runs the checklist on a
   real device.
@@ -73,6 +81,25 @@ device verification:
   the animations, and that the new opt-out toggle actually suppresses it,
   needs a real device. Full steps in `docs/MANUAL_TEST_CHECKLIST.md`'s new
   Phase 7 section.
+- **P8 floating keyboard mode — the largest unverified item in this list, and
+  the only one that touches a new framework surface.** The whole design rests
+  on `onComputeInsets` reporting `contentTopInsets = visibleTopInsets =
+  <window height>` while floating, so host apps neither resize nor pan for a
+  floating keyboard. That is the documented purpose of the field, the
+  framework's own default uses the same value when the input view is hidden,
+  and every shipping third-party floating IME (Gboard, Samsung, SwiftKey)
+  demonstrably achieves this with no `SYSTEM_ALERT_WINDOW` grant — but
+  `ImeInsetsSourceProvider` was rewritten in Android 11 and **nothing here has
+  ever run on hardware.** `docs/MANUAL_TEST_CHECKLIST.md`'s Phase 8 §1 is a
+  go/no-go gate that must pass before anything else in that section is worth
+  running. Mitigating context: the feature is opt-in and default-off, the
+  docked path is `super()` plus one boolean test per traversal, and a bad
+  outcome is "apps lay out oddly while a keyboard the user deliberately turned
+  on is floating" — recoverable in one tap, not an `InputConnection` failure.
+  Also unverified and device-only: touch fall-through timing on the first tap
+  after show, OEM IME-window height clamps, split-screen touchable-region
+  cropping, gesture-nav `NavigationBarController` interaction, and the
+  full-screen-translucent-surface battery/thermal cost.
 
 **`npm test` coverage added this phase**: `tests/layouts.test.js` — a
 regression guard (not just a one-off check) that pulls the `LAYOUTS`
@@ -109,12 +136,23 @@ builder), landscape split halves (`mkLPKey`, `buildLandPort`/
 UI — clipboard history cards, the pin/delete controls added in P2.3, the
 GIF grid, the symbols-tab grid, the voice-dictation mic, and the
 Settings-preview-only chin-sticker drag editor. `scripts/a11y_audit.mjs`
-currently reports 23 interactive-looking elements without role/aria-label,
-all inside this panel (see `tests/a11y-audit.test.js`'s `BASELINE = 23` —
+currently reports 21 interactive-looking elements without role/aria-label,
+all inside this panel (see `tests/a11y-audit.test.js`'s `BASELINE = 21` —
 a regression guard so this number can't silently grow, not a target to
 leave alone). This is real, sizeable follow-up accessibility work for
 whoever picks up the tools panel next — it was out of scope here only
 because P4.1's own task list didn't name it, not because it doesn't matter.
+
+**23 → 21, and a warning about what the number can and cannot tell you.** The
+P8/P8.1 review follow-up labelled the panel's **tab factory** (`mkTab` in
+`buildClipboard`), which carries all nine tabs at once. Worth internalising
+before trusting this baseline again: the audit keys on the **variable name** an
+element is built under, so every tab collapsed into a single `t` finding — which
+means P8 and P8.1 each added a new interactive tab node ('Float', 'Recovery')
+and the count could not move. A flat count is not evidence that new elements are
+labelled. The remaining 21 are genuinely distinct nodes (clip cards' pin
+control, the GIF/symbol grids, the search box, the voice mic, the sticker drag
+editor), and they are still the deferred work described above.
 
 Also explicitly deferred per the plan's own text ("expose the P5 editing
 commands as labeled buttons when a screen reader is active"): Phase 5
@@ -146,48 +184,125 @@ the real P5-commands-as-buttons work is blocked on Phase 5 landing first.
   floor — out of scope for a CSS-only fix. See the worked numbers in
   `docs/ARCHITECTURE_NOTES.md` §6.6.
 
+## P8 follow-ups — found while building floating mode, deliberately not fixed there
+
+- **P8.1: `deleteWord` / `deleteLine` / `clearField` / `keyCombo` /
+  `commitVoiceText` never set `lastSelfEditMs`.** Consequence:
+  `onUpdateSelection`'s 250 ms self-edit guard does not fire after any of them,
+  so `onCursorContext` clobbers `keyboard.html`'s `typedBuffer` with
+  post-operation *field* content (≤80 chars). A pre-existing coherence bug
+  affecting autocap and suggestion quality, **observed while building P8.1 and
+  deliberately not fixed there**: stamping `lastSelfEditMs` in those methods
+  would *suppress* `onCursorContext` after them and thereby change existing
+  typing-intelligence behaviour — precisely the kind of change that should not
+  ride along inside an unrelated feature under a "never regress typing
+  reliability" rule. P8.1 itself is immune (it keeps its own
+  `lastLedgerEditMs` clock — see `ARCHITECTURE_NOTES.md` §11.7.6). Fixing it
+  needs its own change, with its own autocap/suggestion testing.
+
+- **The dead `TYPE_APPLICATION_OVERLAY` path is now definitively dead — delete
+  it in a SEPARATE commit.** P8 chose the tall-IME-window strategy and
+  deliberately left `showOverlay()`, `hideOverlay()` (and all six of its call
+  sites), `landParams()`, `canOverlay()`, `leftStrip`, `rightStrip`,
+  `overlayShown`, and `AndroidManifest.xml`'s `SYSTEM_ALERT_WINDOW`
+  declaration exactly as it found them — untouched, so a reviewer of the P8
+  diff never has to verify a "this deletion is behaviour-preserving"
+  equivalence argument on the single most critical file in the app. With P8
+  landed there is now **no plausible future consumer** of that code. Removing
+  it should also drop the permission from the manifest and revisit
+  `SettingsActivity`'s "Allow display over other apps (optional)" checklist
+  row, `statusLine()`'s "Display-over-apps:" line and `setupSig()`'s
+  `canDrawOverlays` component. Do it on its own, with its own review.
+- **Pre-existing WebView leak in `populateInputView`.** `c.removeAllViews()`
+  drops the previous `mainView` **without calling `.destroy()`** — a
+  WebView/renderer-process leak on every rotation and every mode change. This
+  predates P8 (P8 just exercises the path more often, since a float↔dock
+  toggle is a full rebuild) and was left alone deliberately: fixing it means
+  reasoning about destroy-vs-reuse against the warm-WebView pool and the
+  renderer-crash recovery path, which is its own change. The same line also
+  orphans `metricsOverlay` without nulling the field (debug builds only; P8
+  did fix the *removal* side of that, which now uses the view's real parent).
+- **Reload-free rotation while floating** (optimisation, not a bug).
+  `onConfigurationChanged` ignores `newConfig` and does a full
+  `populateInputView()` teardown+rebuild for every configuration change, which
+  reloads the page. Floating already re-derives its size from the shortest
+  display side, so a rotation could in principle skip the rebuild entirely and
+  just re-run `relayoutFloat()` + `applyFloatPosition()` when nothing but the
+  orientation changed. Not attempted: it changes rotation behaviour for the
+  docked path too, and there is no device here to confirm the result.
+- **P8 itself is entirely device-unverified** — see the "Device verification
+  pending" section above and `docs/MANUAL_TEST_CHECKLIST.md`'s Phase 8
+  section. The `contentTopInsets` gate check is the go/no-go item.
+
+## P8/P8.1 adversarial-review follow-up — what was fixed, and what remains open
+
+A three-lens review of the P8 + P8.1 working tree produced six
+major-or-critical findings and four minor/nit ones; **all were addressed** (see
+`ARCHITECTURE_NOTES.md` §11.7.10 and §11.7.5, and `BRIDGE.md`'s follow-up
+changelog entry). Two of them were live privacy defects — foreign text entering
+the authorship ledger through `commitText`, and the buffer being readable across
+apps — and two were first-build-only float defects invisible to any test that
+toggles float on from a running keyboard. New device-only checks landed in
+`MANUAL_TEST_CHECKLIST.md` §1a (cold-start float sizing and `CFG.floatMode`
+staleness), §10.1 #8–#9, §10.2 #13a/#13b/#14a, §10.5 #28a and §10.6 #34a. **All
+of them are unverified**, like everything else in P8/P8.1.
+
+Still open after the follow-up:
+
+- **The `onComputeInsets` degenerate branch is still nearly unreachable**, and
+  therefore still untested. With `floatSizePx()` fixed it should never produce a
+  0-sized frame, so the empty-touchable-region path is a last resort that only a
+  future regression can reach. It is now written explicitly and its comment
+  matches its behaviour, but nobody has seen it run.
+- **`deferFloatWindowSettle()`'s re-arm is bounded at `FLOAT_SETTLE_TRIES = 5`
+  by judgement, not measurement.** If some decor never reports a usable height
+  within five global-layout passes, the float window keeps the DisplayMetrics
+  height estimate — which costs drag range only, never correctness, but the
+  number itself is a guess made without a device.
+- **Recovery entries are scoped by package string equality.** Apps that report
+  no `EditorInfo.packageName` all share the `""` scope. Believed rare and
+  strictly safer than the previous unscoped behaviour, but unverified against a
+  real app that does this.
+
 ## Explicitly deferred / not built, with reasoning
 
-- **P7.3 floating/resizable keyboard mode** — evaluated and deliberately
-  NOT built. Real infrastructure exists (`TYPE_APPLICATION_OVERLAY` +
-  `windowManager.addView`, `SYSTEM_ALERT_WINDOW` already a granted
-  manifest permission with an existing Settings affordance to request it),
-  but a full-file recon found `HorizKeebService.showOverlay()` — the
-  function that actually creates that overlay window — has **zero call
-  sites anywhere in this codebase**. The landscape "overlay" this item's
-  own brief assumed was proven-in-production is in fact dead code; the
-  real, shipping landscape keyboard is fully docked. This is a genuine
-  recon correction, not a restatement of the brief's own framing — it
-  means extending this mechanism for a NEW draggable/resizable mode would
-  mean building on top of never-exercised code, materially riskier than
-  assumed, for a feature class (IME floating windows) that already has a
-  well-known failure mode (touch/focus routing breaking core typing) and
-  in a build environment with no device to verify against before shipping.
-  Full reasoning, including what a future pass would need to do this
-  safely (prove out the existing overlay path for its CURRENT landscape
-  use first, on a real device, before layering anything new on it), in
-  `docs/ARCHITECTURE_NOTES.md` §11.3.
-- **P7.5 undo/content-recovery history** — evaluated and deliberately NOT
-  built. Every existing "derived from typing" store in this app (P6.1
-  learned-word frequency counts, P6.4 geometric touch offsets, P2.2
-  explicitly-user-copied clip history) is a materially weaker/narrower
-  signal than what a real recovery buffer needs: verbatim, recoverable,
-  recently-typed TEXT — the first store of its kind in this app, not an
-  incremental extension of an existing one. Also found: the most available
-  trigger design (snapshot on field blur/switch) would capture the FULL
-  field content, not just what this keyboard typed, which is a bigger and
-  more surprising footprint than intended; and the feature is in tension
-  with itself — a deliberate delete-before-send is a real, common reason
-  text disappears, which this would work directly against. No trigger
-  design was found that's both narrowly correct AND fully reasoned through
-  in the time available, and this build environment has no device to
-  verify the masking/gating actually behaves correctly before shipping —
-  a materially higher-stakes gap for a feature that stores raw content
-  than for P7.3's window-routing risk. Full reasoning, including the bar a
-  future attempt should clear (matching or exceeding `ClipSensitivity.kt`'s
-  existing masking treatment, Kotlin-side privacy gating at the point of
-  capture, exclusion from the Settings backup dump, mandatory device
-  verification before shipping), in `docs/ARCHITECTURE_NOTES.md` §11.5.
+- ~~**P7.3 floating/resizable keyboard mode**~~ — **BUILT as P8.** No longer
+  deferred. Shipped as a repositionable child view inside the IME's own
+  full-height `TYPE_INPUT_METHOD` window, with an `onComputeInsets` override
+  publishing a zero-height content inset plus a `TOUCHABLE_INSETS_REGION`
+  equal to the float frame — **not** the `TYPE_APPLICATION_OVERLAY` route this
+  entry and `ARCHITECTURE_NOTES.md` §11.3 originally sketched. The recon
+  correction recorded here (that `showOverlay()` has zero call sites and the
+  shipping landscape keyboard is fully docked) remains true and is *why* the
+  overlay route was rejected outright rather than merely deprioritised; the
+  chosen route needs **no permission, adds no window, and cannot be defeated
+  by `filterTouchesWhenObscured` or `setHideOverlayWindows`**. Design,
+  rejected alternatives and full risk list: `docs/ARCHITECTURE_NOTES.md`
+  §11.3 (superseded/adjudication) and §12 (what was built).
+  **Caveat that must not be lost: it has never run on a device.** It is
+  opt-in and default-off, and the docked path is untouched, but every item in
+  `docs/MANUAL_TEST_CHECKLIST.md`'s Phase 8 section — starting with the
+  `contentTopInsets` gate check — ships unverified.
+
+- **~~P7.5 undo/content-recovery history — deferred~~ → BUILT as P8.1.**
+  This was deferred with three objections and a six-item re-entry checklist.
+  It has now been built, and the objections were designed against rather than
+  waived. The design that unblocked it: a Kotlin-side **authorship ledger**
+  (`authoredTail`) is the sole data source for every capture, so destructive
+  operations report only a *count* and the buffer **cannot contain text the
+  keyboard did not author — it has no code path that reads the field.** That
+  answers the "a blur snapshot captures the FULL field" objection structurally
+  rather than by filtering. Memory-only (not SharedPreferences, not
+  `localStorage`), 5 entries, 60s/5min TTL, every entry masked, no pinning,
+  **default OFF**. Full record: `docs/ARCHITECTURE_NOTES.md` §11.5 (the
+  objections, answered one by one) and §11.7 (the mechanism);
+  `docs/BRIDGE.md`'s P8.1 changelog entry for the three new methods.
+  **Caveat that must not be lost: re-entry item 5 — real-device verification
+  of the masking and gating — was NOT met.** There is no device or emulator in
+  this build environment. `docs/MANUAL_TEST_CHECKLIST.md` §10 carries that
+  obligation forward; §10.1 in particular is a precondition, not a regression
+  pass, and default-OFF is what makes shipping it unverified defensible.
+
 - **P7.1 full user-programmable custom-remap editor** — the plan's P7.1
   text names this as a possible extension beyond fixed layout presets.
   Evaluated and judged a materially larger, open-ended UI/UX surface (a

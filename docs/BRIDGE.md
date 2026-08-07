@@ -11,7 +11,7 @@ Two implementations exist under the same JS-visible name `"AndroidBridge"`:
 `ARCHITECTURE_NOTES.md` §1.2 for the handful of real divergences). This file
 documents the real bridge; assume Preview no-ops unless noted.
 
-## Current surface (52 methods, +9 as of Phase 5 P5.1, +2 as of Phase 6 P6.1; P5.2/P5.3/P6.2/P6.3/P6.4 add none; Phase 7 adds none — see the Phase 7 entry below)
+## Current surface (59 methods, +9 as of Phase 5 P5.1, +2 as of Phase 6 P6.1, +2 as of Phase 8 (P8), +3 as of Phase 8 (P8.1), +2 as of the P8/P8.1 review follow-up; P5.2/P5.3/P6.2/P6.3/P6.4 add none; Phase 7 adds none — see the Phase 7 entry below)
 
 P2.1 added no new `@JavascriptInterface` methods — it gates four existing
 ones (`textBeforeCursor`, `textAfterCursor`, `aiRewrite`, `aiComplete`,
@@ -44,8 +44,10 @@ changed on the JS/caller side and in Kotlin doc comments only.
 
 | Method | Params → Returns | Throws | Privacy implications |
 |---|---|---|---|
-| `commitText` | `text: String` → `Unit` | — | Commits into whatever field is focused. Deliberately NOT gated on password/incognito fields — the user must still be able to type into a password field; P2.1 gates the *reads* (AI context) and *reactive* features (voice), not committing keystrokes. |
-| `typeKey` | `ch: String` → `Unit` | — | Same as `commitText`, via a real KeyEvent when possible. |
+| `commitText` | `text: String` → `Unit` | — | Commits into whatever field is focused. Deliberately NOT gated on password/incognito fields — the user must still be able to type into a password field; P2.1 gates the *reads* (AI context) and *reactive* features (voice), not committing keystrokes. **P8.1 review follow-up: this is the AUTHORED path.** It calls `noteAuthored()`, i.e. it tells the recovery buffer's authorship ledger "the keyboard typed these characters". Only call it for text the keyboard actually produced — see `commitPastedText`/`restoreChar` for the other two provenances. `tests/recovery-source.test.js` enumerates every `noteAuthored()` call site so a new one is a conscious decision. |
+| `commitPastedText` | `text: String` → `Unit` | — | **P8.1 review follow-up.** Same `InputConnection.commitText` as `commitText`; the only difference is the ledger effect, which is `clearAuthored()` — the same treatment `keyCombo('v')` (system paste) already gets. For text the keyboard did **not** author: the scrub-clear Undo (which puts back `clearField()`'s whole-field snapshot, autofill and pre-existing content included), Clipboard-tab and clip-strip pastes, and Recovery-tab restores. Privacy: strictly *reduces* what the buffer can hold; reads nothing. Emits no `touch2char` sample (a panel tap is not a keystroke). Implemented on `PreviewBridge` as a plain insert — `keyboard.html`'s `commitForeign()` has no `commitText` fallback by design. |
+| `restoreChar` | `ch: String` → `Unit` | — | **P8.1 review follow-up.** The put-back half of swipe-to-delete (`attachSwipeGesture` / `attachLandSwipeDelete` call `deleteBack()` travelling left and this travelling right). Un-records the character from the ledger's still-open coalescing loss instead of sealing it, so a delete that the same gesture immediately reversed leaves no recovery entry. Falls back to ordinary authorship when the character is not the head of the open loss. Privacy: strictly *reduces* what the buffer can hold; reads nothing. Also on `PreviewBridge` as a plain insert. |
+| `typeKey` | `ch: String` → `Unit` | — | Same as `commitText` (including the ledger effect), via a real KeyEvent when possible. |
 | `deleteBack` | — → `Unit` | — | none |
 | `moveCursor` | `steps: Int` → `Unit` | — | none |
 | `moveCursorVert` | `steps: Int` → `Unit` | — | none |
@@ -67,6 +69,8 @@ changed on the JS/caller side and in Kotlin doc comments only.
 | `wordJump` | `dir: Int` → `Unit` | — | none |
 | `setColorway` | `cw: String` → `Unit` | — | Persists a pref (cosmetic only). |
 | `setOneHand` | `mult: Int, side: String` → `Unit` | — | Persists prefs (cosmetic only). |
+| `setFloatMode` | `on: Boolean` → `String` (`"ok"` \| `"screen_reader"` \| `"fallback"`) | — | **P8.** none — reads no field content, never touches the `InputConnection`; only changes the geometry of the IME's *own* window (no new window, no permission). Returns a status token rather than `Unit` so the keyboard can explain a refusal in ONE round trip instead of polling a second bridge call for the reason; that means it runs **synchronously on the WebView JS thread**, so it does only cheap thread-safe checks (`SharedPreferences` read/write; `AccessibilityManager.isTouchExplorationEnabled`, a cheap binder read) and defers all window/view work to `handler.post`. Precedent for a value-returning `@JavascriptInterface`: `clearField()`, `clipHistory()`. Refuses (`"screen_reader"`) while TalkBack/touch exploration is on and (`"fallback"`) while the pure-Kotlin recovery keyboard is engaged — see `floatBlockReason()`. **Not implemented on `PreviewBridge`** (deliberate — see the P8 entry below). |
+| `setFloatPreset` | `i: Int` (0 small · 1 medium · 2 large) → `Unit` | — | **P8.** none. No-op unless currently floating. Mirrors the Kotlin chrome bar's own S/M/L control; the `float_preset` SharedPreferences key (a **String** pref, `"0"`/`"1"`/`"2"`, because `SettingsActivity.carSelect` reads/writes String prefs) is the single source of truth for both surfaces. **Not implemented on `PreviewBridge`.** |
 | `clearField` | — → `String` (old text) | — | Returned text is only used for JS-side undo, held in memory, never persisted or transmitted. |
 | `clipHistory` | — → `String` (JSON array of `{id,text,at,sensitive,pinned}` objects, newest first) | — | **Returns clipboard history contents to JS.** `at` is capture time (epoch ms). `sensitive` (P2.2) is a heuristic classification (`ClipSensitivity.kt`: Luhn-valid card-number-shaped digit runs, bare 4–8 digit OTP-shaped runs, long mixed-case+digit no-whitespace token-shaped strings) the caller MUST render masked (•••• + explicit reveal tap), not plain text — see `keyboard.html`'s `buildClipboard()`. `pinned` (P2.3) is toggled via `clipPin` and exempts the item from expiry (below) — the JS panel sorts pinned items to the top. Expired, non-pinned entries (per the `clip_expiry` setting) are purged server-side before this returns — see `purgeExpiredClips()`. **P2.2: nothing is captured into this store at all while the field focused when the copy happened is in `currentPrivateMode`** — see `pushClip()`'s privacy note for the important caveat that this listener is global and not always attributable to a specific field. |
 | `clipDelete` | `id: String` → `Unit` | — | Mutates clipboard history. **P2.2: parameter changed from the clip's raw text to its `ClipItem.id`** (ids are stable per-capture, independent of text, so this also works correctly on masked/sensitive entries the caller never displayed in plain text). |
@@ -96,6 +100,9 @@ changed on the JS/caller side and in Kotlin doc comments only.
 | `moveCursorLine` | `direction: Int (-1/1)` → `Unit` | — | **P5.1.** Home/End (`KEYCODE_MOVE_HOME`/`MOVE_END`, no modifier) — jumps to the start/end of the current line. Kept separate from `moveCursorBy`'s "line" granularity (which means vertical line-to-line movement, matching `moveCursorVert`) rather than overloading that enum with a fifth meaning. |
 | `pageScroll` | `direction: Int (-1/1)` → `Unit` | — | **P5.1.** Page Up/Down (`KEYCODE_PAGE_UP`/`PAGE_DOWN`). Plain short `EditText`s have no "page" concept and will likely ignore this harmlessly; aimed at code editors, browsers, and other apps with real scrollable multi-page text. |
 | `getSelectionInfo` | — → `String` (JSON `{start,end,hasSelection,lineStart,lineEnd}`) | — | **P5.1.** Read-only display data for the editing overlay — `start`/`end` are the focused app's own `ExtractedText.selectionStart/End` reported as-is (not a verified true absolute document offset); `lineStart`/`lineEnd` are in that same coordinate space. All fields are `-1`/`false` (explicit "unknown", never a guessed `0`) if the app won't answer `getExtractedText`. Never gated on `currentPrivateMode` — returns only integers/booleans, never field text. **Never feed these numbers into a `setSelection` call** — use the other P5.1 methods to actually move/extend selection. |
+| `recoveryHistory` | — → `String` (JSON array of `{id,text,at,kind}`, newest first) | **No** | **P8.1.** The in-memory typed-content recovery buffer. `at` = capture time (epoch ms); `kind` is `"delete"` or `"leave"` and drives the card's footer wording only. Seals any still-open coalescing loss and purges expired entries before returning — one of the sweep points (capture / read / field-leave, plus a scheduled sweep armed on each push; see the review-follow-up entry below). **SCOPED TO THE FOCUSED APP:** only entries captured in the currently focused field's package are serialised — a draft typed in one app is invisible (and therefore un-insertable) from inside another. The source package is never *displayed*; it is a filter, not a label. **Reads no field text: the entries come from a Kotlin-side authorship ledger, and no capture site in the P8.1 block calls `getExtractedText`/`getTextBeforeCursor`/`getTextAfterCursor`** (guarded by `tests/recovery-source.test.js`). The caller MUST render **every** entry masked with an explicit reveal tap — unlike `clipHistory()` there is no per-item `sensitive` flag, because there is no unmasked case: every entry is verbatim text the user typed and did *not* choose to save. **Returns `[]` while `currentPrivateMode` is true.** This deliberately breaks with `learnedWords()`/`clipHistory()`'s "reads of already-vetted past data are ungated" convention — see the changelog entry below for why. Entries are not deleted by the gate; they reappear on leaving the private field, subject to TTL. **Returns `[]` when `recovery_window` is `"off"` (the default).** |
+| `recoveryDelete` | `id: String` → `Unit` | No | **P8.1.** Forgets one entry by its `RecoveryItem.id` — locally generated, never derived from the text (same rationale as `ClipItem.id`), so this works on an entry the caller has only ever displayed masked. |
+| `recoveryClear` | — → `Unit` | No | **P8.1.** Wipes the whole buffer, including the open coalescing window and the live ledger. Unscoped and unconditional, matching `clipClear()`'s "deliberate, explicit, user-initiated wipe-everything" framing. There is no pinning to exempt anything from it, by design. |
 
 **None flagged as unused** — every method has at least one JS call site
 (cross-checked in Phase 0 recon, or added alongside its caller this phase).
@@ -620,3 +627,289 @@ table above.
   at all, by construction — there was nothing to break either way, but
   worth confirming explicitly for a doc that already made the same claim
   about `localStorage` stores staying out of the dump).
+
+- **Phase 8 (P8) — floating keyboard mode: +2 methods
+  (`setFloatMode`, `setFloatPreset`), zero new Kotlin→JS pushes.**
+  This is the item the Phase 7 entry above recorded as "evaluated and
+  deliberately NOT built" (P7.3); it is now built, by a **different
+  mechanism** than `docs/ARCHITECTURE_NOTES.md` §11.3 originally
+  prescribed. Both new rows are in the table above. The reasoning, since
+  this file documents *why*, not just *what*:
+
+  1. **Why a tall IME window instead of a `TYPE_APPLICATION_OVERLAY`
+     window.** §11.3's original sketch was a second, separate
+     `FLAG_NOT_FOCUSABLE` overlay window. That was rejected outright, and
+     not kept as a fallback either. An overlay would (a) need the
+     `SYSTEM_ALERT_WINDOW` grant, so the feature simply would not exist
+     for users who decline it — and on several OEM ROMs
+     `Settings.canDrawOverlays()` can report *granted* while the vendor
+     still silently blocks the window, which is undetectable at runtime;
+     (b) be suppressible by any foreground app calling
+     `Window.setHideOverlayWindows(true)`, making the keyboard invisible
+     while the IME still believes it is shown; and — decisively — (c)
+     make **every host-app view with `filterTouchesWhenObscured` drop
+     ALL touches** while a non-trusted overlay overlaps its window
+     (banking, payments, MDM, password managers). `setTrustedOverlay()`
+     needs `INTERNAL_SYSTEM_WINDOW`, which a third-party IME can never
+     have. That failure mode presents as "typing works, but the app's
+     Confirm button silently does nothing" — maximally confusing, and
+     created *wholly* by the overlay strategy. The shipped design instead
+     keeps everything inside the framework-owned `TYPE_INPUT_METHOD`
+     window (which the input dispatcher already trusts), grows that
+     window to full display height while floating, and overrides
+     `onComputeInsets` to publish `contentTopInsets = visibleTopInsets =
+     windowHeight` plus `TOUCHABLE_INSETS_REGION` = the float frame. Net
+     result: **no new permission, no second window to leak, no
+     `filterTouchesWhenObscured` hazard, and "no window left on screen"
+     is satisfied by construction rather than by a teardown checklist.**
+     The one and only fallback is the ordinary docked keyboard.
+
+  2. **Why the chrome bar (drag / dock / S·M·L) is Kotlin
+     (`FloatChromeView.kt`) and not HTML.** An HTML drag handle would
+     need a bridge round-trip per `pointermove`, on the WebView's
+     JS-bridge thread, feeding back into the very element whose position
+     is changing — a jitter-prone feedback loop plus per-frame bridge
+     traffic on a codebase whose hard rule is "never regress typing
+     latency". `MotionEvent.getRawX/getRawY` are screen coordinates and
+     are therefore unaffected by the frame moving underneath the finger;
+     a JS drag would also have to fight `attachSwipeGesture` and the
+     `orbEngaged` suppression global. The accepted cost: the bar is
+     painted by Kotlin, so it tracks only the `glow_color` accent, not
+     every theme token.
+
+  3. **Why NO new Kotlin→JS push was added.** `floatMode` and
+     `floatPreset` ride the existing `applyConfig` payload, exactly as
+     `oneHandMult` already does, and `pushConfig()` already fires on
+     every mode change and every field focus. Note `"floatMode"` is
+     emitted from the **runtime** `floatActive` field, not from the
+     `float_mode` pref: JS uses it to suppress one-handed mode, and that
+     suppression must match what is actually on screen (the pref can be
+     on while policy — TalkBack, recovery mode — has us docked).
+     `"floatPreset"` is the pref.
+
+  4. **Why `setFloatMode` returns a value while `setFloatPreset` does
+     not.** Turning floating *on* can be refused for reasons the
+     keyboard cannot see (TalkBack active, recovery keyboard engaged).
+     Returning `"ok" | "screen_reader" | "fallback"` lets `toggleFloating()`
+     `flashMsg()` the actual reason in one call instead of adding a second
+     "why not?" bridge method. A preset change can never be refused —
+     it is a no-op when not floating — so it stays a fire-and-forget
+     `handler.post`, like every other setter here.
+
+  5. **Why `PreviewBridge` deliberately omits both.** This is a knowing
+     deviation from this file's "assume Preview no-ops unless noted"
+     rule, called out so a future reader does not "fix" it: the absence
+     of `bridge.setFloatMode` is *the mechanism* that hides the
+     keyboard's new Float tab in the Settings live preview and the
+     home-screen showcase (`const canFloat = !!(bridge &&
+     bridge.setFloatMode)` in `buildClipboard`). There is no IME window
+     to float inside an Activity, so a no-op stub would render a dead
+     tab. `KbConfig.buildPreviewJson` still hard-codes
+     `"floatMode":false,"floatPreset":2` — the two-builder invariant
+     requires the preview to emit every key the service does.
+
+  6. **`CFG.floatMode` suppresses one-handed mode in `computeLayout()`
+     without altering the `one_hand_mult` pref**, so docking restores the
+     user's multiplier untouched. This is done in JS (`OH_W =
+     (CFG.oneHandMult>0 && !CFG.floatMode) ? … : 0`), *not* by coercing
+     `oneHandMult` to 0 in the config JSON, so the JSON never lies about
+     a stored pref. It is mandatory, not cosmetic: the two narrowings
+     compose multiplicatively (one-handed narrows inside the 1637 canvas,
+     floating narrows the canvas's rendered width), and `oneHandMult=4`
+     at preset S would give ~19dp keys. The hand icon stays in the strip
+     (`placeFi` lays it out on a fixed 6-slot pixel grid, so hiding one
+     would leave a hole) but is inert and explains itself via `flashMsg`.
+
+- **Phase 8 (P8.1) — typed-content recovery buffer: +3 methods
+  (`recoveryHistory`, `recoveryDelete`, `recoveryClear`), zero new
+  Kotlin→JS pushes, and — deliberately — zero capture methods.**
+  This is the item `docs/ARCHITECTURE_NOTES.md` §11.5 recorded as
+  "evaluated and deliberately NOT built", with three objections and a
+  six-item re-entry checklist. It is now built; §11.5 has been rewritten
+  to answer each objection directly, and §11.7 documents the mechanism.
+  All three rows are in the table above. The reasoning:
+
+  1. **Why the buffer's content comes only from an authorship ledger, and
+     never from a field read.** Every earlier sketch captured *the text
+     that was disappearing from the field* and then filtered it for
+     provenance — which is what generated §11.5's objection 3 ("a blur
+     snapshot captures the field's FULL current content, including text
+     pasted, autofilled, or already present before this keyboard ever
+     touched it"). That ordering cannot be repaired: a filter you *apply*
+     is a filter someone can forget to apply. P8.1 inverts it. A Kotlin
+     `authoredTail` records what this keyboard commits, and destructive
+     operations donate no text at all — they report a **count**, and the
+     characters are taken off the ledger's tail. The consequence is
+     structural rather than procedural: **the buffer cannot contain text
+     the keyboard did not author, because it has no code path that reads
+     the field.** Not one capture site calls `getExtractedText`,
+     `getTextBeforeCursor`, or `getTextAfterCursor` — asserted by
+     `tests/recovery-source.test.js` so a later refactor cannot quietly
+     undo it. The single exception where a caller passes text *in* is
+     `deleteBack`'s selection branch, and there the text is not trusted
+     as content: it is captured only if `authoredTail.endsWith(sel)`,
+     which is a provenance proof, not a heuristic.
+
+  2. **Why the buffer is Kotlin process memory — not SharedPreferences,
+     not a second prefs file, not `localStorage`.** Re-entry items 3
+     (gate in Kotlin at the point of capture) and 4 (stay out of
+     `configJson()`'s dump) pull in *opposite* directions for any
+     SharedPreferences-backed design: Kotlin-side capture implies
+     `clackpad_prefs`, and `configJson()`'s unscoped `prefs.all` loop
+     then exports it — which is exactly what already silently happens to
+     `clip_history`. Memory-only makes the two requirements the *same*
+     requirement, with nothing left for a future maintainer to remember.
+     This extends P6.4/P7.2's "exclusion by choosing storage the dump
+     physically cannot see" principle one step further than
+     `localStorage`, which survives reboot; process memory does not. The
+     real cost is named in §11.7.2: an OS low-memory kill of the IME
+     empties the buffer, and IMEs are restarted routinely. That is
+     accepted — "the keyboard restarted, so the buffer is empty" reads as
+     a privacy feature because it is one.
+
+  3. **Why no capture bridge method exists.** JS never initiates a
+     capture. All capture is Kotlin-side, inside the `handler.post` each
+     destructive method was already using, so `currentPrivateMode` is the
+     real *and only* boundary — re-entry item 3 satisfied with no JS weak
+     link. `keyboard.html`'s own doctrine comment labels JS-side gates
+     "best-effort"; here there is no JS gate to be best-effort *about*,
+     because there is nothing for JS to call.
+
+  4. **Why `recoveryHistory()` IS private-mode-gated where `learnedWords()`
+     is not.** This is a deliberate divergence from a documented
+     convention and is recorded as such. `learnedWords()` and
+     `clipHistory()` are ungated on the stated grounds that reads of
+     already-vetted *past* data are safe — but those return a
+     frequency-ordered word list and explicitly-copied text respectively.
+     This one returns **reconstructable prose, for display**, and
+     painting recovered plaintext on screen while a password or incognito
+     field is focused is the single context this app's posture is most
+     careful about. The entries are not *deleted* by the gate — that
+     would punish the user for tapping into a password box — they simply
+     become invisible until the private field is left. `keyboard.html`
+     independently drops the Recovery tab under `PRIVATE_MODE`, the same
+     "nothing to tap through to" treatment the AI tab gets; the Kotlin
+     gate is the real one.
+
+  5. **Why there is no pin, unlike `clipPin`.** The TTL *is* the safety
+     property of this store. `clipPin`'s own kdoc reasons that pinning
+     lets "a secret quietly outlive its expiry window" and therefore
+     refuses to pin an unrevealed sensitive clip — here that risk applies
+     to **every** entry, since none of them is text the user chose to
+     save, so the escape hatch is not built at all rather than built and
+     restricted. `recoveryClear()` correspondingly has nothing to exempt.
+
+  6. **Why zero added IPC on the delete path.** `PERF_BUDGETS.md` and
+     `reportTouch2Char` exist to protect the 26 ms backspace auto-repeat
+     floor (~38 deletes/second). A capture that re-fetched the deleted
+     characters via `getTextBeforeCursor(1,0)` would add ~38 synchronous
+     binder round trips per second to the hottest path in the app. The
+     deleted text is read from the ledger instead, and every hook rides a
+     `handler.post` that was already happening — **no new `handler.post`,
+     no new IPC, on any path**. Likewise `deleteWord`/`deleteLine` needed
+     no widening of `BoundScan`: a length is all the ledger requires.
+
+  7. **Why the recovery state takes a lock when `clipHistory` does not.**
+     Bridge methods run on the WebView's JS binder thread while ledger
+     mutation runs on the main thread, so the two genuinely race.
+     `clipHistory`'s `ArrayDeque` is read cross-thread with no
+     synchronization at all; rather than replicate that, all recovery
+     state is guarded by one uncontended `synchronized(recoveryLock)`.
+     A few nanoseconds on an uncontended monitor is nowhere near the
+     typing budget. Flagged here as an **intentional improvement on the
+     neighbouring precedent**, not an inconsistency to be reconciled.
+
+  8. **PreviewBridge deliberately omits all three**, exactly as it omits
+     `setFloatMode`/`setFloatPreset`: `const canRecover = !!(bridge &&
+     bridge.recoveryHistory) && !PRIVATE_MODE` in `buildClipboard` is the
+     mechanism that hides the Recovery tab in the Settings live preview
+     and the home-screen showcase. A no-op stub would render a tab whose
+     "Turn on in Settings" button goes nowhere
+     (`PreviewBridge.openSettings` is itself a no-op). Both config
+     builders still emit `"recoveryWindow"` — the two-builder invariant
+     requires the preview to carry every key the service does.
+
+- **P8/P8.1 adversarial-review follow-up — +2 methods
+  (`commitPastedText`, `restoreChar`), zero new Kotlin→JS pushes, one
+  behaviour change to `recoveryHistory()` (app scoping).**
+  A three-lens review of P8 + P8.1 found that the recovery buffer's
+  headline structural guarantee — *"it cannot contain text the keyboard
+  did not author, because it has no code path that reads the field"* —
+  was true of the P8.1 block and false of the system, because both ends
+  of the leak lived **outside** that block. The fixes and the reasoning:
+
+  1. **Why provenance had to become part of the bridge contract rather
+     than a Kotlin-side inference.** `commitText` was the single "put
+     characters in the field" method, and it called `noteAuthored()`
+     unconditionally *for every caller*. Several of those callers are not
+     typing: `clearField()` reads the **whole field** with
+     `getExtractedText` and returns it to JS so the 4-second Undo flash
+     can put it back, and JS put it back through `bridge.commitText(old)`
+     — so a user who scrub-cleared a field containing an autofilled
+     address, a host-app paste, or a pre-existing draft, then tapped
+     Undo, had that text promoted into the ledger, from where a later
+     backspace run (≥ `RECOVERY_MIN_DELETE`) or a field-leave (≥
+     `RECOVERY_MIN_LEAVE`) put it in the recovery buffer. The Clipboard
+     tab, the trackpad clip strip and the Recovery tab did the same for
+     stored clips — **including clips `ClipSensitivity` had flagged as
+     card numbers or OTPs and rendered masked**, since a swipe-up inserts
+     without revealing. That contradicted `docs/privacy.md`,
+     `docs/data-safety.md`, the Settings hint, the in-keyboard explainer
+     and §11.7.4's "zero retention" claim, all at once.
+
+     Kotlin cannot tell these apart: at `commitText` a string is a
+     string. **Only the call site knows where the characters came from**,
+     so provenance became an explicit part of the contract — one method
+     per provenance, each with a fixed ledger effect: `commitText` →
+     `noteAuthored`, `commitPastedText` → `clearAuthored`, `restoreChar`
+     → un-record. That is why this is two methods and not a boolean
+     parameter on the hot path: a flag can be defaulted wrong and reads
+     as an option, whereas a differently-named method makes "which of
+     these three is this?" an unavoidable question at every new call
+     site. `keyboard.html`'s `commitForeign()` wrapper deliberately has
+     **no `commitText` fallback** — silently degrading to the ledgered
+     path is precisely the defect being fixed.
+
+  2. **Why `restoreChar` exists rather than a heuristic.** P8.1 detected
+     swipe-to-delete's put-back by testing whether the committed text was
+     a prefix of the still-open coalescing loss, and un-recording it if
+     so. That shape is not unique to the gesture: **delete a run, then
+     retype it** — the most ordinary thing a user does after a mis-held
+     backspace — matches it character for character, silently eating the
+     head of the pending entry, or shrinking it below
+     `RECOVERY_MIN_DELETE` so it is discarded entirely. The user would
+     then open Recovery and be handed a mangled fragment of their own
+     draft by the one feature whose whole job is not to do that. Timing
+     or length narrowing shrinks that window but cannot close it: from
+     Kotlin the two cases are genuinely indistinguishable. `keyboard.html`
+     already knows which one it is doing, so it now says so. One extra
+     bridge method is a much better price than a safety net that
+     truncates.
+
+  3. **Why `recoveryHistory()` is now scoped to the focused app.**
+     Entries carried no package and were filtered only by
+     `currentPrivateMode` + TTL, so a private draft typed in a messaging
+     app was fully revealable — and swipe-up insertable, into a web form
+     — from inside any other app. Nothing in the docs, the Settings hint
+     or the explainer disclosed that, and the feature's own framing ("put
+     back text you typed and deleted") reads as excluded; it also left a
+     P2.4 force-incognito app protected from *capture* but not from
+     having some other app's captured draft painted inside it. Unlike the
+     clipboard — whose contents the user *deliberately* copied — these
+     entries are captured involuntarily, which is the same distinction
+     §11.5 objection 1 and the no-`ClipSensitivity`/no-pin decisions rest
+     on, so the buffer follows the stricter rule. `RecoveryItem.pkg` is a
+     **filter, not a label**: it is never displayed (a source-app footer
+     would leak the origin to a shoulder-surfer for no benefit, since the
+     only app that can see an entry is the one it came from) and never
+     persisted. Entries are filtered, not deleted — returning to the
+     originating app shows them again, subject to TTL.
+
+  4. **`PreviewBridge` implements both new methods** — the opposite of
+     its `recoveryHistory`/`setFloatMode` treatment, and for the opposite
+     reason. Those two are omitted *so that* `keyboard.html` hides a tab
+     that would not work in the Settings live preview. These two are
+     ordinary text insertion with no IME-only dependency, and because
+     `commitForeign()` refuses to fall back to `commitText`, omitting
+     them would silently break the clip strip, the scrub-clear Undo and
+     swipe-to-delete's restore half in the preview.

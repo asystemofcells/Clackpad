@@ -1608,7 +1608,7 @@ Saver).
 - [ ] Default (fresh install) is opt-out ON (auto-behavior active by
       default)
 
-### P7.5 — backup verification, and undo/content-recovery: NOT BUILT
+### P7.5 — backup verification, and undo/content-recovery (recovery half BUILT as P8.1 — see §10)
 
 **Backup half** — this phase made no code changes (verified only, see
 `docs/ARCHITECTURE_NOTES.md` §11.5), so this is a regression check against
@@ -1642,7 +1642,487 @@ new prefs:
       travel through backup/restore — confirm this is what actually
       happens, not just what the docs claim
 
-**Undo/content-recovery half** — deliberately NOT built this phase. See
-`docs/ARCHITECTURE_NOTES.md` §11.5 for the full privacy/scope reasoning
-and `docs/REMAINING.md` for the tracked deferral. Nothing to manually
-verify here.
+**Undo/content-recovery half** — not built *this* phase, but subsequently
+BUILT as **P8.1**. See `docs/ARCHITECTURE_NOTES.md` §11.5 (the objections,
+now answered) and §11.7 (the mechanism). **Its device-verification matrix is
+the new §10 at the end of this file, and it is entirely unverified** — the
+re-entry checklist's item 5 ("real device verification of the masking/gating
+before it ships") is the one item that could not be met in the build
+environment.
+
+## Phase 8 — floating keyboard mode (P8)
+
+**Everything in this section is DEVICE-ONLY and currently UNVERIFIED.** This
+feature has never run on hardware — there is no device or emulator in the build
+environment it was written in. It is opt-in and default-off (Settings ▸
+Floating keyboard, or hold the tools icon in the function strip → Float tab),
+and the docked keyboard is untouched when it is off, but nothing below has been
+observed working. See `docs/ARCHITECTURE_NOTES.md` §12.11 for the risk each item
+maps to.
+
+Turn it on: **Clackpad Config ▸ Floating keyboard** (takes effect the next time
+the keyboard opens), or from the keyboard itself: **hold the tools icon → Float
+tab → tap the toggle**. Turn it off with one tap on the **chevron at the left of
+the floating keyboard's grab bar**.
+
+### 1. GATE CHECK — do this first, before trusting anything else (R1)
+
+The entire design rests on `onComputeInsets` reporting
+`contentTopInsets = visibleTopInsets = <window height>` while floating, so the
+host app is told the IME's content area is zero-height. If some Android version
+derives the IME `InsetsSource` from the window *frame* instead, every
+`adjustResize` app collapses its content the moment the keyboard appears.
+
+- [ ] Turn floating on. Open **Gmail** (compose), **Chrome** (a page with a text
+      field), **Signal/WhatsApp**, and at least one known `adjustPan` app.
+- [ ] Confirm **no app resizes** its content when the floating keyboard appears.
+- [ ] Confirm **no app pans/scrolls** its content when the floating keyboard
+      appears.
+- [ ] Confirm typing itself is unaffected in all four.
+- [ ] Repeat on as many of Android **9 / 11 / 13 / 14** as are available — the
+      relevant framework class (`ImeInsetsSourceProvider`) was rewritten in 11.
+
+**If this fails, stop.** Report it and turn the feature back off; do not work
+around it by switching to an overlay window (that path was evaluated and
+rejected — see `ARCHITECTURE_NOTES.md` §11.3).
+
+### 1a. COLD-START SIZING — the review's other stop-the-line check
+
+Two P8 defects found by the follow-up review were **first-build-only**, so they
+are invisible to any test that toggles float on from an already-running
+keyboard. Both need a genuinely cold IME process.
+
+Cold-start recipe (do it before **each** item below): turn floating **on**,
+then `adb shell am force-stop com.clackpad.ime` (or Settings ▸ Apps ▸ Clackpad
+▸ Force stop), then tap into a text field so the IME process starts from
+scratch **with float already enabled**.
+
+- [ ] The floating keyboard appears at its **normal size** — not a 1-pixel
+      sliver, and not "only the grab bar is visible". *`floatSizePx()` used to
+      size against `rootContainer?.width`, which is 0 (not null) before the
+      first layout pass, collapsing the frame to 1 px wide with the WebView
+      positioned entirely outside it.*
+- [ ] Type immediately, before touching anything else — keys land.
+- [ ] Repeat the cold start ~10× (the old failure's only corrector was a
+      one-shot layout listener, so it was timing-dependent).
+- [ ] Cold-start in **landscape** with float on, and cold-start with each of
+      the S / M / L presets.
+- [ ] **One-handed suppression survives a cold start.** Set one-handed to 3× or
+      4× while docked, turn floating on, then cold-start as above. → keys are
+      **not** double-narrowed, and the hand icon flashes "One-handed is off
+      while floating". *`CFG.floatMode` used to be stale on this path: a
+      pre-warmed WebView had already finished loading with `floatMode:false`,
+      and the float build adopted it without a reload, so `computeLayout`'s
+      `!CFG.floatMode` guard never fired.*
+- [ ] **The Float tab's toggle reads correctly on a cold start.** Cold-start
+      floating, open tools ▸ **Float** → it says floating is **on**, and one tap
+      **docks** the keyboard (rather than doing a full rebuild flash and staying
+      floating).
+- [ ] The mirror case: force three renderer crashes' worth of recovery is not
+      practical by hand, but do confirm that after **docking** from a float
+      session the docked keyboard shows the one-handed rail again and does
+      **not** flash "One-handed is off while floating".
+
+### 2. Typing reliability while floating (the non-negotiable one)
+
+In **each** of: Gmail, Chrome, WhatsApp/Signal, a terminal app (Termux), a
+password field, and a search box —
+
+- [ ] Commit ordinary text; confirm characters land in the right order.
+- [ ] Backspace, including backspace over a selection.
+- [ ] Autocap at sentence start behaves as when docked.
+- [ ] Move the caret by tapping in the middle of a word — confirm shift/autocap
+      re-sync (`onUpdateSelection` → `onCursorContext` still reaches the float
+      WebView, which *is* `mainView`).
+- [ ] The contextual Enter glyph matches the field (search / send / go / done /
+      return).
+- [ ] Insert a GIF (`commitContent`) — confirm it lands, or degrades exactly as
+      it does docked in apps that refuse rich content.
+- [ ] A snippet expansion fires.
+- [ ] Glide typing produces the same candidates as docked.
+- [ ] Voice dictation starts and commits.
+- [ ] In the **password field**: confirm the private-field indicator shows and
+      AI/voice surfaces are hidden, exactly as docked (P2.1 is orthogonal to
+      this feature, but confirm floating did not disturb it).
+
+### 3. Touch fall-through (R2, R6)
+
+- [ ] Taps **outside** the floating keyboard reach the app: buttons, links,
+      scrolling, and focusing a *different* text field.
+- [ ] Tap the **outermost key columns** and the **extreme top and bottom rows**
+      of the floating keyboard — no dropped taps at the region edge (the
+      touchable region is exactly the frame, with no padding, by design).
+- [ ] The **first tap immediately after the keyboard appears** is not lost.
+      Cycle focus/blur rapidly ~20× and tap a key immediately each time.
+- [ ] Repeat the fall-through check on Android 9 / 11 / 13 / 14 if available.
+
+### 4. Drag
+
+- [ ] Drag to all four corners and against each edge. Confirm clamping (the
+      frame never leaves the screen) and no clipping.
+- [ ] Confirm the app underneath does **not** reflow or flicker during the drag
+      (the IME window height is constant for the whole float session precisely
+      so this cannot happen).
+- [ ] Drag hard into an edge, then back out — confirm **no lost travel** (the
+      host accumulates an unclamped virtual position for exactly this).
+- [ ] A short tap on the grabber (below the touch slop) does **not** move the
+      keyboard.
+- [ ] Put a second finger down mid-drag to force an `ACTION_CANCEL`; confirm the
+      position is still saved (drag end fires on cancel too).
+- [ ] Dismiss and reopen the keyboard — the position is restored.
+
+### 5. Size presets (S / M / L)
+
+Both from the chrome bar's S/M/L button and from Settings ▸ Floating keyboard.
+
+- [ ] Cycling presets causes **no page reload and no flash** (only `.bbfit`'s
+      width changes; the existing `ResizeObserver` reflows).
+- [ ] Height changes proportionally — the keyboard is never stretched or
+      squashed.
+- [ ] Hit-testing still lands on the right key at each scale. Type a full pangram
+      at S, at M, and at L (validates `scalePortrait` and `attachSwipeGesture`
+      sharing the single `rect.width / KBW` scale assumption).
+- [ ] **L should be the same key size as the normal docked portrait keyboard.**
+      Compare side by side; if L is noticeably smaller, the preset math is wrong.
+- [ ] With every optional row enabled (adaptive + symbol + punctuation rows,
+      chin on, suggestion size 1.7) **in landscape**, confirm preset L clamps to
+      fit rather than overflowing or clipping.
+
+### 6. Rotation (per-orientation position)
+
+- [ ] Park the keyboard in a corner in portrait, rotate to landscape, rotate
+      back — the portrait position is restored.
+- [ ] Set a *different* position in landscape; rotate back and forth — each
+      orientation keeps its own spot.
+- [ ] Physical key size is unchanged across the rotation (presets are fractions
+      of the shortest display side, so this should hold).
+- [ ] Rotate in both directions, and rotate while the tools panel is open.
+
+### 7. Teardown — nothing may ever be left on screen
+
+For each of the following, confirm **no keyboard fragment remains visible**:
+
+- [ ] Dismiss the keyboard (back / tap outside the field).
+- [ ] Switch apps.
+- [ ] Home.
+- [ ] Recents, then swipe the host app away.
+- [ ] Lock the screen, unlock.
+- [ ] Switch to another IME and back.
+- [ ] Force-stop the host app while floating.
+- [ ] Open Clackpad Config from the keyboard (this dismisses the IME).
+- [ ] Rotate while floating.
+- [ ] Disable Clackpad as an input method entirely while floating.
+
+### 8. Recovery paths
+
+- [ ] **Renderer crash while floating.** Force one (e.g. adb-kill the WebView
+      renderer process). The keyboard should come back **at the same position
+      and the same size**.
+- [ ] **Third renderer crash.** The lifeboat (pure-Kotlin recovery keyboard)
+      appears **docked, at normal height, and FULLY TAPPABLE**. This is the
+      single most important negative check in this section — if the lifeboat is
+      visible but dead, `activateFallbackKeyboard`'s float reset or its
+      `applyWindowGeometry()` calls are broken.
+- [ ] **Settings ▸ Advanced ▸ "Use simple keyboard"** while floating: lifeboat
+      appears docked, fully tappable, window height back to normal.
+- [ ] Turn "Use simple keyboard" back off — the floating keyboard returns.
+
+### 9. Accessibility (R5)
+
+- [ ] Turn TalkBack **on** while floating. Confirm the keyboard **docks** at the
+      next field focus, and that turning float on from the Float tab shows
+      "Floating is off while TalkBack is on".
+- [ ] Turn TalkBack **off** — floating returns at the next keyboard open.
+- [ ] With TalkBack on and the keyboard docked, confirm P4.1's existing key
+      labels/long-press gating are unchanged (no regression).
+- [ ] With TalkBack on, walk the Float tab's toggle and S/M/L chips — each should
+      announce its label and pressed state.
+- [ ] With TalkBack on and floating forced off, confirm the grab bar's three
+      controls are still reachable in the *docked* case — trick question: there
+      is no grab bar when docked. Just confirm nothing extra is announced.
+
+### 10. One-handed interaction
+
+- [ ] Turn one-handed mode on (2×/3×/4×) while docked, then turn floating on:
+      the rail disappears and keys are **not** double-narrowed.
+- [ ] Tap the hand icon while floating: it flashes "One-handed is off while
+      floating" and does nothing else.
+- [ ] Dock again: the **saved one-handed multiplier and side are restored**
+      exactly (the pref is never modified while floating).
+
+### 11. Split-screen, freeform, external displays
+
+- [ ] Split-screen: is any part of the floating keyboard untouchable? (R6 —
+      `WindowState.getTouchableRegion`'s crop-to-task-bounds may apply.) Drag it
+      over the *other* pane and try to type.
+- [ ] Freeform / desktop windowing, if the device supports it.
+- [ ] External display / Samsung DeX: the keyboard floats on the correct display
+      and stays usable.
+
+### 12. Gesture navigation and system interaction
+
+- [ ] Gesture-nav: back / home / recents edge swipes still work with the
+      keyboard floating over the screen edges (R8).
+- [ ] 3-button nav: the floating keyboard does not sit under the nav bar
+      unreachably.
+- [ ] Shizuku pointer injection with the floating keyboard up — clicks outside
+      the region reach the app.
+
+### 13. Known limitation to confirm, not file as a bug (R7)
+
+- [ ] Confirm that apps do **not** scroll the focused field above the floating
+      keyboard, and that the keyboard can therefore cover the field being typed
+      into. **This is inherent to floating IMEs** (we deliberately report a zero
+      IME inset — that is the whole feature; Gboard behaves identically). Note it
+      in release notes; do not "fix" it by reporting a real inset, which would
+      undo the feature.
+
+### 14. Performance (R4)
+
+- [ ] Ten minutes of typing **floating** vs ten minutes **docked**: compare
+      battery drain and device temperature. Floating composites a full-screen
+      translucent surface for as long as the keyboard is up (vs ~23 % of the
+      screen docked) — see `docs/PERF_BUDGETS.md`.
+- [ ] `adb logcat -s ClackMetric` and compare `cold_start` float vs docked.
+- [ ] Collect the new P8 spans and paste them into `docs/PERF_BUDGETS.md`:
+      `float_build`, `float_show`, `float_dock`, `float_relayout`, `float_drag`,
+      `float_move`.
+- [ ] Confirm `touch2char` p95 while floating is **not worse** than docked. This
+      is the hard project rule; if it regressed, the feature is wrong.
+
+### 15. Settings surface
+
+- [ ] Clackpad Config ▸ Floating keyboard toggle and the S/M/L segmented control
+      both persist and both drive the keyboard at the next open.
+- [ ] The setup checklist's "Allow display over other apps (optional)" row is
+      **unchanged** and still describes the (unused) overlay permission —
+      floating needs **no permission at all**, so that row must not have been
+      relabelled.
+- [ ] The Settings **live preview** and the home-screen showcase render normally
+      and show **no Float tab** in their tools panel (`PreviewBridge`
+      deliberately omits the bridge methods).
+- [ ] Export → import config: `float_mode`, `float_preset` and the four position
+      keys (`float_x_port`/`float_y_port`/`float_x_land`/`float_y_land`) ride the
+      existing unscoped `prefs.all` dump. Confirm the restored install comes back
+      floating, at the right size. (Position restoring across *different-sized*
+      devices is fraction-based, so it should land in a sane spot rather than
+      off-screen — confirm it does.)
+
+## 10. Typed-content recovery buffer (P8.1)
+
+**Everything in this section is DEVICE-ONLY and currently UNVERIFIED.** This
+feature has never run on hardware — there is no device or emulator in the build
+environment it was written in.
+
+This section carries a specific, named obligation. `docs/ARCHITECTURE_NOTES.md`
+§11.5's re-entry checklist made **real device verification of the masking and
+gating** a precondition for building this at all, on the stated grounds that
+"a gating bug in a feature that stores raw content" is higher-stakes than the
+window-routing risks other deferred items carried. Items 1–7 below ARE that
+precondition. They are not a nice-to-have regression pass: **if any of §10.1
+fails, the feature is a privacy regression and should be reverted, not
+patched around.**
+
+What makes shipping this unverified defensible in the meantime is that it is
+**off by default** and inert until deliberately enabled — see §10.6.
+
+Turn it on: **Clackpad Config ▸ Privacy ▸ Text recovery ▸ 1 min / 5 min**
+(takes effect at the next field focus — this service has no SharedPreferences
+change listener). View it: the **Recovery** tab in the tools panel (tap the
+tools icon in the function strip).
+
+### 10.1 Privacy gating — the acceptance tests
+
+Each of these types text, destroys it, and then asserts **nothing was
+captured**. "Nothing captured" means: open the Recovery tab afterwards (in a
+normal field, since the tab is hidden in private ones) and confirm no entry
+appeared.
+
+1. [ ] **Text password field** (`TYPE_TEXT_VARIATION_PASSWORD` — any app's
+       login screen): type 60 characters, hold backspace until empty.
+       → Recovery tab is **absent from the tab strip entirely** while the
+       password field is focused; after leaving it, the buffer has **no**
+       entry from that field.
+2. [ ] **Visible-password / web-password variants** (`TYPE_TEXT_VARIATION_
+       VISIBLE_PASSWORD`, `TYPE_TEXT_VARIATION_WEB_PASSWORD` — e.g. a
+       "show password" toggle, a browser login form): same, both.
+3. [ ] **Numeric password / PIN field** (`TYPE_NUMBER_VARIATION_PASSWORD`):
+       same.
+4. [ ] **Incognito browser tab** (Chrome or Firefox private tab, which set
+       `IME_FLAG_NO_PERSONALIZED_LEARNING`): type into the address bar and a
+       page text field, delete it all. → no entry from either.
+5. [ ] **P2.4 force-incognito app rule.** Settings ▸ Privacy ▸ + Add app rule,
+       add an ordinary app (a notes app is easiest to observe). Type 100
+       characters in it and delete them. → **no entry.** This specifically
+       confirms `computePrivateMode`'s *fourth* term
+       (`AppPrivacyRules.isForceIncognitoApp`) reaches the capture gate, which
+       is the half of re-entry item 3 that is easiest to wire up and forget.
+       Then remove the rule, repeat in the same app → an entry **does** appear
+       (proving the previous step tested the rule, not a coincidence).
+6. [ ] **Paste, then delete.** Copy 200 characters from elsewhere, paste with
+       Ctrl+V (the on-screen ctrl key → `keyCombo('v')`), then delete it all.
+       → **no entry.** *This is the objection-3 acceptance test.*
+7. [ ] **Autofill, then delete.** Let a password manager or Autofill fill a
+       field, then delete the contents. → **no entry.**
+8. [ ] **Clip-panel paste, then delete** (review follow-up — the finding this
+       item exists for). Copy a card-number-shaped string (e.g.
+       `4111 1111 1111 1111`) so `ClipSensitivity` flags it. Open the tools
+       panel ▸ **Clipboard** tab; the card is rendered masked. **Swipe up on
+       the masked card to insert it without revealing it.** Then hold backspace
+       over the 16 digits. → **no entry.** Repeat from the trackpad edit
+       panel's clip strip. *This is the second objection-3 acceptance test:
+       until the review, both of these paths went through `commitText` and fed
+       the authorship ledger, so the pasted card became a recovery entry that
+       `clipClear()` and the clip-expiry setting do not reach.*
+9. [ ] **Scrub-clear Undo, then delete** (review follow-up). Focus a field that
+       **already holds text this keyboard never typed** — an existing note
+       draft, an autofilled address, or text pasted with the *host app's own*
+       long-press Paste. Trigger the scrub-clear gesture (three horizontal
+       reversals), then tap **Undo**. The text comes back. Now delete ≥12
+       characters of it, then navigate away. → **no entry, from either the
+       delete or the leave.**
+
+### 10.2 Provenance — capturing only what this keyboard typed
+
+10. [ ] Focus a field that **already has text** in it (e.g. an editable note).
+        Type 30 characters at the end, then select-all and delete.
+        → **no entry** — the selection is not a suffix of the ledger, so the
+        `endsWith` provenance check refuses it. (Contrast with #11.)
+11. [ ] In an **empty** field, type 60 characters, select-all, delete.
+        → an entry **does** appear (the whole selection was ours).
+12. [ ] Type 40 characters, then use voice dictation to add a sentence, then
+        delete everything. → the entry includes the dictated text (dictation
+        *through this keyboard* is authored by it), and nothing else.
+13. [ ] Insert a GIF or a signature into a field with other typed text, then
+        delete backwards past it. → no entry containing text from before the
+        GIF (the ledger is dropped at `commitContent`).
+13a.[ ] **Delete, then retype the same prefix** (review follow-up). Type
+        `Meeting at 3pm tomorrow`, hold backspace until the field is empty,
+        then retype `Meeting moved to 4`. → the recovery entry is the
+        **complete** original sentence, not `at 3pm tomorrow`. Variant: delete
+        `meeting agenda` (14 chars) and retype 3 matching characters → the
+        entry still exists and is still 14 characters, not silently discarded
+        for falling under the 12-character floor. *Before the review, retyping
+        ate the head of the pending entry one character at a time, because the
+        swipe-restore un-record was inferred from the text rather than signalled
+        by the gesture.*
+13b.[ ] **Swipe-delete, then swipe back** (the case 13a must not break).
+        With Settings ▸ swipe-across = delete, swipe left across the keys to
+        delete ~20 characters and, **without lifting**, swipe right to restore
+        them all. → **no entry at all** — the deletion did not survive the
+        gesture. Repeat in landscape (the split-half key grid has its own
+        gesture handler). Also confirm the characters come back in the right
+        order, which is the typing-reliability half of this item.
+14a.[ ] **Cross-app scope** (review follow-up). In app A (e.g. Signal) type a
+        60-character draft and switch to app B (e.g. Chrome) **without
+        sending**. In app B, open the Recovery tab → the app-A draft is **not
+        listed**. Return to app A within the retention window and focus a field
+        → it **is** listed, and restores. *Entries are filtered by the app they
+        were captured in, not deleted, so both halves must hold.*
+
+### 10.3 Thresholds, coalescing and bounds
+
+12. [ ] Type 200 characters, **hold backspace for ~3 seconds** until the field
+        is empty. → **exactly ONE** entry, not ~110. (This is the coalescing
+        test; ~38 deletes/second at the auto-repeat floor.)
+13. [ ] Type 8 characters, delete them. → **no** entry (`MIN_DELETE = 12`).
+14. [ ] Type 30 characters, delete them, wait 3 seconds, type 30 more, delete
+        those. → **two** separate entries (the 1200 ms coalescing window
+        expired between them).
+15. [ ] Produce **6** separate qualifying losses. → only the newest **5**
+        remain (`MAX_ENTRIES`).
+16. [ ] Type a draft of 60+ characters and **switch to another field** without
+        deleting. → an entry appears, `MIN_LEAVE = 40`. Type a draft of ~20
+        characters and switch away → **no** entry.
+17. [ ] Type a draft and press **send/search/go** (the action key). → **no**
+        entry. A sent message was delivered, not lost.
+18. [ ] **Swipe-delete then swipe-restore** (the horizontal swipe gesture that
+        deletes characters, then swipe back to restore them). → **no entry
+        left behind**, because the restore consumes the pending loss.
+
+### 10.4 Masking and restore UX
+
+19. [ ] Open the Recovery tab with entries present. → **every** card shows
+        `••••••••••`, with no exceptions and regardless of content shape.
+        (Unlike clip cards, there is no "not sensitive-looking, so shown in
+        plain text" case here.)
+20. [ ] Tap a masked card → it reveals. Tap again → it inserts into the field
+        and the panel closes. (Two taps, never one.)
+21. [ ] **Swipe up on a still-masked card** → it inserts **without ever having
+        been displayed**. This is deliberate, not a bug.
+22. [ ] Swipe down on a card, or tap its `×` → it is forgotten; the others
+        remain.
+23. [ ] "Clear all" in the Recovery tab → all entries gone. Confirm it does
+        **not** also clear the Clipboard tab's history, and vice versa.
+24. [ ] Reveal a card, close the panel, reopen it. → the card is **masked
+        again** (`revealedRecoveryIds` is panel-session-only).
+25. [ ] Confirm there is **no pin control** on a recovery card at all.
+
+### 10.5 Retention and lifetime
+
+26. [ ] With the window set to **1 min**: capture an entry, wait 70 seconds,
+        reopen the panel. → gone.
+27. [ ] With the window set to **5 min**: capture an entry, confirm it is
+        still there at ~2 minutes and gone after ~6.
+28. [ ] **Force-stop the keyboard** (Settings ▸ Apps ▸ Clackpad ▸ Force stop,
+        or switch to another IME and back) → buffer **empty**. Memory-only.
+28a.[ ] **The idle-expiry test** (review follow-up). Window set to **1 min**.
+        Capture an entry, then **put the phone down and do not touch the
+        keyboard for 10 minutes** — no further typing, no panel opens. Then, in
+        a debug build, dump the IME process heap
+        (`adb shell am dumpheap <pid> /data/local/tmp/h.hprof`, pull it, and
+        search it for the captured string) → the text must be **absent**.
+        Before the review the sweep ran only on capture and on read, so with
+        neither happening an entry sat in the warm IME process's heap
+        indefinitely; a `handler.postDelayed` sweep now retires it on time.
+        A weaker but device-only-friendly version of this check: after the 10
+        minutes, open the Recovery tab → empty (this passes either way, which
+        is exactly why the heap dump is the real test).
+29. [ ] Rotate the device with entries present → entries **survive** (the
+        ledger and buffer are Kotlin-side; only the WebView is rebuilt).
+30. [ ] Set Text recovery back to **Off** → the next panel open shows the
+        explainer, and the previously-captured entries are **gone**, not
+        merely hidden (turning it off is a wipe).
+31. [ ] **THE BACKUP TEST (re-entry item 4).** Capture a recognisable entry
+        (e.g. type and delete `zzrecoverytest12345`). Settings ▸ Backup &
+        Restore ▸ export a config file. Open the exported JSON in a text
+        editor and **grep it for `zzrecoverytest`** → it must be **absent**.
+        Also confirm no `recovery_*` key holds any content (only
+        `recovery_window`, whose value is `"60s"`/`"5m"`/`"off"`).
+
+### 10.6 Default-off and discoverability
+
+32. [ ] **On a fresh install**, before touching any setting: type and delete a
+        long passage, then open the Recovery tab. → the tab shows the
+        **explainer**, not entries. Nothing was retained.
+33. [ ] The explainer's "Turn on in Settings" button opens Clackpad Config.
+34. [ ] `clearField`'s existing **4-second Undo flash** (scrub-clear gesture)
+        still works with recovery **OFF** — this is the always-on,
+        zero-retention safety net and P8.1 must not have changed it.
+34a.[ ] The Undo flash still restores the **full** previous field contents
+        after the review's `commitPastedText` rerouting — the ledger change
+        must not have cost the undo anything. (Its privacy half is §10.1 #9.)
+35. [ ] With recovery **ON**, a scrub-clear produces **both** the Undo flash
+        **and** a recovery entry.
+
+### 10.7 Accessibility
+
+36. [ ] **TalkBack: a masked card must not read its contents aloud.** Focus a
+        masked recovery card → it announces "hidden recovered text, tap to
+        reveal" and **nothing of the text itself**. This is the single most
+        important a11y item in this section: masking that is defeated by the
+        screen reader is not masking.
+37. [ ] Reveal it, then focus it again → it announces "restore text: …".
+38. [ ] The `×`, "Clear all" and "Turn on in Settings" controls all announce
+        with their labels.
+
+### 10.8 No typing regression
+
+39. [ ] With recovery **ON**, held-backspace auto-repeat still feels identical
+        (no stutter at the 26 ms floor). The capture is a ledger substring, not
+        an IPC — but confirm on hardware.
+40. [ ] With recovery **ON**, sustained fast typing shows no change in
+        touch→char latency. In a debug build, long-press the keyboard to show
+        the metrics overlay and compare p50/p95 against recovery OFF; also
+        check `adb logcat -s ClackMetric` for the `recovery_capture` span
+        (emitted once per coalesced loss, as a per-capture mean).

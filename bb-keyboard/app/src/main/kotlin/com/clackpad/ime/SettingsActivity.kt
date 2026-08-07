@@ -523,6 +523,25 @@ class SettingsActivity : Activity() {
             Opt("right","Rail on Right", icon = "ic_hand_right")
         ), d, "Turn it on from the keyboard's one-handed icon; the rail shifts keys toward your thumb. Tap to cycle 2×/3×/4×, long-press to flip."))
 
+        // P8 — floating keyboard. NOTE this needs NO permission at all (it is a
+        // child view inside the IME's own window, not a system overlay), so the
+        // setup checklist's "Allow display over other apps" row is deliberately
+        // left alone — relabelling it here would be actively misleading.
+        add(sectionHeader("Floating keyboard", d))
+        add(boolCar("Floating keyboard", "float_mode", false, d,
+            "Shows the vertical keyboard in a small window you can drag anywhere on the screen — in both portrait and landscape. " +
+            "Drag the bar at the top of the keyboard to move it; tap the chevron on that bar to dock it again. " +
+            "One-handed mode pauses while floating. Unavailable while TalkBack or the simple recovery keyboard is on. " +
+            "Takes effect the next time the keyboard opens."))
+        // float_preset is a STRING pref ("0"/"1"/"2") because carSelect reads and
+        // writes String prefs; two prefs for one value would be worse than the
+        // toIntOrNull() parse on the service side.
+        add(carSelect(null, "float_preset", "2", listOf(
+            Opt("0","Small", seg = "S"),
+            Opt("1","Medium", seg = "M"),
+            Opt("2","Large", seg = "L")
+        ), d, "How wide the floating keyboard is. Large matches the normal docked key size."))
+
         add(sectionHeader("Modifier Labels", d))
         add(carSelect(null, "mod_symbols_s", modSymToString(), listOf(
             Opt("text","ctrl / alt", seg = "ctrl alt"),
@@ -1490,6 +1509,29 @@ class SettingsActivity : Activity() {
             Opt("24h", "24 Hours", seg = "24h"),
             Opt("7d", "7 Days", seg = "7d")
         ), d, "Clackpad's on-device clipboard history automatically forgets items older than this. \"Off\" keeps them until you delete them yourself or hit Clear all. Card numbers, one-time codes and long token-looking pastes are also masked (••••) in the Clipboard tab until you tap to reveal them — and nothing is captured at all while a password or incognito field is focused."))
+
+        // P8.1 — typed-content recovery. DEFAULT OFF, and that is load-bearing:
+        // this screen's own hint above promises "Nothing here is on by default",
+        // docs/data-safety.md says "Data collected: None", and re-entry item 5
+        // (real-device verification of the gating) cannot be met in the build
+        // environment — so nothing retains anything until a human deliberately
+        // turns it on. carSelect rather than boolCar because the window length and
+        // the on/off are the same decision, and carSelect makes "Off" a
+        // first-class, visually destructive-red segment. Enforcement lives in
+        // HorizKeebService's recoveryArmed()/purgeExpiredRecoveryLocked();
+        // buildConfigJson() and KbConfig.buildPreviewJson() both carry the key.
+        add(carSelect("Text recovery", "recovery_window", "off", listOf(
+            Opt("off", "Off", seg = "Off", danger = true),
+            Opt("60s", "1 Minute", seg = "1 min"),
+            Opt("5m", "5 Minutes", seg = "5 min")
+        ), d, "Keeps a short, in-memory copy of text YOU typed on this keyboard and then deleted, " +
+            "so you can put it back from the Recovery tab. Only ever holds what this keyboard typed — " +
+            "never pasted, autofilled or pre-existing text, and nothing at all from password or " +
+            "incognito fields. Recovered text stays inside the app you typed it in. " +
+            "At most 5 entries, always shown as •••• until you tap to reveal, " +
+            "never written to storage, never in a settings backup, and cleared whenever the keyboard " +
+            "restarts. Note: switching away from a field also saves the draft you typed there, even " +
+            "if the app kept it. Off by default."))
 
         add(sectionHeader("Curated presets", d))
         add(hint("A short, illustrative list of well-known authenticator and password-manager apps — not exhaustive, and deliberately NOT including banking apps (too many, too regional, impossible to keep current). Checks only what's actually installed on this device; adds nothing until you confirm.", d))

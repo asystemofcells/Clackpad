@@ -762,6 +762,11 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
    badge so "this is hidden on purpose" reads consistently across the app. */
 .bbclip-card.masked{border-color:rgba(255,176,32,.4);}
 .bbclip-card.masked .bbclip-ctext{color:#ffd27a;letter-spacing:.2em;font-weight:700;}
+/* P8.1 — recovered typed text. Deliberately reuses .masked's amber vocabulary
+   above (every recovery card is masked, so "hidden on purpose" reads identically
+   across both surfaces); this adds only a left-edge accent so a recovery card is
+   distinguishable at a glance from a clipboard card in the same coverflow. */
+.bbclip-card.recov{border-left:3px solid rgba(255,176,32,.55);}
 .bbclip-ctext{color:#e6e6ee;font-size:calc(30px*var(--sugg,1));line-height:1.3;overflow:hidden;
   display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;}
 .bbclip-cfoot{display:flex;align-items:center;justify-content:space-between;margin-top:14px;}
@@ -1784,6 +1789,13 @@ let ribbonEl=null, numpadEl=null, clipPanelEl=null, ohHandleEl=null;
    Reset on hideClipboard() so re-opening the panel always starts masked again
    (a "reveal" is a deliberate, momentary action, not a sticky preference). */
 let revealedClipIds=new Set();
+/* P8.1 — the same idea for recovered-text cards, but a SEPARATE set on purpose:
+   revealing a clip must never imply revealing a recovery entry, and the two
+   stores generate ids independently (a collision between a ClipItem id and a
+   RecoveryItem id would otherwise silently unmask something). Reset on
+   hideClipboard() alongside revealedClipIds, same "a reveal is a deliberate,
+   momentary action, not a sticky preference" rationale. */
+let revealedRecoveryIds=new Set();
 /* P2.3 — clipboard search/filter UI state, all panel-session-only (reset on
    hideClipboard(), same rationale as revealedClipIds — these are transient
    browsing aids, not saved preferences). clipSearchQuery is matched against
@@ -1833,6 +1845,8 @@ const CFG={
   trackballChrome:'silver',  // 'silver' | 'gold' | 'rose' | 'blue'
   oneHandMult:0,             // one-handed side rail: 0 (off) | 2 | 3 | 4 (× width)
   oneHandSide:'right',       // which side the wide rail sits on: 'left' | 'right'
+  floatMode:false,           // P8 — keyboard is drawn in the Kotlin-side floating frame (portrait canvas, either orientation)
+  floatPreset:2,             // P8 — 0 small · 1 medium · 2 large; index into FLOAT_PRESETS in HorizKeebService
   altGlyphs:true,            // print each key's alt symbol in the corner + enable hold-alt symbol layer (on by default)
   suggSize:1.0,              // suggestion/emoji strip text scale (0.8–1.6) — tunable for legibility
   adaptiveRow:false,         // single context-adaptive extra row (numbers/punct/code) above QWERTY
@@ -1888,6 +1902,7 @@ const CFG={
   personalize:true,          // P6.1 — learn from the user's own committed words (client-side convenience toggle; the real privacy boundary is Kotlin's currentPrivateMode gate on learnWord())
   localProofread:true,       // P6.2 — deterministic (non-AI) proofread chip, shown when AI "Fix grammar" isn't available
   touchCal:true,             // P6.4 — adaptive per-key touch-hitbox calibration
+  recoveryWindow:'off',      // P8.1 — typed-content recovery retention: 'off' (default) | '60s' | '5m'. Unlike clipExpiry above JS DOES read this — it picks the Recovery tab's live list vs. its "turn it on" explainer. Enforcement is entirely Kotlin-side (recoveryArmed()); this is a rendering hint, never a gate.
   inputMode:'letters'        // 'letters' | 'num' — set by Kotlin on field focus
 };
 
@@ -1964,7 +1979,14 @@ function computeLayout(){
   RAIL_CUR = CFG.rails ? RAIL : 0;
   // One-handed: a wide rail (2/3/4 × a base unit) on one side pushes the keys
   // toward the other thumb. Asymmetric padding shifts + narrows the key grid.
-  OH_W = (CFG.oneHandMult>0) ? CFG.oneHandMult*OH_UNIT : 0;
+  // P8 — one-handed is SUPPRESSED while floating, and this is mandatory, not a
+  // nicety: the two narrowings compose MULTIPLICATIVELY. One-handed narrows
+  // inside the 1637 canvas; floating narrows the canvas's rendered width. At
+  // oneHandMult=4 (KEY_W_CUR=103) and float preset S (~307dp) that is ~19dp
+  // keys. The stored CFG.oneHandMult is left untouched, so docking restores the
+  // user's multiplier — and the .bboh-rail build is already gated on OH_W>0, so
+  // the rail disappears by itself.
+  OH_W = (CFG.oneHandMult>0 && !CFG.floatMode) ? CFG.oneHandMult*OH_UNIT : 0;
   const leftPad  = RAIL_CUR + (OH_W && CFG.oneHandSide==='left'  ? OH_W : 0);
   const rightPad = RAIL_CUR + (OH_W && CFG.oneHandSide==='right' ? OH_W : 0);
   const usable = KBW - leftPad - rightPad;
@@ -2209,6 +2231,28 @@ function emitChar(ch){
   if(!bridge) return;
   if(ch&&ch.length===1&&/[0-9A-Za-z]/.test(ch)&&bridge.typeKey) bridge.typeKey(ch);
   else bridge.commitText(ch);
+}
+
+/** P8.1 — insert text this keyboard did NOT author: a clip-panel or clip-strip
+ *  paste, a Recovery-tab restore, or the scrub-clear Undo (which puts back the
+ *  ENTIRE previous field, autofilled/pasted/pre-existing content included).
+ *
+ *  Every one of those must go through the bridge's un-ledgered commit, never
+ *  bridge.commitText — commitText feeds the authorship ledger, and the recovery
+ *  buffer's headline guarantee (and docs/privacy.md, docs/data-safety.md, the
+ *  Settings hint and the in-keyboard explainer, in those words) is that it can
+ *  never hold text the keyboard did not type. Provenance is only knowable HERE,
+ *  at the call site, which is why the split is a separate bridge method rather
+ *  than a guess made in Kotlin.
+ *
+ *  There is deliberately NO commitText fallback: silently degrading to the
+ *  ledgered path would re-introduce the exact defect this exists to prevent. A
+ *  bridge without commitPastedText is PreviewBridge (Settings live preview /
+ *  home showcase), which provides it as a plain insert — and if some future
+ *  bridge omits it, inserting nothing is the correct failure. */
+function commitForeign(t){
+  if(!t||!bridge||!bridge.commitPastedText) return;
+  bridge.commitPastedText(t);
 }
 
 /* 6a — code-aware quick symbols + long-press variants */
@@ -3152,7 +3196,7 @@ function buildEditPanel(){
       c.setAttribute('aria-label',masked?'masked clip, tap to reveal':'paste clip: '+item.text.slice(0,60));
       c.addEventListener('click',()=>{
         if(masked){ revealedClipIds.add(item.id); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); buildEditPanel(); return; }
-        if(bridge&&bridge.commitText) bridge.commitText(item.text);
+        commitForeign(item.text);   // P8.1 — a clip is not authored text
         if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
         hideEditMode();
       });
@@ -4186,7 +4230,11 @@ function buildPortrait(){
   emojiBtn.setAttribute('aria-pressed','false');
   // Former ⊞-menu items surfaced directly (the menu's Emoji was redundant with the
   // emoji icon, so it's dropped): Clipboard · One-handed · Theme.
-  const clipBtn=mkFicon(IC.tools,()=>showClipboard(),'tools and clipboard');
+  const clipBtn=mkFicon(IC.tools,()=>showClipboard(),'tools and clipboard, hold for floating keyboard');
+  // P8 — second entry point, matching addLongPress(symBtn, showSymbols) above.
+  // Costs no new strip slot and no new a11y node (placeFi lays the strip out on
+  // a fixed 6-slot pixel grid; see the P5.1 edit-badge rationale below).
+  addLongPress(clipBtn, showFloatTab);
   const handBtn=mkFicon(IC.hand,()=>cycleOneHand(),'one-handed mode');
   // Punctuation strip toggle (replaces the old theme/palette icon — theming lives
   // in Settings → Appearance). Tap to swap word suggestions for a punctuation row.
@@ -4679,11 +4727,15 @@ function scalePortrait(){
 /* ── One-handed side rail ── width is baked into the layout (computeLayout), so
    changing it rebuilds the keyboard. Cycle 0→2→3→4→0; long-press flips side. */
 function setOneHand(mult,side){
+  if(CFG.floatMode) return;   // P8 — narrowing twice makes the keys unusable; see computeLayout
   CFG.oneHandMult=mult; if(side) CFG.oneHandSide=side;
   if(bridge&&bridge.setOneHand) bridge.setOneHand(mult, CFG.oneHandSide);
   if(portMode){ computeLayout(); buildPortrait(); scalePortrait(); refreshSugg(); }
 }
 function cycleOneHand(){
+  // P8 — the hand icon stays in the strip (placeFi positions by fixed slot, so
+  // hiding one would leave a hole) but is inert + explanatory while floating.
+  if(CFG.floatMode){ flashMsg('One-handed is off while floating'); return; }
   const next={0:2,2:3,3:4,4:0}[CFG.oneHandMult||0];
   setOneHand(next, CFG.oneHandSide);
   flashMsg(next? ('One-handed '+next+'× · '+CFG.oneHandSide) : 'One-handed off');
@@ -4711,6 +4763,7 @@ function showClipboard(){
 function hideClipboard(){
   if(clipPanelEl) clipPanelEl.classList.remove('show');
   revealedClipIds=new Set();   // P2.2 — re-mask everything the next time the panel opens
+  revealedRecoveryIds=new Set();   // P8.1 — same, for recovered-text cards
   // P2.3 — search/category/mini-keyboard state is likewise panel-session-only.
   clipSearchQuery=''; clipCategoryFilter='all'; clipSearchKbOpen=false;
 }
@@ -4733,15 +4786,44 @@ function buildClipboard(){
   clipPanelEl.innerHTML='';
   const top=document.createElement('div'); top.className='bbclip-top';
   const tabs=document.createElement('div'); tabs.className='bbclip-tabs';
+  // P4.1 (late) — every tab this factory makes is an interactive <div>, so it
+  // needs role + label + selected state or TalkBack announces nine tabs as static
+  // text. Fixed at the factory rather than per-tab: P8/P8.1 added two more tabs
+  // ('Recovery', 'Float') through here, and scripts/a11y_audit.mjs keys on the
+  // variable name `t`, so N tabs collapse to ONE finding — the audit count could
+  // never have flagged the new ones. Labelling here fixes all nine at once.
   const mkTab=(id,label)=>{ const t=document.createElement('div'); t.className='bbclip-tab'+(panelTab===id?' on':''); t.textContent=label;
+    t.setAttribute('role','tab');
+    t.setAttribute('aria-label',label+' tab');
+    t.setAttribute('aria-selected',panelTab===id?'true':'false');
     t.addEventListener('click',()=>{ panelTab=id; buildClipboard(); }); return t; };
   // P2.1 — the AI tab is dropped entirely while PRIVATE_MODE is on (not merely
   // disabled) so there is nothing to tap through to. Voice stays visible (it
   // explains itself and shows why it's off — see renderVoiceTab) since the plan
   // only asked to block STARTING dictation, not to hide the tab.
+  // P8 — the Float tab exists only where the real IME bridge does. PreviewBridge
+  // deliberately omits setFloatMode/setFloatPreset (there is no IME window to
+  // float in the Settings live preview or the home showcase), and this guard is
+  // the mechanism that hides the tab there. See docs/BRIDGE.md.
+  // P8.1 — the Recovery tab is dropped entirely while PRIVATE_MODE is on, the
+  // same treatment (and the same "nothing to tap through to" rationale) as the
+  // AI tab above, plus one reason of its own: this tab paints reconstructable
+  // plaintext, and a password/incognito field is the worst possible context to
+  // paint it in. Kotlin's recoveryHistory() independently returns [] there — this
+  // is the best-effort UI half of a gate whose real half is server-side.
+  // Also gated on the method existing, same mechanism as canFloat: PreviewBridge
+  // has no recoveryHistory(), and an explainer offering a "Turn on in Settings"
+  // button that goes nowhere (PreviewBridge.openSettings is a no-op) would be
+  // worse than no tab at all in the Settings preview / home showcase.
+  const canRecover = !!(bridge && bridge.recoveryHistory) && !PRIVATE_MODE;
+  if(!canRecover && panelTab==='recover') panelTab='clip';   // tab is about to be hidden
+  const canFloat = !!(bridge && bridge.setFloatMode);
+  if(!canFloat && panelTab==='float') panelTab='clip';   // tab is about to be hidden
   const tabDefs=[['clip','Clipboard'],['gif','GIFs'],['sym','Symbols']];
   if(!PRIVATE_MODE) tabDefs.push(['ai','AI']);
   tabDefs.push(['voice','Voice'],['draw','Draw'],['sign','Sign']);
+  if(canRecover) tabDefs.push(['recover','Recovery']);
+  if(canFloat) tabDefs.push(['float','Float']);
   tabs.append(...tabDefs.map(([id,label])=>mkTab(id,label)));
   const right=document.createElement('div'); right.style.cssText='display:flex;gap:12px;align-items:center;';
   // P2.3 note: "Clear all" stays unscoped (wipes the FULL history, ignoring
@@ -4750,6 +4832,12 @@ function buildClipboard(){
   // this phase. It does NOT clear only what's currently visible.
   if(panelTab==='clip'){ const clear=document.createElement('div'); clear.className='bbclip-btn'; clear.textContent='Clear all';
     clear.addEventListener('click',()=>{ if(bridge&&bridge.clipClear) bridge.clipClear(); buildClipboard(); }); right.append(clear); }
+  // P8.1 — recovery-scoped "Clear all", parallel to the clip one above and
+  // equally unscoped: it wipes the whole buffer including the live ledger. There
+  // is nothing pinned to exempt, because there is deliberately no pinning here.
+  if(panelTab==='recover'){ const rclear=document.createElement('div'); rclear.className='bbclip-btn'; rclear.textContent='Clear all';
+    rclear.setAttribute('role','button'); rclear.setAttribute('aria-label','clear all recovered text');
+    rclear.addEventListener('click',()=>{ if(bridge&&bridge.recoveryClear) bridge.recoveryClear(); buildClipboard(); }); right.append(rclear); }
   const done=document.createElement('div'); done.className='bbclip-btn primary'; done.textContent='Done';
   done.addEventListener('click',hideClipboard); right.append(done);
   top.append(tabs,right); clipPanelEl.appendChild(top);
@@ -4759,6 +4847,8 @@ function buildClipboard(){
   if(panelTab==='voice'){ renderVoiceTab(); return; }
   if(panelTab==='draw'){ renderDrawTab(false); return; }
   if(panelTab==='sign'){ renderDrawTab(true); return; }
+  if(panelTab==='recover'){ renderRecoveryTab(); return; }
+  if(panelTab==='float'){ renderFloatTab(); return; }
   // P2.3 — search box + category chips, only once there's something to
   // search/filter. Both compose: category narrows first, then the search
   // text narrows further (order doesn't matter for the result, both are
@@ -4831,7 +4921,11 @@ function buildClipboard(){
     foot.append(len,actions);
     card.append(t,foot);
     const reveal=()=>{ revealedClipIds.add(item.id); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); buildClipboard(); };
-    const insert=()=>{ if(bridge) bridge.commitText(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); };
+    // P8.1 — commitForeign, not bridge.commitText: neither a stored clip nor a
+    // recovered entry is text this keyboard just authored, and feeding either to
+    // the authorship ledger would let it be captured (again) into the recovery
+    // buffer. See commitForeign's comment.
+    const insert=()=>{ commitForeign(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); };
     const remove=()=>{ if(bridge&&bridge.clipDelete) bridge.clipDelete(item.id); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del'); buildClipboard(); };
     if(!masked){
       pin.addEventListener('click',e=>{ e.stopPropagation();
@@ -5052,6 +5146,209 @@ function onVoiceRms(v){ if(voiceMicEl){ const s=1+Math.max(0,Math.min(1,(v||0)/1
 window.onVoiceState=onVoiceState; window.onVoicePartial=onVoicePartial; window.onVoiceRms=onVoiceRms;
 function showVoice(){ panelTab='voice'; showClipboard(); }
 window.showVoice=showVoice;
+
+/* ── P8.1 · Typed-content recovery tab ────────────────────────────────────
+   Reuses buildClipboard()'s coverflow + masking grammar wholesale rather than
+   building a second panel: the reveal-tap / swipe-up-inserts-while-masked /
+   swipe-down-deletes rules are exactly the precedent §11.5's re-entry item 1
+   says to match, and a separate surface would need its own lifecycle, its own
+   reveal-state reset, and would drift from the clip cards it must stay
+   consistent with. ONE new CSS rule (.bbclip-card.recov), no new panel styles.
+
+   The two deliberate DIVERGENCES from a clip card, both in the strict direction:
+     · every entry is masked — there is no `item.sensitive` term, because there
+       is no unmasked case. ClipSensitivity is NOT consulted here: running it
+       would imply the non-matching entries are safe to show, which is the
+       opposite of true for involuntarily-captured typed content.
+     · no pin control is rendered at all. The TTL is the entire safety property
+       of this store, and clipPin's own kdoc reasons that pinning lets "a secret
+       quietly outlive its expiry window" — here that applies to EVERY entry, so
+       the escape hatch simply is not built. */
+/* ── P8.1 pure helpers ── DOM-free on purpose, and kept contiguous because
+   scripts/extract_logic.mjs slices this exact block out for tests/recovery-ui.
+   Everything decidable without a DOM lives here so the masking rule in
+   particular is testable rather than merely reviewed: it is the one piece of
+   this UI where a regression leaks plaintext. */
+/** Defensively turn recoveryHistory()'s payload into a clean array. A malformed
+ *  or hostile payload must degrade to "empty", never throw out of the panel
+ *  build (same contract as buildClipboard's clip parse). */
+function parseRecoveryPayload(raw){
+  let arr;
+  try{ arr=JSON.parse(raw||'[]'); }catch(e){ return []; }
+  if(!Array.isArray(arr)) return [];
+  return arr.filter(it=>it&&typeof it==='object'
+    &&typeof it.text==='string'&&it.text.length
+    &&typeof it.id==='string'&&it.id.length);
+}
+/** Everything a recovery card renders, decided in one place.
+ *
+ *  THE INVARIANT THIS EXISTS TO PROTECT: while `masked` is true, neither `body`
+ *  nor `label` may contain any character of `item.text`. `label` is the
+ *  screen-reader string — a masked card that reads its contents aloud would
+ *  defeat masking for exactly the user who most depends on it. Note there is no
+ *  `item.sensitive` term anywhere below: every entry is masked until revealed,
+ *  because every entry is text the user typed and did not choose to save. */
+function recoveryCardState(item, revealedIds){
+  const masked = !(revealedIds && revealedIds.has && revealedIds.has(item.id));
+  return {
+    masked: masked,
+    body:  masked ? '••••••••••' : item.text,
+    foot:  masked ? 'tap to reveal · swipe up restores' : 'up restores · down deletes',
+    label: masked ? 'hidden recovered text, tap to reveal'
+                  : ('restore text: '+item.text.slice(0,60))
+  };
+}
+/** Wording for the "on, but nothing captured yet" state. */
+function recoveryEmptyText(win){
+  return 'Nothing to recover. Text you type here and then delete shows up for '
+    +(win==='5m'?'5 minutes':'60 seconds')+'.';
+}
+/** Is the feature switched on? 'off', missing, or any unrecognized value reads
+ *  as OFF — deliberately mirroring Kotlin's refreshRecoveryTtl(), which fails to
+ *  disabled rather than to a default retention. */
+function recoveryEnabled(win){ return win==='60s'||win==='5m'; }
+/* ── end P8.1 pure helpers ── */
+
+function renderRecoveryTab(){
+  // Feature off (the default) → a self-documenting explainer plus a one-tap
+  // route to Settings. Discoverability without default retention: you can find
+  // out this exists without anything having been retained to find out with.
+  if(!recoveryEnabled(CFG.recoveryWindow)){
+    const wrap=document.createElement('div'); wrap.className='bbvoice';
+    const hint=document.createElement('div'); hint.className='bbvoice-status';
+    hint.textContent='Text recovery is off. When it’s on, text you type here and then delete '
+      +'is kept for a minute or two so you can put it back — at most 5 entries, always hidden '
+      +'behind a tap, never saved to storage. Only what you typed on this keyboard: never pasted, '
+      +'autofilled or pre-existing text, and nothing from password or incognito fields. '
+      +'Recovered text stays inside the app you typed it in.';
+    wrap.appendChild(hint);
+    const btn=document.createElement('div'); btn.className='bbclip-btn primary';
+    btn.textContent='Turn on in Settings';
+    btn.setAttribute('role','button');
+    btn.setAttribute('aria-label','turn on text recovery in settings');
+    btn.addEventListener('click',()=>{ if(bridge&&bridge.openSettings) bridge.openSettings(); });
+    wrap.appendChild(btn);
+    clipPanelEl.appendChild(wrap); return;
+  }
+  let items=[];
+  try{ items=parseRecoveryPayload((bridge&&bridge.recoveryHistory)?bridge.recoveryHistory():'[]'); }
+  catch(e){ items=[]; }
+  if(!items.length){
+    const empty=document.createElement('div'); empty.className='bbclip-empty';
+    empty.textContent=recoveryEmptyText(CFG.recoveryWindow);
+    clipPanelEl.appendChild(empty); return;
+  }
+  const flow=document.createElement('div'); flow.className='bbclip-flow';
+  items.forEach(item=>{
+    const txt=item.text;
+    const st=recoveryCardState(item, revealedRecoveryIds);
+    const masked=st.masked;
+    const card=document.createElement('div'); card.className='bbclip-card recov'+(masked?' masked':'');
+    const t=document.createElement('div'); t.className='bbclip-ctext';
+    t.textContent = st.body;
+    const foot=document.createElement('div'); foot.className='bbclip-cfoot';
+    const len=document.createElement('div'); len.className='bbclip-clen';
+    len.textContent = st.foot;
+    const del=document.createElement('div'); del.className='bbclip-del'; del.textContent='×';
+    del.setAttribute('role','button'); del.setAttribute('aria-label','forget this recovered text');
+    const actions=document.createElement('div'); actions.className='bbclip-cactions';
+    actions.append(del);
+    foot.append(len,actions);
+    card.append(t,foot);
+    // Mask-aware label, following the convention at the trackpad panel's clip
+    // strip: a masked card must NEVER read its contents out to a screen reader,
+    // or masking would be defeated by the one user who most depends on it.
+    card.setAttribute('role','button');
+    card.setAttribute('aria-label', st.label);
+    const reveal=()=>{ revealedRecoveryIds.add(item.id); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); buildClipboard(); };
+    // P8.1 — commitForeign, not bridge.commitText: neither a stored clip nor a
+    // recovered entry is text this keyboard just authored, and feeding either to
+    // the authorship ledger would let it be captured (again) into the recovery
+    // buffer. See commitForeign's comment.
+    const insert=()=>{ commitForeign(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); };
+    const remove=()=>{ if(bridge&&bridge.recoveryDelete) bridge.recoveryDelete(item.id); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del'); buildClipboard(); };
+    // Swipes behave exactly as on a clip card, INCLUDING up-inserts-while-masked:
+    // restoring a draft you never chose to display on screen is the point of
+    // masking, not a gap in it.
+    let cy0=0,cx0=0,cmoved=false,vert=false;
+    card.addEventListener('touchstart',e=>{ const t0=e.touches[0]; cy0=t0.clientY; cx0=t0.clientX; cmoved=false; vert=false; },{passive:true});
+    card.addEventListener('touchmove',e=>{ const t0=e.touches[0]; const dx=t0.clientX-cx0, dy=t0.clientY-cy0;
+      if(Math.hypot(dx,dy)>12){ cmoved=true; vert=Math.abs(dy)>Math.abs(dx); } },{passive:true});
+    card.addEventListener('touchend',e=>{ const dy=e.changedTouches[0].clientY-cy0;
+      if(cmoved&&vert&&Math.abs(dy)>40){ if(dy<0) insert(); else remove(); } },{passive:true});
+    // Two taps to restore a masked card: reveal, then insert.
+    card.addEventListener('click',()=>{ if(cmoved) return; if(masked) reveal(); else insert(); });
+    del.addEventListener('click',e=>{ e.stopPropagation(); remove(); });
+    flow.appendChild(card);
+  });
+  clipPanelEl.appendChild(flow);
+  flow.addEventListener('scroll',()=>applyFlowMag(flow),{passive:true});
+  centerFlowPad(flow);
+  const f0=flow.querySelector('.bbclip-card'); if(f0) centerStripOn(flow,f0);
+  applyFlowMag(flow);
+}
+function showRecoveryTab(){ panelTab='recover'; showClipboard(); }
+window.showRecoveryTab=showRecoveryTab;
+
+/* ── P8 · Floating keyboard tab ───────────────────────────────────────────
+   Toggle + S/M/L size presets. Deliberately reuses the existing .bbvoice /
+   .bbclip-btn / .bbclip-chip classes — this feature adds ZERO CSS to this
+   file (the floating frame's panel fill is body.dock's own #070707, and the
+   rounded corners + shadow are drawn by the Kotlin-side FrameLayout).
+   Everything here is Kotlin-driven: we mutate nothing locally, we ask the
+   bridge and let the resulting rebuild + pushConfig bring CFG back to us —
+   the same shape as setOneHand(). */
+function toggleFloating(){
+  if(!(bridge&&bridge.setFloatMode)) return;
+  const st=bridge.setFloatMode(!CFG.floatMode);
+  if(st==='screen_reader')     flashMsg('Floating is off while TalkBack is on');
+  else if(st==='fallback')     flashMsg('Floating is off in recovery mode');
+}
+function setFloatPresetJs(i){
+  if(!(bridge&&bridge.setFloatPreset)) return;
+  CFG.floatPreset=i;                       // optimistic: Kotlin re-pushes on the next config
+  bridge.setFloatPreset(i);
+  if(panelTab==='float' && clipPanelEl && clipPanelEl.classList.contains('show')) buildClipboard();
+}
+function renderFloatTab(){
+  const wrap=document.createElement('div'); wrap.className='bbvoice';
+
+  const on=!!CFG.floatMode;
+  const toggle=document.createElement('div');
+  toggle.className='bbclip-btn'+(on?' primary':'');
+  toggle.textContent=on?'Floating keyboard: on':'Floating keyboard: off';
+  toggle.setAttribute('role','button');
+  toggle.setAttribute('aria-pressed', on?'true':'false');
+  toggle.setAttribute('aria-label','Floating keyboard, '+(on?'on':'off')+'. Tap to turn '+(on?'off':'on')+'.');
+  toggle.addEventListener('click',toggleFloating);
+  wrap.appendChild(toggle);
+
+  const chips=document.createElement('div'); chips.className='bbclip-chips';
+  chips.style.cssText='justify-content:center;flex:0 0 auto;';
+  [[0,'S','small'],[1,'M','medium'],[2,'L','large']].forEach(function(spec){
+    const i=spec[0], label=spec[1], word=spec[2];
+    const sel=(CFG.floatPreset|0)===i;
+    const chip=document.createElement('div');
+    chip.className='bbclip-chip'+(sel?' on':'');
+    chip.textContent=label;
+    chip.setAttribute('role','button');
+    chip.setAttribute('aria-pressed', sel?'true':'false');
+    chip.setAttribute('aria-label','Floating size '+word+', '+(sel?'selected':'not selected'));
+    chip.addEventListener('click',function(){ setFloatPresetJs(i); });
+    chips.appendChild(chip);
+  });
+  wrap.appendChild(chips);
+
+  const hint=document.createElement('div'); hint.className='bbvoice-status';
+  hint.textContent = on
+    ? 'Drag the bar at the top of the keyboard to move it. Tap the chevron on that bar to dock. One-handed mode pauses while floating.'
+    : 'Shows the vertical keyboard in a small window you can drag anywhere on screen, in both portrait and landscape.';
+  wrap.appendChild(hint);
+
+  clipPanelEl.appendChild(wrap);
+}
+function showFloatTab(){ panelTab='float'; showClipboard(); }
+window.showFloatTab=showFloatTab;
 
 /* ── Draw (handwriting→text) & Sign (draw→image) tabs ────────────────────── */
 let drawCanvas=null, drawCtx=null, drawStrokes=[];
@@ -5758,7 +6055,12 @@ function showUndoFlash(old){
   const undo=document.createElement('div'); undo.className='bbrbn-item primary';
   undo.setAttribute('role','button'); undo.setAttribute('aria-label','undo clear');   // P4.1
   undo.style.cssText='flex:0 0 auto;margin:6px 4px;'; undo.textContent='Undo';
-  undo.addEventListener('click',()=>{ if(old&&bridge){ bridge.commitText(old); typedBuffer=old; } refreshSugg(); });
+  /* P8.1 — commitPastedText, NOT commitText: `old` is the whole previous field
+     contents (clearField() read it with getExtractedText), so it can contain
+     pasted, autofilled and pre-existing text. Handing it to commitText would run
+     it through the authorship ledger and make it recoverable — the exact thing
+     docs/privacy.md promises never happens. See the bridge method's kdoc. */
+  undo.addEventListener('click',()=>{ if(old&&bridge){ commitForeign(old); typedBuffer=old; } refreshSugg(); });
   ribbonEl.append(lbl,undo);
   clearTimeout(flashMsg._t); flashMsg._t=setTimeout(refreshSugg,4000);
 }
@@ -5981,7 +6283,13 @@ function attachLandSwipeDelete(cv){
     if(axis!=='h') return;
     acc+=dx;
     while(acc<-STEP){ if(bridge) bridge.deleteBack(); dels.push(typedBuffer.slice(-1)||''); if(typedBuffer.length) typedBuffer=typedBuffer.slice(0,-1); if(curWord.length) curWord=curWord.slice(0,-1); refreshSugg(); acc+=STEP; }
-    while(acc>STEP&&dels.length>0){ const ch=dels.pop(); if(ch&&bridge) bridge.commitText(ch); typedBuffer+=ch; if(/[a-z]/i.test(ch)) curWord+=ch; refreshSugg(); acc-=STEP; }
+    // P8.1 — restoreChar, not commitText: this is the UN-delete half of the
+    // gesture, and only this call site knows that. It tells the ledger to drop
+    // the matching character from the still-open coalescing loss instead of
+    // sealing a deletion the gesture already reversed. Inferring that in Kotlin
+    // would also match "delete a run, then retype it", which would silently eat
+    // the head of a real recovery entry. See the bridge method's kdoc.
+    while(acc>STEP&&dels.length>0){ const ch=dels.pop(); if(ch&&bridge&&bridge.restoreChar) bridge.restoreChar(ch); typedBuffer+=ch; if(/[a-z]/i.test(ch)) curWord+=ch; refreshSugg(); acc-=STEP; }
   },{passive:true});
   const end=()=>{ active=false; axis=''; acc=0; dels=[]; onKey=false; tid=-1; };
   cv.addEventListener('touchend',end); cv.addEventListener('touchcancel',end);
@@ -6080,7 +6388,8 @@ function attachSwipeGesture(kb){
     if(!startedInKeys||orbEngaged) return;   // swipe-to-delete only from the key grid, never the trackpad/strip
     accX+=dx;
     while(accX<-STEP){ if(bridge) bridge.deleteBack(); swipeDels.push(typedBuffer.slice(-1)||''); if(typedBuffer.length) typedBuffer=typedBuffer.slice(0,-1); if(curWord.length) curWord=curWord.slice(0,-1); refreshSugg(); accX+=STEP; }
-    while(accX>STEP&&swipeDels.length>0){ const ch=swipeDels.pop(); if(ch&&bridge) bridge.commitText(ch); typedBuffer+=ch; if(/[a-z]/i.test(ch)) curWord+=ch; refreshSugg(); accX-=STEP; }
+    // P8.1 — restoreChar, not commitText (see attachLandSwipeDelete's twin).
+    while(accX>STEP&&swipeDels.length>0){ const ch=swipeDels.pop(); if(ch&&bridge&&bridge.restoreChar) bridge.restoreChar(ch); typedBuffer+=ch; if(/[a-z]/i.test(ch)) curWord+=ch; refreshSugg(); accX-=STEP; }
   },{passive:true});
 
   kb.addEventListener('touchend',e=>{

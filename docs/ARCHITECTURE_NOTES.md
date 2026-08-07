@@ -979,77 +979,113 @@ metadata than `EMOJI_CATS` currently carries) that the recon flagged as
 judged the clearly higher-value, lower-risk item to spend this pass's
 budget on.
 
-### 11.3 P7.3 — floating/resizable mode: DEFERRED, with a recon correction
+### 11.3 P7.3 — floating/resizable mode: BUILT IN P8, by a different mechanism than this note recommended
 
-**This is the one item in Phase 7 where recon handed down a claim that
-turned out to be materially wrong, and the correction changes the whole
-risk calculus.** The task brief for this item asserted: *"read how the
-existing overlay mechanism keeps InputConnection routing correct today (it
-must, since the landscape overlay already works)."*
+**Status: SUPERSEDED.** This section originally recorded P7.3 as deferred and
+sketched a route to building it later. The feature shipped in **P8** — see
+§12 below for the design that was actually built. Everything in the
+"recon correction" part of this note is still accurate and still load-bearing;
+what changed is the recommended *route*, both steps of which were considered
+again in P8 and **explicitly rejected**. Both records are kept here on purpose:
+the recon correction is why the overlay path looked risky, and the rejection is
+why it was not taken even so.
+
+#### What was, and remains, true (the recon correction)
+
+The Phase 7 task brief for this item asserted: *"read how the existing overlay
+mechanism keeps InputConnection routing correct today (it must, since the
+landscape overlay already works)."*
 
 **That's not true.** `HorizKeebService.showOverlay()` — the function that
 actually calls `windowManager.addView(kbView, landParams())` to put a real
-`TYPE_APPLICATION_OVERLAY` window on screen — has **zero call sites**
-anywhere in this codebase, verified by a full-file grep of
-`HorizKeebService.kt` (its only other appearance is inside its own
-neighbor's doc comment, which itself describes an aspirational design that
-the actual `populateInputView()` code doesn't implement). `hideOverlay()`
-IS called, in several cleanup paths (`onFinishInput`, `onDestroy`, etc.),
-but as a defensive no-op — `overlayShown` is always `false` because nothing
-ever sets it true via a real `showOverlay()` invocation. The actual,
-shipping landscape keyboard is fully **docked**: `populateInputView()`
-always builds `mainView` via `obtainKeyboardWebView("landport", …)` and
-`c.addView(mainView, …)` into the ordinary `TYPE_INPUT_METHOD` input-view
-window — the exact same mechanism portrait uses, just a different HTML
-`mode=` query param. `onCreateInputView()`'s own doc comment ("the visible
-keyboard is drawn in two full-height overlay windows... the IME's own input
-view is just a 1px placeholder") describes a mode this app does not
-currently run in.
+`TYPE_APPLICATION_OVERLAY` window on screen — has **zero call sites** anywhere
+in this codebase, verified by a full-file grep of `HorizKeebService.kt` (its
+only other appearance is inside its own neighbor's doc comment, which itself
+describes an aspirational design that the actual `populateInputView()` code
+doesn't implement). `hideOverlay()` IS called, in several cleanup paths
+(`onFinishInput`, `onDestroy`, etc.), but as a defensive no-op — `overlayShown`
+is always `false` because nothing ever sets it true via a real `showOverlay()`
+invocation. The actual, shipping landscape keyboard is fully **docked**:
+`populateInputView()` always builds `mainView` via
+`obtainKeyboardWebView("landport", …)` and `c.addView(mainView, …)` into the
+ordinary `TYPE_INPUT_METHOD` input-view window — the exact same mechanism
+portrait uses, just a different HTML `mode=` query param.
+`onCreateInputView()`'s own doc comment ("the visible keyboard is drawn in two
+full-height overlay windows... the IME's own input view is just a 1px
+placeholder") describes a mode this app does not currently run in.
 
-In other words: `TYPE_APPLICATION_OVERLAY` + `windowManager.addView` is
-real, compiles, and (per `canOverlay()`/`Settings.canDrawOverlays()` plus
-`SettingsActivity`'s existing "Allow display over other apps (optional)"
-checklist row) has a working permission-grant path already wired to a user
-affordance — but it has **never actually run in production in this app**.
-Building a NEW draggable/resizable floating mode on top of it would mean
-extending genuinely untested, never-exercised code, not a proven mechanism
-— the opposite of the recon's framing.
+In other words: `TYPE_APPLICATION_OVERLAY` + `windowManager.addView` is real,
+compiles, and has a working permission-grant path already wired to a user
+affordance — but it has **never actually run in production in this app**. As of
+P8 that is still exactly as true as it was: P8 did not touch `showOverlay()`,
+`hideOverlay()`, `landParams()`, `canOverlay()`, `leftStrip`, `rightStrip`,
+`overlayShown`, or the `SYSTEM_ALERT_WINDOW` declaration in
+`AndroidManifest.xml`. **P8 left the dead overlay path exactly as dead as it
+found it** — see `docs/REMAINING.md` for the tracked follow-up to delete it in
+a separate, reviewable commit.
 
-**Why this matters for the specific risk this item's own instructions
-flagged**: IME floating windows have a real, well-documented failure mode
-where a `TYPE_APPLICATION_OVERLAY` window's touch handling and the actual
-`InputConnection`-bound window's focus can get out of sync, breaking core
-typing. The one thing that would make extending this mechanism low-risk is
-if it already had a proven track record in this exact app under real
-device use — and it doesn't. There is also no device/emulator anywhere in
-this build environment, so the empirical fallback ("build it carefully,
-verify it doesn't regress typing on a real device before calling it done")
-isn't available either. Stacking "genuinely first-use code path" on top of
-"cannot be empirically verified before this phase ships" for a feature this
-brief itself calls "the riskiest item in this phase" is exactly the
-combination the brief's own instructions say to defer on: *"If it's not
-achievable without real risk to typing reliability in the time you have,
-DEFER it... a well-reasoned deferral is a fine outcome here."*
+#### What this note recommended, and why P8 rejected both steps
 
-**What a future pass would need, to do this safely**: (1) first spend a
-pass actually turning on `showOverlay()`/`hideOverlay()` for the EXISTING
-landscape case (replacing the current docked landport build) as a
-standalone, device-verified change, so the overlay mechanism has a real
-production track record before anything new is layered on it; (2) only
-then extend it to a draggable/resizable floating mode — likely: keep
-`onCreateInputView()`'s docked window as a minimal/collapsed anchor (so
-Android's normal IME lifecycle, focus, and `InputConnection` establishment
-are completely untouched — this is the part that must never regress), add
-a SEPARATE `FLAG_NOT_FOCUSABLE` `TYPE_APPLICATION_OVERLAY` window carrying
-the actual visible/draggable keyboard UI (bridge calls already route
-through `currentInputConnection` regardless of which WebView/window
-initiated them, per every existing `@JavascriptInterface` method — this
-part of the design is genuinely sound), with drag-to-reposition via
-`WindowManager.LayoutParams.x/y` + `updateViewLayout()` and 2-3 fixed size
-presets (not freeform resize, per the brief's own "plenty" bar); (3) a
-mandatory device pass confirming typing reliability is unaffected BEFORE
-shipping, given the stakes. None of this was attempted this pass — see
-`docs/REMAINING.md` for the tracked deferral.
+This note previously prescribed: *"(1) first spend a pass actually turning on
+`showOverlay()`/`hideOverlay()` for the EXISTING landscape case (replacing the
+current docked landport build) as a standalone, device-verified change… (2)
+only then extend it to a draggable/resizable floating mode — likely… add a
+SEPARATE `FLAG_NOT_FOCUSABLE` `TYPE_APPLICATION_OVERLAY` window carrying the
+actual visible/draggable keyboard UI."*
+
+**Step (1) was rejected.** It converts a *working, shipping, docked* landscape
+mode into an untested overlay that no user asked for, purely to buy the overlay
+mechanism a track record. That doubles the untested surface (docked landscape
+regressions PLUS a first-ever production overlay) and puts the regression risk
+on a mode people already rely on, to de-risk a feature that turned out not to
+need the overlay at all.
+
+**Step (2) was rejected**, on four grounds, none of which is fixable from a
+third-party IME:
+
+- **`filterTouchesWhenObscured` (decisive).** Any host-app view with that flag
+  set drops **every** touch while a non-trusted overlay window overlaps its
+  window — the standard hardening in banking, payment, MDM and password-manager
+  apps. `setTrustedOverlay()` requires `INTERNAL_SYSTEM_WINDOW`, which we can
+  never hold. The presentation is maximally confusing: typing works, and the
+  app's "Confirm transfer" button silently does nothing. A docked
+  `TYPE_INPUT_METHOD` window never triggers this, because the input dispatcher
+  already trusts it.
+- **`Window.setHideOverlayWindows(true)` / `HIDE_OVERLAY_WINDOWS`** lets any
+  foreground app make the keyboard invisible while the IME still believes it is
+  shown.
+- **The permission.** `SYSTEM_ALERT_WINDOW` is a grant the user can simply
+  decline, and on several OEM ROMs `Settings.canDrawOverlays()` can report
+  *granted* while the vendor still blocks the window — `addView` succeeds and
+  shows nothing, undetectably.
+- **A new leak class.** A second window needs a teardown matrix in which any
+  single miss strands a keyboard over other apps with no dismissal short of
+  force-stopping the IME, and nothing structural enforces the invariant against
+  future edits.
+
+A hybrid ("tall IME window normally, overlay when that fails") was also
+considered and rejected: there is **no runtime signal** for "this ROM ignored
+our `contentTopInsets`", so there is no condition on which to switch, and the
+hybrid would need the permission anyway — reintroducing all of the above for
+exactly the users the fallback was meant to help. The single fallback is the
+ordinary docked keyboard.
+
+#### What survived from this note
+
+Its core technical insight was correct and is preserved *verbatim* in the
+shipped design: *"bridge calls already route through `currentInputConnection`
+regardless of which WebView/window initiated them."* P8 leans on it from the
+other direction — by keeping the floating WebView **as** `mainView`, every
+`@JavascriptInterface` method AND every Kotlin→JS push (`jsCall`,
+`pushConfig`, `pushFieldAction`, `onUpdateSelection`) keeps working with zero
+changes. Its instinct that the docked IME window's focus/lifecycle "must never
+regress" is also exactly what the shipped design protects, by never adding a
+window at all.
+
+The one thing this note asked for that P8 could **not** deliver is *"a mandatory
+device pass confirming typing reliability is unaffected BEFORE shipping"* —
+there is still no device or emulator in this build environment. See §12's
+"Unverified" subsection and `docs/MANUAL_TEST_CHECKLIST.md` §19.
 
 ### 11.4 P7.4 — automatic reduced motion in Battery Saver
 
@@ -1084,7 +1120,7 @@ prefer a native-only gate here over threading a new flag through the
 existing JSON blob for a decision JS never needs to know the REASON for
 (only the final on/off).
 
-### 11.5 P7.5 — backup verification, and the undo-history deferral
+### 11.5 P7.5 — backup verification, and the undo-history deferral (REVERSED — built as P8.1, see §11.7)
 
 **Backup half — verified, not changed.** `SettingsActivity.configJson()`
 dumps `prefs.all` from the single `"clackpad_prefs"` SharedPreferences file
@@ -1100,62 +1136,119 @@ by construction, not by any check that could have been forgotten. Nothing
 needed fixing; this is recorded here because the brief specifically asked
 for confirmation, not because a bug was found.
 
-**Undo/content-recovery half — evaluated and deliberately NOT built.** The
-brief's own framing already flagged the bar this needed to clear: *"if the
-privacy/scope tradeoffs don't clearly clear that bar in your judgment, it
-is completely fine to defer this — a half-built, under-gated content-
-recovery buffer would be a real regression against this whole project's
-privacy posture, worse than not building it."* It doesn't clear that bar,
-for reasons genuinely distinct from every other "derived from typing"
-store this app already has:
+**Undo/content-recovery half — deferred here, then BUILT in P8.1.** This
+subsection originally recorded the feature as deliberately not built, with
+three objections and a six-item re-entry checklist. It was revisited and
+built; the objections were not waived, they were designed against. The
+mechanism lives in §11.7 — what follows is the record of the reversal and a
+direct answer to each objection **as it was written**, because the objections
+were correct for the design they were evaluating and a later reader deserves
+to see both halves.
 
-- **P6.1's learned words are frequency counts, not text.** They cannot
-  reconstruct what the user actually typed, in what order, or in what
-  sentence. **P6.4's touch calibration is a per-letter geometric offset**
-  with no sequence/content information at all. **P2.2's clip history
-  captures only what the user explicitly, deliberately copied** — an
-  opt-in action with its own already-substantial sensitivity-classification
-  and reveal-tap-masking machinery (`ClipSensitivity.kt`) built specifically
-  because THAT weaker case still needed it. An undo/recovery buffer, by
-  definition, would store **verbatim recently-typed text the user is
-  recoverably keeping around** — the first store of its kind in this app,
-  a full step up in sensitivity from every existing precedent, not an
-  incremental extension of one.
-- **The most useful trigger for this feature is in direct tension with
-  itself.** A user deleting text they just typed is sometimes an accident
-  worth recovering — and sometimes a deliberate "I don't want this to
-  exist" decision (typed into the wrong field, typed something and
-  reconsidered before sending). A recovery buffer that's actually useful
-  for the first case necessarily also defeats the second, silently, unless
-  it's scoped and gated with a level of care this pass could not fully
-  reason through AND verify (no device to confirm the gating/masking
-  actually behaves correctly before shipping — the same class of risk
-  P7.3 was deferred over, but here applied to a feature that stores raw
-  content rather than just touching window/focus behavior).
-- **No clean, narrow trigger design was found that stays honest to "what
-  you typed through THIS keyboard."** A field-blur/field-switch snapshot
-  (the most naturally available signal, and the same shape clip-history
-  already uses) would capture the field's FULL current content — including
-  text pasted, autofilled, or already present before this keyboard ever
-  touched it, not just what the user typed here — which is a materially
-  bigger and more surprising footprint than "recover what I just typed and
-  lost." A pure client-side `typedBuffer`-accumulation-plus-large-deletion-
-  heuristic design was sketched (see the reasoning trail in this section)
-  and is more narrowly correct, but still needs real device feel-testing
-  to tune the "was that a significant loss worth saving" threshold — work
-  this pass didn't have a way to validate.
+**What changed between the two passes.** Nothing about the privacy posture,
+and nothing about the objections' validity. What changed is the *data flow*.
+Every design considered in the first pass captured **the text that was
+disappearing from the field**, then filtered it for provenance. That ordering
+is what generated objection 3, and it cannot be repaired — a filter you APPLY
+is a filter someone can forget to apply. P8.1 inverts it: a Kotlin-side
+authorship **ledger** records what this keyboard commits, and that ledger is
+the *sole* data source for every capture. Destructive operations donate no
+text; they report only *how many characters of the ledger just died*.
 
-If a future pass revisits this, the bar to clear should match or exceed
-`ClipSensitivity.kt`'s existing masking/reveal-tap treatment (arguably a
-stronger bar, given the involuntary-capture concern above), plus: bounded
-size (a handful of entries, not a log), `!currentPrivateMode`- and P2.4-
-force-incognito-gated at the point of capture (mirroring `learnWord`'s
-Kotlin-side enforcement, not just a JS-side check), excluded from
-`configJson()`'s backup dump (device/session-scoped, same reasoning as
-P6.4), and — given the elevated stakes of a gating bug in a feature that
-stores raw content — real device verification of the masking/gating before
-it ships, not just before-and-after code review. See `docs/REMAINING.md`
-for the tracked deferral entry.
+> **The recovery buffer cannot contain text the keyboard did not author,
+> because it has no code path that reads the field.** Not one capture site
+> calls `getExtractedText`, `getTextBeforeCursor`, or `getTextAfterCursor`.
+> (Guarded by `tests/recovery-source.test.js`, not just by review.)
+
+That is the same species of guarantee this section already praises above for
+P6.4/P7.2's `localStorage` choice — *by construction, not by any check that
+could have been forgotten*.
+
+**A correction to this section's own framing, found on re-reading the
+source.** The original text called an undo buffer *"the first store of its
+kind in this app, a full step up in sensitivity from every existing
+precedent."* That measured the feature against the wrong baseline.
+`keyboard.html`'s `typedBuffer` was *already* an unbounded, verbatim,
+never-length-capped in-memory record of everything typed — and it is not
+gated on `PRIVATE_MODE` at all (`typeChar` appends unconditionally). It is
+still there; P8.1 does not touch it. So "verbatim typed text existing in this
+process's memory" was not new. The genuine delta was narrower, and is exactly
+what P8.1 had to justify: **(a)** text *surviving past* the destructive op
+(`typedBuffer` decrements in lockstep with deletion), and **(b)** a
+user-visible surface that renders it back. Both are real. Both are what the
+gating below is for.
+
+**Objection 1 — "categorically novel; a full step up in sensitivity."**
+*Partly conceded* (see the correction above), and the conceded part is what
+the rest of the design pays for. The comparison to P6.1 (frequency counts),
+P6.4 (geometric offsets) and P2.2 (deliberately-copied text) was accurate.
+The answer is that P8.1 is stricter than every one of those precedents on
+every axis simultaneously:
+
+| Axis | `clip_history` (P2.2/P2.3) | P8.1 recovery buffer |
+|---|---|---|
+| Entries | 20 | **5** |
+| Retention | 1h/24h/7d/off, default **24h** | 60s or 5min, default **OFF** |
+| Persisted | SharedPreferences (survives reboot) | **never written to disk** |
+| In the `configJson()` backup dump | **yes** (pre-existing, unflagged) | **structurally impossible** |
+| Masking | only heuristic-`sensitive` items | **every entry, unconditionally** |
+| Pinning (an escape from expiry) | supported | **refused by construction** |
+| Visible in a private field | yes | **no — tab dropped AND bridge returns `[]`** |
+| Capture gate | `pushClip`'s `currentPrivateMode` | same gate, **plus** the ledger cannot fill at all |
+
+**Objection 2 — "the feature is in tension with itself: a deliberate delete
+is a real reason text disappears."** *Not dissolved — it is real* — but
+bounded to a short, disclosed, opt-in window by four independent mechanisms:
+**default OFF** (a user who never opts in has no retention at all, so the
+tension only exists for someone who read the tradeoff and accepted it); a
+**60s/5min TTL** versus clip history's 24h; **memory-only**, so process death
+is a second free expiry and there is deliberately **no pin** (`clipPin`'s own
+kdoc reasons that pinning lets *"a secret quietly outlive its expiry
+window"* — here that would apply to every entry, so the escape hatch is
+simply not built); and **`MIN_DELETE = 12`**, which keeps the single most
+common deliberate delete — backspacing a word or two you reconsidered — out
+of the buffer entirely.
+
+*Honestly unmitigated:* a user who opts in, types 200 characters they regret,
+deletes them, and is shoulder-surfed within 60 seconds. That is the residual
+cost of the feature existing. It is disclosed verbatim in the Settings hint,
+not buried.
+
+**Objection 3 — "no honest trigger design; a blur snapshot captures the full
+field."** *Fully answered for the deletion triggers; explicitly bounded for
+the blur trigger.* The blur snapshot **is** built — but it snapshots
+`authoredTail`, never the field. Pasted, autofilled and pre-existing text are
+not "filtered out"; they are unreachable. The objection's specific failure
+mode is structurally absent, not defended against.
+
+The objection's second half — that a `typedBuffer` heuristic *"needs real
+device feel-testing to tune the threshold"* — is answered by moving the
+tuning risk somewhere it cannot hurt. The thresholds are conservative
+constants, not tuned heuristics, and every one errs toward capturing *less*;
+getting them wrong is **not a privacy bug** (too low = a few extra short
+entries in a 5-entry, 60-second, masked, memory-only, default-off buffer; too
+high = the feature is merely less useful). Neither is the class of failure
+this section was protecting against.
+
+*One residual over-capture, named rather than hand-waved:* the blur snapshot
+can retain a draft that **was not actually lost** — the user switches fields
+within an app and the first field still holds the text. The ledger prevents
+capturing text the keyboard didn't type; it cannot tell whether the host app
+discarded the draft. Mitigations: `MIN_LEAVE = 40` (over 3× `MIN_DELETE`),
+the same TTL, and one sentence in the Settings hint stating it plainly. This
+is the honest cost of serving the "I navigated away and lost my draft" case
+at all.
+
+**The six-item re-entry checklist, item by item.**
+
+| # | Requirement | Status |
+|---|---|---|
+| 1 | Match/exceed `ClipSensitivity`'s masking + reveal-tap | **Exceeded.** Every entry masked unconditionally; same two-tap reveal-then-insert; same swipe-up-inserts-while-masked; pinning refused entirely. `ClipSensitivity` is deliberately **not** run — it would be a *downgrade*, implying unmatched entries are safe to show. |
+| 2 | Bounded — a handful, not a log | **5 entries**, 2000 chars each, coalesced so a 3-second backspace hold yields **one** entry, not ~110. |
+| 3 | `!currentPrivateMode` + P2.4, gated **in Kotlin** at capture | **Met twice over.** `recoveryArmed()` gates every entry point and `pushRecoveryLocked()` re-checks at the single funnel. `computePrivateMode` already folds in `isForceIncognitoApp`, so P2.4 comes free. There is **no JS-side capture path at all** to be a weak link — none exists to write. |
+| 4 | Excluded from `configJson()`'s dump | **Met in the strongest available form.** Not SharedPreferences, not a second prefs file, not `localStorage`, not a `StringSet`. Process memory. `configJson()` iterates `prefs.all`; there is no key. |
+| 5 | Real device verification before shipping | **NOT met, and cannot be here** — no device or emulator in this environment. `docs/MANUAL_TEST_CHECKLIST.md` §10 carries the full gating/masking matrix as explicitly **unverified**, and default-OFF is what makes shipping an unverified privacy feature defensible: it is inert until a human deliberately enables it, presumably on a device where they can watch it behave. |
+| 6 | Tracked entry in `docs/REMAINING.md` | Flipped from deferred to built, pointing here and at §11.7. |
 
 ### 11.6 Also evaluated and out of scope: full custom-remap editor (P7.1)
 
@@ -1168,3 +1261,775 @@ still maps to something, import/export of a user's custom map, probably
 its own new `[CFG]` key holding a full custom layout rather than a
 5-value enum) that doesn't share P7.1's "well-defined, low-risk" shape the
 five fixed presets do. See `docs/REMAINING.md`.
+
+### 11.7 P8.1 — typed-content recovery buffer (the design that closed §11.5)
+
+*Numbered under §11 rather than §13 because it closes §11.5's deferral and a
+reader arriving at that objection list needs the answer adjacent to it. It is
+chronologically Phase 8 work, built after §12's floating mode.*
+
+#### 11.7.1 The one idea
+
+An authorship **ledger**, not a content snapshot. `authoredTail` is a Kotlin
+`StringBuilder` holding the trailing run of characters *this keyboard
+committed* immediately before the caret — bounded at 2000 chars and
+privacy-gated at every append. It is the **sole** data source for every
+capture. A destructive operation never donates text; it reports a *count*, and
+`noteBackwardLoss(n)` takes those characters off the ledger's tail.
+
+Concretely, the whole capture surface is four methods and none of them has an
+`InputConnection` in scope:
+
+| Method | What it is told | Where the characters come from |
+|---|---|---|
+| `noteAuthored(text)` | the text we just **authored** | — (this is the append) |
+| `noteRestored(text)` | a swipe-delete put-back (see 11.7.5) | — (append, plus an un-record) |
+| `noteBackwardLoss(n)` | a **count** | ledger tail |
+| `noteSelectionLoss(sel)` | the selection, already in `deleteBack`'s hand | ledger tail, **and only if `authoredTail.endsWith(sel)`** |
+| `captureFieldLeave()` | nothing | whole ledger |
+
+"Authored" is the load-bearing word, and it is decided by the **call site**, not
+inferred here — see 11.7.10, which is where the review found the original build
+getting this wrong.
+
+`noteSelectionLoss` is the one place a caller passes text in, and it is not
+trusted as content: the `endsWith` test is a *provenance proof*. A selection
+that is not a suffix of what we authored contains text we did not type — so it
+captures nothing and drops the ledger.
+
+#### 11.7.2 Why Kotlin memory, and the argument against it
+
+**The case against, taken seriously:** persistence would survive an Android
+low-memory kill of the IME process, which is *not* rare — IMEs are restarted
+routinely. A user who loses text, switches apps to check something, and comes
+back to a restarted IME finds an empty buffer. That is a genuine real-world
+failure of the feature's stated purpose.
+
+**Why it loses anyway:**
+
+1. **It collapses re-entry items 3 and 4 from opposed into identical.**
+   Kotlin-side capture (item 3) implies `clackpad_prefs`, and
+   `configJson()`'s unscoped `prefs.all` loop exports it (item 4 violated —
+   exactly what already silently happens to `clip_history`). Of the three
+   escapes available, a separate prefs file still needs someone to *remember*
+   not to point `SettingsActivity.prefs` at it, and the `StringSet` trick
+   relies on an incidental type-switch behaviour. Memory-only makes the two
+   requirements the same requirement, with nothing left to remember.
+2. **The use case is seconds-to-minutes.** With a 60s default a persisted
+   store would spend approximately all its life holding expired entries
+   awaiting a sweep. Reboot survival is retention the feature does not use.
+3. **Persistence converts objection 2 from bounded to unbounded.** A
+   deliberately-deleted secret written to disk outlives the process, the
+   reboot, and — absent perfect sweep discipline — the TTL.
+4. **`clip_history` is the in-repo cautionary precedent:** plaintext on disk
+   *and* silently exported by `exportConfig()` to any user-chosen file.
+5. **The failure mode is benign and legible.** "The keyboard restarted, so the
+   buffer is empty" reads as a privacy feature, because it is one.
+
+**Kotlin rather than JS** because the ledger must outlive a WebView page
+reload — `populateInputView()` builds a fresh WebView on first show and every
+rotation, and renderer-crash recovery reloads the page; all three zero JS
+state. Kotlin is also where `currentPrivateMode` is authoritative, which item 3
+requires regardless.
+
+#### 11.7.3 Why not `typedBuffer`
+
+`keyboard.html`'s `typedBuffer` is the right *idea* — its exclusion of pastes,
+clip-panel inserts, `commitContent` and `commitVoiceText` is exactly the
+asymmetry an honest feature wants. (The ledger keeps `commitVoiceText`
+deliberately — dictation *through this keyboard* is authored by it — and, as of
+11.7.10, matches `typedBuffer` on clip-panel inserts too, which the first build
+silently regressed on.) It is unusable as the *mechanism*: it is
+truncated to 80 chars by `onCursorContext` on any caret move, wrong after
+typing-over-selection (it grows while the field shrinks), zeroed by every page
+reload, absent entirely on the fallback keyboard, and — decisively — on the
+wrong side of the boundary item 3 requires. `authoredTail` is `typedBuffer`'s
+intent relocated to Kotlin and made honest: privacy-gated, length-capped, and
+**cleared rather than truncated** when provenance is lost.
+
+**`typedBuffer` itself is not modified.** No JS typing path changes at all.
+That is the strongest available guarantee against regressing typing latency or
+reliability.
+
+#### 11.7.4 Capture and clear matrix
+
+Ledger maintenance (every site; "clear" = seal any pending loss, then drop the
+ledger):
+
+| Site | Action | Why |
+|---|---|---|
+| `commitText`, `typeKey` | `noteAuthored` | the append |
+| `commitPastedText` | **clear, no capture** | foreign text: clip-panel/clip-strip paste, Recovery restore, scrub-clear Undo (11.7.10) |
+| `restoreChar` | `noteRestored` | swipe-delete put-back: un-record, don't seal (11.7.5) |
+| `commitVoiceText` | `noteAuthored(prefix+text)` | dictated *through this keyboard* is authored by it |
+| `performEnter` newline branches | `noteAuthored("\n")` | an ordinary character |
+| `performEnter` action / raw-key branches | **clear, no capture** | a sent message was delivered, not lost |
+| `keyCombo(any)` | clear | cut/paste/undo are opaque; we cannot even confirm the host honoured Ctrl |
+| `insertGif` / `insertSignature` | clear | `commitContent`'s span length is unknown to us |
+| `onUpdateSelection` (not our own edit) | clear | caret moved; we no longer know what precedes it |
+| `onStartInputView` | clear | new/restarted field |
+| `onFinishInput` / `onFinishInputView(true)` | **capture**, then clear | the leave snapshot |
+| fallback keyboard `onChar`/`onBackspace`/`onEnter` | clear | see 11.7.7 |
+| `onDestroy` | wipe everything | |
+
+Captures:
+
+| Destructive op | Captured | Extra IPC |
+|---|---|---|
+| `deleteBack`, no selection | last **1** char of the ledger | **0** |
+| `deleteBack`, selection | `sel` **iff** it is a ledger suffix | **0** |
+| `deleteWord(dir<0)` | `min(delLen, ledgerLen)` from the tail | **0** |
+| `deleteWord(dir>=0)` | **nothing** — forward text is never ledger-backed | 0 |
+| `deleteLine` | `min(b.toStart, ledgerLen)`; `b.toEnd` ignored | **0** |
+| `clearField` | the whole ledger (**never `old`**) | **0** |
+| Field leave | the whole ledger, if `>= MIN_LEAVE` | **0** |
+| `keyCombo('x'/'v')`, `pressEnter` send | **nothing** | 0 |
+
+Three things this settles that earlier sketches got wrong:
+
+- **`BoundScan` needs no widening.** An earlier design proposed carrying
+  `before`/`after` strings through it so `deleteLine` could compute the doomed
+  text. Unnecessary: `b.toStart` is a length and the ledger has the characters.
+- **`deleteBack`'s single-char path adds nothing.** At the 26 ms auto-repeat
+  floor a `getTextBeforeCursor(1,0)` would be ~38 extra synchronous binder
+  round trips per second on the hottest path in the app.
+- **`clearField` keeps `old` away from the buffer.** `old` is the whole field
+  — pasted and pre-existing text included — and it is right there in a local.
+  It stays a JS closure variable driving the existing 4-second Undo flash with
+  zero retention. That flash is unchanged and remains always-on even with
+  recovery OFF, covering the single worst loss (scrub-clear) for free.
+
+  **CORRECTION (review follow-up).** As originally built this was *false*, and
+  it is worth recording exactly how, because the error is instructive: the read
+  side was clean, but the Undo tap handed `old` straight back through
+  `bridge.commitText(old)`, and `commitText` called `noteAuthored()` for every
+  caller — so the whole previous field entered the ledger by the front door.
+  The claim is true again only because the Undo now goes through
+  `commitPastedText` (11.7.10). Nothing about the *read* had to change; the
+  defect was entirely on the re-entry side, which is why every assertion scoped
+  to the P8.1 block missed it.
+
+#### 11.7.5 Coalescing — why a held backspace is one entry, not 110
+
+A held backspace fires ~38 `deleteBack()` calls per second (`delTick`'s 26 ms
+floor). One entry per call would be a log of single characters. So deletions
+accumulate into an **open** `pendingLoss` — each new loss **prepended**,
+because deletions travel right-to-left and the buffer must read in original
+text order — and only *sealed* losses become entries. The window seals when
+`now - pendingLossAt > 1200 ms`, or on any non-deletion ledger event, or on a
+`recoveryHistory()` read. On seal it promotes **iff** `length >= 12`.
+
+Net: a 3-second hold that destroyed ~110 characters produces exactly **one**
+entry; a 4-character correction produces **none**.
+
+**Swipe-delete restore leaves no trace.** `keyboard.html`'s swipe paths call
+`bridge.deleteBack()` travelling left and `bridge.restoreChar(ch)` travelling
+right, and `noteRestored` consumes the matching head of the still-open loss
+instead of sealing it. Swipe-delete-then-swipe-back therefore ends with an
+empty `pendingLoss` and no entry at all.
+
+**Why that is an explicit signal and not a heuristic.** The first build put the
+check inside `noteAuthored` — "if the committed text is a prefix of the open
+loss, un-record it". The review's counter-example is the ordinary one: *delete a
+run, then retype it.* Type "Meeting at 3pm tomorrow", hold backspace to clear
+it, start retyping "Meeting moved to 4" — the first eight characters each match
+the head of `pendingLoss` and are eaten one by one, so the stored entry becomes
+"at 3pm tomorrow". Delete 14 characters and retype 3 and the survivor is 11,
+below `RECOVERY_MIN_DELETE`, so it is discarded outright and the safety net is
+silently gone. The un-record was also time-unbounded: `RECOVERY_COALESCE_MS` is
+consulted in `recordLossLocked`, never in `noteAuthored`, so an open loss stayed
+prefix-edible indefinitely. Narrowing by timestamp and length shrinks the window
+but cannot close it — from Kotlin the swipe restore and the retype are the same
+sequence of one-character commits. `keyboard.html` knows which one it is doing,
+so it now says so, and the heuristic is gone rather than tuned. Cost: one bridge
+method (`restoreChar`, see `docs/BRIDGE.md`). See 11.7.10.
+
+**Delete-then-retype, in the matrix's terms:** the retyped characters are
+`noteAuthored`, which *seals* the pending loss. The deletion therefore keeps its
+own entry (intact, at full length) and the retyped text starts a fresh ledger —
+which is exactly what the user wants from a safety net that has just watched
+them destroy a sentence.
+
+#### 11.7.6 Threading, and one deliberate improvement on the precedent
+
+Bridge methods run on the WebView's JS binder thread; all ledger mutation runs
+on the main thread inside existing `handler.post` blocks. The two genuinely
+race. `clipHistory`'s `ArrayDeque` is read cross-thread with **no**
+synchronization at all; rather than replicate that, all recovery state is
+guarded by a single uncontended `synchronized(recoveryLock)`. A few nanoseconds
+on an uncontended monitor is nowhere near the typing budget, and it is strictly
+better than the precedent it sits beside — recorded here as an intentional
+divergence, not an inconsistency.
+
+**A separate clock.** `deleteWord`, `deleteLine`, `clearField` and `keyCombo`
+never stamp `lastSelfEditMs` (see 11.7.8), so `onUpdateSelection`'s 250 ms
+guard does not fire after them and would wipe the ledger microseconds after
+each. The recovery block therefore keeps its own `lastLedgerEditMs`, stamped by
+its own mutators. This couples to nothing and changes no existing behaviour —
+which is precisely why it was preferred over "just stamp `lastSelfEditMs` too".
+
+#### 11.7.7 Deliberate gaps (documented, not silently omitted)
+
+- **Fallback keyboard** (`FallbackKeyboardView`) does **not** feed the buffer.
+  It is the lifeboat for a broken WebView; adding a content store to the
+  emergency path is the wrong risk trade, and the viewing UI lives in the very
+  WebView that is by definition unavailable. Its three handlers *do* call
+  `clearAuthored()` — the opposite of wiring it up: without that the ledger
+  would go stale (still describing a caret that fallback typing has moved) and
+  a later delete back in the WebView could name the wrong characters.
+- **Typing over a selection.** `commitText` does not read the selection (that
+  would cost an IPC on the hottest path), so after an overtype the ledger's
+  tail can name characters the field no longer holds. They are still characters
+  *this keyboard typed*, so the structural guarantee is intact; only the "was
+  it lost just now" precision degrades. Bounded by the 2000-char cap and the
+  TTL. **Known limitation, accepted deliberately.**
+- **Forward deletions** capture nothing. **Losses > 2000 chars** keep only the
+  most recent 2000.
+
+#### 11.7.8 Observed and NOT fixed
+
+`deleteWord` / `deleteLine` / `clearField` / `keyCombo` / `commitVoiceText` do
+not set `lastSelfEditMs`, so `onUpdateSelection` proceeds after each and
+`onCursorContext` clobbers `typedBuffer` with post-operation field content
+(≤80 chars). This is a **pre-existing coherence bug** affecting autocap and
+suggestions, not introduced here. It was deliberately *not* bundled into P8.1:
+stamping `lastSelfEditMs` in those methods would suppress `onCursorContext`
+after them and thereby change existing typing-intelligence behaviour — exactly
+the kind of change the "never regress typing reliability" rule exists to stop
+being made as a side effect of an unrelated feature. P8.1 is immune to it via
+its own clock (11.7.6). Filed in `docs/REMAINING.md`.
+
+#### 11.7.9 Testing posture
+
+Re-entry item 5 (real-device verification) **cannot be met in this
+environment**. What exists instead:
+
+- `tests/recovery-ui.test.js` — the masking rule, payload sanitization and the
+  on/off decision, extracted DOM-free by `scripts/extract_logic.mjs`. The
+  load-bearing assertion is that a masked card leaks no fragment of its text
+  into **either** its body **or** its `aria-label`.
+- `tests/recovery-source.test.js` — a source-level invariant guard, because the
+  central claim ("no code path reads the field") is a property of the whole
+  capture path rather than of any function's return value, and is falsified the
+  moment someone adds a `getTextBeforeCursor` during an unrelated refactor. It
+  also pins the bounds, both privacy gates, the fail-to-OFF default in *every*
+  read site, the absence of persistence, the absence of pinning, and that the
+  instrumentation's *timestamp reads* — not merely its emits — are behind
+  `BuildConfig.CLACKPAD_DEBUG_METRICS`. These were mutation-tested: each
+  assertion was confirmed to fail when its invariant is broken.
+- There is **no Kotlin test source set** in this project and adding JUnit +
+  Robolectric to unit-test an `InputMethodService` would be two new gradle
+  dependencies for one feature. The source guard is the strongest check
+  available without them.
+- `docs/MANUAL_TEST_CHECKLIST.md` §10 carries the device matrix, marked
+  **unverified**.
+
+**What this posture missed, and the structural lesson.** Every source assertion
+above was scoped to `recoveryBlock()` — the region between the P8.1 header
+comment and `jsonStringArray`. The buffer's headline guarantee was nonetheless
+violated by code entirely *outside* that region (`clearField` read the field,
+`commitText` re-admitted the result), so the scan proved a property of a text
+range rather than of the system. `tests/recovery-source.test.js` now also
+enumerates **every `noteAuthored()` call site in the whole file** by enclosing
+function, pins `noteRestored`'s single call site, and scans `keyboard.html` for
+foreign text being handed to `bridge.commitText`. The general form of the
+lesson: *a provenance boundary must be pinned at every call site, not inside the
+neighbourhood that documents it.*
+
+#### 11.7.10 Adversarial-review follow-up (P8 + P8.1)
+
+A three-lens review (typing reliability / privacy / correctness-integration) of
+the P8 + P8.1 working tree produced six major-or-critical findings. All are
+fixed; the two with design content are 11.7.5's `restoreChar` and this section.
+`docs/BRIDGE.md`'s "P8/P8.1 adversarial-review follow-up" entry carries the
+bridge-contract reasoning; recorded here are the parts that are *not* bridge
+surface.
+
+**1 — Provenance became part of the commit contract.** `commitText` fed the
+ledger for every caller, including three that are not typing at all (scrub-clear
+Undo, clipboard-panel/clip-strip paste, Recovery-tab restore). A single
+`commitText` therefore promoted autofilled, host-app-pasted and pre-existing
+text — and clips `ClipSensitivity` had masked as card numbers or OTPs, since a
+swipe-up inserts *without* revealing — into the ledger, from where an ordinary
+backspace run or a field-leave captured it. There are now three commit methods,
+one per provenance, each with a fixed ledger effect. Two methods rather than a
+boolean parameter: a flag reads as an option and can be defaulted wrong, whereas
+a differently-named method forces "which of these three is this?" at every new
+call site.
+
+**2 — The buffer is scoped to the capturing app.** `RecoveryItem` gained a
+`pkg`, stamped from the focused field's package at capture, and
+`recoveryHistoryJson` serialises only entries matching the *currently* focused
+package. Before this, a draft typed in a messaging app was revealable and
+swipe-up-insertable from inside any other app; nothing disclosed that, and it
+left a P2.4 force-incognito app protected from capture but not from having
+another app's draft painted inside it. This is the same distinction §11.5
+objection 1 rests on: the clipboard holds text the user *chose* to copy, these
+entries are captured involuntarily, so the buffer takes the stricter rule rather
+than the clipboard's. The package is a **filter, never a label** — displaying
+"from Signal" on a card would leak the origin to a shoulder-surfer for no
+benefit, since the only app that can see an entry is the one it came from — and
+it is never persisted. Entries are filtered, not deleted; returning to the
+originating app shows them again, subject to TTL.
+
+**3 — The TTL is now swept on a timer, not only opportunistically.** The kdoc
+claimed a three-point sweep (capture / read / field leave) but `captureFieldLeave`
+only reached a purge when it actually *pushed*. With no further capture and no
+panel read — type, delete, put the phone down — entries sat in the warm IME
+process's heap indefinitely, hours past a one-minute expiry. Unreachable through
+the bridge (every read purges first), but visible to a bugreport, an
+ANR/tombstone dump, a debugger or swap, which undercuts the memory-only + TTL
+argument that `docs/data-safety.md` rests on. Fixed three ways: the field-leave
+sweep is now unconditional, `refreshRecoveryTtl` sweeps on its on-path (so
+shortening 5m → 1min retires entries immediately), and `pushRecoveryLocked` arms
+a single `handler.postDelayed` sweep for the oldest surviving entry's expiry.
+The timer is the one that makes the claim true; the other two are cheap and keep
+the buffer tidy without it. **Deliberately unlike `purgeExpiredClips`**, which
+stays timer-free: the clipboard is persisted anyway, so lazy sweeping there
+changes only *when a file is rewritten*, whereas here the TTL **is** the safety
+property. Costs nothing on the typing path — armed only when an entry is
+actually created, never per keystroke, and each arming replaces the previous.
+
+**4 — `onUpdateSelection`'s ledger guard is armed-gated.** `lastLedgerEditMs` is
+only stamped *inside* the capture hooks, i.e. behind their own `recoveryArmed()`
+gate, so with the feature off (the shipped default) it stayed 0 forever and the
+250 ms staleness test was vacuously true — `clearAuthored()`'s synchronized block
+ran on every `onUpdateSelection`, which the framework dispatches per keystroke,
+ahead of the pre-existing `lastSelfEditMs` early return. Not a measurable
+regression (an uncontended monitor and two branches on empty `StringBuilder`s,
+tens of nanoseconds against a millisecond budget) but dead code in the shipped
+configuration and not what `PERF_BUDGETS.md` described. The hook now shares the
+capture hooks' `recoveryArmed()` gate. Safe because nothing can append while
+disarmed and disarming wipes, so there is provably nothing to clear.
+
+**5 — Float sizing: `?:` where every neighbour uses a zero-check.**
+`floatSizePx()` read `rootContainer?.width ?: dm.widthPixels`. On the cold-start
+path the container is non-null and has width **0** — this file documents that
+itself in `deferFirstLayoutWidthFix`'s kdoc — so the elvis never fired, `maxW`
+collapsed to 1, `FLOAT_MIN_W_DP` was clamped down to it, and the first floating
+keyboard of the session was built one pixel wide with the WebView positioned
+entirely outside its own frame. `onComputeInsets` would then publish a
+1 × chrome-height touchable region: no usable keyboard at all for that frame.
+Now `availableWidthPx()` — the existing helper the docked branch two lines away
+already calls, and the same rule `applyFloatPosition()` and
+`floatUsableHeightPx()` encode. `deferFloatWindowSettle()` additionally
+**re-arms** (bounded by `FLOAT_SETTLE_TRIES`) instead of self-destructing when a
+callback carries no usable height: `ViewRootImpl` dispatches `onGlobalLayout` on
+a global-attribute recompute, not only after a real layout, so the first
+callback can legitimately be useless — and it was the only corrector this path
+had.
+
+**6 — Config is pushed on every build, not left to `onPageFinished`.** A rebuild
+does not imply a page load: P1.3's `obtainKeyboardWebView` can adopt a
+**pre-warmed** WebView whose page already finished loading (`prewarmWebView`
+`loadUrl`s immediately, and the float build's `("port", null, opaque = false)`
+tuple matches the spare exactly). Its `onPageFinished` had already fired, with a
+config built before `floatActive` was known — so the floating keyboard ran with
+`CFG.floatMode === false`. That silently defeated `computeLayout`'s
+`!CFG.floatMode` one-handed suppression, which §12 calls *mandatory, not a
+nicety* (one-handed 4× at preset S gives ~19 dp keys), left `setOneHand` live
+inside the small frame, and inverted the Float tab's toggle. The race ran the
+other way after a renderer-crash recovery: a later *docked* build could adopt a
+page whose `CFG.floatMode` was true. `populateInputView()` now ends with an
+unconditional `pushConfig()`. Safe on a fresh page (`typeof
+applyConfig==='function'&&` no-ops until load) and it removes the dependence on
+an unsequenced page-load callback entirely, which is the actual defect —
+`onPageFinished` rebuilds the JSON at fire time, so both orders converge.
+
+**7 — `onComputeInsets`' degenerate branch says what it does.** The early return
+left super's `TOUCHABLE_INSETS_VISIBLE` while `visibleTopInsets` had already been
+set to the full window height; `WindowState.getTouchableRegion()` applies the
+visible insets to the frame, so the resulting region is *empty* — the whole
+window untouchable, the exact opposite of the comment's "the whole window stays
+touchable". The block comment 20 lines above already said so, correctly, in its
+"(2) and (3) are COUPLED" note; the file contradicted itself. The **behaviour**
+is right and is kept: with no laid-out frame there is no keyboard to hit, so
+passing touches through leaves the app usable and recoverable, whereas a
+touchable full-screen transparent window would swallow every tap and let the
+user neither type nor tap. It is now written explicitly
+(`TOUCHABLE_INSETS_REGION` + empty region) rather than emerging from an
+interaction between two settings, and the comment matches.
+
+## 12. Phase 8 (P8) — floating keyboard mode
+
+Supersedes §11.3, which recorded this feature as deferred and prescribed a
+`TYPE_APPLICATION_OVERLAY` route. Read §11.3 first for *why that route was
+rejected*; this section is *what was actually built*.
+
+### 12.1 The invariant
+
+> **The floating WebView *is* `mainView`, inside the IME's own window, at
+> `?mode=port`, in both orientations.**
+
+Everything else follows from that one decision, and all of it is load-bearing:
+
+- **Zero Kotlin→JS push sites change.** `jsCall`, `pushConfig`,
+  `pushFieldAction` and `onUpdateSelection`'s cursor-context push all target
+  `mainView` and only `mainView` (recon landmine #4). Because the float WebView
+  *is* `mainView`, none of them needed broadening.
+- **`handleRendererGone`'s `wasMain` branch stays the live branch** (landmine
+  #3: a WebView held in any *new* field would have fallen through to the `else`
+  arm, which destroys the replacement and shows nothing).
+- **No new HTML mode**, so `computeLayout` / `buildPortrait` / `scalePortrait` /
+  `attachSwipeGesture` / `recordTapCalibration` are untouched, and the
+  mode-regex fragility in `keyboard.html`'s mode-wiring IIFE
+  (`/mode=land/` matching `mode=landport`) is never exercised. This is a direct
+  dividend of the fixed product decision that floating always uses the vertical
+  layout.
+- The WebView tuple is **`("port", null, opaque = false)` — byte-identical to
+  docked portrait** — so `obtainKeyboardWebView`'s warm-view reuse still works
+  across a float↔dock toggle in portrait, and `warmWebViewOpaque`'s never-reset
+  quirk (landmine #10) stays latent instead of being activated.
+- **No new permission, and no new window.** `AndroidManifest.xml` is unchanged.
+
+### 12.2 View tree
+
+```
+IME window  (TYPE_INPUT_METHOD, MATCH_PARENT × WRAP_CONTENT, bottom-anchored)  ← never touched
+└── @android:id/inputArea → mInputFrame
+    └── rootContainer : FrameLayout                     ← existing field
+        │   height = WRAP_CONTENT             (docked — unchanged)
+        │   height = settled window height    (floating)
+        └── floatFrame : FrameLayout   LP(fw, fh, TOP|START) + leftMargin/topMargin
+            ├── mainView : WebView        LP(MATCH_PARENT, fh − chromePx, TOP), topMargin = chromePx
+            └── floatChrome : FloatChromeView  LP(MATCH_PARENT, chromePx, TOP)
+```
+
+**Hard rule: reposition by mutating `floatFrame.layoutParams.leftMargin/topMargin`
+plus `requestLayout()` — never `setTranslationX/Y`.** `onComputeInsets` is
+dispatched from `ViewRootImpl.performTraversals()` *after* layout, so a position
+change that goes through `requestLayout()` is reflected in the same traversal. A
+translation is not guaranteed to be, and the touchable region is what decides
+whether keystrokes land at all.
+
+**Why the window stays full height for the whole float session** rather than
+being resized to hug the keyboard: a hugging window would force a
+`WindowManagerService` relayout IPC *per drag frame*, plus an insets
+recomputation and an app-side inset dispatch each time. Constant window geometry
+makes a drag a pure in-process child reposition — no IPC, no app-visible churn,
+no chance of an inset storm reaching the focused app mid-drag. The price is a
+full-screen translucent surface composited while floating (see
+`docs/PERF_BUDGETS.md`). That the IME decor is *already* transparent is
+confirmed by this repo's own code: docked portrait builds its WebView with
+`opaque = false` → `Color.TRANSPARENT`, on the stated grounds that the app and
+wallpaper show through. A taller decor is still transparent.
+
+### 12.3 `onComputeInsets` — the entire contract with the window manager
+
+This is the one genuinely new framework surface the feature adds. Docked
+behaviour is byte-identical to before: `super()` computes it, and a
+`if (!floatActive) return` guard bails before anything is changed — one boolean
+test per traversal on the docked typing path.
+
+While floating we assert three coupled things:
+
+| field | value | why |
+|---|---|---|
+| `contentTopInsets` | window height | "the IME's content area is zero-height" → no app reserves space or resizes. This is the same value `InputMethodService`'s own default uses when the input view is not visible. |
+| `visibleTopInsets` | window height | "the IME visibly covers nothing" → feeds the app's `mVisibleInsets`, hence `ViewRootImpl`'s `adjustPan` scroll-into-view. Without it, `adjustPan` apps pan as if a full-screen IME appeared. |
+| `touchableInsets` + `touchableRegion` | `TOUCHABLE_INSETS_REGION`, region = exactly the float frame | taps outside the keyboard reach the app underneath. |
+
+The last two are **coupled**: the default `TOUCHABLE_INSETS_VISIBLE` combined
+with a zero-height `visibleTopInsets` would make the whole window untouchable
+and the keyboard a picture. **A partial implementation of this override is worse
+than none.**
+
+Implementation notes that are easy to get wrong:
+
+- `Insets.touchableRegion` is a **`final` field** (verified with `javap` against
+  `android-34/android.jar`, alongside `contentTopInsets`, `visibleTopInsets`,
+  `touchableInsets` and the four `TOUCHABLE_INSETS_*` constants) — mutate it with
+  `.set(...)`, never reassign.
+- The region comes from a **live `getLocationInWindow`** on the frame, never
+  from stored screen coordinates: the IME window origin is not the screen
+  origin, and Android 11+'s `NavigationBarController` inserts its own chrome
+  *inside* the IME window. Reading the frame's post-layout position in window
+  space is self-correcting for both.
+- **No padding.** Exactly the frame. Larger creates a dead zone that neither
+  types nor reaches the app; smaller drops taps on the outer key columns.
+- **Allocation-free** — the method runs on every traversal of a window
+  containing a 60fps WebView, so the `IntArray(2)` is preallocated as a field.
+  `ViewRootImpl` short-circuits the `setInsets` IPC when the computed insets are
+  unchanged, so a stationary floating keyboard costs one `getLocationInWindow`
+  plus one `Region.set` per traversal and no IPC.
+- **The degenerate early-return is deliberate, but ORDER MATTERS.** The two
+  content-inset assignments happen *before* the "is the frame laid out yet"
+  check, and only the touchable region is skipped when it is not. Reason: if we
+  bailed out entirely on an unmeasured frame we would fall through to `super()`'s
+  *shown* computation, which reports the whole — now full-height — input frame as
+  content, telling every `adjustResize` app that a full-screen IME just appeared,
+  for one frame. The keyboard is not visible in that frame either, so "we cover
+  nothing" is simply true, and asserting it early costs nothing. What the
+  degenerate path *does* keep from `super()` is `TOUCHABLE_INSETS_VISIBLE`, i.e.
+  the **whole window stays touchable**: a transient frame where the **app** misses
+  a tap is recoverable; a frame where the **keyboard** misses a tap is a typing
+  regression, and that is the one thing this project must never ship.
+- The `!isInputViewShown` guard stops a stale region being published while
+  hiding, and is safe to return from entirely: when the input view is not shown,
+  `InputMethodService`'s own default already reports a zero-height content area,
+  which is exactly what we would be asserting.
+
+### 12.4 Window height: over-ask, then settle
+
+The IME window is `MATCH_PARENT × WRAP_CONTENT`, so its height is driven by
+`rootContainer`'s explicit `LayoutParams.height`, clamped by the decor's
+`AT_MOST` measure. **There is no `getMaxHeight()` on `InputMethodService`** —
+confirmed against the android-34 stubs, which carry `getMaxWidth()` and nothing
+else — so `applyWindowGeometry()` asks for the whole display and
+`deferFloatWindowSettle()` (a one-shot `OnGlobalLayoutListener` modelled exactly
+on the existing `deferFirstLayoutWidthFix`: detach first, unconditionally, then
+identity-guard) reads back what was actually granted.
+
+Deliberately **not** `WindowInsets`-derived: over-asking is safe (the window
+manager clamps and the settle corrects), whereas under-asking silently loses
+drag reach at the top of the screen with no signal.
+
+**Residual-error policy:** the settle is best-effort and may converge one
+status-bar height short on some decors; an OEM that hard-clamps IME window
+height simply settles smaller. That costs **drag range only, never
+correctness**, because the touchable region always comes from a live
+`getLocationInWindow` on the frame, not from `floatWindowPx`. `relayoutFloat()`
+re-derives on every subsequent show, so any residual converges.
+`floatWindowPx` is reset to `0` at the top of the float build so a rotation
+never sizes against the previous orientation's settled value.
+
+`applyWindowGeometry()` is idempotent and is called from several places on
+purpose — including **after the build/reuse branch in `onStartInputView`**,
+which is the one place guaranteed to run post-attach. That is what makes
+correctness independent of whether `setInputView()` replaces the LayoutParams
+set in `onCreateInputView` (unverifiable offline: no AOSP sources in this
+environment, and the SDK stubs carry no method bodies).
+
+### 12.5 Size presets — the honest arithmetic
+
+`KEY_W_CUR` is **151** of `KBW = 1637` — note the `138` initializer in
+`keyboard.html` is immediately overwritten by `computeLayout()`
+(`floor((1637 − 9×14)/10) = 151`). So one key is **9.22 %** of the keyboard's
+rendered width. Presets are fractions of the **shortest display side**, which
+has the useful property that preset **L in landscape reproduces exactly today's
+docked-portrait key size** (a phone's portrait width and its landscape height
+are the same physical dimension).
+
+| | frame width (393 dp-wide phone) | key width |
+|---|---|---|
+| today, docked portrait | 393 dp | **36 dp** |
+| float **L** (1.00) — **default** | 393 dp | **36 dp** |
+| float **M** (0.89) | 350 dp | 32 dp |
+| float **S** (0.78) | 307 dp | 28 dp |
+| *(rejected 0.66)* | *259 dp* | *24 dp* |
+
+The shipping docked keyboard is **already** at ~36 dp, below the 48 dp guidance
+P4.2's hit-target expansion was aiming at, and `--hitpad-v`/`--hitpad-h` are
+design-unit pads that shrink with everything else. Floating cannot improve this;
+it can only make it worse. **Therefore the presets are deliberately
+conservative: floating buys position, not size reduction. L is the default and
+is a no-op on key size. Nothing below 0.78 ships.**
+
+Sizing reuses `portraitCanvasHeight()` — the same ratio the docked path uses —
+so there is no second height model to keep in sync, and the aspect is never
+distorted (`scalePortrait()` is a single uniform scalar, and both
+`attachSwipeGesture`'s hit-testing and `recordTapCalibration` assume
+`rect.width / KBW` is the only scale in play). When the aspect-derived height
+would overflow the window, the **width** is shrunk and the height re-derived, so
+the failure mode is "smaller than requested", never "clipped".
+
+Resize is genuinely free: only `.bbfit`'s width changes, so keyboard.html's
+existing `ResizeObserver(scalePortrait)` reflows with **no `buildPortrait()`, no
+`applyConfig()` and no page reload**.
+
+**Position** is persisted as fractions of *free travel*, **per orientation**
+(`float_x_port`/`float_y_port`/`float_x_land`/`float_y_land`), defaulting to
+`x = 0.5, y = 1.0` — centred at the bottom, i.e. exactly where the docked
+keyboard already was. First entry into float mode should look like nothing moved
+except that a grab bar appeared.
+
+### 12.6 No CSS changes at all
+
+`keyboard.html` gained JS only. `body.dock{background:#070707}` paints the
+WebView's interior, and in float mode the WebView *is* the panel, so that is
+exactly the wanted panel fill. Corner rounding and the drop shadow come from
+`floatFrame`'s own `GradientDrawable` + `clipToOutline` + `elevation`. If
+`clipToOutline` fails to clip a hardware-layered WebView on some device the
+corners are square — cosmetic only, no functional fallback needed.
+
+### 12.7 Chrome bar (`FloatChromeView.kt`)
+
+Three **real child views** in a horizontal row — dock button, drag grabber,
+S/M/L button — not one custom-drawn view with hit zones, so TalkBack works with
+zero custom `AccessibilityNodeProvider` code. Modelled on `FallbackKeyboardView`:
+a plain Kotlin `LinearLayout` plus a listener interface, owning no
+`InputConnection` and no service reference.
+
+Drag lives entirely in Kotlin, on the grabber's `setOnTouchListener`, using
+`event.rawX/rawY` and `ViewConfiguration.scaledTouchSlop`. `dragging` only
+latches after the slop is exceeded (so a tap is still a tap, and reaches
+`performClick`), and the first reported delta still spans DOWN→now so the frame
+does not visually jump when the drag latches. `ACTION_CANCEL` is treated exactly
+like `ACTION_UP` — a second finger anywhere on the keyboard can cancel this
+pointer, and a swallowed `onDragEnd` would lose the saved position. The host
+accumulates deltas into an **unclamped** virtual position, so dragging into an
+edge and back out does not silently eat travel.
+
+See `docs/BRIDGE.md`'s P8 entry for why this is Kotlin rather than an HTML drag
+handle.
+
+### 12.8 Graceful degradation, and the teardown matrix
+
+| condition | behaviour |
+|---|---|
+| `float_mode` off (the default) | Docked. `onComputeInsets` is `super` + one boolean test. |
+| 3+ renderer crashes, or `force_fallback_keyboard` | Pure-Kotlin lifeboat, docked, window height reset to `WRAP_CONTENT`. |
+| **TalkBack / touch exploration on** | **Docked.** A stated functional limitation, not a mitigation: a full-height IME window makes the IME's accessibility window bounds the whole screen, and explore-by-touch ordering under that is unverified and could quietly undercut the real P4.1 work. Re-evaluated live via the existing `touchExplorationStateListener` → next `onStartInputView` → rebuild gate. The bridge returns `"screen_reader"` and the keyboard says so. |
+| build throws / degenerate size / null container | Caught → `floatActive = false` → falls through to the existing docked build. Three consecutive failures force-disable the pref. |
+| frame not yet laid out | `onComputeInsets` early-returns → whole window touchable (see §12.3). |
+| OEM clamps IME window height | Drag range shrinks; everything else works. |
+| split-screen / freeform | Window settles small; float works within it. If `WindowState.getTouchableRegion`'s crop-to-task-bounds applies to `TYPE_INPUT_METHOD`, part of the keyboard may be untouchable — device check, no clean mitigation. |
+| secondary display / DeX | No guard needed: nothing here uses `windowManager`; everything is inside the IME's own window on whatever display the IME is on, and the service's `Resources` are already updated per-display. |
+| anything else | Docked keyboard. **Never nothing.** |
+
+**"No window left on screen" is satisfied by construction, not by discipline** —
+that is the single biggest structural advantage of this strategy and the main
+reason it was chosen. `onFinishInputView`, `onWindowHidden`, `onFinishInput` and
+`onDestroy` needed **no new code at all**, because there is nothing outside the
+framework-owned IME window. The only exits that needed work are the two that
+replace the view tree:
+
+- **`activateFallbackKeyboard`** — MANDATORY, and the single most important line
+  in the matrix. Resets `floatActive`/`floatFrame`/`floatChrome`/`builtFloat`/
+  `floatWindowPx` *before* `removeAllViews()`, then calls `applyWindowGeometry()`
+  synchronously **and** posted. Without it the lifeboat renders inside a still
+  full-height window whose touchable region points at a destroyed frame:
+  **visible but untappable — exactly the failure the lifeboat exists to
+  prevent.** The synchronous call closes the one-frame window in which `super`'s
+  insets would report a full-screen IME.
+- **`handleRendererGone`** — captures `crashed.parent` before detaching and
+  re-adds the replacement to `crashedParent ?: rootContainer`. In float mode the
+  parent is `floatFrame`, and the pre-existing hard-coded `rootContainer` would
+  have re-added the fresh view as a full-width *sibling* of the float frame.
+  Because `dockedLayoutParams` already carries the frame-relative
+  width/height/topMargin, **position and size survive a renderer crash for
+  free** — the thing `landParams()` throws away in the overlay design (recon
+  landmine #2).
+
+Two other call sites needed float awareness for correctness rather than
+teardown: `populateInputView` must call `deferFloatWindowSettle()` **instead of**
+`deferFirstLayoutWidthFix()` (which would derive the WebView height from the
+*container* width — the whole screen — and clobber the float height), and
+`relayoutPortraitHeight` must delegate to `relayoutFloat()` **before** its
+`isLandscape()` bail, because float uses the portrait canvas in landscape too.
+
+### 12.9 The rebuild gate
+
+`onStartInputView`'s gate became
+`mainView == null || builtLandscape != isLandscape() || builtFloat != floatWanted()`.
+
+This is a deliberately **minimal** extension, not a `builtLandscape → KbMode`
+enum refactor: this line is on the typing-reliability critical path, and getting
+it wrong means either a rebuild flash on every "press send" field restart or a
+mode change that never takes. A bigger rewrite buys nothing here.
+
+It is also the *only* thing that makes the Settings toggle take effect. **This
+service has no `SharedPreferences.OnSharedPreferenceChangeListener`** — a claim
+worth stating explicitly because it is easy to assume otherwise; a grep for
+`OnSharedPreferenceChangeListener|registerOnSharedPreference` across
+`HorizKeebService.kt` returns nothing. Settings changes reach the keyboard at
+the next `onStartInputView`, via `pushConfig()` on the reuse path or a full
+rebuild on this gate. The same gate is what drops float when TalkBack is
+switched on mid-session, when the third renderer crash lands, and when "use
+simple keyboard" is enabled.
+
+### 12.10 Instrumentation
+
+All behind `BuildConfig.CLACKPAD_DEBUG_METRICS`, via the existing `clackMetric`
+logcat channel (`scripts/parse_metrics.sh`), with the timestamp reads themselves
+also guarded so release builds pay nothing:
+
+| metric | meaning |
+|---|---|
+| `float_build` | construct + attach the floating frame (the show cost) |
+| `float_show` / `float_dock` | full `populateInputView` round trip for a mode toggle |
+| `float_relayout` | a preset change / settle-driven relayout |
+| `float_drag` | wall-clock duration of one drag gesture |
+| `float_move` | **mean** cost of one reposition, emitted ONCE at `onDragEnd` — deliberately not per frame, so the drag path never logs at 60 Hz |
+
+### 12.11 Risks, and what is unverifiable without a device
+
+**This feature has never run on hardware.** There is no device or emulator in
+this build environment. Everything below is reasoned from source and the public
+API contract, and every item in `docs/MANUAL_TEST_CHECKLIST.md` §19 ships marked
+**unverified**.
+
+- **R1 (the gate item).** The whole design rests on `contentTopInsets = window
+  height` producing a zero-height IME insets source. It is the documented
+  purpose of the field, the framework's own default uses the same value when the
+  input view is hidden, and Gboard/Samsung Keyboard/SwiftKey all ship draggable
+  floating modes that work on stock Android with **no `SYSTEM_ALERT_WINDOW`
+  grant** and without resizing the host app — so the public `InputMethodService`
+  API is demonstrably sufficient. But `ImeInsetsSourceProvider` was rewritten in
+  Android 11, and if some version derives the IME `InsetsSource` from the window
+  *frame* and ignores the given content insets, every `adjustResize` app would
+  collapse its content whenever the keyboard appears. **Verify this first, on a
+  device, before trusting anything else here.** Blast radius if it misbehaves is
+  bounded and opt-in: `float_mode` defaults false, the docked path is `super`
+  plus one boolean test, and the bad outcome is "apps lay out oddly while a
+  keyboard the user deliberately turned on is floating" — recoverable in one tap,
+  not an `InputConnection` failure.
+- **R2.** Touch fall-through has a one-frame window (`insetsPending`) where a tap
+  can be lost. §12.3's degenerate-case policy makes that frame *whole-window
+  touchable* rather than *nothing touchable*, so the worst case is a swallowed
+  tap on the app, not a dropped keystroke. Ordering cannot be proved offline, and
+  "the first tap after the keyboard appears" is precisely the tap you must never
+  lose.
+- **R3.** Samsung/MIUI have historically constrained IME window height.
+  Degrades (shorter drag range) rather than breaks, *because* usable height is
+  measured rather than assumed.
+- **R4.** A full-screen translucent surface is composited for as long as the
+  keyboard is up (vs ~23 % of the screen docked). Real GPU/composition and
+  battery cost with no number attached — see `docs/PERF_BUDGETS.md`. Applies only
+  while floating. If it proves expensive, the escape hatch is the rejected
+  "window sized to the keyboard, resized on drag" model: worse drag smoothness,
+  cheaper idle.
+- **R5.** TalkBack semantics — mitigated by refusing float outright, which is a
+  genuine "this feature does not work with TalkBack", not a fix. Note
+  `rootContainer.importantForAccessibility = NO_HIDE_DESCENDANTS` on the empty
+  area is **not** proposed: it would also hide the float frame's descendants. A
+  future pass wanting it must apply it to the container and re-enable it on the
+  frame, and re-verify.
+- **R6.** Split-screen may crop the touchable region
+  (`WindowState.getTouchableRegion`'s crop-to-task-bounds). A keyboard dragged
+  over the other pane could become visible-but-dead. `availableWidthPx`'s
+  existing doc comment already flags split-screen as under-investigated.
+- **R7.** **Apps will not scroll the focused field above the floating keyboard.**
+  We report a zero IME inset — that is the point — so `adjustResize`/`adjustPan`/
+  `scrollIntoView` do nothing for us and the keyboard can cover the very field
+  being typed into. Inherent to floating IMEs (Gboard behaves identically), but
+  users will report it.
+- **R8.** Android 11+'s `NavigationBarController` inserts IME nav-bar chrome
+  inside the window on gesture-nav devices; its behaviour with a full-height
+  window is unverified. The touchable region stays correct (live
+  `getLocationInWindow`), but the reachable bottom edge may be off by a nav-bar
+  height.
+- **R9.** The rebuild gate sits on the typing-reliability critical path — see
+  §12.9 for why the change was kept to one clause.
+- **R10.** `floatSizePx()` mixes two unit systems (`round(w × canvasH/1637) +
+  chromePx`: design units plus dp). Contained *only* because the chrome bar is
+  100 % Kotlin and the HTML knows nothing about it. The moment someone puts an
+  HTML element in that bar it becomes a two-copy sync problem exactly like
+  `portraitCanvasHeight()`/`LANDPORT_CANVAS_H`.
+- **R11.** Aspect lock means "smaller" always means "shorter" — `KBH` is in
+  design units and everything rides one `baseS`. S is genuinely cramped in both
+  axes. Inherent to the canvas model, and the reason the presets stop at 0.78.
+
+### 12.12 Pre-existing issues found while building this, deliberately NOT fixed
+
+Both are in `populateInputView`'s `c.removeAllViews()` and predate P8; fixing
+them inside the P8 diff would have mixed unrelated behaviour changes into a
+review that already spans a new framework override. Tracked in
+`docs/REMAINING.md`:
+
+- `removeAllViews()` drops the previous `mainView` **without calling
+  `.destroy()`** — a WebView/renderer leak on every rotation, present today.
+- The same line orphans `metricsOverlay` without nulling the field. (P8 *did*
+  touch the debug metrics overlay, but only to re-parent it to `floatFrame` and
+  to remove it from its real parent rather than assuming `rootContainer` — both
+  required for the debug overlay to remain usable while floating.)

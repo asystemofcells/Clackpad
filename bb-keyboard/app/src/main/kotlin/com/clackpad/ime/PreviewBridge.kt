@@ -30,6 +30,15 @@ class PreviewBridge(
         if (s > 0) { field.text.delete(s - 1, s) }
     }
     @JavascriptInterface fun typeKey(ch: String) = commitText(ch)
+    // P8.1 — the real bridge splits "commit" by PROVENANCE so the authorship
+    // ledger never adopts pasted / recovered / pre-existing text. There is no
+    // ledger in preview mode (and no recovery buffer to protect), so both
+    // variants are a plain insert here — but they must EXIST, because
+    // keyboard.html deliberately has no commitText fallback for them: the clip
+    // strip, the scrub-clear Undo and swipe-to-delete's restore half would all
+    // silently do nothing in the live preview otherwise. See docs/BRIDGE.md.
+    @JavascriptInterface fun commitPastedText(text: String) = commitText(text)
+    @JavascriptInterface fun restoreChar(ch: String) = commitText(ch)
     @JavascriptInterface fun pressEnter() = commitText("\n")
     @JavascriptInterface fun pointerReady(): Boolean = false
     @JavascriptInterface fun clipHistory(): String = "[]"

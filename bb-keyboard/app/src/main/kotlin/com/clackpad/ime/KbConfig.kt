@@ -139,6 +139,13 @@ object KbConfig {
         val personalize  = p.getBoolean("personalize_on", true)
         val localProof   = p.getBoolean("proofread_on", true)
         val touchCal     = p.getBoolean("touch_cal_on", true)
+        // P8.1 — typed-content recovery window; see HorizKeebService.buildConfigJson()'s
+        // matching comment. Read from the SAME pref so the Settings live preview
+        // agrees with the real keyboard about whether the feature is on — but the
+        // preview's Recovery tab never appears anyway, because PreviewBridge
+        // deliberately omits recoveryHistory() and keyboard.html gates the tab on
+        // that method existing (same mechanism as P8's Float tab).
+        val recoveryWin  = (p.getString("recovery_window", "off") ?: "off")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$padOn,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","enterAction":"$enterAction",""" +
@@ -148,7 +155,14 @@ object KbConfig {
             """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","portCursor":"$portCursor","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"editIcon":$editIcon,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":true,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,"reducedMotion":$reducedMotion,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","clipExpiry":"$clipExpiry",""" +
-            """"personalize":$personalize,"localProofread":$localProof,"touchCal":$touchCal,""" +
+            """"personalize":$personalize,"localProofread":$localProof,"touchCal":$touchCal,"recoveryWindow":"$recoveryWin",""" +
+            // P8 — hard-coded false/2, like "chinEdit":true above: there is no IME
+            // window to float in the Settings live preview or the home showcase, and
+            // PreviewBridge deliberately omits setFloatMode/setFloatPreset (which is
+            // what hides the keyboard's Float tab there). Both keys are still emitted
+            // because the two-builder invariant requires the preview to carry every
+            // key the service does — see HorizKeebService.buildConfigJson().
+            """"floatMode":false,"floatPreset":2,""" +
             """"inputMode":"letters"}"""
     }
 }

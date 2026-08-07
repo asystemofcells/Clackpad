@@ -24,6 +24,34 @@ Some features store data **locally only**, in the keyboard's private storage:
   clear these at any time from the clipboard panel.
 - **Snippets** — text shortcuts you create (e.g. `/addr`). Stored locally; never
   synced.
+- **Text recovery** (**off unless you turn it on**) — if you enable it in
+  Settings → Privacy, the keyboard keeps a short list of text **you typed on
+  this keyboard and then deleted**, so you can put it back. Specifically:
+  - It only ever holds what this keyboard typed. Text you **pasted**, text
+    filled in by **autofill**, and text that was **already in the field** are
+    never included — not filtered out afterwards, but never collected in the
+    first place, because the feature reads its own record of what it typed
+    rather than reading the text field. This includes text put back by the
+    keyboard's own **Undo** after a clear-the-field swipe, and clips inserted
+    from the keyboard's **Clipboard** tab: those are not things you typed, so
+    they are not recorded.
+  - Recovered text stays **inside the app you typed it in**. A draft you typed
+    in a messaging app is not shown — and cannot be inserted — while you are in
+    a different app; go back to the app you typed it in (within the time limit)
+    and it is there.
+  - **Nothing at all** is kept while a **password field** or an **incognito /
+    private browsing** field is focused, or in any app you have marked
+    incognito in Settings → Privacy.
+  - At most **5 entries**, kept for **1 or 5 minutes** (your choice), then
+    forgotten automatically.
+  - Every entry is shown as `••••` until you tap to reveal it.
+  - It is held **in memory only**. It is never written to storage, never
+    included in a settings backup or export, and is cleared whenever the
+    keyboard restarts or your phone reboots.
+  - Note: switching away from a field also saves the draft you typed there,
+    even if the app itself kept it.
+  - You can wipe it at any time with "Clear all" in the Recovery tab, or turn
+    the feature off, which also erases whatever it was holding.
 
 None of this is transmitted off the device, and there is no remote backup.
 
