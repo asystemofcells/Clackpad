@@ -1166,6 +1166,14 @@ class SettingsActivity : Activity() {
             })
         })
 
+        add(sectionHeader("Typing Intelligence", d))
+        add(boolCar("Learn from my typing", "personalize_on", true, d, "Learns words and phrases you actually use and favors them in suggestions and autocorrect. Stays on this device, never sent anywhere, and pauses automatically in password fields, incognito fields, and apps you've marked private."))
+        add(actionButton("Clear learned words", d) {
+            PersonalDict.clear(this); toast("Learned words cleared.")
+        })
+        add(boolCar("Local proofreading", "proofread_on", true, d, "Adds a ✓ button by the suggestion strip that fixes repeated words, doubled spaces, and stray punctuation spacing — fully on-device, no AI model needed. Hides itself once Gemini Nano's AI tools are available for this field, since \"Fix grammar\" there covers the same ground and more."))
+        add(boolCar("Adaptive touch calibration", "touch_cal_on", true, d, "Learns small per-key tap-accuracy adjustments over time so borderline taps land on the key you meant. Bounded to a few pixels and never moves the visible keys. Calibration is tied to this device's exact screen, so it starts fresh if you switch phones (even after restoring a backup)."))
+
         add(sectionHeader("Second Language", d))
         add(hint("Suggestions interleave English with your pick, ranked by likelihood. All on-device, same Latin layout.", d))
         add(langChips(d))

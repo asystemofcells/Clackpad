@@ -125,4 +125,10 @@ class PreviewBridge(
     @JavascriptInterface fun aiComplete(context: String): String = ""
     @JavascriptInterface fun aiRewrite(text: String, tone: String) {}
     @JavascriptInterface fun aiSupported(): Boolean = false
+    // P6.1 — no learned-word store in the live preview (there's no real field
+    // history to learn from, and the preview EditText isn't the user's real
+    // typing surface); keyboard.html degrades gracefully with an empty list,
+    // same as clipHistory() above.
+    @JavascriptInterface fun learnWord(word: String) {}
+    @JavascriptInterface fun learnedWords(): String = "[]"
 }

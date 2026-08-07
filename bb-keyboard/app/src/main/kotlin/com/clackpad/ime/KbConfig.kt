@@ -133,6 +133,12 @@ object KbConfig {
         // P2.2 — clip-history retention window; see HorizKeebService.buildConfigJson()'s
         // matching comment. Preview-only consumer (keyboard.html), no behavior here.
         val clipExpiry   = (p.getString("clip_expiry", "24h") ?: "24h")
+        // Phase 6 — typing intelligence toggles; see HorizKeebService.buildConfigJson()'s
+        // matching comment. Preview-only consumers (no live learn/proofread/calibration
+        // data in Settings preview — PreviewBridge.learnWord/learnedWords are no-ops).
+        val personalize  = p.getBoolean("personalize_on", true)
+        val localProof   = p.getBoolean("proofread_on", true)
+        val touchCal     = p.getBoolean("touch_cal_on", true)
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$padOn,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","enterAction":"$enterAction",""" +
@@ -142,6 +148,7 @@ object KbConfig {
             """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","portCursor":"$portCursor","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"editIcon":$editIcon,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":true,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,"reducedMotion":$reducedMotion,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","clipExpiry":"$clipExpiry",""" +
+            """"personalize":$personalize,"localProofread":$localProof,"touchCal":$touchCal,""" +
             """"inputMode":"letters"}"""
     }
 }

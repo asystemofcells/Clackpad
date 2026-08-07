@@ -11,7 +11,7 @@ Two implementations exist under the same JS-visible name `"AndroidBridge"`:
 `ARCHITECTURE_NOTES.md` §1.2 for the handful of real divergences). This file
 documents the real bridge; assume Preview no-ops unless noted.
 
-## Current surface (50 methods, +9 as of Phase 5 P5.1; P5.2/P5.3 add none)
+## Current surface (52 methods, +9 as of Phase 5 P5.1, +2 as of Phase 6 P6.1; P5.2/P5.3/P6.2/P6.3/P6.4 add none)
 
 P2.1 added no new `@JavascriptInterface` methods — it gates four existing
 ones (`textBeforeCursor`, `textAfterCursor`, `aiRewrite`, `aiComplete`,
@@ -81,6 +81,8 @@ changed on the JS/caller side and in Kotlin doc comments only.
 | `textAfterCursor` | `n: Int` (clamped 1–2000) → `String` | — | Used for AI context AND (separately) auto-pair overtype detection. **P2.1: returns `""` while `currentPrivateMode` is true**, same as `textBeforeCursor`. JS's auto-pair caller does not additionally gate this client-side (see `keyboard.html` `autoPairHandle` comment) — it relies on this Kotlin-side `""` and degrades gracefully (stops overtype-stepping, still inserts a fresh pair). |
 | `aiRewrite` | `text: String, tone: String` → `Unit` (async `onAiRewrite`/`onAiError`) | — | May route to a BYO remote endpoint (opt-in, user-configured) — see P2.5 below for the definitive network-call-site list (this doc previously said "besides Tenor GIF search"; **P2.5 confirmed Tenor GIF search does not exist anywhere in this codebase — that was a stale/incorrect claim in this file, not a real feature**; corrected here). On-device/local-model paths never leave the device. **P2.1: no-ops entirely while `currentPrivateMode` is true** (no network call, no on-device inference, no callback fires). |
 | `aiComplete` | `context: String` → `Unit` (async `onAiComplete`) | — | Same routing/privacy notes as `aiRewrite`. **P2.1: no-ops while `currentPrivateMode` is true**, same as `aiRewrite`. |
+| `learnWord` | `word: String` → `Unit` | — | **P6.1.** Records one committed occurrence of `word` in the local personalization store (`PersonalDict.kt`, SharedPreferences), later merged into `keyboard.html`'s suggestion/autocorrect dictionary. Fire-and-forget, no callback, runs synchronously on the calling (WebView JS bridge) thread — no `handler.post`, matching `setColorway`/`textBeforeCursor`'s existing precedent that a plain SharedPreferences read/write needs no main-thread affinity (staying synchronous also means an immediately-following `learnedWords()` call reliably observes the write — `SharedPreferences.apply()` updates its in-memory cache synchronously, only the disk flush is deferred). **No-ops entirely while `currentPrivateMode` is true** — the real boundary, independent of whether JS itself chose not to call this, same pattern as `textBeforeCursor`/`aiRewrite`/`startVoice`. `keyboard.html`'s `noteWordEnd()` additionally skips the call client-side first (belt-and-suspenders, same convention those methods' JS callers use) and only calls this at genuine word-ending events (space/Enter/a punctuation allow-list), not on every keystroke. |
+| `learnedWords` | — → `String` (JSON array of learned words, most-frequent first) | — | **P6.1.** Read-only; feeds `keyboard.html`'s `applyDict()`. **Deliberately NOT gated on `currentPrivateMode`** — see `PersonalDict.snapshot()`'s kdoc: it returns only vocabulary already learned from PAST, already-vetted-non-private typing (`learnWord` is what enforces that boundary, at write time), never the currently-focused field's live content — same class of "the app's own already-known data" as `clipHistory()`, not the live-field-read class `textBeforeCursor()`/`textAfterCursor()` are in. |
 | `gifList` | — → `String` (JSON array) | — | Lists locally-imported GIF filenames only; no network. |
 | `insertGif` | `name: String` → `Unit` | — | Reads a local file, served via `FileProvider`; path-containment-checked against `gifsDir()`. |
 | `insertSignature` | `dataUrl: String` → `Unit` | — | Decodes and writes a local PNG file; no network. |
@@ -457,3 +459,116 @@ table above.
   nice-to-have for a future pass with device access, not silently
   dropped; P5.3's stated DoD (badge surfacing in known editor packages,
   ordinary apps unaffected) doesn't depend on it.
+
+- **Phase 6 — P6.1 (local personalization store)**: two new
+  `@JavascriptInterface` methods, `learnWord(word)` and `learnedWords()`
+  (see the table above). Greenfield — Phase 0/4/6 recon all independently
+  confirmed no learned-word/personalization substrate existed anywhere
+  before this (`docs/ARCHITECTURE_NOTES.md` §4). Storage is Kotlin-side
+  (`PersonalDict.kt`, new file), a single JSON word→count object in the
+  existing `"clackpad_prefs"` SharedPreferences file, capped at 1000
+  entries with least-frequent eviction — see that file's kdoc for why this
+  beat both a new Room/SQLite dependency (rejected: a flat bounded map has
+  no relational shape to justify one) and a JS-only `localStorage` store
+  (rejected: SharedPreferences gets Kotlin-side `currentPrivateMode`
+  enforcement as the REAL privacy boundary, matching every other
+  "derived from typing" bridge method in this file, plus a free ride on
+  the already-shipped unscoped Settings backup/restore dump
+  (`SettingsActivity.configJson()`/`importConfigFrom()` iterate
+  `prefs.all` blindly) and a native "Clear learned words" button
+  (`SettingsActivity.buildTyping()`) that a JS-only store couldn't offer
+  without new plumbing to reach into the WebView's storage from native
+  code).
+
+  JS side: `keyboard.html` gained `noteWordEnd(word, punctChar)`, called
+  from every genuine word-ending event — `onFn('space')` (both the
+  double-space-to-period branch and the plain-space branch, AFTER
+  `autocorrectWord()` so the LEARNED word is the corrected form), `onFn`'s
+  Enter handler, `pressKey`'s punctuation branch, `typePunct` (the
+  spacebar pull-gesture), and `renderCharStrip`'s per-character click
+  handler (the punctuation-strip mode) — NOT the ~20 other places
+  `curWord` gets reset to `''`, most of which are mid-gesture resets that
+  don't represent a finished word. A punctuation allow-list
+  (`WORD_END_PUNCT = , . ! ? : ;`) deliberately excludes apostrophe/
+  hyphen/`@`/`#` etc.: `curWord` already fragments on ANY non-letter char
+  (see `typeChar`), so including apostrophe would learn word fragments
+  like `"don"` from `"don't"` typed without autocorrect — a pre-existing
+  tracking limitation this allow-list avoids compounding, not something
+  newly introduced. `applyDict()` now also merges `learnedWords()`'s
+  result into `ACTIVE_WORDS` (after Settings' explicit "Personal
+  Dictionary" words, before the static bundled packs) and `suggestWords()`
+  reorders dictionary-order prefix matches by learned frequency
+  (`learnedRank()`) — the latter means even words ALREADY in the base
+  dictionary (not just novel personal vocabulary) get promoted when the
+  user actually uses them a lot, not only brand-new out-of-dictionary
+  words. Both paths no-op with zero behavior change until real learned
+  data exists (`LEARNED_LIST.length` guards), so a new user sees exactly
+  today's suggestion order. A brand-new (never-suggestible) word triggers
+  an immediate `applyDict()` rebuild right after learning it (not waiting
+  for the next Settings/field-focus `applyConfig()`) so it becomes
+  suggestible without a delay — this only re-triggers the rare time a
+  genuinely new word appears, never per keystroke, so the rebuild's
+  O(dictionary size) cost is paid at a word boundary, never on the typing
+  hot path.
+
+  Privacy: gated Kotlin-side on `currentPrivateMode` (the real boundary,
+  see `learnWord`'s table row above) — this already folds in P2.1's
+  password-field/incognito-flag checks AND P2.4's force-incognito app
+  rule (`computePrivateMode` already combines all three), so `PersonalDict`
+  needs no separate per-app check of its own. `keyboard.html` additionally
+  checks `PRIVATE_MODE` and the new `CFG.personalize` Settings toggle
+  before ever calling the bridge, belt-and-suspenders, same convention as
+  `doAiRewrite`/`aiContextText` above. New Settings ▸ Typing ▸ "Typing
+  Intelligence" section: "Learn from my typing" toggle (`personalize_on`
+  pref, default on) and a "Clear learned words" button
+  (`PersonalDict.clear()`).
+
+  `PreviewBridge.learnWord`/`learnedWords` are no-ops/`"[]"` — the
+  Settings live preview and home-screen showcase have no real field
+  history to learn from and aren't the user's real typing surface.
+
+- **Phase 6 — P6.2 (deterministic proofreading) and P6.4 (adaptive touch
+  calibration)**: **no bridge changes at all** — both are pure client-side
+  `keyboard.html` features with no Kotlin involvement (P6.2 is a
+  synchronous regex-rule pass over locally-held text; P6.4's calibration
+  data lives in `localStorage`, not SharedPreferences — deliberately NOT
+  routed through Kotlin, unlike P6.1, because it's tied to THIS PHYSICAL
+  DEVICE's screen/digitizer and would be actively wrong to carry across
+  Settings' backup/restore to a different device). See
+  `docs/ARCHITECTURE_NOTES.md`'s Phase 6 section for the full design of
+  both, including P6.4's algorithm and bounds.
+
+- **Phase 6 — P6.3 (verification pass)**: `aiRewrite`'s Kotlin→JS→Kotlin
+  chain (`AiEngine.proofread`/`rewrite` → `HorizKeebService.aiRewrite` →
+  `jsCall("onAiRewrite"/"onAiError")` → `keyboard.html`'s `onAiRewrite`/
+  `onAiError`/`showAiSheet`/`insertAiResult`) was read start to finish and
+  found already complete and correct — chipset pre-check, ML Kit
+  `checkFeatureStatus()` as the real gate, download-then-run with
+  `NetworkAudit`/`NetworkIndicator` wired on the download path, and
+  graceful degradation (`CFG.aiAvailable` false by default, flips async,
+  the whole AI UI hides itself via `updateAiUi()`). **No bridge signature
+  changes.** One clarifying finding not previously called out anywhere:
+  the `"grammar"` tone in `aiRewrite(text, tone)` does NOT go through the
+  general `rewriterFor(type)`/`RewritingRequest` path the other four tones
+  use — `HorizKeebService.aiRewrite` special-cases it to call
+  `AiEngine.proofread()`, a distinct ML Kit client
+  (`Proofreading.getClient`/`ProofreadingRequest`) with its own
+  independent `checkFeatureStatus()`/download flow. Practical
+  consequence, already gracefully handled and not a bug: `CFG.aiAvailable`
+  is computed from `AiEngine.checkSupport()`, which only probes the
+  REWRITER client — on the (currently believed nonexistent, but not
+  provably impossible) device where AICore offers Rewriting but not
+  Proofreading, the "Fix grammar" chip would still render, and tapping it
+  would hit `proofread()`'s own `ensureReady()` → `onUnavailable()` →
+  `onAiError("model unavailable on this device")`, surfaced in the sheet
+  exactly like any other AI failure — not a crash, not a hang, just a
+  clear per-tap error rather than the chip pre-emptively hiding itself.
+  Judged not worth a fix: a second async capability probe (proofreader's
+  own `checkFeatureStatus()`) purely to hide one chip in a scenario with
+  no known real device would add a second race/loading-state to reason
+  about for a currently-hypothetical case. Only actual code change this
+  phase: `showAiSheet(result, title)` gained an optional second parameter
+  (default `'AI REWRITE'`) so P6.2's proofread sheet could reuse the same
+  DOM/CSS/Cancel-Insert flow under a `'PROOFREAD'` heading — every
+  existing call site (`doAiRewrite`, `onAiRewrite`) is unaffected, since
+  omitting the new parameter reproduces the exact prior title.

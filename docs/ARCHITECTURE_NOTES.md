@@ -213,6 +213,13 @@ case something writes to WebView local storage that these three passes missed
 (none of the three recon passes found such a call, but none did an exhaustive
 `localStorage`/`indexedDB` grep either — worth a 30-second check before P6.1 starts).
 
+**Status: built in Phase 6.** The targeted grep above was re-run before
+P6.1 started and confirmed the same zero-hits finding. `PersonalDict.kt`
+(Kotlin/SharedPreferences) is the P6.1 store; `domStorageEnabled`'s
+`localStorage` finally got a real use in the SAME phase, but for the
+UNRELATED P6.4 touch-calibration store, not this one — see §10 for the
+full design of both and why they made opposite storage-location choices.
+
 ---
 
 ## 5. WebView setup
@@ -668,3 +675,204 @@ smoothest. Every mechanism above degrades to "does less than expected,"
 never "corrupts the field or jumps somewhere wrong" — that graceful-failure
 property was the explicit design goal (see `HorizKeebService.kt`'s P5.1
 section-header comment), not an accident.
+
+## 10. Phase 6 — typing intelligence
+
+Confirms and builds on §4's recon: no learned-word substrate, no
+deterministic (non-AI) proofreading, and no touch-calibration logic existed
+anywhere before this phase — all three (P6.1, P6.2, P6.4) are genuinely
+greenfield. P6.3 (capability-gated AI proofreading via the existing `aiRewrite`
+bridge method with `tone==="grammar"`) already existed from Phase 5 and was
+verified, not rebuilt — see `docs/BRIDGE.md`'s "P6.3 (verification pass)"
+changelog entry for the full read-through and the one clarifying finding
+(the `"grammar"` tone routes to a distinct `AiEngine.proofread()` client, not
+the general rewriter — already gracefully handled, not a bug).
+
+### 10.1 P6.1 — local personalization store: why SharedPreferences, not localStorage
+
+`keyboard.html` sets `domStorageEnabled=true` (§5) but nothing used
+`localStorage`/`IndexedDB` before this phase. Two storage options were
+weighed for the learned-word store:
+
+1. **JS-only `localStorage`** — simplest, no new bridge methods, and the
+   task brief's own hint ("route through existing commit-text call sites")
+   suggested this might be sufficient.
+2. **Kotlin `SharedPreferences` via two new bridge methods** (`learnWord`,
+   `learnedWords`) — chosen instead, for three concrete reasons:
+   - **Privacy architecture consistency.** Every other "derived from the
+     user's own typing" feature in this app (§2's `currentPrivateMode`,
+     clip capture, AI context reads) enforces its privacy boundary
+     Kotlin-side, with any client-side check treated explicitly as
+     "best-effort UX, not the real boundary" (see `setPrivateMode`'s row in
+     `docs/BRIDGE.md`). A JS-only `localStorage` store would have been the
+     ONE learning-from-typing feature in this codebase whose only privacy
+     enforcement lived in JS — a real, if subtle, architectural
+     inconsistency a future reviewer would likely flag.
+   - **Free backup/restore.** `SettingsActivity.configJson()`/
+     `importConfigFrom()` already dump/restore `prefs.all` unscoped (§2.2's
+     `clip_history`, snippets, dictionaries, etc. all ride this for free).
+     A learned-vocabulary store SHOULD travel with a user's backup — it's
+     personal data worth keeping, unlike P6.4's touch calibration (see
+     10.4) which should NOT.
+   - **Native "Clear learned words" button.** A JS-only `localStorage`
+     store has no clean path for a native `SettingsActivity` control to
+     read/clear it (the Settings live preview's WebView shares an origin
+     with the real IME's WebView, but reaching into it from a Kotlin
+     `Activity` for a simple "clear" button is real plumbing a
+     SharedPreferences-backed store gets for free, matching
+     `NetworkAudit.clear()`/`clipClear()`'s existing precedent).
+
+   Rejected in the other direction: a new Room/SQLite dependency. The store
+   is a small, bounded (see below), flat word→count map with no relational
+   structure — a real database is pure overhead for a shape this simple,
+   and every other feature-scale store in this app already lives in the
+   same `"clackpad_prefs"` SharedPreferences file (`PersonalDict.kt`
+   follows that precedent exactly).
+
+**Bounding/eviction**: capped at 1000 entries (`PersonalDict.MAX_WORDS`),
+least-frequent (LFU) eviction on overflow — see `PersonalDict.kt`'s kdoc for
+why LFU beat LRU here (no per-entry timestamp exists or is worth adding;
+frequency is already the exact signal the feature wants back out, so
+keeping the highest-frequency entries under the cap keeps exactly what
+matters).
+
+**Word-boundary detection**: `keyboard.html` decides WHEN a word is
+"finished" (space, Enter, or a narrow punctuation allow-list — see
+`docs/BRIDGE.md`'s P6.1 changelog entry for the exact call sites and why
+apostrophe/hyphen are excluded from that allow-list). `curWord` is reset to
+`''` in roughly 20 places in this file; only ~6 of them represent a
+genuinely finished word, and only those got a `noteWordEnd()` call —
+instrumenting every reset would have learned mid-word fragments from
+gesture/mode-switch resets (alt-symbol commits, ctrl combos, emoji picks,
+etc.), polluting the store with noise.
+
+### 10.2 P6.2 — deterministic proofreading: rule selection
+
+Four rules, chosen for a low false-positive rate over broader coverage (see
+`deterministicProofread()`'s own comment in `keyboard.html` for the per-rule
+reasoning): collapse multi-space runs, collapse repeated consecutive words,
+strip space-before-punctuation, and capitalize after a sentence end
+(skipped in `CFG.codeMode`). One rule was deliberately NOT built: inserting
+a missing space AFTER punctuation (`"Hello,world"` → `"Hello, world"`) —
+rejected because it's genuinely ambiguous against decimals (`"3,000"`),
+times (`"12:30"`), URLs, file paths, and emoticons, and the plan's own bar
+("wrong more often than right is worse than none") isn't clearly met.
+
+**UI surface**: reuses the existing P6.3 "Fix grammar" AI-sheet DOM/CSS
+(`aiSheetEl`, the Cancel/Insert row) under a distinct icon (a plain
+checkmark, not the ✦ AI sparkle — deliberately NOT implying this runs any
+model) and heading (`'PROOFREAD'` vs `'AI REWRITE'`, via `showAiSheet()`'s
+new optional `title` parameter). The button occupies the EXACT same screen
+slot as the AI ✦ button and the two are mutually exclusive
+(`updateAiUi()`'s `proofOk = CFG.localProofread!==false && !CFG.aiAvailable
+&& !PRIVATE_MODE`) — chosen over showing both simultaneously because the
+AI "Fix grammar" chip already covers every case the deterministic pass
+does and more, so surfacing both would just be visual clutter with no
+added capability on capable devices. This directly serves the stated
+purpose: devices that will never pass `AiEngine.chipsetEligible()` (i.e.
+most non-flagship hardware — see `AiEngine.kt`'s kdoc) get a real, if
+narrower, on-device proofreading affordance instead of nothing.
+
+### 10.3 P6.1/P6.2 config surface
+
+Three new `[CFG]` keys, all pure client-side/UX toggles (not privacy
+boundaries — see the note on each in `HorizKeebService.buildConfigJson()`):
+`personalize` (`personalize_on` pref, default on), `localProofread`
+(`proofread_on` pref, default on), `touchCal` (`touch_cal_on` pref, default
+on). Added in lock-step to `KbConfig.buildPreviewJson()` per §7's existing
+two-builder-drift caveat. Settings UI: a new "Typing Intelligence" section
+in `SettingsActivity.buildTyping()`, placed after "Never Correct" and
+before "Second Language" (keeps it grouped with the other
+dictionary/correction controls it interacts with).
+
+### 10.4 P6.4 — adaptive touch calibration: algorithm and bounds
+
+**Mechanism**: extends P4.2's existing invisible hit-target expansion
+(`.bbk::before`, `--hitpad-v`/`--hitpad-h`, see §6.6) with two new CSS
+custom properties, `--nx`/`--ny`, that shift the SAME padding budget
+asymmetrically toward one side instead of growing it — reclaiming a few px
+from the side the user rarely misses toward and giving it to the side they
+favor. At `--nx=--ny=0` (a brand-new user, or `touchCal` off) the CSS
+formula reduces algebraically to the exact pre-P6.4 expression — verified
+by inspection, not just by intent: `top: calc(-1*var(--hitpad-v,0) +
+var(--ny,0px))` etc. with the vars unset collapses to
+`calc(-1*var(--hitpad-v,0))`, identical to the P4.2 original.
+
+**Signal**: every genuinely committed tap (not a drag/gesture — `dist<14`
+in `mkBBkey`'s `fire()`) on a plain a-z letter key (portrait mode only;
+punctuation/symbol/emoji layouts and landscape's separate `mkLPKey` builder
+are excluded — see `recordTapCalibration()`'s kdoc) records the offset
+between where the tap actually landed and that key's own geometric centre
+(`keyCenterOf()`, already used by the glide decoder — same
+client-px→logical-canvas-px conversion via `kb.getBoundingClientRect()` /
+`rect.width/KBW`, reused here via the new `PORT_KB_EL` global instead of a
+per-tap DOM query). This is EVERY committed tap, not just ones later
+"corrected" by backspace — a plain rolling average of raw offsets is the
+same technique mainstream system keyboards use for touch calibration, and
+avoids the extra complexity/fragility of trying to infer "was this
+specific tap a mistake" from a backspace-then-retype pattern.
+
+**Storage**: `localStorage` (key `clackpad_touchcal_v1`), a rolling window
+of the last 40 samples per letter (`TCAL_MAX_SAMPLES`) — old data ages out
+naturally as new taps arrive, so a changed grip (e.g. after resizing
+one-handed mode) or a screen replacement self-corrects within ~40 more taps
+on each affected key, with no explicit "reset calibration" UI needed. That
+control was deliberately NOT built this pass — the small, self-limiting
+blast radius (see the bound below) made it low-priority against the rest
+of this phase's scope.
+
+**Why `localStorage`, not `SharedPreferences` (unlike P6.1)**: touch
+calibration is calibrated to THIS PHYSICAL DEVICE's exact screen/digitizer
+characteristics. Carrying it across Settings' backup/restore to a
+different phone would be actively wrong, not just unhelpful — the opposite
+of P6.1's learned vocabulary, which SHOULD travel with the user. This is a
+principled, not incidental, reason the two P6 stores made opposite storage
+choices.
+
+**Bound**: `TCAL_MAX_NUDGE = 4` px (logical canvas units, same space as
+`--hitpad-h`/`-v`), applied at READ time in `tcalNudge()` — independent of
+how far the underlying rolling average has drifted, so a burst of bad data
+(a stylus, a glide-overshoot sample, a butt-dial) can't blow the hitbox out
+even before the rolling window ages it out. This is a fixed, conservative
+constant rather than one derived to mathematically guarantee zero overlap
+with a neighboring key's own hitpad allocation (`--hitpad-h` is a small,
+fixed `floor(14*0.42)=5px`; the neutral strip between two adjacent
+symmetric hitpads is only `COL_GAP - 2*hitpad_h = 14-10 = 4px` wide, per
+`computeLayout()`'s own comment) — i.e. at the cap, a nudge CAN reach past
+that neutral strip into a few px of the neighbor's own claimed hitpad
+territory.
+
+**Known limitation, worth device verification**: where two keys' expanded
+`::before` hitboxes genuinely overlap, CSS resolves the tap to whichever
+sibling is LATER in DOM order (paints on top), not to whichever hitbox the
+calibration nudge favors. Since keys are built left-to-right/top-to-bottom,
+this means a nudge is more reliably effective in the direction that
+already aligns with the existing DOM-order tie-break than against it. This
+is real and was a conscious tradeoff, not an oversight: the alternative
+(custom JS pointer-event interception with `elementFromPoint` at an
+adjusted coordinate, bypassing native hit-testing entirely) was rejected as
+meaningfully riskier — it would mean re-implementing hit-testing outside
+the browser's own dispatch for every key's already-substantial gesture
+surface (long-press timers, double-tap detection, pointer capture for
+drag-select — all wired per-key-element today), a much larger blast radius
+for a "simple, low-risk" pass. The chosen CSS-var approach reuses a
+mechanism already proven in production (P4.2) and, even in the
+worst-affected direction, never regresses below today's un-padded key box
+— the real, visible `<button>` element itself is completely unaffected by
+`--nx`/`--ny`, only the already-invisible padding layer moves. Likely the
+single item in this phase most worth revisiting once real device/touch
+data is available — see `docs/MANUAL_TEST_CHECKLIST.md`'s Phase 6 section.
+
+**Also out of scope, by design**: the context-adaptive extra row
+(`CFG.adaptiveRow`) and landscape's `mkLPKey` key builder are entirely
+separate from `mkBBkey` and were not touched — P6.4 only calibrates
+portrait's standard 3-row QWERTY letter grid. A physical key element's
+`--nx`/`--ny` are also set ONCE at creation (`mkBBkey` time) and don't
+change if that same button later repaints to a different mode's glyph
+(sym/emoji) without a full `buildPortrait()` rebuild — so a letter key's
+accumulated nudge stays applied to its hitbox even while temporarily
+displaying, say, a symbol-mode digit. Given the small bound (4px) and that
+`recordTapCalibration()` itself only ever records data while
+`keyMode==='letters'`, this is judged low-risk and was left as a known,
+documented scope edge rather than adding mode-transition nudge-clearing
+logic for a comparatively rare case.

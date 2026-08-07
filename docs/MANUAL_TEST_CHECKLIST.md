@@ -1266,7 +1266,180 @@ configuration; ordinary apps are unaffected").
 
 ## Phase 6 — typing intelligence
 
-*(scaffold — filled in when P6 lands)*
+Nothing in this build environment has a real Android device/emulator — every
+item below is implemented and builds/tests clean (JS syntax-checked, 23/23
+`npm test` passing, Kotlin `assembleDebug` succeeds) but is UNVERIFIED on
+real hardware. Do not treat anything below as confirmed working until run.
+
+### P6.1 — local personalization store
+
+Prereqs: a debug build installed, Clackpad enabled and selected.
+
+1. In an ordinary app, type several distinctive words that are NOT common
+   English (a made-up name, a slang term, project jargon) several times
+   each, ending each with a space or period so they're committed as whole
+   words (see `docs/BRIDGE.md`'s P6.1 entry for exactly which key events
+   count as a "word boundary").
+   - [ ] After typing one of these words 3-4 times across separate
+     sentences, start typing its first few letters again — confirm it now
+     appears in the suggestion strip (it wasn't in the base dictionary
+     before this).
+2. Type a COMMON English word (e.g. "the") unusually often in a short
+   session, then start typing its prefix among other same-prefix words
+   (e.g. "th") — informational only (hard to visually confirm reordering
+   among already-common words without instrumentation); note whether it
+   still appears prominently, not whether it visibly "moved."
+3. Open Settings → Typing → "Typing Intelligence":
+   - [ ] Turn OFF "Learn from my typing", then repeat step 1 with a NEW
+     made-up word — confirm it does NOT later appear in suggestions (the
+     toggle actually gates learning).
+   - [ ] Turn it back on, tap "Clear learned words", then check that a
+     previously-learned word from step 1 no longer suggests early (may
+     need to type enough of the prefix that only the cleared word would
+     have differentiated the ranking — use a word unlikely to already be
+     in the base dictionary).
+4. Focus a password field (or any field with Chrome/Firefox's incognito
+   mode, or an app you've marked force-incognito in Settings → Privacy →
+   Per-App Rules) and type a distinctive made-up word there several times:
+   - [ ] Confirm it does NOT later appear in suggestions when typed
+     elsewhere — private-mode gating actually blocks learning, not just
+     display.
+5. Settings → Backup & Restore → export a config file, then (on the same
+   device, to check the plumbing without needing a second phone) clear
+   learned words, then import that same file back:
+   - [ ] Confirm previously-learned words are suggestible again — learned
+     vocabulary rides the existing backup/restore dump as designed.
+
+- [ ] Novel personal words become suggestible after repeated use
+- [ ] "Learn from my typing" toggle actually gates learning (not just a
+      UI no-op)
+- [ ] "Clear learned words" actually clears (verified via suggestion
+      behavior, not just absence of a crash)
+- [ ] Private-mode fields (password/incognito/force-incognito app) do not
+      contribute learned words
+- [ ] Learned words survive an export → clear → import round-trip
+
+### P6.2 — deterministic proofreading
+
+Prereqs: same as P6.1. Best tested on a device WITHOUT Gemini Nano support
+(most non-flagship hardware) so the ✓ button is actually visible — see
+step 0. If your test device DOES support Gemini Nano, temporarily turn off
+Settings → Typing Intelligence... (there's no direct "force AI off" toggle;
+note the AI ✦ button's presence/absence as observed and adjust expectations
+accordingly, or test on a second, older device if available).
+
+0. Open the AI toolbar area (top-right of the suggestion row):
+   - [ ] Record whether you see the ✦ (AI) icon or a ✓ (proofread) icon —
+     they're mutually exclusive by design (`docs/ARCHITECTURE_NOTES.md`
+     §10.2). If ✦ appears, P6.2's own icon can't be directly observed on
+     this device/session; the rest of this section still applies once you
+     find or simulate a non-AI-capable session.
+1. With the ✓ icon visible, type: `I  went to  the the store.` (note the
+   doubled spaces and doubled "the") into a text field, then tap ✓:
+   - [ ] The preview sheet shows the corrected text: doubled spaces
+     collapsed to one, "the the" collapsed to "the".
+2. Type: `hello , world !` (spaces before punctuation) and tap ✓:
+   - [ ] Preview shows `hello, world!` (or with capitalization per #3
+     below) — no space before the comma/exclamation mark.
+3. Type: `hello world. this is a test.` (lowercase after the period) and
+   tap ✓:
+   - [ ] Preview shows `Hello world. This is a test.` — capitalized after
+     the sentence-ending period.
+4. Type a perfectly clean sentence and tap ✓:
+   - [ ] Preview shows "No issues found — looks good." and the Insert
+     button does nothing harmful if tapped (no-op, same as Cancel).
+5. Tap Insert on a real correction (from step 1 or 2) — confirm it
+   replaces the original text in the field with the corrected version
+   (same replace-then-commit behavior as the existing AI rewrite sheet).
+6. In a code editor / IDE app (code-mode auto-detected), type a lowercase
+   identifier after a period-like context, e.g. `foo.bar` mid-code, and
+   run proofread:
+   - [ ] Confirm it does NOT get capitalized (CFG.codeMode should skip
+     rule 4 — the sentence-capitalization rule).
+7. Focus a private/incognito field and confirm the ✓/✦ button is hidden
+   entirely (same as the existing AI toolbar's private-mode behavior).
+8. Settings → Typing → "Typing Intelligence" → turn off "Local
+   proofreading":
+   - [ ] Confirm the ✓ button disappears (on a non-AI-capable session).
+
+- [ ] Repeated-word collapse works
+- [ ] Double-space collapse works
+- [ ] Space-before-punctuation strip works
+- [ ] Sentence capitalization works, and is skipped in code-mode fields
+- [ ] "No issues found" path shown for already-clean text, Insert is a
+      harmless no-op there
+- [ ] Insert actually replaces the field's text with the corrected version
+- [ ] Hidden in private/incognito fields
+- [ ] Hidden entirely when both AI is available AND proofread toggle is on
+      (mutual exclusivity — should never see both icons at once)
+- [ ] "Local proofreading" Settings toggle actually hides/shows the button
+
+### P6.3 — AI proofreading (verification only, not new this phase)
+
+This is Phase 5's existing "Fix grammar" AI tone chip — P6.3 was a
+verification pass, not new construction (see `docs/BRIDGE.md`'s "P6.3
+(verification pass)" changelog entry). Only worth a spot-check here since
+the underlying feature predates this phase and should already be covered
+by any earlier Phase 5 device pass.
+
+1. On a device with a Gemini Nano-eligible chipset (flagship Snapdragon 8
+   Elite / Dimensity 9400+ / Exynos 2500-class SoC, per
+   `AiEngine.chipsetEligible()`), confirm the ✦ AI button appears (not the
+   ✓ proofread button — mutually exclusive, see P6.2 above) and that "Fix
+   grammar" in its tone toolbar still works end-to-end (may trigger a
+   one-time on-device model download first — watch for the network
+   indicator dot lighting during that download only, never during
+   inference itself).
+2. On a device WITHOUT such a chipset, confirm the ✓ proofread button
+   (P6.2) appears instead — this is the intended fallback path, not a
+   missing feature.
+
+- [ ] "Fix grammar" AI chip still works on eligible hardware (regression
+      check only — this phase made no functional changes to it)
+- [ ] Non-eligible hardware shows the P6.2 fallback instead, not nothing
+
+### P6.4 — adaptive touch calibration
+
+Prereqs: same as above. This is the phase's most open-ended, hardest to
+verify item — see `docs/ARCHITECTURE_NOTES.md` §10.4 for the full
+algorithm and its known DOM-paint-order limitation. Feel/precision testing
+needs a real device; nothing here can be meaningfully judged from code
+alone.
+
+1. As a brand-new install (or after clearing app data), type normally for
+   a few minutes across ordinary words:
+   - [ ] Confirm typing feels EXACTLY as it did before this phase — no
+     detectable change with zero calibration data (this is the hard
+     "degrades to today's behavior" requirement; any perceptible
+     difference here on fresh install would be a real bug).
+2. If you know you tend to miss a specific key in a consistent direction
+   (e.g. "I often get 'w' when I mean 'e'"), deliberately type that
+   letter 40-plus times over a normal typing session (mixed into real
+   words, not one long identical mash) so the rolling window
+   (`TCAL_MAX_SAMPLES=40`) fully populates for that key:
+   - [ ] After that, informally judge whether borderline taps near that
+     key's edge (aimed at it but slightly off) resolve correctly more
+     often than before — this is a FEEL judgment, not a pass/fail
+     assertion; record what you observe either way.
+3. Settings → Typing → "Typing Intelligence" → turn off "Adaptive touch
+   calibration", then repeat a similar typing burst:
+   - [ ] Confirm typing again feels like the pre-calibration baseline
+     (toggle actually disables the nudge, not just a UI no-op).
+4. No explicit "reset calibration" control exists (deliberate, see
+   §10.4) — confirm this isn't a jarring absence in practice; if a tester
+   strongly wants one, note that as product feedback for a future pass
+   rather than treating its absence as a bug.
+
+- [ ] Fresh install / zero calibration data feels indistinguishable from
+      pre-Phase-6 typing
+- [ ] After sustained lopsided taps on one key, any change in
+      borderline-tap resolution is recorded (even if inconclusive — this
+      is the item most likely to need tuning after real feedback)
+- [ ] "Adaptive touch calibration" Settings toggle observably changes
+      behavior
+- [ ] No crashes/visual glitches on the keyboard's rendered key
+      positions at any point (the hard requirement: visible keys must
+      never move, only the invisible hit-test padding)
 
 ## Phase 7 — power-user surface
 

@@ -439,8 +439,17 @@ html.icon-glow .bbfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
    computed in computeLayout() as a bounded fraction of the current fret/column
    gap, so this can never grow into (or ambiguously overlap) a neighbouring
    key's own expanded hitbox, at any Fret Bar Height / Key Height setting. */
+/* P6.4 — --nx/--ny (default 0px) let a per-key, per-user calibration nudge
+   (see recordTapCalibration()/tcalNudge(), further down in the JS) shift this SAME
+   padding budget asymmetrically toward the side the user's taps actually
+   favour, instead of growing it. At --nx=--ny=0 every term below reduces
+   algebraically to the plain P4.2 expression above — a brand-new user with
+   no calibration data gets EXACTLY today's hit-testing, byte-for-byte. */
 .bbk::before{content:'';position:absolute;
-  inset:calc(-1*var(--hitpad-v,0)) calc(-1*var(--hitpad-h,0));}
+  top:calc(-1*var(--hitpad-v,0) + var(--ny,0px));
+  right:calc(-1*var(--hitpad-h,0) - var(--nx,0px));
+  bottom:calc(-1*var(--hitpad-v,0) - var(--ny,0px));
+  left:calc(-1*var(--hitpad-h,0) + var(--nx,0px));}
 .bbk span{color:var(--glyph);opacity:var(--glyph-a,1);font-size:63px;font-weight:500;line-height:1;transform:translateX(-9%);text-shadow:0 2px 3px rgba(0,0,0,.92),0 0 1px rgba(0,0,0,.6);}
 /* Alt-symbol printed in the keycap corner */
 .bbk .bbka{position:absolute;top:9px;right:13px;left:auto;transform:none;
@@ -1690,6 +1699,8 @@ let revealedClipIds=new Set();
 let clipSearchQuery='', clipCategoryFilter='all', clipSearchKbOpen=false;
 let panelTab='clip';   // bottom panel tab: 'clip' (clipboard) | 'gif' (My GIFs)
 let aiBtnEl=null, aiTbEl=null, aiSheetEl=null, aiPending='';
+let proofBtnEl=null;   // P6.2 — deterministic proofread button (shown only when the AI button isn't)
+let PORT_KB_EL=null;   // P6.4 — current portrait .bbkb element, cached by buildPortrait()
 let symBtn=null, emojiBtn=null, cursorBtn=null, altBtn=null, punctBtn=null;
 let ctrlOn=false, ctrlBtn=null, ctrlHeld=false, ctrlUsed=false;   // ctrl modifier for copy/paste/select-all/undo…
 const keyReg=[];
@@ -1779,6 +1790,9 @@ const CFG={
   snippets:[],               // 6b — [{k:'/addr',v:'…'}] text shortcuts, on-device only
   clipExpiry:'24h',          // P2.2 — clip-history retention window; enforcement is Kotlin-side (server-filtered), not read by JS logic today
   reducedMotion:false,       // P4.2 — manual "reduce motion" override; ORed with the live OS signal, see motionReduced()
+  personalize:true,          // P6.1 — learn from the user's own committed words (client-side convenience toggle; the real privacy boundary is Kotlin's currentPrivateMode gate on learnWord())
+  localProofread:true,       // P6.2 — deterministic (non-AI) proofread chip, shown when AI "Fix grammar" isn't available
+  touchCal:true,             // P6.4 — adaptive per-key touch-hitbox calibration
   inputMode:'letters'        // 'letters' | 'num' — set by Kotlin on field focus
 };
 
@@ -2069,6 +2083,7 @@ function renderCharStrip(chars){
     it.setAttribute('role','option'); it.setAttribute('aria-label',charLabel(ch));
     it.addEventListener('click',()=>{
       emitChar(ch);
+      noteWordEnd(curWord, ch);
       typedBuffer+=ch; curWord=''; autoSpaceComma(ch);
       fbKey(); checkAutoCap();
     });
@@ -2107,7 +2122,13 @@ const CODE_VARS={f:'false',t:'true',n:'null',u:'undefined',c:'const',l:'let',r:'
 
 /** Candidate words for prefix [w] — dual-language interleave when enabled (6d). */
 function suggestWords(w){
-  const en=ACTIVE_WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
+  let en=ACTIVE_WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
+  // P6.1 — among dictionary-order matches, promote words the user actually
+  // uses a lot. A plain array sort (stable in this WebView's engine) so
+  // untouched candidates keep the dictionary's own frequency order — this
+  // only reorders when there's learned data to act on (LEARNED_LIST.length
+  // check), so a brand-new user sees exactly today's ordering.
+  if(LEARNED_LIST.length) en=en.slice().sort((a,b)=>learnedRank(a)-learnedRank(b));
   if(!CFG.lang2||CFG.lang2==='off'||typeof WORDS2==='undefined'||!WORDS2.length) return en;
   const xx=WORDS2.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
   const out=[]; const n=Math.max(en.length,xx.length);
@@ -2173,11 +2194,41 @@ const KEY_ADJ={q:'wa',w:'qes',e:'wrd',r:'etf',t:'ryg',y:'tuh',u:'yij',i:'uok',o:
 const BASE_WORDS=Array.from(new Set(WORDS));
 let ACTIVE_WORDS=BASE_WORDS, ACTIVE_SET=new Set(BASE_WORDS), ACTIVE_RANK=null;
 let NO_CORRECT=new Set();
+/** P6.1 — words learned from the user's own committed typing (Kotlin-side
+ *  PersonalDict, see learnWord()/noteWordEnd() above), most-frequent first.
+ *  Refreshed by applyDict() below; LEARNED_RANK is a lazy word→index map
+ *  used by suggestWords()' reordering (index doubles as a frequency proxy
+ *  since the bridge already returns the list pre-sorted by count). */
+let LEARNED_LIST=[], LEARNED_RANK=null;
+function loadLearnedWords(){
+  if(CFG.personalize===false||!bridge||!bridge.learnedWords) return [];
+  try{
+    const arr=JSON.parse(bridge.learnedWords()||'[]');
+    return Array.isArray(arr)?arr:[];
+  }catch(e){ return []; }
+}
+function learnedRank(w){
+  if(!LEARNED_RANK){
+    LEARNED_RANK=new Map();
+    for(let i=0;i<LEARNED_LIST.length;i++) if(!LEARNED_RANK.has(LEARNED_LIST[i])) LEARNED_RANK.set(LEARNED_LIST[i],i);
+  }
+  const r=LEARNED_RANK.get(w); return r==null?Infinity:r;
+}
 function applyDict(){
   const packs=(CFG.dictPacks||'').split(',').map(s=>s.trim()).filter(Boolean);
   const mine=(CFG.userWords||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
+  LEARNED_LIST=loadLearnedWords(); LEARNED_RANK=null;
   const seen=new Set(BASE_WORDS); const extra=[];
   mine.forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } });   // personal words first
+  // P6.1 — personal vocabulary the user has actually typed but never
+  // explicitly added to "Personal Dictionary" above. Inserted after
+  // Settings-authored words (an explicit, deliberate list) but before the
+  // static bundled packs, so frequently-used personal words outrank
+  // rarely-toggled pack words on suggestion/autocorrect ties. Words already
+  // in BASE_WORDS don't need adding here to become suggestible — they
+  // already are — but they DO still benefit from learnedRank()'s reorder
+  // in suggestWords() below.
+  LEARNED_LIST.forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } });
   packs.forEach(p=>{ (DICT_PACKS[p]||[]).forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } }); });
   ACTIVE_WORDS=extra.length?BASE_WORDS.concat(extra):BASE_WORDS;
   ACTIVE_SET=new Set(ACTIVE_WORDS);
@@ -2253,9 +2304,56 @@ function autocorrectWord(){
   typedBuffer=typedBuffer.slice(0,-w.length)+out; curWord=out.toLowerCase();
 }
 
+/* ── Phase 6 — P6.1 local personalization ────────────────────────────
+ * Learns which words the user's own committed typing actually uses, purely
+ * to bias suggestWords()/bestCorrection() (via applyDict(), below) toward
+ * the user's real vocabulary. The learn/store step itself lives Kotlin-side
+ * (PersonalDict.kt, SharedPreferences — see docs/BRIDGE.md's P6.1 entry for
+ * why that beat a JS-only localStorage store: it gets Kotlin-side
+ * currentPrivateMode enforcement as the REAL boundary — matching every
+ * other "derived from typing" bridge method — plus a free ride on the
+ * existing Settings backup/restore dump and a native "Clear learned words"
+ * button). This file only decides WHEN a word boundary has been reached
+ * and hands the finished word to bridge.learnWord(); PRIVATE_MODE is
+ * checked here too, belt-and-suspenders, same convention as
+ * doAiRewrite()/aiContextText() above.
+ *
+ * Only fires at genuine word-ending events (space, Enter, and a short
+ * allow-list of sentence-ending punctuation) — NOT every place curWord gets
+ * reset to '' (there are ~20 of those, most mid-gesture resets that don't
+ * represent a finished word). Apostrophe/hyphen/@/# etc. are deliberately
+ * excluded from the punctuation allow-list: curWord already breaks on ANY
+ * non-letter character (see typeChar), so e.g. typing "don't" without
+ * autocorrect already fragments into "don" + "t" at the apostrophe: — if
+ * apostrophe were in the allow-list we'd learn the fragment "don" as a
+ * "word". This is a pre-existing tracking limitation (not new here); the
+ * allow-list below just avoids compounding it.
+ */
+const WORD_END_PUNCT=new Set([',','.','!','?',':',';']);
+/** Learn [w] if it looks like a real, finished word. [punctChar] is the
+ *  punctuation that ended it, or '' for space/Enter (always allowed). */
+function noteWordEnd(w, punctChar){
+  if(PRIVATE_MODE||CFG.personalize===false) return;
+  if(punctChar && !WORD_END_PUNCT.has(punctChar)) return;
+  if(!w||w.length<2||w.length>24||!/^[a-z']+$/.test(w)) return;
+  if(!bridge||!bridge.learnWord) return;
+  const wasNew=(typeof ACTIVE_SET!=='undefined')&&!ACTIVE_SET.has(w);
+  try{ bridge.learnWord(w); }catch(e){}
+  // A brand-new (out-of-dictionary) word just became learnable — refresh
+  // ACTIVE_WORDS now instead of waiting for the next Settings/field-focus
+  // applyConfig() so it's suggestible immediately. This only runs the rare
+  // time a genuinely NEW word appears (not on every learned word, and never
+  // per-keystroke — this whole function only runs at a word boundary), so
+  // applyDict()'s O(dictionary size) rebuild cost is acceptable here.
+  if(wasNew) applyDict();
+}
+
 /* ── Phase 5 — on-device AI (Gemini Nano via ML Kit) ───────────────── */
 const AI_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.1 5.4 5.4 2.1-5.4 2.1L12 17.5l-2.1-5.4L4.5 10l5.4-2.1z"/><path d="M18.5 14.5l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z"/></svg>';
 const AI_TONES=[['rephrase','Rephrase'],['shorten','Shorten'],['formal','Formal'],['casual','Casual'],['grammar','Fix grammar']];
+// P6.2 — a plain checkmark, deliberately NOT the ✦ AI sparkle: this button
+// runs zero ML, so it shouldn't visually imply the on-device model is doing it.
+const PROOF_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2l-3.5-3.5L4 14.2l5 5 11-11-1.5-1.5z"/></svg>';
 
 function buildAiUi(kb){
   // Small ✦ button at the right edge of the ribbon → toggles the tone toolbar.
@@ -2278,7 +2376,21 @@ function buildAiUi(kb){
   });
   kb.appendChild(aiTbEl);
 
-  // Full-keyboard preview sheet for rewrite results.
+  // P6.2 — deterministic proofread button. Occupies the EXACT same slot as
+  // aiBtnEl (never shown at the same time — see updateAiUi() below) rather
+  // than adding a second permanent icon, so devices without Gemini Nano
+  // still get one clear "check my text" affordance, and capable devices
+  // aren't cluttered with two buttons that both end up fixing grammar.
+  proofBtnEl=document.createElement('div'); proofBtnEl.className='bbai-btn';
+  proofBtnEl.setAttribute('role','button'); proofBtnEl.setAttribute('aria-label','Proofread (on-device, no AI)');
+  proofBtnEl.style.cssText='top:'+(Math.round((SUGG_H-bs)/2))+'px;left:'+(KBW-bs-14)+'px;width:'+bs+'px;height:'+bs+'px;';
+  proofBtnEl.innerHTML=PROOF_ICON;
+  proofBtnEl.addEventListener('click',doDeterministicProofread);
+  kb.appendChild(proofBtnEl);
+
+  // Full-keyboard preview sheet — shared by both the AI rewrite flow and the
+  // P6.2 proofread flow (same Cancel/Insert affordance either way; only the
+  // title text and how the body gets filled differ, see showAiSheet()).
   aiSheetEl=document.createElement('div'); aiSheetEl.className='bbai-sheet';
   aiSheetEl.style.height=KBH+'px';
   aiSheetEl.innerHTML='<div class="ttl">AI REWRITE</div><div class="body"></div>'+
@@ -2290,12 +2402,20 @@ function buildAiUi(kb){
   updateAiUi();
 }
 
-/** Show/hide every AI surface based on detected device support. No stub UI.
- *  P2.1: also hidden whenever PRIVATE_MODE is on, regardless of device support. */
+/** Show/hide the AI and P6.2 proofread surfaces based on detected device
+ *  support / the CFG toggle. No stub UI.
+ *  P2.1: both hidden whenever PRIVATE_MODE is on, regardless of support. */
 function updateAiUi(){
   const ok=!!CFG.aiAvailable && !PRIVATE_MODE;
   if(aiBtnEl) aiBtnEl.style.display=ok?'flex':'none';
   if(!ok){ if(aiTbEl) aiTbEl.classList.remove('show'); if(aiBtnEl) aiBtnEl.classList.remove('on'); hideAiSheet(); }
+  // P6.2 — only surfaced when the full AI toolbar ISN'T (see the buildAiUi()
+  // comment above): once CFG.aiAvailable resolves true (it starts false and
+  // flips async — see onAiSupport below), this hides itself in the same
+  // updateAiUi() call that reveals aiBtnEl, so there's never a moment with
+  // both buttons visible.
+  const proofOk=(CFG.localProofread!==false) && !CFG.aiAvailable && !PRIVATE_MODE;
+  if(proofBtnEl) proofBtnEl.style.display=proofOk?'flex':'none';
 }
 
 function toggleAiTb(){
@@ -2323,12 +2443,16 @@ function doAiRewrite(tone){
   const text=aiContextText();
   if(!text){ return; }
   aiPending=text;
-  showAiSheet(null);
+  showAiSheet(null,'AI REWRITE');
   try{ bridge.aiRewrite(text,tone); }catch(e){ onAiError('unavailable'); }
 }
 
-function showAiSheet(result){
+/** [title] lets the P6.2 proofread flow reuse this same sheet with its own
+ *  heading instead of "AI REWRITE" — defaults preserve every existing
+ *  caller's behavior exactly. */
+function showAiSheet(result,title){
   if(!aiSheetEl) return;
+  const ttl=aiSheetEl.querySelector('.ttl'); if(ttl) ttl.textContent=title||'AI REWRITE';
   const body=aiSheetEl.querySelector('.body');
   if(result==null){ body.classList.add('wait'); body.textContent='Thinking on-device…'; }
   else { body.classList.remove('wait'); body.textContent=result; }
@@ -2336,6 +2460,64 @@ function showAiSheet(result){
   aiSheetEl.classList.add('show');
 }
 function hideAiSheet(){ if(aiSheetEl){ aiSheetEl.classList.remove('show'); aiSheetEl.dataset.result=''; } }
+
+/* ── Phase 6 — P6.2 deterministic (non-AI) proofreading ────────────────
+ * Rule-based, pure JS, no bridge call, no model. Exists because P6.3's
+ * Gemini Nano "Fix grammar" only ever appears on flagship-chipset devices
+ * (see AiEngine.chipsetEligible()) — every other device gets zero
+ * proofreading help today. Only runs on demand (the ✓ button tap below),
+ * never on the keystroke path, so "never add perceptible typing latency"
+ * is satisfied by construction — this isn't wired into typing at all.
+ *
+ * Every rule is deliberately conservative — chosen because it can't
+ * plausibly turn correct text into something worse, per the plan's own
+ * "wrong more often than right is worse than none" bar:
+ *  1. Collapse runs of horizontal whitespace to one space. Never touches
+ *     newlines, so paragraph/list structure survives untouched.
+ *  2. Repeated consecutive word ("the the" → "the"), case-insensitive,
+ *     keeps the FIRST occurrence's casing. Looped so "the the the" fully
+ *     collapses (one regex pass only catches every other repeat). Known,
+ *     accepted false-positive case: deliberate emphasis ("no no no") gets
+ *     collapsed too — the same tradeoff every mainstream word processor's
+ *     "repeated word" check makes; still net-positive since accidental
+ *     repeats from a laggy tap/glide are far more common in IME input.
+ *  3. No space wanted before , . ; : ! ? — "Hello , world !" → "Hello, world!"
+ *  4. Capitalize the first letter after a sentence end (or start of text)
+ *     if it was left lowercase. Skipped entirely in CFG.codeMode — code
+ *     identifiers are legitimately lowercase and this would be actively
+ *     wrong there, not just unhelpful.
+ * Deliberately NOT attempted: inserting a missing space AFTER punctuation
+ * ("Hello,world" → "Hello, world") — too easily wrong for decimals
+ * ("3,000"), times ("12:30"), URLs, file paths, and emoticons; the
+ * "wrong more often than right" bar isn't met, so it's left alone.
+ */
+function deterministicProofread(text){
+  if(!text) return text;
+  let out=text;
+  out=out.replace(/[ \t]{2,}/g,' ');
+  let prev;
+  do{ prev=out; out=out.replace(/\b(\w+)([ \t]+)\1\b/gi,'$1'); }while(out!==prev);
+  out=out.replace(/[ \t]+([,.;:!?])/g,'$1');
+  if(!CFG.codeMode) out=out.replace(/(^\s*|[.!?]\s+)([a-z])/g,(m,p1,p2)=>p1+p2.toUpperCase());
+  return out;
+}
+
+function doDeterministicProofread(){
+  if(PRIVATE_MODE) return;
+  const text=aiContextText();
+  if(!text) return;
+  const fixed=deterministicProofread(text);
+  aiPending=text;
+  const changed=fixed!==text;
+  // result='' (not null — null means "still thinking", which doesn't apply
+  // here, this is synchronous) when unchanged, so dataset.result stays ''
+  // and Insert (below) becomes a harmless no-op, same as tapping Cancel.
+  showAiSheet(changed?fixed:'','PROOFREAD');
+  if(!changed){
+    const body=aiSheetEl&&aiSheetEl.querySelector('.body');
+    if(body){ body.classList.add('wait'); body.textContent='No issues found — looks good.'; }
+  }
+}
 
 function insertAiResult(){
   const out=aiSheetEl&&aiSheetEl.dataset.result;
@@ -2348,6 +2530,127 @@ function insertAiResult(){
   curWord=''; aiPending='';
   if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('action');
   hideAiSheet(); refreshSugg();
+}
+
+/* ── Phase 6 — P6.4 adaptive touch calibration ──────────────────────────
+ * Tracks, per LETTER key (a-z only — see mkBBkey's "letters only" comment
+ * for why punc/sym/emoji layouts are excluded), the average offset between
+ * where a tap actually LANDED and that key's own geometric centre, then
+ * nudges the SAME P4.2 invisible hit-padding (.bbk::before, --nx/--ny)
+ * asymmetrically toward that offset — reclaiming a few px of a key's own
+ * existing padding budget from one side and giving it to the other, never
+ * growing the key's total footprint. Never moves the rendered keyboard —
+ * only the CSS custom properties an already-invisible padding layer reads.
+ *
+ * Signal: every genuinely committed tap (dist<14 in fire() — a real tap,
+ * not a drag/gesture) on a letter key, not just ones later "corrected" by
+ * backspace. A single tap's offset is noise; a rolling average of many is a
+ * real, stable per-user signal (this is the same approach system keyboards
+ * use for touch calibration) — see TCAL_MAX_SAMPLES below for the window.
+ *
+ * Coordinate space: touch events report real screen px (e.clientX/Y), but
+ * key layout (x/y/row, R1_Y et al) is in KBW=1637-wide LOGICAL canvas units
+ * — the SAME client→logical conversion already used by the glide decoder
+ * (kb.getBoundingClientRect() + rect.width/KBW) is reused here via
+ * PORT_KB_EL, so the recorded offset is directly comparable to keyCenterOf().
+ *
+ * Bounded three ways: (1) TCAL_MAX_SAMPLES — a rolling window, not a
+ * lifetime average, so old/stale data (a cracked-screen-repair, a different
+ * grip after resizing one-handed mode) ages out within ~TCAL_MAX_SAMPLES
+ * more taps on that key, no explicit reset needed; (2) TCAL_MAX_NUDGE — a
+ * hard px cap applied at READ time (tcalNudge), independent of how far the
+ * rolling average itself has drifted, so a burst of wild data (a stylus, a
+ * glide overshoot misattributed, a butt-dial) can't blow the hitbox out;
+ * (3) even at the cap, the nudge only ever moves the INVISIBLE .bbk::before
+ * layer — the real, visible <button> box is completely unaffected, so the
+ * worst case for the "wrong" key is exactly today's un-padded hitbox, never
+ * worse. Degrades to exactly today's P4.2 behaviour for a new user: zero
+ * samples ⇒ tcalNudge() returns [0,0] ⇒ --nx/--ny stay unset ⇒ the CSS
+ * var(--nx,0px) fallback makes the formula reduce to the pre-P6.4 one.
+ *
+ * KNOWN LIMITATION (device-verification-worthy, see docs/ARCHITECTURE_NOTES.md):
+ * two horizontally/vertically adjacent keys' expanded ::before hitboxes are
+ * separated by a small neutral strip in ordinary P4.2 (see computeLayout()'s
+ * comment — hitpad-h/v are sized so adjacent hitboxes never touch). A nudge
+ * near TCAL_MAX_NUDGE can eat into that strip and, in the worst case, a few
+ * px into the NEIGHBOUR's own hitpad allocation. Where two overlapping
+ * invisible layers compete for the same pixel, CSS resolves it by paint
+ * order (later DOM-order sibling wins), not by which one the calibration
+ * nudge favours — so this mechanism is more reliably effective in the
+ * direction that already aligns with paint-order ties than against it. This
+ * is a real, honestly-documented asymmetry, not a hidden bug; the bound in
+ * (2) above keeps the worst case small (a few px) regardless.
+ *
+ * PRIVACY: gated on !PRIVATE_MODE for consistency with every other
+ * "recorded from the user's own typing" store in this file (P6.1 above),
+ * even though a geometric tap-offset (keyed by which LETTER, with no
+ * sequence/timing/word context) reveals far less than full keystroke
+ * content. Local-only: plain localStorage (unlike P6.1, this is NOT routed
+ * through Kotlin/SharedPreferences — see docs/ARCHITECTURE_NOTES.md for
+ * why: calibration is tied to THIS PHYSICAL DEVICE's exact screen/digitizer,
+ * so it would be actively WRONG to carry it across Settings' backup/restore
+ * to a different device, unlike P6.1's learned vocabulary which SHOULD
+ * travel with the user).
+ */
+const TCAL_KEY='clackpad_touchcal_v1';
+const TCAL_MAX_SAMPLES=40;   // per-key rolling window
+const TCAL_MAX_NUDGE=4;      // px, hard cap on the applied hit-test nudge (logical canvas units)
+let TCAL_DATA=null;          // {letter: {ox:[...], oy:[...]}}, lazy-loaded
+function tcalLoad(){
+  if(TCAL_DATA) return TCAL_DATA;
+  try{ const raw=localStorage.getItem(TCAL_KEY); TCAL_DATA=raw?JSON.parse(raw):{}; }
+  catch(e){ TCAL_DATA={}; }
+  if(typeof TCAL_DATA!=='object'||TCAL_DATA===null||Array.isArray(TCAL_DATA)) TCAL_DATA={};
+  return TCAL_DATA;
+}
+let tcalSaveTimer=null;
+function tcalSave(){
+  // Debounced write — never on the hot path anyway (this whole file only
+  // calls in at a completed tap, not per pointermove), but a burst of quick
+  // taps shouldn't hit synchronous localStorage once per tap.
+  if(tcalSaveTimer) return;
+  tcalSaveTimer=setTimeout(()=>{
+    tcalSaveTimer=null;
+    try{ localStorage.setItem(TCAL_KEY, JSON.stringify(TCAL_DATA)); }catch(e){}
+  },500);
+}
+let TCAL_NUDGE_DIRTY=true, TCAL_NUDGE_CACHE=null;
+/** Record one committed tap on letter [reg] landing at real screen
+ *  ([clientX],[clientY]). No-op outside letters mode / for non a-z keys /
+ *  in PRIVATE_MODE / with the Settings toggle off. */
+function recordTapCalibration(reg,clientX,clientY){
+  if(PRIVATE_MODE||CFG.touchCal===false) return;
+  if(keyMode!=='letters'||!reg||reg.isPunc||reg.isSym||!reg.p||!/^[a-z]$/.test(reg.p)) return;
+  if(!PORT_KB_EL) return;
+  const rect=PORT_KB_EL.getBoundingClientRect(); if(!rect.width) return;
+  const scale=rect.width/KBW;
+  const lx=(clientX-rect.left)/scale, ly=(clientY-rect.top)/scale;
+  const c=keyCenterOf(reg);
+  const k=reg.p.toLowerCase();
+  const d=tcalLoad();
+  const e=d[k]||(d[k]={ox:[],oy:[]});
+  e.ox.push(lx-c.x); e.oy.push(ly-c.y);
+  if(e.ox.length>TCAL_MAX_SAMPLES){ e.ox.shift(); e.oy.shift(); }
+  tcalSave();
+  TCAL_NUDGE_DIRTY=true;
+}
+/** [letter]'s current calibration nudge as [nx,ny] px, capped at
+ *  ±TCAL_MAX_NUDGE. Memoized across calls until the next recorded tap
+ *  invalidates the cache — mkBBkey calls this once per letter key per
+ *  keyboard build, so the memo avoids recomputing 26 averages 26 times. */
+function tcalNudge(letter){
+  if(TCAL_NUDGE_DIRTY||!TCAL_NUDGE_CACHE){
+    const d=tcalLoad(); const out={};
+    const avg=arr=>arr.reduce((a,b)=>a+b,0)/arr.length;
+    for(const k in d){
+      const e=d[k]; if(!e||!e.ox||!e.ox.length) continue;
+      const nx=Math.max(-TCAL_MAX_NUDGE,Math.min(TCAL_MAX_NUDGE,avg(e.ox)));
+      const ny=Math.max(-TCAL_MAX_NUDGE,Math.min(TCAL_MAX_NUDGE,avg(e.oy)));
+      out[k]=[nx,ny];
+    }
+    TCAL_NUDGE_CACHE=out; TCAL_NUDGE_DIRTY=false;
+  }
+  return TCAL_NUDGE_CACHE[letter]||[0,0];
 }
 
 /** 5c — show a single "Complete →" chip at end-of-sentence (opt-in). */
@@ -2887,6 +3190,7 @@ function pressKey(reg, forceUpper){
     fixLoneI();
     if(autoPairHandle(reg.p)){ checkAutoCap(); refreshSugg(); return; }
     if(bridge) bridge.commitText(reg.p);
+    noteWordEnd(curWord, reg.p);
     typedBuffer+=reg.p; curWord=''; autoSpaceComma(reg.p); checkAutoCap(); refreshSugg(); return;
   }
   if(reg.isSym){
@@ -2972,6 +3276,7 @@ function autoSpaceComma(ch){
 function typePunct(ch){
   fixLoneI();
   if(bridge) bridge.commitText(ch);
+  noteWordEnd(curWord, ch);
   typedBuffer+=ch; curWord='';
   autoSpaceComma(ch);
   fbKey();
@@ -3103,16 +3408,21 @@ function onFn(fn){
     // double-space → ". " (uses the synchronous local buffer, not the async field)
     if(CFG.dblspace&&/[^\s.!?]\s$/.test(typedBuffer)){
       if(bridge){ bridge.deleteBack(); bridge.commitText('. '); }
+      noteWordEnd(curWord, '');
       typedBuffer=typedBuffer.replace(/\s$/,'')+'. '; curWord='';
       checkAutoCap(); refreshSugg(); return;
     }
-    if(bridge) bridge.commitText(' '); typedBuffer+=' '; curWord='';
+    if(bridge) bridge.commitText(' ');
+    noteWordEnd(curWord, '');
+    typedBuffer+=' '; curWord='';
     checkAutoCap(); refreshSugg(); return;
   }
   if(fn===BKSP)  { doDeleteBack(); return; }
   if(fn===ENTER) {
     if(handleListContinue()) return;
-    if(bridge) bridge.pressEnter(); typedBuffer=''; curWord=''; checkAutoCap(); refreshSugg(); return;
+    if(bridge) bridge.pressEnter();
+    noteWordEnd(curWord, '');
+    typedBuffer=''; curWord=''; checkAutoCap(); refreshSugg(); return;
   }
   if(fn===SHIFT) { setShift(!shiftOn); repaintKeys(); return; }
 }
@@ -3526,6 +3836,17 @@ function mkBBkey(opt){
   const isEnter=fn===ENTER;
   d.className='bbk'+(right?' r':'')+(fn==='space'?' bbspace':'')+(isPunc?' bbpunc':'')+(isLetter?' letterkey':'')+(isEnter?' bbenter':'');
   d.style.cssText='left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px';
+  // P6.4 — apply this key's learned calibration nudge (see tcalNudge() below)
+  // once at creation, not on every repaint (the element persists across
+  // mode-swap repaints within one build). Scoped to plain a-z LETTER keys
+  // only (not punc/sym/fn) — those layouts change too much between letters/
+  // sym/emoji modes for a stable per-key identity, so calibration simply
+  // doesn't apply to them rather than risk misattributing an offset.
+  if(CFG.touchCal!==false && !fn && !isPunc && !isSym && p && /^[a-z]$/i.test(p)){
+    const nudge=tcalNudge(p.toLowerCase());
+    if(nudge[0]) d.style.setProperty('--nx', nudge[0].toFixed(1)+'px');
+    if(nudge[1]) d.style.setProperty('--ny', nudge[1].toFixed(1)+'px');
+  }
   // P4.1 — every key on this shared factory (portrait letters, punctuation row,
   // adaptive row, symbol/number row, space, backspace, enter — see the call
   // sites in buildPortrait) is a real <button>, which already carries an
@@ -3634,7 +3955,7 @@ function mkBBkey(opt){
     if(dist<14){
       fbKey();
       if(fn) onFn(fn);
-      else if(reg) pressKey(reg, held);
+      else if(reg){ recordTapCalibration(reg, lx, ly); pressKey(reg, held); }
       return;
     }
   }
@@ -3693,7 +4014,7 @@ function buildPortrait(){
   keyReg.length=0;
   numpadEl=null;   // canvas is being rebuilt; buildNumpad() will create fresh
   ribbonEl=null; clipPanelEl=null; ohHandleEl=null;
-  aiBtnEl=null; aiTbEl=null; aiSheetEl=null; orbEl=null; emojiCatEl=null; padBloomEl=null;
+  aiBtnEl=null; aiTbEl=null; aiSheetEl=null; proofBtnEl=null; orbEl=null; emojiCatEl=null; padBloomEl=null;
   editPanelEl=null; editScrimEl=null;   // P5.1 — stale nodes from the OLD .bbkb would
                                          // otherwise linger detached after a rebuild
   const host=document.getElementById('portkb'); host.innerHTML='';
@@ -3702,6 +4023,7 @@ function buildPortrait(){
   kb.style.height=KBH+'px';
   fit.appendChild(kb); host.appendChild(fit);
   attachScrubClear(kb);   // wipe back-and-forth across the keys to clear the field
+  PORT_KB_EL=kb;   // P6.4 — cached so recordTapCalibration() never needs a DOM query
 
   /* ── opaque backdrop behind the keys (the strip above stays see-through) ── */
   const casebg=document.createElement('div');

@@ -1186,6 +1186,32 @@ class HorizKeebService : InputMethodService() {
             }
         }
 
+        /** P6.1 — record one committed occurrence of [word] for the local
+         *  personalization store (see PersonalDict.kt). Fire-and-forget, no
+         *  callback — same shape as vibrate()/setColorway(). Runs directly on
+         *  the calling (WebView JS bridge) thread with no handler.post, same
+         *  as setColorway()/textBeforeCursor(): a plain SharedPreferences
+         *  write needs no main-thread affinity, and staying synchronous means
+         *  an immediately-following learnedWords() call (as keyboard.html's
+         *  applyDict() does right after learning a brand-new word) reliably
+         *  observes this write — SharedPreferences.apply() updates its
+         *  in-memory cache synchronously; only the disk flush is deferred.
+         *  P2.1: no-op while [currentPrivateMode] is set — the real boundary,
+         *  independent of whether JS itself chose not to call this (see
+         *  [textBeforeCursor]'s kdoc for why that's the established pattern). */
+        @JavascriptInterface
+        fun learnWord(word: String) {
+            if (currentPrivateMode) return
+            PersonalDict.learn(this@HorizKeebService, word)
+        }
+
+        /** P6.1 — every learned word, most-frequent first, JSON string array.
+         *  See PersonalDict.snapshot()'s kdoc for why this is NOT gated on
+         *  currentPrivateMode (it returns past-learned vocabulary, never the
+         *  current field's live content). */
+        @JavascriptInterface
+        fun learnedWords(): String = PersonalDict.snapshot(this@HorizKeebService)
+
         // ── My GIFs — local, import-your-own (no network) ──────────────────────
 
         /** Names of the imported GIFs, newest first, as a JSON array. */
@@ -2695,6 +2721,13 @@ class HorizKeebService : InputMethodService() {
         // this value, it's exposed purely so keyboard.html/Settings preview stay
         // consistent with every other [CFG] key living in this one JSON blob.
         val clipExpiry   = (p.getString("clip_expiry", "24h") ?: "24h")
+        // Phase 6 — typing intelligence. All three default ON but are pure
+        // client-side/JS conveniences (like autocorrect/autocap above), NOT
+        // privacy boundaries — the real privacy boundary for P6.1 is
+        // currentPrivateMode gating learnWord() itself (see that method).
+        val personalize  = p.getBoolean("personalize_on", true)   // P6.1 — learn from committed words
+        val localProof   = p.getBoolean("proofread_on", true)     // P6.2 — deterministic proofread chip
+        val touchCal     = p.getBoolean("touch_cal_on", true)     // P6.4 — adaptive touch calibration
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
@@ -2706,6 +2739,7 @@ class HorizKeebService : InputMethodService() {
             """"portCursor":"$portCursor","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"editIcon":$editIcon,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,"reducedMotion":$reducedMotion,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,"clipExpiry":"$clipExpiry",""" +
+            """"personalize":$personalize,"localProofread":$localProof,"touchCal":$touchCal,""" +
             """"inputMode":"$currentInputMode"}"""
     }
 

@@ -31,6 +31,25 @@ device verification:
   minimum-settings combination still feel tappable). The dp numbers in
   `docs/ARCHITECTURE_NOTES.md` §6.6 are computed from the code's own geometry
   formulas, not measured on a device.
+- P6.1 local personalization — whether learned words actually surface in
+  suggestions/autocorrect as expected, whether private-mode/per-app gating
+  actually blocks learning (not just display), and the export→clear→import
+  round-trip. Full steps in `docs/MANUAL_TEST_CHECKLIST.md`'s new Phase 6
+  section.
+- P6.2 deterministic proofreading — every rule (repeated-word/double-space/
+  punctuation-spacing/capitalization) needs on-device confirmation, plus
+  that the ✓/✦ buttons are truly mutually exclusive on real hardware (this
+  build environment can't produce a device that both has and lacks a
+  Gemini-Nano-eligible chipset to compare directly).
+- P6.4 adaptive touch calibration — entirely unverifiable without a real
+  touchscreen and a human's actual tap-accuracy pattern; this is a FEEL
+  item by nature, not something static analysis can confirm. See
+  `docs/ARCHITECTURE_NOTES.md` §10.4 for the algorithm and its known
+  DOM-paint-order limitation, flagged there as the item most likely to
+  need tuning after real device feedback.
+  (Phase 5's own device-verification items — P5.1/P5.2/P5.3 — were tracked
+  directly in `docs/MANUAL_TEST_CHECKLIST.md` rather than backfilled into
+  this list; not repeated/fixed here, out of scope for this phase.)
 
 ## P4.1 scope note — tools panel accessibility deferred
 
@@ -88,6 +107,39 @@ the real P5-commands-as-buttons work is blocked on Phase 5 landing first.
 - **P6.1 contacts-import path** — the plan itself reserves this behind a 🛑:
   "Ask before implementing the contacts path — it adds a runtime permission to
   an app whose whole pitch is 'no data collected'." Not building until asked.
+  The personalization store itself (learn from the user's OWN typing,
+  bounded/evictable, privacy-gated) was built this phase — see
+  `docs/ARCHITECTURE_NOTES.md` §10.1 and `PersonalDict.kt` — with zero
+  contacts-list integration, exactly as scoped.
+- **P6.1 no explicit "reset touch calibration" control (P6.4)** — the
+  rolling 40-sample window per key ages out stale data on its own within
+  ~40 more taps of that key, and the applied nudge is capped at 4px, so the
+  blast radius of NOT having a manual reset is small. Judged lower priority
+  than the rest of this phase's scope; worth adding if real device feedback
+  says otherwise. See `docs/ARCHITECTURE_NOTES.md` §10.4.
+- **P6.2 "insert missing space after punctuation"** (`"Hello,world"` →
+  `"Hello, world"`) — evaluated and rejected as a deterministic-proofread
+  rule: too easily wrong for decimals (`"3,000"`), times (`"12:30"`), URLs,
+  file paths, and emoticons. The plan's own bar ("wrong more often than
+  right is worse than none") isn't clearly met. See `deterministicProofread()`'s
+  comment in `keyboard.html` and `docs/ARCHITECTURE_NOTES.md` §10.2.
+- **P6.3 separate `proofreader.checkFeatureStatus()` capability probe** —
+  `CFG.aiAvailable` is computed from only the REWRITER client's support
+  check; the "Fix grammar" chip could theoretically render on a
+  (currently-believed-nonexistent) device where AICore offers Rewriting
+  but not Proofreading specifically, and would then fail per-tap with a
+  clear error message instead of pre-emptively hiding itself. Judged not
+  worth a second async capability probe/loading-state for a currently
+  hypothetical scenario — see `docs/BRIDGE.md`'s "P6.3 (verification
+  pass)" changelog entry for the full reasoning.
+- **P6.4 calibration scoped to portrait's standard 3-row QWERTY grid
+  only** — landscape's separate `mkLPKey` key builder and the
+  context-adaptive extra row (`CFG.adaptiveRow`) are NOT calibrated.
+  Extending to those would mean either duplicating the calibration logic
+  against a differently-shaped key builder (landscape) or solving the
+  per-mode key-identity ambiguity a non-standard row would introduce
+  (adaptive row) — both real, scoped-out extensions, not oversights. See
+  `docs/ARCHITECTURE_NOTES.md` §10.4.
 - **`targetSdk` 36 bump (P3.2)** — left at 34 by default; the plan reserves the
   decision behind a 🛑 (compliance/store-listing consequences). The
   `OnBackInvokedCallback` migration landed in `SettingsActivity` as part of
