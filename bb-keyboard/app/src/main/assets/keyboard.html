@@ -2394,6 +2394,58 @@ function attachOrb(el){
   let lastTapT=0,lastTapX=0,lastTapY=0,tapStreak=0;
   const TAP_MS=320, TAP_DIST=30;
   const selectOn=()=>CFG.padSelectGestures!==false;
+  // P5.2 — granularity escalation for the double-tap-then-drag select gesture.
+  // Distance is measured from the drag's ORIGIN (startX/startY, the pointerdown
+  // that armed `selecting`), not a modifier key: this pad has no keyboard
+  // modifier that's naturally held DURING a drag — CFG's only candidate,
+  // ctrlOn, is a tap-to-arm sticky toggle consumed by the next LETTER key
+  // (see setCtrl/ctrlUsed), not a "hold while dragging" gesture, and
+  // repurposing it here would silently steal it from its existing ctrl+key-combo
+  // job. Distance-based also matches the plan text's own hedge ("probably more
+  // natural for a trackpad with no keyboard modifier readily held down").
+  // Thresholds are total on-screen drag distance (CSS px, unaffected by
+  // padSens — that scales the PER-STEP distance below, not when escalation
+  // kicks in): under GRAN_WORD_PX stays 'char', past it 'word', past
+  // GRAN_LINE_PX 'line'. De-escalates the same way if the finger drifts back
+  // toward the origin. GRAN_STEP_MULT scales the existing per-char step
+  // distance (stpX = pStepX(HX), ~18px/padSens) up for the coarser units —
+  // e.g. word steps take ~4x the drag of a char step to fire the next
+  // extendSelection call, line steps ~10x — so escalating doesn't make the
+  // selection suddenly leap on the very next pixel of movement.
+  const GRAN_WORD_PX=60, GRAN_LINE_PX=160;
+  const GRAN_STEP_MULT={char:1,word:4,line:10};
+  let selGranularity='char', selRAF=0;
+  // Runs at most once per animation frame (rAF-gated from pointermove below)
+  // regardless of how many raw pointermove samples arrived that frame — the
+  // 60fps requirement this exists for. `ax` (accumulated, accelerated drag
+  // delta) keeps growing across those samples; this drains it in one batch,
+  // firing extendSelection as many times as whole steps fit — i.e. it
+  // COALESCES a fast flick's worth of movement into one function's worth of
+  // bridge calls instead of round-tripping per raw pointer sample. Each call
+  // is still one cheap synchronous JNI hop into a handler.post on the Kotlin
+  // side (fire-and-forget, matching moveCursor's existing per-step shape) —
+  // no Kotlin-side "steps" batching parameter was added because a tight loop
+  // of a handful of these per frame is not a measurable cost next to a 16ms
+  // frame budget; see the P5.2 build report for the reasoning not to add one.
+  function flushSelDrag(){
+    selRAF=0;
+    if(!selecting) return;
+    const dist=Math.hypot(lx-startX,ly-startY);
+    const g = dist>=GRAN_LINE_PX?'line' : dist>=GRAN_WORD_PX?'word' : 'char';
+    if(g!==selGranularity){
+      selGranularity=g; ax=0;   // drop any pending sub-step so crossing a
+      // boundary (either direction) never fires an immediate, oversized jump
+      // at the new, coarser (or finer) step size using leftover accumulation.
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');   // same
+      // tick used for long-press-opens-edit-mode elsewhere on this pad — both
+      // are "a discrete, non-per-character moment happened" ticks; no new
+      // vibrate() type token was added for this (see docs/BRIDGE.md P5.2 entry).
+    }
+    const stp=pStepX(HX)*GRAN_STEP_MULT[selGranularity];
+    while(Math.abs(ax)>=stp){ const d=ax>0?1:-1;
+      if(bridge&&bridge.extendSelection) bridge.extendSelection(selGranularity,d);
+      ax-=d*stp; }
+  }
   // P5.1 — long-press the pad (held still, no drag) opens the trackpad editing-
   // mode overlay. Timer-based, same shape as the existing key long-press
   // (startHold/clearHold above) but living on the pad's own pointer handlers
@@ -2426,6 +2478,7 @@ function attachOrb(el){
     if(!(near&&Date.now()-lastTapT<TAP_MS)) tapStreak=0;
     // Arm a selection drag when this is the 2nd contact right after a single tap.
     selecting = selectOn() && tapStreak===1 && near && (Date.now()-lastTapT<TAP_MS);
+    if(selecting){ selGranularity='char'; cancelAnimationFrame(selRAF); selRAF=0; }   // P5.2 — fresh escalation state per drag
     el.classList.add('engaged');
     const target=tgt();
     if(target){ rect=target.getBoundingClientRect(); if(!padMode) target.classList.add('show'); bloom(e.clientX,e.clientY); }
@@ -2445,13 +2498,22 @@ function attachOrb(el){
     if(padMode) rect=el.getBoundingClientRect();   // pad grew on engage — re-read
     bloom(e.clientX,e.clientY);
     if(realPtr){ if(bridge.padMove) bridge.padMove(ddx,ddy); return; }
-    const stpX=pStepX(HX), stpY=pStepY(HY);
-    while(Math.abs(ax)>=stpX){ const d=ax>0?1:-1;
-      if(selecting){ if(bridge&&bridge.selectExtend) bridge.selectExtend(d); } else if(bridge&&bridge.moveCursor) bridge.moveCursor(d);
-      ax-=d*stpX; }
+    if(selecting){
+      // P5.2 — don't dispatch from every raw pointermove: `ax` (updated just
+      // above, still cheap/synchronous) keeps accumulating and a single rAF
+      // callback drains it, so however many pointermove samples land in one
+      // frame, extendSelection is only ever invoked from that one flush.
+      if(!selRAF) selRAF=requestAnimationFrame(flushSelDrag);
+    } else {
+      const stpX=pStepX(HX);
+      while(Math.abs(ax)>=stpX){ const d=ax>0?1:-1;
+        if(bridge&&bridge.moveCursor) bridge.moveCursor(d);
+        ax-=d*stpX; }
+    }
+    const stpY=pStepY(HY);
     while(Math.abs(ay)>=stpY){ const d=ay>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); ay-=d*stpY; } });
   const end=(e)=>{
-    clearTimeout(lpT);
+    clearTimeout(lpT); cancelAnimationFrame(selRAF); selRAF=0;   // P5.2 — never let a stray flush fire after release
     if(lpFired){   // the long-press already opened the overlay — don't ALSO treat
       selecting=false; active=false; orbEngaged=false; el.classList.remove('engaged');
       if(padBloomEl) padBloomEl.classList.remove('show');
@@ -3788,7 +3850,27 @@ function buildPortrait(){
     // report for the full reasoning. A child of orbEl (not a fstrip sibling)
     // so it never needs its own COL_X_CUR math and automatically follows the
     // pad wherever one-handed mode/key-height settings move it.
-    if(CFG.editIcon!==false){
+    // P5.3 — code-aware apps (CFG.codeMode, pushed by the Kotlin side from
+    // CODE_PACKAGES on every field focus — see onStartInputView/onFieldStart)
+    // force this badge ON even when the user's general editIcon preference is
+    // off. This is a deliberate, narrow override, not editIcon's default
+    // being silently rewritten: nothing here persists or mutates the stored
+    // editIcon setting (it stays exactly what Settings has, and reverts to
+    // hidden the instant the field is no longer code-aware) — only THIS
+    // badge's render condition is widened for THIS context. Chosen over
+    // "code mode changes editIcon's default" because that would either (a)
+    // require distinguishing "user never touched editIcon" from "user
+    // explicitly turned it off", which CFG's plain boolean + the existing
+    // prefs read (getBoolean(key, default)) cannot do, or (b) silently
+    // stomp an explicit off choice everywhere, including apps the user
+    // never meant it to affect. It also matches the existing precedent one
+    // block up: entry point #1 (long-press the pad) is ALREADY always on
+    // "independent of this flag" — editIcon has only ever gated the badge's
+    // visual prominence, never the underlying editing-mode feature itself,
+    // so bumping that same prominence specifically in the one context
+    // (IDE/terminal) this whole phase exists for is a narrow extension of
+    // that existing rule, not a new kind of override.
+    if(CFG.editIcon!==false || CFG.codeMode){
       const badge=mkFicon('✎',null,'open text editing mode');
       badge.className='bbedit-badge';
       // Independent gesture target: stop the pointer event from ALSO reaching

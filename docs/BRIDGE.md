@@ -11,7 +11,7 @@ Two implementations exist under the same JS-visible name `"AndroidBridge"`:
 `ARCHITECTURE_NOTES.md` §1.2 for the handful of real divergences). This file
 documents the real bridge; assume Preview no-ops unless noted.
 
-## Current surface (50 methods, +9 as of Phase 5 P5.1)
+## Current surface (50 methods, +9 as of Phase 5 P5.1; P5.2/P5.3 add none)
 
 P2.1 added no new `@JavascriptInterface` methods — it gates four existing
 ones (`textBeforeCursor`, `textAfterCursor`, `aiRewrite`, `aiComplete`,
@@ -38,6 +38,10 @@ P5.1 added nine new methods for the trackpad editing-mode overlay
 `getSelectionInfo`) — no Kotlin → JS pushes, no changes to existing methods.
 See the table below and the Phase 5 entry in "Changes by phase."
 
+P5.2 and P5.3 add no new `@JavascriptInterface` methods and change no
+signatures — see their own "Changes by phase" entries below for what
+changed on the JS/caller side and in Kotlin doc comments only.
+
 | Method | Params → Returns | Throws | Privacy implications |
 |---|---|---|---|
 | `commitText` | `text: String` → `Unit` | — | Commits into whatever field is focused. Deliberately NOT gated on password/incognito fields — the user must still be able to type into a password field; P2.1 gates the *reads* (AI context) and *reactive* features (voice), not committing keystrokes. |
@@ -47,7 +51,7 @@ See the table below and the Phase 5 entry in "Changes by phase."
 | `moveCursorVert` | `steps: Int` → `Unit` | — | none |
 | `keyCombo` | `ch: String` → `Unit` | — | none |
 | `selectWord` | — → `Unit` | — | none |
-| `selectExtend` | `steps: Int` → `Unit` | — | none |
+| `selectExtend` | `steps: Int` → `Unit` | — | none. Pre-P5.1, char-only (no granularity). As of **P5.2**, `attachOrb`'s select-drag gesture no longer calls this (moved to `extendSelection`, see below) — still called by `attachSwipeGesture`'s separate `cursorModeOn` select-drag path, left unchanged, see the P5.2 changelog entry's scope note. |
 | `selectAll` | — → `Unit` | — | none |
 | `pressEnter` | — → `Unit` | — | Delegates to `performEnter()` (shared with the P1.2 fallback keyboard as of Phase 1). |
 | `onArrowStart` | `direction: String` → `Unit` | — | none |
@@ -83,7 +87,7 @@ See the table below and the Phase 5 entry in "Changes by phase."
 | `recognizeInk` | `payload: String` → `Unit` (async `onInkResult`) | — | Runs ML Kit Digital Ink recognition on-device; the model itself may require a one-time download (one of two ML Kit SDK-internal egress paths — see P2.5 below for the full list). |
 | `selectLine` | — → `Unit` | — | **P5.1.** Selects the line the cursor is on (nearest `\n` each side, or field start/end), via relative Shift+DPAD key events, not `setSelection` — see `HorizKeebService`'s P5.1 section-header comment for why. A field with no `\n` anywhere falls back to select-all. Capped at `MAX_LINE_NAV` (400) chars each direction to bound key-event flood on a very long line — an honest, documented limit, not a silent wrong answer. |
 | `selectParagraph` | — → `Unit` | — | **P5.1.** Same mechanism as `selectLine`, bounded by blank lines (`\n\n`) instead of single `\n`. Doesn't special-case `\r\n` (documented, deliberately unhandled edge case). |
-| `extendSelection` | `granularity: String ("char"\|"word"\|"line"), direction: Int (-1/1)` → `Unit` | — | **P5.1.** One Shift(+Ctrl)+DPAD key event pair per call — cheap enough for P5.2's drag gesture to call rapidly. Anchor/focus tracking is NOT hand-rolled; relies on the focused app's own baseline Shift+arrow text-editing behavior. Unknown granularity is a silent no-op. |
+| `extendSelection` | `granularity: String ("char"\|"word"\|"line"), direction: Int (-1/1)` → `Unit` | — | **P5.1**, signature unchanged by **P5.2**. One Shift(+Ctrl)+DPAD key event pair per call — cheap enough for P5.2's drag gesture to call rapidly, rAF-throttled/coalesced on the JS side (see the P5.2 changelog entry), not batched with a Kotlin-side steps parameter. Anchor/focus tracking is NOT hand-rolled; relies on the focused app's own baseline Shift+arrow text-editing behavior. Unknown granularity is a silent no-op. As of P5.2 this is also the method `attachOrb`'s double-tap-then-drag select gesture calls (superseding its previous direct use of `selectExtend` below for that one call site). |
 | `deleteWord` | `direction: Int (-1/1)` → `Unit` | — | **P5.1.** Deletes the word before/after the cursor via a manual char-class boundary scan (same word-char rule as `selectWord`) + one `deleteSurroundingText` call — chosen over Ctrl+Backspace/Delete KeyEvents because `deleteSurroundingText` is part of the mandatory `InputConnection` contract and so degrades gracefully everywhere, unlike a Ctrl-modified KeyEvent which only works if the receiving app chose to wire that up. |
 | `deleteLine` | — → `Unit` | — | **P5.1.** Deletes the current line's own content (reuses `selectLine`'s boundary scan) via one `deleteSurroundingText` call. Deliberately does not also eat the trailing newline (doesn't merge with the next line). |
 | `moveCursorBy` | `granularity: String ("char"\|"word"\|"line"\|"doc"), direction: Int (-1/1)` → `Unit` | — | **P5.1.** "char"/"line" match `moveCursor`/`moveCursorVert`'s existing per-step behavior; "word" reuses `wordJump`'s exact Ctrl+DPAD technique; "doc" sends Ctrl+Home/End — the generic convention, not a manually-computed true document boundary (no `InputConnection` API exposes a field's true total length safely). Unknown granularity is a silent no-op. |
@@ -343,3 +347,113 @@ table above.
   once P5.1 gets real device/TalkBack verification — see
   `docs/MANUAL_TEST_CHECKLIST.md`'s Phase 5 section and
   `docs/REMAINING.md`.
+
+- **Phase 5 — P5.2 (trackpad selection expansion)**: **no bridge signature
+  change** — `extendSelection(granularity, direction)` is unchanged from
+  P5.1. What's new is purely on the JS side: `keyboard.html`'s existing
+  double-tap-then-drag select gesture (`attachOrb`'s `selecting` state,
+  gated on `CFG.padSelectGestures`) previously called the OLDER, pre-P5.1
+  `selectExtend(steps)` method (char-only, no granularity concept) on every
+  accumulated char-step during a select-drag. It now calls the P5.1
+  `extendSelection(granularity, direction)` instead, escalating
+  `granularity` from `"char"` → `"word"` → `"line"` as the drag travels
+  further from its origin point (the pointerdown that armed the drag) —
+  60px to reach `"word"`, 160px to reach `"line"` (`GRAN_WORD_PX`/
+  `GRAN_LINE_PX` in `attachOrb`), de-escalating the same way if the finger
+  drifts back. `selectExtend` itself is untouched and still used nowhere
+  else new — it remains available/unremoved, just superseded for this one
+  call site. Distance-from-origin was chosen over a held modifier key: the
+  pad has no modifier that's naturally held *during* a drag (`ctrlOn` is a
+  tap-to-arm toggle consumed by the next letter key, not a hold-while-
+  dragging gesture, and repurposing it would silently steal it from its
+  existing ctrl+key-combo job) — see the `attachOrb` P5.2 comment block for
+  the full reasoning.
+
+  Performance: `extendSelection` calls are throttled to at most once per
+  animation frame via a `requestAnimationFrame`-gated flush
+  (`flushSelDrag`) — raw `pointermove` samples only accumulate a local
+  delta (`ax`, already-existing accelerated-drag accumulator, cheap/
+  synchronous), never call the bridge directly; the rAF callback drains
+  whatever accumulated that frame in one pass, firing `extendSelection` as
+  many times as whole per-granularity steps fit (a fast flick across
+  several word-widths in one frame fires several calls from that single
+  flush, not one call per raw input sample). No Kotlin-side "steps"/batch
+  parameter was added to `extendSelection` — each call is already one
+  cheap synchronous JNI hop into a `handler.post` fire-and-forget on the
+  Kotlin side (same shape as `moveCursor`'s existing per-step calls, which
+  this codebase already calls in tight per-frame loops), so a handful of
+  calls per frame was judged not a measurable cost against a 16ms frame
+  budget — see the `flushSelDrag` comment in `keyboard.html` for the
+  reasoning not to add one. The non-selecting cursor-move drag path
+  (`moveCursor`/`moveCursorVert`) is unchanged — still dispatches
+  immediately per accumulated step, not rAF-gated — to avoid touching
+  already-working, unrelated behavior.
+
+  Haptics: `bridge.vibrate('action')` fires once per granularity
+  *transition* (char→word, word→line, and back), not per `extendSelection`
+  call — the same `'action'` type token already used elsewhere on this pad
+  for "a discrete, non-per-character moment happened" (e.g. long-press
+  opening the editing overlay). No new `vibrate()` type token was added;
+  `'action'` was judged the closest existing fit rather than warranting a
+  new one.
+
+  Scope note: only `attachOrb` (the default/`orb`-style portrait pad,
+  gated by `CFG.padSelectGestures`) was extended. Two other gesture
+  surfaces were investigated and deliberately left alone: (1)
+  `attachJoystick` (the alternate `CFG.portCursor==='joystick'` pad style)
+  has no select-drag capability at all pre-P5.2 (deflection-based, not
+  drag-distance-based — retrofitting continuous selection onto a
+  persistent-deflection joystick is a different design problem, not a
+  small extension of this one); (2) `attachSwipeGesture`'s `cursorModeOn`
+  path (the whole-keyboard-as-pad "cursor mode" toggle, landscape/portrait
+  swipe surface) has its own, older, separate double-tap-then-drag
+  `selecting`/`selectExtend` implementation that predates `CFG.
+  padSelectGestures` and isn't gated by it — left on the pre-P5.1
+  `selectExtend(steps)` call, unchanged, as a known asymmetry rather than
+  doubling this pass's gesture-surface risk; worth a follow-up once this
+  gets device feel-testing.
+
+- **Phase 5 — P5.3 (code/terminal profile wiring)**: **no bridge changes**
+  — pure JS + existing Kotlin→JS config wiring. The P5.1 "✎" edit-mode
+  badge (`CFG.editIcon`, on `orbEl` in `buildPortrait`) now also renders
+  when `CFG.codeMode` is true, even if `CFG.editIcon` is explicitly
+  `false` — condition changed from `CFG.editIcon!==false` to
+  `CFG.editIcon!==false || CFG.codeMode`. `CFG.codeMode` is not a new
+  signal: it's the pre-Phase-5 `currentCodeMode` flag Kotlin already
+  computes every field focus (`onStartInputView`'s `CODE_PACKAGES.any {
+  pkg.contains(it) }` substring match) and already pushes through the
+  existing `applyConfig`/`onFieldStart` JS calls — P5.3 only changed how
+  JS *reacts* to a value it already had. Rejected alternative: making code
+  mode change `editIcon`'s stored *default* — that would require
+  distinguishing "user never touched editIcon" from "user explicitly
+  turned it off" (the plain boolean pref + `getBoolean(key, default)` read
+  can't, without a `contains()`-style presence check that doesn't exist
+  today), and risks silently overwriting an explicit off choice outside
+  code apps too. The narrow render-condition override affects only this
+  one badge, only while the field is code-aware, never touches the stored
+  preference, and reverts the instant the field isn't code-aware anymore
+  — see the `if(CFG.editIcon!==false || CFG.codeMode)` comment block in
+  `buildPortrait` for the full reasoning, including why this is a small
+  extension of an existing precedent (long-press-to-open-edit-mode was
+  already "always on, independent of this flag" before P5.3).
+
+  Word-jump/selection/delete "code convention" boundaries (camelCase/
+  snake_case-aware `Ctrl+Arrow`) were evaluated and **deliberately
+  deferred**, not built — see the P5.3 kdoc note above `extendSelection`
+  in `HorizKeebService.kt` for the full reasoning. Short version:
+  `moveCursorBy`/`extendSelection`/`wordJump`'s `"word"` granularity all
+  delegate word-stepping to the FOCUSED APP's own Ctrl+DPAD handling
+  rather than computing a boundary locally, so there's no local boundary
+  logic to make code-aware without abandoning delegation for a materially
+  riskier char-by-char walk to a locally-computed subword boundary — one
+  that would also undermine P5.2's 60fps drag budget, which depends on
+  `"word"` staying a single cheap key event pair. It's also likely
+  lower-value than it first appears (VS Code/Android Studio/IntelliJ
+  already do camelCase-aware Ctrl+Arrow navigation themselves in many
+  configurations) and can't be feel-tested without a device. `deleteWord`
+  — the one method that already scans word boundaries locally rather than
+  delegating — was left unchanged too, specifically so "delete word" and
+  "jump word" stay consistent with each other. Flagged as a real
+  nice-to-have for a future pass with device access, not silently
+  dropped; P5.3's stated DoD (badge surfacing in known editor packages,
+  ordinary apps unaffected) doesn't depend on it.

@@ -621,8 +621,35 @@ class HorizKeebService : InputMethodService() {
          * selection by ONE unit of [granularity] ("char"|"word"|"line") in
          * [direction] (-1 left/up, 1 right/down) — a single Shift(+Ctrl)+DPAD key
          * event pair per call, cheap enough to call rapidly from a drag gesture (see
-         * this section's header comment). The anchor/focus tracking a real
-         * shift-drag needs is NOT hand-rolled here: holding Shift while pressing
+         * this section's header comment; P5.2's trackpad drag calls this directly,
+         * escalating [granularity] itself as the drag travels further from its
+         * origin — see keyboard.html's attachOrb/flushSelDrag).
+         *
+         * P5.3 NOTE — code-convention word boundaries (camelCase/snake_case) were
+         * evaluated and deliberately DEFERRED for "word" here, in [moveCursorBy],
+         * and for [wordJump]: all three delegate word-stepping to the FOCUSED
+         * APP's own Ctrl+DPAD handling rather than computing a boundary locally,
+         * so there is no local boundary logic to make code-aware without instead
+         * abandoning delegation and hand-walking the caret char-by-char to a
+         * locally-computed subword boundary — a materially riskier rewrite of
+         * working, low-latency methods (P5.2 in particular depends on "word"
+         * staying a single cheap key-event pair for its 60fps drag budget) that
+         * cannot be feel-tested without a device this pass has. It's also likely
+         * lower-value than it first appears: many real code editors (VS Code,
+         * Android Studio/IntelliJ) already do camelCase/snake_case-aware subword
+         * navigation on Ctrl+Arrow themselves, so the app-delegated behaviour this
+         * file already produces is often already code-convention-aware for free.
+         * [deleteWord] below is the one method in this file that already scans
+         * boundaries locally (not delegated) rather than sending Ctrl+Backspace/
+         * Delete — it was left unchanged too, specifically so "delete word" and
+         * "jump word" stay consistent with each other; special-casing only one of
+         * the two would make identifier-editing feel inconsistent, not more
+         * code-aware. P5.3's stated DoD ("entering a known editor package surfaces
+         * editing mode without extra configuration") is about the badge-visibility
+         * wiring in keyboard.html, not this — flagged here as a real nice-to-have
+         * for a future pass with device access, not silently dropped.
+         *
+         * The anchor/focus tracking a real shift-drag needs is NOT hand-rolled here: holding Shift while pressing
          * arrow keys is baseline Android text-editing behaviour that (unlike
          * absolute setSelection offsets) every EditText/TextView-derived view
          * already implements the desktop-convention way — the anchor stays fixed at

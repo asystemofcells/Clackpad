@@ -1167,6 +1167,103 @@ and a browser address bar / a `<textarea>` on a real webpage**
 - [ ] Any app-specific discrepancies noted and fed back into
       `docs/ARCHITECTURE_NOTES.md` §9's confidence table
 
+### P5.2 — trackpad selection expansion
+
+Prereqs: same as P5.1 above. This tests the double-tap-then-drag select
+gesture on the trackpad/cursor pad (the default "orb"-style pad,
+`Settings → Trackpad → Cursor control` set to its default or "orb" — the
+"joystick" style does not have this gesture, see the P5.2 BRIDGE.md entry
+for why). Like P5.1, this needs FEEL judged on a real device, not just
+correctness — the 60fps requirement in particular cannot be verified any
+other way; ask for this explicitly if it wasn't already covered.
+
+**Escalation and smoothness — repeat in the same 4 app types as P5.1
+(plain Notes-style app, code editor, terminal emulator, browser text
+field/textarea)**
+
+1. Tap into a text field with several lines of text (so there's room to
+   select past a single line). Tap once on the pad, then quickly tap again
+   and hold, and drag slowly to the right without lifting.
+   - [ ] The selection visibly grows character-by-character at first
+   - [ ] Confirm the growth looks smooth/continuous as you drag, not
+     jerky or stepped/stuttery — this is the 60fps requirement; watch
+     specifically for any stutter or frame hitching as the drag continues,
+     not just whether the selection eventually reaches the right place
+2. Keep dragging further (past roughly a couple of centimeters of travel
+   from where the drag started):
+   - [ ] Feel/confirm a distinct haptic tick right as the selection
+     visibly starts jumping by whole WORDS instead of characters
+   - [ ] Selection continues growing smoothly at word granularity
+3. Keep dragging further still:
+   - [ ] A second haptic tick when it escalates again to whole LINES
+   - [ ] Selection grows by full lines, still smoothly
+4. Without lifting, drag back toward the start point:
+   - [ ] Selection shrinks correspondingly
+   - [ ] Haptic ticks fire again on the way back down through
+     line→word and word→char (de-escalation), not just on the way up
+5. Lift, and repeat the whole drag but FAST (a quick flick covering the
+   same word/line distance in a fraction of the time):
+   - [ ] Selection still lands in the right place — no visible lag or
+     "catching up" stutter, and no dropped/skipped granularity tier
+6. Confirm ordinary single-drag cursor MOVEMENT (no preceding double-tap)
+   still feels exactly as it did before this phase — this gesture only
+   changes the double-tap-then-drag SELECT path, not plain cursor-move
+   drags.
+
+- [ ] Selection grows/shrinks smoothly (no jerkiness) while dragging, in
+      all 4 app types
+- [ ] Haptic tick fires on every char↔word and word↔line transition, both
+      escalating and de-escalating
+- [ ] Fast flicks land correctly with no visible stutter or skipped tier
+- [ ] Plain (non-select) cursor-drag movement unaffected
+- [ ] Any app-specific discrepancies noted (same app-behavior caveat as
+      P5.1 — this drives the same `extendSelection` bridge method)
+
+### P5.3 — code/terminal profile wiring
+
+Prereqs: same as P5.1/P5.2. Needs a real code editor app and/or terminal
+emulator app installed (the same ones used for P5.1/P5.2's "code editor"/
+"terminal emulator" rows) plus one ordinary text app, to check both sides
+of the DoD ("known editor package surfaces editing mode without extra
+configuration; ordinary apps are unaffected").
+
+1. In Settings → Trackpad, turn OFF "Edit-mode badge".
+2. Open a plain text field in an ordinary app (Notes, Messages, etc.):
+   - [ ] Confirm the "✎" badge does NOT appear on the pad (general
+     preference respected, matches pre-P5.3 behavior)
+3. Switch to a code editor app (or terminal emulator) — one from
+   `CODE_PACKAGES` in `HorizKeebService.kt` (Termux, VS Code, an
+   IntelliJ/Android-Studio-family IDE, an SSH client, Spck/Acode/Juno/
+   Quoda, etc. — whichever you have installed) and focus a text field
+   there:
+   - [ ] Confirm the "✎" badge DOES appear on the pad even though the
+     general setting is still off — long-press still also opens the
+     overlay as before
+4. Switch back to the ordinary app from step 2 without restarting the
+   keyboard (just tap into its field):
+   - [ ] Confirm the badge disappears again — the override is per-field,
+     not sticky
+5. Turn "Edit-mode badge" back ON in Settings, then repeat steps 2-3:
+   - [ ] Badge shows in both the ordinary app and the code app (no
+     regression to the normal on-by-default behavior)
+6. In the code editor/terminal, open the editing overlay and exercise a
+   few word-jump/select/delete-word actions:
+   - [ ] Note whether the app's OWN Ctrl+Arrow handling already treats
+     camelCase/snake_case identifiers as multiple stops (many code
+     editors do this natively) — this is expected/acceptable; Clackpad
+     itself does not add its own subword boundary logic this phase (see
+     `docs/BRIDGE.md`'s P5.3 entry for why this was deferred). Record
+     what you actually observe either way, for a future pass.
+
+- [ ] Badge hidden in an ordinary app when the general setting is off
+- [ ] Badge shown in a code-aware app even when the general setting is
+      off, and reverts when focus moves back to an ordinary app
+- [ ] Badge behaves normally (setting-driven) when the general setting is
+      on, in both app types
+- [ ] Word-jump/select/delete-word behavior in a real code editor
+      observed and recorded (informational — not a pass/fail gate this
+      phase, since code-convention boundaries were deliberately deferred)
+
 ## Phase 6 — typing intelligence
 
 *(scaffold — filled in when P6 lands)*
