@@ -11,7 +11,7 @@ Two implementations exist under the same JS-visible name `"AndroidBridge"`:
 `ARCHITECTURE_NOTES.md` §1.2 for the handful of real divergences). This file
 documents the real bridge; assume Preview no-ops unless noted.
 
-## Current surface (41 methods, +1 as of Phase 2 P2.3)
+## Current surface (50 methods, +9 as of Phase 5 P5.1)
 
 P2.1 added no new `@JavascriptInterface` methods — it gates four existing
 ones (`textBeforeCursor`, `textAfterCursor`, `aiRewrite`, `aiComplete`,
@@ -31,6 +31,12 @@ here per bridge discipline even though the method name/arity didn't change.
 P2.3 added one new method, **`clipPin`**, and extended `clipHistory()`'s
 per-item shape with a `pinned` field: `{id,text,at,sensitive,pinned}`. See
 both rows below.
+
+P5.1 added nine new methods for the trackpad editing-mode overlay
+(`selectLine`, `selectParagraph`, `extendSelection`, `deleteWord`,
+`deleteLine`, `moveCursorBy`, `moveCursorLine`, `pageScroll`,
+`getSelectionInfo`) — no Kotlin → JS pushes, no changes to existing methods.
+See the table below and the Phase 5 entry in "Changes by phase."
 
 | Method | Params → Returns | Throws | Privacy implications |
 |---|---|---|---|
@@ -75,9 +81,19 @@ both rows below.
 | `insertGif` | `name: String` → `Unit` | — | Reads a local file, served via `FileProvider`; path-containment-checked against `gifsDir()`. |
 | `insertSignature` | `dataUrl: String` → `Unit` | — | Decodes and writes a local PNG file; no network. |
 | `recognizeInk` | `payload: String` → `Unit` (async `onInkResult`) | — | Runs ML Kit Digital Ink recognition on-device; the model itself may require a one-time download (one of two ML Kit SDK-internal egress paths — see P2.5 below for the full list). |
+| `selectLine` | — → `Unit` | — | **P5.1.** Selects the line the cursor is on (nearest `\n` each side, or field start/end), via relative Shift+DPAD key events, not `setSelection` — see `HorizKeebService`'s P5.1 section-header comment for why. A field with no `\n` anywhere falls back to select-all. Capped at `MAX_LINE_NAV` (400) chars each direction to bound key-event flood on a very long line — an honest, documented limit, not a silent wrong answer. |
+| `selectParagraph` | — → `Unit` | — | **P5.1.** Same mechanism as `selectLine`, bounded by blank lines (`\n\n`) instead of single `\n`. Doesn't special-case `\r\n` (documented, deliberately unhandled edge case). |
+| `extendSelection` | `granularity: String ("char"\|"word"\|"line"), direction: Int (-1/1)` → `Unit` | — | **P5.1.** One Shift(+Ctrl)+DPAD key event pair per call — cheap enough for P5.2's drag gesture to call rapidly. Anchor/focus tracking is NOT hand-rolled; relies on the focused app's own baseline Shift+arrow text-editing behavior. Unknown granularity is a silent no-op. |
+| `deleteWord` | `direction: Int (-1/1)` → `Unit` | — | **P5.1.** Deletes the word before/after the cursor via a manual char-class boundary scan (same word-char rule as `selectWord`) + one `deleteSurroundingText` call — chosen over Ctrl+Backspace/Delete KeyEvents because `deleteSurroundingText` is part of the mandatory `InputConnection` contract and so degrades gracefully everywhere, unlike a Ctrl-modified KeyEvent which only works if the receiving app chose to wire that up. |
+| `deleteLine` | — → `Unit` | — | **P5.1.** Deletes the current line's own content (reuses `selectLine`'s boundary scan) via one `deleteSurroundingText` call. Deliberately does not also eat the trailing newline (doesn't merge with the next line). |
+| `moveCursorBy` | `granularity: String ("char"\|"word"\|"line"\|"doc"), direction: Int (-1/1)` → `Unit` | — | **P5.1.** "char"/"line" match `moveCursor`/`moveCursorVert`'s existing per-step behavior; "word" reuses `wordJump`'s exact Ctrl+DPAD technique; "doc" sends Ctrl+Home/End — the generic convention, not a manually-computed true document boundary (no `InputConnection` API exposes a field's true total length safely). Unknown granularity is a silent no-op. |
+| `moveCursorLine` | `direction: Int (-1/1)` → `Unit` | — | **P5.1.** Home/End (`KEYCODE_MOVE_HOME`/`MOVE_END`, no modifier) — jumps to the start/end of the current line. Kept separate from `moveCursorBy`'s "line" granularity (which means vertical line-to-line movement, matching `moveCursorVert`) rather than overloading that enum with a fifth meaning. |
+| `pageScroll` | `direction: Int (-1/1)` → `Unit` | — | **P5.1.** Page Up/Down (`KEYCODE_PAGE_UP`/`PAGE_DOWN`). Plain short `EditText`s have no "page" concept and will likely ignore this harmlessly; aimed at code editors, browsers, and other apps with real scrollable multi-page text. |
+| `getSelectionInfo` | — → `String` (JSON `{start,end,hasSelection,lineStart,lineEnd}`) | — | **P5.1.** Read-only display data for the editing overlay — `start`/`end` are the focused app's own `ExtractedText.selectionStart/End` reported as-is (not a verified true absolute document offset); `lineStart`/`lineEnd` are in that same coordinate space. All fields are `-1`/`false` (explicit "unknown", never a guessed `0`) if the app won't answer `getExtractedText`. Never gated on `currentPrivateMode` — returns only integers/booleans, never field text. **Never feed these numbers into a `setSelection` call** — use the other P5.1 methods to actually move/extend selection. |
 
 **None flagged as unused** — every method has at least one JS call site
-(cross-checked in Phase 0 recon). Nothing removed this phase.
+(cross-checked in Phase 0 recon, or added alongside its caller this phase).
+Nothing removed this phase.
 
 ## Kotlin → JS pushes
 
@@ -268,3 +284,62 @@ table above.
   change. See `docs/ARCHITECTURE_NOTES.md` §6.6 for the full recon (including
   where the plan's "already honoured" claim didn't hold up) and the worked
   touch-target dp numbers.
+- **Phase 5 — P5.1 (trackpad editing-mode overlay)**: nine new
+  `@JavascriptInterface` methods (`selectLine`, `selectParagraph`,
+  `extendSelection`, `deleteWord`, `deleteLine`, `moveCursorBy`,
+  `moveCursorLine`, `pageScroll`, `getSelectionInfo` — see the table above),
+  no new Kotlin → JS pushes. Every method drives the focused field with
+  RELATIVE key events (DPAD / Shift+DPAD / Ctrl+DPAD / MOVE_HOME/END /
+  PAGE_UP/DOWN) or `deleteSurroundingText` — deliberately never an absolute
+  `setSelection(start,end)` call, since `getExtractedText`'s offsets are
+  only trustworthy if the focused app's own `ExtractedText` windowing and
+  `setSelection` coordinate space agree, exactly the "many apps report
+  selection unreliably" risk the plan itself calls out. Every
+  soft-keyboard-compatible app already has to implement baseline DPAD
+  cursor movement, so relative navigation degrades gracefully (worst case
+  it stops short of the true target) instead of risking a jump to a wrong,
+  surprising position. `deleteWord`/`selectWord`'s word-boundary detection
+  is a manual char-class scan (not Ctrl+Backspace/Ctrl+Delete KeyEvents),
+  since `deleteSurroundingText` is part of the mandatory `InputConnection`
+  contract and so works even in apps that never bothered wiring up a
+  Ctrl-modified key handler. `selectLine`/`selectParagraph`/`deleteLine`
+  scan outward from the cursor for `\n`/`\n\n` boundaries (capped at 4000
+  chars each direction for the scan, 400 synthetic key events for the
+  select variants specifically — deleting is one `deleteSurroundingText`
+  call regardless of line length, no cap needed); a field with no line
+  breaks at all falls back to select-all rather than a no-op. See the
+  per-method kdoc in `HorizKeebService.kt` (the P5.1 section, right after
+  `pressEnter`/`forceAction`) for the full reasoning behind each choice —
+  it's extensive and deliberately not duplicated here.
+
+  JS side: a new editing-mode overlay in `keyboard.html`
+  (`showEditMode`/`hideEditMode`/`buildEditPanel`), entered by long-pressing
+  the trackpad/cursor pad (550ms, gated off while `SCREEN_READER` is true —
+  same reasoning as P4.1's key long-press gating) or tapping a small "✎"
+  badge on the pad (`CFG.editIcon`, on by default, toggleable in Settings →
+  Trackpad → "Edit-mode badge" — the long-press entry point is always live
+  regardless of the badge setting). The panel: arrow/word/line/doc cursor
+  jumps and Home/End/Page Up/Page Down (`moveCursorBy`/`moveCursorLine`/
+  `pageScroll`), select word/line/paragraph/all (`extendSelection`/
+  `selectLine`/`selectParagraph`/the existing `selectAll`), delete
+  word/line (`deleteWord`/`deleteLine`), and Copy/Cut/Paste/Undo/Redo —
+  the last five reuse the EXISTING `keyCombo` bridge method, not
+  reimplemented. A read-only recent-clips preview reuses the existing
+  `clipHistory` bridge call and respects P2.2's `sensitive`/masked
+  convention. Every button is a real `role="button"` + `aria-label`
+  element (`mkEditBtn`), matching P4.1's convention — this phase does not
+  reintroduce P4.1's "from-scratch accessibility build" gap. Dismissed via
+  a scrim tap, a "Done" button, or (implicitly) re-opening the overlay
+  after a field-focus change resets it.
+
+  Deliberately NOT built this phase, per the plan's own text and current
+  codebase state: P5.1's "expose the P5 editing commands as labeled
+  buttons when a screen reader is active" — the overlay's buttons already
+  carry `role`/`aria-label` unconditionally (available to TalkBack whenever
+  the overlay is open, screen reader or not), which satisfies the spirit of
+  always-labeled controls; a *separate*, screen-reader-only always-visible
+  exposure of these same commands (bypassing the long-press/badge gesture
+  entirely) was judged out of scope for this pass and is worth a follow-up
+  once P5.1 gets real device/TalkBack verification — see
+  `docs/MANUAL_TEST_CHECKLIST.md`'s Phase 5 section and
+  `docs/REMAINING.md`.

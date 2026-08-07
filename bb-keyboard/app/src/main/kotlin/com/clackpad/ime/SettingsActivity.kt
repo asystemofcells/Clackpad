@@ -739,6 +739,13 @@ class SettingsActivity : Activity() {
             if (!isJoy) add(boolCar("Select gestures", "pad_select_gestures", true, d,
                 "Double-tap-then-drag selects text (like click-and-drag). Double-tap selects the word; triple-tap acts like a right-click / long-press."))
 
+            // P5.1 — trackpad editing-mode overlay: select/delete word·line·paragraph,
+            // granular cursor jumps, clipboard preview. Long-pressing the pad always
+            // opens it; this toggle just controls the small discoverability badge on
+            // the pad itself (on by default).
+            add(boolCar("Edit-mode badge", "edit_icon", true, d,
+                "Shows a small badge on the cursor pad that opens the text-editing overlay (select word/line/paragraph, delete word/line, jump by word/line/doc, clipboard preview). You can always open it by long-pressing the pad, badge on or off."))
+
             // The joystick is a metal stick — no colour/ring picker.
             if (isJoy) return
             if (isOrb) add(boolCar("Lively trackball colour", "trackball_lively", false, d,

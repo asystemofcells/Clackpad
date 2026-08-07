@@ -1102,7 +1102,70 @@ keyboard.
 
 ## Phase 5 — trackpad moat
 
-*(scaffold — filled in when P5 lands)*
+### P5.1 — trackpad editing-mode overlay
+
+Prereqs: a debug build installed, Clackpad enabled and selected as the
+active keyboard. This is the plan's own explicitly-called-out "needs
+feel-testing" item — correctness AND feel both matter here, and every
+`InputConnection` operation below depends on how well the FOCUSED APP
+(not Clackpad) implements text editing, which varies a lot. Run the same
+steps in all four app types before treating this as verified — a
+correction in one app type doesn't mean the others behave the same way.
+
+**Entry/exit**
+1. Tap into a plain text field (Notes app or similar). Long-press the
+   trackpad/cursor pad and hold ~0.6s without moving your finger — confirm
+   a haptic tick and the editing-mode overlay opens. Repeat starting a
+   normal drag instead (move before the hold completes) — confirm the
+   overlay does NOT open and normal cursor-drag behavior happens instead.
+2. Close the overlay (tap the "Done" button, then reopen and tap outside
+   the panel/scrim) — confirm both close it and return to the normal
+   keyboard.
+3. In Settings → Trackpad, turn off "Edit-mode badge" — confirm the small
+   "✎" badge disappears from the pad but long-press still opens the
+   overlay. Turn it back on — confirm the badge returns and tapping it
+   also opens the overlay (and does NOT also trigger the pad's own
+   tap/drag/select gesture underneath it).
+
+**Core actions — repeat this whole block in: a plain Notes-style app, a
+code editor app (if available), a terminal-emulator app (if available),
+and a browser address bar / a `<textarea>` on a real webpage**
+
+4. Type a few lines of text with blank lines between some of them (so
+   both single-line and multi-line/paragraph cases exist), then:
+   - [ ] **Arrow/word/line/doc jumps**: confirm char, word, line, and
+     doc-start/end cursor movement each land where expected
+   - [ ] **Home / End**: jumps to the start/end of the current line
+   - [ ] **Page Up / Page Down**: in a long/scrollable field only — a short
+     field may harmlessly ignore this, note if so rather than treating it
+     as a failure
+   - [ ] **Select word / line / paragraph / all**: each selects the
+     expected span (visually highlighted in the field); test with the
+     cursor on a blank line and on the very first/last line too
+   - [ ] **Delete word (before/after)**: removes exactly one word,
+     skipping adjacent whitespace first, same as desktop word-delete
+   - [ ] **Delete line**: removes the current line's content but not its
+     surrounding newlines (doesn't merge with the next line)
+   - [ ] **Copy / Cut / Paste / Undo / Redo**: work exactly as they did
+     before this phase (these reuse the existing Ctrl-combo path, not new
+     code — regression-check only)
+   - [ ] **Clipboard preview strip**: shows recent items, tapping one
+     pastes it; a masked/sensitive item stays masked here too
+5. Note explicitly, per app, anything that didn't work as expected —
+   this is exactly the kind of app-specific `InputConnection` quirk the
+   plan warns about, not necessarily a Clackpad bug. Compare against the
+   app-behavior confidence notes in `docs/ARCHITECTURE_NOTES.md` §9 and
+   update that table with real findings once you've tested.
+
+- [ ] Long-press and badge both open the overlay; badge visibility follows
+      its Settings toggle
+- [ ] Overlay closes via Done button and scrim tap
+- [ ] All core actions verified in a plain text app
+- [ ] All core actions verified in a code editor
+- [ ] All core actions verified in a terminal emulator
+- [ ] All core actions verified in a browser text field
+- [ ] Any app-specific discrepancies noted and fed back into
+      `docs/ARCHITECTURE_NOTES.md` §9's confidence table
 
 ## Phase 6 — typing intelligence
 

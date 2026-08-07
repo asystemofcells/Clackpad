@@ -39,6 +39,28 @@ import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** P5.1 — result of scanning outward from the cursor for a line/paragraph
+ *  boundary (single '\n' for [HorizKeebService.AndroidBridge]'s `lineBounds`,
+ *  blank-line "\n\n" for its `paragraphBounds`). File-private top-level class
+ *  rather than nested inside `AndroidBridge` — Kotlin doesn't allow a class
+ *  declaration nested inside an `inner class`.
+ *  [toStart]/[toEnd]: characters from the cursor back to the boundary before
+ *  it / forward to the boundary after it (or to the edge of the scan window,
+ *  see [sawStart]/[sawEnd]).
+ *  [foundStart]/[foundEnd]: true if an actual boundary marker was found in
+ *  that direction (as opposed to just running out of scanned text).
+ *  [sawStart]/[sawEnd]: true if [toStart]/[toEnd] is DEFINITELY correct — a
+ *  marker was found, OR the scan window came back shorter than the scan
+ *  limit (meaning we saw all the way to the real field start/end). False
+ *  means the line/paragraph is longer than the scan limit in that direction
+ *  and the value is only the scan window's own edge, not a guaranteed
+ *  correct boundary. */
+private data class BoundScan(
+    val toStart: Int, val toEnd: Int,
+    val foundStart: Boolean, val foundEnd: Boolean,
+    val sawStart: Boolean, val sawEnd: Boolean
+)
+
 class HorizKeebService : InputMethodService() {
 
     private val handler = Handler(Looper.getMainLooper())
@@ -458,6 +480,338 @@ class HorizKeebService : InputMethodService() {
             handler.post {
                 currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
             }
+        }
+
+        // ── P5.1 — trackpad editing-mode overlay (select/delete word·line·paragraph,
+        // granular cursor jumps, live selection info for the overlay UI). NOTE: this
+        // is the BUILD PLAN's Phase 5 ("the trackpad moat" — see
+        // CLACKPAD_BUILD_PLAN.md/docs/REMAINING.md), NOT the same "Phase 5" labelling
+        // used further down this file for the on-device-AI bridge (that's SCOPE.md's
+        // own, unrelated phase numbering — see docs/ARCHITECTURE_NOTES.md §"Repo has a
+        // SCOPE.md..." for the explicit disambiguation note future readers hit here).
+        //
+        // Design choice made throughout this block: every method below drives the
+        // field with RELATIVE key events (DPAD / Shift+DPAD / Ctrl+DPAD / MOVE_HOME /
+        // MOVE_END / PAGE_UP / PAGE_DOWN, all via [sendKey]) or [deleteSurroundingText]
+        // — never an absolute-offset InputConnection#setSelection(start,end) call.
+        // getExtractedText()'s selectionStart/selectionEnd ARE absolute-ish, but only
+        // if the focused app's ExtractedText windowing (its `startOffset`) and its
+        // setSelection() coordinate space agree with each other — exactly the kind of
+        // "many apps report selection unreliably" mismatch the plan warns about, WebViews
+        // and custom InputConnections being the most likely to get it wrong. Every app
+        // that supports a soft keyboard already has to correctly implement basic DPAD
+        // cursor movement (baseline expected IME behaviour), so relative navigation
+        // degrades gracefully — worst case it stops short of the true target — rather
+        // than risking a jump to a wrong, surprising absolute position. See the P5.1
+        // build report / docs/ARCHITECTURE_NOTES.md for the full app-behaviour table.
+        // ──────────────────────────────────────────────────────────────────────
+
+        /** One DPAD/MOVE_HOME/MOVE_END/PAGE_UP/PAGE_DOWN key-down/up pair, optionally
+         *  with a meta mask (Shift/Ctrl) — the shared primitive behind every method in
+         *  this block, matching [moveCursor]/[selectExtend]/[keyCombo]'s existing style
+         *  exactly (0-timestamp KeyEvents like [selectExtend], not uptimeMillis like
+         *  [keyCombo] — both are fine per Android's own KeyEvent docs; kept consistent
+         *  with the nearer neighbour, [selectExtend], since this block sits right after
+         *  it). Never throws on a bad InputConnection — the caller's `handler.post` +
+         *  `?: return@post` null-check is the only guard needed. */
+        private fun sendKey(ic: android.view.inputmethod.InputConnection, code: Int, meta: Int = 0) {
+            ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
+            ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
+        }
+
+        /** Max characters scanned in EACH direction from the cursor when locating a
+         *  line/paragraph boundary in [lineBounds]/[paragraphBounds]. Cheap — each
+         *  direction is a single getTextBeforeCursor/getTextAfterCursor IPC call
+         *  regardless of size — so this can afford to be generous. */
+        private val LINE_SCAN = 4000
+
+        /** Hard ceiling on synthetic key EVENTS sent by a single selectLine/
+         *  selectParagraph call (see [clampNav]). Unlike [LINE_SCAN] this one has to
+         *  be conservative: each key event is its own IPC round-trip to the focused
+         *  app, so selecting e.g. a 4000-char line would mean up to ~8000 round trips
+         *  and a visibly frozen keyboard for a single button tap. 400 covers every
+         *  realistic line (a genuinely longer one degrades to "selects the nearest
+         *  400 chars on that side, not the true boundary" — an honest, documented
+         *  limit, not a silent wrong answer). [deleteLine] doesn't need this cap —
+         *  deleteSurroundingText(before,after) is ONE call no matter how large. */
+        private val MAX_LINE_NAV = 400
+        private fun clampNav(n: Int) = n.coerceIn(0, MAX_LINE_NAV)
+
+        private fun lineBounds(ic: android.view.inputmethod.InputConnection): BoundScan? {
+            val before = ic.getTextBeforeCursor(LINE_SCAN, 0)?.toString() ?: return null
+            val after = ic.getTextAfterCursor(LINE_SCAN, 0)?.toString() ?: ""
+            val nlBefore = before.lastIndexOf('\n')
+            val nlAfter = after.indexOf('\n')
+            return BoundScan(
+                toStart = before.length - (nlBefore + 1),
+                toEnd = if (nlAfter >= 0) nlAfter else after.length,
+                foundStart = nlBefore >= 0, foundEnd = nlAfter >= 0,
+                sawStart = nlBefore >= 0 || before.length < LINE_SCAN,
+                sawEnd = nlAfter >= 0 || after.length < LINE_SCAN
+            )
+        }
+
+        /** Same idea as [lineBounds] but the boundary is a blank line ("\n\n"). */
+        private fun paragraphBounds(ic: android.view.inputmethod.InputConnection): BoundScan? {
+            val before = ic.getTextBeforeCursor(LINE_SCAN, 0)?.toString() ?: return null
+            val after = ic.getTextAfterCursor(LINE_SCAN, 0)?.toString() ?: ""
+            val pBefore = before.lastIndexOf("\n\n")
+            val pAfter = after.indexOf("\n\n")
+            return BoundScan(
+                toStart = if (pBefore >= 0) before.length - (pBefore + 2) else before.length,
+                toEnd = if (pAfter >= 0) pAfter else after.length,
+                foundStart = pBefore >= 0, foundEnd = pAfter >= 0,
+                sawStart = pBefore >= 0 || before.length < LINE_SCAN,
+                sawEnd = pAfter >= 0 || after.length < LINE_SCAN
+            )
+        }
+
+        /** Select the line the cursor is on: from the nearest preceding '\n' (or
+         *  field start) to the nearest following '\n' (or field end), via relative
+         *  DPAD+SHIFT navigation (see this section's header comment for why not
+         *  setSelection). A field with NO '\n' anywhere (confirmed by [sawStart]/
+         *  [sawEnd] both true with neither boundary found) is a single-line field —
+         *  "the line" and "the whole field" are the same thing there, so this falls
+         *  back to select-all rather than a no-op. An empty line selects nothing
+         *  (harmless zero-width selection at the cursor). Leaves the caret untouched
+         *  if there's no InputConnection or the scan itself fails. Very long lines:
+         *  see [MAX_LINE_NAV]. */
+        @JavascriptInterface
+        fun selectLine() {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val b = lineBounds(ic) ?: return@post
+                if (!b.foundStart && !b.foundEnd && b.sawStart && b.sawEnd) {
+                    ic.performContextMenuAction(android.R.id.selectAll)
+                    return@post
+                }
+                val ls = clampNav(b.toStart); val le = clampNav(b.toEnd)
+                if (ls == 0 && le == 0) return@post
+                repeat(ls) { sendKey(ic, KeyEvent.KEYCODE_DPAD_LEFT) }
+                val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+                repeat(ls + le) { sendKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT, shift) }
+            }
+        }
+
+        /** Select the paragraph the cursor is on (bounded by blank lines "\n\n", or
+         *  field start/end) — same mechanics and single-paragraph-field fallback as
+         *  [selectLine], just with [paragraphBounds] instead of [lineBounds]. Doesn't
+         *  special-case "\r\n" — Android soft-keyboard text fields overwhelmingly use
+         *  bare '\n', so this is a documented, deliberately-unhandled edge case rather
+         *  than added complexity for a case this codebase is unlikely to ever hit. */
+        @JavascriptInterface
+        fun selectParagraph() {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val b = paragraphBounds(ic) ?: return@post
+                if (!b.foundStart && !b.foundEnd && b.sawStart && b.sawEnd) {
+                    ic.performContextMenuAction(android.R.id.selectAll)
+                    return@post
+                }
+                val ls = clampNav(b.toStart); val le = clampNav(b.toEnd)
+                if (ls == 0 && le == 0) return@post
+                repeat(ls) { sendKey(ic, KeyEvent.KEYCODE_DPAD_LEFT) }
+                val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+                repeat(ls + le) { sendKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT, shift) }
+            }
+        }
+
+        /**
+         * Extend (or, past the anchor, shrink-then-grow-the-other-way) the current
+         * selection by ONE unit of [granularity] ("char"|"word"|"line") in
+         * [direction] (-1 left/up, 1 right/down) — a single Shift(+Ctrl)+DPAD key
+         * event pair per call, cheap enough to call rapidly from a drag gesture (see
+         * this section's header comment). The anchor/focus tracking a real
+         * shift-drag needs is NOT hand-rolled here: holding Shift while pressing
+         * arrow keys is baseline Android text-editing behaviour that (unlike
+         * absolute setSelection offsets) every EditText/TextView-derived view
+         * already implements the desktop-convention way — the anchor stays fixed at
+         * wherever the selection started and the focus end moves/reverses with each
+         * key, entirely inside the focused app's own InputConnection. "word" reuses
+         * [wordJump]'s exact Ctrl+DPAD technique with Shift added (same confidence
+         * caveats — see the build report's app-behaviour table). "line" is
+         * Shift+DPAD_UP/DOWN, mirroring [moveCursorVert]. Unknown granularity is a
+         * silent no-op (never throws, never guesses). */
+        @JavascriptInterface
+        fun extendSelection(granularity: String, direction: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+                val ctrlShift = shift or KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+                when (granularity) {
+                    "char" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT, shift)
+                    "word" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT, ctrlShift)
+                    "line" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP, shift)
+                    else -> {}
+                }
+            }
+        }
+
+        /** True for a "word" character per this file's existing convention (matches
+         *  [selectWord]'s own isWord — kept as a private copy rather than a shared
+         *  top-level fun so each JavascriptInterface method stays self-contained,
+         *  same style the rest of this class already uses). */
+        private fun isWordChar(c: Char) = c.isLetterOrDigit() || c == '_' || c == '\''
+
+        /**
+         * Delete the word before ([direction]<0) or after (>=0) the cursor, via a
+         * manual char-class boundary scan (same [isWordChar] rule as [selectWord])
+         * + a single [android.view.inputmethod.InputConnection.deleteSurroundingText]
+         * call — chosen over Ctrl+Backspace/Ctrl+Delete KeyEvents because
+         * deleteSurroundingText is part of the MANDATORY InputConnection contract
+         * (BaseInputConnection implements it even when an app overrides nothing
+         * else), so it degrades gracefully everywhere, whereas a Ctrl-modified
+         * KeyEvent only does anything if the RECEIVING app's own key handler chose
+         * to interpret the modifier — soft-keyboard-reachable Ctrl+Backspace is a
+         * code path many apps have simply never had reason to wire up. Matches
+         * standard word-delete convention: trailing whitespace immediately
+         * adjacent to the cursor is skipped first, then the word itself. A
+         * non-word/non-space character right at the cursor (punctuation) deletes
+         * just that one character, so the button never feels dead. Scans at most
+         * 300 chars — long enough for any real word/URL/token, short enough to
+         * never be a performance concern (a single getText call regardless). */
+        @JavascriptInterface
+        fun deleteWord(direction: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                if (direction < 0) {
+                    val before = ic.getTextBeforeCursor(300, 0)?.toString() ?: return@post
+                    var i = before.length
+                    while (i > 0 && before[i - 1].isWhitespace()) i--
+                    while (i > 0 && isWordChar(before[i - 1])) i--
+                    val delLen = before.length - i
+                    if (delLen > 0) ic.deleteSurroundingText(delLen, 0)
+                    else if (before.isNotEmpty()) ic.deleteSurroundingText(1, 0)
+                } else {
+                    val after = ic.getTextAfterCursor(300, 0)?.toString() ?: return@post
+                    var i = 0
+                    while (i < after.length && after[i].isWhitespace()) i++
+                    while (i < after.length && isWordChar(after[i])) i++
+                    if (i > 0) ic.deleteSurroundingText(0, i)
+                    else if (after.isNotEmpty()) ic.deleteSurroundingText(0, 1)
+                }
+            }
+        }
+
+        /** Delete the current line's own content — from the nearest preceding '\n'
+         *  (or field start) to the nearest following '\n' (or field end) — using
+         *  [lineBounds] + ONE deleteSurroundingText call (no key-event flood, no
+         *  [MAX_LINE_NAV] cap needed: deleteSurroundingText(before,after) is a single
+         *  IPC call no matter how large before/after are). Deliberately does NOT
+         *  also eat the line's own trailing newline (so this doesn't merge the now-
+         *  empty line with the next one) — the literal, least-surprising reading of
+         *  "delete from line start to line end". A single-line field deletes its
+         *  entire content (same "line == whole field" fallback as [selectLine]). */
+        @JavascriptInterface
+        fun deleteLine() {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val b = lineBounds(ic) ?: return@post
+                if (b.toStart == 0 && b.toEnd == 0) return@post
+                ic.deleteSurroundingText(b.toStart, b.toEnd)
+            }
+        }
+
+        /**
+         * Move the cursor by [granularity] ("char"|"word"|"line"|"doc") in
+         * [direction] (-1/1) — one key event pair per call (see this section's
+         * header comment). "char" = plain DPAD (matches [moveCursor]'s per-step
+         * behaviour). "word" = Ctrl+DPAD, identical technique to the existing
+         * [wordJump] (two-finger swipe) — reused rather than re-invented. "line" =
+         * plain DPAD_UP/DOWN, matching [moveCursorVert]. "doc" sends
+         * KEYCODE_MOVE_HOME/MOVE_END with Ctrl held — the Ctrl+Home/Ctrl+End
+         * convention for "start/end of the whole document", NOT a manual walk to
+         * the field's true start/end: InputConnection has no API that reports a
+         * field's true total length without either pulling arbitrarily large text
+         * into memory (wasteful, and getTextBeforeCursor/getTextAfterCursor are
+         * capped anyway so that wouldn't even be complete for a huge field) or
+         * sending a huge number of individual DPAD events (the same latency problem
+         * [MAX_LINE_NAV] documents). Whether Ctrl+Home/End actually reaches the true
+         * document start/end, only line-start/end, or does nothing at all is up to
+         * the focused app's own key handling — see the build report's app-behaviour
+         * table; this is the best generic mechanism available, not a guarantee.
+         * Unknown granularity is a silent no-op. */
+        @JavascriptInterface
+        fun moveCursorBy(granularity: String, direction: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val ctrl = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+                when (granularity) {
+                    "char" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
+                    "word" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT, ctrl)
+                    "line" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP)
+                    "doc" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME, ctrl)
+                    else -> {}
+                }
+            }
+        }
+
+        /** Jump to the start ([direction]<0) or end (>=0) of the CURRENT line —
+         *  KEYCODE_MOVE_HOME/MOVE_END with no modifier. Backs the overlay's explicit
+         *  Home/End buttons; kept separate from [moveCursorBy] (whose "line"
+         *  granularity means vertical line-to-line movement, matching
+         *  [moveCursorVert]) rather than overloading that method's four-value enum
+         *  with a fifth meaning — see the P5.1 build report for this naming call. */
+        @JavascriptInterface
+        fun moveCursorLine(direction: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME)
+            }
+        }
+
+        /** Page Up ([direction]<0) / Page Down (>=0) — KEYCODE_PAGE_UP/PAGE_DOWN.
+         *  Backs the overlay's Page-Up/Page-Down buttons. Honest expectation: plain
+         *  single-line/short EditTexts have no "page" concept and will almost
+         *  certainly ignore this entirely (harmless no-op); it's aimed at code
+         *  editors, browsers and other apps with real scrollable multi-page text —
+         *  see the build report's app-behaviour table. */
+        @JavascriptInterface
+        fun pageScroll(direction: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_PAGE_DOWN else KeyEvent.KEYCODE_PAGE_UP)
+            }
+        }
+
+        /**
+         * Current selection/cursor state as JSON `{start,end,hasSelection,
+         * lineStart,lineEnd}` for the editing overlay to reflect real state.
+         * `start`/`end` are the focused app's OWN [android.view.inputmethod.ExtractedText]
+         * `selectionStart`/`selectionEnd`, reported AS-IS — i.e. relative to whatever
+         * internal windowing that app applies (see `ExtractedText.startOffset`'s own
+         * contract), not a verified true absolute document offset (this file
+         * deliberately never constructs one — see this section's header comment).
+         * `lineStart`/`lineEnd` are in that SAME coordinate space: `start` minus the
+         * scanned distance back to the nearest '\n' (or field start), `end` plus the
+         * scanned distance forward to the nearest '\n' (or field end) — so they're
+         * internally consistent with `start`/`end` (useful for "column N of the
+         * current line" style UI) even when not truly absolute. `hasSelection` is
+         * `start != end`. All four fields are `-1`/`false` (an explicit "unknown"
+         * sentinel, never a guessed 0) if the app won't answer getExtractedText, or
+         * there's no focused field at all. These numbers are read-only display
+         * data — NEVER feed them into your own setSelection call; use the other
+         * methods in this section to actually move/extend the selection. Never
+         * gated on [currentPrivateMode]: it returns only integers/booleans, never
+         * field text. */
+        @JavascriptInterface
+        fun getSelectionInfo(): String {
+            val unknown = """{"start":-1,"end":-1,"hasSelection":false,"lineStart":-1,"lineEnd":-1}"""
+            val ic = currentInputConnection ?: return unknown
+            val et = runCatching {
+                ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+            }.getOrNull() ?: return unknown
+            val start = et.selectionStart
+            val end = et.selectionEnd
+            if (start < 0 || end < 0) return unknown
+            val b = lineBounds(ic)
+            val lineStart = if (b != null) (start - b.toStart).coerceAtLeast(0) else -1
+            val lineEnd = if (b != null) (end + b.toEnd) else -1
+            val o = JSONObject()
+            o.put("start", start); o.put("end", end)
+            o.put("hasSelection", start != end)
+            o.put("lineStart", lineStart); o.put("lineEnd", lineEnd)
+            return o.toString()
         }
 
         /**
@@ -2259,6 +2613,11 @@ class HorizKeebService : InputMethodService() {
         val padAccel     = p.getFloat("pad_accel", 0.5f).coerceIn(0.0f, 1.0f)
         val padSelGest   = p.getBoolean("pad_select_gestures", true)
         val multiGest    = p.getBoolean("multi_gestures", true)
+        // P5.1 — small badge on the cursor pad that opens the trackpad editing-mode
+        // overlay (see docs/BRIDGE.md's P5.1 entry). The pad's own long-press is
+        // the other, always-on entry point and isn't gated by this flag — this one
+        // only controls the badge's DISCOVERABILITY. On by default.
+        val editIcon     = p.getBoolean("edit_icon", true)
         val acStrength   = (p.getString("ac_strength", "balanced") ?: "balanced")
         val userWords    = (p.getString("user_words", "") ?: "").replace("\\", "").replace("\"", "")
         val noCorrect    = (p.getString("no_correct", "") ?: "").replace("\\", "").replace("\"", "")
@@ -2317,7 +2676,7 @@ class HorizKeebService : InputMethodService() {
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder",""" +
-            """"portCursor":"$portCursor","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,"reducedMotion":$reducedMotion,""" +
+            """"portCursor":"$portCursor","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"editIcon":$editIcon,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,"reducedMotion":$reducedMotion,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,"clipExpiry":"$clipExpiry",""" +
             """"inputMode":"$currentInputMode"}"""

@@ -1075,6 +1075,52 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   position:absolute;left:50%;transform:translateX(-50%);
   font-size:24px;color:var(--dim);opacity:.45;white-space:nowrap;pointer-events:none;
 }
+/* ── P5.1 — trackpad editing-mode overlay ──────────────────────────────
+   Badge: a small corner button ON the cursor pad (child of orbEl, so it
+   tracks the pad's own position/one-handed offset for free). Scrim + sheet:
+   a dimmed backdrop over the WHOLE keyboard with a bottom-anchored panel —
+   deliberately not a full-bleed solid panel like .bbclip (the tools panel):
+   this is meant to read as a temporary, dismissible overlay, and tapping the
+   dimmed backdrop (anywhere the panel itself doesn't cover) closes it. */
+.bbedit-badge{position:absolute;top:-14px;right:-14px;width:52px;height:52px;
+  border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(180deg,#6f5fd6,#4a3fae);border:2px solid rgba(255,255,255,.2);
+  color:#fff;font-size:30px;line-height:1;box-shadow:0 3px 10px rgba(0,0,0,.55);z-index:2;}
+.bbedit-badge:active{filter:brightness(.8);}
+.bbedit-scrim{position:absolute;left:0;top:0;z-index:32;background:rgba(6,5,10,.6);display:none;}
+.bbedit-scrim.show{display:block;}
+.bbedit-panel{position:absolute;left:0;bottom:0;z-index:33;background:#0b0b0d;
+  border-top:2px solid rgba(142,123,255,.35);border-radius:26px 26px 0 0;
+  display:none;flex-direction:column;max-height:80%;box-shadow:0 -10px 40px rgba(0,0,0,.6);}
+.bbedit-panel.show{display:flex;}
+.bbedit-head{display:flex;align-items:center;justify-content:space-between;
+  padding:22px 30px 10px;flex:0 0 auto;}
+.bbedit-title{font-size:36px;font-weight:700;color:#e8e6f5;}
+.bbedit-body{flex:1;overflow-y:auto;padding:0 26px 28px;}
+.bbedit-row{display:flex;gap:12px;margin-top:16px;}
+.bbedit-seg{display:flex;gap:8px;background:#151318;border-radius:14px;padding:6px;flex:1;}
+.bbedit-chip{flex:1;text-align:center;padding:14px 8px;border-radius:10px;
+  font-size:24px;font-weight:700;color:#8a84a8;cursor:pointer;}
+.bbedit-chip.on{background:linear-gradient(180deg,#6f5fd6,#4a3fae);color:#fff;}
+.bbedit-btn{flex:1;min-width:0;text-align:center;padding:20px 8px;border-radius:14px;
+  font-size:24px;font-weight:700;color:#e8e6f5;background:#1c1a22;
+  border:1px solid rgba(255,255,255,.08);cursor:pointer;}
+.bbedit-btn:active{filter:brightness(.75);}
+.bbedit-btn.danger{color:#ffb0b0;}
+.bbedit-btn.primary{color:#fff;background:linear-gradient(180deg,#6f5fd6,#4a3fae);
+  border-color:rgba(142,123,255,.6);flex:0 0 auto;padding:20px 34px;}
+.bbedit-arrows{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,64px);
+  gap:8px;justify-content:center;margin-top:18px;}
+.bbedit-arrow{display:flex;align-items:center;justify-content:center;background:#1c1a22;
+  border:1px solid rgba(255,255,255,.08);border-radius:14px;font-size:28px;color:#e8e6f5;cursor:pointer;}
+.bbedit-arrow:active{filter:brightness(.75);}
+.bbedit-sublabel{font-size:22px;color:#8a84a8;margin-top:22px;font-weight:600;}
+.bbedit-clipstrip{display:flex;gap:10px;overflow-x:auto;margin-top:10px;padding-bottom:6px;}
+.bbedit-clipitem{flex:0 0 auto;max-width:220px;background:#1c1a22;border:1px solid rgba(255,255,255,.08);
+  border-radius:12px;padding:12px 16px;font-size:20px;color:#c9c5db;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;}
+.bbedit-clipitem.masked{color:#ffd27a;letter-spacing:.2em;font-weight:700;}
+.bbedit-empty{color:#6f6a86;font-size:20px;padding:10px 0;}
 /* ── Phase 5 — AI surfaces (only shown when CFG.aiAvailable) ── */
 .bbai-btn{position:absolute;display:flex;align-items:center;justify-content:center;
   border-radius:14px;background:linear-gradient(180deg,#2a2350,#1a1633);
@@ -1692,6 +1738,7 @@ const CFG={
   padAccel:0.5,              // trackpad pointer acceleration (0 = linear … 1 = strong ramp with speed)
   padSelectGestures:true,    // double-tap-drag = select, double-tap = select word, triple-tap = right-click
   multiGestures:true,        // two-finger swipe: vertical = volume, horizontal = jump caret by word
+  editIcon:true,             // P5.1 — small badge on the cursor pad that opens the editing-mode overlay (long-press the pad always works, badge on or off)
   ambientGlyph:false,        // ambient-light-reactive glyph brightness (sensor-driven)
   modSymbols:false,          // ctrl/alt labels: false = text (BB-style), true = Mac glyphs ⌃/⌥
   keySound:'off',            // key click sound: 'off'|'clack'|'thock'|'tick'|'system'|'custom'
@@ -2347,6 +2394,15 @@ function attachOrb(el){
   let lastTapT=0,lastTapX=0,lastTapY=0,tapStreak=0;
   const TAP_MS=320, TAP_DIST=30;
   const selectOn=()=>CFG.padSelectGestures!==false;
+  // P5.1 — long-press the pad (held still, no drag) opens the trackpad editing-
+  // mode overlay. Timer-based, same shape as the existing key long-press
+  // (startHold/clearHold above) but living on the pad's own pointer handlers
+  // rather than a key's touch handlers — the pad already tracks `moved` for its
+  // own tap/drag distinction, so this reuses that instead of re-measuring.
+  // Gated on !SCREEN_READER for the same reason key long-press is (P4.1): it
+  // would fight TalkBack's own explore-by-touch + double-tap-to-activate model.
+  let lpT=0, lpFired=false;
+  const LP_MS=550;
   // Two bloom scopes (CFG.padBloom): 'keyboard' → the dot-grid blooms on a
   // full-keyboard overlay (padBloomEl, never crops); 'pad' → the bloom + gridlines
   // live INSIDE the (enlarged) pad. The mask follows the finger either way.
@@ -2373,10 +2429,18 @@ function attachOrb(el){
     el.classList.add('engaged');
     const target=tgt();
     if(target){ rect=target.getBoundingClientRect(); if(!padMode) target.classList.add('show'); bloom(e.clientX,e.clientY); }
-    try{el.setPointerCapture(e.pointerId);}catch(_){} fbKey(); e.preventDefault(); },{passive:false});
-  el.addEventListener('pointermove',e=>{ if(!active) return;
+    try{el.setPointerCapture(e.pointerId);}catch(_){} fbKey(); e.preventDefault();
+    lpFired=false; clearTimeout(lpT);
+    if(!SCREEN_READER) lpT=setTimeout(()=>{
+      if(moved) return;   // a real drag started meanwhile — bail, don't also open the overlay
+      lpFired=true;
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+      if(typeof showEditMode==='function') showEditMode();
+    }, LP_MS);
+  },{passive:false});
+  el.addEventListener('pointermove',e=>{ if(!active||lpFired) return;
     const ddx=e.clientX-lx, ddy=e.clientY-ly; lx=e.clientX; ly=e.clientY;
-    if(Math.hypot(e.clientX-startX,e.clientY-startY)>10) moved=true;
+    if(Math.hypot(e.clientX-startX,e.clientY-startY)>10){ moved=true; clearTimeout(lpT); }
     ax+=ddx*accelGain(ddx); ay+=ddy*accelGain(ddy);
     if(padMode) rect=el.getBoundingClientRect();   // pad grew on engage — re-read
     bloom(e.clientX,e.clientY);
@@ -2387,6 +2451,12 @@ function attachOrb(el){
       ax-=d*stpX; }
     while(Math.abs(ay)>=stpY){ const d=ay>0?1:-1; if(bridge&&bridge.moveCursorVert) bridge.moveCursorVert(d); ay-=d*stpY; } });
   const end=(e)=>{
+    clearTimeout(lpT);
+    if(lpFired){   // the long-press already opened the overlay — don't ALSO treat
+      selecting=false; active=false; orbEngaged=false; el.classList.remove('engaged');
+      if(padBloomEl) padBloomEl.classList.remove('show');
+      return;       // this pointerup as a tap/double-tap/triple-tap select gesture
+    }
     const ex=e?e.clientX:lx, ey=e?e.clientY:ly;
     const wasTap=!moved && (Date.now()-downT)<TAP_MS;
     if(wasTap){
@@ -2412,6 +2482,12 @@ function attachOrb(el){
 function attachJoystick(el){
   const housing=el.querySelector('.bbjoy-housing'), knob=el.querySelector('.bbjoy-knob');
   let active=false, ccx=0, ccy=0, R=1, nx=0, ny=0, raf=0, accX=0, accY=0;
+  // P5.1 — long-press (held roughly in place, not deflected) opens the editing-
+  // mode overlay — same gesture/threshold idea as attachOrb's, tracked against
+  // the initial TOUCH point (lpsx/lpsy), not the stick's own deflection, so a
+  // deliberate steer never gets mistaken for a long-press hold.
+  let lpT=0, lpFired=false, lpMoved=false, lpsx=0, lpsy=0;
+  const LP_MS=550;
   function measure(){ const r=housing.getBoundingClientRect(); ccx=r.left+r.width/2; ccy=r.top+r.height/2; R=Math.max(1,r.width*0.34); }
   function place(dx,dy){ knob.style.transform='translate(-50%,-50%) translate('+dx+'px,'+dy+'px)'; }
   function loop(){
@@ -2428,14 +2504,202 @@ function attachJoystick(el){
   }
   function down(e){ active=true; orbEngaged=true; el.classList.add('engaged'); measure();
     knob.style.transition='none'; try{el.setPointerCapture(e.pointerId);}catch(_){}
-    fbKey(); move(e); if(!raf) raf=requestAnimationFrame(loop); e.preventDefault(); }
-  function move(e){ if(!active) return; let dx=e.clientX-ccx, dy=e.clientY-ccy; const m=Math.hypot(dx,dy);
-    if(m>R){ dx*=R/m; dy*=R/m; } place(dx,dy); nx=dx/R; ny=dy/R; }
-  function up(){ if(!active) return; active=false; orbEngaged=false; el.classList.remove('engaged');
-    nx=ny=accX=accY=0; knob.style.transition='transform .18s cubic-bezier(.34,1.42,.5,1)'; place(0,0); }
+    fbKey(); move(e); if(!raf) raf=requestAnimationFrame(loop); e.preventDefault();
+    lpFired=false; lpMoved=false; lpsx=e.clientX; lpsy=e.clientY; clearTimeout(lpT);
+    if(!SCREEN_READER) lpT=setTimeout(()=>{
+      if(!active||lpMoved) return;
+      lpFired=true;
+      nx=ny=accX=accY=0; knob.style.transition='transform .18s cubic-bezier(.34,1.42,.5,1)'; place(0,0);
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+      if(typeof showEditMode==='function') showEditMode();
+    }, LP_MS); }
+  function move(e){ if(!active||lpFired) return; let dx=e.clientX-ccx, dy=e.clientY-ccy; const m=Math.hypot(dx,dy);
+    if(m>R){ dx*=R/m; dy*=R/m; } place(dx,dy); nx=dx/R; ny=dy/R;
+    if(Math.hypot(e.clientX-lpsx,e.clientY-lpsy)>10){ lpMoved=true; clearTimeout(lpT); } }
+  function up(){ clearTimeout(lpT); if(!active) return; active=false; orbEngaged=false; el.classList.remove('engaged');
+    nx=ny=accX=accY=0; knob.style.transition='transform .18s cubic-bezier(.34,1.42,.5,1)'; place(0,0);
+    lpFired=false; }
   el.addEventListener('pointerdown',down,{passive:false});
   el.addEventListener('pointermove',move,{passive:false});
   el.addEventListener('pointerup',up); el.addEventListener('pointercancel',up);
+}
+
+/* ── P5.1 — trackpad editing-mode overlay ───────────────────────────────
+   Entry points: long-press the pad (attachOrb/attachJoystick above) or tap
+   the pad's corner badge (buildPortrait, gated on CFG.editIcon). A bottom
+   sheet + dimmed scrim over the whole keyboard, NOT the same mechanism as
+   the tools/clipboard panel (.bbclip) — kept fully separate so this can be
+   opened/closed independent of panelTab/showClipboard's own state machine.
+   Every button below calls either a new bridge method (docs/BRIDGE.md's
+   P5.1 entry) or an EXISTING one (selectWord/selectAll/keyCombo/clipHistory)
+   — nothing here reimplements what the bridge already does. */
+let editPanelEl=null, editScrimEl=null;
+let editGranularity='char';   // 'char' | 'word' | 'line' | 'doc' — only 'doc' is hidden in select mode
+let editSelectMode=false;     // false = arrows move the cursor, true = arrows extend the selection
+
+function showEditMode(){
+  const kbEl=document.querySelector('.bbkb'); if(!kbEl) return;
+  if(!editScrimEl){ editScrimEl=document.createElement('div'); editScrimEl.className='bbedit-scrim';
+    editScrimEl.setAttribute('role','button'); editScrimEl.setAttribute('aria-label','close text editing mode');
+    editScrimEl.addEventListener('click',hideEditMode); kbEl.appendChild(editScrimEl); }
+  if(!editPanelEl){ editPanelEl=document.createElement('div'); editPanelEl.className='bbedit-panel'; kbEl.appendChild(editPanelEl); }
+  editScrimEl.style.width=KBW+'px'; editScrimEl.style.height=KBH+'px';
+  editPanelEl.style.width=KBW+'px';
+  editScrimEl.classList.add('show'); editPanelEl.classList.add('show');
+  buildEditPanel();
+}
+function hideEditMode(){
+  if(editScrimEl) editScrimEl.classList.remove('show');
+  if(editPanelEl) editPanelEl.classList.remove('show');
+  editGranularity='char'; editSelectMode=false;   // reset — each opening starts fresh
+}
+window.showEditMode=showEditMode; window.hideEditMode=hideEditMode;
+
+/** Left/right ('x') use whichever of char/word/doc [editGranularity] is
+ *  selected ('line' has no horizontal meaning, so it falls back to 'char');
+ *  up/down ('y') always move by whole line — the only sensible vertical unit
+ *  here, matching moveCursorVert/extendSelection('line',…). In select mode
+ *  this calls extendSelection instead of moveCursorBy; extendSelection has
+ *  no 'doc' granularity, so that also falls back to 'char' defensively (the
+ *  granularity chip row already hides 'doc' while select mode is on). */
+function doEditMove(axis,dir){
+  if(!bridge) return;
+  if(axis==='y'){
+    if(editSelectMode){ if(bridge.extendSelection) bridge.extendSelection('line',dir); }
+    else if(bridge.moveCursorBy) bridge.moveCursorBy('line',dir);
+  } else {
+    let g=editGranularity==='line'?'char':editGranularity;
+    if(editSelectMode){ if(g==='doc') g='char'; if(bridge.extendSelection) bridge.extendSelection(g,dir); }
+    else if(bridge.moveCursorBy) bridge.moveCursorBy(g,dir);
+  }
+  if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('key');
+}
+
+/** role="button"+aria-label on every control, per the P4.1 convention
+ *  (mkBBkey/mkFicon) this file already established. */
+function mkEditBtn(label,aria,cls,fn){
+  const b=document.createElement('div'); b.className='bbedit-btn'+(cls?' '+cls:''); b.textContent=label;
+  b.setAttribute('role','button'); b.setAttribute('aria-label',aria||label);
+  b.addEventListener('click',()=>{ fn(); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); });
+  return b;
+}
+
+function buildEditPanel(){
+  if(!editPanelEl) return;
+  editPanelEl.innerHTML='';
+
+  const head=document.createElement('div'); head.className='bbedit-head';
+  const title=document.createElement('div'); title.className='bbedit-title'; title.textContent='Edit';
+  const close=mkEditBtn('Done','close text editing mode','primary',hideEditMode);
+  head.append(title,close); editPanelEl.appendChild(head);
+
+  const body=document.createElement('div'); body.className='bbedit-body'; editPanelEl.appendChild(body);
+
+  // Move ↔ Select mode.
+  const modeRow=document.createElement('div'); modeRow.className='bbedit-row';
+  const modeSeg=document.createElement('div'); modeSeg.className='bbedit-seg';
+  [['move','Move'],['select','Select']].forEach(([id,label])=>{
+    const on=(editSelectMode?'select':'move')===id;
+    const chip=document.createElement('div'); chip.className='bbedit-chip'+(on?' on':''); chip.textContent=label;
+    chip.setAttribute('role','button'); chip.setAttribute('aria-pressed',String(on)); chip.setAttribute('aria-label',label+' mode');
+    chip.addEventListener('click',()=>{ editSelectMode=(id==='select');
+      if(editSelectMode&&editGranularity==='doc') editGranularity='line';
+      buildEditPanel(); });
+    modeSeg.appendChild(chip);
+  });
+  modeRow.appendChild(modeSeg); body.appendChild(modeRow);
+
+  // Granularity for the left/right arrows (up/down are always whole-line).
+  const granRow=document.createElement('div'); granRow.className='bbedit-row';
+  const granSeg=document.createElement('div'); granSeg.className='bbedit-seg';
+  [['char','Char'],['word','Word'],['line','Line'],['doc','Doc']].forEach(([id,label])=>{
+    if(id==='doc'&&editSelectMode) return;   // extendSelection has no 'doc' granularity
+    const on=editGranularity===id;
+    const chip=document.createElement('div'); chip.className='bbedit-chip'+(on?' on':''); chip.textContent=label;
+    chip.setAttribute('role','button'); chip.setAttribute('aria-pressed',String(on)); chip.setAttribute('aria-label',label+' granularity');
+    chip.addEventListener('click',()=>{ editGranularity=id; buildEditPanel(); });
+    granSeg.appendChild(chip);
+  });
+  granRow.appendChild(granSeg); body.appendChild(granRow);
+
+  // Arrow cluster (left/right honour the granularity above; up/down = line).
+  const arrows=document.createElement('div'); arrows.className='bbedit-arrows';
+  const mkArrow=(col,row,glyph,aria,axis,dir)=>{
+    const a=document.createElement('div'); a.className='bbedit-arrow'; a.style.gridColumn=col; a.style.gridRow=row; a.textContent=glyph;
+    a.setAttribute('role','button'); a.setAttribute('aria-label',aria);
+    a.addEventListener('click',()=>doEditMove(axis,dir));
+    return a;
+  };
+  const selPfx=editSelectMode?'extend selection ':'move cursor ';
+  arrows.appendChild(mkArrow('2','1','▲',selPfx+'up one line','y',-1));
+  arrows.appendChild(mkArrow('1','2','◀',selPfx+'left','x',-1));
+  arrows.appendChild(mkArrow('2','2','▼',selPfx+'down one line','y',1));
+  arrows.appendChild(mkArrow('3','2','▶',selPfx+'right','x',1));
+  body.appendChild(arrows);
+
+  // Home/End (current line) · Page Up/Down.
+  const jumpRow=document.createElement('div'); jumpRow.className='bbedit-row';
+  jumpRow.appendChild(mkEditBtn('Home','jump to start of line',null,()=>bridge&&bridge.moveCursorLine&&bridge.moveCursorLine(-1)));
+  jumpRow.appendChild(mkEditBtn('End','jump to end of line',null,()=>bridge&&bridge.moveCursorLine&&bridge.moveCursorLine(1)));
+  jumpRow.appendChild(mkEditBtn('Pg Up','page up',null,()=>bridge&&bridge.pageScroll&&bridge.pageScroll(-1)));
+  jumpRow.appendChild(mkEditBtn('Pg Dn','page down',null,()=>bridge&&bridge.pageScroll&&bridge.pageScroll(1)));
+  body.appendChild(jumpRow);
+
+  const selLbl=document.createElement('div'); selLbl.className='bbedit-sublabel'; selLbl.textContent='Select'; body.appendChild(selLbl);
+  const selRow=document.createElement('div'); selRow.className='bbedit-row';
+  selRow.appendChild(mkEditBtn('Word','select word',null,()=>bridge&&bridge.selectWord&&bridge.selectWord()));
+  selRow.appendChild(mkEditBtn('Line','select line',null,()=>bridge&&bridge.selectLine&&bridge.selectLine()));
+  selRow.appendChild(mkEditBtn('Paragraph','select paragraph',null,()=>bridge&&bridge.selectParagraph&&bridge.selectParagraph()));
+  selRow.appendChild(mkEditBtn('All','select all',null,()=>bridge&&bridge.selectAll&&bridge.selectAll()));
+  body.appendChild(selRow);
+
+  const delLbl=document.createElement('div'); delLbl.className='bbedit-sublabel'; delLbl.textContent='Delete'; body.appendChild(delLbl);
+  const delRow=document.createElement('div'); delRow.className='bbedit-row';
+  delRow.appendChild(mkEditBtn('Word ←','delete word before cursor','danger',()=>bridge&&bridge.deleteWord&&bridge.deleteWord(-1)));
+  delRow.appendChild(mkEditBtn('Word →','delete word after cursor','danger',()=>bridge&&bridge.deleteWord&&bridge.deleteWord(1)));
+  delRow.appendChild(mkEditBtn('Line','delete line','danger',()=>bridge&&bridge.deleteLine&&bridge.deleteLine()));
+  body.appendChild(delRow);
+
+  // Copy/Cut/Paste/Undo/Redo — reuse the EXISTING bridge.keyCombo, never
+  // reimplemented here.
+  const actLbl=document.createElement('div'); actLbl.className='bbedit-sublabel'; actLbl.textContent='Clipboard'; body.appendChild(actLbl);
+  const actRow=document.createElement('div'); actRow.className='bbedit-row';
+  [['Copy','c','copy'],['Cut','x','cut'],['Paste','v','paste'],['Undo','z','undo'],['Redo','y','redo']].forEach(([label,ch,aria])=>{
+    actRow.appendChild(mkEditBtn(label,aria,null,()=>{ if(bridge&&bridge.keyCombo) bridge.keyCombo(ch); }));
+  });
+  body.appendChild(actRow);
+
+  // Recent-clips preview — read-only list here (reuses bridge.clipHistory,
+  // P2.3); tapping pastes it, respecting the same sensitive/masked reveal-
+  // before-paste convention as the tools panel's Clipboard tab
+  // (revealedClipIds is the same shared, panel-session-only set that tab
+  // uses — see buildClipboard()).
+  const clipLbl=document.createElement('div'); clipLbl.className='bbedit-sublabel'; clipLbl.textContent='Recent clips'; body.appendChild(clipLbl);
+  const strip=document.createElement('div'); strip.className='bbedit-clipstrip';
+  let clips=[];
+  try{
+    const raw=JSON.parse((bridge&&bridge.clipHistory)?bridge.clipHistory():'[]')||[];
+    clips=raw.filter(it=>it&&typeof it==='object'&&typeof it.text==='string');
+  }catch(e){ clips=[]; }
+  if(!clips.length){
+    const empty=document.createElement('div'); empty.className='bbedit-empty'; empty.textContent='No clips yet.'; strip.appendChild(empty);
+  } else {
+    clips.slice(0,8).forEach(item=>{
+      const masked=!!item.sensitive && !revealedClipIds.has(item.id);
+      const c=document.createElement('div'); c.className='bbedit-clipitem'+(masked?' masked':'');
+      c.textContent=masked?'••••••••••':item.text;
+      c.setAttribute('role','button');
+      c.setAttribute('aria-label',masked?'masked clip, tap to reveal':'paste clip: '+item.text.slice(0,60));
+      c.addEventListener('click',()=>{
+        if(masked){ revealedClipIds.add(item.id); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); buildEditPanel(); return; }
+        if(bridge&&bridge.commitText) bridge.commitText(item.text);
+        if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
+        hideEditMode();
+      });
+      strip.appendChild(c);
+    });
+  }
+  body.appendChild(strip);
 }
 
 function acceptWord(word){
@@ -3368,6 +3632,8 @@ function buildPortrait(){
   numpadEl=null;   // canvas is being rebuilt; buildNumpad() will create fresh
   ribbonEl=null; clipPanelEl=null; ohHandleEl=null;
   aiBtnEl=null; aiTbEl=null; aiSheetEl=null; orbEl=null; emojiCatEl=null; padBloomEl=null;
+  editPanelEl=null; editScrimEl=null;   // P5.1 — stale nodes from the OLD .bbkb would
+                                         // otherwise linger detached after a rebuild
   const host=document.getElementById('portkb'); host.innerHTML='';
   const fit=document.createElement('div'); fit.className='bbfit';
   const kb=document.createElement('div'); kb.className='bbkb'+((CFG.keyStyle&&CFG.keyStyle!=='soft')?(' '+CFG.keyStyle):'');
@@ -3503,17 +3769,38 @@ function buildPortrait(){
       attachOrb(orbEl);
     }
     // P4.1 — this IS the trackpad/joystick control for portrait mode (drag to
-    // move the text cursor; see attachOrb/attachJoystick). The plan's "expose
-    // the P5 editing commands as labeled buttons" bullet can't be done yet —
-    // Phase 5 (select word/line, delete word, etc.) hasn't landed in this
-    // codebase — so this is deliberately just a role+label on the control
-    // itself, not a new panel of editing-command buttons. See the P4.1 build
-    // report / docs/REMAINING.md for that deferral.
+    // move the text cursor; see attachOrb/attachJoystick).
     orbEl.setAttribute('role','button');
     orbEl.setAttribute('aria-label', CFG.portCursor==='joystick' ? 'cursor joystick, drag to move the text cursor'
       : CFG.portCursor==='orb' ? 'cursor trackball, drag to move the text cursor'
       : 'cursor trackpad, drag to move the text cursor');
     fstrip.appendChild(orbEl);
+
+    // P5.1 — editing-mode overlay, entry point #2: a small badge docked to the
+    // pad's own corner (entry point #1 is long-pressing the pad itself, wired
+    // inside attachOrb/attachJoystick — always on, independent of this flag).
+    // Deliberately NOT a 7th slot in the movable CFG.stripOrder strip: that
+    // strip is a fixed 10-column pixel grid (COL_X_CUR) with exactly 6 hard-
+    // coded movable positions and a Settings editor (stripOrderEditor) that's
+    // itself hard-locked to exactly those 6 names — extending either without a
+    // device to visually verify the result was a worse risk/reward trade than
+    // a badge anchored to the pad's own already-known box. See the P5.1 build
+    // report for the full reasoning. A child of orbEl (not a fstrip sibling)
+    // so it never needs its own COL_X_CUR math and automatically follows the
+    // pad wherever one-handed mode/key-height settings move it.
+    if(CFG.editIcon!==false){
+      const badge=mkFicon('✎',null,'open text editing mode');
+      badge.className='bbedit-badge';
+      // Independent gesture target: stop the pointer event from ALSO reaching
+      // orbEl's own pointerdown (which would engage a drag/tap-select) — the
+      // badge is a plain tap target, not part of the pad's own gesture surface.
+      badge.addEventListener('pointerdown',e=>{ e.stopPropagation(); },{passive:true});
+      badge.addEventListener('click',e=>{ e.stopPropagation();
+        if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+        if(typeof showEditMode==='function') showEditMode();
+      });
+      orbEl.appendChild(badge);
+    }
   }
 
   // ctrl + alt, styled like keys and placed on the two rightmost key columns so

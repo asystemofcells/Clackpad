@@ -633,3 +633,38 @@ reuse `contains()`.
 5. **P2.4 "today app profiles only override accent colour... extend the
    profile model"** — there is no profile model today at all (§7.6). This is
    new-build work, not an extension.
+
+---
+
+## 9. P5.1 — trackpad editing overlay: `InputConnection` reliability by app type
+
+Every P5.1 bridge method (`selectLine`, `selectParagraph`, `extendSelection`,
+`deleteWord`, `deleteLine`, `moveCursorBy`, `moveCursorLine`, `pageScroll`,
+`getSelectionInfo` — see `docs/BRIDGE.md`) drives the focused field through
+one of two mechanisms: **relative key events** (DPAD, Shift/Ctrl+DPAD,
+MOVE_HOME/END, PAGE_UP/DOWN) or **`deleteSurroundingText`/manual boundary
+scans** via `getTextBeforeCursor`/`getTextAfterCursor`. Deliberately never an
+absolute `setSelection(start, end)` call — `ExtractedText`'s offsets are only
+trustworthy if the focused app's own windowing and `setSelection` coordinate
+space agree, which the plan itself flags as unreliable across apps. This
+table is **reasoned confidence, not measurement** — nothing here has run on
+a device. Update it with real findings once `docs/MANUAL_TEST_CHECKLIST.md`'s
+Phase 5 pass is actually run.
+
+| Mechanism | Plain `EditText` (Notes-style app) | Code editor app | Terminal emulator | Browser text field / `<textarea>` |
+|---|---|---|---|---|
+| Plain DPAD (char move) | High confidence — this is baseline IME behavior every text view must support. | High confidence, same reason. | Medium — some terminal emulators intercept DPAD for their own scrollback/cursor model rather than passing it to the underlying `InputConnection`; behavior is app-specific. | High confidence for native `<input>`/`<textarea>` via Chrome's IME bridge; embedded custom editors (e.g. a web-based code editor inside a WebView-based app) inherit the "code editor" row's uncertainty instead. |
+| Shift+DPAD (char/line select) | High — same baseline contract as plain DPAD. | High to medium — most code editors build on standard Android text-editing widgets even with custom syntax highlighting layered on top. | Medium-low — terminal emulators frequently implement a custom selection model (e.g. long-press-drag rectangle-select) that may not honor Shift+DPAD as extend-selection at all. | High for native fields; uncertain for embedded custom editors. |
+| Ctrl+DPAD (word move/select) | Medium — `Ctrl` modifier support on a soft-keyboard-originated `KeyEvent` is NOT part of the mandatory `InputConnection` contract; many simple `EditText` usages happen to inherit it from the platform's default key handling, but a heavily customized view may not. | Medium — same caveat; more likely to be honored in an app built around keyboard shortcuts. | Low-medium — terminals often reserve Ctrl+arrow for their own shortcuts (or pass it through to a shell, which has its own readline-style word-jump that may or may not match). | Medium — depends on the specific web page/editor's own `keydown` handling; Chrome's native `<textarea>` generally honors it, a custom JS editor (e.g. CodeMirror/Monaco embedded in a WebView) may intercept it differently. |
+| Ctrl+Home/End ("doc" jump) | Medium — same mandatory-contract caveat as Ctrl+DPAD. | Medium. | Low — likely reserved by the terminal/shell. | Medium, same as Ctrl+DPAD. |
+| Page Up/Down | Medium-high for genuinely scrollable multi-line fields; a harmless no-op on short single-line fields (expected, not a bug). | Medium-high. | Medium — terminals often use Page Up/Down for scrollback, which is arguably the *more* useful behavior here even if it's not "move the text cursor." | Medium-high for a large `<textarea>`; depends on the page's own scroll handling otherwise. |
+| `deleteSurroundingText` (word/line delete) | High confidence — this IS part of the mandatory `InputConnection`/`BaseInputConnection` contract, unlike the KeyEvent-based mechanisms above. This is exactly why P5.1 chose it over Ctrl+Backspace/Delete KeyEvents for `deleteWord`. | High. | High — even a minimal custom `InputConnection` implementation has to support this for basic backspace to work at all. | High for native fields; embedded custom editors depend on how faithfully they implement `InputConnection` (most do, since basic typing/backspace requires it). |
+| `getExtractedText` (for `getSelectionInfo`) | High — returns real, trustworthy offsets. | Medium-high. | Medium — some terminal emulators return a degenerate/placeholder `ExtractedText` since their "document" model doesn't map cleanly to a flat text buffer. | Medium — Chrome's `ExtractedText` for a web `<textarea>` is generally reliable; a custom embedded editor's fidelity varies. |
+
+**Practical implication for the manual test pass**: expect the terminal
+emulator to be the roughest edge case (custom selection models, Ctrl+key
+conflicts with shell shortcuts), and plain `EditText`-style apps to be the
+smoothest. Every mechanism above degrades to "does less than expected,"
+never "corrupts the field or jumps somewhere wrong" — that graceful-failure
+property was the explicit design goal (see `HorizKeebService.kt`'s P5.1
+section-header comment), not an accident.
