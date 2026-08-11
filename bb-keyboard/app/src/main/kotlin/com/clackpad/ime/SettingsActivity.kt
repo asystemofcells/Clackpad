@@ -1879,14 +1879,20 @@ class SettingsActivity : Activity() {
         val pro = prefs.getBoolean("pro_unlocked", false)
         add(hint("Clackpad is free forever: every key, gesture, the trackpad and glide typing. Pro is a one-time unlock that makes it yours and supports development.", d))
 
+        // `soon = true` marks a perk that is announced but NOT yet shippable, so
+        // the purchase page never implies it is buyable today. The Audio Effects
+        // and Haptics Workbench is WIP (owner-confirmed): it is listed because it
+        // is part of what the one-time unlock will include, and flagged because
+        // charging for it while it does not exist would be a false claim about a
+        // paid product. Delete the flag — not the line — when it ships.
         val perks = listOf(
-            "Hide the chin watermark, or engrave your own name",
-            "Custom chin skins & your own background image",
-            "Custom colours everywhere (keys, glow, trackball, caps LED)",
-            "Custom key-press sounds",
-            "Design and use your own key sound effects and haptics with the Audio Effects and Haptics Workbench",
-            "Marble & glowing trackball finishes",
-            "On-device AI tools where supported"
+            "Hide the chin watermark, or engrave your own name" to false,
+            "Custom chin skins & your own background image" to false,
+            "Custom colours everywhere (keys, glow, trackball, caps LED)" to false,
+            "Custom key-press sounds" to false,
+            "Design and use your own key sound effects and haptics with the Audio Effects and Haptics Workbench" to true,
+            "Marble & glowing trackball finishes" to false,
+            "On-device AI tools where supported" to false
         )
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1905,9 +1911,14 @@ class SettingsActivity : Activity() {
             text = if (pro) "Clackpad Pro unlocked" else "Clackpad Pro"
             textSize = 19f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
         })
-        perks.forEach { p ->
+        perks.forEach { (p, soon) ->
             card.addView(TextView(this).apply {
-                text = "•  $p"; textSize = 14f; setTextColor(if (pro) FG else SUB)
+                // A "coming soon" perk stays SUB-coloured even once Pro is
+                // unlocked — the other bullets brighten to FG to read as "yours
+                // now", and this one is honestly not yours yet.
+                text = if (soon) "•  $p  — coming soon" else "•  $p"
+                textSize = 14f
+                setTextColor(if (pro && !soon) FG else SUB)
                 setPadding(0, (7*d).toInt(), 0, 0)
             })
         }
@@ -3065,9 +3076,34 @@ class SettingsActivity : Activity() {
         } catch (e: Exception) { toast("Couldn't read that audio file.") }
     }
 
+    /**
+     * Preference keys that must NEVER travel through export/import.
+     *
+     * `pro_unlocked` is an ENTITLEMENT, not a setting. It is written in exactly
+     * one place — [BillingManager]'s handler for a Play-verified purchase or
+     * restore. Before this guard, [configJson] dumped `prefs.all` unscoped and
+     * [importConfigFrom] wrote every key straight back, so hand-editing one
+     * boolean in an exported config file granted Clackpad Pro for free, with no
+     * purchase and no Play involvement. `docs/ARCHITECTURE_NOTES.md` §7.4 logged
+     * that as a latent gap while Pro was unpurchasable; shipping the one-time
+     * IAP turns it into direct revenue loss, so it is closed here.
+     *
+     * Filtered on BOTH sides deliberately. Import is the real security boundary
+     * — that is where a forged value would take effect. Export is defence in
+     * depth and also avoids handing a user a backup file that *looks* like it
+     * should carry their purchase, then silently doesn't: the supported way to
+     * move Pro to a new device is the existing "Restore purchase" button, which
+     * re-queries Play for the real entitlement.
+     *
+     * Anything added here must be a value the app can re-derive or re-verify on
+     * its own; a genuine user *setting* does not belong in this set.
+     */
+    private val NON_PORTABLE_PREFS = setOf("pro_unlocked")
+
     private fun configJson(): String {
         val prefsObj = org.json.JSONObject()
         for ((k, v) in prefs.all) {
+            if (k in NON_PORTABLE_PREFS) continue   // entitlement, not a setting
             val item = org.json.JSONObject()
             when (v) {
                 is Boolean -> { item.put("t", "b"); item.put("v", v) }
@@ -3131,6 +3167,10 @@ class SettingsActivity : Activity() {
             val o = root.optJSONObject("prefs") ?: run { toast("Not a Clackpad config."); return }
             val e = prefs.edit()
             for (k in o.keys()) {
+                // The actual security boundary — see NON_PORTABLE_PREFS. A config
+                // file is untrusted input: it can be hand-edited, or shared by
+                // someone else. Never let one write an entitlement.
+                if (k in NON_PORTABLE_PREFS) continue
                 val it = o.getJSONObject(k)
                 when (it.getString("t")) {
                     "b" -> e.putBoolean(k, it.getBoolean("v"))

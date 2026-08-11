@@ -37,3 +37,8 @@ signing.properties
 play-*.json
 google-services.json
 secrets.properties
+
+# Built APKs/AABs are release artifacts, never repo content — they are
+# published via the build-apk-release workflow (GitHub Release), not committed.
+*.apk
+*.aab
