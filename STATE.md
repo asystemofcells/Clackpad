@@ -8,6 +8,7 @@
 - **Phases 1–4 done:** package rename + trademark scrub, suggestion ribbon, glide/swipe typing, `VibrationEffect.Composition` haptics.
 - **Phase 5 (on-device AI):** 5b Rewrite/Tone + Fix-grammar (ML Kit GenAI) and 5c smart-reply implemented and gated on `CFG.aiAvailable`; **5a AI next-word still on the classical dictionary** (no stable ML Kit next-word API).
 - **Phase 6 done:** code-aware mode, snippets, one-handed compact, dual-language suggestions.
+- **Quick-pull clips:** hold the clipboard icon and pull down — a light veil blooms over the keys and shows one recent clip at a time; pulling further scrolls the last three, sliding back up cancels, lifting inserts. Plain tap still opens the full panel. (`attachClipQuickPull` in `keyboard.html`; portrait only.)
 - **Phase 7 (compliance):** `docs/privacy.md` + `docs/data-safety.md` written; policy linked in Settings → About (host at `mdhv.xyz/clackpad/privacy` before submission). No input-text logging; data safety = no data collected/shared.
 - **Pro / billing:** `proUnlocked` flag + `mdhv.xyz` chin watermark logic in place; Play Billing wired for the $1 one-time unlock.
 
