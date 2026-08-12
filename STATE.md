@@ -8,6 +8,7 @@
 - **Phases 1–4 done:** package rename + trademark scrub, suggestion ribbon, glide/swipe typing, `VibrationEffect.Composition` haptics.
 - **Phase 5 (on-device AI):** 5b Rewrite/Tone + Fix-grammar (ML Kit GenAI) and 5c smart-reply implemented and gated on `CFG.aiAvailable`; **5a AI next-word still on the classical dictionary** (no stable ML Kit next-word API).
 - **Phase 6 done:** code-aware mode, snippets, one-handed compact, dual-language suggestions.
+- **Quick-pull menus:** hold a function-strip icon and pull down — a reveal blooms over the keys and shows one item at a time; sliding back up cancels, lifting commits. Per-icon specs (`QP_SPECS` in `keyboard.html`): clipboard = last 3 clips, emoji/symbols/punctuation = fine-stepped scroll through many with a position counter, one-handed = pick a mode. Shift is excluded (own press logic). Reveal style is user-selectable (Settings → Appearance → Quick-pull Reveal, `quick_pull_fx`): fog (key-colorway mist, default), glow (always white), material (keycap-colour disc growing from centre). Plain taps keep each icon's normal action. Portrait only.
 - **Phase 7 (compliance):** `docs/privacy.md` + `docs/data-safety.md` written; policy linked in Settings → About (host at `mdhv.xyz/clackpad/privacy` before submission). No input-text logging; data safety = no data collected/shared.
 - **Pro / billing:** `proUnlocked` flag + `mdhv.xyz` chin watermark logic in place; Play Billing wired for the $1 one-time unlock.
 
