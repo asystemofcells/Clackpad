@@ -23,6 +23,7 @@
      the KEY colorway, not a fixed white: silver keys → silvery fog (below),
      each case colorway overrides. --qg-ink is the pill text/dot ink on that fog. */
   --qg-glow:250,249,255;--qg-deep:238,236,250;--qg-ink:33,28,58;
+  --qg-mat:198,198,204;--qg-mat-ink:24,24,32;   /* material disc = keycap colour */
   /* FRET colorway tokens (data-fret) — independent of case */
   --fret-bg:linear-gradient(180deg,#4e4e4e,#8a8a8a 26%,#b8b8b8 44%,#c6c6c6 50%,#a8a8a8 60%,#6e6e6e 78%,#383838);
   --fret-txt:#1a1a1a;--fret-best:#0a6b1e;
@@ -36,6 +37,7 @@
   --chin-bg:#000;--chin-txt:#cfcfcf;
   --key-tint:rgba(0,0,0,.74);   /* near-opaque: keys read fully black, bevel survives */
   --qg-glow:202,204,214;--qg-deep:168,170,184;--qg-ink:16,16,22;   /* graphite sheen */
+  --qg-mat:23,23,27;--qg-mat-ink:224,224,232;
 }
 [data-cw=violet]{
   --lip:linear-gradient(180deg,#b9acff,#6a57c8 60%,#3a2d80);
@@ -45,6 +47,7 @@
   --chin-bg:#120b2c;--chin-txt:#d4ccff;
   --key-tint:rgba(110,86,255,.22);
   --qg-glow:206,192,255;--qg-deep:178,160,248;--qg-ink:30,20,74;   /* lavender bloom */
+  --qg-mat:106,91,208;--qg-mat-ink:245,242,255;
 }
 [data-cw=forest]{
   --lip:linear-gradient(180deg,#a9d8ab,#4f8a52 60%,#244a26);
@@ -54,6 +57,7 @@
   --chin-bg:#0a160b;--chin-txt:#c8e8ca;
   --key-tint:rgba(60,150,70,.22);
   --qg-glow:186,228,190;--qg-deep:152,206,158;--qg-ink:14,42,18;   /* leafy bloom */
+  --qg-mat:74,138,76;--qg-mat-ink:238,250,239;
 }
 /* ── FRET colorways (silver default lives in :root) ── */
 [data-fret=black]{
@@ -742,16 +746,26 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 /* ── Quick-pull clip gesture ── press the clipboard icon and PULL DOWN: a light
    veil blooms over the keys and one recent clip shows at a time; pulling further
    steps through the last three, sliding back up cancels, lifting inserts.
-   The veil glows in the KEY colorway (--qg-* tokens set per data-cw), bright
-   enough that the mode change is unmistakable while the finger is still down. */
+   The reveal is user-selectable (CFG.quickPullFx → fx-* class): 'fog' mists the
+   keys in the KEY colorway (--qg-* tokens set per data-cw), 'glow' is always
+   white (fx-glow pins the tokens), 'material' grows a solid keycap-colour disc
+   from the centre until it covers the keyboard (--qg-mat / --qg-mat-ink). */
 .bbqg{position:absolute;left:0;z-index:45;pointer-events:none;overflow:hidden;
   display:flex;flex-direction:column;align-items:center;justify-content:flex-start;}
+.bbqg.fx-glow{--qg-glow:250,249,255;--qg-deep:238,236,250;--qg-ink:33,28,58;}
+.bbqg.fx-material{--qg-ink:var(--qg-mat-ink);}
 .bbqg-veil{position:absolute;inset:0;transform-origin:50% 0;
   background:radial-gradient(120% 95% at 50% 0%,rgba(var(--qg-glow),.96),rgba(var(--qg-deep),.86) 46%,rgba(var(--qg-deep),.5) 74%,rgba(var(--qg-deep),0) 96%);
   opacity:0;transform:scale(.86) translateY(-6%);
   transition:opacity .16s ease-out,transform .2s cubic-bezier(.2,.9,.3,1);}
 .bbqg.on .bbqg-veil{opacity:1;transform:none;}
 .bbqg.dim .bbqg-veil{opacity:.42;}
+.bbqg.fx-material .bbqg-veil{background:rgb(var(--qg-mat));transform:none;
+  clip-path:circle(0% at 50% 50%);
+  transition:opacity .16s ease-out,clip-path .26s cubic-bezier(.2,.9,.3,1);}
+.bbqg.fx-material.on .bbqg-veil{clip-path:circle(75% at 50% 50%);}
+.bbqg.fx-material .bbqg-pill{background:rgba(var(--qg-ink),.12);border-color:rgba(var(--qg-ink),.28);
+  box-shadow:none;}
 .bbqg-pill{position:relative;max-width:78%;margin-top:96px;padding:26px 46px;border-radius:44px;
   background:rgba(var(--qg-glow),.95);border:1px solid rgba(var(--qg-ink),.12);
   box-shadow:0 10px 34px rgba(var(--qg-ink),.20),inset 0 1px 0 rgba(255,255,255,.55);
@@ -770,6 +784,13 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .bbqg-hint{margin-top:26px;color:rgba(var(--qg-ink),.70);font-size:24px;font-weight:500;letter-spacing:.02em;
   opacity:0;transition:opacity .14s;}
 .bbqg.on .bbqg-hint{opacity:.85;}
+/* long lists (emoji/symbols) swap the dots for a position counter, and emoji get
+   a bigger glyph in the pill */
+.bbqg-count{margin-top:30px;color:rgba(var(--qg-ink),.75);font-size:26px;font-weight:600;
+  font-variant-numeric:tabular-nums;opacity:0;transition:opacity .14s;}
+.bbqg.on .bbqg-count{opacity:1;}
+.bbqg.dim .bbqg-count{opacity:.35;}
+.bbqg-pill.big .bbqg-text{font-size:78px;line-height:1.12;}
 
 /* ── One-handed handle (Phase 6) ── */
 .bboh-handle{position:absolute;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;
@@ -1452,6 +1473,7 @@ const CFG={
   altEffect:'none',          // alt-glyph effect: 'none'|'glow'|'gradient'|'shimmer'|'shift'
   glyphBright:1.0,           // keycap glyph brightness (opacity 0.3–1.0)
   glowColor:'#8E7BFF',       // secondary accent / glow colour (suggestions, orb, highlights)
+  quickPullFx:'fog',         // quick-pull reveal: 'fog' (colorway mist) | 'glow' (always white) | 'material' (keycap-colour disc from centre)
   iconGlow:true,             // function-strip/toolbar icons glow white on tap instead of turning violet
   capsBar:true,              // soft-plastic CAPS-lock LED bar below the spacebar
   capsMode:'caps',           // what the LED shows: 'caps' | 'battery' (level colour, pulses while charging)
@@ -2999,7 +3021,6 @@ function buildPortrait(){
   // Former ⊞-menu items surfaced directly (the menu's Emoji was redundant with the
   // emoji icon, so it's dropped): Clipboard · One-handed · Theme.
   const clipBtn=mkFicon(IC.tools,()=>showClipboard());
-  attachClipQuickPull(clipBtn);   // hold + pull down → glow-scroll the last 3 clips
 
   const handBtn=mkFicon(IC.hand,()=>cycleOneHand());
   // Punctuation strip toggle (replaces the old theme/palette icon — theming lives
@@ -3031,6 +3052,13 @@ function buildPortrait(){
     if(order.length!==6||new Set(order).size!==6) order=['shift','sym','emoji','tools','hand','punct'];
     order.forEach((id,i)=>placeFi(BTNS[id],SLOTS[i]));
   })();
+  // Quick-pull: hold an icon + pull down to flip through its items (shift excluded —
+  // it has its own press logic). Taps keep each icon's normal action.
+  attachQuickPull(clipBtn,QP_SPECS.clips);
+  attachQuickPull(emojiBtn,QP_SPECS.emoji);
+  attachQuickPull(symBtn,QP_SPECS.sym);
+  attachQuickPull(punctBtn,QP_SPECS.punct);
+  attachQuickPull(handBtn,QP_SPECS.hand);
   punctBtn.classList.toggle('active',stripMode==='punct');
 
   // Cursor control — dead-centre of the function strip (drag = move cursor). It
@@ -3449,29 +3477,36 @@ function flipOneHandSide(){
   if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
 }
 
-/* ── Quick-pull clip gesture ── hold the clipboard icon and pull DOWN over the
-   keys: a light veil blooms and shows ONE recent clip; pulling further steps
-   through the last three (newest first), sliding back up cancels, lifting
-   inserts the shown clip. A plain tap still opens the full clipboard panel.
-   Thresholds are in CLIENT px (measured against the keyboard's on-screen rect)
-   so the feel is identical across scales/one-handed widths. */
-function attachClipQuickPull(el){
-  const MAXN=3;
-  let pid=null, sy=0, sx=0, engaged=false, everEngaged=false, idx=-2, clips=[];
+/* ── Quick-pull gesture ── hold a function-strip icon and pull DOWN over the
+   keys: the reveal (CFG.quickPullFx: fog/glow/material) blooms and shows ONE
+   item at a time; pulling further steps through the icon's items, sliding back
+   up cancels, lifting commits the shown item. A plain tap keeps the icon's
+   normal action. Each icon supplies a spec — clips are capped at the last 3,
+   while wide sources (emoji/symbols/punctuation) use finer steps and a position
+   counter so a full pull scrolls through many. Thresholds are in CLIENT px
+   (measured against the keyboard's on-screen rect) so the feel is identical
+   across scales/one-handed widths. */
+function attachQuickPull(el,spec){
+  let pid=null, sy=0, sx=0, engaged=false, everEngaged=false, idx=-2, items=[];
   let ovEl=null, engagePx=60, stepPx=90;
   el.style.touchAction='none';
+  el.dataset.qp=spec.id;
+  const label=spec.label||(x=>x);
+  const wide=!!spec.wide;
   function buildOverlay(){
     const kbEl=document.querySelector('.bbkb'); if(!kbEl) return;
     removeOverlay();
-    ovEl=document.createElement('div'); ovEl.className='bbqg';
+    ovEl=document.createElement('div'); ovEl.className='bbqg fx-'+(CFG.quickPullFx||'fog');
     ovEl.style.top=TH+'px'; ovEl.style.width=KBW+'px'; ovEl.style.height=(KBH-TH)+'px';
     const veil=document.createElement('div'); veil.className='bbqg-veil';
-    const pill=document.createElement('div'); pill.className='bbqg-pill';
+    const pill=document.createElement('div'); pill.className='bbqg-pill'+(spec.big?' big':'');
     const txt=document.createElement('div'); txt.className='bbqg-text'; pill.appendChild(txt);
-    const dots=document.createElement('div'); dots.className='bbqg-dots';
-    for(let i=0;i<Math.min(MAXN,clips.length);i++){ const d=document.createElement('div'); d.className='bbqg-dot'; dots.appendChild(d); }
+    const ind=document.createElement('div');
+    if(wide){ ind.className='bbqg-count'; }
+    else { ind.className='bbqg-dots';
+      for(let i=0;i<items.length;i++){ const d=document.createElement('div'); d.className='bbqg-dot'; ind.appendChild(d); } }
     const hint=document.createElement('div'); hint.className='bbqg-hint';
-    ovEl.append(veil,pill,dots,hint);
+    ovEl.append(veil,pill,ind,hint);
     kbEl.appendChild(ovEl);
     // double rAF so the entrance transition actually plays after insertion
     requestAnimationFrame(()=>requestAnimationFrame(()=>{ if(ovEl) ovEl.classList.add('on'); }));
@@ -3480,21 +3515,23 @@ function attachClipQuickPull(el){
   function paint(){
     if(!ovEl) return;
     const txt=ovEl.querySelector('.bbqg-text'), hint=ovEl.querySelector('.bbqg-hint');
-    const dotEls=ovEl.querySelectorAll('.bbqg-dot');
+    const cnt=ovEl.querySelector('.bbqg-count');
     if(idx===-1){                                   // slid back up → cancel zone
       ovEl.classList.add('dim');
       txt.textContent='Release to cancel';
       hint.textContent='';
-    } else if(!clips.length){
+      if(cnt) cnt.textContent='';
+    } else if(!items.length){
       ovEl.classList.remove('dim');
-      txt.textContent='Nothing copied yet';
-      hint.textContent='Copy text in any app and pull down here to paste it';
+      txt.textContent=spec.emptyText||'Nothing here yet';
+      hint.textContent=spec.emptyHint||'';
     } else {
       ovEl.classList.remove('dim');
-      txt.textContent=clips[idx];
-      hint.textContent='Lift to insert · slide back up to cancel';
+      txt.textContent=label(items[idx]);
+      hint.textContent=spec.hint||'Lift to insert · slide back up to cancel';
+      if(cnt) cnt.textContent=(idx+1)+' / '+items.length;
     }
-    dotEls.forEach((d,i)=>d.classList.toggle('on',i===idx));
+    ovEl.querySelectorAll('.bbqg-dot').forEach((d,i)=>d.classList.toggle('on',i===idx));
   }
   function setIdx(i){
     if(i===idx) return;
@@ -3507,8 +3544,8 @@ function attachClipQuickPull(el){
     try{ el.releasePointerCapture(pid); }catch(_){}
     pid=null;
     if(engaged){
-      if(commit&&idx>=0&&clips[idx]&&bridge){
-        bridge.commitText(clips[idx]);
+      if(commit&&idx>=0&&items[idx]!==undefined&&bridge){
+        spec.commit(items[idx]);
         if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('action');
       }
       engaged=false;
@@ -3518,24 +3555,25 @@ function attachClipQuickPull(el){
   el.addEventListener('pointerdown',e=>{
     if(pid!==null) return;
     pid=e.pointerId; sy=e.clientY; sx=e.clientX; engaged=false; everEngaged=false; idx=-2;
-    try{ clips=JSON.parse((bridge&&bridge.clipHistory)?bridge.clipHistory():'[]')||[]; }catch(_){ clips=[]; }
-    clips=clips.slice(0,MAXN);
+    items=spec.items()||[];
+    if(spec.max) items=items.slice(0,spec.max);
     const kbEl=document.querySelector('.bbkb');
     const h=kbEl?kbEl.getBoundingClientRect().height:600;
-    engagePx=Math.max(30,h*0.11);                   // pull this far to bloom the veil
-    stepPx=Math.max(44,h*0.20);                     // then this far per older clip
+    engagePx=Math.max(30,h*0.11);                   // pull this far to bloom the reveal
+    // wide sources step ~2.5× finer so a full pull covers many items
+    stepPx=Math.max(wide?18:44,h*(wide?0.08:0.20));
     try{ el.setPointerCapture(pid); }catch(_){}
   });
   el.addEventListener('pointermove',e=>{
     if(e.pointerId!==pid) return;
     const dy=e.clientY-sy, dx=e.clientX-sx;
     if(!engaged){
-      if(dy>engagePx&&dy>Math.abs(dx)*0.8){ engaged=true; everEngaged=true; buildOverlay(); setIdx(clips.length?0:-2); if(!clips.length) paint(); }
+      if(dy>engagePx&&dy>Math.abs(dx)*0.8){ engaged=true; everEngaged=true; buildOverlay(); setIdx(items.length?0:-2); if(!items.length) paint(); }
       return;
     }
     if(dy<=engagePx*0.55){ setIdx(-1); return; }    // back near the icon → cancel zone
-    if(!clips.length){ if(idx!==-2){ idx=-2; paint(); } return; }
-    setIdx(Math.min(clips.length-1,Math.floor((dy-engagePx)/stepPx)));
+    if(!items.length){ if(idx!==-2){ idx=-2; paint(); } return; }
+    setIdx(Math.min(items.length-1,Math.floor((dy-engagePx)/stepPx)));
   });
   el.addEventListener('pointerup',e=>{ if(e.pointerId===pid) finish(true); });
   el.addEventListener('pointercancel',e=>{ if(e.pointerId===pid) finish(false); });
@@ -3543,6 +3581,20 @@ function attachClipQuickPull(el){
   // synthesized click onto the icon). Capture-phase guard, same trick as addLongPress.
   el.addEventListener('click',e=>{ if(everEngaged){ e.stopPropagation(); e.preventDefault(); everEngaged=false; } },true);
 }
+/* Per-icon quick-pull specs. Insert-type specs commit via the bridge; the
+   one-handed spec applies a mode instead. Shift keeps its own press logic
+   (double-tap caps, hold-to-type) and gets no pull. */
+const qpInsert=t=>{ if(bridge) bridge.commitText(t); };
+const QP_SPECS={
+  clips:{ id:'clips', max:3, items:()=>{ let c=[]; try{ c=JSON.parse((bridge&&bridge.clipHistory)?bridge.clipHistory():'[]')||[]; }catch(_){ c=[]; } return c; },
+    commit:qpInsert, emptyText:'Nothing copied yet', emptyHint:'Copy text in any app and pull down here to paste it' },
+  emoji:{ id:'emoji', wide:true, big:true, items:()=>EMOJI, commit:qpInsert },
+  sym:{ id:'sym', wide:true, big:true, max:30, items:()=>SYMS, commit:qpInsert },
+  punct:{ id:'punct', wide:true, big:true, items:()=>PUNC_STRIP, commit:qpInsert },
+  hand:{ id:'hand', items:()=>[0,2,3,4], label:v=>v?('One-handed '+v+'× · '+(CFG.oneHandSide||'right')):'One-handed off',
+    hint:'Lift to apply · slide back up to cancel',
+    commit:v=>setOneHand(v,CFG.oneHandSide) },
+};
 
 /* ── Clipboard panel (Phase 5) — fully on-device ── */
 function showClipboard(){

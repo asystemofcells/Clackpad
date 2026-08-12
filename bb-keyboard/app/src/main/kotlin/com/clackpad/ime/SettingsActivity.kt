@@ -512,6 +512,15 @@ class SettingsActivity : Activity() {
         add(floatSlider("Trail length", "glide_len", 0.4f, 2.0f, 0.1f, 1.0f, d, null,
             R.drawable.ic_comet, R.drawable.ic_ribbon))
 
+        add(sectionHeader("Quick-pull Reveal", d))
+        add(carSelect(null, "quick_pull_fx", "fog", listOf(
+            Opt("fog", "Fog", swatch = 0xFFD8D4EE.toInt()),
+            Opt("glow", "Glow", swatch = 0xFFFFFFFF.toInt()),
+            Opt("material", "Material", swatch = 0xFF8E7BFF.toInt())
+        ), d, "Hold a toolbar icon and pull down to flip through its recent items. " +
+            "Fog mists the keys in the key colour, Glow is always white, and Material " +
+            "grows a disc of the keycap colour from the centre of the keyboard."))
+
         add(sectionHeader("Fret Colour", d))
         add(carSelect(null, "fret_colorway", "silver", listOf(
             Opt("silver","Silver", swatch = 0xFFC9C9C9.toInt()),
