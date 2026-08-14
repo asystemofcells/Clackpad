@@ -741,6 +741,15 @@ class SettingsActivity : Activity() {
         add(intSlider("Space below the row", "pad_gap_bottom", 0, 120, 0, d,
             "Adds room between the trackpad row and the top key row."))
 
+        add(sectionHeader("Click Buttons", d))
+        add(carSelect(null, "tp_click_mode", "", listOf(
+            Opt("", "Ask when needed"),
+            Opt("mouse", "Mouse clicks", icon = "ic_mouse"),
+            Opt("shortcuts", "Copy / Paste", icon = "ic_keys")
+        ), d, "The landscape trackpad's click buttons inject real mouse clicks only while Shizuku runs. " +
+            "Without it they'd do nothing, so the keyboard offers once to turn them into Copy/Paste — " +
+            "or pick a mode here."))
+
         add(sectionHeader("Two-finger Gestures", d))
         add(boolCar("Two-finger swipe actions", "multi_gestures", true, d,
             "Swipe with TWO fingers anywhere on the keys: up/down adjusts media volume, left/right jumps the caret a whole word."))
@@ -1157,6 +1166,10 @@ class SettingsActivity : Activity() {
             "second suggestion language on and off.", d))
         add(boolCar("Learn my vernacular", "vernacular_on", true, d,
             "Off pauses learning everywhere; words already learned keep working. Tap a learned word below to forget it."))
+        add(boolCar("Etched spacebar glyphs", "state_glyphs", false, d,
+            "Pulling the spacebar already slides the cap aside to reveal each direction's glyph. " +
+            "Turn this on to ALSO etch the language pair (EN\u00b7HI) and vernacular \u2731 " +
+            "permanently into the cap; the \u2731 dims where vernacular is paused."))
         add(vernacularWordList(d))
         run {
             val n = vernacularWords(vernacularStore()).size

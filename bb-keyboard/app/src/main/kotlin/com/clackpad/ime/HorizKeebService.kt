@@ -506,6 +506,13 @@ class HorizKeebService : InputMethodService() {
         @JavascriptInterface
         fun lastLang2(): String = prefs().getString("lang2_last", "") ?: ""
 
+        /** Persist the trackpad click-button mode picked from the in-keyboard
+            offer ('mouse' keeps Shizuku clicks, 'shortcuts' = Copy/Paste). */
+        @JavascriptInterface
+        fun setTpClickMode(v: String) {
+            if (v == "mouse" || v == "shortcuts") prefs().edit().putString("tp_click_mode", v).apply()
+        }
+
         /** Open the Horizkeeb settings screen from the toolbar gear / Resize. */
         @JavascriptInterface
         fun openSettings() {
