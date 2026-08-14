@@ -711,7 +711,10 @@ class HorizKeebService : InputMethodService() {
                 while (a < after.length && isWord(after[a])) a++
                 val leftLen = before.length - b   // chars before cursor in the word
                 if (leftLen == 0 && a == 0) return@post   // not on a word
-                val cursor = before.length        // absolute index of cursor in (before+after)
+                // setSelection takes ABSOLUTE indices; before is a capped 64-char
+                // window, so resolve the real caret position first.
+                val ext = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) ?: return@post
+                val cursor = ext.startOffset + ext.selectionStart
                 ic.setSelection(cursor - leftLen, cursor + a)
             }
         }
@@ -1306,30 +1309,38 @@ class HorizKeebService : InputMethodService() {
             text so the keyboard can offer an Undo. */
         @JavascriptInterface
         fun clearField(): String {
-            val ic = currentInputConnection ?: return ""
-            val old = runCatching {
-                ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString()
-            }.getOrNull() ?: ""
-            ic.beginBatchEdit()
-            ic.performContextMenuAction(android.R.id.selectAll)
-            ic.commitText("", 1)
-            ic.endBatchEdit()
-            // P8.1 — captures the LEDGER, never `old`. `old` is the whole field
-            // (pasted, autofilled and pre-existing text included) and it is right
-            // there in a local, which is exactly why it is worth being explicit:
-            // it stays a JS closure variable driving the existing 4-second Undo
-            // flash with zero retention, and the recovery buffer never sees it.
-            // That always-on, no-retention safety net is unchanged by this feature
-            // and still covers the worst single loss even with recovery OFF.
-            //
-            // "Zero retention" is only true because the Undo tap hands `old` back
-            // through `commitPastedText`, NOT `commitText`: a plain commitText
-            // would run noteAuthored() over the whole previous field contents and
-            // promote pre-existing / autofilled / host-app-pasted text into the
-            // ledger, from where a later backspace run or a field-leave would put
-            // it in the buffer. The read here and the re-entry there are the two
-            // halves of the same invariant, so they are documented together.
-            noteWholeLedgerLost()
+            // Runs on the WebView bridge thread; hop to main so the read+clear can't
+            // interleave with queued commits (bounded wait keeps the bridge safe).
+            var old = ""
+            val latch = java.util.concurrent.CountDownLatch(1)
+            handler.post {
+                runCatching {
+                    val ic = currentInputConnection ?: return@runCatching
+                    old = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString() ?: ""
+                    ic.beginBatchEdit()
+                    ic.performContextMenuAction(android.R.id.selectAll)
+                    ic.commitText("", 1)
+                    ic.endBatchEdit()
+                }
+                // P8.1 — captures the LEDGER, never `old`. `old` is the whole field
+                // (pasted, autofilled and pre-existing text included) and it is right
+                // there in a local, which is exactly why it is worth being explicit:
+                // it stays a JS closure variable driving the existing 4-second Undo
+                // flash with zero retention, and the recovery buffer never sees it.
+                //
+                // "Zero retention" is only true because the Undo tap hands `old` back
+                // through `commitPastedText`, NOT `commitText`: a plain commitText
+                // would run noteAuthored() over the whole previous field contents and
+                // promote pre-existing / autofilled text into the ledger. The read
+                // here and the re-entry there are two halves of one invariant.
+                //
+                // Inside the same handler.post as the clear (not after the latch) so
+                // it cannot observe a ledger some later queued commit has already
+                // mutated — the ordering the thread hop exists to guarantee.
+                noteWholeLedgerLost()
+                latch.countDown()
+            }
+            runCatching { latch.await(250, java.util.concurrent.TimeUnit.MILLISECONDS) }
             return old
         }
 
@@ -1419,7 +1430,7 @@ class HorizKeebService : InputMethodService() {
          *  user-initiated "wipe everything" action. */
         @JavascriptInterface
         fun clipClear() {
-            clipHistory.clear()
+            synchronized(clipHistory) { clipHistory.clear() }
             saveClipHistory()
         }
 
@@ -1446,6 +1457,48 @@ class HorizKeebService : InputMethodService() {
             if (pinned && item.sensitive && !revealed) return
             clipHistory[idx] = item.copy(pinned = pinned)
             saveClipHistory()
+        }
+
+        /* ── Your Vernacular (6e) — on-device learned lexicon ── */
+
+        /** The learned personal lexicon as a JSON object {word: count}. */
+        @JavascriptInterface
+        fun learnedWords(): String = prefs().getString("learned_words", "{}") ?: "{}"
+
+        /** Persist the learned lexicon. Validated as a JSON object and size-capped
+            so a misbehaving page can't bloat prefs. On-device only — this never
+            leaves SharedPreferences. */
+        @JavascriptInterface
+        fun saveLearnedWords(json: String) {
+            if (json.length > 65536) return
+            if (runCatching { org.json.JSONObject(json) }.isFailure) return
+            prefs().edit().putString("learned_words", json).apply()
+        }
+
+        /** Persist the second-language pick from the spacebar pull-down; when
+            switching OFF, remember the language so the gesture can toggle back. */
+        @JavascriptInterface
+        fun setLang2(v: String) {
+            // Merge note: main validated only 7 languages here while Settings'
+            // langChips and JS's LANG2_CODES both offer 11 — the spacebar
+            // pull-down would silently reject nl/pl/tr/id/ro. Widened to match.
+            if (v !in setOf("off", "hi", "es", "fr", "de", "it", "pt", "nl", "pl", "tr", "id", "ro")) return
+            val p = prefs()
+            val cur = p.getString("lang2", "off") ?: "off"
+            val e = p.edit().putString("lang2", v)
+            if (cur != "off" && v == "off") e.putString("lang2_last", cur)
+            e.apply()
+        }
+
+        /** The last non-off second language, for the spacebar toggle-back. */
+        @JavascriptInterface
+        fun lastLang2(): String = prefs().getString("lang2_last", "") ?: ""
+
+        /** Persist the trackpad click-button mode picked from the in-keyboard
+            offer ('mouse' keeps Shizuku clicks, 'shortcuts' = Copy/Paste). */
+        @JavascriptInterface
+        fun setTpClickMode(v: String) {
+            if (v == "mouse" || v == "shortcuts") prefs().edit().putString("tp_click_mode", v).apply()
         }
 
         /** Open the Horizkeeb settings screen from the toolbar gear / Resize. */
@@ -1570,31 +1623,17 @@ class HorizKeebService : InputMethodService() {
             }
         }
 
-        /** P6.1 — record one committed occurrence of [word] for the local
-         *  personalization store (see PersonalDict.kt). Fire-and-forget, no
-         *  callback — same shape as vibrate()/setColorway(). Runs directly on
-         *  the calling (WebView JS bridge) thread with no handler.post, same
-         *  as setColorway()/textBeforeCursor(): a plain SharedPreferences
-         *  write needs no main-thread affinity, and staying synchronous means
-         *  an immediately-following learnedWords() call (as keyboard.html's
-         *  applyDict() does right after learning a brand-new word) reliably
-         *  observes this write — SharedPreferences.apply() updates its
-         *  in-memory cache synchronously; only the disk flush is deferred.
-         *  P2.1: no-op while [currentPrivateMode] is set — the real boundary,
-         *  independent of whether JS itself chose not to call this (see
-         *  [textBeforeCursor]'s kdoc for why that's the established pattern). */
-        @JavascriptInterface
-        fun learnWord(word: String) {
-            if (currentPrivateMode) return
-            PersonalDict.learn(this@HorizKeebService, word)
-        }
-
-        /** P6.1 — every learned word, most-frequent first, JSON string array.
-         *  See PersonalDict.snapshot()'s kdoc for why this is NOT gated on
-         *  currentPrivateMode (it returns past-learned vocabulary, never the
-         *  current field's live content). */
-        @JavascriptInterface
-        fun learnedWords(): String = PersonalDict.snapshot(this@HorizKeebService)
+        // P6.1's learnWord()/learnedWords() pair lived here until the two
+        // parallel lines of work merged. It and 6e's "Your Vernacular" were the
+        // same feature built twice: both claimed the "learned_words" pref key AND
+        // a learnedWords() bridge method, which is a Kotlin redeclaration, not a
+        // mergeable conflict. 6e won on substance (per-language and per-app
+        // buckets, a promotion threshold before a word may suggest, skipping words
+        // the bundled dictionary already knows, per-app weighted ranking, and real
+        // in-keyboard UX) and lives above. P6.1's stricter privacy predicates were
+        // not discarded — they were grafted onto 6e's gate; see [isSensitiveField].
+        // PersonalDict.kt is deleted. ARCHITECTURE_NOTES.md §12 has the full
+        // side-by-side and the reasoning.
 
         // ── My GIFs — local, import-your-own (no network) ──────────────────────
 
@@ -3257,6 +3296,15 @@ class HorizKeebService : InputMethodService() {
             return
         }
         usingFallback = false
+        // Destroy the outgoing WebView (live JS + a live bridge holding a
+        // reference to this service) instead of leaking one per rotation/re-dock.
+        // Adopted from the parallel line of work at merge time — this path
+        // rebuilds on every rotation and re-dock and had no teardown, so each
+        // one stranded a full WebView. removeAllViews() below only DETACHES;
+        // it does not destroy, and a detached WebView keeps running JS.
+        mainView?.let { old -> runCatching { old.destroy() } }
+        mainView = null
+        lastPushedCfg = null
         c.removeAllViews()
         // P8 — c.removeAllViews() just detached whatever the float frame was;
         // drop the stale references BEFORE anything can read them (notably
@@ -3390,6 +3438,29 @@ class HorizKeebService : InputMethodService() {
         return isTextPassword || isNumberPassword || noPersonalizedLearning || forcedIncognitoApp
     }
 
+    /**
+     * True for fields where nothing may be learned from what the user types.
+     * Gates Your Vernacular (6e).
+     *
+     * MERGE NOTE (§12): deliberately the UNION of 6e's original predicate and
+     * P2.1's [computePrivateMode]. The two parallel lines of work each caught a
+     * case the other missed. 6e checked [android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS]
+     * but NOT [EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING] — the flag Chrome and
+     * Firefox set on incognito/private tabs — and not the user's P2.4
+     * force-incognito app list, so vernacular was learning from incognito
+     * browsing and from apps the user had explicitly marked incognito. P2.1
+     * checked both of those but not NO_SUGGESTIONS.
+     *
+     * Delegating to [computePrivateMode] rather than re-listing its predicates
+     * keeps ONE source of truth for "this field is private": any predicate added
+     * there in future is automatically honoured by vernacular too, which is the
+     * property that stops these two from drifting apart again.
+     */
+    private fun isSensitiveField(ei: EditorInfo?): Boolean {
+        val noSugg = ((ei?.inputType ?: 0) and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+        return noSugg || computePrivateMode(ei)
+    }
+
     /** Push the focused field's action to JS so the Enter key shows the right glyph. */
     private fun pushFieldAction(info: EditorInfo?) {
         val fa = fieldActionName(info)
@@ -3477,11 +3548,19 @@ class HorizKeebService : InputMethodService() {
         override fun onEvent(eventType: Int, params: Bundle?) {}
     }
 
-    /** Re-apply the current config JSON to the docked keyboard (e.g. after AI check). */
+    private var lastPushedCfg: String? = null
+
+    /** Re-apply the current config JSON to the docked keyboard (e.g. after AI
+     *  check). Skipped when identical to the last push: applyConfig triggers a
+     *  full DOM rebuild in JS, and rebuilding on every input restart dropped
+     *  in-flight touches and repainted the strip mid-word. */
     private fun pushConfig() {
         val v = mainView ?: return
+        val cfg = buildConfigJson()
+        if (cfg == lastPushedCfg) return
+        lastPushedCfg = cfg
         runCatching {
-            v.evaluateJavascript("typeof applyConfig==='function'&&applyConfig(${buildConfigJson()})", null)
+            v.evaluateJavascript("typeof applyConfig==='function'&&applyConfig($cfg)", null)
         }
     }
 
@@ -3569,7 +3648,7 @@ class HorizKeebService : InputMethodService() {
             relayoutPortraitHeight()
             runCatching {
                 mainView?.evaluateJavascript(
-                    "typeof onFieldStart==='function'&&onFieldStart('$currentInputMode',$currentCodeMode)", null)
+                    "typeof onFieldStart==='function'&&onFieldStart('$currentInputMode',$currentCodeMode,$restarting)", null)
             }
         }
         // P8 — the one place guaranteed to run AFTER the input view is attached
@@ -3593,6 +3672,10 @@ class HorizKeebService : InputMethodService() {
         pushScreenReader()
         // P4.2 — same re-push, same rationale, for the reduced-motion flag.
         pushReducedMotion()
+        // 6e — vernacular learning must stay off in password/no-suggestion fields,
+        // and the lexicon is scoped per app: tell JS whose field this is.
+        jsCall("setFieldSensitive", isSensitiveField(info).toString())
+        jsCall("setFieldApp", jsStr(info?.packageName ?: ""))
         // Pointer service may have become available / authorised since onCreate.
         // Deliberately still DisplayMetrics (not availableWidthPx/laid-out width):
         // Shizuku injects raw absolute-coordinate touch/motion events at the OS
@@ -3846,6 +3929,7 @@ class HorizKeebService : InputMethodService() {
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
                     val cfg = buildConfigJson()
+                    lastPushedCfg = cfg
                     view.evaluateJavascript(
                         "typeof applyConfig==='function'?applyConfig($cfg):" +
                             "(typeof applyColorway==='function'&&applyColorway('${getColorway()}'))",
@@ -3867,6 +3951,14 @@ class HorizKeebService : InputMethodService() {
                     // P4.2 — same load-race re-push, for window.setReducedMotion.
                     view.evaluateJavascript(
                         "typeof setReducedMotion==='function'&&setReducedMotion($currentReducedMotion)", null)
+                    // Per-field flags are pushed in onStartInputView, which may have
+                    // run before the page existed — re-deliver them here so password
+                    // gating and per-app vernacular hold from the very first field.
+                    val ei = currentInputEditorInfo
+                    view.evaluateJavascript(
+                        "typeof setFieldSensitive==='function'&&setFieldSensitive(${isSensitiveField(ei)})", null)
+                    view.evaluateJavascript(
+                        "typeof setFieldApp==='function'&&setFieldApp(${jsStr(ei?.packageName ?: "")})", null)
                 }
                 // Serve imported GIF bytes to the panel's <img> tags from app-private
                 // storage, so the WebView never needs file:// or content:// access.
@@ -4132,6 +4224,8 @@ class HorizKeebService : InputMethodService() {
         val chinOn       = p.getBoolean("chin_on", false)
         val chinH        = p.getInt("chin_h", 64)
         val chinText     = (p.getString("chin_text", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+            .replace("\n", "\\n").replace("\r", "")
+            .replace("\n", "\\n").replace("\r", "")
         val pad          = p.getBoolean("toolbar_pad", false)
         val autocap      = p.getBoolean("autocap_on", true)
         val dblspace     = p.getBoolean("dblspace_on", true)
@@ -4149,7 +4243,7 @@ class HorizKeebService : InputMethodService() {
         val vibrate      = p.getBoolean("vibrate_on", true)
         val trackpadMode = (p.getString("trackpad_mode", "optical") ?: "optical")
         val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF")
-                              .replace("\"", "")
+                              .replace("\\", "").replace("\"", "")
         val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
         val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
         val oneHandMult  = p.getInt("one_hand_mult", 0)
@@ -4173,8 +4267,8 @@ class HorizKeebService : InputMethodService() {
         // only controls the badge's DISCOVERABILITY. On by default.
         val editIcon     = p.getBoolean("edit_icon", true)
         val acStrength   = (p.getString("ac_strength", "balanced") ?: "balanced")
-        val userWords    = (p.getString("user_words", "") ?: "").replace("\\", "").replace("\"", "")
-        val noCorrect    = (p.getString("no_correct", "") ?: "").replace("\\", "").replace("\"", "")
+        val userWords    = (p.getString("user_words", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
+        val noCorrect    = (p.getString("no_correct", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
         val dictPacks    = listOfNotNull(
             if (p.getBoolean("dict_tech",  false)) "tech"  else null,
             if (p.getBoolean("dict_slang", false)) "slang" else null,
@@ -4186,26 +4280,26 @@ class HorizKeebService : InputMethodService() {
         // Candy/Jellybean/Blocky are parked; clamp any stuck value to soft.
         val keyStyle     = (p.getString("key_style", "soft") ?: "soft")
             .let { if (it == "soft" || it == "sharp" || it == "angled") it else "soft" }
-        val glideColor   = (p.getString("glide_color", "") ?: "").replace("\"", "")
+        val glideColor   = (p.getString("glide_color", "") ?: "").replace("\\", "").replace("\"", "")
         val glideLen     = p.getFloat("glide_len", 1.0f)
         val swipeAcross  = (p.getString("swipe_across", "glide") ?: "glide")
         val autoPair     = p.getBoolean("auto_pair", true)
         val listContinue = p.getBoolean("list_continue", true)
         val altGesture   = (p.getString("alt_gesture", "doubletap") ?: "doubletap")
-        val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\"", "")
+        val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\\", "").replace("\"", "")
         val primaryEffect= (p.getString("primary_effect", "none") ?: "none")
-        val altColor     = (p.getString("alt_color", "") ?: "").replace("\"", "")
+        val altColor     = (p.getString("alt_color", "") ?: "").replace("\\", "").replace("\"", "")
         val altEffect    = (p.getString("alt_effect", "none") ?: "none")
-        val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
+        val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\\", "").replace("\"", "")
         val glyphBright  = p.getFloat("glyph_bright", 1.0f)
         val capsBar      = p.getBoolean("caps_bar", true)
         val capsMode     = (p.getString("caps_mode", "caps") ?: "caps")
-        val capsColor    = (p.getString("caps_color", "#3DA5FF") ?: "#3DA5FF").replace("\"", "")
+        val capsColor    = (p.getString("caps_color", "#3DA5FF") ?: "#3DA5FF").replace("\\", "").replace("\"", "")
         val chinBg       = (p.getString("chin_bg", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
         val chinStickers = (p.getString("chin_stickers", "[]") ?: "[]").replace("\\", "\\\\").replace("\"", "\\\"")
-        val padTint      = (p.getString("pad_tint", "") ?: "").replace("\"", "")
-        val cursorColor  = (p.getString("cursor_color", "") ?: "").replace("\"", "")
-        val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\"", "")
+        val padTint      = (p.getString("pad_tint", "") ?: "").replace("\\", "").replace("\"", "")
+        val cursorColor  = (p.getString("cursor_color", "") ?: "").replace("\\", "").replace("\"", "")
+        val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\\", "").replace("\"", "")
         val proUnlocked  = p.getBoolean("pro_unlocked", false)
         // P4.2 — manual reduced-motion override (Settings ▸ Keys ▸ Accessibility).
         // ORed with the live OS signal JS-side (see motionReduced() in

@@ -43,7 +43,11 @@ function runAudit() {
 // under, so every tab collapsed into a single `t` finding and adding tabs
 // through that factory could never have moved the count. The count staying flat
 // was not evidence about those two elements; labelling them at the factory is.
-const BASELINE = 21;
+// 21 → 19 (merge of the parallel vernacular/quick-pull line): the merge brought
+// main's sticker world-editor with a second unlabeled el/del/handle trio (+1 to
+// 22); labelling that NEW trio at its factory — rather than bumping the
+// baseline — dropped the count to 19. Per the rule above, lowered to match.
+const BASELINE = 19;
 
 test('a11y_audit: interactive-looking elements without role/aria-label stay at or below the known baseline', () => {
   const { count, findings } = runAudit();

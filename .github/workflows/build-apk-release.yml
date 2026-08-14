@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - claude/android-ime-scaffold-wokuqf
+      - main
     paths:
       - 'bb-keyboard/**'
       - '.github/workflows/build-apk-release.yml'
@@ -41,11 +41,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-debug-latest
+          target_commitish: ${{ github.sha }}
           name: "Clackpad debug APK (latest)"
           draft: false
           prerelease: true
           body: |
-            Latest debug build of Clackpad from branch `claude/android-ime-scaffold-wokuqf`.
+            Latest debug build of Clackpad from branch `${{ github.ref_name }}`.
             Built from commit ${{ github.sha }}.
 
             **Install:** download the APK, enable _Install unknown apps_ on your device, then open it.
