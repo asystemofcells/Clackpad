@@ -2759,7 +2759,15 @@ class SettingsActivity : Activity() {
                     "i" -> e.putInt(k, it.getInt("v"))
                     "f" -> e.putFloat(k, it.getDouble("v").toFloat())
                     "l" -> e.putLong(k, it.getLong("v"))
-                    "s" -> e.putString(k, it.getString("v"))
+                    // Imported strings are untrusted: they end up interpolated into
+                    // the config JSON pushed at the WebView, so strip control chars
+                    // and cap length. JSON-shaped stores keep their newlines out
+                    // anyway; everything else never legitimately needs them.
+                    "s" -> {
+                        val raw = it.getString("v")
+                        val cap = if (k == "learned_words" || k == "chin_stickers" || k == "snippets") 65536 else 4096
+                        e.putString(k, raw.replace(Regex("[\\u0000-\\u0008\\u000B-\\u001F]"), "").take(cap))
+                    }
                 }
             }
             e.apply()

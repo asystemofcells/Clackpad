@@ -1799,7 +1799,7 @@ function renderCharStrip(chars){
   chars.forEach(ch=>{
     const it=document.createElement('div'); it.className='bbrbn-sc fixed'; it.textContent=ch;
     it.addEventListener('click',()=>{
-      if(/^[.,!?;:]$/.test(ch)){ const vw=curWord; autocorrectWord(); vernObserve(vw); }
+      if(/^[.,!?;:]$/.test(ch)) acObserveBoundary();
       emitChar(ch);
       typedBuffer+=ch; curWord=''; autoSpaceComma(ch);
       fbKey(); checkAutoCap();
@@ -2711,6 +2711,30 @@ function vernSave(){
     try{ bridge.saveLearnedWords(JSON.stringify(VERN_STORE)); }catch(_){}
   },1200);
 }
+/** Autocorrect at a word boundary, feeding the learner ONLY when the word
+ *  survived untouched: a word autocorrect just rewrote is a confirmed typo, not
+ *  vernacular — the vernacular signal for a fought-over word is the user
+ *  REVERTING the correction (vernMaybeRevert below), which learns it strongly. */
+function acObserveBoundary(){
+  const vw=curWord;
+  autocorrectWord();
+  if(vw&&curWord.toLowerCase()===vw.toLowerCase()) vernObserve(vw);
+}
+let lastAc=null;   // {orig, out, at} of the most recent autocorrect, for revert
+/** Backspace immediately after an autocorrect: restore the word AS TYPED and
+ *  learn it hard (two sightings) — the user just told us it wasn't a typo. */
+function vernMaybeRevert(){
+  if(!lastAc||Date.now()-lastAc.at>4000){ lastAc=null; return false; }
+  if(!typedBuffer.endsWith(lastAc.out)||typedBuffer.length!==lastAc.bufLen){ return false; }
+  const {orig,out}=lastAc; lastAc=null;
+  if(bridge){ for(let i=0;i<out.length;i++) bridge.deleteBack(); bridge.commitText(orig); }
+  typedBuffer=typedBuffer.slice(0,-out.length)+orig;
+  curWord=orig.toLowerCase();
+  vernObserve(curWord); vernObserve(curWord);
+  if(typeof flashMsg==='function') flashMsg('Restored “'+orig+'”');
+  refreshSugg();
+  return true;
+}
 /** Word boundary hit: count the word AS TYPED (pre-autocorrect) in both the
  *  language bucket (promotion) and this app's bucket (ranking). */
 function vernObserve(rawWord){
@@ -2952,6 +2976,7 @@ function autocorrectWord(){
   const out=allCap?fix.toUpperCase():leadCap?fix.charAt(0).toUpperCase()+fix.slice(1):fix;
   if(bridge){ for(let i=0;i<w.length;i++) bridge.deleteBack(); bridge.commitText(out); }
   typedBuffer=typedBuffer.slice(0,-w.length)+out; curWord=out.toLowerCase();
+  lastAc={orig:orig,out:out,at:Date.now(),bufLen:typedBuffer.length};
 }
 
 /* ── Phase 5 — on-device AI (Gemini Nano via ML Kit) ───────────────── */
@@ -3183,7 +3208,8 @@ function acceptWord(word){
     ?word.charAt(0).toUpperCase()+word.slice(1):word;
   bridge.commitText(out+' ');
   if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
-  typedBuffer=typedBuffer.slice(0,-(curWord.length))+out+' ';
+  if(curWord.length) typedBuffer=typedBuffer.slice(0,-(curWord.length))+out+' ';
+  else typedBuffer+=out+' ';
   curWord=''; checkAutoCap(); refreshSugg();
 }
 
@@ -3281,9 +3307,8 @@ function pressKey(reg, forceUpper){
   if(reg.isPunc){
     fixLoneI();
     if(autoPairHandle(reg.p)){ checkAutoCap(); refreshSugg(); return; }
-    const vwP=curWord;           // 6e — capture AS TYPED before autocorrect
-    if(/^[.,!?;:]$/.test(reg.p)) autocorrectWord();   // sentence punctuation = boundary
-    vernObserve(vwP);
+    if(/^[.,!?;:]$/.test(reg.p)) acObserveBoundary();   // sentence punctuation = boundary
+    else vernObserve(curWord);
     if(bridge) bridge.commitText(reg.p);
     typedBuffer+=reg.p; curWord=''; autoSpaceComma(reg.p); checkAutoCap(); refreshSugg(); return;
   }
@@ -3297,11 +3322,15 @@ function pressKey(reg, forceUpper){
   // ctrl modifier: a letter becomes a command (Ctrl+C/V/X/A/Z/Y …) sent to the field.
   // While ctrl is physically held, stay engaged so several combos fire in a row;
   // a one-shot tap clears after this key.
-  if(ctrlOn&&reg.p&&/[a-z]/i.test(reg.p)){
+  if(ctrlOn&&reg.p&&/^[acvxzy]$/i.test(reg.p)){
+    // Only the letters the service actually maps (a/c/v/x/z/y) become combos —
+    // anything else falls through and TYPES, so a stuck/forgotten ctrl can never
+    // silently swallow the whole alphabet again.
     if(bridge&&bridge.keyCombo) bridge.keyCombo(reg.p.toLowerCase());
     if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
     ctrlUsed=true;
     if(!ctrlHeld) setCtrl(false);
+    refreshSugg();
     return;
   }
   if(keyMode==='letters'){
@@ -3369,9 +3398,7 @@ function autoSpaceComma(ch){
 /** Commit a punctuation char (used by the spacebar pull-gesture: right→',' left→'.'). */
 function typePunct(ch){
   fixLoneI();
-  const vw=curWord;              // 6e — capture AS TYPED before autocorrect
-  autocorrectWord();             // the spacebar pulls only type . and , — boundaries
-  vernObserve(vw);
+  acObserveBoundary();           // the spacebar pulls only type . and , — boundaries
   if(bridge) bridge.commitText(ch);
   typedBuffer+=ch; curWord='';
   autoSpaceComma(ch);
@@ -3463,6 +3490,10 @@ function doDeleteBack(){
   if(bridge) bridge.deleteBack();
   if(typedBuffer.length) typedBuffer=typedBuffer.slice(0,-1);
   if(curWord.length) curWord=curWord.slice(0,-1);
+  if(vernMaybeRevert()) return;          // backspace right after an autocorrect restores the original
+  // Crossing a word boundary left curWord empty while the buffer still ends in a
+  // word — resync so suggestions/accept work on what's actually there.
+  if(!curWord.length){ curWord=((typedBuffer.match(/[a-zA-Z']+$/)||[''])[0]).toLowerCase(); }
   // re-arm auto-cap: after deleting back to a sentence start / empty field, the
   // next letter should capitalise again (and drop shift mid-word).
   if(CFG.autocap){
@@ -3493,9 +3524,7 @@ function onFn(fn){
       if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('action');
       checkAutoCap(); refreshSugg(); return;
     }
-    const vw=curWord;            // 6e — capture AS TYPED, before autocorrect rewrites it
-    autocorrectWord();
-    vernObserve(vw);
+    acObserveBoundary();
     fixLoneI();
     // double-space → ". " (uses the synchronous local buffer, not the async field)
     if(CFG.dblspace&&/[^\s.!?]\s$/.test(typedBuffer)){
@@ -3509,9 +3538,7 @@ function onFn(fn){
   if(fn===BKSP)  { doDeleteBack(); return; }
   if(fn===ENTER) {
     if(handleListContinue()) return;
-    const vwE=curWord;           // 6e — capture AS TYPED before autocorrect
-    autocorrectWord();           // enter commits the sentence — correct like space does
-    vernObserve(vwE);
+    acObserveBoundary();         // enter commits the sentence — correct like space does
     if(bridge) bridge.pressEnter(); typedBuffer=''; curWord=''; checkAutoCap(); refreshSugg(); return;
   }
   if(fn===SHIFT) { setShift(!shiftOn); repaintKeys(); return; }
@@ -3723,11 +3750,14 @@ function applyConfig(cfg){
 /** Called by the service when a field (re)gains focus — clear the local typing
  *  buffer so autocap/suggestions start clean without reloading the keyboard. */
 function resetForNewField(){
-  typedBuffer=''; curWord=''; glidePath=[]; glideVisited=[];
+  typedBuffer=''; curWord=''; glidePath=[]; glideVisited=[]; lastAc=null;
   if(typeof clearGlideTrail==='function') clearGlideTrail();
   // Clear any sticky shift / caps-lock so they don't carry into a fresh field;
   // checkAutoCap() then re-enables shift only if the (empty) field wants a capital.
   shiftHeld=false;
+  ctrlHeld=false; ctrlUsed=false; altHeld=false; altUsed=false;
+  if(typeof setCtrl==='function') setCtrl(false);
+  if(typeof setAlt==='function') setAlt(false);
   if(capsLock && typeof setCapsLock==='function') setCapsLock(false);
   if(typeof setShift==='function') setShift(false);
   if(typeof checkAutoCap==='function') checkAutoCap();
@@ -3738,10 +3768,14 @@ window.resetForNewField=resetForNewField;
 /** Lightweight per-field update (NO full rebuild) used when the docked WebView is
  *  reused across input restarts — only flips the numpad / code mode if the field
  *  type actually changed, then resets the buffer. Avoids the on-send flash. */
-function onFieldStart(mode, code){
+function onFieldStart(mode, code, restarting){
   CFG.codeMode = !!code;
   if(mode==='num'){ if(keyMode!=='num') setMode('num'); }
   else if(keyMode==='num'){ setMode('letters'); }
+  // Chat apps restart input on every draft sync; wiping the buffers then froze
+  // the strip on the filler words mid-word. A restart of the SAME field keeps
+  // the live typing context — only a real field switch resets.
+  if(restarting===true||restarting==='true'){ if(typeof refreshSugg==='function') refreshSugg(); return; }
   resetForNewField();
 }
 window.onFieldStart=onFieldStart;
@@ -3988,6 +4022,7 @@ function closeMenu(){ if(menuEl) menuEl.classList.remove('show'); }
 /* ── build portrait keyboard ─────────────────────── */
 function buildPortrait(){
   glideCanvas=null; glideCtx=null; clearGlideTrail();
+  orbEngaged=false; glideActive=false;   // a rebuild orphans in-flight gestures — never leave them latched
   landPortActive=false;
   keyReg.length=0;
   numpadEl=null;   // canvas is being rebuilt; buildNumpad() will create fresh
@@ -4045,10 +4080,11 @@ function buildPortrait(){
     };
     shiftBtn.addEventListener('pointerdown',down);
     shiftBtn.addEventListener('pointerup',up);
-    // Don't drop shift on pointercancel — a second finger landing on a key used to
-    // cancel the shift pointer and break "hold shift + type". Keep shift engaged;
-    // it clears after the next key (one-shot) or when tapped again.
-    shiftBtn.addEventListener('pointercancel',()=>{});
+    // Don't drop shiftON on pointercancel — a second finger landing on a key used
+    // to cancel the shift pointer and break "hold shift + type". Keep shift engaged
+    // for the in-flight chord, but clear the HOLD flag so it one-shots instead of
+    // latching caps forever.
+    shiftBtn.addEventListener('pointercancel',()=>{ shiftHeld=false; });
   })();
   symBtn   =mkFicon('<span class="f123">?123</span>',()=>setMode('sym'));
   addLongPress(symBtn, showSymbols);   // hold ?123 → full symbol palette
@@ -4146,8 +4182,11 @@ function buildPortrait(){
     };
     ctrlBtn.addEventListener('pointerdown',down);
     ctrlBtn.addEventListener('pointerup',up);
-    // Keep ctrl engaged through a second-finger pointercancel so chords survive.
-    ctrlBtn.addEventListener('pointercancel',()=>{});
+    // A second-finger pointercancel must not break an in-flight chord, but the
+    // HOLD flag has to clear or ctrl latches on forever (dead keys, Ctrl+X field
+    // wipes). Keep ctrlOn (the chord fires as a one-shot and self-clears via
+    // pressKey's if(!ctrlHeld) setCtrl(false)); just drop the hold.
+    ctrlBtn.addEventListener('pointercancel',()=>{ ctrlHeld=false; });
   })();
   // alt — symbol shift. Tap = one-shot; tap again = off; hold = type many symbols.
   altBtn=document.createElement('div'); altBtn.className=modCls+' falt'; altBtn.textContent=modSym?'⌥':'alt';
@@ -4174,6 +4213,12 @@ function buildPortrait(){
     fstrip.appendChild(el);
   };
   placeFk(ctrlBtn,8); placeFk(altBtn,9);
+  // A rebuild mid-hold must not hide an engaged modifier (invisible stuck ctrl
+  // was the dead-keyboard bug) — restore the active classes the way the
+  // landscape builders do.
+  ctrlBtn.classList.toggle('active',ctrlOn);
+  altBtn.classList.toggle('active',altOn);
+  if(shiftBtn){ shiftBtn.classList.toggle('active',shiftOn); shiftBtn.classList.toggle('caps',capsLock); }
 
   // Faint separators between adjacent controls within each run (skip the centre gap).
   [[0,1],[1,2],[2,3],[6,7],[7,8],[8,9]].forEach(([a,b])=>{
@@ -4524,9 +4569,10 @@ function flipOneHandSide(){
    counter so a full pull scrolls through many. Thresholds are in CLIENT px
    (measured against the keyboard's on-screen rect) so the feel is identical
    across scales/one-handed widths. */
+let qpActivePull=false;   // one quick-pull at a time, across all icons
 function attachQuickPull(el,spec){
   let pid=null, sy=0, sx=0, engaged=false, everEngaged=false, idx=-2, items=[];
-  let ovEl=null, engagePx=60, stepPx=90;
+  let ovEl=null, engagePx=60, stepPx=90, engagedAt=0;
   el.style.touchAction='none';
   el.dataset.qp=spec.id;
   const label=spec.label||(x=>x);
@@ -4580,8 +4626,12 @@ function attachQuickPull(el,spec){
   function finish(commit){
     if(pid===null) return;
     try{ el.releasePointerCapture(pid); }catch(_){}
-    pid=null;
+    pid=null; qpActivePull=false;
     if(engaged){
+      // A stray down-flick engages and lifts in one motion — committing from
+      // that inserted clipboard text the user never saw. Require the overlay
+      // to have been visible for a beat before a lift can commit.
+      if(commit&&Date.now()-engagedAt<140) commit=false;
       if(commit&&idx>=0&&items[idx]!==undefined&&bridge){
         spec.commit(items[idx]);
         if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('action');
@@ -4591,7 +4641,8 @@ function attachQuickPull(el,spec){
     removeOverlay();
   }
   el.addEventListener('pointerdown',e=>{
-    if(pid!==null) return;
+    if(pid!==null||qpActivePull) return;
+    qpActivePull=true;
     pid=e.pointerId; sy=e.clientY; sx=e.clientX; engaged=false; everEngaged=false; idx=-2;
     items=spec.items()||[];
     if(spec.max) items=items.slice(0,spec.max);
@@ -4606,7 +4657,12 @@ function attachQuickPull(el,spec){
     if(e.pointerId!==pid) return;
     const dy=e.clientY-sy, dx=e.clientX-sx;
     if(!engaged){
-      if(dy>engagePx&&dy>Math.abs(dx)*0.8){ engaged=true; everEngaged=true; buildOverlay(); setIdx(items.length?0:-2); if(!items.length) paint(); }
+      if(dy>engagePx&&dy>Math.abs(dx)*0.8){
+        if(el._lpFired) return;                        // long-press already owns this touch
+        if(el._lpCancel) el._lpCancel();               // pulling cancels the pending long-press
+        engaged=true; everEngaged=true; engagedAt=Date.now();
+        buildOverlay(); setIdx(items.length?0:-2); if(!items.length) paint();
+      }
       return;
     }
     if(dy<=engagePx*0.55){ setIdx(-1); return; }    // back near the icon → cancel zone
@@ -4622,7 +4678,8 @@ function attachQuickPull(el,spec){
 /* Per-icon quick-pull specs. Insert-type specs commit via the bridge; the
    one-handed spec applies a mode instead. Shift keeps its own press logic
    (double-tap caps, hold-to-type) and gets no pull. */
-const qpInsert=t=>{ if(bridge) bridge.commitText(t); };
+const qpInsert=t=>{ if(!bridge) return; bridge.commitText(t);
+  typedBuffer+=t; curWord=((t.match(/[a-zA-Z']+$/)||[''])[0]).toLowerCase(); };
 const QP_SPECS={
   clips:{ id:'clips', max:3, items:()=>{ let c=[]; try{ c=JSON.parse((bridge&&bridge.clipHistory)?bridge.clipHistory():'[]')||[]; }catch(_){ c=[]; } return c; },
     commit:qpInsert, emptyText:'Nothing copied yet', emptyHint:'Copy text in any app and pull down here to paste it' },
@@ -4702,7 +4759,9 @@ function buildClipboard(){
     const del=document.createElement('div'); del.className='bbclip-del'; del.textContent='×';
     foot.append(len,del);
     card.append(t,foot);
-    const insert=()=>{ if(bridge) bridge.commitText(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); };
+    const insert=()=>{ if(bridge) bridge.commitText(txt);
+      typedBuffer+=txt; curWord=((txt.match(/[a-zA-Z']+$/)||[''])[0]).toLowerCase();
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); };
     const remove=()=>{ if(bridge&&bridge.clipDelete) bridge.clipDelete(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del'); buildClipboard(); };
     // Vertical swipes: up = insert, down = delete. Horizontal pans scroll the flow
     // (touch-action:pan-x), so only a clear vertical move is treated as a command.
@@ -4866,8 +4925,9 @@ window.showDraw=showDraw; window.showSign=showSign;
 /** Fire [fn] on a long-press of [el], suppressing the normal click that follows. */
 function addLongPress(el, fn){
   let t=0, fired=false;
-  const start=()=>{ fired=false; clearTimeout(t); t=setTimeout(()=>{ fired=true; fn(); }, 480); };
+  const start=()=>{ fired=false; el._lpFired=false; clearTimeout(t); t=setTimeout(()=>{ fired=true; el._lpFired=true; fn(); }, 480); };
   const cancel=()=>clearTimeout(t);
+  el._lpCancel=cancel;
   el.addEventListener('touchstart',start,{passive:true});
   el.addEventListener('touchend',cancel,{passive:true});
   el.addEventListener('touchmove',cancel,{passive:true});
@@ -5442,7 +5502,7 @@ function attachScrubClear(kb){
   },{passive:true});
   kb.addEventListener('pointermove',e=>{
     if(e.pointerId!==id) return;
-    if(orbEngaged||cursorModeOn){ id=-1; reversals=0; return; }   // ignore trackpad/cursor drags
+    if(orbEngaged||cursorModeOn||glideActive){ id=-1; reversals=0; return; }   // ignore trackpad/cursor/glide strokes
     const x=e.clientX, d=x-lastX; lastX=x;
     if(Math.abs(d)<4) return;
     const nd=d>0?1:-1;
