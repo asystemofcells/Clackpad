@@ -1474,6 +1474,7 @@ const CFG={
   glyphBright:1.0,           // keycap glyph brightness (opacity 0.3–1.0)
   glowColor:'#8E7BFF',       // secondary accent / glow colour (suggestions, orb, highlights)
   quickPullFx:'fog',         // quick-pull reveal: 'fog' (colorway mist) | 'glow' (always white) | 'material' (keycap-colour disc from centre)
+  vernacular:true,           // 6e — learn the user's own vernacular on-device (see vernObserve)
   iconGlow:true,             // function-strip/toolbar icons glow white on tap instead of turning violet
   capsBar:true,              // soft-plastic CAPS-lock LED bar below the spacebar
   capsMode:'caps',           // what the LED shows: 'caps' | 'battery' (level colour, pulses while charging)
@@ -1710,9 +1711,12 @@ function refreshSugg(){
   }
   const w=curWord.toLowerCase();
   // At rest (nothing typed) show common starters so the strip reads as intentional,
-  // matching the populated reference design rather than an empty bar.
+  // matching the populated reference design rather than an empty bar. The user's
+  // strongest learned words lead — their vernacular is the most personal starter.
   const REST=['the','and','you','that','have','for','with','this'];
-  let cands=w?suggestWords(w).slice(0,12):REST;
+  let cands;
+  if(w){ cands=suggestWords(w).slice(0,12); }
+  else { const own=vernPromoted().slice(0,2); cands=own.concat(REST.filter(x=>own.indexOf(x)<0)).slice(0,8); }
   // Fat-finger: offer the nearest adjacent-key word as a tappable suggestion
   // (NON-destructive — never auto-replaces) when what's typed isn't a known word.
   if(w && w.length>=3 && !wordSet().has(w)){
@@ -1793,9 +1797,18 @@ function emitChar(ch){
 const CODE_SYMS=['{','}','[',']','(',')',';',':','/','\\','`','=','<','>','&','|','!','_','"',"'"];
 const CODE_VARS={f:'false',t:'true',n:'null',u:'undefined',c:'const',l:'let',r:'return',i:'import',e:'export'};
 
-/** Candidate words for prefix [w] — dual-language interleave when enabled (6d). */
+/** Candidate words for prefix [w] — the user's own learned vernacular leads
+ *  (strongest first, capped so it never crowds out common words), then base
+ *  frequency order; dual-language interleave when enabled (6d). */
 function suggestWords(w){
-  const en=ACTIVE_WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
+  let en=ACTIVE_WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
+  const own=[];
+  LEARNED.forEach((n,x)=>{ if(n>=VERN_PROMOTE&&x!==w&&x.startsWith(w)) own.push([x,n]); });
+  if(own.length){
+    own.sort((a,b)=>b[1]-a[1]);
+    const lead=own.slice(0,3).map(x=>x[0]);
+    en=lead.concat(en.filter(x=>lead.indexOf(x)<0));
+  }
   if(!CFG.lang2||CFG.lang2==='off'||typeof WORDS2==='undefined'||!WORDS2.length) return en;
   const xx=WORDS2.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
   const out=[]; const n=Math.max(en.length,xx.length);
@@ -1861,17 +1874,77 @@ const KEY_ADJ={q:'wa',w:'qes',e:'wrd',r:'etf',t:'ryg',y:'tuh',u:'yij',i:'uok',o:
 const BASE_WORDS=Array.from(new Set(WORDS));
 let ACTIVE_WORDS=BASE_WORDS, ACTIVE_SET=new Set(BASE_WORDS), ACTIVE_RANK=null;
 let NO_CORRECT=new Set();
+
+/* ── Your Vernacular (6e) ── the keyboard learns how the USER actually writes,
+   fully on-device. Words typed that the stock dictionary doesn't know are
+   counted at word boundaries; after VERN_PROMOTE sightings they join the
+   suggestion pool and autocorrect leaves them alone — vernacular (AAVE,
+   Hinglish, community spellings, names, in-jokes) is treated as the user's
+   language, never as typos to stamp out. Persisted through the bridge as a
+   {word: count} JSON object; nothing is ever learned in password or
+   no-suggestion fields (fieldSensitive, pushed by the IME per field). */
+const VERN_PROMOTE=3, VERN_MAX=1200, VERN_RE=/^[a-z][a-z']{1,23}$/;
+let LEARNED=new Map(), fieldSensitive=false, vernSaveT=0;
+function vernLoad(){
+  LEARNED=new Map();
+  try{
+    const o=JSON.parse((bridge&&bridge.learnedWords)?bridge.learnedWords():'{}')||{};
+    for(const k in o){ const n=+o[k]; if(VERN_RE.test(k)&&n>0) LEARNED.set(k,Math.min(n,999)); }
+  }catch(_){}
+}
+/** Promoted learned words, strongest first. */
+function vernPromoted(){
+  const out=[];
+  LEARNED.forEach((n,w)=>{ if(n>=VERN_PROMOTE) out.push([w,n]); });
+  out.sort((a,b)=>b[1]-a[1]);
+  return out.map(x=>x[0]);
+}
+function vernSave(){
+  clearTimeout(vernSaveT);
+  vernSaveT=setTimeout(()=>{
+    if(!bridge||!bridge.saveLearnedWords) return;
+    const o={}; LEARNED.forEach((n,w)=>{ o[w]=n; });
+    try{ bridge.saveLearnedWords(JSON.stringify(o)); }catch(_){}
+  },1200);
+}
+/** Word boundary hit: count the word AS TYPED (pre-autocorrect), promote at
+ *  threshold. Reinforces already-learned words so ranking tracks real use. */
+function vernObserve(rawWord){
+  if(CFG.vernacular===false||fieldSensitive||!rawWord) return;
+  const w=rawWord.toLowerCase();
+  if(!VERN_RE.test(w)) return;
+  if(ACTIVE_SET.has(w)&&!LEARNED.has(w)) return;   // dictionary already knows it
+  const n=(LEARNED.get(w)||0)+1;
+  LEARNED.set(w,Math.min(n,999));
+  if(n===VERN_PROMOTE){
+    applyDict();                                    // joins suggestions + autocorrect shield
+    if(typeof flashMsg==='function') flashMsg('Learned “'+w+'”');
+  }
+  if(LEARNED.size>VERN_MAX){                        // evict the coldest entries
+    const es=[...LEARNED.entries()].sort((a,b)=>a[1]-b[1]);
+    for(let i=0;i<es.length-1000;i++) LEARNED.delete(es[i][0]);
+  }
+  vernSave();
+}
+/** Pushed by the IME on every field start: true for password/no-suggestion
+ *  fields, where nothing may be learned. */
+function setFieldSensitive(b){ fieldSensitive=(b===true||b==='true'); }
+
 function applyDict(){
   const packs=(CFG.dictPacks||'').split(',').map(s=>s.trim()).filter(Boolean);
   const mine=(CFG.userWords||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
   const seen=new Set(BASE_WORDS); const extra=[];
   mine.forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } });   // personal words first
+  vernPromoted().forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } });   // learned vernacular next
   packs.forEach(p=>{ (DICT_PACKS[p]||[]).forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } }); });
   ACTIVE_WORDS=extra.length?BASE_WORDS.concat(extra):BASE_WORDS;
   ACTIVE_SET=new Set(ACTIVE_WORDS);
   ACTIVE_RANK=null;   // lazily rebuilt by wordRank()
   WORD_SET=ACTIVE_SET;
   NO_CORRECT=new Set((CFG.noCorrect||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean));
+  // The typo map must never touch learned vernacular either (dict membership
+  // alone doesn't stop TYPO[w], which is checked first in correctionFor).
+  vernPromoted().forEach(w=>NO_CORRECT.add(w));
 }
 /** Frequency rank (lower = more common) for a word, by its index in ACTIVE_WORDS. */
 function wordRank(w){
@@ -2268,6 +2341,7 @@ function pressKey(reg, forceUpper){
   if(reg.isPunc){
     fixLoneI();
     if(autoPairHandle(reg.p)){ checkAutoCap(); refreshSugg(); return; }
+    vernObserve(curWord);        // 6e — punctuation ends the word as typed
     if(bridge) bridge.commitText(reg.p);
     typedBuffer+=reg.p; curWord=''; autoSpaceComma(reg.p); checkAutoCap(); refreshSugg(); return;
   }
@@ -2474,7 +2548,9 @@ function onFn(fn){
       if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('action');
       checkAutoCap(); refreshSugg(); return;
     }
+    const vw=curWord;            // 6e — capture AS TYPED, before autocorrect rewrites it
     autocorrectWord();
+    vernObserve(vw);
     fixLoneI();
     // double-space → ". " (uses the synchronous local buffer, not the async field)
     if(CFG.dblspace&&/[^\s.!?]\s$/.test(typedBuffer)){
@@ -2488,6 +2564,7 @@ function onFn(fn){
   if(fn===BKSP)  { doDeleteBack(); return; }
   if(fn===ENTER) {
     if(handleListContinue()) return;
+    vernObserve(curWord);        // 6e — enter is a word boundary too
     if(bridge) bridge.pressEnter(); typedBuffer=''; curWord=''; checkAutoCap(); refreshSugg(); return;
   }
   if(fn===SHIFT) { setShift(!shiftOn); repaintKeys(); return; }
@@ -2680,6 +2757,7 @@ function applyConfig(cfg){
   const LANG_DICTS={hi:WORDS_HI,es:WORDS_ES,fr:WORDS_FR,de:WORDS_DE,it:WORDS_IT,pt:WORDS_PT,
     nl:WORDS_NL,pl:WORDS_PL,tr:WORDS_TR,id:WORDS_ID,ro:WORDS_RO};
   WORDS2 = LANG_DICTS[CFG.lang2] || [];   // 6d second-language suggestions
+  vernLoad();                             // 6e — refresh the learned lexicon from the bridge
   applyDict();                            // compose base + add-on dictionary packs
   applyColorway(CFG.colorway);
   applyFretColorway(CFG.fretColorway);

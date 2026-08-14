@@ -474,6 +474,22 @@ class HorizKeebService : InputMethodService() {
             saveClipHistory()
         }
 
+        /* ── Your Vernacular (6e) — on-device learned lexicon ── */
+
+        /** The learned personal lexicon as a JSON object {word: count}. */
+        @JavascriptInterface
+        fun learnedWords(): String = prefs().getString("learned_words", "{}") ?: "{}"
+
+        /** Persist the learned lexicon. Validated as a JSON object and size-capped
+            so a misbehaving page can't bloat prefs. On-device only — this never
+            leaves SharedPreferences. */
+        @JavascriptInterface
+        fun saveLearnedWords(json: String) {
+            if (json.length > 65536) return
+            if (runCatching { org.json.JSONObject(json) }.isFailure) return
+            prefs().edit().putString("learned_words", json).apply()
+        }
+
         /** Open the Horizkeeb settings screen from the toolbar gear / Resize. */
         @JavascriptInterface
         fun openSettings() {
@@ -955,6 +971,23 @@ class HorizKeebService : InputMethodService() {
         }
     }
 
+    /** True for fields where nothing may be learned or suggested from what the
+     *  user types: any password variation, or a field that asked for no
+     *  suggestions. Gates vernacular learning (6e). */
+    private fun isSensitiveField(ei: EditorInfo?): Boolean {
+        val t = ei?.inputType ?: 0
+        val cls = t and android.text.InputType.TYPE_MASK_CLASS
+        val varn = t and android.text.InputType.TYPE_MASK_VARIATION
+        val textPw = cls == android.text.InputType.TYPE_CLASS_TEXT && (
+            varn == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+            varn == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+            varn == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
+        val numPw = cls == android.text.InputType.TYPE_CLASS_NUMBER &&
+            varn == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        val noSugg = (t and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+        return textPw || numPw || noSugg
+    }
+
     /** Push the focused field's action to JS so the Enter key shows the right glyph. */
     private fun pushFieldAction(info: EditorInfo?) {
         val fa = fieldActionName(info)
@@ -1091,6 +1124,8 @@ class HorizKeebService : InputMethodService() {
         }
         // Tell the keyboard the field's action so the Enter key shows the right glyph.
         pushFieldAction(info)
+        // 6e — vernacular learning must stay off in password/no-suggestion fields.
+        jsCall("setFieldSensitive", isSensitiveField(info).toString())
         // Pointer service may have become available / authorised since onCreate.
         val dm = resources.displayMetrics
         ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)

@@ -645,6 +645,41 @@ class SettingsActivity : Activity() {
         notifyChanged()
     }
 
+    /** Learned-vernacular chips, strongest first; tapping one forgets it (6e). */
+    private fun vernacularWordList(d: Float): View {
+        val learned = runCatching { org.json.JSONObject(prefs.getString("learned_words", "{}") ?: "{}") }
+            .getOrDefault(org.json.JSONObject())
+        if (learned.length() == 0) {
+            return TextView(this).apply {
+                text = "Nothing learned yet — just keep typing the way you talk."
+                setTextColor(Color.parseColor("#8a84a8")); textSize = 13f
+                setPadding((4*d).toInt(), (6*d).toInt(), (4*d).toInt(), (10*d).toInt())
+            }
+        }
+        val words = learned.keys().asSequence().toList()
+            .sortedByDescending { learned.optInt(it, 0) }.take(60)
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (6*d).toInt(), 0, (10*d).toInt()) }
+        words.forEach { w ->
+            row.addView(TextView(this).apply {
+                text = "$w  ×"; textSize = 14f; setTextColor(FG); isClickable = true
+                setBackgroundColor(CARD)
+                setPadding((12*d).toInt(), (8*d).toInt(), (12*d).toInt(), (8*d).toInt())
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                lp.rightMargin = (8*d).toInt(); layoutParams = lp
+                setOnClickListener {
+                    learned.remove(w)
+                    prefs.edit().putString("learned_words", learned.toString()).apply()
+                    notifyChanged(); reRenderSection()
+                }
+            })
+        }
+        scroller.addView(row)
+        return scroller
+    }
+
     /** Horizontal emoji palette; tapping one drops it onto the chin (centred). */
     private fun stickerPalette(d: Float): View {
         val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
@@ -1088,6 +1123,23 @@ class SettingsActivity : Activity() {
         add(boolCar("Tech & coding terms", "dict_tech", false, d, "api, async, kotlin, webhook, endpoint…"))
         add(boolCar("Internet slang", "dict_slang", false, d, "lol, tbh, lowkey, ngl, vibe…"))
         add(boolCar("Common names", "dict_names", false, d, "Stops everyday first names being autocorrected."))
+
+        add(sectionHeader("Your Vernacular", d))
+        add(hint("Clackpad learns the words YOU actually use — vernacular, community spellings, " +
+            "names, in-jokes. Type a word it doesn't know three times and it joins your suggestions, " +
+            "and autocorrect stops \"fixing\" it. Your language is language, not slang to be stamped out. " +
+            "Everything stays on this device; nothing is learned in password fields.", d))
+        add(boolCar("Learn my vernacular", "vernacular_on", true, d,
+            "Off pauses learning; words already learned keep working. Tap a learned word below to forget it."))
+        add(vernacularWordList(d))
+        run {
+            val learned = runCatching { org.json.JSONObject(prefs.getString("learned_words", "{}") ?: "{}") }
+                .getOrDefault(org.json.JSONObject())
+            if (learned.length() > 0) add(actionButton("Forget all ${learned.length()} learned words", d) {
+                prefs.edit().putString("learned_words", "{}").apply()
+                notifyChanged(); reRenderSection()
+            })
+        }
 
         add(sectionHeader("Personal Dictionary", d))
         add(hint("Your own words, one per line. They appear in suggestions and are never auto-corrected. On-device only.", d))
