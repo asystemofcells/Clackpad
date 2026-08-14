@@ -1716,7 +1716,7 @@ function refreshSugg(){
   const REST=['the','and','you','that','have','for','with','this'];
   let cands;
   if(w){ cands=suggestWords(w).slice(0,12); }
-  else { const own=vernPromoted().slice(0,2); cands=own.concat(REST.filter(x=>own.indexOf(x)<0)).slice(0,8); }
+  else { const own=vernAppOff()?[]:vernPromoted().slice(0,2); cands=own.concat(REST.filter(x=>own.indexOf(x)<0)).slice(0,8); }
   // Fat-finger: offer the nearest adjacent-key word as a tappable suggestion
   // (NON-destructive — never auto-replaces) when what's typed isn't a known word.
   if(w && w.length>=3 && !wordSet().has(w)){
@@ -1803,7 +1803,7 @@ const CODE_VARS={f:'false',t:'true',n:'null',u:'undefined',c:'const',l:'let',r:'
 function suggestWords(w){
   let en=ACTIVE_WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
   const own=[];
-  LEARNED.forEach((n,x)=>{ if(n>=VERN_PROMOTE&&x!==w&&x.startsWith(w)) own.push([x,n]); });
+  if(!vernAppOff()) LEARNED.forEach((n,x)=>{ if(n>=VERN_PROMOTE&&x!==w&&x.startsWith(w)) own.push([x,n+(LEARNED_APP.get(x)||0)*3]); });
   if(own.length){
     own.sort((a,b)=>b[1]-a[1]);
     const lead=own.slice(0,3).map(x=>x[0]);
@@ -1883,19 +1883,48 @@ let NO_CORRECT=new Set();
    language, never as typos to stamp out. Persisted through the bridge as a
    {word: count} JSON object; nothing is ever learned in password or
    no-suggestion fields (fieldSensitive, pushed by the IME per field). */
-const VERN_PROMOTE=3, VERN_MAX=1200, VERN_RE=/^[a-z][a-z']{1,23}$/;
-let LEARNED=new Map(), fieldSensitive=false, vernSaveT=0;
+const VERN_PROMOTE=3, VERN_MAX=1200, VERN_APP_MAX=400, VERN_RE=/^[a-z][a-z']{1,23}$/;
+/* The lexicon is scoped per LANGUAGE and per APP:
+   VERN_STORE = { _offApps:[pkg…],                 // apps where the layer is paused
+                  "<lang>":        {word:count},   // language-wide counts (promotion)
+                  "<lang>@<pkg>":  {word:count} }  // this app's own usage (ranking) }
+   LEARNED / LEARNED_APP are live Map views of the ACTIVE buckets; vernFlush()
+   writes them back into VERN_STORE before any rebind or save. */
+let VERN_STORE={}, LEARNED=new Map(), LEARNED_APP=new Map();
+let fieldApp='', fieldSensitive=false, vernSaveT=0;
+function vernLang(){ return (CFG.lang2&&CFG.lang2!=='off')?CFG.lang2:'en'; }
+function vernAppOff(){ return !!(fieldApp&&Array.isArray(VERN_STORE._offApps)&&VERN_STORE._offApps.indexOf(fieldApp)>=0); }
+function vernBucket(key){
+  const m=new Map(), o=VERN_STORE[key];
+  if(o&&typeof o==='object') for(const k in o){ const n=+o[k]; if(VERN_RE.test(k)&&n>0) m.set(k,Math.min(n,999)); }
+  return m;
+}
+function vernFlush(){
+  const put=(key,map)=>{ if(!map.size){ delete VERN_STORE[key]; return; } const o={}; map.forEach((n,w)=>{ o[w]=n; }); VERN_STORE[key]=o; };
+  put(vernLang(),LEARNED);
+  if(fieldApp) put(vernLang()+'@'+fieldApp,LEARNED_APP);
+}
+function vernRebind(){
+  LEARNED=vernBucket(vernLang());
+  LEARNED_APP=fieldApp?vernBucket(vernLang()+'@'+fieldApp):new Map();
+}
 function vernLoad(){
-  LEARNED=new Map();
+  VERN_STORE={};
   try{
     const o=JSON.parse((bridge&&bridge.learnedWords)?bridge.learnedWords():'{}')||{};
-    for(const k in o){ const n=+o[k]; if(VERN_RE.test(k)&&n>0) LEARNED.set(k,Math.min(n,999)); }
-  }catch(_){}
+    let flat=true;
+    for(const k in o){ if(typeof o[k]!=='number'){ flat=false; break; } }
+    if(flat&&Object.keys(o).length){ VERN_STORE={en:o}; }   // migrate the v1 flat store
+    else if(o&&typeof o==='object') VERN_STORE=o;
+    if(!Array.isArray(VERN_STORE._offApps)) VERN_STORE._offApps=[];
+  }catch(_){ VERN_STORE={_offApps:[]}; }
+  vernRebind();
 }
-/** Promoted learned words, strongest first. */
+/** Promoted learned words for the ACTIVE language, strongest first — this app's
+ *  own usage outranks language-wide counts so each app leads with its voice. */
 function vernPromoted(){
   const out=[];
-  LEARNED.forEach((n,w)=>{ if(n>=VERN_PROMOTE) out.push([w,n]); });
+  LEARNED.forEach((n,w)=>{ if(n>=VERN_PROMOTE) out.push([w,n+(LEARNED_APP.get(w)||0)*3]); });
   out.sort((a,b)=>b[1]-a[1]);
   return out.map(x=>x[0]);
 }
@@ -1903,39 +1932,82 @@ function vernSave(){
   clearTimeout(vernSaveT);
   vernSaveT=setTimeout(()=>{
     if(!bridge||!bridge.saveLearnedWords) return;
-    const o={}; LEARNED.forEach((n,w)=>{ o[w]=n; });
-    try{ bridge.saveLearnedWords(JSON.stringify(o)); }catch(_){}
+    vernFlush();
+    try{ bridge.saveLearnedWords(JSON.stringify(VERN_STORE)); }catch(_){}
   },1200);
 }
-/** Word boundary hit: count the word AS TYPED (pre-autocorrect), promote at
- *  threshold. Reinforces already-learned words so ranking tracks real use. */
+/** Word boundary hit: count the word AS TYPED (pre-autocorrect) in both the
+ *  language bucket (promotion) and this app's bucket (ranking). */
 function vernObserve(rawWord){
-  if(CFG.vernacular===false||fieldSensitive||!rawWord) return;
+  if(CFG.vernacular===false||fieldSensitive||vernAppOff()||!rawWord) return;
   const w=rawWord.toLowerCase();
   if(!VERN_RE.test(w)) return;
   if(ACTIVE_SET.has(w)&&!LEARNED.has(w)) return;   // dictionary already knows it
   const n=(LEARNED.get(w)||0)+1;
   LEARNED.set(w,Math.min(n,999));
+  if(fieldApp) LEARNED_APP.set(w,Math.min((LEARNED_APP.get(w)||0)+1,999));
   if(n===VERN_PROMOTE){
     applyDict();                                    // joins suggestions + autocorrect shield
     if(typeof flashMsg==='function') flashMsg('Learned “'+w+'”');
   }
-  if(LEARNED.size>VERN_MAX){                        // evict the coldest entries
-    const es=[...LEARNED.entries()].sort((a,b)=>a[1]-b[1]);
-    for(let i=0;i<es.length-1000;i++) LEARNED.delete(es[i][0]);
-  }
+  const evict=(map,cap,keep)=>{ if(map.size>cap){ const es=[...map.entries()].sort((a,b)=>a[1]-b[1]); for(let i=0;i<es.length-keep;i++) map.delete(es[i][0]); } };
+  evict(LEARNED,VERN_MAX,1000); evict(LEARNED_APP,VERN_APP_MAX,300);
   vernSave();
 }
 /** Pushed by the IME on every field start: true for password/no-suggestion
  *  fields, where nothing may be learned. */
 function setFieldSensitive(b){ fieldSensitive=(b===true||b==='true'); }
+/** Pushed by the IME on every field start: the app being typed into. Rebinds
+ *  the app bucket and re-applies the per-app vernacular pause. */
+function setFieldApp(pkg){
+  vernFlush();
+  fieldApp=(typeof pkg==='string')?pkg:'';
+  vernRebind();
+  applyDict();
+}
+/** Flick UP from the spacebar: pause/resume the vernacular layer in THIS app —
+ *  paused means no learning here and suggestions/autocorrect treat the learned
+ *  lexicon as off, so formal apps stay formal. */
+function vernToggleApp(){
+  if(!fieldApp){ if(typeof flashMsg==='function') flashMsg('Vernacular: no app in focus'); return; }
+  if(!Array.isArray(VERN_STORE._offApps)) VERN_STORE._offApps=[];
+  const i=VERN_STORE._offApps.indexOf(fieldApp);
+  if(i>=0) VERN_STORE._offApps.splice(i,1); else VERN_STORE._offApps.push(fieldApp);
+  applyDict();
+  if(typeof flashMsg==='function') flashMsg(i>=0?'Vernacular ON in this app':'Vernacular paused in this app');
+  if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+  vernSave();
+}
+/** Pull DOWN from the spacebar: toggle the second suggestion language between
+ *  off and the last one used (set the language itself in Clackpad Config). */
+const LANG_NAMES={hi:'Hindi',es:'Español',fr:'Français',de:'Deutsch',it:'Italiano',pt:'Português'};
+function langSwitch(){
+  const cur=CFG.lang2||'off';
+  let next;
+  if(cur!=='off'){ CFG._lastLang2=cur; next='off'; }
+  else {
+    next=CFG._lastLang2||((bridge&&bridge.lastLang2)?bridge.lastLang2():'')||'';
+    if(!next||!LANG_NAMES[next]){ if(typeof flashMsg==='function') flashMsg('Pick a second language in Clackpad Config'); return; }
+  }
+  vernFlush();                 // flush the OLD language's buckets before the key changes
+  CFG.lang2=next;
+  WORDS2=(typeof LANG_DICTS!=='undefined'&&LANG_DICTS[next])||[];
+  if(bridge&&bridge.setLang2) bridge.setLang2(next);
+  vernRebind(); applyDict();
+  if(typeof flashMsg==='function') flashMsg(next==='off'?'Suggestions: English only':'Suggestions: English + '+LANG_NAMES[next]);
+  if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+  refreshSugg();
+}
 
 function applyDict(){
   const packs=(CFG.dictPacks||'').split(',').map(s=>s.trim()).filter(Boolean);
   const mine=(CFG.userWords||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
   const seen=new Set(BASE_WORDS); const extra=[];
   mine.forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } });   // personal words first
-  vernPromoted().forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } });   // learned vernacular next
+  // Learned vernacular joins ONLY where the layer is live for this app — a
+  // paused app treats the lexicon as absent (autocorrect acts normally there).
+  const vernOn=!vernAppOff();
+  if(vernOn) vernPromoted().forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } });
   packs.forEach(p=>{ (DICT_PACKS[p]||[]).forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } }); });
   ACTIVE_WORDS=extra.length?BASE_WORDS.concat(extra):BASE_WORDS;
   ACTIVE_SET=new Set(ACTIVE_WORDS);
@@ -1944,7 +2016,7 @@ function applyDict(){
   NO_CORRECT=new Set((CFG.noCorrect||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean));
   // The typo map must never touch learned vernacular either (dict membership
   // alone doesn't stop TYPO[w], which is checked first in correctionFor).
-  vernPromoted().forEach(w=>NO_CORRECT.add(w));
+  if(vernOn) vernPromoted().forEach(w=>NO_CORRECT.add(w));
 }
 /** Frequency rank (lower = more common) for a word, by its index in ACTIVE_WORDS. */
 function wordRank(w){
@@ -2973,6 +3045,14 @@ function mkBBkey(opt){
     // Spacebar pull-gesture: drag right → comma, drag left → period.
     if(fn==='space' && Math.abs(dx)>=28 && Math.abs(dx)>Math.abs(dy)){
       typePunct(dx>0?',':'.'); return;
+    }
+    // Spacebar VERTICAL pulls (6e): down → second-language toggle, up → pause/
+    // resume the vernacular layer in this app. The vertical axis was free (the
+    // horizontal pulls above own comma/period), so the biggest key carries the
+    // quick toggles without touching glide typing or the two-finger gestures.
+    if(fn==='space' && Math.abs(dy)>=34 && Math.abs(dy)>Math.abs(dx)){
+      if(dy>0) langSwitch(); else vernToggleApp();
+      return;
     }
     if(!portEmoji && altGestureFire(reg, dist, held)) return;
     if(dist<14){

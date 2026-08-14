@@ -645,23 +645,41 @@ class SettingsActivity : Activity() {
         notifyChanged()
     }
 
-    /** Learned-vernacular chips, strongest first; tapping one forgets it (6e). */
-    private fun vernacularWordList(d: Float): View {
-        val learned = runCatching { org.json.JSONObject(prefs.getString("learned_words", "{}") ?: "{}") }
+    /** The learned store is scoped: {_offApps:[…], "<lang>":{word:count},
+     *  "<lang>@<pkg>":{word:count}}. Word buckets are the keys that aren't
+     *  metadata; language-wide buckets are the ones without an @. */
+    private fun vernacularStore(): org.json.JSONObject =
+        runCatching { org.json.JSONObject(prefs.getString("learned_words", "{}") ?: "{}") }
             .getOrDefault(org.json.JSONObject())
-        if (learned.length() == 0) {
+
+    /** Distinct learned words across all language buckets, summed counts. */
+    private fun vernacularWords(store: org.json.JSONObject): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        for (key in store.keys()) {
+            if (key.startsWith("_") || key.contains("@")) continue
+            val bucket = store.optJSONObject(key) ?: continue
+            for (w in bucket.keys()) out[w] = (out[w] ?: 0) + bucket.optInt(w, 0)
+        }
+        return out
+    }
+
+    /** Learned-vernacular chips, strongest first; tapping one forgets it from
+     *  every language and app bucket (6e). */
+    private fun vernacularWordList(d: Float): View {
+        val store = vernacularStore()
+        val words = vernacularWords(store)
+        if (words.isEmpty()) {
             return TextView(this).apply {
                 text = "Nothing learned yet — just keep typing the way you talk."
                 setTextColor(Color.parseColor("#8a84a8")); textSize = 13f
                 setPadding((4*d).toInt(), (6*d).toInt(), (4*d).toInt(), (10*d).toInt())
             }
         }
-        val words = learned.keys().asSequence().toList()
-            .sortedByDescending { learned.optInt(it, 0) }.take(60)
+        val top = words.entries.sortedByDescending { it.value }.take(60).map { it.key }
         val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
             setPadding(0, (6*d).toInt(), 0, (10*d).toInt()) }
-        words.forEach { w ->
+        top.forEach { w ->
             row.addView(TextView(this).apply {
                 text = "$w  ×"; textSize = 14f; setTextColor(FG); isClickable = true
                 setBackgroundColor(CARD)
@@ -670,8 +688,11 @@ class SettingsActivity : Activity() {
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 lp.rightMargin = (8*d).toInt(); layoutParams = lp
                 setOnClickListener {
-                    learned.remove(w)
-                    prefs.edit().putString("learned_words", learned.toString()).apply()
+                    for (key in store.keys().asSequence().toList()) {
+                        if (key.startsWith("_")) continue
+                        store.optJSONObject(key)?.remove(w)
+                    }
+                    prefs.edit().putString("learned_words", store.toString()).apply()
                     notifyChanged(); reRenderSection()
                 }
             })
@@ -1110,7 +1131,8 @@ class SettingsActivity : Activity() {
         add(boolCar("Auto-replace spelling mistakes", "autocorrect_on", true, d, "Corrects typos on space. Tune how boldly it acts below."))
         add(boolCar("Auto-close brackets", "auto_pair", true, d, "Typing ( [ { drops in the matching closer; typing the closer when it's next steps over it."))
         add(boolCar("Continue lists", "list_continue", true, d, "Enter inside a bullet/numbered list adds the next marker; an empty marker ends it."))
-        add(hint("Tip: the spacebar is full-width. Pull it RIGHT for a comma, LEFT for a period.", d))
+        add(hint("Tip: the spacebar is full-width. Pull it RIGHT for a comma, LEFT for a period, " +
+            "DOWN to toggle the second suggestion language, UP to pause your vernacular in this app.", d))
 
         add(carSelect("Correction strength", "ac_strength", "balanced", listOf(
             Opt("gentle","Gentle", seg = "Soft"),
@@ -1129,13 +1151,16 @@ class SettingsActivity : Activity() {
             "names, in-jokes. Type a word it doesn't know three times and it joins your suggestions, " +
             "and autocorrect stops \"fixing\" it. Your language is language, not slang to be stamped out. " +
             "Everything stays on this device; nothing is learned in password fields.", d))
+        add(hint("The lexicon is kept per language, and each app builds its own voice: what you type " +
+            "most in an app leads that app's suggestions. Quick toggles live on the spacebar — " +
+            "flick UP to pause/resume your vernacular in the current app, pull DOWN to switch the " +
+            "second suggestion language on and off.", d))
         add(boolCar("Learn my vernacular", "vernacular_on", true, d,
-            "Off pauses learning; words already learned keep working. Tap a learned word below to forget it."))
+            "Off pauses learning everywhere; words already learned keep working. Tap a learned word below to forget it."))
         add(vernacularWordList(d))
         run {
-            val learned = runCatching { org.json.JSONObject(prefs.getString("learned_words", "{}") ?: "{}") }
-                .getOrDefault(org.json.JSONObject())
-            if (learned.length() > 0) add(actionButton("Forget all ${learned.length()} learned words", d) {
+            val n = vernacularWords(vernacularStore()).size
+            if (n > 0) add(actionButton("Forget all $n learned words", d) {
                 prefs.edit().putString("learned_words", "{}").apply()
                 notifyChanged(); reRenderSection()
             })

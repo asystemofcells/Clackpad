@@ -490,6 +490,22 @@ class HorizKeebService : InputMethodService() {
             prefs().edit().putString("learned_words", json).apply()
         }
 
+        /** Persist the second-language pick from the spacebar pull-down; when
+            switching OFF, remember the language so the gesture can toggle back. */
+        @JavascriptInterface
+        fun setLang2(v: String) {
+            if (v !in setOf("off", "hi", "es", "fr", "de", "it", "pt")) return
+            val p = prefs()
+            val cur = p.getString("lang2", "off") ?: "off"
+            val e = p.edit().putString("lang2", v)
+            if (cur != "off" && v == "off") e.putString("lang2_last", cur)
+            e.apply()
+        }
+
+        /** The last non-off second language, for the spacebar toggle-back. */
+        @JavascriptInterface
+        fun lastLang2(): String = prefs().getString("lang2_last", "") ?: ""
+
         /** Open the Horizkeeb settings screen from the toolbar gear / Resize. */
         @JavascriptInterface
         fun openSettings() {
@@ -1124,8 +1140,10 @@ class HorizKeebService : InputMethodService() {
         }
         // Tell the keyboard the field's action so the Enter key shows the right glyph.
         pushFieldAction(info)
-        // 6e — vernacular learning must stay off in password/no-suggestion fields.
+        // 6e — vernacular learning must stay off in password/no-suggestion fields,
+        // and the lexicon is scoped per app: tell JS whose field this is.
         jsCall("setFieldSensitive", isSensitiveField(info).toString())
+        jsCall("setFieldApp", jsStr(info?.packageName ?: ""))
         // Pointer service may have become available / authorised since onCreate.
         val dm = resources.displayMetrics
         ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
