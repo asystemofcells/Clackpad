@@ -953,8 +953,44 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   border:1px solid rgba(142,123,255,.20);
   border-radius:6px;
 }
-.bbrbn-item:active,.bbrbn-item:not(.empty):hover{background:rgba(142,123,255,.18);}
+.bbrbn-item:active{background:rgba(142,123,255,.18);}
+/* Hover feedback only where hover exists — on touch, :hover STICKS after a tap
+   and left a ghost blob behind the last-touched chip. */
+@media(hover:hover){ .bbrbn-item:not(.empty):hover{background:rgba(142,123,255,.18);} }
 .bbrbn-sep{width:1px;align-self:stretch;background:rgba(255,255,255,.07);margin:10px 0;}
+/* Glide pick (word + alternates): PLAIN text separated by a clear divider — the
+   pill/circle backgrounds read as smudges behind the two options. */
+.bbrbn.glidepick .bbrbn-item,.bbrbn.glidepick .bbrbn-item.primary{background:none;border:none;}
+.bbrbn.glidepick .bbrbn-item.primary{color:var(--v);font-weight:700;}
+.bbrbn.glidepick .bbrbn-item:active{background:rgba(142,123,255,.12);}
+.bbrbn.glidepick .bbrbn-sep{background:rgba(255,255,255,.22);margin:14px 0;}
+/* Spacebar status glyphs (6e): current language pair + vernacular state. Subtle
+   by design — etched into the cap, not competing with the metal. Toggleable
+   (CFG.stateGlyphs). The ✱ dims when vernacular is paused in this app. */
+/* Spacebar slide-reveal: pulling the cap slides it physically aside, exposing a
+   solid accent well underneath with a white glyph for what the pull does —
+   comma/period sideways, language down, vernacular up. Brightens once the pull
+   passes the trigger threshold ("release to fire"). */
+.bbsp-well{position:absolute;display:none;align-items:center;justify-content:center;z-index:1;
+  border-radius:13px;background:var(--v);color:#fff;font-weight:700;font-size:46px;
+  letter-spacing:.06em;overflow:hidden;box-shadow:inset 0 4px 14px rgba(0,0,0,.35);}
+.bbsp-well.show{display:flex;}
+.bbsp-well.armed{filter:brightness(1.18);}
+.bbspace.sliding{transition:none;z-index:6;}
+.bbspace.snapback{transition:transform .16s cubic-bezier(.2,.9,.3,1);}
+.bbsp-status{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:30px;
+  pointer-events:none;color:rgba(235,235,245,.34);font-size:30px;font-weight:600;letter-spacing:.10em;}
+.bbsp-status .vern{font-size:34px;letter-spacing:0;}
+.bbsp-status .vern.on{color:var(--v);opacity:.8;}
+.bbsp-status .vern.paused{opacity:.28;}
+/* One-time offer to repurpose the dead mouse-click buttons (no Shizuku). */
+.tp-ask{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:99;background:#15151c;
+  border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:22px 26px;max-width:72%;
+  box-shadow:0 12px 40px rgba(0,0,0,.6);color:#e6e6ee;font-size:26px;line-height:1.35;}
+.tp-ask .row{display:flex;gap:16px;margin-top:20px;justify-content:flex-end;}
+.tp-ask .btn{padding:12px 22px;border-radius:12px;background:#26262e;border:1px solid rgba(255,255,255,.12);cursor:pointer;}
+.tp-ask .btn:active{filter:brightness(1.3);}
+.tp-ask .btn.pri{background:linear-gradient(180deg,#6f5fd6,#4a3fae);border-color:rgba(142,123,255,.5);}
 /* scrolling suggestion/emoji strip with dock magnification (design 2026-06-24) */
 .bbrbn.sc{display:block;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);
@@ -1474,6 +1510,9 @@ const CFG={
   glyphBright:1.0,           // keycap glyph brightness (opacity 0.3–1.0)
   glowColor:'#8E7BFF',       // secondary accent / glow colour (suggestions, orb, highlights)
   quickPullFx:'fog',         // quick-pull reveal: 'fog' (colorway mist) | 'glow' (always white) | 'material' (keycap-colour disc from centre)
+  vernacular:true,           // 6e — learn the user's own vernacular on-device (see vernObserve)
+  stateGlyphs:false,         // OPT-IN etched status glyphs (the slide-reveal well is default feedback)
+  tpClickMode:'',            // trackpad click buttons: '' ask-when-useless | 'mouse' | 'shortcuts'
   iconGlow:true,             // function-strip/toolbar icons glow white on tap instead of turning violet
   capsBar:true,              // soft-plastic CAPS-lock LED bar below the spacebar
   capsMode:'caps',           // what the LED shows: 'caps' | 'battery' (level colour, pulses while charging)
@@ -1710,9 +1749,12 @@ function refreshSugg(){
   }
   const w=curWord.toLowerCase();
   // At rest (nothing typed) show common starters so the strip reads as intentional,
-  // matching the populated reference design rather than an empty bar.
+  // matching the populated reference design rather than an empty bar. The user's
+  // strongest learned words lead — their vernacular is the most personal starter.
   const REST=['the','and','you','that','have','for','with','this'];
-  let cands=w?suggestWords(w).slice(0,12):REST;
+  let cands;
+  if(w){ cands=suggestWords(w).slice(0,12); }
+  else { const own=vernAppOff()?[]:vernPromoted().slice(0,2); cands=own.concat(REST.filter(x=>own.indexOf(x)<0)).slice(0,8); }
   // Fat-finger: offer the nearest adjacent-key word as a tappable suggestion
   // (NON-destructive — never auto-replaces) when what's typed isn't a known word.
   if(w && w.length>=3 && !wordSet().has(w)){
@@ -1757,6 +1799,7 @@ function renderCharStrip(chars){
   chars.forEach(ch=>{
     const it=document.createElement('div'); it.className='bbrbn-sc fixed'; it.textContent=ch;
     it.addEventListener('click',()=>{
+      if(/^[.,!?;:]$/.test(ch)) acObserveBoundary();
       emitChar(ch);
       typedBuffer+=ch; curWord=''; autoSpaceComma(ch);
       fbKey(); checkAutoCap();
@@ -1793,9 +1836,18 @@ function emitChar(ch){
 const CODE_SYMS=['{','}','[',']','(',')',';',':','/','\\','`','=','<','>','&','|','!','_','"',"'"];
 const CODE_VARS={f:'false',t:'true',n:'null',u:'undefined',c:'const',l:'let',r:'return',i:'import',e:'export'};
 
-/** Candidate words for prefix [w] — dual-language interleave when enabled (6d). */
+/** Candidate words for prefix [w] — the user's own learned vernacular leads
+ *  (strongest first, capped so it never crowds out common words), then base
+ *  frequency order; dual-language interleave when enabled (6d). */
 function suggestWords(w){
-  const en=ACTIVE_WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
+  let en=ACTIVE_WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
+  const own=[];
+  if(!vernAppOff()) LEARNED.forEach((n,x)=>{ if(n>=VERN_PROMOTE&&x!==w&&x.startsWith(w)) own.push([x,n+(LEARNED_APP.get(x)||0)*3]); });
+  if(own.length){
+    own.sort((a,b)=>b[1]-a[1]);
+    const lead=own.slice(0,3).map(x=>x[0]);
+    en=lead.concat(en.filter(x=>lead.indexOf(x)<0));
+  }
   if(!CFG.lang2||CFG.lang2==='off'||typeof WORDS2==='undefined'||!WORDS2.length) return en;
   const xx=WORDS2.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
   const out=[]; const n=Math.max(en.length,xx.length);
@@ -1811,7 +1863,13 @@ const TYPO={teh:'the',adn:'and',hte:'the',taht:'that',wnat:'want',wiht:'with',
   wont:'won’t',im:'I’m',ive:'I’ve',ill:'I’ll',doesnt:'doesn’t',didnt:'didn’t',
   isnt:'isn’t',wasnt:'wasn’t',couldnt:'couldn’t',shouldnt:'shouldn’t',wouldnt:'wouldn’t',
   thats:'that’s',whats:'what’s',lets:'let’s',gonna:'gonna',realy:'really',
-  becasue:'because',beleive:'believe',wierd:'weird',agian:'again',thnx:'thanks'};
+  becasue:'because',beleive:'believe',wierd:'weird',agian:'again',thnx:'thanks',
+  arent:'aren’t',werent:'weren’t',hasnt:'hasn’t',havent:'haven’t',hadnt:'hadn’t',
+  theyre:'they’re',theyve:'they’ve',theyll:'they’ll',youve:'you’ve',youll:'you’ll',
+  weve:'we’ve',mustnt:'mustn’t',whos:'who’s',wheres:'where’s',theres:'there’s',
+  heres:'here’s',hows:'how’s',aint:'ain’t',
+  ans:'and',nad:'and',tge:'the',thw:'the',jsut:'just',waht:'what',cna:'can',
+  nto:'not',yuo:'you'};
 /** Levenshtein distance between a and b, capped at maxd (returns maxd+1 if over).
    Banded DP with a per-row early-exit so most dictionary words bail in O(len). */
 function editDistCap(a,b,maxd){
@@ -1858,20 +1916,976 @@ const KEY_ADJ={q:'wa',w:'qes',e:'wrd',r:'etf',t:'ryg',y:'tuh',u:'yij',i:'uok',o:
    ties when nothing common matches. */
 // Deduped base (the WORDS supplement intentionally overlaps the original list);
 // first occurrence wins so frequency order is preserved.
-const BASE_WORDS=Array.from(new Set(WORDS));
+/* Extended frequency-ranked lexicon (derived from the Google Trillion Word
+   Corpus 10k list, github.com/first20hours/google-10000-english, free for
+   any purpose) — appended AFTER the curated list so curated ranks win. The
+   tiny 769-word base was the real reason corrections/suggestions missed
+   everyday words (attached, situation, screenshot...). */
+const WORDS_EXT=("the and for that this with you not are from your all have new more was will home can about page has "+
+"search free but our one other information time they site may what which their news out use any there "+
+"see only his when contact here business who web also now help get view online first been would how "+
+"were services some these click its like service than find price date back top people had list name "+
+"just over state year day into email two health world next used work last most products music buy data "+
+"make them should product system post her city add policy number such please available support message "+
+"after best software then jan good video well where info rights public books high school through each "+
+"links she review years order very privacy book items company read group need many user said does set "+
+"under general research university january mail full map reviews program life know games way days management "+
+"part could great united hotel real item international center ebay must store travel comments made "+
+"development report off member details line terms before hotels did send right type because local those "+
+"using results office education national car design take posted internet address community within states "+
+"area want phone dvd shipping reserved subject between forum family long based code show even black "+
+"check special prices website index being women much sign file link open today technology south case "+
+"project same pages version section own found sports house related security both county american photo "+
+"game members power while care network down computer systems three total place end following download "+
+"him without per access think north resources current posts big media law control water history pictures "+
+"size art personal since including guide shop directory board location change white text small rating "+
+"rate government children during return students shopping account times sites level digital profile "+
+"previous form events love old john main call hours image department title description non insurance "+
+"another why shall property class still money quality every listing content country private little "+
+"visit save tools low reply customer december compare movies include college value article york man "+
+"card jobs provide food source author different press learn sale around print course job canada process "+
+"teen room stock training too credit point join science men categories advanced west sales look english "+
+"left team estate box conditions select windows photos gay thread week category note live large gallery "+
+"table register however june october november market library really action start series model features "+
+"air industry plan human provided yes required second hot accessories cost movie forums march september "+
+"better say questions july yahoo going medical test friend come dec server study application cart staff "+
+"articles san feedback again play looking issues april never users complete street topic comment financial "+
+"things working against standard tax person below mobile less got blog party payment equipment login "+
+"student let programs offers legal above recent park stores side act problem red give memory performance "+
+"social august quote language story sell options experience rates create key body young america important "+
+"field few east paper single age activities club example girls additional password latest something "+
+"road gift question changes night hard texas oct pay four poker status browse issue range building "+
+"seller court february always result audio light write war nov offer blue groups easy given files event "+
+"release analysis request fax china making picture needs possible might professional yet month major "+
+"star areas future space committee hand sun cards problems london washington meeting rss become interest "+
+"child keep enter california share similar garden schools million added reference companies listed "+
+"baby learning energy run delivery popular term film stories put computers journal reports try welcome "+
+"central images president notice original head radio until cell color self council away includes track "+
+"australia discussion archive once others entertainment agreement format least society months log safety "+
+"friends sure trade edition cars messages marketing tell further updated association able having provides "+
+"david fun already green studies close common drive specific several gold feb living sep collection "+
+"called short arts lot ask display limited powered solutions means director daily beach past natural "+
+"whether due electronics five upon period planning database says official weather mar land average "+
+"done technical window france pro region island record direct microsoft conference environment records "+
+"district calendar costs style front statement update parts aug ever downloads early miles sound resource "+
+"present applications either ago document word works material bill apr written talk federal hosting "+
+"rules final adult tickets thing centre requirements via cheap kids finance true minutes else mark "+
+"third rock gifts europe reading topics bad individual tips plus auto cover usually edit together videos "+
+"percent fast function fact unit getting global tech meet far economic player projects lyrics often "+
+"subscribe submit germany amount watch included feel though bank risk thanks everything deals various "+
+"words linux jul production commercial james weight town heart advertising received choose treatment "+
+"newsletter archives points knowledge magazine error camera jun girl currently construction toys registered "+
+"clear golf receive domain methods chapter makes protection policies loan wide beauty manager india "+
+"position taken sort listings models michael known half cases step engineering florida simple quick "+
+"none wireless license paul friday lake whole annual published later basic sony shows corporate google "+
+"church method purchase customers active response practice hardware figure materials fire holiday chat "+
+"enough designed along among death writing speed countries loss face brand discount higher effects "+
+"created remember standards oil bit yellow political increase advertise kingdom base near environmental "+
+"thought stuff french storage japan doing loans shoes entry stay nature orders availability africa "+
+"summary turn mean growth notes agency king monday european activity copy although drug pics western "+
+"income force cash employment overall bay river commission package contents seen players engine port "+
+"album regional stop supplies started administration bar institute views plans double dog build screen "+
+"exchange types soon sponsored lines electronic continue across benefits needed season apply someone "+
+"held anything printer condition effective believe organization effect asked eur mind sunday selection "+
+"casino pdf lost tour menu volume cross anyone mortgage hope silver corporation wish inside solution "+
+"mature role rather weeks addition came supply nothing certain usr executive running lower necessary "+
+"union jewelry according clothing mon particular fine names robert homepage hour gas skills six bush "+
+"islands advice career military rental decision leave british teens pre huge sat woman facilities zip "+
+"bid kind sellers middle move cable opportunities taking values division coming tuesday object lesbian "+
+"appropriate machine logo length actually nice score statistics client returns capital follow sample "+
+"investment sent shown saturday christmas england culture band flash lead george choice went starting "+
+"registration fri thursday courses consumer airport foreign artist outside furniture levels channel "+
+"letter mode phones ideas wednesday structure fund summer allow degree contract button releases wed "+
+"homes super male matter custom virginia almost took located multiple asian distribution editor inn "+
+"industrial cause potential song cnet los focus late fall featured idea rooms female responsible communications "+
+"win associated thomas primary cancer numbers reason tool browser spring foundation answer voice friendly "+
+"schedule documents communication purpose feature bed comes police everyone independent approach cameras "+
+"brown physical operating hill maps medicine deal hold ratings chicago forms glass happy tue smith "+
+"wanted developed thank safe unique survey prior telephone sport ready feed animal sources mexico population "+
+"regular secure navigation operations therefore simply evidence station christian round paypal favorite "+
+"understand option master valley recently probably thu rentals sea built publications blood cut worldwide "+
+"improve connection publisher hall larger anti networks earth parents nokia impact transfer introduction "+
+"kitchen strong tel carolina wedding properties hospital ground overview ship accommodation owners "+
+"disease excellent paid italy perfect hair opportunity kit classic basis command cities william express "+
+"award distance tree peter assessment ensure thus wall involved extra especially interface partners "+
+"budget rated guides success maximum operation existing quite selected boy amazon patients restaurants "+
+"beautiful warning wine locations horse vote forward flowers stars significant lists technologies owner "+
+"retail animals useful directly manufacturer ways est son providing rule mac housing takes iii gmt "+
+"bring catalog searches max trying mother authority considered told traffic programme joined input "+
+"strategy feet agent valid bin modern senior ireland teaching door grand testing trial charge units "+
+"instead canadian cool normal wrote enterprise ships entire educational leading metal positive fitness "+
+"chinese opinion asia football abstract uses output funds greater likely develop employees artists "+
+"alternative processing responsibility resolution java guest seems publication pass relations trust "+
+"van contains session multi photography republic fees components vacation century academic assistance "+
+"completed skin graphics indian prev ads mary expected ring grade dating pacific mountain organizations "+
+"pop filter mailing vehicle longer consider int northern behind panel floor german buying match proposed "+
+"default require iraq boys outdoor deep morning otherwise allows rest protein plant reported hit transportation "+
+"pool mini politics partner disclaimer authors boards faculty parties fish membership mission eye string "+
+"sense modified pack released stage internal goods recommended born unless richard detailed japanese "+
+"race approved background target except character usb maintenance ability maybe functions moving brands "+
+"places pretty trademarks phentermine spain southern yourself etc winter battery youth pressure submitted "+
+"boston debt keywords medium television interested core break purposes throughout sets dance wood msn "+
+"itself defined papers playing awards fee studio reader virtual device established answers rent las "+
+"remote dark programming external apple regarding instructions min offered theory enjoy remove aid "+
+"surface minimum visual host variety teachers isbn martin manual block subjects agents increased repair "+
+"fair civil steel understanding songs fixed wrong beginning hands associates finally updates desktop "+
+"classes paris ohio gets sector capacity requires jersey fat fully father electric saw instruments "+
+"quotes officer driver businesses dead respect unknown specified restaurant mike trip pst worth procedures "+
+"poor teacher eyes relationship workers farm georgia peace traditional campus tom showing creative "+
+"coast benefit progress funding devices lord grant sub agree fiction hear sometimes watches careers "+
+"beyond goes families led museum themselves fan transport interesting blogs wife evaluation accepted "+
+"former implementation ten hits zone complex cat galleries references die presented jack flat flow "+
+"agencies literature respective parent spanish michigan columbia setting scale stand economy highest "+
+"helpful monthly critical frame musical definition secretary angeles networking path australian employee "+
+"chief gives bottom magazines packages detail francisco laws changed pet heard begin individuals colorado "+
+"royal clean switch russian largest african guy titles relevant guidelines justice connect bible dev "+
+"cup basket applied weekly vol installation described demand suite vegas square chris attention advance "+
+"skip diet army auction gear lee difference allowed correct charles nation selling lots piece sheet "+
+"firm seven older illinois regulations elements species jump cells module resort facility random pricing "+
+"dvds certificate minister motion looks fashion directions visitors documentation monitor trading forest "+
+"calls whose coverage couple giving chance vision ball ending clients actions listen discuss accept "+
+"automotive naked goal successful sold wind communities clinical situation sciences markets lowest "+
+"highly publishing appear emergency developing lives currency leather determine temperature palm announcements "+
+"patient actual historical stone bob commerce ringtones perhaps persons difficult scientific satellite "+
+"fit tests village accounts amateur met pain xbox particularly factors coffee settings buyer cultural "+
+"steve easily oral ford poster edge functional root closed holidays ice pink zealand balance monitoring "+
+"graduate replies shot architecture initial label thinking scott sec recommend canon league waste minute "+
+"bus provider optional dictionary cold accounting manufacturing sections chair fishing effort phase "+
+"fields bag fantasy letters motor professor context install shirt apparel generally continued foot "+
+"mass crime count breast techniques ibm johnson quickly dollars websites religion claim driving permission "+
+"surgery patch heat wild measures generation kansas miss chemical doctor task reduce brought himself "+
+"nor component enable exercise bug santa mid guarantee leader diamond israel processes soft servers "+
+"alone meetings seconds jones arizona keyword interests flight congress fuel username walk produced "+
+"italian paperback classifieds wait supported pocket saint rose freedom argument competition creating "+
+"jim drugs joint premium providers fresh characters attorney upgrade factor growing thousands stream "+
+"apartments pick hearing eastern auctions therapy entries dates generated signed upper administrative "+
+"serious prime samsung limit began louis steps errors shops del efforts informed thoughts creek worked "+
+"quantity urban practices sorted reporting essential myself tours platform load affiliate labor immediately "+
+"admin nursing defense machines designated tags heavy covered recovery joe guys integrated configuration "+
+"merchant comprehensive expert universal protect drop solid cds presentation languages became orange "+
+"compliance vehicles prevent theme rich campaign marine improvement guitar finding pennsylvania examples "+
+"ipod saying spirit claims challenge motorola acceptance strategies seem affairs touch intended towards "+
+"goals hire election suggest branch charges serve affiliates reasons magic mount smart talking gave "+
+"ones latin multimedia avoid certified manage corner rank computing oregon element birth virus abuse "+
+"interactive requests separate quarter procedure leadership tables define racing religious facts breakfast "+
+"kong column plants faith chain developer identify avenue missing died approximately domestic recommendations "+
+"moved houston reach comparison mental viewed moment extended sequence inch attack sorry centers opening "+
+"damage lab reserve recipes cvs gamma plastic produce snow placed truth counter failure follows weekend "+
+"dollar camp ontario automatically des minnesota films bridge native fill williams movement printing "+
+"baseball owned approval draft chart played contacts jesus readers clubs lcd jackson equal adventure "+
+"matching offering shirts profit leaders posters institutions assistant variable ave advertisement "+
+"expect parking headlines yesterday compared determined wholesale workshop russia gone codes kinds "+
+"extension seattle statements golden completely teams fort lighting senate forces funny brother gene "+
+"turned portable tried electrical applicable disc returned pattern boat named theatre laser earlier "+
+"manufacturers sponsor classical icon warranty dedicated indiana direction harry basketball objects "+
+"ends delete evening assembly nuclear taxes mouse signal criminal issued brain sexual wisconsin powerful "+
+"dream obtained false cast flower felt personnel passed supplied identified falls pic soul aids opinions "+
+"promote stated stats hawaii professionals appears carry flag decided covers advantage hello designs "+
+"maintain tourism priority newsletters adults clips savings graphic atom payments estimated binding "+
+"brief ended winning eight anonymous iron straight script served wants miscellaneous prepared void "+
+"dining alert integration atlanta dakota tag interview mix framework disk installed queen vhs credits "+
+"clearly fix handle sweet desk criteria pubmed dave massachusetts diego hong vice associate truck behavior "+
+"enlarge ray frequently revenue measure changing votes duty looked discussions bear gain festival laboratory "+
+"ocean flights experts signs lack depth iowa whatever logged laptop vintage train exactly dry explore "+
+"maryland spa concept nearly eligible checkout reality forgot handling origin knew gaming feeds billion "+
+"destination scotland faster intelligence dallas bought con ups nations route followed specifications "+
+"broken tripadvisor frank alaska zoom blow battle residential anime speak decisions industries protocol "+
+"query clip partnership editorial expression equity provisions speech wire principles suggestions rural "+
+"shared sounds replacement tape strategic judge spam economics acid bytes cent forced compatible fight "+
+"apartment height null zero speaker filed netherlands obtain consulting recreation offices designer "+
+"remain managed failed marriage roll korea banks participants secret bath kelly leads negative austin "+
+"favorites toronto theater springs missouri andrew var perform healthy translation estimates font assets "+
+"injury joseph ministry drivers lawyer figures married protected proposal sharing philadelphia portal "+
+"waiting birthday beta fail gratis banking officials brian toward won slightly assist conduct contained "+
+"lingerie legislation calling parameters jazz serving bags profiles miami comics matters houses doc "+
+"postal relationships tennessee wear controls breaking combined ultimate wales representative frequency "+
+"introduced minor finish departments residents noted displayed mom reduced physics rare spent performed "+
+"extreme samples davis daniel bars reviewed row forecast removed helps singles administrator cycle "+
+"amounts contain accuracy dual rise usd sleep bird pharmacy brazil creation static scene hunter addresses "+
+"lady crystal famous writer chairman violence fans oklahoma speakers drink academy dynamic gender eat "+
+"permanent agriculture dell cleaning constitutes portfolio practical delivered collectibles infrastructure "+
+"exclusive seat concerns vendor originally intel utilities philosophy regulation officers reduction "+
+"aim bids referred supports nutrition recording regions junior toll les cape ann rings meaning tip "+
+"secondary wonderful mine ladies henry ticket announced guess agreed prevention whom ski soccer math "+
+"import posting presence instant mentioned automatic healthcare viewing maintained increasing majority "+
+"connected christ dan dogs directors aspects austria ahead moon participation scheme utility preview "+
+"fly manner matrix containing combination devel amendment despite strength guaranteed turkey libraries "+
+"proper distributed degrees singapore enterprises delta fear seeking inches phoenix convention shares "+
+"principal daughter standing comfort colors wars cisco ordering kept alpha appeal cruise bonus certification "+
+"previously hey bookmark buildings specials beat disney household batteries adobe smoking bbc becomes "+
+"drives arms alabama tea improved trees avg achieve positions dress subscription dealer contemporary "+
+"sky utah nearby rom carried happen exposure panasonic hide permalink signature gambling refer miller "+
+"provision outdoors clothes caused luxury babes frames certainly indeed newspaper toy circuit layer "+
+"printed slow removal easier src liability hip printers faqs nine adding kentucky mostly eric spot "+
+"taylor trackback prints spend factory interior revised grow americans optical promotion relative amazing "+
+"clock dot hiv identity suites conversion feeling hidden reasonable victoria serial relief revision "+
+"broadband influence ratio pda importance rain onto dsl planet copies recipe zum permit seeing proof "+
+"dna diff tennis bass prescription bedroom empty instance hole pets ride licensed orlando specifically "+
+"tim bureau maine sql represent conservation pair ideal specs recorded don pieces finished parks dinner "+
+"lawyers sydney stress cream runs trends yeah discover patterns boxes louisiana hills javascript fourth "+
+"advisor marketplace evil aware wilson shape evolution irish certificates objectives stations suggested "+
+"gps remains acc greatest firms concerned euro operator structures generic encyclopedia usage cap ink "+
+"charts continuing mixed census interracial peak competitive exist wheel transit suppliers salt compact "+
+"poetry lights tracking angel bell keeping preparation attempt receiving matches accordance width noise "+
+"engines forget array discussed accurate stephen elizabeth climate reservations pin playstation alcohol "+
+"greek instruction managing annotation sister raw differences walking explain smaller newest establish "+
+"gnu happened expressed jeff extent sharp lesbians ben lane paragraph kill mathematics aol compensation "+
+"export managers aircraft modules sweden conflict conducted versions employer occur percentage knows "+
+"mississippi describe concern backup requested citizens connecticut heritage personals immediate holding "+
+"trouble spread coach kevin agricultural expand supporting audience assigned jordan collections ages "+
+"participate plug specialist cook affect virgin experienced investigation raised hat institution directed "+
+"dealers searching sporting helping perl affected lib bike totally plate expenses indicate blonde proceedings "+
+"transmission anderson utc characteristics der lose organic seek experiences albums cheats extremely "+
+"verzeichnis contracts guests hosted diseases concerning developers equivalent chemistry tony neighborhood "+
+"nevada kits thailand variables agenda anyway continues tracks advisory cam curriculum logic template "+
+"prince circle soil grants anywhere psychology responses atlantic wet circumstances edward investor "+
+"identification ram leaving wildlife appliances matt elementary cooking speaking sponsors fox unlimited "+
+"respond sizes plain exit entered iran arm keys launch wave checking costa belgium printable holy acts "+
+"guidance mesh trail enforcement symbol crafts highway buddy hardcover observed dean setup poll booking "+
+"glossary fiscal celebrity styles denver unix filled bond channels ericsson appendix notify blues chocolate "+
+"pub portion scope hampshire supplier cables cotton bluetooth controlled requirement authorities biology "+
+"dental killed border ancient debate representatives starts pregnancy causes arkansas biography leisure "+
+"attractions learned transactions notebook explorer historic attached opened husband disabled authorized "+
+"crazy upcoming britain concert retirement scores financing efficiency comedy adopted efficient weblog "+
+"linear commitment specialty bears jean hop carrier edited constant visa mouth jewish meter linked "+
+"portland interviews concepts gun reflect pure deliver wonder lessons fruit begins qualified reform "+
+"lens alerts treated discovery draw mysql classified relating assume confidence alliance confirm warm "+
+"neither lewis howard offline leaves engineer lifestyle consistent replace clearance connections inventory "+
+"converter organisation babe checks reached becoming safari objective indicated sugar crew legs sam "+
+"stick securities allen pdt relation enabled genre slide montana volunteer tested rear democratic enhance "+
+"switzerland exact bound parameter adapter processor node formal dimensions contribute lock hockey "+
+"storm micro colleges laptops mile showed challenges editors mens threads bowl supreme brothers recognition "+
+"presents ref tank submission dolls estimate encourage navy kid regulatory inspection consumers cancel "+
+"limits territory transaction manchester weapons paint delay pilot outlet contributions continuous "+
+"czech resulting cambridge initiative novel pan execution disability increases ultra winner idaho contractor "+
+"episode examination potter dish plays bulletin indicates modify oxford adam truly epinions painting "+
+"committed extensive affordable universe candidate databases patent slot psp outstanding eating perspective "+
+"planned watching lodge messenger mirror tournament consideration discounts sterling sessions kernel "+
+"stocks buyers journals gray catalogue jennifer antonio charged broad taiwan und chosen demo greece "+
+"swiss sarah clark hate terminal publishers nights behalf caribbean liquid rice nebraska loop salary "+
+"reservation foods gourmet guard properly orleans saving nfl remaining empire resume twenty newly raise "+
+"prepare avatar gary depending illegal expansion vary hundreds rome arab lincoln helped premier tomorrow "+
+"purchased milk decide consent drama visiting performing downtown keyboard contest collected bands "+
+"boot suitable absolutely millions lunch audit push chamber guinea findings muscle featuring iso implement "+
+"clicking scheduled polls typical tower yours sum misc calculator significantly chicken temporary attend "+
+"shower alan sending jason tonight dear sufficient holdem shell province catholic oak vat awareness "+
+"vancouver governor beer seemed contribution measurement swimming spyware formula constitution packaging "+
+"solar jose catch jane pakistan reliable consultation northwest sir doubt earn finder unable periods "+
+"classroom tasks democracy attacks kim wallpaper merchandise const resistance doors symptoms resorts "+
+"biggest memorial visitor twin forth insert baltimore gateway dont alumni drawing candidates charlotte "+
+"ordered biological fighting transition happens preferences spy romance instrument bruce split themes "+
+"powers heaven bits pregnant twice classification focused egypt physician hollywood bargain wikipedia "+
+"cellular norway vermont asking blocks normally spiritual hunting diabetes suit shift chip res sit "+
+"bodies photographs cutting wow simon writers marks flexible loved mapping numerous relatively birds "+
+"satisfaction represents char indexed pittsburgh superior preferred saved paying cartoon shots intellectual "+
+"moore granted choices carbon spending comfortable magnetic interaction listening effectively registry "+
+"crisis outlook massive denmark employed bright treat header poverty formed piano echo que grid sheets "+
+"patrick experimental puerto revolution consolidation displays plasma allowing earnings voip mystery "+
+"landscape dependent mechanical journey delaware bidding consultants risks banner applicant charter "+
+"fig barbara cooperation counties acquisition ports implemented directories recognized dreams blogger "+
+"notification licensing stands teach occurred textbooks rapid pull hairy diversity cleveland reverse "+
+"deposit seminar investments latina nasa wheels specify accessibility dutch sensitive templates formats "+
+"tab depends boots holds router concrete editing poland folder womens completion upload pulse universities "+
+"technique contractors voting courts notices subscriptions calculate detroit alexander broadcast converted "+
+"metro toshiba anniversary improvements strip specification pearl accident nick accessible accessory "+
+"resident plot qty possibly airline typically representation regard pump exists arrangements smooth "+
+"conferences uniprotkb strike consumption birmingham flashing narrow afternoon threat surveys sitting "+
+"putting consultant controller ownership committees legislative researchers vietnam trailer anne castle "+
+"gardens missed malaysia unsubscribe antique labels willing bio molecular acting heads stored exam "+
+"logos residence attorneys antiques density hundred ryan operators strange sustainable philippines "+
+"statistical beds mention innovation pcs employers grey parallel honda amended operate bills bold bathroom "+
+"stable opera definitions von doctors lesson cinema asset scan elections drinking reaction blank enhanced "+
+"entitled severe generate stainless newspapers hospitals deluxe humor aged monitors exception lived "+
+"duration bulk successfully indonesia pursuant sci fabric edt visits primarily tight domains capabilities "+
+"pmid contrast recommendation flying recruitment sin berlin cute organized para siemens adoption improving "+
+"expensive meant capture pounds buffalo organisations plane explained seed programmes desire expertise "+
+"mechanism camping jewellery meets welfare peer caught eventually marked driven measured medline bottle "+
+"agreements considering innovative marshall massage rubber conclusion closing tampa thousand meat legend "+
+"grace susan ing adams python monster alex bang villa bone columns disorders bugs collaboration hamilton "+
+"detection cookies inner formation tutorial med engineers entity cruises gate holder proposals moderator "+
+"tutorials settlement portugal lawrence roman duties valuable tone collectables ethics forever dragon "+
+"busy captain fantastic imagine brings heating leg neck wing governments purchasing scripts abc stereo "+
+"appointed taste dealing commit tiny operational rail airlines liberal livecam jay trips gap sides "+
+"tube turns corresponding descriptions cache belt jacket determination animation oracle matthew lease "+
+"productions aviation hobbies proud excess disaster console commands instructor giant achieved injuries "+
+"shipped seats approaches biz alarm voltage anthony nintendo usual loading stamps appeared franklin "+
+"angle rob vinyl highlights mining designers melbourne ongoing worst imaging betting scientists liberty "+
+"wyoming blackjack argentina era convert possibility analyst commissioner dangerous garage exciting "+
+"reliability thongs gcc unfortunately respectively volunteers attachment ringtone finland morgan derived "+
+"pleasure honor oriented eagle desktops pants columbus nurse prayer appointment workshops hurricane "+
+"quiet luck postage producer represented mortgages dial cheese comic carefully jet productivity investors "+
+"crown par underground diagnosis maker crack principle picks vacations gang semester calculated fetish "+
+"applies casinos appearance smoke apache filters incorporated craft cake notebooks apart fellow blind "+
+"lounge mad algorithm semi coins andy gross strongly cafe valentine hilton ken proteins horror exp "+
+"familiar capable douglas debian till involving pen investing christopher admission epson shoe elected "+
+"carrying victory sand madison terrorism joy editions cpu mainly ethnic ran parliament actor finds "+
+"seal situations fifth allocated citizen vertical corrections structural municipal describes prize "+
+"occurs jon absolute disabilities consists anytime substance prohibited addressed lies pipe soldiers "+
+"guardian lecture simulation layout initiatives ill concentration classics lbs lay interpretation horses "+
+"lol dirty deck wayne donate taught bankruptcy worker optimization alive temple substances prove discovered "+
+"wings breaks genetic restrictions participating waters promise thin exhibition prefer ridge cabinet "+
+"modem harris mph bringing sick dose evaluate tiffany tropical collect bet composition toyota streets "+
+"nationwide vector definitely shaved turning buffer purple existence commentary larry limousines developments "+
+"def immigration destinations lets mutual pipeline necessarily syntax attribute prison skill chairs "+
+"everyday apparently surrounding mountains moves popularity inquiry ethernet checked exhibit throw "+
+"trend sierra visible cats desert postposted oldest rhode nba coordinator obviously mercury steven "+
+"handbook greg navigate worse summit victims epa spaces fundamental burning escape coupons somewhat "+
+"receiver substantial progressive cialis boats glance scottish championship arcade richmond sacramento "+
+"impossible ron russell tells obvious fiber depression graph covering platinum judgment bedrooms talks "+
+"filing foster modeling passing awarded testimonials trials tissue memorabilia clinton masters bonds "+
+"cartridge alberta explanation folk commons cincinnati subsection fraud electricity permitted spectrum "+
+"arrival okay pottery emphasis roger aspect workplace awesome mexican confirmed counts priced wallpapers "+
+"hist crash lift desired inter closer assumes heights shadow riding infection firefox lisa expense "+
+"grove eligibility venture clinic korean healing princess mall entering packet spray studios involvement "+
+"dad buttons placement observations vbulletin funded thompson winners extend roads subsequent pat dublin "+
+"rolling fell motorcycle yard disclosure establishment memories nelson arrived creates faces tourist "+
+"mayor murder sean adequate senator yield presentations grades cartoons pour digest reg lodging tion "+
+"dust hence wiki entirely replaced radar rescue undergraduate losses combat reducing stopped occupation "+
+"lakes donations associations citysearch closely radiation diary seriously kings shooting kent adds "+
+"nsw ear flags pci baker launched elsewhere pollution conservative guestbook shock effectiveness walls "+
+"abroad ebony tie ward drawn arthur ian visited roof walker demonstrate atmosphere suggests kiss beast "+
+"operated experiment targets overseas purchases dodge counsel federation pizza invited yards assignment "+
+"chemicals gordon mod farmers queries bmw rush ukraine absence nearest cluster vendors mpeg whereas "+
+"yoga serves woods surprise lamp rico partial shoppers phil everybody couples nashville ranking jokes "+
+"cst ceo simpson twiki sublime counseling palace acceptable satisfied glad wins measurements verify "+
+"globe trusted copper milwaukee rack medication warehouse shareware rep dicke kerry receipt supposed "+
+"ordinary nobody ghost violation configure stability mit applying southwest boss pride institutional "+
+"expectations independence knowing reporter metabolism keith champion cloudy linda ross personally "+
+"chile anna plenty solo sentence throat ignore maria uniform excellence wealth tall somewhere vacuum "+
+"dancing attributes recognize brass writes plaza pdas outcomes survival quest publish sri screening "+
+"toe thumbnail trans jonathan whenever nova lifetime api pioneer booty forgotten acrobat plates acres "+
+"venue athletic thermal essays vital telling fairly coastal config charity intelligent edinburgh excel "+
+"modes obligation campbell wake stupid harbor hungary traveler urw segment realize regardless lan enemy "+
+"puzzle rising aluminum wells wishlist opens insight sms restricted republican secrets lucky latter "+
+"merchants thick trailers repeat syndrome philips attendance penalty drum glasses enables nec iraqi "+
+"builder vista jessica chips terry flood foto ease arguments amsterdam arena adventures pupils stewart "+
+"announcement tabs outcome appreciate expanded casual grown polish lovely extras centres jerry clause "+
+"smile lands troops indoor bulgaria armed broker charger regularly believed pine cooling tend gulf "+
+"rick trucks mechanisms divorce laura shopper tokyo partly nikon customize tradition candy pills tiger "+
+"donald folks sensor exposed telecom hunt angels deputy indicators sealed thai emissions physicians "+
+"loaded fred complaint scenes experiments afghanistan boost spanking scholarship governance mill founded "+
+"supplements chronic icons moral den catering aud finger keeps pound locate camcorder trained burn "+
+"implementing roses labs ourselves bread tobacco wooden motors tough roberts incident gonna dynamics "+
+"lie crm conversation decrease chest pension billy revenues emerging worship capability craig herself "+
+"producing churches precision damages reserves contributed solve shorts reproduction minority diverse "+
+"amp ingredients johnny sole franchise recorder complaints facing nancy promotions tones passion rehabilitation "+
+"maintaining sight laid clay defence patches weak refund usc towns environments trembl divided blvd "+
+"reception amd wise emails cyprus odds correctly insider seminars consequences makers hearts geography "+
+"appearing integrity worry discrimination eve carter legacy marc pleased danger vitamin widely processed "+
+"phrase genuine raising implications functionality paradise hybrid reads roles intermediate emotional "+
+"sons leaf pad glory platforms bigger billing diesel versus combine overnight geographic exceed rod "+
+"saudi fault cuba hrs preliminary districts introduce silk promotional kate chevrolet babies karen "+
+"compiled romantic revealed specialists generator albert examine jimmy graham suspension bristol margaret "+
+"compaq sad correction wolf slowly authentication communicate rugby supplement showtimes cal portions "+
+"infant promoting sectors samuel fluid grounds fits kick regards meal hurt machinery bandwidth unlike "+
+"equation baskets probability pot dimension wright img barry proven schedules admissions cached warren "+
+"slip studied reviewer involves quarterly rpm profits devil grass comply marie florist illustrated "+
+"cherry continental alternate deutsch achievement limitations kenya webcam cuts funeral nutten earrings "+
+"enjoyed automated chapters pee charlie quebec passenger convenient dennis mars francis tvs sized manga "+
+"noticed socket silent literary egg mhz signals caps orientation pill theft childhood swing symbols "+
+"lat meta humans analog facial choosing talent dated flexibility seeker wisdom shoot boundary mint "+
+"packard offset payday philip elite spin holders believes swedish poems deadline jurisdiction robot "+
+"displaying witness collins equipped stages encouraged sur winds powder broadway acquired assess wash "+
+"cartridges stones entrance gnome roots declaration losing attempts gadgets noble glasgow automation "+
+"impacts rev gospel advantages shore loves induced knight preparing loose aims recipient linking extensions "+
+"appeals earned illness islamic athletics southeast ieee alternatives pending parker determining lebanon "+
+"corp personalized kennedy conditioning teenage soap triple cooper nyc vincent jam secured unusual "+
+"answered partnerships destruction slots increasingly migration disorder routine toolbar basically "+
+"rocks conventional titans applicants wearing axis sought genes mounted habitat firewall median guns "+
+"scanner herein occupational animated judicial rio adjustment hero integer treatments bachelor attitude "+
+"camcorders engaged falling basics montreal carpet struct lenses binary genetics attended difficulty "+
+"punk collective coalition dropped enrollment duke walter pace besides wage producers collector arc "+
+"hosts interfaces advertisers moments atlas strings dawn representing observation feels torture carl "+
+"deleted coat mitchell mrs rica restoration convenience returning ralph opposition container defendant "+
+"warner confirmation app embedded inkjet supervisor wizard corps actors liver peripherals liable brochure "+
+"morris bestsellers petition eminem recall antenna picked assumed departure minneapolis belief killing "+
+"bikini memphis shoulder decor lookup texts harvard brokers roy ion diameter ottawa doll podcast seasons "+
+"peru interactions refine bidder singer evans herald literacy fails aging nike intervention fed plugin "+
+"attraction diving invite modification alice latinas suppose customized reed involve moderate terror "+
+"younger thirty mice opposite understood rapidly dealtime ban temp intro mercedes zus assurance clerk "+
+"happening vast mills outline amendments tramadol holland receives jeans metropolitan compilation verification "+
+"fonts ent odd wrap refers mood favor veterans quiz sigma attractive xhtml occasion recordings jefferson "+
+"victim demands sleeping careful ext beam gardening obligations arrive orchestra sunset tracked moreover "+
+"minimal polyphonic lottery tops framed aside outsourcing licence adjustable allocation michelle essay "+
+"discipline amy demonstrated dialogue identifying alphabetical camps declared dispatched aaron handheld "+
+"trace disposal shut florists packs installing switches romania voluntary ncaa thou consult phd greatly "+
+"blogging mask cycling midnight commonly photographer inform turkish coal cry messaging pentium quantum "+
+"murray intent zoo largely pleasant announce constructed additions requiring spoke aka arrow engagement "+
+"sampling rough weird tee refinance lion inspired holes weddings blade suddenly oxygen cookie meals "+
+"canyon goto meters merely calendars arrangement conclusions passes bibliography pointer compatibility "+
+"stretch durham furthermore permits cooperative muslim neil sleeve netscape cleaner cricket beef feeding "+
+"stroke township rankings measuring cad hats robin robinson jacksonville strap headquarters sharon "+
+"crowd tcp transfers surf olympic transformation remained attachments dir entities customs administrators "+
+"personality rainbow hook roulette decline gloves israeli medicare cord skiing cloud facilitate subscriber "+
+"valve val hewlett explains proceed flickr feelings knife jamaica priorities shelf bookstore timing "+
+"liked parenting adopt denied fotos incredible britney freeware donation outer crop deaths rivers commonwealth "+
+"pharmaceutical manhattan tales katrina workforce islam nodes thumbs seeds cited lite ghz hub targeted "+
+"organizational skype realized twelve founder decade gamecube dispute portuguese tired titten adverse "+
+"everywhere excerpt eng steam discharge drinks ace voices acute halloween climbing stood sing tons "+
+"perfume carol honest albany hazardous restore stack methodology somebody sue housewares reputation "+
+"resistant democrats recycling hang gbp curve creator amber qualifications museums coding slideshow "+
+"tracker variation passage transferred trunk hiking pierre jelsoft headset photograph oakland colombia "+
+"waves camel distributor lamps underlying hood wrestling suicide archived photoshop chi arabia gathering "+
+"projection juice chase mathematical logical sauce fame extract specialized diagnostic panama indianapolis "+
+"payable corporations courtesy criticism automobile confidential rfc statutory accommodations athens "+
+"northeast downloaded judges seo retired isp remarks detected decades paintings walked arising nissan "+
+"bracelet ins eggs juvenile injection yorkshire populations protective afraid acoustic railway cassette "+
+"initially indicator pointed causing mistake norton locked eliminate fusion mineral sunglasses ruby "+
+"steering beads fortune preference canvas threshold parish claimed screens cemetery planner croatia "+
+"flows stadium venezuela exploration mins fewer sequences coupon nurses ssl stem proxy astronomy lanka "+
+"opt edwards drew contests flu translate announces mlb costume tagged berkeley voted killer bikes gates "+
+"adjusted rap tune bishop pulled corn shaped compression seasonal establishing farmer counters puts "+
+"constitutional grew perfectly tin slave instantly cultures norfolk coaching examined trek encoding "+
+"litigation submissions oem heroes painted lycos zdnet broadcasting horizontal artwork cosmetic resulted "+
+"portrait terrorist informational ethical carriers ecommerce mobility floral builders ties struggle "+
+"schemes suffering neutral fisher rat spears prospective bedding ultimately joining heading equally "+
+"artificial bearing spectacular coordination connector brad combo seniors worlds guilty affiliated "+
+"activation naturally haven tablet jury dos tail subscribers charm lawn violent mitsubishi underwear "+
+"basin soup potentially ranch constraints crossing inclusive dimensional cottage drunk considerable "+
+"crimes resolved mozilla byte toner nose latex branches anymore oclc delhi holdings alien locator selecting "+
+"processors pantyhose plc broke nepal zimbabwe difficulties juan complexity msg constantly browsing "+
+"resolve barcelona presidential documentary cod territories melissa moscow thesis thru jews nylon palestinian "+
+"discs rocky bargains frequent trim nigeria ceiling pixels ensuring hispanic legislature hospitality "+
+"gen anybody procurement diamonds espn fleet untitled bunch totals marriott singing theoretical afford "+
+"exercises starring referral nhl surveillance optimal quit distinct protocols lung highlight substitute "+
+"inclusion hopefully brilliant turner sucking cents reuters gel todd spoken omega evaluated stayed "+
+"civic assignments manuals doug sees termination watched saver thereof grill households redeem rogers "+
+"grain aaa authentic regime wanna wishes bull montgomery architectural louisville depend differ macintosh "+
+"movements ranging monica repairs breath amenities virtually cole mart candle hanging colored authorization "+
+"tale verified lynn formerly projector situated comparative std seeks herbal loving strictly routing "+
+"docs stanley psychological surprised retailer vitamins elegant gains renewal vid genealogy opposed "+
+"deemed scoring expenditure brooklyn liverpool sisters critics connectivity spots algorithms hacker "+
+"madrid similarly margin coin solely fake salon collaborative norman fda excluding turbo headed voters "+
+"cure madonna commander arch murphy thinks thats suggestion hdtv soldier phillips asin aimed justin "+
+"bomb harm interval mirrors spotlight tricks reset brush investigate thy expansys panels repeated assault "+
+"connecting spare logistics deer kodak tongue bowling tri danish pal monkey proportion filename skirt "+
+"florence invest honey analyzes drawings significance scenario lovers atomic approx symposium arabic "+
+"gauge essentials junction protecting faced mat rachel solving transmitted weekends screenshots produces "+
+"oven ted intensive chains kingston sixth engage deviant noon switching quoted adapters correspondence "+
+"farms imports supervision cheat bronze expenditures sandy separation testimony suspect celebrities "+
+"macro sender mandatory boundaries crucial syndication gym celebration kde adjacent filtering tuition "+
+"spouse exotic viewer signup threats luxembourg puzzles reaching damaged cams receptor laugh joel surgical "+
+"destroy citation pitch autos premises perry proved offensive imperial dozen benjamin deployment teeth "+
+"cloth studying colleagues stamp lotus salmon olympus separated proc cargo tan directive salem mate "+
+"starter upgrades likes butter pepper weapon luggage burden chef tapes zones races isle stylish slim "+
+"maple luke grocery offshore governing retailers depot kenneth comp alt pie blend harrison julie occasionally "+
+"cbs attending emission pete spec finest realty janet bow penn recruiting apparent instructional phpbb "+
+"autumn traveling probe midi permissions biotechnology toilet ranked jackets routes packed excited "+
+"outreach helen mounting recover tied lopez balanced prescribed catherine timely talked debug delayed "+
+"chuck reproduced hon dale explicit calculation villas ebook consolidated exclude peeing occasions "+
+"brooks equations newton oils sept exceptional anxiety bingo whilst spatial respondents unto ceramic "+
+"prompt precious minds annually considerations scanners atm xanax pays fingers sunny ebooks delivers "+
+"queensland necklace musicians leeds composite unavailable cedar arranged lang theaters advocacy raleigh "+
+"stud fold essentially designing threaded qualify blair hopes assessments cms mason diagram burns pumps "+
+"footwear vic beijing peoples victor mario pos attach licenses utils removing advised brunswick spider "+
+"phys ranges pairs sensitivity trails preservation hudson isolated calgary interim assisted divine "+
+"streaming approve chose compound intensity technological syndicate abortion dialog venues blast wellness "+
+"calcium newport antivirus addressing pole discounted indians shield harvest membrane prague previews "+
+"bangladesh constitute locally concluded pickup desperate mothers nascar iceland demonstration governmental "+
+"manufactured candles graduation mega bend sailing variations moms sacred addiction morocco chrome "+
+"tommy springfield refused brake exterior greeting ecology oliver congo glen botswana nav delays synthesis "+
+"olive undefined unemployment cyber verizon scored enhancement newcastle clone velocity lambda relay "+
+"composed tears performances oasis baseline cab angry societies silicon brazilian identical petroleum "+
+"compete ist norwegian lover belong honolulu beatles lips retention exchanges pond rolls thomson barnes "+
+"soundtrack wondering malta daddy ferry rabbit profession seating dam cnn separately physiology lil "+
+"collecting das exports omaha tire participant scholarships recreational dominican chad electron loads "+
+"friendship heather passport motel unions treasury warrant sys solaris frozen occupied josh royalty "+
+"scales rally observer sunshine strain drag ceremony somehow arrested expanding provincial investigations "+
+"icq ripe yamaha rely medications hebrew gained rochester dying laundry stuck solomon placing stops "+
+"homework adjust assessed advertiser enabling encryption filling downloadable sophisticated imposed "+
+"silence scsi focuses soviet possession laboratories treaty vocal trainer organ stronger volumes advances "+
+"vegetables lemon toxic dns thumbnails darkness pty nuts nail bizrate vienna implied span stanford "+
+"sox stockings joke respondent packing statute rejected satisfy destroyed shelter chapel gamespot manufacture "+
+"layers wordpress guided vulnerability accountability celebrate accredited appliance compressed bahamas "+
+"powell mixture bench univ tub rider scheduling radius perspectives mortality logging hampton christians "+
+"borders therapeutic pads butts inns bobby impressive sheep accordingly architect railroad lectures "+
+"challenging wines nursery harder cups ash microwave cheapest accidents travesti relocation stuart "+
+"contributors salvador ali salad monroe tender violations foam temperatures paste clouds competitions "+
+"discretion tft tanzania preserve jvc poem unsigned staying cosmetics easter theories repository praise "+
+"jeremy venice concentrations estonia christianity veteran streams landing signing executed katie negotiations "+
+"realistic showcase integral asks relax namibia generating christina congressional synopsis hardly "+
+"prairie reunion composer bean sword absent photographic sells ecuador hoping accessed spirits modifications "+
+"coral pixel float colin bias imported paths bubble por acquire contrary millennium tribune vessel "+
+"acids focusing viruses cheaper admitted dairy admit mem fancy equality samoa achieving tap stickers "+
+"fisheries exceptions reactions leasing lauren beliefs macromedia companion squad analyze ashley scroll "+
+"relate divisions swim wages additionally suffer forests fellowship nano invalid concerts martial males "+
+"victorian retain execute tunnel genres cambodia patents copyrights chaos lithuania mastercard wheat "+
+"chronicles obtaining beaver updating distribute readings decorative kijiji confused compiler enlargement "+
+"eagles bases vii accused bee campaigns unity loud conjunction bride rats defines airports instances "+
+"indigenous begun cfr brunette packets anchor socks validation parade corruption stat trigger incentives "+
+"cholesterol gathered essex slovenia notified differential beaches folders dramatic surfaces terrible "+
+"routers cruz pendant dresses baptist scientist starsmerchant hiring clocks arthritis bios females "+
+"wallace nevertheless reflects taxation fever pmc cuisine surely practitioners transcript myspace theorem "+
+"inflation thee ruth pray stylus compounds pope drums contracting arnold structured reasonably jeep "+
+"chicks bare hung cattle mba radical graduates rover recommends controlling treasure reload distributors "+
+"flame levitra tanks assuming monetary elderly pit arlington mono particles floating extraordinary "+
+"tile indicating bolivia spell hottest stevens coordinate kuwait exclusively emily alleged limitation "+
+"widescreen compile webster struck illustration plymouth warnings construct apps inquiries bridal annex "+
+"mag gsm inspiration tribal curious affecting freight rebate meetup eclipse sudan ddr downloading rec "+
+"shuttle aggregate stunning cycles affects forecasts detect actively ciao ampland knee prep complicated "+
+"chem fastest butler shopzilla injured decorating payroll cookbook expressions ton courier uploaded "+
+"shakespeare hints collapse americas connectors unlikely pros conflicts techno beverage tribute wired "+
+"elvis immune latvia travelers forestry barriers cant rarely gpl infected offerings martha genesis "+
+"barrier argue incorrect trains metals bicycle furnishings letting arise guatemala celtic thereby irc "+
+"jamie particle perception minerals advise humidity bottles boxing bangkok renaissance pathology sara "+
+"bra ordinance hughes photographers infections jeffrey chess operates brisbane configured survive oscar "+
+"festivals menus joan possibilities duck reveal canal amino phi contributing herbs clinics mls cow "+
+"manitoba analytical missions watson lying costumes strict dive saddam circulation drill offense bryan "+
+"cet protest assumption jerusalem hobby tries transexuales invention nickname fiji technician inline "+
+"executives enquiries washing audi staffing cognitive exploring trick enquiry closure raid ppc timber "+
+"volt intense div playlist registrar showers supporters ruling steady dirt statutes withdrawal myers "+
+"drops predicted wider saskatchewan cancellation plugins enrolled sensors screw ministers publicly "+
+"hourly blame geneva freebsd veterinary acer prostores reseller dist handed suffered intake informal "+
+"relevance incentive butterfly tucson mechanics heavily swingers fifty headers mistakes numerical ons "+
+"geek uncle defining counting reflection sink accompanied assure invitation devoted princeton jacob "+
+"sodium randy spirituality hormone meanwhile proprietary timothy childrens brick grip naval thumbzilla "+
+"medieval porcelain avi bridges pichunter captured watt thehun decent casting dayton translated shortly "+
+"cameron columnists pins carlos reno donna andreas warrior diploma cabin innocent scanning ide consensus "+
+"polo valium copying rpg delivering cordless patricia horn eddie uganda fired journalism prot trivia "+
+"adidas perth frog grammar intention syria disagree klein harvey tires logs undertaken tgp hazard retro "+
+"leo statewide semiconductor gregory episodes boolean circular anger diy mainland illustrations suits "+
+"chances interact snap happiness arg substantially bizarre glenn auckland olympics fruits identifier "+
+"geo ribbon calculations doe jpeg conducting startup suzuki trinidad ati kissing wal handy swap exempt "+
+"crops reduces accomplished calculators geometry impression abs slovakia flip guild correlation gorgeous "+
+"capitol sim dishes rna barbados chrysler nervous refuse extends fragrance mcdonald replica plumbing "+
+"brussels tribe neighbors trades superb buzz transparent nuke rid trinity charleston handled legends "+
+"boom calm champions floors selections projectors inappropriate exhaust comparing shanghai speaks burton "+
+"vocational davidson copied scotia farming gibson pharmacies fork troy roller introducing batch organize "+
+"appreciated alter nicole latino ghana edges mixing handles skilled fitted albuquerque harmony distinguished "+
+"asthma projected assumptions shareholders twins developmental rip zope regulated triangle amend anticipated "+
+"oriental reward windsor zambia completing gmbh buf hydrogen webshots sprint comparable chick advocate "+
+"sims confusion copyrighted tray inputs warranties genome escorts documented thong medal paperbacks "+
+"coaches vessels walks sol keyboards sage knives eco vulnerable arrange artistic bat honors booth indie "+
+"reflected unified bones breed detector ignored polar fallen precise sussex respiratory notifications "+
+"msgid transexual mainstream invoice evaluating lip subcommittee sap gather suse maternity backed alfred "+
+"colonial carey motels forming embassy cave journalists danny rebecca slight proceeds indirect amongst "+
+"wool foundations msgstr arrest volleyball adipex horizon deeply toolbox ict marina liabilities prizes "+
+"bosnia browsers decreased patio tolerance surfing creativity lloyd describing optics pursue lightning "+
+"overcome eyed quotations grab inspector attract brighton beans bookmarks ellis disable snake succeed "+
+"leonard lending oops reminder searched behavioral riverside bathrooms plains sku raymond insights "+
+"abilities initiated sullivan midwest karaoke trap lonely fool nonprofit lancaster suspended hereby "+
+"observe julia containers attitudes karl berry collar simultaneously racial integrate bermuda amanda "+
+"sociology mobiles screenshot exhibitions kelkoo confident retrieved exhibits officially consortium "+
+"dies terrace bacteria pts replied seafood novels rrp recipients ought delicious traditions jail safely "+
+"finite kidney periodically fixes sends durable mazda allied throws moisture hungarian roster referring "+
+"symantec spencer wichita nasdaq uruguay ooo transform timer tablets tuning gotten educators tyler "+
+"futures vegetable verse highs humanities independently wanting custody scratch launches ipaq alignment "+
+"henderson britannica comm ellen competitors nhs rocket aye bullet towers racks lace nasty visibility "+
+"latitude consciousness ste tumor ugly deposits beverly mistress encounter trustees watts duncan reprints "+
+"hart bernard resolutions ment accessing forty tubes attempted col midlands priest floyd ronald analysts "+
+"queue trance locale nicholas biol bundle hammer invasion witnesses runner rows administered notion "+
+"skins mailed fujitsu spelling arctic exams rewards beneath strengthen defend frederick medicaid treo "+
+"infrared seventh gods une welsh belly aggressive tex advertisements quarters stolen cia soonest haiti "+
+"disturbed determines sculpture poly ears dod fist naturals neo motivation lenders pharmacology fitting "+
+"fixtures bloggers mere agrees passengers quantities petersburg consistently powerpoint cons surplus "+
+"elder sonic obituaries cheers dig taxi punishment appreciation subsequently belarus nat zoning gravity "+
+"providence thumb restriction incorporate backgrounds treasurer guitars essence flooring lightweight "+
+"ethiopia mighty athletes humanity transcription holmes complications scholars dpi scripting gis remembered "+
+"galaxy chester snapshot caring loc worn synthetic shaw segments testament expo dominant twist specifics "+
+"itunes stomach partially buried newbie minimize darwin ranks wilderness debut generations tournaments "+
+"bradley deny anatomy bali judy sponsorship headphones fraction trio proceeding cube defects volkswagen "+
+"uncertainty breakdown milton marker reconstruction subsidiary strengths clarity rugs sandra adelaide "+
+"encouraging furnished monaco settled folding emirates terrorists airfare comparisons beneficial distributions "+
+"vaccine belize fate viewpicture promised volvo penny robust bookings threatened minolta republicans "+
+"discusses gui porter gras jungle ver responded rim abstracts zen ivory alpine dis prediction pharmaceuticals "+
+"andale fabulous remix alias thesaurus individually battlefield literally newer kay ecological spice "+
+"oval implies soma ser cooler appraisal consisting maritime periodic submitting overhead ascii prospect "+
+"shipment breeding citations geographical donor mozambique tension href benz trash shapes wifi tier "+
+"fwd earl manor envelope diane homeland disclaimers championships excluded andrea breeds rapids disco "+
+"sheffield bailey aus endif finishing emotions wellington incoming prospects lexmark cleaners bulgarian "+
+"hwy eternal cashiers guam cite aboriginal remarkable rotation nam preventing productive boulevard "+
+"eugene gdp pig metric compliant minus penalties bennett imagination hotmail refurbished joshua armenia "+
+"varied grande closest activated actress mess conferencing assign armstrong politicians trackbacks "+
+"lit accommodate tigers aurora una slides milan premiere lender villages shade chorus christine rhythm "+
+"digit argued dietary symphony clarke sudden accepting precipitation marilyn lions findlaw ada pools "+
+"lyric claire isolation speeds sustained matched approximate rope carroll rational programmer fighters "+
+"chambers dump greetings inherited warming incomplete vocals chronicle fountain chubby grave legitimate "+
+"biographies burner yrs foo investigator gba plaintiff finnish gentle prisoners deeper muslims hose "+
+"mediterranean nightlife footage howto worthy reveals architects saints entrepreneur carries sig freelance "+
+"duo excessive devon screensaver helena saves regarded valuation unexpected cigarette fog characteristic "+
+"marion lobby egyptian tunisia metallica outlined consequently headline treating punch appointments "+
+"str gotta cowboy narrative bahrain enormous karma consist betty queens academics pubs quantitative "+
+"lucas screensavers subdivision tribes vip defeat clicks distinction honduras naughty hazards insured "+
+"harper livestock mardi exemption tenant sustainability cabinets tattoo shake algebra shadows holly "+
+"formatting silly nutritional yea mercy hartford freely marcus sunrise wrapping mild fur nicaragua "+
+"weblogs timeline tar belongs readily affiliation soc fence nudist infinite diana ensures relatives "+
+"lindsay clan legally shame satisfactory revolutionary bracelets sync civilian telephony mesa fatal "+
+"remedy realtors breathing briefly thickness adjustments graphical genius discussing aerospace fighter "+
+"meaningful flesh retreat adapted barely wherever estates rug democrat borough maintains failing shortcuts "+
+"retained voyeurweb pamela andrews marble extending jesse specifies hull logitech surrey briefing belkin "+
+"dem accreditation wav blackberry highland meditation modular microphone macedonia combining brandon "+
+"instrumental giants organizing shed balloon moderators winston memo ham solved tide kazakhstan hawaiian "+
+"standings partition invisible gratuit consoles funk fbi qatar magnet translations porsche cayman jaguar "+
+"reel sheer commodity posing kilometers bind thanksgiving rand hopkins urgent guarantees infants gothic "+
+"cylinder witch buck indication congratulations tba cohen sie usgs puppy kathy acre graphs surround "+
+"cigarettes revenge expires enemies lows controllers aqua chen emma consultancy finances accepts enjoying "+
+"conventions eva patrol smell pest italiano coordinates rca carnival roughly sticker promises responding "+
+"reef physically divide stakeholders hydrocodone gst consecutive cornell satin bon deserve attempting "+
+"mailto promo representations chan worried tunes garbage competing combines mas beth bradford len phrases "+
+"kai peninsula chelsea boring reynolds dom jill accurately speeches reaches schema considers sofa catalogs "+
+"ministries vacancies quizzes parliamentary obj prefix lucia savannah barrel typing nerve dans planets "+
+"deficit boulder pointing renew coupled viii myanmar metadata harold circuits floppy texture handbags "+
+"jar somerset incurred acknowledge thoroughly antigua nottingham thunder tent caution identifies questionnaire "+
+"qualification locks modelling namely miniature dept hack dare euros interstate pirates aerial hawk "+
+"consequence rebel systematic perceived origins hired makeup textile lamb madagascar nathan tobago "+
+"presenting cos troubleshooting uzbekistan indexes pac erp centuries magnitude richardson hindu fragrances "+
+"vocabulary licking earthquake vpn fundraising fcc markers weights albania geological assessing lasting "+
+"wicked eds introduces kills roommate webcams pushed webmasters computational acdbentity participated "+
+"junk handhelds wax lucy answering hans impressed slope reggae failures poet conspiracy surname theology "+
+"nails evident whats rides rehab epic saturn organizer nut allergy sake twisted combinations preceding "+
+"merit enzyme cumulative zshops planes edmonton tackle disks condo pokemon amplifier ambien arbitrary "+
+"prominent retrieve lexington vernon sans worldcat titanium irs fairy builds contacted shaft lean bye "+
+"cdt recorders occasional leslie casio deutsche ana postings innovations kitty postcards dude drain "+
+"monte fires algeria blessed luis reviewing cardiff cornwall favors potato panic explicitly sticks "+
+"leone transsexual citizenship excuse reforms basement onion strand sandwich lawsuit alto informative "+
+"girlfriend bloomberg cheque hierarchy influenced banners reject eau abandoned circles italic beats "+
+"merry mil scuba gore complement cult dash passive mauritius valued cage checklist requesting courage "+
+"verde lauderdale scenarios gazette hitachi divx extraction batman elevation hearings coleman hugh "+
+"lap utilization beverages calibration jake eval efficiently anaheim ping textbook dried entertaining "+
+"prerequisite luther frontier settle stopping refugees knights hypothesis palmer medicines flux derby "+
+"sao peaceful altered pontiac regression doctrine scenic trainers muze enhancements renewable intersection "+
+"passwords sewing consistency collectors conclude munich oman celebs gmc propose azerbaijan lighter "+
+"rage adsl prix astrology advisors pavilion tactics trusts occurring supplemental travelling talented "+
+"annie pillow induction derek precisely shorter harley spreading provinces relying finals paraguay "+
+"steal parcel refined fifteen widespread incidence fears predict boutique acrylic rolled tuner avon "+
+"incidents peterson rays asn shannon toddler enhancing flavor alike walt homeless horrible hungry metallic "+
+"acne blocked interference warriors palestine listprice libs undo cadillac atmospheric malawi sagem "+
+"knowledgestorm dana halo ppm curtis parental referenced strikes lesser publicity marathon ant proposition "+
+"gays pressing gasoline apt dressed scout belfast exec dealt niagara inf eos warcraft charms catalyst "+
+"trader bucks allowance vcr denial uri designation thrown prepaid raises gem duplicate electro criterion "+
+"badge wrist civilization analyzed vietnamese heath tremendous ballot lexus varying remedies validity "+
+"trustee maui weighted angola performs plastics realm corrected jenny helmet salaries postcard elephant "+
+"yemen encountered tsunami scholar nickel internationally surrounded psi buses expedia geology pct "+
+"creatures coating commented wallet cleared smilies vids accomplish boating drainage shakira corners "+
+"broader vegetarian rouge yeast yale newfoundland qld pas clearing investigated ambassador coated intend "+
+"stephanie contacting vegetation doom findarticles louise kenny specially owen routines hitting yukon "+
+"beings bite issn aquatic reliance habits striking myth infectious podcasts singh gig gilbert sas ferrari "+
+"continuity brook outputs phenomenon ensemble insulin assured biblical weed conscious accent mysimon "+
+"eleven wives ambient utilize mileage oecd prostate adaptor auburn unlock hyundai pledge vampire angela "+
+"relates nitrogen xerox dice merger softball referrals quad dock differently firewire mods nextel framing "+
+"musician blocking rwanda sorts integrating vsnet limiting dispatch revisions papua restored hint armor "+
+"riders chargers remark dozens varies msie reasoning liz rendered picking charitable guards annotated "+
+"ccd convinced openings buys burlington replacing researcher watershed councils occupations acknowledged "+
+"kruger pockets granny pork equilibrium viral inquire pipes characterized laden aruba cottages realtor "+
+"merge privilege edgar develops qualifying chassis dubai estimation barn pushing llp fleece pediatric "+
+"boc fare asus pierce allan dressing techrepublic sperm bald filme craps fuji frost leon institutes "+
+"mold dame sally yacht tracy prefers drilling brochures herb tmp alot ate breach whale traveller appropriations "+
+"suspected tomatoes benchmark beginners instructors highlighted bedford stationery idle mustang unauthorized "+
+"clusters antibody competent momentum fin wiring pastor mud calvin uni shark contributor demonstrates "+
+"phases grateful emerald gradually laughing grows cliff desirable tract ballet journalist abraham bumper "+
+"afterwards webpage religions garlic hostels shine senegal explosion banned wendy briefs signatures "+
+"diffs cove mumbai ozone disciplines casa daughters conversations radios tariff nvidia opponent pasta "+
+"simplified muscles serum wrapped swift motherboard runtime inbox focal bibliographic eden distant "+
+"incl champagne ala decimal deviation superintendent propecia dip nbc samba hostel housewives employ "+
+"mongolia penguin magical influences inspections irrigation miracle manually reprint reid hydraulic "+
+"centered robertson flex yearly penetration wound belle rosa conviction hash omissions writings hamburg "+
+"lazy mpg retrieval qualities cindy fathers carb charging cas marvel lined cio dow prototype importantly "+
+"petite apparatus upc terrain dui pens explaining yen strips gossip rangers nomination empirical rotary "+
+"worm dependence discrete beginner boxed lid sexuality polyester cubic deaf commitments suggesting "+
+"sapphire kinase skirts mats remainder crawford labeled privileges televisions specializing marking "+
+"commodities pvc serbia sheriff griffin declined guyana spies blah mime neighbor motorcycles elect "+
+"highways thinkpad concentrate intimate reproductive preston deadly feof bunny chevy molecules rounds "+
+"longest refrigerator tions intervals sentences dentists usda exclusion workstation holocaust keen "+
+"flyer peas dosage receivers urls disposition variance navigator investigators cameroon baking marijuana "+
+"adaptive computed needle baths enb cathedral brakes nirvana fairfield owns til invision sticky destiny "+
+"generous madness emacs climb blowing fascinating landscapes heated lafayette jackie wto computation "+
+"hay cardiovascular sparc cardiac salvation dover adrian predictions accompanying vatican brutal learners "+
+"selective arbitration configuring token editorials zinc sacrifice seekers guru isa removable convergence "+
+"yields gibraltar levy suited numeric anthropology skating kinda aberdeen emperor grad malpractice "+
+"dylan bras belts blacks educated rebates reporters burke proudly pix necessity rendering mic inserted "+
+"pulling basename kyle obesity curves suburban touring clara vertex hepatitis nationally tomato andorra "+
+"waterproof expired travels flush waiver pale specialties hayes humanitarian invitations functioning "+
+"delight survivor garcia cingular economies alexandria bacterial moses counted undertake declare continuously "+
+"johns valves gaps impaired achievements donors tear jewel teddy convertible ata teaches ventures nil "+
+"bufing stranger tragedy julian nest pam dryer painful velvet tribunal ruled nato pensions prayers "+
+"funky secretariat nowhere cop paragraphs gale joins adolescent nominations wesley dim lately cancelled "+
+"scary mattress mpegs brunei likewise banana introductory slovak cakes stan reservoir occurrence idol "+
+"mixer remind worcester sbjct demographic charming mai tooth disciplinary annoying respected stays "+
+"disclose affair drove washer upset restrict springer beside mines portraits rebound logan mentor interpreted "+
+"evaluations fought baghdad elimination metres hypothetical immigrants complimentary helicopter pencil "+
+"freeze performer abu titled commissions sphere powerseller moss ratios concord graduated endorsed "+
+"surprising walnut lance ladder italia unnecessary dramatically liberia sherman cork maximize hansen "+
+"senators workout mali yugoslavia bleeding colon likelihood lanes purse fundamentals contamination "+
+"mtv endangered compromise optimize stating dome caroline leu expiration namespace align peripheral "+
+"bless engaging negotiation crest opponents triumph nominated confidentiality electoral changelog welding "+
+"deferred alternatively heel alloy condos plots polished yang gently greensboro tulsa locking casey "+
+"controversial draws fridge blanket bloom simpsons lou elliott recovered fraser justify upgrading blades "+
+"pgp loops surge frontpage trauma tahoe advert possess demanding defensive sip flashers subaru forbidden "+
+"vanilla programmers monitored installations deutschland picnic souls arrivals spank practitioner motivated "+
+"dumb smithsonian hollow vault securely examining fioricet groove revelation pursuit delegation wires "+
+"dictionaries mails backing greenhouse sleeps blake transparency dee travis endless figured orbit currencies "+
+"niger bacon survivors positioning heater colony cannon circus promoted forbes mae moldova mel descending "+
+"paxil spine trout enclosed feat temporarily ntsc cooked thriller transmit apnic fatty gerald pressed "+
+"frequencies scanned reflections hunger mariah sic municipality usps joyce detective surgeon cement "+
+"experiencing fireplace endorsement planners disputes textiles missile intranet closes seq psychiatry "+
+"persistent deborah conf marco assists summaries glow gabriel auditor wma aquarium violin prophet cir "+
+"bracket looksmart isaac oxide oaks magnificent erik colleague naples promptly modems adaptation harmful "+
+"paintball prozac sexually enclosure acm dividend newark paso glucose phantom norm playback supervisors "+
+"westminster turtle ips distances absorption treasures dsc warned neural ware fossil mia hometown badly "+
+"transcripts apollo wan disappointed persian continually communist collectible handmade greene entrepreneurs "+
+"robots grenada creations jade scoop acquisitions foul keno gtk earning mailman sanyo nested biodiversity "+
+"excitement somalia movers verbal blink presently seas carlo workflow mysterious novelty bryant tiles "+
+"voyuer librarian subsidiaries switched stockholm tamil garmin pose fuzzy indonesian grams therapist "+
+"richards mrna budgets toolkit promising relaxation goat render carmen ira sen thereafter hardwood "+
+"erotica temporal sail forge commissioners dense dts brave forwarding awful nightmare airplane reductions "+
+"southampton istanbul impose organisms sega telescope viewers asbestos portsmouth cdna meyer enters "+
+"pod savage advancement harassment willow resumes bolt gage throwing existed generators wagon barbie "+
+"dat soa knock urge smtp generates potatoes thorough replication inexpensive kurt receptors peers roland "+
+"optimum neon interventions quilt huntington creature ours mounts syracuse internship lone refresh "+
+"aluminium snowboard beastality webcast michel evanescence subtle coordinated notre shipments maldives "+
+"stripes firmware antarctica cope shepherd canberra cradle chancellor mambo lime kirk flour controversy "+
+"legendary bool sympathy choir avoiding beautifully blond expects cho jumping fabrics antibodies polymer "+
+"hygiene wit poultry virtue burst examinations surgeons bouquet immunology promotes mandate wiley departmental "+
+"bbs spas ind corpus johnston terminology gentleman fibre reproduce convicted shades jets indices roommates "+
+"adware qui intl threatening spokesman zoloft activists frankfurt prisoner daisy halifax encourages "+
+"ultram cursor assembled earliest donated stuffed restructuring insects terminals crude morrison maiden "+
+"simulations sufficiently examines viking myrtle bored cleanup yarn knit conditional mug crossword "+
+"bother budapest conceptual knitting attacked bhutan liechtenstein mating compute redhead arrives translator "+
+"automobiles tractor allah continent unwrap fares longitude resist challenged telecharger hoped pike "+
+"safer insertion instrumentation ids hugo wagner constraint groundwater touched strengthening cologne "+
+"gzip wishing ranger smallest insulation newman marsh ricky ctrl scared theta infringement bent laos "+
+"subjective monsters asylum lightbox robbie stake cocktail outlets swaziland varieties arbor mediawiki "+
+"configurations poison ").split(' ').filter(Boolean);
+const BASE_WORDS=Array.from(new Set(WORDS.concat(WORDS_EXT)));
 let ACTIVE_WORDS=BASE_WORDS, ACTIVE_SET=new Set(BASE_WORDS), ACTIVE_RANK=null;
 let NO_CORRECT=new Set();
+
+/* ── Your Vernacular (6e) ── the keyboard learns how the USER actually writes,
+   fully on-device. Words typed that the stock dictionary doesn't know are
+   counted at word boundaries; after VERN_PROMOTE sightings they join the
+   suggestion pool and autocorrect leaves them alone — vernacular (AAVE,
+   Hinglish, community spellings, names, in-jokes) is treated as the user's
+   language, never as typos to stamp out. Persisted through the bridge as a
+   {word: count} JSON object; nothing is ever learned in password or
+   no-suggestion fields (fieldSensitive, pushed by the IME per field). */
+const VERN_PROMOTE=3, VERN_MAX=1200, VERN_APP_MAX=400, VERN_RE=/^[a-z][a-z']{1,23}$/;
+/* The lexicon is scoped per LANGUAGE and per APP:
+   VERN_STORE = { _offApps:[pkg…],                 // apps where the layer is paused
+                  "<lang>":        {word:count},   // language-wide counts (promotion)
+                  "<lang>@<pkg>":  {word:count} }  // this app's own usage (ranking) }
+   LEARNED / LEARNED_APP are live Map views of the ACTIVE buckets; vernFlush()
+   writes them back into VERN_STORE before any rebind or save. */
+let VERN_STORE={}, LEARNED=new Map(), LEARNED_APP=new Map();
+let fieldApp='', fieldSensitive=false, vernSaveT=0;
+function vernLang(){ return (CFG.lang2&&CFG.lang2!=='off')?CFG.lang2:'en'; }
+function vernAppOff(){ return !!(fieldApp&&Array.isArray(VERN_STORE._offApps)&&VERN_STORE._offApps.indexOf(fieldApp)>=0); }
+function vernBucket(key){
+  const m=new Map(), o=VERN_STORE[key];
+  if(o&&typeof o==='object') for(const k in o){ const n=+o[k]; if(VERN_RE.test(k)&&n>0) m.set(k,Math.min(n,999)); }
+  return m;
+}
+function vernFlush(){
+  const put=(key,map)=>{ if(!map.size){ delete VERN_STORE[key]; return; } const o={}; map.forEach((n,w)=>{ o[w]=n; }); VERN_STORE[key]=o; };
+  put(vernLang(),LEARNED);
+  if(fieldApp) put(vernLang()+'@'+fieldApp,LEARNED_APP);
+}
+function vernRebind(){
+  LEARNED=vernBucket(vernLang());
+  LEARNED_APP=fieldApp?vernBucket(vernLang()+'@'+fieldApp):new Map();
+}
+function vernLoad(){
+  VERN_STORE={};
+  try{
+    const o=JSON.parse((bridge&&bridge.learnedWords)?bridge.learnedWords():'{}')||{};
+    let flat=true;
+    for(const k in o){ if(typeof o[k]!=='number'){ flat=false; break; } }
+    if(flat&&Object.keys(o).length){ VERN_STORE={en:o}; }   // migrate the v1 flat store
+    else if(o&&typeof o==='object') VERN_STORE=o;
+    if(!Array.isArray(VERN_STORE._offApps)) VERN_STORE._offApps=[];
+  }catch(_){ VERN_STORE={_offApps:[]}; }
+  vernRebind();
+}
+/** Promoted learned words for the ACTIVE language, strongest first — this app's
+ *  own usage outranks language-wide counts so each app leads with its voice. */
+function vernPromoted(){
+  const out=[];
+  LEARNED.forEach((n,w)=>{ if(n>=VERN_PROMOTE) out.push([w,n+(LEARNED_APP.get(w)||0)*3]); });
+  out.sort((a,b)=>b[1]-a[1]);
+  return out.map(x=>x[0]);
+}
+function vernSave(){
+  clearTimeout(vernSaveT);
+  vernSaveT=setTimeout(()=>{
+    if(!bridge||!bridge.saveLearnedWords) return;
+    vernFlush();
+    try{ bridge.saveLearnedWords(JSON.stringify(VERN_STORE)); }catch(_){}
+  },1200);
+}
+/** Autocorrect at a word boundary, feeding the learner ONLY when the word
+ *  survived untouched: a word autocorrect just rewrote is a confirmed typo, not
+ *  vernacular — the vernacular signal for a fought-over word is the user
+ *  REVERTING the correction (vernMaybeRevert below), which learns it strongly. */
+function acObserveBoundary(){
+  const vw=curWord;
+  autocorrectWord();
+  if(vw&&curWord.toLowerCase()===vw.toLowerCase()) vernObserve(vw);
+}
+let lastAc=null;   // {orig, out, at} of the most recent autocorrect, for revert
+/** Backspace immediately after an autocorrect: restore the word AS TYPED and
+ *  learn it hard (two sightings) — the user just told us it wasn't a typo. */
+function vernMaybeRevert(){
+  if(!lastAc||Date.now()-lastAc.at>4000){ lastAc=null; return false; }
+  if(!typedBuffer.endsWith(lastAc.out)||typedBuffer.length!==lastAc.bufLen){ return false; }
+  const {orig,out}=lastAc; lastAc=null;
+  if(bridge){ for(let i=0;i<out.length;i++) bridge.deleteBack(); bridge.commitText(orig); }
+  typedBuffer=typedBuffer.slice(0,-out.length)+orig;
+  curWord=orig.toLowerCase();
+  vernObserve(curWord); vernObserve(curWord);
+  if(typeof flashMsg==='function') flashMsg('Restored “'+orig+'”');
+  refreshSugg();
+  return true;
+}
+/** Word boundary hit: count the word AS TYPED (pre-autocorrect) in both the
+ *  language bucket (promotion) and this app's bucket (ranking). */
+function vernObserve(rawWord){
+  if(CFG.vernacular===false||fieldSensitive||vernAppOff()||!rawWord) return;
+  const w=rawWord.toLowerCase();
+  if(!VERN_RE.test(w)) return;
+  if(ACTIVE_SET.has(w)&&!LEARNED.has(w)) return;   // dictionary already knows it
+  const n=(LEARNED.get(w)||0)+1;
+  LEARNED.set(w,Math.min(n,999));
+  if(fieldApp) LEARNED_APP.set(w,Math.min((LEARNED_APP.get(w)||0)+1,999));
+  if(n===VERN_PROMOTE){
+    applyDict();                                    // joins suggestions + autocorrect shield
+    if(typeof flashMsg==='function') flashMsg('Learned “'+w+'”');
+  }
+  const evict=(map,cap,keep)=>{ if(map.size>cap){ const es=[...map.entries()].sort((a,b)=>a[1]-b[1]); for(let i=0;i<es.length-keep;i++) map.delete(es[i][0]); } };
+  evict(LEARNED,VERN_MAX,1000); evict(LEARNED_APP,VERN_APP_MAX,300);
+  vernSave();
+}
+/** Pushed by the IME on every field start: true for password/no-suggestion
+ *  fields, where nothing may be learned. */
+function setFieldSensitive(b){ fieldSensitive=(b===true||b==='true'); }
+/** Pushed by the IME on every field start: the app being typed into. Rebinds
+ *  the app bucket and re-applies the per-app vernacular pause. */
+function setFieldApp(pkg){
+  vernFlush();
+  fieldApp=(typeof pkg==='string')?pkg:'';
+  vernRebind();
+  applyDict();
+  updateSpaceGlyphs();
+}
+/** Flick UP from the spacebar: pause/resume the vernacular layer in THIS app —
+ *  paused means no learning here and suggestions/autocorrect treat the learned
+ *  lexicon as off, so formal apps stay formal. */
+function vernToggleApp(){
+  if(!fieldApp){ if(typeof flashMsg==='function') flashMsg('Vernacular: no app in focus'); return; }
+  if(!Array.isArray(VERN_STORE._offApps)) VERN_STORE._offApps=[];
+  const i=VERN_STORE._offApps.indexOf(fieldApp);
+  if(i>=0) VERN_STORE._offApps.splice(i,1); else VERN_STORE._offApps.push(fieldApp);
+  applyDict(); updateSpaceGlyphs();
+  if(typeof flashMsg==='function') flashMsg(i>=0?'Vernacular ON in this app':'Vernacular paused in this app');
+  if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+  vernSave();
+}
+/** Spacebar slide-reveal (see CSS): purely visual — the action itself still
+ *  fires from the key's own gesture logic in fire(). Thresholds mirror it
+ *  (28px horizontal / 34px vertical, client units). */
+function attachSpaceSlide(sp,kb,geo){
+  const well=document.createElement('div'); well.className='bbsp-well';
+  well.style.cssText='left:'+geo.x+'px;top:'+geo.y+'px;width:'+geo.w+'px;height:'+geo.h+'px;';
+  const glyph=document.createElement('span'); well.appendChild(glyph);
+  kb.insertBefore(well,sp);
+  let sx=0,sy=0,scale=1,active=false;
+  function wellGlyph(dx,dy){
+    if(Math.abs(dx)>Math.abs(dy)) return dx>0?',':'.';
+    if(dy>0){                                   // language switch preview → resulting pair
+      if(CFG.lang2&&CFG.lang2!=='off') return 'EN';
+      const last=CFG._lastLang2||((bridge&&bridge.lastLang2)?bridge.lastLang2():'')||'';
+      return last?('EN·'+last.toUpperCase()):'EN·?';
+    }
+    return '\u2731';                            // vernacular toggle
+  }
+  function start(x,y){
+    sx=x; sy=y; active=true;
+    const r=kb.getBoundingClientRect(); scale=r.width?(r.width/KBW):1;
+    sp.classList.remove('snapback');
+  }
+  function move(x,y){
+    if(!active) return;
+    const dx=x-sx, dy=y-sy;
+    if(Math.hypot(dx,dy)<10){ well.classList.remove('show'); sp.style.transform=''; return; }
+    const horiz=Math.abs(dx)>Math.abs(dy);
+    // clamp the cap's travel and lock it to the dominant axis
+    const cx=horiz?Math.max(-geo.w*0.45,Math.min(geo.w*0.45,dx/scale)):0;
+    const cy=horiz?0:Math.max(-geo.h*1.05,Math.min(geo.h*1.05,dy/scale));
+    sp.classList.add('sliding');
+    sp.style.transform='translate('+cx.toFixed(1)+'px,'+cy.toFixed(1)+'px)';
+    glyph.textContent=wellGlyph(dx,dy);
+    well.classList.add('show');
+    well.classList.toggle('armed',horiz?Math.abs(dx)>=28:Math.abs(dy)>=34);
+  }
+  function end(){
+    if(!active) return;
+    active=false;
+    sp.classList.remove('sliding'); sp.classList.add('snapback');
+    sp.style.transform='';
+    well.classList.remove('armed');
+    setTimeout(()=>well.classList.remove('show'),140);
+  }
+  sp.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; if(t) start(t.clientX,t.clientY); },{passive:true});
+  sp.addEventListener('touchmove',e=>{ const t=e.changedTouches[0]; if(t) move(t.clientX,t.clientY); },{passive:true});
+  sp.addEventListener('touchend',end,{passive:true});
+  sp.addEventListener('touchcancel',end,{passive:true});
+  sp.addEventListener('mousedown',e=>start(e.clientX,e.clientY));
+  sp.addEventListener('mousemove',e=>{ if(e.buttons) move(e.clientX,e.clientY); });
+  sp.addEventListener('mouseup',end);
+  sp.addEventListener('mouseleave',end);
+}
+/** Spacebar status glyphs: 'EN·HI' when a second language is in play, and a
+ *  ✱ for the vernacular layer (dimmed while paused in this app). Both only
+ *  render when their feature is active, and CFG.stateGlyphs turns them off. */
+function updateSpaceGlyphs(){
+  const sp=document.querySelector('.bbspace'); if(!sp) return;
+  let st=sp.querySelector('.bbsp-status');
+  if(CFG.stateGlyphs!==true){ if(st) st.remove(); return; }
+  if(!st){ st=document.createElement('div'); st.className='bbsp-status'; sp.appendChild(st); }
+  if(CFG._lastLang2===undefined) CFG._lastLang2=((bridge&&bridge.lastLang2)?bridge.lastLang2():'')||'';
+  const l2=(CFG.lang2&&CFG.lang2!=='off')?CFG.lang2:'';
+  const parts=[];
+  if(l2||CFG._lastLang2) parts.push('<span class="lang">'+(l2?('EN·'+l2.toUpperCase()):'EN')+'</span>');
+  if(CFG.vernacular!==false) parts.push('<span class="vern '+(vernAppOff()?'paused':'on')+'">✱</span>');
+  st.innerHTML=parts.join('');
+}
+/** Pull DOWN from the spacebar: toggle the second suggestion language between
+ *  off and the last one used (set the language itself in Clackpad Config). */
+const LANG_NAMES={hi:'Hindi',es:'Español',fr:'Français',de:'Deutsch',it:'Italiano',pt:'Português'};
+function langSwitch(){
+  const cur=CFG.lang2||'off';
+  let next;
+  if(cur!=='off'){ CFG._lastLang2=cur; next='off'; }
+  else {
+    next=CFG._lastLang2||((bridge&&bridge.lastLang2)?bridge.lastLang2():'')||'';
+    if(!next||!LANG_NAMES[next]){ if(typeof flashMsg==='function') flashMsg('Pick a second language in Clackpad Config'); return; }
+  }
+  vernFlush();                 // flush the OLD language's buckets before the key changes
+  CFG.lang2=next;
+  WORDS2=(typeof LANG_DICTS!=='undefined'&&LANG_DICTS[next])||[];
+  if(bridge&&bridge.setLang2) bridge.setLang2(next);
+  vernRebind(); applyDict(); updateSpaceGlyphs();
+  if(typeof flashMsg==='function') flashMsg(next==='off'?'Suggestions: English only':'Suggestions: English + '+LANG_NAMES[next]);
+  if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+  refreshSugg();
+}
+
 function applyDict(){
   const packs=(CFG.dictPacks||'').split(',').map(s=>s.trim()).filter(Boolean);
   const mine=(CFG.userWords||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
   const seen=new Set(BASE_WORDS); const extra=[];
   mine.forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } });   // personal words first
+  // Learned vernacular joins ONLY where the layer is live for this app — a
+  // paused app treats the lexicon as absent (autocorrect acts normally there).
+  const vernOn=!vernAppOff();
+  if(vernOn) vernPromoted().forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } });
   packs.forEach(p=>{ (DICT_PACKS[p]||[]).forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } }); });
   ACTIVE_WORDS=extra.length?BASE_WORDS.concat(extra):BASE_WORDS;
   ACTIVE_SET=new Set(ACTIVE_WORDS);
   ACTIVE_RANK=null;   // lazily rebuilt by wordRank()
   WORD_SET=ACTIVE_SET;
   NO_CORRECT=new Set((CFG.noCorrect||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean));
+  // The typo map must never touch learned vernacular either (dict membership
+  // alone doesn't stop TYPO[w], which is checked first in correctionFor).
+  if(vernOn) vernPromoted().forEach(w=>NO_CORRECT.add(w));
 }
 /** Frequency rank (lower = more common) for a word, by its index in ACTIVE_WORDS. */
 function wordRank(w){
@@ -1892,6 +2906,29 @@ function isAdjSub(a,b){
 function fatFingerFix(w){
   for(const x of ACTIVE_WORDS){ if(x.length===w.length && isAdjSub(w,x)) return x; }
   return null;
+}
+/** Multi-slip fat-finger: same length, 2-3 substitutions where the slips are
+ *  adjacent-key presses (qttqched→attached). One non-adjacent slip is tolerated
+ *  on longer words against a common target (situqtiok→situation). Confidence
+ *  comes from the physical-slip pattern, so this runs even at 'balanced'. */
+function multiAdjFix(w){
+  if(w.length<5) return null;
+  const maxSlips=w.length>=8?3:2;
+  let loose=null;
+  for(const x of ACTIVE_WORDS){
+    if(x.length!==w.length) continue;
+    let diffs=0, adj=0, ok=true;
+    for(let i=0;i<w.length;i++){
+      if(w[i]!==x[i]){
+        if(++diffs>maxSlips){ ok=false; break; }
+        if((KEY_ADJ[w[i]]||'').indexOf(x[i])>=0) adj++;
+      }
+    }
+    if(!ok||diffs<2) continue;
+    if(adj===diffs) return x;                     // every slip is a neighbour — take it
+    if(!loose && w.length>=7 && adj>=diffs-1 && wordRank(x)<3000) loose=x;
+  }
+  return loose;
 }
 /**
  * Decide the auto-correction for the word just typed (curWord), honouring
@@ -1914,16 +2951,16 @@ function correctionFor(w){
   if(w.length<4 || wordSet().has(w)) return null;
   const maxd=(strength==='aggressive' && w.length>=6) ? 2 : 1;
   const c=bestCorrection(w,maxd);
-  if(!c) return null;
+  if(!c) return multiAdjFix(w);
   if(strength==='balanced'){
     // one edit, and either a plausible fat-finger slip or a clearly common word
     if(c.ed===1 && (c.adj || c.rank<280)) return c.word;
-    return null;
+    return multiAdjFix(w);
   }
   // aggressive
   if(c.ed===1) return c.word;
   if(c.ed===2 && c.rank<360) return c.word;   // two edits only for fairly common targets
-  return null;
+  return multiAdjFix(w);
 }
 function autocorrectWord(){
   if(!CFG.autocorrect) return;
@@ -1939,6 +2976,7 @@ function autocorrectWord(){
   const out=allCap?fix.toUpperCase():leadCap?fix.charAt(0).toUpperCase()+fix.slice(1):fix;
   if(bridge){ for(let i=0;i<w.length;i++) bridge.deleteBack(); bridge.commitText(out); }
   typedBuffer=typedBuffer.slice(0,-w.length)+out; curWord=out.toLowerCase();
+  lastAc={orig:orig,out:out,at:Date.now(),bufLen:typedBuffer.length};
 }
 
 /* ── Phase 5 — on-device AI (Gemini Nano via ML Kit) ───────────────── */
@@ -2170,7 +3208,8 @@ function acceptWord(word){
     ?word.charAt(0).toUpperCase()+word.slice(1):word;
   bridge.commitText(out+' ');
   if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
-  typedBuffer=typedBuffer.slice(0,-(curWord.length))+out+' ';
+  if(curWord.length) typedBuffer=typedBuffer.slice(0,-(curWord.length))+out+' ';
+  else typedBuffer+=out+' ';
   curWord=''; checkAutoCap(); refreshSugg();
 }
 
@@ -2268,6 +3307,8 @@ function pressKey(reg, forceUpper){
   if(reg.isPunc){
     fixLoneI();
     if(autoPairHandle(reg.p)){ checkAutoCap(); refreshSugg(); return; }
+    if(/^[.,!?;:]$/.test(reg.p)) acObserveBoundary();   // sentence punctuation = boundary
+    else vernObserve(curWord);
     if(bridge) bridge.commitText(reg.p);
     typedBuffer+=reg.p; curWord=''; autoSpaceComma(reg.p); checkAutoCap(); refreshSugg(); return;
   }
@@ -2281,11 +3322,15 @@ function pressKey(reg, forceUpper){
   // ctrl modifier: a letter becomes a command (Ctrl+C/V/X/A/Z/Y …) sent to the field.
   // While ctrl is physically held, stay engaged so several combos fire in a row;
   // a one-shot tap clears after this key.
-  if(ctrlOn&&reg.p&&/[a-z]/i.test(reg.p)){
+  if(ctrlOn&&reg.p&&/^[acvxzy]$/i.test(reg.p)){
+    // Only the letters the service actually maps (a/c/v/x/z/y) become combos —
+    // anything else falls through and TYPES, so a stuck/forgotten ctrl can never
+    // silently swallow the whole alphabet again.
     if(bridge&&bridge.keyCombo) bridge.keyCombo(reg.p.toLowerCase());
     if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
     ctrlUsed=true;
     if(!ctrlHeld) setCtrl(false);
+    refreshSugg();
     return;
   }
   if(keyMode==='letters'){
@@ -2353,6 +3398,7 @@ function autoSpaceComma(ch){
 /** Commit a punctuation char (used by the spacebar pull-gesture: right→',' left→'.'). */
 function typePunct(ch){
   fixLoneI();
+  acObserveBoundary();           // the spacebar pulls only type . and , — boundaries
   if(bridge) bridge.commitText(ch);
   typedBuffer+=ch; curWord='';
   autoSpaceComma(ch);
@@ -2444,6 +3490,10 @@ function doDeleteBack(){
   if(bridge) bridge.deleteBack();
   if(typedBuffer.length) typedBuffer=typedBuffer.slice(0,-1);
   if(curWord.length) curWord=curWord.slice(0,-1);
+  if(vernMaybeRevert()) return;          // backspace right after an autocorrect restores the original
+  // Crossing a word boundary left curWord empty while the buffer still ends in a
+  // word — resync so suggestions/accept work on what's actually there.
+  if(!curWord.length){ curWord=((typedBuffer.match(/[a-zA-Z']+$/)||[''])[0]).toLowerCase(); }
   // re-arm auto-cap: after deleting back to a sentence start / empty field, the
   // next letter should capitalise again (and drop shift mid-word).
   if(CFG.autocap){
@@ -2474,7 +3524,7 @@ function onFn(fn){
       if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('action');
       checkAutoCap(); refreshSugg(); return;
     }
-    autocorrectWord();
+    acObserveBoundary();
     fixLoneI();
     // double-space → ". " (uses the synchronous local buffer, not the async field)
     if(CFG.dblspace&&/[^\s.!?]\s$/.test(typedBuffer)){
@@ -2488,6 +3538,7 @@ function onFn(fn){
   if(fn===BKSP)  { doDeleteBack(); return; }
   if(fn===ENTER) {
     if(handleListContinue()) return;
+    acObserveBoundary();         // enter commits the sentence — correct like space does
     if(bridge) bridge.pressEnter(); typedBuffer=''; curWord=''; checkAutoCap(); refreshSugg(); return;
   }
   if(fn===SHIFT) { setShift(!shiftOn); repaintKeys(); return; }
@@ -2680,6 +3731,7 @@ function applyConfig(cfg){
   const LANG_DICTS={hi:WORDS_HI,es:WORDS_ES,fr:WORDS_FR,de:WORDS_DE,it:WORDS_IT,pt:WORDS_PT,
     nl:WORDS_NL,pl:WORDS_PL,tr:WORDS_TR,id:WORDS_ID,ro:WORDS_RO};
   WORDS2 = LANG_DICTS[CFG.lang2] || [];   // 6d second-language suggestions
+  vernLoad();                             // 6e — refresh the learned lexicon from the bridge
   applyDict();                            // compose base + add-on dictionary packs
   applyColorway(CFG.colorway);
   applyFretColorway(CFG.fretColorway);
@@ -2688,6 +3740,8 @@ function applyConfig(cfg){
   applyColors();
   if(portMode){ computeLayout(); buildPortrait(); scalePortrait(); refreshSugg(); }
   else if(landPortActive){ buildLandPort(); }
+  updateSpaceGlyphs();
+  if(typeof window.applyTpLabels==='function') window.applyTpLabels();
   // Switch to/from the numpad as the focused field type changes (round-trip, so
   // reusing the WebView across fields lands in the right mode without a reload).
   if(CFG.inputMode==='num'){ if(keyMode!=='num') setMode('num'); }
@@ -2696,11 +3750,14 @@ function applyConfig(cfg){
 /** Called by the service when a field (re)gains focus — clear the local typing
  *  buffer so autocap/suggestions start clean without reloading the keyboard. */
 function resetForNewField(){
-  typedBuffer=''; curWord=''; glidePath=[]; glideVisited=[];
+  typedBuffer=''; curWord=''; glidePath=[]; glideVisited=[]; lastAc=null;
   if(typeof clearGlideTrail==='function') clearGlideTrail();
   // Clear any sticky shift / caps-lock so they don't carry into a fresh field;
   // checkAutoCap() then re-enables shift only if the (empty) field wants a capital.
   shiftHeld=false;
+  ctrlHeld=false; ctrlUsed=false; altHeld=false; altUsed=false;
+  if(typeof setCtrl==='function') setCtrl(false);
+  if(typeof setAlt==='function') setAlt(false);
   if(capsLock && typeof setCapsLock==='function') setCapsLock(false);
   if(typeof setShift==='function') setShift(false);
   if(typeof checkAutoCap==='function') checkAutoCap();
@@ -2711,10 +3768,14 @@ window.resetForNewField=resetForNewField;
 /** Lightweight per-field update (NO full rebuild) used when the docked WebView is
  *  reused across input restarts — only flips the numpad / code mode if the field
  *  type actually changed, then resets the buffer. Avoids the on-send flash. */
-function onFieldStart(mode, code){
+function onFieldStart(mode, code, restarting){
   CFG.codeMode = !!code;
   if(mode==='num'){ if(keyMode!=='num') setMode('num'); }
   else if(keyMode==='num'){ setMode('letters'); }
+  // Chat apps restart input on every draft sync; wiping the buffers then froze
+  // the strip on the filler words mid-word. A restart of the SAME field keeps
+  // the live typing context — only a real field switch resets.
+  if(restarting===true||restarting==='true'){ if(typeof refreshSugg==='function') refreshSugg(); return; }
   resetForNewField();
 }
 window.onFieldStart=onFieldStart;
@@ -2896,6 +3957,14 @@ function mkBBkey(opt){
     if(fn==='space' && Math.abs(dx)>=28 && Math.abs(dx)>Math.abs(dy)){
       typePunct(dx>0?',':'.'); return;
     }
+    // Spacebar VERTICAL pulls (6e): down → second-language toggle, up → pause/
+    // resume the vernacular layer in this app. The vertical axis was free (the
+    // horizontal pulls above own comma/period), so the biggest key carries the
+    // quick toggles without touching glide typing or the two-finger gestures.
+    if(fn==='space' && Math.abs(dy)>=34 && Math.abs(dy)>Math.abs(dx)){
+      if(dy>0) langSwitch(); else vernToggleApp();
+      return;
+    }
     if(!portEmoji && altGestureFire(reg, dist, held)) return;
     if(dist<14){
       fbKey();
@@ -2953,6 +4022,7 @@ function closeMenu(){ if(menuEl) menuEl.classList.remove('show'); }
 /* ── build portrait keyboard ─────────────────────── */
 function buildPortrait(){
   glideCanvas=null; glideCtx=null; clearGlideTrail();
+  orbEngaged=false; glideActive=false;   // a rebuild orphans in-flight gestures — never leave them latched
   landPortActive=false;
   keyReg.length=0;
   numpadEl=null;   // canvas is being rebuilt; buildNumpad() will create fresh
@@ -3010,10 +4080,11 @@ function buildPortrait(){
     };
     shiftBtn.addEventListener('pointerdown',down);
     shiftBtn.addEventListener('pointerup',up);
-    // Don't drop shift on pointercancel — a second finger landing on a key used to
-    // cancel the shift pointer and break "hold shift + type". Keep shift engaged;
-    // it clears after the next key (one-shot) or when tapped again.
-    shiftBtn.addEventListener('pointercancel',()=>{});
+    // Don't drop shiftON on pointercancel — a second finger landing on a key used
+    // to cancel the shift pointer and break "hold shift + type". Keep shift engaged
+    // for the in-flight chord, but clear the HOLD flag so it one-shots instead of
+    // latching caps forever.
+    shiftBtn.addEventListener('pointercancel',()=>{ shiftHeld=false; });
   })();
   symBtn   =mkFicon('<span class="f123">?123</span>',()=>setMode('sym'));
   addLongPress(symBtn, showSymbols);   // hold ?123 → full symbol palette
@@ -3111,8 +4182,11 @@ function buildPortrait(){
     };
     ctrlBtn.addEventListener('pointerdown',down);
     ctrlBtn.addEventListener('pointerup',up);
-    // Keep ctrl engaged through a second-finger pointercancel so chords survive.
-    ctrlBtn.addEventListener('pointercancel',()=>{});
+    // A second-finger pointercancel must not break an in-flight chord, but the
+    // HOLD flag has to clear or ctrl latches on forever (dead keys, Ctrl+X field
+    // wipes). Keep ctrlOn (the chord fires as a one-shot and self-clears via
+    // pressKey's if(!ctrlHeld) setCtrl(false)); just drop the hold.
+    ctrlBtn.addEventListener('pointercancel',()=>{ ctrlHeld=false; });
   })();
   // alt — symbol shift. Tap = one-shot; tap again = off; hold = type many symbols.
   altBtn=document.createElement('div'); altBtn.className=modCls+' falt'; altBtn.textContent=modSym?'⌥':'alt';
@@ -3139,6 +4213,12 @@ function buildPortrait(){
     fstrip.appendChild(el);
   };
   placeFk(ctrlBtn,8); placeFk(altBtn,9);
+  // A rebuild mid-hold must not hide an engaged modifier (invisible stuck ctrl
+  // was the dead-keyboard bug) — restore the active classes the way the
+  // landscape builders do.
+  ctrlBtn.classList.toggle('active',ctrlOn);
+  altBtn.classList.toggle('active',altOn);
+  if(shiftBtn){ shiftBtn.classList.toggle('active',shiftOn); shiftBtn.classList.toggle('caps',capsLock); }
 
   // Faint separators between adjacent controls within each run (skip the centre gap).
   [[0,1],[1,2],[2,3],[6,7],[7,8],[8,9]].forEach(([a,b])=>{
@@ -3251,7 +4331,10 @@ function buildPortrait(){
   row3L.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:sym3a[i],row:3,col:i,slot:slot++})));
   // full-width spacebar — pull RIGHT inserts a comma, pull LEFT inserts a period
   // (the swipe gesture is handled in mkBBkey's fire()).
-  kb.appendChild(mkBBkey({x:SP_X,y:SP_Y,w:SP_W,h:SP_H,fn:'space'}));
+  const spKeyEl=mkBBkey({x:SP_X,y:SP_Y,w:SP_W,h:SP_H,fn:'space'});
+  kb.appendChild(spKeyEl);
+  attachSpaceSlide(spKeyEl,kb,{x:SP_X,y:SP_Y,w:SP_W,h:SP_H});   // cap slides to reveal the accent well
+  updateSpaceGlyphs();   // 6e — optional etched status glyphs survive every rebuild
   row3R.forEach((c,i)=>kb.appendChild(mkBBkey({x:COL_X_CUR[6+i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:sym3b[i],right:true,row:3,col:6+i,slot:slot++})));
   kb.appendChild(mkBBkey({x:COL_X_CUR[9],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,fn:ENTER,icon:ENTERICON,right:true}));
 
@@ -3486,9 +4569,10 @@ function flipOneHandSide(){
    counter so a full pull scrolls through many. Thresholds are in CLIENT px
    (measured against the keyboard's on-screen rect) so the feel is identical
    across scales/one-handed widths. */
+let qpActivePull=false;   // one quick-pull at a time, across all icons
 function attachQuickPull(el,spec){
   let pid=null, sy=0, sx=0, engaged=false, everEngaged=false, idx=-2, items=[];
-  let ovEl=null, engagePx=60, stepPx=90;
+  let ovEl=null, engagePx=60, stepPx=90, engagedAt=0;
   el.style.touchAction='none';
   el.dataset.qp=spec.id;
   const label=spec.label||(x=>x);
@@ -3542,8 +4626,12 @@ function attachQuickPull(el,spec){
   function finish(commit){
     if(pid===null) return;
     try{ el.releasePointerCapture(pid); }catch(_){}
-    pid=null;
+    pid=null; qpActivePull=false;
     if(engaged){
+      // A stray down-flick engages and lifts in one motion — committing from
+      // that inserted clipboard text the user never saw. Require the overlay
+      // to have been visible for a beat before a lift can commit.
+      if(commit&&Date.now()-engagedAt<140) commit=false;
       if(commit&&idx>=0&&items[idx]!==undefined&&bridge){
         spec.commit(items[idx]);
         if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('action');
@@ -3553,7 +4641,8 @@ function attachQuickPull(el,spec){
     removeOverlay();
   }
   el.addEventListener('pointerdown',e=>{
-    if(pid!==null) return;
+    if(pid!==null||qpActivePull) return;
+    qpActivePull=true;
     pid=e.pointerId; sy=e.clientY; sx=e.clientX; engaged=false; everEngaged=false; idx=-2;
     items=spec.items()||[];
     if(spec.max) items=items.slice(0,spec.max);
@@ -3568,7 +4657,12 @@ function attachQuickPull(el,spec){
     if(e.pointerId!==pid) return;
     const dy=e.clientY-sy, dx=e.clientX-sx;
     if(!engaged){
-      if(dy>engagePx&&dy>Math.abs(dx)*0.8){ engaged=true; everEngaged=true; buildOverlay(); setIdx(items.length?0:-2); if(!items.length) paint(); }
+      if(dy>engagePx&&dy>Math.abs(dx)*0.8){
+        if(el._lpFired) return;                        // long-press already owns this touch
+        if(el._lpCancel) el._lpCancel();               // pulling cancels the pending long-press
+        engaged=true; everEngaged=true; engagedAt=Date.now();
+        buildOverlay(); setIdx(items.length?0:-2); if(!items.length) paint();
+      }
       return;
     }
     if(dy<=engagePx*0.55){ setIdx(-1); return; }    // back near the icon → cancel zone
@@ -3584,7 +4678,8 @@ function attachQuickPull(el,spec){
 /* Per-icon quick-pull specs. Insert-type specs commit via the bridge; the
    one-handed spec applies a mode instead. Shift keeps its own press logic
    (double-tap caps, hold-to-type) and gets no pull. */
-const qpInsert=t=>{ if(bridge) bridge.commitText(t); };
+const qpInsert=t=>{ if(!bridge) return; bridge.commitText(t);
+  typedBuffer+=t; curWord=((t.match(/[a-zA-Z']+$/)||[''])[0]).toLowerCase(); };
 const QP_SPECS={
   clips:{ id:'clips', max:3, items:()=>{ let c=[]; try{ c=JSON.parse((bridge&&bridge.clipHistory)?bridge.clipHistory():'[]')||[]; }catch(_){ c=[]; } return c; },
     commit:qpInsert, emptyText:'Nothing copied yet', emptyHint:'Copy text in any app and pull down here to paste it' },
@@ -3664,7 +4759,9 @@ function buildClipboard(){
     const del=document.createElement('div'); del.className='bbclip-del'; del.textContent='×';
     foot.append(len,del);
     card.append(t,foot);
-    const insert=()=>{ if(bridge) bridge.commitText(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); };
+    const insert=()=>{ if(bridge) bridge.commitText(txt);
+      typedBuffer+=txt; curWord=((txt.match(/[a-zA-Z']+$/)||[''])[0]).toLowerCase();
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); hideClipboard(); };
     const remove=()=>{ if(bridge&&bridge.clipDelete) bridge.clipDelete(txt); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('del'); buildClipboard(); };
     // Vertical swipes: up = insert, down = delete. Horizontal pans scroll the flow
     // (touch-action:pan-x), so only a clear vertical move is treated as a command.
@@ -3828,8 +4925,9 @@ window.showDraw=showDraw; window.showSign=showSign;
 /** Fire [fn] on a long-press of [el], suppressing the normal click that follows. */
 function addLongPress(el, fn){
   let t=0, fired=false;
-  const start=()=>{ fired=false; clearTimeout(t); t=setTimeout(()=>{ fired=true; fn(); }, 480); };
+  const start=()=>{ fired=false; el._lpFired=false; clearTimeout(t); t=setTimeout(()=>{ fired=true; el._lpFired=true; fn(); }, 480); };
   const cancel=()=>clearTimeout(t);
+  el._lpCancel=cancel;
   el.addEventListener('touchstart',start,{passive:true});
   el.addEventListener('touchend',cancel,{passive:true});
   el.addEventListener('touchmove',cancel,{passive:true});
@@ -4404,7 +5502,7 @@ function attachScrubClear(kb){
   },{passive:true});
   kb.addEventListener('pointermove',e=>{
     if(e.pointerId!==id) return;
-    if(orbEngaged||cursorModeOn){ id=-1; reversals=0; return; }   // ignore trackpad/cursor drags
+    if(orbEngaged||cursorModeOn||glideActive){ id=-1; reversals=0; return; }   // ignore trackpad/cursor/glide strokes
     const x=e.clientX, d=x-lastX; lastX=x;
     if(Math.abs(d)<4) return;
     const nd=d>0?1:-1;
@@ -4585,7 +5683,7 @@ function decodeGlide(visited){
 
 function showGlideRibbon(cands){
   if(!ribbonEl||!cands.length) return;
-  ribbonEl.className='bbrbn';   // clean (non-scrolling) chips so they render reliably
+  ribbonEl.className='bbrbn glidepick';   // plain text + divider (no chip pills)
   ribbonEl.innerHTML='';
   ribbonEl.style.display='flex';
   const cap=shiftOn||capsLock||typedBuffer.length===0||/[.!?]\s$/.test(typedBuffer)||/\n$/.test(typedBuffer);
@@ -4808,8 +5906,39 @@ function attachSwipeGesture(kb){
   srf.addEventListener('touchstart',e=>{const t=e.changedTouches[0];lx=t.clientX;ly=t.clientY;gpos(t.clientX,t.clientY);glow.style.opacity='1';e.preventDefault();},{passive:false});
   srf.addEventListener('touchmove',e=>{const t=e.changedTouches[0]; gpos(t.clientX,t.clientY); if(lx!=null&&bridge) bridge.onTrackpadDelta(t.clientX-lx,t.clientY-ly); lx=t.clientX;ly=t.clientY; e.preventDefault();},{passive:false});
   srf.addEventListener('touchend',()=>{glow.style.opacity='0';lx=ly=null;});
-  document.getElementById('tpClick').addEventListener('click',()=>{ if(bridge) bridge.onTrackpadClick(false); });
-  document.getElementById('tpAlt').addEventListener('click',()=>{ if(bridge) bridge.onTrackpadClick(true); });
+  /* Without Shizuku the mouse-click buttons are no-ops (the service only clears
+     drift), so on first tap in that state offer — asking, never silently — to
+     turn them into Copy/Paste shortcuts. The pick persists (tp_click_mode). */
+  (function(){
+    const tpc=document.getElementById('tpClick'), tpa=document.getElementById('tpAlt');
+    if(!tpc||!tpa) return;
+    function applyTpLabels(){
+      if(CFG.tpClickMode==='shortcuts'){ tpc.textContent='copy'; tpa.textContent='paste'; }
+      else { tpc.textContent='click'; tpa.innerHTML='&#x2325; alt'; }
+    }
+    window.applyTpLabels=applyTpLabels;
+    function offerConvert(){
+      if(document.getElementById('tpAsk')) return;
+      const ask=document.createElement('div'); ask.id='tpAsk'; ask.className='tp-ask';
+      const txt=document.createElement('div');
+      txt.textContent='Mouse clicks need Shizuku, which isn\u2019t running. Turn these buttons into Copy & Paste instead?';
+      const row=document.createElement('div'); row.className='row';
+      const mk=(label,mode,pri)=>{ const b=document.createElement('div'); b.className='btn'+(pri?' pri':''); b.textContent=label;
+        b.addEventListener('click',()=>{ CFG.tpClickMode=mode; if(bridge&&bridge.setTpClickMode) bridge.setTpClickMode(mode); applyTpLabels(); ask.remove(); });
+        return b; };
+      row.append(mk('Keep clicks','mouse',false), mk('Copy / Paste','shortcuts',true));
+      ask.append(txt,row);
+      document.body.appendChild(ask);
+    }
+    function fireTp(secondary){
+      if(CFG.tpClickMode==='shortcuts'){ if(bridge&&bridge.keyCombo) bridge.keyCombo(secondary?'v':'c'); return; }
+      if(!CFG.tpClickMode&&bridge&&bridge.pointerReady&&!bridge.pointerReady()) offerConvert();
+      if(bridge) bridge.onTrackpadClick(secondary);
+    }
+    tpc.addEventListener('click',()=>fireTp(false));
+    tpa.addEventListener('click',()=>fireTp(true));
+    applyTpLabels();
+  })();
 })();
 
 /* ── mode wiring ─────────────────────────────────── */

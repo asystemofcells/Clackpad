@@ -217,7 +217,10 @@ class HorizKeebService : InputMethodService() {
                 while (a < after.length && isWord(after[a])) a++
                 val leftLen = before.length - b   // chars before cursor in the word
                 if (leftLen == 0 && a == 0) return@post   // not on a word
-                val cursor = before.length        // absolute index of cursor in (before+after)
+                // setSelection takes ABSOLUTE indices; before is a capped 64-char
+                // window, so resolve the real caret position first.
+                val ext = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) ?: return@post
+                val cursor = ext.startOffset + ext.selectionStart
                 ic.setSelection(cursor - leftLen, cursor + a)
             }
         }
@@ -445,33 +448,80 @@ class HorizKeebService : InputMethodService() {
             text so the keyboard can offer an Undo. */
         @JavascriptInterface
         fun clearField(): String {
-            val ic = currentInputConnection ?: return ""
-            val old = runCatching {
-                ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString()
-            }.getOrNull() ?: ""
-            ic.beginBatchEdit()
-            ic.performContextMenuAction(android.R.id.selectAll)
-            ic.commitText("", 1)
-            ic.endBatchEdit()
+            // Runs on the WebView bridge thread; hop to main so the read+clear can't
+            // interleave with queued commits (bounded wait keeps the bridge safe).
+            var old = ""
+            val latch = java.util.concurrent.CountDownLatch(1)
+            handler.post {
+                runCatching {
+                    val ic = currentInputConnection ?: return@runCatching
+                    old = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString() ?: ""
+                    ic.beginBatchEdit()
+                    ic.performContextMenuAction(android.R.id.selectAll)
+                    ic.commitText("", 1)
+                    ic.endBatchEdit()
+                }
+                latch.countDown()
+            }
+            runCatching { latch.await(250, java.util.concurrent.TimeUnit.MILLISECONDS) }
             return old
         }
 
         /** Recent clipboard entries as a JSON array of strings (newest first). */
         @JavascriptInterface
-        fun clipHistory(): String = jsonStringArray(clipHistory.toList())
+        fun clipHistory(): String = jsonStringArray(synchronized(clipHistory) { clipHistory.toList() })
 
         /** Remove a single clip from the on-device history. */
         @JavascriptInterface
         fun clipDelete(text: String) {
-            clipHistory.remove(text)
+            synchronized(clipHistory) { clipHistory.remove(text) }
             saveClipHistory()
         }
 
         /** Clear the entire on-device clipboard history. */
         @JavascriptInterface
         fun clipClear() {
-            clipHistory.clear()
+            synchronized(clipHistory) { clipHistory.clear() }
             saveClipHistory()
+        }
+
+        /* ── Your Vernacular (6e) — on-device learned lexicon ── */
+
+        /** The learned personal lexicon as a JSON object {word: count}. */
+        @JavascriptInterface
+        fun learnedWords(): String = prefs().getString("learned_words", "{}") ?: "{}"
+
+        /** Persist the learned lexicon. Validated as a JSON object and size-capped
+            so a misbehaving page can't bloat prefs. On-device only — this never
+            leaves SharedPreferences. */
+        @JavascriptInterface
+        fun saveLearnedWords(json: String) {
+            if (json.length > 65536) return
+            if (runCatching { org.json.JSONObject(json) }.isFailure) return
+            prefs().edit().putString("learned_words", json).apply()
+        }
+
+        /** Persist the second-language pick from the spacebar pull-down; when
+            switching OFF, remember the language so the gesture can toggle back. */
+        @JavascriptInterface
+        fun setLang2(v: String) {
+            if (v !in setOf("off", "hi", "es", "fr", "de", "it", "pt")) return
+            val p = prefs()
+            val cur = p.getString("lang2", "off") ?: "off"
+            val e = p.edit().putString("lang2", v)
+            if (cur != "off" && v == "off") e.putString("lang2_last", cur)
+            e.apply()
+        }
+
+        /** The last non-off second language, for the spacebar toggle-back. */
+        @JavascriptInterface
+        fun lastLang2(): String = prefs().getString("lang2_last", "") ?: ""
+
+        /** Persist the trackpad click-button mode picked from the in-keyboard
+            offer ('mouse' keeps Shizuku clicks, 'shortcuts' = Copy/Paste). */
+        @JavascriptInterface
+        fun setTpClickMode(v: String) {
+            if (v == "mouse" || v == "shortcuts") prefs().edit().putString("tp_click_mode", v).apply()
         }
 
         /** Open the Horizkeeb settings screen from the toolbar gear / Resize. */
@@ -745,11 +795,19 @@ class HorizKeebService : InputMethodService() {
     private fun loadClipHistory() {
         val raw = prefs().getString("clip_history", "") ?: ""
         clipHistory.clear()
-        raw.split(CLIP_SEP).filter { it.isNotEmpty() }.take(20).forEach { clipHistory.add(it) }
+        // New format: JSON array (no in-band separator to collide with clip text);
+        // legacy \u0001-joined strings still load.
+        val parsed = runCatching {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { arr.getString(it) }
+        }.getOrNull() ?: raw.split(CLIP_SEP).filter { it.isNotEmpty() }
+        synchronized(clipHistory) { parsed.take(20).forEach { clipHistory.add(it) } }
     }
 
     private fun saveClipHistory() {
-        prefs().edit().putString("clip_history", clipHistory.joinToString(CLIP_SEP)).apply()
+        val arr = org.json.JSONArray()
+        synchronized(clipHistory) { clipHistory.forEach { arr.put(it) } }
+        prefs().edit().putString("clip_history", arr.toString()).apply()
     }
 
     private fun pushClip(text: String) {
@@ -907,6 +965,11 @@ class HorizKeebService : InputMethodService() {
      */
     private fun populateInputView() {
         val c = rootContainer ?: return
+        // Destroy the outgoing WebView (live JS + bridge) instead of leaking one
+        // per rotation/re-dock.
+        mainView?.let { old -> runCatching { old.destroy() } }
+        mainView = null
+        lastPushedCfg = null
         c.removeAllViews()
         val dm = resources.displayMetrics
         if (isLandscape()) {
@@ -953,6 +1016,23 @@ class HorizKeebService : InputMethodService() {
             EditorInfo.IME_ACTION_PREVIOUS -> "prev"
             else -> "return"
         }
+    }
+
+    /** True for fields where nothing may be learned or suggested from what the
+     *  user types: any password variation, or a field that asked for no
+     *  suggestions. Gates vernacular learning (6e). */
+    private fun isSensitiveField(ei: EditorInfo?): Boolean {
+        val t = ei?.inputType ?: 0
+        val cls = t and android.text.InputType.TYPE_MASK_CLASS
+        val varn = t and android.text.InputType.TYPE_MASK_VARIATION
+        val textPw = cls == android.text.InputType.TYPE_CLASS_TEXT && (
+            varn == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+            varn == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+            varn == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
+        val numPw = cls == android.text.InputType.TYPE_CLASS_NUMBER &&
+            varn == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        val noSugg = (t and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+        return textPw || numPw || noSugg
     }
 
     /** Push the focused field's action to JS so the Enter key shows the right glyph. */
@@ -1036,11 +1116,19 @@ class HorizKeebService : InputMethodService() {
         override fun onEvent(eventType: Int, params: Bundle?) {}
     }
 
-    /** Re-apply the current config JSON to the docked keyboard (e.g. after AI check). */
+    private var lastPushedCfg: String? = null
+
+    /** Re-apply the current config JSON to the docked keyboard (e.g. after AI
+     *  check). Skipped when identical to the last push: applyConfig triggers a
+     *  full DOM rebuild in JS, and rebuilding on every input restart dropped
+     *  in-flight touches and repainted the strip mid-word. */
     private fun pushConfig() {
         val v = mainView ?: return
+        val cfg = buildConfigJson()
+        if (cfg == lastPushedCfg) return
+        lastPushedCfg = cfg
         runCatching {
-            v.evaluateJavascript("typeof applyConfig==='function'&&applyConfig(${buildConfigJson()})", null)
+            v.evaluateJavascript("typeof applyConfig==='function'&&applyConfig($cfg)", null)
         }
     }
 
@@ -1086,11 +1174,15 @@ class HorizKeebService : InputMethodService() {
             relayoutPortraitHeight()
             runCatching {
                 mainView?.evaluateJavascript(
-                    "typeof onFieldStart==='function'&&onFieldStart('$currentInputMode',$currentCodeMode)", null)
+                    "typeof onFieldStart==='function'&&onFieldStart('$currentInputMode',$currentCodeMode,$restarting)", null)
             }
         }
         // Tell the keyboard the field's action so the Enter key shows the right glyph.
         pushFieldAction(info)
+        // 6e — vernacular learning must stay off in password/no-suggestion fields,
+        // and the lexicon is scoped per app: tell JS whose field this is.
+        jsCall("setFieldSensitive", isSensitiveField(info).toString())
+        jsCall("setFieldApp", jsStr(info?.packageName ?: ""))
         // Pointer service may have become available / authorised since onCreate.
         val dm = resources.displayMetrics
         ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
@@ -1246,6 +1338,7 @@ class HorizKeebService : InputMethodService() {
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
                     val cfg = buildConfigJson()
+                    lastPushedCfg = cfg
                     view.evaluateJavascript(
                         "typeof applyConfig==='function'?applyConfig($cfg):" +
                             "(typeof applyColorway==='function'&&applyColorway('${getColorway()}'))",
@@ -1254,6 +1347,14 @@ class HorizKeebService : InputMethodService() {
                     // Set the contextual Enter-key glyph for the field on first load.
                     view.evaluateJavascript(
                         "typeof setFieldAction==='function'&&setFieldAction('${fieldActionName(currentInputEditorInfo)}')", null)
+                    // Per-field flags are pushed in onStartInputView, which may have
+                    // run before the page existed — re-deliver them here so password
+                    // gating and per-app vernacular hold from the very first field.
+                    val ei = currentInputEditorInfo
+                    view.evaluateJavascript(
+                        "typeof setFieldSensitive==='function'&&setFieldSensitive(${isSensitiveField(ei)})", null)
+                    view.evaluateJavascript(
+                        "typeof setFieldApp==='function'&&setFieldApp(${jsStr(ei?.packageName ?: "")})", null)
                 }
                 // Serve imported GIF bytes to the panel's <img> tags from app-private
                 // storage, so the WebView never needs file:// or content:// access.
@@ -1349,6 +1450,8 @@ class HorizKeebService : InputMethodService() {
         val chinOn       = p.getBoolean("chin_on", false)
         val chinH        = p.getInt("chin_h", 64)
         val chinText     = (p.getString("chin_text", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+            .replace("\n", "\\n").replace("\r", "")
+            .replace("\n", "\\n").replace("\r", "")
         val pad          = p.getBoolean("toolbar_pad", false)
         val autocap      = p.getBoolean("autocap_on", true)
         val dblspace     = p.getBoolean("dblspace_on", true)
@@ -1366,7 +1469,7 @@ class HorizKeebService : InputMethodService() {
         val vibrate      = p.getBoolean("vibrate_on", true)
         val trackpadMode = (p.getString("trackpad_mode", "optical") ?: "optical")
         val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF")
-                              .replace("\"", "")
+                              .replace("\\", "").replace("\"", "")
         val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
         val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
         val oneHandMult  = p.getInt("one_hand_mult", 0)
@@ -1385,8 +1488,8 @@ class HorizKeebService : InputMethodService() {
         val padSelGest   = p.getBoolean("pad_select_gestures", true)
         val multiGest    = p.getBoolean("multi_gestures", true)
         val acStrength   = (p.getString("ac_strength", "balanced") ?: "balanced")
-        val userWords    = (p.getString("user_words", "") ?: "").replace("\\", "").replace("\"", "")
-        val noCorrect    = (p.getString("no_correct", "") ?: "").replace("\\", "").replace("\"", "")
+        val userWords    = (p.getString("user_words", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
+        val noCorrect    = (p.getString("no_correct", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
         val dictPacks    = listOfNotNull(
             if (p.getBoolean("dict_tech",  false)) "tech"  else null,
             if (p.getBoolean("dict_slang", false)) "slang" else null,
@@ -1398,26 +1501,26 @@ class HorizKeebService : InputMethodService() {
         // Candy/Jellybean/Blocky are parked; clamp any stuck value to soft.
         val keyStyle     = (p.getString("key_style", "soft") ?: "soft")
             .let { if (it == "soft" || it == "sharp" || it == "angled") it else "soft" }
-        val glideColor   = (p.getString("glide_color", "") ?: "").replace("\"", "")
+        val glideColor   = (p.getString("glide_color", "") ?: "").replace("\\", "").replace("\"", "")
         val glideLen     = p.getFloat("glide_len", 1.0f)
         val swipeAcross  = (p.getString("swipe_across", "glide") ?: "glide")
         val autoPair     = p.getBoolean("auto_pair", true)
         val listContinue = p.getBoolean("list_continue", true)
         val altGesture   = (p.getString("alt_gesture", "doubletap") ?: "doubletap")
-        val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\"", "")
+        val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\\", "").replace("\"", "")
         val primaryEffect= (p.getString("primary_effect", "none") ?: "none")
-        val altColor     = (p.getString("alt_color", "") ?: "").replace("\"", "")
+        val altColor     = (p.getString("alt_color", "") ?: "").replace("\\", "").replace("\"", "")
         val altEffect    = (p.getString("alt_effect", "none") ?: "none")
-        val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
+        val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\\", "").replace("\"", "")
         val glyphBright  = p.getFloat("glyph_bright", 1.0f)
         val capsBar      = p.getBoolean("caps_bar", true)
         val capsMode     = (p.getString("caps_mode", "caps") ?: "caps")
-        val capsColor    = (p.getString("caps_color", "#3DA5FF") ?: "#3DA5FF").replace("\"", "")
+        val capsColor    = (p.getString("caps_color", "#3DA5FF") ?: "#3DA5FF").replace("\\", "").replace("\"", "")
         val chinBg       = (p.getString("chin_bg", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
         val chinStickers = (p.getString("chin_stickers", "[]") ?: "[]").replace("\\", "\\\\").replace("\"", "\\\"")
-        val padTint      = (p.getString("pad_tint", "") ?: "").replace("\"", "")
-        val cursorColor  = (p.getString("cursor_color", "") ?: "").replace("\"", "")
-        val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\"", "")
+        val padTint      = (p.getString("pad_tint", "") ?: "").replace("\\", "").replace("\"", "")
+        val cursorColor  = (p.getString("cursor_color", "") ?: "").replace("\\", "").replace("\"", "")
+        val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\\", "").replace("\"", "")
         val proUnlocked  = p.getBoolean("pro_unlocked", false)
         val aiAvailable  = AiEngine.isSupported(this) || RemoteAi.enabled(p) || LocalModelAi.enabled(this, p)
         val aiPredict    = p.getBoolean("ai_predict", true)

@@ -645,6 +645,62 @@ class SettingsActivity : Activity() {
         notifyChanged()
     }
 
+    /** The learned store is scoped: {_offApps:[…], "<lang>":{word:count},
+     *  "<lang>@<pkg>":{word:count}}. Word buckets are the keys that aren't
+     *  metadata; language-wide buckets are the ones without an @. */
+    private fun vernacularStore(): org.json.JSONObject =
+        runCatching { org.json.JSONObject(prefs.getString("learned_words", "{}") ?: "{}") }
+            .getOrDefault(org.json.JSONObject())
+
+    /** Distinct learned words across all language buckets, summed counts. */
+    private fun vernacularWords(store: org.json.JSONObject): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        for (key in store.keys()) {
+            if (key.startsWith("_") || key.contains("@")) continue
+            val bucket = store.optJSONObject(key) ?: continue
+            for (w in bucket.keys()) out[w] = (out[w] ?: 0) + bucket.optInt(w, 0)
+        }
+        return out
+    }
+
+    /** Learned-vernacular chips, strongest first; tapping one forgets it from
+     *  every language and app bucket (6e). */
+    private fun vernacularWordList(d: Float): View {
+        val store = vernacularStore()
+        val words = vernacularWords(store)
+        if (words.isEmpty()) {
+            return TextView(this).apply {
+                text = "Nothing learned yet — just keep typing the way you talk."
+                setTextColor(Color.parseColor("#8a84a8")); textSize = 13f
+                setPadding((4*d).toInt(), (6*d).toInt(), (4*d).toInt(), (10*d).toInt())
+            }
+        }
+        val top = words.entries.sortedByDescending { it.value }.take(60).map { it.key }
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (6*d).toInt(), 0, (10*d).toInt()) }
+        top.forEach { w ->
+            row.addView(TextView(this).apply {
+                text = "$w  ×"; textSize = 14f; setTextColor(FG); isClickable = true
+                setBackgroundColor(CARD)
+                setPadding((12*d).toInt(), (8*d).toInt(), (12*d).toInt(), (8*d).toInt())
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                lp.rightMargin = (8*d).toInt(); layoutParams = lp
+                setOnClickListener {
+                    for (key in store.keys().asSequence().toList()) {
+                        if (key.startsWith("_")) continue
+                        store.optJSONObject(key)?.remove(w)
+                    }
+                    prefs.edit().putString("learned_words", store.toString()).apply()
+                    notifyChanged(); reRenderSection()
+                }
+            })
+        }
+        scroller.addView(row)
+        return scroller
+    }
+
     /** Horizontal emoji palette; tapping one drops it onto the chin (centred). */
     private fun stickerPalette(d: Float): View {
         val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
@@ -684,6 +740,15 @@ class SettingsActivity : Activity() {
             "Adds room between the suggestion strip and the trackpad row."))
         add(intSlider("Space below the row", "pad_gap_bottom", 0, 120, 0, d,
             "Adds room between the trackpad row and the top key row."))
+
+        add(sectionHeader("Click Buttons", d))
+        add(carSelect(null, "tp_click_mode", "", listOf(
+            Opt("", "Ask when needed"),
+            Opt("mouse", "Mouse clicks", icon = "ic_mouse"),
+            Opt("shortcuts", "Copy / Paste", icon = "ic_keys")
+        ), d, "The landscape trackpad's click buttons inject real mouse clicks only while Shizuku runs. " +
+            "Without it they'd do nothing, so the keyboard offers once to turn them into Copy/Paste — " +
+            "or pick a mode here."))
 
         add(sectionHeader("Two-finger Gestures", d))
         add(boolCar("Two-finger swipe actions", "multi_gestures", true, d,
@@ -1075,7 +1140,8 @@ class SettingsActivity : Activity() {
         add(boolCar("Auto-replace spelling mistakes", "autocorrect_on", true, d, "Corrects typos on space. Tune how boldly it acts below."))
         add(boolCar("Auto-close brackets", "auto_pair", true, d, "Typing ( [ { drops in the matching closer; typing the closer when it's next steps over it."))
         add(boolCar("Continue lists", "list_continue", true, d, "Enter inside a bullet/numbered list adds the next marker; an empty marker ends it."))
-        add(hint("Tip: the spacebar is full-width. Pull it RIGHT for a comma, LEFT for a period.", d))
+        add(hint("Tip: the spacebar is full-width. Pull it RIGHT for a comma, LEFT for a period, " +
+            "DOWN to toggle the second suggestion language, UP to pause your vernacular in this app.", d))
 
         add(carSelect("Correction strength", "ac_strength", "balanced", listOf(
             Opt("gentle","Gentle", seg = "Soft"),
@@ -1088,6 +1154,30 @@ class SettingsActivity : Activity() {
         add(boolCar("Tech & coding terms", "dict_tech", false, d, "api, async, kotlin, webhook, endpoint…"))
         add(boolCar("Internet slang", "dict_slang", false, d, "lol, tbh, lowkey, ngl, vibe…"))
         add(boolCar("Common names", "dict_names", false, d, "Stops everyday first names being autocorrected."))
+
+        add(sectionHeader("Your Vernacular", d))
+        add(hint("Clackpad learns the words YOU actually use — vernacular, community spellings, " +
+            "names, in-jokes. Type a word it doesn't know three times and it joins your suggestions, " +
+            "and autocorrect stops \"fixing\" it. Your language is language, not slang to be stamped out. " +
+            "Everything stays on this device; nothing is learned in password fields.", d))
+        add(hint("The lexicon is kept per language, and each app builds its own voice: what you type " +
+            "most in an app leads that app's suggestions. Quick toggles live on the spacebar — " +
+            "flick UP to pause/resume your vernacular in the current app, pull DOWN to switch the " +
+            "second suggestion language on and off.", d))
+        add(boolCar("Learn my vernacular", "vernacular_on", true, d,
+            "Off pauses learning everywhere; words already learned keep working. Tap a learned word below to forget it."))
+        add(boolCar("Etched spacebar glyphs", "state_glyphs", false, d,
+            "Pulling the spacebar already slides the cap aside to reveal each direction's glyph. " +
+            "Turn this on to ALSO etch the language pair (EN\u00b7HI) and vernacular \u2731 " +
+            "permanently into the cap; the \u2731 dims where vernacular is paused."))
+        add(vernacularWordList(d))
+        run {
+            val n = vernacularWords(vernacularStore()).size
+            if (n > 0) add(actionButton("Forget all $n learned words", d) {
+                prefs.edit().putString("learned_words", "{}").apply()
+                notifyChanged(); reRenderSection()
+            })
+        }
 
         add(sectionHeader("Personal Dictionary", d))
         add(hint("Your own words, one per line. They appear in suggestions and are never auto-corrected. On-device only.", d))
@@ -2669,7 +2759,15 @@ class SettingsActivity : Activity() {
                     "i" -> e.putInt(k, it.getInt("v"))
                     "f" -> e.putFloat(k, it.getDouble("v").toFloat())
                     "l" -> e.putLong(k, it.getLong("v"))
-                    "s" -> e.putString(k, it.getString("v"))
+                    // Imported strings are untrusted: they end up interpolated into
+                    // the config JSON pushed at the WebView, so strip control chars
+                    // and cap length. JSON-shaped stores keep their newlines out
+                    // anyway; everything else never legitimately needs them.
+                    "s" -> {
+                        val raw = it.getString("v")
+                        val cap = if (k == "learned_words" || k == "chin_stickers" || k == "snippets") 65536 else 4096
+                        e.putString(k, raw.replace(Regex("[\\u0000-\\u0008\\u000B-\\u001F]"), "").take(cap))
+                    }
                 }
             }
             e.apply()
