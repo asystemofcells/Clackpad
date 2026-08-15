@@ -76,6 +76,11 @@ class SettingsActivity : Activity() {
     // instead of polling a removed download forever.
     private var currentDownloadId: Long? = null
     private var currentDownloadCatalogueId: String? = null
+    /** Which local-model runtime the in-flight download is for — needed so
+     *  [cancelModelDownload] deletes the right `.part` file (`local.task.part`
+     *  vs `local.gguf.part`) and [pollModelDownload] renames to the right
+     *  final destination. Null exactly when [currentDownloadId] is null. */
+    private var currentDownloadFormat: ModelCatalogue.Format? = null
 
     private fun notifyChanged() = refreshPreview()
 
@@ -1489,12 +1494,16 @@ class SettingsActivity : Activity() {
         add(byoField("Model", "byo_model", "gpt-4o-mini", false, d))
 
         add(sectionHeader("Downloadable On-device Model", d))
-        val have = LocalModelAi.isDownloaded(this)
-        val sizeMb = if (have) LocalModelAi.modelFile(this).length() / (1024 * 1024) else 0
+        val haveTask = LocalModelAi.isDownloaded(this)
+        val haveGguf = LocalGgufAi.isDownloaded(this)
+        val have = haveTask || haveGguf
+        val activeFile = if (haveTask) LocalModelAi.modelFile(this) else if (haveGguf) LocalGgufAi.modelFile(this) else null
+        val sizeMb = activeFile?.length()?.div(1024 * 1024) ?: 0
+        val runtimeLabel = if (haveGguf) "llama.cpp" else "MediaPipe"
         add(hint(if (have)
-            "Model ready (${sizeMb} MB). Runs fully on-device, with no network at all once downloaded. Turn it on to power Rewrite & Complete locally."
+            "Model ready (${sizeMb} MB, $runtimeLabel runtime). Runs fully on-device, with no network at all once downloaded. Turn it on to power Rewrite & Complete locally."
         else
-            "Download a MediaPipe .task LLM (e.g. a Gemma model) to run AI entirely on-device. It works on far more phones than the flagship-only on-device AI, and never uses the network once downloaded. Models are large (often 0.5–2 GB).", d))
+            "Download a local LLM to run AI entirely on-device — either a MediaPipe .task bundle or a llama.cpp .gguf file (see One-Click Models above for a curated, verified list). Works on far more phones than the flagship-only on-device AI, and never uses the network once downloaded. Models are large (often 0.3–2 GB).", d))
         add(byoField("Model URL (.task)", "localmodel_url", "https://…/model.task", false, d))
         val statusTv = TextView(this).apply {
             text = if (have) "Status: ready" else "Status: not downloaded"
@@ -1502,17 +1511,13 @@ class SettingsActivity : Activity() {
         }
         add(statusTv)
         add(actionButton(if (have) "Re-download model" else "Download model", d) {
-            downloadModel(prefs.getString("localmodel_url", "")?.trim() ?: "", statusTv)
+            downloadModel(prefs.getString("localmodel_url", "")?.trim() ?: "", ModelCatalogue.Format.TASK, statusTv)
         })
         add(actionButton("Import a .task file…", d) { pickModelFile() })
         if (have) {
             add(boolCar("Use my downloaded model", "localmodel_enabled", false, d,
                 "Routes AI Rewrite & Complete to the on-device model. (A configured BYO endpoint takes priority.)"))
-            add(actionButton("Delete model", d) {
-                LocalModelAi.reset(); LocalModelAi.modelFile(this).delete()
-                prefs.edit().putBoolean("localmodel_enabled", false).apply()
-                notifyChanged(); toast("Model deleted."); showSection("ai")
-            })
+            add(actionButton("Delete model", d) { deleteActiveModel() })
         }
     }
 
@@ -1541,18 +1546,34 @@ class SettingsActivity : Activity() {
         }.start()
     }
 
+    /** The destination file for a given local-model [format] — the single
+     *  fixed location each of [LocalModelAi]/[LocalGgufAi] itself defines. */
+    private fun localModelFile(format: ModelCatalogue.Format): java.io.File =
+        if (format == ModelCatalogue.Format.GGUF) LocalGgufAi.modelFile(this) else LocalModelAi.modelFile(this)
+
+    private fun localModelPartName(format: ModelCatalogue.Format): String =
+        if (format == ModelCatalogue.Format.GGUF) "models/local.gguf.part" else "models/local.task.part"
+
     /**
-     * Download a .task model via DownloadManager into app-specific external
-     * storage. [onSuccess], when given, runs once the file lands and BEFORE
-     * the shared "Model downloaded." toast/`showSection("ai")` refresh —
-     * the model-coverflow tiles (task #18) pass one that persists which
-     * catalogue entry was chosen and flips `localmodel_enabled` on, so the
-     * routing in `HorizKeebService.aiRewrite`/`aiComplete` can use it right
-     * away. The existing manual "Model URL (.task)" + "Download model"
-     * button (unchanged) omits it, so its own behaviour — leave
-     * `localmodel_enabled` for the user to flip themselves — is untouched.
+     * Download a model via DownloadManager into app-specific external
+     * storage. [format] picks the destination ([localModelFile]) — "Clackpad
+     * keeps one local model at a time" (the coverflow's own confirm-dialog
+     * copy) holds across BOTH runtimes: starting a download of one format
+     * deletes any already-downloaded file of the OTHER format first, so
+     * [LocalModelAi.isDownloaded]/[LocalGgufAi.isDownloaded] are never both
+     * true at once. [onSuccess], when given, runs once the file lands and
+     * BEFORE the shared "Model downloaded." toast/`showSection("ai")`
+     * refresh — the model-coverflow tiles (task #18) pass one that persists
+     * which catalogue entry was chosen and flips `localmodel_enabled` on, so
+     * the routing in `HorizKeebService.aiRewrite`/`aiComplete` can use it
+     * right away. The existing manual "Model URL (.task)" + "Download model"
+     * button (unchanged, always passes [ModelCatalogue.Format.TASK]) omits
+     * it, so its own behaviour — leave `localmodel_enabled` for the user to
+     * flip themselves — is untouched.
      */
-    private fun downloadModel(url: String, statusTv: TextView, onSuccess: (() -> Unit)? = null) {
+    private fun downloadModel(
+        url: String, format: ModelCatalogue.Format, statusTv: TextView, onSuccess: (() -> Unit)? = null
+    ) {
         if (url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
             toast("Enter a valid model URL first."); return
         }
@@ -1561,8 +1582,16 @@ class SettingsActivity : Activity() {
         // full user-supplied URL (path/query could be arbitrary user input).
         NetworkAudit.record(this, "SettingsActivity.downloadModel",
             runCatching { Uri.parse(url).host ?: "(no host)" }.getOrDefault("(unparsable)"))
+        // Mutual exclusivity: clear the OTHER format's resident file before
+        // starting this download, so a switch from a .task model to a .gguf
+        // one (or back) never leaves two local models on disk at once.
+        val otherFormat = if (format == ModelCatalogue.Format.GGUF) ModelCatalogue.Format.TASK else ModelCatalogue.Format.GGUF
+        runCatching {
+            if (otherFormat == ModelCatalogue.Format.GGUF) LocalGgufAi.reset(this) else LocalModelAi.reset()
+            localModelFile(otherFormat).delete()
+        }
         val dm = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
-        val partName = "models/local.task.part"
+        val partName = localModelPartName(format)
         java.io.File(getExternalFilesDir(null), partName).also { it.parentFile?.mkdirs(); if (it.exists()) it.delete() }
         val req = android.app.DownloadManager.Request(Uri.parse(url)).apply {
             setTitle("Clackpad on-device model")
@@ -1573,6 +1602,7 @@ class SettingsActivity : Activity() {
         }
         val id = runCatching { dm.enqueue(req) }.getOrElse { toast("Couldn't start download."); return }
         currentDownloadId = id
+        currentDownloadFormat = format
         statusTv.setTextColor(ACCENT)
         // P2.5b — light the on-keyboard network indicator for the span of this
         // download. DownloadManager runs it out-of-process, so there's no
@@ -1586,12 +1616,12 @@ class SettingsActivity : Activity() {
         val stopIndicatorOnce: () -> Unit = {
             if (!indicatorStopped) { indicatorStopped = true; NetworkIndicator.stop() }
         }
-        pollModelDownload(dm, id, statusTv, stopIndicatorOnce, onSuccess)
+        pollModelDownload(dm, id, format, statusTv, stopIndicatorOnce, onSuccess)
     }
 
     private fun pollModelDownload(
-        dm: android.app.DownloadManager, id: Long, statusTv: TextView, onDone: () -> Unit,
-        onSuccess: (() -> Unit)? = null
+        dm: android.app.DownloadManager, id: Long, format: ModelCatalogue.Format, statusTv: TextView,
+        onDone: () -> Unit, onSuccess: (() -> Unit)? = null
     ) {
         if (currentSection != "ai" || !statusTv.isAttachedToWindow || currentDownloadId != id) {
             // Gave up tracking this download — either the user navigated away
@@ -1615,17 +1645,21 @@ class SettingsActivity : Activity() {
                 android.app.DownloadManager.STATUS_SUCCESSFUL -> {
                     reschedule = false
                     onDone()
-                    currentDownloadId = null; currentDownloadCatalogueId = null
-                    val part = java.io.File(getExternalFilesDir(null), "models/local.task.part")
-                    val dest = LocalModelAi.modelFile(this)
-                    runCatching { if (dest.exists()) dest.delete(); part.renameTo(dest); LocalModelAi.reset() }
+                    currentDownloadId = null; currentDownloadCatalogueId = null; currentDownloadFormat = null
+                    val part = java.io.File(getExternalFilesDir(null), localModelPartName(format))
+                    val dest = localModelFile(format)
+                    runCatching {
+                        if (dest.exists()) dest.delete()
+                        part.renameTo(dest)
+                        if (format == ModelCatalogue.Format.GGUF) LocalGgufAi.reset(this) else LocalModelAi.reset()
+                    }
                     statusTv.text = "Status: ready"
                     if (onSuccess != null) onSuccess() else toast("Model downloaded.")
                     showSection("ai")
                 }
                 android.app.DownloadManager.STATUS_FAILED -> {
                     reschedule = false; onDone()
-                    currentDownloadId = null; currentDownloadCatalogueId = null
+                    currentDownloadId = null; currentDownloadCatalogueId = null; currentDownloadFormat = null
                     statusTv.text = "Status: download failed"; statusTv.setTextColor(RED)
                 }
                 else -> {
@@ -1636,7 +1670,7 @@ class SettingsActivity : Activity() {
             }
         }
         c?.close()
-        if (reschedule) statusTv.postDelayed({ pollModelDownload(dm, id, statusTv, onDone, onSuccess) }, 800)
+        if (reschedule) statusTv.postDelayed({ pollModelDownload(dm, id, format, statusTv, onDone, onSuccess) }, 800)
     }
 
     // ── Model coverflow (task #18): Nooz catalogue → one-click tiles ──────────
@@ -1671,9 +1705,14 @@ class SettingsActivity : Activity() {
 
     /** Is [entryId] the catalogue entry currently set as Clackpad's local
      *  model (persisted on a successful coverflow download — see
-     *  [downloadModel]'s `onSuccess` doc)? */
+     *  [downloadModel]'s `onSuccess` doc)? Checks whichever runtime's file is
+     *  actually present rather than trusting [entry]'s own format — mutual
+     *  exclusivity is enforced at download time (see [downloadModel]), so at
+     *  most one of the two is ever true anyway; this just avoids a stale
+     *  positive if that invariant is ever violated by a future bug. */
     private fun isActiveEntry(entryId: String): Boolean =
-        LocalModelAi.isDownloaded(this) && prefs.getString("localmodel_catalogue_id", "") == entryId
+        (LocalModelAi.isDownloaded(this) || LocalGgufAi.isDownloaded(this)) &&
+            prefs.getString("localmodel_catalogue_id", "") == entryId
 
     private fun buildModelCoverflow(d: Float): View {
         val entries = ModelCatalogue.loadTiles(this)
@@ -1773,10 +1812,43 @@ class SettingsActivity : Activity() {
             setOnClickListener { onTap() }
         }
 
+    /** Can [entry] actually be loaded on THIS device? [Entry.runtimeSupported]
+     *  is a pure format check (does Clackpad have ANY runtime for this file
+     *  extension); this adds the one Android-dependent condition on top —
+     *  a GGUF entry additionally needs [LocalGgufAi.deviceAbiSupported] (the
+     *  `:llama-native` port is arm64-v8a only). */
+    private fun entryUsableHere(entry: ModelCatalogue.Entry): Boolean =
+        entry.runtimeSupported && (entry.format != ModelCatalogue.Format.GGUF || LocalGgufAi.deviceAbiSupported())
+
+    /** Small, muted format pill — "discreet" per task #24: informational,
+     *  not a call to action, so it never competes with the verdict text
+     *  (the tile's actual headline) for attention. Same rounded-pill shape
+     *  as [tileButton] at a fraction of the visual weight (no fill, thin
+     *  border, small caps text) — the closest existing pattern in this
+     *  file to a plain metadata tag. */
+    private fun formatBadge(format: ModelCatalogue.Format, d: Float): View =
+        TextView(this).apply {
+            text = when (format) {
+                ModelCatalogue.Format.GGUF -> "GGUF · llama.cpp"
+                ModelCatalogue.Format.TASK -> "TASK · MediaPipe"
+                ModelCatalogue.Format.UNKNOWN -> "Unknown format"
+            }
+            textSize = 9.5f; letterSpacing = 0.04f; setTypeface(null, Typeface.BOLD)
+            setTextColor(SUB)
+            background = GradientDrawable().apply {
+                cornerRadius = 8 * d
+                setStroke(Math.max(1, (1 * d).toInt()), Color.parseColor("#332F4A"))
+            }
+            setPadding((6 * d).toInt(), (2 * d).toInt(), (6 * d).toInt(), (2 * d).toInt())
+        }
+
     /** contentDescription requirement (task #18 §5): name, size, verdict —
      *  always in that order so TalkBack reads a consistent shape tile to
      *  tile, plus enough state that a screen-reader user never needs to see
-     *  the tile's own colour-coded badge to know what's going on. */
+     *  the tile's own colour-coded badge to know what's going on. Format and
+     *  license are appended after the verdict (task #24) since they're
+     *  secondary/informational, not the primary state a user is scanning
+     *  tile-to-tile for. */
     private fun tileContentDescription(
         entry: ModelCatalogue.Entry, verdict: ModelFitVerdict.Verdict, compatible: Boolean,
         active: Boolean, downloading: Boolean, blockedByOtherDownload: Boolean
@@ -1785,24 +1857,31 @@ class SettingsActivity : Activity() {
         val stateStr = when {
             downloading -> "Downloading now"
             active -> "Downloaded, set as your local model"
+            !compatible && entry.format == ModelCatalogue.Format.GGUF -> "Not usable on this device — needs a 64-bit ARM chip"
             !compatible -> "Not usable by Clackpad yet, needs a different file format"
             blockedByOtherDownload -> "Waiting — another model is downloading"
             else -> ModelFitVerdict.label(verdict)
         }
-        return "${entry.name}, ${sizeStr}, ${stateStr}. Double-tap for details."
+        val formatStr = when (entry.format) {
+            ModelCatalogue.Format.GGUF -> "GGUF format, llama.cpp runtime"
+            ModelCatalogue.Format.TASK -> "TASK format, MediaPipe runtime"
+            ModelCatalogue.Format.UNKNOWN -> "unrecognized format"
+        }
+        val licenseStr = entry.license?.let { ", license: $it" } ?: ""
+        return "${entry.name}, ${sizeStr}, ${stateStr}, ${formatStr}${licenseStr}. Double-tap for details."
     }
 
     private fun buildModelTile(
         entry: ModelCatalogue.Entry, verdict: ModelFitVerdict.Verdict, d: Float
     ): View {
-        val compatible = entry.taskCompatible
+        val compatible = entryUsableHere(entry)
         val downloading = isDownloadingEntry(entry.id)
         val active = isActiveEntry(entry.id)
         // Guard against two tiles' downloads racing for the same destination
-        // path (`LocalModelAi.modelFile`/its `.part` file is a single fixed
-        // location — see §14.5). Another entry's download in flight blocks
-        // THIS tile's Download action, rather than silently letting a second
-        // DownloadManager job start against the same file.
+        // path (one fixed location per format — see [localModelFile]).
+        // Another entry's download in flight blocks THIS tile's Download
+        // action, rather than silently letting a second DownloadManager job
+        // start against the same file.
         val blockedByOtherDownload = !downloading && currentDownloadId != null
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1818,13 +1897,24 @@ class SettingsActivity : Activity() {
             text = entry.name; textSize = 14.5f; setTypeface(null, Typeface.BOLD)
             setTextColor(FG); maxLines = 3
         })
+        card.addView(formatBadge(entry.format, d), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = (4 * d).toInt() })
         val metaBits = listOfNotNull(entry.params, entry.quant).joinToString(" · ")
         if (metaBits.isNotBlank()) card.addView(TextView(this).apply {
             text = metaBits; textSize = 11.5f; setTextColor(SUB)
-            setPadding(0, (2 * d).toInt(), 0, (6 * d).toInt())
+            setPadding(0, (4 * d).toInt(), 0, (6 * d).toInt())
         })
         card.addView(rowLabelValue("Size", ModelFitVerdict.humanBytes(entry.sizeBytes), d))
         card.addView(rowLabelValue("Min RAM (est.)", ModelFitVerdict.humanBytes(ModelFitVerdict.estimateMinRamBytes(entry.sizeBytes)), d))
+        // License shown on the card itself (not only in the detail dialog)
+        // for any entry under a non-permissive license — approval condition
+        // for shipping the Gemma-licensed .task entry was that its license
+        // is never buried. A permissive license (Apache 2.0/MIT) is omitted
+        // here to keep the discreet-badge spirit; anything else earns a line.
+        entry.license?.takeIf { !it.startsWith("Apache") && !it.startsWith("MIT") }?.let { lic ->
+            card.addView(rowLabelValue("License", lic, d))
+        }
 
         val verdictColor = when {
             !compatible -> SUB
@@ -1841,7 +1931,8 @@ class SettingsActivity : Activity() {
             text = when {
                 downloading -> "Downloading…"
                 active -> "Downloaded — active"
-                !compatible -> "GGUF file — needs a .task bundle"
+                !compatible && entry.format == ModelCatalogue.Format.GGUF -> "Needs a 64-bit ARM device"
+                !compatible -> "Unrecognized file format"
                 blockedByOtherDownload -> "Another model is downloading…"
                 else -> "Not downloaded"
             }
@@ -1884,6 +1975,19 @@ class SettingsActivity : Activity() {
     }
 
     private fun confirmAndDownload(entry: ModelCatalogue.Entry, statusTv: TextView) {
+        // License disclosure requirement: a non-permissive license (Gemma
+        // Terms of Use, Llama 3 Community License, …) must be shown before
+        // the user commits to a download, not just discreetly on the card —
+        // this is the moment that actually matters. Permissive licenses
+        // (Apache 2.0/MIT) are omitted here for the same reason the card
+        // omits them: not surprising, not worth a paragraph.
+        val licenseNote = entry.license?.takeIf { !it.startsWith("Apache") && !it.startsWith("MIT") }
+            ?.let { "\n\nLicense: $it" } ?: ""
+        val runtimeNote = when (entry.format) {
+            ModelCatalogue.Format.GGUF -> "\n\nRuns via Clackpad's llama.cpp engine."
+            ModelCatalogue.Format.TASK -> "\n\nRuns via Clackpad's MediaPipe engine."
+            ModelCatalogue.Format.UNKNOWN -> ""
+        }
         android.app.AlertDialog.Builder(this)
             .setTitle("Download ${entry.name}?")
             .setMessage(
@@ -1891,12 +1995,14 @@ class SettingsActivity : Activity() {
                 "mobile data/roaming (whichever you're on) — connect to Wi-Fi first if you'd rather not " +
                 "use mobile data for a file this size. The model runs fully on-device once downloaded; " +
                 "nothing in it is ever sent anywhere. Clackpad keeps one local model at a time, so this " +
-                "replaces any local model you already have."
+                "replaces any local model you already have." + runtimeNote + licenseNote
             )
             .setPositiveButton("Download") { _, _ ->
                 currentDownloadCatalogueId = entry.id
-                prefs.edit().putString("localmodel_url", entry.downloadUrl).apply()
-                downloadModel(entry.downloadUrl, statusTv) {
+                if (entry.format == ModelCatalogue.Format.TASK) {
+                    prefs.edit().putString("localmodel_url", entry.downloadUrl).apply()
+                }
+                downloadModel(entry.downloadUrl, entry.format, statusTv) {
                     prefs.edit()
                         .putBoolean("localmodel_enabled", true)
                         .putString("localmodel_catalogue_id", entry.id)
@@ -1911,36 +2017,50 @@ class SettingsActivity : Activity() {
     private fun cancelModelDownload(entryId: String, statusTv: TextView) {
         if (!isDownloadingEntry(entryId)) return
         val id = currentDownloadId ?: return
+        val format = currentDownloadFormat ?: ModelCatalogue.Format.TASK
         val dm = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
         runCatching { dm.remove(id) }
-        runCatching { java.io.File(getExternalFilesDir(null), "models/local.task.part").delete() }
+        runCatching { java.io.File(getExternalFilesDir(null), localModelPartName(format)).delete() }
         // Clearing this is the actual cancel signal: the next poll tick (at
         // most 800ms away — see pollModelDownload) sees `currentDownloadId
         // != id`, stops the network indicator, and stops rescheduling itself.
         currentDownloadId = null
         currentDownloadCatalogueId = null
+        currentDownloadFormat = null
         statusTv.text = "Status: cancelled"; statusTv.setTextColor(SUB)
         toast("Download cancelled.")
         reRenderSection()
     }
 
     private fun deleteActiveModel() {
-        LocalModelAi.reset()
-        LocalModelAi.modelFile(this).delete()
+        LocalModelAi.reset(); LocalModelAi.modelFile(this).delete()
+        LocalGgufAi.reset(this); LocalGgufAi.modelFile(this).delete()
         prefs.edit().putBoolean("localmodel_enabled", false).remove("localmodel_catalogue_id").apply()
         notifyChanged(); toast("Model deleted."); showSection("ai")
     }
 
     private fun showIncompatibleInfoDialog(entry: ModelCatalogue.Entry) {
+        val body = when {
+            entry.format == ModelCatalogue.Format.GGUF && !LocalGgufAi.deviceAbiSupported() ->
+                "Not usable on this device.\n\n" +
+                "This is a .gguf file, which Clackpad runs via a native llama.cpp engine built only " +
+                "for 64-bit ARM (arm64-v8a) devices — the same restriction the model this engine was " +
+                "ported from ships with. This device doesn't report that ABI, so Clackpad won't offer " +
+                "a download that would sit on disk unable to run."
+            entry.format == ModelCatalogue.Format.UNKNOWN ->
+                "Not usable by Clackpad yet.\n\n" +
+                "This file's format isn't recognized as either a MediaPipe .task bundle or a llama.cpp " +
+                ".gguf file, so Clackpad won't offer a download that would not work."
+            else ->
+                "Not usable by Clackpad yet."
+        }
         android.app.AlertDialog.Builder(this)
             .setTitle(entry.name)
             .setMessage(
-                "Not usable by Clackpad yet.\n\n" +
-                "This is a .gguf file (for the llama.cpp runtime). Clackpad's on-device model engine " +
-                "(MediaPipe LLM Inference) only loads \".task\" bundles, so downloading this file " +
-                "would not work — Clackpad won't offer a broken download.\n\n" +
+                body + "\n\n" +
+                (entry.license?.let { "License: $it\n\n" } ?: "") +
                 (entry.hfRepo?.let { "Source: $it\n\n" } ?: "") +
-                (entry.note.takeIf { it.isNotBlank() }?.let { "Nooz's note: $it" } ?: "")
+                (entry.note.takeIf { it.isNotBlank() }?.let { "Note: $it" } ?: "")
             )
             .setPositiveButton("OK", null)
             .show()

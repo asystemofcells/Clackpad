@@ -270,6 +270,25 @@ Still open after the follow-up:
 
 ## Explicitly deferred / not built, with reasoning
 
+- **armeabi-v7a GGUF/llama.cpp support** — deliberately not attempted. The
+  Nooz module this was ported from has never built for armeabi-v7a either;
+  doing so here would be genuinely untested territory, not a small
+  extension of a known-good port. The owner chose "skip 32-bit" explicitly
+  when asked. `:llama-native` is arm64-v8a only; `LocalGgufAi
+  .deviceAbiSupported()` gates the UI honestly. See
+  `docs/ARCHITECTURE_NOTES.md` §16.2/§16.11.
+- **More `.task` catalogue entries** — the license-gating problem (every
+  official Google/litert-community Gemma `.task` release returns HTTP 401
+  for Clackpad's anonymous downloader) is systemic, not specific to any one
+  model. Exactly one verified, ungated, real entry was found and shipped
+  (a 270M function-calling model, third-party mirror). See
+  `docs/ARCHITECTURE_NOTES.md` §16.5/§16.11.
+- **Per-file re-verification of GGUF catalogue entries' licenses** — the 17
+  pre-existing GGUF entries' `license` field is a family-level attribution
+  (Qwen→Apache 2.0, Phi→MIT, etc. — well-established public facts), not an
+  independent per-file check the way the one `.task` entry's URL/license
+  was. See `docs/ARCHITECTURE_NOTES.md` §16.6.
+
 - ~~**P7.3 floating/resizable keyboard mode**~~ — **BUILT as P8.** No longer
   deferred. Shipped as a repositionable child view inside the IME's own
   full-height `TYPE_INPUT_METHOD` window, with an `onComputeInsets` override

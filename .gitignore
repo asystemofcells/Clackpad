@@ -6,6 +6,13 @@ bb-keyboard/captures/
 bb-keyboard/.idea/
 bb-keyboard/local.properties
 
+# :llama-native's CMake/NDK build output — .cxx/ in particular contains the
+# FULL llama.cpp source tree fetched at build time via CMake FetchContent
+# (see llama-native/src/main/cpp/CMakeLists.txt), on the order of ~1 GB.
+# Never source, always regenerated on the next build.
+bb-keyboard/llama-native/build/
+bb-keyboard/llama-native/.cxx/
+
 # OS / editor
 .DS_Store
 *.iml

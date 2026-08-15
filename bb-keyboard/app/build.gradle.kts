@@ -6,6 +6,14 @@ plugins {
 android {
     namespace = "com.clackpad.ime"
     compileSdk = 34
+    // Pinned so :app's own native-lib packaging step (stripping debug symbols
+    // from every merged .so, including :llama-native's) uses the SAME NDK
+    // that :llama-native's build.gradle.kts pins for its actual compile —
+    // see that file's comment. Left unset before, :app silently picked
+    // whichever NDK AGP resolves by default, which is exactly the kind of
+    // mismatch worth pinning against once a module in this project actually
+    // ships native libraries that need stripping.
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.clackpad.ime"
@@ -144,6 +152,14 @@ dependencies {
     // .task model fully on-device, on a wide range of phones (no flagship AICore
     // required). Optional: only exercised once the user downloads a model.
     implementation("com.google.mediapipe:tasks-genai:0.10.24")
+
+    // Downloadable on-device LLM, second runtime: llama.cpp for the .gguf models
+    // the bundled model catalogue lists (ModelCatalogue.kt). Shared across BOTH
+    // store flavors, deliberately — unlike ML Kit, llama.cpp has zero Play-services
+    // dependency, so restricting it to `play` would defeat the point of `foss`
+    // having local AI too. See llama-native/build.gradle.kts for the native build
+    // itself; LocalGgufAi.kt is this module's Clackpad-side wrapper.
+    implementation(project(":llama-native"))
 
     // Model-catalogue coverflow (task #18) — first JVM unit tests this project
     // has ever had (see app/src/test/kotlin/.../ModelFitVerdictTest.kt). Only

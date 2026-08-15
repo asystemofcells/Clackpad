@@ -2826,3 +2826,255 @@ before submission.
 - Device-only verification (Pro section's disabled state, AI degradation
   states, no crash on a restored `pro_unlocked=true` backup) is unverified
   by this agent — see `docs/MANUAL_TEST_CHECKLIST.md`.
+
+## 16. Local GGUF inference — the llama.cpp port, and the `.task` catalogue addition
+
+Closes the gap §14 left open: every model-catalogue tile said "Not usable by
+Clackpad yet" because the catalogue is (almost entirely) `.gguf` and Clackpad
+had no runtime that could load one. This section adds that runtime, plus one
+hand-curated `.task` entry, plus a per-tile format badge and license
+disclosure. Scope was explicitly approved by the owner after seeing REAL
+measured numbers (a live native compile, and a direct HTTP verification of
+every `.task` candidate's license/access gating) rather than estimates —
+both are recorded below because they turned out to matter.
+
+### 16.1 Port strategy: compile from source, not bundle a prebuilt `.so`
+
+The recon question that decided everything: does llama.cpp ship a prebuilt
+Android artifact Clackpad could just depend on? No. Nooz — a sibling app in
+the same owner's constellation, `core/inference/` — doesn't bundle one
+either: it fetches llama.cpp's actual C/C++ source at a pinned commit via
+CMake's `FetchContent` and compiles it as part of its own native build. That
+is real, non-trivial native compilation, not a Maven dependency, so this
+port mirrors Nooz's structure exactly rather than inventing a different one:
+a new, isolated Gradle module (`:llama-native`, mirroring Nooz's
+`:core:inference` isolation), its own `externalNativeBuild`/CMake block, and
+a small JNI bridge (`clackpad_llama_jni.cpp`, ported line-for-line in
+substance from Nooz's `nooz_llama_jni.cpp`, itself adapted from llama.cpp's
+own maintained Android reference sample).
+
+**This was verified with a real, complete compile in this repo's own build
+environment before being wired into `:app` at all** — not assumed to work
+because Nooz's copy works. Two builds, in order:
+1. A standalone `cmake --build` (outside Gradle entirely) against llama.cpp's
+   exact pinned commit (`360e1349f0009c5ad99d21e3c4546b707addc68a`) with
+   Nooz's exact CMake flags, to prove the toolchain (NDK 27.2.12479018,
+   CMake 3.22.1 — neither was installed in this environment before this
+   task; both installed via `sdkmanager` at the exact versions Nooz pins)
+   can actually produce `libllama.so`/`libggml*.so` for arm64-v8a here.
+   Succeeded in ~93s.
+2. The real `:llama-native:assembleDebug` / `./gradlew assemblePlayDebug
+   assembleFossDebug` — the actual Gradle-driven build, which failed once
+   (see §16.3) before succeeding for real.
+
+### 16.2 Why `:llama-native` is arm64-v8a only, and what that means
+
+Nooz's own module restricts to `arm64-v8a` (`ndk { abiFilters +=
+listOf("arm64-v8a") }`) and has never built for `armeabi-v7a`. This port
+keeps that restriction — an armeabi-v7a attempt would be genuinely untested
+territory for this exact CMake/JNI setup, not a known-good port, and the
+owner explicitly chose "skip 32-bit" over spending build time on an unproven
+path when asked directly.
+
+Consequence, made explicit rather than left to be discovered as a bug:
+`:llama-native`'s own `build.gradle.kts` sets `ndk.abiFilters =
+[arm64-v8a]`, deliberately narrower than `:app`'s own `[arm64-v8a,
+armeabi-v7a]`. On an armeabi-v7a-only device, `:llama-native`'s AAR
+contributes NO `.so` for that ABI at all — `System.loadLibrary("clackpad-
+llama")` throws `UnsatisfiedLinkError`, which `LlamaCppEngine.ensureBackend()`
+catches and memoizes as `nativeLibAvailable = false` (never retried — a
+missing native lib is a per-process fact, not transient). `LocalGgufAi
+.deviceAbiSupported()` is the cheap, UI-time equivalent check
+(`Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }`) used BEFORE ever offering
+a GGUF tile as downloadable, so a 32-bit device sees an honest "Not usable on
+this device" (`SettingsActivity.showIncompatibleInfoDialog`), not a download
+that would sit on disk unable to run.
+
+### 16.3 Real bug found and fixed: `:app` had no pinned `ndkVersion`
+
+The first full `assemblePlayDebug`/`assembleFossDebug` run succeeded, but
+Gradle logged: `Unable to strip the following libraries, packaging them as
+they are: libclackpad-llama.so, libggml-base.so, libggml-cpu.so, libggml.so,
+libllama-common.so, libllama.so.` — meaning the new libraries shipped
+UNSTRIPPED (debug symbols intact), at roughly 129 MB combined instead of the
+expected few MB.
+
+Before assuming this was specific to the new module, it was checked against
+a clean baseline (`git stash`, rebuild `:app:assemblePlayDebug` alone): the
+SAME warning already fired for libraries that predate this task entirely —
+`libdigitalink.so`, `liblanguage_id_l2c_jni.so`,
+`libllm_inference_engine_jni.so`, `libpredictor_jni.so` (all pre-existing
+MediaPipe/ML Kit native libraries). **This was a pre-existing bug in
+Clackpad's build, not something this task introduced** — `:app`'s own
+`android {}` block had no `ndkVersion` pinned, so AGP's native-lib-stripping
+step (a separate concern from `:llama-native`'s own `externalNativeBuild`,
+which WAS correctly pinned) silently resolved a different, apparently
+incompatible NDK for stripping duty, and fell back to packaging every merged
+`.so` — including MediaPipe's own, on every build before this one —
+unstripped.
+
+Fix: pin `ndkVersion = "27.2.12479018"` in `:app`'s own `android {}` block,
+matching `:llama-native`'s pin. Confirmed against the baseline first (the
+pre-existing MediaPipe libraries strip cleanly too, independent of anything
+GGUF-related), then against the full build with `:llama-native` restored.
+**Net effect: every future debug APK — not just the ones with GGUF
+support — should be smaller than every one built before this fix**, since
+the pre-existing MediaPipe/ML Kit libraries were shipping with debug symbols
+this whole time. This is a real, verified side benefit, not a guess — see
+the before/after sizes below.
+
+### 16.4 Real, measured size numbers (not estimates)
+
+With stripping fixed, the actual compressed contribution of every
+llama.cpp-related library, arm64-v8a only, measured directly from the built
+APKs (`unzip`/`zipfile` inspection, not a claim):
+
+| Library | Size (stripped) |
+|---|---|
+| `libclackpad-llama.so` (the JNI bridge itself) | 0.05 MB |
+| `libggml.so` | 0.12 MB |
+| `libggml-cpu.so` | 0.77 MB |
+| `libggml-base.so` | 1.11 MB |
+| `libllama.so` | 3.42 MB |
+| `libllama-common.so` | 4.23 MB |
+| **Total** | **≈9.7 MB** |
+
+This is HIGHER than an earlier standalone-CMake-probe estimate of ~5.4 MB
+that was reported mid-task — that probe only built the `llama`/`ggml`
+CMake targets directly and missed that `llama-common` (chat templates,
+sampler, tokenizer helpers) links as its OWN separate shared library under
+`BUILD_SHARED_LIBS=ON`, not folded into `libllama.so`. The number above is
+from the real, complete `:app` package step and is the one that matters.
+
+Full APK totals, same build, both flavors (also smaller than before, per
+§16.3's stripping fix):
+- `play` debug: 68.5 MB total
+- `foss` debug: 40.3 MB total (no ML Kit/Play Billing — see §15)
+
+### 16.5 The `.task` catalogue entry: why there's exactly one
+
+Every official Google/`litert-community` Gemma `.task` release was checked
+with a DIRECT, unauthenticated HTTP request (`curl -sSIL`, not a page-text
+summary) against its `resolve/main/...` download URL. Every single one
+returned `401 Unauthorized` — confirmed, not inferred, on
+`litert-community/Gemma3-1B-IT`'s `gemma3-1b-it-int4.task`. Hugging Face
+gates every official Gemma repo behind a login + license click-through; a
+plain `DownloadManager` request (which is how Clackpad's existing
+`downloadModel()` works, and always has) cannot pass that gate. This
+matches the exact failure mode the owner flagged up front for Kaggle-hosted
+models — same problem, different host.
+
+The ONE real, verified, ungated `.task` file found (same direct-HTTP-status
+method, confirmed `200` redirecting to an unauthenticated signed CDN URL):
+`lukauux/functiongemma-flutter-task`'s `functiongemma-flutter_q8_ekv1024
+.task` (297,795,584 bytes) — a third-party community MediaPipe conversion of
+Google's `functiongemma-270m-it`. It is a small **function-calling** model,
+not a general chat/rewrite model; the catalogue's `note` field and
+`SettingsActivity`'s confirm-download dialog both say so explicitly rather
+than overselling it. Still under the Gemma Terms of Use (a third-party
+conversion doesn't change the underlying model's license), which
+`ModelCatalogue.Entry.license` carries and both the tile card AND the
+confirm-download dialog surface distinctly — not buried, per the owner's
+explicit condition for shipping it at all.
+
+A second mirror of the identical file (`sasha-denisov/functiongemma-flutter-
+gemma-demo`) was found and NOT used: its page carried no license statement
+at all, a strictly worse provenance than the one that does, for the exact
+same bytes.
+
+### 16.6 `ModelCatalogue.kt`'s format model
+
+`Entry.taskCompatible` (a `.task`-only boolean) is gone — replaced with
+`Entry.format: Format` (`GGUF | TASK | UNKNOWN`, pure filename-extension
+logic, `formatOf()`) and `Entry.runtimeSupported` (format is known at all).
+`runtimeSupported` is intentionally NOT the same as "usable on THIS device"
+— a GGUF entry can be `runtimeSupported == true` and still fail
+`SettingsActivity.entryUsableHere()` on an armeabi-v7a device (§16.2). Kept
+as two separate checks deliberately: one is a portable fact about the file
+(testable on the plain JVM, see `ModelCatalogueTest.kt`), the other needs
+`Build.SUPPORTED_ABIS` and has no business in a pure/testable class.
+
+`parseTiles()`'s filter widened from `kind == "LLM_GGUF"` to `kind ==
+"LLM_GGUF" || kind == "LLM_TASK"` — `LLM_TASK` is this catalogue's own
+addition, not one of Nooz's `kind` values, since Nooz's own catalogue has no
+`.task` entries to draw from.
+
+Every `LLM_GGUF`/`LLM_TASK` entry also gained a `license` field, absent from
+Nooz's original schema. For the 17 pre-existing GGUF entries this is a
+FAMILY-LEVEL attribution (Qwen → Apache 2.0, Phi → MIT, Llama 3 → Llama 3
+Community License, Gemma → Gemma Terms of Use) — well-established, publicly
+documented facts about each model family's own release, NOT independently
+re-verified per-file this pass the way the one `.task` entry's URL/gating
+was. Worth a real per-file check before this list grows much further or
+before any entry's license materially changes what Clackpad's UI or Play/
+F-Droid store listings claim.
+
+### 16.7 Routing: two runtimes, one active model at a time
+
+`LocalGgufAi.kt` (new) mirrors `LocalModelAi.kt`'s exact public shape
+(`modelFile`/`isDownloaded`/`enabled`/`rewrite`/`complete`/`reset`) so
+`HorizKeebService`'s AI dispatch never needs to know two runtimes exist —
+`localModelEnabled()`/`localModelRewrite()`/`localModelComplete()` (new,
+`HorizKeebService.kt`) are the single dispatch point, picking whichever
+runtime's file is actually present.
+
+"Clackpad keeps one local model at a time" (the coverflow's own pre-existing
+confirm-dialog copy) now holds across BOTH formats by construction:
+`LocalModelAi.modelFile()` is `models/local.task`, `LocalGgufAi.modelFile()`
+is `models/local.gguf` — different fixed paths — and
+`SettingsActivity.downloadModel()` deletes whichever format ISN'T the one
+about to be fetched before starting a new download. `deleteActiveModel()`
+resets/deletes both regardless of which is present (a delete on a
+non-existent file is a silent no-op).
+
+### 16.8 Not a coroutine port
+
+Nooz's `LlamaCppEngine` confines every native call to a
+`kotlinx.coroutines` single-thread dispatcher and exposes a `suspend fun`.
+Clackpad has ZERO coroutines dependency anywhere — every other on-device AI
+call (`LocalModelAi`, `AiEngine`) already uses a raw background `Thread`/
+callback shape. This port's `LlamaCppEngine.kt` (in `:llama-native`) uses a
+plain single-thread `java.util.concurrent.ExecutorService` instead — the
+identical "exactly one thread ever touches the native globals" guarantee
+llama.cpp's C state needs, without adding a build dependency for one file.
+Deliberate deviation from the source it was ported from, not an oversight.
+
+### 16.9 `logging.h`'s API-30 fix (the second real build failure)
+
+The first real `:llama-native:assembleDebug` failed to compile at all:
+`'__android_log_is_loggable' is unavailable: introduced in Android 30`.
+Nooz's own module sets `minSdk = 31` and never hits this. `:llama-native`
+cannot: a library module's `minSdk` cannot exceed the consuming `:app`
+module's (28, chosen to cover the RedMagic 11 Pro — see `:app`'s own
+comment), and raising the WHOLE APP's floor from 28 to 30/31 just to keep
+one logging micro-optimization would exclude every pre-Android-12 device
+from installing Clackpad at all — a wildly disproportionate cost. Fixed
+with a compile-time guard (`#if __ANDROID_API__ >= 30`) that always attempts
+the log below API 30 rather than pre-filtering by loggability; logcat's own
+buffer-priority filtering still governs what's actually visible either way,
+so the only real cost is formatting a string that gets filtered — negligible
+for these call sites (model load, decode errors; never the per-token
+generation loop, which never calls `LOGv`/`LOGd`).
+
+### 16.10 What's still unverified
+
+This environment has no Android device or emulator. Everything above was
+verified as far as "does it compile, link, and package correctly" — nothing
+here verifies that a downloaded GGUF model actually LOADS and GENERATES
+correct text on a real device. See `docs/MANUAL_TEST_CHECKLIST.md`'s new
+section for exactly what a human needs to check before this is more than
+"builds successfully."
+
+### 16.11 Also evaluated and deliberately not built
+
+- **armeabi-v7a GGUF support** — see §16.2. Not attempted; genuinely
+  untested territory, not a small extension.
+- **A second/third `.task` catalogue entry** — the license-gating problem
+  (§16.5) is systemic to how Google distributes Gemma `.task` bundles, not
+  specific to any one model; finding more would mean more of the same
+  narrow, function-calling-model third-party-mirror search, not obviously
+  worth the time for this pass. A future pass could look at non-Gemma
+  architectures MediaPipe's own docs mention supporting (Falcon, StableLM)
+  if any ship pre-converted `.task` bundles anywhere ungated.
+- **Per-file re-verification of the 17 existing GGUF entries' family-level
+  license attributions** — see §16.6's honesty note.

@@ -2474,3 +2474,67 @@ tested rather than just "Play Store absent."
         either install. This is expected/acceptable per the task's explicit
         "update-in-place is NOT required" scoping — just confirm the
         failure mode is a clean install rejection, not a broken app.
+
+## 15b. Local GGUF inference (llama.cpp port) + `.task` catalogue entry
+
+This section is almost ENTIRELY device-only. This build environment has no
+Android device/emulator — everything below is genuinely unverified, not
+"probably fine." See `docs/ARCHITECTURE_NOTES.md` §16 for what WAS
+verified (real compile, real link, real APK packaging, real license/URL
+checks) and what that leaves open.
+
+1. [ ] On a real arm64-v8a device: Settings → AI → One-Click Models →
+       download one small GGUF entry (e.g. a `phi4` or small `qwen3` tile).
+       Confirm the download completes via the existing DownloadManager UI
+       and the tile flips to "Downloaded — active."
+2. [ ] With that GGUF model active, trigger Rewrite (any tone) and Complete
+       from the keyboard. Confirm real, coherent generated text appears —
+       not just "no crash." Compare output quality/latency subjectively
+       against the existing MediaPipe `.task` path if a `.task` model is
+       also tried.
+3. [ ] Confirm `LlamaCppEngine`'s single-thread executor holds up under
+       rapid repeated taps (mash Rewrite several times quickly) — no ANR,
+       no crash, no garbled output from two calls racing (they shouldn't be
+       able to, by construction — see §16.8 — but this is exactly the kind
+       of thing that only shows up on a real device under real timing).
+4. [ ] Force-switch models mid-use: download a GGUF model, use it once,
+       then download the `.task` entry (or vice versa) and confirm the
+       PREVIOUS model's file is actually gone (`adb shell run-as
+       com.clackpad.ime.debug ls files/models/` — expect exactly one of
+       `local.gguf`/`local.task`, never both) and the new one works.
+5. [ ] Kill and relaunch the keyboard (or the whole app process) with a
+       GGUF model active, then trigger Rewrite again — confirm
+       `LlamaCppEngine`'s process-global native state (a fresh process
+       means a fresh, unloaded model) reloads correctly rather than
+       crashing on stale native pointers from a previous process.
+6. [ ] On an **armeabi-v7a-only** device (or one that reports it, if a real
+       32-bit-only phone isn't available): confirm every GGUF tile shows
+       "Not usable on this device" / "Needs a 64-bit ARM device" (never a
+       download that silently fails), and that `.task` tiles remain
+       unaffected — the ABI restriction should be GGUF-specific, not
+       global.
+7. [ ] Download the one `.task` catalogue entry (FunctionGemma 270M) and
+       confirm: (a) the download itself succeeds (the whole point of
+       switching from litert-community's gated releases to this verified
+       ungated mirror — see §16.5), (b) the confirm-download dialog showed
+       its Gemma Terms of Use license BEFORE the download started, (c) it
+       actually loads via the existing MediaPipe `LocalModelAi` path
+       (unchanged by this task) and produces SOME output — it is a
+       function-calling model, not a general chat model, so don't expect
+       fluent prose; confirm it doesn't crash or hang instead.
+8. [ ] Memory/thermal: load the LARGEST GGUF entry a device's `ModelFitVerdict`
+       says "Fits comfortably," run several Rewrite/Complete calls back to
+       back, and watch for OOM kills or the device visibly throttling —
+       the RAM threshold math (`ModelFitVerdict`'s `RAM_WEIGHT_MULTIPLIER`/
+       `RAM_COMFORTABLE_FACTOR`) is Clackpad's own conservative ESTIMATE
+       (see that file's kdoc), not measured against a real llama.cpp
+       process's actual footprint — this is the first real chance to find
+       out if it's conservative enough.
+9. [ ] Confirm the format badge ("GGUF · llama.cpp" / "TASK · MediaPipe")
+       renders correctly and legibly on both the tile and — via TalkBack —
+       is announced in the tile's contentDescription (see
+       `SettingsActivity.tileContentDescription()`).
+10. [ ] Confirm the non-permissive-license row (shown on the card for any
+        entry whose license isn't Apache 2.0/MIT — currently every Gemma/
+        Llama 3 entry) renders legibly and doesn't visually overflow the
+        tile at any device font-scale setting.

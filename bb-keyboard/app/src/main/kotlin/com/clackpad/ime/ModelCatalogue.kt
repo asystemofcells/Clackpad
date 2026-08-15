@@ -23,6 +23,11 @@ import org.json.JSONObject
 object ModelCatalogue {
     private const val ASSET_PATH = "models_catalogue.json"
 
+    /** Which on-device runtime a catalogue entry's file needs. [UNKNOWN]
+     *  means neither of Clackpad's two local-model runtimes can load it —
+     *  the honest "not usable" case, not a bug in this enum. */
+    enum class Format { GGUF, TASK, UNKNOWN }
+
     data class Entry(
         val id: String,
         val name: String,
@@ -34,36 +39,50 @@ object ModelCatalogue {
         val hfRepo: String?,
         val hfFile: String?,
         val policySafe: Boolean,
+        val license: String?,
         val note: String
     ) {
-        /** Can Clackpad's `LocalModelAi` (MediaPipe `LlmInference`) actually
-         *  load this entry once downloaded? See [isTaskCompatible]. */
-        val taskCompatible: Boolean get() = isTaskCompatible(hfFile, downloadUrl)
+        /** [formatOf]'s result for this entry — see that function's kdoc. */
+        val format: Format get() = formatOf(hfFile, downloadUrl)
+
+        /** Does Clackpad have a RUNTIME (format support) for this entry at
+         *  all? Pure format check — does NOT account for a specific
+         *  device's ABI (a GGUF entry can be [format] == GGUF and still be
+         *  unusable on an armeabi-v7a device; see
+         *  `LocalGgufAi.deviceAbiSupported()` for that separate, Android-
+         *  dependent check, applied where this entry is actually about to
+         *  be offered as a download). */
+        val runtimeSupported: Boolean get() = format != Format.UNKNOWN
     }
 
     /**
-     * Pure, JVM-testable (no JSON, no Android) — does this entry's filename
-     * look like a MediaPipe `.task` bundle, the ONLY format Clackpad's
-     * `LocalModelAi`/`LlmInference.createFromOptions` can load? Every entry
-     * in Nooz's `ai-catalogue` today is a raw `.gguf` (for llama.cpp, a
-     * runtime Clackpad does not have and this task explicitly does not add),
-     * so this returns `false` for all of them right now — that's a real
-     * extension check, not a hardcoded `false`, specifically so a future
-     * `.task` catalogue entry starts showing as a real one-click download
-     * automatically, without touching this file. See ARCHITECTURE_NOTES for
-     * the full "format mismatch" case.
+     * Pure, JVM-testable (no JSON, no Android) — which of Clackpad's two
+     * local-model runtimes, if either, can load a file with this name?
+     * `.gguf` runs via the `:llama-native` llama.cpp port (`LocalGgufAi`);
+     * `.task` runs via MediaPipe LLM Inference (`LocalModelAi`). Anything
+     * else is [Format.UNKNOWN] — an honest "Clackpad can't load this" rather
+     * than silently guessing.
      */
-    fun isTaskCompatible(hfFile: String?, downloadUrl: String?): Boolean {
+    fun formatOf(hfFile: String?, downloadUrl: String?): Format {
         val name = (hfFile ?: downloadUrl ?: "").substringBefore('?').substringBefore('#')
-        return name.endsWith(".task", ignoreCase = true)
+        return when {
+            name.endsWith(".gguf", ignoreCase = true) -> Format.GGUF
+            name.endsWith(".task", ignoreCase = true) -> Format.TASK
+            else -> Format.UNKNOWN
+        }
     }
 
     /**
      * Loads `models_catalogue.json` from assets and filters to what the
      * coverflow shows as tiles:
-     *  - `kind == "LLM_GGUF"` — Clackpad's local-model feature is text
-     *    rewrite/complete only; Nooz's `SD_IMAGE`/`TTS_ONNX` entries are
-     *    irrelevant to it and would only confuse a picker for AI text tools.
+     *  - `kind == "LLM_GGUF" || kind == "LLM_TASK"` — Clackpad's local-model
+     *    feature is text rewrite/complete only; Nooz's `SD_IMAGE`/`TTS_ONNX`
+     *    entries are irrelevant to it and would only confuse a picker for AI
+     *    text tools. `LLM_TASK` is not one of Nooz's own `kind` values — it's
+     *    this catalogue's own addition for the hand-curated `.task` entries
+     *    Nooz's GGUF-only catalogue has none of (see
+     *    `docs/ARCHITECTURE_NOTES.md`'s "Local GGUF inference" section for
+     *    how those were sourced and verified).
      *  - `policySafe == true` — official/licensed releases only. Nooz's
      *    "abliterated" community remixes are excluded; this app doesn't ask
      *    the user to opt into that distinction anywhere else in the AI
@@ -96,7 +115,8 @@ object ModelCatalogue {
         val out = ArrayList<Entry>()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            if (o.optString("kind") != "LLM_GGUF") continue
+            val kind = o.optString("kind")
+            if (kind != "LLM_GGUF" && kind != "LLM_TASK") continue
             if (!o.optBoolean("policySafe", false)) continue
             if (o.isNull("downloadUrl")) continue
             val url = o.optString("downloadUrl", "")
@@ -105,7 +125,7 @@ object ModelCatalogue {
                 Entry(
                     id = o.optString("id"),
                     name = o.optString("name"),
-                    kind = o.optString("kind"),
+                    kind = kind,
                     params = o.optString("params", "").ifBlank { null },
                     quant = o.optString("quant", "").ifBlank { null },
                     sizeBytes = o.optLong("sizeBytes", 0L),
@@ -113,6 +133,7 @@ object ModelCatalogue {
                     hfRepo = o.optString("hfRepo", "").ifBlank { null },
                     hfFile = o.optString("hfFile", "").ifBlank { null },
                     policySafe = o.optBoolean("policySafe", false),
+                    license = o.optString("license", "").ifBlank { null },
                     note = o.optString("note", "")
                 )
             )

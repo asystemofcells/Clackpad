@@ -1565,7 +1565,7 @@ class HorizKeebService : InputMethodService() {
         @JavascriptInterface
         fun aiSupported(): Boolean =
             AiEngine.isSupported(this@HorizKeebService) || RemoteAi.enabled(prefs()) ||
-                LocalModelAi.enabled(this@HorizKeebService, prefs())
+                localModelEnabled(prefs())
 
         /** Re-run the async capability check; result pushed to JS onAiSupport(bool). */
         @JavascriptInterface
@@ -1602,8 +1602,8 @@ class HorizKeebService : InputMethodService() {
                     { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
                 return
             }
-            if (LocalModelAi.enabled(this@HorizKeebService, p)) {
-                LocalModelAi.rewrite(this@HorizKeebService, text, tone,
+            if (localModelEnabled(p)) {
+                localModelRewrite(text, tone,
                     { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
                 return
             }
@@ -1626,8 +1626,8 @@ class HorizKeebService : InputMethodService() {
                     { jsCall("onAiComplete", "[]") })
                 return
             }
-            if (LocalModelAi.enabled(this@HorizKeebService, p)) {
-                LocalModelAi.complete(this@HorizKeebService, context,
+            if (localModelEnabled(p)) {
+                localModelComplete(context,
                     { jsCall("onAiComplete", jsonStringArray(listOf(it))) },
                     { jsCall("onAiComplete", "[]") })
                 return
@@ -3484,6 +3484,27 @@ class HorizKeebService : InputMethodService() {
         }
     }
 
+    // ── Local on-device model routing (two runtimes, one active at a time) ──
+    // SettingsActivity enforces "one local model at a time" at download time
+    // (deletes the other format's file before writing a new one — see its
+    // downloadModel()), so at most one of LocalModelAi/LocalGgufAi is ever
+    // `enabled` here. These three helpers are the AndroidBridge call sites'
+    // single dispatch point, so aiSupported/aiRewrite/aiComplete never have
+    // to know about two runtimes themselves.
+
+    private fun localModelEnabled(p: android.content.SharedPreferences): Boolean =
+        LocalModelAi.enabled(this, p) || LocalGgufAi.enabled(this, p)
+
+    private fun localModelRewrite(text: String, tone: String, onResult: (String) -> Unit, onError: (String) -> Unit) {
+        if (LocalGgufAi.isDownloaded(this)) LocalGgufAi.rewrite(this, text, tone, onResult, onError)
+        else LocalModelAi.rewrite(this, text, tone, onResult, onError)
+    }
+
+    private fun localModelComplete(context: String, onResult: (String) -> Unit, onError: (String) -> Unit) {
+        if (LocalGgufAi.isDownloaded(this)) LocalGgufAi.complete(this, context, onResult, onError)
+        else LocalModelAi.complete(this, context, onResult, onError)
+    }
+
     // ── Voice dictation (SpeechRecognizer, on-device when the device supports it) ──
     private var speech: android.speech.SpeechRecognizer? = null
     @Volatile private var listening = false
@@ -4321,7 +4342,7 @@ class HorizKeebService : InputMethodService() {
         // keyboard.html) — either one silences board lighting, the spacebar/CAPS
         // underglow pulse, glide trails, and the chin's rotating tips.
         val reducedMotion = p.getBoolean("reduced_motion", false)
-        val aiAvailable  = AiEngine.isSupported(this) || RemoteAi.enabled(p) || LocalModelAi.enabled(this, p)
+        val aiAvailable  = AiEngine.isSupported(this) || RemoteAi.enabled(p) || localModelEnabled(p)
         val aiPredict    = p.getBoolean("ai_predict", true)
         val aiComplete   = p.getBoolean("ai_complete", false)
         val lang2        = (p.getString("lang2", "off") ?: "off")

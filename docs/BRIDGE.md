@@ -1085,3 +1085,19 @@ table above.
   (`BillingManager.STORE_BILLING_SUPPORTED`), which is not a bridge method
   and has no JS-visible effect. Full design: `docs/ARCHITECTURE_NOTES.md`
   §15.
+
+- **Local GGUF inference (llama.cpp port) + `.task` catalogue entry**: no
+  `@JavascriptInterface` method was added, removed, or changed shape.
+  `LocalGgufAi`/`LlamaCppEngine`/the `:llama-native` module are pure Kotlin/
+  native code with no bridge surface at all — `keyboard.html` has no idea a
+  second local-model runtime exists, and doesn't need to. The only call-site
+  changes are inside `HorizKeebService.kt`'s existing `aiRewrite`/
+  `aiComplete`/`aiSupported`/`buildConfigJson()` methods, which now dispatch
+  through new private `localModelEnabled()`/`localModelRewrite()`/
+  `localModelComplete()` helpers instead of calling `LocalModelAi` directly
+  — an internal routing change, invisible to JS and to `PreviewBridge` (which
+  never modeled local-model routing at all). `ModelCatalogue.kt`'s
+  `Entry.taskCompatible` was renamed/generalized to `Entry.format`/
+  `Entry.runtimeSupported` (see `docs/ARCHITECTURE_NOTES.md` §16.6) — a
+  Kotlin-only API used by `SettingsActivity`'s coverflow, not exposed
+  through the bridge either. Full design: `docs/ARCHITECTURE_NOTES.md` §16.

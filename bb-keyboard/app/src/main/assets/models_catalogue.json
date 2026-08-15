@@ -4,8 +4,8 @@
   "_clackpadSource": "https://github.com/mbaliga/nooz, path ai-catalogue/models.json, branch claude/app-build-d1f9s6, commit 4b5e8eeb795d2f997b92223311e326ef14b8a6e6",
   "_clackpadFetchedAt": "2026-08-15",
   "_clackpadRefreshNote": "This is an offline, bundled snapshot -- Clackpad NEVER fetches this catalogue over the network (see docs/ARCHITECTURE_NOTES.md's \"Model catalogue\" section and the hard 'no new network egress' rule). To pull a newer copy from a local Nooz checkout, run scripts/refresh_model_catalogue.sh <path-to-nooz-checkout> and review the diff by hand before committing -- this file is never auto-refreshed by CI or by the app itself.",
-  "_clackpadUsageNote": "Every field below is copied verbatim from Nooz's ai-catalogue (see its own README.md 'Honesty rules' -- never fabricate a downloadUrl/sha256, a null field means unknown). ModelCatalogue.kt (Clackpad) filters this list down to what it actually offers as one-click tiles: kind==LLM_GGUF (Clackpad's local-model feature is text rewrite/complete only -- the SD_IMAGE/TTS_ONNX entries below are irrelevant to it and are never shown), policySafe==true (official/licensed releases only -- the 'abliterated' community remixes are excluded, not filtered on any signal Nooz itself flags as authoritative beyond this field), and downloadUrl != null (nothing to download otherwise). Of those, Clackpad separately computes per-entry format compatibility with its OWN MediaPipe LlmInference runtime (needs a '.task' bundle; every entry here is a raw '.gguf' for llama.cpp, which Clackpad does not run) -- see ARCHITECTURE_NOTES for why today every entry below is honestly marked 'not usable by Clackpad yet' rather than offered as a download that would silently fail to load.",
-  "_note": "Canonical, periodically-updated catalog of open-source, on-device-downloadable AI models (LLM GGUF + single-file Stable Diffusion + on-device TTS/ONNX) for the constellation of apps that consume it (aarso/Workbench today; others later). See ai-catalogue/README.md for the consumer contract and update cadence. Every entry with a non-null downloadUrl was verified to resolve (HTTP 200) as of its own verifiedAt date — this file does not assert filenames stay valid forever (HF mirrors drift monthly); a null downloadUrl means no verified mirror is known yet, and that is never filled in with a guess. sha256 is populated only once independently verified; consuming apps should still checksum-verify locally after download (do not trust this field alone for integrity). groupId links companion files that must all be present together (e.g. a TTS model plus its required voice pack) — entries without one are self-contained.",
+  "_clackpadUsageNote": "Every LLM_GGUF field below is copied verbatim from Nooz's ai-catalogue (see its own README.md 'Honesty rules' -- never fabricate a downloadUrl/sha256, a null field means unknown), with one addition NOT from Nooz: a per-entry 'license' field, derived from each entry's own well-known, publicly documented family license (Apache 2.0 for Qwen, MIT for Phi, the Llama 3 Community License, Gemma Terms of Use -- not independently re-verified per-file this pass). There is also ONE hand-curated LLM_TASK entry (id functiongemma-270m-flutter-task) that does not come from Nooz's catalogue at all -- see its own 'note' field and docs/ARCHITECTURE_NOTES.md for how it was sourced and verified.\n\nModelCatalogue.kt (Clackpad) filters this list down to what it actually offers as one-click tiles: kind==LLM_GGUF or kind==LLM_TASK (Clackpad's local-model feature is text rewrite/complete only -- the SD_IMAGE/TTS_ONNX entries below are irrelevant to it and are never shown), policySafe==true (official/licensed releases only -- the 'abliterated' community remixes are excluded, not filtered on any signal Nooz itself flags as authoritative beyond this field), and downloadUrl != null (nothing to download otherwise). Of those, Clackpad now has a real runtime for BOTH formats -- .gguf via the :llama-native llama.cpp port, .task via the pre-existing MediaPipe LlmInference path -- so every entry with a recognized extension is offered as a real one-click download, not marked 'not usable' the way this catalogue's entries were before that port landed. GGUF-format local AI is arm64-v8a only (see LocalGgufAi.deviceAbiSupported()); an armeabi-v7a device sees an honest device-incompatible state instead.",
+  "_note": "Canonical, periodically-updated catalog of open-source, on-device-downloadable AI models (LLM GGUF + single-file Stable Diffusion + on-device TTS/ONNX) for the constellation of apps that consume it (aarso/Workbench today; others later). See ai-catalogue/README.md for the consumer contract and update cadence. Every entry with a non-null downloadUrl was verified to resolve (HTTP 200) as of its own verifiedAt date \u2014 this file does not assert filenames stay valid forever (HF mirrors drift monthly); a null downloadUrl means no verified mirror is known yet, and that is never filled in with a guess. sha256 is populated only once independently verified; consuming apps should still checksum-verify locally after download (do not trust this field alone for integrity). groupId links companion files that must all be present together (e.g. a TTS model plus its required voice pack) \u2014 entries without one are self-contained.",
   "models": [
     {
       "id": "qwen2.5-1.5b-instruct-q4",
@@ -14,6 +14,7 @@
       "family": "qwen2.5",
       "params": "1.5B",
       "quant": "Q4_K_M",
+      "license": "Apache 2.0",
       "contextWindow": 8192,
       "sizeBytes": 1100000000,
       "downloadUrl": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
@@ -32,6 +33,7 @@
       "family": "qwen2.5",
       "params": "3B",
       "quant": "Q4_K_M",
+      "license": "Apache 2.0",
       "contextWindow": 8192,
       "sizeBytes": 2100000000,
       "downloadUrl": "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
@@ -50,6 +52,7 @@
       "family": "gemma3",
       "params": "4B",
       "quant": "Q4_K_M",
+      "license": "Gemma Terms of Use",
       "contextWindow": 8192,
       "sizeBytes": 2500000000,
       "downloadUrl": "https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf",
@@ -68,6 +71,7 @@
       "family": "qwen2.5",
       "params": "7B",
       "quant": "Q4_K_M",
+      "license": "Apache 2.0",
       "contextWindow": 8192,
       "sizeBytes": 4700000000,
       "downloadUrl": "https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf",
@@ -86,6 +90,7 @@
       "family": "llama3",
       "params": "8B",
       "quant": "Q4_K_M",
+      "license": "Llama 3 Community License",
       "contextWindow": 8192,
       "sizeBytes": 4900000000,
       "downloadUrl": "https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
@@ -104,6 +109,7 @@
       "family": "qwen3",
       "params": "14B",
       "quant": "Q4_K_M",
+      "license": "Apache 2.0",
       "contextWindow": 8192,
       "sizeBytes": 9000000000,
       "downloadUrl": "https://huggingface.co/Qwen/Qwen3-14B-GGUF/resolve/main/Qwen3-14B-Q4_K_M.gguf",
@@ -122,6 +128,7 @@
       "family": "phi4",
       "params": "14B",
       "quant": "Q4_K_M",
+      "license": "MIT",
       "contextWindow": 8192,
       "sizeBytes": 9100000000,
       "downloadUrl": "https://huggingface.co/bartowski/phi-4-GGUF/resolve/main/phi-4-Q4_K_M.gguf",
@@ -140,6 +147,7 @@
       "family": "qwen2.5",
       "params": "1.5B",
       "quant": "Q4_K_M",
+      "license": "Apache 2.0",
       "contextWindow": 8192,
       "sizeBytes": 1100000000,
       "downloadUrl": "https://huggingface.co/mradermacher/Qwen2.5-1.5B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-1.5B-Instruct-abliterated.Q4_K_M.gguf",
@@ -148,7 +156,7 @@
       "sha256": null,
       "policySafe": false,
       "verifiedAt": "2026-07-11",
-      "note": "Community uncensored/abliterated remix — not distributable via policy-restricted storefronts.",
+      "note": "Community uncensored/abliterated remix \u2014 not distributable via policy-restricted storefronts.",
       "_lastProbeStatus": 200
     },
     {
@@ -158,6 +166,7 @@
       "family": "qwen2.5",
       "params": "3B",
       "quant": "Q4_K_M",
+      "license": "Apache 2.0",
       "contextWindow": 8192,
       "sizeBytes": 2100000000,
       "downloadUrl": "https://huggingface.co/mradermacher/Qwen2.5-3B-Instruct-abliterated-GGUF/resolve/main/Qwen2.5-3B-Instruct-abliterated.Q4_K_M.gguf",
@@ -166,7 +175,7 @@
       "sha256": null,
       "policySafe": false,
       "verifiedAt": "2026-07-11",
-      "note": "Community uncensored/abliterated remix — not distributable via policy-restricted storefronts.",
+      "note": "Community uncensored/abliterated remix \u2014 not distributable via policy-restricted storefronts.",
       "_lastProbeStatus": 200
     },
     {
@@ -176,6 +185,7 @@
       "family": "gemma3",
       "params": "4B",
       "quant": "Q4_K_M",
+      "license": "Gemma Terms of Use",
       "contextWindow": 8192,
       "sizeBytes": 2600000000,
       "downloadUrl": "https://huggingface.co/mradermacher/gemma-3-4b-it-abliterated-GGUF/resolve/main/gemma-3-4b-it-abliterated.Q4_K_M.gguf",
@@ -184,7 +194,7 @@
       "sha256": null,
       "policySafe": false,
       "verifiedAt": "2026-07-11",
-      "note": "Community uncensored/abliterated remix — not distributable via policy-restricted storefronts. Distinct id from 'gemma-3-4b-it-q4' (the official instruct release) — same base model, different weights.",
+      "note": "Community uncensored/abliterated remix \u2014 not distributable via policy-restricted storefronts. Distinct id from 'gemma-3-4b-it-q4' (the official instruct release) \u2014 same base model, different weights.",
       "_lastProbeStatus": 200
     },
     {
@@ -194,6 +204,7 @@
       "family": "qwen2.5",
       "params": "7B",
       "quant": "Q4_K_M",
+      "license": "Apache 2.0",
       "contextWindow": 8192,
       "sizeBytes": 4700000000,
       "downloadUrl": "https://huggingface.co/mradermacher/Qwen2.5-7B-Instruct-abliterated-v2-GGUF/resolve/main/Qwen2.5-7B-Instruct-abliterated-v2.Q4_K_M.gguf",
@@ -202,7 +213,7 @@
       "sha256": null,
       "policySafe": false,
       "verifiedAt": "2026-07-11",
-      "note": "Community uncensored/abliterated remix — not distributable via policy-restricted storefronts.",
+      "note": "Community uncensored/abliterated remix \u2014 not distributable via policy-restricted storefronts.",
       "_lastProbeStatus": 200
     },
     {
@@ -212,6 +223,7 @@
       "family": "llama3",
       "params": "8B",
       "quant": "Q4_K_M",
+      "license": "Llama 3 Community License",
       "contextWindow": 8192,
       "sizeBytes": 4900000000,
       "downloadUrl": "https://huggingface.co/mradermacher/Llama-3.1-8B-Instruct-abliterated-GGUF/resolve/main/Llama-3.1-8B-Instruct-abliterated.Q4_K_M.gguf",
@@ -220,7 +232,7 @@
       "sha256": null,
       "policySafe": false,
       "verifiedAt": "2026-07-11",
-      "note": "Community uncensored/abliterated remix — not distributable via policy-restricted storefronts.",
+      "note": "Community uncensored/abliterated remix \u2014 not distributable via policy-restricted storefronts.",
       "_lastProbeStatus": 200
     },
     {
@@ -230,6 +242,7 @@
       "family": "qwen3",
       "params": "14B",
       "quant": "Q4_K_M",
+      "license": "Apache 2.0",
       "contextWindow": 8192,
       "sizeBytes": 9000000000,
       "downloadUrl": "https://huggingface.co/bartowski/huihui-ai_Qwen3-14B-abliterated-GGUF/resolve/main/huihui-ai_Qwen3-14B-abliterated-Q4_K_M.gguf",
@@ -238,7 +251,7 @@
       "sha256": null,
       "policySafe": false,
       "verifiedAt": "2026-07-11",
-      "note": "Community uncensored/abliterated remix — not distributable via policy-restricted storefronts.",
+      "note": "Community uncensored/abliterated remix \u2014 not distributable via policy-restricted storefronts.",
       "_lastProbeStatus": 200
     },
     {
@@ -248,6 +261,7 @@
       "family": "phi4",
       "params": "14B",
       "quant": "Q4_K_M",
+      "license": "MIT",
       "contextWindow": 8192,
       "sizeBytes": 9100000000,
       "downloadUrl": "https://huggingface.co/mradermacher/phi-4-abliterated-GGUF/resolve/main/phi-4-abliterated.Q4_K_M.gguf",
@@ -256,7 +270,7 @@
       "sha256": null,
       "policySafe": false,
       "verifiedAt": "2026-07-11",
-      "note": "Community uncensored/abliterated remix — not distributable via policy-restricted storefronts.",
+      "note": "Community uncensored/abliterated remix \u2014 not distributable via policy-restricted storefronts.",
       "_lastProbeStatus": 200
     },
     {
@@ -266,6 +280,7 @@
       "family": "qwen3-moe",
       "params": "30B-A3B",
       "quant": "Q4_K_M",
+      "license": "Apache 2.0",
       "contextWindow": 8192,
       "sizeBytes": 18000000000,
       "downloadUrl": "https://huggingface.co/mradermacher/Qwen3-30B-A3B-abliterated-GGUF/resolve/main/Qwen3-30B-A3B-abliterated.Q4_K_M.gguf",
@@ -274,7 +289,7 @@
       "sha256": null,
       "policySafe": false,
       "verifiedAt": "2026-07-11",
-      "note": "Community uncensored/abliterated remix (sparse MoE, 3B active params) — not distributable via policy-restricted storefronts.",
+      "note": "Community uncensored/abliterated remix (sparse MoE, 3B active params) \u2014 not distributable via policy-restricted storefronts.",
       "_lastProbeStatus": 200
     },
     {
@@ -284,6 +299,7 @@
       "family": "sd1.5",
       "params": null,
       "quant": null,
+      "license": "CreativeML Open RAIL-M",
       "contextWindow": null,
       "sizeBytes": 2100000000,
       "downloadUrl": "https://huggingface.co/Lykon/DreamShaper/resolve/main/DreamShaper_8_pruned.safetensors",
@@ -292,7 +308,7 @@
       "sha256": null,
       "policySafe": true,
       "verifiedAt": "2026-07-11",
-      "note": "Self-contained single-file checkpoint (UNet+VAE+text encoder). Fast, versatile — a good on-device starting point.",
+      "note": "Self-contained single-file checkpoint (UNet+VAE+text encoder). Fast, versatile \u2014 a good on-device starting point.",
       "_lastProbeStatus": 200
     },
     {
@@ -302,6 +318,7 @@
       "family": "sd1.5",
       "params": null,
       "quant": null,
+      "license": "CreativeML Open RAIL-M",
       "contextWindow": null,
       "sizeBytes": 2000000000,
       "downloadUrl": "https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive/resolve/main/v1-5-pruned-emaonly-fp16.safetensors",
@@ -320,6 +337,7 @@
       "family": "sdxl",
       "params": null,
       "quant": null,
+      "license": "CreativeML Open RAIL++-M",
       "contextWindow": null,
       "sizeBytes": 6900000000,
       "downloadUrl": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/main/sd_xl_turbo_1.0_fp16.safetensors",
@@ -328,7 +346,7 @@
       "sha256": null,
       "policySafe": true,
       "verifiedAt": "2026-07-11",
-      "note": "Self-contained single-file checkpoint. Higher quality, ~1-4 steps — SDXL is heavy on a phone CPU (slow).",
+      "note": "Self-contained single-file checkpoint. Higher quality, ~1-4 steps \u2014 SDXL is heavy on a phone CPU (slow).",
       "_lastProbeStatus": 200
     },
     {
@@ -338,6 +356,7 @@
       "family": "qwen3",
       "params": "4B",
       "quant": "Q4",
+      "license": "Apache 2.0",
       "contextWindow": null,
       "sizeBytes": 2600000000,
       "downloadUrl": null,
@@ -346,7 +365,7 @@
       "sha256": null,
       "policySafe": true,
       "verifiedAt": null,
-      "note": "Named per a small-on-device-rewrite-model brief; no verified GGUF mirror has been chosen yet. downloadUrl is deliberately null rather than guessed — see the CI sentry's per-entry skip rule in ai-catalogue/README.md."
+      "note": "Named per a small-on-device-rewrite-model brief; no verified GGUF mirror has been chosen yet. downloadUrl is deliberately null rather than guessed \u2014 see the CI sentry's per-entry skip rule in ai-catalogue/README.md."
     },
     {
       "id": "gemma3-4b-q4",
@@ -355,6 +374,7 @@
       "family": "gemma3",
       "params": "4B",
       "quant": "Q4",
+      "license": "Gemma Terms of Use",
       "contextWindow": null,
       "sizeBytes": 2900000000,
       "downloadUrl": null,
@@ -363,7 +383,7 @@
       "sha256": null,
       "policySafe": true,
       "verifiedAt": null,
-      "note": "Named per a small-on-device-rewrite-model brief; no verified GGUF mirror has been chosen yet. downloadUrl is deliberately null rather than guessed — see the CI sentry's per-entry skip rule in ai-catalogue/README.md."
+      "note": "Named per a small-on-device-rewrite-model brief; no verified GGUF mirror has been chosen yet. downloadUrl is deliberately null rather than guessed \u2014 see the CI sentry's per-entry skip rule in ai-catalogue/README.md."
     },
     {
       "id": "kokoro-82m-q8f16",
@@ -372,6 +392,7 @@
       "family": "kokoro",
       "params": "82M",
       "quant": "Q8F16",
+      "license": "Apache 2.0",
       "contextWindow": null,
       "sizeBytes": 86033585,
       "downloadUrl": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model_q8f16.onnx",
@@ -380,7 +401,7 @@
       "sha256": "04c658aec1b6008857c2ad10f8c589d4180d0ec427e7e6118ceb487e215c3cd0",
       "policySafe": true,
       "verifiedAt": "2026-07-22",
-      "note": "Real on-device neural TTS for Nooz Cast (Apache-2.0, license confirmed via HF's own tag) — not the existing robotic android.speech.tts engine. Needs the paired voice file below (same groupId) on disk before synthesis works.",
+      "note": "Real on-device neural TTS for Nooz Cast (Apache-2.0, license confirmed via HF's own tag) \u2014 not the existing robotic android.speech.tts engine. Needs the paired voice file below (same groupId) on disk before synthesis works.",
       "groupId": "kokoro-82m-q8f16",
       "_lastProbeStatus": 200
     },
@@ -391,6 +412,7 @@
       "family": "kokoro",
       "params": null,
       "quant": null,
+      "license": "Apache 2.0",
       "contextWindow": null,
       "sizeBytes": 522240,
       "downloadUrl": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/af_heart.bin",
@@ -399,8 +421,27 @@
       "sha256": "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b",
       "policySafe": true,
       "verifiedAt": "2026-07-22",
-      "note": "American-English/female voice pack — required alongside kokoro-82m-q8f16 (same groupId); the model can't speak without at least one voice file on disk.",
+      "note": "American-English/female voice pack \u2014 required alongside kokoro-82m-q8f16 (same groupId); the model can't speak without at least one voice file on disk.",
       "groupId": "kokoro-82m-q8f16",
+      "_lastProbeStatus": 200
+    },
+    {
+      "id": "functiongemma-270m-flutter-task",
+      "name": "FunctionGemma 270M (function-calling)",
+      "kind": "LLM_TASK",
+      "family": "gemma3",
+      "params": "270M",
+      "quant": "Q8",
+      "contextWindow": 1024,
+      "sizeBytes": 297795584,
+      "downloadUrl": "https://huggingface.co/lukauux/functiongemma-flutter-task/resolve/main/functiongemma-flutter_q8_ekv1024.task",
+      "hfRepo": "lukauux/functiongemma-flutter-task",
+      "hfFile": "functiongemma-flutter_q8_ekv1024.task",
+      "sha256": null,
+      "policySafe": true,
+      "license": "Gemma Terms of Use (google/functiongemma-270m-it upstream; this is a third-party MediaPipe .task conversion, not an official Google release)",
+      "verifiedAt": "2026-08-15",
+      "note": "The ONLY .task catalogue entry: every official Google/litert-community Gemma .task release is gated behind an HF login + license click-through (confirmed via a direct HTTP request returning 401, not inferred from page text) and therefore cannot be fetched by Clackpad's anonymous DownloadManager-based downloader. This is a third-party community conversion of google/functiongemma-270m-it, confirmed reachable via a direct anonymous request (HTTP 200 on the resolve URL, redirecting to a signed, unauthenticated CDN URL). It is a small FUNCTION-CALLING model, not a general-purpose chat/rewrite model -- Clackpad's Settings UI must not oversell it as one. See docs/ARCHITECTURE_NOTES.md for the full verification writeup.",
       "_lastProbeStatus": 200
     }
   ]
