@@ -213,13 +213,17 @@ the real P5-commands-as-buttons work is blocked on Phase 5 landing first.
   `SettingsActivity`'s "Allow display over other apps (optional)" checklist
   row, `statusLine()`'s "Display-over-apps:" line and `setupSig()`'s
   `canDrawOverlays` component. Do it on its own, with its own review.
-- **Pre-existing WebView leak in `populateInputView`.** `c.removeAllViews()`
+- ~~**Pre-existing WebView leak in `populateInputView`.** `c.removeAllViews()`
   drops the previous `mainView` **without calling `.destroy()`** — a
   WebView/renderer-process leak on every rotation and every mode change. This
   predates P8 (P8 just exercises the path more often, since a float↔dock
   toggle is a full rebuild) and was left alone deliberately: fixing it means
   reasoning about destroy-vs-reuse against the warm-WebView pool and the
-  renderer-crash recovery path, which is its own change. The same line also
+  renderer-crash recovery path, which is its own change.~~ **Fixed by the
+  312f935 merge** (adopted from the parallel line's 33-bug hardening pass —
+  see `docs/ARCHITECTURE_NOTES.md` §13.4 for the fix and why it composes
+  cleanly with P8's own additions to the same method). The `metricsOverlay`
+  half below is unrelated and still open. The same line also
   orphans `metricsOverlay` without nulling the field (debug builds only; P8
   did fix the *removal* side of that, which now uses the view's real parent).
 - **Reload-free rotation while floating** (optimisation, not a bug).

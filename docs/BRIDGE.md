@@ -11,7 +11,7 @@ Two implementations exist under the same JS-visible name `"AndroidBridge"`:
 `ARCHITECTURE_NOTES.md` §1.2 for the handful of real divergences). This file
 documents the real bridge; assume Preview no-ops unless noted.
 
-## Current surface (59 methods, +9 as of Phase 5 P5.1, +2 as of Phase 6 P6.1, +2 as of Phase 8 (P8), +3 as of Phase 8 (P8.1), +2 as of the P8/P8.1 review follow-up; P5.2/P5.3/P6.2/P6.3/P6.4 add none; Phase 7 adds none — see the Phase 7 entry below)
+## Current surface (64 methods as of the 312f935 merge — see that entry below; running history: 59 methods, +9 as of Phase 5 P5.1, +2 as of Phase 6 P6.1, +2 as of Phase 8 (P8), +3 as of Phase 8 (P8.1), +2 as of the P8/P8.1 review follow-up, then the 312f935 merge brought in +4 (`saveLearnedWords`/`setLang2`/`lastLang2`/`setTpClickMode`) and removed P6.1's `learnWord` (net +3, and `learnedWords()` was redeclared with a new shape — see below); P5.2/P5.3/P6.2/P6.3/P6.4 add none; Phase 7 adds none — see the Phase 7 entry below. This running tally is a narrative of deltas as landed, not a literal running sum — verify the actual count with `grep -c '@JavascriptInterface'` if it matters.)
 
 P2.1 added no new `@JavascriptInterface` methods — it gates four existing
 ones (`textBeforeCursor`, `textAfterCursor`, `aiRewrite`, `aiComplete`,
@@ -85,8 +85,12 @@ changed on the JS/caller side and in Kotlin doc comments only.
 | `textAfterCursor` | `n: Int` (clamped 1–2000) → `String` | — | Used for AI context AND (separately) auto-pair overtype detection. **P2.1: returns `""` while `currentPrivateMode` is true**, same as `textBeforeCursor`. JS's auto-pair caller does not additionally gate this client-side (see `keyboard.html` `autoPairHandle` comment) — it relies on this Kotlin-side `""` and degrades gracefully (stops overtype-stepping, still inserts a fresh pair). |
 | `aiRewrite` | `text: String, tone: String` → `Unit` (async `onAiRewrite`/`onAiError`) | — | May route to a BYO remote endpoint (opt-in, user-configured) — see P2.5 below for the definitive network-call-site list (this doc previously said "besides Tenor GIF search"; **P2.5 confirmed Tenor GIF search does not exist anywhere in this codebase — that was a stale/incorrect claim in this file, not a real feature**; corrected here). On-device/local-model paths never leave the device. **P2.1: no-ops entirely while `currentPrivateMode` is true** (no network call, no on-device inference, no callback fires). |
 | `aiComplete` | `context: String` → `Unit` (async `onAiComplete`) | — | Same routing/privacy notes as `aiRewrite`. **P2.1: no-ops while `currentPrivateMode` is true**, same as `aiRewrite`. |
-| `learnWord` | `word: String` → `Unit` | — | **P6.1.** Records one committed occurrence of `word` in the local personalization store (`PersonalDict.kt`, SharedPreferences), later merged into `keyboard.html`'s suggestion/autocorrect dictionary. Fire-and-forget, no callback, runs synchronously on the calling (WebView JS bridge) thread — no `handler.post`, matching `setColorway`/`textBeforeCursor`'s existing precedent that a plain SharedPreferences read/write needs no main-thread affinity (staying synchronous also means an immediately-following `learnedWords()` call reliably observes the write — `SharedPreferences.apply()` updates its in-memory cache synchronously, only the disk flush is deferred). **No-ops entirely while `currentPrivateMode` is true** — the real boundary, independent of whether JS itself chose not to call this, same pattern as `textBeforeCursor`/`aiRewrite`/`startVoice`. `keyboard.html`'s `noteWordEnd()` additionally skips the call client-side first (belt-and-suspenders, same convention those methods' JS callers use) and only calls this at genuine word-ending events (space/Enter/a punctuation allow-list), not on every keystroke. |
-| `learnedWords` | — → `String` (JSON array of learned words, most-frequent first) | — | **P6.1.** Read-only; feeds `keyboard.html`'s `applyDict()`. **Deliberately NOT gated on `currentPrivateMode`** — see `PersonalDict.snapshot()`'s kdoc: it returns only vocabulary already learned from PAST, already-vetted-non-private typing (`learnWord` is what enforces that boundary, at write time), never the currently-focused field's live content — same class of "the app's own already-known data" as `clipHistory()`, not the live-field-read class `textBeforeCursor()`/`textAfterCursor()` are in. |
+| ~~`learnWord`~~ | — | — | **REMOVED at the 312f935 merge.** Was P6.1's write path into the now-deleted `PersonalDict.kt` store. 6e's "Your Vernacular" (`vernObserve()`/`vernSave()` in `keyboard.html`, writing through `saveLearnedWords` below) is the one learned-word system now — see the merge changelog entry below and `docs/ARCHITECTURE_NOTES.md`'s layer-2/merge section. Do not reintroduce this method or a second learned-word store. |
+| `learnedWords` | — → `String` (JSON object, NOT the old array) | — | **Redeclared at the 312f935 merge — this is a shape change, not just an implementation swap.** P6.1's version returned a JSON **array** of learned words, most-frequent first. 6e's version (the one that won, kept the method name) returns the raw `VERN_STORE` JSON **object** string: `{_offApps:[…], "<lang>":{word:count}, "<lang>@<pkg>":{word:count}, _pairs:{…}}` — see `keyboard.html`'s `vernLoad()`/`vernFlush()`. A caller still expecting an array (e.g. a stale `PreviewBridge` implementation) is a bug; `PreviewBridge.learnedWords()` returns `"[]"`, which is that stale shape and does not reflect the real bridge — noted, not fixed here (Preview never meaningfully exercises the vernacular UI). Read-only; feeds `keyboard.html`'s `applyDict()`/`vernPromoted()`/`vernPairPromoted()`. **Deliberately NOT gated on `currentPrivateMode`** — same reasoning P6.1's version had (vocabulary already learned from PAST, already-vetted-non-private typing; the real write-time boundary is `fieldSensitive`/`vernAppOff()`/`CFG.vernacular` inside `vernObserve()`, mirroring `learnWord`'s old contract), same class as `clipHistory()`. |
+| `saveLearnedWords` | `json: String` → `Unit` | — | **New at the 312f935 merge** (brought in from 6e's parallel line — see the changelog entry below). Persists the whole `VERN_STORE` blob `learnedWords()` reads back, replacing P6.1's per-word `learnWord()` fire-and-forget writes with one JSON blob write, debounced client-side 1200ms (`keyboard.html`'s `vernSave()`). Validated as a well-formed JSON object (`org.json.JSONObject` parse) and size-capped — **131072 bytes as of layer 2** (raised from the merge's original 65536; see that entry) — silently no-ops (does not throw, does not partially write) on either failure. No `currentPrivateMode` check inside this method itself: the real boundary is client-side, the same `fieldSensitive`/`vernAppOff()`/`CFG.vernacular` gates `vernObserve()` already checks before anything is ever added to the in-memory buckets this method serializes — there is nothing sensitive left to gate by the time this is called. |
+| `setLang2` | `v: String` → `Unit` | — | **Pre-existed on 6e's line; brought into this branch at the 312f935 merge along with a behavior fix.** Persists the spacebar-pulldown second-language pick (`lang2` pref) and remembers the last non-off pick (`lang2_last`) for the toggle-back gesture. **Merge fix: the allow-list was widened from 7 to all 11 languages** (`hi,es,fr,de,it,pt,nl,pl,tr,id,ro`) to match Settings' `langChips` and `keyboard.html`'s `LANG2_CODES` — before the merge, this branch's version silently rejected `nl`/`pl`/`tr`/`id`/`ro` from the spacebar gesture even though Settings already offered them and the dictionaries already existed (this branch's lazy-fetch `lang_<code>.json` files, kept over the other line's inline dictionaries — see the changelog entry). Any value outside the 11-code allow-list (including malformed input) is a silent no-op. |
+| `lastLang2` | — → `String` | — | **New at the 312f935 merge** (brought in from 6e's parallel line). Read-only complement to `setLang2`'s `lang2_last` write — lets the spacebar pull-down preview and `langSwitch()`'s toggle-back (`keyboard.html`) know which language to switch back TO after the second language was turned off, without keyboard.html needing to remember it itself across a WebView reload. |
+| `setTpClickMode` | `v: String` → `Unit` | — | **New at the 312f935 merge** (brought in from 6e's parallel line). Persists whether the trackpad's click button acts as a mouse click (Shizuku pointer injection) or a Copy/Paste shortcut pair — the in-keyboard one-time offer `keyboard.html` shows the first time the trackpad's click affordance would otherwise be ambiguous. Only `"mouse"`/`"shortcuts"` are accepted; anything else is a silent no-op (the pref keeps its previous value, defaulting unset until the offer is answered). |
 | `gifList` | — → `String` (JSON array) | — | Lists locally-imported GIF filenames only; no network. |
 | `insertGif` | `name: String` → `Unit` | — | Reads a local file, served via `FileProvider`; path-containment-checked against `gifsDir()`. |
 | `insertSignature` | `dataUrl: String` → `Unit` | — | Decodes and writes a local PNG file; no network. |
@@ -124,6 +128,8 @@ table above.
 | `setNetworkActive` | `on: Boolean` | `NetworkIndicator.start()`/`stop()` — called from `RemoteAi.chat` (wrapped in try/finally around the BYO-AI HTTP request), `SettingsActivity.downloadModel`/`pollModelDownload` (start before `DownloadManager.enqueue()`, exactly-once stop on the poll's success/failure/give-up paths), `AiEngine`'s ML Kit GenAI `DownloadCallback` (`onDownloadStarted` → start, `onDownloadCompleted`/`onDownloadFailed` → stop), and `InkRecognizer.ensureModel` (start before `RemoteModelManager.download(...)`, stop in both its success and failure listeners). `NetworkIndicator` itself is attached to the live `HorizKeebService`'s `jsCall` in `onCreate` and detached in `onDestroy`, and is reference-counted so two overlapping egress calls don't let the first one's completion turn the indicator off early. | **P2.5 (second half).** Lights a small always-present dot (`#bbnetdot`, near the chin/fret band, fixed like `#bbprivate` so it survives layout rebuilds) on `keyboard.html` for exactly the span of a real, teammate-audited network call — never during normal typing, on-device-only AI inference, glide, dictation, or translation, all of which stay entirely on-device and never call `NetworkIndicator.start()`. Purely a visibility signal; unlike `setPrivateMode` it never gates or hides anything client-side. See `NetworkIndicator.kt`'s kdoc for the full call-site list and why it can't just read `HorizKeebService.mainView` directly (three of the four call sites only ever hold a plain `Context`, sometimes literally `SettingsActivity`, not the IME service). |
 | `setScreenReader` | `on: Boolean` | `HorizKeebService.pushScreenReader()` — called once from `onCreate` (initial state), again from `onStartInputView`, re-sent from `makeKeyboardWebView`'s `onPageFinished` (same load-race reasoning as `setPrivateMode`), and live via `AccessibilityManager.AccessibilityStateChangeListener`/`TouchExplorationStateChangeListener` registered in `onCreate` and unregistered in `onDestroy` — so toggling TalkBack while the keyboard is already showing updates it without needing a fresh field focus. `currentScreenReader` requires BOTH `AccessibilityManager.isEnabled()` AND `isTouchExplorationEnabled()` (bare `isEnabled()` can be true for a non-touch-exploration service, e.g. Braille/switch-access-only, which isn't the drag-to-explore model this gates). | **P4.1.** Sets `keyboard.html`'s `SCREEN_READER` flag, which disarms the long-press-to-alt-glyph timer (`mkBBkey`/`mkLPKey`'s `startHold()`) so it can't fight TalkBack's own explore-by-touch + double-tap-to-activate model — every key's `role`/`aria-label` apply regardless of this flag; only the long-press gesture is gated. |
 | `setReducedMotion` | `on: Boolean` | `HorizKeebService.pushReducedMotion()` — same push shape as `setScreenReader`: once from `onCreate` (initial `Settings.Global` read), again from `onStartInputView`, re-sent from `onPageFinished`, and live via a `ContentObserver` (registered `onCreate`, unregistered `onDestroy`) watching `Settings.Global.ANIMATOR_DURATION_SCALE`/`TRANSITION_ANIMATION_SCALE` — either reading `0f` counts as "on" (both are the scales Android's Accessibility ▸ "Remove animations" toggle zeroes together). **As of P7.4**, `computeReducedMotionActive()` ALSO returns true while `PowerManager.isPowerSaveMode()` is true (unless the new `auto_battery_reduced_motion` Settings toggle, default on, has been turned off) — same push, same live-update shape, now via a second live source (a `BroadcastReceiver` on `PowerManager.ACTION_POWER_SAVE_MODE_CHANGED`, registered/unregistered alongside the `ContentObserver`). | **P4.2 (+P7.4).** Sets `keyboard.html`'s `OS_REDUCED_MOTION` flag. JS ORs it with the manual `CFG.reducedMotion` Settings toggle in `motionReduced()`; either one silences the board-lighting glyph shimmer/hue-cycle, the trackball's lively hue-cycle, the suggestion-strip glow pulse, the chin's rotating-tip flash (both the CSS pulse and the underlying `setInterval`), the spacebar-adjacent CAPS/battery underglow pulse (gated in `updateCapsBar()` since it's inline-styled, unreachable by any CSS rule), and the glide-trail comet draw (gated at its `drawGlideTrail()` call site, since it's a plain canvas repaint, not CSS). Recon finding: the plan text this shipped against claimed the OS setting was already honoured via a pre-existing `@media(prefers-reduced-motion:reduce)` CSS block — that block only ever covered key-press `transition`s plus two minor pulses (`.bbprivate`/`.bbnetdot`), not any of the paths above; this push is the actual fix, not a confirmation. See `docs/ARCHITECTURE_NOTES.md` §6.6 for the full before/after. **P7.4** reuses this exact same flag/push/JS-side function for a second, automatic trigger (OS Battery Saver) rather than inventing a parallel "lite mode" signal — see the Phase 7 changelog entry below and `docs/ARCHITECTURE_NOTES.md`'s Phase 7 section. |
+| `setFieldSensitive` | `isSensitiveField(ei): Boolean` | `HorizKeebService`'s field-focus path (`jsCall`, same call site as `setFieldAction`/`setPrivateMode`), and re-sent from `makeKeyboardWebView`'s `onPageFinished` guard (`"typeof setFieldSensitive==='function'&&setFieldSensitive(…)"`) for the same freshly-built-WebView race `setPrivateMode`/`setScreenReader` already guard against. | **Merged in at 312f935 (6e "Your Vernacular").** Sets `keyboard.html`'s `fieldSensitive` — the write-time gate `vernObserve()` checks before learning a single word or pair. **`isSensitiveField(ei)` is the UNION of two previously-separate predicates** — 6e's own `TYPE_TEXT_FLAG_NO_SUGGESTIONS` check and P2.1's `computePrivateMode(ei)` (password fields, `IME_FLAG_NO_PERSONALIZED_LEARNING`, the P2.4 force-incognito app list) — see `HorizKeebService.kt`'s kdoc on that method and the merge changelog entry below. This closed a real hole: pre-merge, 6e's vernacular layer would have learned from Chrome/Firefox incognito tabs and force-incognito apps, since it only ever checked its own narrower `NO_SUGGESTIONS` predicate. Distinct from `setPrivateMode` (which drives the "Private field" UI/AI-hiding) even though both ultimately read `computePrivateMode` — `setFieldSensitive` additionally fires for the plain `NO_SUGGESTIONS` case, which is not itself `currentPrivateMode`. **This union must never be narrowed** — it is deliberately broader than either input line's own check was. |
+| `setFieldApp` | `pkg: String` (the focused field's `EditorInfo.packageName`, `""` if unknown) | Same call sites as `setFieldSensitive` above (paired push, same field-focus path and `onPageFinished` re-send guard). | **Merged in at 312f935 (6e "Your Vernacular").** Tells `keyboard.html` which app is focused so it can flush the OUTGOING app's per-app vernacular bucket (`vernFlush()`) and rebind the incoming one (`vernRebind()`) — `VERN_STORE["<lang>@<pkg>"]`, see the merge changelog entry and `docs/ARCHITECTURE_NOTES.md`'s layer-2/merge section. Also drives the flick-up spacebar gesture's per-app pause (`vernToggleApp()`, `VERN_STORE._offApps`) and (layer 2) resets the two-word pair chain (`lastVernWord=''`) so a pair is never fabricated across a field switch. Reads no field content — the package name only, same privacy class as `recoveryHistory()`'s app-scoping. |
 
 ## Changes by phase
 
@@ -913,3 +919,103 @@ table above.
      `commitForeign()` refuses to fall back to `commitText`, omitting
      them would silently break the clip strip, the scrub-clear Undo and
      swipe-to-delete's restore half in the preview.
+
+- **312f935 — merge: "Your Vernacular" (6e) + quick-pull + autocorrect
+  overhaul meet Phases 5-8.** This branch (Phases 5-8: trackpad moat,
+  typing intelligence, power-user surface, floating mode, recovery
+  buffer) merged with a parallel line of work (main: 6e's on-device
+  vernacular learning, spacebar quick-pull gestures, an autocorrect
+  overhaul, and a 33-bug hardening pass). Paid off here per bridge
+  discipline — this entry was missing until the layer-2 vernacular work
+  came back to touch the same files and found it. Bridge-relevant
+  resolutions, net **+3 methods** (see the header count above):
+
+  1. **The one genuine collision: `learnedWords()`.** Both lines
+     independently built on-device learned-word storage under the SAME
+     SharedPreferences key (`"learned_words"`) AND the SAME bridge method
+     name (`learnedWords()`) — a Kotlin redeclaration (two function bodies
+     for one signature), not a mergeable line-level conflict; git cannot
+     three-way-merge "which body wins." **6e won on substance**: per-language
+     AND per-app lexicon buckets (P6.1 had one flat map), a promotion
+     threshold before a word may suggest (P6.1 suggested immediately),
+     dictionary-overlap skipping (P6.1 tracked words the base dictionary
+     already knew), per-app-weighted ranking, spacebar quick toggles
+     (flick up = pause vernacular in this app, pull down = second
+     language), and a real in-keyboard "learned words" list UI (Settings
+     ▸ Your Vernacular). P6.1's `PersonalDict.kt` is **deleted**, and its
+     `learnWord(word)` method is **removed** (see the table above — this
+     is a genuine method removal, not a rename: 6e's write path is
+     `vernObserve()` → `saveLearnedWords()`, a whole-blob debounced write,
+     not a per-word fire-and-forget call). `learnedWords()` itself
+     survives by name but its **return shape changed**: P6.1 returned a
+     JSON array of learned words, most-frequent first; 6e returns the raw
+     `VERN_STORE` JSON object (see the table row above). Any code still
+     assuming the old array shape is stale — `PreviewBridge.learnedWords()`
+     returns `"[]"`, the P6.1 shape, and was NOT updated (Preview never
+     meaningfully exercises the vernacular UI, so this was low-value to
+     fix and is called out rather than silently left).
+
+     P6.1's stricter privacy predicates were **not discarded** in this
+     resolution — they were grafted onto 6e's gate: `isSensitiveField()`
+     is now the **union** of 6e's own `TYPE_TEXT_FLAG_NO_SUGGESTIONS` check
+     and P2.1's `computePrivateMode()` (password fields,
+     `IME_FLAG_NO_PERSONALIZED_LEARNING` / browser incognito, the P2.4
+     force-incognito app list), delegating to `computePrivateMode()` rather
+     than re-listing its predicates so the two checks can never drift apart
+     again. **This closed a real hole**: pre-merge, 6e's vernacular layer on
+     its own line would have kept learning from Chrome/Firefox incognito
+     tabs and force-incognito apps, since it only ever checked its own
+     narrower `NO_SUGGESTIONS` predicate — see `docs/ARCHITECTURE_NOTES.md`'s
+     merge section for the full before/after and why this must never be
+     narrowed back. Pushed to JS as the new `setFieldSensitive`/`setFieldApp`
+     Kotlin→JS pushes (see the table above) — both entirely absent from
+     this branch pre-merge, both now documented there for the first time.
+
+  2. **Four bridge methods brought in whole from 6e's line**:
+     `saveLearnedWords` (the write half of the `learnedWords()` pair above),
+     `setLang2`/`lastLang2` (second-language persistence for the spacebar
+     pull-down and its toggle-back), and `setTpClickMode` (the trackpad
+     click-button mode offer). None of these existed on this branch before
+     the merge; all four are documented in the table above for the first
+     time by this entry.
+
+  3. **`setLang2`'s allow-list widened 7 → 11 languages.** This branch's
+     pre-merge `setLang2` only validated `hi,es,fr,de,it,pt,nl` (7 codes,
+     from its own five-inline-dictionary second-language work); Settings'
+     `langChips` and `keyboard.html`'s `LANG2_CODES` both already offered
+     11 (adding `pl,tr,id,ro`). The spacebar pull-down gesture would
+     silently reject those five even though Settings let a user pick them
+     and the dictionaries existed — the fix widens the Kotlin-side
+     allow-list to match, a behavior change to an existing method with no
+     signature change (same "still document it" bar as P2.2's `clipDelete`
+     semantics change). This branch's **lazy-fetch** `lang_<code>.json`
+     dictionaries (P1.4) were kept over 6e's line's five **inline**
+     dictionaries for the same five languages — a strict superset (11
+     lazy-fetched codes vs. 5 inline ones) with the better cold-boot-cost
+     property P1.4 was built for.
+
+  4. **Other merge resolutions with no bridge-method-surface change, noted
+     for completeness**: `clearField`'s thread-hop fix (from the 33-bug
+     hardening pass) was kept, with P8.1's recovery-ledger capture riding
+     inside the same `handler.post` so ordering between the two features
+     is preserved (see `docs/ARCHITECTURE_NOTES.md` §11's `clearField`
+     sections — still accurate post-merge). `populateInputView` adopted
+     the other line's destroy-outgoing-WebView leak fix into this branch's
+     structure (crash guard + floating mode + warm reuse all still apply).
+     Clipboard history kept this branch's P2.2 id-based/masked/pinned model
+     over the other line's older text-keyed one (strict superset, no
+     method-shape change). The a11y-audit baseline moved 21 → 19 (the merge
+     brought in the sticker world-editor's new controls pre-labelled with
+     role/aria-label, same "label it, don't just bump the baseline" rule
+     every other phase in this file follows).
+
+  Both lines' features were verified coexisting post-merge (vernacular
+  observe/flush, quick-pull, floating mode, recovery buffer, deterministic
+  proofread, touch calibration); build passed; JS tests 55/55 at merge
+  time. See `docs/ARCHITECTURE_NOTES.md`'s merge/layer-2 section for the
+  full narrative (why 6e won, the `isSensitiveField` union in more
+  detail, the `clearField`/`populateInputView` adoptions, and the lang2
+  lazy-vs-inline resolution) and `docs/MANUAL_TEST_CHECKLIST.md`'s
+  merged-features section for the device checks this merge specifically
+  needs (vernacular in a floating keyboard, quick-pull + recovery tab
+  coexistence, incognito-tab non-learning).

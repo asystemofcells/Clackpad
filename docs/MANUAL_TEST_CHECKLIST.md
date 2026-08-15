@@ -2126,3 +2126,59 @@ appeared.
         the metrics overlay and compare p50/p95 against recovery OFF; also
         check `adb logcat -s ClackMetric` for the `recovery_capture` span
         (emitted once per coalesced loss, as a per-capture mean).
+
+## 11. Merged-features interaction (312f935 merge)
+
+Nothing here is new UI — every feature below has its own section above with
+the full walkthrough. This section exists only because 312f935 merged two
+previously-independent lines of work (§13 of `docs/ARCHITECTURE_NOTES.md`
+has the full story), and a feature interaction that works fine on either
+line **alone** is exactly the kind of thing that can silently break only
+where they now share code, so it's worth its own explicit device pass
+rather than trusting "each half passed its own section." Unverified on real
+hardware like everything else in this file — do not treat as confirmed
+until run.
+
+1. [ ] **Vernacular in a floating keyboard.** Turn on Floating keyboard
+       (Settings ▸ Keys, or the P8 flow in §"Phase 8" above) and undock the
+       keyboard. In a floating session: type a made-up word 3+ times across
+       separate word boundaries → confirm it still gets learned and later
+       suggests (same acceptance criteria as the old P6.1 §"Phase 6" section
+       above, now exercised through 6e's `vernObserve()`). Flick the
+       spacebar UP to pause vernacular in the current app while floating →
+       confirm the ✱ status glyph (if `state_glyphs` is on) dims and no new
+       words are learned until flicked back. Floating mode rebuilds the
+       WebView on dock/undock (§13.4's leak-fix note is about exactly this
+       rebuild path) — after toggling float on and off a few times, confirm
+       previously-learned words are STILL suggestible (the in-memory
+       `LEARNED`/`LEARNED_APP` Maps get reloaded from the bridge on each
+       fresh page load via `vernLoad()`, not carried across the rebuild in
+       JS memory — this is the thing most likely to have silently broken).
+2. [ ] **Quick-pull + Recovery tab coexistence.** Pull the spacebar DOWN
+       (second-language quick toggle) and UP (vernacular pause) a few times
+       with the Recovery window on (Settings, `recovery_window` != off).
+       Confirm: (a) the quick-pull gestures still work exactly as in their
+       own section above — no dead zone, no accidental language switch when
+       you meant to pause vernacular or vice versa (they're opposite
+       directions on the same gesture, worth confirming they're not
+       confusable in practice, not just in code); (b) neither gesture
+       creates a spurious Recovery-tab entry (they never call
+       `bridge.commitText`, so nothing should be authored into the ledger);
+       (c) open the Recovery tab immediately after a few pulls → the tab
+       still opens normally and any real typed-then-deleted content from
+       before the pulls is still there, undisturbed.
+3. [ ] **Incognito tab does NOT learn — the hole this merge closed.** This is
+       the highest-priority check in this section: open a genuinely private
+       browsing tab (Chrome/Firefox incognito) and type a distinctive
+       made-up word several times, ending each with a space. Switch to a
+       normal (non-incognito) tab or app and start typing that word's
+       prefix → it must **NOT** appear in suggestions. Before 312f935, 6e's
+       vernacular layer on its own line only checked
+       `TYPE_TEXT_FLAG_NO_SUGGESTIONS` and had no incognito awareness at
+       all — this check would have FAILED (the word would have been
+       learned) prior to the merge's `isSensitiveField()` union fix
+       (`docs/ARCHITECTURE_NOTES.md` §13.2). Also confirm the existing
+       per-app force-incognito rule (Settings ▸ Privacy ▸ Per-App Rules)
+       blocks vernacular learning the same way — same union predicate,
+       same acceptance bar as §"Phase 2 — privacy hardening"'s P2.1/P2.4
+       sections above, now also covering this feature.

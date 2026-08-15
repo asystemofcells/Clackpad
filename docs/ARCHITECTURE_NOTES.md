@@ -2027,9 +2027,184 @@ them inside the P8 diff would have mixed unrelated behaviour changes into a
 review that already spans a new framework override. Tracked in
 `docs/REMAINING.md`:
 
-- `removeAllViews()` drops the previous `mainView` **without calling
-  `.destroy()`** — a WebView/renderer leak on every rotation, present today.
+- ~~`removeAllViews()` drops the previous `mainView` **without calling
+  `.destroy()`** — a WebView/renderer leak on every rotation, present
+  today.~~ **Fixed by the 312f935 merge** (adopted from the parallel line's
+  33-bug hardening pass) — `populateInputView` now calls
+  `mainView?.let { old -> runCatching { old.destroy() } }` immediately
+  before `c.removeAllViews()`. This bullet is kept, struck through rather
+  than deleted, so a reader of `docs/REMAINING.md`'s matching entry (also
+  now marked resolved) can find where the "still open" claim used to live.
+  See §13.4 below for the fix itself and why it composes cleanly with P8's
+  own structure.
 - The same line orphans `metricsOverlay` without nulling the field. (P8 *did*
   touch the debug metrics overlay, but only to re-parent it to `floatFrame` and
   to remove it from its real parent rather than assuming `rootContainer` — both
-  required for the debug overlay to remain usable while floating.)
+  required for the debug overlay to remain usable while floating.) **Still
+  open** — the merge's leak fix above did not touch this; unlike `mainView`,
+  nothing calls `.destroy()` on `metricsOverlay` because it isn't a WebView,
+  but the dangling field reference is still a (much smaller, debug-build-only)
+  leak.
+
+## 13. The 312f935 merge — "Your Vernacular" (6e) meets Phases 5–8
+
+This branch (§§2–12 above: privacy hardening, platform compliance,
+accessibility, the trackpad moat, typing intelligence, the power-user
+surface, floating mode, the recovery buffer) merged with a parallel line of
+work — `main`, carrying 6e's on-device vernacular learning, the spacebar
+quick-pull gestures, an autocorrect overhaul, and a 33-bug hardening pass.
+`docs/BRIDGE.md` has the bridge-contract-level record of every method added,
+removed, or reshaped by this merge; this section is the narrative — what
+collided, why each side won what it won, and what a future reader needs to
+know before touching any of this code again. §13.6 continues this section
+with the layer-2 (learned phrasing) work built on top of it afterward.
+
+### 13.1 The collision: two learned-word stores, one pref key, one method name
+
+Both lines independently built "the keyboard learns words the user actually
+types" on-device. Both landed on the same shape of solution — a bounded
+word→count map, gated on privacy — and, without coordination, both claimed:
+
+- the same SharedPreferences key, `"learned_words"`;
+- the same `@JavascriptInterface` method name, `learnedWords()`.
+
+That is a **Kotlin redeclaration** (two competing function bodies for one
+signature), not a mergeable line-level conflict — git's three-way merge has
+no way to combine "return a JSON array" and "return a JSON object" into one
+function. A human (or, here, the agent doing the merge) has to pick.
+
+**6e won on substance.** Side by side:
+
+| | P6.1 (`PersonalDict.kt`, this branch, pre-merge) | 6e "Your Vernacular" (`main`) |
+|---|---|---|
+| Storage shape | one flat `{word:count}` map | per-**language** AND per-**app** buckets (`VERN_STORE["<lang>"]`, `VERN_STORE["<lang>@<pkg>"]`) |
+| When a word becomes suggestible | immediately, on first sighting | after `VERN_PROMOTE` (3) sightings — a threshold, not instant |
+| Words the base dictionary already knows | tracked and counted anyway | skipped (`ACTIVE_SET.has(w)&&!LEARNED.has(w)` — see §6.4-era `applyDict()`) |
+| Ranking | frequency order only | per-app usage weighted **3×** language-wide counts, so each app leads with its own voice |
+| User-facing surface | a Settings toggle + a "Clear learned words" button | the toggle, a "Clear all" action, AND a real learned-word chip list (tap one to forget it), plus spacebar quick gestures (flick up = pause vernacular in this app; pull down = second-language toggle) |
+| Write path | `learnWord(word)` — one bridge call per committed word, fire-and-forget | in-memory `LEARNED`/`LEARNED_APP` Maps, debounced (1200ms) whole-blob write via `saveLearnedWords(json)` |
+
+P6.1 was not without merit — its privacy predicate was **stricter** than
+6e's own (see §13.2) — but on the feature itself 6e was the strict superset.
+Resolution: **`PersonalDict.kt` is deleted. `learnWord()` is removed** (a
+genuine method removal — 6e's write path doesn't have a per-word method to
+keep). **`learnedWords()` survives by name but its shape changed**: P6.1
+returned a JSON array (most-frequent first); 6e returns the raw `VERN_STORE`
+object. `docs/BRIDGE.md`'s table row for `learnedWords` and its new
+merge changelog entry carry the full contract; do not reintroduce a second
+learned-word store or method under either old name — if a future feature
+needs yet another kind of "thing learned from typing," it should be a new,
+distinctly-named bridge method, precisely so this collision cannot repeat.
+
+### 13.2 `isSensitiveField()` — grafting P6.1's stricter gate onto 6e's
+
+P6.1's privacy boundary was `currentPrivateMode` — the same `computePrivateMode()`
+predicate P2.1 built (password fields, `IME_FLAG_NO_PERSONALIZED_LEARNING` /
+browser incognito, and the P2.4 force-incognito app list). 6e's own gate,
+built independently on `main`, only checked one thing: the field's
+`EditorInfo.inputType` for `TYPE_TEXT_FLAG_NO_SUGGESTIONS`. Neither side had
+seen the other's work, so neither predicate is "wrong" in isolation — they
+were solving overlapping but not identical problems (P6.1: "never learn from
+a private field"; 6e: "never learn from a field that told us not to
+personalize suggestions at all") — but shipping only 6e's narrower check
+would have **reopened a hole P2.1/P2.4 had already closed for every other
+learning-adjacent feature**: vernacular would have kept learning from Chrome/
+Firefox incognito tabs and force-incognito apps, since `NO_SUGGESTIONS` says
+nothing about incognito state.
+
+The fix, `HorizKeebService.isSensitiveField(ei)`:
+
+```kotlin
+private fun isSensitiveField(ei: EditorInfo?): Boolean {
+    val noSugg = ((ei?.inputType ?: 0) and TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+    return noSugg || computePrivateMode(ei)
+}
+```
+
+Deliberately the **union**, not an intersection or a replacement of either
+side — and deliberately **delegates to** `computePrivateMode()` rather than
+re-listing its three predicates inline, so the two checks (this one and
+`currentPrivateMode` itself, still used everywhere else — AI, voice,
+clipboard capture, recovery buffer) share one source of truth and cannot
+drift apart on a future edit to either. Pushed to JS as the new
+`setFieldSensitive`/`setFieldApp` pair (§13.1's write path reads
+`fieldSensitive`, set from this), documented in `docs/BRIDGE.md`'s Kotlin→JS
+pushes table for the first time by the same commit that added this section.
+**This union must never be narrowed** — per the task history that produced
+it, narrowing it back to either side's original, narrower predicate
+reintroduces the exact hole this merge closed.
+
+### 13.3 `clearField` — thread-hop + ledger-capture composition, not a rewrite
+
+Two unrelated fixes touched the same method from the two merged lines: this
+branch's P8.1 made `clearField()` capture the old field text into the
+recovery ledger before returning it (§11's `clearField` sections describe
+the full authorship/provenance contract this participates in — still
+accurate post-merge, nothing about the shape changed); the other line's
+33-bug hardening pass fixed a **thread-hop bug** — `clearField()` doing
+`InputConnection` work off the main thread in a path that needed
+`handler.post`. These are orthogonal concerns (one is about *what* gets
+captured, the other about *which thread* the capture and the underlying
+field mutation happen on), so the merge resolution is a straightforward
+composition, not a rewrite: the thread-hop fix's `handler.post` wrapping is
+kept, and P8.1's ledger capture rides **inside that same `handler.post`**
+rather than outside it — so the capture and the field mutation stay
+ordered relative to each other exactly as P8.1 required, now on the correct
+thread. No bridge contract change (`clearField`'s signature and return
+value are untouched); noted here because it's a real example of "two
+patches to the same function, both correct, composed rather than one
+overwriting the other" — the failure mode a naive merge (or a careless
+manual resolution) could easily have produced instead.
+
+### 13.4 The WebView `.destroy()` leak fix — adopted, not re-derived
+
+§12.12 (and `docs/REMAINING.md`) recorded, as of P8, a pre-existing bug:
+`populateInputView`'s `c.removeAllViews()` drops the previous `mainView`
+without calling `.destroy()` on it — a WebView/renderer-process leak on
+every rotation and every float↔dock toggle. P8's own review deliberately
+left it alone (fixing it meant reasoning about destroy-vs-reuse against the
+warm-WebView pool and the renderer-crash recovery path — its own change,
+not something to fold into an already-large floating-mode diff).
+
+The other merged line's 33-bug hardening pass fixed exactly this, and the
+merge **adopted that fix into this branch's structure** rather than
+re-deriving it: `mainView?.let { old -> runCatching { old.destroy() } }`
+now runs immediately before `c.removeAllViews()`. "Adopted into this
+branch's structure" matters here specifically because P8 had, by the time
+of the merge, made `populateInputView` responsible for more than it was
+when the other line wrote its fix (floating-mode teardown, the debug
+metrics overlay re-parenting from §12.12's second bullet) — the fix is the
+other line's, but its exact placement relative to P8's own additions to
+that method was re-verified as part of the merge, not assumed safe by
+inspection alone. §12.12 above and `docs/REMAINING.md`'s matching entry are
+both updated (struck through, not deleted) to point here rather than
+silently going stale. The `metricsOverlay` dangling-reference issue from
+§12.12's second bullet is **unrelated and still open** — nothing about this
+fix touches it.
+
+### 13.5 Second language: lazy-fetch dictionaries kept over inline ones
+
+Both lines built a second-suggestion-language feature independently. The
+other line's version shipped five languages (`nl`, `pl`, `tr`, `id`, `ro`)
+as dictionaries **inlined directly in `keyboard.html`**. This branch's P1.4
+had already generalized second-language dictionaries to **lazy-fetched**
+JSON (`lang_<code>.json`, fetched on first selection and cached in
+`_lang2Cache`, see `loadLang2()`) specifically so the WebView doesn't parse
+every possible language's word list at cold boot when at most one is ever
+active — and P1.4's dictionary set already covered all 11 languages
+Settings' `langChips` offers, a strict superset of the other line's five.
+Resolution: **this branch's lazy-fetch dictionaries were kept**; the other
+line's five inline ones were dropped as redundant, not merged alongside
+them (two representations of the same five languages would just be a
+second, contradictable source of truth).
+
+What the merge **did** need to fix: `HorizKeebService.setLang2(v)`'s
+allow-list — written against this branch's original 7-language dictionary
+set, before P1.4 widened to 11 — still only validated
+`hi,es,fr,de,it,pt,nl`. Settings and `keyboard.html`'s `LANG2_CODES` both
+already offered 11; the spacebar pull-down gesture (`langSwitch()` in
+`keyboard.html`, driven by `bridge.setLang2`) would have silently rejected
+`pl`/`tr`/`id`/`ro` even though a user could pick any of them from Settings
+and the dictionary already existed for lazy-fetch. Widened to match — see
+`docs/BRIDGE.md`'s `setLang2` table row and the merge changelog entry for
+the exact allow-list.
