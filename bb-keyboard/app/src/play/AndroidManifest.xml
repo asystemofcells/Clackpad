@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  `play`-flavor manifest overlay — merged on top of src/main/AndroidManifest.xml
+  only for the `play` build. See docs/ARCHITECTURE_NOTES.md "Flavor design".
+
+  The `foss` flavor overlays nothing here (no file), so its merged manifest
+  does NOT declare this permission — verified by checking
+  app/build/intermediates/merged_manifest/fossDebug/.../AndroidManifest.xml.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Google Play Billing — one-time Clackpad Pro unlock. `play` only:
+         F-Droid's inclusion policy forbids nonfree/Play-tied SDKs, so the
+         `foss` flavor drops the billing-ktx dependency entirely (see
+         app/build.gradle.kts) and this permission along with it. -->
+    <uses-permission android:name="com.android.vending.BILLING" />
+
+</manifest>

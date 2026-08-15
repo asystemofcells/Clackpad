@@ -1,0 +1,57 @@
+name: Build & Release Debug APK (foss)
+
+# Manual-only: the `foss` flavor (no Play Billing, no ML Kit — for F-Droid /
+# other non-Play stores, see docs/ARCHITECTURE_NOTES.md §15) isn't part of
+# the push-triggered `play` release flow in build-apk-release.yml. Run this
+# on demand to publish a fresh foss debug APK.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: build-apk-foss-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Build debug APK (foss flavor)
+        working-directory: bb-keyboard
+        run: ./gradlew assembleFossDebug
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-foss-latest
+          target_commitish: ${{ github.sha }}
+          name: "Clackpad debug APK, foss flavor (latest)"
+          draft: false
+          prerelease: true
+          body: |
+            Latest debug build of Clackpad's `foss` store flavor from branch
+            `${{ github.ref_name }}`. Built from commit ${{ github.sha }}.
+
+            No Play Billing, no ML Kit (Smart Reply / Digital Ink / GenAI
+            Rewriting-Proofreading) — for F-Droid and other non-Play stores.
+            Everything else (typing, trackpad, glide, Your Vernacular,
+            Bring-Your-Own-AI, the downloadable on-device model) is
+            identical to the `play` flavor. See
+            `docs/ARCHITECTURE_NOTES.md` §15 for the full design and
+            `docs/MANUAL_TEST_CHECKLIST.md` §14 for what to verify.
+
+            **Install:** download the APK, enable _Install unknown apps_ on your device, then open it.
+          files: bb-keyboard/app/build/outputs/apk/foss/debug/app-foss-debug.apk

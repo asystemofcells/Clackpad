@@ -21,6 +21,19 @@ import com.google.mlkit.nl.smartreply.TextMessage
 /**
  * Phase 5 — on-device AI layer.
  *
+ * store flavors (docs/ARCHITECTURE_NOTES.md "Flavor design"): THIS is the
+ * `play` flavor's implementation — real ML Kit GenAI (AICore/Gemini Nano) +
+ * ML Kit Smart Reply. The `foss` flavor source set
+ * (`app/src/foss/kotlin/.../AiEngine.kt`) ships a stub with the exact same
+ * public surface (`get`, `isSupported`, `checkSupport`, `rewrite`,
+ * `proofread`, `smartReply`) that always reports "unsupported" — those SDKs
+ * are Google-proprietary/Play-tied and are excluded from `foss`'s dependency
+ * graph entirely (see the verdict table). BYO-AI (`RemoteAi`) and the
+ * downloadable local model (`LocalModelAi`) are unaffected in either flavor;
+ * callers already check those first and only reach this class as the last
+ * resort, so `foss` degrades exactly the way an unsupported-chipset `play`
+ * device already does today.
+ *
  * PRIVACY: every call here runs entirely on-device. No input text or model
  * output is logged, persisted, or transmitted. The Play Store data-safety
  * declaration ("no data collected / shared") must stay true — do not add any

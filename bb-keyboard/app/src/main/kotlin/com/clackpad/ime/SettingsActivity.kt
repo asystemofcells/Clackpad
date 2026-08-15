@@ -2383,6 +2383,24 @@ class SettingsActivity : Activity() {
             add(hint("Thank you for supporting Clackpad ♥", d))
             return
         }
+
+        // store flavors (docs/ARCHITECTURE_NOTES.md "Flavor design"): the `foss`
+        // build's BillingManager stub has STORE_BILLING_SUPPORTED=false and no
+        // billing flow at all, so this branch never touches billing?.priceText
+        // (no price fetch) and shows a disabled, honestly-labelled placeholder
+        // instead of a button that would promise a purchase this store can't
+        // make. `pro_unlocked` itself is unaffected — the `if (pro)` branch
+        // above already handles a truthy flag from e.g. a restored backup on
+        // either flavor, without ever reaching here.
+        if (!BillingManager.STORE_BILLING_SUPPORTED) {
+            add(actionButton("Pro unlock — coming soon on this store", d) {}.apply {
+                isEnabled = false
+                alpha = 0.5f
+            })
+            add(hint("This build doesn't include Play Billing, so Clackpad Pro isn't purchasable from here yet. The whole keyboard stays free either way.", d))
+            return
+        }
+
         val price = billing?.priceText ?: "$4.99"
         add(actionButton("Unlock Clackpad Pro ($price, one-time)", d) {
             val ok = billing?.launchPurchase(this) ?: false

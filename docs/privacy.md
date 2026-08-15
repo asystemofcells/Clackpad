@@ -75,6 +75,14 @@ Google or to us — it is processed locally and discarded after the result is
 produced. On unsupported devices these features stay hidden and the classical
 on-device dictionary is used instead.
 
+If you installed Clackpad from F-Droid or another non-Play store (the
+`foss` build), none of the above applies: that build has no Play Billing and
+no ML Kit at all, so Gemini Nano and Smart Reply are simply not present.
+Rewrite/tone and smart-complete still work if you set up "Bring your own AI"
+with your own endpoint, or download the optional open on-device model —
+both already covered by this policy's other sections, and unchanged between
+builds.
+
 ## Children's privacy
 
 Clackpad collects no data from anyone, including children.

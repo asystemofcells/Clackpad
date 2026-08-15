@@ -2347,3 +2347,95 @@ Models").
         confirm ordinary typing in another app shows no change in
         touch→char latency with this change present versus a build without
         it, per this file's standing "never regress typing latency" bar.
+
+## 14. Store flavors — `play` + `foss` (F-Droid)
+
+`docs/ARCHITECTURE_NOTES.md` §15 has the full design and the
+dependency-by-dependency verdict table — read it first. None of the checks
+below have been run on a real device; everything here is unverified per
+this file's standing rule. Prereqs: install the `foss` debug APK
+(`./gradlew installFossDebug`, or side-load
+`app/build/outputs/apk/foss/debug/app-foss-debug.apk`) on a device that
+**does have Play services present but not signed in / not the active
+account**, if possible, so a genuine "billing unreachable" state is being
+tested rather than just "Play Store absent."
+
+### 14.1 Pro section shows the coming-soon state, never fetches a price
+
+1. [ ] Settings ▸ Advanced → scroll to "Clackpad Pro" (or wherever the Pro
+       section currently lives) → confirm the perks card renders exactly as
+       it does on `play` (same perk list, same "Clackpad is free forever…"
+       hint).
+2. [ ] Confirm the unlock control reads **"Pro unlock — coming soon on this
+       store"**, is visibly disabled/dimmed, and tapping it does nothing (no
+       toast, no crash, no billing UI of any kind).
+3. [ ] Confirm there is **no "Restore purchase" link** in this state (there
+       is nothing to restore — no billing client exists in this flavor).
+4. [ ] Confirm the hint text under the button explains Play Billing isn't
+       included in this build, without implying Pro is coming to this store
+       "soon" in the literal sense — the label is about the unlock
+       mechanism, not a roadmap promise.
+5. [ ] **No billing network/service calls.** Watch `adb logcat` for any
+       `BillingClient`/Play Store service-connection log lines while opening
+       this section repeatedly — confirm there are none (the `foss`
+       `BillingManager` stub's `start()` is a true no-op; nothing in it ever
+       calls `BillingClient.newBuilder` at all, since the class doesn't
+       exist in this flavor's classpath).
+6. [ ] **A restored backup with `pro_unlocked=true` still works.** Using the
+       `play` build (or by hand-editing SharedPreferences on a rooted/debug
+       device — `pro_unlocked` is deliberately excluded from the app's own
+       export/import per §7.4/`NON_PORTABLE_PREFS`, so this needs a
+       lower-level path), set `pro_unlocked=true`, then open Settings ▸
+       Advanced on `foss` → confirm the section shows the unlocked "Clackpad
+       Pro unlocked" state and the thank-you hint, with **no crash and no
+       attempt to verify the flag against a billing client that doesn't
+       exist**. This is the "don't crash on the flag" requirement — the
+       entitlement key itself is non-portable by design; this only confirms
+       the app doesn't choke on a device that happens to have it set true.
+
+### 14.2 AI degradation states
+
+7. [ ] Settings ▸ AI → confirm the status line settles on the same
+       "isn't available on this chipset" message `play` shows on an
+       unsupported chipset (this is honest: Gemini Nano genuinely isn't
+       available in this build, full stop — the message doesn't need
+       flavor-specific wording to remain true). No crash, no hang on
+       "Checking device support…".
+8. [ ] Confirm "AI next-word predictions" / "Smart sentence complete" toggle
+       normally; with no BYO-AI and no downloaded local model configured,
+       confirm typing produces ordinary dictionary-based suggestions with no
+       error toasts.
+9. [ ] Configure "Bring Your Own AI" with a real OpenAI-compatible endpoint
+       → confirm Rewrite/Tone and Smart Complete work exactly as they do on
+       `play` with BYO-AI configured (this path never touched ML Kit on
+       either flavor).
+10. [ ] Download an on-device model via "Downloadable On-device Model" (or
+        the One-Click Models coverflow) → confirm the MediaPipe-backed
+        local-model Rewrite/Tone/Complete flow works exactly as on `play`
+        (this path is MediaPipe, unaffected by the flavor split).
+11. [ ] Draw mode (handwriting → text): confirm drawing a stroke and
+        submitting it fails gracefully — no crash, `onInkResult("")`
+        behavior, whatever the keyboard's existing empty-result UI does
+        today — since `InkRecognizer` on `foss` always reports failure (the
+        model can only ever download via a Play-services API this flavor
+        doesn't have; `play` already fails the same way on a Play-less
+        device, per §15.2).
+
+### 14.3 Manifest / build sanity (can be done without a device)
+
+12. [x] `./gradlew assemblePlayDebug` and `./gradlew assembleFossDebug` both
+        end `BUILD SUCCESSFUL` — verified by the agent, see
+        `docs/ARCHITECTURE_NOTES.md` §15.5.
+13. [x] `com.android.vending.BILLING` is present in
+        `app/build/intermediates/merged_manifest/playDebug/.../
+        AndroidManifest.xml` and absent from the `fossDebug` equivalent —
+        verified by the agent, see §15.5.
+14. [ ] Install both flavors side-by-side is **not expected to work** (same
+        `applicationId`, no suffix, by design — see §15) — confirm
+        installing `foss` over an existing `play` install (or vice versa)
+        is rejected by the OS as a signature mismatch (different debug
+        keystores would differ per flavor's actual signing, or F-Droid's own
+        signing for a real `foss` release) rather than silently corrupting
+        either install. This is expected/acceptable per the task's explicit
+        "update-in-place is NOT required" scoping — just confirm the
+        failure mode is a clean install rejection, not a broken app.

@@ -7,6 +7,15 @@ import com.android.billingclient.api.*
 /**
  * Thin wrapper around Play Billing for the one-time "Clackpad Pro" unlock.
  *
+ * store flavors (docs/ARCHITECTURE_NOTES.md "Flavor design"): THIS is the
+ * `play` flavor's implementation — the real Play Billing client. The `foss`
+ * flavor source set (`app/src/foss/kotlin/.../BillingManager.kt`) ships a
+ * no-op stub with the exact same public surface (constructor, [start],
+ * [priceText], [launchPurchase], [queryOwned], [end], and this
+ * [STORE_BILLING_SUPPORTED] flag) so `SettingsActivity` needs zero call-site
+ * changes — only a branch on [STORE_BILLING_SUPPORTED] in the Pro section's
+ * UI. Never let the two files' public surfaces drift apart.
+ *
  * Product: a single non-consumable in-app product with id [PRO_SKU] (create it in
  * the Play Console as a Managed product before release — see LAUNCH.md). On a
  * verified purchase (or a restore) we persist `pro_unlocked=true`; the keyboard
@@ -19,7 +28,14 @@ class BillingManager(
     private val context: Context,
     private val onProChanged: (Boolean) -> Unit
 ) {
-    companion object { const val PRO_SKU = "clackpad_pro"; const val PREFS = "clackpad_prefs" }
+    companion object {
+        const val PRO_SKU = "clackpad_pro"
+        const val PREFS = "clackpad_prefs"
+        /** True in the `play` flavor (this file); false in the `foss` stub.
+         *  Gates whether SettingsActivity's Pro section shows the real
+         *  Unlock/Restore controls or the disabled "coming soon" state. */
+        const val STORE_BILLING_SUPPORTED = true
+    }
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private var productDetails: ProductDetails? = null

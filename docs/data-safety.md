@@ -31,6 +31,12 @@ Because nothing is collected or shared, most of the form collapses to "No".
   network calls with user text.
 - The ML Kit GenAI / Smart Reply SDKs may download their **models** from Google
   Play services on-device; this transfers model files, never user text.
+  **This form describes the `play` store flavor.** The `foss` flavor (for
+  F-Droid/non-Play stores) ships without Play Billing or any ML Kit SDK at
+  all — see `docs/ARCHITECTURE_NOTES.md` §15 — so for that build the only
+  possible model download is the pre-existing, user-initiated MediaPipe
+  `.task` download, already covered by the sentence above about no data
+  being collected or shared.
 - **"Data collected: None" was re-verified when P8.1 (typed-content recovery)
   landed, and still holds.** That feature does keep verbatim recently-typed text
   — so it is worth stating explicitly why it does not change this form rather

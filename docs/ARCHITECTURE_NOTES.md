@@ -2612,3 +2612,141 @@ coverflow's scroll/scale/snap mechanics, the confirm/cancel/delete dialogs,
 and — because no real catalogue entry is `taskCompatible` today — the
 actual end-to-end download flow triggered from a tile, are all device-only
 and unverified by any automated test; see `docs/MANUAL_TEST_CHECKLIST.md`.
+
+## 15. Store flavors — `play` + `foss` (F-Droid)
+
+A `store` flavor dimension (`app/build.gradle.kts`) splits the app into two
+build variants, orthogonal to the existing `debug`/`release` build-type axis:
+`playDebug`, `playRelease`, `fossDebug`, `fossRelease`. `applicationId` stays
+`com.clackpad.ime` for **both** — no suffix. F-Droid's own convention is to
+ship under the same id as the "real" app; update-in-place over an existing
+`play` install was explicitly out of scope for this split, so nothing forces
+a suffix either way.
+
+- **`play`** — today's behavior, byte-for-byte unchanged. Play Billing +
+  ML Kit GenAI (Rewriting/Proofreading via AICore/Gemini Nano) + ML Kit
+  Smart Reply + ML Kit Digital Ink, exactly as before. Verified: `git diff`
+  on every file moved into `app/src/play/` is comment-only plus one new
+  compile-time constant (`BillingManager.STORE_BILLING_SUPPORTED = true`);
+  no runtime logic changed.
+- **`foss`** — for F-Droid and other non-Play stores. Drops every dependency
+  that is either nonfree or requires Play services at compile time, and the
+  one manifest permission tied to it.
+
+### 15.1 Why this split, not a runtime flag
+
+Play Billing and ML Kit's GenAI/Smart Reply/Digital Ink SDKs are
+Google-proprietary and (billing, digital ink) require live Play services to
+do anything at all. F-Droid's inclusion policy forbids shipping nonfree code
+in the APK it builds and signs, regardless of whether that code path is ever
+exercised at runtime — a compile-time `if (isFoss)` guard around the same
+`com.android.billingclient`/`com.google.mlkit:*` dependencies would still
+fail F-Droid's build recipe. The only clean fix is a source-set split that
+removes the dependencies from `foss`'s classpath entirely, which is what the
+`store` flavor dimension does.
+
+### 15.2 The verdict table
+
+Recon classified every Play/ML-Kit-adjacent dependency and call site before
+any code moved, specifically to separate "actually needs source-splitting"
+from "already degrades gracefully and doesn't need touching":
+
+| Dependency / Component | Verdict | Why |
+|---|---|---|
+| `androidx.core:core-ktx` | keep in both | Pure AndroidX, no Play tie |
+| `dev.rikka.shizuku:api` / `:provider` (+ `ShizukuMouseController`/`ShizukuInputService`) | keep in both | Not Play/Google — a separate optional root/shell helper app; F-Droid itself ships Shizuku |
+| `com.google.mlkit:smart-reply` | **drop in `foss`** | Pulls Firebase `datatransport`/GMS-adjacent components; F-Droid's anti-nonfree/anti-tracking policy disallows Google proprietary SDKs regardless of on-device-only behavior |
+| `com.google.mlkit:digital-ink-recognition` | **drop in `foss`** | Model download hard-requires Play services' `RemoteModelManager`; already gracefully unusable without Play, so dropping it changes nothing functionally for a Play-less user — just removes dead weight + the nonfree dep |
+| `com.google.mlkit:genai-rewriting` / `genai-proofreading` | **drop in `foss`** | Requires AICore (`com.google.android.apps.aicore.service.BIND_SERVICE`), Google proprietary, flagship-only anyway; already fails soft when absent |
+| `com.google.guava:guava` | **drop in `foss`** | Only pulled in for ML Kit GenAI's `ListenableFuture` callback API in the `play`-only `AiEngine.kt`; MediaPipe's `LlmInference` API (`LocalModelAi.kt`) doesn't need it, and nothing else in the tree touches Guava — confirmed by grep before moving it |
+| `com.android.billingclient:billing-ktx` | **drop in `foss`** | F-Droid forbids Play Billing outright (nonfree, requires Play Store) |
+| `com.google.mediapipe:tasks-genai` | keep in both | No Play/Google service dependency; pure on-device native inference over a user-downloaded file via the existing audited download path |
+| `com.android.vending.BILLING` permission | **flavor manifest overlay** | `app/src/play/AndroidManifest.xml` adds it back for `play` only; `foss` merges nothing extra |
+| AICore `BIND_SERVICE` + `<queries>` package, `com.google.android.gms.version` meta-data, `ProxyBillingActivity`/`GoogleApiActivity` | **removed automatically in `foss`** | Transitively injected by the ML Kit/billing deps above; disappear once those deps leave the `foss` dependency graph — no manual manifest surgery needed, verified against the merged manifest (below) |
+| `SettingsActivity.buildProSection()`'s unlock button | **flavor-source-split via a flag, not a duplicated file** | See §15.3 |
+| `NetworkAudit`, `NetworkIndicator`, `RemoteAi` (BYO-AI), `LocalModelAi`'s `.task` model download | keep in both, unmodified | Flavor-neutral; the one egress path that must stay identical across flavors per this repo's "no new network egress" rule |
+| Everything in `keyboard.html` / `HorizKeebService.kt` (typing core, Your Vernacular, glide, floating mode, etc.) | keep in both, unmodified | No Play/billing/ML-Kit dependency at all — purely local JS/Kotlin logic |
+
+**Net finding, unchanged from recon**: runtime degradation without Play
+services was already solid everywhere except the billing "Pro will be
+purchasable once the app is live on Play. Hang tight!" toast, which is
+actively wrong messaging for a flavor that will never be on Play (see
+§15.3). The real problem for a `foss` flavor was never runtime crashes — it
+is F-Droid's build-time ban on nonfree/tracking deps.
+
+### 15.3 Three same-surface stub pairs, zero shared-code call-site changes
+
+`BillingManager.kt`, `AiEngine.kt`, and `InkRecognizer.kt` moved from
+`src/main/kotlin/` to `src/play/kotlin/` unchanged (comment-only diff, see
+§15). Each gets a `src/foss/kotlin/` sibling with the **exact same public
+surface** — same class/object name, same method signatures — so
+`SettingsActivity.kt` and `HorizKeebService.kt` (shared `src/main`, used by
+both flavors) needed **zero changes to any AI/billing/ink call site**:
+
+- **`BillingManager`** (`foss`): constructor is a no-op besides storing
+  nothing; `priceText` is always `null`; `start()`/`queryOwned()`/`end()` are
+  no-ops; `launchPurchase()` always returns `false`. A new companion
+  constant, `STORE_BILLING_SUPPORTED` (`true` in `play`, `false` in `foss`),
+  is the ONE new thing shared code branches on.
+- **`AiEngine`** (`foss`): `isSupported()`/`checkSupport()` always report
+  `false`; `rewrite()`/`proofread()` always call `onError("model
+  unavailable on this device")` — the identical message `play`'s real
+  `ensureReady()` already uses for its own `onUnavailable` path, so the UI
+  can't tell the difference; `smartReply()` always returns `emptyList()`.
+- **`InkRecognizer`** (`foss`): `recognize()` always calls `onError()`.
+
+`SettingsActivity.buildProSection()` is the one place that needed an actual
+UI branch (not just a stub swallowing a call), because leaving the real
+`play` copy verbatim would show a button that promises a purchase this store
+can never fulfil. It now reads:
+
+```kotlin
+if (pro) { /* unchanged: thank-you state, from a truthy pro_unlocked flag
+              on EITHER flavor — this branch runs before the check below,
+              so a restored backup's flag is honored on foss too */ }
+if (!BillingManager.STORE_BILLING_SUPPORTED) {
+    // foss: disabled button, "Pro unlock — coming soon on this store",
+    // no billing?.priceText read at all (no price fetch), no Restore link
+    return
+}
+// play: unchanged — live price, launchPurchase, Restore
+```
+
+`pro_unlocked` itself needed no new handling: it was already a plain
+SharedPreferences boolean the keyboard honors wherever it's true (chin
+watermark, Pro extras), and it is already excluded from backup export/import
+portability by `NON_PORTABLE_PREFS` (§7.4) — restoring a backup onto `foss`
+with `pro_unlocked=true` in it just keeps working, since nothing in this
+split touches how that flag is *read*, only how (`play`) or whether
+(`foss`) it can be *set true by a purchase*.
+
+### 15.4 F-Droid-clean, honestly
+
+Even after dropping the four ML Kit artifacts and Guava, this flavor is
+**not independently audited against F-Droid's full inclusion criteria** —
+that recon covered the dependencies this repo controls directly (Play
+Billing, ML Kit, the manifest permission they pull in) but did not walk
+`dev.rikka.shizuku:*` or MediaPipe's own transitive dependency trees for
+nonfree/tracking sub-components. Both are kept in `foss` because they carry
+no Play/Google service tie (§15.2), which is the specific, narrow claim this
+split verifies — not a blanket "this passes F-Droid RFP review" claim.
+Anyone submitting `foss` to F-Droid should run its own dependency scan
+before submission.
+
+### 15.5 Verification performed
+
+- `./gradlew assemblePlayDebug` and `./gradlew assembleFossDebug` both end
+  `BUILD SUCCESSFUL`.
+- Merged-manifest diff, `app/build/intermediates/merged_manifest/{play,foss}
+  Debug/.../AndroidManifest.xml`: `com.android.vending.BILLING`,
+  `com.google.android.apps.aicore.service.BIND_SERVICE`, the AICore
+  `<queries>` package, and `com.google.android.gms.version` are present in
+  `playDebug`'s merged manifest and **absent** from `fossDebug`'s.
+  `applicationId` (`com.clackpad.ime.debug` for the debug build type) is
+  identical between the two.
+- `npm test` stays green on both flavors (this split touches no
+  `keyboard.html`/JS logic at all — the JS test harness doesn't know
+  flavors exist).
+- Device-only verification (Pro section's disabled state, AI degradation
+  states, no crash on a restored `pro_unlocked=true` backup) is unverified
+  by this agent — see `docs/MANUAL_TEST_CHECKLIST.md`.

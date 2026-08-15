@@ -11,8 +11,10 @@
     <queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>
     <!-- Occasional discovery tips in the notification shade (best-effort) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Google Play Billing — one-time Clackpad Pro unlock -->
-    <uses-permission android:name="com.android.vending.BILLING" />
+    <!-- Google Play Billing permission (one-time Clackpad Pro unlock) lives in the
+         `play`-flavor manifest overlay (app/src/play/AndroidManifest.xml), NOT here.
+         The `foss` flavor merges no such permission — see docs/ARCHITECTURE_NOTES.md
+         "Flavor design"; F-Droid's policy forbids nonfree Play Billing outright. -->
     <!-- Optional "bring your own LLM": only used when the user enables BYO-AI and
          enters their own endpoint + key. No network traffic otherwise. -->
     <uses-permission android:name="android.permission.INTERNET" />

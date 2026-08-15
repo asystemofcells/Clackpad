@@ -33,9 +33,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v3
 
-      - name: Build debug APK
+      - name: Build debug APK (play flavor)
         working-directory: bb-keyboard
-        run: ./gradlew assembleDebug
+        run: ./gradlew assemblePlayDebug
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -46,8 +46,12 @@ jobs:
           draft: false
           prerelease: true
           body: |
-            Latest debug build of Clackpad from branch `${{ github.ref_name }}`.
+            Latest debug build of Clackpad (`play` store flavor — Play Billing +
+            ML Kit AI) from branch `${{ github.ref_name }}`.
             Built from commit ${{ github.sha }}.
 
+            For the `foss` flavor (no Play Billing, no ML Kit — for F-Droid /
+            non-Play stores), run the separate `build-apk-foss.yml` workflow.
+
             **Install:** download the APK, enable _Install unknown apps_ on your device, then open it.
-          files: bb-keyboard/app/build/outputs/apk/debug/app-debug.apk
+          files: bb-keyboard/app/build/outputs/apk/play/debug/app-play-debug.apk

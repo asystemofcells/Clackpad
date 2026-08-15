@@ -18,6 +18,32 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
+    // Store flavors — see docs/ARCHITECTURE_NOTES.md "Flavor design" for the
+    // full recon/verdict writeup this split is based on.
+    //
+    // `play`  — today's behavior, unchanged: Play Billing + ML Kit GenAI/Smart
+    //           Reply/Digital Ink, all Play-services-tied deps present.
+    // `foss`  — for F-Droid / non-Play stores. Drops every dependency that is
+    //           either nonfree or requires Play services at compile time
+    //           (billing-ktx, all `com.google.mlkit:*`, and guava — which is
+    //           only pulled in for ML Kit GenAI's Future callback API). Kept
+    //           in BOTH: core-ktx, Shizuku, MediaPipe (`tasks-genai` — pure
+    //           on-device native inference, no Play/Google tie at all).
+    //           `BillingManager`/`AiEngine`/`InkRecognizer` get a same-surface
+    //           stub in `app/src/foss/kotlin/...` so shared `src/main` code
+    //           (SettingsActivity, HorizKeebService) compiles unmodified.
+    //
+    // Orthogonal to the `debug`/`release` build-type axis — variants become
+    // `playDebug`, `playRelease`, `fossDebug`, `fossRelease`. `applicationId`
+    // stays `com.clackpad.ime` for BOTH (no suffix): F-Droid convention is to
+    // ship under the same id as the "real" app, and update-in-place over an
+    // existing `play` install is explicitly not a requirement here.
+    flavorDimensions += "store"
+    productFlavors {
+        create("play") { dimension = "store" }
+        create("foss") { dimension = "store" }
+    }
+
     buildFeatures {
         aidl = true          // Shizuku user-service interface
         buildConfig = true   // CLACKPAD_DEBUG_METRICS flag (P0.2)
@@ -92,16 +118,27 @@ dependencies {
     // device. GenAI Rewriting/Proofreading (5b) are backed by Gemini Nano and only
     // activate on supported chipsets (Snapdragon 8 Elite, Dimensity 9400, Exynos
     // 2500); on everything else AiEngine reports unsupported and the UI hides.
-    implementation("com.google.mlkit:smart-reply:17.0.4")
+    //
+    // `play`-flavor only from here down: every dep in this block is either
+    // Google-proprietary or requires Play services at compile/runtime, so
+    // F-Droid's inclusion policy forbids shipping them in `foss`. The `foss`
+    // flavor's AiEngine/InkRecognizer/BillingManager stubs
+    // (app/src/foss/kotlin/...) need none of these — see docs/ARCHITECTURE_NOTES.md
+    // "Flavor design" for the per-dependency verdict table.
+    "playImplementation"("com.google.mlkit:smart-reply:17.0.4")
     // Handwriting → text (Draw mode). On-device; the language model downloads on
     // first use and recognition then runs locally.
-    implementation("com.google.mlkit:digital-ink-recognition:18.1.0")
-    implementation("com.google.mlkit:genai-rewriting:1.0.0-beta1")
-    implementation("com.google.mlkit:genai-proofreading:1.0.0-beta1")
-    implementation("com.google.guava:guava:33.2.1-android")
+    "playImplementation"("com.google.mlkit:digital-ink-recognition:18.1.0")
+    "playImplementation"("com.google.mlkit:genai-rewriting:1.0.0-beta1")
+    "playImplementation"("com.google.mlkit:genai-proofreading:1.0.0-beta1")
+    // Only pulled in for ML Kit GenAI's ListenableFuture-based callback API in
+    // AiEngine.kt; nothing else in the app touches Guava (MediaPipe's
+    // LlmInference API in LocalModelAi.kt does not need it).
+    "playImplementation"("com.google.guava:guava:33.2.1-android")
 
-    // Google Play Billing — one-time "Clackpad Pro" unlock.
-    implementation("com.android.billingclient:billing-ktx:7.1.1")
+    // Google Play Billing — one-time "Clackpad Pro" unlock. `play` only: the
+    // `foss` flavor's BillingManager stub has no billing flow to launch.
+    "playImplementation"("com.android.billingclient:billing-ktx:7.1.1")
 
     // Downloadable on-device LLM (MediaPipe LLM Inference). Runs a user-downloaded
     // .task model fully on-device, on a wide range of phones (no flagship AICore

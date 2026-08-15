@@ -3,6 +3,10 @@ name: Build Signed Release AAB
 # Manual-only: produces a Play-ready, signed Android App Bundle (.aab) for the
 # closed-testing track. Download it from the run's Artifacts and upload to the
 # Play Console. (Kept separate from the debug-APK workflow.)
+#
+# `play` flavor only, deliberately — F-Droid does not consume this workflow
+# or its .aab output at all; it builds `foss` from its own recipe against
+# source. See docs/ARCHITECTURE_NOTES.md §15.
 on:
   workflow_dispatch:
 
@@ -40,19 +44,19 @@ jobs:
         run: |
           echo "${{ secrets.CLACKPAD_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/upload.jks"
 
-      - name: Build release bundle
+      - name: Build release bundle (play flavor)
         working-directory: bb-keyboard
         env:
           CLACKPAD_KEYSTORE: ${{ runner.temp }}/upload.jks
           CLACKPAD_KEYSTORE_PASSWORD: ${{ secrets.CLACKPAD_KEYSTORE_PASSWORD }}
           CLACKPAD_KEY_ALIAS: ${{ secrets.CLACKPAD_KEY_ALIAS }}
           CLACKPAD_KEY_PASSWORD: ${{ secrets.CLACKPAD_KEY_PASSWORD }}
-        run: ./gradlew bundleRelease
+        run: ./gradlew bundlePlayRelease
 
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v4
         with:
           name: clackpad-release-aab
-          path: bb-keyboard/app/build/outputs/bundle/release/app-release.aab
+          path: bb-keyboard/app/build/outputs/bundle/playRelease/app-play-release.aab
           if-no-files-found: error
           retention-days: 14

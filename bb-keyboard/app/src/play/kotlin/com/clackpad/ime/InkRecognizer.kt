@@ -15,6 +15,15 @@ import org.json.JSONObject
 /**
  * Draw mode — on-device handwriting → text (ML Kit Digital Ink Recognition).
  *
+ * store flavors (docs/ARCHITECTURE_NOTES.md "Flavor design"): THIS is the
+ * `play` flavor's implementation. The model can only ever download via ML
+ * Kit's `RemoteModelManager`, which is itself Play-services-backed — so on a
+ * Play-less device this already degrades to permanent (graceful) failure
+ * today. The `foss` flavor source set (`app/src/foss/kotlin/.../InkRecognizer.kt`)
+ * ships a stub with the same public surface (`recognize`) that always calls
+ * [onError], changing nothing functionally for a Play-less user while
+ * dropping the ML Kit dependency from `foss`'s graph.
+ *
  * PRIVACY: recognition runs on-device. The language model is downloaded once from
  * Google's model host on first use (that download is the only network touch); after
  * that everything is local and no ink or text leaves the device.

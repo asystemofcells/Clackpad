@@ -19,6 +19,25 @@ The Android IME app lives in [`bb-keyboard/`](bb-keyboard/) — see its
 - [`docs/MANUAL_TEST_CHECKLIST.md`](docs/MANUAL_TEST_CHECKLIST.md) — every
   device-only verification step, with exact `adb` commands.
 
+## Store flavors: `play` + `foss`
+
+The app builds as two product flavors, same `applicationId`
+(`com.clackpad.ime`), same source everywhere except three files:
+
+- **`play`** — today's app: Play Billing (Clackpad Pro) + ML Kit GenAI/Smart
+  Reply/Digital Ink. Build with `./gradlew assemblePlayDebug` /
+  `bundlePlayRelease`.
+- **`foss`** — for F-Droid and other non-Play stores. No Play Billing, no ML
+  Kit (all Google-proprietary/Play-tied deps dropped from the dependency
+  graph, along with the `com.android.vending.BILLING` manifest permission).
+  Everything else — typing, trackpad, glide, Your Vernacular, BYO-AI, the
+  downloadable local model (MediaPipe) — is identical. Build with
+  `./gradlew assembleFossDebug`.
+
+See [`docs/ARCHITECTURE_NOTES.md` §15](docs/ARCHITECTURE_NOTES.md) for the
+full dependency-by-dependency verdict table and what's honestly *not*
+independently audited for F-Droid inclusion yet.
+
 ## JS logic tests (headless, no device needed)
 
 `assets/keyboard.html`'s pure logic (autocorrect, glide decode, auto-pair,
