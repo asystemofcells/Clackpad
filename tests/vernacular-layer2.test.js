@@ -61,6 +61,24 @@ test('pairs: vernAttested() answers both single-word and pair lookups from the s
   assert.equal(logic.vernAttested('one two three'), false); // more than two words — not a lookup shape
 });
 
+test('pairs: vernAttested() strips leading/trailing punctuation before lookup (clause/sentence boundary)', () => {
+  // Learning always stores the clean word (VERN_RE has no punctuation), but
+  // real text hands attested() words with punctuation still attached at a
+  // clause/sentence end — the exact common case the protection exists for.
+  for (let i = 0; i < logic.VERN_PROMOTE; i++) logic.vernObserve('deadass');
+  assert.equal(logic.vernAttested('deadass'), true);
+  assert.equal(logic.vernAttested('deadass.'), true);
+  assert.equal(logic.vernAttested('deadass,'), true);
+  assert.equal(logic.vernAttested('"deadass"'), true);
+  assert.equal(logic.vernAttested('deadass!'), true);
+});
+
+test('pairs: vernAttested() strips punctuation on both halves of a pair lookup', () => {
+  for (let i = 0; i < logic.PAIR_PROMOTE + 1; i++) logic.vernObserve('different');
+  assert.equal(logic.vernAttested('different different.'), true);
+  assert.equal(logic.vernAttested('different, different'), true);
+});
+
 test('pairs: CFG.vernacular=false blocks both word- and pair-learning', () => {
   logic.CFG.vernacular = false;
   logic.vernObserve('different');
@@ -258,4 +276,28 @@ test('AI guard: multiple independent hunks are decided independently', () => {
   const input = 'I recieve it lowkey often';
   const output = 'I receive it often'; // typo fixed AND "lowkey" dropped — separate hunks
   assert.equal(logic.aiVernacularGuard(input, output, isVern), 'I receive it lowkey often');
+});
+
+test('AI guard: an attested word immediately followed by punctuation is still protected end-to-end', () => {
+  // Exercises the real default hook (vernAttested), not an injected isVern —
+  // this is the exact common case (word right before a clause/sentence
+  // boundary) the punctuation-stripping fix in vernAttested() covers.
+  for (let i = 0; i < logic.VERN_PROMOTE; i++) logic.vernObserve('deadass');
+  const input = 'I am deadass. tired today';
+  const output = 'I am tired today'; // model dropped "deadass."
+  assert.equal(logic.aiVernacularGuard(input, output), input);
+});
+
+test('AI guard: multi-line input keeps its original whitespace when an unrelated span changes', () => {
+  const isVern = () => false;
+  const input = 'Hi team,\n\nI recieve the file today.\nThanks!';
+  const output = 'Hi team,\n\nI receive the file today.\nThanks!'; // one word fixed
+  assert.equal(logic.aiVernacularGuard(input, output, isVern), output);
+});
+
+test('AI guard: reverting a mid-text hunk still keeps the surrounding line breaks intact', () => {
+  const isVern = (w) => w === 'deadass';
+  const input = 'Hi team,\n\nI am deadass tired\ntoday.';
+  const output = 'Hi team,\n\nI am tired\ntoday.'; // model dropped "deadass"
+  assert.equal(logic.aiVernacularGuard(input, output, isVern), input);
 });

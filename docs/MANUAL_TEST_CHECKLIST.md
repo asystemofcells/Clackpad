@@ -2247,6 +2247,24 @@ above (a debug build, Settings ▸ Typing ▸ Your Vernacular visible).
              unpromoted/unattested word (nothing to attest, nothing to
              protect) and that the guard code path itself is skipped
              (`CFG.vernacular` gate).
+       - [ ] **(Post-review) Word right before punctuation still survives.**
+             Type a sentence where the attested word is immediately
+             followed by a comma or period with no space, e.g.
+             `I am finna, tired today` or `I am finna. Tired today`, then
+             tap ✦ → "Fix grammar" → confirm "finna" still survives even
+             though it's glued to the punctuation. The diff/revert logic
+             and the punctuation-stripping fix itself are covered by
+             `tests/vernacular-layer2.test.js`; this step is only to
+             confirm the real on-device model + guard pipeline agrees.
+       - [ ] **(Post-review) Multi-line message keeps its line breaks.**
+             Compose a message with blank lines / paragraph breaks (e.g.
+             "Hi team,\n\nI recieve the file today.\nThanks!"), tap ✦ →
+             "Fix grammar" → confirm the preview and the inserted result
+             both keep the original line breaks — they must NOT collapse
+             into one space-joined line. (The join(' ')-flattening bug this
+             guards against is fixed and unit-tested in
+             `tests/vernacular-layer2.test.js`; this step confirms it
+             end-to-end against a real model's output shape.)
 6. [ ] **Private/incognito fields: no pair learning, no crash.** Focus a
        password field or incognito tab, type a would-be pair 3+ times →
        confirm no "Learned" flash for a pair and it never predicts
@@ -2257,7 +2275,24 @@ above (a debug build, Settings ▸ Typing ▸ Your Vernacular visible).
        OFF — pair tracking rides the same word-boundary events word
        learning already uses, so this should be a no-op path performance-
        wise; worth a real device confirmation per this file's standing
-       "never regress typing latency" bar.
+       "never regress typing latency" bar. **(Post-review)** Specifically
+       worth confirming with a near-full `VERN_PAIRS` bucket (heavy
+       multi-app user, hundreds of learned pairs) — `suggestWords()` scans
+       the whole bucket on every keystroke's suggestion refresh whenever a
+       previous word is set; see `docs/ARCHITECTURE_NOTES.md` §13.6's
+       "Evaluated and rejected" note for why this was left as a plain scan
+       rather than restructured, pending this confirmation.
+8. [ ] **(Post-review) Forgetting a word in Settings also drops its
+       learned pairs.** Type a distinctive two-word sequence (e.g. "my ex")
+       3+ times to promote both the words and the "my ex" pair, confirm it
+       leads suggestions after typing "my ", then go to Settings ▸ Typing ▸
+       Your Vernacular and tap the "ex" chip to forget it. Back in the
+       keyboard, type "my " again → confirm "ex" no longer leads
+       suggestions, and confirm a proofread/AI-guard pass no longer
+       protects "ex" from being rewritten. (Previously the per-word forget
+       only cleared the flat word buckets, leaving the pair alive in
+       `_pairs` — see `docs/ARCHITECTURE_NOTES.md` §13.6's "Post-review
+       fixes" and `docs/BRIDGE.md`'s `learnedWords` row.)
 
 ## 13. Model catalogue coverflow (task #18)
 

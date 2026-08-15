@@ -745,8 +745,31 @@ class SettingsActivity : Activity() {
         return out
     }
 
+    /** Layer 2's `_pairs` bucket (`{"<lang>"|"<lang>@<pkg>": {"prev word": count}}`,
+     *  see keyboard.html's vernFlush/pairBucket) is a SEPARATE store from the
+     *  flat word buckets `vernacularWordList`'s per-word forget purges — so
+     *  forgetting "ex" out of the word buckets left "my ex" alive in `_pairs`,
+     *  still leading suggestions and still protected from proofread rewrite.
+     *  Removes every pair key where either half equals [w] from every
+     *  language/app pair bucket. Mutates [store] in place; caller persists. */
+    private fun purgeWordFromPairs(store: org.json.JSONObject, w: String) {
+        val pairs = store.optJSONObject("_pairs") ?: return
+        for (key in pairs.keys().asSequence().toList()) {
+            val bucket = pairs.optJSONObject(key) ?: continue
+            for (pairKey in bucket.keys().asSequence().toList()) {
+                val sp = pairKey.indexOf(' ')
+                if (sp < 1 || sp != pairKey.lastIndexOf(' ')) continue   // not a well-formed "a b" key
+                val a = pairKey.substring(0, sp)
+                val b = pairKey.substring(sp + 1)
+                if (a == w || b == w) bucket.remove(pairKey)
+            }
+        }
+    }
+
     /** Learned-vernacular chips, strongest first; tapping one forgets it from
-     *  every language and app bucket (6e). */
+     *  every language and app bucket (6e), AND from every layer-2 pair it
+     *  appears in (purgeWordFromPairs) — otherwise the pair layer would keep
+     *  suggesting/protecting a word the user just asked to forget. */
     private fun vernacularWordList(d: Float): View {
         val store = vernacularStore()
         val words = vernacularWords(store)
@@ -774,6 +797,7 @@ class SettingsActivity : Activity() {
                         if (key.startsWith("_")) continue
                         store.optJSONObject(key)?.remove(w)
                     }
+                    purgeWordFromPairs(store, w)
                     prefs.edit().putString("learned_words", store.toString()).apply()
                     notifyChanged(); reRenderSection()
                 }

@@ -2265,6 +2265,25 @@ existing word lead; deliberately NOT gated on `CFG.vernacular` at read time
 (same "off pauses new learning, already-learned still works" convention the
 word layer already established, per the Settings hint on both toggles).
 
+**Evaluated and rejected (review of task #17): indexing `VERN_PAIRS` by
+prefix.** `suggestWords()`'s layer-2 lead does a full `VERN_PAIRS.forEach`
+(up to `PAIR_MAX`=600 entries) on top of the pre-existing `LEARNED.forEach`
+(up to `VERN_MAX`=1200) on every keystroke's suggestion refresh, whenever
+`lastVernWord` is set and the app isn't paused — a real, additive,
+unmeasured cost flagged in review. Left as-is rather than restructured into
+a prefix-indexed map: both scans together are, worst case, ~1800 iterations
+of trivial string ops (`indexOf`/`slice`/`startsWith` on short strings) —
+sub-millisecond on any device this app targets, the same order of magnitude
+mainstream keyboards already spend per-keystroke on prediction, and the
+`VERN_PAIRS` scan specifically mirrors a pattern (`LEARNED.forEach` at a
+*higher* cap) already shipping and accepted. An indexed structure would
+need cache invalidation wired into every `VERN_PAIRS` mutation site
+(`vernObservePair`'s insert/evict, `vernRebind`/`vernLoad` on field/app/
+language switch, `vernFlush`) — real correctness surface for a cost that is
+plausible, not measured, to be a problem. Left for a real device profile
+(`docs/MANUAL_TEST_CHECKLIST.md`) to confirm before spending that
+complexity budget; revisit if profiling shows otherwise.
+
 **Protection — deterministic.** `deterministicProofread()`'s repeated-word
 collapse (rule 2) now takes an `isAttestedPair` hook — a `word => boolean`
 function asking "has the user attested `(word, word)` as a promoted pair?"
@@ -2338,6 +2357,55 @@ layer 2 introduced; fixing it here rather than filing it separately was the
 only responsible option, since shipping a second toggle gated on a flag
 that was already silently broken would have compounded rather than
 surfaced the problem.
+
+**Post-review fixes (review of task #17, applied in the same commit as this
+note's update):**
+
+- **`aiVernacularGuard()` was flattening all whitespace to single spaces.**
+  The original implementation rebuilt the returned text with
+  `outTokens.join(' ')` — every line break, blank line, and multi-space run
+  in the ORIGINAL text was destroyed the instant the model changed anything
+  anywhere, which is virtually always true for a grammar-fix request, not an
+  edge case. Fixed by tokenizing both `input` and `output` with a helper
+  (`_tokenizeWS()`) that records the exact whitespace run preceding each
+  word, then reconstructing the result token-by-token using each emitted
+  token's OWN source whitespace (the model's output for accepted/unchanged
+  spans, the user's input for reverted spans) instead of a fixed separator.
+  Untouched regions now keep their original formatting verbatim; only the
+  text immediately adjacent to a hunk boundary can still pick up the
+  neighboring side's spacing (an accepted, narrow edge case — see
+  `tests/vernacular-layer2.test.js`'s whitespace-preservation cases).
+- **`vernAttested()` had no punctuation stripping, so an attested word or
+  pair right before a clause/sentence boundary ("deadass.", "finna,") failed
+  the lookup and lost its protection** — exactly the common end-of-clause
+  case both proofread protections exist for, since `aiVernacularGuard()`'s
+  diff tokens come from `/\S+/g` (punctuation stays attached to the word)
+  while `vernObserve()` only ever learns the clean, `VERN_RE`-gated word.
+  Fixed by adding `vernCleanWord()` (strips leading/trailing characters
+  outside `VERN_RE`'s alphabet — lowercase letters plus interior apostrophe
+  — from each of the up to two words in the lookup text) inside
+  `vernAttested()` itself, so every caller (the deterministic collapse's
+  default hook, `aiVernacularGuard()`'s word/pair/adjacency checks) is fixed
+  at the one shared hook, not patched per call site.
+- **Settings' per-word "forget" left `_pairs` residue.** `SettingsActivity
+  .vernacularWordList()`'s tap-to-forget handler purged the word from the
+  flat `<lang>`/`<lang>@<pkg>` buckets only — it skips any store key
+  starting with `_` (so `_pairs` was never visited), and even without that
+  skip a naive `.remove(w)` wouldn't find anything in `_pairs`' nested
+  `{"prev word": count}` shape. A forgotten word therefore kept living
+  inside `VERN_PAIRS` on the keyboard side, still leading suggestions
+  (`suggestWords()`) and still protected from both proofreaders
+  (`vernAttested()`) — the opposite of the Settings copy's guarantee ("Tap a
+  learned word below to forget it"). Fixed with a new
+  `purgeWordFromPairs()` helper, called from the same tap handler right
+  after the flat-bucket purge: it scans every `_pairs` language/app bucket
+  and removes any pair key where either half equals the forgotten word,
+  before the (now-corrected) blob is written back through
+  `saveLearnedWords`. See `docs/BRIDGE.md`'s `learnedWords`/
+  `saveLearnedWords` rows for the corresponding note. Only the sledgehammer
+  "Forget all N learned words" action (which resets the whole blob to `{}`)
+  was ever complete; there is still no dedicated per-pair forget UI, only
+  this cleanup riding along on the per-word one.
 
 **What this deliberately does NOT claim, stated plainly for whoever reads
 this next:**
@@ -2600,7 +2668,15 @@ role/label convention beyond what `FloatChromeView.kt`/
 threshold, edge case (exact boundary values, storage-as-absolute-gate,
 zero-size input), and the human-readable byte formatter are covered by
 plain JUnit4 tests in `ModelFitVerdictTest.kt`, runnable with `./gradlew
-testDebugUnitTest` and no emulator. `ModelCatalogue.isTaskCompatible()` —
+testPlayDebugUnitTest` (or `testFossDebugUnitTest` — both flavors run the
+identical shared-source test; either is representative) and no emulator.
+**Post-review note:** this section originally said `./gradlew
+testDebugUnitTest`, which was correct when written but became ambiguous
+once §15's `store` flavor dimension (`play`/`foss`) landed — Gradle's
+variant-aware task naming now requires a flavor-qualified task name and
+fails outright on the old bare one (`Task 'testDebugUnitTest' is ambiguous
+… Candidates are: 'testFossDebugUnitTest', 'testPlayDebugUnitTest'`).
+`ModelCatalogue.isTaskCompatible()` —
 the other genuinely pure piece of this task's logic — is covered the same
 way in `ModelCatalogueTest.kt`. `ModelCatalogue.parseTiles()`/`loadTiles()`
 themselves are NOT unit-tested: they parse `org.json`, which is a

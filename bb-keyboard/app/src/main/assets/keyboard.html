@@ -3294,23 +3294,36 @@ function vernPairPromoted(){
   out.sort((a,b)=>b[1]-a[1]);
   return out;
 }
+/** Strips leading/trailing punctuation from one word, same alphabet VERN_RE
+ *  allows (lowercase letters + interior apostrophe) — words are always
+ *  LEARNED in this clean form (VERN_RE-gated in vernObserve), but callers
+ *  that diff raw text (aiVernacularGuard's /\S+/g tokens, e.g. "deadass.",
+ *  "finna,") keep punctuation attached to the word. Only strips the ENDS,
+ *  so interior apostrophes ("y'all") survive untouched. */
+function vernCleanWord(w){ return (w||'').replace(/^[^a-z']+|[^a-z']+$/g,''); }
 /** Has the user attested [text] — one word (promoted single-word learning) or
  *  a two-word "prev word" span (a promoted VERN_PAIRS pair)? The one hook
  *  both proofread protections (deterministic repeated-word collapse, AI
  *  post-filter) use to ask "is this the user's own vernacular, not a typo".
  *  Respects the same gates as writing: off when the master toggle is off or
  *  this app has the layer paused — an unpromoted/paused word is exactly as
- *  protected as a word that was never learned. */
+ *  protected as a word that was never learned. Cleans punctuation off each
+ *  word before lookup (see vernCleanWord) so a promoted word or pair right
+ *  before a clause/sentence boundary ("deadass.", "finna,") still matches —
+ *  otherwise the common end-of-clause case would silently fall through both
+ *  proofread protections. */
 function vernAttested(text){
   if(CFG.vernacular===false||vernAppOff()) return false;
-  const t=(text||'').toLowerCase().trim();
-  if(!t) return false;
-  const sp=t.indexOf(' ');
-  if(sp<0){
+  const raw=(text||'').toLowerCase().trim();
+  if(!raw) return false;
+  const words=raw.split(/\s+/).map(vernCleanWord).filter(Boolean);
+  if(words.length===1){
+    const t=words[0];
     const n=(LEARNED.get(t)||0)+(LEARNED_APP.get(t)||0);
     return n>=VERN_PROMOTE;
   }
-  if(sp!==t.lastIndexOf(' ')) return false;   // more than two words — not a pair lookup
+  if(words.length!==2) return false;   // 0, or more than two words — not a lookup shape
+  const t=words[0]+' '+words[1];
   const n=(VERN_PAIRS.get(t)||0)+(VERN_PAIRS_APP.get(t)||0);
   return n>=PAIR_PROMOTE;
 }
@@ -3786,21 +3799,45 @@ function _diffWords(a,b){
   return ops;
 }
 
+/** Splits [s] into its whitespace-separated words PLUS the exact original
+ *  whitespace run that preceded each one, so a reconstruction can restore
+ *  the source's real formatting (newlines, blank lines, tabs, multiple
+ *  spaces) instead of assuming single spaces. `gaps[i]` is the whitespace
+ *  immediately before `words[i]`; `gaps[words.length]` is whatever trails
+ *  the last word (may be ''). Returns `{words, gaps}` with
+ *  `gaps.length === words.length + 1` always. */
+function _tokenizeWS(s){
+  const words=[], gaps=[];
+  const re=/(\s*)(\S+)/g;
+  let m, lastEnd=0;
+  while((m=re.exec(s))){ gaps.push(m[1]); words.push(m[2]); lastEnd=re.lastIndex; }
+  gaps.push(s.slice(lastEnd));
+  return {words,gaps};
+}
 /** [isVern] takes one or two space-joined words (same shape vernAttested
  *  accepts) and answers "has the user attested this as their own
  *  vernacular?" — injectable so tests can exercise this pure diff/revert
  *  logic without the live LEARNED/VERN_PAIRS Maps; defaults to the real
  *  vernAttested check. Returns [input] unchanged if either side is empty —
  *  there is nothing to diff, and an empty model reply is an error case
- *  handled elsewhere (onAiError), not a guard concern. */
+ *  handled elsewhere (onAiError), not a guard concern.
+ *
+ *  Reconstruction preserves each emitted token's ORIGINAL surrounding
+ *  whitespace, read from whichever side it was sourced from (the model's
+ *  output for accepted/unchanged spans, the user's input for reverted
+ *  spans) — never a fixed single-space join. A join(' ') would flatten
+ *  every line break, blank line, and multi-space run in the text the
+ *  moment the model changed ANY word anywhere, which is the common case
+ *  for a "Fix grammar" request, not an edge case. */
 function aiVernacularGuard(input,output,isVern){
   const attested=isVern||vernAttested;
   if(!input||!output||input===output) return output;
-  const a=input.match(/\S+/g)||[], b=output.match(/\S+/g)||[];
+  const aTok=_tokenizeWS(input), bTok=_tokenizeWS(output);
+  const a=aTok.words, b=bTok.words;
   if(!a.length||!b.length) return output;
   const ops=_diffWords(a,b);
-  const outTokens=[];
-  let aPos=0, hunkDel=[], hunkIns=[], hunkStart=-1;
+  const outTokens=[];   // {src:'a'|'b', idx} — idx into that side's words/gaps
+  let aPos=0, bPos=0, hunkDel=[], hunkDelIdx=[], hunkIns=[], hunkInsIdx=[], hunkStart=-1;
   const flush=()=>{
     if(!hunkDel.length&&!hunkIns.length) return;
     let revert=false;
@@ -3814,16 +3851,22 @@ function aiVernacularGuard(input,output,isVern){
         else if(k<hunkDel.length-1&&attested(w+' '+hunkDel[k+1])) revert=true;
       }
     }
-    outTokens.push(...(revert?hunkDel:hunkIns));
-    hunkDel=[]; hunkIns=[]; hunkStart=-1;
+    if(revert) hunkDelIdx.forEach(idx=>outTokens.push({src:'a',idx}));
+    else hunkInsIdx.forEach(idx=>outTokens.push({src:'b',idx}));
+    hunkDel=[]; hunkIns=[]; hunkDelIdx=[]; hunkInsIdx=[]; hunkStart=-1;
   };
   ops.forEach(op=>{
-    if(op.type==='same'){ flush(); outTokens.push(op.b); aPos++; }
-    else if(op.type==='del'){ if(hunkStart<0) hunkStart=aPos; hunkDel.push(op.a); aPos++; }
-    else { if(hunkStart<0) hunkStart=aPos; hunkIns.push(op.b); }
+    if(op.type==='same'){ flush(); outTokens.push({src:'b',idx:bPos}); aPos++; bPos++; }
+    else if(op.type==='del'){ if(hunkStart<0) hunkStart=aPos; hunkDel.push(op.a); hunkDelIdx.push(aPos); aPos++; }
+    else { if(hunkStart<0) hunkStart=aPos; hunkIns.push(op.b); hunkInsIdx.push(bPos); bPos++; }
   });
   flush();
-  return outTokens.join(' ');
+  if(!outTokens.length) return output;
+  let out='';
+  outTokens.forEach(t=>{ const tok=t.src==='a'?aTok:bTok; out+=tok.gaps[t.idx]+tok.words[t.idx]; });
+  const last=outTokens[outTokens.length-1], lastTok=last.src==='a'?aTok:bTok;
+  out+=lastTok.gaps[last.idx+1];
+  return out;
 }
 
 /** [title] lets the P6.2 proofread flow reuse this same sheet with its own
