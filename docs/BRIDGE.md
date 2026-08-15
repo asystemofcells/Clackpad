@@ -11,7 +11,7 @@ Two implementations exist under the same JS-visible name `"AndroidBridge"`:
 `ARCHITECTURE_NOTES.md` §1.2 for the handful of real divergences). This file
 documents the real bridge; assume Preview no-ops unless noted.
 
-## Current surface (64 methods as of the 312f935 merge — see that entry below; running history: 59 methods, +9 as of Phase 5 P5.1, +2 as of Phase 6 P6.1, +2 as of Phase 8 (P8), +3 as of Phase 8 (P8.1), +2 as of the P8/P8.1 review follow-up, then the 312f935 merge brought in +4 (`saveLearnedWords`/`setLang2`/`lastLang2`/`setTpClickMode`) and removed P6.1's `learnWord` (net +3, and `learnedWords()` was redeclared with a new shape — see below); P5.2/P5.3/P6.2/P6.3/P6.4 add none; Phase 7 adds none — see the Phase 7 entry below. This running tally is a narrative of deltas as landed, not a literal running sum — verify the actual count with `grep -c '@JavascriptInterface'` if it matters.)
+## Current surface (64 methods as of the 312f935 merge and unchanged by layer 2 — see both entries below; running history: 59 methods, +9 as of Phase 5 P5.1, +2 as of Phase 6 P6.1, +2 as of Phase 8 (P8), +3 as of Phase 8 (P8.1), +2 as of the P8/P8.1 review follow-up, then the 312f935 merge brought in +4 (`saveLearnedWords`/`setLang2`/`lastLang2`/`setTpClickMode`) and removed P6.1's `learnWord` (net +3, and `learnedWords()` was redeclared with a new shape — see below); P5.2/P5.3/P6.2/P6.3/P6.4 add none; Phase 7 adds none; layer 2 (learned phrasing) adds none, by design — reuses `learnedWords`/`saveLearnedWords` under a reserved `"_pairs"` key, see that entry below. This running tally is a narrative of deltas as landed, not a literal running sum — verify the actual count with `grep -c '@JavascriptInterface'` if it matters.)
 
 P2.1 added no new `@JavascriptInterface` methods — it gates four existing
 ones (`textBeforeCursor`, `textAfterCursor`, `aiRewrite`, `aiComplete`,
@@ -1019,3 +1019,55 @@ table above.
   merged-features section for the device checks this merge specifically
   needs (vernacular in a floating keyboard, quick-pull + recovery tab
   coexistence, incognito-tab non-learning).
+
+- **Layer 2 — learned phrasing (VERN_PAIRS).** **Zero new
+  `@JavascriptInterface` methods, zero new Kotlin→JS pushes** — this is the
+  point of the design, not an incidental fact: the owner's brief for this
+  work explicitly required reusing the existing `saveLearnedWords`/
+  `learnedWords` bridge pair rather than adding a parallel one. Two existing
+  contracts change, both noted in their table rows above:
+
+  1. **`learnedWords()`'s payload shape gains a reserved key.**
+     `VERN_STORE` (the object `learnedWords()` returns and
+     `saveLearnedWords()` accepts) gains `"_pairs"`, one level deeper than
+     the existing `"<lang>"`/`"<lang>@<pkg>"` word buckets and shaped the
+     same way one level down: `_pairs: {"<lang>": {"prev word": count},
+     "<lang>@<pkg>": {"prev word": count}}`. Kotlin does not parse past "is
+     this valid JSON" (`saveLearnedWords`'s `org.json.JSONObject` check) —
+     the shape, including `_pairs`, is entirely `keyboard.html`'s contract
+     (`vernFlush()`/`vernRebind()`/`vernLoad()`). `"_pairs"` can never
+     collide with a real language-bucket key: those are always lowercase
+     BCP-47-ish codes (`en`, `hi`, `en@com.example.app`, …), never starting
+     with `_` — the same invariant `"_offApps"` already relied on, extended
+     rather than reinvented.
+
+  2. **`saveLearnedWords`'s size cap raised 65536 → 131072**, and
+     `SettingsActivity`'s backup/restore import cap for the same
+     `"learned_words"` pref raised to match (both live in
+     `HorizKeebService.kt`/`SettingsActivity.kt`, see their kdoc/comments).
+     Checked, not assumed: `_pairs` keys are two words ("prev word") and
+     both the per-language AND per-app pair buckets accumulate across
+     every app the user has ever typed in with the layer on, not just the
+     currently-focused one (same accumulation pattern the pre-existing word
+     buckets already had — see §13.1's per-app-bucket design) — so for a
+     heavy multi-app user, `_pairs` alone can realistically approach the
+     word buckets' own footprint. The old 65536 cap covered a realistic
+     heavy-use case for words alone but not comfortably once pairs are
+     added too; raised to 131072 rather than re-architecting the "one JSON
+     blob, hard cap, silently reject if over" scheme itself, which is out
+     of scope for this feature. Still a firm ceiling — `saveLearnedWords`
+     silently no-ops (does not throw, does not partially persist) if a
+     pathological case still exceeds it, exactly as before, just at double
+     the previous threshold. The import-side cap in `SettingsActivity` MUST
+     stay in sync with this one: a backup exported near the old cap and
+     re-imported under a lower cap would truncate a valid JSON blob into an
+     invalid one, silently discarding ALL learned vernacular (words AND
+     phrasing) on re-import, not just whatever was over the new limit.
+
+  No behavior change to `PreviewBridge`'s `learnedWords()`/`saveLearnedWords`
+  stand-ins (`"[]"` / no-op respectively, per §13.1) — they never
+  meaningfully exercised the vernacular UI before this and still don't.
+  See `docs/ARCHITECTURE_NOTES.md` §13.6 for the design (why bigrams, not
+  grammar) and the AI/deterministic proofread protections built alongside
+  this bridge-contract change, and `docs/MANUAL_TEST_CHECKLIST.md`'s layer-2
+  device checks.

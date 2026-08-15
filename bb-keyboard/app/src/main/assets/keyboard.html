@@ -1901,7 +1901,7 @@ let revealedRecoveryIds=new Set();
    its comment for why a real native text input can't be used here. */
 let clipSearchQuery='', clipCategoryFilter='all', clipSearchKbOpen=false;
 let panelTab='clip';   // bottom panel tab: 'clip' (clipboard) | 'gif' (My GIFs)
-let aiBtnEl=null, aiTbEl=null, aiSheetEl=null, aiPending='';
+let aiBtnEl=null, aiTbEl=null, aiSheetEl=null, aiPending='', aiPendingTone='';
 let proofBtnEl=null;   // P6.2 — deterministic proofread button (shown only when the AI button isn't)
 let PORT_KB_EL=null;   // P6.4 — current portrait .bbkb element, cached by buildPortrait()
 let symBtn=null, emojiBtn=null, cursorBtn=null, altBtn=null, punctBtn=null;
@@ -1976,6 +1976,7 @@ const CFG={
   glowColor:'#8E7BFF',       // secondary accent / glow colour (suggestions, orb, highlights)
   quickPullFx:'fog',         // quick-pull reveal: 'fog' (colorway mist) | 'glow' (always white) | 'material' (keycap-colour disc from centre)
   vernacular:true,           // 6e — learn the user's own vernacular on-device (see vernObserve)
+  vernPairs:true,            // layer 2 — also learn two-word PHRASING (VERN_PAIRS); sub-toggle of vernacular above, "Learn my phrasing"
   stateGlyphs:false,         // OPT-IN etched status glyphs (the slide-reveal well is default feedback)
   tpClickMode:'',            // trackpad click buttons: '' ask-when-useless | 'mouse' | 'shortcuts'
   iconGlow:true,             // function-strip/toolbar icons glow white on tap instead of turning violet
@@ -2362,9 +2363,12 @@ function commitForeign(t){
 const CODE_SYMS=['{','}','[',']','(',')',';',':','/','\\','`','=','<','>','&','|','!','_','"',"'"];
 const CODE_VARS={f:'false',t:'true',n:'null',u:'undefined',c:'const',l:'let',r:'return',i:'import',e:'export'};
 
-/** Candidate words for prefix [w] — the user's own learned vernacular leads
- *  (strongest first, capped so it never crowds out common words), then base
- *  frequency order; dual-language interleave when enabled (6d). */
+/** Candidate words for prefix [w] — a learned PAIR continuation (the word just
+ *  committed + this prefix matching a promoted "prev word" pair) leads
+ *  everything, since it's a stronger signal than single-word frequency;
+ *  then the user's own learned vernacular (strongest first, capped so it
+ *  never crowds out common words); then base frequency order; dual-language
+ *  interleave when enabled (6d). */
 function suggestWords(w){
   let en=ACTIVE_WORDS.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
   const own=[];
@@ -2373,6 +2377,22 @@ function suggestWords(w){
     own.sort((a,b)=>b[1]-a[1]);
     const lead=own.slice(0,3).map(x=>x[0]);
     en=lead.concat(en.filter(x=>lead.indexOf(x)<0));
+  }
+  // Layer 2 — learned phrasing: "prev word" pairs the user has typed enough
+  // to promote. Only the CONTINUATION word is a suggestion candidate here —
+  // [prev] is already committed text, not something to offer again.
+  if(!vernAppOff()&&lastVernWord){
+    const pfx=lastVernWord+' ', pair=[];
+    VERN_PAIRS.forEach((n,k)=>{
+      if(n<PAIR_PROMOTE||k.indexOf(pfx)!==0) return;
+      const cont=k.slice(pfx.length);
+      if(cont!==w&&cont.length>w.length&&cont.startsWith(w)) pair.push([cont,n+(VERN_PAIRS_APP.get(k)||0)*3]);
+    });
+    if(pair.length){
+      pair.sort((a,b)=>b[1]-a[1]);
+      const lead=pair.slice(0,2).map(x=>x[0]);
+      en=lead.concat(en.filter(x=>lead.indexOf(x)<0));
+    }
   }
   if(!CFG.lang2||CFG.lang2==='off'||typeof WORDS2==='undefined'||!WORDS2.length) return en;
   const xx=WORDS2.filter(x=>x.startsWith(w)&&x!==w&&x.length>w.length);
@@ -3183,15 +3203,33 @@ let NO_CORRECT=new Set();
    Hinglish, community spellings, names, in-jokes) is treated as the user's
    language, never as typos to stamp out. Persisted through the bridge as a
    {word: count} JSON object; nothing is ever learned in password or
-   no-suggestion fields (fieldSensitive, pushed by the IME per field). */
+   no-suggestion fields (fieldSensitive, pushed by the IME per field).
+
+   Layer 2 (learned PHRASING, VERN_PAIRS below) sits alongside this: a
+   keyboard cannot model dialect GRAMMAR (habitual "be", copula absence,
+   reduplication like "different different") and must not pretend to — so
+   instead of trying to parse structure, it remembers two-word sequences the
+   user actually typed and (a) leads with them in suggestions, (b) protects
+   them from the deterministic and AI proofreaders' word-collapse/rewrite
+   rules. Bigrams are not grammar; see docs/ARCHITECTURE_NOTES.md's merge/
+   layer-2 section for the honest limits. */
 const VERN_PROMOTE=3, VERN_MAX=1200, VERN_APP_MAX=400, VERN_RE=/^[a-z][a-z']{1,23}$/;
+const PAIR_PROMOTE=3, PAIR_MAX=600, PAIR_APP_MAX=600;
 /* The lexicon is scoped per LANGUAGE and per APP:
    VERN_STORE = { _offApps:[pkg…],                 // apps where the layer is paused
                   "<lang>":        {word:count},   // language-wide counts (promotion)
-                  "<lang>@<pkg>":  {word:count} }  // this app's own usage (ranking) }
-   LEARNED / LEARNED_APP are live Map views of the ACTIVE buckets; vernFlush()
-   writes them back into VERN_STORE before any rebind or save. */
+                  "<lang>@<pkg>":  {word:count},    // this app's own usage (ranking)
+                  _pairs: { "<lang>":       {"prev word":count},   // layer 2 — same
+                            "<lang>@<pkg>": {"prev word":count} } }// scheme, reserved key
+   Reusing the one bridge-persisted blob (no new saveLearnedWords/learnedWords
+   surface needed) — "_pairs" can never collide with a real "<lang>" or
+   "<lang>@<pkg>" key because those are always lowercase BCP-47-ish codes
+   with no leading underscore, same invariant "_offApps" already relies on.
+   LEARNED / LEARNED_APP / VERN_PAIRS / VERN_PAIRS_APP are live Map views of
+   the ACTIVE buckets; vernFlush() writes them all back into VERN_STORE
+   before any rebind or save. */
 let VERN_STORE={}, LEARNED=new Map(), LEARNED_APP=new Map();
+let VERN_PAIRS=new Map(), VERN_PAIRS_APP=new Map(), lastVernWord='';
 let fieldApp='', fieldSensitive=false, vernSaveT=0;
 function vernLang(){ return (CFG.lang2&&CFG.lang2!=='off')?CFG.lang2:'en'; }
 function vernAppOff(){ return !!(fieldApp&&Array.isArray(VERN_STORE._offApps)&&VERN_STORE._offApps.indexOf(fieldApp)>=0); }
@@ -3200,14 +3238,32 @@ function vernBucket(key){
   if(o&&typeof o==='object') for(const k in o){ const n=+o[k]; if(VERN_RE.test(k)&&n>0) m.set(k,Math.min(n,999)); }
   return m;
 }
+/** Same shape as vernBucket, one level deeper (VERN_STORE._pairs[key]) — the
+ *  key itself is "prevWord word", both halves individually VERN_RE-valid. */
+function pairBucket(key){
+  const m=new Map(), o=VERN_STORE._pairs&&VERN_STORE._pairs[key];
+  if(o&&typeof o==='object') for(const k in o){
+    const n=+o[k], sp=k.indexOf(' ');
+    if(sp<1||sp!==k.lastIndexOf(' ')) continue;   // exactly one space, two words
+    const a=k.slice(0,sp), b=k.slice(sp+1);
+    if(n>0&&VERN_RE.test(a)&&VERN_RE.test(b)) m.set(k,Math.min(n,999));
+  }
+  return m;
+}
 function vernFlush(){
   const put=(key,map)=>{ if(!map.size){ delete VERN_STORE[key]; return; } const o={}; map.forEach((n,w)=>{ o[w]=n; }); VERN_STORE[key]=o; };
   put(vernLang(),LEARNED);
   if(fieldApp) put(vernLang()+'@'+fieldApp,LEARNED_APP);
+  if(!VERN_STORE._pairs) VERN_STORE._pairs={};
+  const putPair=(key,map)=>{ if(!map.size){ delete VERN_STORE._pairs[key]; return; } const o={}; map.forEach((n,w)=>{ o[w]=n; }); VERN_STORE._pairs[key]=o; };
+  putPair(vernLang(),VERN_PAIRS);
+  if(fieldApp) putPair(vernLang()+'@'+fieldApp,VERN_PAIRS_APP);
 }
 function vernRebind(){
   LEARNED=vernBucket(vernLang());
   LEARNED_APP=fieldApp?vernBucket(vernLang()+'@'+fieldApp):new Map();
+  VERN_PAIRS=pairBucket(vernLang());
+  VERN_PAIRS_APP=fieldApp?pairBucket(vernLang()+'@'+fieldApp):new Map();
 }
 function vernLoad(){
   VERN_STORE={};
@@ -3218,7 +3274,8 @@ function vernLoad(){
     if(flat&&Object.keys(o).length){ VERN_STORE={en:o}; }   // migrate the v1 flat store
     else if(o&&typeof o==='object') VERN_STORE=o;
     if(!Array.isArray(VERN_STORE._offApps)) VERN_STORE._offApps=[];
-  }catch(_){ VERN_STORE={_offApps:[]}; }
+    if(!VERN_STORE._pairs||typeof VERN_STORE._pairs!=='object') VERN_STORE._pairs={};
+  }catch(_){ VERN_STORE={_offApps:[],_pairs:{}}; }
   vernRebind();
 }
 /** Promoted learned words for the ACTIVE language, strongest first — this app's
@@ -3229,10 +3286,38 @@ function vernPromoted(){
   out.sort((a,b)=>b[1]-a[1]);
   return out.map(x=>x[0]);
 }
+/** Promoted learned two-word pairs for the ACTIVE language, strongest first —
+ *  [["prev word",score],…], same per-app weighting as vernPromoted(). */
+function vernPairPromoted(){
+  const out=[];
+  VERN_PAIRS.forEach((n,k)=>{ if(n>=PAIR_PROMOTE) out.push([k,n+(VERN_PAIRS_APP.get(k)||0)*3]); });
+  out.sort((a,b)=>b[1]-a[1]);
+  return out;
+}
+/** Has the user attested [text] — one word (promoted single-word learning) or
+ *  a two-word "prev word" span (a promoted VERN_PAIRS pair)? The one hook
+ *  both proofread protections (deterministic repeated-word collapse, AI
+ *  post-filter) use to ask "is this the user's own vernacular, not a typo".
+ *  Respects the same gates as writing: off when the master toggle is off or
+ *  this app has the layer paused — an unpromoted/paused word is exactly as
+ *  protected as a word that was never learned. */
+function vernAttested(text){
+  if(CFG.vernacular===false||vernAppOff()) return false;
+  const t=(text||'').toLowerCase().trim();
+  if(!t) return false;
+  const sp=t.indexOf(' ');
+  if(sp<0){
+    const n=(LEARNED.get(t)||0)+(LEARNED_APP.get(t)||0);
+    return n>=VERN_PROMOTE;
+  }
+  if(sp!==t.lastIndexOf(' ')) return false;   // more than two words — not a pair lookup
+  const n=(VERN_PAIRS.get(t)||0)+(VERN_PAIRS_APP.get(t)||0);
+  return n>=PAIR_PROMOTE;
+}
 function vernSave(){
   clearTimeout(vernSaveT);
+  if(!bridge||!bridge.saveLearnedWords) return;   // nothing to schedule a flush toward
   vernSaveT=setTimeout(()=>{
-    if(!bridge||!bridge.saveLearnedWords) return;
     vernFlush();
     try{ bridge.saveLearnedWords(JSON.stringify(VERN_STORE)); }catch(_){}
   },1200);
@@ -3248,7 +3333,11 @@ function acObserveBoundary(){
 }
 let lastAc=null;   // {orig, out, at} of the most recent autocorrect, for revert
 /** Backspace immediately after an autocorrect: restore the word AS TYPED and
- *  learn it hard (two sightings) — the user just told us it wasn't a typo. */
+ *  learn it hard (two sightings) — the user just told us it wasn't a typo.
+ *  Only the FIRST vernObserve call here is a real word boundary for pairing
+ *  purposes (it's the same word either way — pairing it with itself would
+ *  fabricate a "word word" pair the user never actually typed twice); the
+ *  second call passes trackPair=false so it only bumps the word count. */
 function vernMaybeRevert(){
   if(!lastAc||Date.now()-lastAc.at>4000){ lastAc=null; return false; }
   if(!typedBuffer.endsWith(lastAc.out)||typedBuffer.length!==lastAc.bufLen){ return false; }
@@ -3256,18 +3345,42 @@ function vernMaybeRevert(){
   if(bridge){ for(let i=0;i<out.length;i++) bridge.deleteBack(); bridge.commitText(orig); }
   typedBuffer=typedBuffer.slice(0,-out.length)+orig;
   curWord=orig.toLowerCase();
-  vernObserve(curWord); vernObserve(curWord);
+  vernObserve(curWord); vernObserve(curWord,false);
   if(typeof flashMsg==='function') flashMsg('Restored “'+orig+'”');
   refreshSugg();
   return true;
 }
+/** Layer 2 — learned phrasing: record the two-word pair (prevWord, w) the
+ *  same instant a word-boundary word-count observation happens, so pairs
+ *  need no call sites of their own. Gated the same way vernObserve gates
+ *  word-writes (CFG.vernacular / fieldSensitive / vernAppOff, checked by the
+ *  caller before this runs) plus its own sub-toggle, CFG.vernPairs. Unlike
+ *  word-learning there is NO dictionary-membership skip — the whole point of
+ *  reduplication ("different different") is that the individual word is
+ *  perfectly ordinary; it's the REPEATED PAIR that's the user's own pattern.
+ *  Returns true if it mutated a bucket (so the caller knows to persist). */
+function vernObservePair(w){
+  const prev=lastVernWord; lastVernWord=w;
+  if(CFG.vernPairs===false||!prev) return false;
+  const key=prev+' '+w;
+  const n=(VERN_PAIRS.get(key)||0)+1;
+  VERN_PAIRS.set(key,Math.min(n,999));
+  if(fieldApp) VERN_PAIRS_APP.set(key,Math.min((VERN_PAIRS_APP.get(key)||0)+1,999));
+  const evict=(map,cap,keep)=>{ if(map.size>cap){ const es=[...map.entries()].sort((a,b)=>a[1]-b[1]); for(let i=0;i<es.length-keep;i++) map.delete(es[i][0]); } };
+  evict(VERN_PAIRS,PAIR_MAX,500); evict(VERN_PAIRS_APP,PAIR_APP_MAX,500);
+  return true;
+}
 /** Word boundary hit: count the word AS TYPED (pre-autocorrect) in both the
- *  language bucket (promotion) and this app's bucket (ranking). */
-function vernObserve(rawWord){
-  if(CFG.vernacular===false||fieldSensitive||vernAppOff()||!rawWord) return;
+ *  language bucket (promotion) and this app's bucket (ranking), and (unless
+ *  [trackPair] is explicitly false, see vernMaybeRevert above) feed the
+ *  layer-2 pair tracker with the same word. */
+function vernObserve(rawWord,trackPair){
+  if(trackPair===undefined) trackPair=true;
+  if(CFG.vernacular===false||fieldSensitive||vernAppOff()||!rawWord){ if(trackPair) lastVernWord=''; return; }
   const w=rawWord.toLowerCase();
-  if(!VERN_RE.test(w)) return;
-  if(ACTIVE_SET.has(w)&&!LEARNED.has(w)) return;   // dictionary already knows it
+  if(!VERN_RE.test(w)){ if(trackPair) lastVernWord=''; return; }
+  let dirty=trackPair&&vernObservePair(w);
+  if(ACTIVE_SET.has(w)&&!LEARNED.has(w)){ if(dirty) vernSave(); return; }   // dictionary already knows it
   const n=(LEARNED.get(w)||0)+1;
   LEARNED.set(w,Math.min(n,999));
   if(fieldApp) LEARNED_APP.set(w,Math.min((LEARNED_APP.get(w)||0)+1,999));
@@ -3280,14 +3393,18 @@ function vernObserve(rawWord){
   vernSave();
 }
 /** Pushed by the IME on every field start: true for password/no-suggestion
- *  fields, where nothing may be learned. */
-function setFieldSensitive(b){ fieldSensitive=(b===true||b==='true'); }
+ *  fields, where nothing may be learned. Resets the layer-2 pair chain too —
+ *  a pair must never bridge across a sensitive field boundary. */
+function setFieldSensitive(b){ fieldSensitive=(b===true||b==='true'); lastVernWord=''; }
 /** Pushed by the IME on every field start: the app being typed into. Rebinds
- *  the app bucket and re-applies the per-app vernacular pause. */
+ *  the app bucket and re-applies the per-app vernacular pause. Resets the
+ *  pair chain too — the word before a field switch and the word after it
+ *  were never actually adjacent in anything the user typed. */
 function setFieldApp(pkg){
   vernFlush();
   fieldApp=(typeof pkg==='string')?pkg:'';
   vernRebind();
+  lastVernWord='';
   applyDict();
   updateSpaceGlyphs();
 }
@@ -3299,6 +3416,7 @@ function vernToggleApp(){
   if(!Array.isArray(VERN_STORE._offApps)) VERN_STORE._offApps=[];
   const i=VERN_STORE._offApps.indexOf(fieldApp);
   if(i>=0) VERN_STORE._offApps.splice(i,1); else VERN_STORE._offApps.push(fieldApp);
+  lastVernWord='';
   applyDict(); updateSpaceGlyphs();
   if(typeof flashMsg==='function') flashMsg(i>=0?'Vernacular ON in this app':'Vernacular paused in this app');
   if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
@@ -3627,8 +3745,85 @@ function doAiRewrite(tone){
   const text=aiContextText();
   if(!text){ return; }
   aiPending=text;
+  aiPendingTone=tone;               // read by window.onAiRewrite — see aiVernacularGuard
   showAiSheet(null,'AI REWRITE');
   try{ bridge.aiRewrite(text,tone); }catch(e){ onAiError('unavailable'); }
+}
+
+/* ── Layer 2 protection — AI: dialect-erasure guard ─────────────────────
+ * We cannot stop an AI grammar model normalizing dialect toward "standard"
+ * English — that is what these models are trained to do, and there is no
+ * flag that turns it off. What we CAN do is refuse to apply the parts of
+ * that normalization that land on the user's own attested vernacular:
+ * word-diff the model's OUTPUT against the INPUT we actually sent it, and
+ * wherever a changed span REMOVED or REWROTE a promoted vernacular word or
+ * pair, revert just that span back to what the user typed. Everything the
+ * model changed elsewhere (real typos, punctuation, capitalization) still
+ * applies — this is not "reject the whole rewrite", it's span-level.
+ *
+ * Deliberately word-level LCS, not a real NLP diff — "keep it simple and
+ * conservative" per the design brief. When a changed span is ambiguous
+ * (touches ANY attested vernacular at all, even alongside an unrelated real
+ * fix), this favours the user's own input over the model's rewrite. */
+
+/** Word-level LCS diff. Returns an edit script: an array of
+ *  {type:'same'|'del'|'ins', a?, b?} — 'same' carries both (equal) tokens,
+ *  'del' an input-only token, 'ins' an output-only token, in output order. */
+function _diffWords(a,b){
+  const n=a.length,m=b.length;
+  const dp=[];
+  for(let i=0;i<=n;i++) dp.push(new Array(m+1).fill(0));
+  for(let i=n-1;i>=0;i--) for(let j=m-1;j>=0;j--)
+    dp[i][j]=(a[i]===b[j])?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+  const ops=[]; let i=0,j=0;
+  while(i<n&&j<m){
+    if(a[i]===b[j]){ ops.push({type:'same',a:a[i],b:b[j]}); i++; j++; }
+    else if(dp[i+1][j]>=dp[i][j+1]){ ops.push({type:'del',a:a[i]}); i++; }
+    else { ops.push({type:'ins',b:b[j]}); j++; }
+  }
+  while(i<n){ ops.push({type:'del',a:a[i]}); i++; }
+  while(j<m){ ops.push({type:'ins',b:b[j]}); j++; }
+  return ops;
+}
+
+/** [isVern] takes one or two space-joined words (same shape vernAttested
+ *  accepts) and answers "has the user attested this as their own
+ *  vernacular?" — injectable so tests can exercise this pure diff/revert
+ *  logic without the live LEARNED/VERN_PAIRS Maps; defaults to the real
+ *  vernAttested check. Returns [input] unchanged if either side is empty —
+ *  there is nothing to diff, and an empty model reply is an error case
+ *  handled elsewhere (onAiError), not a guard concern. */
+function aiVernacularGuard(input,output,isVern){
+  const attested=isVern||vernAttested;
+  if(!input||!output||input===output) return output;
+  const a=input.match(/\S+/g)||[], b=output.match(/\S+/g)||[];
+  if(!a.length||!b.length) return output;
+  const ops=_diffWords(a,b);
+  const outTokens=[];
+  let aPos=0, hunkDel=[], hunkIns=[], hunkStart=-1;
+  const flush=()=>{
+    if(!hunkDel.length&&!hunkIns.length) return;
+    let revert=false;
+    if(hunkDel.length){
+      const prevWord=a[hunkStart-1]||'', nextWord=a[hunkStart+hunkDel.length]||'';
+      for(let k=0;k<hunkDel.length&&!revert;k++){
+        const w=hunkDel[k];
+        if(attested(w)) revert=true;
+        else if(k===0&&prevWord&&attested(prevWord+' '+w)) revert=true;
+        else if(k===hunkDel.length-1&&nextWord&&attested(w+' '+nextWord)) revert=true;
+        else if(k<hunkDel.length-1&&attested(w+' '+hunkDel[k+1])) revert=true;
+      }
+    }
+    outTokens.push(...(revert?hunkDel:hunkIns));
+    hunkDel=[]; hunkIns=[]; hunkStart=-1;
+  };
+  ops.forEach(op=>{
+    if(op.type==='same'){ flush(); outTokens.push(op.b); aPos++; }
+    else if(op.type==='del'){ if(hunkStart<0) hunkStart=aPos; hunkDel.push(op.a); aPos++; }
+    else { if(hunkStart<0) hunkStart=aPos; hunkIns.push(op.b); }
+  });
+  flush();
+  return outTokens.join(' ');
 }
 
 /** [title] lets the P6.2 proofread flow reuse this same sheet with its own
@@ -3665,6 +3860,12 @@ function hideAiSheet(){ if(aiSheetEl){ aiSheetEl.classList.remove('show'); aiShe
  *     collapsed too — the same tradeoff every mainstream word processor's
  *     "repeated word" check makes; still net-positive since accidental
  *     repeats from a laggy tap/glide are far more common in IME input.
+ *     LAYER 2 EXCEPTION: a doubled word the user has attested as their own
+ *     promoted vernacular PAIR (i.e. "word word" itself, reduplication like
+ *     Indian-English "different different") is left alone — [isAttestedPair]
+ *     is the hook (a word → boolean check), defaulting to the real
+ *     vern-store lookup but overridable so the pure regex logic here can be
+ *     unit-tested without the live LEARNED/VERN_PAIRS Maps.
  *  3. No space wanted before , . ; : ! ? — "Hello , world !" → "Hello, world!"
  *  4. Capitalize the first letter after a sentence end (or start of text)
  *     if it was left lowercase. Skipped entirely in CFG.codeMode — code
@@ -3675,12 +3876,13 @@ function hideAiSheet(){ if(aiSheetEl){ aiSheetEl.classList.remove('show'); aiShe
  * ("3,000"), times ("12:30"), URLs, file paths, and emoticons; the
  * "wrong more often than right" bar isn't met, so it's left alone.
  */
-function deterministicProofread(text){
+function deterministicProofread(text,isAttestedPair){
+  const attested=isAttestedPair||(w=>vernAttested(w+' '+w));
   if(!text) return text;
   let out=text;
   out=out.replace(/[ \t]{2,}/g,' ');
   let prev;
-  do{ prev=out; out=out.replace(/\b(\w+)([ \t]+)\1\b/gi,'$1'); }while(out!==prev);
+  do{ prev=out; out=out.replace(/\b(\w+)([ \t]+)\1\b/gi,(m,word)=>attested(word)?m:word); }while(out!==prev);
   out=out.replace(/[ \t]+([,.;:!?])/g,'$1');
   if(!CFG.codeMode) out=out.replace(/(^\s*|[.!?]\s+)([a-z])/g,(m,p1,p2)=>p1+p2.toUpperCase());
   return out;
@@ -3859,7 +4061,18 @@ function requestComplete(){
 
 /* ── async callbacks invoked from Kotlin (jsCall) ── */
 window.onAiSupport=function(ok){ CFG.aiAvailable=(ok===true||ok==='true'); updateAiUi(); refreshSugg(); };
-window.onAiRewrite=function(text){ showAiSheet(text||''); };
+/** AI backend result funnel (RemoteAi / LocalModelAi / on-device AiEngine —
+ *  see docs/BRIDGE.md's aiRewrite entry — all three route here). Only the
+ *  "grammar" tone gets the layer-2 dialect-erasure guard: rephrase/shorten/
+ *  formal/casual are EXPECTED to substantially rewrite, so there is no
+ *  reasonable "span the model shouldn't have touched" for them — grammar
+ *  is presented as a correctness fix, which is exactly the framing under
+ *  which normalizing a user's own attested vernacular is erasure, not help. */
+window.onAiRewrite=function(text){
+  let out=text||'';
+  if(out&&aiPendingTone==='grammar'&&CFG.vernacular!==false&&aiPending) out=aiVernacularGuard(aiPending,out);
+  showAiSheet(out);
+};
 window.onAiError=function(msg){ if(aiSheetEl){ const b=aiSheetEl.querySelector('.body'); b.classList.add('wait'); b.textContent='Couldn’t rewrite: '+(msg||'try again'); } };
 window.onAiComplete=function(arr){
   let list=[]; try{ list=JSON.parse(arr)||[]; }catch(e){}

@@ -2208,3 +2208,163 @@ already offered 11; the spacebar pull-down gesture (`langSwitch()` in
 and the dictionary already existed for lazy-fetch. Widened to match — see
 `docs/BRIDGE.md`'s `setLang2` table row and the merge changelog entry for
 the exact allow-list.
+
+### 13.6 Layer 2 — learned PHRASING, and what it honestly does not claim
+
+Layer 1 (6e, §13.1) learns individual **words**. The owner's brief for this
+follow-up work drew a sharp, correct line between that and **vernacular
+STRUCTURE** — BEV habitual "be," copula absence, reduplication (Indian
+English "different different") — and was explicit that a keyboard cannot
+model dialect grammar and must not pretend to. This section documents what
+was actually built instead, and is deliberately as clear about the limit as
+about the feature: **this is bigram memorization, not grammar.** It has
+exactly two obligations, both load-bearing on the rest of this section:
+never erase the user's language, and predict it well. Both are pattern-
+matching on the user's own attested two-word sequences; neither involves
+anything that could be called a grammatical rule.
+
+**Storage — `VERN_PAIRS`, same shape as `VERN_STORE`, one level down.** A
+new module-level pair of live Maps in `keyboard.html`, `VERN_PAIRS`/
+`VERN_PAIRS_APP`, mirroring `LEARNED`/`LEARNED_APP` exactly: per-language and
+per-app buckets, the same `vernFlush()`/`vernRebind()`/`vernLoad()` cycle,
+the same eviction shape (`PAIR_MAX`/`PAIR_APP_MAX` = 600, evicting down to
+500 by lowest count when exceeded), the same promotion threshold constant
+value (`PAIR_PROMOTE = 3`, same number as `VERN_PROMOTE` but a distinct
+constant — the two thresholds are allowed to diverge later without one
+accidentally changing the other). Persisted through the *existing*
+`saveLearnedWords`/`learnedWords` bridge pair under a reserved `"_pairs"`
+key inside the same `VERN_STORE` JSON blob — no new bridge surface (see
+`docs/BRIDGE.md`'s layer-2 changelog entry for the exact shape and the
+JSON-size-cap consequence, 65536 → 131072).
+
+**Observation — same boundaries, deliberately no dictionary-overlap skip.**
+A pair `(prevWord, w)` is recorded at exactly the word boundaries
+`vernObserve()` already fires at (space/punctuation/Enter, post-autocorrect
+— see §13.1's table) — no new call sites; the tracking lives inside
+`vernObserve()` itself via a module-level `lastVernWord`, reset to `''`
+whenever a privacy gate fails (`fieldSensitive`, `vernAppOff()`,
+`CFG.vernacular===false`) or the focused field/app changes
+(`setFieldSensitive`/`setFieldApp`), so a pair is never fabricated across a
+sensitive-field or app boundary. Unlike word-learning, pair-learning
+**does not skip words the base dictionary already knows**
+(`vernObservePair()` has no `ACTIVE_SET`/`LEARNED` check at all) — this is
+deliberate and is the whole point: "different" is an entirely ordinary
+dictionary word, so word-layer learning would never flag it, but
+"different different" typed three times is exactly the reduplication
+pattern this layer exists to protect. `vernMaybeRevert()`'s "learn it hard"
+double-call (§13.1) passes `trackPair=false` on its second call so a single
+revert event can't fabricate a same-word self-pair the user never actually
+typed twice in a row.
+
+**Prediction.** `suggestWords(w)` gains a THIRD lead tier, ranked ahead of
+the existing single-word vernacular lead: if the previous committed word
+(`lastVernWord`) plus the current prefix match a promoted pair, that
+continuation leads suggestions — a two-word match is a stronger signal than
+single-word frequency, so it goes first. Same `vernAppOff()` gate as the
+existing word lead; deliberately NOT gated on `CFG.vernacular` at read time
+(same "off pauses new learning, already-learned still works" convention the
+word layer already established, per the Settings hint on both toggles).
+
+**Protection — deterministic.** `deterministicProofread()`'s repeated-word
+collapse (rule 2) now takes an `isAttestedPair` hook — a `word => boolean`
+function asking "has the user attested `(word, word)` as a promoted pair?"
+— defaulting to the real `vernAttested()` check but overridable, which is
+what makes the regex logic itself unit-testable without the live
+`VERN_PAIRS` Map (`tests/vernacular-layer2.test.js`). A doubled word the
+hook confirms is left alone entirely; everything else still collapses
+exactly as before. "The the" still collapses for everyone; "different
+different" survives for a user who has actually typed it enough times to
+promote it — not for a user who hasn't, which is the honest boundary: this
+protects ATTESTED phrasing, not any string that merely looks like
+reduplication.
+
+**Protection — AI (the actual dialect-erasure fix).** This is the part of
+the brief worth restating plainly: an on-device or BYO grammar model WILL
+normalize dialect toward "standard" English, because that is what it is
+trained to do, and there is no setting that turns that off. **This feature
+does not, and cannot, stop that.** What it does instead: `window.onAiRewrite`
+(the single JS funnel every AI backend's result passes through — see
+`docs/BRIDGE.md`'s `aiRewrite` row) word-diffs the model's OUTPUT against
+the INPUT that was actually sent, for the `"grammar"` tone only (rephrase/
+shorten/formal/casual are expected to substantially rewrite — there is no
+sensible "span the model shouldn't have touched" for them). `_diffWords()`
+is a plain word-level LCS diff (`O(n·m)` DP over ≤500-char contexts, so
+trivially cheap) — deliberately not a real NLP diff, per the brief's "keep
+it simple and conservative." `aiVernacularGuard()` walks the resulting edit
+script, groups consecutive non-matching ops into hunks, and for any hunk
+that **removed or rewrote** a span containing a promoted vernacular word OR
+a promoted pair (checking the deleted tokens themselves, plus each hunk
+boundary against its immediate unchanged neighbour, so a pair split across
+a hunk edge is still caught), reverts that WHOLE hunk to the user's
+original input — including any unrelated real fix (a genuine typo
+correction) that happened to land in the same contiguous span. That
+"revert the whole hunk, not just the vernacular token" choice is the
+literal implementation of "when ambiguous, favour the user's own input":
+this feature would rather occasionally leave a real typo uncorrected than
+risk silently keeping a model's erasure of the user's own words. Gated
+behind `CFG.vernacular` at the call site in `doAiRewrite()`/`onAiRewrite`
+(`aiPendingTone` tracks which tone is pending so the guard only ever runs
+for `"grammar"`).
+
+**Settings.** "Learn my phrasing" (`vernacular_pairs_on` pref, default ON)
+sits directly under "Learn my vernacular" in the existing "Your Vernacular"
+section, and the section's hint was extended to state the bigrams-not-
+grammar limit in the user's own words, not just this file's. Turning it off
+stops new pair-learning; already-promoted pairs keep predicting and keep
+their proofread protection (same convention as the master toggle).
+
+**Bug fixed while building this, unrelated to layer 2's own logic but
+directly blocking it from ever taking effect on a real device:**
+`HorizKeebService.buildConfigJson()` — the function the REAL keyboard
+service uses to push `CFG` to `keyboard.html` — never read or emitted
+`vernacular`, `stateGlyphs`, or `tpClickMode` at all, even though
+`KbConfig.kt`'s Settings-preview builder always has. Because
+`keyboard.html`'s `applyConfig()` does `Object.assign(CFG, cfg)`, a key
+that was never in `cfg` simply never overwrites `CFG`'s bundled default —
+so on a real device, `CFG.vernacular` silently stayed at its compiled-in
+default (`true`) forever, meaning **the "Learn my vernacular" Settings
+toggle had zero runtime effect on a real device** (turning it off never
+actually reached JS), and the same was true for the etched-spacebar-glyphs
+and trackpad-click-mode toggles. Found because layer 2's new "Learn my
+phrasing" sub-toggle is specified as "gated by the master vernacular
+toggle," which made the master toggle's own dead wiring immediately
+observable. Fixed by adding the four missing reads (`vernacular`,
+`vernPairs`, `stateGlyphs`, `tpClickMode`) to `buildConfigJson()`, matching
+`KbConfig.kt`. This was a pre-existing bug from BEFORE layer 2 (present
+since whenever the two config builders first diverged, likely the 312f935
+merge — 6e's own `vernacular`/`stateGlyphs`/`tpClickMode` reads only ever
+landed in `KbConfig.kt`, not in the real service's builder), not something
+layer 2 introduced; fixing it here rather than filing it separately was the
+only responsible option, since shipping a second toggle gated on a flag
+that was already silently broken would have compounded rather than
+surfaced the problem.
+
+**What this deliberately does NOT claim, stated plainly for whoever reads
+this next:**
+
+- **No grammar model of any kind.** No parts of speech, no dependency
+  parse, no notion of "habitual be" or "copula" as concepts — just
+  literal two-word string co-occurrence counts.
+- **No generalization.** Learning "different different" teaches nothing
+  about "similar similar" or any other reduplication the user has not
+  personally typed enough times. Every promoted pair is one the user
+  specifically, repeatedly typed — there is no pattern extraction across
+  pairs.
+- **False negatives are the default, not the exception.** A construction
+  the user has used fewer than `PAIR_PROMOTE` (3) times, or is using for
+  the first time, gets no protection at all — this is a memory of
+  attested habits, not a dialect model that recognizes a category.
+- **A false positive is possible and accepted.** Any two words a user
+  happens to type consecutively three times — including an accidental
+  repeat from a laggy tap that the user never noticed and would have
+  wanted corrected — can promote and then resist both proofreaders. This
+  is the same tradeoff `deterministicProofread()`'s original repeated-word
+  rule already accepted for deliberate emphasis ("no no no") — layer 2
+  narrows, rather than eliminates, that false-positive surface.
+- **The AI guard can lose a real fix.** As described above, a hunk that
+  mixes an attested word with an unrelated genuine correction reverts
+  the whole hunk. This is the accepted cost of "favour the user's input
+  when ambiguous" rather than a defect to fix by making the diff finer-
+  grained — a finer-grained diff risks accepting a *rewrite* of the
+  vernacular token disguised as a nearby "fix," which is the actual
+  failure mode this feature exists to prevent.

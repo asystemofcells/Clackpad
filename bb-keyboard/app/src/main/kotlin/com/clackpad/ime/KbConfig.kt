@@ -137,8 +137,12 @@ object KbConfig {
         // method (a hard redeclaration, not a mergeable conflict). 6e won on
         // substance — per-language and per-app buckets, a promotion threshold,
         // dictionary-overlap skipping — and P6.1's stricter privacy predicates
-        // were grafted onto it instead. See ARCHITECTURE_NOTES.md §12.
+        // were grafted onto it instead. See ARCHITECTURE_NOTES.md §13.
         val vernacular   = p.getBoolean("vernacular_on", true)
+        // Layer 2 — learned PHRASING ("Learn my phrasing", its own sub-pref,
+        // gated client-side on vernacular above by CFG.vernacular). See
+        // ARCHITECTURE_NOTES.md §13 for the design and honest limits.
+        val vernPairs    = p.getBoolean("vernacular_pairs_on", true)
         val stateGlyphs  = p.getBoolean("state_glyphs", false)
         val tpClickMode  = (p.getString("tp_click_mode", "") ?: "")
             .let { if (it == "mouse" || it == "shortcuts") it else "" }
@@ -169,7 +173,7 @@ object KbConfig {
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +
             """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","portCursor":"$portCursor","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"editIcon":$editIcon,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"keySound":"$keySound","keyStyle":"$keyStyle","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","quickPullFx":"$quickPullFx","glyphBright":$glyphBright,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":true,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,"reducedMotion":$reducedMotion,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
-            """"lang2":"$lang2","vernacular":$vernacular,"stateGlyphs":$stateGlyphs,"tpClickMode":"$tpClickMode","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","clipExpiry":"$clipExpiry",""" +
+            """"lang2":"$lang2","vernacular":$vernacular,"vernPairs":$vernPairs,"stateGlyphs":$stateGlyphs,"tpClickMode":"$tpClickMode","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","clipExpiry":"$clipExpiry",""" +
             """"localProofread":$localProof,"touchCal":$touchCal,"recoveryWindow":"$recoveryWin",""" +
             // P8 — hard-coded false/2, like "chinEdit":true above: there is no IME
             // window to float in the Settings live preview or the home showcase, and

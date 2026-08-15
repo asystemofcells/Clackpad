@@ -1241,12 +1241,21 @@ class SettingsActivity : Activity() {
             "and autocorrect stops \"fixing\" it. Your language is language, not slang to be stamped out. " +
             "Everything stays on this device. Nothing is learned in password fields, in private/incognito " +
             "browser tabs, or in any app you've marked private under Privacy.", d))
+        add(hint("Being honest about what this can't do: it cannot learn your GRAMMAR — no keyboard " +
+            "can model habitual \"be,\" dropped copulas, or reduplication (\"different different\") as " +
+            "rules. What it CAN do is remember the exact word pairs you actually type often enough to " +
+            "count as yours, lead suggestions with them, and refuse to let deterministic proofreading " +
+            "or AI \"Fix grammar\" erase them — we can't stop a model from normalizing dialect, so " +
+            "instead we decline to apply the normalization where it touches your own attested words " +
+            "or pairs.", d))
         add(hint("The lexicon is kept per language, and each app builds its own voice: what you type " +
             "most in an app leads that app's suggestions. Quick toggles live on the spacebar — " +
             "flick UP to pause/resume your vernacular in the current app, pull DOWN to switch the " +
             "second suggestion language on and off.", d))
         add(boolCar("Learn my vernacular", "vernacular_on", true, d,
             "Off pauses learning everywhere; words already learned keep working. Tap a learned word below to forget it."))
+        add(boolCar("Learn my phrasing", "vernacular_pairs_on", true, d,
+            "Also learns two-word constructions you actually use — not grammar (no keyboard can model that), just the pairs you type enough that they lead your suggestions and survive proofreading, like reduplication (\"different different\") or your own turns of phrase. Needs \"Learn my vernacular\" above to be on; already-learned pairs keep working if you turn this off."))
         add(boolCar("Etched spacebar glyphs", "state_glyphs", false, d,
             "Pulling the spacebar already slides the cap aside to reveal each direction's glyph. " +
             "Turn this on to ALSO etch the language pair (EN\u00b7HI) and vernacular \u2731 " +
@@ -3286,7 +3295,12 @@ class SettingsActivity : Activity() {
                     // anyway; everything else never legitimately needs them.
                     "s" -> {
                         val raw = it.getString("v")
-                        val cap = if (k == "learned_words" || k == "chin_stickers" || k == "snippets") 65536 else 4096
+                        // "learned_words" cap kept in sync with HorizKeebService.saveLearnedWords's
+                        // 131072 (raised for layer 2's "_pairs" key — see that kdoc) — an import
+                        // capped lower than what a device can actually save would truncate a
+                        // valid exported blob into invalid JSON, silently dropping ALL learned
+                        // vernacular (words AND phrasing) on re-import, not just the overflow.
+                        val cap = if (k == "learned_words") 131072 else if (k == "chin_stickers" || k == "snippets") 65536 else 4096
                         e.putString(k, raw.replace(Regex("[\\u0000-\\u0008\\u000B-\\u001F]"), "").take(cap))
                     }
                 }

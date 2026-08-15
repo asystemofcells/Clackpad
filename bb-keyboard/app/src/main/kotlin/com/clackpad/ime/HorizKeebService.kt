@@ -1461,16 +1461,30 @@ class HorizKeebService : InputMethodService() {
 
         /* ── Your Vernacular (6e) — on-device learned lexicon ── */
 
-        /** The learned personal lexicon as a JSON object {word: count}. */
+        /** The learned personal lexicon as a JSON object {word: count}, plus (as
+            of layer 2) a reserved "_pairs" key holding the same shape one level
+            deeper for two-word phrasing — see ARCHITECTURE_NOTES.md §13. Kotlin
+            never parses this beyond "is it a JSON object" (below); the shape is
+            entirely keyboard.html's contract. */
         @JavascriptInterface
         fun learnedWords(): String = prefs().getString("learned_words", "{}") ?: "{}"
 
         /** Persist the learned lexicon. Validated as a JSON object and size-capped
             so a misbehaving page can't bloat prefs. On-device only — this never
-            leaves SharedPreferences. */
+            leaves SharedPreferences.
+            Cap raised 65536 → 131072 for layer 2 (VERN_PAIRS): the "_pairs"
+            key roughly doubles a heavy multi-app user's typical payload (pair
+            keys are two words, and per-app buckets accumulate across every app
+            ever typed in, not just the currently-focused one — see keyboard.html's
+            vernFlush()), so the old cap stopped comfortably covering a realistic
+            heavy-use case once pairs existed, not just an adversarial one. Still
+            a firm, silently-enforced ceiling, not an attempt at a true unbounded
+            store — SettingsActivity's backup/restore import cap for this same
+            pref must be kept in sync (see NON_PORTABLE_PREFS-adjacent code in
+            SettingsActivity.importConfigFrom's "s" branch). */
         @JavascriptInterface
         fun saveLearnedWords(json: String) {
-            if (json.length > 65536) return
+            if (json.length > 131072) return
             if (runCatching { org.json.JSONObject(json) }.isFailure) return
             prefs().edit().putString("learned_words", json).apply()
         }
@@ -1632,8 +1646,9 @@ class HorizKeebService : InputMethodService() {
         // the bundled dictionary already knows, per-app weighted ranking, and real
         // in-keyboard UX) and lives above. P6.1's stricter privacy predicates were
         // not discarded — they were grafted onto 6e's gate; see [isSensitiveField].
-        // PersonalDict.kt is deleted. ARCHITECTURE_NOTES.md §12 has the full
-        // side-by-side and the reasoning.
+        // PersonalDict.kt is deleted. ARCHITECTURE_NOTES.md §13 has the full
+        // side-by-side and the reasoning (also layer 2 — learned phrasing,
+        // built on top of this same store under the "_pairs" reserved key).
 
         // ── My GIFs — local, import-your-own (no network) ──────────────────────
 
@@ -4323,6 +4338,22 @@ class HorizKeebService : InputMethodService() {
         val personalize  = p.getBoolean("personalize_on", true)   // P6.1 — learn from committed words
         val localProof   = p.getBoolean("proofread_on", true)     // P6.2 — deterministic proofread chip
         val touchCal     = p.getBoolean("touch_cal_on", true)     // P6.4 — adaptive touch calibration
+        // 6e/layer-2 — Your Vernacular. BUG FIX (found while building layer 2,
+        // see docs/ARCHITECTURE_NOTES.md §13): this buildConfigJson() — the one
+        // the REAL keyboard uses — never read or emitted these four keys at
+        // all, even though KbConfig.kt's Settings-preview builder always has.
+        // keyboard.html's CFG object therefore silently kept its bundled
+        // defaults (vernacular/vernPairs/tpClickMode) forever on a real
+        // device: the "Learn my vernacular" / "Learn my phrasing" Settings
+        // toggles had ZERO runtime effect (Object.assign(CFG,cfg) never
+        // touches a key that was never in cfg), and stateGlyphs/tpClickMode
+        // likewise never left their compiled-in defaults. Read from the SAME
+        // prefs KbConfig.kt already reads so both builders agree.
+        val vernacular   = p.getBoolean("vernacular_on", true)
+        val vernPairs    = p.getBoolean("vernacular_pairs_on", true)
+        val stateGlyphs  = p.getBoolean("state_glyphs", false)
+        val tpClickMode  = (p.getString("tp_click_mode", "") ?: "")
+            .let { if (it == "mouse" || it == "shortcuts") it else "" }
         // P8.1 — typed-content recovery window ("off"|"60s"|"5m", default "off").
         // Unlike clipExpiry above, JS DOES act on this one: it picks between the
         // Recovery tab's live list and its "turn this on in Settings" explainer.
@@ -4343,6 +4374,7 @@ class HorizKeebService : InputMethodService() {
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,"clipExpiry":"$clipExpiry",""" +
             """"personalize":$personalize,"localProofread":$localProof,"touchCal":$touchCal,"recoveryWindow":"$recoveryWin",""" +
+            """"vernacular":$vernacular,"vernPairs":$vernPairs,"stateGlyphs":$stateGlyphs,"tpClickMode":"$tpClickMode",""" +
             // P8 — deliberately the RUNTIME floatActive, not the float_mode pref:
             // JS uses this to suppress one-handed mode, and that suppression must
             // match what is actually on screen (the pref can be on while policy —

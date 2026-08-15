@@ -2182,3 +2182,79 @@ until run.
        blocks vernacular learning the same way — same union predicate,
        same acceptance bar as §"Phase 2 — privacy hardening"'s P2.1/P2.4
        sections above, now also covering this feature.
+
+## 12. Layer 2 — learned phrasing
+
+`docs/ARCHITECTURE_NOTES.md` §13.6 has the full design and — just as
+important — the honest limits: this is two-word memorization of what the
+user has actually typed, not a grammar model. Nothing below should be read
+as "the keyboard understands dialect grammar" — it doesn't, and isn't meant
+to. Prereqs: same as §"Phase 6 — typing intelligence"'s P6.1 section
+above (a debug build, Settings ▸ Typing ▸ Your Vernacular visible).
+
+1. [ ] **Settings toggle exists and is correctly gated.** Settings ▸ Typing
+       ▸ Your Vernacular → confirm "Learn my phrasing" appears directly
+       under "Learn my vernacular," defaults ON, and its hint states the
+       bigrams-not-grammar limit honestly (not "learns your grammar" or
+       similar overclaim).
+2. [ ] **A reduplicated pair is learned and leads suggestions.** In an
+       ordinary app, type a distinctive two-word sequence you wouldn't
+       normally type (e.g. a made-up phrase like "zeb zeb" or reduplicate
+       an uncommon word) at least 3 times across separate sentences, each
+       ending with a space/punctuation. Then type the first word alone and
+       start the second word's first letter → confirm the learned
+       continuation appears, and leads ahead of ordinary same-prefix
+       suggestions (per §13.6, pair leads rank ahead of the single-word
+       vernacular lead).
+3. [ ] **"Learn my phrasing" OFF stops NEW pairs, but not already-learned
+       ones.** Turn the toggle off, type a NEW distinctive pair 3+ times →
+       confirm it does NOT later lead suggestions. Turn it back on, confirm
+       a pair learned in step 2 (before it was turned off) still predicts.
+4. [ ] **Deterministic proofread (✓) protects an attested pair.** With the
+       ✓ proofread button available (see §"Phase 6"'s P6.2 section for how
+       to get it visible), type a sentence with your attested pair from
+       step 2 doubled back-to-back if applicable, or more directly: type
+       "different different" 3+ times elsewhere to promote it, then in a
+       fresh field type `I found different different things and the the
+       cat sat.` and tap ✓ → confirm the preview shows `the the` collapsed
+       to `the` but `different different` left untouched. This is the
+       literal "different different survives, the the still collapses"
+       acceptance bar from the design brief.
+5. [ ] **AI "Fix grammar" no longer rewrites attested vernacular.** This is
+       the headline device check for this whole layer — the JS/Kotlin
+       logic is covered by `tests/vernacular-layer2.test.js`'s AI-guard
+       tests, but the end-to-end path (real model output through the
+       actual guard through actual insertion) is device-only. On a device
+       where the ✦ AI button is available (Gemini Nano-eligible chipset,
+       or BYO/local-model AI configured — see §"Phase 6"'s P6.3 section):
+       promote a vernacular word or pair (e.g. type "finna" 3+ times, or a
+       reduplicated pair, until it's promoted — watch for the "Learned
+       “finna”" flash), then type a sentence using it with a nearby genuine
+       error, e.g. `I finna go their tommorow`, and tap ✦ → "Fix grammar".
+       - [ ] Confirm the preview sheet's result still contains "finna" (not
+             rewritten to "going to" or dropped) — the attested word
+             survived the model's normalization.
+       - [ ] Separately confirm an UNRELATED nearby typo in the same text
+             (e.g. "their"→"there", "tommorow"→"tomorrow") — if it landed
+             in a separate hunk from "finna" — still got fixed. If your
+             test phrase put the typo immediately adjacent to "finna" in
+             one contiguous span, the WHOLE span may revert instead (see
+             §13.6's "the AI guard can lose a real fix" limit) — try a
+             phrase with the typo further from the vernacular word to
+             confirm typos still get fixed in the normal case.
+       - [ ] Turn "Learn my vernacular" OFF (the master toggle) and repeat
+             with a fresh word — confirm the guard does NOT protect an
+             unpromoted/unattested word (nothing to attest, nothing to
+             protect) and that the guard code path itself is skipped
+             (`CFG.vernacular` gate).
+6. [ ] **Private/incognito fields: no pair learning, no crash.** Focus a
+       password field or incognito tab, type a would-be pair 3+ times →
+       confirm no "Learned" flash for a pair and it never predicts
+       elsewhere afterward (same acceptance bar as §11 item 3 above,
+       extended to pairs).
+7. [ ] **No typing-latency regression.** Sustained fast typing with "Learn
+       my phrasing" ON shows no change in touch→char latency versus it
+       OFF — pair tracking rides the same word-boundary events word
+       learning already uses, so this should be a no-op path performance-
+       wise; worth a real device confirmation per this file's standing
+       "never regress typing latency" bar.
