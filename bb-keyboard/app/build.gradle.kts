@@ -107,4 +107,12 @@ dependencies {
     // .task model fully on-device, on a wide range of phones (no flagship AICore
     // required). Optional: only exercised once the user downloads a model.
     implementation("com.google.mediapipe:tasks-genai:0.10.24")
+
+    // Model-catalogue coverflow (task #18) — first JVM unit tests this project
+    // has ever had (see app/src/test/kotlin/.../ModelFitVerdictTest.kt). Only
+    // ModelFitVerdict.kt/ModelCatalogue.isTaskCompatible are exercised this
+    // way: both are deliberately Android-free pure functions, so a plain
+    // JUnit4 run needs nothing more than this one test-scoped dependency —
+    // no Robolectric, no instrumentation, no emulator.
+    testImplementation("junit:junit:4.13.2")
 }

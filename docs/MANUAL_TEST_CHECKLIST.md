@@ -2258,3 +2258,92 @@ above (a debug build, Settings ▸ Typing ▸ Your Vernacular visible).
        learning already uses, so this should be a no-op path performance-
        wise; worth a real device confirmation per this file's standing
        "never regress typing latency" bar.
+
+## 13. Model catalogue coverflow (task #18)
+
+`docs/ARCHITECTURE_NOTES.md` §14 has the full design — read it first,
+especially §14.3 (the GGUF-vs-`.task` format mismatch) and §14.7 (what's
+unit-tested vs. device-only). None of the checks below have been run on a
+real device; everything here is unverified per this file's standing rule.
+Prereqs: a debug build, Settings ▸ AI ("Downloadable On-device Model"
+section is already there today — the coverflow sits above it as "One-Click
+Models").
+
+1. [ ] **Coverflow renders 7 tiles.** Settings ▸ AI → confirm a horizontally
+       scrollable row of tiles appears under "One-Click Models", one per
+       official-release entry (Qwen2.5-1.5B/3B/7B, Gemma-3-4B, Llama-3.1-8B,
+       Qwen3-14B, Phi-4-14B) — the "abliterated" siblings and the two
+       null-`downloadUrl` placeholder entries from Nooz's catalogue must NOT
+       appear (§14.2's filter).
+2. [ ] **Centered tile is visibly larger/brighter than the side tiles**, and
+       scrolling smoothly rescales tiles as they cross the center, snapping
+       the nearest tile to center when you lift your finger.
+3. [ ] **Every tile is honestly marked "Not usable by Clackpad yet."** Per
+       §14.3, this is the expected/correct state for every tile in the
+       bundled catalogue today (all `.gguf`, none `.task`) — this is NOT a
+       bug. Confirm no tile shows a "Download" button; each instead shows a
+       "Why not?" button.
+4. [ ] **"Why not?" opens an honest explanation.** Tap it (or tap the tile
+       itself) → confirm the dialog names the actual reason (GGUF vs. a
+       `.task` bundle Clackpad's engine needs), not a vague "unavailable,"
+       and shows the entry's HF source repo.
+5. [ ] **Size and estimated min-RAM are still shown** on an incompatible
+       tile (context, even though the verdict badge itself is replaced by
+       the incompatibility notice) — spot-check one tile's numbers against
+       `ai-catalogue/models.json`'s `sizeBytes` for that `id` (e.g.
+       Qwen2.5-1.5B-instruct-q4 = 1,100,000,000 bytes → "1.0 GB").
+6. [ ] **Every tile is TalkBack-focusable with a full label.** Enable
+       TalkBack, swipe through the AI section → confirm each tile is
+       reachable as one focus stop and announces name, size, and state in
+       that order (not three separate unlabeled sub-elements, not silent).
+7. [ ] **Plain taps work with no swipe required.** With TalkBack OFF, tap a
+       tile that is NOT currently centered (e.g. one near the scroll edge)
+       → confirm its action (today: the "why not" dialog) fires from that
+       single tap, without first needing to scroll it to center.
+8. [ ] **The end-to-end download/enable flow (device-only, needs a real
+       `.task`-compatible entry — none exist in the bundled catalogue
+       today, see §14.3/§14.7).** To exercise this without waiting on a
+       Nooz catalogue update: temporarily rename one small entry's
+       `hfFile`/`downloadUrl` in a local copy of
+       `models_catalogue.json` to end in `.task` (do NOT commit this — it's
+       a test-only edit; the file stays a `.gguf` in reality and would still
+       fail to load, so this only exercises the DOWNLOAD/UI plumbing, not
+       real inference), reinstall, and:
+       - [ ] Confirm that tile now shows a real verdict badge (fits
+             comfortably / tight / won't fit, matching your device's actual
+             RAM/storage) and a "Download" button instead of "Why not?".
+       - [ ] Tap Download → confirm a dialog shows the size and a note
+             about using Wi-Fi/mobile data, with Download/Cancel buttons.
+       - [ ] Confirm → confirm the SAME progress line the pre-existing
+             manual "Model URL" flow shows (percent + MB) appears on the
+             tile itself, and the on-keyboard network-activity dot lights
+             while it's in flight (§P2.5b precedent).
+       - [ ] Tap the tile's Cancel button mid-download → confirm the
+             `DownloadManager` job actually stops (check the system
+             Downloads/notification list, not just the UI), the partial
+             `.part` file is removed, the network-activity dot turns back
+             off within ~1s, and the tile returns to a "Download" state
+             (not stuck "Downloading…").
+       - [ ] Let a download complete → confirm `localmodel_enabled` turns
+             on automatically (Settings ▸ AI's "Use my downloaded model"
+             toggle should now read ON without you touching it) and that
+             tile now shows "Downloaded — active" with a "Delete model"
+             button, matching §14.5.
+       - [ ] Tap "Delete model" → confirm the file is gone
+             (`LocalModelAi.isDownloaded()` false — the pre-existing manual
+             flow's own "Delete model" button, if visible, should also now
+             read "not downloaded") and the tile returns to a fresh
+             "Download" state.
+9. [ ] **Space exhaustion is honest.** On a device (or after filling
+       storage) where free space is under ~500 MB + a tile's size, confirm
+       that tile's verdict reads "Won't fit" (not "Tight") even if the
+       device has plenty of RAM — §14.4's storage-is-an-absolute-gate rule.
+       If you can't easily fill a real device's storage, this is also
+       covered by `ModelFitVerdictTest.kt`'s
+       `verdict is WONT_FIT on storage alone even with unlimited RAM` case
+       — treat that as the automated proxy for this check.
+10. [ ] **No typing-latency regression.** The coverflow only builds when
+        Settings ▸ AI is opened (not on every keystroke/keyboard frame) —
+        confirm ordinary typing in another app shows no change in
+        touch→char latency with this change present versus a build without
+        it, per this file's standing "never regress typing latency" bar.

@@ -58,6 +58,10 @@ class SettingsActivity : Activity() {
     private val ACCENT = Color.parseColor("#8E7BFF")
     private val HINT   = Color.parseColor("#8E7BFF")
     private val RED    = Color.parseColor("#E5484D")
+    // Same amber already used for the "Amber" colorway swatch (§carSelect) —
+    // reused here for the model coverflow's "tight fit" verdict so it reads
+    // as this app's one warning colour, not a second unrelated one.
+    private val AMBER  = Color.parseColor("#FFA43D")
 
     private var preview: WebView? = null
     private var previewReady = false
@@ -65,6 +69,13 @@ class SettingsActivity : Activity() {
     private lateinit var contentHolder: LinearLayout
     private var density = 1f
     private var currentSection: String? = null
+    // Model coverflow (task #18) — tracks the one in-flight DownloadManager
+    // job so a tile's Cancel button can find it, and so a stale poll loop
+    // (see pollModelDownload's `currentDownloadId != id` guard) recognizes
+    // a cancelled/superseded download and stops itself within one tick
+    // instead of polling a removed download forever.
+    private var currentDownloadId: Long? = null
+    private var currentDownloadCatalogueId: String? = null
 
     private fun notifyChanged() = refreshPreview()
 
@@ -1442,6 +1453,10 @@ class SettingsActivity : Activity() {
         add(hint("Three ways to power the AI tools: Gemini Nano built into supported phones (many Pixels and flagships), your own API key for any OpenAI-compatible service, or a downloadable open-source model that runs fully on-device.", d))
         add(hint("On-device AI runs entirely on your device; no text leaves it. The optional setting below is the only thing that can use the network.", d))
 
+        add(sectionHeader("One-Click Models", d))
+        add(hint("A bundled, offline snapshot of Nooz's open-source model catalogue (github.com/mbaliga/nooz, ai-catalogue/models.json) — nothing here is fetched over the network; the list only updates when a Clackpad update ships a newer snapshot. Tap any tile for details.", d))
+        add(buildModelCoverflow(d))
+
         add(sectionHeader("Bring Your Own AI", d))
         add(hint("Off by default. Switch it on and enter your own OpenAI-compatible endpoint + key to power Rewrite & Complete on ANY device (even without on-device AI). Text is sent ONLY to the endpoint you set, ONLY when you tap an AI action. Your key is stored on this device only and never shared with us.", d))
         add(boolCar("Use my own AI endpoint", "byo_enabled", false, d, "Routes AI Rewrite & Complete to your endpoint instead of on-device."))
@@ -1502,8 +1517,18 @@ class SettingsActivity : Activity() {
         }.start()
     }
 
-    /** Download a .task model via DownloadManager into app-specific external storage. */
-    private fun downloadModel(url: String, statusTv: TextView) {
+    /**
+     * Download a .task model via DownloadManager into app-specific external
+     * storage. [onSuccess], when given, runs once the file lands and BEFORE
+     * the shared "Model downloaded." toast/`showSection("ai")` refresh —
+     * the model-coverflow tiles (task #18) pass one that persists which
+     * catalogue entry was chosen and flips `localmodel_enabled` on, so the
+     * routing in `HorizKeebService.aiRewrite`/`aiComplete` can use it right
+     * away. The existing manual "Model URL (.task)" + "Download model"
+     * button (unchanged) omits it, so its own behaviour — leave
+     * `localmodel_enabled` for the user to flip themselves — is untouched.
+     */
+    private fun downloadModel(url: String, statusTv: TextView, onSuccess: (() -> Unit)? = null) {
         if (url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
             toast("Enter a valid model URL first."); return
         }
@@ -1523,6 +1548,7 @@ class SettingsActivity : Activity() {
             setAllowedOverMetered(true); setAllowedOverRoaming(true)
         }
         val id = runCatching { dm.enqueue(req) }.getOrElse { toast("Couldn't start download."); return }
+        currentDownloadId = id
         statusTv.setTextColor(ACCENT)
         // P2.5b — light the on-keyboard network indicator for the span of this
         // download. DownloadManager runs it out-of-process, so there's no
@@ -1536,16 +1562,22 @@ class SettingsActivity : Activity() {
         val stopIndicatorOnce: () -> Unit = {
             if (!indicatorStopped) { indicatorStopped = true; NetworkIndicator.stop() }
         }
-        pollModelDownload(dm, id, statusTv, stopIndicatorOnce)
+        pollModelDownload(dm, id, statusTv, stopIndicatorOnce, onSuccess)
     }
 
     private fun pollModelDownload(
-        dm: android.app.DownloadManager, id: Long, statusTv: TextView, onDone: () -> Unit
+        dm: android.app.DownloadManager, id: Long, statusTv: TextView, onDone: () -> Unit,
+        onSuccess: (() -> Unit)? = null
     ) {
-        if (currentSection != "ai" || !statusTv.isAttachedToWindow) {
-            // Gave up tracking this download (user navigated away) — stop the
-            // indicator rather than risk it getting stuck lit forever; we can
-            // no longer observe whether DownloadManager itself is still going.
+        if (currentSection != "ai" || !statusTv.isAttachedToWindow || currentDownloadId != id) {
+            // Gave up tracking this download — either the user navigated away
+            // (can no longer observe whether DownloadManager itself is still
+            // going), or `currentDownloadId` no longer matches `id` because a
+            // model-coverflow tile's Cancel button cleared it (task #18) or a
+            // newer download superseded this one. Either way stop the
+            // indicator rather than risk it getting stuck lit forever, and
+            // stop rescheduling rather than poll a cancelled/superseded
+            // download forever.
             onDone(); return
         }
         val q = android.app.DownloadManager.Query().setFilterById(id)
@@ -1559,13 +1591,17 @@ class SettingsActivity : Activity() {
                 android.app.DownloadManager.STATUS_SUCCESSFUL -> {
                     reschedule = false
                     onDone()
+                    currentDownloadId = null; currentDownloadCatalogueId = null
                     val part = java.io.File(getExternalFilesDir(null), "models/local.task.part")
                     val dest = LocalModelAi.modelFile(this)
                     runCatching { if (dest.exists()) dest.delete(); part.renameTo(dest); LocalModelAi.reset() }
-                    statusTv.text = "Status: ready"; toast("Model downloaded."); showSection("ai")
+                    statusTv.text = "Status: ready"
+                    if (onSuccess != null) onSuccess() else toast("Model downloaded.")
+                    showSection("ai")
                 }
                 android.app.DownloadManager.STATUS_FAILED -> {
                     reschedule = false; onDone()
+                    currentDownloadId = null; currentDownloadCatalogueId = null
                     statusTv.text = "Status: download failed"; statusTv.setTextColor(RED)
                 }
                 else -> {
@@ -1576,7 +1612,314 @@ class SettingsActivity : Activity() {
             }
         }
         c?.close()
-        if (reschedule) statusTv.postDelayed({ pollModelDownload(dm, id, statusTv, onDone) }, 800)
+        if (reschedule) statusTv.postDelayed({ pollModelDownload(dm, id, statusTv, onDone, onSuccess) }, 800)
+    }
+
+    // ── Model coverflow (task #18): Nooz catalogue → one-click tiles ──────────
+    // Native views only (HorizontalScrollView + a scroll listener that scales
+    // the centred tile up and dims the sides — no external library, per house
+    // style). Every tile is directly tappable regardless of scroll position
+    // (no gesture-only interaction) and is a single focusable node with a
+    // full contentDescription. Feeds the EXACT SAME `downloadModel`/
+    // `pollModelDownload` above that the pre-existing manual "Model URL
+    // (.task)" flow uses — no new download subsystem. See
+    // docs/ARCHITECTURE_NOTES.md's "Model catalogue" section for the full
+    // design writeup (provenance, thresholds, what "usable" means today).
+
+    private fun deviceTotalRamBytes(): Long {
+        val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+        val info = android.app.ActivityManager.MemoryInfo()
+        runCatching { am.getMemoryInfo(info) }
+        return info.totalMem
+    }
+
+    private fun deviceAvailableStorageBytes(): Long = runCatching {
+        val dir = getExternalFilesDir(null) ?: filesDir
+        android.os.StatFs(dir.path).availableBytes
+    }.getOrDefault(0L)
+
+    /** Is [entryId]'s download currently in flight (tracked via the shared
+     *  [currentDownloadId]/[currentDownloadCatalogueId] fields)? Guarded on
+     *  `currentDownloadId != null` so a stale `currentDownloadCatalogueId`
+     *  left over from a failed `enqueue()` never reads as "downloading". */
+    private fun isDownloadingEntry(entryId: String): Boolean =
+        currentDownloadId != null && currentDownloadCatalogueId == entryId
+
+    /** Is [entryId] the catalogue entry currently set as Clackpad's local
+     *  model (persisted on a successful coverflow download — see
+     *  [downloadModel]'s `onSuccess` doc)? */
+    private fun isActiveEntry(entryId: String): Boolean =
+        LocalModelAi.isDownloaded(this) && prefs.getString("localmodel_catalogue_id", "") == entryId
+
+    private fun buildModelCoverflow(d: Float): View {
+        val entries = ModelCatalogue.loadTiles(this)
+        if (entries.isEmpty()) {
+            return hint("No catalogue entries are bundled in this build.", d)
+        }
+        val totalRam = deviceTotalRamBytes()
+        val availableStorage = deviceAvailableStorageBytes()
+
+        val tileW = (172 * d).toInt()
+        val tileH = (256 * d).toInt()
+        val gap = (12 * d).toInt()
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val tiles = ArrayList<View>()
+        entries.forEachIndexed { i, entry ->
+            val verdict = ModelFitVerdict.verdict(entry.sizeBytes, totalRam, availableStorage)
+            val tile = buildModelTile(entry, verdict, d)
+            row.addView(tile, LinearLayout.LayoutParams(tileW, tileH).apply {
+                if (i > 0) marginStart = gap
+            })
+            tiles.add(tile)
+        }
+        val scrollV = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            addView(row)
+            contentDescription = "Model catalogue, ${entries.size} models. Swipe or tap a model to see details."
+        }
+        // Centre the first/last tile once we know the scroll view's own
+        // width, then scale/dim by distance-from-centre on every scroll tick
+        // (dragging OR a snap animation both fire onScrollChange). A plain
+        // tap works at ANY scroll position — see buildModelTile — so none of
+        // this is required to use the picker, only to give it the coverflow
+        // look the task asked for.
+        val minScale = 0.82f
+        val minAlpha = 0.55f
+        fun updateScale() {
+            val center = scrollV.scrollX + scrollV.width / 2
+            tiles.forEach { t ->
+                val tileCenter = t.left + t.width / 2
+                val dist = Math.abs(tileCenter - center).toFloat()
+                val range = (tileW / 2 + gap).toFloat().coerceAtLeast(1f)
+                val f = (1f - (dist / range)).coerceIn(0f, 1f)
+                val scale = minScale + (1f - minScale) * f
+                t.scaleX = scale; t.scaleY = scale
+                t.alpha = minAlpha + (1f - minAlpha) * f
+            }
+        }
+        val snapRunnable = Runnable {
+            var best: View? = null; var bestDist = Int.MAX_VALUE
+            val center = scrollV.scrollX + scrollV.width / 2
+            tiles.forEach { t ->
+                val dist = Math.abs((t.left + t.width / 2) - center)
+                if (dist < bestDist) { bestDist = dist; best = t }
+            }
+            best?.let { t ->
+                val target = (t.left + t.width / 2) - scrollV.width / 2
+                scrollV.smoothScrollTo(target.coerceAtLeast(0), 0)
+            }
+        }
+        scrollV.setOnScrollChangeListener { _, _, _, _, _ ->
+            updateScale()
+            scrollV.removeCallbacks(snapRunnable)
+            scrollV.postDelayed(snapRunnable, 140)
+        }
+        scrollV.post {
+            val pad = ((scrollV.width - tileW) / 2).coerceAtLeast(0)
+            scrollV.setPadding(pad, 0, pad, 0)
+            updateScale()
+        }
+        return scrollV
+    }
+
+    private fun rowLabelValue(label: String, value: String, d: Float): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(TextView(this@SettingsActivity).apply {
+                text = label; textSize = 11.5f; setTextColor(SUB)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = value; textSize = 11.5f; setTextColor(FG)
+            })
+            setPadding(0, (2 * d).toInt(), 0, 0)
+        }
+
+    private fun tileButton(label: String, bg: Int, d: Float, onTap: () -> Unit): View =
+        TextView(this).apply {
+            text = label; textSize = 12.5f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            background = GradientDrawable().apply { cornerRadius = 10 * d; setColor(bg) }
+            setPadding((8 * d).toInt(), (8 * d).toInt(), (8 * d).toInt(), (8 * d).toInt())
+            isClickable = true; isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (8 * d).toInt() }
+            setOnClickListener { onTap() }
+        }
+
+    /** contentDescription requirement (task #18 §5): name, size, verdict —
+     *  always in that order so TalkBack reads a consistent shape tile to
+     *  tile, plus enough state that a screen-reader user never needs to see
+     *  the tile's own colour-coded badge to know what's going on. */
+    private fun tileContentDescription(
+        entry: ModelCatalogue.Entry, verdict: ModelFitVerdict.Verdict, compatible: Boolean,
+        active: Boolean, downloading: Boolean, blockedByOtherDownload: Boolean
+    ): String {
+        val sizeStr = ModelFitVerdict.humanBytes(entry.sizeBytes)
+        val stateStr = when {
+            downloading -> "Downloading now"
+            active -> "Downloaded, set as your local model"
+            !compatible -> "Not usable by Clackpad yet, needs a different file format"
+            blockedByOtherDownload -> "Waiting — another model is downloading"
+            else -> ModelFitVerdict.label(verdict)
+        }
+        return "${entry.name}, ${sizeStr}, ${stateStr}. Double-tap for details."
+    }
+
+    private fun buildModelTile(
+        entry: ModelCatalogue.Entry, verdict: ModelFitVerdict.Verdict, d: Float
+    ): View {
+        val compatible = entry.taskCompatible
+        val downloading = isDownloadingEntry(entry.id)
+        val active = isActiveEntry(entry.id)
+        // Guard against two tiles' downloads racing for the same destination
+        // path (`LocalModelAi.modelFile`/its `.part` file is a single fixed
+        // location — see §14.5). Another entry's download in flight blocks
+        // THIS tile's Download action, rather than silently letting a second
+        // DownloadManager job start against the same file.
+        val blockedByOtherDownload = !downloading && currentDownloadId != null
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((12 * d).toInt(), (14 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 16 * d
+                setColor(Color.parseColor("#15151C"))
+                if (active) setStroke((1.5f * d).toInt().coerceAtLeast(1), ACCENT)
+            }
+            isClickable = true; isFocusable = true
+        }
+        card.addView(TextView(this).apply {
+            text = entry.name; textSize = 14.5f; setTypeface(null, Typeface.BOLD)
+            setTextColor(FG); maxLines = 3
+        })
+        val metaBits = listOfNotNull(entry.params, entry.quant).joinToString(" · ")
+        if (metaBits.isNotBlank()) card.addView(TextView(this).apply {
+            text = metaBits; textSize = 11.5f; setTextColor(SUB)
+            setPadding(0, (2 * d).toInt(), 0, (6 * d).toInt())
+        })
+        card.addView(rowLabelValue("Size", ModelFitVerdict.humanBytes(entry.sizeBytes), d))
+        card.addView(rowLabelValue("Min RAM (est.)", ModelFitVerdict.humanBytes(ModelFitVerdict.estimateMinRamBytes(entry.sizeBytes)), d))
+
+        val verdictColor = when {
+            !compatible -> SUB
+            verdict == ModelFitVerdict.Verdict.FITS_COMFORTABLY -> ACCENT
+            verdict == ModelFitVerdict.Verdict.TIGHT -> AMBER
+            else -> RED
+        }
+        card.addView(TextView(this).apply {
+            text = if (compatible) ModelFitVerdict.label(verdict) else "Not usable by Clackpad yet"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(verdictColor)
+            setPadding(0, (8 * d).toInt(), 0, 0)
+        })
+        val statusTv = TextView(this).apply {
+            text = when {
+                downloading -> "Downloading…"
+                active -> "Downloaded — active"
+                !compatible -> "GGUF file — needs a .task bundle"
+                blockedByOtherDownload -> "Another model is downloading…"
+                else -> "Not downloaded"
+            }
+            textSize = 11f; setTextColor(SUB)
+            setPadding(0, (4 * d).toInt(), 0, 0)
+        }
+        card.addView(statusTv)
+        card.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 0, 1f)
+        })
+
+        when {
+            downloading -> card.addView(tileButton("Cancel", Color.parseColor("#3A3550"), d) {
+                cancelModelDownload(entry.id, statusTv)
+            })
+            active -> card.addView(tileButton("Delete model", RED, d) { deleteActiveModel() })
+            !compatible -> card.addView(tileButton("Why not?", Color.parseColor("#241F3E"), d) {
+                showIncompatibleInfoDialog(entry)
+            })
+            blockedByOtherDownload -> card.addView(tileButton("Please wait…", Color.parseColor("#241F3E"), d) {
+                toast("Another model is downloading — wait for it to finish, or cancel it, first.")
+            })
+            else -> card.addView(tileButton("Download", Color.parseColor("#241F3E"), d) {
+                confirmAndDownload(entry, statusTv)
+            })
+        }
+
+        card.contentDescription = tileContentDescription(entry, verdict, compatible, active, downloading, blockedByOtherDownload)
+        card.setOnClickListener {
+            when {
+                downloading -> cancelModelDownload(entry.id, statusTv)
+                active -> deleteActiveModel()
+                !compatible -> showIncompatibleInfoDialog(entry)
+                blockedByOtherDownload ->
+                    toast("Another model is downloading — wait for it to finish, or cancel it, first.")
+                else -> confirmAndDownload(entry, statusTv)
+            }
+        }
+        return card
+    }
+
+    private fun confirmAndDownload(entry: ModelCatalogue.Entry, statusTv: TextView) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Download ${entry.name}?")
+            .setMessage(
+                "Size: ${ModelFitVerdict.humanBytes(entry.sizeBytes)}. This downloads over Wi-Fi or " +
+                "mobile data/roaming (whichever you're on) — connect to Wi-Fi first if you'd rather not " +
+                "use mobile data for a file this size. The model runs fully on-device once downloaded; " +
+                "nothing in it is ever sent anywhere. Clackpad keeps one local model at a time, so this " +
+                "replaces any local model you already have."
+            )
+            .setPositiveButton("Download") { _, _ ->
+                currentDownloadCatalogueId = entry.id
+                prefs.edit().putString("localmodel_url", entry.downloadUrl).apply()
+                downloadModel(entry.downloadUrl, statusTv) {
+                    prefs.edit()
+                        .putBoolean("localmodel_enabled", true)
+                        .putString("localmodel_catalogue_id", entry.id)
+                        .apply()
+                    toast("${entry.name} downloaded and set as your local model.")
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun cancelModelDownload(entryId: String, statusTv: TextView) {
+        if (!isDownloadingEntry(entryId)) return
+        val id = currentDownloadId ?: return
+        val dm = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
+        runCatching { dm.remove(id) }
+        runCatching { java.io.File(getExternalFilesDir(null), "models/local.task.part").delete() }
+        // Clearing this is the actual cancel signal: the next poll tick (at
+        // most 800ms away — see pollModelDownload) sees `currentDownloadId
+        // != id`, stops the network indicator, and stops rescheduling itself.
+        currentDownloadId = null
+        currentDownloadCatalogueId = null
+        statusTv.text = "Status: cancelled"; statusTv.setTextColor(SUB)
+        toast("Download cancelled.")
+        reRenderSection()
+    }
+
+    private fun deleteActiveModel() {
+        LocalModelAi.reset()
+        LocalModelAi.modelFile(this).delete()
+        prefs.edit().putBoolean("localmodel_enabled", false).remove("localmodel_catalogue_id").apply()
+        notifyChanged(); toast("Model deleted."); showSection("ai")
+    }
+
+    private fun showIncompatibleInfoDialog(entry: ModelCatalogue.Entry) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle(entry.name)
+            .setMessage(
+                "Not usable by Clackpad yet.\n\n" +
+                "This is a .gguf file (for the llama.cpp runtime). Clackpad's on-device model engine " +
+                "(MediaPipe LLM Inference) only loads \".task\" bundles, so downloading this file " +
+                "would not work — Clackpad won't offer a broken download.\n\n" +
+                (entry.hfRepo?.let { "Source: $it\n\n" } ?: "") +
+                (entry.note.takeIf { it.isNotBlank() }?.let { "Nooz's note: $it" } ?: "")
+            )
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     /** A labelled text field for the bring-your-own-AI config (key field is masked). */

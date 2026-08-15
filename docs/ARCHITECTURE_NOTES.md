@@ -2368,3 +2368,247 @@ this next:**
   grained — a finer-grained diff risks accepting a *rewrite* of the
   vernacular token disguised as a nearby "fix," which is the actual
   failure mode this feature exists to prevent.
+
+---
+
+## 14. Model catalogue coverflow (task #18)
+
+Nooz (`mbaliga/nooz`, a sibling repo/org — recon done against a local
+checkout at `/workspace/mbaliga/nooz`) publishes `ai-catalogue/models.json`,
+a hand-curated, periodically-updated list of downloadable open-source AI
+models with real, individually-verified download mirrors. This task wires
+that catalogue into Clackpad's Settings "AI" section as a horizontally
+scrolling, coverflow-style row of tiles under a new "One-Click Models"
+header, above the pre-existing (unchanged) manual "Model URL (.task)" +
+"Download model" / "Import a .task file…" controls.
+
+### 14.1 What got bundled, and why nothing is fetched at runtime
+
+`bb-keyboard/app/src/main/assets/models_catalogue.json` is a byte-for-byte
+copy of Nooz's `ai-catalogue/models.json` (schema, `_note`, and all 22
+`models` entries untouched), plus four Clackpad-added, `_`-prefixed
+provenance fields (`_clackpadSource`, `_clackpadFetchedAt`,
+`_clackpadRefreshNote`, `_clackpadUsageNote`) — the same underscore
+convention Nooz's own schema uses for its CI-internal `_lastProbeStatus`
+field, so a consumer of the raw JSON knows at a glance which fields are
+opaque metadata rather than part of the documented catalogue contract.
+
+This is a **bundled, offline snapshot**, not a live fetch, and that is a
+hard requirement, not a preference: Clackpad's own "no new network egress"
+rule and Nooz's own `ai-catalogue/README.md` "Consumer contract" (a
+catalogue refresh must be an explicit, human-reviewed action, never
+automatic/background) point at the same answer. `scripts/refresh_model_
+catalogue.sh <path-to-local-nooz-checkout>` is the one supported way to pull
+a newer snapshot — a human runs it by hand, reviews the diff, and commits
+it; it is not wired into Gradle, CI, or the app itself in any way. No new
+file in this task appears in `scripts/audit_network_calls.sh`'s allowlist,
+because none of them open a network connection — `ModelCatalogue.kt` only
+ever does `ctx.assets.open(...)`, a local-file read.
+
+### 14.2 What Clackpad actually shows as tiles (the filter, and why)
+
+`ModelCatalogue.loadTiles()` reads the bundled JSON and keeps only entries
+where:
+
+- **`kind == "LLM_GGUF"`.** Clackpad's local-model feature is text
+  rewrite/complete only. Nooz's catalogue also lists `SD_IMAGE` (Stable
+  Diffusion checkpoints) and `TTS_ONNX` (Kokoro text-to-speech) entries —
+  both are real, useful models for Nooz's own apps, but irrelevant to
+  anything Clackpad does; showing them in a picker for AI text tools would
+  only confuse, not help.
+- **`policySafe == true`.** Nooz's catalogue pairs most official/licensed
+  releases with an "abliterated" (uncensored community remix) sibling.
+  `policySafe` is, per Nooz's own README, "the closest thing to a license
+  signal" in the schema. Clackpad's one-click picker defaults to the safe
+  half only — nothing elsewhere in the AI section asks the user to opt into
+  that distinction, so a picker that's supposed to be a safe, one-tap
+  default shouldn't quietly offer both side by side.
+- **`downloadUrl != null`.** Two entries (`qwen3-4b-instruct-q4`,
+  `gemma3-4b-q4`) are intentionally left without a verified mirror by
+  Nooz's own honesty rules (never guess a URL). Nothing to download, so no
+  tile.
+
+At the time this was written, that leaves **7 tiles**: the official
+Qwen2.5-1.5B/3B/7B, Gemma-3-4B, Llama-3.1-8B, Qwen3-14B, and Phi-4-14B
+instruct releases.
+
+### 14.3 The format mismatch, and what "usable by Clackpad yet" means
+
+This is the central honesty problem this task exists to solve rather than
+paper over. Clackpad's `LocalModelAi` wraps **MediaPipe LLM Inference**
+(`com.google.mediapipe:tasks-genai`), which loads a **`.task` bundle** —
+tokenizer plus converted weights, produced by MediaPipe's own conversion
+tooling. Every entry in Nooz's `ai-catalogue` today is a **raw `.gguf`**
+file, meant for **llama.cpp** (the runtime Nooz's own `core/inference`
+module runs via a JNI binding). These are not interchangeable: pointing
+`LlmInference.createFromOptions` at a `.gguf` file does not work. Clackpad
+does not have a llama.cpp runtime, and this task deliberately does not add
+one — "no new deps without strong justification" and "the tiles feed the
+existing path" are both explicit hard constraints on this work.
+
+Rather than let a tile's Download button silently produce an unusable file
+(a successful `DownloadManager` job followed by a model that will never
+load), every tile computes real per-entry format compatibility:
+
+```
+ModelCatalogue.Entry.taskCompatible
+  = (hfFile ?: downloadUrl ?: "").substringBefore('?').substringBefore('#')
+      .endsWith(".task", ignoreCase = true)
+```
+
+This is a genuine file-extension check on the entry's own data, not a
+hardcoded `false` — `ModelCatalogueTest.kt` exercises it directly. Today it
+evaluates `false` for all 7 tiles (they're all `.gguf`), so every tile
+honestly shows **"Not usable by Clackpad yet"** with a "Why not?" button
+that opens a short explanation (the format mismatch, in plain language,
+plus the entry's `hfRepo`/Nooz's own `note` for provenance) instead of a
+Download button. Tapping "Download" never appears as an option for an
+incompatible entry — there is no path in this UI that starts a doomed
+download.
+
+The size / minimum-RAM / fit-verdict numbers are still computed and shown
+on an incompatible tile (useful context — "here's what it would take if it
+worked"), but the verdict badge itself is replaced by the incompatibility
+notice, since that's the actually-blocking fact.
+
+**If Nooz's catalogue is ever refreshed with a genuine `.task`-format
+entry**, `refresh_model_catalogue.sh` picks it up as plain data and
+`taskCompatible` starts evaluating `true` for that entry automatically —
+no code change needed. That entry would then show a real Download button,
+go through `confirmAndDownload()` → the exact same `SettingsActivity.
+downloadModel()`/`pollModelDownload()` the pre-existing manual "Model URL"
+flow already uses (same `NetworkAudit`/`NetworkIndicator` wiring, same
+`DownloadManager` job, same `scripts/audit_network_calls.sh` allowlist
+entry — nothing new), and on success would persist `localmodel_catalogue_id`
++ flip `localmodel_enabled = true` so `HorizKeebService.aiRewrite`/
+`aiComplete`'s existing routing picks it up immediately. **This path is
+implemented and exercised by the unit tests around its pure pieces, but —
+because no real catalogue entry qualifies today — the end-to-end
+download/enable flow itself has never been run against a real network
+download.** See `docs/MANUAL_TEST_CHECKLIST.md` for how to verify it by
+hand (temporarily editing the bundled JSON's `hfFile` extension for a small
+entry) rather than claiming it works from code review alone.
+
+### 14.4 Fit-verdict thresholds — provenance, stated plainly
+
+`ModelFitVerdict.kt` (zero Android imports, JVM-unit-tested in
+`ModelFitVerdictTest.kt`) computes a three-state verdict — **fits
+comfortably / tight / won't fit** — from a model's `sizeBytes`, the
+device's total RAM, and free storage:
+
+- **Storage is an absolute gate, checked first**: `availableStorageBytes -
+  sizeBytes >= 500 MB` (a fixed safety margin). If a model can't even be
+  downloaded and kept with headroom to spare, the verdict is `WONT_FIT`
+  regardless of RAM. **This 500 MB margin is borrowed verbatim from Nooz's
+  own `StorageBudget.canDownload` default** (`core/inference/.../
+  ModelManager.kt`) — real, shipped prior art to borrow from.
+- **RAM is then checked against an estimated minimum**: `estimateMinRam =
+  ceil(sizeBytes * 1.2) + 512 MB`. **These three numbers — the 1.2×
+  multiplier, the 512 MB flat overhead, and the 1.5× "comfortable" factor
+  below — are Clackpad's own estimate, NOT borrowed from Nooz.** This is
+  stated explicitly because Nooz's own recon was explicit that no RAM check
+  exists anywhere in its codebase (grepped `LocalLlamaProvider.kt` too,
+  nothing) and there is no `ram` field in its `models.json` schema — there
+  was nothing to borrow. The reasoning behind each number:
+  - `1.2×`: a Q4-quantized GGUF's weights load into RAM at roughly 1:1 with
+    their on-disk size; llama.cpp-style inference then needs headroom on
+    top for the KV cache, activation buffers, and the loader itself, which
+    community reports for 4-bit quants commonly put at 15–30% over the raw
+    file size. 1.2× is the middle of that range, not the optimistic end.
+  - `512 MB`: a flat allowance for the OS + this app's own baseline
+    footprint, present whether or not a model is loaded.
+  - `1.5×` (of the estimated minimum) is the "comfortably" line — enough
+    slack that background apps/the OS aren't fighting the model for memory
+    and risking an OOM kill.
+  These are deliberately round and deliberately rounded **up** — the
+  design bias throughout is "never claim something fits when it might
+  not," matching this task's own framing that an honest "won't fit" beats
+  an optimistic guess that fails on-device.
+- `totalRamBytes >= comfortableAt` → **FITS_COMFORTABLY**;
+  `totalRamBytes >= minRam` → **TIGHT**; otherwise **WONT_FIT**.
+
+Real device numbers come from `ActivityManager.MemoryInfo.totalMem` and
+`StatFs(getExternalFilesDir(null)).availableBytes` — both read fresh each
+time the "ai" section (re)renders, in `SettingsActivity.
+deviceTotalRamBytes()`/`deviceAvailableStorageBytes()`. Neither is a
+network call, and neither reads across app boundaries.
+
+### 14.5 One-click flow, single-model-slot constraint
+
+Clackpad's `LocalModelAi` has always stored exactly one local model at a
+fixed path (`getExternalFilesDir(null)/models/local.task`) — this task does
+not add multi-model storage (that would be a genuinely new subsystem, out
+of scope). Tapping "Download" on a tile therefore **replaces** whatever
+local model was previously downloaded, exactly like the pre-existing
+"Re-download model" button already did; the confirm dialog says so
+explicitly, alongside the download size and a note that it uses whatever
+connection (Wi-Fi or mobile data/roaming) is currently active, matching the
+pre-existing manual flow's own `setAllowedOverMetered(true)`/
+`setAllowedOverRoaming(true)` behavior (unchanged).
+
+`SettingsActivity.downloadModel()` gained one new, optional,
+backward-compatible parameter: `onSuccess: (() -> Unit)? = null`. The
+pre-existing manual "Model URL (.task)" button omits it (unchanged
+behavior: the user must still flip "Use my downloaded model" themselves
+after a manual download). The coverflow's `confirmAndDownload()` passes a
+callback that persists which catalogue entry was chosen
+(`localmodel_catalogue_id` pref) and flips `localmodel_enabled = true` on
+success, so `HorizKeebService.aiRewrite`/`aiComplete`'s existing routing
+(`RemoteAi` → `LocalModelAi` → `AiEngine`) picks up the new model
+immediately — no bridge changes, no new routing logic, the existing
+precedence order is untouched.
+
+**Cancel** reuses the same `currentDownloadId`/`currentDownloadCatalogueId`
+fields the poll loop already tracks: clearing `currentDownloadId` is itself
+the cancel signal — `pollModelDownload()`'s existing "give up" guard was
+extended from `currentSection != "ai" || !statusTv.isAttachedToWindow` to
+also check `currentDownloadId != id`, so the next poll tick (≤800ms later)
+notices the mismatch, stops the network indicator via the existing
+`onDone`/`stopIndicatorOnce` mechanism, and stops rescheduling itself — no
+new polling loop, no risk of polling a removed `DownloadManager` job
+forever. **Delete** reuses the exact same logic the pre-existing "Delete
+model" button already had (`LocalModelAi.reset()` + delete the model file +
+clear `localmodel_enabled`), now also clearing `localmodel_catalogue_id`.
+
+### 14.6 Coverflow UI — native views, no library
+
+`SettingsActivity.buildModelCoverflow()` is a `HorizontalScrollView` around
+a horizontal `LinearLayout` of fixed-size tile views — no new dependency, no
+`RecyclerView`, no `ViewPager2`, matching this file's own existing
+"programmatic views only" convention. A `View.OnScrollChangeListener`
+(API 23+, `minSdk` is 28 so always available) recomputes each tile's
+scale/alpha by distance from the scroll view's current center on every
+scroll tick, and — debounced 140ms after the last scroll event — animates
+`smoothScrollTo` the nearest tile's center, giving the "centered tile
+scaled up, side tiles smaller/dimmed, snaps into place" coverflow look with
+nothing beyond stock `View` APIs.
+
+Every tile is directly tappable **at any scroll position** — the whole card
+has a single `OnClickListener` that dispatches to the right action for its
+current state (confirm-download / cancel / delete / "why not usable"
+info), so nothing requires a swipe-to-center gesture first; per task
+requirement #5, this satisfies "must also work with plain taps." Each tile
+is `isFocusable = true` with a single `contentDescription` in a fixed
+"name, size, state. Double-tap for details." shape (`tileContentDescription
+()`), covering the accessibility requirement without introducing a new
+role/label convention beyond what `FloatChromeView.kt`/
+`FallbackKeyboardView.kt` already establish elsewhere in this codebase.
+
+### 14.7 What's unit-tested vs. what's device-only
+
+`ModelFitVerdict.kt` is entirely free of Android imports by design — every
+threshold, edge case (exact boundary values, storage-as-absolute-gate,
+zero-size input), and the human-readable byte formatter are covered by
+plain JUnit4 tests in `ModelFitVerdictTest.kt`, runnable with `./gradlew
+testDebugUnitTest` and no emulator. `ModelCatalogue.isTaskCompatible()` —
+the other genuinely pure piece of this task's logic — is covered the same
+way in `ModelCatalogueTest.kt`. `ModelCatalogue.parseTiles()`/`loadTiles()`
+themselves are NOT unit-tested: they parse `org.json`, which is a
+stub-that-throws class on this project's plain-JVM test classpath (no
+Robolectric in this project, and adding it purely to test a small JSON
+filter wasn't judged worth a new test-only framework dependency) — that
+parse/filter path is exercised by the app actually running instead. The
+coverflow's scroll/scale/snap mechanics, the confirm/cancel/delete dialogs,
+and — because no real catalogue entry is `taskCompatible` today — the
+actual end-to-end download flow triggered from a tile, are all device-only
+and unverified by any automated test; see `docs/MANUAL_TEST_CHECKLIST.md`.
