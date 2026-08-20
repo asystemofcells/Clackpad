@@ -369,21 +369,43 @@ Still open after the follow-up:
   per-mode key-identity ambiguity a non-standard row would introduce
   (adaptive row) — both real, scoped-out extensions, not oversights. See
   `docs/ARCHITECTURE_NOTES.md` §10.4.
-- **`targetSdk` 36 bump (P3.2)** — left at 34 by default; the plan reserves the
-  decision behind a 🛑 (compliance/store-listing consequences). The
-  `OnBackInvokedCallback` migration landed in `SettingsActivity` as part of
-  Phase 3 (SDK-gated, API 33+, registered alongside the existing
-  `onBackPressed()` fallback), independent of the targetSdk decision, per the
-  plan's own "implement the callback path either way" instruction — but it's
-  dormant in this build: the system only dispatches to a registered
-  `OnBackInvokedCallback` when `android:enableOnBackInvokedCallback` is `true`
-  in the manifest, which stays unset (defaults to `false` at `targetSdk` 34)
-  and is bundled with this same reserved targetSdk-36 decision, not flipped
-  independently. `GameActivity`/`TypingGameActivity` needed no changes (no
-  existing back override; default finish() behavior is preserved
-  automatically under predictive back). `HorizKeebService`'s tools/AI panels
-  have no back-wiring, before or after — confirmed nothing to migrate there
-  (see `docs/MANUAL_TEST_CHECKLIST.md` P3.2 for the full investigation).
+- **~~`targetSdk` 36 bump (P3.2)~~ — DONE.** The 🛑 the plan reserved this
+  behind was a timing call, and Play made it for us: from **2026-08-31** no
+  app update may target below 36 (extension window to 2026-11-01). `compileSdk`
+  and `targetSdk` are now 36 in both `:app` and `:llama-native`, which forced
+  AGP 8.3.2 → 8.13.2 and Gradle 8.6 → 8.14.3 (AGP 8.3 cannot compile against
+  API 36; AGP 8.13 needs Gradle ≥ 8.13). The three targeting behavior changes
+  that come with it:
+  - **Predictive back is now live.** `android:enableOnBackInvokedCallback` is
+    `true` in the manifest, so the `OnBackInvokedCallback` Phase 3 registered
+    defensively in `SettingsActivity` stopped being dormant and became the only
+    back path on API 33+ — at `targetSdk` 36 `onBackPressed()` is no longer
+    called at all and `KEYCODE_BACK` is not dispatched. Phase 3's read that
+    `GameActivity`/`TypingGameActivity` need no changes held up (no back
+    override; default finish() is preserved automatically), as did the finding
+    that `HorizKeebService`'s tools/AI panels have nothing to migrate. One
+    correction to the Phase 3 code: the exit branch no longer re-enters
+    `super.onBackPressed()` from inside the callback — see the kdoc on
+    `performBackNavigation`.
+  - **Edge-to-edge is mandatory** and Android 15's
+    `windowOptOutEdgeToEdgeEnforcement` escape hatch is disabled on Android 16
+    devices. Each Activity now consumes its own insets via
+    `SystemBarInsets.kt`; `TypingGameActivity` also moved off
+    `Theme.DeviceDefault.Light.DarkActionBar`, whose ActionBar lives in the
+    decor where content-level inset padding cannot reach it. The IME service is
+    deliberately not a client of any of this — it is not an Activity.
+  - **Large-screen orientation overrides — accepted, not worked around.** At
+    `targetSdk` 36 `android:screenOrientation` is ignored on displays ≥ sw600dp,
+    so `GameActivity`'s `portrait` lock no longer holds on tablets and unfolded
+    foldables. Left as-is on purpose: the documented opt-out
+    (`PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY`) is already announced as
+    dead at API 37, so taking it would buy one release of nothing and leave
+    debt behind. `GameActivity` already declares
+    `configChanges="orientation|screenSize"`, so it reflows rather than
+    recreating, and Clackpad is a phone keyboard — phones are under sw600dp and
+    are unaffected. **Untested on a real large-screen device** (no tablet in the
+    loop); if `game.html` turns out to assume portrait, that is the thing to
+    fix, not the manifest.
 - **Cloud sync / accounts / any new network egress** — explicit "do not
   build" in the plan (§9, §P7.5). Not on the table regardless of other
   instructions.

@@ -27,7 +27,8 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.HorizKeeb"
-        android:supportsRtl="false">
+        android:supportsRtl="false"
+        android:enableOnBackInvokedCallback="true">
 
         <!-- Clackpad Config is the app's landing screen (launcher). No action bar:
              the screen draws its own logo + title. -->
@@ -50,11 +51,13 @@
             </intent-filter>
         </activity>
 
+        <!-- No action bar: like Config, this screen draws its own title. See the
+             Theme.HorizKeeb.Typing comment in res/values/themes.xml. -->
         <activity
             android:name=".TypingGameActivity"
             android:label="Typing Speed Test"
             android:exported="false"
-            android:theme="@android:style/Theme.DeviceDefault.Light.DarkActionBar" />
+            android:theme="@style/Theme.HorizKeeb.Typing" />
 
         <activity
             android:name=".GameActivity"

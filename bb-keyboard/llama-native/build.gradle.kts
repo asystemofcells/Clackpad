@@ -15,7 +15,7 @@ plugins {
 // before being wired into :app (real compile, real measured .so size).
 android {
     namespace = "com.clackpad.ime.llama"
-    compileSdk = 34
+    compileSdk = 36
 
     // Pinned rather than "whatever's on the machine" — this is the first
     // native (NDK/CMake) build in this project, and Nooz's own comment on the

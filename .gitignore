@@ -5,6 +5,10 @@ bb-keyboard/app/build/
 bb-keyboard/captures/
 bb-keyboard/.idea/
 bb-keyboard/local.properties
+# Kotlin Gradle plugin's per-build session scratch dir. New with the toolchain
+# bump that came along with targetSdk 36 (AGP 8.13 / Gradle 8.14.3) — older
+# KGP did not create it, which is why it appears untracked out of nowhere.
+bb-keyboard/.kotlin/
 
 # :llama-native's CMake/NDK build output — .cxx/ in particular contains the
 # FULL llama.cpp source tree fetched at build time via CMake FetchContent

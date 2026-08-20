@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "com.clackpad.ime"
-    compileSdk = 34
+    compileSdk = 36
     // Pinned so :app's own native-lib packaging step (stripping debug symbols
     // from every merged .so, including :llama-native's) uses the SAME NDK
     // that :llama-native's build.gradle.kts pins for its actual compile —
@@ -18,7 +18,13 @@ android {
     defaultConfig {
         applicationId = "com.clackpad.ime"
         minSdk = 28          // Android 9 — covers RedMagic 11 Pro
-        targetSdk = 34
+        // Android 16. Google Play requires targetSdk 36 for all new app
+        // updates from 2026-08-31 (extension window to 2026-11-01). The three
+        // targeting behavior changes this pulls in — mandatory edge-to-edge,
+        // predictive back on by default, and large-screen orientation
+        // overrides — are each handled explicitly; see the P3.2 notes in
+        // docs/REMAINING.md and the inset/back wiring in SettingsActivity.
+        targetSdk = 36
         versionCode = 1
         versionName = "0.9.0"
         // MediaPipe ships native libs for every ABI; real phones are arm only, so
@@ -146,7 +152,21 @@ dependencies {
 
     // Google Play Billing — one-time "Clackpad Pro" unlock. `play` only: the
     // `foss` flavor's BillingManager stub has no billing flow to launch.
-    "playImplementation"("com.android.billingclient:billing-ktx:7.1.1")
+    // v9 rather than the minimum-compliant v8: Play retires each major after two
+    // years, so v8 would put us straight back here on 2026-08-31's successor
+    // deadline (2027-08-31) while v9 runs to 2028-08-31. The only call-site cost
+    // over v8 is nil — both share the v8 `QueryProductDetailsResult` callback
+    // shape that replaced v7's raw `List<ProductDetails>` (see BillingManager).
+    //
+    // `billing`, NOT `billing-ktx`, and that is load-bearing: billing-ktx 9.1.0
+    // is built against Kotlin 2.3.0 and its metadata is unreadable to this
+    // project's Kotlin 2.1.0, which hard-fails compilation. BillingManager never
+    // touched the ktx surface in the first place — it is entirely callback-based
+    // Java API — so the core artifact is a strict subset of what was in use, and
+    // dropping -ktx costs nothing while avoiding a whole-project Kotlin bump.
+    // If the coroutine extensions are ever genuinely wanted, the Kotlin version
+    // has to move first.
+    "playImplementation"("com.android.billingclient:billing:9.1.0")
 
     // Downloadable on-device LLM (MediaPipe LLM Inference). Runs a user-downloaded
     // .task model fully on-device, on a wide range of phones (no flagship AICore

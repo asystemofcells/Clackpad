@@ -9,10 +9,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.view.View
-import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 /**
  * Clackpad "Culture" — a typing-survival showcase that uses the on-screen
@@ -29,16 +30,22 @@ class GameActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Immersive, full-bleed playfield.
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_FULLSCREEN,
-            WindowManager.LayoutParams.FLAG_FULLSCREEN
-        )
-        window.decorView.systemUiVisibility =
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-            View.SYSTEM_UI_FLAG_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        //
+        // FLAG_FULLSCREEN and View.SYSTEM_UI_FLAG_* are both no-ops from
+        // Android 11 and are ignored outright once the app targets 36, so the
+        // intent is expressed through WindowInsetsController instead. This is
+        // the one screen that WANTS to extend under the bars, so unlike the
+        // other Activities it takes no inset padding — edge-to-edge
+        // enforcement is a no-op here by design, not an oversight.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            // The IMMERSIVE_STICKY equivalent: a swipe reveals the bars as a
+            // transient overlay that auto-hides, so a stray edge swipe mid-run
+            // never permanently resizes the playfield.
+            systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
 
         web = WebView(this).apply {
             settings.javaScriptEnabled = true

@@ -74,9 +74,14 @@ class BillingManager(
                     .setProductType(BillingClient.ProductType.INAPP)
                     .build()))
             .build()
-        client.queryProductDetailsAsync(params) { result, list ->
+        // Billing v8+ hands the callback a QueryProductDetailsResult rather than
+        // v7's bare List<ProductDetails> — the one breaking change on the v7→v9
+        // path for this class. `unfetchedProductList` (the other half of the new
+        // result) is deliberately ignored: a miss here just means no price, which
+        // is already the graceful-degradation case [priceText] documents.
+        client.queryProductDetailsAsync(params) { result, productDetailsResult ->
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                productDetails = list.firstOrNull()
+                productDetails = productDetailsResult.productDetailsList.firstOrNull()
                 priceText = productDetails?.oneTimePurchaseOfferDetails?.formattedPrice
             }
         }

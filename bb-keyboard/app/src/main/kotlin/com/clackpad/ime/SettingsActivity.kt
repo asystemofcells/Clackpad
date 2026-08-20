@@ -145,6 +145,16 @@ class SettingsActivity : Activity() {
         rootFrame = root
         setContentView(root)
 
+        // Edge-to-edge (mandatory from targetSdk 36 — see SystemBarInsets.kt).
+        // Inset `outer`, NOT `root`: the black root and the animated asterisk
+        // backdrop are meant to bleed under the status/nav bars, and only the
+        // actual content column — the scrolling section list and the docked
+        // preview keyboard — needs to sit clear of them. includeIme stays false
+        // because this window suppresses the system IME outright (see the
+        // SOFT_INPUT_STATE_ALWAYS_HIDDEN call above); asking for the IME inset
+        // here would reserve space for a keyboard that never shows.
+        outer.padForSystemBars()
+
         showHome()
 
         if (intent?.action == Intent.ACTION_VIEW) intent?.data?.let { importConfigFrom(it) }
@@ -157,13 +167,15 @@ class SettingsActivity : Activity() {
         // OnBackPressedDispatcher compatibility shim isn't available; the raw
         // platform android.window.OnBackInvokedCallback (API 33+) is the correct
         // idiomatic path for this class shape. Registered defensively behind an
-        // SDK gate; onBackPressed() below remains the sole active path on API <33
-        // AND, as of this phase, on API 33+ too — the system only ever dispatches
-        // to a registered OnBackInvokedCallback when the app opts in via the
-        // android:enableOnBackInvokedCallback manifest attribute, which is left
-        // unset (defaults to false at targetSdk 34) and is bundled with the same
-        // reserved targetSdk-36 decision noted in docs/REMAINING.md. So this is
-        // forward-looking/defensive work only — no behavior change this phase.
+        // SDK gate; onBackPressed() below remains the active path on API <33.
+        //
+        // As of the targetSdk-36 bump this callback is LIVE on API 33+: the
+        // manifest now sets android:enableOnBackInvokedCallback="true" (it had
+        // been left unset, defaulting to false at targetSdk 34, which is why
+        // this registration used to be dormant). At targetSdk 36 predictive
+        // back is on by default anyway — onBackPressed() is no longer called
+        // and KEYCODE_BACK is not dispatched — so this is now the only thing
+        // standing between a back gesture and the app closing out of a section.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backInvokedCallback = android.window.OnBackInvokedCallback { performBackNavigation() }
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
@@ -214,12 +226,21 @@ class SettingsActivity : Activity() {
 
     /** Shared back-navigation logic: close the current section, or exit if
      *  already home. Invoked from both the legacy [onBackPressed] override
-     *  (API <33, and API 33+ until enableOnBackInvokedCallback is turned on —
-     *  see the P3.2 comment in [onCreate]) and the API 33+ platform callback,
-     *  so the two paths can never drift apart. */
+     *  (API <33) and the API 33+ platform callback registered in [onCreate],
+     *  so the two paths can never drift apart.
+     *
+     *  The exit branch splits by SDK deliberately. Re-entering
+     *  `super.onBackPressed()` from inside an OnBackInvokedCallback is the one
+     *  thing the predictive-back migration guide tells you not to do — the
+     *  legacy path is precisely what the callback replaced — so on API 33+ the
+     *  finish is issued directly. `finishAfterTransition()` rather than bare
+     *  `finish()` keeps the activity exit animation that
+     *  `Activity.onBackPressed()` would have run. */
     @Suppress("DEPRECATION")
     private fun performBackNavigation() {
-        if (currentSection != null) showHome() else super.onBackPressed()
+        if (currentSection != null) { showHome(); return }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) finishAfterTransition()
+        else super.onBackPressed()
     }
 
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
