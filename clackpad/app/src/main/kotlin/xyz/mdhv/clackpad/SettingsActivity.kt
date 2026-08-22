@@ -2372,9 +2372,9 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("Dictionary Size", d))
         add(carSelect(null, "dict_tier", "full", listOf(
-            Opt("compact","Compact", seg = "3K"),
-            Opt("full","Full", seg = "60K")
-        ), d, "Full (the default) knows about 119,000 words, so ordinary-but-less-common words like \"patent\" are recognised instead of being corrected into something else, and glide typing has far more to aim at. Compact drops to about 3,000 very common words — lighter, but it will \"fix\" real words it doesn't know. Both are bundled and fully on-device, no network."))
+            Opt("compact","Compact", seg = "9K"),
+            Opt("full","Full", seg = "119K")
+        ), d, "Full (the default) knows about 119,000 words, so ordinary-but-less-common words like \"patent\" are recognised instead of being corrected into something else, and glide typing has far more to aim at. Compact drops to about 9,500 common words plus whatever you have taught it — lighter, but it will still \"fix\" real words neither it nor your vernacular knows. Both are bundled and fully on-device, no network."))
 
         add(sectionHeader("Extra Dictionaries", d, "Add specialist words to suggestions and spell-check. On-device only."))
         add(boolCar("Tech & coding terms", "dict_tech", false, d, "api, async, kotlin, webhook, endpoint…"))

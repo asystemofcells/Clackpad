@@ -1,6 +1,6 @@
 # Clackpad — Feature List & Specification
 
-**Package** `xyz.mdhv.clackpad` · **Version** 1.0.2 (versionCode 45)
+**Package** `xyz.mdhv.clackpad` · **Version** 1.0.3 (versionCode 46)
 **minSdk** 28 (Android 9) · **compileSdk / targetSdk** 35 (Android 15)
 
 Clackpad is an Android input method (IME) that recreates a split-QWERTY mechanical
@@ -94,6 +94,12 @@ multiplier (0.7×–1.3×) that the key halves absorb.
 A drag-editable strip of up to nine items: `shift`, `sym`, `emoji`, `tools`,
 `pad`, `hand`, `punct`, `ctrl`, `alt`. Order and membership are user-defined.
 
+**Quick-pull:** hold any strip icon and pull down to flip through its recent
+items without opening a panel — the last few clips, emoji, symbols, punctuation
+or one-handed widths. Taps keep each icon's normal action. Three reveal styles:
+**Fog** (mists the keys in the key colour), **Glow** (always white), or
+**Material** (a disc of the keycap colour growing from the centre).
+
 ---
 
 ## 3. Typing engine
@@ -108,7 +114,24 @@ A drag-editable strip of up to nine items: `shift`, `sym`, `emoji`, `tools`,
 - **Double-space → period**
 - **Never-correct list** — words autocorrect must leave alone
 - **Personal dictionary** — suggested but never auto-corrected
-- **Undo-correct** — the correction is reversible from the suggestion strip
+- **Undo-correct** — the correction is reversible from the suggestion strip: the
+  strip shows the typed word and the fix side by side until you move on, and a
+  single backspace is the fast path back to what you typed
+
+### Your Vernacular
+
+The keyboard learns how *you* write. Words the stock dictionary doesn't know are
+counted at word boundaries; after three sightings they join your suggestions and
+autocorrect stops "fixing" them — vernacular, community spellings, names and
+in-jokes are treated as your language rather than typos to stamp out.
+
+- The lexicon is kept **per language**, and each app builds its own voice: what
+  you type most in an app leads that app's suggestions
+- Reverting a correction is itself a signal — the word you put back is learned
+- Nothing is ever learned in password or no-suggestion fields
+- Quick toggles live on the spacebar (see below); learned words are listed in
+  Settings and can be forgotten individually or all at once
+- Entirely on-device
 
 ### Glide typing
 
@@ -116,7 +139,7 @@ Draw through the letters to type a word. The decoder resamples the stroke to 24
 points, scores candidates on stroke shape, and uses fat-finger tolerance on the
 first and last letters (a stroke that starts one key over still counts). Lookup is
 indexed by first letter, first+last letter and length, so decode stays at
-~0.2 ms even against the 119,000-word dictionary.
+~0.3 ms even against the 118,708-word dictionary.
 
 Horizontal swipe across keys is a mutually exclusive choice: **glide-type**
 (default), **swipe-to-delete**, or off. The glide trail has a configurable colour
@@ -163,7 +186,7 @@ that the gesture still feels quick.
 | Tier | Size | Delivery |
 |---|---|---|
 | **Full** *(default)* | **118,708 words** | `assets/dict_full_en.txt` (1.0 MB), lazily fetched |
-| Compact | 3,002 words | Inline in `keyboard.html`, no extra load |
+| Compact | 9,536 words | Inline in `keyboard.html`, no extra load |
 
 Both are frequency-ordered and fully on-device.
 
@@ -202,6 +225,13 @@ Four cursor-control modes: **pad** (default optical trackpad), **orb**,
 
 Moves the caret through the InputConnection. Tunable sensitivity (0.4–2.2) and
 pointer acceleration (0 linear → 1 strong ramp).
+
+### Click buttons
+
+The landscape trackpad's click buttons inject real mouse clicks only while
+Shizuku is running. Without it they would do nothing, so the keyboard offers
+once to repurpose them as Copy/Paste — or the mode can be set outright in
+Settings (**Ask when needed** / **Mouse clicks** / **Copy · Paste**).
 
 ### Selection gestures
 
@@ -247,7 +277,11 @@ select-all, hide keyboard, emoji, tools panel, or one-handed mode.
 
 ### Single-touch
 
-- Spacebar pull right → `,`, pull left → `.`
+- Spacebar pull right → `,`, pull left → `.`; pull **down** toggles the second
+  suggestion language, pull **up** pauses your vernacular in the current app.
+  Pulling slides the keycap physically aside to reveal an accent-coloured well
+  with the glyph for what the pull will do, brightening once past the trigger
+  point. Optional etched status glyphs (`EN·HI`, `✱`) can be left on the cap.
 - Swipe across keys → glide type, or wipe to delete
 - Swipe up/down on a clipboard card → paste / forget
 - Long-press the one-handed icon → flip side
@@ -509,6 +543,7 @@ Roughly 100 settings reach the keyboard as a single JSON blob. Selected keys:
 `autocorrect` · `acStrength` · `autocap` · `dblspace` · `autoPair` ·
 `listContinue` · `autoIndent` · `smartPaste` · `inlineCalc` · `smartChips` ·
 `dictTier` · `dictPacks` · `userWords` · `noCorrect` · `lang2` · `snippets` ·
+`vernacular` · `stateGlyphs` ·
 `swipeAcross` · `glideLen` · `glideColor`
 
 ### Input behaviour
@@ -545,8 +580,8 @@ Roughly 100 settings reach the keyboard as a single JSON blob. Selected keys:
 `autoTranslate`
 
 ### Tools panel
-`navBarLayout` · `navLabelMode` · `navFixedTabs`
+`navBarLayout` · `navLabelMode` · `navFixedTabs` · `quickPullFx` · `tpClickMode`
 
 ---
 
-*Generated from the Clackpad source at version 1.0.2 (vc45).*
+*Generated from the Clackpad source at version 1.0.3 (vc46).*
