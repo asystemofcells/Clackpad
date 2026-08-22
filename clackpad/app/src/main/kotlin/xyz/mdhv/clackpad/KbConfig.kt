@@ -190,7 +190,9 @@ object KbConfig {
         // in the Settings UI — a stale pref (set pre-refund, or hand-edited)
         // can't smuggle a Pro perk into a free build. ──
         val proNow       = p.getBoolean("pro_unlocked", false)
-        val chinText     = (p.getString("chin_text", "") ?: "").let { if (proNow) it else "" }.replace("\\", "\\\\").replace("\"", "\\\"")
+        val chinText     = (p.getString("chin_text", "") ?: "").let { if (proNow) it else "" }
+            .replace("\\", "\\\\").replace("\"", "\\\"")
+            .replace("\n", "\\n").replace("\r", "")
         val chinHints    = p.getBoolean("chin_hints", true)
         val padOn        = p.getBoolean("toolbar_pad", false)
         val autocap      = p.getBoolean("autocap_on", true)
@@ -208,7 +210,7 @@ object KbConfig {
         val popup        = p.getBoolean("popup_on", true)
         val vibrate      = p.getBoolean("vibrate_on", true)
         val trackpadMode = (p.getString("trackpad_mode", "optical") ?: "optical")
-        val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
+        val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF").replace("\\", "").replace("\"", "")
         val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
         val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
         val altGlyphs    = p.getBoolean("os7_sym", true)
@@ -229,8 +231,8 @@ object KbConfig {
         val padSelGest   = p.getBoolean("pad_select_gestures", true)
         val multiGest    = p.getBoolean("multi_gestures", true)
         val acStrength   = (p.getString("ac_strength", "balanced") ?: "balanced")
-        val userWords    = (p.getString("user_words", "") ?: "").replace("\\", "").replace("\"", "")
-        val noCorrect    = (p.getString("no_correct", "") ?: "").replace("\\", "").replace("\"", "")
+        val userWords    = (p.getString("user_words", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
+        val noCorrect    = (p.getString("no_correct", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
         val dictPacks    = listOfNotNull(
             if (p.getBoolean("dict_tech",  false)) "tech"  else null,
             if (p.getBoolean("dict_slang", false)) "slang" else null,
@@ -257,7 +259,7 @@ object KbConfig {
         val spaceAnim    = spaceAnim(p)
         val chinMode     = chinMode(p)
         val keyLightEffect = keyLightEffect(p)
-        val keyLightColor  = (p.getString("key_light_color", "") ?: "").replace("\"", "")
+        val keyLightColor  = (p.getString("key_light_color", "") ?: "").replace("\\", "").replace("\"", "")
         val modTint        = p.getBoolean("mod_tint", false)
         val reducedMotion  = p.getBoolean("reduced_motion", false)
         val smartPaste     = p.getBoolean("smart_paste", true)
@@ -269,22 +271,24 @@ object KbConfig {
         // blindness is for checking a theme while designing it, not for daily typing.
         val colorBlindSim  = (p.getString("color_blind_sim", "none") ?: "none")
         val snippets       = snippetsJson(p.getString("snippets", "") ?: "")
-        val glideColor   = (p.getString("glide_color", "") ?: "").replace("\"", "")
+        val glideColor   = (p.getString("glide_color", "") ?: "").replace("\\", "").replace("\"", "")
         val glideLen     = p.getFloat("glide_len", 1.0f)
         val swipeAcross  = (p.getString("swipe_across", "glide") ?: "glide")
         val autoPair     = p.getBoolean("auto_pair", true)
         val listContinue = p.getBoolean("list_continue", true)
         val altGesture   = (p.getString("alt_gesture", "hold") ?: "hold")
-        val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\"", "")
+        val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\\", "").replace("\"", "")
         val primaryEffect= (p.getString("primary_effect", "none") ?: "none")
-        val altColor     = (p.getString("alt_color", "") ?: "").replace("\"", "")
+        val altColor     = (p.getString("alt_color", "") ?: "").replace("\\", "").replace("\"", "")
         val altEffect    = (p.getString("alt_effect", "none") ?: "none")
-        val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\"", "")
+        val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\\", "").replace("\"", "")
+        val quickPullFx  = (p.getString("quick_pull_fx", "fog") ?: "fog")
+            .let { if (it == "fog" || it == "glow" || it == "material") it else "fog" }
         val glyphBright  = p.getFloat("glyph_bright", 1.0f)
         val capsOnKeys   = p.getBoolean("caps_on_keys", true)
         val capsBar      = p.getBoolean("caps_bar", true)
         val capsMode     = (p.getString("caps_mode", "battery") ?: "battery")
-        val capsColor    = (p.getString("caps_color", "#3DA5FF") ?: "#3DA5FF").replace("\"", "")
+        val capsColor    = (p.getString("caps_color", "#3DA5FF") ?: "#3DA5FF").replace("\\", "").replace("\"", "")
         val battHiCol    = (p.getString("batt_high_color", "#54E0B0") ?: "#54E0B0").replace("\"", "")
         val battMidCol   = (p.getString("batt_mid_color", "#FFA43D") ?: "#FFA43D").replace("\"", "")
         val battLoCol    = (p.getString("batt_low_color", "#FF5C5C") ?: "#FF5C5C").replace("\"", "")
@@ -292,10 +296,14 @@ object KbConfig {
         val battLow      = p.getInt("batt_low", 25)
         val chinBg       = (p.getString("chin_bg", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
         val chinStickers = (p.getString("chin_stickers", "[]") ?: "[]").replace("\\", "\\\\").replace("\"", "\\\"")
-        val padTint      = (p.getString("pad_tint", "") ?: "").replace("\"", "")
-        val cursorColor  = (p.getString("cursor_color", "") ?: "").let { if (it.startsWith("marble:") && !proNow) "" else it }.replace("\"", "")
-        val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\"", "")
+        val padTint      = (p.getString("pad_tint", "") ?: "").replace("\\", "").replace("\"", "")
+        val cursorColor  = (p.getString("cursor_color", "") ?: "").let { if (it.startsWith("marble:") && !proNow) "" else it }.replace("\\", "").replace("\"", "")
+        val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\\", "").replace("\"", "")
         val proUnlocked  = p.getBoolean("pro_unlocked", false)
+        val vernacular   = p.getBoolean("vernacular_on", true)
+        val stateGlyphs  = p.getBoolean("state_glyphs", false)
+        val tpClickMode  = (p.getString("tp_click_mode", "") ?: "")
+            .let { if (it == "mouse" || it == "shortcuts") it else "" }
         val aiPredict    = p.getBoolean("ai_predict", true)
         val aiComplete   = p.getBoolean("ai_complete", false)
         val lang2        = (p.getString("lang2", "off") ?: "off")
@@ -318,9 +326,9 @@ object KbConfig {
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +
-            """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems","portCursor":"$portCursor","joyStyle":"$joyStyle","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","holoTpadDiscreet":$holoTpadDiscreet,"legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"reducedMotion":$reducedMotion,"smartPaste":$smartPaste,"inlineCalc":$inlineCalc,"autoIndent":$autoIndent,"smartChips":$smartChips,"colorBlindSim":"$colorBlindSim","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":$chinEdit,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems","portCursor":"$portCursor","joyStyle":"$joyStyle","quickPullFx":"$quickPullFx","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","holoTpadDiscreet":$holoTpadDiscreet,"legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"reducedMotion":$reducedMotion,"smartPaste":$smartPaste,"inlineCalc":$inlineCalc,"autoIndent":$autoIndent,"smartChips":$smartChips,"colorBlindSim":"$colorBlindSim","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":$chinEdit,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
-            """"lang2":"$lang2","dictTier":"$dictTier","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode","navBarLayout":"$navBarLayout","navFixedTabs":$navFixedTabs,"speechEcho":"$speechEcho","translateLang":"$translateLang","autoTranslate":"$autoTranslate","snippets":$snippets,""" +
+            """"lang2":"$lang2","vernacular":$vernacular,"stateGlyphs":$stateGlyphs,"tpClickMode":"$tpClickMode","dictTier":"$dictTier","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode","navBarLayout":"$navBarLayout","navFixedTabs":$navFixedTabs,"speechEcho":"$speechEcho","translateLang":"$translateLang","autoTranslate":"$autoTranslate","snippets":$snippets,""" +
             // preview:true marks the non-typing showcase/live-preview so it renders resting
             // (unshifted) keycaps; without it the always-empty field arms autocap and every
             // keycap shows uppercase, masking the "uppercase keycaps" toggle. The real IME

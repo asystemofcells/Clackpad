@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - claude/android-ime-scaffold-wokuqf
+      - main
     paths:
       - 'clackpad/**'
       - '.github/workflows/build-apk-release.yml'
@@ -41,6 +41,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-debug-latest
+          target_commitish: ${{ github.sha }}
           name: "Clackpad debug APK (latest)"
           draft: false
           prerelease: true
