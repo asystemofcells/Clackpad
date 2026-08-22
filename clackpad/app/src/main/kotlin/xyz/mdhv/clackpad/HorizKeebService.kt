@@ -1892,15 +1892,36 @@ class HorizKeebService : InputMethodService() {
      *  It is fetched with fetch() from a file:// page, whose origin is opaque, so the
      *  request is cross-origin and the browser enforces CORS on the reply. Without an
      *  Access-Control-Allow-Origin header the fetch REJECTS, loadFullDict()'s .catch
-     *  quietly falls back to the 3k compact list, and picking "Full" in Settings does
-     *  nothing at all on-device (real words like "patent" keep getting corrected into
-     *  "parent"). The GIF panel gets away with no header because <img> isn't CORS-gated;
-     *  fetch() is. */
+     *  quietly falls back to the small bootstrap list and real words like "patent"
+     *  keep getting corrected into "parent". The GIF panel gets away with no header
+     *  because <img> isn't CORS-gated; fetch() is. */
     private fun dictFullResponse(): android.webkit.WebResourceResponse =
         android.webkit.WebResourceResponse(
             "text/plain", "utf-8", 200, "OK",
             mapOf("Access-Control-Allow-Origin" to "*"),
             assets.open("dict_full_en.txt"))
+
+    /** One shard of the WordNet-derived definitions/thesaurus data, keyed by the
+     *  headword's first letter (assets/defs/<a-z>.txt). Sharding keeps a lookup
+     *  from paying for the whole 6.4 MB corpus: the keyboard fetches only the
+     *  letter it needs and caches a couple of them. Same CORS header, same reason
+     *  as above. Any path outside [a-z].txt is refused rather than reflected into
+     *  an asset path. */
+    private fun defsShardResponse(letter: String): android.webkit.WebResourceResponse {
+        // A null return from shouldInterceptRequest means "go to the real network",
+        // so a malformed shard path would trigger an actual DNS lookup of
+        // dict.clackpad.local. Answer 404 ourselves instead. The reason phrase must
+        // be non-empty — the 5-arg constructor throws on a null/blank one.
+        if (letter.length != 1 || letter[0] !in 'a'..'z')
+            return android.webkit.WebResourceResponse(
+                "text/plain", "utf-8", 404, "Not Found",
+                mapOf("Access-Control-Allow-Origin" to "*"),
+                java.io.ByteArrayInputStream(ByteArray(0)))
+        return android.webkit.WebResourceResponse(
+            "text/plain", "utf-8", 200, "OK",
+            mapOf("Access-Control-Allow-Origin" to "*"),
+            assets.open("defs/$letter.txt"))
+    }
 
     private fun pushBattery() {
         if ((prefs().getString("caps_mode", "battery") ?: "battery") != "battery") return
@@ -2133,9 +2154,14 @@ class HorizKeebService : InputMethodService() {
                         }
                         return null
                     }
-                    // The "Full" dictionary tier: a bundled asset, served the same way as GIFs
-                    // above (modern WebView blocks file:// fetch of sibling assets outright).
+                    // Bundled language assets, served the same way as GIFs above (modern
+                    // WebView blocks file:// fetch of sibling assets outright).
                     if (u.host == "dict.clackpad.local") {
+                        val p = u.path ?: ""
+                        if (p.startsWith("/defs/")) {
+                            val letter = p.removePrefix("/defs/").removeSuffix(".txt")
+                            return runCatching { defsShardResponse(letter) }.getOrNull()
+                        }
                         return runCatching { dictFullResponse() }.getOrNull()
                     }
                     return super.shouldInterceptRequest(view, request)
@@ -2355,7 +2381,6 @@ class HorizKeebService : InputMethodService() {
         val stateGlyphs  = p.getBoolean("state_glyphs", false)
         val tpClickMode  = (p.getString("tp_click_mode", "") ?: "")
             .let { if (it == "mouse" || it == "shortcuts") it else "" }
-        val dictTier     = (p.getString("dict_tier", "full") ?: "full")
         val snippets     = snippetsJson(p.getString("snippets", "") ?: "")
         val voiceHold    = p.getBoolean("voice_hold_mode", false)
         val navLabelMode = (p.getString("nav_label_mode", "both") ?: "both")
@@ -2379,7 +2404,7 @@ class HorizKeebService : InputMethodService() {
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems",""" +
             """"portCursor":"$portCursor","joyStyle":"$joyStyle","quickPullFx":"$quickPullFx","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","holoTpadDiscreet":$holoTpadDiscreet,"legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"reducedMotion":$reducedMotion,"smartPaste":$smartPaste,"inlineCalc":$inlineCalc,"autoIndent":$autoIndent,"smartChips":$smartChips,"colorBlindSim":"none","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,"gifOnlineEnabled":$gifOnline,""" +
-            """"codeMode":$currentCodeMode,"lang2":"$lang2","vernacular":$vernacular,"stateGlyphs":$stateGlyphs,"tpClickMode":"$tpClickMode","dictTier":"$dictTier","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
+            """"codeMode":$currentCodeMode,"lang2":"$lang2","vernacular":$vernacular,"stateGlyphs":$stateGlyphs,"tpClickMode":"$tpClickMode","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,""" +
             """"voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode","navBarLayout":"$navBarLayout","navFixedTabs":$navFixedTabs,"speechEcho":"$speechEcho","translateLang":"$translateLang","autoTranslate":"$autoTranslate",""" +
             """"inputMode":"$currentInputMode"}"""
     }

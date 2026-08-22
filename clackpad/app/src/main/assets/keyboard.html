@@ -1806,6 +1806,38 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
   border:8px solid transparent;border-top-color:#1c1c22;}
 .cppwgen-sliderbub.show{opacity:1;}
 
+/* ── Dictionary sheet ── definition + thesaurus over the keys. Sized in canvas
+   units like everything else (a 1px rule here would be sub-pixel on a phone). */
+.cpdef{position:absolute;left:0;right:0;bottom:0;z-index:40;display:none;flex-direction:column;
+  background:#141419;border-top:3px solid rgba(255,255,255,.12);
+  border-radius:30px 30px 0 0;box-shadow:0 -14px 40px rgba(0,0,0,.6);overflow:hidden;}
+.cpdef.show{display:flex;}
+.cpdef-hd{flex:0 0 auto;display:flex;align-items:baseline;gap:18px;padding:26px 34px 14px;}
+.cpdef-w{font-size:52px;font-weight:700;color:#f4f4f7;letter-spacing:-.01em;}
+.cpdef-from{font-size:26px;color:#8b8796;}
+.cpdef-x{margin-left:auto;width:60px;height:60px;border-radius:50%;flex:0 0 auto;
+  display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08);
+  color:#d6d6e0;cursor:pointer;align-self:center;}
+.cpdef-x svg{width:30px;height:30px;stroke:currentColor;fill:none;}
+.cpdef-body{flex:1;min-height:0;overflow-y:auto;padding:0 34px 28px;scrollbar-width:none;}
+.cpdef-body::-webkit-scrollbar{display:none;}
+.cpdef-sense{margin-bottom:26px;}
+.cpdef-pos{display:inline-block;font-size:23px;font-weight:700;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--v);margin-bottom:10px;}
+.cpdef-gloss{font-size:33px;line-height:1.42;color:#e4e4ec;}
+.cpdef-row{margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;}
+.cpdef-lbl{font-size:23px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  color:#7e7a8c;margin-right:4px;}
+/* Synonyms are tappable: tapping one swaps it for the word just typed. Antonyms
+   are reference only, so they are deliberately flat and non-interactive. */
+.cpdef-syn{padding:11px 20px;border-radius:14px;background:rgba(142,123,255,.14);
+  border:2px solid rgba(142,123,255,.30);color:#d9d4ff;font-size:28px;cursor:pointer;}
+.cpdef-syn:active{background:rgba(142,123,255,.30);}
+.cpdef-ant{padding:11px 20px;border-radius:14px;background:rgba(255,255,255,.05);
+  color:#a9a6b4;font-size:28px;}
+.cpdef-empty{padding:40px 0 46px;text-align:center;color:#8b8796;font-size:30px;line-height:1.45;}
+.cpdef-spin{padding:46px 0;text-align:center;color:#8b8796;font-size:29px;}
+
 /* Voice: concentric sonar rings behind a big mic. Rings are explicit circles
    (equal width/height) sized in JS from the panel's own content box, so they
    stay true circles instead of getting clipped into ovals in a short, wide
@@ -2590,12 +2622,10 @@ let altLock=false;   // sticky alt (double-tap alt) — type several numbers/sym
 const bridge=window.AndroidBridge||null;
 
 /* word list (frequency-ranked, top ~3,000 English words via wordfreq).
-   This is the "Compact" dictionary tier (CFG.dictTier==="compact"); Full is the
-   default now — see CFG.dictTier — because a small dictionary "corrects" real
-   words it has never heard of (the reported "patent" -> "parent"), and glide
-   typing has far fewer candidates to aim at;
-   selecting "Full" in Settings lazy-loads dict_full_en.txt (~119,000 words) on
-   top of this. Both stay fully on-device, no network. */
+   This is the BOOTSTRAP list only — what typing runs on for the few hundred ms
+   before the real 118,708-word dictionary asset finishes loading (and the
+   fallback if that fetch ever fails). It is not a user-selectable "size" — the
+   full list always loads. Fully on-device, no network. */
 const WORDS=("the to and of in is for that you it on with this was be "+
 "as are have at he not by but from my or we an your all "+
 "so his they me if one can will just like about up out what has "+
@@ -4509,7 +4539,6 @@ const CFG={
   aiComplete:false,          // 5c — sentence-complete chip (opt-in, default off)
   codeMode:false,            // 6a — code-aware mode (symbol strip + code long-press variants)
   acStrength:'balanced',     // autocorrect aggressiveness: 'gentle' (known typos only) | 'balanced' (+confident edit-distance) | 'aggressive' (+adjacent-key slips)
-  dictTier:'full',           // glide/autocorrect dictionary size: 'full' (~119,000, DEFAULT — bundled asset) | 'compact' (~3,000)
   dictPacks:'',              // extra dictionary packs merged into suggestions/correction (comma list: 'tech','slang','names')
   userWords:'',              // personal dictionary (comma list) — suggested, never auto-corrected
   noCorrect:'',              // exception list (comma list) — typed words autocorrect must leave alone
@@ -5077,7 +5106,17 @@ function refreshSugg(){
   cands.forEach((c,i)=>{
     const disp=cap?c.charAt(0).toUpperCase()+c.slice(1):c;
     const it=document.createElement('div'); it.className='cprbn-sc'+(i===mid?' pri':''); it.textContent=disp;
-    it.addEventListener('click',()=>{ acceptWord(c); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); });
+    it.addEventListener('click',()=>{
+      if(it._lpFired) return;    // the long-press already opened the definition
+      acceptWord(c); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
+    });
+    // Hold a suggestion to read what it MEANS instead of accepting it — the
+    // cheapest possible "am I using the right word?", with no new chrome in the
+    // strip. addLongPress sets _lpFired so the click above stands down.
+    addLongPress(it,()=>{
+      if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+      showDefinition(c);
+    });
     ribbonEl.appendChild(it);
   });
   padStripEnds(ribbonEl);
@@ -5213,7 +5252,7 @@ const CODE_VARS={f:'false',t:'true',n:'null',u:'undefined',c:'const',l:'let',r:'
    (strongest first, capped so it never crowds out common words), then base
    frequency order; dual-language interleave when enabled (6d).
    The base list comes from the first-letter index (see buildWordIndexes) so the
-   118,708-word "Full" dictionary only scans words that could possibly match
+   118,708-word dictionary only scans words that could possibly match
    rather than the whole list. That indexing is what keeps this cheap at the
    current dictionary size, so the vernacular lead is layered ON TOP of the
    bucket instead of replacing it with a full scan. */
@@ -6058,12 +6097,17 @@ const WORDS_EXT=("the and for that this with you not are from your all have new 
 const BASE_WORDS=Array.from(new Set(WORDS.concat(WORDS_EXT)));
 let ACTIVE_WORDS=BASE_WORDS, ACTIVE_SET=new Set(BASE_WORDS), ACTIVE_RANK=null;
 let NO_CORRECT=new Set();
-/* "Full" dictionary tier (CFG.dictTier==='full'): ~119,000 words, fetched
-   lazily so picking "Compact" (the default) never pays for it. Served from the
-   bundled dict_full_en.txt asset via the intercepted dict.clackpad.local host
-   (mirrors the GIF panel's gifs.clackpad.local): modern WebView blocks a plain
-   file:// fetch of a sibling asset outright, so the host app serves the bytes
-   directly from its own asset bundle. Fully on-device, no network involved. */
+/* The real dictionary: 118,708 words from the bundled dict_full_en.txt asset,
+   served over the intercepted dict.clackpad.local host (mirrors the GIF panel's
+   gifs.clackpad.local) because modern WebView blocks a plain file:// fetch of a
+   sibling asset outright. Fully on-device, no network involved.
+
+   There is no longer a size CHOICE. A small dictionary "corrects" ordinary words
+   it has never heard of — the reported "patent" -> "parent" — and gives glide
+   typing far less to aim at, so shipping anything less than everything was only
+   ever a cost. BASE_WORDS still exists, but purely as the boot bootstrap: it is
+   what typing runs on for the few hundred ms before the asset finishes loading,
+   and it is the fallback if the fetch ever fails. */
 let FULL_DICT=null, FULL_DICT_PROMISE=null;
 function loadFullDict(){
   if(FULL_DICT) return Promise.resolve(FULL_DICT);
@@ -6071,11 +6115,208 @@ function loadFullDict(){
   FULL_DICT_PROMISE=fetch('https://dict.clackpad.local/full_en.txt').then(r=>r.text()).then(txt=>{
     FULL_DICT=txt.split('\n').map(s=>s.trim()).filter(Boolean);
     return FULL_DICT;
-  }).catch(()=>{ FULL_DICT=BASE_WORDS; return FULL_DICT; });
+  }).catch(()=>{
+    // Do NOT assign FULL_DICT here. Assigning it makes applyDict's `if(!FULL_DICT)`
+    // false forever, so a single transient failure pinned the whole session to the
+    // 9,536-word bootstrap list with no retry — survivable when the full list was
+    // an opt-in tier, wrong now that it is the only dictionary. Clearing the
+    // promise instead re-arms the next applyDict() (config push, field change,
+    // app switch — all frequent), and applyDict's FULL_DICT||BASE_WORDS still
+    // yields the correct base meanwhile.
+    FULL_DICT_PROMISE=null;
+    return BASE_WORDS;
+  });
   return FULL_DICT_PROMISE;
 }
+/* ── Dictionary & thesaurus (WordNet 3.0) ──────────────────────────────────────
+   Definitions, synonyms and antonyms for ~78,500 headwords, so the keyboard can
+   answer "did I use the right word?" without leaving the field.
+
+   Sharded by first letter (assets/defs/<a-z>.txt, served over the same
+   intercepted dict.clackpad.local host as the word list). A lookup fetches only
+   the letter it needs, so checking one word costs ~250KB of parse rather than
+   the whole 6.4MB corpus, and DEF_CACHE keeps the last few letters so repeated
+   checks in the same session are instant. Entirely on-device.
+
+   Row format, tab-separated headword then payload:
+     word \t sense \x1e sense \x1e sense       (up to 3 senses, WordNet order)
+     sense = pos \x1f gloss \x1f synonyms \x1f antonyms   (trailing empties dropped)
+   A payload of "=lemma" is an alias: 30,586 inflected forms point at their base
+   word instead of carrying a duplicate copy of it (that halved the corpus). */
+const DEF_CACHE=new Map(); const DEF_MAX_SHARDS=3;
+function defShard(letter){
+  if(DEF_CACHE.has(letter)){ const m=DEF_CACHE.get(letter); DEF_CACHE.delete(letter); DEF_CACHE.set(letter,m); return m; }
+  const p=fetch('https://dict.clackpad.local/defs/'+letter+'.txt').then(r=>r.text()).then(txt=>{
+    const m=new Map();
+    for(const line of txt.split('\n')){
+      const t=line.indexOf('\t');
+      if(t>0) m.set(line.slice(0,t), line.slice(t+1));
+    }
+    DEF_CACHE.set(letter,m);
+    while(DEF_CACHE.size>DEF_MAX_SHARDS) DEF_CACHE.delete(DEF_CACHE.keys().next().value);
+    return m;
+  }).catch(()=>{
+    // Same failure mode as loadFullDict above: the pending promise is parked in
+    // DEF_CACHE before it resolves, so resolving to an empty Map would leave that
+    // empty Map cached and every later lookup of this letter would report "no
+    // definition" forever. Evict instead, so the next lookup retries.
+    DEF_CACHE.delete(letter);
+    return new Map();
+  });
+  DEF_CACHE.set(letter,p);
+  return p;
+}
+/* Inflected forms the corpus doesn't carry ("wrangled" is not a WordNet headword
+   and isn't common enough to be in our word list either). Rather than store every
+   inflection, peel the regular endings back and retry — cheap, and it covers
+   forms no bundled list would have. Ordered longest-first so "-ing" is tried
+   before "-g" style false peels. */
+function defCandidates(w){
+  const out=[w]; const add=x=>{ if(x.length>2&&out.indexOf(x)<0) out.push(x); };
+  if(/ies$/.test(w)) add(w.slice(0,-3)+'y');
+  if(/(ches|shes|sses|xes|zes)$/.test(w)) add(w.slice(0,-2));
+  if(/es$/.test(w)) add(w.slice(0,-2));
+  if(/s$/.test(w)&&!/ss$/.test(w)) add(w.slice(0,-1));
+  if(/ing$/.test(w)){ add(w.slice(0,-3)); add(w.slice(0,-3)+'e'); if(/(.)\1ing$/.test(w)) add(w.slice(0,-4)); }
+  if(/ed$/.test(w)){ add(w.slice(0,-2)); add(w.slice(0,-1)); if(/(.)\1ed$/.test(w)) add(w.slice(0,-3)); }
+  if(/ied$/.test(w)) add(w.slice(0,-3)+'y');
+  if(/ly$/.test(w)) add(w.slice(0,-2));
+  if(/(er|est)$/.test(w)){ add(w.replace(/(er|est)$/,'')); add(w.replace(/(er|est)$/,'e')); }
+  return out;
+}
+function parseDefPayload(word,payload){
+  return { word:word, senses: payload.split('\x1e').map(function(sn){
+    const f=sn.split('\x1f');
+    return { pos:f[0]||'', gloss:f[1]||'',
+             syn:(f[2]||'').split(',').filter(Boolean),
+             ant:(f[3]||'').split(',').filter(Boolean) };
+  }).filter(x=>x.gloss) };
+}
+/** Look a word up. Resolves to {word, senses:[{pos,gloss,syn,ant}]} or null.
+ *  Follows one alias hop and falls back through defCandidates(). */
+function lookupWord(raw){
+  const w=String(raw||'').toLowerCase().replace(/[^a-z'-]/g,'');
+  if(w.length<2) return Promise.resolve(null);
+  const cands=defCandidates(w);
+  const tryAt=function(i){
+    if(i>=cands.length) return Promise.resolve(null);
+    const c=cands[i], letter=c[0];
+    if(letter<'a'||letter>'z') return tryAt(i+1);
+    return Promise.resolve(defShard(letter)).then(function(m){
+      let p=m.get(c);
+      if(p&&p.charAt(0)==='='){            // alias -> the lemma carries the senses
+        const lem=p.slice(1);
+        return Promise.resolve(defShard(lem[0])).then(function(m2){
+          const p2=m2.get(lem);
+          return p2&&p2.charAt(0)!=='=' ? parseDefPayload(lem,p2) : tryAt(i+1);
+        });
+      }
+      return p ? parseDefPayload(c,p) : tryAt(i+1);
+    });
+  };
+  return tryAt(0);
+}
+/* ── Dictionary sheet UI ───────────────────────────────────────────────────────
+   Opened by long-pressing a suggestion chip, or from the Dictionary tools tab.
+   Tapping a synonym swaps it for the word currently being typed, which is the
+   whole point of carrying a thesaurus: see a better word, take it. */
+let defSheetEl=null, defSheetWord='';
+function closeDefSheet(){ if(defSheetEl) defSheetEl.classList.remove('show'); }
+function defSheet(){
+  const kbEl=document.querySelector('.cpkb'); if(!kbEl) return null;
+  if(!defSheetEl||!defSheetEl.isConnected){
+    defSheetEl=document.createElement('div'); defSheetEl.className='cpdef';
+    kbEl.appendChild(defSheetEl);
+  }
+  // Top-anchored to the suggestion strip (same as the quick-pull overlay): the
+  // sheet then covers the keys ENTIRELY rather than ending partway down the
+  // function row, and the strip stays visible so the word stays in context.
+  defSheetEl.style.top=TH+'px';
+  return defSheetEl;
+}
+/** Replace the word currently being typed with [word]. Mirrors autocorrectWord's
+ *  commit shape (delete the typed characters, commit the replacement) so the
+ *  local buffer and the real field stay in step. */
+function swapCurrentWord(word,expect){
+  const w=curWord;
+  if(!w||!bridge){ closeDefSheet(); return; }
+  // A shard fetch sits between the long-press and this tap, and nothing stops the
+  // user typing on while the sheet is open. Without re-checking, the delete loop
+  // below would eat whatever happens to be at the cursor NOW. Same guard, and the
+  // same reason, as acceptAcChoice's.
+  if(expect&&(curWord!==expect||!typedBuffer.toLowerCase().endsWith(expect))){
+    closeDefSheet(); refreshSugg(); return;
+  }
+  const lead=/[A-Z]/.test(typedBuffer.slice(-w.length,-w.length+1)||'');
+  const out=lead?word.charAt(0).toUpperCase()+word.slice(1):word;
+  for(let i=0;i<w.length;i++) bridge.deleteBack();
+  bridge.commitText(out);
+  typedBuffer=typedBuffer.slice(0,-w.length)+out;
+  curWord=out.toLowerCase();
+  acChoice=null; glideChoice=null;
+  if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('suggest');
+  closeDefSheet(); refreshSugg();
+}
+function showDefinition(word){
+  const el=defSheet(); if(!el) return;
+  defSheetWord=String(word||'').toLowerCase();
+  el.innerHTML='';
+  const hd=document.createElement('div'); hd.className='cpdef-hd';
+  const wEl=document.createElement('div'); wEl.className='cpdef-w'; wEl.textContent=word;
+  const from=document.createElement('div'); from.className='cpdef-from';
+  const x=document.createElement('div'); x.className='cpdef-x'; x.innerHTML=IC_X;
+  x.addEventListener('click',closeDefSheet);
+  hd.append(wEl,from,x);
+  const body=document.createElement('div'); body.className='cpdef-body';
+  body.innerHTML='<div class="cpdef-spin">Looking up…</div>';
+  el.append(hd,body);
+  el.classList.add('show');
+  lookupWord(word).then(function(d){
+    if(defSheetWord!==String(word||'').toLowerCase()) return;   // superseded
+    body.innerHTML='';
+    if(!d){
+      body.innerHTML='<div class="cpdef-empty">No entry for “'+word+'”.<br>'+
+        'The dictionary covers ordinary English words — names, brands and slang won’t be in it.</div>';
+      return;
+    }
+    // Headword differs when we resolved an inflection or an alias ("wrangled" -> "wrangle").
+    if(d.word!==String(word||'').toLowerCase()) from.textContent='· '+d.word;
+    d.senses.forEach(function(sn){
+      const box=document.createElement('div'); box.className='cpdef-sense';
+      const pos=document.createElement('div'); pos.className='cpdef-pos'; pos.textContent=sn.pos;
+      const g=document.createElement('div'); g.className='cpdef-gloss'; g.textContent=sn.gloss;
+      box.append(pos,g);
+      if(sn.syn.length){
+        const row=document.createElement('div'); row.className='cpdef-row';
+        const lbl=document.createElement('div'); lbl.className='cpdef-lbl'; lbl.textContent='also';
+        row.appendChild(lbl);
+        sn.syn.forEach(function(sy){
+          const c=document.createElement('div'); c.className='cpdef-syn'; c.textContent=sy;
+          // Multi-word synonyms ("crystal clear") can't replace a single typed word
+          // cleanly, so they read as reference only.
+          const atOpen=curWord;
+          if(atOpen && sy.indexOf(' ')<0) c.addEventListener('click',function(){ swapCurrentWord(sy,atOpen); });
+          else c.style.cursor='default';
+          row.appendChild(c);
+        });
+        box.appendChild(row);
+      }
+      if(sn.ant.length){
+        const row=document.createElement('div'); row.className='cpdef-row';
+        const lbl=document.createElement('div'); lbl.className='cpdef-lbl'; lbl.textContent='opposite';
+        row.appendChild(lbl);
+        sn.ant.forEach(function(an){
+          const c=document.createElement('div'); c.className='cpdef-ant'; c.textContent=an; row.appendChild(c);
+        });
+        box.appendChild(row);
+      }
+      body.appendChild(box);
+    });
+  });
+}
+window.showDefinition=showDefinition;
 /* Indexed lookup so decodeGlide/bestCorrection/fatFingerFix/suggestWords never
-   scan the full dictionary (a real cost once "Full" is ~119,000 words): buckets
+   scan the whole dictionary (a real cost at 118,708 words): buckets
    by first letter, first+last letter, and length. Rebuilt whenever ACTIVE_WORDS
    changes. Bucket order matches ACTIVE_WORDS (frequency) order throughout. */
 let WORD_BY_FL=null, WORD_BY_ENDFL=null, WORD_BY_LEN=null;
@@ -6314,23 +6555,24 @@ function langSwitch(){
 function applyDict(){
   const packs=(CFG.dictPacks||'').split(',').map(s=>s.trim()).filter(Boolean);
   const mine=(CFG.userWords||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
-  const wantFull=CFG.dictTier==='full';
-  const tierBase=(wantFull&&FULL_DICT)?FULL_DICT:BASE_WORDS;
-  const seen=new Set(tierBase); const extra=[];
+  // FULL_DICT once it has loaded; BASE_WORDS only while it is still in flight.
+  const base=FULL_DICT||BASE_WORDS;
+  const seen=new Set(base); const extra=[];
   mine.forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } });   // personal words first
   // Learned vernacular joins ONLY where the layer is live for this app — a
   // paused app treats the lexicon as absent (autocorrect acts normally there).
   const vernOn=!vernAppOff();
   if(vernOn) vernPromoted().forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } });
   packs.forEach(p=>{ (DICT_PACKS[p]||[]).forEach(w=>{ if(!seen.has(w)){ seen.add(w); extra.push(w); } }); });
-  ACTIVE_WORDS=extra.length?tierBase.concat(extra):tierBase;
+  ACTIVE_WORDS=extra.length?base.concat(extra):base;
   ACTIVE_SET=new Set(ACTIVE_WORDS);
   ACTIVE_RANK=null;   // lazily rebuilt by wordRank()
   WORD_SET=ACTIVE_SET;
   NO_CORRECT=new Set((CFG.noCorrect||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean));
   buildWordIndexes();
-  // Full picked but not loaded yet: keep typing on Compact, swap in once it lands.
-  if(wantFull&&!FULL_DICT) loadFullDict().then(()=>{ if(CFG.dictTier==='full') applyDict(); });
+  // Still booting: keep typing on the bootstrap list and re-apply once the real
+  // dictionary lands. Unconditional now — there is no tier to opt out of.
+  if(!FULL_DICT) loadFullDict().then(()=>applyDict());
   // The typo map must never touch learned vernacular either (dict membership
   // alone doesn't stop TYPO[w], which is checked first in correctionFor).
   if(vernOn) vernPromoted().forEach(w=>NO_CORRECT.add(w));
@@ -8246,6 +8488,12 @@ window.setFieldAction=setFieldAction;
 const IC={
   menu:  SVG('<path fill="none" stroke="currentColor" stroke-width="1.5" d="M2 2h20v20H2zm0 8l8-8m4 0l8 8m-8 12l8-8M2 14l8 8"/>'),
   back:  SVG('<path fill="none" stroke="currentColor" stroke-width="1.5" d="m15 4l-8 8l8 8"/>'),
+  // Dictionary tab: an open book. Same 24-unit viewBox and 1.5 stroke as its
+  // neighbours so it reads at the same weight in the nav row.
+  book:  SVG('<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">'+
+             '<path d="M12 6.6C10.4 5.2 8.3 4.5 5.6 4.5H3.5v13h2.1c2.7 0 4.8.7 6.4 2.1"/>'+
+             '<path d="M12 6.6c1.6-1.4 3.7-2.1 6.4-2.1h2.1v13h-2.1c-2.7 0-4.8.7-6.4 2.1z"/>'+
+             '<path d="M12 6.6v13"/></g>'),
   shift: SVG('<path fill="none" stroke="currentColor" stroke-width="1.5" d="M3.23 15.615L12 6.845l8.769 8.77M12 23V6.846M1.5 2h21"/>'),
   emoji: SVG('<g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0m6.5-4v2.5m7-2.5v2.5"/><path d="M15.5 13a3.5 3.5 0 1 1-7 0"/></g>'),
   gear:  SVG('<g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0"/><path d="M14.5 2h-5v2.398a8 8 0 0 0-2.831 1.637l-2.08-1.2l-2.5 4.33l2.078 1.2a8 8 0 0 0 0 3.27l-2.077 1.2l2.5 4.33l2.079-1.2a8 8 0 0 0 2.83 1.637V22h5v-2.398a8 8 0 0 0 2.832-1.637l2.08 1.2l2.5-4.33l-2.078-1.2a8 8 0 0 0 0-3.27l2.077-1.2l-2.5-4.33l-2.079 1.2A8 8 0 0 0 14.5 4.398z"/></g>'),
@@ -9478,7 +9726,8 @@ function buildClipboard(){
     // Password/username generator — otherwise only reachable via the
     // auto-suggested chip when Android happens to flag the focused field as
     // a password field, which never fires for a plain username field.
-    ['pwgen','Generator','ID']];
+    ['pwgen','Generator','ID'],
+    ['define','Dictionary',IC.book]];
   // Icon+text (default), icon-only, or text-only — user preference, applies
   // to the whole bar including Back for a consistent look.
   const navMode=CFG.navLabelMode||'both';
@@ -9544,10 +9793,72 @@ function buildClipboard(){
   if(panelTab==='sticker'){ renderStickersTab(); return; }
   if(panelTab==='stickeredit'){ renderStickerEditorTab(); return; }
   if(panelTab==='pwgen'){ renderPwGenTab(); return; }
+  if(panelTab==='define'){ renderDefineTab(); return; }
   if(panelTab==='voice'){ renderVoiceTab(); return; }
   if(panelTab==='sign'){ renderSignTab(); return; }
   renderClipTab();
 }
+/** Dictionary tab — look up any word, not just one that's on the suggestion
+ *  strip. Opens pre-filled with whatever is being typed, so the common case
+ *  ("what does the word I just wrote mean?") is already answered on arrival. */
+let defineQuery='';
+function renderDefineTab(){
+  const wrap=document.createElement('div');
+  wrap.style.cssText='flex:1;display:flex;flex-direction:column;min-height:0;';
+  const box=document.createElement('input'); box.className='cpmedia-search';
+  box.placeholder='Look up a word';
+  box.value=defineQuery||curWord||'';
+  const out=document.createElement('div');
+  out.style.cssText='flex:1;min-height:0;overflow-y:auto;padding:6px 30px 26px;scrollbar-width:none;';
+  wrap.append(box,out);
+  clipBodyEl.appendChild(wrap);
+
+  function render(d,asked){
+    out.innerHTML='';
+    if(!asked){ out.innerHTML='<div class="cpdef-empty">Type a word to see what it means,<br>'+
+      'and what you could say instead.</div>'; return; }
+    if(!d){ out.innerHTML='<div class="cpdef-empty">No entry for “'+asked+'”.</div>'; return; }
+    if(d.word!==asked) { const h=document.createElement('div'); h.className='cpdef-from';
+      h.style.cssText='padding:6px 0 10px;'; h.textContent=asked+' · '+d.word; out.appendChild(h); }
+    d.senses.forEach(function(sn){
+      const box2=document.createElement('div'); box2.className='cpdef-sense';
+      const pos=document.createElement('div'); pos.className='cpdef-pos'; pos.textContent=sn.pos;
+      const g=document.createElement('div'); g.className='cpdef-gloss'; g.textContent=sn.gloss;
+      box2.append(pos,g);
+      [['also',sn.syn,'cpdef-syn'],['opposite',sn.ant,'cpdef-ant']].forEach(function(pair){
+        const [label,list,cls]=pair;
+        if(!list.length) return;
+        const row=document.createElement('div'); row.className='cpdef-row';
+        const lbl=document.createElement('div'); lbl.className='cpdef-lbl'; lbl.textContent=label;
+        row.appendChild(lbl);
+        list.forEach(function(t){
+          const c=document.createElement('div'); c.className=cls; c.textContent=t;
+          // From this tab a synonym INSERTS (there may be no word mid-typing to
+          // swap), so it behaves like the clipboard/symbol tabs: tap to commit.
+          if(cls==='cpdef-syn') c.addEventListener('click',function(){
+            if(bridge){ bridge.commitText(t); typedBuffer+=t; curWord=''; }
+            if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
+            hideClipboard(); refreshSugg();
+          });
+          row.appendChild(c);
+        });
+        box2.appendChild(row);
+      });
+      out.appendChild(box2);
+    });
+  }
+  let deb=0, seq=0;
+  function run(){
+    const q=box.value.trim().toLowerCase();
+    defineQuery=box.value;
+    if(!q){ render(null,''); return; }
+    const my=++seq;
+    lookupWord(q).then(function(d){ if(my===seq) render(d,q); });
+  }
+  box.addEventListener('input',function(){ clearTimeout(deb); deb=setTimeout(run,180); });
+  run();
+}
+
 /** Paste feedback: the card lifts up and away while a status overlay cycles
  *  Paste → Pasting → Pasted✓, then onDone (closes the panel) fires. The text
  *  is committed into the field the instant paste is triggered (not delayed
@@ -11395,8 +11706,8 @@ function decodeGlide(visited){
   // Indexed lookup: only words whose first+last letter could possibly pass the
   // near-start/near-end gate below are ever scored. Letters "near" the actual
   // start/end are found once (≤26 checks each), then only those bucket
-  // combinations are scanned - the whole point once the dictionary is ~119,000
-  // words (the "Full" tier) instead of every word paying a shape-cost computation.
+  // combinations are scanned - the whole point at 118,708 words, instead of
+  // every word paying a shape-cost computation.
   const startLetters=Object.keys(centers).filter(c=>c===start||near(c,start));
   const endLetters=Object.keys(centers).filter(c=>c===end||near(c,end));
   const scored=[];
@@ -11757,6 +12068,12 @@ function attachSwipeGesture(kb){
   // this real keyboard in an iframe via document.write) boot portrait mode without
   // a location query — the bridge is injected on the iframe window before parse.
   const land=/mode=land/.test(s), port=/mode=port/.test(s)||!!window.FORCE_PORT;
+  // Start pulling the real dictionary the moment the page boots, in every mode.
+  // applyDict() also kicks this off, but applyDict only runs when the host pushes
+  // config — so a slow or missing first pushConfig used to leave the keyboard
+  // typing on the small bootstrap list indefinitely. Now the load is owned by
+  // boot and applyDict merely re-composes once it lands.
+  loadFullDict().then(()=>applyDict());
   const side=/side=left/.test(s)?'left':/side=right/.test(s)?'right':null;
   const halves=document.getElementById('halves');
   const halfL=document.getElementById('halfL'), halfR=document.getElementById('halfR');

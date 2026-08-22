@@ -294,7 +294,9 @@ grep -q 'FLOW_FALLOFF'   clackpad/app/src/main/assets/keyboard.html
 
 Behavioural checks that a grep can't cover:
 
-- **`dict_tier` default is `full`** in all four places (both config builders,
+- ~~**`dict_tier` default is `full`**~~ *(superseded: the dictionary-size tier was
+  removed entirely in 1.0.4 — the full list is the only list. Kept here because
+  this file is a record of that merge, not current guidance.)* in all four places (both config builders,
   `CFG.dictTier`, the Settings picker default). If the merge reverts any of them
   to `compact`, the "patent → parent" bug is back.
 - **Pro clamps** still present in both builders — otherwise every paid perk is

@@ -181,16 +181,16 @@ that the gesture still feels quick.
 
 ## 4. Dictionary & languages
 
-### Two tiers
+### The word list
 
-| Tier | Size | Delivery |
-|---|---|---|
-| **Full** *(default)* | **118,708 words** | `assets/dict_full_en.txt` (1.0 MB), lazily fetched |
-| Compact | 9,536 words | Inline in `keyboard.html`, no extra load |
+**118,708 words**, shipped as `assets/dict_full_en.txt` (1.0 MB) and loaded at
+startup. There is no size setting: a smaller list "corrects" ordinary words it
+has never heard of and gives glide typing less to aim at, so shipping anything
+less was only ever a cost. A ~9,500-word list inline in `keyboard.html`
+bootstraps typing for the few hundred ms before the asset lands, and is the
+fallback if that load ever fails. Frequency-ordered and fully on-device.
 
-Both are frequency-ordered and fully on-device.
-
-The Full list is built from wordfreq's frequency ranking, with everything past
+The list is built from wordfreq's frequency ranking, with everything past
 rank 60,000 filtered against a real English lexicon (web2 + gcide). The raw
 frequency tail past that point is mostly surnames and place names, which don't
 help glide typing and actively prevent genuine typos being corrected. Inflections
@@ -198,7 +198,7 @@ absent from the lexicon are admitted only where they follow ordinary English
 spelling rules — so `showpieces` and `skewing` are in, while misspellings like
 `prefered` and `worrys` are not.
 
-Measured cost of the larger list against the old 60k one: glide decode
+Measured cost against the old 60k list: glide decode
 0.18 ms → 0.21 ms, autocorrect 1.33 ms → 2.96 ms per word.
 
 ### Extra dictionary packs
@@ -213,6 +213,35 @@ Italian, Portuguese, Dutch, Polish, Turkish, Indonesian, Romanian, Tagalog
 
 The last six are romanised/loanword vocabularies — the way those languages are
 actually typed on a Latin keyboard, not transliteration tables.
+
+---
+
+### Dictionary & thesaurus
+
+Every word's meaning, synonyms and antonyms, on-device, from **Princeton WordNet
+3.0**: ~78,500 headwords plus 30,586 inflected forms aliased to their base word.
+
+Two ways in:
+
+- **Hold a suggestion chip** — instead of accepting the word, you get what it
+  *means*. The cheapest possible "am I using the right word?", with no extra
+  chrome in the strip and the word already under your finger.
+- **The Dictionary tab** in the tools panel — a search box, pre-filled with
+  whatever you are typing, for words already committed or never typed at all.
+
+Each entry shows up to three senses with part of speech, the definition,
+synonyms and antonyms. **Tapping a synonym swaps it for the word you are
+typing** — see a better word, take it. Multi-word synonyms ("crystal clear")
+are reference only, since they cannot cleanly replace a single word.
+
+Inflections resolve without needing to be stored: `wrangled` → wrangle,
+`biggest` → big, `tried` → try, `studies` → study. Regular endings are peeled
+back and retried, so forms no bundled list would carry still work.
+
+The data is sharded by first letter (`assets/defs/a.txt` … `z.txt`, 6.4 MB
+total, ~2.3 MB in the download). A lookup fetches only the letter it needs and
+the last three stay cached, so checking one word costs ~250 KB of parse rather
+than the whole corpus.
 
 ---
 
@@ -542,7 +571,7 @@ Roughly 100 settings reach the keyboard as a single JSON blob. Selected keys:
 ### Typing
 `autocorrect` · `acStrength` · `autocap` · `dblspace` · `autoPair` ·
 `listContinue` · `autoIndent` · `smartPaste` · `inlineCalc` · `smartChips` ·
-`dictTier` · `dictPacks` · `userWords` · `noCorrect` · `lang2` · `snippets` ·
+`dictPacks` · `userWords` · `noCorrect` · `lang2` · `snippets` ·
 `vernacular` · `stateGlyphs` ·
 `swipeAcross` · `glideLen` · `glideColor`
 

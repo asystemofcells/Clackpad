@@ -499,7 +499,6 @@ class SettingsActivity : Activity() {
         SearchEntry("typing", "Spoken Feedback", "Spoken Feedback", "text to speech tts speak echo accessibility screen reader read aloud character word"),
         SearchEntry("typing", "Smart action chips", "Spoken Feedback", "phone email date address call maps calendar copy detect suggestion chip contextual"),
         SearchEntry("typing", "Screen reader support", "Spoken Feedback", "talkback accessibility a11y accessible label aria screen reader blind"),
-        SearchEntry("typing", "Dictionary size", "Dictionary Size", "compact full glide word list vocabulary size reference"),
         SearchEntry("typing", "Extra dictionaries", "Extra Dictionaries", "tech slang names words packs vocabulary"),
         SearchEntry("typing", "Personal dictionary", "Personal Dictionary", "my words custom add learn vocabulary"),
         SearchEntry("typing", "Never correct", "Never Correct", "exceptions dont change ignore words blacklist"),
@@ -528,7 +527,8 @@ class SettingsActivity : Activity() {
         SearchEntry("advanced", "Keep keyboard open", "Keep Keyboard Open", "perpetual always show stay dismiss collapse hide never auto-hide"),
         SearchEntry("advanced", "Backup and restore", "Backup & Restore", "export import settings save transfer config json"),
         SearchEntry("advanced", "Clackpad Pro", "Clackpad Pro", "purchase unlock premium buy upgrade billing"),
-        SearchEntry("about", "About Clackpad", null, "version links privacy policy website contact apps")
+        SearchEntry("about", "About Clackpad", null, "version links privacy policy website contact apps"),
+        SearchEntry("about", "Licenses & Attribution", "Licenses & Attribution", "licenses attribution wordnet princeton credits open source dictionary thesaurus")
     )
 
     /** All query words must match (prefix) somewhere in title+synonyms+section. */
@@ -2093,7 +2093,7 @@ class SettingsActivity : Activity() {
         return scroller
     }
 
-    /** Horizontal Fixed nav layout needs exactly 7 of the 10 tools-panel tabs
+    /** Horizontal Fixed nav layout needs exactly 7 of the 11 tools-panel tabs
      *  chosen — same tile-row idiom as langChips(), but multi-select capped at
      *  7 (tapping an 8th does nothing; deselect one first). Stored as a CSV
      *  pref ("nav_fixed_tabs") that keyboard.html reads as an ordered array. */
@@ -2101,7 +2101,8 @@ class SettingsActivity : Activity() {
         val allTabs = listOf(
             "clip" to "Clipboard", "gif" to "GIFs", "sym" to "Symbols", "ai" to "AI",
             "xform" to "Transform", "macro" to "Macros",
-            "sticker" to "Stickers", "voice" to "Voice", "sign" to "Sign", "pwgen" to "Generator"
+            "sticker" to "Stickers", "voice" to "Voice", "sign" to "Sign", "pwgen" to "Generator",
+            "define" to "Dictionary"
         )
         // Mirrors keyboard.html's own hfixed fallback exactly (see NAV_TABS/
         // navTabsPicker default in buildClipboard) — this list had drifted to
@@ -2369,12 +2370,6 @@ class SettingsActivity : Activity() {
 
         add(boolCar("Smart action chips", "smart_chips", true, d,
             "When recent text looks like a phone number, email, date or street address, the suggestion row temporarily offers a one-tap action (Call, Email, Calendar, Maps) plus Copy, instead of word suggestions. Purely local pattern matching — nothing is sent anywhere. Off automatically while a code-aware app is focused."))
-
-        add(sectionHeader("Dictionary Size", d))
-        add(carSelect(null, "dict_tier", "full", listOf(
-            Opt("compact","Compact", seg = "9K"),
-            Opt("full","Full", seg = "119K")
-        ), d, "Full (the default) knows about 119,000 words, so ordinary-but-less-common words like \"patent\" are recognised instead of being corrected into something else, and glide typing has far more to aim at. Compact drops to about 9,500 common words plus whatever you have taught it — lighter, but it will still \"fix\" real words neither it nor your vernacular knows. Both are bundled and fully on-device, no network."))
 
         add(sectionHeader("Extra Dictionaries", d, "Add specialist words to suggestions and spell-check. On-device only."))
         add(boolCar("Tech & coding terms", "dict_tech", false, d, "api, async, kotlin, webhook, endpoint…"))
@@ -3340,6 +3335,49 @@ class SettingsActivity : Activity() {
         })
     }
 
+    /**
+     * Princeton WordNet 3.0 licence, verbatim.
+     *
+     * The grant is conditioned on this notice — "including the disclaimer" —
+     * appearing on ALL copies "including modifications". assets/defs/ is a
+     * reformatted subset of WordNet (glosses and synsets), and reformatting does
+     * not discharge the obligation, it inherits it. So this ships in full rather
+     * than as a one-line credit, and it is shown regardless of Pro state because
+     * the data is in the binary either way.
+     *
+     * Note the no-publicity clause: this is NOTICE, which is required. It is not
+     * licence to use Princeton's name in the Play listing or any marketing copy,
+     * which the same paragraph forbids.
+     */
+    private val WORDNET_NOTICE = """
+        WordNet Release 3.0
+
+        This software and database is being provided to you, the LICENSEE, by Princeton \
+        University under the following license. By obtaining, using and/or copying this \
+        software and database, you agree that you have read, understood, and will comply \
+        with these terms and conditions.:
+
+        Permission to use, copy, modify and distribute this software and database and its \
+        documentation for any purpose and without fee or royalty is hereby granted, provided \
+        that you agree to comply with the following copyright notice and statements, including \
+        the disclaimer, and that the same appear on ALL copies of the software, database and \
+        documentation, including modifications that you make for internal use or for distribution.
+
+        WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved.
+
+        THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND PRINCETON UNIVERSITY MAKES NO \
+        REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED. BY WAY OF EXAMPLE, BUT NOT \
+        LIMITATION, PRINCETON UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES OF MERCHANT- \
+        ABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF THE LICENSED SOFTWARE, \
+        DATABASE OR DOCUMENTATION WILL NOT INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS, \
+        TRADEMARKS OR OTHER RIGHTS.
+
+        The name of Princeton University or Princeton may not be used in advertising or \
+        publicity pertaining to distribution of the software and/or database. Title to \
+        copyright in this software, database and any associated documentation shall at all \
+        times remain with Princeton University and LICENSEE agrees to preserve same.
+    """.trimIndent().replace("\\\n        ", " ")
+
     private fun buildAbout(d: Float) {
         // Immersive hero: the keycap mark front and centre, name, version pill.
         val hero = LinearLayout(this).apply {
@@ -3397,6 +3435,11 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("More from asystemofcells", d))
         add(appShowcaseCoverflow(d))
+
+        add(sectionHeader("Licenses & Attribution", d))
+        add(hint("Word meanings, synonyms and antonyms come from Princeton WordNet 3.0.", d))
+        add(stepLink("WordNet — Princeton University", "https://wordnet.princeton.edu", d))
+        add(hint(WORDNET_NOTICE, d))
 
         add(sectionHeader("Links", d))
         add(stepLink("Website: mdhv.xyz", "https://mdhv.xyz", d))
@@ -5872,15 +5915,36 @@ class SettingsActivity : Activity() {
      *  It is fetched with fetch() from a file:// page, whose origin is opaque, so the
      *  request is cross-origin and the browser enforces CORS on the reply. Without an
      *  Access-Control-Allow-Origin header the fetch REJECTS, loadFullDict()'s .catch
-     *  quietly falls back to the 3k compact list, and picking "Full" in Settings does
-     *  nothing at all on-device (real words like "patent" keep getting corrected into
-     *  "parent"). The GIF panel gets away with no header because <img> isn't CORS-gated;
-     *  fetch() is. */
+     *  quietly falls back to the small bootstrap list and real words like "patent"
+     *  keep getting corrected into "parent". The GIF panel gets away with no header
+     *  because <img> isn't CORS-gated; fetch() is. */
     private fun dictFullResponse(): android.webkit.WebResourceResponse =
         android.webkit.WebResourceResponse(
             "text/plain", "utf-8", 200, "OK",
             mapOf("Access-Control-Allow-Origin" to "*"),
             assets.open("dict_full_en.txt"))
+
+    /** One shard of the WordNet-derived definitions/thesaurus data, keyed by the
+     *  headword's first letter (assets/defs/<a-z>.txt). Sharding keeps a lookup
+     *  from paying for the whole 6.4 MB corpus: the keyboard fetches only the
+     *  letter it needs and caches a couple of them. Same CORS header, same reason
+     *  as above. Any path outside [a-z].txt is refused rather than reflected into
+     *  an asset path. */
+    private fun defsShardResponse(letter: String): android.webkit.WebResourceResponse {
+        // A null return from shouldInterceptRequest means "go to the real network",
+        // so a malformed shard path would trigger an actual DNS lookup of
+        // dict.clackpad.local. Answer 404 ourselves instead. The reason phrase must
+        // be non-empty — the 5-arg constructor throws on a null/blank one.
+        if (letter.length != 1 || letter[0] !in 'a'..'z')
+            return android.webkit.WebResourceResponse(
+                "text/plain", "utf-8", 404, "Not Found",
+                mapOf("Access-Control-Allow-Origin" to "*"),
+                java.io.ByteArrayInputStream(ByteArray(0)))
+        return android.webkit.WebResourceResponse(
+            "text/plain", "utf-8", 200, "OK",
+            mapOf("Access-Control-Allow-Origin" to "*"),
+            assets.open("defs/$letter.txt"))
+    }
 
     private fun toast(msg: String) =
         android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
@@ -5972,6 +6036,11 @@ class SettingsActivity : Activity() {
                     view: WebView, request: android.webkit.WebResourceRequest
                 ): android.webkit.WebResourceResponse? {
                     if (request.url.host == "dict.clackpad.local") {
+                        val p = request.url.path ?: ""
+                        if (p.startsWith("/defs/")) {
+                            val letter = p.removePrefix("/defs/").removeSuffix(".txt")
+                            return runCatching { defsShardResponse(letter) }.getOrNull()
+                        }
                         return runCatching { dictFullResponse() }.getOrNull()
                     }
                     return super.shouldInterceptRequest(view, request)
