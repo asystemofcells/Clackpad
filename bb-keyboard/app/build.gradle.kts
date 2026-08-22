@@ -16,7 +16,7 @@ android {
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "com.clackpad.ime"
+        applicationId = "xyz.mdhv.clackpad"
         minSdk = 28          // Android 9 — covers RedMagic 11 Pro
         // Android 16. Google Play requires targetSdk 36 for all new app
         // updates from 2026-08-31 (extension window to 2026-11-01). The three
@@ -25,8 +25,10 @@ android {
         // overrides — are each handled explicitly; see the P3.2 notes in
         // docs/REMAINING.md and the inset/back wiring in SettingsActivity.
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.9.0"
+        // Live Play listing's last accepted upload was vc42 (clackpad-1.0.0);
+        // this repo's versionCode/versionName had drifted out of sync with it.
+        versionCode = 43
+        versionName = "1.0.1"
         // MediaPipe ships native libs for every ABI; real phones are arm only, so
         // drop the x86/x86_64 (emulator) variants to keep the APK ~28 MB smaller.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
