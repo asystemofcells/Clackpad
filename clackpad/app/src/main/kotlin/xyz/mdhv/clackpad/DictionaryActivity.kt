@@ -4,7 +4,7 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.SharedPreferences
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -29,7 +29,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
-import org.json.JSONObject
 
 /** One WordNet sense: part of speech, gloss, and its synonym/antonym lists
  *  (trailing-empty payload fields already dropped by [Dict.parsePayload]). */
@@ -47,8 +46,11 @@ data class DictEntry(val word: String, val senses: List<DictSense>)
  * long-press definition sheet never disagree about what a word means. Reads the
  * same sharded assets (defs/<a-z>.txt) straight from the APK instead of over the
  * JS bridge's intercepted-fetch trick, since there's no WebView here.
+ *
+ * Not private: ReviewActivity (flashcard backs) and WordOfDay (the widget's
+ * word-of-the-day gloss) reuse this same lookup rather than re-reading assets.
  */
-private object Dict {
+object Dict {
     private const val MAX_SHARDS = 3
     // Access-ordered like a tiny LRU: touching a shard moves it to the end of the
     // map, and the oldest (front) entry is evicted once the cache grows past
@@ -159,19 +161,11 @@ class DictionaryActivity : Activity() {
     private val RED    = Color.parseColor("#E5484D")
     private val BORDER = Color.parseColor("#23202F")
 
-    private val PREFS = "clackpad_prefs"
-    // Its OWN pref key, deliberately not sharing anything with "learned_words"
-    // (the Vernacular store SettingsActivity.vernacularStore() reads) — a word
-    // looked up in the dictionary is not a word the user typed and is learning
-    // to have autocorrect leave alone; conflating the two stores would be wrong
-    // in both directions.
-    private val WORDBOOK_KEY = "wordbook"
-    private val WORDBOOK_MAX = 200
     private val TRAIL_MAX = 20
 
-    private lateinit var prefs: SharedPreferences
     private lateinit var searchBox: EditText
     private lateinit var resultsHolder: LinearLayout
+    private lateinit var reviewCountBadge: TextView
     private var density = 1f
 
     private val main = Handler(Looper.getMainLooper())
@@ -194,7 +188,6 @@ class DictionaryActivity : Activity() {
         super.onCreate(savedInstanceState)
         density = resources.displayMetrics.density
         val d = density
-        prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -213,7 +206,8 @@ class DictionaryActivity : Activity() {
         header.addView(TextView(this).apply {
             text = "Dictionary & Thesaurus"; textSize = 19f; setTextColor(FG)
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL); letterSpacing = 0.02f
-        })
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(reviewEntryPoint(d))
         root.addView(header)
 
         val body = LinearLayout(this).apply {
@@ -246,6 +240,14 @@ class DictionaryActivity : Activity() {
         } else {
             renderHistory()
         }
+    }
+
+    // Due count changes underneath this screen whenever Review is visited (or
+    // a fresh lookup lands a new word in the Wordbook at box 1 / due now), so
+    // the badge is recomputed on every return here rather than cached.
+    override fun onResume() {
+        super.onResume()
+        refreshReviewBadge()
     }
 
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
@@ -309,6 +311,41 @@ class DictionaryActivity : Activity() {
         }
     }
 
+    // ── Review entry point ──────────────────────────────────────────────────
+    /** A small pill in the header, always visible regardless of search/history
+     *  state, so Review is never more than one tap away from the Dictionary —
+     *  the count badge is what tells the user there's anything to do there. */
+    private fun reviewEntryPoint(d: Float): View {
+        val pill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply { cornerRadius = 16*d; setColor(SEG) }
+            setPadding((12*d).toInt(), (7*d).toInt(), (10*d).toInt(), (7*d).toInt())
+            isClickable = true
+            setOnClickListener { startActivity(Intent(this@DictionaryActivity, ReviewActivity::class.java)) }
+        }
+        pill.addView(TextView(this).apply {
+            text = "Review"; textSize = 13.5f; setTextColor(ACCENT); setTypeface(null, Typeface.BOLD)
+        })
+        reviewCountBadge = TextView(this).apply {
+            textSize = 11f; setTextColor(BG); setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ACCENT) }
+            setPadding((5*d).toInt(), 0, (5*d).toInt(), 0)
+            minWidth = (18*d).toInt()
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (18*d).toInt())
+                .apply { leftMargin = (7*d).toInt() }
+        }
+        pill.addView(reviewCountBadge)
+        return pill
+    }
+
+    /** Hidden at zero due — an empty badge would just be visual noise on a
+     *  screen the user opens for reasons that have nothing to do with Review. */
+    private fun refreshReviewBadge() {
+        val n = Wordbook.dueCount(applicationContext)
+        reviewCountBadge.text = if (n > 99) "99+" else n.toString()
+        reviewCountBadge.visibility = if (n > 0) View.VISIBLE else View.GONE
+    }
+
     private fun setSearchText(word: String) {
         suppressWatcher = true
         searchBox.setText(word)
@@ -354,7 +391,9 @@ class DictionaryActivity : Activity() {
                 if (epoch != searchEpoch) return@post   // superseded by a newer query
                 if (entry != null) {
                     currentDisplayed = entry.word
-                    recordLookup(entry.word)
+                    Wordbook.recordLookup(ctx, entry.word)
+                    refreshReviewBadge()
+                    ClackpadWidgetProvider.refreshAllAsync(ctx)
                     renderEntry(entry, query)
                 } else {
                     renderNotFound(query)
@@ -364,42 +403,16 @@ class DictionaryActivity : Activity() {
     }
 
     // ── Wordbook (lookup history) ────────────────────────────────────────────
-    // JSON array under pref key "wordbook", newest first, capped at WORDBOOK_MAX,
-    // one entry per word (a repeat lookup just refreshes its timestamp and moves
-    // it back to the front). Entirely separate from "learned_words".
-    private fun loadWordbook(): JSONArray =
-        runCatching { JSONArray(prefs.getString(WORDBOOK_KEY, "[]") ?: "[]") }.getOrDefault(JSONArray())
-
-    private fun saveWordbook(arr: JSONArray) = prefs.edit().putString(WORDBOOK_KEY, arr.toString()).apply()
-
-    private fun recordLookup(word: String) {
-        val existing = loadWordbook()
-        val out = JSONArray()
-        out.put(JSONObject().put("w", word).put("t", System.currentTimeMillis()))
-        for (i in 0 until existing.length()) {
-            val o = existing.optJSONObject(i) ?: continue
-            if (o.optString("w") == word) continue   // dedupe: the fresh entry above replaces it
-            out.put(o)
-        }
-        while (out.length() > WORDBOOK_MAX) out.remove(out.length() - 1)
-        saveWordbook(out)
-    }
-
-    private fun removeFromWordbook(word: String) {
-        val existing = loadWordbook()
-        val out = JSONArray()
-        for (i in 0 until existing.length()) {
-            val o = existing.optJSONObject(i) ?: continue
-            if (o.optString("w") != word) out.put(o)
-        }
-        saveWordbook(out)
-    }
-
+    // Storage itself lives in Wordbook.kt (shared with ReviewActivity and the
+    // widget) — this screen only renders the history list and the "clear all"
+    // confirmation.
     private fun confirmClearWordbook() {
         android.app.AlertDialog.Builder(this)
             .setTitle("Clear Wordbook?")
             .setMessage("Removes every saved lookup. This can't be undone.")
-            .setPositiveButton("Clear all") { _, _ -> saveWordbook(JSONArray()); renderHistory() }
+            .setPositiveButton("Clear all") { _, _ ->
+                Wordbook.clear(this); refreshReviewBadge(); ClackpadWidgetProvider.refreshAllAsync(this); renderHistory()
+            }
             .setNegativeButton("Cancel", null)
             .show()
     }
@@ -533,7 +546,7 @@ class DictionaryActivity : Activity() {
     private fun renderHistory() {
         resultsHolder.removeAllViews()
         val d = density
-        val arr = loadWordbook()
+        val arr = Wordbook.rows(this)
         val headerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         headerRow.addView(TextView(this).apply {
             text = "WORDBOOK"; textSize = 13f; setTextColor(FG)
@@ -594,7 +607,10 @@ class DictionaryActivity : Activity() {
         row.addView(TextView(this).apply {
             text = "✕"; textSize = 15f; setTextColor(SUB)
             setPadding((14*d).toInt(), 0, 0, 0); isClickable = true
-            setOnClickListener { removeFromWordbook(word); renderHistory() }
+            setOnClickListener {
+                Wordbook.removeWord(this@DictionaryActivity, word)
+                refreshReviewBadge(); ClackpadWidgetProvider.refreshAllAsync(this@DictionaryActivity); renderHistory()
+            }
         })
         return row
     }

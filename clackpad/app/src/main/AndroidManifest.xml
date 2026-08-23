@@ -72,6 +72,15 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Leitner flashcard review over the Wordbook. Its own Activity rather
+             than a mode inside DictionaryActivity — see the class doc for why —
+             reachable from Dictionary's header pill and from the widget's due face. -->
+        <activity
+            android:name=".ReviewActivity"
+            android:label="Review"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
         <activity
             android:name=".TypingGameActivity"
             android:label="Typing Speed Test"
@@ -106,6 +115,23 @@
             android:enabled="true"
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <!-- Home-screen widget: due flashcard, or word of the day when nothing's
+             due. ACTION_DATE_CHANGED (not BOOT_COMPLETED — see the class doc)
+             refreshes the word-of-the-day face right at midnight; the platform
+             also delivers ACTION_APPWIDGET_UPDATE per updatePeriodMillis. -->
+        <receiver
+            android:name=".ClackpadWidgetProvider"
+            android:label="@string/widget_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/clackpad_widget_info" />
+        </receiver>
 
         <service
             android:name=".HorizKeebService"
