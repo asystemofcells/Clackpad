@@ -473,6 +473,11 @@ class DictionaryActivity : Activity() {
             setOnLongClickListener { copyToClipboard(typedQuery); true }
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(TextView(this).apply {
+            text = "Map"; textSize = 14.5f; setTextColor(ACCENT); setTypeface(null, Typeface.BOLD)
+            setPadding((14*d).toInt(), 0, 0, 0); isClickable = true
+            setOnClickListener { openGraph(entry.word) }
+        })
+        row.addView(TextView(this).apply {
             text = "⧉"; textSize = 17f; setTextColor(ACCENT)
             setPadding((14*d).toInt(), 0, 0, 0); isClickable = true
             setOnClickListener { copyToClipboard(entry.word) }
@@ -628,6 +633,11 @@ class DictionaryActivity : Activity() {
 
     // ── small shared helpers ─────────────────────────────────────────────────
     private fun d() = density
+
+    /** Opens the 2D word-relationship graph (GraphActivity) centred on [word]. */
+    private fun openGraph(word: String) {
+        startActivity(Intent(this, GraphActivity::class.java).putExtra("word", word))
+    }
 
     private fun copyToClipboard(text: String) {
         (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)

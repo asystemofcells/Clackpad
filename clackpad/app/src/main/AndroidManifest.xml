@@ -75,6 +75,14 @@
         <!-- Leitner flashcard review over the Wordbook. Its own Activity rather
              than a mode inside DictionaryActivity — see the class doc for why —
              reachable from Dictionary's header pill and from the widget's due face. -->
+        <!-- 2D word-relationship graph (ego-network via AntV G6, vendored,
+             fully offline). Reachable from Dictionary's headword row. -->
+        <activity
+            android:name=".GraphActivity"
+            android:label="Word Graph"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
         <activity
             android:name=".ReviewActivity"
             android:label="Review"

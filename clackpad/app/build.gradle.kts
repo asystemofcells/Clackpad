@@ -14,8 +14,8 @@ android {
         // Android 16. Play requires targetSdk 36 for app updates from
         // 2026-08-31; uploads that miss it are rejected outright.
         targetSdk = 36
-        versionCode = 48
-        versionName = "1.1.0"
+        versionCode = 49
+        versionName = "1.2.0"
         // MediaPipe ships native libs for every ABI; real phones are arm only, so
         // drop the x86/x86_64 (emulator) variants to keep the APK ~28 MB smaller.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
