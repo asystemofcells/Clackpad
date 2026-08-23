@@ -3910,8 +3910,8 @@ const CFG={
   glideColor:'',             // glide-trail colour ('' = follow the glow colour)
   glideLen:1.0,              // glide-trail length multiplier (0.4 short comet … 2.0 long ribbon)
   swipeAcross:'glide',       // horizontal swipe over keys: 'glide' (glide-type word) | 'delete' (wipe to delete) | 'off'. Mutually exclusive.
-  stripOrder:'shift,sym,emoji,tools,hand,punct',   // legacy 6-icon order (superseded by rowItems)
-  rowItems:'shift,sym,emoji,tools,pad,hand,punct,ctrl,alt',   // flexible function row (drag-edit)
+  stripOrder:'shift,sym,emoji,tools,clip,punct',   // legacy 6-icon order (superseded by rowItems)
+  rowItems:'shift,sym,emoji,tools,pad,clip,punct,ctrl,alt',   // flexible function row (drag-edit); 'clip' is a direct clipboard shortcut — see BTN.clip below
   landSplit:1.0,             // landscape console width multiplier (0.7 narrow … 1.3 wide); key halves absorb the difference
   suggRow:true,              // false hides the suggestion row entirely (shorter keyboard)
   autoPair:true,             // auto-insert closing bracket/quote, cursor between
@@ -3923,7 +3923,7 @@ const CFG={
   altEffect:'none',          // alt-glyph effect: 'none'|'glow'|'gradient'|'shimmer'|'shift'
   glyphBright:1.0,           // keycap glyph brightness (opacity 0.3–1.0)
   glowColor:'#8E7BFF',       // secondary accent / glow colour (suggestions, orb, highlights)
-  quickPullFx:'fog',         // quick-pull reveal: 'fog' (colorway mist) | 'glow' (always white) | 'material' (keycap-colour disc from centre) | 'smoke' (black haze)
+  quickPullFx:'smoke',       // quick-pull reveal: 'fog' (colorway mist) | 'glow' (always white) | 'material' (keycap-colour disc from centre) | 'smoke' (black haze, default)
   vernacular:true,           // 6e — learn the user's own vernacular on-device (see vernObserve)
   vernPairs:true,            // layer 2 — also learn two-word PHRASING (VERN_PAIRS); sub-toggle of vernacular above, "Learn my phrasing"
   stateGlyphs:false,         // OPT-IN etched status glyphs (the slide-reveal well is default feedback)
@@ -9481,6 +9481,12 @@ function buildPortrait(){
   // a fixed 6-slot pixel grid; see the P5.1 edit-badge rationale below).
   addLongPress(clipBtn, showFloatTab);
   const handBtn=mkFicon(IC.hand,()=>cycleOneHand(),'one-handed mode');
+  // Direct clipboard shortcut — distinct from clipBtn/"tools" above, which
+  // reopens the tools panel wherever panelTab was last left (any tab, not
+  // necessarily Clipboard). This one always jumps straight to Clipboard,
+  // regardless of what was open last. Row default's 5th slot; still a
+  // drag-in-either-direction swap with 'hand' via Settings ▸ Trackpad Row.
+  const clipDirectBtn=mkFicon(IC.clip,()=>{ panelTab='clip'; showClipboard(); },'clipboard');
   // Optional function-row icon: dismiss/collapse the keyboard on demand. Not in
   // the row by default (the row is already at its 8-icon capacity either side of
   // the trackpad) — added to the token catalog so it's a drag-in swap away via
@@ -9506,6 +9512,7 @@ function buildPortrait(){
   attachQuickPull(symBtn,QP_SPECS.sym);
   attachQuickPull(punctBtn,QP_SPECS.punct);
   attachQuickPull(handBtn,QP_SPECS.hand);
+  attachQuickPull(clipDirectBtn,QP_SPECS.clips);
   punctBtn.classList.toggle('active',stripMode==='punct');
 
   // Cursor control — dead-centre of the function strip (drag = move cursor). It
@@ -9665,10 +9672,10 @@ function buildPortrait(){
   if(shiftBtn){ shiftBtn.classList.toggle('active',shiftOn); shiftBtn.classList.toggle('caps',capsLock); }
   (function(){
     const BTN={shift:shiftBtn,sym:symBtn,emoji:emojiBtn,tools:clipBtn,hand:handBtn,
-      punct:punctBtn,ctrl:ctrlBtn,alt:altBtn,collapse:collapseBtn};
+      punct:punctBtn,ctrl:ctrlBtn,alt:altBtn,collapse:collapseBtn,clip:clipDirectBtn};
     let items=(Array.isArray(CFG.rowItems)?CFG.rowItems:String(CFG.rowItems||'').split(','))
       .map(x=>String(x).trim()).filter(x=>x);
-    if(!items.length) items=['shift','sym','emoji','tools','pad','hand','punct','ctrl','alt'];
+    if(!items.length) items=['shift','sym','emoji','tools','pad','clip','punct','ctrl','alt'];
     if((CFG.portCursor||'pad')==='off') items=items.filter(x=>x!=='pad');   // no cursor → drop pad slot
 
     // Column PITCH = key width + the inter-column gap. Stepping by KEY_W_CUR
@@ -12844,11 +12851,25 @@ requestAnimationFrame(_frameMetricsTick);
 // gives them a real rank; unlisted words get a neutral prior (not "rare").
 const FREQ_RANK=new Map(('the be to of and a in that have it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us is are was were been has had did hi hey yeah yes yep ok okay hello thanks thank please sorry lol why where when going really thing things love need feel great right still much very too more said again something everything nothing someone tomorrow today tonight sure maybe never always').split(' ').map((w,i)=>[w,i]));
 
+/** Total on-screen distance the raw point list covers, in px. Used to catch a
+ *  scale-blindness gap in the shape-cost metric below: resamplePoly() reparametrizes
+ *  by FRACTION of each path's own total length, so comparing two resampled paths
+ *  point-for-point only ever measures normalized shape (direction), never absolute
+ *  distance. A short flick and a long deliberate swipe in the same direction score
+ *  identically on shape cost alone — e.g. a bare a→b flick (one key-width) scored
+ *  as good a match for 3-letter "abc" (whose ideal path is two key-widths) as for
+ *  2-letter "ab", because both ideal paths are straight lines in the same direction
+ *  and shape cost never noticed the finger only travelled half the distance. */
+function pathLength(pts){
+  let d=0; for(let i=1;i<pts.length;i++) d+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);
+  return d;
+}
 function decodeGlide(visited){
   if(visited.length<2||glidePath.length<2) return [];   // 2 points is enough; resamplePoly handles sparse fast flicks
   const centers=glideLetterCenters();
   const N=24;
   const gp=resamplePoly(glidePath,N);
+  const glideLen=pathLength(glidePath);   // the finger's actual, physical travel distance
   const start=visited[0].p.toLowerCase(), end=visited[visited.length-1].p.toLowerCase();
   const seq=visited.map(v=>v.p.toLowerCase()).join('');
   // fat-finger tolerance: accept first/last letters on a key adjacent to where
@@ -12884,11 +12905,22 @@ function decodeGlide(visited){
     }
     const cover=m/w.length;
     if(cover<0.6) return;
-    // shape cost: mean distance between the resampled finger path and the
-    // word's ideal key-centre polyline, in key-widths
     const ideal=[]; let ok=true;
     for(const ch of w){ const c=centers[ch]; if(!c){ok=false;break;} ideal.push(c); }
     if(!ok||ideal.length<2) return;
+    // Length gate: the finger must have actually travelled a real fraction of
+    // this word's ideal path — see pathLength()'s comment above. Without this,
+    // a bare one-key-width flick from 'a' to 'b' scores "abc" (ideal path TWO
+    // key-widths) as good a shape match as "ab" itself, because the shape-cost
+    // comparison below is scale-blind: it only measures normalized direction.
+    // 0.6 is deliberately forgiving of a fast/sloppy swipe that cuts corners
+    // (real finger paths are shorter than the idealized straight-line route
+    // between key centres), while still catching the "path is half as long as
+    // the word's own straight-line route" case this actually fixes.
+    const idealLen=pathLength(ideal);
+    if(idealLen>0&&glideLen<idealLen*0.6) return;
+    // shape cost: mean distance between the resampled finger path and the
+    // word's ideal key-centre polyline, in key-widths
     const ip=resamplePoly(ideal,N);
     let cost=0;
     for(let k=0;k<N;k++) cost+=Math.hypot(gp[k].x-ip[k].x,gp[k].y-ip[k].y);
@@ -12899,7 +12931,12 @@ function decodeGlide(visited){
     // began/ended over ones that merely start/end on an adjacent key — otherwise a
     // common word ("get") steals a stroke the user clearly aimed elsewhere ("hey").
     const endsPenalty=(f===start?0:0.9)+(l===end?0:0.9);
-    scored.push({w,s:cost+freq*0.6-cover*0.55+endsPenalty});
+    // Continuous companion to the hard gate above: even past the floor, prefer
+    // candidates whose ideal path length is CLOSER to what the finger actually
+    // travelled. log-ratio so overshoot and undershoot are penalized symmetrically
+    // (a word twice too long and a word twice too short cost the same).
+    const lenMismatch=idealLen>0?Math.abs(Math.log((glideLen+1)/(idealLen+1))):0;
+    scored.push({w,s:cost+freq*0.6-cover*0.55+endsPenalty+lenMismatch*0.35});
   };
   if(useIndex){
     for(const sl of startLetters) for(const el of endLetters){

@@ -98,9 +98,13 @@ const resamplePolyBlock = slice(
 // decodeGlide. It used to be anchored on showGlideRibbon, which the PR#7 merge
 // dropped: that was PR#7's own dead code (zero call sites), superseded on this
 // branch by the already-integrated renderPendingChoice()/glideChoice flow.
+// Start-anchored on pathLength, decodeGlide's own length-mismatch helper
+// (declared immediately above it in the source) rather than on decodeGlide
+// itself — decodeGlide calls it directly, so leaving it out throws
+// "pathLength is not defined" the moment the length gate runs.
 const decodeGlideBlock = slice(
   'decodeGlide',
-  'function decodeGlide(visited){',
+  'function pathLength(pts){',
   '\nfunction commitGlideWord('
 );
 // decodeGlide ranks its candidates through FREQ_RANK, which is declared BELOW it

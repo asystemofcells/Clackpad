@@ -5077,7 +5077,7 @@ class HorizKeebService : InputMethodService() {
         val altGlyphs    = p.getBoolean("os7_sym", true)
         val suggSize     = p.getFloat("sugg_size", 1.0f)
         val suggRow      = p.getBoolean("sugg_row", true)
-        val stripOrder   = (p.getString("strip_order", "shift,sym,emoji,tools,hand,punct") ?: "shift,sym,emoji,tools,hand,punct")
+        val stripOrder   = (p.getString("strip_order", "shift,sym,emoji,tools,clip,punct") ?: "shift,sym,emoji,tools,clip,punct")
         val rowItems     = KbConfig.rowItems(p)
         val adaptiveRow  = p.getBoolean("adaptive_row", false)
         val portCursor   = (p.getString("port_cursor", "pad") ?: "pad")
@@ -5173,7 +5173,7 @@ class HorizKeebService : InputMethodService() {
         // PREVIEW json but never this one, so the Settings preview honoured them
         // while the real keyboard silently fell back to the JS defaults — the two
         // builders have to stay in lock-step or a setting is only half-wired.
-        val quickPullFx  = (p.getString("quick_pull_fx", "fog") ?: "fog")
+        val quickPullFx  = (p.getString("quick_pull_fx", "smoke") ?: "smoke")
             // "smoke" is the dark counterpart to "glow" (front-end class .fx-smoke);
             // both builders must accept it or the picker silently falls back to fog.
             .let { if (it == "fog" || it == "glow" || it == "smoke" || it == "material") it else "fog" }

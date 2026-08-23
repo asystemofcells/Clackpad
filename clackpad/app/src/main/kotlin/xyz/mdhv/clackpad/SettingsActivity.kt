@@ -1433,7 +1433,7 @@ class SettingsActivity : Activity() {
         }
         add(fretColorRow!!)
         add(sectionHeader("Quick-pull Reveal", d))
-        add(carSelect(null, "quick_pull_fx", "fog", listOf(
+        add(carSelect(null, "quick_pull_fx", "smoke", listOf(
             Opt("fog", "Fog", swatch = 0xFFD8D4EE.toInt()),
             Opt("glow", "Glow", swatch = 0xFFFFFFFF.toInt()),
             Opt("smoke", "Smoke", swatch = 0xFF15131C.toInt()),
@@ -4962,8 +4962,13 @@ class SettingsActivity : Activity() {
         // 'hand' is the ✋ one-handed-mode toggle (JS: handBtn → cycleOneHand), not
         // the trackball — the old "Trackball" label named the wrong control.
         "hand" to "One-handed", "punct" to "Punctuation", "ctrl" to "Ctrl", "alt" to "Alt",
-        "pad" to "Trackpad", "blank" to "Blank", "collapse" to "Collapse keyboard")
-    private val ROW_ALL = listOf("shift", "sym", "emoji", "tools", "hand", "punct", "ctrl", "alt", "collapse", "pad", "blank")
+        "pad" to "Trackpad", "blank" to "Blank", "collapse" to "Collapse keyboard",
+        // 'clip' (JS: clipDirectBtn) always jumps straight to the Clipboard tab —
+        // unlike 'tools' (⋯), which reopens the tools panel wherever it was last
+        // left. Row default's 5th slot as of the "clip instead of one-handed by
+        // default" change; 'hand' moved off the default row but stays a token.
+        "clip" to "Clipboard")
+    private val ROW_ALL = listOf("shift", "sym", "emoji", "tools", "clip", "hand", "punct", "ctrl", "alt", "collapse", "pad", "blank")
     // Not persisted: purely which face of this ONE section is showing right now.
     private var rowEditorEditing = false
     // The candy/jelly-only "Keycap size" slider row; keyShapeCards toggles its
@@ -5047,13 +5052,15 @@ class SettingsActivity : Activity() {
                     // the dim fill reads clearly as an empty gap.
                 }
             }
-            // Real stroke icons (same SVG paths as the live keyboard's IC.emoji/IC.hand)
-            // on the same dark chip background the toolbar itself uses, instead of a
-            // pictographic emoji character reading as a placeholder/cartoon.
-            "emoji", "hand" -> android.widget.FrameLayout(this).apply {
+            // Real stroke icons (same SVG paths as the live keyboard's IC.emoji/
+            // IC.hand/IC.clip) on the same dark chip background the toolbar itself
+            // uses, instead of a pictographic emoji character reading as a
+            // placeholder/cartoon.
+            "emoji", "hand", "clip" -> android.widget.FrameLayout(this).apply {
                 background = keyBg()
-                addView(iconView(if (token == "emoji") "ic_row_emoji" else "ic_row_hand",
-                    20, Color.parseColor("#C9C4E6"), d).apply {
+                addView(iconView(when (token) {
+                    "emoji" -> "ic_row_emoji"; "hand" -> "ic_row_hand"; else -> "ic_row_clip"
+                }, 20, Color.parseColor("#C9C4E6"), d).apply {
                     layoutParams = android.widget.FrameLayout.LayoutParams(
                         (20*d).toInt(), (20*d).toInt(), Gravity.CENTER)
                 })
@@ -5982,7 +5989,7 @@ class SettingsActivity : Activity() {
         val swatch: Int, val keyStyle: String, val apply: () -> Unit, val matches: () -> Boolean
     )
 
-    private val ROW_DEFAULT = "shift,sym,emoji,tools,pad,hand,punct,ctrl,alt"
+    private val ROW_DEFAULT = "shift,sym,emoji,tools,pad,clip,punct,ctrl,alt"
     private val ROW_PAD_ONLY = "shift,sym,emoji,tools,pad,punct,ctrl,alt"
 
     private fun quickThemePresets(): List<QuickTheme> {

@@ -55,17 +55,24 @@ object KbConfig {
         (p.getString("chin_mode", "off") ?: "off").let { if (it in CHIN_MODES) it else "off" }
 
     /**
-     * The flexible function-row layout (CSV of shift/sym/emoji/tools/hand/punct/
-     * ctrl/alt/pad/blank). Prefers the new "row_items" pref; if unset, derives it
-     * from the legacy 6-icon "strip_order" so existing setups keep their arrangement
-     * (four icons, then the pad, then two icons, then ctrl/alt).
+     * The flexible function-row layout (CSV of shift/sym/emoji/tools/clip/punct/
+     * ctrl/alt/pad/blank/hand/collapse). Prefers the new "row_items" pref; if
+     * unset, derives it from the legacy 6-icon "strip_order" so existing setups
+     * keep their arrangement (four icons, then the pad, then two icons, then
+     * ctrl/alt).
+     *
+     * The default's 5th slot is "clip" (a direct clipboard shortcut — always
+     * jumps straight to the Clipboard tab, unlike "tools" which reopens wherever
+     * the tools panel was last left), not "hand" (one-handed mode): still on the
+     * token catalog and a drag-in away via Settings ▸ Trackpad Row, but no longer
+     * one of the two free row slots by default.
      */
     fun rowItems(p: SharedPreferences): String {
         val ri = p.getString("row_items", "") ?: ""
         if (ri.isNotBlank()) return ri
-        val so = (p.getString("strip_order", "shift,sym,emoji,tools,hand,punct")
-            ?: "shift,sym,emoji,tools,hand,punct").split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        val s = if (so.size == 6) so else listOf("shift", "sym", "emoji", "tools", "hand", "punct")
+        val so = (p.getString("strip_order", "shift,sym,emoji,tools,clip,punct")
+            ?: "shift,sym,emoji,tools,clip,punct").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val s = if (so.size == 6) so else listOf("shift", "sym", "emoji", "tools", "clip", "punct")
         return (s.subList(0, 4) + listOf("pad") + s.subList(4, 6) + listOf("ctrl", "alt")).joinToString(",")
     }
 
@@ -216,7 +223,7 @@ object KbConfig {
         val altGlyphs    = p.getBoolean("os7_sym", true)
         val suggSize     = p.getFloat("sugg_size", 1.0f)
         val suggRow      = p.getBoolean("sugg_row", true)
-        val stripOrder   = (p.getString("strip_order", "shift,sym,emoji,tools,hand,punct") ?: "shift,sym,emoji,tools,hand,punct")
+        val stripOrder   = (p.getString("strip_order", "shift,sym,emoji,tools,clip,punct") ?: "shift,sym,emoji,tools,clip,punct")
         val rowItems     = rowItems(p)
         val adaptiveRow  = p.getBoolean("adaptive_row", false)
         val portCursor   = (p.getString("port_cursor", "pad") ?: "pad")
@@ -288,7 +295,7 @@ object KbConfig {
         val altColor     = (p.getString("alt_color", "") ?: "").replace("\\", "").replace("\"", "")
         val altEffect    = (p.getString("alt_effect", "none") ?: "none")
         val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\\", "").replace("\"", "")
-        val quickPullFx  = (p.getString("quick_pull_fx", "fog") ?: "fog")
+        val quickPullFx  = (p.getString("quick_pull_fx", "smoke") ?: "smoke")
             // "smoke" is the dark counterpart to "glow" (front-end class .fx-smoke);
             // both builders must accept it or the picker silently falls back to fog.
             .let { if (it == "fog" || it == "glow" || it == "smoke" || it == "material") it else "fog" }
