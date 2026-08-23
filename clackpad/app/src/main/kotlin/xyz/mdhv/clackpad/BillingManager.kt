@@ -19,7 +19,13 @@ class BillingManager(
     private val context: Context,
     private val onProChanged: (Boolean) -> Unit
 ) {
-    companion object { const val PRO_SKU = "clackpad_pro"; const val PREFS = "clackpad_prefs" }
+    companion object {
+        const val PRO_SKU = "clackpad_pro"
+        const val PREFS = "clackpad_prefs"
+        /** Gates whether SettingsActivity's Pro section shows the real
+         *  Unlock/Restore controls or the disabled "coming soon" state. */
+        const val STORE_BILLING_SUPPORTED = true
+    }
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private var productDetails: ProductDetails? = null
@@ -59,10 +65,10 @@ class BillingManager(
                     .build()))
             .build()
         // Billing v8+ hands the callback a QueryProductDetailsResult rather than
-        // v7's bare List<ProductDetails> — the only breaking change on the v7->v9
-        // path for this class. The result's unfetchedProductList is deliberately
-        // ignored: a miss there just means no price, which is already the
-        // graceful-degradation case priceText documents.
+        // v7's bare List<ProductDetails> — the one breaking change on the v7→v9
+        // path for this class. `unfetchedProductList` (the other half of the new
+        // result) is deliberately ignored: a miss here just means no price, which
+        // is already the graceful-degradation case [priceText] documents.
         client.queryProductDetailsAsync(params) { result, productDetailsResult ->
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                 productDetails = productDetailsResult.productDetailsList.firstOrNull()

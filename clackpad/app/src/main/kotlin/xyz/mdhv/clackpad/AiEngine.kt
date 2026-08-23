@@ -19,7 +19,10 @@ import com.google.mlkit.nl.smartreply.SmartReplySuggestionResult
 import com.google.mlkit.nl.smartreply.TextMessage
 
 /**
- * Phase 5 — on-device AI layer.
+ * Phase 5 — on-device AI layer: real ML Kit GenAI (AICore/Gemini Nano) +
+ * ML Kit Smart Reply. BYO-AI (`RemoteAi`) and the downloadable local model
+ * (`LocalModelAi`) are unaffected; callers already check those first and
+ * only reach this class as the last resort.
  *
  * PRIVACY: every call here runs entirely on-device. No input text or model
  * output is logged, persisted, or transmitted. The Play Store data-safety
@@ -177,10 +180,23 @@ class AiEngine private constructor(appContext: Context) {
                         FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING ->
                             runCatching {
                                 download(object : com.google.mlkit.genai.common.DownloadCallback {
-                                    override fun onDownloadStarted(bytesToDownload: Long) {}
+                                    // P2.5 — this SDK (ML Kit GenAI) opens the actual connection
+                                    // internally; there is no call site in this file to wrap "before
+                                    // the request fires" the way RemoteAi/downloadModel are wrapped.
+                                    // onDownloadStarted is the earliest hook ML Kit exposes, so that's
+                                    // where the audit witness fires — after-the-fact from the wire's
+                                    // perspective, but the earliest this app's code can observe it.
+                                    override fun onDownloadStarted(bytesToDownload: Long) {
+                                        NetworkAudit.record(ctx, "AiEngine.downloadFeature", "google-mlkit-genai-model-host")
+                                        // P2.5b — light the on-keyboard indicator; matching stop()
+                                        // is in BOTH terminal callbacks below so it can never get
+                                        // stuck lit (ML Kit guarantees exactly one of the two fires
+                                        // after onDownloadStarted).
+                                        NetworkIndicator.start()
+                                    }
                                     override fun onDownloadProgress(totalBytesDownloaded: Long) {}
-                                    override fun onDownloadCompleted() { onReady() }
-                                    override fun onDownloadFailed(e: com.google.mlkit.genai.common.GenAiException) { onUnavailable() }
+                                    override fun onDownloadCompleted() { NetworkIndicator.stop(); onReady() }
+                                    override fun onDownloadFailed(e: com.google.mlkit.genai.common.GenAiException) { NetworkIndicator.stop(); onUnavailable() }
                                 })
                             }.onFailure { onUnavailable() }
                         else -> onUnavailable()

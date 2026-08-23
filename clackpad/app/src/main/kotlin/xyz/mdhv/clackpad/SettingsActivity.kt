@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as AndroidSettings
 import androidx.core.view.ViewCompat
@@ -62,6 +63,10 @@ class SettingsActivity : Activity() {
     private val ACCENT = Color.parseColor("#8E7BFF")
     private val HINT   = Color.parseColor("#8E7BFF")
     private val RED    = Color.parseColor("#E5484D")
+    // Same amber already used for the "Amber" colorway swatch (§carSelect) —
+    // reused here for the model coverflow's "tight fit" verdict so it reads
+    // as this app's one warning colour, not a second unrelated one.
+    private val AMBER  = Color.parseColor("#FFA43D")
 
     private var preview: WebView? = null
     private var previewReady = false
@@ -83,6 +88,18 @@ class SettingsActivity : Activity() {
     private lateinit var contentHolder: LinearLayout
     private var density = 1f
     private var currentSection: String? = null
+    // Model coverflow (task #18) — tracks the one in-flight DownloadManager
+    // job so a tile's Cancel button can find it, and so a stale poll loop
+    // (see pollModelDownload's `currentDownloadId != id` guard) recognizes
+    // a cancelled/superseded download and stops itself within one tick
+    // instead of polling a removed download forever.
+    private var currentDownloadId: Long? = null
+    private var currentDownloadCatalogueId: String? = null
+    /** Which local-model runtime the in-flight download is for — needed so
+     *  [cancelModelDownload] deletes the right `.part` file (`local.task.part`
+     *  vs `local.gguf.part`) and [pollModelDownload] renames to the right
+     *  final destination. Null exactly when [currentDownloadId] is null. */
+    private var currentDownloadFormat: ModelCatalogue.Format? = null
 
     // Live-preview refresh is expensive (a full WebView keyboard rebuild at native
     // resolution). Coalesce bursts of config changes (slider drags, coverflow
@@ -119,6 +136,7 @@ class SettingsActivity : Activity() {
         Section("feedback",   "Feedback",     "ic_feedback"),
         Section("gifs",       "GIFs and Stickers", "ic_clip"),
         Section("ai",         "AI",           "ic_ai"),
+        Section("privacy",    "Privacy",      "ic_privacy"),
         Section("advanced",   "Advanced",     "ic_advanced"),
         Section("about",      "About",        "ic_about")
     )
@@ -250,6 +268,16 @@ class SettingsActivity : Activity() {
             insets
         }
 
+        // Edge-to-edge (mandatory from targetSdk 36 — see SystemBarInsets.kt).
+        // Inset `outer`, NOT `root`: the black root and the animated asterisk
+        // backdrop are meant to bleed under the status/nav bars, and only the
+        // actual content column — the scrolling section list and the docked
+        // preview keyboard — needs to sit clear of them. includeIme stays false
+        // because this window suppresses the system IME outright (see the
+        // SOFT_INPUT_STATE_ALWAYS_HIDDEN call above); asking for the IME inset
+        // here would reserve space for a keyboard that never shows.
+        outer.padForSystemBars()
+
         showHome()
         // Deep-link straight to a section (e.g. the keyboard's AI panel sends
         // "ai" so "Get models for your phone" lands on the AI setup).
@@ -259,10 +287,34 @@ class SettingsActivity : Activity() {
         if (intent?.action == Intent.ACTION_VIEW) intent?.data?.let { importConfigFrom(it) }
         // First-run fly-through.
         if (!prefs.getBoolean("tutorial_seen", false)) root.post { showTutorial(false) }
+
+        // P3.2 — platform predictive-back migration. This app stays on plain
+        // android.app.Activity (not androidx ComponentActivity/AppCompatActivity —
+        // switching base class is out of scope here), so the AndroidX
+        // OnBackPressedDispatcher compatibility shim isn't available; the raw
+        // platform android.window.OnBackInvokedCallback (API 33+) is the correct
+        // idiomatic path for this class shape. Registered defensively behind an
+        // SDK gate; onBackPressed() below remains the active path on API <33.
+        //
+        // As of the targetSdk-36 bump this callback is LIVE on API 33+: the
+        // manifest now sets android:enableOnBackInvokedCallback="true" (it had
+        // been left unset, defaulting to false at targetSdk 34, which is why
+        // this registration used to be dormant). At targetSdk 36 predictive
+        // back is on by default anyway — onBackPressed() is no longer called
+        // and KEYCODE_BACK is not dispatched — so this is now the only thing
+        // standing between a back gesture and the app closing out of a section.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            backInvokedCallback = android.window.OnBackInvokedCallback { performBackNavigation() }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                backInvokedCallback!!
+            )
+        }
     }
 
     private var rootFrame: android.widget.FrameLayout? = null
     private var billing: BillingManager? = null
+    private var backInvokedCallback: android.window.OnBackInvokedCallback? = null
 
     override fun onResume() {
         super.onResume()
@@ -298,8 +350,28 @@ class SettingsActivity : Activity() {
         }
     }
 
+    /** Shared back-navigation logic: close the current section, or exit if
+     *  already home. Invoked from both the legacy [onBackPressed] override
+     *  (API <33) and the API 33+ platform callback registered in [onCreate],
+     *  so the two paths can never drift apart.
+     *
+     *  The exit branch splits by SDK deliberately. Re-entering
+     *  `super.onBackPressed()` from inside an OnBackInvokedCallback is the one
+     *  thing the predictive-back migration guide tells you not to do — the
+     *  legacy path is precisely what the callback replaced — so on API 33+ the
+     *  finish is issued directly. `finishAfterTransition()` rather than bare
+     *  `finish()` keeps the activity exit animation that
+     *  `Activity.onBackPressed()` would have run. */
+    @Suppress("DEPRECATION")
+    private fun performBackNavigation() {
+        if (currentSection != null) { showHome(); return }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) finishAfterTransition()
+        else super.onBackPressed()
+    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
-        if (currentSection != null) showHome() else super.onBackPressed()
+        performBackNavigation()
     }
 
     // ── navigation ───────────────────────────────────────────────────────────
@@ -645,6 +717,7 @@ class SettingsActivity : Activity() {
             "feedback"   -> buildFeedback(d)
             "gifs"       -> buildGifsAndStickers(d)
             "ai"         -> buildAi(d)
+            "privacy"    -> buildPrivacy(d)
             "advanced"   -> buildAdvanced(d)
             "about"      -> buildAbout(d)
         }
@@ -1024,11 +1097,27 @@ class SettingsActivity : Activity() {
         else
             add(intSlider("Fret Bar Height", "fret_h", 12, 80, 28, d, "Height of the separators between key rows"))
 
+        // P4.2 — manual reduced-motion override. The OS-level Accessibility ▸
+        // "Remove animations" setting is honoured automatically and needs no
+        // toggle here (HorizKeebService watches it live); this is for people who
+        // want the same effect without changing a system-wide setting.
+        add(sectionHeader("Accessibility", d))
+        add(boolCar("Reduce motion", "reduced_motion", false, d,
+            "Stops board-lighting glow/shimmer, the trackball's colour cycle, the spacebar-adjacent CAPS/battery underglow pulse, the glide-typing trail, and the chin's rotating tips. The OS \"Remove animations\" accessibility setting does the same automatically — this is only needed if you want it without changing a system-wide setting."))
+        // P7.4 — automatic trigger for the SAME reduced-motion path above, driven
+        // by the OS's own Battery Saver state rather than a manual flip. On by
+        // default (matches the spirit of Battery Saver itself); this toggle exists
+        // purely for someone who wants full animations regardless of OS power state.
+        add(boolCar("Auto-reduce motion in Battery Saver", "auto_battery_reduced_motion", true, d,
+            "When Android's Battery Saver is on, automatically apply the same reduced-motion effect as above — no need to find and flip it yourself. Turn this off to keep full animations even while Battery Saver is on."))
+
         add(carSelect("Keyboard Layout", "layout", "qwerty", listOf(
             Opt("qwerty","QWERTY", seg = "QW"),
             Opt("qwertz","QWERTZ", seg = "QZ"),
-            Opt("azerty","AZERTY", seg = "AZ")
-        ), d, "The letter arrangement. QWERTZ (German/Central-Europe) swaps Y and Z; AZERTY (French) uses the A-Z-E-R-T-Y top row."))
+            Opt("azerty","AZERTY", seg = "AZ"),
+            Opt("dvorak","Dvorak", seg = "DV"),
+            Opt("colemak","Colemak", seg = "CM")
+        ), d, "The letter arrangement. QWERTZ (German/Central-Europe) swaps Y and Z; AZERTY (French) uses the A-Z-E-R-T-Y top row; Dvorak and Colemak are alternate layouts optimized for typing speed/comfort — note that on this keyboard's fixed 10/9/7 physical key grid, both are a close compaction of the real desktop layout rather than a perfect match (see docs/ARCHITECTURE_NOTES.md), so muscle memory carries over closely but not 100%."))
 
         add(boolCar("Uppercase keycaps", "caps_on_keys", true, d,
             "Print letters in CAPITALS on the keys. Turn off for lowercase that shifts up only with Shift or Caps-Lock."))
@@ -1077,6 +1166,25 @@ class SettingsActivity : Activity() {
             Opt("left","Rail on Left", icon = "ic_hand_left"),
             Opt("right","Rail on Right", icon = "ic_hand_right")
         ), d, "Turn it on from the keyboard's one-handed icon; the rail shifts keys toward your thumb. Tap to cycle 2×/3×/4×, long-press to flip."))
+
+        // P8 — floating keyboard. NOTE this needs NO permission at all (it is a
+        // child view inside the IME's own window, not a system overlay), so the
+        // setup checklist's "Allow display over other apps" row is deliberately
+        // left alone — relabelling it here would be actively misleading.
+        add(sectionHeader("Floating keyboard", d))
+        add(boolCar("Floating keyboard", "float_mode", false, d,
+            "Shows the vertical keyboard in a small window you can drag anywhere on the screen — in both portrait and landscape. " +
+            "Drag the bar at the top of the keyboard to move it; tap the chevron on that bar to dock it again. " +
+            "One-handed mode pauses while floating. Unavailable while TalkBack or the simple recovery keyboard is on. " +
+            "Takes effect the next time the keyboard opens."))
+        // float_preset is a STRING pref ("0"/"1"/"2") because carSelect reads and
+        // writes String prefs; two prefs for one value would be worse than the
+        // toIntOrNull() parse on the service side.
+        add(carSelect(null, "float_preset", "2", listOf(
+            Opt("0","Small", seg = "S"),
+            Opt("1","Medium", seg = "M"),
+            Opt("2","Large", seg = "L")
+        ), d, "How wide the floating keyboard is. Large matches the normal docked key size."))
 
         add(sectionHeader("Modifier Labels", d))
         add(carSelect(null, "mod_symbols_s", modSymToString(), listOf(
@@ -1544,8 +1652,31 @@ class SettingsActivity : Activity() {
         return out
     }
 
+    /** Layer 2's `_pairs` bucket (`{"<lang>"|"<lang>@<pkg>": {"prev word": count}}`,
+     *  see keyboard.html's vernFlush/pairBucket) is a SEPARATE store from the
+     *  flat word buckets `vernacularWordList`'s per-word forget purges — so
+     *  forgetting "ex" out of the word buckets left "my ex" alive in `_pairs`,
+     *  still leading suggestions and still protected from proofread rewrite.
+     *  Removes every pair key where either half equals [w] from every
+     *  language/app pair bucket. Mutates [store] in place; caller persists. */
+    private fun purgeWordFromPairs(store: org.json.JSONObject, w: String) {
+        val pairs = store.optJSONObject("_pairs") ?: return
+        for (key in pairs.keys().asSequence().toList()) {
+            val bucket = pairs.optJSONObject(key) ?: continue
+            for (pairKey in bucket.keys().asSequence().toList()) {
+                val sp = pairKey.indexOf(' ')
+                if (sp < 1 || sp != pairKey.lastIndexOf(' ')) continue   // not a well-formed "a b" key
+                val a = pairKey.substring(0, sp)
+                val b = pairKey.substring(sp + 1)
+                if (a == w || b == w) bucket.remove(pairKey)
+            }
+        }
+    }
+
     /** Learned-vernacular chips, strongest first; tapping one forgets it from
-     *  every language and app bucket (6e). */
+     *  every language and app bucket (6e), AND from every layer-2 pair it
+     *  appears in (purgeWordFromPairs) — otherwise the pair layer would keep
+     *  suggesting/protecting a word the user just asked to forget. */
     private fun vernacularWordList(d: Float): View {
         val store = vernacularStore()
         val words = vernacularWords(store)
@@ -1573,6 +1704,7 @@ class SettingsActivity : Activity() {
                         if (key.startsWith("_")) continue
                         store.optJSONObject(key)?.remove(w)
                     }
+                    purgeWordFromPairs(store, w)
                     prefs.edit().putString("learned_words", store.toString()).apply()
                     notifyChanged(); reRenderSection()
                 }
@@ -1706,7 +1838,14 @@ class SettingsActivity : Activity() {
             if (!isJoy) add(boolCar("Select gestures", "pad_select_gestures", true, d,
                 "Double-tap-then-drag selects text (like click-and-drag). Double-tap selects the word; triple-tap acts like a right-click / long-press."))
 
-            // The joystick swaps the pad/orb colour-&-ring picker for a scrolling
+            // P5.1 — trackpad editing-mode overlay: select/delete word·line·paragraph,
+            // granular cursor jumps, clipboard preview. Long-pressing the pad always
+            // opens it; this toggle just controls the small discoverability badge on
+            // the pad itself (on by default).
+            add(boolCar("Edit-mode badge", "edit_icon", true, d,
+                "Shows a small badge on the cursor pad that opens the text-editing overlay (select word/line/paragraph, delete word/line, jump by word/line/doc, clipboard preview). You can always open it by long-pressing the pad, badge on or off."))
+
+            // The joystick swaps the pad/orb colour-&-bezel picker for a scrolling
             // gallery of stick skins.
             if (isJoy) {
                 add(sectionHeader("Joystick Style", d, "Pick a stick. It goes live in the preview below."))
@@ -1719,7 +1858,7 @@ class SettingsActivity : Activity() {
                 else add(proLockedRow("Lively trackball colour", "The lively trackball finish", d))
             }
             val noun = if (isOrb) "Trackball" else "Optical Pad"
-            add(sectionHeader("$noun Colour & Ring", d, "Swipe LEFT/RIGHT to change the ${if (isOrb) "ball" else "pad"} colour, UP/DOWN to change the ring. The centred one is your pick."))
+            add(sectionHeader("$noun Colour & Bezel", d, "Swipe LEFT/RIGHT to change the ${if (isOrb) "ball" else "pad"} colour, UP/DOWN to change the bezel. The centred one is your pick."))
             add(cursorPlusPicker(isOrb, d))
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
                 setPadding(0, (8*d).toInt(), 0, 0) }
@@ -1730,7 +1869,7 @@ class SettingsActivity : Activity() {
                     prefs.edit().putString("cursor_color", String.format("#%06X", 0xFFFFFF and c)).apply()
                     notifyChanged(); reRenderSection() }
             }.apply { (layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f; rightMargin = (6*d).toInt() } })
-            row.addView(actionButton("⭕ Custom ring", d) {
+            row.addView(actionButton("⭕ Custom bezel", d) {
                 if (!proGate("Custom colours")) return@actionButton
                 val initC = runCatching { Color.parseColor(prefs.getString("cursor_ring", "#C9C9C9")) }.getOrDefault(0xFFC9C9C9.toInt())
                 ColorPickerDialog.show(this, initC) { c ->
@@ -1743,8 +1882,8 @@ class SettingsActivity : Activity() {
 
     /**
      * The plus picker: device in the centre, colour neighbours on the horizontal
-     * arm, ring neighbours on the vertical arm. A drag locks to ONE axis - swipe
-     * horizontally to step the colour, vertically to step the ring (coverflow
+     * arm, bezel neighbours on the vertical arm. A drag locks to ONE axis — swipe
+     * horizontally to step the colour, vertically to step the bezel (coverflow
      * falloff toward the arms). Updates in place; no scroll jump.
      */
     private fun cursorPlusPicker(isOrb: Boolean, d: Float): View {
@@ -1829,7 +1968,7 @@ class SettingsActivity : Activity() {
             cell(colours[wrap(ci+1, colours.size)].first, curRing,  hx, 0f)
             cell(colours[wrap(ci+2, colours.size)].first, curRing,  2*hx, 0f)
             cell(curColour, curRing, 0f, 0f)   // centre last (drawn on top)
-            label.text = "${colours[ci].second}  ·  ${rings[ri].second} ring"
+            label.text = "${colours[ci].second}  ·  ${rings[ri].second} bezel"
             layout(curDx, curDy)
         }
         fun commit() {
@@ -1896,7 +2035,9 @@ class SettingsActivity : Activity() {
      * A horizontal coverflow strip of cursor previews (orb or pad). Scroll it -
      * the centred tile magnifies and becomes the pick; the last tile is an
      * eyedropper for any custom colour. Used for both the cursor colour and the
-     * ring colour (ring=true renders the device in a neutral colour with the ring).
+     * bezel colour (ring=true renders the device in a neutral colour with the
+     * bezel) — the internal `ring` naming stays as-is (matches the `cursor_ring`
+     * pref key), only the user-facing "bezel" term changed.
      */
     private fun cursorCoverflow(isOrb: Boolean, ring: Boolean, d: Float): View {
         val colours = if (isOrb)
@@ -2444,13 +2585,23 @@ class SettingsActivity : Activity() {
         add(hint("Clackpad learns the words YOU actually use — vernacular, community spellings, " +
             "names, in-jokes. Type a word it doesn't know three times and it joins your suggestions, " +
             "and autocorrect stops \"fixing\" it. Your language is language, not slang to be stamped out. " +
-            "Everything stays on this device; nothing is learned in password fields.", d))
+            "Everything stays on this device. Nothing is learned in password fields, in private/incognito " +
+            "browser tabs, or in any app you've marked private under Privacy.", d))
+        add(hint("Being honest about what this can't do: it cannot learn your GRAMMAR — no keyboard " +
+            "can model habitual \"be,\" dropped copulas, or reduplication (\"different different\") as " +
+            "rules. What it CAN do is remember the exact word pairs you actually type often enough to " +
+            "count as yours, lead suggestions with them, and refuse to let deterministic proofreading " +
+            "or AI \"Fix grammar\" erase them — we can't stop a model from normalizing dialect, so " +
+            "instead we decline to apply the normalization where it touches your own attested words " +
+            "or pairs.", d))
         add(hint("The lexicon is kept per language, and each app builds its own voice: what you type " +
             "most in an app leads that app's suggestions. Quick toggles live on the spacebar — " +
             "flick UP to pause/resume your vernacular in the current app, pull DOWN to switch the " +
             "second suggestion language on and off.", d))
         add(boolCar("Learn my vernacular", "vernacular_on", true, d,
             "Off pauses learning everywhere; words already learned keep working. Tap a learned word below to forget it."))
+        add(boolCar("Learn my phrasing", "vernacular_pairs_on", true, d,
+            "Also learns two-word constructions you actually use — not grammar (no keyboard can model that), just the pairs you type enough that they lead your suggestions and survive proofreading, like reduplication (\"different different\") or your own turns of phrase. Needs \"Learn my vernacular\" above to be on; already-learned pairs keep working if you turn this off."))
         add(boolCar("Etched spacebar glyphs", "state_glyphs", false, d,
             "Pulling the spacebar already slides the cap aside to reveal each direction's glyph. " +
             "Turn this on to ALSO etch the language pair (EN\u00b7HI) and vernacular \u2731 " +
@@ -2483,7 +2634,18 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Never Correct", d, "Words autocorrect must leave exactly as typed (they will not be suggested). Type a word and hit space to add it — tap the × on any chip to remove it. Words you revert an autocorrect fix on (tapping your original spelling in the suggestion strip) land here automatically too."))
         add(tagChipField("no_correct", d, "ok, teh…"))
 
-        add(sectionHeader("Second Language", d, "For code-mixed typing like Hinglish, Spanglish, Taglish, Tanglish, Manglish, Japanglish, Konglish or Chinglish — pick the language you switch into mid-sentence. Suggestions interleave English with it, and autocorrect/swipe-typing both know its words too, so they're never mistaken for English typos. All on-device, same Latin layout — Tamil, Malayalam and the East Asian entries are the common informal romanized/loanword spellings people actually type, not native script."))
+        // "Learn from my typing" (personalize_on) + "Clear learned words" are
+        // deliberately NOT here. They drove PR#7's PersonalDict, which was the
+        // same feature as "Your Vernacular" above — which is strictly richer
+        // (per-language and per-app lexicons, a learned-word list, a forget-all
+        // button, spacebar quick toggles). Two competing learn-from-typing
+        // switches in one Settings screen would be worse than either alone,
+        // so these are gone rather than duplicated.
+        add(sectionHeader("Typing Intelligence", d))
+        add(boolCar("Local proofreading", "proofread_on", true, d, "Adds a ✓ button by the suggestion strip that fixes repeated words, doubled spaces, and stray punctuation spacing — fully on-device, no AI model needed. Hides itself once Gemini Nano's AI tools are available for this field, since \"Fix grammar\" there covers the same ground and more."))
+        add(boolCar("Adaptive touch calibration", "touch_cal_on", true, d, "Learns small per-key tap-accuracy adjustments over time so borderline taps land on the key you meant. Bounded to a few pixels and never moves the visible keys. Calibration is tied to this device's exact screen, so it starts fresh if you switch phones (even after restoring a backup)."))
+
+        add(sectionHeader("Second Language", d, "For code-mixed typing like Hinglish, Spanglish, Taglish, Tanglish, Manglish, Japanglish, Konglish or Chinglish — pick the language you switch into mid-sentence. Suggestions interleave English with it, ranked by likelihood, and autocorrect/swipe-typing both know its words too, so they're never mistaken for English typos. All on-device, same Latin layout — Tamil, Malayalam and the East Asian entries are the common informal romanized/loanword spellings people actually type, not native script."))
         add(langChips(d))
 
         add(sectionHeader("Voice, Stickers & Sign", d))
@@ -2929,6 +3091,10 @@ class SettingsActivity : Activity() {
             "Nooz (a companion app from the same maker) maintains a curated, live-checked list of on-device AI models that are actually free and actually downloadable. Cards here are read straight from Nooz — same catalogue, same download, nothing duplicated."))
         buildNoozModelsSection(d)
 
+        add(sectionHeader("One-Click Models", d))
+        add(hint("A bundled, offline snapshot of Nooz's open-source model catalogue (github.com/mbaliga/nooz, ai-catalogue/models.json) — nothing here is fetched over the network; the list only updates when a Clackpad update ships a newer snapshot. Tap any tile for details.", d))
+        add(buildModelCoverflow(d))
+
         add(sectionHeader("Bring Your Own AI", d, "Off by default. Enter your own OpenAI-compatible endpoint and key to power Rewrite and Complete on any device. Text is sent only to your endpoint, only when you tap an AI action. Your key stays on this device."))
         add(boolCar("Use my own AI endpoint", "byo_enabled", false, d, "Routes AI Rewrite & Complete to your endpoint instead of on-device."))
         add(byoField("Endpoint URL", "byo_endpoint", "https://api.openai.com/v1/chat/completions", false, d))
@@ -2936,12 +3102,16 @@ class SettingsActivity : Activity() {
         add(byoField("Model", "byo_model", "gpt-4o-mini", false, d))
 
         add(sectionHeader("Downloadable On-device Model", d))
-        val have = LocalModelAi.isDownloaded(this)
-        val sizeMb = if (have) LocalModelAi.modelFile(this).length() / (1024 * 1024) else 0
+        val haveTask = LocalModelAi.isDownloaded(this)
+        val haveGguf = LocalGgufAi.isDownloaded(this)
+        val have = haveTask || haveGguf
+        val activeFile = if (haveTask) LocalModelAi.modelFile(this) else if (haveGguf) LocalGgufAi.modelFile(this) else null
+        val sizeMb = activeFile?.length()?.div(1024 * 1024) ?: 0
+        val runtimeLabel = if (haveGguf) "llama.cpp" else "MediaPipe"
         add(hint(if (have)
-            "Model ready (${sizeMb} MB). Runs fully on-device, with no network at all once downloaded. Turn it on to power Rewrite & Complete locally."
+            "Model ready (${sizeMb} MB, $runtimeLabel runtime). Runs fully on-device, with no network at all once downloaded. Turn it on to power Rewrite & Complete locally."
         else
-            "Download a MediaPipe .task LLM (e.g. Gemma) to run AI on-device. It works on far more phones and never uses the network once downloaded. Models are large, often 0.5 to 2 GB.", d))
+            "Download a local LLM to run AI entirely on-device — either a MediaPipe .task bundle (e.g. Gemma) or a llama.cpp .gguf file (see One-Click Models above for a curated, verified list). Works on far more phones than the flagship-only on-device AI, and never uses the network once downloaded. Models are large (often 0.3–2 GB).", d))
         add(byoField("Model URL (.task)", "localmodel_url", "https://…/model.task", false, d))
         val statusTv = TextView(this).apply {
             text = if (have) "Status: ready" else "Status: not downloaded"
@@ -2949,17 +3119,13 @@ class SettingsActivity : Activity() {
         }
         add(statusTv)
         add(actionButton(if (have) "Re-download model" else "Download model", d) {
-            downloadModel(prefs.getString("localmodel_url", "")?.trim() ?: "", statusTv)
+            downloadModel(prefs.getString("localmodel_url", "")?.trim() ?: "", ModelCatalogue.Format.TASK, statusTv)
         })
         add(actionButton("Import a .task file…", d) { pickModelFile() })
         if (have) {
             add(boolCar("Use my downloaded model", "localmodel_enabled", false, d,
                 "Routes AI Rewrite & Complete to the on-device model. (A configured BYO endpoint takes priority.)"))
-            add(actionButton("Delete model", d) {
-                LocalModelAi.reset(); LocalModelAi.modelFile(this).delete()
-                prefs.edit().putBoolean("localmodel_enabled", false).apply()
-                notifyChanged(); toast("Model deleted."); showSection("ai")
-            })
+            add(actionButton("Delete model", d) { deleteActiveModel() })
         }
     }
 
@@ -3057,13 +3223,52 @@ class SettingsActivity : Activity() {
         }.start()
     }
 
-    /** Download a .task model via DownloadManager into app-specific external storage. */
-    private fun downloadModel(url: String, statusTv: TextView) {
+    /** The destination file for a given local-model [format] — the single
+     *  fixed location each of [LocalModelAi]/[LocalGgufAi] itself defines. */
+    private fun localModelFile(format: ModelCatalogue.Format): java.io.File =
+        if (format == ModelCatalogue.Format.GGUF) LocalGgufAi.modelFile(this) else LocalModelAi.modelFile(this)
+
+    private fun localModelPartName(format: ModelCatalogue.Format): String =
+        if (format == ModelCatalogue.Format.GGUF) "models/local.gguf.part" else "models/local.task.part"
+
+    /**
+     * Download a model via DownloadManager into app-specific external
+     * storage. [format] picks the destination ([localModelFile]) — "Clackpad
+     * keeps one local model at a time" (the coverflow's own confirm-dialog
+     * copy) holds across BOTH runtimes: starting a download of one format
+     * deletes any already-downloaded file of the OTHER format first, so
+     * [LocalModelAi.isDownloaded]/[LocalGgufAi.isDownloaded] are never both
+     * true at once. [onSuccess], when given, runs once the file lands and
+     * BEFORE the shared "Model downloaded." toast/`showSection("ai")`
+     * refresh — the model-coverflow tiles (task #18) pass one that persists
+     * which catalogue entry was chosen and flips `localmodel_enabled` on, so
+     * the routing in `HorizKeebService.aiRewrite`/`aiComplete` can use it
+     * right away. The existing manual "Model URL (.task)" + "Download model"
+     * button (unchanged, always passes [ModelCatalogue.Format.TASK]) omits
+     * it, so its own behaviour — leave `localmodel_enabled` for the user to
+     * flip themselves — is untouched.
+     */
+    private fun downloadModel(
+        url: String, format: ModelCatalogue.Format, statusTv: TextView, onSuccess: (() -> Unit)? = null
+    ) {
         if (url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
             toast("Enter a valid model URL first."); return
         }
+        // P2.5 — runtime audit witness, debug builds only. Logged BEFORE
+        // DownloadManager.enqueue() fires the request; host only, never the
+        // full user-supplied URL (path/query could be arbitrary user input).
+        NetworkAudit.record(this, "SettingsActivity.downloadModel",
+            runCatching { Uri.parse(url).host ?: "(no host)" }.getOrDefault("(unparsable)"))
+        // Mutual exclusivity: clear the OTHER format's resident file before
+        // starting this download, so a switch from a .task model to a .gguf
+        // one (or back) never leaves two local models on disk at once.
+        val otherFormat = if (format == ModelCatalogue.Format.GGUF) ModelCatalogue.Format.TASK else ModelCatalogue.Format.GGUF
+        runCatching {
+            if (otherFormat == ModelCatalogue.Format.GGUF) LocalGgufAi.reset(this) else LocalModelAi.reset()
+            localModelFile(otherFormat).delete()
+        }
         val dm = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
-        val partName = "models/local.task.part"
+        val partName = localModelPartName(format)
         java.io.File(getExternalFilesDir(null), partName).also { it.parentFile?.mkdirs(); if (it.exists()) it.delete() }
         val req = android.app.DownloadManager.Request(Uri.parse(url)).apply {
             setTitle("Clackpad on-device model")
@@ -3073,12 +3278,39 @@ class SettingsActivity : Activity() {
             setAllowedOverMetered(true); setAllowedOverRoaming(true)
         }
         val id = runCatching { dm.enqueue(req) }.getOrElse { toast("Couldn't start download."); return }
+        currentDownloadId = id
+        currentDownloadFormat = format
         statusTv.setTextColor(ACCENT)
-        pollModelDownload(dm, id, statusTv)
+        // P2.5b — light the on-keyboard network indicator for the span of this
+        // download. DownloadManager runs it out-of-process, so there's no
+        // single try/finally to wrap it in — instead onDone below is guaranteed
+        // to fire exactly once (success, failure, or giving up because the
+        // user navigated away) via the indicatorStopped guard, so a second
+        // call from a later poll can never double-decrement NetworkIndicator's
+        // counter and prematurely turn off an unrelated concurrent operation.
+        NetworkIndicator.start()
+        var indicatorStopped = false
+        val stopIndicatorOnce: () -> Unit = {
+            if (!indicatorStopped) { indicatorStopped = true; NetworkIndicator.stop() }
+        }
+        pollModelDownload(dm, id, format, statusTv, stopIndicatorOnce, onSuccess)
     }
 
-    private fun pollModelDownload(dm: android.app.DownloadManager, id: Long, statusTv: TextView) {
-        if (currentSection != "ai" || !statusTv.isAttachedToWindow) return
+    private fun pollModelDownload(
+        dm: android.app.DownloadManager, id: Long, format: ModelCatalogue.Format, statusTv: TextView,
+        onDone: () -> Unit, onSuccess: (() -> Unit)? = null
+    ) {
+        if (currentSection != "ai" || !statusTv.isAttachedToWindow || currentDownloadId != id) {
+            // Gave up tracking this download — either the user navigated away
+            // (can no longer observe whether DownloadManager itself is still
+            // going), or `currentDownloadId` no longer matches `id` because a
+            // model-coverflow tile's Cancel button cleared it (task #18) or a
+            // newer download superseded this one. Either way stop the
+            // indicator rather than risk it getting stuck lit forever, and
+            // stop rescheduling rather than poll a cancelled/superseded
+            // download forever.
+            onDone(); return
+        }
         val q = android.app.DownloadManager.Query().setFilterById(id)
         val c = dm.query(q)
         var reschedule = true
@@ -3089,13 +3321,23 @@ class SettingsActivity : Activity() {
             when (status) {
                 android.app.DownloadManager.STATUS_SUCCESSFUL -> {
                     reschedule = false
-                    val part = java.io.File(getExternalFilesDir(null), "models/local.task.part")
-                    val dest = LocalModelAi.modelFile(this)
-                    runCatching { if (dest.exists()) dest.delete(); part.renameTo(dest); LocalModelAi.reset() }
-                    statusTv.text = "Status: ready"; toast("Model downloaded."); showSection("ai")
+                    onDone()
+                    currentDownloadId = null; currentDownloadCatalogueId = null; currentDownloadFormat = null
+                    val part = java.io.File(getExternalFilesDir(null), localModelPartName(format))
+                    val dest = localModelFile(format)
+                    runCatching {
+                        if (dest.exists()) dest.delete()
+                        part.renameTo(dest)
+                        if (format == ModelCatalogue.Format.GGUF) LocalGgufAi.reset(this) else LocalModelAi.reset()
+                    }
+                    statusTv.text = "Status: ready"
+                    if (onSuccess != null) onSuccess() else toast("Model downloaded.")
+                    showSection("ai")
                 }
                 android.app.DownloadManager.STATUS_FAILED -> {
-                    reschedule = false; statusTv.text = "Status: download failed"; statusTv.setTextColor(RED)
+                    reschedule = false; onDone()
+                    currentDownloadId = null; currentDownloadCatalogueId = null; currentDownloadFormat = null
+                    statusTv.text = "Status: download failed"; statusTv.setTextColor(RED)
                 }
                 else -> {
                     val pct = if (total > 0) (sofar * 100 / total).toInt() else 0
@@ -3105,7 +3347,400 @@ class SettingsActivity : Activity() {
             }
         }
         c?.close()
-        if (reschedule) statusTv.postDelayed({ pollModelDownload(dm, id, statusTv) }, 800)
+        if (reschedule) statusTv.postDelayed({ pollModelDownload(dm, id, format, statusTv, onDone, onSuccess) }, 800)
+    }
+
+    // ── Model coverflow (task #18): Nooz catalogue → one-click tiles ──────────
+    // Native views only (HorizontalScrollView + a scroll listener that scales
+    // the centred tile up and dims the sides — no external library, per house
+    // style). Every tile is directly tappable regardless of scroll position
+    // (no gesture-only interaction) and is a single focusable node with a
+    // full contentDescription. Feeds the EXACT SAME `downloadModel`/
+    // `pollModelDownload` above that the pre-existing manual "Model URL
+    // (.task)" flow uses — no new download subsystem. See
+    // docs/ARCHITECTURE_NOTES.md's "Model catalogue" section for the full
+    // design writeup (provenance, thresholds, what "usable" means today).
+
+    private fun deviceTotalRamBytes(): Long {
+        val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+        val info = android.app.ActivityManager.MemoryInfo()
+        runCatching { am.getMemoryInfo(info) }
+        return info.totalMem
+    }
+
+    private fun deviceAvailableStorageBytes(): Long = runCatching {
+        val dir = getExternalFilesDir(null) ?: filesDir
+        android.os.StatFs(dir.path).availableBytes
+    }.getOrDefault(0L)
+
+    /** Is [entryId]'s download currently in flight (tracked via the shared
+     *  [currentDownloadId]/[currentDownloadCatalogueId] fields)? Guarded on
+     *  `currentDownloadId != null` so a stale `currentDownloadCatalogueId`
+     *  left over from a failed `enqueue()` never reads as "downloading". */
+    private fun isDownloadingEntry(entryId: String): Boolean =
+        currentDownloadId != null && currentDownloadCatalogueId == entryId
+
+    /** Is [entryId] the catalogue entry currently set as Clackpad's local
+     *  model (persisted on a successful coverflow download — see
+     *  [downloadModel]'s `onSuccess` doc)? Checks whichever runtime's file is
+     *  actually present rather than trusting [entry]'s own format — mutual
+     *  exclusivity is enforced at download time (see [downloadModel]), so at
+     *  most one of the two is ever true anyway; this just avoids a stale
+     *  positive if that invariant is ever violated by a future bug. */
+    private fun isActiveEntry(entryId: String): Boolean =
+        (LocalModelAi.isDownloaded(this) || LocalGgufAi.isDownloaded(this)) &&
+            prefs.getString("localmodel_catalogue_id", "") == entryId
+
+    private fun buildModelCoverflow(d: Float): View {
+        val entries = ModelCatalogue.loadTiles(this)
+        if (entries.isEmpty()) {
+            return hint("No catalogue entries are bundled in this build.", d)
+        }
+        val totalRam = deviceTotalRamBytes()
+        val availableStorage = deviceAvailableStorageBytes()
+
+        val tileW = (172 * d).toInt()
+        val tileH = (256 * d).toInt()
+        val gap = (12 * d).toInt()
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val tiles = ArrayList<View>()
+        entries.forEachIndexed { i, entry ->
+            val verdict = ModelFitVerdict.verdict(entry.sizeBytes, totalRam, availableStorage)
+            val tile = buildModelTile(entry, verdict, d)
+            row.addView(tile, LinearLayout.LayoutParams(tileW, tileH).apply {
+                if (i > 0) marginStart = gap
+            })
+            tiles.add(tile)
+        }
+        val scrollV = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            addView(row)
+            contentDescription = "Model catalogue, ${entries.size} models. Swipe or tap a model to see details."
+        }
+        // Centre the first/last tile once we know the scroll view's own
+        // width, then scale/dim by distance-from-centre on every scroll tick
+        // (dragging OR a snap animation both fire onScrollChange). A plain
+        // tap works at ANY scroll position — see buildModelTile — so none of
+        // this is required to use the picker, only to give it the coverflow
+        // look the task asked for.
+        val minScale = 0.82f
+        val minAlpha = 0.55f
+        fun updateScale() {
+            val center = scrollV.scrollX + scrollV.width / 2
+            tiles.forEach { t ->
+                val tileCenter = t.left + t.width / 2
+                val dist = Math.abs(tileCenter - center).toFloat()
+                val range = (tileW / 2 + gap).toFloat().coerceAtLeast(1f)
+                val f = (1f - (dist / range)).coerceIn(0f, 1f)
+                val scale = minScale + (1f - minScale) * f
+                t.scaleX = scale; t.scaleY = scale
+                t.alpha = minAlpha + (1f - minAlpha) * f
+            }
+        }
+        val snapRunnable = Runnable {
+            var best: View? = null; var bestDist = Int.MAX_VALUE
+            val center = scrollV.scrollX + scrollV.width / 2
+            tiles.forEach { t ->
+                val dist = Math.abs((t.left + t.width / 2) - center)
+                if (dist < bestDist) { bestDist = dist; best = t }
+            }
+            best?.let { t ->
+                val target = (t.left + t.width / 2) - scrollV.width / 2
+                scrollV.smoothScrollTo(target.coerceAtLeast(0), 0)
+            }
+        }
+        scrollV.setOnScrollChangeListener { _, _, _, _, _ ->
+            updateScale()
+            scrollV.removeCallbacks(snapRunnable)
+            scrollV.postDelayed(snapRunnable, 140)
+        }
+        scrollV.post {
+            val pad = ((scrollV.width - tileW) / 2).coerceAtLeast(0)
+            scrollV.setPadding(pad, 0, pad, 0)
+            updateScale()
+        }
+        return scrollV
+    }
+
+    private fun rowLabelValue(label: String, value: String, d: Float): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(TextView(this@SettingsActivity).apply {
+                text = label; textSize = 11.5f; setTextColor(SUB)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = value; textSize = 11.5f; setTextColor(FG)
+            })
+            setPadding(0, (2 * d).toInt(), 0, 0)
+        }
+
+    private fun tileButton(label: String, bg: Int, d: Float, onTap: () -> Unit): View =
+        TextView(this).apply {
+            text = label; textSize = 12.5f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            background = GradientDrawable().apply { cornerRadius = 10 * d; setColor(bg) }
+            setPadding((8 * d).toInt(), (8 * d).toInt(), (8 * d).toInt(), (8 * d).toInt())
+            isClickable = true; isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (8 * d).toInt() }
+            setOnClickListener { onTap() }
+        }
+
+    /** Can [entry] actually be loaded on THIS device? [Entry.runtimeSupported]
+     *  is a pure format check (does Clackpad have ANY runtime for this file
+     *  extension); this adds the one Android-dependent condition on top —
+     *  a GGUF entry additionally needs [LocalGgufAi.deviceAbiSupported] (the
+     *  `:llama-native` port is arm64-v8a only). */
+    private fun entryUsableHere(entry: ModelCatalogue.Entry): Boolean =
+        entry.runtimeSupported && (entry.format != ModelCatalogue.Format.GGUF || LocalGgufAi.deviceAbiSupported())
+
+    /** Small, muted format pill — "discreet" per task #24: informational,
+     *  not a call to action, so it never competes with the verdict text
+     *  (the tile's actual headline) for attention. Same rounded-pill shape
+     *  as [tileButton] at a fraction of the visual weight (no fill, thin
+     *  border, small caps text) — the closest existing pattern in this
+     *  file to a plain metadata tag. */
+    private fun formatBadge(format: ModelCatalogue.Format, d: Float): View =
+        TextView(this).apply {
+            text = when (format) {
+                ModelCatalogue.Format.GGUF -> "GGUF · llama.cpp"
+                ModelCatalogue.Format.TASK -> "TASK · MediaPipe"
+                ModelCatalogue.Format.UNKNOWN -> "Unknown format"
+            }
+            textSize = 9.5f; letterSpacing = 0.04f; setTypeface(null, Typeface.BOLD)
+            setTextColor(SUB)
+            background = GradientDrawable().apply {
+                cornerRadius = 8 * d
+                setStroke(Math.max(1, (1 * d).toInt()), Color.parseColor("#332F4A"))
+            }
+            setPadding((6 * d).toInt(), (2 * d).toInt(), (6 * d).toInt(), (2 * d).toInt())
+        }
+
+    /** contentDescription requirement (task #18 §5): name, size, verdict —
+     *  always in that order so TalkBack reads a consistent shape tile to
+     *  tile, plus enough state that a screen-reader user never needs to see
+     *  the tile's own colour-coded badge to know what's going on. Format and
+     *  license are appended after the verdict (task #24) since they're
+     *  secondary/informational, not the primary state a user is scanning
+     *  tile-to-tile for. */
+    private fun tileContentDescription(
+        entry: ModelCatalogue.Entry, verdict: ModelFitVerdict.Verdict, compatible: Boolean,
+        active: Boolean, downloading: Boolean, blockedByOtherDownload: Boolean
+    ): String {
+        val sizeStr = ModelFitVerdict.humanBytes(entry.sizeBytes)
+        val stateStr = when {
+            downloading -> "Downloading now"
+            active -> "Downloaded, set as your local model"
+            !compatible && entry.format == ModelCatalogue.Format.GGUF -> "Not usable on this device — needs a 64-bit ARM chip"
+            !compatible -> "Not usable by Clackpad yet, needs a different file format"
+            blockedByOtherDownload -> "Waiting — another model is downloading"
+            else -> ModelFitVerdict.label(verdict)
+        }
+        val formatStr = when (entry.format) {
+            ModelCatalogue.Format.GGUF -> "GGUF format, llama.cpp runtime"
+            ModelCatalogue.Format.TASK -> "TASK format, MediaPipe runtime"
+            ModelCatalogue.Format.UNKNOWN -> "unrecognized format"
+        }
+        val licenseStr = entry.license?.let { ", license: $it" } ?: ""
+        return "${entry.name}, ${sizeStr}, ${stateStr}, ${formatStr}${licenseStr}. Double-tap for details."
+    }
+
+    private fun buildModelTile(
+        entry: ModelCatalogue.Entry, verdict: ModelFitVerdict.Verdict, d: Float
+    ): View {
+        val compatible = entryUsableHere(entry)
+        val downloading = isDownloadingEntry(entry.id)
+        val active = isActiveEntry(entry.id)
+        // Guard against two tiles' downloads racing for the same destination
+        // path (one fixed location per format — see [localModelFile]).
+        // Another entry's download in flight blocks THIS tile's Download
+        // action, rather than silently letting a second DownloadManager job
+        // start against the same file.
+        val blockedByOtherDownload = !downloading && currentDownloadId != null
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((12 * d).toInt(), (14 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 16 * d
+                setColor(Color.parseColor("#15151C"))
+                if (active) setStroke((1.5f * d).toInt().coerceAtLeast(1), ACCENT)
+            }
+            isClickable = true; isFocusable = true
+        }
+        card.addView(TextView(this).apply {
+            text = entry.name; textSize = 14.5f; setTypeface(null, Typeface.BOLD)
+            setTextColor(FG); maxLines = 3
+        })
+        card.addView(formatBadge(entry.format, d), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = (4 * d).toInt() })
+        val metaBits = listOfNotNull(entry.params, entry.quant).joinToString(" · ")
+        if (metaBits.isNotBlank()) card.addView(TextView(this).apply {
+            text = metaBits; textSize = 11.5f; setTextColor(SUB)
+            setPadding(0, (4 * d).toInt(), 0, (6 * d).toInt())
+        })
+        card.addView(rowLabelValue("Size", ModelFitVerdict.humanBytes(entry.sizeBytes), d))
+        card.addView(rowLabelValue("Min RAM (est.)", ModelFitVerdict.humanBytes(ModelFitVerdict.estimateMinRamBytes(entry.sizeBytes)), d))
+        // License shown on the card itself (not only in the detail dialog)
+        // for any entry under a non-permissive license — approval condition
+        // for shipping the Gemma-licensed .task entry was that its license
+        // is never buried. A permissive license (Apache 2.0/MIT) is omitted
+        // here to keep the discreet-badge spirit; anything else earns a line.
+        entry.license?.takeIf { !it.startsWith("Apache") && !it.startsWith("MIT") }?.let { lic ->
+            card.addView(rowLabelValue("License", lic, d))
+        }
+
+        val verdictColor = when {
+            !compatible -> SUB
+            verdict == ModelFitVerdict.Verdict.FITS_COMFORTABLY -> ACCENT
+            verdict == ModelFitVerdict.Verdict.TIGHT -> AMBER
+            else -> RED
+        }
+        card.addView(TextView(this).apply {
+            text = if (compatible) ModelFitVerdict.label(verdict) else "Not usable by Clackpad yet"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(verdictColor)
+            setPadding(0, (8 * d).toInt(), 0, 0)
+        })
+        val statusTv = TextView(this).apply {
+            text = when {
+                downloading -> "Downloading…"
+                active -> "Downloaded — active"
+                !compatible && entry.format == ModelCatalogue.Format.GGUF -> "Needs a 64-bit ARM device"
+                !compatible -> "Unrecognized file format"
+                blockedByOtherDownload -> "Another model is downloading…"
+                else -> "Not downloaded"
+            }
+            textSize = 11f; setTextColor(SUB)
+            setPadding(0, (4 * d).toInt(), 0, 0)
+        }
+        card.addView(statusTv)
+        card.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 0, 1f)
+        })
+
+        when {
+            downloading -> card.addView(tileButton("Cancel", Color.parseColor("#3A3550"), d) {
+                cancelModelDownload(entry.id, statusTv)
+            })
+            active -> card.addView(tileButton("Delete model", RED, d) { deleteActiveModel() })
+            !compatible -> card.addView(tileButton("Why not?", Color.parseColor("#241F3E"), d) {
+                showIncompatibleInfoDialog(entry)
+            })
+            blockedByOtherDownload -> card.addView(tileButton("Please wait…", Color.parseColor("#241F3E"), d) {
+                toast("Another model is downloading — wait for it to finish, or cancel it, first.")
+            })
+            else -> card.addView(tileButton("Download", Color.parseColor("#241F3E"), d) {
+                confirmAndDownload(entry, statusTv)
+            })
+        }
+
+        card.contentDescription = tileContentDescription(entry, verdict, compatible, active, downloading, blockedByOtherDownload)
+        card.setOnClickListener {
+            when {
+                downloading -> cancelModelDownload(entry.id, statusTv)
+                active -> deleteActiveModel()
+                !compatible -> showIncompatibleInfoDialog(entry)
+                blockedByOtherDownload ->
+                    toast("Another model is downloading — wait for it to finish, or cancel it, first.")
+                else -> confirmAndDownload(entry, statusTv)
+            }
+        }
+        return card
+    }
+
+    private fun confirmAndDownload(entry: ModelCatalogue.Entry, statusTv: TextView) {
+        // License disclosure requirement: a non-permissive license (Gemma
+        // Terms of Use, Llama 3 Community License, …) must be shown before
+        // the user commits to a download, not just discreetly on the card —
+        // this is the moment that actually matters. Permissive licenses
+        // (Apache 2.0/MIT) are omitted here for the same reason the card
+        // omits them: not surprising, not worth a paragraph.
+        val licenseNote = entry.license?.takeIf { !it.startsWith("Apache") && !it.startsWith("MIT") }
+            ?.let { "\n\nLicense: $it" } ?: ""
+        val runtimeNote = when (entry.format) {
+            ModelCatalogue.Format.GGUF -> "\n\nRuns via Clackpad's llama.cpp engine."
+            ModelCatalogue.Format.TASK -> "\n\nRuns via Clackpad's MediaPipe engine."
+            ModelCatalogue.Format.UNKNOWN -> ""
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Download ${entry.name}?")
+            .setMessage(
+                "Size: ${ModelFitVerdict.humanBytes(entry.sizeBytes)}. This downloads over Wi-Fi or " +
+                "mobile data/roaming (whichever you're on) — connect to Wi-Fi first if you'd rather not " +
+                "use mobile data for a file this size. The model runs fully on-device once downloaded; " +
+                "nothing in it is ever sent anywhere. Clackpad keeps one local model at a time, so this " +
+                "replaces any local model you already have." + runtimeNote + licenseNote
+            )
+            .setPositiveButton("Download") { _, _ ->
+                currentDownloadCatalogueId = entry.id
+                if (entry.format == ModelCatalogue.Format.TASK) {
+                    prefs.edit().putString("localmodel_url", entry.downloadUrl).apply()
+                }
+                downloadModel(entry.downloadUrl, entry.format, statusTv) {
+                    prefs.edit()
+                        .putBoolean("localmodel_enabled", true)
+                        .putString("localmodel_catalogue_id", entry.id)
+                        .apply()
+                    toast("${entry.name} downloaded and set as your local model.")
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun cancelModelDownload(entryId: String, statusTv: TextView) {
+        if (!isDownloadingEntry(entryId)) return
+        val id = currentDownloadId ?: return
+        val format = currentDownloadFormat ?: ModelCatalogue.Format.TASK
+        val dm = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
+        runCatching { dm.remove(id) }
+        runCatching { java.io.File(getExternalFilesDir(null), localModelPartName(format)).delete() }
+        // Clearing this is the actual cancel signal: the next poll tick (at
+        // most 800ms away — see pollModelDownload) sees `currentDownloadId
+        // != id`, stops the network indicator, and stops rescheduling itself.
+        currentDownloadId = null
+        currentDownloadCatalogueId = null
+        currentDownloadFormat = null
+        statusTv.text = "Status: cancelled"; statusTv.setTextColor(SUB)
+        toast("Download cancelled.")
+        reRenderSection()
+    }
+
+    private fun deleteActiveModel() {
+        LocalModelAi.reset(); LocalModelAi.modelFile(this).delete()
+        LocalGgufAi.reset(this); LocalGgufAi.modelFile(this).delete()
+        prefs.edit().putBoolean("localmodel_enabled", false).remove("localmodel_catalogue_id").apply()
+        notifyChanged(); toast("Model deleted."); showSection("ai")
+    }
+
+    private fun showIncompatibleInfoDialog(entry: ModelCatalogue.Entry) {
+        val body = when {
+            entry.format == ModelCatalogue.Format.GGUF && !LocalGgufAi.deviceAbiSupported() ->
+                "Not usable on this device.\n\n" +
+                "This is a .gguf file, which Clackpad runs via a native llama.cpp engine built only " +
+                "for 64-bit ARM (arm64-v8a) devices — the same restriction the model this engine was " +
+                "ported from ships with. This device doesn't report that ABI, so Clackpad won't offer " +
+                "a download that would sit on disk unable to run."
+            entry.format == ModelCatalogue.Format.UNKNOWN ->
+                "Not usable by Clackpad yet.\n\n" +
+                "This file's format isn't recognized as either a MediaPipe .task bundle or a llama.cpp " +
+                ".gguf file, so Clackpad won't offer a download that would not work."
+            else ->
+                "Not usable by Clackpad yet."
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle(entry.name)
+            .setMessage(
+                body + "\n\n" +
+                (entry.license?.let { "License: $it\n\n" } ?: "") +
+                (entry.hfRepo?.let { "Source: $it\n\n" } ?: "") +
+                (entry.note.takeIf { it.isNotBlank() }?.let { "Note: $it" } ?: "")
+            )
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     /** A labelled text field for the bring-your-own-AI config (key field is masked). */
@@ -3215,6 +3850,365 @@ class SettingsActivity : Activity() {
         return card
     }
 
+    // ── Privacy: per-app rules (P2.4) ──────────────────────────────────────────
+    // Rules are stored/queried via AppPrivacyRules (AppPrivacyRules.kt) — a
+    // teammate's P2.1 privateMode computation calls
+    // AppPrivacyRules.isNeverLearnApp(ctx, pkg) / isForceIncognitoApp(ctx, pkg)
+    // directly from HorizKeebService. This screen is just CRUD over that store.
+    private fun buildPrivacy(d: Float) {
+        add(hint("Set rules for specific apps: never learn from what you type there, or force full incognito (no clipboard capture, no AI context, no voice dictation) the moment that app is focused. Nothing here is on by default, and nothing is added without you tapping something.", d))
+
+        // P2.2 — clip-history retention. Enforcement lives in HorizKeebService's
+        // purgeExpiredClips() (SharedPreferences "clip_expiry", read by both
+        // buildConfigJson() and KbConfig.buildPreviewJson() for consistency with
+        // every other [CFG] key, though JS itself doesn't act on it).
+        add(carSelect("Clipboard", "clip_expiry", "24h", listOf(
+            Opt("off", "Off", seg = "Off"),
+            Opt("1h", "1 Hour", seg = "1h"),
+            Opt("24h", "24 Hours", seg = "24h"),
+            Opt("7d", "7 Days", seg = "7d")
+        ), d, "Clackpad's on-device clipboard history automatically forgets items older than this. \"Off\" keeps them until you delete them yourself or hit Clear all. Card numbers, one-time codes and long token-looking pastes are also masked (••••) in the Clipboard tab until you tap to reveal them — and nothing is captured at all while a password or incognito field is focused."))
+
+        // P8.1 — typed-content recovery. DEFAULT OFF, and that is load-bearing:
+        // this screen's own hint above promises "Nothing here is on by default",
+        // docs/data-safety.md says "Data collected: None", and re-entry item 5
+        // (real-device verification of the gating) cannot be met in the build
+        // environment — so nothing retains anything until a human deliberately
+        // turns it on. carSelect rather than boolCar because the window length and
+        // the on/off are the same decision, and carSelect makes "Off" a
+        // first-class, visually destructive-red segment. Enforcement lives in
+        // HorizKeebService's recoveryArmed()/purgeExpiredRecoveryLocked();
+        // buildConfigJson() and KbConfig.buildPreviewJson() both carry the key.
+        add(carSelect("Text recovery", "recovery_window", "off", listOf(
+            Opt("off", "Off", seg = "Off", danger = true),
+            Opt("60s", "1 Minute", seg = "1 min"),
+            Opt("5m", "5 Minutes", seg = "5 min")
+        ), d, "Keeps a short, in-memory copy of text YOU typed on this keyboard and then deleted, " +
+            "so you can put it back from the Recovery tab. Only ever holds what this keyboard typed — " +
+            "never pasted, autofilled or pre-existing text, and nothing at all from password or " +
+            "incognito fields. Recovered text stays inside the app you typed it in. " +
+            "At most 5 entries, always shown as •••• until you tap to reveal, " +
+            "never written to storage, never in a settings backup, and cleared whenever the keyboard " +
+            "restarts. Note: switching away from a field also saves the draft you typed there, even " +
+            "if the app kept it. Off by default."))
+
+        add(sectionHeader("Curated presets", d))
+        add(hint("A short, illustrative list of well-known authenticator and password-manager apps — not exhaustive, and deliberately NOT including banking apps (too many, too regional, impossible to keep current). Checks only what's actually installed on this device; adds nothing until you confirm.", d))
+        add(actionButton("Check for known sensitive apps", d) { checkCuratedPresets() })
+
+        add(sectionHeader("Per-app rules", d))
+        add(actionButton("+ Add app rule", d) { showAppPickerDialog { pkg, label ->
+            AppPrivacyRules.addOrUpdateRule(this, AppPrivacyRule(pkg, neverLearn = true, forceIncognito = true))
+            toast("Added a rule for $label."); showSection("privacy")
+        } })
+        val rules = AppPrivacyRules.loadRules(this).sortedBy { it.packageName }
+        if (rules.isEmpty()) {
+            add(hint("No per-app rules yet.", d))
+        } else {
+            add(sectionHeader("${rules.size} rule${if (rules.size == 1) "" else "s"}", d))
+            rules.forEach { add(privacyRuleRow(it, d)) }
+        }
+
+        buildNetworkActivity(d)
+    }
+
+    /**
+     * P2.5b — "Privacy activity" view onto the P2.5a network-egress audit log
+     * (`NetworkAudit.kt`). Kept inside the existing Privacy section rather
+     * than a separate screen, per this phase's own house style (P2.1–P2.4
+     * are all here too) — a second privacy-adjacent entry point would just
+     * be more places to look for the same thing.
+     *
+     * This is a LOCAL, on-device log only — nothing rendered here is itself
+     * transmitted anywhere; it exists purely so the user can see, in their
+     * own words, exactly when Clackpad made one of its few opt-in network
+     * calls and to which host. "Clear log" (below) wipes it — matching every
+     * other destructive action in this screen, it acts immediately, no
+     * confirmation dialog, same as e.g. "Remove" on a per-app rule above.
+     */
+    private fun buildNetworkActivity(d: Float) {
+        add(sectionHeader("Network activity", d))
+        add(hint("Clackpad makes a network call only for things you explicitly turn on: your own AI endpoint (\"Bring your own AI\"), a model URL you paste in AI settings, or a one-time on-device model download (handwriting recognition, or Gemini Nano / AICore rewriting) the first time you use that feature. Nothing here is transmitted anywhere — this is a log of what already happened, kept only on this device, so you can check it yourself.", d))
+
+        if (!BuildConfig.CLACKPAD_DEBUG_METRICS) {
+            add(hint("Logging below is compiled into debug builds only, so this list isn't one more thing a release build persists about you. This build will always show empty here below, whether or not a call above has ever actually fired.", d))
+        }
+
+        val events = NetworkAudit.readPersisted(this).sortedByDescending { it.atMs }
+        val byoEvents = events.filter { it.site == "RemoteAi.chat" }
+        val modelSites = setOf("SettingsActivity.downloadModel", "AiEngine.downloadFeature", "InkRecognizer.modelDownload")
+        val modelEvents = events.filter { it.site in modelSites }
+
+        add(sectionHeader("Bring-your-own AI", d))
+        val lastByo = byoEvents.firstOrNull()
+        if (lastByo == null) {
+            add(hint("No BYO-AI requests logged.", d))
+        } else {
+            add(networkEventRow(lastByo, d))
+            if (byoEvents.size > 1) add(hint("+ ${byoEvents.size - 1} earlier request${if (byoEvents.size - 1 == 1) "" else "s"} in the log.", d))
+        }
+
+        add(sectionHeader("Model downloads", d))
+        if (modelEvents.isEmpty()) {
+            add(hint("No model downloads logged.", d))
+        } else {
+            modelEvents.take(20).forEach { add(networkEventRow(it, d)) }
+        }
+
+        add(sectionHeader("GIFs", d))
+        add(hint("Clackpad's GIF picker (My GIFs) only ever shows GIFs you've imported into local storage — there is no GIF search and no network call of any kind behind it, so there is nothing to log here, ever.", d))
+
+        add(actionButton("Clear log", d) {
+            NetworkAudit.clear(this)
+            toast("Network activity log cleared.")
+            showSection("privacy")
+        })
+    }
+
+    /** Friendly label for a NetworkAudit.NetworkEvent's raw `site` id — the
+     *  same four strings NetworkAudit.kt's kdoc documents as the definitive
+     *  call-site list. Falls back to the raw id for forward-compat with any
+     *  future site this UI hasn't been updated to name yet. */
+    private fun networkAuditSiteLabel(site: String): String = when (site) {
+        "RemoteAi.chat" -> "Bring-your-own AI request"
+        "SettingsActivity.downloadModel" -> "On-device model download (pasted URL)"
+        "AiEngine.downloadFeature" -> "On-device AI feature download (Gemini Nano / AICore)"
+        "InkRecognizer.modelDownload" -> "Handwriting recognition model download"
+        else -> site
+    }
+
+    /** One logged network-egress event: a compact read-only card with a
+     *  friendly label, timestamp, and destination host (never the full
+     *  endpoint URL/path/query — NetworkAudit.record only ever stores a bare
+     *  host, see its kdoc). There is no per-row delete; "Clear log" in
+     *  [buildNetworkActivity] wipes the whole log at once. */
+    private fun networkEventRow(ev: NetworkAudit.NetworkEvent, d: Float): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#101018")); cornerRadius = 12*d
+                setStroke((1*d).toInt(), Color.parseColor("#23202F"))
+            }
+            setPadding((14*d).toInt(), (10*d).toInt(), (14*d).toInt(), (10*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (8*d).toInt() }
+        }
+        card.addView(TextView(this).apply {
+            text = networkAuditSiteLabel(ev.site); textSize = 14f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+        })
+        card.addView(TextView(this).apply {
+            text = "${formatAuditTime(ev.atMs)}  ·  ${ev.host}"; textSize = 12f; setTextColor(SUB)
+        })
+        return card
+    }
+
+    /** "MMM d, yyyy HH:mm" in the device's local time/format conventions. */
+    private fun formatAuditTime(atMs: Long): String =
+        if (atMs <= 0L) "unknown time"
+        else android.text.format.DateFormat.format("MMM d, yyyy HH:mm", atMs).toString()
+
+    /** One app's rule: label/package header + Remove, then two independent toggles. */
+    private fun privacyRuleRow(rule: AppPrivacyRule, d: Float): View {
+        val label = runCatching {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(rule.packageName, 0)).toString()
+        }.getOrDefault(rule.packageName)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#101018")); cornerRadius = 14*d
+                setStroke((1*d).toInt(), Color.parseColor("#23202F"))
+            }
+            setPadding((14*d).toInt(), (12*d).toInt(), (14*d).toInt(), (10*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (10*d).toInt() }
+        }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(TextView(this@SettingsActivity).apply {
+                text = label; textSize = 15f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = rule.packageName; textSize = 11.5f; setTextColor(SUB)
+            })
+        })
+        head.addView(TextView(this).apply {
+            text = "Remove"; textSize = 13f; setTextColor(RED)
+            setPadding((10*d).toInt(), (6*d).toInt(), (10*d).toInt(), (6*d).toInt())
+            isClickable = true
+            setOnClickListener {
+                AppPrivacyRules.removeRule(this@SettingsActivity, rule.packageName)
+                showSection("privacy")
+            }
+        })
+        card.addView(head)
+        card.addView(privacyToggleRow("Never learn from this app", rule.neverLearn, d) { on ->
+            updatePrivacyRule(rule.packageName) { it.copy(neverLearn = on) }
+        })
+        card.addView(privacyToggleRow("Force incognito in this app", rule.forceIncognito, d) { on ->
+            updatePrivacyRule(rule.packageName) { it.copy(forceIncognito = on) }
+        })
+        return card
+    }
+
+    private fun updatePrivacyRule(pkg: String, transform: (AppPrivacyRule) -> AppPrivacyRule) {
+        val updated = AppPrivacyRules.loadRules(this).map { if (it.packageName == pkg) transform(it) else it }
+        AppPrivacyRules.saveRules(this, updated)
+    }
+
+    /** Compact inline On/Off pair — same idiom as [boolCar] but bound to a plain
+     *  callback instead of a SharedPreferences key (rule fields live inside the
+     *  "app_privacy_rules" JSON blob, not as their own pref keys). */
+    private fun privacyToggleRow(label: String, current: Boolean, d: Float, onChange: (Boolean) -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (8*d).toInt(), 0, 0)
+        }
+        row.addView(TextView(this).apply {
+            text = label; textSize = 13.5f; setTextColor(SUB)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val seg = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = GradientDrawable().apply { cornerRadius = 10*d; setColor(SEG) }
+            setPadding((3*d).toInt(), (3*d).toInt(), (3*d).toInt(), (3*d).toInt())
+        }
+        lateinit var offTv: TextView; lateinit var onTv: TextView
+        fun cell(text: String) = TextView(this).apply {
+            this.text = text; textSize = 12f; gravity = Gravity.CENTER
+            setPadding((12*d).toInt(), (5*d).toInt(), (12*d).toInt(), (5*d).toInt())
+            isClickable = true
+        }
+        offTv = cell("Off"); onTv = cell("On")
+        fun restyle(on: Boolean) {
+            onTv.background = GradientDrawable().apply { cornerRadius = 8*d; setColor(if (on) ACCENT else Color.TRANSPARENT) }
+            offTv.background = GradientDrawable().apply { cornerRadius = 8*d; setColor(if (!on) Color.parseColor("#3A3550") else Color.TRANSPARENT) }
+            onTv.setTextColor(if (on) Color.WHITE else SUB)
+            offTv.setTextColor(if (!on) FG else SUB)
+        }
+        onTv.setOnClickListener { onChange(true); restyle(true) }
+        offTv.setOnClickListener { onChange(false); restyle(false) }
+        restyle(current)
+        seg.addView(offTv); seg.addView(onTv)
+        row.addView(seg)
+        return row
+    }
+
+    /** Checks which CURATED_PRESET packages are actually installed and, only on
+     *  explicit confirmation, bulk-adds neverLearn+forceIncognito rules for just
+     *  those. Never touches a package that isn't installed; never adds silently. */
+    private fun checkCuratedPresets() {
+        val pm = packageManager
+        val installed = AppPrivacyRules.CURATED_PRESET.filter { pkg ->
+            runCatching { pm.getApplicationInfo(pkg, 0); true }.getOrDefault(false)
+        }
+        if (installed.isEmpty()) { toast("None of the curated preset apps are installed on this device."); return }
+        val existing = AppPrivacyRules.loadRules(this).map { it.packageName }.toSet()
+        val addable = installed.filterNot { it in existing }
+        if (addable.isEmpty()) { toast("All installed preset apps already have a rule."); return }
+        val labels = addable.map { pkg ->
+            runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Add ${addable.size} rule${if (addable.size == 1) "" else "s"}?")
+            .setMessage("Found installed: ${labels.joinToString(", ")}\n\nEach gets \"Never learn\" and \"Force incognito\" turned on. You can adjust or remove any of them afterward.")
+            .setPositiveButton("Add") { _, _ ->
+                addable.forEach { pkg -> AppPrivacyRules.addOrUpdateRule(this, AppPrivacyRule(pkg, neverLearn = true, forceIncognito = true)) }
+                toast("Added ${addable.size} rule${if (addable.size == 1) "" else "s"}.")
+                showSection("privacy")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** Apps with a launcher icon (the standard "installed, user-facing apps"
+     *  set), sorted by label. Resolved fresh on each picker open — the device's
+     *  installed-app list rarely changes mid-session and this keeps things simple. */
+    private fun launchableApps(): List<Triple<String, String, android.graphics.drawable.Drawable?>> {
+        val pm = packageManager
+        val intent = Intent(Intent.ACTION_MAIN, null).addCategory(Intent.CATEGORY_LAUNCHER)
+        return runCatching {
+            pm.queryIntentActivities(intent, 0).mapNotNull { ri ->
+                val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
+                val label = runCatching { ri.loadLabel(pm).toString() }.getOrDefault(pkg)
+                val icon = runCatching { ri.loadIcon(pm) }.getOrNull()
+                Triple(pkg, label, icon)
+            }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+        }.getOrDefault(emptyList())
+    }
+
+    /** A simple search-filterable app picker dialog: icon + name + package per
+     *  row. No app-picker pattern existed elsewhere in the codebase to reuse
+     *  (checked: no AlertDialog/ListView/Filterable usage anywhere prior to this
+     *  file), so this is a small purpose-built one, matching the app's existing
+     *  flat-list-in-a-dialog idioms (plain LinearLayout rows, no RecyclerView). */
+    private fun showAppPickerDialog(onPick: (pkg: String, label: String) -> Unit) {
+        val d = density
+        val apps = launchableApps()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((4*d).toInt(), (4*d).toInt(), (4*d).toInt(), 0)
+        }
+        val filterEt = EditText(this).apply {
+            hint = "Search apps…"; setHintTextColor(SUB); setTextColor(FG); textSize = 15f
+            background = GradientDrawable().apply { cornerRadius = 10*d; setColor(SEG) }
+            setPadding((14*d).toInt(), (10*d).toInt(), (14*d).toInt(), (10*d).toInt())
+            setSingleLine(true)
+        }
+        container.addView(filterEt)
+        val listHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroller = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, (380*d).toInt()
+            ).apply { topMargin = (8*d).toInt() }
+            addView(listHolder)
+        }
+        container.addView(scroller)
+
+        lateinit var dialog: android.app.AlertDialog
+        fun rowFor(pkg: String, label: String, icon: android.graphics.drawable.Drawable?): View {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                setPadding((6*d).toInt(), (10*d).toInt(), (6*d).toInt(), (10*d).toInt())
+                setOnClickListener { dialog.dismiss(); onPick(pkg, label) }
+            }
+            row.addView(ImageView(this).apply {
+                icon?.let { setImageDrawable(it) }
+                layoutParams = LinearLayout.LayoutParams((34*d).toInt(), (34*d).toInt())
+                    .apply { rightMargin = (12*d).toInt() }
+            })
+            row.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addView(TextView(this@SettingsActivity).apply { text = label; textSize = 15f; setTextColor(FG) })
+                addView(TextView(this@SettingsActivity).apply { text = pkg; textSize = 11f; setTextColor(SUB) })
+            })
+            return row
+        }
+        val rows = apps.map { (pkg, label, icon) -> Triple(pkg, label, rowFor(pkg, label, icon)) }
+        rows.forEach { (_, _, v) -> listHolder.addView(v) }
+        if (rows.isEmpty()) listHolder.addView(hint("No launchable apps found.", d))
+
+        filterEt.addTextChangedListener(simpleWatcher { q ->
+            val ql = q.trim().lowercase()
+            rows.forEach { (pkg, label, v) ->
+                v.visibility = if (ql.isEmpty() || label.lowercase().contains(ql) || pkg.lowercase().contains(ql))
+                    View.VISIBLE else View.GONE
+            }
+        })
+
+        dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Add app rule")
+            .setView(container)
+            .setNegativeButton("Cancel", null)
+            .create()
+        dialog.show()
+    }
+
     private fun buildAdvanced(d: Float) {
         add(spinShowcaseCard(d))
 
@@ -3254,6 +4248,10 @@ class SettingsActivity : Activity() {
             startActivity(Intent(this, TypingGameActivity::class.java))
         })
 
+        add(sectionHeader("Troubleshooting", d))
+        add(boolCar("Use simple keyboard", "force_fallback_keyboard", false, d,
+            "Skip the full keyboard and always use the plain recovery keyboard. For troubleshooting."))
+
         buildProSection(d)
     }
 
@@ -3263,7 +4261,7 @@ class SettingsActivity : Activity() {
      *  content mirrored past 90° — this uses two stacked sibling views instead,
      *  swapping which one is VISIBLE at the exact halfway point of a two-stage
      *  rotationY animation, with cameraDistance set for a real perspective feel. */
-    private fun proFlipCard(d: Float, pro: Boolean, perks: List<String>): View {
+    private fun proFlipCard(d: Float, pro: Boolean, perks: List<Pair<String, Boolean>>): View {
         // Square, not a wide banner — the logo art is square and CENTER_CROP into
         // a wide rectangle was cropping most of it away on the sides.
         val cardH = (300*d).toInt()
@@ -3320,9 +4318,13 @@ class SettingsActivity : Activity() {
             text = if (pro) "Clackpad Pro unlocked" else "Clackpad Pro"
             textSize = 19f; setTextColor(FG); setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
         })
-        perks.forEach { p ->
+        perks.forEach { (p, soon) ->
             back.addView(TextView(this).apply {
-                text = "*  $p"; textSize = 13f; setTextColor(if (pro) FG else SUB)
+                // A "coming soon" perk stays SUB-coloured even once Pro is
+                // unlocked — the other bullets brighten to FG to read as "yours
+                // now", and this one is honestly not yours yet.
+                text = if (soon) "*  $p  — coming soon" else "*  $p"
+                textSize = 13f; setTextColor(if (pro && !soon) FG else SUB)
                 gravity = Gravity.CENTER; setPadding(0, (7*d).toInt(), 0, 0)
             })
         }
@@ -3372,14 +4374,20 @@ class SettingsActivity : Activity() {
         val pro = prefs.getBoolean("pro_unlocked", false)
         add(hint("Clackpad is free forever: every key, gesture, the trackpad and glide typing. Pro is a one-time unlock that makes it yours and supports development.", d))
 
+        // `soon = true` marks a perk that is announced but NOT yet shippable, so
+        // the purchase page never implies it is buyable today. The Audio Effects
+        // and Haptics Workbench is WIP (owner-confirmed): it is listed because it
+        // is part of what the one-time unlock will include, and flagged because
+        // charging for it while it does not exist would be a false claim about a
+        // paid product. Delete the flag — not the line — when it ships.
         val perks = listOf(
-            "Hide the chin watermark, or engrave your own name",
-            "Custom chin skins & your own background image",
-            "Custom colours everywhere (keys, glow, trackball, caps LED)",
-            "Custom key-press sounds",
-            "Design and use your own key sound effects and haptics with the Audio Effects and Haptics Workbench",
-            "Marble & glowing trackball finishes",
-            "On-device AI tools where supported"
+            "Hide the chin watermark, or engrave your own name" to false,
+            "Custom chin skins & your own background image" to false,
+            "Custom colours everywhere (keys, glow, trackball, caps LED)" to false,
+            "Custom key-press sounds" to false,
+            "Design and use your own key sound effects and haptics with the Audio Effects and Haptics Workbench" to true,
+            "Marble & glowing trackball finishes" to false,
+            "On-device AI tools where supported" to false
         )
         add(proFlipCard(d, pro, perks))
         add(hint("Tap the card to flip it.", d))
@@ -3388,6 +4396,24 @@ class SettingsActivity : Activity() {
             add(hint("Thank you for supporting Clackpad ♥", d))
             return
         }
+
+        // store flavors (docs/ARCHITECTURE_NOTES.md "Flavor design"): the `foss`
+        // build's BillingManager stub has STORE_BILLING_SUPPORTED=false and no
+        // billing flow at all, so this branch never touches billing?.priceText
+        // (no price fetch) and shows a disabled, honestly-labelled placeholder
+        // instead of a button that would promise a purchase this store can't
+        // make. `pro_unlocked` itself is unaffected — the `if (pro)` branch
+        // above already handles a truthy flag from e.g. a restored backup on
+        // either flavor, without ever reaching here.
+        if (!BillingManager.STORE_BILLING_SUPPORTED) {
+            add(actionButton("Pro unlock — coming soon on this store", d) {}.apply {
+                isEnabled = false
+                alpha = 0.5f
+            })
+            add(hint("This build doesn't include Play Billing, so Clackpad Pro isn't purchasable from here yet. The whole keyboard stays free either way.", d))
+            return
+        }
+
         val price = billing?.priceText ?: "$4.99"
         add(actionButton("Unlock Clackpad Pro ($price, one-time)", d) {
             val ok = billing?.launchPurchase(this) ?: false
@@ -5819,9 +6845,34 @@ class SettingsActivity : Activity() {
         } catch (e: Exception) { toast("Couldn't read that audio file.") }
     }
 
+    /**
+     * Preference keys that must NEVER travel through export/import.
+     *
+     * `pro_unlocked` is an ENTITLEMENT, not a setting. It is written in exactly
+     * one place — [BillingManager]'s handler for a Play-verified purchase or
+     * restore. Before this guard, [configJson] dumped `prefs.all` unscoped and
+     * [importConfigFrom] wrote every key straight back, so hand-editing one
+     * boolean in an exported config file granted Clackpad Pro for free, with no
+     * purchase and no Play involvement. `docs/ARCHITECTURE_NOTES.md` §7.4 logged
+     * that as a latent gap while Pro was unpurchasable; shipping the one-time
+     * IAP turns it into direct revenue loss, so it is closed here.
+     *
+     * Filtered on BOTH sides deliberately. Import is the real security boundary
+     * — that is where a forged value would take effect. Export is defence in
+     * depth and also avoids handing a user a backup file that *looks* like it
+     * should carry their purchase, then silently doesn't: the supported way to
+     * move Pro to a new device is the existing "Restore purchase" button, which
+     * re-queries Play for the real entitlement.
+     *
+     * Anything added here must be a value the app can re-derive or re-verify on
+     * its own; a genuine user *setting* does not belong in this set.
+     */
+    private val NON_PORTABLE_PREFS = setOf("pro_unlocked")
+
     private fun configJson(): String {
         val prefsObj = org.json.JSONObject()
         for ((k, v) in prefs.all) {
+            if (k in NON_PORTABLE_PREFS) continue   // entitlement, not a setting
             val item = org.json.JSONObject()
             when (v) {
                 is Boolean -> { item.put("t", "b"); item.put("v", v) }
@@ -5897,6 +6948,10 @@ class SettingsActivity : Activity() {
         val o = root.optJSONObject("prefs") ?: return false
         val e = prefs.edit()
         for (k in o.keys()) {
+            // The actual security boundary — see NON_PORTABLE_PREFS. A config
+            // file is untrusted input: it can be hand-edited, or shared by
+            // someone else. Never let one write an entitlement.
+            if (k in NON_PORTABLE_PREFS) continue
             val it = o.getJSONObject(k)
             when (it.getString("t")) {
                 "b" -> e.putBoolean(k, it.getBoolean("v"))
@@ -5909,7 +6964,12 @@ class SettingsActivity : Activity() {
                 // out anyway; nothing else legitimately needs them.
                 "s" -> {
                     val raw = it.getString("v")
-                    val cap = if (k == "learned_words" || k == "chin_stickers" || k == "snippets") 65536 else 4096
+                    // "learned_words" cap kept in sync with HorizKeebService.saveLearnedWords's
+                    // 131072 (raised for layer 2's "_pairs" key — see that kdoc) — an import
+                    // capped lower than what a device can actually save would truncate a
+                    // valid exported blob into invalid JSON, silently dropping ALL learned
+                    // vernacular (words AND phrasing) on re-import, not just the overflow.
+                    val cap = if (k == "learned_words") 131072 else if (k == "chin_stickers" || k == "snippets") 65536 else 4096
                     e.putString(k, raw.replace(Regex("[\\u0000-\\u0008\\u000B-\\u001F]"), "").take(cap))
                 }
             }
@@ -6447,6 +7507,12 @@ class SettingsActivity : Activity() {
         preview = null
         runCatching { previewPool?.release() }; previewPool = null
         runCatching { billing?.end() }; billing = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            backInvokedCallback?.let {
+                runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+            }
+            backInvokedCallback = null
+        }
         super.onDestroy()
     }
 

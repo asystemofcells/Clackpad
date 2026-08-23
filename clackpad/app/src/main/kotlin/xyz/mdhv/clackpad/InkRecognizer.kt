@@ -15,6 +15,10 @@ import org.json.JSONObject
 /**
  * Draw mode — on-device handwriting → text (ML Kit Digital Ink Recognition).
  *
+ * The model can only ever download via ML Kit's `RemoteModelManager`, which
+ * is itself Play-services-backed — so on a Play-less device this already
+ * degrades to permanent (graceful) failure.
+ *
  * PRIVACY: recognition runs on-device. The language model is downloaded once from
  * Google's model host on first use (that download is the only network touch); after
  * that everything is local and no ink or text leaves the device.
@@ -32,7 +36,7 @@ object InkRecognizer {
     fun recognize(ctx: Context, payload: String, onResult: (String) -> Unit, onError: (String) -> Unit) {
         val ink = runCatching { buildInk(payload) }.getOrNull()
         if (ink == null) { main.post { onError("parse") }; return }
-        ensureModel {
+        ensureModel(ctx) {
             if (!it) { main.post { onError("download") }; return@ensureModel }   // model unavailable (offline / no Play Services)
             runCatching {
                 val recognizer = DigitalInkRecognition.getClient(
@@ -48,17 +52,28 @@ object InkRecognizer {
     }
 
     /** Pre-download the handwriting model so the first Recognize tap isn't a silent wait. */
-    fun warm() { runCatching { ensureModel { } } }
+    fun warm(ctx: Context) { runCatching { ensureModel(ctx) { } } }
 
-    private fun ensureModel(cb: (Boolean) -> Unit) {
+    private fun ensureModel(ctx: Context, cb: (Boolean) -> Unit) {
         if (ready) { cb(true); return }
         runCatching {
             val mm = RemoteModelManager.getInstance()
             mm.isModelDownloaded(model).addOnSuccessListener { downloaded ->
                 if (downloaded) { ready = true; cb(true) }
-                else mm.download(model, DownloadConditions.Builder().build())
-                    .addOnSuccessListener { ready = true; cb(true) }
-                    .addOnFailureListener { cb(false) }
+                else {
+                    // P2.5 — this SDK (ML Kit Digital Ink) opens the actual connection
+                    // internally; mm.download(...) is the earliest hook this app's code
+                    // has, so the audit witness fires right before calling it (there is
+                    // no finer-grained "request about to fire" callback ML Kit exposes
+                    // here — unlike AiEngine's DownloadCallback.onDownloadStarted).
+                    NetworkAudit.record(ctx, "InkRecognizer.modelDownload", "google-mlkit-digitalink-model-host")
+                    // P2.5b — light the on-keyboard indicator; matching stop() is in
+                    // BOTH listeners below so it can never get stuck lit.
+                    NetworkIndicator.start()
+                    mm.download(model, DownloadConditions.Builder().build())
+                        .addOnSuccessListener { NetworkIndicator.stop(); ready = true; cb(true) }
+                        .addOnFailureListener { NetworkIndicator.stop(); cb(false) }
+                }
             }.addOnFailureListener { cb(false) }
         }.onFailure { cb(false) }
     }

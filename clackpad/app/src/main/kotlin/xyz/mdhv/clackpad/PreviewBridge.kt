@@ -30,6 +30,15 @@ class PreviewBridge(
         if (s > 0) { field.text.delete(s - 1, s) }
     }
     @JavascriptInterface fun typeKey(ch: String) = commitText(ch)
+    // P8.1 — the real bridge splits "commit" by PROVENANCE so the authorship
+    // ledger never adopts pasted / recovered / pre-existing text. There is no
+    // ledger in preview mode (and no recovery buffer to protect), so both
+    // variants are a plain insert here — but they must EXIST, because
+    // keyboard.html deliberately has no commitText fallback for them: the clip
+    // strip, the scrub-clear Undo and swipe-to-delete's restore half would all
+    // silently do nothing in the live preview otherwise. See docs/BRIDGE.md.
+    @JavascriptInterface fun commitPastedText(text: String) = commitText(text)
+    @JavascriptInterface fun restoreChar(ch: String) = commitText(ch)
     @JavascriptInterface fun pressEnter() = commitText("\n")
     @JavascriptInterface fun pointerReady(): Boolean = false
     @JavascriptInterface fun clipHistory(): String = "[]"
@@ -111,8 +120,13 @@ class PreviewBridge(
     @JavascriptInterface fun setColorway(cw: String) {}
     @JavascriptInterface fun setOneHanded(mode: String) {}
     @JavascriptInterface fun setCodeMode(on: Boolean) {}
-    @JavascriptInterface fun clipDelete(text: String) {}
+    // P2.2: real bridge's clipDelete now takes a ClipItem id, not raw text — kept
+    // in sync here even though it's a no-op (nothing to delete in preview mode).
+    @JavascriptInterface fun clipDelete(id: String) {}
     @JavascriptInterface fun clipClear() {}
+    // P2.3: real bridge's pin/unpin toggle — no-op here too (clipHistory() above
+    // always returns "[]" in preview mode, so there's never anything to pin).
+    @JavascriptInterface fun clipPin(id: String, pinned: Boolean, revealed: Boolean) {}
     @JavascriptInterface fun openSettings() {}
     @JavascriptInterface fun startVoice() {}
     // AI bridge surface — preview never has a live model.
@@ -122,4 +136,10 @@ class PreviewBridge(
     @JavascriptInterface fun translateText(text: String) {}
     @JavascriptInterface fun autoTranslate(source: String) {}
     @JavascriptInterface fun aiSupported(): Boolean = false
+    // P6.1 — no learned-word store in the live preview (there's no real field
+    // history to learn from, and the preview EditText isn't the user's real
+    // typing surface); keyboard.html degrades gracefully with an empty list,
+    // same as clipHistory() above.
+    @JavascriptInterface fun learnWord(word: String) {}
+    @JavascriptInterface fun learnedWords(): String = "[]"
 }

@@ -11,8 +11,10 @@
     <queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>
     <!-- Occasional discovery tips in the notification shade (best-effort) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Google Play Billing — one-time Clackpad Pro unlock -->
-    <uses-permission android:name="com.android.vending.BILLING" />
+    <!-- Google Play Billing (one-time Clackpad Pro unlock) needs no explicit
+         permission declaration here — the Billing library's own manifest
+         carries android.permission.com.android.vending.BILLING and merges
+         it in automatically. -->
     <!-- Optional "bring your own LLM": only used when the user enables BYO-AI and
          enters their own endpoint + key. No network traffic otherwise. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -25,7 +27,8 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.HorizKeeb"
-        android:supportsRtl="false">
+        android:supportsRtl="false"
+        android:enableOnBackInvokedCallback="true">
 
         <!-- Clackpad Config is the app's landing screen (launcher). No action bar:
              the screen draws its own logo + title. -->
@@ -89,11 +92,13 @@
             android:exported="false"
             android:theme="@style/Theme.HorizKeeb.Config" />
 
+        <!-- No action bar: like Config, this screen draws its own title. See the
+             Theme.HorizKeeb.Typing comment in res/values/themes.xml. -->
         <activity
             android:name=".TypingGameActivity"
             android:label="Typing Speed Test"
             android:exported="false"
-            android:theme="@android:style/Theme.DeviceDefault.Light.DarkActionBar" />
+            android:theme="@style/Theme.HorizKeeb.Typing" />
 
         <activity
             android:name=".GameActivity"

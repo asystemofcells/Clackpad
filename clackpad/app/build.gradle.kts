@@ -6,13 +6,24 @@ plugins {
 android {
     namespace = "xyz.mdhv.clackpad"
     compileSdk = 36
-    ndkVersion = "26.1.10909125"
+    // Pinned so :app's own native-lib packaging step (stripping debug symbols
+    // from every merged .so, including :llama-native's) uses the SAME NDK
+    // that :llama-native's build.gradle.kts pins for its actual compile —
+    // see that file's comment. Left unset before, :app silently picked
+    // whichever NDK AGP resolves by default, which is exactly the kind of
+    // mismatch worth pinning against once a module in this project actually
+    // ships native libraries that need stripping.
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "xyz.mdhv.clackpad"
         minSdk = 28          // Android 9 — covers RedMagic 11 Pro
-        // Android 16. Play requires targetSdk 36 for app updates from
-        // 2026-08-31; uploads that miss it are rejected outright.
+        // Android 16. Google Play requires targetSdk 36 for all new app
+        // updates from 2026-08-31 (extension window to 2026-11-01). The three
+        // targeting behavior changes this pulls in — mandatory edge-to-edge,
+        // predictive back on by default, and large-screen orientation
+        // overrides — are each handled explicitly; see the P3.2 notes in
+        // docs/REMAINING.md and the inset/back wiring in SettingsActivity.
         targetSdk = 36
         versionCode = 49
         versionName = "1.2.0"
@@ -23,6 +34,7 @@ android {
 
     buildFeatures {
         aidl = true          // Shizuku user-service interface
+        buildConfig = true   // CLACKPAD_DEBUG_METRICS flag (P0.2)
     }
 
     signingConfigs {
@@ -55,6 +67,9 @@ android {
             applicationIdSuffix = ".debug"
             isDebuggable = true
             signingConfig = signingConfigs.getByName("debug")
+            // Gates ClackMetric span instrumentation (P0.3) and the debug
+            // perf overlay. On by default in debug, off in release.
+            buildConfigField("boolean", "CLACKPAD_DEBUG_METRICS", "true")
         }
         release {
             // App optimization (R8 shrink/obfuscate + unused-resource strip) is
@@ -88,6 +103,7 @@ android {
             if (System.getenv("CLACKPAD_KEYSTORE") != null) {
                 signingConfig = signingConfigs.getByName("release")
             }
+            buildConfigField("boolean", "CLACKPAD_DEBUG_METRICS", "false")
         }
     }
 
@@ -123,18 +139,44 @@ dependencies {
     // Detects the source language automatically so translation works both ways
     // (typing in a foreign language, or translating incoming foreign text).
     implementation("com.google.mlkit:language-id:17.0.6")
+    // Only pulled in for ML Kit GenAI's ListenableFuture-based callback API in
+    // AiEngine.kt; nothing else in the app touches Guava (MediaPipe's
+    // LlmInference API in LocalModelAi.kt does not need it).
     implementation("com.google.guava:guava:33.2.1-android")
 
     // Google Play Billing — one-time "Clackpad Pro" unlock.
-    // `billing`, NOT `billing-ktx`: billing-ktx 9.1.0 is built against Kotlin
-    // 2.3.0 and its metadata is unreadable to this project's Kotlin 2.1.0, which
-    // hard-fails compilation. BillingManager is entirely callback-based Java API
-    // and never touched the ktx surface, so the core artifact is a strict superset
-    // of what was in use. Wanting the coroutine extensions means moving Kotlin first.
+    // v9 rather than the minimum-compliant v8: Play retires each major after two
+    // years, so v8 would put us straight back here on 2026-08-31's successor
+    // deadline (2027-08-31) while v9 runs to 2028-08-31. The only call-site cost
+    // over v8 is nil — both share the v8 `QueryProductDetailsResult` callback
+    // shape that replaced v7's raw `List<ProductDetails>` (see BillingManager).
+    //
+    // `billing`, NOT `billing-ktx`, and that is load-bearing: billing-ktx 9.1.0
+    // is built against Kotlin 2.3.0 and its metadata is unreadable to this
+    // project's Kotlin 2.1.0, which hard-fails compilation. BillingManager never
+    // touched the ktx surface in the first place — it is entirely callback-based
+    // Java API — so the core artifact is a strict subset of what was in use, and
+    // dropping -ktx costs nothing while avoiding a whole-project Kotlin bump.
+    // If the coroutine extensions are ever genuinely wanted, the Kotlin version
+    // has to move first.
     implementation("com.android.billingclient:billing:9.1.0")
 
     // Downloadable on-device LLM (MediaPipe LLM Inference). Runs a user-downloaded
     // .task model fully on-device, on a wide range of phones (no flagship AICore
     // required). Optional: only exercised once the user downloads a model.
     implementation("com.google.mediapipe:tasks-genai:0.10.24")
+
+    // Downloadable on-device LLM, second runtime: llama.cpp for the .gguf models
+    // the bundled model catalogue lists (ModelCatalogue.kt). See
+    // llama-native/build.gradle.kts for the native build itself; LocalGgufAi.kt
+    // is this module's Clackpad-side wrapper.
+    implementation(project(":llama-native"))
+
+    // Model-catalogue coverflow (task #18) — first JVM unit tests this project
+    // has ever had (see app/src/test/kotlin/.../ModelFitVerdictTest.kt). Only
+    // ModelFitVerdict.kt/ModelCatalogue.isTaskCompatible are exercised this
+    // way: both are deliberately Android-free pure functions, so a plain
+    // JUnit4 run needs nothing more than this one test-scoped dependency —
+    // no Robolectric, no instrumentation, no emulator.
+    testImplementation("junit:junit:4.13.2")
 }

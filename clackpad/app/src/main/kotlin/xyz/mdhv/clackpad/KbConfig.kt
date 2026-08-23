@@ -230,6 +230,10 @@ object KbConfig {
         val padAccel     = p.getFloat("pad_accel", 0.5f).coerceIn(0.0f, 1.0f)
         val padSelGest   = p.getBoolean("pad_select_gestures", true)
         val multiGest    = p.getBoolean("multi_gestures", true)
+        // P5.1 — small badge on the cursor pad that opens the trackpad editing-mode
+        // overlay (the pad's own long-press is the other, always-on entry point).
+        // On by default; see HorizKeebService.buildConfigJson()'s matching comment.
+        val editIcon     = p.getBoolean("edit_icon", true)
         val acStrength   = (p.getString("ac_strength", "balanced") ?: "balanced")
         val userWords    = (p.getString("user_words", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
         val noCorrect    = (p.getString("no_correct", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
@@ -300,7 +304,22 @@ object KbConfig {
         val cursorColor  = (p.getString("cursor_color", "") ?: "").let { if (it.startsWith("marble:") && !proNow) "" else it }.replace("\\", "").replace("\"", "")
         val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\\", "").replace("\"", "")
         val proUnlocked  = p.getBoolean("pro_unlocked", false)
+        // P4.2 — manual reduced-motion override; see HorizKeebService.buildConfigJson()'s
+        // matching comment for the full contract (JS ORs this with the live OS signal).
+        val reducedMotion = p.getBoolean("reduced_motion", false)
+        // 6e — Your Vernacular. Note there is no longer a separate "personalize"
+        // key here: P6.1's PersonalDict store was removed when the two lines of
+        // work merged, because it and 6e were the same feature built twice and
+        // both claimed the "learned_words" pref AND a learnedWords() bridge
+        // method (a hard redeclaration, not a mergeable conflict). 6e won on
+        // substance — per-language and per-app buckets, a promotion threshold,
+        // dictionary-overlap skipping — and P6.1's stricter privacy predicates
+        // were grafted onto it instead. See ARCHITECTURE_NOTES.md §13.
         val vernacular   = p.getBoolean("vernacular_on", true)
+        // Layer 2 — learned PHRASING ("Learn my phrasing", its own sub-pref,
+        // gated client-side on vernacular above by CFG.vernacular). See
+        // ARCHITECTURE_NOTES.md §13 for the design and honest limits.
+        val vernPairs    = p.getBoolean("vernacular_pairs_on", true)
         val stateGlyphs  = p.getBoolean("state_glyphs", false)
         val tpClickMode  = (p.getString("tp_click_mode", "") ?: "")
             .let { if (it == "mouse" || it == "shortcuts") it else "" }
@@ -319,15 +338,39 @@ object KbConfig {
         // Auto-translate is a Pro perk ("On-device AI tools where supported"), so a
         // pref left over from a refunded/expired unlock can't keep it running.
         val autoTranslate = (p.getString("auto_translate", "off") ?: "off").let { if (proNow) it else "off" }
+        // P2.2 — clip-history retention window; see HorizKeebService.buildConfigJson()'s
+        // matching comment. Preview-only consumer (keyboard.html), no behavior here.
+        val clipExpiry   = (p.getString("clip_expiry", "24h") ?: "24h")
+        // Phase 6 — typing intelligence toggles; see HorizKeebService.buildConfigJson()'s
+        // matching comment. Preview-only consumers (no live proofread/calibration data
+        // in Settings preview). P6.1's "personalize_on" is deliberately absent: that
+        // store was removed in favour of 6e's vernacular above — see that comment.
+        val localProof   = p.getBoolean("proofread_on", true)
+        val touchCal     = p.getBoolean("touch_cal_on", true)
+        // P8.1 — typed-content recovery window; see HorizKeebService.buildConfigJson()'s
+        // matching comment. Read from the SAME pref so the Settings live preview
+        // agrees with the real keyboard about whether the feature is on — but the
+        // preview's Recovery tab never appears anyway, because PreviewBridge
+        // deliberately omits recoveryHistory() and keyboard.html gates the tab on
+        // that method existing (same mechanism as P8's Float tab).
+        val recoveryWin  = (p.getString("recovery_window", "off") ?: "off")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","chinHints":$chinHints,"toolbarPad":$padOn,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","enterAction":"$enterAction",""" +
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +
-            """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems","portCursor":"$portCursor","joyStyle":"$joyStyle","quickPullFx":"$quickPullFx","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","holoTpadDiscreet":$holoTpadDiscreet,"legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"reducedMotion":$reducedMotion,"smartPaste":$smartPaste,"inlineCalc":$inlineCalc,"autoIndent":$autoIndent,"smartChips":$smartChips,"colorBlindSim":"$colorBlindSim","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":$chinEdit,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems","portCursor":"$portCursor","joyStyle":"$joyStyle","quickPullFx":"$quickPullFx","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"editIcon":$editIcon,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","holoTpadDiscreet":$holoTpadDiscreet,"legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"reducedMotion":$reducedMotion,"smartPaste":$smartPaste,"inlineCalc":$inlineCalc,"autoIndent":$autoIndent,"smartChips":$smartChips,"colorBlindSim":"$colorBlindSim","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":$chinEdit,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
-            """"lang2":"$lang2","vernacular":$vernacular,"stateGlyphs":$stateGlyphs,"tpClickMode":"$tpClickMode","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode","navBarLayout":"$navBarLayout","navFixedTabs":$navFixedTabs,"speechEcho":"$speechEcho","translateLang":"$translateLang","autoTranslate":"$autoTranslate","snippets":$snippets,""" +
+            """"lang2":"$lang2","vernacular":$vernacular,"vernPairs":$vernPairs,"stateGlyphs":$stateGlyphs,"tpClickMode":"$tpClickMode","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode","navBarLayout":"$navBarLayout","navFixedTabs":$navFixedTabs,"speechEcho":"$speechEcho","translateLang":"$translateLang","autoTranslate":"$autoTranslate","snippets":$snippets,"clipExpiry":"$clipExpiry",""" +
+            """"localProofread":$localProof,"touchCal":$touchCal,"recoveryWindow":"$recoveryWin",""" +
+            // P8 — hard-coded false/2: there is no IME window to float in the
+            // Settings live preview or the home showcase, and PreviewBridge
+            // deliberately omits setFloatMode/setFloatPreset (which is what hides
+            // the keyboard's Float tab there). Both keys are still emitted because
+            // the two-builder invariant requires the preview to carry every key
+            // the service does — see HorizKeebService.buildConfigJson().
+            """"floatMode":false,"floatPreset":2,""" +
             // preview:true marks the non-typing showcase/live-preview so it renders resting
             // (unshifted) keycaps; without it the always-empty field arms autocap and every
             // keycap shows uppercase, masking the "uppercase keycaps" toggle. The real IME
