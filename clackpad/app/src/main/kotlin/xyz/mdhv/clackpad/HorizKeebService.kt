@@ -1952,7 +1952,7 @@ class HorizKeebService : InputMethodService() {
             val target = p.getString("translate_lang", "es") ?: "es"
             val targetName = TRANSLATE_LANG_NAMES[target] ?: "Spanish"
             if (RemoteAi.enabled(p)) {
-                RemoteAi.translate(RemoteAi.configFrom(p), text, targetName,
+                RemoteAi.translate(this@HorizKeebService, RemoteAi.configFrom(p), text, targetName,
                     { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
                 return
             }
@@ -4706,25 +4706,6 @@ class HorizKeebService : InputMethodService() {
                 }
             }
             webViewClient = object : WebViewClient() {
-                // Without this override, a killed/crashed renderer (Chromium's actual
-                // process backing the WebView — most likely to be OOM-killed under
-                // memory pressure, and the "jelly" key style is the heaviest to paint:
-                // dense per-key box-shadow/gradient/skew stacks across all 30 keys,
-                // recomposited on every rebuild) leaves the keyboard silently dead —
-                // no more JS callbacks, no touch response — until the user backgrounds
-                // and reopens the host app, which is exactly the reported symptom.
-                // Handling it ourselves (return true) and rebuilding the view instead
-                // recovers automatically, with no user intervention needed.
-                override fun onRenderProcessGone(
-                    view: WebView, detail: android.webkit.RenderProcessGoneDetail
-                ): Boolean {
-                    runCatching { view.destroy() }
-                    when (view) {
-                        mainView -> { mainView = null; handler.post { populateInputView() } }
-                        leftStrip, rightStrip -> { handler.post { hideOverlay(); showOverlay() } }
-                    }
-                    return true
-                }
                 override fun onPageFinished(view: WebView, url: String) {
                     val cfg = buildConfigJson()
                     lastPushedCfg = cfg

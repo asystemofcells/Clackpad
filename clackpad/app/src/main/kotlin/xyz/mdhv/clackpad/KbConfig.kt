@@ -265,6 +265,8 @@ object KbConfig {
         val keyLightEffect = keyLightEffect(p)
         val keyLightColor  = (p.getString("key_light_color", "") ?: "").replace("\\", "").replace("\"", "")
         val modTint        = p.getBoolean("mod_tint", false)
+        // P4.2 — manual reduced-motion override; see HorizKeebService.buildConfigJson()'s
+        // matching comment for the full contract (JS ORs this with the live OS signal).
         val reducedMotion  = p.getBoolean("reduced_motion", false)
         val smartPaste     = p.getBoolean("smart_paste", true)
         val inlineCalc     = p.getBoolean("inline_calc", true)
@@ -304,9 +306,6 @@ object KbConfig {
         val cursorColor  = (p.getString("cursor_color", "") ?: "").let { if (it.startsWith("marble:") && !proNow) "" else it }.replace("\\", "").replace("\"", "")
         val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\\", "").replace("\"", "")
         val proUnlocked  = p.getBoolean("pro_unlocked", false)
-        // P4.2 — manual reduced-motion override; see HorizKeebService.buildConfigJson()'s
-        // matching comment for the full contract (JS ORs this with the live OS signal).
-        val reducedMotion = p.getBoolean("reduced_motion", false)
         // 6e — Your Vernacular. Note there is no longer a separate "personalize"
         // key here: P6.1's PersonalDict store was removed when the two lines of
         // work merged, because it and 6e were the same feature built twice and
