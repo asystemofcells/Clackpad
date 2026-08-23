@@ -324,8 +324,15 @@ class SettingsActivity : Activity() {
             listHolder.removeAllViews()
             val query = q.trim()
             if (query.length < 2) {
+                // Setup takes priority when it isn't done yet — the checklist card
+                // occupies the same "first thing you see" spot the Dictionary card
+                // would otherwise take, so only one leads at a time.
                 if (!setupComplete()) listHolder.addView(homeSetupCard(d))
+                else listHolder.addView(homeDictionaryCard(d))
                 SECTIONS.forEach { s -> listHolder.addView(homeRow(s, d)) }
+                // Always present regardless of setup state (unlike the card above),
+                // so Dictionary stays reachable as an ordinary row even mid-setup.
+                listHolder.addView(dictionaryHomeRow(d))
                 return
             }
             val hits = searchSettings(query)
@@ -412,13 +419,18 @@ class SettingsActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = (8*d).toInt() }
-            setOnClickListener { showSection(h.section, h.anchor) }
+            setOnClickListener {
+                // "dictionary" names a whole separate Activity, not a Section.
+                if (h.section == "dictionary") startActivity(Intent(this@SettingsActivity, DictionaryActivity::class.java))
+                else showSection(h.section, h.anchor)
+            }
         }
         row.addView(TextView(this).apply {
             text = h.title; textSize = 15.5f; setTextColor(FG); setTypeface(typeface, Typeface.BOLD)
         })
         row.addView(TextView(this).apply {
-            val sec = SECTIONS.firstOrNull { it.id == h.section }?.title ?: h.section
+            val sec = if (h.section == "dictionary") "Dictionary"
+                      else SECTIONS.firstOrNull { it.id == h.section }?.title ?: h.section
             text = "in $sec"; textSize = 12f; setTextColor(SUB)
         })
         return row
@@ -528,7 +540,11 @@ class SettingsActivity : Activity() {
         SearchEntry("advanced", "Backup and restore", "Backup & Restore", "export import settings save transfer config json"),
         SearchEntry("advanced", "Clackpad Pro", "Clackpad Pro", "purchase unlock premium buy upgrade billing"),
         SearchEntry("about", "About Clackpad", null, "version links privacy policy website contact apps"),
-        SearchEntry("about", "Licenses & Attribution", "Licenses & Attribution", "licenses attribution wordnet princeton credits open source dictionary thesaurus")
+        SearchEntry("about", "Licenses & Attribution", "Licenses & Attribution", "licenses attribution wordnet princeton credits open source dictionary thesaurus"),
+        // "dictionary" isn't one of SECTIONS — it's a whole separate Activity — so
+        // searchResultRow special-cases this id to launch DictionaryActivity instead
+        // of calling showSection.
+        SearchEntry("dictionary", "Dictionary & Thesaurus", null, "dictionary thesaurus lookup word define definition meaning synonym antonym wordnet wordbook")
     )
 
     /** All query words must match (prefix) somewhere in title+synonyms+section. */
@@ -759,6 +775,54 @@ class SettingsActivity : Activity() {
         box.addView(sectionHeader("Get set up", d))
         setupRows(d).take(3).forEach { box.addView(it) }
         return box
+    }
+
+    /** Prominent Dictionary & Thesaurus card — only shown once setup is complete
+     *  (see homeSetupCard's spot above it), so a brand-new install leads with
+     *  finishing setup rather than a feature it can't fully use as a keyboard yet;
+     *  the standalone screen itself works either way, this is purely about which
+     *  card gets the "first thing you see" spot on Config's home. */
+    private fun homeDictionaryCard(d: Float): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isClickable = true
+            background = GradientDrawable().apply {
+                setColor(CARD); cornerRadius = 14*d
+                setStroke((1*d).toInt(), Color.parseColor("#23202F"))
+            }
+            setPadding((16*d).toInt(), (14*d).toInt(), (16*d).toInt(), (14*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (16*d).toInt() }
+            setOnClickListener { startActivity(Intent(this@SettingsActivity, DictionaryActivity::class.java)) }
+            addView(TextView(this@SettingsActivity).apply {
+                text = "Dictionary & Thesaurus"; textSize = 17f; setTextColor(FG)
+                setTypeface(null, Typeface.BOLD)
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = "Look up any word — definitions, synonyms and antonyms, entirely on device."
+                textSize = 13f; setTextColor(SUB); setPadding(0, (4*d).toInt(), 0, 0)
+            })
+        }
+
+    /** The same destination as homeDictionaryCard, as a plain section-list row —
+     *  always present (setup complete or not) so it's never more than one tap
+     *  away, the way every SECTIONS entry already is. */
+    private fun dictionaryHomeRow(d: Float): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding((10*d).toInt(), (15*d).toInt(), (10*d).toInt(), (15*d).toInt())
+            isClickable = true
+            background = GradientDrawable().apply { cornerRadius = 14*d; setColor(Color.TRANSPARENT) }
+            setOnClickListener { startActivity(Intent(this@SettingsActivity, DictionaryActivity::class.java)) }
+        }
+        row.addView(iconView("ic_language", 26, FG, d).apply {
+            (layoutParams as LinearLayout.LayoutParams).rightMargin = (18*d).toInt()
+        })
+        row.addView(TextView(this).apply {
+            text = "Dictionary & Thesaurus"; textSize = 18f; setTextColor(FG)
+        })
+        return row
     }
 
     // ── first-run fly-through (folded in from the old landing) ────────────────

@@ -48,6 +48,30 @@
             </intent-filter>
         </activity>
 
+        <!-- Dictionary & thesaurus (WordNet 3.0), native views, no WebView. Reachable
+             from Settings and from its own launcher icon (the alias below) so it works
+             as a standalone reference tool, not just a keyboard feature. -->
+        <activity
+            android:name=".DictionaryActivity"
+            android:label="Clackpad Dictionary"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
+        <!-- Second launcher icon for the same activity — same target, its own
+             MAIN/LAUNCHER entry point and label, no separate art (reuses the app icon). -->
+        <activity-alias
+            android:name=".DictionaryLauncher"
+            android:targetActivity=".DictionaryActivity"
+            android:label="Clackpad Dictionary"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <activity
             android:name=".TypingGameActivity"
             android:label="Typing Speed Test"
