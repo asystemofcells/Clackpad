@@ -5,15 +5,17 @@ plugins {
 
 android {
     namespace = "xyz.mdhv.clackpad"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion = "26.1.10909125"
 
     defaultConfig {
         applicationId = "xyz.mdhv.clackpad"
         minSdk = 28          // Android 9 — covers RedMagic 11 Pro
-        targetSdk = 35
-        versionCode = 47
-        versionName = "1.0.4"
+        // Android 16. Play requires targetSdk 36 for app updates from
+        // 2026-08-31; uploads that miss it are rejected outright.
+        targetSdk = 36
+        versionCode = 48
+        versionName = "1.1.0"
         // MediaPipe ships native libs for every ABI; real phones are arm only, so
         // drop the x86/x86_64 (emulator) variants to keep the APK ~28 MB smaller.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -124,7 +126,12 @@ dependencies {
     implementation("com.google.guava:guava:33.2.1-android")
 
     // Google Play Billing — one-time "Clackpad Pro" unlock.
-    implementation("com.android.billingclient:billing-ktx:7.1.1")
+    // `billing`, NOT `billing-ktx`: billing-ktx 9.1.0 is built against Kotlin
+    // 2.3.0 and its metadata is unreadable to this project's Kotlin 2.1.0, which
+    // hard-fails compilation. BillingManager is entirely callback-based Java API
+    // and never touched the ktx surface, so the core artifact is a strict superset
+    // of what was in use. Wanting the coroutine extensions means moving Kotlin first.
+    implementation("com.android.billingclient:billing:9.1.0")
 
     // Downloadable on-device LLM (MediaPipe LLM Inference). Runs a user-downloaded
     // .task model fully on-device, on a wide range of phones (no flagship AICore
