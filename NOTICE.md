@@ -71,9 +71,15 @@ against the Webster's Second and GCIDE word lists distributed with the
 ## AntV G6
 
 The word-relationship graph is rendered with [AntV G6](https://g6.antv.antgroup.com/)
-v5.1.1, vendored as a local asset at `clackpad/app/src/main/assets/vendor/g6.min.js`
-so the app makes no network request to draw it. G6 is distributed under the
-MIT License:
+v5.1.1, vendored as a local asset so the app makes no network request to draw it.
+
+That asset — along with `graph.html` and the WordNet-derived `graph/*.tsv` the
+graph reads — no longer lives in this repo: it ships from
+[`mbaliga/Shared-Libraries-asoc`](https://github.com/mbaliga/Shared-Libraries-asoc)
+as the `word-graph` package, pulled in through the `shared-libraries` submodule
+and merged into this APK by an asset source-set. The notice stays reproduced here
+because this app still **ships** those bytes; see `shared-libraries/word-graph/NOTICE.md`
+for the package's own copy. G6 is distributed under the MIT License:
 
 ```
 MIT License

@@ -32,6 +32,25 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
+    // The word-relationship graph (graph.html + the vendored AntV G6 renderer +
+    // the WordNet-derived TSVs) lives in mbaliga/Shared-Libraries-asoc and is
+    // pulled in as a git submodule. Android merges these into the APK's assets,
+    // so GraphActivity's AssetManager reaches them exactly as if they were still
+    // under src/main/assets — which is where the only copy used to be.
+    //
+    // An asset source-set, NOT includeBuild + a dev.aarso coordinate like the
+    // other shared modules: an Android library module would drag that repo's AGP
+    // (8.9.1) into this build's graph, and Gradle refuses to run two AGP versions
+    // at once. This app is pinned to 8.13.2, the floor for compileSdk 36 that
+    // Play requires from 2026-08-31, so the lockstep is unsatisfiable. The
+    // package deliberately ships no Gradle plugin to sidestep exactly that; see
+    // shared-libraries/word-graph/README.md.
+    //
+    // The submodule must actually be checked out — `git submodule update --init`,
+    // or `submodules: recursive` on actions/checkout. A plain clone leaves this
+    // directory empty and the graph screen renders blank.
+    sourceSets["main"].assets.srcDir("../../shared-libraries/word-graph/assets")
+
     buildFeatures {
         aidl = true          // Shizuku user-service interface
         buildConfig = true   // CLACKPAD_DEBUG_METRICS flag (P0.2)

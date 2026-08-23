@@ -18,6 +18,12 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The word-graph assets (graph.html, the vendored G6, the TSVs) live in
+          # the shared-libraries submodule and are merged in by an asset
+          # source-set. Without this the checkout leaves that directory empty and
+          # the graph screen ships blank — a silent failure, not a build error.
+          submodules: recursive
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4

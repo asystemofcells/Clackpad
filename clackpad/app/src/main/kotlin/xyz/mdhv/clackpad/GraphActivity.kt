@@ -20,13 +20,19 @@ import java.io.ByteArrayInputStream
  * renders an ego-network (AntV G6, vendored, fully offline) for a word using
  * assets/graph/{nodes,edges,words}.tsv.
  *
- * Deliberately self-contained: the only things this screen shares with the
- * rest of the app are the WordNet defs shards (assets/defs/<a-z>.txt, same
- * corpus Dict.kt reads) and the "intercept a fake host" trick HorizKeebService
- * already uses for keyboard.html's dictionary/GIF assets — copied here rather
- * than factored out, since this whole unit (graph.html + assets/graph +
- * assets/vendor + this Activity) is meant to lift into a standalone library
- * later without dragging IME internals along with it.
+ * That lift-into-a-library has now happened: graph.html, the vendored G6 and
+ * the TSVs live in mbaliga/Shared-Libraries-asoc as the `word-graph` asset
+ * package, pulled in here as a git submodule and merged into this APK by an
+ * asset source-set (see app/build.gradle.kts for why a source-set and not a
+ * Gradle module). What stays app-side is this Activity and the defs corpus.
+ *
+ * The only thing this screen shares with the rest of the app is the WordNet
+ * defs shards (assets/defs/<a-z>.txt, same corpus Dict.kt reads), which it
+ * serves to the page itself; the package treats glosses as the host's job for
+ * exactly that reason. The "intercept a fake host" trick is the same one
+ * HorizKeebService uses for keyboard.html's dictionary/GIF assets, copied
+ * rather than factored out so this class stays a self-contained reference
+ * host that another app can lift wholesale.
  */
 class GraphActivity : Activity() {
 
@@ -82,7 +88,18 @@ class GraphActivity : Activity() {
      * (gifs.clackpad.local / dict.clackpad.local): a plain file:// fetch of a
      * SIBLING asset is blocked by modern WebView, so every cross-file load —
      * even the vendored g6.min.js <script src> — is answered here instead of
-     * left to the filesystem. Access-Control-Allow-Origin is set on every
+     * left to the filesystem.
+     *
+     * The hosts here are *.wordgraph.local, not *.clackpad.local, because
+     * graph.html no longer belongs to this app: it now ships from
+     * mbaliga/Shared-Libraries-asoc as the `word-graph` asset package (see
+     * shared-libraries/word-graph/README.md for the contract this class
+     * implements). This activity is that package's reference host.
+     *
+     * Note dict.wordgraph.local is served from OUR OWN defs/ corpus, not from
+     * the package — that is deliberate, so a word's gloss on the graph screen
+     * can never disagree with the Dictionary screen or the keyboard's own
+     * long-press definition sheet. Access-Control-Allow-Origin is set on every
      * response so fetch() (used for the three .tsv files and the defs
      * shards) doesn't get rejected by CORS against the page's opaque file://
      * origin, mirroring dictFullResponse/defsShardResponse exactly.
@@ -93,7 +110,7 @@ class GraphActivity : Activity() {
         ): WebResourceResponse? {
             val u = request.url
             when (u.host) {
-                "graph.clackpad.local" -> {
+                "graph.wordgraph.local" -> {
                     val name = u.lastPathSegment ?: return notFound()
                     if (name !in setOf("nodes.tsv", "edges.tsv", "words.tsv")) return notFound()
                     return runCatching {
@@ -103,7 +120,7 @@ class GraphActivity : Activity() {
                             assets.open("graph/$name"))
                     }.getOrElse { notFound() }
                 }
-                "vendor.clackpad.local" -> {
+                "vendor.wordgraph.local" -> {
                     val name = u.lastPathSegment ?: return notFound()
                     if (name != "g6.min.js") return notFound()
                     return runCatching {
@@ -116,7 +133,7 @@ class GraphActivity : Activity() {
                 // Reuses the same corpus/shape as Dict.kt (defs/<a-z>.txt) so a
                 // node's gloss panel never disagrees with the Dictionary
                 // screen or the keyboard's own long-press definition sheet.
-                "dict.clackpad.local" -> {
+                "dict.wordgraph.local" -> {
                     val p = u.path ?: return notFound()
                     if (!p.startsWith("/defs/")) return notFound()
                     val letter = p.removePrefix("/defs/").removeSuffix(".txt")
@@ -137,7 +154,7 @@ class GraphActivity : Activity() {
         // A bad path under one of our own intercepted hosts must answer 404,
         // not null — null falls through to shouldInterceptRequest's caller as
         // "go to the real network", which would attempt an actual DNS lookup
-        // of a *.clackpad.local host that doesn't exist anywhere.
+        // of a *.wordgraph.local host that doesn't exist anywhere.
         private fun notFound() = WebResourceResponse(
             "text/plain", "utf-8", 404, "Not Found",
             mapOf("Access-Control-Allow-Origin" to "*"),
