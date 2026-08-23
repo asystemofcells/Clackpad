@@ -289,7 +289,9 @@ object KbConfig {
         val altEffect    = (p.getString("alt_effect", "none") ?: "none")
         val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\\", "").replace("\"", "")
         val quickPullFx  = (p.getString("quick_pull_fx", "fog") ?: "fog")
-            .let { if (it == "fog" || it == "glow" || it == "material") it else "fog" }
+            // "smoke" is the dark counterpart to "glow" (front-end class .fx-smoke);
+            // both builders must accept it or the picker silently falls back to fog.
+            .let { if (it == "fog" || it == "glow" || it == "smoke" || it == "material") it else "fog" }
         val glyphBright  = p.getFloat("glyph_bright", 1.0f)
         val capsOnKeys   = p.getBoolean("caps_on_keys", true)
         val capsBar      = p.getBoolean("caps_bar", true)

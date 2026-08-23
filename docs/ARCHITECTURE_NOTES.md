@@ -2452,7 +2452,7 @@ header, above the pre-existing (unchanged) manual "Model URL (.task)" +
 
 ### 14.1 What got bundled, and why nothing is fetched at runtime
 
-`bb-keyboard/app/src/main/assets/models_catalogue.json` is a byte-for-byte
+`clackpad/app/src/main/assets/models_catalogue.json` is a byte-for-byte
 copy of Nooz's `ai-catalogue/models.json` (schema, `_note`, and all 22
 `models` entries untouched), plus four Clackpad-added, `_`-prefixed
 provenance fields (`_clackpadSource`, `_clackpadFetchedAt`,

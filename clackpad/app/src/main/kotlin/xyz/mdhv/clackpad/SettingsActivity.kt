@@ -1436,10 +1436,12 @@ class SettingsActivity : Activity() {
         add(carSelect(null, "quick_pull_fx", "fog", listOf(
             Opt("fog", "Fog", swatch = 0xFFD8D4EE.toInt()),
             Opt("glow", "Glow", swatch = 0xFFFFFFFF.toInt()),
+            Opt("smoke", "Smoke", swatch = 0xFF15131C.toInt()),
             Opt("material", "Material", swatch = 0xFF8E7BFF.toInt())
         ), d, "Hold a toolbar icon and pull down to flip through its recent items. " +
-            "Fog mists the keys in the key colour, Glow is always white, and Material " +
-            "grows a disc of the keycap colour from the centre of the keyboard."))
+            "Fog mists the keys in the key colour, Glow is always white, Smoke is the " +
+            "dark counterpart to Glow — a black haze that settles over the keys — and " +
+            "Material grows a disc of the keycap colour from the centre of the keyboard."))
 
 
         add(sectionHeader("Glyph Colour", d))
@@ -4957,7 +4959,9 @@ class SettingsActivity : Activity() {
         "hand" to "✋", "punct" to ".,?", "ctrl" to "ctrl", "alt" to "alt", "collapse" to "⌄")
     private val ROW_NAME = mapOf(
         "shift" to "Shift", "sym" to "Symbols", "emoji" to "Emoji", "tools" to "Tools",
-        "hand" to "Trackball", "punct" to "Punctuation", "ctrl" to "Ctrl", "alt" to "Alt",
+        // 'hand' is the ✋ one-handed-mode toggle (JS: handBtn → cycleOneHand), not
+        // the trackball — the old "Trackball" label named the wrong control.
+        "hand" to "One-handed", "punct" to "Punctuation", "ctrl" to "Ctrl", "alt" to "Alt",
         "pad" to "Trackpad", "blank" to "Blank", "collapse" to "Collapse keyboard")
     private val ROW_ALL = listOf("shift", "sym", "emoji", "tools", "hand", "punct", "ctrl", "alt", "collapse", "pad", "blank")
     // Not persisted: purely which face of this ONE section is showing right now.
@@ -4977,10 +4981,17 @@ class SettingsActivity : Activity() {
      * crop of the keyboard (not an abstract stand-in), with an Edit button.
      * EDITING: the Android quick-settings idiom - the live row up top (hold and
      * drag a tile to reorder, drag one up into the tray to remove it), and a
-     * wrapping GRID of the unused tiles below, filling the space the key rows
-     * normally occupy, exactly where you'd reach to drag one down into the row.
-     * 'pad' (the trackpad/stick, 2x wide) can sit anywhere, 'blank' leaves a gap,
-     * and there's no fixed count. Writes "row_items" for the keyboard to read.
+     * wrapping GRID below holding the WHOLE palette - every token the row can
+     * hold, in-use ones included and marked as such - filling the space the key
+     * rows normally occupy, exactly where you'd reach to drag one down into the
+     * row. Showing only the spare tokens made the palette look like it offered
+     * just "Collapse" and "Blank" on a default row; the full palette is what
+     * makes this WYSIWYG. Every palette tile is the SAME glyphView the row draws,
+     * so the tile you drag is the tile you get. Tap toggles a token in/out; hold
+     * and drag still places it exactly. 'pad' (the trackpad/stick, 2x wide) can
+     * sit anywhere, 'blank' leaves a gap and may repeat, and there's no fixed
+     * count. Removing 'tools' (the ⋯ button) is confirmed first, since it is the
+     * only door to the tools panel. Writes "row_items" for the keyboard to read.
      */
     private fun rowEditor(d: Float): View {
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -5070,7 +5081,7 @@ class SettingsActivity : Activity() {
             setTypeface(null, Typeface.BOLD); setPadding(0, 0, 0, (6*d).toInt())
         }
         val trayLabel = TextView(this).apply {
-            text = "HOLD AND DRAG TO ADD, OR DRAG A ROW TILE UP HERE TO REMOVE IT"
+            text = "TAP TO ADD OR REMOVE — OR HOLD AND DRAG INTO THE ROW, AND DRAG A ROW TILE UP HERE TO TAKE IT OUT"
             textSize = 10f; setTextColor(Color.parseColor("#7A6FB0")); letterSpacing = 0.06f
             setTypeface(null, Typeface.BOLD); setPadding(0, (16*d).toInt(), 0, (8*d).toInt())
         }
@@ -5103,6 +5114,41 @@ class SettingsActivity : Activity() {
             val padIdx = list.indexOf("pad")
             return if (padIdx < 0) list.size <= 10
             else padIdx <= 4 && (list.size - padIdx - 1) <= 4
+        }
+        // Tap-to-add from the palette: drop the token at the end of the row, or at
+        // the first legal slot walking back from there (a full right-hand zone
+        // then places it on the left of the pad instead of silently failing).
+        fun addToken(type: String) {
+            if (type != "blank" && items.contains(type)) return
+            for (idx in items.size downTo 0) {
+                val cand = items.toMutableList().apply { add(idx, type) }
+                if (placementOk(cand)) { items.add(idx, type); save(); rebuild(); return }
+            }
+            toast("Up to 4 on each side of the trackpad")
+        }
+        fun dropToken(idx: Int) {
+            if (idx in items.indices) { items.removeAt(idx); save(); rebuild() }
+        }
+        /**
+         * Removal, gated on the one token whose loss strands other features: 'tools'
+         * (the ⋯ button) is the only entry point to the tools panel — clipboard,
+         * GIFs, symbols, stickers, voice, macros, the generator, the dictionary and
+         * the rest all live behind it. Warn, but let the user proceed.
+         */
+        fun removeToken(idx: Int) {
+            val tok = items.getOrNull(idx) ?: return
+            if (tok != "tools") { dropToken(idx); return }
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Remove the ⋯ button?")
+                .setMessage(
+                    "⋯ is the only way into the tools panel from the keyboard — clipboard, " +
+                    "GIFs, symbols, stickers, voice, macros, transforms, the password generator " +
+                    "and the dictionary all open from it. Take it off the row and none of them " +
+                    "are reachable until you add it back here."
+                )
+                .setPositiveButton("Remove anyway") { _, _ -> dropToken(idx) }
+                .setNegativeButton("Keep it", null)
+                .show()
         }
 
         strip.setOnDragListener { _, e ->
@@ -5142,7 +5188,7 @@ class SettingsActivity : Activity() {
                     val ls = e.localState as? Pair<*, *> ?: return@setOnDragListener true
                     if (ls.first == "row") {
                         val from = ls.second as? Int ?: return@setOnDragListener true
-                        if (from in items.indices) { items.removeAt(from); save(); rebuild() }
+                        removeToken(from)   // warns first when it's the ⋯ button
                     }
                     true
                 }
@@ -5171,8 +5217,12 @@ class SettingsActivity : Activity() {
                 strip.addView(v)
             }
             tray.removeAllViews()
-            val spare = ROW_ALL.filter { it == "blank" || !items.contains(it) }
-            spare.forEachIndexed { i, type ->
+            // The WHOLE palette, always: every token the row can hold (the same set
+            // the keyboard's row builder knows how to draw). Tokens already in the
+            // row stay listed but read as in-use and tap to come out again; 'blank'
+            // is a spacer, so it never counts as used and can be added repeatedly.
+            ROW_ALL.forEachIndexed { i, type ->
+                val inRow = type != "blank" && items.contains(type)
                 val cell = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
                     layoutParams = android.widget.GridLayout.LayoutParams().apply {
@@ -5182,16 +5232,30 @@ class SettingsActivity : Activity() {
                         setMargins((6*d).toInt(), (6*d).toInt(), (6*d).toInt(), (6*d).toInt())
                     }
                 }
+                // Exactly the tile the row draws for this token — icon and all — so
+                // the palette is a true preview of what lands in the row.
                 cell.addView(glyphView(type).apply {
                     layoutParams = LinearLayout.LayoutParams((60*d).toInt(), (52*d).toInt())
+                    alpha = if (inRow) 0.35f else 1f
                 })
                 cell.addView(TextView(this).apply {
                     text = ROW_NAME[type] ?: type; textSize = 11f
-                    setTextColor(Color.parseColor("#9A94BE")); gravity = Gravity.CENTER
+                    setTextColor(Color.parseColor(if (inRow) "#5F5A7A" else "#9A94BE"))
+                    gravity = Gravity.CENTER
                     setPadding(0, (6*d).toInt(), 0, 0)
                 })
+                cell.addView(TextView(this).apply {
+                    text = if (inRow) "IN ROW" else ""
+                    textSize = 9f; letterSpacing = 0.08f; setTypeface(null, Typeface.BOLD)
+                    setTextColor(ACCENT); gravity = Gravity.CENTER
+                    setPadding(0, (2*d).toInt(), 0, 0)
+                })
                 cell.isClickable = true
-                cell.setOnLongClickListener { view ->
+                // Tap toggles membership; hold-and-drag still places a token exactly.
+                cell.setOnClickListener {
+                    if (inRow) removeToken(items.indexOf(type)) else addToken(type)
+                }
+                if (!inRow) cell.setOnLongClickListener { view ->
                     val data = android.content.ClipData.newPlainText("add", type)
                     @Suppress("DEPRECATION")
                     view.startDragAndDrop(data, View.DragShadowBuilder(view), Pair("add", type), 0)
@@ -5274,7 +5338,10 @@ class SettingsActivity : Activity() {
             sws.add(Sw(value, host, chip, isCustom))
         }
         val kind = swKindFor(key, luminous)
-        options.forEach { opt -> addChip(opt.value, CapSwatch(kind, d), false) }
+        // [variant] carries the option's own value, so a row whose preview differs
+        // per option (Quick-pull's fog/glow/smoke/material) can draw each one for
+        // real rather than four flat dots. Colour rows ignore it.
+        options.forEach { opt -> addChip(opt.value, CapSwatch(kind, d, opt.value), false) }
         if (picker) addChip("__custom__", android.widget.FrameLayout(this), true)
 
         fun restyle() {
@@ -5526,7 +5593,7 @@ class SettingsActivity : Activity() {
 
     /** The role a colour swatch plays, so its preview is a real render of what the
      *  colour actually changes on the keyboard rather than a flat tile. */
-    private enum class SwKind { GLYPH, ALT, CASE, FRET, TRAIL, GLOW, PLAIN }
+    private enum class SwKind { GLYPH, ALT, CASE, FRET, TRAIL, GLOW, QPULL, PLAIN }
 
     private fun swKindFor(key: String, luminous: Boolean): SwKind = when {
         luminous               -> SwKind.GLOW
@@ -5536,6 +5603,9 @@ class SettingsActivity : Activity() {
         key == "fret_colorway" -> SwKind.FRET
         key == "glide_color"   -> SwKind.TRAIL
         key == "glow_color"    -> SwKind.GLOW
+        // Quick-pull reveal isn't a colour choice at all — each option is a
+        // different veil over the keys, so it draws the veil itself.
+        key == "quick_pull_fx" -> SwKind.QPULL
         else                   -> SwKind.PLAIN
     }
 
@@ -5545,8 +5615,9 @@ class SettingsActivity : Activity() {
      * case colourway, a fret bar, a glide trail, or a glow orb. WYSIWYG, so picking
      * a glyph colour shows real coloured glyphs instead of an abstract tile.
      */
-    private inner class CapSwatch(private val kind: SwKind, private val d: Float) :
-            View(this@SettingsActivity) {
+    private inner class CapSwatch(
+        private val kind: SwKind, private val d: Float, private val variant: String = ""
+    ) : View(this@SettingsActivity) {
         var swColor: Int = Color.GRAY
             set(v) { field = v; invalidate() }
         private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
@@ -5641,6 +5712,43 @@ class SettingsActivity : Activity() {
                     deck(c, w, h, r)
                     cap(c, w*0.14f, h*0.14f, w*0.86f, h*0.86f, r*0.8f, null)
                     glyph(c, w*0.5f, h*0.5f, h*0.46f, "A", swColor)     // the coloured glyph
+                }
+                // Quick-pull reveal is not a colour choice: each option is a
+                // different veil dropped over the keys, so the preview draws the
+                // veil itself over a real strip of keycaps. Fog mists in the key
+                // colour, Glow blooms white, Smoke is Glow's dark counterpart, and
+                // Material grows a hard-edged disc from the centre.
+                SwKind.QPULL -> {
+                    deck(c, w, h, r)
+                    val capT = h*0.30f; val capB = h*0.74f
+                    val gap = w*0.05f; val capW = (w*0.84f - gap*2f) / 3f
+                    for (i in 0 until 3) {
+                        val l = w*0.08f + i*(capW + gap)
+                        cap(c, l, capT, l + capW, capB, r*0.45f, null)
+                    }
+                    p.shader = null; p.style = android.graphics.Paint.Style.FILL
+                    val cxp = w*0.5f; val cyp = h*0.56f
+                    if (variant == "material") {
+                        p.color = (swColor and 0x00FFFFFF) or 0x66000000     // soft outer bleed
+                        c.drawCircle(cxp, cyp, w*0.44f, p)
+                        p.color = swColor                                    // the disc itself
+                        c.drawCircle(cxp, cyp, w*0.31f, p)
+                    } else {
+                        val rgb: Int = when (variant) {
+                            "glow"  -> 0x00FFFFFF                 // always white
+                            "smoke" -> 0x00000000                 // black haze
+                            else    -> swColor and 0x00FFFFFF     // fog: the key colour
+                        }
+                        // Fog spreads wide and thin; glow/smoke bloom tighter and denser.
+                        val aIn: Int  = if (variant == "fog") 0xA0000000.toInt() else 0xEE000000.toInt()
+                        val aMid: Int = if (variant == "fog") 0x5A000000 else 0x82000000.toInt()
+                        val spread: Float = if (variant == "fog") w*0.86f else w*0.62f
+                        p.shader = android.graphics.RadialGradient(cxp, cyp, spread,
+                            intArrayOf(rgb or aIn, rgb or aMid, rgb),
+                            floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
+                        rf.set(0f, 0f, w, h); c.drawRoundRect(rf, r, r, p); p.shader = null
+                    }
+                    p.style = android.graphics.Paint.Style.FILL
                 }
             }
         }

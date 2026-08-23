@@ -296,9 +296,17 @@ body{
 /* Discreet holo trackpad (opt-in, Trackpad > Cursor Control) — the solid dark pad
    clashes with holo's glassy, background-free keys, so this fades the pad into
    the case entirely: just faint grid lines mark its bounds, with a barely-there
-   rim instead of the usual bevelled edge. The optical pad only (.cp-trackball/
-   .lport-tball keep their look — a ball doesn't have a "rim" the same way). */
-.cpkb.holo.tpad-discreet .cptpad:not(.cp-trackball),
+   rim instead of the usual bevelled edge. The optical pad only (.cporb/
+   .cp-trackball/.lport-tball keep their look — a ball doesn't have a "rim" the
+   same way).
+
+   PORTRAIT SELECTOR: .cporbpad, NOT .cptpad. .cptpad is the pad of the OLD
+   portrait toolbar, which the function strip replaced — no element is given
+   that class any more (the whole .cptpad block above is legacy), so this rule
+   silently matched nothing in portrait and the toggle appeared dead. The
+   background here is a full override rather than a --tpad-tint tweak, so it
+   also wins over .cporbpad's own tinted background further down. */
+.cpkb.holo.tpad-discreet .cporbpad,
 .lport-cv.holo.tpad-discreet .lport-tpad{
   background:
     repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,transparent 1px 8px),
@@ -306,7 +314,7 @@ body{
   border:1px solid rgba(255,255,255,.06);
   box-shadow:none;
 }
-.cpkb.holo.tpad-discreet .cptpad.engaged:not(.cp-trackball),
+.cpkb.holo.tpad-discreet .cporbpad.engaged,
 .lport-cv.holo.tpad-discreet .lport-tpad.engaged{
   box-shadow:0 0 0 1px var(--vs);
 }
@@ -362,6 +370,42 @@ html.icon-glow .cpfstrip .fi:active svg,html.icon-glow .ticon:active svg{stroke:
 .cpecat.active{opacity:1;background:rgba(142,123,255,.18);box-shadow:inset 0 0 0 2px rgba(142,123,255,.5);transform:scale(1.03);}
 .cpecat:active{background:rgba(142,123,255,.28);}
 .cpecat:active{background:rgba(142,123,255,.26);}
+
+/* ── Emoji search ── the same shape as the clipboard tab's P2.3 search (see
+   buildClipSearchBar()'s comment for why a native <input> + soft keyboard is
+   impossible inside the IME's own WebView): a tappable "box" that shows the
+   query, plus a compact in-panel key strip that only ever mutates a local
+   string. It sits over the key grid exactly the way .cpnumpad does; the
+   MATCHES are painted into the magnified suggestion strip above, where emoji
+   already live and are already tappable, so the overlay only has to hold the
+   query + keys. The strip is 13 columns wide rather than the clipboard's 9
+   because the key area is much shorter than the clipboard panel — a–z + 0–9
+   land in exactly three rows. */
+.cpemosearch{position:absolute;display:none;z-index:15;background:#0a0a0c;
+  box-sizing:border-box;padding:14px 18px;flex-direction:column;gap:12px;}
+.cpemosearch.show{display:flex;}
+.cpemo-search-box{flex:0 0 auto;display:flex;align-items:center;gap:14px;background:#15151c;
+  border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:14px 20px;cursor:pointer;color:#8a84a8;}
+.cpemo-search-box.open{border-color:rgba(142,123,255,.5);box-shadow:inset 0 0 0 1.5px rgba(142,123,255,.25);}
+.cpemo-search-ic{width:28px;height:28px;flex:0 0 auto;display:flex;}
+.cpemo-search-ic svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:1.5;}
+.cpemo-search-text{flex:1;color:#e6e6ee;font-size:calc(28px*var(--sugg,1));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cpemo-search-text.ph{color:#6d6885;}
+.cpemo-search-clear{flex:0 0 auto;color:#8a84a8;font-size:calc(34px*var(--sugg,1));line-height:1;padding:0 6px;}
+.cpemo-search-clear:active{color:#ffb4b4;}
+.cpemo-search-done{flex:0 0 auto;color:#b7b3cc;font-size:calc(22px*var(--sugg,1));font-weight:600;letter-spacing:.04em;padding:0 4px;}
+.cpemo-search-done:active{color:#fff;}
+.cpemo-searchkb{flex:0 0 auto;display:grid;grid-template-columns:repeat(13,1fr);gap:8px;align-content:start;}
+/* Another literal key grid (the picker's own in-place search "keyboard") — same
+   --keyh treatment as the main keycaps. */
+.cpemo-searchkey{display:flex;align-items:center;justify-content:center;height:calc(56px*var(--keyh,1));border-radius:10px;
+  background:#1c1c24;border:1px solid rgba(255,255,255,.07);color:#e6e6ee;font-size:calc(24px*var(--sugg,1));cursor:pointer;}
+.cpemo-searchkey:active{background:rgba(142,123,255,.22);}
+.cpemo-searchkey.wide{grid-column:span 6;font-size:calc(20px*var(--sugg,1));letter-spacing:.03em;color:#b7b3cc;}
+.cpemo-searchhint{flex:0 0 auto;color:#8a84a8;font-size:calc(22px*var(--sugg,1));text-align:center;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+/* the "no matches" line shown in the suggestion strip itself */
+.cprbn-sc.emonote{font-size:calc(26px*var(--sugg,1));color:#8a84a8;opacity:.9;}
 
 /* Metallic case pieces */
 .cplip{position:absolute;left:0;width:1637px;background:var(--lip);}
@@ -2008,7 +2052,10 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
    The reveal is user-selectable (CFG.quickPullFx → fx-* class): 'fog' mists the
    keys in the KEY colorway (--qg-* tokens set per data-cw), 'glow' is always
    white (fx-glow pins the tokens), 'material' grows a solid keycap-colour disc
-   from the centre until it covers the keyboard (--qg-mat / --qg-mat-ink). */
+   from the centre until it covers the keyboard (--qg-mat / --qg-mat-ink), and
+   'smoke' is glow's dark twin — a near-black haze that settles over the keys
+   (fx-smoke pins its own tokens too, ink flipped light so the pill stays
+   readable against it). */
 .cpqg{position:absolute;left:0;z-index:45;pointer-events:none;overflow:hidden;
   display:flex;flex-direction:column;align-items:center;justify-content:flex-start;}
 .cpqg.fx-glow{--qg-glow:250,249,255;--qg-deep:238,236,250;--qg-ink:33,28,58;}
@@ -2025,6 +2072,20 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpqg.fx-material.on .cpqg-veil{clip-path:circle(75% at 50% 50%);}
 .cpqg.fx-material .cpqg-pill{background:rgba(var(--qg-ink),.12);border-color:rgba(var(--qg-ink),.28);
   box-shadow:none;}
+/* 'smoke' — the DARK counterpart to fx-glow. Like glow it pins its own tokens
+   (so it never follows the colorway the way fog does), but the other way up:
+   near-black veil, ink flipped light so the pill/text/dots read against it.
+   The veil layers two soft off-centre billows over the base wash so it reads as
+   drifting smoke rather than a flat black scrim. */
+.cpqg.fx-smoke{--qg-glow:22,20,26;--qg-deep:6,6,9;--qg-ink:236,234,244;}
+.cpqg.fx-smoke .cpqg-veil{
+  background:
+    radial-gradient(58% 42% at 24% 20%,rgba(var(--qg-glow),.70),rgba(var(--qg-glow),0) 72%),
+    radial-gradient(52% 36% at 78% 32%,rgba(var(--qg-glow),.55),rgba(var(--qg-glow),0) 74%),
+    radial-gradient(125% 100% at 50% 0%,rgba(var(--qg-deep),.97),rgba(var(--qg-deep),.92) 46%,rgba(var(--qg-deep),.70) 76%,rgba(var(--qg-deep),.22) 93%,rgba(var(--qg-deep),0) 100%);}
+.cpqg.fx-smoke .cpqg-pill{background:rgba(var(--qg-glow),.90);border-color:rgba(var(--qg-ink),.16);
+  box-shadow:0 12px 40px rgba(0,0,0,.60),inset 0 1px 0 rgba(255,255,255,.07);}
+.cpqg.fx-smoke .cpqg-text{text-shadow:0 1px 2px rgba(0,0,0,.55);}
 .cpqg-pill{position:relative;max-width:78%;margin-top:96px;padding:26px 46px;border-radius:44px;
   background:rgba(var(--qg-glow),.95);border:1px solid rgba(var(--qg-ink),.12);
   box-shadow:0 10px 34px rgba(var(--qg-ink),.20),inset 0 1px 0 rgba(255,255,255,.55);
@@ -3308,6 +3369,155 @@ const EMOJI_CAT_NAMES=['recently used','smileys and emotion','people and body','
 // showing an empty grid.
 let emojiCat=RECENT_EMOJI.length?0:1;
 
+/* ── Emoji search ───────────────────────────────────────────────────────────
+   Search keywords for the emoji in EMOJI_CATS. The picker's data is otherwise
+   just flat lists of characters with no names at all, so there is nothing to
+   match a query against without this.
+
+   Deliberately a compact hand-written map rather than a full Unicode CLDR name
+   table: every emoji this keyboard actually ships is covered (342 of them, the
+   de-duplicated union of EMOJI_CATS' lists), with the 2-5 words a person would
+   plausibly type, and nothing else — a complete name/annotation table would add
+   hundreds of KB to a file the WebView parses on every cold start, for emoji
+   that aren't even in the picker.
+
+   Format is "<emoji> <space-separated keywords>", entries joined with '|' so
+   the whole table stays a couple of string literals instead of 342 object
+   properties. The category name is appended to each entry's haystack at index
+   build time (see emojiSearchIndex), so "food" or "flags" finds a whole
+   category for free and the per-emoji keywords don't have to repeat it. */
+const EMOJI_KW_RAW=(
+"😀 grin smile happy face|😁 beam grin smile teeth|😂 joy laugh tears cry funny|🤣 rofl laugh funny rolling|"+
+"😊 blush smile happy|😇 angel innocent halo|🙂 slight smile|🙃 upside down silly|"+
+"😉 wink|😍 heart eyes love|🥰 love hearts adore|😘 kiss blow|"+
+"😗 kiss|😜 tongue wink silly|🤪 zany crazy silly|🤨 raised eyebrow suspicious|"+
+"🧐 monocle inspect curious|🤓 nerd geek glasses|😎 cool sunglasses|🥳 party celebrate birthday|"+
+"😏 smirk sly|😒 unamused meh annoyed|😞 disappointed sad|😔 pensive sad|"+
+"😟 worried|😕 confused|🙁 frown sad|😣 persevere struggle|"+
+"😖 confounded|😫 tired weary|😩 weary tired|🥺 pleading puppy beg|"+
+"😢 cry sad tear|😭 sob cry bawling|😤 huff triumph steam angry|😠 angry mad|"+
+"😡 rage angry mad furious|🤯 mind blown shocked|😳 flushed embarrassed shock|🥵 hot heat sweat|"+
+"🥶 cold freezing|😱 scream fear shock|😨 fearful scared|😰 anxious sweat nervous|"+
+"😥 sad relieved|😓 sweat downcast|🤗 hug hugging|🤔 thinking think hmm|"+
+"🤭 giggle oops hand mouth|🤫 shush quiet secret|😬 grimace awkward|🙄 eye roll annoyed|"+
+"😴 sleep zzz tired|🤤 drool|😪 sleepy tired|🥴 woozy drunk|"+
+"😵 dizzy knocked out|🤐 zipper mouth quiet|👍 thumbs up yes like ok|👎 thumbs down no dislike|"+
+"👌 ok perfect hand|🤌 pinched fingers italian|🤏 pinch small little|✌️ peace victory|"+
+"🤞 fingers crossed luck|🤟 love you hand|🤘 rock horns|🤙 call me shaka|"+
+"👈 point left|👉 point right|👆 point up|👇 point down|"+
+"☝️ point up index|👋 wave hi hello bye|🤚 raised back hand|🖐️ hand fingers splayed|"+
+"✋ hand stop high five|🖖 vulcan spock|👏 clap applause|🙌 raise hands praise celebrate|"+
+"🙏 pray thanks please|🤝 handshake deal agree|💪 muscle strong flex|🦾 mechanical arm robot|"+
+"👀 eyes look see|🫶 heart hands love|❤️ red heart love|🧡 orange heart|"+
+"💛 yellow heart|💚 green heart|💙 blue heart|💜 purple heart|"+
+"🖤 black heart|🤍 white heart|🤎 brown heart|💔 broken heart sad|"+
+"💯 hundred perfect score|✨ sparkles shine stars|🐶 dog puppy|🐱 cat kitten|"+
+"🐭 mouse|🐹 hamster|🐰 rabbit bunny|🦊 fox|"+
+"🐻 bear|🐼 panda|🐨 koala|🐯 tiger|"+
+"🦁 lion|🐮 cow|🐷 pig|🐸 frog|"+
+"🐵 monkey|🐔 chicken hen|🐧 penguin|🐦 bird|"+
+"🐤 chick baby bird|🦄 unicorn|🐴 horse|🦋 butterfly|"+
+"🐌 snail|🐝 bee honey|🐢 turtle|🐙 octopus|"+
+"🐬 dolphin|🐳 whale|🐟 fish|🌵 cactus|"+
+"🌲 tree evergreen|🌴 palm tree beach|🌸 blossom flower cherry|🌺 hibiscus flower|"+
+"🌻 sunflower flower|🌹 rose flower|🍀 clover luck shamrock|🍁 maple leaf autumn|"+
+"🍏 green apple|🍎 apple red fruit|🍐 pear|🍊 orange tangerine|"+
+"🍋 lemon|🍌 banana|🍉 watermelon|🍇 grapes|"+
+"🍓 strawberry|🫐 blueberries berry|🍒 cherries|🍑 peach|"+
+"🥭 mango|🍍 pineapple|🥥 coconut|🥝 kiwi|"+
+"🍅 tomato|🥑 avocado|🍔 burger hamburger|🍟 fries chips|"+
+"🍕 pizza|🌭 hot dog|🥪 sandwich|🌮 taco|"+
+"🌯 burrito wrap|🍜 ramen noodles soup|🍝 pasta spaghetti|🍣 sushi|"+
+"🍦 ice cream|🍩 donut doughnut|🍪 cookie biscuit|🎂 birthday cake|"+
+"🍰 cake slice|🍫 chocolate|🍬 candy sweet|🍭 lollipop|"+
+"☕ coffee tea hot drink|🍺 beer pint|⚽ soccer football|🏀 basketball|"+
+"🏈 american football|⚾ baseball|🎾 tennis|🏐 volleyball|"+
+"🏉 rugby|🎱 pool billiards eight ball|🏓 ping pong table tennis|🏸 badminton|"+
+"🥅 goal net|🏒 ice hockey|🏑 field hockey|🏏 cricket|"+
+"⛳ golf|🏹 archery bow arrow|🎣 fishing|🥊 boxing glove|"+
+"🥋 martial arts karate judo|🎽 running shirt|⛸️ ice skate|🛹 skateboard|"+
+"🎿 ski|🏂 snowboard|🏋️ weight lifting gym|🤸 cartwheel gymnastics|"+
+"⛹️ basketball player|🚴 cycling bike|🏆 trophy win|🥇 gold medal first|"+
+"🥈 silver medal second|🥉 bronze medal third|🎮 game controller gaming|🎲 dice game|"+
+"🎯 dart target bullseye|🎸 guitar music|🎺 trumpet music|🚗 car|"+
+"🚕 taxi cab|🚙 suv car|🚌 bus|🚓 police car|"+
+"🚑 ambulance|🚒 fire engine truck|🚜 tractor|🏍️ motorcycle|"+
+"🚲 bicycle bike|✈️ airplane flight travel|🚀 rocket launch|🛸 ufo saucer alien|"+
+"🚁 helicopter|⛵ sailboat|🚤 speedboat|🛳️ ship cruise|"+
+"⚓ anchor|🚦 traffic light|🗺️ map|🗽 statue liberty|"+
+"🗼 tower eiffel|🏰 castle|🎡 ferris wheel|🎢 roller coaster|"+
+"🎠 carousel|🏖️ beach|🏝️ island|🏔️ mountain snow|"+
+"🌋 volcano|🗻 fuji mountain|🏕️ camping tent|🌅 sunrise|"+
+"🌄 sunrise mountains|🌇 sunset city|🌃 night city|🌉 bridge night|"+
+"🌌 milky way galaxy stars|⌚ watch time|📱 phone mobile|💻 laptop computer|"+
+"⌨️ keyboard|🖥️ desktop computer monitor|🖨️ printer|🖱️ computer mouse|"+
+"💽 minidisc|💾 floppy save disk|📷 camera photo|📸 camera flash photo|"+
+"🎥 movie camera film|📺 tv television|📻 radio|🎙️ microphone studio|"+
+"⏰ alarm clock time|💡 light bulb idea|🔦 flashlight torch|🔋 battery|"+
+"🔌 plug power|💵 money dollar cash|💰 money bag|🛒 cart shopping|"+
+"🔧 wrench tool|🔨 hammer tool|🧰 toolbox|🔑 key|"+
+"🔒 lock secure|📌 pin|📎 paperclip|✂️ scissors cut|"+
+"📝 memo note write|📚 books|📖 book open read|✏️ pencil write|"+
+"🖊️ pen write|📅 calendar date|📦 package box parcel|❣️ heart exclamation|"+
+"💕 two hearts love|💞 revolving hearts|💓 beating heart|💗 growing heart|"+
+"💖 sparkling heart|💘 heart arrow cupid|💝 heart gift|✅ check tick done yes|"+
+"❌ cross no wrong|⭐ star|🌟 glowing star|🔥 fire lit hot|"+
+"💥 boom explosion|💫 dizzy star|⚡ zap lightning bolt|☀️ sun sunny|"+
+"🌙 moon night|♻️ recycle|✔️ check tick|➕ plus add|"+
+"➖ minus|❓ question mark|❗ exclamation mark|💲 dollar sign money|"+
+"🔔 bell notification|🎵 music note|🚩 red flag|🏁 chequered flag finish race|"+
+"🏳️ white flag|🏴 black flag|🏳️‍🌈 rainbow pride flag|🇺🇸 usa united states america|"+
+"🇬🇧 uk britain england|🇨🇦 canada|🇮🇳 india|🇯🇵 japan|"+
+"🇰🇷 korea|🇨🇳 china|🇫🇷 france|🇩🇪 germany|"+
+"🇮🇹 italy|🇪🇸 spain|🇧🇷 brazil|🇲🇽 mexico|"+
+"🇦🇺 australia|🇷🇺 russia|🇿🇦 south africa|🇳🇬 nigeria|"+
+"🇪🇬 egypt|🇸🇦 saudi arabia|🇦🇪 uae emirates|🇸🇬 singapore|"+
+"🇮🇩 indonesia|🇹🇭 thailand").split("|");
+/* emoji → keyword string, built once from the table above. */
+const EMOJI_KW=(function(){
+  const m=Object.create(null);
+  EMOJI_KW_RAW.forEach(function(row){
+    const i=row.indexOf(' ');
+    if(i>0) m[row.slice(0,i)]=row.slice(i+1);
+  });
+  return m;
+})();
+/* [{e, kw}] over every emoji in the picker, built lazily on the first search
+   (a cold start that never opens the picker never pays for it) and cached.
+   Category 0 is skipped on purpose: it's the live RECENT_EMOJI tray, whose
+   contents are all duplicates of the real categories anyway. */
+let EMOJI_SEARCH_IDX=null;
+function emojiSearchIndex(){
+  if(EMOJI_SEARCH_IDX) return EMOJI_SEARCH_IDX;
+  const out=[], seen=Object.create(null);
+  for(let c=1;c<EMOJI_CATS.length;c++){
+    const name=(EMOJI_CAT_NAMES[c]||'').toLowerCase();
+    (EMOJI_CATS[c].list||[]).forEach(function(e){
+      if(!e||seen[e]) return;
+      seen[e]=1;
+      out.push({e:e, kw:((EMOJI_KW[e]||'')+' '+name).toLowerCase()});
+    });
+  }
+  EMOJI_SEARCH_IDX=out;
+  return out;
+}
+/** Case-insensitive keyword search. Every whitespace-separated token in the
+    query must appear in the emoji's keywords (so "red heart" narrows rather
+    than widens); an empty query matches nothing (the caller shows a hint). */
+function emojiSearch(q){
+  const toks=String(q||'').toLowerCase().trim().split(/\s+/).filter(Boolean);
+  if(!toks.length) return [];
+  return emojiSearchIndex().filter(function(r){
+    for(let i=0;i<toks.length;i++) if(r.kw.indexOf(toks[i])<0) return false;
+    return true;
+  }).map(function(r){ return r.e; });
+}
+/* Emoji-search UI state — panel-session-only, exactly like the clipboard tab's
+   clipSearchQuery/clipSearchKbOpen (a transient browsing aid, never persisted).
+   Reset by closeEmojiSearch(), which every exit from emoji mode calls. */
+let emojiSearchOpen=false, emojiSearchQuery='', emojiSearchKbOpen=true;
+let emojiSearchEl=null;
+
 /* 6d/P1.4 — bundled second-language dictionaries (romanized, on-device, no network)
    and optional add-on dictionary packs (CFG.dictPacks). At most ONE language and
    any subset of the 3 packs are ever active at once, so none of these ~13 word
@@ -3335,18 +3545,30 @@ const LANG2_CODES=['hi','es','fr','de','it','pt','nl','pl','tr','id','ro'];
 const _lang2Cache={};     // code -> word array, once fetched
 const _lang2Pending={};   // code -> in-flight Promise (avoids duplicate fetches)
 let WORDS2=[];
+/* Membership mirror of WORDS2, consulted on hot paths where a linear scan per
+   keystroke would be waste: correctionFor()'s "already a real word in the OTHER
+   language, leave it alone" guard, and the fat-finger nudge in refreshSugg.
+
+   It MUST stay in lockstep with WORDS2, and it did not: replacing the old inline
+   LANG_DICTS tables with loadLang2()'s lazy fetch dropped both this declaration
+   and the `WORDS2_SET = new Set(WORDS2)` that used to follow every assignment,
+   while leaving both consumers in place — so correctionFor() hit a ReferenceError
+   on a variable that no longer existed, on every single autocorrect. Every write
+   now goes through setWords2() precisely so the pair cannot drift apart again. */
+let WORDS2_SET=new Set();
+function setWords2(arr){ WORDS2=arr||[]; WORDS2_SET=new Set(WORDS2); }
 /** Point WORDS2 at the second-language dictionary for [code] ('off'/unknown ⇒
  *  empty). Synchronous when cached; otherwise WORDS2 is [] until the background
  *  fetch resolves, at which point (if [code] is still the active language) WORDS2
  *  is updated in place and suggestions are refreshed. */
 function loadLang2(code){
-  if(!code||code==='off'||LANG2_CODES.indexOf(code)<0){ WORDS2=[]; return; }
-  if(_lang2Cache[code]){ WORDS2=_lang2Cache[code]; return; }
-  WORDS2=[];
+  if(!code||code==='off'||LANG2_CODES.indexOf(code)<0){ setWords2([]); return; }
+  if(_lang2Cache[code]){ setWords2(_lang2Cache[code]); return; }
+  setWords2([]);
   if(!_lang2Pending[code]){
     _lang2Pending[code]=fetchDictJson('lang_'+code).then(function(arr){
       _lang2Cache[code]=arr;
-      if(CFG.lang2===code){ WORDS2=arr; if(typeof refreshSugg==='function') refreshSugg(); }
+      if(CFG.lang2===code){ setWords2(arr); if(typeof refreshSugg==='function') refreshSugg(); }
       return arr;
     });
   }
@@ -3499,6 +3721,18 @@ const NUM_STRIP=['1','2','3','4','5','6','7','8','9','0'];
 const PUNC_STRIP=[',','.','?','!',"'",'"',':',';','-','—','/','@','#','&','*','(',')','+','=','%'];
 let emojiPage=0;
 let typedBuffer='';
+/* Tail of typedBuffer as it stood immediately after the SPACE KEY itself
+   committed a space — the double-space→". " rule's "that trailing space was
+   typed by the user" test. Anything else that touches the mirror (typing a
+   letter, accepting a suggestion, committing a glide word, expanding a snippet
+   — the last three all append their OWN trailing space) leaves a different
+   tail, so the rule can't mistake their space for a first space-bar press.
+   A tail rather than the whole buffer so that onCursorContext re-seeding the
+   mirror from the real field (a caret move, a host-app edit) doesn't disarm a
+   double-space that is genuinely in progress. null = the last input was not a
+   space-key press. */
+let dblSpaceMark=null;
+const DBLSP_TAIL=12;
 let cursorModeOn=false;
 let orbEngaged=false;   // true while the cursor pad/orb is being dragged (suppresses scrub-clear)
 // Landscape trackpad/trackball safety net (shared, installed ONCE): attachLandPad
@@ -3689,7 +3923,7 @@ const CFG={
   altEffect:'none',          // alt-glyph effect: 'none'|'glow'|'gradient'|'shimmer'|'shift'
   glyphBright:1.0,           // keycap glyph brightness (opacity 0.3–1.0)
   glowColor:'#8E7BFF',       // secondary accent / glow colour (suggestions, orb, highlights)
-  quickPullFx:'fog',         // quick-pull reveal: 'fog' (colorway mist) | 'glow' (always white) | 'material' (keycap-colour disc from centre)
+  quickPullFx:'fog',         // quick-pull reveal: 'fog' (colorway mist) | 'glow' (always white) | 'material' (keycap-colour disc from centre) | 'smoke' (black haze)
   vernacular:true,           // 6e — learn the user's own vernacular on-device (see vernObserve)
   vernPairs:true,            // layer 2 — also learn two-word PHRASING (VERN_PAIRS); sub-toggle of vernacular above, "Learn my phrasing"
   stateGlyphs:false,         // OPT-IN etched status glyphs (the slide-reveal well is default feedback)
@@ -4259,6 +4493,26 @@ function refreshSugg(){
   // the key grid shows the category picker (see emojiCatEl / setMode('emoji')).
   if(portEmoji){
     ribbonEl.className='cprbn sc';
+    // Search mode: the strip carries the MATCHES instead of the current
+    // category (finite — no infinite-wrap repetition, there's nothing to wrap).
+    // The category tabs and Recent tray are untouched underneath; DONE (or
+    // picking a category) drops straight back to them.
+    if(emojiSearchOpen){
+      const hits=emojiSearch(emojiSearchQuery);
+      if(!hits.length){
+        const note=document.createElement('div'); note.className='cprbn-sc emonote';
+        note.textContent=emojiSearchQuery.trim()?('No emoji match "'+emojiSearchQuery+'"'):'Search emoji…';
+        ribbonEl.appendChild(note);
+        return;
+      }
+      hits.forEach(e=>{
+        const it=document.createElement('div'); it.className='cprbn-sc emo'; it.textContent=e;
+        it.setAttribute('role','option'); it.setAttribute('aria-label',(EMOJI_KW[e]||e).split(' ')[0]);
+        it.addEventListener('click',()=>{ if(bridge) bridge.commitText(e); recordRecentEmoji(e); typedBuffer+=e; curWord=''; fbKey(); });
+        ribbonEl.appendChild(it);
+      });
+      applyMag(ribbonEl); return;
+    }
     const list=(EMOJI_CATS[emojiCat]||EMOJI_CATS[0]).list;
     // Repeat the category several times and wrap on scroll so it feels infinite;
     // packed from the LEFT (no centring spacers, no empty gap).
@@ -5908,7 +6162,12 @@ function langSwitch(){
   }
   vernFlush();                 // flush the OLD language's buckets before the key changes
   CFG.lang2=next;
-  WORDS2=(typeof LANG_DICTS!=='undefined'&&LANG_DICTS[next])||[];
+  // Was `WORDS2=(typeof LANG_DICTS!=='undefined'&&LANG_DICTS[next])||[]` — a
+  // leftover of the inline-dictionary era. LANG_DICTS no longer exists, so that
+  // guard was permanently false and this spacebar-down language switch silently
+  // emptied the second-language dictionary instead of loading it. Go through the
+  // lazy loader, which is what every other lang2 entry point already uses.
+  loadLang2(next);
   if(bridge&&bridge.setLang2) bridge.setLang2(next);
   vernRebind(); applyDict(); updateSpaceGlyphs();
   if(typeof flashMsg==='function') flashMsg(next==='off'?'Suggestions: English only':'Suggestions: English + '+LANG_NAMES[next]);
@@ -7604,9 +7863,23 @@ function paintEmojiMode(){
   const cats=EMOJI_CATS;
   const list=(cats[emojiCat]||cats[0]).list;
   let ei=0;
+  // The LAST emoji cell (bottom-right of the grid, never a category tab) is the
+  // search entry point: row 1 is full — ten categories in ten slots — and the
+  // function keys all keep their normal jobs in emoji mode, so this is the only
+  // free affordance that doesn't displace a tab or a function key. Costs one
+  // emoji cell out of ~25; the categories and the Recent tray are untouched.
+  const cells=keyReg.filter(r=>!r.isPunc&&!r.isSym&&!(r.row===1&&r.col<cats.length));
+  const searchCell=cells.length?cells[cells.length-1]:null;
   keyReg.forEach(reg=>{
     if(reg.isPunc||reg.isSym) return;
-    reg._cat=null; reg._emoji=null;
+    reg._cat=null; reg._emoji=null; reg._search=false;
+    if(reg===searchCell){                             // bottom-right → open search
+      reg._search=true;
+      reg.setGlyph('🔍', true);
+      if(reg.el){ reg.el.classList.remove('ecatactive'); reg.el.removeAttribute('aria-pressed');
+        reg.el.setAttribute('role','button'); reg.el.setAttribute('aria-label','search emoji'); }
+      return;
+    }
     if(reg.row===1 && reg.col<cats.length){           // top row → category tabs
       reg._cat=reg.col;
       reg.setGlyph(cats[reg.col].ic, true);
@@ -7630,8 +7903,87 @@ function paintEmojiMode(){
 }
 function setEmojiCat(i){
   emojiCat=i;
+  closeEmojiSearch();      // picking a category is a deliberate exit from search
   fbKey();
   paintEmojiMode(); refreshSugg();
+}
+/* ── Emoji search UI ──────────────────────────────────────────────────────
+   Mirrors the clipboard tab's P2.3 search exactly (buildClipSearchBar /
+   buildClipSearchKeys): a tappable box showing the query plus a small
+   self-contained key strip which ONLY mutates the local emojiSearchQuery — it
+   never calls typeChar/pressKey/bridge.commitText, so a search query can't leak
+   into the focused app field and the main typing pipeline is untouched.
+   The overlay covers the key grid (like .cpnumpad); matches are painted into
+   the magnified suggestion strip by refreshSugg(), where emoji already live. */
+const EMOJI_SEARCH_KEYS='abcdefghijklmnopqrstuvwxyz0123456789'.split('');
+function buildEmojiSearchKeys(){
+  const kb=document.createElement('div'); kb.className='cpemo-searchkb';
+  EMOJI_SEARCH_KEYS.forEach(ch=>{
+    const k=document.createElement('div'); k.className='cpemo-searchkey'; k.textContent=ch;
+    k.setAttribute('role','button'); k.setAttribute('aria-label',ch);
+    k.addEventListener('click',()=>{ emojiSearchQuery+=ch; fbKey(); buildEmojiSearch(); refreshSugg(); });
+    kb.appendChild(k);
+  });
+  const sp=document.createElement('div'); sp.className='cpemo-searchkey wide'; sp.textContent='space';
+  sp.setAttribute('role','button'); sp.setAttribute('aria-label','space');
+  sp.addEventListener('click',()=>{ emojiSearchQuery+=' '; fbKey(); buildEmojiSearch(); refreshSugg(); });
+  const bk=document.createElement('div'); bk.className='cpemo-searchkey wide'; bk.textContent='⌫';
+  bk.setAttribute('role','button'); bk.setAttribute('aria-label','backspace');
+  bk.addEventListener('click',()=>{ emojiSearchQuery=emojiSearchQuery.slice(0,-1); fbKey(); buildEmojiSearch(); refreshSugg(); });
+  kb.append(sp,bk);
+  return kb;
+}
+function buildEmojiSearch(){
+  const kbEl=document.querySelector('.cpkb');
+  if(!kbEl) return;
+  if(!emojiSearchEl || emojiSearchEl.parentNode!==kbEl){
+    emojiSearchEl=document.createElement('div');
+    emojiSearchEl.className='cpemosearch';
+    kbEl.appendChild(emojiSearchEl);
+  }
+  // Same geometry as the numpad overlay: the whole key grid, inside the rails.
+  emojiSearchEl.style.top=FR1_Y+'px';
+  emojiSearchEl.style.height=(BEZEL_Y-FR1_Y)+'px';
+  emojiSearchEl.style.left=RAIL_CUR+'px';
+  emojiSearchEl.style.width=(KBW-2*RAIL_CUR)+'px';
+  emojiSearchEl.innerHTML='';
+  const box=document.createElement('div'); box.className='cpemo-search-box'+(emojiSearchKbOpen?' open':'');
+  const ic=document.createElement('span'); ic.className='cpemo-search-ic'; ic.innerHTML=ACT_ICONS.search;
+  const txt=document.createElement('span'); txt.className='cpemo-search-text'+(emojiSearchQuery?'':' ph');
+  txt.textContent=emojiSearchQuery||'Search emoji';
+  box.append(ic,txt);
+  if(emojiSearchQuery){
+    const clr=document.createElement('span'); clr.className='cpemo-search-clear'; clr.textContent='×';
+    clr.setAttribute('role','button'); clr.setAttribute('aria-label','clear search');
+    clr.addEventListener('click',e=>{ e.stopPropagation(); emojiSearchQuery=''; buildEmojiSearch(); refreshSugg(); });
+    box.appendChild(clr);
+  }
+  const done=document.createElement('span'); done.className='cpemo-search-done'; done.textContent='DONE';
+  done.setAttribute('role','button'); done.setAttribute('aria-label','close emoji search');
+  done.addEventListener('click',e=>{ e.stopPropagation(); closeEmojiSearch(); fbKey(); paintEmojiMode(); refreshSugg(); });
+  box.appendChild(done);
+  box.addEventListener('click',()=>{ emojiSearchKbOpen=!emojiSearchKbOpen; buildEmojiSearch(); });
+  emojiSearchEl.appendChild(box);
+  if(emojiSearchKbOpen) emojiSearchEl.appendChild(buildEmojiSearchKeys());
+  const hint=document.createElement('div'); hint.className='cpemo-searchhint';
+  const n=emojiSearchQuery.trim()?emojiSearch(emojiSearchQuery).length:0;
+  hint.textContent=!emojiSearchQuery.trim()
+    ? 'Type to search — matches appear in the strip above'
+    : (n?(n+' match'+(n===1?'':'es')+' in the strip above'):'No emoji match "'+emojiSearchQuery+'"');
+  emojiSearchEl.appendChild(hint);
+  emojiSearchEl.classList.toggle('show', emojiSearchOpen);
+}
+function openEmojiSearch(){
+  emojiSearchOpen=true; emojiSearchKbOpen=true;
+  fbKey();
+  buildEmojiSearch(); refreshSugg();
+}
+/** Leave search mode. Safe to call unconditionally — every exit from emoji mode
+    does, so a stale query can never survive into the next session. */
+function closeEmojiSearch(){
+  if(!emojiSearchOpen && !emojiSearchQuery) return;
+  emojiSearchOpen=false; emojiSearchQuery=''; emojiSearchKbOpen=true;
+  if(emojiSearchEl) emojiSearchEl.classList.remove('show');
 }
 function typeChar(ch, forceUpper){
   glideChoice=null;   // typing on invalidates a pending glide-decode choice
@@ -7708,6 +8060,7 @@ function maybeEvalCalc(){
 function pressKey(reg, forceUpper){
   if(cursorModeOn) return;
   if(portEmoji){                                   // emoji mode: keys are cats/emoji
+    if(reg._search){ openEmojiSearch(); return; }
     if(reg._cat!=null){ setEmojiCat(reg._cat); return; }
     if(reg._emoji){
       if(bridge) bridge.commitText(reg._emoji); recordRecentEmoji(reg._emoji); typedBuffer+=reg._emoji; curWord='';
@@ -7872,11 +8225,35 @@ function typeAlt(reg){
   checkAutoCap(); refreshSugg();
   return true;
 }
+/* Dwell the 'hold' alt-symbol gesture needs before it arms — deliberately
+   LONGER than CFG.longpressMs.
+
+   longpressMs (~300ms by default) drives the things a *short* dwell should do:
+   caps-on-hold in letters mode, the ?123 symbol-variant popup, backspace
+   repeat. Reusing it for the alt-glyph gesture meant any hesitant tap — a
+   finger resting on a key while the user thought about the next word — silently
+   typed the corner symbol instead of the letter (reported as `Hw-yu=()8o9sss`).
+   A deliberate "press and hold to get the symbol" is a distinctly slower
+   action: ~500-650ms is the range where a hold reads as intentional rather
+   than as a slow tap, so the floor is 550ms, and we always stay a clear 200ms
+   above longpressMs so the two thresholds can't collapse together when the
+   user raises longpressMs in Settings. */
+function altHoldMs(){
+  const lp=+CFG.longpressMs||300;
+  return Math.max(550, lp+200);
+}
+/** True when this key's 'hold' alt gesture is the one that's live, i.e. the
+   long dwell above is worth arming a timer for at all. */
+function altHoldEligible(reg){
+  return !SCREEN_READER && !!reg && !!reg.a && !reg.isPunc &&
+         keyMode==='letters' && (CFG.altGesture||'hold')==='hold';
+}
 /** Resolve the configurable alt-symbol gesture (double-tap / swipe / long-press).
    Returns true if it consumed the gesture (typed the alt glyph). Shared by the
    portrait and landscape key handlers. `dist` is the touch travel, `held` the
-   long-press flag. */
-function altGestureFire(reg, dist, held){
+   long-press flag (longpressMs — caps/symbol-variant), and `altArmed` the
+   SEPARATE, longer alt-hold dwell flag (altHoldMs) that the 'hold' mode uses. */
+function altGestureFire(reg, dist, held, altArmed){
   // P4.1 — the double-tap/swipe/hold alt-symbol gesture also conflicts with
   // TalkBack's touch-exploration model (a synthesized double-tap-to-activate
   // tap looks identical to this gesture's own double-tap detection); skip it
@@ -7885,7 +8262,8 @@ function altGestureFire(reg, dist, held){
   if(!reg||!reg.a||keyMode!=='letters') return false;
   const ag=CFG.altGesture||'hold';
   if(ag==='swipe'){ return dist>=24 ? typeAlt(reg) : false; }
-  if(ag==='hold'){  return (held && dist<20) ? typeAlt(reg) : false; }
+  // 'hold' rides its OWN longer dwell (altHoldMs), never longpressMs' `held`.
+  if(ag==='hold'){  return (altArmed && dist<20) ? typeAlt(reg) : false; }
   if(ag==='doubletap'){
     if(dist>=14) return false;
     const now=Date.now();
@@ -8030,6 +8408,7 @@ function doDeleteBack(){
   if(bridge) bridge.deleteBack();
   if(typedBuffer.length) typedBuffer=typedBuffer.slice(0,-1);
   if(curWord.length) curWord=curWord.slice(0,-1);
+  dblSpaceMark=null;                     // a delete is not "the user just pressed space"
   if(vernMaybeRevert()) return;          // backspace right after an autocorrect restores the original
   // Crossing a word boundary left curWord empty while the buffer still ends in a
   // word — resync so suggestions/accept work on what's actually there.
@@ -8093,13 +8472,32 @@ function onFn(fn){
     speakWordEcho();
     acObserveBoundary();
     fixLoneI();
-    // double-space → ". " (uses the synchronous local buffer, not the async field)
-    if(CFG.dblspace&&/[^\s.!?]\s$/.test(typedBuffer)){
+    // double-space → ". ".
+    // Read the REAL field text first (realBefore) and only fall back to the
+    // local mirror when the bridge hands back nothing: typedBuffer goes stale
+    // whenever the host app rewrites the field, the trackpad moves the caret or
+    // the field is re-focused, which is exactly why this used to silently stop
+    // inserting the period in chat composers. The async-commit worry that made
+    // the original read the mirror applies only to the FIRST space (committed
+    // microseconds earlier); by the second press a human's inter-keystroke gap
+    // dwarfs the bridge round-trip. realBefore() already falls back to the
+    // mirror in PRIVATE_MODE and when textBeforeCursor returns null.
+    // dblSpaceMark keeps the inverse defect out: after a suggestion/glide/
+    // snippet the mirror ALREADY ends in "<word> ", so without it a single
+    // space press would satisfy the regex and punctuate uncommanded.
+    const dsArmed=CFG.dblspace&&dblSpaceMark!==null&&dblSpaceMark===typedBuffer.slice(-DBLSP_TAIL);
+    const dsSrc=dsArmed?(realBefore(2)||typedBuffer.slice(-2)):'';
+    if(dsArmed&&/[^\s.!?]\s$/.test(dsSrc)){
       if(bridge){ bridge.deleteBack(); bridge.commitText('. '); }
-      typedBuffer=typedBuffer.replace(/\s$/,'')+'. '; curWord='';
+      // Keep the mirror consistent with whichever source we actually tested: if
+      // it had drifted (no trailing space of its own) re-seed it from that
+      // source instead of mangling it further.
+      typedBuffer=(/\s$/.test(typedBuffer)?typedBuffer:dsSrc).replace(/\s$/,'')+'. ';
+      curWord=''; dblSpaceMark=null;
       checkAutoCap(); refreshSugg(); return;
     }
     if(bridge) bridge.commitText(' '); speakCharEcho(' '); typedBuffer+=' '; curWord='';
+    dblSpaceMark=typedBuffer.slice(-DBLSP_TAIL);   // this space came from the space KEY
     checkAutoCap(); refreshSugg(); return;
   }
   if(fn===BKSP)  {
@@ -8246,12 +8644,14 @@ function setMode(mode){
     // icons replace the top-row letters, the rest of the keys carry emoji, and
     // the strip mirrors the selected category (see paintEmojiMode/repaintKeys).
     portEmoji=!portEmoji; if(portEmoji) keyMode='letters';
+    if(!portEmoji) closeEmojiSearch();     // toggling the picker off drops the query
     if(portEmoji){ stripMode='words'; if(punctBtn) punctBtn.classList.remove('active'); }  // exclusive
     if(symBtn)   symBtn.classList.remove('active');
     if(emojiBtn) emojiBtn.classList.toggle('active',portEmoji);
     repaintKeys(); refreshSugg(); syncModeButtonsA11y(); return;
   }
   portEmoji=false;
+  closeEmojiSearch();
   if(emojiCatEl) emojiCatEl.classList.remove('show');
   if(mode==='sym'){ keyMode=(keyMode==='sym')?'letters':'sym'; }
   else { keyMode='letters'; }
@@ -8478,7 +8878,7 @@ let _readySignalled=false;
 /** Called by the service when a field (re)gains focus — clear the local typing
  *  buffer so autocap/suggestions start clean without reloading the keyboard. */
 function resetForNewField(){
-  typedBuffer=''; curWord=''; glidePath=[]; glideVisited=[]; lastAc=null;
+  typedBuffer=''; curWord=''; glidePath=[]; glideVisited=[]; lastAc=null; dblSpaceMark=null;
   if(typeof clearGlideTrail==='function') clearGlideTrail();
   // Clear any sticky shift / caps-lock / sticky-alt so they don't carry into a
   // fresh field (caps-lock precedent; sticky-alt latches numbers otherwise).
@@ -8815,7 +9215,11 @@ function mkCPkey(opt){
     keyReg.push(reg);
   }
 
-  let tid=-1, sx=0, sy=0, lx=0, ly=0, touchFired=false, held=false, holdT=0;
+  // held/holdT = the longpressMs dwell (caps-on-hold, ?123 symbol variants).
+  // altArm/altArmT = the SEPARATE, longer altHoldMs dwell that arms the 'hold'
+  // alt-glyph gesture, so a merely slow tap can no longer type the corner
+  // symbol. Two independent timers on purpose — see altHoldMs().
+  let tid=-1, sx=0, sy=0, lx=0, ly=0, touchFired=false, held=false, holdT=0, altArm=false, altArmT=0;
   const setPress=v=>{
     d.classList.toggle('pressed',v);
     if(v) chinKeyActivityPing();
@@ -8824,12 +9228,17 @@ function mkCPkey(opt){
     if(v&&reg&&CFG.popup){
       let pc=reg.p||'';
       if(keyMode==='sym'){ const g=glyphFor(reg); pc=(held&&SYM_VAR[g])?SYM_VAR[g]:g; }
+      // Honest preview: once the alt-hold has armed in letters mode the next
+      // lift types reg.a, so show reg.a — mirrors the ?123 branch above. Without
+      // this the popup kept showing the plain letter and the substitution was
+      // completely silent until a different character appeared in the field.
+      else if(altArm&&reg.a&&keyMode==='letters') pc=reg.a;
       showKeyPopup(x,y,w,h,pc);
     }
     if(!v) hideKeyPopup();
   };
   function startHold(){
-    held=false;
+    held=false; altArm=false;
     // P4.1 — while a screen reader is active, DON'T arm the long-press timer:
     // it conflicts with TalkBack's own explore-by-touch + double-tap-to-activate
     // model (see the SCREEN_READER flag's own comment for why). Everything else
@@ -8839,8 +9248,12 @@ function mkCPkey(opt){
     if(reg&&!reg.isPunc&&(keyMode==='letters'||keyMode==='sym')){
       holdT=setTimeout(()=>{ held=true; setPress(true); }, CFG.longpressMs||300);
     }
+    // Second, longer timer purely for the 'hold' alt-symbol gesture.
+    if(altHoldEligible(reg)){
+      altArmT=setTimeout(()=>{ altArm=true; setPress(true); }, altHoldMs());
+    }
   }
-  function clearHold(){ clearTimeout(holdT); }
+  function clearHold(){ clearTimeout(holdT); clearTimeout(altArmT); }
   // Backspace press-and-hold → repeat, progressively accelerating (the timer state
   // and start/stop/tick live at module scope now — see the top of the file — so a
   // hold can always be cancelled no matter what happens to this key element).
@@ -8877,7 +9290,7 @@ function mkCPkey(opt){
       if(dy>0) langSwitch(); else vernToggleApp();
       return;
     }
-    if(!portEmoji && altGestureFire(reg, dist, held)) return;
+    if(!portEmoji && altGestureFire(reg, dist, held, altArm)) return;
     // Fat-finger tolerance: a real fingertip's contact-point wanders a few px
     // during an ordinary tap (more on a bigger thumb), and this used to be a
     // hard 14px cutoff — anything past it typed NOTHING (too far to count as a
@@ -8903,7 +9316,7 @@ function mkCPkey(opt){
   d.addEventListener('touchmove',e=>{
     for(const t of e.changedTouches){ if(t.identifier!==tid) continue;
       lx=t.clientX; ly=t.clientY;
-      if(Math.hypot(lx-sx,ly-sy)>20){ setPress(false); clearHold(); stopDelRepeat(); } }
+      if(Math.hypot(lx-sx,ly-sy)>20){ setPress(false); clearHold(); altArm=false; stopDelRepeat(); } }
   },{passive:true});
   d.addEventListener('touchend',e=>{
     setPress(false); touchFired=true; stopDelRepeat();
@@ -8911,7 +9324,7 @@ function mkCPkey(opt){
     if(t){ lx=t.clientX; ly=t.clientY; }
     fire(); tid=-1;
   },{passive:true});
-  d.addEventListener('touchcancel',()=>{ setPress(false); clearHold(); stopDelRepeat(); touchFired=true; tid=-1; },{passive:true});
+  d.addEventListener('touchcancel',()=>{ setPress(false); clearHold(); altArm=false; stopDelRepeat(); touchFired=true; tid=-1; },{passive:true});
   d.addEventListener('mousedown',e=>{ if(touchFired) return; sx=lx=e.clientX; sy=ly=e.clientY; setPress(true); startHold(); if(fn===BKSP) startDelRepeat(); });
   d.addEventListener('mouseup',e=>{ if(touchFired) return; setPress(false); stopDelRepeat(); lx=e.clientX; ly=e.clientY; fire(); });
   d.addEventListener('mouseleave',()=>{ setPress(false); clearHold(); stopDelRepeat(); });
@@ -8954,6 +9367,7 @@ function buildPortrait(){
   numpadEl=null;   // canvas is being rebuilt; buildNumpad() will create fresh
   ribbonEl=null; clipPanelEl=null; ohHandleEl=null;
   aiBtnEl=null; aiTbEl=null; aiSheetEl=null; proofBtnEl=null; orbEl=null; emojiCatEl=null; padBloomEl=null; macroRecEl=null;
+  emojiSearchEl=null;   // same reason as numpadEl: buildEmojiSearch() re-creates it in the new .cpkb
   editPanelEl=null; editScrimEl=null;   // P5.1 — stale nodes from the OLD .cpkb would
                                          // otherwise linger detached after a rebuild
   const host=document.getElementById('portkb'); host.innerHTML='';
@@ -9077,7 +9491,7 @@ function buildPortrait(){
   punctBtn=mkFicon('<span class="f123">.,?</span>',()=>{
     stripMode=(stripMode==='punct')?'words':'punct';
     if(stripMode==='punct'){   // exclusive: leave emoji / symbol modes
-      if(portEmoji){ portEmoji=false; if(emojiBtn) emojiBtn.classList.remove('active'); if(emojiCatEl) emojiCatEl.classList.remove('show'); repaintKeys(); }
+      if(portEmoji){ portEmoji=false; closeEmojiSearch(); if(emojiBtn) emojiBtn.classList.remove('active'); if(emojiCatEl) emojiCatEl.classList.remove('show'); repaintKeys(); }
       if(keyMode==='sym'){ keyMode='letters'; if(symBtn) symBtn.classList.remove('active'); repaintKeys(); }
     }
     punctBtn.classList.toggle('active',stripMode==='punct');
@@ -9442,8 +9856,11 @@ function buildPortrait(){
 
   /* Emoji mode paints category icons + emojis directly onto the keys (see
      paintEmojiMode); no separate overlay panel. If we're entering the build
-     already in emoji mode, paint it now. */
+     already in emoji mode, paint it now — and re-create the emoji-search
+     overlay if a search was open when the rebuild happened (the old .cpkb, and
+     with it the old overlay node, has just been thrown away). */
   if(portEmoji) paintEmojiMode();
+  if(portEmoji && emojiSearchOpen) buildEmojiSearch();
 
   /* ── optional punctuation key row ── */
   if(CFG.puncRow){
@@ -9710,7 +10127,7 @@ function flipOneHandSide(){
 }
 
 /* ── Quick-pull gesture ── hold a function-strip icon and pull DOWN over the
-   keys: the reveal (CFG.quickPullFx: fog/glow/material) blooms and shows ONE
+   keys: the reveal (CFG.quickPullFx: fog/glow/material/smoke) blooms and shows ONE
    item at a time; pulling further steps through the icon's items, sliding back
    up cancels, lifting commits the shown item. A plain tap keeps the icon's
    normal action. Each icon supplies a spec — clips are capped at the last 3,
@@ -9718,6 +10135,10 @@ function flipOneHandSide(){
    counter so a full pull scrolls through many. Thresholds are in CLIENT px
    (measured against the keyboard's on-screen rect) so the feel is identical
    across scales/one-handed widths. */
+/* The reveals that actually have fx-* CSS (see the .cpqg block). Kotlin clamps
+   quick_pull_fx to this same set before it ever reaches CFG; this is the JS-side
+   copy so a stale or unknown value still degrades to 'fog'. */
+const QUICK_PULL_FX=['fog','glow','material','smoke'];
 let qpActivePull=false;   // one quick-pull at a time, across all icons
 function attachQuickPull(el,spec){
   let pid=null, sy=0, sx=0, engaged=false, everEngaged=false, idx=-2, items=[];
@@ -9729,7 +10150,11 @@ function attachQuickPull(el,spec){
   function buildOverlay(){
     const kbEl=document.querySelector('.cpkb'); if(!kbEl) return;
     removeOverlay();
-    ovEl=document.createElement('div'); ovEl.className='cpqg fx-'+(CFG.quickPullFx||'fog');
+    // Only the four reveals below have CSS; anything else (an older/newer build
+    // of the Kotlin settings picker) falls back to fog rather than emitting a
+    // dead fx-* class that would render an invisible, unusable overlay.
+    const fx=QUICK_PULL_FX.indexOf(CFG.quickPullFx)>=0?CFG.quickPullFx:'fog';
+    ovEl=document.createElement('div'); ovEl.className='cpqg fx-'+fx;
     ovEl.style.top=TH+'px'; ovEl.style.width=KBW+'px'; ovEl.style.height=(KBH-TH)+'px';
     const veil=document.createElement('div'); veil.className='cpqg-veil';
     const pill=document.createElement('div'); pill.className='cpqg-pill'+(spec.big?' big':'');
@@ -12070,7 +12495,10 @@ function mkLPKey(opt){
         d.setAttribute('aria-label', emoji ? (g||'emoji') : charLabel(g)); }};
     keyReg.push(reg);
   }
-  let sx2=0,sy2=0,tid2=-1,tfired=false,held2=false,holdT2=0;
+  // held2/holdT2 = longpressMs dwell (caps-on-hold); altArm2/altArmT2 = the
+  // separate, longer altHoldMs dwell for the 'hold' alt-glyph gesture (see
+  // altHoldMs() — a slow tap must not type the corner symbol).
+  let sx2=0,sy2=0,tid2=-1,tfired=false,held2=false,holdT2=0,altArm2=false,altArmT2=0;
   const setP=v=>d.classList.toggle('pressed',v);
   function fire2(lx2,ly2){
     if((typeof glideActive!=='undefined'&&glideActive)||(typeof glideCommitAt!=='undefined'&&Date.now()-glideCommitAt<350)) return;
@@ -12085,7 +12513,7 @@ function mkLPKey(opt){
     }
     if(reg && reg.p==='V' && dx<=-28 && Math.abs(dx)>Math.abs(dy)){ typePunct('.'); return; }
     if(reg && reg.p==='B' && dx>=28  && Math.abs(dx)>Math.abs(dy)){ typePunct(','); return; }
-    if(altGestureFire(reg, dist, held2)) return;
+    if(altGestureFire(reg, dist, held2, altArm2)) return;
     if(dist<20){
       fbKey();
       if(fn) onFn(fn); else if(reg) pressKey(reg,held2);
@@ -12094,9 +12522,11 @@ function mkLPKey(opt){
   d.addEventListener('touchstart',e=>{ e.preventDefault(); tfired=true; const t=e.changedTouches[0]; tid2=t.identifier; sx2=t.clientX; sy2=t.clientY; setP(true);
     // P4.1 — don't arm the long-press timer while a screen reader is active
     // (same reasoning as mkCPkey's startHold() above).
-    if(reg&&keyMode==='letters'&&!SCREEN_READER) holdT2=setTimeout(()=>{held2=true;},CFG.longpressMs||300); },{passive:false});
-  d.addEventListener('touchend',e=>{ setP(false); tfired=true; clearTimeout(holdT2); const t=[...e.changedTouches].find(t=>t.identifier===tid2)||e.changedTouches[0]; if(t) fire2(t.clientX,t.clientY); held2=false; tid2=-1; },{passive:true});
-  d.addEventListener('touchcancel',()=>{ setP(false); clearTimeout(holdT2); held2=false; },{passive:true});
+    held2=false; altArm2=false;
+    if(reg&&keyMode==='letters'&&!SCREEN_READER) holdT2=setTimeout(()=>{held2=true;},CFG.longpressMs||300);
+    if(altHoldEligible(reg)) altArmT2=setTimeout(()=>{altArm2=true;},altHoldMs()); },{passive:false});
+  d.addEventListener('touchend',e=>{ setP(false); tfired=true; clearTimeout(holdT2); clearTimeout(altArmT2); const t=[...e.changedTouches].find(t=>t.identifier===tid2)||e.changedTouches[0]; if(t) fire2(t.clientX,t.clientY); held2=false; altArm2=false; tid2=-1; },{passive:true});
+  d.addEventListener('touchcancel',()=>{ setP(false); clearTimeout(holdT2); clearTimeout(altArmT2); held2=false; altArm2=false; },{passive:true});
   d.addEventListener('mousedown',e=>{ if(tfired)return; sx2=e.clientX; sy2=e.clientY; setP(true); });
   d.addEventListener('mouseup',e=>{ if(tfired)return; setP(false); fire2(e.clientX,e.clientY); });
   d.addEventListener('mouseleave',()=>setP(false));

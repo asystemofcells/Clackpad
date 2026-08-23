@@ -42,7 +42,7 @@ import { dirname, join } from 'node:path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, '..');
-const srcPath = join(repoRoot, 'bb-keyboard/app/src/main/assets/keyboard.html');
+const srcPath = join(repoRoot, 'clackpad/app/src/main/assets/keyboard.html');
 const src = readFileSync(srcPath, 'utf8');
 const lines = src.split('\n');
 

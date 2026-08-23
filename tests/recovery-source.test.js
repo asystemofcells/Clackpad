@@ -27,9 +27,9 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 
-const KT = path.join(__dirname, '..', 'bb-keyboard/app/src/main/kotlin/com/clackpad/ime/HorizKeebService.kt');
+const KT = path.join(__dirname, '..', 'clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/HorizKeebService.kt');
 const src = readFileSync(KT, 'utf8');
-const HTML = path.join(__dirname, '..', 'bb-keyboard/app/src/main/assets/keyboard.html');
+const HTML = path.join(__dirname, '..', 'clackpad/app/src/main/assets/keyboard.html');
 const html = readFileSync(HTML, 'utf8');
 
 /**
@@ -329,11 +329,11 @@ test('P8.1: eviction is bounded and there is no pin to escape expiry', () => {
 
 test('P8.1: the shipped default is off, in both config builders and Settings', () => {
   const settings = readFileSync(
-    path.join(__dirname, '..', 'bb-keyboard/app/src/main/kotlin/com/clackpad/ime/SettingsActivity.kt'), 'utf8');
+    path.join(__dirname, '..', 'clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/SettingsActivity.kt'), 'utf8');
   assert.match(settings, /carSelect\("Text recovery",\s*"recovery_window",\s*"off"/,
     'the Settings control must default to off');
   const kbconfig = readFileSync(
-    path.join(__dirname, '..', 'bb-keyboard/app/src/main/kotlin/com/clackpad/ime/KbConfig.kt'), 'utf8');
+    path.join(__dirname, '..', 'clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/KbConfig.kt'), 'utf8');
   // Two-builder invariant (ARCHITECTURE_NOTES §7.1): both must carry the key,
   // both must default to "off".
   for (const [name, text] of [['HorizKeebService', src], ['KbConfig', kbconfig], ['SettingsActivity', settings]]) {

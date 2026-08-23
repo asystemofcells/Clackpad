@@ -7,7 +7,7 @@ import org.json.JSONObject
 /**
  * Model-catalogue coverflow (task #18) — loads the bundled, offline snapshot
  * of Nooz's `ai-catalogue/models.json`
- * (`bb-keyboard/app/src/main/assets/models_catalogue.json`) and filters it
+ * (`clackpad/app/src/main/assets/models_catalogue.json`) and filters it
  * down to what `SettingsActivity`'s coverflow actually offers as tiles.
  *
  * NO NETWORK ACCESS ANYWHERE IN THIS FILE — this is an `ctx.assets.open(...)`

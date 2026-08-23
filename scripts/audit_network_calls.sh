@@ -26,7 +26,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-kt_root="$repo_root/bb-keyboard/app/src/main/kotlin"
+kt_root="$repo_root/clackpad/app/src/main/kotlin"
 
 if [ ! -d "$kt_root" ]; then
   echo "audit_network_calls: Kotlin source tree not found at $kt_root" >&2

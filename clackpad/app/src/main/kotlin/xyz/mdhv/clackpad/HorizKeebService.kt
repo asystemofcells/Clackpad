@@ -5174,7 +5174,9 @@ class HorizKeebService : InputMethodService() {
         // while the real keyboard silently fell back to the JS defaults — the two
         // builders have to stay in lock-step or a setting is only half-wired.
         val quickPullFx  = (p.getString("quick_pull_fx", "fog") ?: "fog")
-            .let { if (it == "fog" || it == "glow" || it == "material") it else "fog" }
+            // "smoke" is the dark counterpart to "glow" (front-end class .fx-smoke);
+            // both builders must accept it or the picker silently falls back to fog.
+            .let { if (it == "fog" || it == "glow" || it == "smoke" || it == "material") it else "fog" }
         val vernacular   = p.getBoolean("vernacular_on", true)
         val stateGlyphs  = p.getBoolean("state_glyphs", false)
         val tpClickMode  = (p.getString("tp_click_mode", "") ?: "")

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Manual refresh note for bb-keyboard/app/src/main/assets/models_catalogue.json
+# Manual refresh note for clackpad/app/src/main/assets/models_catalogue.json
 # (model-catalogue coverflow, docs/ARCHITECTURE_NOTES.md's "Model catalogue"
 # section).
 #
@@ -18,7 +18,7 @@
 # What it does:
 #   1. Copies <checkout>/ai-catalogue/models.json's "schemaVersion",
 #      "lastUpdated", "_note", and "models" fields verbatim into
-#      bb-keyboard/app/src/main/assets/models_catalogue.json.
+#      clackpad/app/src/main/assets/models_catalogue.json.
 #   2. Refreshes the "_clackpad*"-prefixed provenance fields (source repo +
 #      commit, fetch date) -- these are Clackpad-added metadata, not part of
 #      Nooz's schema; consumers of the raw schema should treat any
@@ -52,7 +52,7 @@ if [ ! -f "$src" ]; then
 fi
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-dest="$repo_root/bb-keyboard/app/src/main/assets/models_catalogue.json"
+dest="$repo_root/clackpad/app/src/main/assets/models_catalogue.json"
 
 commit="$(cd "$nooz_checkout" && git rev-parse HEAD 2>/dev/null || echo unknown)"
 branch="$(cd "$nooz_checkout" && git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"

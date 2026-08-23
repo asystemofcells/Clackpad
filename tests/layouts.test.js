@@ -16,7 +16,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const srcPath = path.join(__dirname, '..', 'bb-keyboard/app/src/main/assets/keyboard.html');
+const srcPath = path.join(__dirname, '..', 'clackpad/app/src/main/assets/keyboard.html');
 const src = fs.readFileSync(srcPath, 'utf8');
 
 const start = src.indexOf('const LAYOUTS={');

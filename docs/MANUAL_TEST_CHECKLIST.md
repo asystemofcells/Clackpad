@@ -656,7 +656,7 @@ It must print `audit_network_calls: OK …` and exit 0 against a clean tree.
    above from repo root. Confirm exit code 0 and the printed allowlist names
    exactly `RemoteAi.kt`, `SettingsActivity.kt`, `NetworkAudit.kt`.
 2. **Static guard catches a new call site**: temporarily add a throwaway
-   `.kt` file anywhere under `bb-keyboard/app/src/main/kotlin` containing an
+   `.kt` file anywhere under `clackpad/app/src/main/kotlin` containing an
    `HttpURLConnection`/`.openConnection(` call, re-run the script, confirm it
    exits non-zero and names the exact offending file:line, then delete the
    throwaway file.
