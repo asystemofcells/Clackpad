@@ -187,13 +187,33 @@ const window = globalThis;
    back: the socket and its timer sit on the event loop forever and
    \`node --test\` hangs long after every assertion has already passed.
    Resolving locally keeps the loaders' .then() chains intact while leaving the
-   event loop clean. The packs the tests actually need are supplied directly as
-   DICT_PACKS above, so nothing real is lost. */
-globalThis.fetch = () => Promise.resolve({
-  ok: false, status: 404,
-  text: () => Promise.resolve(''),
-  json: () => Promise.resolve([]),
-});
+   event loop clean.
+   The full-dictionary URL is special-cased to SUCCEED (with BASE_WORDS' own
+   word list standing in for the real 118k-word asset) rather than 404 like
+   every other stubbed host: loadFullDict() correctly treats a failed fetch as
+   "retry on the next applyDict() call" (see its own comment), and applyDict()
+   itself unconditionally re-triggers loadFullDict() while FULL_DICT is still
+   null — so leaving it 404 forever turns every applyDict() call (each test's
+   beforeEach) into an endless synchronous refetch->fail->retry microtask
+   loop that never lets \`node --test\` finish. A one-time success is also
+   just correct: it's what real usage looks like once the WebView interceptor
+   actually serves the asset. The other stubbed hosts (defs shards, lang2
+   packs, gifs) don't share this retry-forever shape, so they stay 404 — the
+   packs any test needs are supplied directly as DICT_PACKS above. */
+globalThis.fetch = (url) => {
+  if (typeof url === 'string' && url.includes('dict.clackpad.local/full_en.txt')) {
+    return Promise.resolve({
+      ok: true, status: 200,
+      text: () => Promise.resolve(BASE_WORDS.join('\\n')),
+      json: () => Promise.resolve(BASE_WORDS),
+    });
+  }
+  return Promise.resolve({
+    ok: false, status: 404,
+    text: () => Promise.resolve(''),
+    json: () => Promise.resolve([]),
+  });
+};
 
 /* ── extracted: word list ─────────────────────────────────────────── */
 ${wordsBlock}

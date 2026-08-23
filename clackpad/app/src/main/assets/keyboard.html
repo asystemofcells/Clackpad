@@ -3867,6 +3867,7 @@ const CFG={
   trackballChrome:'silver',  // 'silver' | 'gold' | 'rose' | 'blue'
   oneHandMult:0,             // one-handed side rail: 0 (off) | 2 | 3 | 4 (× width)
   oneHandSide:'right',       // which side the wide rail sits on: 'left' | 'right'
+  oneHandGesture:false,      // swipe the whole function-strip row (portrait only) to flip one-handed side — see attachOneHandGesture()
   floatMode:false,           // P8 — keyboard is drawn in the Kotlin-side floating frame (portrait canvas, either orientation)
   floatPreset:2,             // P8 — 0 small · 1 medium · 2 large; index into FLOAT_PRESETS in HorizKeebService
   altGlyphs:true,            // print each key's alt symbol in the corner + enable hold-alt symbol layer (on by default)
@@ -4653,17 +4654,23 @@ function renderSmartActionChips(match){
   const shown=match.text.length>22?match.text.slice(0,22)+'…':match.text;
   const primary=document.createElement('div'); primary.className='cprbn-sc fixed smartchip';
   primary.textContent=match.label+': '+shown;
+  primary.setAttribute('role','button');
+  primary.setAttribute('aria-label',match.label+': '+shown);
   primary.addEventListener('click',()=>{
     const uri=smartActionUri(match);
     if(uri&&bridge&&bridge.openUri) bridge.openUri(uri);
     if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
   });
   const copyChip=document.createElement('div'); copyChip.className='cprbn-sc fixed'; copyChip.textContent='Copy';
+  copyChip.setAttribute('role','button');
+  copyChip.setAttribute('aria-label','Copy '+shown);
   copyChip.addEventListener('click',()=>{
     if(bridge&&bridge.copyToClipboard) bridge.copyToClipboard(match.text);
     if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
   });
   const dismissChip=document.createElement('div'); dismissChip.className='cprbn-sc fixed'; dismissChip.textContent='✕';
+  dismissChip.setAttribute('role','button');
+  dismissChip.setAttribute('aria-label','Dismiss suggestion');
   dismissChip.addEventListener('click',()=>{ smartChipDismissed=match.text; refreshSugg(); });
   ribbonEl.append(primary,copyChip,dismissChip);
   ribbonEl.scrollLeft=0;
@@ -5619,8 +5626,13 @@ let FULL_DICT=null, FULL_DICT_PROMISE=null;
 function loadFullDict(){
   if(FULL_DICT) return Promise.resolve(FULL_DICT);
   if(FULL_DICT_PROMISE) return FULL_DICT_PROMISE;
-  FULL_DICT_PROMISE=fetch('https://dict.clackpad.local/full_en.txt').then(r=>r.text()).then(txt=>{
-    FULL_DICT=txt.split('\n').map(s=>s.trim()).filter(Boolean);
+  FULL_DICT_PROMISE=fetch('https://dict.clackpad.local/full_en.txt').then(r=>{
+    if(!r.ok) throw new Error('dict fetch failed: '+r.status);   // e.g. a 404 — don't let an empty/error body silently become the whole dictionary
+    return r.text();
+  }).then(txt=>{
+    const words=txt.split('\n').map(s=>s.trim()).filter(Boolean);
+    if(!words.length) throw new Error('dict fetch returned no words');
+    FULL_DICT=words;
     return FULL_DICT;
   }).catch(()=>{
     // Do NOT assign FULL_DICT here. Assigning it makes applyDict's `if(!FULL_DICT)`
@@ -6354,10 +6366,14 @@ function renderPendingChoice(){
     const origEl=document.createElement('div');
     origEl.className='cprbn-sc fixed ac-choice'+(acChoice.picked==='orig'?' ac-noted':'');
     origEl.textContent=acChoice.from;
+    origEl.setAttribute('role','button');
+    origEl.setAttribute('aria-label','Keep as typed: '+acChoice.from);
     origEl.addEventListener('click',()=>acceptAcChoice('orig'));
     const fixEl=document.createElement('div');
     fixEl.className='cprbn-sc fixed pri ac-choice';
     fixEl.textContent=acChoice.to;
+    fixEl.setAttribute('role','button');
+    fixEl.setAttribute('aria-label','Use correction: '+acChoice.to);
     fixEl.addEventListener('click',()=>acceptAcChoice('fix'));
     ribbonEl.append(origEl,fixEl);
     return;
@@ -6371,6 +6387,8 @@ function renderPendingChoice(){
     const el=document.createElement('div');
     el.className='cprbn-sc fixed ac-choice'+(isPrimary?' pri':'');
     el.textContent=disp(word);
+    el.setAttribute('role','button');
+    el.setAttribute('aria-label','Glide candidate: '+disp(word));
     el.addEventListener('click',()=>{
       if(word===cands[0]){ glideChoice=null; if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest'); refreshSugg(); return; }
       // Guard against the text having moved on since (more typed, cursor moved) —
@@ -7948,6 +7966,8 @@ function buildEmojiSearch(){
   emojiSearchEl.style.width=(KBW-2*RAIL_CUR)+'px';
   emojiSearchEl.innerHTML='';
   const box=document.createElement('div'); box.className='cpemo-search-box'+(emojiSearchKbOpen?' open':'');
+  box.setAttribute('role','button');
+  box.setAttribute('aria-label',emojiSearchKbOpen?'Close emoji search keyboard':'Open emoji search keyboard');
   const ic=document.createElement('span'); ic.className='cpemo-search-ic'; ic.innerHTML=ACT_ICONS.search;
   const txt=document.createElement('span'); txt.className='cpemo-search-text'+(emojiSearchQuery?'':' ph');
   txt.textContent=emojiSearchQuery||'Search emoji';
@@ -9723,6 +9743,7 @@ function buildPortrait(){
   })();
 
   kb.appendChild(fstrip);
+  attachOneHandGesture(fstrip);
 
   // full-keyboard dot-grid bloom overlay (shown while the cursor pad/orb is engaged)
   padBloomEl=document.createElement('div'); padBloomEl.className='padbloom';
@@ -10133,6 +10154,50 @@ function flipOneHandSide(){
   if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
 }
 
+/* Gesture-based one-handed toggle (Settings ▸ Gestures ▸ "Swipe row for
+ * one-handed", CFG.oneHandGesture — off by default). A single-finger swipe
+ * spanning nearly the ENTIRE function strip flips into one-handed mode on
+ * whichever side the swipe pointed toward: left-to-right ("right swipe")
+ * activates the right-hand layout, right-to-left activates the left-hand
+ * layout — mirroring flipOneHandSide's own width fallback (CFG.oneHandMult
+ * or 2×) when turning on from off.
+ *
+ * Portrait only: "the trackpad row" is .cpfstrip, which exists only in
+ * portrait (landscape's cursor pad lives in a differently-structured
+ * .lport-tpad/.lport-cv row this doesn't touch).
+ *
+ * Deliberately non-consuming — no preventDefault/stopPropagation — so every
+ * icon's own tap/long-press and the cursor pad's own drag-to-move-caret are
+ * completely unaffected. That's also what keeps the two gestures from
+ * colliding without any special-casing: a real pad drag advances the caret
+ * a few tens of px per accel step, nowhere near the 70%-of-row-width this
+ * requires, so ordinary pad use never comes close to firing it.
+ */
+function attachOneHandGesture(strip){
+  let tid=null, sx=0, sy=0, aborted=false;
+  strip.addEventListener('touchstart',e=>{
+    if(!CFG.oneHandGesture||CFG.floatMode||SCREEN_READER||e.touches.length!==1){ tid=null; aborted=true; return; }
+    const t=e.touches[0]; tid=t.identifier; sx=t.clientX; sy=t.clientY; aborted=false;
+  },{passive:true});
+  strip.addEventListener('touchmove',e=>{
+    if(tid==null) return;
+    if(e.touches.length!==1) aborted=true;   // a second finger joined — bail, let multi-touch handling elsewhere own it
+  },{passive:true});
+  strip.addEventListener('touchend',e=>{
+    if(tid==null||aborted){ tid=null; return; }
+    const t=Array.from(e.changedTouches).find(x=>x.identifier===tid);
+    tid=null; if(!t) return;
+    const dx=t.clientX-sx, dy=t.clientY-sy;
+    const w=strip.getBoundingClientRect().width;
+    if(!w||Math.abs(dx)<w*0.7||Math.abs(dy)>Math.abs(dx)*0.35) return;   // not a real full-row swipe
+    const side=dx>0?'right':'left';
+    setOneHand(CFG.oneHandMult||2, side);
+    flashMsg('One-handed '+(CFG.oneHandMult||2)+'× · '+side+' (swipe)');
+    if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
+  },{passive:true});
+  strip.addEventListener('touchcancel',()=>{ tid=null; },{passive:true});
+}
+
 /* ── Quick-pull gesture ── hold a function-strip icon and pull DOWN over the
    keys: the reveal (CFG.quickPullFx: fog/glow/material/smoke) blooms and shows ONE
    item at a time; pulling further steps through the icon's items, sliding back
@@ -10441,6 +10506,9 @@ function buildClipboard(){
   // conditionally hidden per the gating above (canRecover/canFloat/PRIVATE_MODE).
   if(canRecover) NAV_TABS.push(['recover','Recovery','Rec']);
   if(canFloat) NAV_TABS.push(['float','Float','Flt']);
+  // One-handed no longer has a dedicated row icon by default (bumped for
+  // Clipboard — see BTN/strip_order), so it needs a reachable home here too.
+  NAV_TABS.push(['hand','One-handed',IC.hand]);
   // Icon+text (default), icon-only, or text-only — user preference, applies
   // to the whole bar including Back for a consistent look.
   const navMode=CFG.navLabelMode||'both';
@@ -10453,6 +10521,9 @@ function buildClipboard(){
     // keyboard chrome that keystrokes are being captured.
     const el=document.createElement('div');
     el.className='cpclip-navtab'+(panelTab===id?' on':'')+(id==='macro'&&macroRecording?' rec-live':'');
+    el.setAttribute('role','tab');
+    el.setAttribute('aria-label',label);
+    el.setAttribute('aria-selected', panelTab===id?'true':'false');
     if(navMode!=='text'){
       const ic=document.createElement('div'); ic.className='cpnav-ic';
       ic.innerHTML=/^\s*</.test(icon)?icon:'<span class="cpnav-txt">'+icon+'</span>';
@@ -10468,6 +10539,8 @@ function buildClipboard(){
   function mkDone(){
     const done=document.createElement('div'); done.className='cpclip-done';
     done.innerHTML=(navMode!=='text'?IC.back:'')+(navMode!=='icon'?'<span>Back</span>':'');
+    done.setAttribute('role','button');
+    done.setAttribute('aria-label','Back');
     done.addEventListener('click',hideClipboard);
     return done;
   }
@@ -10594,6 +10667,7 @@ function playPasteAnim(card,status,onDone){
 function renderClipTab(){
   if(panelTab==='recover'){ renderRecoveryTab(); return; }
   if(panelTab==='float'){ renderFloatTab(); return; }
+  if(panelTab==='hand'){ renderHandTab(); return; }
   // P2.2 — clipHistory() now returns [{id,text,at,sensitive,pinned}, …]
   // (newest first, already expiry-filtered server-side; P2.3 added `pinned`).
   // Tolerate a stray pre-upgrade string item defensively (shouldn't happen —
@@ -11855,6 +11929,69 @@ function renderFloatTab(){
 }
 function showFloatTab(){ panelTab='float'; showClipboard(); }
 window.showFloatTab=showFloatTab;
+
+/* ── One-handed tab ── the row icon (handBtn/cycleOneHand) only cycles width
+   and can't show side, so this tab is the actual control surface: a width
+   chip row (Off/2×/3×/4×) plus a Left/Right chip row, both driven through
+   setOneHand() so they stay in lock-step with the icon, the long-press flip,
+   and the gesture swipe (attachOneHandGesture).
+   Chip handlers re-open via showClipboard(), NOT a plain buildClipboard():
+   in portrait, setOneHand() calls buildPortrait() to actually resize the
+   keys, which tears down and rebuilds the whole #portkb host — including
+   clipPanelEl itself (nulled at the top of buildPortrait, same as every
+   other panel-scoped DOM ref). A bare buildClipboard() silently no-ops on a
+   null clipPanelEl, so the tab would just vanish after the first tap;
+   showClipboard() re-creates it against the fresh .cpkb first. */
+function renderHandTab(){
+  const wrap=document.createElement('div'); wrap.className='cpempty';
+
+  const mult=CFG.oneHandMult||0;
+  const side=CFG.oneHandSide||'right';
+  const status=document.createElement('div');
+  status.className='cpclip-btn'+(mult?' primary':'');
+  status.textContent = mult ? ('One-handed: '+mult+'× · '+(side==='right'?'Right':'Left')) : 'One-handed: off';
+  wrap.appendChild(status);
+
+  const widthChips=document.createElement('div'); widthChips.className='cpclip-chips';
+  widthChips.style.cssText='justify-content:center;flex:0 0 auto;';
+  [[0,'Off'],[2,'2×'],[3,'3×'],[4,'4×']].forEach(function(spec){
+    const m=spec[0], label=spec[1];
+    const sel=mult===m;
+    const chip=document.createElement('div');
+    chip.className='cpclip-chip'+(sel?' on':'');
+    chip.textContent=label;
+    chip.setAttribute('role','button');
+    chip.setAttribute('aria-pressed', sel?'true':'false');
+    chip.addEventListener('click',function(){ setOneHand(m, side); showClipboard(); });
+    widthChips.appendChild(chip);
+  });
+  wrap.appendChild(widthChips);
+
+  const sideChips=document.createElement('div'); sideChips.className='cpclip-chips';
+  sideChips.style.cssText='justify-content:center;flex:0 0 auto;';
+  [['right','Right hand'],['left','Left hand']].forEach(function(spec){
+    const sd=spec[0], label=spec[1];
+    const sel=side===sd;
+    const chip=document.createElement('div');
+    chip.className='cpclip-chip'+(sel?' on':'');
+    chip.textContent=label;
+    chip.setAttribute('role','button');
+    chip.setAttribute('aria-pressed', sel?'true':'false');
+    chip.addEventListener('click',function(){ setOneHand(mult||CFG.oneHandMult||2, sd); showClipboard(); });
+    sideChips.appendChild(chip);
+  });
+  wrap.appendChild(sideChips);
+
+  const hint=document.createElement('div'); hint.className='cpempty-msg';
+  hint.textContent = CFG.oneHandGesture
+    ? 'Narrows the keyboard toward one edge for thumb reach. Tip: swipe all the way across the trackpad row left-to-right for right-handed, or right-to-left for left-handed — turn that off in Settings ▸ Gestures.'
+    : 'Narrows the keyboard toward one edge for thumb reach. A swipe-to-toggle gesture is available in Settings ▸ Gestures.';
+  wrap.appendChild(hint);
+
+  clipPanelEl.appendChild(wrap);
+}
+function showHandTab(){ panelTab='hand'; showClipboard(); }
+window.showHandTab=showHandTab;
 
 /* ── Sign (draw → image) tab ─────────────────────────────────────────────── */
 let signCanvas=null, signCtx=null, signStrokes=[], signInsertEl=null;
@@ -13246,6 +13383,7 @@ function attachSwipeGesture(kb){
       txt.textContent='Mouse clicks need Shizuku, which isn\u2019t running. Turn these buttons into Copy & Paste instead?';
       const row=document.createElement('div'); row.className='row';
       const mk=(label,mode,pri)=>{ const b=document.createElement('div'); b.className='btn'+(pri?' pri':''); b.textContent=label;
+        b.setAttribute('role','button'); b.setAttribute('aria-label',label);
         b.addEventListener('click',()=>{ CFG.tpClickMode=mode; if(bridge&&bridge.setTpClickMode) bridge.setTpClickMode(mode); applyTpLabels(); ask.remove(); });
         return b; };
       row.append(mk('Keep clicks','mouse',false), mk('Copy / Paste','shortcuts',true));

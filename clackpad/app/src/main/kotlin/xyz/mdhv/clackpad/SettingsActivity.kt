@@ -33,7 +33,6 @@ import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.NumberPicker
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -2472,14 +2471,25 @@ class SettingsActivity : Activity() {
         return btn
     }
 
-    /** One gesture row: label, then a round on/off button, then — immediately to
-     *  its right, only while armed — an iOS-style vertical spin wheel (NumberPicker)
-     *  to pick which action it performs. Turning it off writes "none" to [key] but
-     *  remembers the last real action picked (in "${key}_action") so switching
-     *  back on restores it instead of resetting to the top of the wheel. */
-    private fun gestureToggleWheel(label: String, key: String, def: String, d: Float): View {
+    /** One gesture row: label, a round on/off button, then — only while armed —
+     *  a compact pill showing the current action; tapping it opens a single-
+     *  choice list dialog instead of spinning a wheel. Replaces the old
+     *  NumberPicker, which rendered at a fixed ~3-row height no matter what —
+     *  across 8 rows that was most of this section's excess empty space.
+     *  Turning the row off writes "none" to [key] but remembers the last real
+     *  action picked (in "${key}_action") so switching back on restores it
+     *  instead of resetting to the top of the list. [labelOverrides] lets two
+     *  rows that share a stored action value (e.g. both swipe-up/down default
+     *  to "volume", which scrubs continuously in either direction) show
+     *  distinct row-specific text ("Volume Up" vs "Volume Down") without
+     *  splitting the underlying action. */
+    private fun gestureToggleWheel(
+        label: String, key: String, def: String, d: Float,
+        labelOverrides: Map<String, String> = emptyMap()
+    ): View {
         val actionKey = "${key}_action"
         val actions = GESTURE_ACTIONS.filter { it.first != "none" }
+        fun labelFor(id: String) = labelOverrides[id] ?: actions.first { it.first == id }.second
         val cur = prefs.getString(key, def) ?: def
         val isOn = cur != "none"
         val lastAction = prefs.getString(actionKey, null)
@@ -2494,46 +2504,59 @@ class SettingsActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
 
-        val picker = NumberPicker(android.view.ContextThemeWrapper(this, R.style.NumberPickerLight)).apply {
-            minValue = 0; maxValue = actions.size - 1
-            displayedValues = actions.map { it.second }.toTypedArray()
-            wrapSelectorWheel = false
-            value = actions.indexOfFirst { it.first == lastAction }.coerceAtLeast(0)
-            setOnValueChangedListener { _, _, newVal ->
-                val action = actions[newVal].first
-                prefs.edit().putString(key, action).putString(actionKey, action).apply()
-                notifyChanged()
-            }
-        }
-        val pickerWrap = android.widget.FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams((160*d).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        val pill = TextView(this).apply {
+            textSize = 13f; setTextColor(FG); gravity = Gravity.CENTER
+            setPadding((14*d).toInt(), (7*d).toInt(), (14*d).toInt(), (7*d).toInt())
+            background = GradientDrawable().apply { cornerRadius = 16*d; setColor(SEG) }
+            isClickable = true
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { marginStart = (10*d).toInt() }
             visibility = if (isOn) View.VISIBLE else View.INVISIBLE
-            addView(picker, android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
+        fun setPillAction(action: String) { pill.text = labelFor(action) + "  ▾"; pill.tag = action }
+        setPillAction(lastAction)
+        pill.setOnClickListener {
+            val curAction = pill.tag as? String ?: lastAction
+            val labels = actions.map { labelFor(it.first) }.toTypedArray()
+            val selIdx = actions.indexOfFirst { it.first == curAction }.coerceAtLeast(0)
+            android.app.AlertDialog.Builder(this)
+                .setTitle(label)
+                .setSingleChoiceItems(labels, selIdx) { dialog, which ->
+                    val action = actions[which].first
+                    prefs.edit().putString(key, action).putString(actionKey, action).apply()
+                    setPillAction(action)
+                    notifyChanged()
+                    dialog.dismiss()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
 
         row.addView(roundToggle(isOn, d) { on ->
             if (on) {
                 val action = prefs.getString(actionKey, null) ?: actions.first().first
                 prefs.edit().putString(key, action).apply()
-                pickerWrap.visibility = View.VISIBLE
+                setPillAction(action)
+                pill.visibility = View.VISIBLE
             } else {
                 prefs.edit().putString(key, "none").apply()
-                pickerWrap.visibility = View.INVISIBLE
+                pill.visibility = View.INVISIBLE
             }
             notifyChanged()
         })
-        row.addView(pickerWrap)
+        row.addView(pill)
         return row
     }
 
     private fun buildGestures(d: Float) {
-        add(hint("Multi-finger gestures work anywhere on the keys. Turn one on, then spin the wheel to pick what it does; Volume and Word jump respond continuously as you swipe, everything else fires once per gesture.", d))
+        add(hint("Multi-finger gestures work anywhere on the keys. Turn one on, then tap its pill to pick what it does; Volume and Word jump respond continuously as you swipe, everything else fires once per gesture.", d))
         add(hyleToggleRow("Multi-finger gestures", "multi_gestures", true, d))
+        add(sectionHeader("One-handed", d))
+        add(hyleToggleRow("Swipe trackpad row to toggle", "one_hand_gesture", false, d))
+        add(hint("Swipe all the way across the function-strip row: left-to-right narrows the keyboard for right-hand reach, right-to-left for left-hand. Portrait only.", d))
         add(sectionHeader("Two-finger Swipes", d))
-        add(gestureToggleWheel("Swipe up", "gest_2up", "volume", d))
-        add(gestureToggleWheel("Swipe down", "gest_2down", "volume", d))
+        add(gestureToggleWheel("Swipe up", "gest_2up", "volume", d, mapOf("volume" to "Volume Up")))
+        add(gestureToggleWheel("Swipe down", "gest_2down", "volume", d, mapOf("volume" to "Volume Down")))
         add(gestureToggleWheel("Swipe left", "gest_2left", "wordjump", d))
         add(gestureToggleWheel("Swipe right", "gest_2right", "wordjump", d))
         add(sectionHeader("Pinch", d))

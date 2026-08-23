@@ -20,18 +20,7 @@
         <item name="android:navigationBarColor">@android:color/black</item>
     </style>
 
-    <!-- Every other control in Settings paints its own text colour explicitly
-         (this screen has no XML layouts), but NumberPicker draws its own labels
-         from the theme's textColorPrimary — DeviceDefault leaves that
-         unspecified, so on plenty of devices the wheel's numbers render in a
-         light-theme dark grey that's invisible on our black background. Wrap
-         NumberPicker in this via ContextThemeWrapper wherever it's built. -->
-    <style name="NumberPickerLight" parent="android:Theme.DeviceDefault">
-        <item name="android:textColorPrimary">#F2F2F4</item>
-        <item name="android:colorControlNormal">#8E7BFF</item>
-    </style>
-
-    <!-- Typing Speed Test — the same dark, action-bar-less shell as Config.
+<!-- Typing Speed Test — the same dark, action-bar-less shell as Config.
          It was on Theme.DeviceDefault.Light.DarkActionBar, which was wrong twice
          over: the screen's content is dark (so the Light theme never showed), and
          it already draws its own "Typing Speed Test" heading in content, so the
