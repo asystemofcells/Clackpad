@@ -1432,7 +1432,14 @@ class SettingsActivity : Activity() {
         }
         add(fretColorRow!!)
         add(sectionHeader("Quick-pull Reveal", d))
-        add(carSelect(null, "quick_pull_fx", "smoke", listOf(
+        // Matches the Kotlin config builders' own colour-conditional default
+        // (HorizKeebService/KbConfig) — without this the picker highlighted
+        // "Smoke" as pre-selected even on Silver, where the keyboard itself was
+        // actually already defaulting to "Fog".
+        val quickPullDefault = when (prefs.getString("colorway", "black")) {
+            "black" -> "smoke"; "silver" -> "fog"; else -> "glow"
+        }
+        add(carSelect(null, "quick_pull_fx", quickPullDefault, listOf(
             Opt("fog", "Fog", swatch = 0xFFD8D4EE.toInt()),
             Opt("glow", "Glow", swatch = 0xFFFFFFFF.toInt()),
             Opt("smoke", "Smoke", swatch = 0xFF15131C.toInt()),
@@ -1523,18 +1530,8 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("App Profiles", d,
             "Give specific apps their own accent colour — recognised the same way code-aware mode already recognises IDE/terminal apps (by package name)."))
-        add(EditText(this).apply {
-            setText(prefs.getString("app_profiles", "") ?: "")
-            hint = "termux=#39FF14\ncom.slack=#4A154B\ncom.discord=#5865F2"
-            setTextColor(FG); setHintTextColor(Color.parseColor("#555566")); textSize = 15f
-            setBackgroundColor(CARD)
-            setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines = 3
-            addTextChangedListener(simpleWatcher { prefs.edit().putString("app_profiles", it).apply(); notifyChanged() })
-            fixMultilineCaret(this)
-        })
-        add(hint("One per line as packagenamepart=#RRGGBB — a substring match against the focused app's package name (e.g. \"termux\" matches com.termux). The first matching line's colour overrides Glow / Accent Colour above for as long as that app is focused. The Settings preview above can't show this live since it isn't inside a real app.", d))
+        add(buildAppProfileTiles(d))
+        add(hint("Tap a tile's colour dot to change it, or the ✕ to remove it. The first matching app's colour overrides Glow / Accent Colour above for as long as that app is focused. The Settings preview above can't show this live since it isn't inside a real app.", d))
 
         add(boolCar("Suggestion row", "sugg_row", true, d,
             "Off removes the word/emoji strip entirely; the keyboard gets shorter. Emoji and symbols stay reachable from the tools panel and the emoji key."))
@@ -4232,6 +4229,182 @@ class SettingsActivity : Activity() {
             .setNegativeButton("Cancel", null)
             .create()
         dialog.show()
+    }
+
+    private val APP_PROFILE_PALETTE = listOf(
+        "#8E7BFF", "#5AA0FF", "#36C58F", "#FF7AB6", "#FFA43D",
+        "#FF5C5C", "#39FF14", "#F9A825", "#4A154B", "#5865F2")
+
+    /** Parse the "pkgSubstring=#RRGGBB" per-line app_profiles string into pairs,
+     *  same format buildConfigJson()/buildPreviewJson() already read — this is
+     *  just a friendlier editor over the same storage, not a new format. */
+    private fun parseAppProfiles(): MutableList<Pair<String, String>> =
+        (prefs.getString("app_profiles", "") ?: "").split("\n")
+            .map { it.trim() }.filter { it.isNotEmpty() && it.contains("=") }
+            .map { val i = it.indexOf("="); it.substring(0, i).trim() to it.substring(i + 1).trim() }
+            .toMutableList()
+
+    private fun saveAppProfiles(list: List<Pair<String, String>>) {
+        prefs.edit().putString("app_profiles", list.joinToString("\n") { "${it.first}=${it.second}" }).apply()
+        notifyChanged()
+    }
+
+    /** A row of colour-swatch circles the user taps to pick one — the same
+     *  finish carSelect's picker swatches use, just as a standalone dialog
+     *  since a per-tile colour needs its own popup rather than a settings row. */
+    private fun showColorSwatchDialog(current: String, onPick: (String) -> Unit) {
+        val d = density
+        val grid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((20 * d).toInt(), (16 * d).toInt(), (20 * d).toInt(), (8 * d).toInt())
+        }
+        var row: LinearLayout? = null
+        val sz = (44 * d).toInt()
+        APP_PROFILE_PALETTE.forEachIndexed { i, hex ->
+            if (i % 5 == 0) {
+                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+                grid.addView(row)
+            }
+            val sel = hex.equals(current, ignoreCase = true)
+            row!!.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(sz, sz).apply {
+                    setMargins((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
+                }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor(hex))
+                    if (sel) setStroke((3 * d).toInt(), Color.WHITE)
+                }
+                isClickable = true
+                setOnClickListener { onPick(hex) }
+            })
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Accent colour")
+            .setView(grid)
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** App Profiles as a tile grid: one tile per rule (app icon if resolvable,
+     *  else a coloured initial avatar, the app's label/substring, and a colour
+     *  dot that opens the swatch picker), plus a trailing "+" tile that opens
+     *  the same app picker the macro app-rule flow already uses. Storage stays
+     *  the plain "substring=#RRGGBB" text format — this is a friendlier editor
+     *  over it, not a new pref. */
+    private fun buildAppProfileTiles(d: Float): View {
+        val apps by lazy { launchableApps() }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        lateinit var rebuild: () -> Unit
+        val tileSide = (72 * d).toInt()
+
+        fun tile(pkg: String, hex: String): View {
+            val match = apps.firstOrNull { it.first.contains(pkg, ignoreCase = true) || pkg.contains(it.first, ignoreCase = true) }
+            val label = match?.second ?: pkg
+            val color = try { Color.parseColor(hex) } catch (e: Exception) { ACCENT }
+            val wrap = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setPadding((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
+            }
+            val stack = android.widget.FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(tileSide, tileSide)
+            }
+            stack.addView(if (match?.third != null) {
+                ImageView(this).apply {
+                    setImageDrawable(match.third)
+                    background = GradientDrawable().apply { cornerRadius = 14 * d; setColor(Color.parseColor("#161620")) }
+                    setPadding((10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt())
+                }
+            } else {
+                TextView(this).apply {
+                    text = (label.firstOrNull()?.uppercase() ?: "?")
+                    gravity = Gravity.CENTER; textSize = 22f; setTextColor(Color.WHITE)
+                    background = GradientDrawable().apply { cornerRadius = 14 * d; setColor(color) }
+                }
+            }, android.widget.FrameLayout.LayoutParams(tileSide, tileSide))
+            val dot = View(this).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams((18 * d).toInt(), (18 * d).toInt(), Gravity.BOTTOM or Gravity.END)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color); setStroke((2 * d).toInt(), Color.parseColor("#0A0A0F")) }
+                isClickable = true
+                setOnClickListener {
+                    showColorSwatchDialog(hex) { newHex ->
+                        val list = parseAppProfiles()
+                        val i = list.indexOfFirst { it.first == pkg }
+                        if (i >= 0) list[i] = pkg to newHex
+                        saveAppProfiles(list); rebuild()
+                    }
+                }
+            }
+            stack.addView(dot)
+            val removeDot = TextView(this).apply {
+                text = "✕"; textSize = 10f; setTextColor(SUB)
+                layoutParams = android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END)
+                setPadding((4 * d).toInt(), (2 * d).toInt(), (4 * d).toInt(), (2 * d).toInt())
+                isClickable = true
+                setOnClickListener {
+                    val list = parseAppProfiles(); list.removeAll { it.first == pkg }
+                    saveAppProfiles(list); rebuild()
+                }
+            }
+            stack.addView(removeDot)
+            wrap.addView(stack)
+            wrap.addView(TextView(this).apply {
+                text = label; textSize = 11f; gravity = Gravity.CENTER; maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setTextColor(FG)
+                setPadding(0, (4 * d).toInt(), 0, 0)
+            })
+            return wrap
+        }
+
+        fun addTile(): View {
+            val wrap = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setPadding((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
+                isClickable = true
+                setOnClickListener {
+                    showAppPickerDialog { pkg, _ ->
+                        val list = parseAppProfiles()
+                        if (list.none { it.first == pkg }) {
+                            val nextColor = APP_PROFILE_PALETTE[list.size % APP_PROFILE_PALETTE.size]
+                            list.add(pkg to nextColor)
+                            saveAppProfiles(list); rebuild()
+                        }
+                    }
+                }
+            }
+            wrap.addView(TextView(this).apply {
+                text = "+"; textSize = 26f; gravity = Gravity.CENTER; setTextColor(SUB)
+                layoutParams = LinearLayout.LayoutParams(tileSide, tileSide)
+                background = GradientDrawable().apply {
+                    cornerRadius = 14 * d; setColor(Color.parseColor("#00000000"))
+                    setStroke((2 * d).toInt(), Color.parseColor("#33313E"))
+                }
+            })
+            wrap.addView(TextView(this).apply {
+                text = "Add app"; textSize = 11f; gravity = Gravity.CENTER; setTextColor(SUB)
+                setPadding(0, (4 * d).toInt(), 0, 0)
+            })
+            return wrap
+        }
+
+        rebuild = {
+            col.removeAllViews()
+            // One combined list — every rule tile, then the trailing "+" tile —
+            // chunked into fixed-size rows. Tiles carry weight=1f so a short
+            // last row just stretches evenly instead of needing filler spacers.
+            val tiles = parseAppProfiles().map { (pkg, hex) -> tile(pkg, hex) } + addTile()
+            val perRow = 4
+            tiles.chunked(perRow).forEach { rowTiles ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                rowTiles.forEach { row.addView(it) }
+                col.addView(row)
+            }
+        }
+        rebuild()
+        return col
     }
 
     private fun buildAdvanced(d: Float) {

@@ -4566,11 +4566,24 @@ function refreshSugg(){
     if(cands.length){ const sp=document.createElement('div'); sp.className='cprbn-sep'; sp.setAttribute('aria-hidden','true'); sp.style.cssText='display:inline-block;width:1px;height:60%;margin:0 10px;vertical-align:middle;'; ribbonEl.appendChild(sp); }
   }
   const cap=curWord[0]&&curWord[0]!==curWord[0].toLowerCase();
-  const mid=Math.floor(cands.length/2);
+  // cands[0] is the single best match (suggestWords/vernPromoted/REST are all
+  // already best-first) — that's the one to mark primary, NOT whatever happens
+  // to land at the visual middle of a 12-item scrolling list. This used to be
+  // `i===Math.floor(cands.length/2)`, which highlighted (and auto-centred, via
+  // centerStripOn below) an arbitrary middle-ranked candidate instead of the
+  // best one — on a word with many same-first-letter completions ("h" → up to
+  // 12 candidates) the word front-and-centre could be nowhere near the actual
+  // top pick, and a fast tap on the prominent centred chip committed THAT
+  // instead of the intended word.
   cands.forEach((c,i)=>{
+    // A thin divider between candidates — the same .cprbn-sep already used to
+    // set code mode's symbols off from its word list — reads as distinct
+    // options at a glance, instead of the glow around each word alone having
+    // to carry that on its own.
+    if(i>0){ const sp=document.createElement('div'); sp.className='cprbn-sep'; sp.setAttribute('aria-hidden','true'); sp.style.cssText='display:inline-block;width:1px;height:60%;margin:0 10px;vertical-align:middle;align-self:center;'; ribbonEl.appendChild(sp); }
     const disp=cap?c.charAt(0).toUpperCase()+c.slice(1):c;
-    const it=document.createElement('div'); it.className='cprbn-sc'+(i===mid?' pri':''); it.textContent=disp;
-    it.setAttribute('role','option'); it.setAttribute('aria-label',disp); it.setAttribute('aria-selected',i===mid?'true':'false');
+    const it=document.createElement('div'); it.className='cprbn-sc'+(i===0?' pri':''); it.textContent=disp;
+    it.setAttribute('role','option'); it.setAttribute('aria-label',disp); it.setAttribute('aria-selected',i===0?'true':'false');
     it.addEventListener('click',()=>{
       if(it._lpFired) return;    // the long-press already opened the definition
       acceptWord(c); if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('suggest');
@@ -4603,7 +4616,7 @@ function renderCharStrip(chars){
     const it=document.createElement('div'); it.className='cprbn-sc fixed'; it.textContent=ch;
     it.setAttribute('role','option'); it.setAttribute('aria-label',charLabel(ch));
     it.addEventListener('click',()=>{
-      if(/^[.,!?;:]$/.test(ch)) acObserveBoundary();
+      if(/^[.,!?;:]$/.test(ch)){ const vw=curWord; autocorrectWord(); acObserveBoundary(vw); }
       // The quick punctuation strip has its own tap handler, separate from the
       // key-grid paths above — bracket/quote pairs living here (( ) ") would
       // otherwise never reach autoPairHandle at all and just type flat.
@@ -5992,13 +6005,20 @@ function vernSave(){
     try{ bridge.saveLearnedWords(JSON.stringify(VERN_STORE)); }catch(_){}
   },1200);
 }
-/** Autocorrect at a word boundary, feeding the learner ONLY when the word
+/** Word-boundary vernacular observation, feeding the learner ONLY when the word
  *  survived untouched: a word autocorrect just rewrote is a confirmed typo, not
  *  vernacular — the vernacular signal for a fought-over word is the user
- *  REVERTING the correction (vernMaybeRevert below), which learns it strongly. */
-function acObserveBoundary(){
-  const vw=curWord;
-  autocorrectWord();
+ *  REVERTING the correction (vernMaybeRevert below), which learns it strongly.
+ *  [vw] is curWord as it stood immediately BEFORE the caller's own
+ *  autocorrectWord() call — every caller must run that once, right before
+ *  this, and pass what curWord was at that moment. This function used to run
+ *  autocorrectWord() itself, which meant every caller that ALSO ran it first
+ *  (space, sentence-ending punctuation, the spacebar-pull gesture) corrected
+ *  the word TWICE per boundary — and autocorrectWord()'s unconditional
+ *  acChoice=null at its own top wiped out the first pass's pending
+ *  typed-vs-fixed choice before renderPendingChoice() ever got to show it, so
+ *  a real correction landed with no visible way to catch or revert it. */
+function acObserveBoundary(vw){
   if(vw&&curWord.toLowerCase()===vw.toLowerCase()) vernObserve(vw);
 }
 let lastAc=null;   // {orig, out, at} of the most recent autocorrect, for revert
@@ -8089,10 +8109,11 @@ function pressKey(reg, forceUpper){
     return;
   }
   if(reg.isPunc){
-    fixLoneI(); autocorrectWord();   // correct the word before the punctuation closes it (space isn't the only trigger)
+    fixLoneI();
+    const vw=curWord; autocorrectWord();   // correct the word before the punctuation closes it (space isn't the only trigger)
     speakWordEcho();
     if(autoPairHandle(reg.p)){ checkAutoCap(); refreshSugg(); return; }
-    if(/^[.,!?;:]$/.test(reg.p)) acObserveBoundary();   // sentence punctuation = boundary
+    if(/^[.,!?;:]$/.test(reg.p)) acObserveBoundary(vw);   // sentence punctuation = boundary
     else vernObserve(curWord);
     if(bridge) bridge.commitText(reg.p);
     speakCharEcho(reg.p);
@@ -8228,8 +8249,9 @@ function autoSpaceComma(ch){
 }
 /** Commit a punctuation char (used by the spacebar pull-gesture: right→',' left→'.'). */
 function typePunct(ch){
-  fixLoneI(); autocorrectWord();   // also correct before gesture/spacebar-pull punctuation
-  acObserveBoundary();           // the spacebar pulls only type . and , — boundaries
+  fixLoneI();
+  const vw=curWord; autocorrectWord();   // also correct before gesture/spacebar-pull punctuation
+  acObserveBoundary(vw);          // the spacebar pulls only type . and , — boundaries
   if(bridge) bridge.commitText(ch);
   typedBuffer+=ch; curWord='';
   autoSpaceComma(ch);
@@ -8352,11 +8374,19 @@ function checkAutoCap(){
   // not autocap itself is switched on.
   maybeAutoTranslate();
   if(CFG.preview){ shiftOn=false; return; }  // preview shows resting keycaps (no autocap), so the "uppercase keycaps" toggle is visible
-  if(!CFG.autocap) return;
+  if(!CFG.autocap||capsLock) return;   // caps-lock owns shiftOn while engaged — never fight it here
   // Use our synchronous local buffer (NOT textBeforeCursor — commitText is async,
   // so the field read would be stale and miss the just-typed "." or space).
   const t=typedBuffer;
-  if(t.length===0||/[.!?]["')\]]?\s+$/.test(t)||/\n$/.test(t)){ if(!shiftOn) setShift(true); }
+  const atStart=t.length===0||/[.!?]["')\]]?\s+$/.test(t)||/\n$/.test(t);
+  // Symmetric with onCursorContext (a caret move re-evaluates BOTH ways): this
+  // used to only ever turn shift ON, never off, so a boundary event that
+  // landed mid-sentence (punctuation typed right after accepting a suggestion,
+  // an autoPairHandle skip-over, etc, all of which call checkAutoCap without
+  // having gone through a real cursor jump) could leave shift stuck on from an
+  // earlier sentence start instead of clearing once no longer at one.
+  if(atStart){ if(!shiftOn) setShift(true); }
+  else if(shiftOn) setShift(false);
 }
 /** The user moved the caret (not from typing). Re-sync our buffer to the real
  *  text before the cursor and re-evaluate shift BOTH ways — turn it off when we're
@@ -8488,9 +8518,9 @@ function onFn(fn){
       if(CFG.vibrate&&bridge.vibrate) bridge.vibrate('action');
       checkAutoCap(); refreshSugg(); return;
     }
-    autocorrectWord();
+    const vw=curWord; autocorrectWord();
     speakWordEcho();
-    acObserveBoundary();
+    acObserveBoundary(vw);
     fixLoneI();
     // double-space → ". ".
     // Read the REAL field text first (realBefore) and only fall back to the
@@ -8544,7 +8574,8 @@ function onFn(fn){
     }
     if(handleListContinue()) return;
     if(handleAutoIndent()) return;
-    acObserveBoundary();         // enter commits the sentence — correct like space does
+    const vw=curWord; autocorrectWord();   // correct like space does
+    acObserveBoundary(vw);
     if(bridge) bridge.pressEnter(); typedBuffer=''; curWord=''; checkAutoCap(); refreshSugg(); return;
   }
   if(fn===SHIFT) { setShift(!shiftOn); repaintKeys(); return; }

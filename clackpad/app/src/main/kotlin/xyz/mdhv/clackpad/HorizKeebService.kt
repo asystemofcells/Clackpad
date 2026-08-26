@@ -5174,7 +5174,12 @@ class HorizKeebService : InputMethodService() {
         // PREVIEW json but never this one, so the Settings preview honoured them
         // while the real keyboard silently fell back to the JS defaults — the two
         // builders have to stay in lock-step or a setting is only half-wired.
-        val quickPullFx  = (p.getString("quick_pull_fx", "smoke") ?: "smoke")
+        // Never explicitly chosen: default the reveal to whichever preset actually
+        // reads well against the current case colour, rather than one fixed
+        // default for everyone — smoke's black haze disappears into a black case
+        // the same way fog's white mist would wash out on silver.
+        val quickPullDefault = when (cw) { "black" -> "smoke"; "silver" -> "fog"; else -> "glow" }
+        val quickPullFx  = (p.getString("quick_pull_fx", quickPullDefault) ?: quickPullDefault)
             // "smoke" is the dark counterpart to "glow" (front-end class .fx-smoke);
             // both builders must accept it or the picker silently falls back to fog.
             .let { if (it == "fog" || it == "glow" || it == "smoke" || it == "material") it else "fog" }
