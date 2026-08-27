@@ -1505,6 +1505,21 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpclip-done svg{width:62px;height:62px;stroke:currentColor;fill:none;}
 .cpclip-done span{font-size:34px;font-weight:600;}
 
+/* Landport's own canvas is a fixed 390 units tall (LAND_KBH) — a small
+   fraction of portrait's, which is what the nav bar above and every tab
+   body were actually designed against. A compact, icon-only, single-row nav
+   claws back most of that height for the tab body itself; labels drop
+   entirely rather than shrinking to the point of being unreadable. */
+.landmode .cpclip-nav{height:96px;}
+.landmode .cpnav-ic{height:64px;}
+.landmode .cpnav-ic svg{width:60px;height:60px;}
+.landmode .cpnav-txt{font-size:28px;}
+.landmode .cpnav-lb{display:none;}
+.landmode .cpclip-done{width:96px;margin:10px 8px 10px 10px;}
+.landmode .cpclip-done svg{width:44px;height:44px;}
+.landmode .cpclip-done span{display:none;}
+.landmode .cpclip-nav.hscroll .cpclip-navtab{flex:0 0 130px;}
+
 /* hscroll — fixed comfortable tab width instead of equal-divide squishing;
    the bar scrolls, Back stays pinned (sticky) at the left edge. */
 .cpclip-nav.hscroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;}
@@ -2255,6 +2270,20 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .lport-sitem.pri{color:var(--v);opacity:1;font-weight:700;font-size:calc(56px*var(--sugg,1));}
 /* emoji are full-colour glyphs — never dim them (fixes the "dulled" middle). */
 .lport-sitem.emo{font-size:calc(74px*var(--sugg,1));opacity:1;padding:6px 10px;}
+/* Landport emoji header — a full-width row pinned to the top of the scrolling
+   .lport-strip (flex:0 0 100% takes it out of the emoji grid's own wrap flow;
+   position:sticky keeps it visible while the grid scrolls under it), holding
+   either the category-tab row or (see .cpemo-search-box, shared with
+   portrait's picker) the search bar. */
+.lport-emo-head{flex:0 0 100%;position:sticky;top:-10px;z-index:3;background:#0d0d15;
+  margin:-10px -26px 4px;padding:10px 26px 6px;}
+.lport-emo-cats{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;}
+.lport-emo-cats::-webkit-scrollbar{display:none;}
+.lport-emo-cat{flex:0 0 auto;width:64px;height:64px;border-radius:14px;display:flex;
+  align-items:center;justify-content:center;font-size:32px;cursor:pointer;
+  background:#15151c;border:1px solid rgba(255,255,255,.09);color:#8a84a8;}
+.lport-emo-cat svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:1.5;}
+.lport-emo-cat.on{border-color:rgba(142,123,255,.5);color:var(--v);box-shadow:inset 0 0 0 1.5px rgba(142,123,255,.25);}
 .lport-modetog{position:absolute;display:flex;align-items:center;justify-content:space-between;
   background:linear-gradient(var(--key-tint),var(--key-tint)),#13131c;
   border:1px solid rgba(255,255,255,.10);border-radius:16px;padding:0 14px;}
@@ -3697,6 +3726,13 @@ let glideChoice=null;           // {cands, cap} — pending glide-decode alterna
 let sessionNoCorrect=new Set(); // words explicitly reverted via the choice UI this session
 let keyMode='letters';
 let lpStripEl=null, lpClickBoxEl=null, lpModeTogEl=null, lpAltBtn=null, lpCtrlBtn=null, landStripMode='text', landPortActive=false;
+// Landport emoji browsing (category tabs + search) — separate from portrait's
+// portEmoji (a full key-grid takeover); landport keeps its real keys live at
+// all times, so this only tracks which category tab is selected and whether
+// the search query is currently being captured from the real key presses
+// (see pressKey/onFn's landEmojiSearchOpen guard). Shares emojiSearchQuery/
+// emojiSearch() with portrait's picker — the two are never active at once.
+let landEmojiCat=RECENT_EMOJI.length?0:1, landEmojiSearchOpen=false;
 let portEmoji=false, orbEl=null, emojiCatEl=null, padBloomEl=null;   // portrait: emoji flag + cursor orb + category picker + dot-grid bloom overlay
 // What the suggestion strip carries while typing letters: word suggestions
 // (default) or a fixed punctuation row. Lets people opt out of so-so word
@@ -8099,6 +8135,14 @@ function maybeEvalCalc(){
 }
 function pressKey(reg, forceUpper){
   if(cursorModeOn) return;
+  // Landport emoji search: the real key grid stays live (unlike portrait,
+  // which replaces it outright), so a query is typed on the ACTUAL keys
+  // instead of a duplicate mini on-screen keyboard — letters/digits feed
+  // emojiSearchQuery instead of the focused field. See openLandEmojiSearch().
+  if(landEmojiSearchOpen){
+    if(reg.p && /^[a-z0-9]$/i.test(reg.p)){ emojiSearchQuery+=reg.p.toLowerCase(); fbKey(); updateLandStrip(); }
+    return;
+  }
   if(portEmoji){                                   // emoji mode: keys are cats/emoji
     if(reg._search){ openEmojiSearch(); return; }
     if(reg._cat!=null){ setEmojiCat(reg._cat); return; }
@@ -8500,6 +8544,14 @@ function expandSnippetValue(v){
   return v;
 }
 function onFn(fn){
+  if(landEmojiSearchOpen){
+    if(fn==='space'){ emojiSearchQuery+=' '; fbKey(); updateLandStrip(); }
+    else if(fn===BKSP){ emojiSearchQuery=emojiSearchQuery.slice(0,-1); fbKey(); updateLandStrip(); }
+    // Enter/shift/ctrl/alt are swallowed here on purpose — nothing to indent
+    // or capitalise in a one-line search query, and ctrl/alt combos over the
+    // real field would be actively wrong while typing is being redirected.
+    return;
+  }
   if(fn==='space'){
     const snip=matchSnippet(typedBuffer);
     if(snip&&bridge){
@@ -8958,6 +9010,11 @@ window.resetForNewField=resetForNewField;
  *  type actually changed, then resets the buffer. Avoids the on-send flash. */
 function onFieldStart(mode, code, restarting){
   CFG.codeMode = !!code;
+  // A field (re)gaining focus must never keep landport's emoji-search key
+  // capture engaged — left on, it would silently swallow the next field's
+  // real typing into emojiSearchQuery instead of committing it (see
+  // pressKey/onFn's landEmojiSearchOpen guard).
+  if(landEmojiSearchOpen){ landEmojiSearchOpen=false; if(landPortActive) updateLandStrip(); }
   if(mode==='num'){ if(keyMode!=='num') setMode('num'); }
   // A field (re)gaining focus — including simply closing and reopening the
   // keyboard on the SAME field — must never inherit a stale sym/emoji layer
@@ -10455,12 +10512,18 @@ function makeRail(items,opts){
 // trampoline / privacy indicator resizing the IME window) leaves the panel's
 // box stale and too tall, clipping whatever sits at its true bottom edge —
 // Back, in the vscroll nav layout — off the visible screen.
+// Landport's own canvas is a fixed 3200×390 (buildLandPort's LW/LKH — "LKH
+// below MUST equal HorizKeebService.LANDPORT_CANVAS_H" per its own comment,
+// so this is exactly as safe to hardcode here as that comment already
+// promises it is elsewhere). Used to size .cpclip when the tools panel opens
+// over the landscape keyboard instead of portrait's #portkb.
+const LAND_KBW=3200, LAND_KBH=390;
 function sizeClipPanel(){
   if(!clipPanelEl) return;
   clipPanelEl.style.top='0px';
   clipPanelEl.style.left='0px';
-  clipPanelEl.style.width=KBW+'px';
-  clipPanelEl.style.height=KBH+'px';
+  clipPanelEl.style.width=(landPortActive?LAND_KBW:KBW)+'px';
+  clipPanelEl.style.height=(landPortActive?LAND_KBH:KBH)+'px';
   // Re-validate the scale against the REAL current host height every time the
   // panel is sized, not just at boot. scalePortrait()'s own height check only
   // shrinks the board when content would overflow the actual native container —
@@ -10477,8 +10540,18 @@ function sizeClipPanel(){
   if(portMode) scalePortrait();
 }
 function showClipboard(){
-  const kbEl=document.querySelector('.cpkb'); if(!kbEl) return;
-  if(!clipPanelEl){ clipPanelEl=document.createElement('div'); clipPanelEl.className='cpclip'; kbEl.appendChild(clipPanelEl); }
+  // The tools panel (Macros, AI, Transform, Stickers, Sign, Password
+  // Generator, Define, the One-handed tab, …) used to be reachable ONLY from
+  // portrait — this queried .cpkb unconditionally, which doesn't exist in
+  // landport at all, so every one of those tabs was silently dead on the
+  // console/landscape layout with no error and no way in. landPortActive
+  // mounts it on .lport-cv instead, sized to that canvas by sizeClipPanel().
+  const kbEl=document.querySelector(landPortActive?'.lport-cv':'.cpkb'); if(!kbEl) return;
+  if(!clipPanelEl || clipPanelEl.parentNode!==kbEl){
+    if(clipPanelEl && clipPanelEl.parentNode) clipPanelEl.parentNode.removeChild(clipPanelEl);
+    clipPanelEl=document.createElement('div'); clipPanelEl.className='cpclip'+(landPortActive?' landmode':'');
+    kbEl.appendChild(clipPanelEl);
+  }
   sizeClipPanel();
   clipPanelEl.classList.add('show');   // show first so widths measure non-zero
   buildClipboard();
@@ -12295,10 +12368,18 @@ function buildLandPortLinear(){
   const arR=document.createElement('div'); arR.className='mt-ar'; arR.textContent='›';
   arL.setAttribute('role','button'); arL.setAttribute('aria-label','previous panel');   // P4.1
   arR.setAttribute('role','button'); arR.setAttribute('aria-label','next panel');
-  togIco.setAttribute('role','button'); togIco.setAttribute('aria-label','switch panel');   // refined live in updateLandStrip()
+  togIco.setAttribute('role','button');
+  togIco.setAttribute('aria-label','switch panel. Hold to open Tools (Macros, AI, Password Generator, and more).');   // refined live in updateLandStrip()
   arL.addEventListener('click',()=>cycleLandStrip(-1));
   arR.addEventListener('click',()=>cycleLandStrip(1));
   togIco.addEventListener('click',()=>cycleLandStrip(1));
+  // The full tools panel (Macros, AI, Transform, Stickers, Sign, Password
+  // Generator, Define, One-handed, …) has no dedicated icon in the console's
+  // tight right cluster — there's no free slot to add one without reflowing
+  // ctrl/alt's own geometry. A long-press on the SAME icon that already
+  // switches the strip's content is the lowest-risk way in: same element,
+  // no new layout math, and it's the one already themed around "more panels."
+  addLongPress(togIco,()=>{ if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); showClipboard(); });
   lpModeTogEl.append(arL,togIco,arR); cv.appendChild(lpModeTogEl);
 
   const clkTop=colY+togH2+12;
@@ -12452,10 +12533,18 @@ function buildLandPort(){
   const arR=document.createElement('div'); arR.className='mt-ar'; arR.textContent='›';
   arL.setAttribute('role','button'); arL.setAttribute('aria-label','previous panel');   // P4.1
   arR.setAttribute('role','button'); arR.setAttribute('aria-label','next panel');
-  togIco.setAttribute('role','button'); togIco.setAttribute('aria-label','switch panel');   // refined live in updateLandStrip()
+  togIco.setAttribute('role','button');
+  togIco.setAttribute('aria-label','switch panel. Hold to open Tools (Macros, AI, Password Generator, and more).');   // refined live in updateLandStrip()
   arL.addEventListener('click',()=>cycleLandStrip(-1));
   arR.addEventListener('click',()=>cycleLandStrip(1));
   togIco.addEventListener('click',()=>cycleLandStrip(1));
+  // The full tools panel (Macros, AI, Transform, Stickers, Sign, Password
+  // Generator, Define, One-handed, …) has no dedicated icon in the console's
+  // tight right cluster — there's no free slot to add one without reflowing
+  // ctrl/alt's own geometry. A long-press on the SAME icon that already
+  // switches the strip's content is the lowest-risk way in: same element,
+  // no new layout math, and it's the one already themed around "more panels."
+  addLongPress(togIco,()=>{ if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action'); showClipboard(); });
   lpModeTogEl.append(arL,togIco,arR);
   cv.appendChild(lpModeTogEl);
 
@@ -12550,6 +12639,9 @@ function landStripModes(){ return ['text','emoji','stickers','gif']; }
 function cycleLandStrip(dir){
   const m=landStripModes(); let i=m.indexOf(landStripMode);
   i=(i+dir+m.length)%m.length; landStripMode=m[i];
+  // Leaving emoji mode with search still capturing the real keys would swallow
+  // every keystroke silently in whatever mode comes next — close it first.
+  if(landStripMode!=='emoji') landEmojiSearchOpen=false;
   fbKey();
   updateLandStrip(); updateLandClickBox();
 }
@@ -12562,10 +12654,73 @@ function updateLandStrip(){
     ic.setAttribute('aria-label','switch panel, currently '+(LAND_STRIP_NAMES[landStripMode]||landStripMode)); } }   // P4.1
 
   if(landStripMode==='emoji'){
-    EMOJI.forEach(e=>{
+    // GBoard-style: a sticky header (search bar OR category tabs) pinned above
+    // a scrolling grid — replaces the old flat, uncategorised, unsearchable
+    // dump of the entire EMOJI list. Reuses EMOJI_CATS/emojiSearch(), the same
+    // data portrait's picker already uses; the query itself is typed on
+    // landport's REAL keys (see pressKey/onFn's landEmojiSearchOpen guard) —
+    // this coexists with the live keyboard, unlike portrait's full takeover,
+    // so there's no need for a duplicate on-screen a–z overlay.
+    const head=document.createElement('div'); head.className='lport-emo-head';
+    if(landEmojiSearchOpen){
+      const box=document.createElement('div'); box.className='cpemo-search-box open';
+      const ic=document.createElement('span'); ic.className='cpemo-search-ic'; ic.innerHTML=ACT_ICONS.search;
+      const txt=document.createElement('span'); txt.className='cpemo-search-text'+(emojiSearchQuery?'':' ph');
+      txt.textContent=emojiSearchQuery||'Search emoji — type on the keys';
+      box.append(ic,txt);
+      if(emojiSearchQuery){
+        const clr=document.createElement('span'); clr.className='cpemo-search-clear'; clr.textContent='×';
+        clr.setAttribute('role','button'); clr.setAttribute('aria-label','clear search');
+        clr.addEventListener('click',e=>{ e.stopPropagation(); emojiSearchQuery=''; updateLandStrip(); });
+        box.appendChild(clr);
+      }
+      const done=document.createElement('span'); done.className='cpemo-search-done'; done.textContent='DONE';
+      done.setAttribute('role','button'); done.setAttribute('aria-label','close emoji search');
+      done.addEventListener('click',e=>{ e.stopPropagation(); closeLandEmojiSearch(); });
+      box.appendChild(done);
+      head.appendChild(box);
+    } else {
+      const cats=document.createElement('div'); cats.className='lport-emo-cats';
+      const searchTab=document.createElement('div'); searchTab.className='lport-emo-cat';
+      searchTab.innerHTML=ACT_ICONS.search;
+      searchTab.setAttribute('role','button'); searchTab.setAttribute('aria-label','search emoji');
+      searchTab.addEventListener('click',()=>openLandEmojiSearch());
+      cats.appendChild(searchTab);
+      EMOJI_CATS.forEach((c,i)=>{
+        const t=document.createElement('div'); t.className='lport-emo-cat'+(i===landEmojiCat?' on':'');
+        t.textContent=c.ic;
+        t.setAttribute('role','button'); t.setAttribute('aria-pressed',i===landEmojiCat?'true':'false');
+        t.setAttribute('aria-label',EMOJI_CAT_NAMES[i]||'category');
+        t.addEventListener('click',()=>{ landEmojiCat=i; fbKey(); updateLandStrip(); });
+        cats.appendChild(t);
+      });
+      // Special characters live one tap away too — same header row as the
+      // emoji categories, since they're the same kind of "pick a glyph" need
+      // and a user browsing one is a natural candidate to want the other.
+      // Opens the full Symbols tab (renderSymbolsTab's own category-scroller)
+      // rather than duplicating that picker here.
+      const symTab=document.createElement('div'); symTab.className='lport-emo-cat';
+      symTab.innerHTML=IC.sym;
+      symTab.setAttribute('role','button'); symTab.setAttribute('aria-label','special characters');
+      symTab.addEventListener('click',()=>{ fbKey(); panelTab='sym'; showClipboard(); });
+      cats.appendChild(symTab);
+      head.appendChild(cats);
+    }
+    lpStripEl.appendChild(head);
+
+    const list=landEmojiSearchOpen
+      ? (emojiSearchQuery.trim()?emojiSearch(emojiSearchQuery):[])
+      : (EMOJI_CATS[landEmojiCat]||EMOJI_CATS[1]).list;
+    if(landEmojiSearchOpen && !list.length){
+      const note=document.createElement('div'); note.className='lport-sitem'; note.style.opacity='.7';
+      note.textContent=emojiSearchQuery.trim()?('No emoji match "'+emojiSearchQuery+'"'):'Type to search — matches appear below';
+      lpStripEl.appendChild(note);
+      return;
+    }
+    list.forEach(e=>{
       const it=document.createElement('div'); it.className='lport-sitem emo'; it.textContent=e;
       it.setAttribute('role','option'); it.setAttribute('aria-label',e);   // P4.1
-      it.addEventListener('click',()=>{ if(bridge){bridge.commitText(e);} recordRecentEmoji(e); typedBuffer+=e; curWord=''; fbKey(); });
+      it.addEventListener('click',()=>{ if(bridge){bridge.commitText(e);} recordRecentEmoji(e); typedBuffer+=e; curWord=''; fbKey(); if(landEmojiCat===0) updateLandStrip(); });
       lpStripEl.appendChild(it);
     });
     return;
@@ -12602,6 +12757,11 @@ function updateLandStrip(){
     lpStripEl.appendChild(it);
   });
 }
+/** Enter/leave landport's emoji search capture — see pressKey/onFn's
+ *  landEmojiSearchOpen guard for where the real key presses actually go
+ *  while this is on. */
+function openLandEmojiSearch(){ landEmojiSearchOpen=true; emojiSearchQuery=''; fbKey(); updateLandStrip(); }
+function closeLandEmojiSearch(){ landEmojiSearchOpen=false; emojiSearchQuery=''; fbKey(); updateLandStrip(); }
 function updateLandClickBox(){
   if(!lpClickBoxEl) return;
   lpClickBoxEl.innerHTML='';
