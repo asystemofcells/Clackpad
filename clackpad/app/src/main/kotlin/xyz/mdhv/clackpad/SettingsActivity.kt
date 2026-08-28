@@ -1131,17 +1131,53 @@ class SettingsActivity : Activity() {
         // defensive (KbConfig.customGridJson rejects anything malformed back to
         // "[]" at read time); this field does not block typing an invalid grid.
         add(hint("Custom Grid (JSON) — edit visually in the Web Studio", d))
+        val customGridStatus = TextView(this).apply {
+            textSize = 12.5f
+            setPadding(0, (4*d).toInt(), 0, (2*d).toInt())
+        }
+        // Gap-4 fix: live validity feedback as you type, instead of an
+        // invalid/incomplete grid silently falling back to Staggered later
+        // with no in-context explanation. Reuses KbConfig.validateCustomGrid()
+        // — the SAME row/letter-validation logic customGridJson() runs before
+        // ever accepting a saved grid — so this is not a second, independent
+        // copy of the rules (only the JSON-parse step and the message
+        // formatting are specific to this TextView).
+        fun updateCustomGridStatus(text: String) {
+            if (text.isBlank()) {
+                customGridStatus.text = "No custom grid set — falls back to Staggered until Grid Geometry is Custom and a valid grid is saved here."
+                customGridStatus.setTextColor(SUB)
+                return
+            }
+            val rows = runCatching {
+                val arr = org.json.JSONArray(text)
+                (0 until arr.length()).map { arr.optString(it, "") }
+            }.getOrNull()
+            if (rows == null) {
+                customGridStatus.text = "⚠ invalid JSON"
+                customGridStatus.setTextColor(Color.parseColor("#FF6B6B"))
+                return
+            }
+            val (ok, msg) = KbConfig.validateCustomGrid(rows)
+            customGridStatus.text = if (ok) "✓ valid — $msg" else "⚠ $msg"
+            customGridStatus.setTextColor(if (ok) Color.parseColor("#54E0B0") else Color.parseColor("#FF6B6B"))
+        }
+        val initialGridText = prefs.getString("custom_grid", "") ?: ""
+        updateCustomGridStatus(initialGridText)
         add(EditText(this).apply {
-            setText(prefs.getString("custom_grid", "") ?: "")
+            setText(initialGridText)
             hint = """["QWERTYUIOP","ASDFGHJKL","ZXCVBNM"]"""
             setTextColor(FG); setHintTextColor(Color.parseColor("#555566")); textSize = 15f
             setBackgroundColor(CARD)
             setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 3
-            addTextChangedListener(simpleWatcher { prefs.edit().putString("custom_grid", it).apply(); notifyChanged() })
+            addTextChangedListener(simpleWatcher {
+                prefs.edit().putString("custom_grid", it).apply(); notifyChanged()
+                updateCustomGridStatus(it)
+            })
             fixMultilineCaret(this)
         })
+        add(customGridStatus)
         add(hint("A JSON array of row strings — uppercase A-Z for a letter, space for a blank. All 26 letters must appear exactly once across every row combined, or the grid is ignored and the keyboard falls back to Staggered. Build one visually in the Web Studio's Grid Editor.", d))
 
         add(boolCar("Uppercase keycaps", "caps_on_keys", true, d,

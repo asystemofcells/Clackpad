@@ -203,6 +203,9 @@ input[type=range]::-moz-range-thumb{
 /* snippets table */
 .snippet-row{display:grid;grid-template-columns:1fr 1.6fr auto;gap:8px;align-items:center;margin-bottom:8px}
 .snippet-row input[type=text]{width:100%}
+.appprofile-row{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;margin-bottom:8px}
+.appprofile-row input[type=text]{width:100%}
+.appprofile-color{width:40px;height:32px;border-radius:7px;border:1px solid var(--line);background:none;padding:2px;cursor:pointer}
 
 /* sticker position pad */
 .stickerpad{
@@ -246,6 +249,7 @@ input[type=range]::-moz-range-thumb{
 .gridfeedback.bad{color:var(--bad)}
 .gridstate{font-size:11.5px;color:var(--sub);font-weight:600}
 .gridstate.active{color:var(--good)}
+.gridstate.warn{color:var(--bad)}
 
 .profile-list{display:flex;flex-direction:column;gap:8px}
 .profile-item{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
@@ -323,14 +327,15 @@ ClackpadProfiles.initStore(SETTINGS);
 // prefs, etc. — see field-map.js's header note) so the live preview always
 // gets a real default instead of undefined for fields Studio's WYSIWYG
 // panels edit directly.
-(function backfillFieldMapDefaults(){
+function backfillFieldMapDefaults(){
   const fieldDefaults = ClackpadFieldMap.defaultPrefs();
   const store = ClackpadProfiles.getStore();
   for(const p of store.profiles){
     for(const k in fieldDefaults){ if(!(k in p.values)) p.values[k]=fieldDefaults[k]; }
   }
   ClackpadProfiles.saveStore();
-})();
+}
+backfillFieldMapDefaults();
 
 function activeProfile(){ return ClackpadProfiles.activeProfile(); }
 function val(key){ return activeProfile().values[key]; }
@@ -466,6 +471,7 @@ const TABS = [
   {id:'toollayers', label:'Tool Layers'},
   {id:'ctrlmaps', label:'Ctrl Maps'},
   {id:'snippets', label:'Snippets'},
+  {id:'appprofiles', label:'App Profiles'},
   {id:'profiles', label:'Profiles'}
 ];
 let activeTab = 'colors';
@@ -585,7 +591,7 @@ const CHIN_MODE_OPTS = [
 // which character layout (layout: qwerty/dvorak/…) is active. Phase 4 adds a
 // third 'custom' value alongside its own grid editor.
 const LAYOUT_GEOMETRY_OPTS = [
-  {value:'staggered',label:'Staggered'},{value:'ortho',label:'Ortholinear'}
+  {value:'staggered',label:'Staggered'},{value:'ortho',label:'Ortholinear'},{value:'custom',label:'Custom'}
 ];
 
 function buildColorsPanel(){
@@ -779,14 +785,29 @@ function buildGridEditor(){
     }
     saveBtn.disabled = !v.ok;
 
-    const isActive = CFG_layoutGeometryIsCustom();
-    stateLine.className='gridstate'+(isActive?' active':'');
+    // Gap-2 fix: "active" must mean the SAVED custom_grid pref (not this
+    // panel's in-progress draft — see gridEditorDraft above) is both selected
+    // as the geometry AND itself a valid grid. Checking val('layout_geometry')
+    // alone was the original bug: picking "Custom" from the Grid Geometry
+    // control above, without ever touching this editor, left custom_grid at
+    // its default '' — invalid, so keyboard.html silently falls back to
+    // Staggered — while this line would still claim the grid was "ACTIVE".
+    const savedOk = savedCustomGridIsValid();
+    const isActive = savedOk && val('layout_geometry')==='custom';
+    stateLine.className='gridstate'+(isActive?' active':(val('layout_geometry')==='custom'?' warn':''));
     stateLine.textContent = isActive
       ? 'This grid is the ACTIVE layout.'
-      : 'Not active yet — Save below to switch Grid Geometry to Custom and apply this layout.';
+      : (val('layout_geometry')==='custom'
+          ? 'Grid Geometry is set to Custom, but no valid grid is saved yet — the keyboard is falling back to Staggered. Build a grid below and click Save to apply it.'
+          : 'Not active yet — Save below to switch Grid Geometry to Custom and apply this layout.');
   }
 
-  function CFG_layoutGeometryIsCustom(){ return val('layout_geometry')==='custom'; }
+  function savedCustomGridIsValid(){
+    try{
+      const saved = JSON.parse(val('custom_grid')||'[]');
+      return ClackpadFieldMap.validateCustomGrid(saved).ok;
+    }catch(e){ return false; }
+  }
 
   saveBtn.addEventListener('click', ()=>{
     const rs = rows();
@@ -815,7 +836,19 @@ function buildGridEditor(){
 
 function buildKeysPanel(){
   return [
-    section('Grid Geometry', [ fieldRow('Physical key grid','layout_geometry', pickerRow('layout_geometry', LAYOUT_GEOMETRY_OPTS, {onPick:()=>renderActivePanel()})) ]),
+    section('Grid Geometry', [ fieldRow('Physical key grid','layout_geometry', pickerRow('layout_geometry', LAYOUT_GEOMETRY_OPTS, {onPick:(v)=>{
+      // Gap-2 fix: picking "Custom" here alone (without ever touching the
+      // Grid Editor below) leaves custom_grid at its default '' — invalid,
+      // so keyboard.html gracefully falls back to rendering Staggered rather
+      // than breaking, but that fallback is silent and confusing. Surface it
+      // instead of just letting the live preview quietly not change.
+      if(v==='custom'){
+        let ok=false;
+        try{ ok = ClackpadFieldMap.validateCustomGrid(JSON.parse(val('custom_grid')||'[]')).ok; }catch(e){}
+        if(!ok) showToast('No custom grid saved yet — build one in the Grid Editor below (falling back to Staggered until you Save one).', 'err');
+      }
+      renderActivePanel();
+    }})) ]),
     section('Grid Editor (Custom)', [ buildGridEditor() ]),
     section('Key Style', [ fieldRow('Letter keycap shape','key_style', pickerRow('key_style', KEY_STYLE_OPTS)) ]),
     section('Legend Style', [ fieldRow('Keycap legend','legend_style', pickerRow('legend_style', LEGEND_STYLE_OPTS)) ]),
@@ -1150,6 +1183,68 @@ function buildSnippetsPanel(){
   ]) ];
 }
 
+/* -- Gap-3 fix: App Profiles (per-app glow colour) --
+ * A real, already-shipped, Kotlin-side-wired feature (SharedPreferences key
+ * "app_profiles", format newline-separated "pkgSubstring=#RRGGBB" lines —
+ * see SettingsActivity.kt's parseAppProfiles()/saveAppProfiles()) that had no
+ * web-config UI at all. It has no CFG key (kind:'raw' in field-map.js — see
+ * that file's header comment) because the real device resolves the glow
+ * colour per FOCUSED app before ever building the config JSON; there's no
+ * "focused app" concept in this browser preview, so unlike every other field
+ * on this page, editing this one has no live-preview effect — it only
+ * travels with export/import. List editor (package substring + colour
+ * picker) rather than a raw textarea, mirroring the same
+ * draft-array-until-save shape as buildSnippetsPanel above (its "empty
+ * key/value rows vanish on round-trip through the raw pref format" problem
+ * applies here too — an empty pkg or colour is dropped by
+ * SettingsActivity.kt's own parseAppProfiles(), so a fresh blank row must
+ * live in an in-memory draft, not be re-derived from the pref, until it's
+ * actually filled in).
+ */
+function buildAppProfilesPanel(){
+  const wrap = el('div');
+  const rows = el('div');
+  // Mirrors SettingsActivity.kt's parseAppProfiles(): trim each line, keep
+  // only lines containing "=", split on the FIRST "=" (colour hex has none).
+  function parse(raw){
+    return String(raw||'').split('\n').map(l=>l.trim()).filter(l=>l && l.includes('=')).map(l=>{
+      const i=l.indexOf('=');
+      return {pkg:l.slice(0,i).trim(), color:l.slice(i+1).trim()};
+    });
+  }
+  // Mirrors saveAppProfiles(): "pkg=color" joined with newlines.
+  function serialize(list){ return list.map(it=>`${it.pkg}=${it.color}`).join('\n'); }
+  let draft = parse(val('app_profiles'));
+  function save(){ setVal('app_profiles', serialize(draft)); }
+  function paint(){
+    rows.innerHTML='';
+    draft.forEach((it,i)=>{
+      const row = el('div','appprofile-row');
+      const pkgInp = document.createElement('input');
+      pkgInp.type='text'; pkgInp.placeholder='package substring (e.g. whatsapp)'; pkgInp.value=it.pkg;
+      const colorInp = document.createElement('input');
+      colorInp.type='color'; colorInp.className='appprofile-color';
+      colorInp.value = /^#[0-9a-f]{6}$/i.test(it.color) ? it.color : '#8e7bff';
+      pkgInp.addEventListener('input', ()=>{ draft[i].pkg=pkgInp.value; save(); });
+      colorInp.addEventListener('input', ()=>{ draft[i].color=colorInp.value; save(); });
+      const rm = el('button','btn small danger','Remove');
+      rm.addEventListener('click', ()=>{ draft.splice(i,1); save(); paint(); });
+      row.appendChild(pkgInp); row.appendChild(colorInp); row.appendChild(rm);
+      rows.appendChild(row);
+    });
+    if(!draft.length) rows.appendChild(el('p','field-note','No per-app glow colours yet.'));
+  }
+  const addBtn = el('button','btn small primary','+ Add app');
+  addBtn.addEventListener('click', ()=>{ draft.push({pkg:'', color:'#8E7BFF'}); paint(); });
+  paint();
+  wrap.appendChild(rows);
+  wrap.appendChild(addBtn);
+  return [ section('App Profiles (Per-App Glow Colour)', [
+    el('p','field-note','Sets the keyboard\'s glow colour automatically based on which app currently has focus, matched by package-name substring (e.g. "whatsapp" matches com.whatsapp). No live-preview effect — this browser has no "focused app" — the rule just travels with your export/import like every other setting.'),
+    wrap
+  ]) ];
+}
+
 /* -- Profiles -- */
 function buildProfilesPanel(){
   const wrap = el('div');
@@ -1189,7 +1284,12 @@ function buildProfilesPanel(){
   paint();
   const newBtn = el('button','btn primary','+ New Profile');
   newBtn.style.marginTop='10px';
-  newBtn.addEventListener('click', ()=>{ ClackpadProfiles.newProfile(SETTINGS); renderApp(); showToast('New profile created.', 'ok'); });
+  newBtn.addEventListener('click', ()=>{
+    ClackpadProfiles.newProfile(SETTINGS);
+    backfillFieldMapDefaults(); // newProfile() only seeds SETTINGS keys — fill in the rest
+    renderApp();
+    showToast('New profile created.', 'ok');
+  });
   wrap.appendChild(list);
   wrap.appendChild(newBtn);
   return [ section('Profiles', [ wrap ]) ];
@@ -1204,6 +1304,7 @@ function buildPanel(id){
   if(id==='toollayers') return buildToolLayersPanel();
   if(id==='ctrlmaps') return buildCtrlMapsPanel();
   if(id==='snippets') return buildSnippetsPanel();
+  if(id==='appprofiles') return buildAppProfilesPanel();
   if(id==='profiles') return buildProfilesPanel();
   return [];
 }
@@ -1239,15 +1340,40 @@ function renderApp(){
 }
 
 /* ---------- export / import (identical schema to index.html) ---------- */
+// Gap-1 fix: the classic SETTINGS catalog above only covers 97 of the ~134
+// portable prefs ClackpadFieldMap.PAIRS knows about — Studio's headline
+// WYSIWYG-only fields (row_items, ctrl_combos, ctrl_shift_combos, key_style,
+// chin_stickers, layout_geometry, custom_grid, app_profiles, etc.) live
+// entirely outside it. Keep the original SETTINGS-driven loop byte-for-byte
+// unchanged (identical output for every field already covered — verified
+// against index.html's matching loop), then append every remaining PAIRS
+// row as a second, additive pass.
 function buildExportJson(){
   const p = activeProfile();
   const prefs={};
+  const settingsKeys = new Set(SETTINGS.map(s=>s.key));
   for(const s of SETTINGS){
     if(NON_PORTABLE_PREFS.includes(s.key)) continue;
     const v = p.values[s.key];
     if(s.kind==='bool') prefs[s.key]={t:'b', v:!!v};
     else if(s.kind==='float') prefs[s.key]={t:'f', v:Number(v)};
     else prefs[s.key]={t:'s', v:String(v)};
+  }
+  // Superset pass: every ClackpadFieldMap.PAIRS row not already exported
+  // above. 'special-group' (dict_tech/dict_slang/dict_names) is skipped here
+  // because those three are already exported as plain bools by the loop
+  // above. nonPortable rows (pro_unlocked) are never exported. 'special' and
+  // 'raw' rows' values already live in pref-space as plain strings in
+  // p.values (CSV/JSON/raw-text — see field-map.js), so they export as-is.
+  for(const row of ClackpadFieldMap.PAIRS){
+    if(settingsKeys.has(row.pref)) continue;
+    if(row.kind==='special-group') continue;
+    if(row.nonPortable) continue;
+    const v = p.values[row.pref];
+    if(row.kind==='bool') prefs[row.pref]={t:'b', v:!!v};
+    else if(row.kind==='int') prefs[row.pref]={t:'i', v: parseInt(v,10)||0};
+    else if(row.kind==='float') prefs[row.pref]={t:'f', v:Number(v)};
+    else prefs[row.pref]={t:'s', v:String(v==null?'':v)};
   }
   return { clackpad_config:1, prefs };
 }
@@ -1275,6 +1401,7 @@ $('#fileImport').addEventListener('change', e=>{
       if(!json || typeof json!=='object' || !json.prefs) throw new Error('Not a Clackpad config file.');
       const p = activeProfile();
       let applied=0, skipped=0;
+      const settingsKeys = new Set(SETTINGS.map(s=>s.key));
       for(const s of SETTINGS){
         const entry = json.prefs[s.key];
         if(!entry) continue;
@@ -1283,6 +1410,24 @@ $('#fileImport').addEventListener('change', e=>{
         else if(s.kind==='float') v = Number(v);
         else v = String(v);
         p.values[s.key]=v;
+        applied++;
+      }
+      // Gap-1 fix: PAIRS-only keys (Studio's own row_items, ctrl_combos,
+      // key_style, custom_grid, app_profiles, etc.) aren't in the classic
+      // SETTINGS catalog above — write them straight into p.values so a
+      // round trip (export -> import here, or export from index.html ->
+      // import here) preserves every field exactly.
+      for(const row of ClackpadFieldMap.PAIRS){
+        if(settingsKeys.has(row.pref)) continue;
+        if(row.kind==='special-group') continue;
+        const entry = json.prefs[row.pref];
+        if(!entry) continue;
+        let v = entry.v;
+        if(row.kind==='bool') v = !!v;
+        else if(row.kind==='int') v = parseInt(v,10)||0;
+        else if(row.kind==='float') v = Number(v);
+        else v = String(v==null?'':v);
+        p.values[row.pref] = v;
         applied++;
       }
       skipped = Object.keys(json.prefs).length - applied;

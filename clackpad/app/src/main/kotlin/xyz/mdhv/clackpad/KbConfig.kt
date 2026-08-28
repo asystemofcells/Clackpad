@@ -68,6 +68,40 @@ object KbConfig {
         (p.getString("layout_geometry", "staggered") ?: "staggered").let { if (it in LAYOUT_GEOMETRIES) it else "staggered" }
 
     /**
+     * Validates a candidate custom grid: an array of row-strings, each
+     * character either an uppercase A-Z letter or a blank space (' '), with
+     * every one of the 26 letters required to appear EXACTLY once across the
+     * whole array. Returns (valid, message) — on success message is a short
+     * "26/26 letters placed"-style summary; on failure it names the specific
+     * problem. Wording is kept in sync, on purpose, with
+     * web-config/shared/field-map.js's validateCustomGrid() (e.g. "3 letters
+     * unplaced: J,Q,X", "letter A appears more than once", invalid character
+     * `"1"`) — see that function's own comment for why parallel per-language
+     * copies of this same check exist.
+     *
+     * Pure and stateless (no SharedPreferences access) precisely so it has
+     * exactly ONE Kotlin implementation shared by both customGridJson() below
+     * (validating a SAVED pref before it ever reaches the live typing engine)
+     * and SettingsActivity's live "Custom Grid (JSON)" TextWatcher (validating
+     * in-progress typed JSON for on-screen feedback) — not a second, drifting
+     * copy of the same rules.
+     */
+    fun validateCustomGrid(rows: List<String>): Pair<Boolean, String> {
+        if (rows.isEmpty()) return false to "no rows"
+        val seen = mutableSetOf<Char>()
+        for (row in rows) {
+            for (ch in row) {
+                if (ch == ' ') continue
+                if (ch !in 'A'..'Z') return false to "invalid character \"$ch\""
+                if (!seen.add(ch)) return false to "letter $ch appears more than once"
+            }
+        }
+        val missing = ('A'..'Z').filterNot { seen.contains(it) }
+        if (missing.isNotEmpty()) return false to "${missing.size} letters unplaced: ${missing.joinToString(",")}"
+        return true to "26/26 letters placed"
+    }
+
+    /**
      * The user-authored custom grid (item Phase-4) — a JSON array of row
      * strings, each character an uppercase A-Z letter or a blank space, with
      * every one of the 26 letters required to appear exactly once across the
@@ -77,25 +111,17 @@ object KbConfig {
      * JSON) is rejected wholesale back to "[]" rather than let a partially
      * broken grid reach the live typing engine — keyboard.html's own
      * validateCustomGrid() is the client-side mirror of this same contract
-     * and must stay in sync (see that function's comment).
+     * and must stay in sync (see that function's comment). Row/letter
+     * validation itself is delegated to validateCustomGrid() above.
      */
     fun customGridJson(p: SharedPreferences): String {
         val raw = p.getString("custom_grid", "") ?: ""
         if (raw.isBlank()) return "[]"
         return runCatching {
             val arr = org.json.JSONArray(raw)
-            val rows = mutableListOf<String>()
-            val seen = mutableSetOf<Char>()
-            for (i in 0 until arr.length()) {
-                val row = arr.optString(i, "")
-                for (ch in row) {
-                    if (ch == ' ') continue
-                    if (ch !in 'A'..'Z') return@runCatching "[]"
-                    if (!seen.add(ch)) return@runCatching "[]"   // duplicate letter -> reject whole grid
-                }
-                rows.add(row)
-            }
-            if (seen.size != 26) "[]" else org.json.JSONArray(rows as List<Any>).toString()
+            val rows = (0 until arr.length()).map { arr.optString(it, "") }
+            val (ok, _) = validateCustomGrid(rows)
+            if (!ok) "[]" else org.json.JSONArray(rows as List<Any>).toString()
         }.getOrDefault("[]")
     }
 

@@ -73,6 +73,27 @@
  * — a byte-for-byte copy of keyboard.html's function of the same name (see
  * that function's comment for why both copies must exist and must agree).
  *
+ * POST-MERGE GAP FIX — app_profiles (kind:'raw'): App Profiles (per-app glow
+ * colour, SharedPreferences key "app_profiles", format newline-separated
+ * "pkgSubstring=#RRGGBB" lines — see SettingsActivity.kt's parseAppProfiles()/
+ * saveAppProfiles() and HorizKeebService.kt's appProfileColorFor()) is a real,
+ * already-shipped, portable pref with NO corresponding CFG key: it only
+ * affects glowColor server-side, resolved against whichever app currently has
+ * focus, before HorizKeebService.buildConfigJson() ever runs — there is no
+ * "focused app" concept in a browser preview, so it cannot be translated into
+ * (or read back out of) the CFG object at all. This is exactly what the new
+ * 'raw' kind is for (see the kind list below): a PAIRS row that IS portable
+ * (must round-trip through export/import) but has NO live-preview/CFG
+ * counterpart — translatePrefsToCfg()/translateCfgToPrefs() skip it outright
+ * (the same bare `continue` as 'special-group', but simpler: no group
+ * derivation, it just never touches `cfg`), while the export/import code in
+ * index.html and studio.html DOES include it (raw pref-space string
+ * passthrough, t:'s') because unlike CFG-translation, portability doesn't
+ * depend on there being a live-preview effect. Brings the live table to 135
+ * rows / 133 distinct pref-backed rows (dictPacks' 3 rows still counted once)
+ * against the same 137 CFG keys as Phase 4 (app_profiles was never itself a
+ * CFG key, so this addition doesn't change that count).
+ *
  * Addition beyond the design doc's literal code block: every row also
  * carries a `def` — the correct PREF-space default (verified against the
  * same Kotlin accessors, falling back to keyboard.html's own CFG default
@@ -88,10 +109,15 @@
  * adding layout_geometry / custom_grid.
  */
 window.ClackpadFieldMap = (function(){
-  // kind: 'bool' | 'int' | 'float' | 'string' | 'special'
+  // kind: 'bool' | 'int' | 'float' | 'string' | 'special' | 'special-group' | 'raw'
   // 'special' fields are NOT translated 1:1 — see SPECIAL_CODECS below.
   // 'special-group' fields (the three dict_* packs) share one CFG key
   // (dictPacks) that no single pref backs alone — see SPECIAL_CODECS.dictPacks.
+  // 'raw' fields (currently just app_profiles) are portable (pref-space raw
+  // string, exported/imported as-is) but have NO cfg key at all (cfg:null) —
+  // translatePrefsToCfg()/translateCfgToPrefs() skip them entirely, same as
+  // 'special-group', just without a group to derive. See the POST-MERGE GAP
+  // FIX header comment above for why app_profiles has no CFG-side effect.
   const PAIRS = [
     {pref:'colorway', cfg:'colorway', kind:'string', def:'black'},
     {pref:'fret_colorway', cfg:'fretColorway', kind:'string', def:'silver'},
@@ -226,7 +252,11 @@ window.ClackpadFieldMap = (function(){
     {pref:'speech_echo', cfg:'speechEcho', kind:'string', def:'off'},
     {pref:'translate_lang', cfg:'translateLang', kind:'string', def:'es'},
     {pref:'auto_translate', cfg:'autoTranslate', kind:'string', def:'off'},
-    {pref:'float_preset', cfg:'floatPreset', kind:'int', def:'2'}
+    {pref:'float_preset', cfg:'floatPreset', kind:'int', def:'2'},
+    // POST-MERGE GAP FIX — see the header comment above. No cfg key: this
+    // never reaches keyboard.html/CFG, only exists so it round-trips through
+    // export/import like every other portable pref.
+    {pref:'app_profiles', cfg:null, kind:'raw', def:''}
   ];
 
   const SPECIAL_CODECS = {
@@ -316,6 +346,7 @@ window.ClackpadFieldMap = (function(){
     const cfg = {};
     for (const p of PAIRS){
       if (p.kind==='special-group') continue; // handled separately (dictPacks)
+      if (p.kind==='raw') continue; // no cfg key at all — e.g. app_profiles, see header comment
       if (p.kind==='special') { cfg[p.cfg] = SPECIAL_CODECS[p.cfg].prefToCfg(prefs[p.pref]); continue; }
       let v = prefs[p.pref];
       if (p.kind==='bool') v = !!v;
@@ -335,6 +366,7 @@ window.ClackpadFieldMap = (function(){
     const prefs = {};
     for (const p of PAIRS){
       if (p.kind==='special-group') continue;
+      if (p.kind==='raw') continue; // no cfg key at all — e.g. app_profiles, see header comment
       if (p.kind==='special') { prefs[p.pref] = SPECIAL_CODECS[p.cfg].cfgToPref(cfg[p.cfg]); continue; }
       prefs[p.pref] = cfg[p.cfg];
     }

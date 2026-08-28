@@ -205,6 +205,32 @@ footer code{background:var(--panel2);padding:1px 6px;border-radius:5px;font-size
 
   <div id="sections"></div>
   <div class="no-results" id="noResults" style="display:none">No settings match your search.</div>
+
+  <!-- Gap-3 fix: App Profiles (per-app glow colour, pref "app_profiles") is a
+       real, portable, already-shipped-on-device pref with no CFG counterpart
+       (see field-map.js's header comment) and no row in the classic SETTINGS
+       catalog above, so it gets its own hand-written section here rather
+       than going through the generic bySection/buildRowControl renderer.
+       Plain textarea, matching the on-device pref's own raw
+       "pkgSubstring=#RRGGBB"-per-line text format 1:1 — no live-preview
+       payoff is possible for this field (no "focused app" concept in a
+       browser), so a raw textarea is an honest, low-effort editor for it. -->
+  <div class="section" id="appProfilesSection">
+    <div class="section-head" id="appProfilesHead">
+      <h2>App Profiles (Per-App Glow Colour)</h2>
+      <span class="chev" id="appProfilesChev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+    </div>
+    <div class="section-body" id="appProfilesBody">
+      <p style="color:var(--sub);font-size:12.5px;line-height:1.5;margin:0 0 10px">
+        Sets the keyboard's glow colour automatically based on which app currently has focus &mdash; matched by
+        package-name substring. One rule per line, formatted <code>pkgSubstring=#RRGGBB</code>, e.g.
+        <code>whatsapp=#25D366</code>. No effect on this page's preview (there's no "focused app" here) &mdash; it just
+        travels with your export/import like every other setting.
+      </p>
+      <textarea id="appProfilesInput" rows="6" placeholder="whatsapp=#25D366&#10;gmail=#EA4335"
+        style="width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:12.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical"></textarea>
+    </div>
+  </div>
 </div>
 
 <footer>
@@ -242,6 +268,23 @@ function typeTag(kind){
 // only its own DOM-specific rendering; activeProfile() calls below are
 // ClackpadProfiles.activeProfile().
 ClackpadProfiles.initStore(SETTINGS);
+// Gap-1 fix: backfill every ClackpadFieldMap.PAIRS pref not covered by the
+// classic SETTINGS catalog above (row_items, ctrl_combos, key_style,
+// custom_grid, app_profiles, etc.) so an untouched field always has a real
+// default value in p.values instead of being absent — an absent field would
+// still export as absent (harmless), but this keeps every profile's `values`
+// shape consistent with studio.html's (see its matching
+// backfillFieldMapDefaults()) so a profile page-hopped between the two
+// editors behaves identically either way.
+function backfillFieldMapDefaults(){
+  const fieldDefaults = ClackpadFieldMap.defaultPrefs();
+  const store = ClackpadProfiles.getStore();
+  for(const p of store.profiles){
+    for(const k in fieldDefaults){ if(!(k in p.values)) p.values[k]=fieldDefaults[k]; }
+  }
+  ClackpadProfiles.saveStore();
+}
+backfillFieldMapDefaults();
 function activeProfile(){ return ClackpadProfiles.activeProfile(); }
 
 // ---------- rendering ----------
@@ -342,9 +385,22 @@ function buildRowControl(setting, value, onChange){
 
 const collapsedState = new Set(JSON.parse(localStorage.getItem('clackpad_webconfig_collapsed')||'[]'));
 
+function renderAppProfiles(){
+  $('#appProfilesInput').value = activeProfile().values['app_profiles'] || '';
+}
+$('#appProfilesInput').addEventListener('input', e=>{
+  activeProfile().values['app_profiles'] = e.target.value;
+  ClackpadProfiles.saveStore();
+  setStatus('Saved to this browser.', 'ok');
+});
+$('#appProfilesHead').addEventListener('click', ()=>{
+  $('#appProfilesSection').classList.toggle('collapsed');
+});
+
 function renderAll(){
   sectionsEl.innerHTML='';
   const p = activeProfile();
+  renderAppProfiles();
   const query = ($('#search').value||'').trim().toLowerCase();
   let anyVisible=false;
 
@@ -424,6 +480,7 @@ $('#profileName').addEventListener('input', e=>{
 
 $('#btnNew').addEventListener('click', ()=>{
   ClackpadProfiles.newProfile(SETTINGS);
+  backfillFieldMapDefaults(); // newProfile() only seeds SETTINGS keys — fill in the rest
   renderProfileSelect();
   renderAll();
   showToast('New profile created.', 'ok');
@@ -447,9 +504,19 @@ $('#btnDel').addEventListener('click', ()=>{
 });
 
 // ---------- export ----------
+// Gap-1 fix: the classic SETTINGS catalog below only covers 97 of the ~134
+// portable prefs ClackpadFieldMap.PAIRS knows about — the rest (row_items,
+// ctrl_combos, ctrl_shift_combos, key_style, chin_stickers, layout_geometry,
+// custom_grid, app_profiles, etc.) are Studio-only fields this page never
+// displays, but a Studio-exported profile can still be imported here and
+// must round-trip losslessly. So: keep the original SETTINGS-driven loop
+// byte-for-byte unchanged (guarantees identical output for every field this
+// page already covered), then append every remaining PAIRS row as a second,
+// additive pass.
 function buildExportJson(){
   const p = activeProfile();
   const prefs={};
+  const settingsKeys = new Set(SETTINGS.map(s=>s.key));
   for(const s of SETTINGS){
     if(NON_PORTABLE_PREFS.includes(s.key)) continue;
     const v = p.values[s.key];
@@ -457,8 +524,25 @@ function buildExportJson(){
     else if(s.kind==='float') prefs[s.key]={t:'f', v:Number(v)};
     else prefs[s.key]={t:'s', v:String(v)};
   }
+  // Superset pass: every ClackpadFieldMap.PAIRS row not already exported
+  // above. 'special-group' (dict_tech/dict_slang/dict_names) is skipped here
+  // because those three are already exported as plain bools by the loop
+  // above. nonPortable rows (pro_unlocked) are never exported. 'special' and
+  // 'raw' rows' values already live in pref-space as plain strings in
+  // p.values (CSV/JSON/raw-text — see field-map.js), so they export as-is.
+  for(const row of ClackpadFieldMap.PAIRS){
+    if(settingsKeys.has(row.pref)) continue;
+    if(row.kind==='special-group') continue;
+    if(row.nonPortable) continue;
+    const v = p.values[row.pref];
+    if(row.kind==='bool') prefs[row.pref]={t:'b', v:!!v};
+    else if(row.kind==='int') prefs[row.pref]={t:'i', v: parseInt(v,10)||0};
+    else if(row.kind==='float') prefs[row.pref]={t:'f', v:Number(v)};
+    else prefs[row.pref]={t:'s', v:String(v==null?'':v)};
+  }
   return { clackpad_config:1, prefs };
 }
+window.buildExportJson = buildExportJson; // exposed for verification
 
 $('#btnExport').addEventListener('click', ()=>{
   const data = buildExportJson();
@@ -483,6 +567,7 @@ $('#fileImport').addEventListener('change', e=>{
       if(!json || typeof json!=='object' || !json.prefs) throw new Error('Not a Clackpad config file.');
       const p = activeProfile();
       let applied=0, skipped=0;
+      const settingsKeys = new Set(SETTINGS.map(s=>s.key));
       for(const s of SETTINGS){
         const entry = json.prefs[s.key];
         if(!entry) continue;
@@ -491,6 +576,25 @@ $('#fileImport').addEventListener('change', e=>{
         else if(s.kind==='float') v = Number(v);
         else v = String(v);
         p.values[s.key]=v;
+        applied++;
+      }
+      // Gap-1 fix: PAIRS-only keys (not in the classic SETTINGS catalog this
+      // page renders — row_items, ctrl_combos, key_style, custom_grid,
+      // app_profiles, etc.) still need to round-trip: write them straight
+      // into p.values so a Studio-exported profile survives an import here
+      // and a later re-export unchanged, even though this page has no UI for
+      // most of them.
+      for(const row of ClackpadFieldMap.PAIRS){
+        if(settingsKeys.has(row.pref)) continue;
+        if(row.kind==='special-group') continue;
+        const entry = json.prefs[row.pref];
+        if(!entry) continue;
+        let v = entry.v;
+        if(row.kind==='bool') v = !!v;
+        else if(row.kind==='int') v = parseInt(v,10)||0;
+        else if(row.kind==='float') v = Number(v);
+        else v = String(v==null?'':v);
+        p.values[row.pref] = v;
         applied++;
       }
       skipped = Object.keys(json.prefs).length - applied;
