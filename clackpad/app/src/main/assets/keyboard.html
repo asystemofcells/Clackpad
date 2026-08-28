@@ -3676,6 +3676,98 @@ const LAYOUTS={
   colemak:{ r1:'QWFPGJLUYO', r2:'ARSTDHNEI', r3:'ZXCVBKM' }
 };
 function activeLayout(){ return LAYOUTS[CFG.layout] || LAYOUTS.qwerty; }
+
+/* ── Geometry-derived key adjacency (replaces the old hand-authored QWERTY-only
+   table). Adjacency is now computed from the SAME physical slot grid buildPortrait()
+   already lays keys out on (row1: 10 cols, row2: 9 cols, row3: 4 cols [0-3] + 3 cols
+   [6-8], mirroring buildPortrait()'s row3L/row3R 4|3 split with its col-4/5 gap for
+   the spacebar), keyed to whichever layout (qwerty/qwertz/azerty/dvorak/colemak) is
+   currently active — so autocorrect's fat-finger adjacency is correct for every
+   layout, not just QWERTY. See deriveKeyAdjacency() below. */
+function physicalSlots(){
+  const slots=[];
+  for(let c=0;c<10;c++) slots.push({row:1,col:c});
+  for(let c=0;c<9;c++)  slots.push({row:2,col:c});
+  for(let c=0;c<4;c++)  slots.push({row:3,col:c});
+  for(let c=6;c<9;c++)  slots.push({row:3,col:c});
+  return slots;
+}
+
+/* Letter occupying a given physical slot, for the CURRENTLY active character layout. */
+function layoutSlotLetter(row,col){
+  const LAY=activeLayout();
+  if(row===1) return LAY.r1[col];
+  if(row===2) return LAY.r2[col];
+  // row 3: cols 0-3 -> r3[0..3], cols 6-8 -> r3[4..6]  (matches row3L/row3R split in buildPortrait)
+  if(col<=3) return LAY.r3[col];
+  return LAY.r3[4+(col-6)];
+}
+
+// Tuned so the geometric derivation stays as close as possible to the original
+// hand-authored QWERTY table (see the diff check run when this was introduced,
+// documented in the comment block below) — DO NOT change without re-running
+// that QWERTY diff check.
+const NEIGHBOR_DIST_MULT = 1.5;
+
+let KEY_ADJ = {};
+
+/* Recomputes KEY_ADJ from the CURRENT layout + CURRENT column/row geometry
+   (COL_X_CUR/KEY_W_CUR/R1_Y/R2_Y/R3_Y/R1H_CUR/R2H_CUR/R3H_CUR — all set by
+   computeLayout(), which always runs before buildPortrait() calls this). Called
+   at the end of every buildPortrait() rebuild, so switching CFG.layout or
+   resizing the keyboard keeps the fat-finger adjacency table geometrically
+   correct without ever touching isAdjSub()/multiAdjFix()/fatFingerFix(), which
+   only ever read KEY_ADJ[letter] and don't care how it was built.
+
+   QWERTY diff-fidelity check (run against the pre-change literal table, at
+   NEIGHBOR_DIST_MULT=1.5 and this app's real default geometry — KEY_W_CUR=138,
+   COL_GAP=14 so column pitch=152, row pitch≈140 (row1→row2) / ≈136 (row2→row3)):
+   24 of 26 letters' neighbor SETS differ (p and z are byte-identical to the old
+   table); every diff is a one-row + one-column "diagonal" relationship, whose
+   distance (≈204–207px) sits right at this threshold (138×1.5=207px). Two root
+   causes, both make the new table MORE correct for THIS app's actual on-screen
+   key grid, not less — 18 letters (a,c,d,e,f,i,k,l,o,q,r,s,t,u,w,x,y plus the
+   below) are pure ADDITIONS (new gains a real diagonal neighbor the old table
+   missed); 7 letters (b,g,h,j,m,n,v) both gain and lose one:
+     1) The old table encodes real-HARDWARE QWERTY adjacency, where each row is
+        physically staggered half a key from the one above. This app's rendered
+        grid reuses the identical COL_X_CUR per column across all three rows
+        (no stagger) — see computeLayout(). So a rendered key's true diagonal
+        neighbor differs from the real-keyboard intuition the old table assumed
+        — e.g. q gains s (q sits directly above a; s, one column right of a, is
+        genuinely the nearer on-screen diagonal — the old table simply never had
+        it); w gains a+d for the same reason.
+     2) row3's on-screen split causes the LOSSES: this app renders row3 as
+        row3L "zxcv" (cols 0-3) then a 2-column spacebar gap, then row3R "bnm"
+        (cols 6-8) — see buildPortrait(). On real hardware v/b are adjacent with
+        no gap, but on THIS rendered keyboard they are ~330-460px apart —
+        nowhere near a fat-finger slip — so v loses b, b loses v/g, g loses b,
+        h loses n, j loses m, m loses j, n loses h: all seven are exactly the
+        pairs that straddle that on-screen gap, correctly excluded now.
+   Separately, the old table was itself asymmetric/inconsistent for 8 pairs —
+   e.g. it listed s→e but not e→s, a→w but not w→a (aw, dr, es, ft, gy, hu, ij,
+   ko) — an artifact of hand-authoring, not a deliberate design choice. The new
+   table is symmetric by construction (Euclidean distance is symmetric), which
+   is strictly more correct for a fat-finger lookup meant to answer "are these
+   two keys near each other" the same way in both directions. No letter's table
+   gets worse for genuinely physically-close keys; every change traces to one of
+   the causes above, not noise. See NEIGHBOR_DIST_MULT's own comment for why 1.5
+   or thereabouts (not the low end of [1.0,2.0], which would instead strip the
+   old table's ad hoc diagonals without adding the real geometric ones back). */
+function deriveKeyAdjacency(){
+  const slots = physicalSlots();
+  const rowY = {1:R1_Y+R1H_CUR/2, 2:R2_Y+R2H_CUR/2, 3:R3_Y+R3H_CUR/2};
+  slots.forEach(s=>{ s.cx = COL_X_CUR[s.col]+KEY_W_CUR/2; s.cy = rowY[s.row]; s.letter = (layoutSlotLetter(s.row,s.col)||'').toLowerCase(); });
+  const threshold = KEY_W_CUR*NEIGHBOR_DIST_MULT;
+  const adj={};
+  slots.forEach(s=>{
+    if(!s.letter) return;
+    const neighbors = slots.filter(o=>o!==s && o.letter &&
+      Math.hypot(o.cx-s.cx, o.cy-s.cy) <= threshold);
+    adj[s.letter] = neighbors.map(n=>n.letter).join('');
+  });
+  KEY_ADJ = adj;
+}
 /* Candy / Jelly recreate their reference art as-is, and that includes WHICH
    alt symbol each keycap carries: Jelly's phone-pad digits sit on W-E-R /
    S-D-F / Z-X-C with its own symbol spread, Candy keeps digits across
@@ -4917,10 +5009,10 @@ function bestCorrection(w,maxd){
   }
   return best;
 }
-/* Fat-finger correction: keyboard-adjacency map (which keys neighbour each). */
-const KEY_ADJ={q:'wa',w:'qes',e:'wrd',r:'etf',t:'ryg',y:'tuh',u:'yij',i:'uok',o:'ipl',p:'ol',
-  a:'qwsz',s:'awedxz',d:'serfcx',f:'drtgvc',g:'ftyhbv',h:'gyujbn',j:'huikmn',k:'jiolm',l:'kop',
-  z:'asx',x:'zsdc',c:'xdfv',v:'cfgb',b:'vghn',n:'bhjm',m:'njk'};
+/* Fat-finger correction: keyboard-adjacency map (which keys neighbour each).
+   KEY_ADJ itself is now declared + derived geometrically near activeLayout()
+   (see deriveKeyAdjacency()); this comment marks where the old hand-authored
+   QWERTY-only literal used to live. */
 /* Active dictionary = base English + any enabled add-on packs (CFG.dictPacks).
    Rebuilt by applyDict() whenever the packs change. The base WORDS stays roughly
    frequency-ordered (common words first); pack words are appended so they only win
@@ -10027,6 +10119,11 @@ function buildPortrait(){
   paintKeyLightOverlay(kb);
 
   repaintKeys(); checkAutoCap(); setShift(shiftOn); scalePortrait(); attachSwipeGesture(kb);
+  // Geometry (COL_X_CUR/R1_Y/etc.) and the active layout are both settled by this
+  // point, so recompute fat-finger adjacency here on every rebuild — this also
+  // covers first boot, since buildPortrait() runs synchronously at load after
+  // computeLayout() (see the boot IIFE), so KEY_ADJ is never empty before first use.
+  deriveKeyAdjacency();
 }
 
 /* ── Chin emoji stickers ──────────────────────────────────────────────────

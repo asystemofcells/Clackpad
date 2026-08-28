@@ -239,6 +239,18 @@ let sessionNoCorrect = new Set();
 let WORDS2 = [];
 let WORDS2_SET = new Set();
 
+/* isAdjSub()/bestCorrection() (inside the autocorrect sweep below) read
+   KEY_ADJ, which keyboard.html now builds at runtime via deriveKeyAdjacency()
+   — a DOM/live-geometry function (reads COL_X_CUR/R1_Y/etc., all set by
+   computeLayout(), which never runs in this headless harness) — so, same as
+   the KEY_W_CUR=100 / glideLetterCenters() stand-ins below for the glide
+   block, it is not extracted from source. Seeded here with exactly what
+   deriveKeyAdjacency() computes for CFG.layout='qwerty' at this app's real
+   default geometry (KEY_W_CUR=138, COL_GAP=14, NEIGHBOR_DIST_MULT=1.5) — see
+   the diff-fidelity comment above deriveKeyAdjacency() in keyboard.html for
+   how this compares to the old hand-authored table it replaced. */
+let KEY_ADJ = {"q":"was","w":"qeasd","e":"wrsdf","r":"etdfg","t":"ryfgh","y":"tughj","u":"yihjk","i":"uojkl","o":"ipkl","p":"ol","a":"qwszx","s":"qweadzxc","d":"wersfxcv","f":"ertdgcv","g":"rtyfhv","h":"tyugjb","j":"yuihkbn","k":"uiojlbnm","l":"iopknm","z":"asx","x":"asdzc","c":"sdfxv","v":"dfgc","b":"hjkn","n":"jklbm","m":"kln"};
+
 /* ── extracted: autocorrect core ──────────────────────────────────── */
 ${autocorrectBlock}
 
