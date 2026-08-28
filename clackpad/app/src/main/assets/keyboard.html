@@ -3676,6 +3676,238 @@ const LAYOUTS={
   colemak:{ r1:'QWFPGJLUYO', r2:'ARSTDHNEI', r3:'ZXCVBKM' }
 };
 function activeLayout(){ return LAYOUTS[CFG.layout] || LAYOUTS.qwerty; }
+
+/* ── Physical key-slot GEOMETRY (Phase 3, extended Phase 4): orthogonal to
+   activeLayout() above — activeLayout() picks WHICH letters go where,
+   activeGeometry() picks WHICH PHYSICAL SLOTS exist for them to go into.
+   'staggered' is this app's original grid: rows 1/2 already share one
+   straight per-column X table with no row-to-row offset (see COL_X_CUR
+   below), so the only "stagger" left in this rendering is row 3's split into
+   a 4-col left cluster and a 3-col right cluster around the spacebar's gap at
+   columns 4-5 (mirrors buildPortrait()'s old row3L/row3R split). 'ortho'
+   removes that gap: all 7 of row 3's letters sit on contiguous columns 0-6,
+   Planck/ortholinear-board style — a GENUINE straight-column grid, not a
+   cosmetic re-skin (buildPortrait() below actually renders letters at the new
+   column positions).
+
+   'custom' (Phase 4) is a THIRD, qualitatively different geometry: instead of
+   pulling letters from activeLayout() onto a fixed rowCols table, the row
+   STRINGS THEMSELVES carry the letters (isCustomLetters:true — see
+   geometryFromGrid()/activeCustomGrid() below), authored visually in the Web
+   Studio's Grid Editor. An invalid or missing custom grid — caught by
+   validateCustomGrid() below — falls back to GEOMETRY_STAGGERED rather than
+   ever rendering a partial/corrupt grid. */
+const GEOMETRY_STAGGERED = {
+  id:'staggered',
+  rowCols:[ [0,1,2,3,4,5,6,7,8,9], [0,1,2,3,4,5,6,7,8], [0,1,2,3,6,7,8] ], // row3: 4|3 split, gap at 4,5
+  colX:(col)=>COL_X_CUR[col]
+};
+const GEOMETRY_ORTHO = {
+  id:'ortho',
+  rowCols:[ [0,1,2,3,4,5,6,7,8,9], [0,1,2,3,4,5,6,7,8], [0,1,2,3,4,5,6] ],  // row3: contiguous 0-6, no gap
+  colX:(col)=>COL_X_ORTHO[col]
+};
+
+/* Phase 4 — validates a candidate custom grid: an array of row-strings, each
+   character either an uppercase A-Z letter or a blank space (' '), with every
+   one of the 26 letters required to appear EXACTLY once across the whole
+   array. Returns {ok:true, missing:[]} or {ok:false, reason, missing} with a
+   ready-to-display reason string (Studio's live feedback line renders it
+   verbatim, e.g. "3 letters unplaced: J,Q,X").
+
+   KEEP IN SYNC WITH web-config/shared/field-map.js's byte-for-byte copy of
+   this same function — Studio cannot execute this inline <script> directly,
+   so it runs its own copy to validate/preview a grid before ever pushing it
+   at this iframe. Both copies, plus KbConfig.customGridJson()'s equivalent
+   Kotlin check (SharedPreferences → the real IME) and HorizKeebService's use
+   of that same function, must agree on every accept/reject decision — that's
+   what guarantees an invalid grid can never reach the live typing engine from
+   any of the three entry points (Settings' raw-text field, Studio's visual
+   editor, or a hand-edited pref). */
+function validateCustomGrid(rows){
+  if(!Array.isArray(rows) || rows.length===0) return {ok:false, reason:'no rows', missing:[...('ABCDEFGHIJKLMNOPQRSTUVWXYZ')]};
+  const seen={};
+  for(const r of rows){
+    if(typeof r!=='string') return {ok:false, reason:'row not a string', missing:[]};
+    for(const ch of r){
+      if(ch===' ') continue;
+      if(!/^[A-Z]$/.test(ch)) return {ok:false, reason:`invalid character "${ch}"`, missing:[]};
+      if(seen[ch]) return {ok:false, reason:`letter ${ch} appears more than once`, missing:[]};
+      seen[ch]=true;
+    }
+  }
+  const missing=[]; for(let i=0;i<26;i++){ const L=String.fromCharCode(65+i); if(!seen[L]) missing.push(L); }
+  if(missing.length) return {ok:false, reason:`${missing.length} letters unplaced: ${missing.join(',')}`, missing};
+  return {ok:true, missing:[]};
+}
+
+/* The active custom grid IF layoutGeometry==='custom' AND CFG.customGrid
+   validates — else null, meaning the caller (activeGeometry() below) must
+   fall back to GEOMETRY_STAGGERED + activeLayout(). Never throws on a
+   malformed CFG.customGrid (e.g. not even an array); validateCustomGrid()
+   itself is defensive about shape. */
+function activeCustomGrid(){
+  const rows = CFG.customGrid;
+  const v = validateCustomGrid(rows);
+  return v.ok ? rows : null;
+}
+
+/* Turns a validated row-string array into a geometry descriptor. Unlike
+   GEOMETRY_STAGGERED/ORTHO, colCount/rowCount can be anything (Studio's Grid
+   Editor allows 1-8 rows, 1-14 columns) and ragged row lengths are padded
+   with blanks — colCount is simply the longest row. There is no colX(col)
+   method here (columns are evenly spaced across the SAME on-screen area the
+   other two geometries use — see buildPortrait()'s isCustomLetters branch,
+   which computes x/y straight from colCount/rowCount instead). */
+function geometryFromGrid(rows){
+  const colCount = Math.max(...rows.map(r=>r.length));
+  return {
+    id:'custom',
+    isCustomLetters:true,
+    rows,
+    colCount,
+    rowCount: rows.length
+  };
+}
+
+function activeGeometry(){
+  if(CFG.layoutGeometry==='ortho') return GEOMETRY_ORTHO;
+  if(CFG.layoutGeometry==='custom'){
+    const grid=activeCustomGrid();
+    if(grid) return geometryFromGrid(grid);
+    // invalid/missing grid falls through to GEOMETRY_STAGGERED below
+  }
+  return GEOMETRY_STAGGERED;
+}
+
+/* Phase 4 — buildLandPort()/buildLandPortLinear()'s split-canvas letter
+   clusters are a FIXED hardware shape (10|9|7 letters across three rows, each
+   row itself split into a left 5-ish cluster and a right cluster around the
+   center console/trackpad) — that shape doesn't flex the way portrait's
+   geometryFromGrid()-driven cell grid does (see buildPortrait()'s
+   isCustomLetters branch), so a custom grid's own row/column shape isn't
+   reproduced spatially in landscape. What IS guaranteed: every one of the
+   grid's 26 letters appears somewhere on the canvas, in the grid's own
+   row-major reading order flattened into the same 10/9/7 slot shape QWERTY
+   already uses — i.e. this canvas always renders 26 distinct letters at 26
+   fixed physical positions; which 26 letters (and their reading order) is all
+   that changes with layoutGeometry. This is an honest, documented
+   simplification, not a silent gap: a custom grid deliberately laid out very
+   differently from a 10/9/7 QWERTY-like shape will look different in
+   landscape than in portrait, but never wrong (missing/duplicate) letters and
+   never a crash. 'staggered' and 'ortho' are unaffected — both still read
+   straight from activeLayout(), exactly as before Phase 4. */
+function landscapeLetterRows(){
+  const geo=activeGeometry();
+  if(geo.isCustomLetters){
+    const flat=geo.rows.join('').split('').filter(c=>c!==' ');
+    return [flat.slice(0,10), flat.slice(10,19), flat.slice(19,26)];
+  }
+  const LAY=activeLayout();
+  return [LAY.r1.split(''), LAY.r2.split(''), LAY.r3.split('')];
+}
+
+// Tuned so the geometric derivation stays as close as possible to the original
+// hand-authored QWERTY table (see the diff check run when this was introduced,
+// documented in the comment block below) — DO NOT change without re-running
+// that QWERTY diff check against this app's REAL default geometry (rails:false,
+// keyH:1.2 — i.e. KEY_W_CUR=151, row heights 134/130/134; see computeLayout()).
+// A multiplier anywhere in ~[1.53, 2.0] reproduces the documented result below;
+// 1.5 does NOT (it silently drops ~32 diagonal neighbor-pairs app-wide) — this
+// was caught and fixed after an earlier commit shipped 1.5 while its own diff
+// analysis had been run against 1.6.
+const NEIGHBOR_DIST_MULT = 1.6;
+
+let KEY_ADJ = {};
+// KEY_ADJ is REASSIGNED (not mutated in place) inside deriveKeyAdjacency(),
+// so — unlike window.CFG/window.keyReg above — a one-time `window.KEY_ADJ=
+// KEY_ADJ` would go stale after the very first rebuild. This accessor is a
+// `function` declaration, so (like every other bare function here) it's
+// already reachable as window.getKeyAdj with no separate `window.` line
+// needed, and always returns whatever KEY_ADJ currently is.
+function getKeyAdj(){ return KEY_ADJ; }
+
+/* Recomputes KEY_ADJ from the CURRENT layout + CURRENT column/row geometry
+   (COL_X_CUR/KEY_W_CUR/R1_Y/R2_Y/R3_Y/R1H_CUR/R2H_CUR/R3H_CUR — all set by
+   computeLayout(), which always runs before buildPortrait() calls this). Called
+   at the end of every buildPortrait() rebuild, so switching CFG.layout or
+   resizing the keyboard keeps the fat-finger adjacency table geometrically
+   correct without ever touching isAdjSub()/multiAdjFix()/fatFingerFix(), which
+   only ever read KEY_ADJ[letter] and don't care how it was built.
+
+   QWERTY diff-fidelity check (run against the pre-change literal table, at
+   NEIGHBOR_DIST_MULT=1.6 and this app's REAL default geometry — rails:false so
+   KEY_W_CUR=151, COL_GAP=14 (column pitch=165); keyH defaults to 1.2 so row
+   heights are 134/130/134 and, with fretH=28, row pitch=162 (row1→row2) / 158
+   (row2→row3)): 24 of 26 letters' neighbor SETS differ (p and z are byte-
+   identical to the old table); every diff is a one-row + one-column "diagonal"
+   relationship, whose distance (≈228–231px) sits just under this threshold
+   (151×1.6=241.6px — at 1.5 the threshold is only 226.5px, just BELOW that
+   ≈228–231px diagonal distance, which is what silently excluded diagonals
+   app-wide when 1.5 briefly shipped; see the note above NEIGHBOR_DIST_MULT).
+   Two root causes, both make the new table MORE correct for THIS
+   app's actual on-screen key grid, not less — 17 letters (a,c,d,e,f,i,k,l,o,
+   q,r,s,t,u,w,x,y) are pure ADDITIONS (new gains a real diagonal neighbor the
+   old table missed); 7 letters (b,g,h,j,m,n,v) both gain and lose one:
+     1) The old table encodes real-HARDWARE QWERTY adjacency, where each row is
+        physically staggered half a key from the one above. This app's rendered
+        grid reuses the identical COL_X_CUR per column across all three rows
+        (no stagger) — see computeLayout(). So a rendered key's true diagonal
+        neighbor differs from the real-keyboard intuition the old table assumed
+        — e.g. q gains s (q sits directly above a; s, one column right of a, is
+        genuinely the nearer on-screen diagonal — the old table simply never had
+        it); w gains a+d for the same reason.
+     2) row3's on-screen split causes the LOSSES: this app renders row3 as
+        row3L "zxcv" (cols 0-3) then a 2-column spacebar gap, then row3R "bnm"
+        (cols 6-8) — see buildPortrait(). On real hardware v/b are adjacent with
+        no gap, but on THIS rendered keyboard they are ~330-460px apart —
+        nowhere near a fat-finger slip — so v loses b, b loses v/g, g loses b,
+        h loses n, j loses m, m loses j, n loses h: all seven are exactly the
+        pairs that straddle that on-screen gap, correctly excluded now.
+   Separately, the old table was itself asymmetric/inconsistent for 8 pairs —
+   e.g. it listed s→e but not e→s, a→w but not w→a (aw, dr, es, ft, gy, hu, ij,
+   ko) — an artifact of hand-authoring, not a deliberate design choice. The new
+   table is symmetric by construction (Euclidean distance is symmetric), which
+   is strictly more correct for a fat-finger lookup meant to answer "are these
+   two keys near each other" the same way in both directions. No letter's table
+   gets worse for genuinely physically-close keys; every change traces to one of
+   the causes above, not noise. See NEIGHBOR_DIST_MULT's own comment for why 1.6
+   or thereabouts (not the low end of [1.0,2.0], which would instead strip the
+   old table's ad hoc diagonals without adding the real geometric ones back).
+
+   Phase 4 — re-implemented to scan keyReg directly (each entry now carries
+   its own x/y/w/h — see mkCPkey/mkLPKey and keyCenterOf() above) instead of
+   recomputing a fresh slot table from activeGeometry().rowCols + a fixed
+   R1_Y/R2_Y/R3_Y row-height ternary. That old approach hard-assumed exactly
+   three rows at three fixed heights, which 'custom' grids (Phase 4, up to 8
+   ragged rows) break outright — reading the ACTUAL rendered keys' positions
+   instead makes this automatically correct for staggered, ortho, AND custom
+   without a third geometry-specific branch here. Same call sites, same
+   function name/signature, same output shape (KEY_ADJ[letter] = neighbor
+   letters string) — isAdjSub()/multiAdjFix()/fatFingerFix() are unaffected.
+   Re-ran the QWERTY diff-fidelity check above against THIS implementation
+   (staggered geometry, qwerty layout, NEIGHBOR_DIST_MULT=1.6): identical
+   result to the physicalSlots()-based version it replaces — every key's
+   on-screen center (x+w/2, y+h/2) is numerically identical to the old
+   col/row-table lookup for these two geometries, so the threshold comparison
+   produces the exact same neighbor sets, zero additional undocumented
+   diffs. */
+function deriveKeyAdjacency(){
+  const avgW = keyReg.length ? keyReg.reduce((s,r)=>s+(r.w||KEY_W_CUR),0)/keyReg.length : KEY_W_CUR;
+  const threshold = avgW*NEIGHBOR_DIST_MULT;
+  const letterRegs = keyReg.filter(r=>r.p && /^[a-zA-Z]$/.test(r.p));
+  const adj={};
+  letterRegs.forEach(s=>{
+    const sc=keyCenterOf(s);
+    const letter=s.p.toLowerCase();
+    const neighbors = letterRegs.filter(o=>o!==s).filter(o=>{
+      const oc=keyCenterOf(o);
+      return Math.hypot(oc.x-sc.x, oc.y-sc.y) <= threshold;
+    });
+    adj[letter] = neighbors.map(o=>o.p.toLowerCase()).join('');
+  });
+  KEY_ADJ = adj;
+}
 /* Candy / Jelly recreate their reference art as-is, and that includes WHICH
    alt symbol each keycap carries: Jelly's phone-pad digits sit on W-E-R /
    S-D-F / Z-X-C with its own symbol spread, Candy keeps digits across
@@ -3880,6 +4112,8 @@ const CFG={
   dblTapMs:300,        // double-tap detection window (ms) for alt/shift gestures
   landLayout:'console',// landscape arrangement: 'console' | 'linear'
   layout:'qwerty',     // letter layout: 'qwerty' | 'qwertz' | 'azerty' | 'dvorak' | 'colemak'
+  layoutGeometry:'staggered', // physical key-slot grid: 'staggered' (classic offset rows) | 'ortho' (straight columns) | 'custom' (user-authored grid, see customGrid)
+  customGrid:[],       // Phase 4 — user-authored row/column grid: array of row-strings, A-Z letters + blanks (' '); only used when layoutGeometry==='custom' AND validateCustomGrid() accepts it, else falls back to GEOMETRY_STAGGERED
   enterAction:'auto',  // action-key style: 'auto' (match the field) | 'search' | 'go' | 'send' | 'return'
   railShape:'round',   // side-rail edges: 'round' (curved cheeks) | 'flat' (hard edges)
   keyH:1.2,           // per-row key height multiplier (0.8–1.5; 1.2 = comfortable default)
@@ -4015,6 +4249,19 @@ const OH_UNIT=120;  // one-handed rail base width; rail = oneHandMult × this
 /* Computed per applyConfig / computeLayout(): */
 let RAIL_CUR=62, KEY_W_CUR=138, OH_W=0, KEY_AREA_L=0, KEY_AREA_W=1637;
 let COL_X_CUR=[62,214,366,518,670,822,974,1126,1278,1430];
+// COL_X_ORTHO: the same 10 column slots as COL_X_CUR, kept as its own array
+// (rather than just reading COL_X_CUR directly) so GEOMETRY_ORTHO has an
+// explicit, independently-named X table to point at — recomputed every time
+// COL_X_CUR itself is recomputed (see recomputeOrthoColumns()'s call site in
+// computeLayout() below). This app's rendered grid already shares one
+// straight per-column X across all three rows (see computeLayout()), so
+// there is currently no per-row stagger offset to strip out here — the two
+// tables are numerically identical; ortho's actual difference from staggered
+// is entirely in WHICH columns row 3 uses (see GEOMETRY_ORTHO.rowCols).
+let COL_X_ORTHO = [];
+function recomputeOrthoColumns(){
+  COL_X_ORTHO = COL_X_CUR.slice();
+}
 let R1H_CUR=112, R2H_CUR=108, R3H_CUR=112;
 let PUNC_ROW_H=0, PUNC_Y=0, SYM_ROW_H=0, SYM_Y=0, FR4_Y=0;
 let ADP_ROW_H=0, ADP_Y=0, FR_ADP_Y=0, FR_SYM_Y=0;
@@ -4091,6 +4338,7 @@ function computeLayout(){
   const usable = KBW - leftPad - rightPad;
   KEY_W_CUR = Math.floor((usable - 9*COL_GAP) / 10);
   COL_X_CUR = Array.from({length:10},(_,i)=>leftPad + i*(KEY_W_CUR+COL_GAP));
+  recomputeOrthoColumns();   // Phase 3 — GEOMETRY_ORTHO.colX reads COL_X_ORTHO; keep it in lockstep with COL_X_CUR
   KEY_AREA_L = leftPad; KEY_AREA_W = usable;
 
   R1H_CUR = Math.round(112*kh);
@@ -4126,10 +4374,20 @@ function computeLayout(){
   FR3_Y=R2_Y+R2H_CUR;
   R3_Y=FR3_Y+fh;
 
-  /* Space bar: fills the gap between col3-right and col6-left (same as reference) */
+  /* Space bar: fills the gap between col3-right and col6-left (same as reference)
+     under GEOMETRY_STAGGERED. GEOMETRY_ORTHO has no such gap — row 3's 7 letters
+     are contiguous across cols 0-6 there (see activeGeometry()) — so the space
+     bar instead takes the two columns that open up to its right (7-8), directly
+     left of Enter (col9), where nothing else is rendered; this keeps it a
+     genuine two-key-wide bar without ever overlapping a letter key. */
   const halfGap=Math.round(COL_GAP*1.3);
-  SP_X=COL_X_CUR[3]+KEY_W_CUR+halfGap;
-  SP_W=COL_X_CUR[6]-Math.round(COL_GAP*0.6)-SP_X;
+  if(CFG.layoutGeometry==='ortho'){
+    SP_X=COL_X_CUR[7];
+    SP_W=COL_X_CUR[9]-Math.round(COL_GAP*0.6)-SP_X;
+  } else {
+    SP_X=COL_X_CUR[3]+KEY_W_CUR+halfGap;
+    SP_W=COL_X_CUR[6]-Math.round(COL_GAP*0.6)-SP_X;
+  }
   SP_Y=R3_Y+4; SP_H=R3H_CUR-8;
 
   PUNC_ROW_H = CFG.puncRow ? Math.round(80*kh) : 0;
@@ -4917,10 +5175,10 @@ function bestCorrection(w,maxd){
   }
   return best;
 }
-/* Fat-finger correction: keyboard-adjacency map (which keys neighbour each). */
-const KEY_ADJ={q:'wa',w:'qes',e:'wrd',r:'etf',t:'ryg',y:'tuh',u:'yij',i:'uok',o:'ipl',p:'ol',
-  a:'qwsz',s:'awedxz',d:'serfcx',f:'drtgvc',g:'ftyhbv',h:'gyujbn',j:'huikmn',k:'jiolm',l:'kop',
-  z:'asx',x:'zsdc',c:'xdfv',v:'cfgb',b:'vghn',n:'bhjm',m:'njk'};
+/* Fat-finger correction: keyboard-adjacency map (which keys neighbour each).
+   KEY_ADJ itself is now declared + derived geometrically near activeLayout()
+   (see deriveKeyAdjacency()); this comment marks where the old hand-authored
+   QWERTY-only literal used to live. */
 /* Active dictionary = base English + any enabled add-on packs (CFG.dictPacks).
    Rebuilt by applyDict() whenever the packs change. The base WORDS stays roughly
    frequency-ordered (common words first); pack words are appended so they only win
@@ -9037,6 +9295,22 @@ window.applyTrackpadColorway=applyTrackpadColorway;
 window.applyTrackballChrome=applyTrackballChrome;
 window.applyColors=applyColors;
 window.applyConfig=applyConfig;
+// Phase 4 test/diagnostics hooks — `const CFG`/`const keyReg` at top-of-script
+// scope are ordinary lexical bindings, NOT properties of `window` (unlike the
+// bare `function` declarations exposed throughout this file, which the
+// classic-script global scope DOES attach to `window` automatically — that's
+// why applyConfig/activeGeometry/deriveKeyAdjacency/keyCenterOf are already
+// reachable as window.<name> with no explicit line here, but CFG/keyReg never
+// were). Both are mutated in place (Object.assign(CFG,cfg) in applyConfig;
+// keyReg.length=0 + push in buildPortrait/buildLandPort[Linear]), never
+// reassigned wholesale, so a one-time `window.CFG=CFG`/`window.keyReg=keyReg`
+// here stays live for the life of the page — this is what a host (the Studio
+// preview iframe, an automated Playwright check) needs to read back
+// CFG.layoutGeometry/CFG.customGrid or keyReg's rendered letters/positions
+// after an applyConfig() call, exactly as the design spec's own acceptance
+// criteria assume is possible.
+window.CFG=CFG;
+window.keyReg=keyReg;
 /* Live glyph-brightness override (used by the ambient-light sensor in the IME
    service). Clamped to 0.3–1.0. Does not persist; CFG.glyphBright is the base. */
 function setGlyphBright(v){
@@ -9308,7 +9582,7 @@ function mkCPkey(opt){
         d.setAttribute('aria-label', charLabel(cased));
       }
     };
-    reg={el:d,p:p,a:a,x:x,row:row,col:col,slot:slot,isPunc:!!isPunc,isSym:!!isSym,altEl:altEl,
+    reg={el:d,p:p,a:a,x:x,y:y,w:w,h:h,row:row,col:col,slot:slot,isPunc:!!isPunc,isSym:!!isSym,altEl:altEl,
       paintFaces:paintFaces,
       setGlyph:(g,emoji)=>{ d.classList.toggle('glyph',!!emoji);
         if(keyMode==='letters'&&!emoji){ paintFaces(); }
@@ -9927,28 +10201,70 @@ function buildPortrait(){
     });
   }
 
-  /* ── key rows (letters follow the selected layout: qwerty / qwertz / azerty) ── */
+  /* ── key rows: letters follow the selected character layout (activeLayout() —
+     qwerty/qwertz/azerty/dvorak/colemak) laid out on the selected PHYSICAL grid
+     (activeGeometry() — staggered/ortho, Phase 3). Alt symbols are keyed by each
+     letter's OWN position within its row (idx), not by physical column, so a
+     letter keeps the same alt symbol regardless of which grid it renders on —
+     for row 3 under 'staggered' this reproduces the exact original per-column
+     sym3a/sym3b split (idx 0-3 -> sym3a, idx 4-6 -> sym3b, matching the old
+     row3L/row3R forEach exactly; 'ortho' extends the same per-letter mapping to
+     the newly-contiguous columns). ── */
   const LAY=activeLayout();
-  const row1=LAY.r1.split('');
-  const num ='1234567890'.split('');
-  row1.forEach((c,i)=>kb.appendChild(mkCPkey({x:COL_X_CUR[i],y:R1_Y,w:KEY_W_CUR,h:R1H_CUR,p:c,a:altFor(c,num[i]),right:i>=5,row:1,col:i,slot:slot++})));
-
-  const row2=LAY.r2.split('');
-  const sym2='@#$_&-+()/'.split('');
-  row2.forEach((c,i)=>kb.appendChild(mkCPkey({x:COL_X_CUR[i],y:R2_Y,w:KEY_W_CUR,h:R2H_CUR,p:c,a:altFor(c,sym2[i]),right:i>=5,row:2,col:i,slot:slot++})));
+  const geo=activeGeometry();
+  if(geo.isCustomLetters){
+    // Phase 4 — custom grid: the row strings themselves ARE the letters (no
+    // activeLayout() pull, no alt-symbol table — a hand-authored grid has no
+    // natural "row position -> digit/punct" mapping the way QWERTY's row1/2/3
+    // do, so custom-grid keys simply carry no alt glyph). Evenly divide the
+    // SAME on-screen area the staggered/ortho geometries occupy (the 10-col
+    // row1's span left-right, R1_Y's top to R3_Y+R3H_CUR's bottom) across
+    // geo.rowCount x geo.colCount cells — ragged/short rows just leave their
+    // trailing cells blank, matching the ' '-padding convention the grid
+    // strings themselves already use.
+    const areaX0=COL_X_CUR[0], areaX1=COL_X_CUR[9]+KEY_W_CUR;
+    const areaY0=R1_Y, areaY1=R3_Y+R3H_CUR;
+    const colW=(areaX1-areaX0)/geo.colCount, rowH=(areaY1-areaY0)/geo.rowCount;
+    geo.rows.forEach((rowStr,ri)=>{
+      for(let col=0; col<rowStr.length; col++){
+        const c=rowStr[col];
+        if(c===' ') continue;
+        kb.appendChild(mkCPkey({x:areaX0+col*colW, y:areaY0+ri*rowH, w:colW, h:rowH,
+          p:c, right:col>=geo.colCount/2, row:ri+1, col, slot:slot++}));
+      }
+    });
+  } else {
+    const letterRows=[LAY.r1.split(''), LAY.r2.split(''), LAY.r3.split('')];
+    const altTables=[
+      '1234567890'.split(''),        // row1, by letter position (== column: row1 never has a gap)
+      '@#$_&-+()/'.split(''),        // row2, by letter position (== column: row2 never has a gap)
+      ['*','"',"'",'!',':',';','?']  // row3, by letter position — sym3a (old idx 0-3) then sym3b (old idx 4-6)
+    ];
+    const rowY=[R1_Y,R2_Y,R3_Y], rowH=[R1H_CUR,R2H_CUR,R3H_CUR];
+    geo.rowCols.forEach((cols,ri)=>{
+      const rowNum=ri+1, letters=letterRows[ri], alts=altTables[ri];
+      cols.forEach((col,idx)=>{
+        const c=letters[idx];
+        kb.appendChild(mkCPkey({x:geo.colX(col),y:rowY[ri],w:KEY_W_CUR,h:rowH[ri],
+          p:c,a:altFor(c,alts[idx]),right:col>=5,row:rowNum,col,slot:slot++}));
+      });
+    });
+  }
+  // Backspace/Enter always anchor to the physical rightmost column (COL_X_CUR[9])
+  // at the row2/row3 heights, regardless of layoutGeometry — this is the SAME
+  // value GEOMETRY_STAGGERED/ORTHO's own colX(9) already returned (COL_X_ORTHO
+  // is always a straight copy of COL_X_CUR — see recomputeOrthoColumns()), so
+  // this is a no-op change for those two, and the fix that lets a 'custom'
+  // geometry (which has no colX() method — it's isCustomLetters, not a
+  // column-indexed grid) place these two function keys at all.
   kb.appendChild(mkCPkey({x:COL_X_CUR[9],y:R2_Y,w:KEY_W_CUR,h:R2H_CUR,fn:BKSP,icon:BKICON,right:true}));
-
-  const r3=LAY.r3.split('');
-  const row3L=r3.slice(0,4), row3R=r3.slice(4,7);
-  const sym3a=['*','"',"'",'!'], sym3b=[':',';','?'];
-  row3L.forEach((c,i)=>kb.appendChild(mkCPkey({x:COL_X_CUR[i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:altFor(c,sym3a[i]),row:3,col:i,slot:slot++})));
   // full-width spacebar — pull RIGHT inserts a comma, pull LEFT inserts a period
-  // (the swipe gesture is handled in mkCPkey's fire()).
+  // (the swipe gesture is handled in mkCPkey's fire()). SP_X/SP_W already account
+  // for the active geometry (see computeLayout()'s space-bar comment).
   const spKeyEl=mkCPkey({x:SP_X,y:SP_Y,w:SP_W,h:SP_H,fn:'space'});
   kb.appendChild(spKeyEl);
   attachSpaceSlide(spKeyEl,kb,{x:SP_X,y:SP_Y,w:SP_W,h:SP_H});   // cap slides aside to reveal the accent well
   updateSpaceGlyphs();   // 6e — optional etched status glyphs survive every rebuild
-  row3R.forEach((c,i)=>kb.appendChild(mkCPkey({x:COL_X_CUR[6+i],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,p:c,a:altFor(c,sym3b[i]),right:true,row:3,col:6+i,slot:slot++})));
   kb.appendChild(mkCPkey({x:COL_X_CUR[9],y:R3_Y,w:KEY_W_CUR,h:R3H_CUR,fn:ENTER,icon:ENTERICON,right:true}));
 
   /* CAPS-lock LED tab — flush under the spacebar, centred on it, hanging into
@@ -10027,6 +10343,11 @@ function buildPortrait(){
   paintKeyLightOverlay(kb);
 
   repaintKeys(); checkAutoCap(); setShift(shiftOn); scalePortrait(); attachSwipeGesture(kb);
+  // Geometry (COL_X_CUR/R1_Y/etc.) and the active layout are both settled by this
+  // point, so recompute fat-finger adjacency here on every rebuild — this also
+  // covers first boot, since buildPortrait() runs synchronously at load after
+  // computeLayout() (see the boot IIFE), so KEY_ADJ is never empty before first use.
+  deriveKeyAdjacency();
 }
 
 /* ── Chin emoji stickers ──────────────────────────────────────────────────
@@ -12342,16 +12663,26 @@ function buildLandPortLinear(){
   })();
   cv.appendChild(lpAltBtn);
 
-  let slot=0; const R1N='1234567890'.split(''), R2S='@#$_&-+()/'.split('');
-  ['Q','W','E','R','T'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lxk(i),y:R1Y,w:KWL,h:R1HL,p:c,a:R1N[i],row:1,col:i,slot:slot++})));
-  ['A','S','D','F','G'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lxk(i),y:R2Y,w:KWL,h:R2HL,p:c,a:R2S[i],row:2,col:i,slot:slot++})));
-  ['Z','X','C','V'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lxk(i),y:R3Y,w:KWL,h:R3HL,p:c,a:['*','"',"'",'!'][i],row:3,col:i,slot:slot++})));
+  // Letters follow activeLayout() (qwerty/qwertz/azerty/dvorak/colemak) — this used
+  // to be a hardcoded QWERTY-only literal regardless of CFG.layout (see the matching
+  // fix in buildLandPort() below). The left/right 5|5, 5|4, 4|3 cluster split itself
+  // doesn't depend on activeGeometry(): this canvas's two halves already render each
+  // row on one straight per-half column pitch (lxk/rxk) with no row-to-row stagger,
+  // so there's no "gap" here for GEOMETRY_ORTHO to remove the way there is in
+  // buildPortrait()'s single continuous row 3 — 'staggered' and 'ortho' render this
+  // canvas identically.
+  let slot=0;
+  const [r1,r2,r3]=landscapeLetterRows();   // Phase 4 — activeLayout() for staggered/ortho, flattened customGrid for 'custom'
+  const R1N='1234567890'.split(''), R2S='@#$_&-+()/'.split('');
+  r1.slice(0,5).forEach((c,i)=>cv.appendChild(mkLPKey({x:lxk(i),y:R1Y,w:KWL,h:R1HL,p:c,a:R1N[i],row:1,col:i,slot:slot++})));
+  r2.slice(0,5).forEach((c,i)=>cv.appendChild(mkLPKey({x:lxk(i),y:R2Y,w:KWL,h:R2HL,p:c,a:R2S[i],row:2,col:i,slot:slot++})));
+  r3.slice(0,4).forEach((c,i)=>cv.appendChild(mkLPKey({x:lxk(i),y:R3Y,w:KWL,h:R3HL,p:c,a:['*','"',"'",'!'][i],row:3,col:i,slot:slot++})));
   cv.appendChild(mkLPKey({x:lxk(4),y:R3Y,w:KWL,h:R3HL,fn:'space',col:3}));
-  ['Y','U','I','O','P'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rxk(i),y:R1Y,w:KWL,h:R1HL,p:c,a:R1N[5+i],row:1,col:5+i,slot:slot++,right:true})));
-  ['H','J','K','L'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rxk(i),y:R2Y,w:KWL,h:R2HL,p:c,a:R2S[5+i],row:2,col:5+i,slot:slot++,right:true})));
+  r1.slice(5).forEach((c,i)=>cv.appendChild(mkLPKey({x:rxk(i),y:R1Y,w:KWL,h:R1HL,p:c,a:R1N[5+i],row:1,col:5+i,slot:slot++,right:true})));
+  r2.slice(5).forEach((c,i)=>cv.appendChild(mkLPKey({x:rxk(i),y:R2Y,w:KWL,h:R2HL,p:c,a:R2S[5+i],row:2,col:5+i,slot:slot++,right:true})));
   cv.appendChild(mkLPKey({x:rxk(4),y:R2Y,w:KWL,h:R2HL,fn:BKSP,icon:BKICON,right:true}));
   cv.appendChild(mkLPKey({x:rxk(0),y:R3Y,w:KWL,h:R3HL,fn:'space',right:true,col:6}));
-  ['B','N','M'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rxk(1+i),y:R3Y,w:KWL,h:R3HL,p:c,a:[':',';','?'][i],row:3,col:6+i,slot:slot++,right:true})));
+  r3.slice(4).forEach((c,i)=>cv.appendChild(mkLPKey({x:rxk(1+i),y:R3Y,w:KWL,h:R3HL,p:c,a:[':',';','?'][i],row:3,col:6+i,slot:slot++,right:true})));
   cv.appendChild(mkLPKey({x:rxk(4),y:R3Y,w:KWL,h:R3HL,fn:ENTER,icon:ENTERICON,right:true}));
 
   lpStripEl=document.createElement('div'); lpStripEl.className='lport-strip';
@@ -12390,6 +12721,19 @@ function buildLandPortLinear(){
   repaintKeys(); checkAutoCap(); setShift(shiftOn);
   updateLandStrip(); updateLandClickBox();
   fit.appendChild(cv); attachLandSwipeDelete(cv); scaleLandPort();
+  // Geometry (COL_X_CUR/R1_Y/etc.) and the active layout are both settled well
+  // before this point (computeLayout() runs unconditionally at module load —
+  // see the boot IIFE — before either landscape build path can ever run), so
+  // recompute fat-finger adjacency here too, same as buildPortrait() does at
+  // its own end. Without this, KEY_ADJ stayed permanently {} for the lifetime
+  // of any landscape-typing session: HorizKeebService tears down and rebuilds
+  // a fresh WebView on every rotation, and this function (like buildPortrait())
+  // can run directly at boot via the mode=landport IIFE branch, never passing
+  // through applyConfig() at all. This derivation reads portrait geometry and
+  // activeLayout(), not any landport-local layout variables, so it is correct
+  // here regardless of the separate, pre-existing, out-of-scope hardcoded-
+  // QWERTY-letters issue in this function's own key rendering above.
+  deriveKeyAdjacency();
 }
 
 function buildLandPort(){
@@ -12601,33 +12945,42 @@ function buildLandPort(){
     cv.appendChild(fr);
   });
 
-  /* ── key rows ── */
+  /* ── key rows: letters follow activeLayout() (qwerty/qwertz/azerty/dvorak/
+     colemak) — see the matching comment in buildLandPortLinear() above for why
+     this used to be a hardcoded QWERTY-only literal regardless of CFG.layout,
+     and why the left/right cluster split doesn't itself depend on
+     activeGeometry() (this canvas has no row-3 stagger/gap to remove — each
+     row already sits on one straight per-half column pitch). ── */
   let slot=0;
+  const [r1,r2,r3]=landscapeLetterRows();   // Phase 4 — activeLayout() for staggered/ortho, flattened customGrid for 'custom'
   const R1N='1234567890'.split('');
   const R2S='@#$_&-+()/'.split('');
-  // Row 1: Q-T / Y-P
-  ['Q','W','E','R','T'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lx(i,KW5),y:R1Y,w:KW5,h:R1HL,p:c,a:R1N[i],row:1,col:i,slot:slot++})));
-  ['Y','U','I','O','P'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rx(i,KW5),y:R1Y,w:KW5,h:R1HL,p:c,a:R1N[5+i],row:1,col:5+i,slot:slot++,right:true})));
-  // Row 2: A-G / H-L + Bksp
-  ['A','S','D','F','G'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lx(i,KW5),y:R2Y,w:KW5,h:R2HL,p:c,a:R2S[i],row:2,col:i,slot:slot++})));
-  ['H','J','K','L'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rx(i,KW5),y:R2Y,w:KW5,h:R2HL,p:c,a:R2S[5+i],row:2,col:5+i,slot:slot++,right:true})));
+  // Row 1: cols 0-4 / 5-9
+  r1.slice(0,5).forEach((c,i)=>cv.appendChild(mkLPKey({x:lx(i,KW5),y:R1Y,w:KW5,h:R1HL,p:c,a:R1N[i],row:1,col:i,slot:slot++})));
+  r1.slice(5).forEach((c,i)=>cv.appendChild(mkLPKey({x:rx(i,KW5),y:R1Y,w:KW5,h:R1HL,p:c,a:R1N[5+i],row:1,col:5+i,slot:slot++,right:true})));
+  // Row 2: cols 0-4 / 5-8 + Bksp
+  r2.slice(0,5).forEach((c,i)=>cv.appendChild(mkLPKey({x:lx(i,KW5),y:R2Y,w:KW5,h:R2HL,p:c,a:R2S[i],row:2,col:i,slot:slot++})));
+  r2.slice(5).forEach((c,i)=>cv.appendChild(mkLPKey({x:rx(i,KW5),y:R2Y,w:KW5,h:R2HL,p:c,a:R2S[5+i],row:2,col:5+i,slot:slot++,right:true})));
   cv.appendChild(mkLPKey({x:rx(4,KW5),y:R2Y,w:KW5,h:R2HL,fn:BKSP,icon:BKICON,right:true}));
-  // Row 3 left: Z X C V + SPACE (space is the 5th key, inner edge — per reference)
-  ['Z','X','C','V'].forEach((c,i)=>cv.appendChild(mkLPKey({x:lx(i,KW5),y:R3Y,w:KW5,h:R3HL,p:c,a:['*','"',"'",'!'][i],row:3,col:i,slot:slot++})));
-  // Space carries V's own column (col:3) rather than a sequential col:4, so
-  // key styles with per-column art (jelly's smile-arc) give it the exact
-  // same shape as its neighbour instead of inventing a bespoke space shape.
+  // Row 3 left: 4 letters + SPACE (space is the 5th key, inner edge — per reference)
+  r3.slice(0,4).forEach((c,i)=>cv.appendChild(mkLPKey({x:lx(i,KW5),y:R3Y,w:KW5,h:R3HL,p:c,a:['*','"',"'",'!'][i],row:3,col:i,slot:slot++})));
+  // Space carries the 4th letter's own column (col:3) rather than a sequential
+  // col:4, so key styles with per-column art (jelly's smile-arc) give it the
+  // exact same shape as its neighbour instead of inventing a bespoke space shape.
   cv.appendChild(mkLPKey({x:lx(4,KW5),y:R3Y,w:KW5,h:R3HL,fn:'space',col:3}));
-  // Row 3 right: SPACE (inner edge, mirrors the left) + B N M + Enter — carries
-  // B's column (col:6) for the same reason.
+  // Row 3 right: SPACE (inner edge, mirrors the left) + 3 letters + Enter —
+  // carries the first of those letters' column (col:6) for the same reason.
   cv.appendChild(mkLPKey({x:rx(0,KW5),y:R3Y,w:KW5,h:R3HL,fn:'space',right:true,col:6}));
-  ['B','N','M'].forEach((c,i)=>cv.appendChild(mkLPKey({x:rx(1+i,KW5),y:R3Y,w:KW5,h:R3HL,p:c,a:[':',';','?'][i],row:3,col:6+i,slot:slot++,right:true})));
+  r3.slice(4).forEach((c,i)=>cv.appendChild(mkLPKey({x:rx(1+i,KW5),y:R3Y,w:KW5,h:R3HL,p:c,a:[':',';','?'][i],row:3,col:6+i,slot:slot++,right:true})));
   cv.appendChild(mkLPKey({x:rx(4,KW5),y:R3Y,w:KW5,h:R3HL,fn:ENTER,icon:ENTERICON,right:true}));
 
   repaintKeys(); checkAutoCap(); setShift(shiftOn);
   updateLandStrip(); updateLandClickBox();
   fit.appendChild(cv); attachLandSwipeDelete(cv);
   scaleLandPort();
+  // See the matching comment in buildLandPortLinear() above — same fix, same
+  // reasoning. This is the console (non-linear) landscape build path.
+  deriveKeyAdjacency();
 }
 
 /* ── landscape centre-console strip + cluster ───────────────────── */
@@ -12822,7 +13175,7 @@ function mkLPKey(opt){
     else if(p) d.setAttribute('aria-label', charLabel(p)); }
   let reg=null;
   if(!fn&&p){
-    reg={el:d,p:p,a:a,x:x,row:row,col:col,slot:slot,isPunc:false,isSym:false,
+    reg={el:d,p:p,a:a,x:x,y:y,w:w,h:h,row:row,col:col,slot:slot,isPunc:false,isSym:false,
       setGlyph:(g,emoji)=>{ if(span) span.textContent=g; d.classList.toggle('glyph',!!emoji);
         // P4.1 — keep the label matching whatever's actually displayed as this
         // shared button gets repainted for letters/sym/emoji modes (mirrors
@@ -13122,9 +13475,8 @@ function nearestKeyAt(cx,cy){
   let best=null,bestD=Infinity;
   for(const reg of keyReg){
     if(reg.isPunc||reg.isSym) continue;
-    const kcy=reg.row===1?R1_Y+R1H_CUR/2:reg.row===2?R2_Y+R2H_CUR/2:R3_Y+R3H_CUR/2;
-    const kcx=reg.x+KEY_W_CUR/2;
-    const d=Math.hypot(cx-kcx,cy-kcy);
+    const kc=keyCenterOf(reg);
+    const d=Math.hypot(cx-kc.x,cy-kc.y);
     if(d<bestD){bestD=d;best=reg;}
   }
   return (bestD<KEY_W_CUR*1.1)?best:null;
@@ -13134,10 +13486,19 @@ function nearestKeyAt(cx,cy){
    crossed-key letter sequence, which committed confident nonsense ("dry" for
    almost any right-down stroke). Now the SHAPE of the finger path is compared
    against each candidate word's ideal polyline through its key centres, blended
-   with letter coverage and a word-frequency prior. */
+   with letter coverage and a word-frequency prior.
+
+   Phase 4 — generalized off the old fixed 3-row row===1/2/3 ternary (which
+   assumed exactly the staggered/ortho geometries' three fixed row heights) to
+   read reg.y/reg.w/reg.h directly: mkCPkey/mkLPKey now stamp those straight
+   from the same x/y/w/h the caller (buildPortrait's staggered/ortho/custom
+   branches, or buildLandPort[Linear]'s per-row loop) used to place the key, so
+   this works unchanged for any row/column shape — staggered, ortho, or an
+   arbitrary custom grid with ragged row counts/heights. Falls back to
+   KEY_W_CUR/0 only for a reg that somehow lacks w/h (defensive, should not
+   happen post-Phase-4). */
 function keyCenterOf(reg){
-  const kcy=reg.row===1?R1_Y+R1H_CUR/2:reg.row===2?R2_Y+R2H_CUR/2:R3_Y+R3H_CUR/2;
-  return {x:reg.x+KEY_W_CUR/2,y:kcy};
+  return {x:reg.x+(reg.w||KEY_W_CUR)/2, y:(reg.y||0)+(reg.h||0)/2};
 }
 function glideLetterCenters(){
   const m={};

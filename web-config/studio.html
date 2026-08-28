@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clackpad Studio</title>
+<style>
+/* Design tokens + a handful of component classes (.btn, .section*, .toast,
+   .status, the toggle switch, the range slider, the color swatches) copied
+   verbatim from web-config/index.html's <style> block, per the Phase 1 spec's
+   "reuse index.html's header.top/.wrap CSS tokens verbatim" instruction. */
+:root{
+  --bg:#0f0f14; --bg2:#16161d; --panel:#1c1c26; --panel2:#22222e;
+  --line:#2c2c3a; --text:#eceef2; --sub:#9497a6; --accent:#8e7bff;
+  --accent2:#5aa0ff; --good:#36c58f; --bad:#ff6b7a; --shadow:rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:radial-gradient(1200px 600px at 20% -10%, #201e33 0%, var(--bg) 55%) fixed, var(--bg);
+  color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  min-height:100vh;
+}
+a{color:var(--accent2)}
+.wrap{max-width:1320px;margin:0 auto;padding:18px 18px 60px}
+
+header.top{
+  position:sticky; top:0; z-index:30; backdrop-filter:blur(10px);
+  background:rgba(15,15,20,.86); border-bottom:1px solid var(--line);
+}
+.top-inner{max-width:1320px;margin:0 auto;padding:12px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:.2px}
+.brand .dot{width:11px;height:11px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 0 14px var(--accent)}
+.brand small{color:var(--sub);font-weight:500;font-size:12px;margin-left:4px}
+.brand a.swap{color:var(--sub);font-size:12px;font-weight:600;text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:5px 9px;margin-left:6px}
+.brand a.swap:hover{border-color:var(--accent);color:var(--text)}
+
+select, input[type=text]{
+  background:var(--panel2); color:var(--text); border:1px solid var(--line);
+  border-radius:9px; padding:8px 10px; font-size:13.5px; outline:none;
+}
+select:focus, input[type=text]:focus{border-color:var(--accent)}
+
+.btn{
+  border:1px solid var(--line); background:var(--panel2); color:var(--text);
+  border-radius:9px; padding:8px 12px; font-size:13px; font-weight:600;
+  cursor:pointer; transition:.15s; white-space:nowrap;
+}
+.btn:hover{border-color:var(--accent); color:#fff}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;color:#fff}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger:hover{border-color:var(--bad);color:var(--bad)}
+.btn.ghost{background:transparent}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn:disabled:hover{border-color:var(--line);color:var(--text)}
+.btn.small{padding:5px 9px;font-size:12px}
+input[type=file]{display:none}
+
+.toolrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+.status{
+  font-size:12.5px;color:var(--sub);display:flex;align-items:center;gap:8px;min-height:18px;
+}
+.status.ok{color:var(--good)}
+.status.err{color:var(--bad)}
+
+.section{
+  background:var(--panel); border:1px solid var(--line); border-radius:14px;
+  margin:14px 0; overflow:hidden;
+}
+.section-head{
+  padding:13px 16px; display:flex; align-items:center; justify-content:space-between;
+}
+.section-head h2{font-size:13.5px;margin:0;font-weight:700;letter-spacing:.2px}
+.section-body{padding:4px 16px 16px;display:flex;flex-direction:column;gap:12px}
+
+.row{
+  display:flex; align-items:center; justify-content:space-between; gap:18px;
+  padding:11px 0; border-top:1px solid var(--line);
+}
+.row:first-child{border-top:none}
+.row .lbl{font-size:13px;font-weight:600}
+.row .lbl .key{display:block;color:var(--sub);font-weight:500;font-size:10.5px;margin-top:2px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.ctl{display:flex;align-items:center;gap:10px;flex-shrink:0}
+
+/* toggle switch */
+.switch{position:relative;width:44px;height:26px;flex-shrink:0}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch .track{
+  position:absolute;inset:0;background:#33333f;border-radius:999px;cursor:pointer;transition:.18s;
+  border:1px solid var(--line);
+}
+.switch .knob{
+  position:absolute;top:2px;left:2px;width:20px;height:20px;background:#cfd0d8;border-radius:50%;
+  transition:.18s;box-shadow:0 1px 3px var(--shadow);
+}
+.switch input:checked + .track{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent}
+.switch input:checked + .track .knob{transform:translateX(18px);background:#fff}
+
+.slider-ctl{display:flex;align-items:center;gap:10px;min-width:170px}
+input[type=range]{
+  -webkit-appearance:none;appearance:none;width:120px;height:4px;border-radius:99px;
+  background:var(--line);outline:none;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));cursor:pointer;border:2px solid #16161d;
+}
+input[type=range]::-moz-range-thumb{
+  width:16px;height:16px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));
+  cursor:pointer;border:2px solid #16161d;
+}
+.slider-val{font-size:12px;color:var(--sub);width:36px;text-align:right;font-variant-numeric:tabular-nums}
+
+.swatches{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.swatch{
+  width:26px;height:26px;border-radius:50%;border:2px solid var(--line);cursor:pointer;
+  position:relative;transition:.15s;flex-shrink:0;
+}
+.swatch:hover{transform:scale(1.1)}
+.swatch.on{border-color:#fff;box-shadow:0 0 0 2px var(--accent)}
+
+.toast{
+  position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);
+  background:var(--panel2);border:1px solid var(--line);color:var(--text);
+  padding:10px 18px;border-radius:10px;font-size:13px;font-weight:600;
+  box-shadow:0 8px 30px var(--shadow); opacity:0; pointer-events:none; transition:.25s; z-index:100;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.err{border-color:var(--bad);color:var(--bad)}
+.toast.ok{border-color:var(--good);color:var(--good)}
+
+/* ── Studio-specific layout (new, not from index.html) ───────────────── */
+.studio-wrap{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:18px;align-items:start}
+@media (max-width:900px){ .studio-wrap{grid-template-columns:1fr} }
+
+.preview-pane{
+  position:sticky; top:78px;
+  background:var(--panel); border:1px solid var(--line); border-radius:16px;
+  padding:14px; display:flex; flex-direction:column; gap:10px; align-items:center;
+}
+.preview-frame-shell{
+  width:100%; max-width:360px; aspect-ratio:9/16.4; border-radius:14px; overflow:hidden;
+  border:1px solid var(--line); background:#000; position:relative;
+}
+#kbPreview{ width:100%; height:100%; border:0; display:block; background:#000; }
+.preview-hint{font-size:11.5px;color:var(--sub);text-align:center;line-height:1.5}
+.preview-loading{
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  color:var(--sub); font-size:12.5px; background:#000; transition:opacity .2s;
+}
+.preview-loading.hide{opacity:0; pointer-events:none}
+
+.tabbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+.tabbtn{
+  border:1px solid var(--line); background:var(--panel2); color:var(--sub);
+  border-radius:9px; padding:8px 13px; font-size:12.5px; font-weight:700;
+  cursor:pointer; transition:.15s;
+}
+.tabbtn:hover{color:var(--text)}
+.tabbtn.on{color:#fff;border-color:transparent;background:linear-gradient(135deg,var(--accent),var(--accent2))}
+.tabpanel{display:none}
+.tabpanel.on{display:block}
+
+/* visual picker: cards, not <select> dropdowns */
+.pickrow{display:flex;flex-wrap:wrap;gap:8px}
+.pickcard{
+  border:1.5px solid var(--line); background:var(--panel2); color:var(--text);
+  border-radius:11px; padding:9px 12px; font-size:12.5px; font-weight:600;
+  cursor:pointer; transition:.15s; min-width:74px; text-align:center;
+}
+.pickcard:hover{border-color:var(--accent2)}
+.pickcard.on{border-color:var(--accent);background:linear-gradient(135deg,rgba(142,123,255,.22),rgba(90,160,255,.16));color:#fff;box-shadow:0 0 0 1px var(--accent) inset}
+.pickcard .sw{width:20px;height:20px;border-radius:50%;display:inline-block;vertical-align:middle;margin-right:7px;border:1px solid rgba(255,255,255,.25)}
+
+.field-note{font-size:11.5px;color:var(--sub);line-height:1.5;margin:0}
+
+/* chip list (function row editor) */
+.chiplist{display:flex;flex-wrap:wrap;gap:8px;min-height:38px;padding:8px;border:1px dashed var(--line);border-radius:11px}
+.chip{
+  display:flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);
+  border-radius:999px;padding:6px 10px 6px 12px;font-size:12.5px;font-weight:600;cursor:grab;user-select:none;
+}
+.chip.dragging{opacity:.4}
+.chip.invalid{border-color:var(--bad);color:var(--bad)}
+.chip .x{cursor:pointer;color:var(--sub);font-weight:700;line-height:1;padding:2px}
+.chip .x:hover{color:var(--bad)}
+.addtoks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.addtok{
+  border:1px dashed var(--line);background:transparent;color:var(--sub);border-radius:999px;
+  padding:5px 10px;font-size:12px;cursor:pointer;
+}
+.addtok:hover{border-color:var(--accent2);color:var(--text)}
+.addtok:disabled{opacity:.35;cursor:not-allowed}
+
+/* ctrl-map grid */
+.ctrlgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.ctrlrow{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:6px 8px}
+.ctrlrow .ltr{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;width:16px;text-align:center;color:var(--sub)}
+.ctrlrow select{flex:1;min-width:0;font-size:12px;padding:5px 6px}
+
+/* snippets table */
+.snippet-row{display:grid;grid-template-columns:1fr 1.6fr auto;gap:8px;align-items:center;margin-bottom:8px}
+.snippet-row input[type=text]{width:100%}
+.appprofile-row{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;margin-bottom:8px}
+.appprofile-row input[type=text]{width:100%}
+.appprofile-color{width:40px;height:32px;border-radius:7px;border:1px solid var(--line);background:none;padding:2px;cursor:pointer}
+
+/* sticker position pad */
+.stickerpad{
+  position:relative; width:100%; aspect-ratio:1637/220; background:var(--panel2);
+  border:1px solid var(--line); border-radius:10px; overflow:hidden; touch-action:none;
+}
+.stickerpad .dot{
+  position:absolute; transform:translate(-50%,-50%); font-size:22px; line-height:1;
+  cursor:grab; user-select:none; filter:drop-shadow(0 1px 2px rgba(0,0,0,.6));
+}
+.stickerpad .dot:active{cursor:grabbing}
+.sticker-row{display:grid;grid-template-columns:34px 1fr 1fr 1fr 1fr auto;gap:6px;align-items:center;margin-top:6px;font-size:11.5px}
+.sticker-row input[type=number]{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:4px 5px;font-size:11.5px}
+.sticker-emoji{font-size:20px;text-align:center}
+
+/* Phase 4 — Grid Editor (custom row/column layout) */
+.gridwrap{display:flex;flex-direction:column;gap:12px}
+.gridsize-row{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.gridsize-row label{font-size:12px;color:var(--sub);display:flex;align-items:center;gap:6px;font-weight:600}
+.gridsize-row input[type=number]{width:58px}
+.gridtable{display:inline-flex;flex-direction:column;gap:4px;background:var(--panel2);padding:10px;border-radius:10px;border:1px solid var(--line);overflow-x:auto;max-width:100%}
+.gridtable .gridr{display:flex;gap:4px}
+.gridcell{
+  width:30px;height:30px;flex-shrink:0;border-radius:6px;border:1.5px solid var(--line);background:var(--bg2);
+  color:var(--text);font-weight:700;font-size:12.5px;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;user-select:none;transition:.12s;
+}
+.gridcell:hover{border-color:var(--accent2)}
+.gridcell.filled{background:var(--panel);border-color:var(--accent);color:#fff}
+.gridcell.blank{color:var(--sub)}
+.gridpal{display:flex;flex-wrap:wrap;gap:6px}
+.palkey{
+  width:28px;height:28px;flex-shrink:0;border-radius:7px;border:1.5px solid var(--line);background:var(--panel2);
+  color:var(--text);font-weight:700;font-size:12px;cursor:pointer;transition:.12s;
+}
+.palkey:hover{border-color:var(--accent2)}
+.palkey.placed{opacity:.35}
+.palkey.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset;background:linear-gradient(135deg,rgba(142,123,255,.3),rgba(90,160,255,.22));color:#fff}
+.gridfeedback{font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:6px}
+.gridfeedback.ok{color:var(--good)}
+.gridfeedback.bad{color:var(--bad)}
+.gridstate{font-size:11.5px;color:var(--sub);font-weight:600}
+.gridstate.active{color:var(--good)}
+.gridstate.warn{color:var(--bad)}
+
+.profile-list{display:flex;flex-direction:column;gap:8px}
+.profile-item{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.profile-item.active{border-color:var(--accent)}
+.profile-item input[type=text]{flex:1;min-width:0;background:transparent;border:none;font-size:13px;font-weight:600;padding:4px 2px}
+.profile-item input[type=text]:focus{outline:none}
+
+.uploadbox{
+  border:1.5px dashed var(--line); border-radius:11px; padding:16px; text-align:center; cursor:pointer;
+  color:var(--sub); font-size:12.5px;
+}
+.uploadbox:hover{border-color:var(--accent2);color:var(--text)}
+.uploadbox.has-image{padding:0;overflow:hidden}
+.uploadbox img{display:block;width:100%;max-height:120px;object-fit:cover}
+
+@media (max-width:640px){
+  .row{flex-direction:column;align-items:flex-start;gap:8px}
+  .ctl{align-self:stretch;justify-content:flex-end}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-inner">
+    <div class="brand"><span class="dot"></span>Clackpad<small>Studio</small><a class="swap" href="index.html">Classic list view</a></div>
+    <div class="toolrow" style="flex:1;justify-content:flex-end">
+      <label class="btn" for="fileImport">Import file&hellip;</label>
+      <input type="file" id="fileImport" accept="application/json,.json">
+      <button class="btn primary" id="btnExport">Export &amp; Download</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="status" id="status" style="margin:10px 0 4px"></div>
+
+  <div class="studio-wrap">
+    <div class="preview-pane">
+      <div class="preview-frame-shell">
+        <iframe id="kbPreview" title="Live Clackpad preview"></iframe>
+        <div class="preview-loading" id="previewLoading">Loading live keyboard&hellip;</div>
+      </div>
+      <p class="preview-hint">This is the real Clackpad keyboard (<code>keyboard.html</code>), rendered live and driven by <code>applyConfig()</code> &mdash; every change on the right updates it instantly.</p>
+      <div id="activeProfileLabel" style="font-size:12.5px;font-weight:700;color:var(--sub)"></div>
+    </div>
+
+    <div class="studio-right">
+      <div class="tabbar" id="tabbar"></div>
+      <div id="tabpanels"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="shared/profiles.js"></script>
+<script src="shared/field-map.js"></script>
+<script>
+/* ---------- the classic settings catalog, duplicated verbatim from
+   index.html (see Phase 1 spec §1.4: SETTINGS/NON_PORTABLE_PREFS stay
+   page-local so buildExportJson() here produces the exact same
+   {clackpad_config:1, prefs:{key:{t,v}}} shape as index.html — a profile
+   exported from either page must import cleanly into the other). ---------- */
+const SETTINGS = [{"key":"reduced_motion","kind":"bool","label":"Reduce motion","def":false,"section":"Accessibility"},{"key":"auto_battery_reduced_motion","kind":"bool","label":"Auto-reduce motion in Battery Saver","def":true,"section":"Accessibility"},{"key":"caps_on_keys","kind":"bool","label":"Uppercase keycaps","def":true,"section":"Accessibility"},{"key":"float_mode","kind":"bool","label":"Floating keyboard","def":false,"section":"Floating keyboard"},{"key":"ambient_glyph","kind":"bool","label":"Ambient-light brightness","def":false,"section":"Colour-Blind Preview"},{"key":"icon_glow","kind":"bool","label":"Icons glow on tap","def":true,"section":"Colour-Blind Preview"},{"key":"mod_tint","kind":"bool","label":"Tint modifier keys","def":false,"section":"Board Lighting"},{"key":"sugg_row","kind":"bool","label":"Suggestion row","def":true,"section":"App Profiles"},{"key":"caps_bar","kind":"bool","label":"Show CAPS indicator","def":true,"section":"CAPS-lock Light"},{"key":"chin_on","kind":"bool","label":"Show bottom chin","def":false,"section":"Bottom Chin"},{"key":"chin_hints","kind":"bool","label":"Chin discovery tips","def":true,"section":"Bottom Chin"},{"key":"holo_tpad_discreet","kind":"bool","label":"Discreet holo trackpad","def":false,"section":"Cursor Control"},{"key":"pad_select_gestures","kind":"bool","label":"Select gestures","def":true,"section":"Cursor Feel"},{"key":"edit_icon","kind":"bool","label":"Edit-mode badge","def":true,"section":"Cursor Feel"},{"key":"trackball_lively","kind":"bool","label":"Lively trackball colour","def":false,"section":"Joystick Style"},{"key":"autocap_on","kind":"bool","label":"Auto-capitalize sentences","def":true,"section":"Three-finger Swipes"},{"key":"dblspace_on","kind":"bool","label":"Double-space inserts period","def":true,"section":"Three-finger Swipes"},{"key":"autocorrect_on","kind":"bool","label":"Auto-replace spelling mistakes","def":true,"section":"Three-finger Swipes"},{"key":"auto_pair","kind":"bool","label":"Auto-close brackets","def":true,"section":"Three-finger Swipes"},{"key":"list_continue","kind":"bool","label":"Continue lists","def":true,"section":"Three-finger Swipes"},{"key":"auto_indent","kind":"bool","label":"Auto-indent","def":true,"section":"Three-finger Swipes"},{"key":"smart_paste","kind":"bool","label":"Smart paste cleanup","def":true,"section":"Three-finger Swipes"},{"key":"inline_calc","kind":"bool","label":"Inline calculator","def":true,"section":"Three-finger Swipes"},{"key":"smart_chips","kind":"bool","label":"Smart action chips","def":true,"section":"Spoken Feedback"},{"key":"dict_tech","kind":"bool","label":"Tech & coding terms","def":false,"section":"Extra Dictionaries"},{"key":"dict_slang","kind":"bool","label":"Internet slang","def":false,"section":"Extra Dictionaries"},{"key":"dict_names","kind":"bool","label":"Common names","def":false,"section":"Extra Dictionaries"},{"key":"vernacular_on","kind":"bool","label":"Learn my vernacular","def":true,"section":"Your Vernacular"},{"key":"vernacular_pairs_on","kind":"bool","label":"Learn my phrasing","def":true,"section":"Your Vernacular"},{"key":"state_glyphs","kind":"bool","label":"Etched spacebar glyphs","def":false,"section":"Your Vernacular"},{"key":"proofread_on","kind":"bool","label":"Local proofreading","def":true,"section":"Typing Intelligence"},{"key":"touch_cal_on","kind":"bool","label":"Adaptive touch calibration","def":true,"section":"Typing Intelligence"},{"key":"popup_on","kind":"bool","label":"Key press popup","def":true,"section":"Snippets"},{"key":"vibrate_on","kind":"bool","label":"Vibrate on keypress","def":true,"section":"Snippets"},{"key":"vibrate_autocorrect","kind":"bool","label":"Vibrate on autocorrect","def":false,"section":"Per-Action Haptics"},{"key":"gif_online_enabled","kind":"bool","label":"Search GIFs online","def":false,"section":"Search GIFs Online"},{"key":"ai_predict","kind":"bool","label":"AI next-word predictions","def":true,"section":"Search GIFs Online"},{"key":"ai_complete","kind":"bool","label":"Smart sentence complete","def":false,"section":"Search GIFs Online"},{"key":"byo_enabled","kind":"bool","label":"Use my own AI endpoint","def":false,"section":"Bring Your Own AI"},{"key":"localmodel_enabled","kind":"bool","label":"Use my downloaded model","def":false,"section":"Downloadable On-device Model"},{"key":"perpetual_on","kind":"bool","label":"Keep keyboard open","def":false,"section":"GIFs"},{"key":"preview_collapsed","kind":"bool","label":"Collapse keyboard preview","def":false,"section":"GIFs"},{"key":"preview_autohide","kind":"bool","label":"Auto-hide preview while scrolling","def":false,"section":"GIFs"},{"key":"preview_enabled","kind":"bool","label":"Show live preview","def":true,"section":"GIFs"},{"key":"force_fallback_keyboard","kind":"bool","label":"Use simple keyboard","def":false,"section":"Troubleshooting"},{"key":"multi_gestures","kind":"bool","label":"Multi-finger gestures","def":true,"section":"Gestures"},{"key":"one_hand_gesture","kind":"bool","label":"Swipe trackpad row to toggle","def":false,"section":"One-handed"},{"key":"key_h","kind":"float","label":"Key Height","min":0.8,"max":1.5,"step":0.05,"def":1.2,"section":"Get set up"},{"key":"land_split","kind":"float","label":"Console width","min":0.7,"max":1.3,"step":0.05,"def":1,"section":"Landscape Layout"},{"key":"cap_size","kind":"float","label":"Keycap size","min":0.75,"max":1.15,"step":0.05,"def":1,"section":"Keycap Shape"},{"key":"glide_len","kind":"float","label":"Trail length","min":0.4,"max":2,"step":0.1,"def":1,"section":"Glide Trail"},{"key":"glyph_bright","kind":"float","label":"Glyph brightness","min":0.3,"max":1,"step":0.05,"def":1,"section":"Glyph Colour"},{"key":"sugg_size","kind":"float","label":"Suggestion size","min":0.8,"max":1.6,"step":0.05,"def":1,"section":"App Profiles"},{"key":"pad_sens","kind":"float","label":"Sensitivity","min":0.4,"max":2.2,"step":0.1,"def":1,"section":"Cursor Feel"},{"key":"pad_accel","kind":"float","label":"Acceleration","min":0,"max":1,"step":0.1,"def":0.5,"section":"Cursor Feel"},{"key":"layout","kind":"select","label":"Keyboard Layout","opts":[{"value":"qwerty","label":"QWERTY"},{"value":"qwertz","label":"QWERTZ"},{"value":"azerty","label":"AZERTY"},{"value":"dvorak","label":"Dvorak"},{"value":"colemak","label":"Colemak"}],"def":"qwerty","section":"Accessibility"},{"key":"layout_geometry","kind":"select","label":"Grid Geometry","def":"staggered","section":"Layout","opts":[{"value":"staggered","label":"Staggered"},{"value":"ortho","label":"Ortholinear"}]},{"key":"enter_action","kind":"select","label":"Action / Enter Key","opts":[{"value":"auto","label":"Auto"},{"value":"search","label":"Search"},{"value":"go","label":"Go"},{"value":"send","label":"Send"},{"value":"return","label":"Return"}],"def":"auto","section":"Accessibility"},{"key":"rail_shape","kind":"select","label":"Rail Edges","opts":[{"value":"round","label":"Rounded"},{"value":"flat","label":"Flat"}],"def":"round","section":"Extra Rows & Rails"},{"key":"alt_gesture","kind":"select","label":"Trigger","opts":[{"value":"doubletap","label":"Double Tap"},{"value":"swipe","label":"Swipe / Flick"},{"value":"hold","label":"Long Press"},{"value":"off","label":"Off"}],"def":"hold","section":"Alt Symbol Gesture"},{"key":"land_layout","kind":"select","label":"Layout style","opts":[{"value":"console","label":"Centre Console"},{"value":"linear","label":"Linear"}],"def":"console","section":"Landscape Layout"},{"key":"one_hand_side","kind":"select","label":"Rail side","opts":[{"value":"left","label":"Rail on Left"},{"value":"right","label":"Rail on Right"}],"def":"right","section":"One-handed"},{"key":"float_preset","kind":"select","label":"Size preset","opts":[{"value":"0","label":"Small"},{"value":"1","label":"Medium"},{"value":"2","label":"Large"}],"def":"2","section":"Floating keyboard"},{"key":"mod_symbols_s","kind":"select","label":"Symbol style","opts":[{"value":"text","label":"ctrl / alt"},{"value":"mac","label":"⌃ / ⌥"}],"def":"text","section":"Modifier Labels"},{"key":"legend_style","kind":"select","label":"Keycap Legend","opts":[{"value":"printed","label":"Printed"},{"value":"blank","label":"Blank"},{"value":"braille","label":"Braille"},{"value":"stealth","label":"Stealth"}],"def":"printed","section":"Keycap Shape"},{"key":"space_anim","kind":"select","label":"Space Bar Animation","opts":[{"value":"none","label":"Off"},{"value":"glow","label":"Glow"},{"value":"pulse","label":"Pulse"},{"value":"fire","label":"Fire"},{"value":"burst","label":"Burst"},{"value":"scene","label":"Scene"}],"def":"none","section":"Keycap Shape"},{"key":"colorway","kind":"select","label":"Case colourway","opts":[{"value":"black","label":"Full Black"},{"value":"silver","label":"Silver"},{"value":"violet","label":"Violet"},{"value":"forest","label":"Forest"},{"value":"red","label":"Red"},{"value":"grey","label":"Grey"}],"def":"black","section":"Keys & Case Colour"},{"key":"swipe_across","kind":"select","label":"Horizontal Swipe","opts":[{"value":"glide","label":"Glide-type"},{"value":"delete","label":"Wipe to delete"},{"value":"off","label":"Off"}],"def":"glide","section":"Keys & Case Colour"},{"key":"glide_color","kind":"color","label":"Trail colour","opts":[{"value":"","label":"Match glow"},{"value":"#FF5CA2","label":"Pink"},{"value":"#3DA5FF","label":"Blue"},{"value":"#43A047","label":"Green"},{"value":"#F9A825","label":"Gold"}],"def":"","section":"Glide Trail"},{"key":"fret_colorway","kind":"select","label":"Fret colourway","opts":[{"value":"silver","label":"Silver"},{"value":"black","label":"Black"},{"value":"violet","label":"Violet"},{"value":"forest","label":"Forest"},{"value":"gold","label":"Gold"}],"def":"silver","section":"Fret Colour"},{"key":"quick_pull_fx","kind":"select","label":"Reveal effect","opts":[{"value":"fog","label":"Fog"},{"value":"glow","label":"Glow"},{"value":"smoke","label":"Smoke"},{"value":"material","label":"Material"}],"def":"smoke","section":"Quick-pull Reveal"},{"key":"primary_color","kind":"color","label":"Glyph colour","opts":[{"value":"#f2f2f2","label":"White"},{"value":"#E9E4FF","label":"Soft Lilac"},{"value":"#CFE8FF","label":"Ice Blue"},{"value":"#FFE6B0","label":"Warm Amber"},{"value":"#BFF3C8","label":"Mint"}],"def":"#f2f2f2","section":"Glyph Colour"},{"key":"color_blind_sim","kind":"select","label":"Simulate colour blindness","opts":[{"value":"none","label":"Off"},{"value":"deuteranopia","label":"Deuteranopia"},{"value":"protanopia","label":"Protanopia"},{"value":"tritanopia","label":"Tritanopia"}],"def":"none","section":"Colour-Blind Preview"},{"key":"primary_effect","kind":"select","label":"Glyph effect","opts":[{"value":"none","label":"None"},{"value":"glow","label":"Glow"},{"value":"gradient","label":"Gradient"},{"value":"shimmer","label":"Shimmer"},{"value":"shift","label":"Colour Shift"}],"def":"none","section":"Colour-Blind Preview"},{"key":"key_light_effect","kind":"select","label":"Light effect","opts":[{"value":"none","label":"Off"},{"value":"breathing","label":"Breathing"},{"value":"splash","label":"Splash"},{"value":"gradient","label":"Gradient"},{"value":"swirl","label":"Swirl"}],"def":"none","section":"Board Lighting"},{"key":"key_light_color","kind":"color","label":"Light colour","opts":[{"value":"","label":"Follow Glow"},{"value":"#f2f2f2","label":"White"},{"value":"#FFA43D","label":"Amber"},{"value":"#36C58F","label":"Green"},{"value":"#FF7AB6","label":"Pink"}],"def":"","section":"Board Lighting"},{"key":"alt_color","kind":"color","label":"Glyph colour","opts":[{"value":"","label":"Follow Glow"},{"value":"#f2f2f2","label":"White"},{"value":"#FFA43D","label":"Amber"},{"value":"#36C58F","label":"Green"},{"value":"#FF7AB6","label":"Pink"}],"def":"","section":"Alt Symbol Glyphs"},{"key":"alt_effect","kind":"select","label":"Alt glyph effect","opts":[{"value":"none","label":"None"},{"value":"glow","label":"Glow"},{"value":"gradient","label":"Gradient"},{"value":"shimmer","label":"Shimmer"},{"value":"shift","label":"Colour Shift"}],"def":"none","section":"Alt Symbol Glyphs"},{"key":"glow_color","kind":"color","label":"Accent colour","opts":[{"value":"#8E7BFF","label":"Violet"},{"value":"#5AA0FF","label":"Blue"},{"value":"#36C58F","label":"Green"},{"value":"#FF7AB6","label":"Pink"},{"value":"#FFA43D","label":"Amber"}],"def":"#8E7BFF","section":"Glow / Accent Colour"},{"key":"caps_mode","kind":"select","label":"Light shows","opts":[{"value":"caps","label":"Caps lock"},{"value":"battery","label":"Battery"}],"def":"battery","section":"CAPS-lock Light"},{"key":"batt_high_color","kind":"color","label":"Healthy colour","opts":[{"value":"#54E0B0","label":"Green"},{"value":"#9BE07B","label":"Lime"},{"value":"#2EC2B0","label":"Teal"}],"def":"#54E0B0","section":"CAPS-lock Light"},{"key":"batt_mid_color","kind":"color","label":"Middling colour","opts":[{"value":"#FFA43D","label":"Amber"},{"value":"#F0B85A","label":"Gold"},{"value":"#F5D45A","label":"Yellow"}],"def":"#FFA43D","section":"CAPS-lock Light"},{"key":"batt_low_color","kind":"color","label":"Low colour","opts":[{"value":"#FF5C5C","label":"Red"},{"value":"#FF6B7A","label":"Coral"},{"value":"#E0576A","label":"Crimson"}],"def":"#FF5C5C","section":"CAPS-lock Light"},{"key":"caps_color","kind":"color","label":"Light colour","opts":[{"value":"#3DA5FF","label":"Blue"},{"value":"#54E0B0","label":"Green"},{"value":"#FF6B7A","label":"Red"},{"value":"#FFFFFF","label":"White"}],"def":"#3DA5FF","section":"CAPS-lock Light"},{"key":"chin_bg","kind":"select","label":"Chin skin","opts":[{"value":"","label":"Match board"},{"value":"leather","label":"Leather"},{"value":"carbon","label":"Carbon"},{"value":"marble","label":"Marble"},{"value":"wood","label":"Wood"},{"value":"metal","label":"Metal"},{"value":"glass","label":"Glass"},{"value":"fret","label":"Fret-match"}],"def":"","section":"Bottom Chin"},{"key":"chin_mode","kind":"select","label":"Chin Display","opts":[{"value":"off","label":"Off"},{"value":"text","label":"Text"},{"value":"marquee","label":"Marquee"},{"value":"clock","label":"Clock"},{"value":"word","label":"Word"},{"value":"meter","label":"Meter"},{"value":"eq","label":"EQ"}],"def":"off","section":"Bottom Chin"},{"key":"port_cursor","kind":"select","label":"Cursor style","opts":[{"value":"pad","label":"Optical Pad"},{"value":"orb","label":"Trackball Orb"},{"value":"joystick","label":"Joystick"},{"value":"off","label":"Off"}],"def":"pad","section":"Cursor Control"},{"key":"pad_bloom","kind":"select","label":"Bloom area","opts":[{"value":"keyboard","label":"Whole Keyboard"},{"value":"pad","label":"Gridlined Pad"}],"def":"keyboard","section":"Precision Bloom"},{"key":"tp_click_mode","kind":"select","label":"Click behaviour","opts":[{"value":"","label":"Ask when needed"},{"value":"mouse","label":"Mouse clicks"},{"value":"shortcuts","label":"Copy / Paste"}],"def":"","section":"Click Buttons"},{"key":"ac_strength","kind":"select","label":"Correction strength","opts":[{"value":"gentle","label":"Gentle"},{"value":"balanced","label":"Balanced"},{"value":"aggressive","label":"Aggressive"}],"def":"balanced","section":"Three-finger Swipes"},{"key":"speech_echo","kind":"select","label":"Echo mode","opts":[{"value":"off","label":"Off"},{"value":"char","label":"Character"},{"value":"word","label":"Word"}],"def":"off","section":"Spoken Feedback"},{"key":"voice_hold_mode","kind":"bool","label":"Voice Input","def":false,"section":"Voice, Stickers & Sign"},{"key":"nav_label_mode","kind":"select","label":"Label style","opts":[{"value":"both","label":"Icon + Text"},{"value":"icon","label":"Icon Only"},{"value":"text","label":"Text Only"}],"def":"both","section":"Tools Panel Nav"},{"key":"nav_bar_layout","kind":"select","label":"Bar layout","opts":[{"value":"hscroll","label":"Horizontal Scroll"},{"value":"vscroll","label":"Vertical Scroll"},{"value":"hfixed","label":"Horizontal Fixed"}],"def":"hfixed","section":"Tools Panel Nav"},{"key":"auto_translate","kind":"select","label":"Translate","opts":[{"value":"off","label":"Off"},{"value":"sentence","label":"Each sentence"},{"value":"paragraph","label":"Each paragraph"}],"def":"off","section":"Translate As You Type"},{"key":"clip_expiry","kind":"select","label":"Clipboard","opts":[{"value":"off","label":"Off"},{"value":"1h","label":"1 Hour"},{"value":"24h","label":"24 Hours"},{"value":"7d","label":"7 Days"}],"def":"24h","section":"Downloadable On-device Model"},{"key":"recovery_window","kind":"select","label":"Text recovery","opts":[{"value":"off","label":"Off"},{"value":"60s","label":"1 Minute"},{"value":"5m","label":"5 Minutes"}],"def":"off","section":"Downloadable On-device Model"},{"key":"app_lang","kind":"select","label":"Language","opts":[{"value":"","label":"System"},{"value":"en","label":"English"},{"value":"hi","label":"Hindi"},{"value":"es","label":"Spanish"},{"value":"de","label":"German"}],"def":"","section":"Interface Language"}];
+const NON_PORTABLE_PREFS = ["pro_unlocked"];
+
+const $ = (s,el=document)=>el.querySelector(s);
+const $$ = (s,el=document)=>Array.from(el.querySelectorAll(s));
+
+/* ---------- profile store init ---------- */
+ClackpadProfiles.initStore(SETTINGS);
+// Backfill every ClackpadFieldMap.PAIRS pref not covered by the classic
+// SETTINGS catalog (row_items, ctrl_combos, key_style, the gesture-direction
+// prefs, etc. — see field-map.js's header note) so the live preview always
+// gets a real default instead of undefined for fields Studio's WYSIWYG
+// panels edit directly.
+function backfillFieldMapDefaults(){
+  const fieldDefaults = ClackpadFieldMap.defaultPrefs();
+  const store = ClackpadProfiles.getStore();
+  for(const p of store.profiles){
+    for(const k in fieldDefaults){ if(!(k in p.values)) p.values[k]=fieldDefaults[k]; }
+  }
+  ClackpadProfiles.saveStore();
+}
+backfillFieldMapDefaults();
+
+function activeProfile(){ return ClackpadProfiles.activeProfile(); }
+function val(key){ return activeProfile().values[key]; }
+function setVal(key, v){
+  activeProfile().values[key] = v;
+  ClackpadProfiles.saveStore();
+  pushConfigToPreview();
+}
+
+/* ---------- live iframe preview ---------- */
+/*
+ * Deviation from the design doc's literal <iframe src="..."> snippet: tried
+ * verbatim, that snippet never renders anything. keyboard.html's own
+ * "mode wiring" IIFE (its last inline <script>, ~line 13596) only calls
+ * buildPortrait() when `bridge && port` is true, where `bridge` is
+ * `const bridge = window.AndroidBridge || null` — a `const` read ONCE at
+ * parse time — and `port` is `/mode=port/.test(location.search) ||
+ * window.FORCE_PORT`. A plain `<iframe src="keyboard.html">` has no
+ * AndroidBridge, so `bridge` stays null forever and the keyboard never
+ * boots, no matter what query string is on the src. `portMode` itself is a
+ * top-level `let` (not exposed on `window`), so it can't be poked from the
+ * parent after the fact either — the only way in is to make `bridge` truthy
+ * BEFORE keyboard.html's inline script starts executing.
+ *
+ * keyboard.html's own source comments on this exact scenario (grep
+ * "FORCE_PORT" / "document.write" in keyboard.html): "window.FORCE_PORT lets
+ * a host page ... boot portrait mode without a location query — the bridge
+ * is injected on the iframe window before parse." That's the literal
+ * mechanism used here: create a blank iframe (contentWindow already exists,
+ * synchronously, with nothing parsed into it yet), set FORCE_PORT/
+ * AndroidBridge directly on that window object, THEN document.write() the
+ * fetched keyboard.html source into it. document.write() parses/executes
+ * into the SAME window — it does not renavigate/recreate the global object —
+ * so the globals set beforehand are still there when the mode-wiring IIFE
+ * runs at the bottom of the document.
+ */
+const kbFrame = document.getElementById('kbPreview');
+const previewLoadingEl = document.getElementById('previewLoading');
+// Exposed on window (not just `let`, which a classic top-level script would
+// NOT attach to window) so an outside harness (Playwright, etc.) can observe
+// readiness and the "no extra iframe reload between clicks" invariant.
+window.kbReady = false;
+window.kbLoadEventCount = 0; // for the "no reload between clicks" acceptance check
+
+const BRIDGE_JSON_ARRAY = ['clipHistory','gifList','stickerList','recoveryHistory'];
+const BRIDGE_JSON_OBJECT = ['learnedWords'];
+const BRIDGE_BOOL_FALSE = ['pointerReady'];
+// Phase 4 — keyboard.html's own `bridge` binding is a `const` captured at
+// parse time from `window.AndroidBridge`, and this Proxy's `get` trap always
+// resolves through the private `fns` closure below — an outside caller
+// (Playwright, a manual console check) assigning `kbFrame.contentWindow.
+// AndroidBridge.commitText = myFn` silently lands on the Proxy's default
+// property behaviour on its EMPTY target object, never touching `fns`, so
+// the override is invisible to every real internal bridge.commitText() call.
+// Recording every commit here — on window, where an outside harness can
+// actually read it back — is what makes "confirm typing on it produces the
+// correct characters" (this build's own verification requirement) checkable
+// at all against a live iframe. Reset per test run by clearing the array.
+window.kbCommittedText = [];
+/** A no-op AndroidBridge stand-in: every bridge.<method>() call keyboard.html
+ *  makes is guarded (directly or via `bridge&&bridge.x&&bridge.x()`), so any
+ *  callable works — but a handful of call sites JSON.parse() the return
+ *  value directly without a try/catch, so those specific names return valid
+ *  empty JSON instead of ''. */
+function makeDummyBridge(){
+  const fns = {};
+  return new Proxy({}, {
+    get(_, prop){
+      if(typeof prop !== 'string') return undefined;
+      if(!fns[prop]) fns[prop] = function(arg){
+        // emitChar() routes single alphanumeric characters through
+        // bridge.typeKey() (not commitText) — see keyboard.html's emitChar()
+        // comment on why (typeKey is the fast per-keystroke path; commitText
+        // is for everything else, incl. multi-char strings). Both land here.
+        if(prop==='commitText' || prop==='typeKey') window.kbCommittedText.push(arg);
+        if(BRIDGE_JSON_ARRAY.indexOf(prop)>=0) return '[]';
+        if(BRIDGE_JSON_OBJECT.indexOf(prop)>=0) return '{}';
+        if(BRIDGE_BOOL_FALSE.indexOf(prop)>=0) return false;
+        return '';
+      };
+      return fns[prop];
+    }
+  });
+}
+
+function pushConfigToPreview(){
+  if (!window.kbReady) return;
+  const cfg = ClackpadFieldMap.translatePrefsToCfg(activeProfile().values);
+  if (kbFrame.contentWindow && typeof kbFrame.contentWindow.applyConfig === 'function') {
+    kbFrame.contentWindow.applyConfig(cfg);
+  }
+}
+window.pushConfigToPreview = pushConfigToPreview; // exposed for Playwright/manual verification
+
+function bootPreviewFrame(){
+  const win = kbFrame.contentWindow;
+  win.FORCE_PORT = true;
+  win.AndroidBridge = makeDummyBridge();
+  fetch('../clackpad/app/src/main/assets/keyboard.html')
+    .then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); })
+    .then(html=>{
+      kbFrame.contentDocument.open();
+      kbFrame.contentDocument.write(html);
+      kbFrame.contentDocument.close();
+    })
+    .catch(err=>{
+      console.error('Failed to load the live keyboard preview:', err);
+      previewLoadingEl.textContent = 'Could not load the live preview.';
+      showToast('Could not load the live keyboard preview.', 'err');
+    });
+}
+kbFrame.addEventListener('load', ()=>{
+  window.kbLoadEventCount++;
+  // The blank about:blank document fires 'load' too, before document.write()
+  // runs — only the write()'d document (which defines applyConfig) counts as
+  // "ready". Once ready, this listener does nothing further: every later
+  // control change only ever calls applyConfig(), never touches .src, so no
+  // further 'load' fires for the rest of the session.
+  if (!window.kbReady && kbFrame.contentWindow && typeof kbFrame.contentWindow.applyConfig === 'function'){
+    window.kbReady = true;
+    previewLoadingEl.classList.add('hide');
+    pushConfigToPreview();
+  }
+});
+bootPreviewFrame();
+
+/* ---------- tabs ---------- */
+const TABS = [
+  {id:'colors', label:'Colors'},
+  {id:'keys', label:'Keys & Legends'},
+  {id:'lighting', label:'Lighting'},
+  {id:'chin', label:'Chin & Stickers'},
+  {id:'toollayers', label:'Tool Layers'},
+  {id:'ctrlmaps', label:'Ctrl Maps'},
+  {id:'snippets', label:'Snippets'},
+  {id:'appprofiles', label:'App Profiles'},
+  {id:'profiles', label:'Profiles'}
+];
+let activeTab = 'colors';
+
+/* ---------- generic control builders ---------- */
+function el(tag, cls, html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
+
+function pickerRow(prefKey, options, opts){
+  // options: [{value,label,swatch?}]; opts.onPick(value) optional extra hook
+  const wrap = el('div','pickrow');
+  function paint(){
+    wrap.innerHTML='';
+    const current = val(prefKey);
+    options.forEach(o=>{
+      const card = el('button','pickcard'+(current===o.value?' on':''));
+      card.type='button';
+      if(o.swatch) card.innerHTML = `<span class="sw" style="background:${o.swatch}"></span>${o.label}`;
+      else card.textContent = o.label;
+      card.addEventListener('click', ()=>{ setVal(prefKey, o.value); paint(); if(opts&&opts.onPick) opts.onPick(o.value); });
+      wrap.appendChild(card);
+    });
+  }
+  paint();
+  return wrap;
+}
+
+function toggleRow(prefKey){
+  const label = el('label','switch');
+  const input = document.createElement('input'); input.type='checkbox'; input.checked=!!val(prefKey);
+  const track = el('span','track'); const knob = el('span','knob'); track.appendChild(knob);
+  label.appendChild(input); label.appendChild(track);
+  input.addEventListener('change', ()=>setVal(prefKey, input.checked));
+  return label;
+}
+
+function sliderRow(prefKey, min, max, step){
+  const wrap = el('div','slider-ctl');
+  const range = document.createElement('input'); range.type='range';
+  range.min=min; range.max=max; range.step=step; range.value=val(prefKey);
+  const decimals = (String(step).split('.')[1]||'').length;
+  const out = el('span','slider-val', Number(val(prefKey)).toFixed(decimals));
+  range.addEventListener('input', ()=>{
+    out.textContent = Number(range.value).toFixed(decimals);
+    setVal(prefKey, parseFloat(range.value));
+  });
+  wrap.appendChild(range); wrap.appendChild(out);
+  return wrap;
+}
+
+function colorSwatchRow(prefKey, presets){
+  const wrap = el('div','swatches');
+  function paint(){
+    wrap.innerHTML='';
+    const current = val(prefKey);
+    presets.forEach(o=>{
+      const sw = document.createElement('button'); sw.type='button';
+      sw.className='swatch'+(current===o.value?' on':'');
+      sw.title = o.label; sw.style.background = o.value || 'repeating-linear-gradient(45deg,#444,#444 4px,#333 4px,#333 8px)';
+      sw.addEventListener('click', ()=>{ setVal(prefKey, o.value); paint(); });
+      wrap.appendChild(sw);
+    });
+    const custom = document.createElement('label'); custom.className='swatch-custom';
+    custom.style.cssText='width:26px;height:26px;border-radius:50%;border:2px dashed var(--sub);cursor:pointer;position:relative;display:inline-block';
+    const inp = document.createElement('input'); inp.type='color';
+    inp.style.cssText='position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%';
+    inp.value = (current && /^#/.test(current)) ? current : '#8e7bff';
+    inp.addEventListener('input', ()=>{ setVal(prefKey, inp.value); paint(); });
+    custom.appendChild(inp);
+    wrap.appendChild(custom);
+  }
+  paint();
+  return wrap;
+}
+
+function fieldRow(label, keyHint, ctlEl){
+  const row = el('div','row');
+  const lbl = el('div','lbl', `${label}${keyHint?`<span class="key">${keyHint}</span>`:''}`);
+  row.appendChild(lbl);
+  const ctl = el('div','ctl'); ctl.appendChild(ctlEl);
+  row.appendChild(ctl);
+  return row;
+}
+
+function section(title, bodyChildren){
+  const sec = el('div','section');
+  const head = el('div','section-head', `<h2>${title}</h2>`);
+  sec.appendChild(head);
+  const body = el('div','section-body');
+  bodyChildren.forEach(c=>body.appendChild(c));
+  sec.appendChild(body);
+  return sec;
+}
+
+/* ---------- panel builders ---------- */
+const COLORWAY_OPTS = [
+  {value:'black',label:'Black',swatch:'#0a0a0a'},{value:'silver',label:'Silver',swatch:'#c9c9cd'},
+  {value:'violet',label:'Violet',swatch:'#6a4fd6'},{value:'forest',label:'Forest',swatch:'#2e5a3e'},
+  {value:'red',label:'Red',swatch:'#8f2c2c'},{value:'grey',label:'Grey',swatch:'#5a5a62'}
+];
+const FRET_COLORWAY_OPTS = [
+  {value:'silver',label:'Silver',swatch:'#c9c9cd'},{value:'black',label:'Black',swatch:'#0a0a0a'},
+  {value:'violet',label:'Violet',swatch:'#6a4fd6'},{value:'forest',label:'Forest',swatch:'#2e5a3e'},
+  {value:'gold',label:'Gold',swatch:'#c8a24a'}
+];
+const KEY_STYLE_OPTS = ['soft','sharp','angled','candy','jelly','holo','stone'].map(v=>({value:v,label:v[0].toUpperCase()+v.slice(1)}));
+const LEGEND_STYLE_OPTS = [
+  {value:'printed',label:'Printed'},{value:'blank',label:'Blank'},{value:'braille',label:'Braille'},{value:'stealth',label:'Stealth'}
+];
+const KEY_LIGHT_OPTS = ['none','breathing','splash','gradient','swirl'].map(v=>({value:v,label:v==='none'?'Off':v[0].toUpperCase()+v.slice(1)}));
+const SPACE_ANIM_OPTS = ['none','glow','pulse','fire','burst','scene'].map(v=>({value:v,label:v==='none'?'Off':v[0].toUpperCase()+v.slice(1)}));
+const GLYPH_EFFECT_OPTS = ['none','glow','gradient','shimmer','shift'].map(v=>({value:v,label:v==='none'?'None':v[0].toUpperCase()+v.slice(1)}));
+const CHIN_MODE_OPTS = [
+  {value:'off',label:'Off'},{value:'text',label:'Text'},{value:'marquee',label:'Marquee'},
+  {value:'clock',label:'Clock'},{value:'word',label:'Word'},{value:'meter',label:'Meter'},{value:'eq',label:'EQ'}
+];
+// Physical key-slot grid the letter layout is rendered onto — orthogonal to
+// which character layout (layout: qwerty/dvorak/…) is active. Phase 4 adds a
+// third 'custom' value alongside its own grid editor.
+const LAYOUT_GEOMETRY_OPTS = [
+  {value:'staggered',label:'Staggered'},{value:'ortho',label:'Ortholinear'},{value:'custom',label:'Custom'}
+];
+
+function buildColorsPanel(){
+  return [
+    section('Case Colorway', [ fieldRow('Case colorway','colorway', pickerRow('colorway', COLORWAY_OPTS)) ]),
+    section('Fret Colorway', [ fieldRow('Fret colorway','fret_colorway', pickerRow('fret_colorway', FRET_COLORWAY_OPTS)) ]),
+    section('Glyph Colors', [
+      fieldRow('Primary glyph color','primary_color', colorSwatchRow('primary_color', [
+        {value:'#f2f2f2',label:'White'},{value:'#E9E4FF',label:'Soft Lilac'},{value:'#CFE8FF',label:'Ice Blue'},
+        {value:'#FFE6B0',label:'Warm Amber'},{value:'#BFF3C8',label:'Mint'}
+      ])),
+      fieldRow('Accent / glow color','glow_color', colorSwatchRow('glow_color', [
+        {value:'#8E7BFF',label:'Violet'},{value:'#5AA0FF',label:'Blue'},{value:'#36C58F',label:'Green'},
+        {value:'#FF7AB6',label:'Pink'},{value:'#FFA43D',label:'Amber'}
+      ])),
+      fieldRow('Alt-symbol glyph color','alt_color', colorSwatchRow('alt_color', [
+        {value:'',label:'Follow Glow'},{value:'#f2f2f2',label:'White'},{value:'#FFA43D',label:'Amber'},
+        {value:'#36C58F',label:'Green'},{value:'#FF7AB6',label:'Pink'}
+      ])),
+      fieldRow('Glyph brightness','glyph_bright', sliderRow('glyph_bright', 0.3, 1, 0.05))
+    ])
+  ];
+}
+
+/* -- Phase 4: Grid Editor (custom row/column layout) --
+ * Interaction model chosen: click-to-hold, click-to-drop (not native HTML5
+ * drag-and-drop) — click a palette letter (or an already-placed cell) to
+ * "hold" it, then click a destination cell to drop it there. This reads
+ * identically on touch and mouse and needs no dragstart/dragover wiring;
+ * documented here per the design spec's "implementer's choice, document
+ * which" instruction.
+ *
+ * Edits are NOT written to values.custom_grid / pushed to the preview on
+ * every click — only Save does that (and only once the grid validates) —
+ * see the spec's §4.6. Until Save, the in-progress grid lives in
+ * gridEditorDraft, a module-level buffer (below) so it survives this panel
+ * being torn down and rebuilt by an unrelated re-render (e.g. switching to
+ * another tab and back) within the same profile — switching PROFILES resets
+ * it, since a draft grid for profile A has no business bleeding into
+ * profile B's editor.
+ */
+let gridEditorDraft = null;   // {profileId, rows:[...]} | null
+window.getGridEditorDraft = ()=>gridEditorDraft;   // exposed for Playwright/manual verification
+
+function normalizeGridRows(rows, rowCount, colCount){
+  const out=[];
+  for(let r=0;r<rowCount;r++){
+    let s = rows[r]!=null ? String(rows[r]) : '';
+    if(s.length>colCount) s=s.slice(0,colCount);
+    while(s.length<colCount) s+=' ';
+    out.push(s);
+  }
+  return out;
+}
+
+function currentGridRows(){
+  const p = activeProfile();
+  if(!gridEditorDraft || gridEditorDraft.profileId!==p.id){
+    let rows=null;
+    try{
+      const parsed = JSON.parse(val('custom_grid')||'[]');
+      if(Array.isArray(parsed) && parsed.length) rows = parsed.map(r=>String(r));
+    }catch(e){ /* fall through to the default below */ }
+    if(!rows){
+      // Sensible starting point: the QWERTY shape as a custom grid (see the
+      // design spec's own "literal valid example"), padded to a uniform
+      // 10-column rectangle — Studio's editor is always a strict rows×cols
+      // rectangle (blank-padded), even though a hand-written custom_grid can
+      // be ragged.
+      rows = normalizeGridRows(['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'], 3, 10);
+    } else {
+      const colCount = Math.min(14, Math.max(1, Math.max(...rows.map(r=>r.length))));
+      const rowCount = Math.min(8, Math.max(1, rows.length));
+      rows = normalizeGridRows(rows, rowCount, colCount);
+    }
+    gridEditorDraft = { profileId:p.id, rows };
+  }
+  return gridEditorDraft.rows;
+}
+
+function buildGridEditor(){
+  const wrap = el('div','gridwrap');
+  const sizeRow = el('div','gridsize-row');
+  const table = el('div','gridtable');
+  const pal = el('div','gridpal');
+  const feedback = el('div','gridfeedback');
+  const stateLine = el('div','gridstate');
+  const saveBtn = el('button','btn primary','Save &amp; Apply');
+  let selectedLetter = null;   // the "held" letter, if any — see the interaction-model note above
+
+  function rows(){ return currentGridRows(); }
+  function colCount(){ return rows()[0] ? rows()[0].length : 10; }
+
+  function placeAt(r,c,letter){
+    const rs = rows();
+    // Move semantics: clear every previous occurrence of this letter first,
+    // so placing an already-placed letter MOVES it rather than duplicating
+    // it — enforced here in the handler itself, not just by the validator.
+    for(let rr=0; rr<rs.length; rr++){
+      if(rs[rr].indexOf(letter)>=0) rs[rr] = rs[rr].split('').map(ch=>ch===letter?' ':ch).join('');
+    }
+    const arr = rs[r].split(''); arr[c]=letter; rs[r]=arr.join('');
+  }
+  function clearAt(r,c){
+    const rs = rows();
+    const arr = rs[r].split(''); const ch=arr[c]; arr[c]=' '; rs[r]=arr.join('');
+    return ch;
+  }
+
+  function onCellClick(r,c){
+    const rs = rows();
+    const existing = rs[r][c];
+    if(selectedLetter){
+      placeAt(r,c,selectedLetter);
+      selectedLetter=null;
+    } else if(existing && existing!==' '){
+      selectedLetter = clearAt(r,c);   // pick up: hold it, cell goes blank
+    }
+    paint();
+  }
+  function onPaletteClick(letter){
+    selectedLetter = (selectedLetter===letter) ? null : letter;
+    paint();
+  }
+
+  function paint(){
+    const rs = rows();
+    const v = ClackpadFieldMap.validateCustomGrid(rs);
+
+    // -- size inputs --
+    sizeRow.innerHTML='';
+    const rowLbl = el('label',null,'Rows'); const rowInp=document.createElement('input');
+    rowInp.type='number'; rowInp.min=1; rowInp.max=8; rowInp.value=rs.length;
+    rowInp.addEventListener('change', ()=>{
+      const n = Math.min(8, Math.max(1, parseInt(rowInp.value,10)||rs.length));
+      gridEditorDraft.rows = normalizeGridRows(rs, n, colCount());
+      selectedLetter=null; paint();
+    });
+    rowLbl.appendChild(rowInp); sizeRow.appendChild(rowLbl);
+    const colLbl = el('label',null,'Columns'); const colInp=document.createElement('input');
+    colInp.type='number'; colInp.min=1; colInp.max=14; colInp.value=colCount();
+    colInp.addEventListener('change', ()=>{
+      const n = Math.min(14, Math.max(1, parseInt(colInp.value,10)||colCount()));
+      gridEditorDraft.rows = normalizeGridRows(rs, rs.length, n);
+      selectedLetter=null; paint();
+    });
+    colLbl.appendChild(colInp); sizeRow.appendChild(colLbl);
+    if(selectedLetter){
+      const held = el('span','gridstate','Holding "'+selectedLetter+'" — click a cell to drop it.');
+      held.style.color='var(--accent2)';
+      sizeRow.appendChild(held);
+    }
+
+    // -- grid table --
+    table.innerHTML='';
+    rs.forEach((rowStr,r)=>{
+      const rowEl = el('div','gridr');
+      for(let c=0;c<rowStr.length;c++){
+        const ch = rowStr[c];
+        const filled = ch && ch!==' ';
+        const cell = el('button','gridcell'+(filled?' filled':' blank'), filled?ch:'');
+        cell.type='button';
+        cell.title = filled ? `${ch} — click to pick it up` : 'Empty — click to drop the held letter here';
+        cell.addEventListener('click', ()=>onCellClick(r,c));
+        rowEl.appendChild(cell);
+      }
+      table.appendChild(rowEl);
+    });
+
+    // -- A-Z palette --
+    pal.innerHTML='';
+    const placedSet = {};
+    rs.forEach(rowStr=>{ for(const ch of rowStr){ if(ch!==' ') placedSet[ch]=true; } });
+    for(let i=0;i<26;i++){
+      const L = String.fromCharCode(65+i);
+      const isPlaced = !!placedSet[L];
+      const btn = el('button','palkey'+(isPlaced?' placed':'')+(selectedLetter===L?' sel':''), L);
+      btn.type='button';
+      btn.title = isPlaced ? `${L} is already placed — click to move it` : `${L} is unplaced — click, then click a cell`;
+      btn.addEventListener('click', ()=>onPaletteClick(L));
+      pal.appendChild(btn);
+    }
+
+    // -- validity feedback + Save gating --
+    if(v.ok){
+      feedback.className='gridfeedback ok';
+      feedback.innerHTML='&#10003; All 26 letters placed';
+    } else {
+      feedback.className='gridfeedback bad';
+      feedback.textContent = v.reason;
+    }
+    saveBtn.disabled = !v.ok;
+
+    // Gap-2 fix: "active" must mean the SAVED custom_grid pref (not this
+    // panel's in-progress draft — see gridEditorDraft above) is both selected
+    // as the geometry AND itself a valid grid. Checking val('layout_geometry')
+    // alone was the original bug: picking "Custom" from the Grid Geometry
+    // control above, without ever touching this editor, left custom_grid at
+    // its default '' — invalid, so keyboard.html silently falls back to
+    // Staggered — while this line would still claim the grid was "ACTIVE".
+    const savedOk = savedCustomGridIsValid();
+    const isActive = savedOk && val('layout_geometry')==='custom';
+    stateLine.className='gridstate'+(isActive?' active':(val('layout_geometry')==='custom'?' warn':''));
+    stateLine.textContent = isActive
+      ? 'This grid is the ACTIVE layout.'
+      : (val('layout_geometry')==='custom'
+          ? 'Grid Geometry is set to Custom, but no valid grid is saved yet — the keyboard is falling back to Staggered. Build a grid below and click Save to apply it.'
+          : 'Not active yet — Save below to switch Grid Geometry to Custom and apply this layout.');
+  }
+
+  function savedCustomGridIsValid(){
+    try{
+      const saved = JSON.parse(val('custom_grid')||'[]');
+      return ClackpadFieldMap.validateCustomGrid(saved).ok;
+    }catch(e){ return false; }
+  }
+
+  saveBtn.addEventListener('click', ()=>{
+    const rs = rows();
+    const v = ClackpadFieldMap.validateCustomGrid(rs);
+    if(!v.ok) return;   // Save stays disabled for this case; defensive no-op anyway
+    const p = activeProfile();
+    p.values.custom_grid = JSON.stringify(rs);
+    p.values.layout_geometry = 'custom';
+    ClackpadProfiles.saveStore();
+    pushConfigToPreview();
+    showToast('Custom grid saved and applied.', 'ok');
+    renderApp();   // refresh the Grid Geometry picker + this panel's "active" state
+  });
+
+  paint();
+  wrap.appendChild(el('p','field-note',
+    'Build a custom physical key grid: set rows/columns, then click a letter below and click a cell to place it (click a filled cell to pick its letter back up). All 26 letters A-Z must be placed exactly once before Save unlocks.'));
+  wrap.appendChild(sizeRow);
+  wrap.appendChild(table);
+  wrap.appendChild(pal);
+  wrap.appendChild(feedback);
+  wrap.appendChild(stateLine);
+  wrap.appendChild(saveBtn);
+  return wrap;
+}
+
+function buildKeysPanel(){
+  return [
+    section('Grid Geometry', [ fieldRow('Physical key grid','layout_geometry', pickerRow('layout_geometry', LAYOUT_GEOMETRY_OPTS, {onPick:(v)=>{
+      // Gap-2 fix: picking "Custom" here alone (without ever touching the
+      // Grid Editor below) leaves custom_grid at its default '' — invalid,
+      // so keyboard.html gracefully falls back to rendering Staggered rather
+      // than breaking, but that fallback is silent and confusing. Surface it
+      // instead of just letting the live preview quietly not change.
+      if(v==='custom'){
+        let ok=false;
+        try{ ok = ClackpadFieldMap.validateCustomGrid(JSON.parse(val('custom_grid')||'[]')).ok; }catch(e){}
+        if(!ok) showToast('No custom grid saved yet — build one in the Grid Editor below (falling back to Staggered until you Save one).', 'err');
+      }
+      renderActivePanel();
+    }})) ]),
+    section('Grid Editor (Custom)', [ buildGridEditor() ]),
+    section('Key Style', [ fieldRow('Letter keycap shape','key_style', pickerRow('key_style', KEY_STYLE_OPTS)) ]),
+    section('Legend Style', [ fieldRow('Keycap legend','legend_style', pickerRow('legend_style', LEGEND_STYLE_OPTS)) ]),
+    section('Shape & Size', [
+      fieldRow('Key height','key_h', sliderRow('key_h', 0.8, 1.5, 0.05)),
+      fieldRow('Keycap size','cap_size', sliderRow('cap_size', 0.75, 1.15, 0.05)),
+      fieldRow('Row gap (no-fret styles)','row_gap', sliderRow('row_gap', 0, 60, 1)),
+      fieldRow('Fret height','fret_h', sliderRow('fret_h', 8, 60, 1)),
+      fieldRow('Uppercase keycaps','caps_on_keys', toggleRow('caps_on_keys')),
+      fieldRow('Side rails','rails_on', toggleRow('rails_on'))
+    ])
+  ];
+}
+
+function buildLightingPanel(){
+  return [
+    section('Board Lighting', [
+      fieldRow('Light effect','key_light_effect', pickerRow('key_light_effect', KEY_LIGHT_OPTS)),
+      fieldRow('Light color','key_light_color', colorSwatchRow('key_light_color', [
+        {value:'',label:'Follow Glow'},{value:'#f2f2f2',label:'White'},{value:'#FFA43D',label:'Amber'},
+        {value:'#36C58F',label:'Green'},{value:'#FF7AB6',label:'Pink'}
+      ]))
+    ]),
+    section('Space Bar Animation', [ fieldRow('Space bar','space_anim', pickerRow('space_anim', SPACE_ANIM_OPTS)) ]),
+    section('Primary Glyph Effect', [ fieldRow('Primary glyphs','primary_effect', pickerRow('primary_effect', GLYPH_EFFECT_OPTS)) ]),
+    section('Alt Glyph Effect', [ fieldRow('Alt-symbol glyphs','alt_effect', pickerRow('alt_effect', GLYPH_EFFECT_OPTS)) ]),
+    section('Reduced Motion', [ fieldRow('Reduce motion','reduced_motion', toggleRow('reduced_motion')) ])
+  ];
+}
+
+/* -- Chin & Stickers -- */
+function fileToDataUri(file){
+  return new Promise((resolve, reject)=>{
+    const reader = new FileReader();
+    reader.onload = ()=>resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function buildChinUploader(){
+  const box = el('div','uploadbox', 'Click to upload a chin background image&hellip;');
+  const current = val('chin_bg');
+  if (current && /^data:image\//.test(current)){
+    box.className='uploadbox has-image';
+    box.innerHTML = `<img src="${current}" alt="Chin background preview">`;
+  }
+  const input = document.createElement('input'); input.type='file'; input.accept='image/*'; input.style.display='none';
+  box.addEventListener('click', ()=>input.click());
+  input.addEventListener('change', async ()=>{
+    const file = input.files[0]; if(!file) return;
+    try{
+      const dataUri = await fileToDataUri(file);
+      setVal('chin_bg', dataUri);
+      box.className='uploadbox has-image';
+      box.innerHTML = `<img src="${dataUri}" alt="Chin background preview">`;
+      box.appendChild(input);
+      showToast('Chin background updated.', 'ok');
+    }catch(e){ showToast('Could not read that image.', 'err'); }
+  });
+  box.appendChild(input);
+  return box;
+}
+
+function buildStickerEditor(){
+  const wrap = el('div');
+  const pad = el('div','stickerpad');
+  const list = el('div');
+  const emojiInput = document.createElement('input'); emojiInput.type='text'; emojiInput.maxLength=8;
+  emojiInput.placeholder='Paste an emoji, e.g. ⭐'; emojiInput.style.width='140px';
+  const addBtn = el('button','btn small','Add sticker');
+
+  function stickers(){
+    try{ const arr = JSON.parse(val('chin_stickers')||'[]'); return Array.isArray(arr)?arr:[]; }catch(e){ return []; }
+  }
+  function saveStickers(arr){ setVal('chin_stickers', JSON.stringify(arr)); }
+
+  function paint(){
+    const arr = stickers();
+    pad.innerHTML='';
+    arr.forEach((st, i)=>{
+      const dot = el('div','dot', st.e||'⭐');
+      dot.style.left = ((st.x!=null?st.x:0.5)*100)+'%';
+      dot.style.top = ((st.y!=null?st.y:0.5)*100)+'%';
+      dot.style.transform = `translate(-50%,-50%) rotate(${st.r||0}deg) scale(${st.s||1})`;
+      let dragging=false;
+      dot.addEventListener('pointerdown', e=>{ dragging=true; dot.setPointerCapture(e.pointerId); e.preventDefault(); });
+      dot.addEventListener('pointermove', e=>{
+        if(!dragging) return;
+        const r = pad.getBoundingClientRect();
+        const nx = Math.max(0, Math.min(1, (e.clientX-r.left)/r.width));
+        const ny = Math.max(0, Math.min(1, (e.clientY-r.top)/r.height));
+        st.x=nx; st.y=ny;
+        dot.style.left=(nx*100)+'%'; dot.style.top=(ny*100)+'%';
+      });
+      function commit(){ if(!dragging) return; dragging=false; saveStickers(arr); renderRows(); }
+      dot.addEventListener('pointerup', commit);
+      dot.addEventListener('pointercancel', commit);
+      pad.appendChild(dot);
+    });
+    renderRows();
+  }
+  function renderRows(){
+    const arr = stickers();
+    list.innerHTML='';
+    if(!arr.length){ list.appendChild(el('p','field-note','No stickers yet — add one above, then drag it into place on the pad.')); return; }
+    arr.forEach((st,i)=>{
+      const row = el('div','sticker-row');
+      row.appendChild(el('div','sticker-emoji', st.e||''));
+      const mk = (prop,minV,maxV,stepV)=>{
+        const inp = document.createElement('input'); inp.type='number'; inp.min=minV; inp.max=maxV; inp.step=stepV;
+        inp.value = st[prop]!=null?st[prop]:(prop==='s'?1:0);
+        inp.addEventListener('change', ()=>{ st[prop]=parseFloat(inp.value)||0; saveStickers(arr); paint(); });
+        return inp;
+      };
+      row.appendChild(mk('x',0,1,0.01));
+      row.appendChild(mk('y',0,1,0.01));
+      row.appendChild(mk('s',0.4,4,0.1));
+      row.appendChild(mk('r',-180,180,1));
+      const rm = el('button','btn small danger','×');
+      rm.addEventListener('click', ()=>{ arr.splice(i,1); saveStickers(arr); paint(); });
+      row.appendChild(rm);
+      list.appendChild(row);
+    });
+  }
+
+  addBtn.addEventListener('click', ()=>{
+    const e = (emojiInput.value||'').trim();
+    if(!e){ showToast('Type or paste an emoji first.', 'err'); return; }
+    const arr = stickers();
+    arr.push({e, x:0.5, y:0.5, s:1, r:0});
+    saveStickers(arr);
+    emojiInput.value='';
+    paint();
+  });
+
+  wrap.appendChild(el('p','field-note','Drag a sticker on the pad below to reposition it (x/y are fractions of the chin band). Use the number fields to fine-tune scale and rotation.'));
+  wrap.appendChild(pad);
+  const addRow = el('div'); addRow.style.cssText='display:flex;gap:8px;margin-top:10px';
+  addRow.appendChild(emojiInput); addRow.appendChild(addBtn);
+  wrap.appendChild(addRow);
+  wrap.appendChild(list);
+  paint();
+  return wrap;
+}
+
+function buildChinPanel(){
+  return [
+    section('Chin', [
+      fieldRow('Show bottom chin','chin_on', toggleRow('chin_on')),
+      fieldRow('Chin display mode','chin_mode', pickerRow('chin_mode', CHIN_MODE_OPTS)),
+      fieldRow('Chin height','chin_h', sliderRow('chin_h', 40, 120, 1))
+    ]),
+    section('Chin Text', [
+      (function(){
+        const row = el('div','row');
+        row.appendChild(el('div','lbl','Chin label text<span class="key">chin_text</span>'));
+        const ctl = el('div','ctl'); ctl.style.flex='1'; ctl.style.justifyContent='flex-end';
+        const inp = document.createElement('input'); inp.type='text'; inp.style.width='100%'; inp.value=val('chin_text')||'';
+        inp.placeholder='e.g. Clackpad';
+        inp.addEventListener('input', ()=>setVal('chin_text', inp.value));
+        ctl.appendChild(inp); row.appendChild(ctl);
+        return row;
+      })()
+    ]),
+    section('Chin Background / Wallpaper', [
+      el('p','field-note','This is the only background-image field Clackpad has today — there is no separate whole-keyboard wallpaper pref, so this upload is scoped to the chin band only.'),
+      buildChinUploader()
+    ]),
+    section('Chin Stickers', [ buildStickerEditor() ])
+  ];
+}
+
+/* -- Tool Layers: function-row editor -- */
+const ROW_ITEM_TOKENS = ['shift','sym','emoji','tools','clip','hand','punct','ctrl','alt','collapse','pad','blank'];
+
+function buildRowItemsEditor(){
+  const wrap = el('div');
+  const list = el('div','chiplist');
+  const addWrap = el('div','addtoks');
+  const warn = el('p','field-note');
+  let dragFrom = -1;
+
+  function tokens(){ return String(val('row_items')||'').split(',').map(s=>s.trim()).filter(Boolean); }
+  function save(arr){ setVal('row_items', ClackpadFieldMap.SPECIAL_CODECS.rowItems.cfgToPref(arr)); }
+
+  function paint(){
+    const toks = tokens();
+    list.innerHTML='';
+    const badTokens = [];
+    toks.forEach((t,i)=>{
+      const isValid = ROW_ITEM_TOKENS.indexOf(t)>=0;
+      if(!isValid) badTokens.push(t);
+      const chip = el('div','chip'+(isValid?'':' invalid'));
+      chip.draggable = true;
+      chip.textContent = t;
+      const x = el('span','x','×');
+      x.addEventListener('click', (e)=>{ e.stopPropagation(); const arr=tokens(); arr.splice(i,1); save(arr); paint(); });
+      chip.appendChild(x);
+      chip.addEventListener('dragstart', ()=>{ dragFrom=i; chip.classList.add('dragging'); });
+      chip.addEventListener('dragend', ()=>{ chip.classList.remove('dragging'); });
+      chip.addEventListener('dragover', (e)=>e.preventDefault());
+      chip.addEventListener('drop', (e)=>{
+        e.preventDefault();
+        if(dragFrom<0 || dragFrom===i) return;
+        const arr = tokens();
+        const [moved] = arr.splice(dragFrom,1);
+        arr.splice(i,0,moved);
+        save(arr); paint();
+      });
+      list.appendChild(chip);
+    });
+    if(badTokens.length){
+      warn.textContent = `Unrecognized token${badTokens.length===1?'':'s'} (won’t render on the real keyboard, which silently skips them): ${badTokens.join(', ')}. Remove with the × on the highlighted chip.`;
+      warn.style.color = 'var(--bad)';
+    } else {
+      warn.textContent = 'Drag chips to reorder the function row. Only these tokens are valid: ' + ROW_ITEM_TOKENS.join(', ') + '.';
+      warn.style.color = '';
+    }
+    addWrap.innerHTML='';
+    ROW_ITEM_TOKENS.forEach(t=>{
+      const btn = el('button','addtok', '+ '+t);
+      btn.type='button';
+      const already = toks.indexOf(t)>=0;
+      if(already && t!=='blank') btn.disabled = true;
+      btn.addEventListener('click', ()=>{ const arr=tokens(); arr.push(t); save(arr); paint(); });
+      addWrap.appendChild(btn);
+    });
+  }
+  paint();
+  wrap.appendChild(list);
+  wrap.appendChild(warn);
+  wrap.appendChild(addWrap);
+  return wrap;
+}
+
+function buildToolLayersPanel(){
+  return [
+    section('Function Row', [ buildRowItemsEditor() ]),
+    section('Tools Panel Nav', [
+      fieldRow('Label style','nav_label_mode', pickerRow('nav_label_mode', [
+        {value:'both',label:'Icon + Text'},{value:'icon',label:'Icon Only'},{value:'text',label:'Text Only'}
+      ])),
+      fieldRow('Bar layout','nav_bar_layout', pickerRow('nav_bar_layout', [
+        {value:'hscroll',label:'H-Scroll'},{value:'vscroll',label:'V-Scroll'},{value:'hfixed',label:'H-Fixed'}
+      ]))
+    ])
+  ];
+}
+
+/* -- Ctrl Maps -- */
+const LETTERS = 'abcdefghijklmnopqrstuvwxyz'.split('');
+const CTRL_ACTIONS = ['none','selectall','copy','paste','cut','undo','redo'];
+const CTRL_SHIFT_ACTIONS = ['none','selectall','copy','paste','cut','undo','redo','hidekb','emoji','tools','onehand'];
+
+function buildComboEditor(prefKey, codecName, actions){
+  const wrap = el('div','ctrlgrid');
+  function getMap(){ return ClackpadFieldMap.SPECIAL_CODECS[codecName].prefToCfg(val(prefKey)); }
+  function save(map){ setVal(prefKey, ClackpadFieldMap.SPECIAL_CODECS[codecName].cfgToPref(map)); }
+  const map = getMap();
+  LETTERS.forEach(letter=>{
+    const row = el('div','ctrlrow');
+    row.appendChild(el('span','ltr', letter));
+    const sel = document.createElement('select');
+    actions.forEach(a=>{
+      const opt = document.createElement('option'); opt.value=a; opt.textContent=a;
+      if((map[letter]||'none')===a) opt.selected=true;
+      sel.appendChild(opt);
+    });
+    sel.addEventListener('change', ()=>{
+      const m = getMap();
+      if(sel.value==='none') delete m[letter]; else m[letter]=sel.value;
+      save(m);
+    });
+    row.appendChild(sel);
+    wrap.appendChild(row);
+  });
+  return wrap;
+}
+
+function buildCtrlMapsPanel(){
+  return [
+    section('Ctrl + Letter', [
+      el('p','field-note','While Ctrl is held, these letters trigger the action shown (matches keyboard.html’s ctrlCombos map).'),
+      buildComboEditor('ctrl_combos', 'ctrlCombos', CTRL_ACTIONS)
+    ]),
+    section('Ctrl + Shift + Letter', [
+      el('p','field-note','An independent tier above the plain Ctrl combos — no built-in default letters.'),
+      buildComboEditor('ctrl_shift_combos', 'ctrlShiftCombos', CTRL_SHIFT_ACTIONS)
+    ])
+  ];
+}
+
+/* -- Snippets -- */
+function buildSnippetsPanel(){
+  const wrap = el('div');
+  const rows = el('div');
+  // The persisted pref is raw "k=v\n"-per-line text (SPECIAL_CODECS.snippets),
+  // which — matching HorizKeebService.snippetsJson()/KbConfig.snippetsJson()
+  // exactly — has no way to represent a row with an empty key or empty value
+  // (any such line is dropped on parse: `if(!k || !v) return null;`). So a
+  // freshly-added blank row must NOT be immediately re-derived from that lossy
+  // round trip (it would vanish before the user typed anything) — this panel
+  // keeps its own in-memory `draft` array as the render source of truth for
+  // the lifetime of this tab visit, and only persists (save) on every edit;
+  // re-opening this tab re-derives fresh from the (by-then valid) saved pref.
+  let draft = ClackpadFieldMap.SPECIAL_CODECS.snippets.prefToCfg(val('snippets'));
+  function save(){ setVal('snippets', ClackpadFieldMap.SPECIAL_CODECS.snippets.cfgToPref(draft)); }
+  function paint(){
+    rows.innerHTML='';
+    draft.forEach((it,i)=>{
+      const row = el('div','snippet-row');
+      const k = document.createElement('input'); k.type='text'; k.placeholder='/shortcut'; k.value=it.k;
+      const v = document.createElement('input'); v.type='text'; v.placeholder='expansion text'; v.value=it.v;
+      k.addEventListener('input', ()=>{ draft[i].k=k.value; save(); });
+      v.addEventListener('input', ()=>{ draft[i].v=v.value; save(); });
+      const rm = el('button','btn small danger','Remove');
+      rm.addEventListener('click', ()=>{ draft.splice(i,1); save(); paint(); });
+      row.appendChild(k); row.appendChild(v); row.appendChild(rm);
+      rows.appendChild(row);
+    });
+    if(!draft.length) rows.appendChild(el('p','field-note','No snippets yet.'));
+  }
+  const addBtn = el('button','btn small primary','+ Add snippet');
+  addBtn.addEventListener('click', ()=>{ draft.push({k:'',v:''}); paint(); });
+  paint();
+  wrap.appendChild(rows);
+  wrap.appendChild(addBtn);
+  return [ section('Text Snippets', [
+    el('p','field-note','Stored as raw "shortcut=expansion" lines (one per snippet), matching HorizKeebService.snippetsJson() — not JSON. A row needs both a shortcut and an expansion before it is saved.'),
+    wrap
+  ]) ];
+}
+
+/* -- Gap-3 fix: App Profiles (per-app glow colour) --
+ * A real, already-shipped, Kotlin-side-wired feature (SharedPreferences key
+ * "app_profiles", format newline-separated "pkgSubstring=#RRGGBB" lines —
+ * see SettingsActivity.kt's parseAppProfiles()/saveAppProfiles()) that had no
+ * web-config UI at all. It has no CFG key (kind:'raw' in field-map.js — see
+ * that file's header comment) because the real device resolves the glow
+ * colour per FOCUSED app before ever building the config JSON; there's no
+ * "focused app" concept in this browser preview, so unlike every other field
+ * on this page, editing this one has no live-preview effect — it only
+ * travels with export/import. List editor (package substring + colour
+ * picker) rather than a raw textarea, mirroring the same
+ * draft-array-until-save shape as buildSnippetsPanel above (its "empty
+ * key/value rows vanish on round-trip through the raw pref format" problem
+ * applies here too — an empty pkg or colour is dropped by
+ * SettingsActivity.kt's own parseAppProfiles(), so a fresh blank row must
+ * live in an in-memory draft, not be re-derived from the pref, until it's
+ * actually filled in).
+ */
+function buildAppProfilesPanel(){
+  const wrap = el('div');
+  const rows = el('div');
+  // Mirrors SettingsActivity.kt's parseAppProfiles(): trim each line, keep
+  // only lines containing "=", split on the FIRST "=" (colour hex has none).
+  function parse(raw){
+    return String(raw||'').split('\n').map(l=>l.trim()).filter(l=>l && l.includes('=')).map(l=>{
+      const i=l.indexOf('=');
+      return {pkg:l.slice(0,i).trim(), color:l.slice(i+1).trim()};
+    });
+  }
+  // Mirrors saveAppProfiles(): "pkg=color" joined with newlines.
+  function serialize(list){ return list.map(it=>`${it.pkg}=${it.color}`).join('\n'); }
+  let draft = parse(val('app_profiles'));
+  function save(){ setVal('app_profiles', serialize(draft)); }
+  function paint(){
+    rows.innerHTML='';
+    draft.forEach((it,i)=>{
+      const row = el('div','appprofile-row');
+      const pkgInp = document.createElement('input');
+      pkgInp.type='text'; pkgInp.placeholder='package substring (e.g. whatsapp)'; pkgInp.value=it.pkg;
+      const colorInp = document.createElement('input');
+      colorInp.type='color'; colorInp.className='appprofile-color';
+      colorInp.value = /^#[0-9a-f]{6}$/i.test(it.color) ? it.color : '#8e7bff';
+      pkgInp.addEventListener('input', ()=>{ draft[i].pkg=pkgInp.value; save(); });
+      colorInp.addEventListener('input', ()=>{ draft[i].color=colorInp.value; save(); });
+      const rm = el('button','btn small danger','Remove');
+      rm.addEventListener('click', ()=>{ draft.splice(i,1); save(); paint(); });
+      row.appendChild(pkgInp); row.appendChild(colorInp); row.appendChild(rm);
+      rows.appendChild(row);
+    });
+    if(!draft.length) rows.appendChild(el('p','field-note','No per-app glow colours yet.'));
+  }
+  const addBtn = el('button','btn small primary','+ Add app');
+  addBtn.addEventListener('click', ()=>{ draft.push({pkg:'', color:'#8E7BFF'}); paint(); });
+  paint();
+  wrap.appendChild(rows);
+  wrap.appendChild(addBtn);
+  return [ section('App Profiles (Per-App Glow Colour)', [
+    el('p','field-note','Sets the keyboard\'s glow colour automatically based on which app currently has focus, matched by package-name substring (e.g. "whatsapp" matches com.whatsapp). No live-preview effect — this browser has no "focused app" — the rule just travels with your export/import like every other setting.'),
+    wrap
+  ]) ];
+}
+
+/* -- Profiles -- */
+function buildProfilesPanel(){
+  const wrap = el('div');
+  const list = el('div','profile-list');
+  function paint(){
+    const store = ClackpadProfiles.getStore();
+    list.innerHTML='';
+    store.profiles.forEach(p=>{
+      const item = el('div','profile-item'+(p.id===store.activeId?' active':''));
+      const nameInput = document.createElement('input'); nameInput.type='text'; nameInput.value=p.name;
+      nameInput.addEventListener('click', ()=>{ if(p.id!==store.activeId){ ClackpadProfiles.switchProfile(p.id); renderApp(); } });
+      nameInput.addEventListener('input', ()=>{
+        if(p.id!==store.activeId) ClackpadProfiles.switchProfile(p.id);
+        ClackpadProfiles.renameProfile(nameInput.value);
+        updateActiveProfileLabel();
+      });
+      item.appendChild(nameInput);
+      if(p.id===store.activeId){
+        const dup = el('button','btn small','Duplicate');
+        dup.addEventListener('click', ()=>{ ClackpadProfiles.duplicateProfile(); renderApp(); showToast('Profile duplicated.', 'ok'); });
+        const del = el('button','btn small danger','Delete');
+        del.disabled = store.profiles.length<=1;
+        del.addEventListener('click', ()=>{
+          if(store.profiles.length<=1) return;
+          if(!confirm(`Delete profile "${p.name}"? This can't be undone.`)) return;
+          ClackpadProfiles.deleteProfile(); renderApp(); showToast('Profile deleted.', 'ok');
+        });
+        item.appendChild(dup); item.appendChild(del);
+      } else {
+        const use = el('button','btn small','Use');
+        use.addEventListener('click', ()=>{ ClackpadProfiles.switchProfile(p.id); renderApp(); });
+        item.appendChild(use);
+      }
+      list.appendChild(item);
+    });
+  }
+  paint();
+  const newBtn = el('button','btn primary','+ New Profile');
+  newBtn.style.marginTop='10px';
+  newBtn.addEventListener('click', ()=>{
+    ClackpadProfiles.newProfile(SETTINGS);
+    backfillFieldMapDefaults(); // newProfile() only seeds SETTINGS keys — fill in the rest
+    renderApp();
+    showToast('New profile created.', 'ok');
+  });
+  wrap.appendChild(list);
+  wrap.appendChild(newBtn);
+  return [ section('Profiles', [ wrap ]) ];
+}
+
+/* ---------- panel dispatch ---------- */
+function buildPanel(id){
+  if(id==='colors') return buildColorsPanel();
+  if(id==='keys') return buildKeysPanel();
+  if(id==='lighting') return buildLightingPanel();
+  if(id==='chin') return buildChinPanel();
+  if(id==='toollayers') return buildToolLayersPanel();
+  if(id==='ctrlmaps') return buildCtrlMapsPanel();
+  if(id==='snippets') return buildSnippetsPanel();
+  if(id==='appprofiles') return buildAppProfilesPanel();
+  if(id==='profiles') return buildProfilesPanel();
+  return [];
+}
+
+function renderTabs(){
+  const bar = $('#tabbar');
+  bar.innerHTML='';
+  TABS.forEach(t=>{
+    const b = el('button','tabbtn'+(t.id===activeTab?' on':''), t.label);
+    b.type='button';
+    b.addEventListener('click', ()=>{ activeTab=t.id; renderTabs(); renderActivePanel(); });
+    bar.appendChild(b);
+  });
+}
+
+function renderActivePanel(){
+  const host = $('#tabpanels');
+  host.innerHTML='';
+  const panel = el('div','tabpanel on');
+  buildPanel(activeTab).forEach(sec=>panel.appendChild(sec));
+  host.appendChild(panel);
+}
+
+function updateActiveProfileLabel(){
+  $('#activeProfileLabel').textContent = activeProfile().name;
+}
+
+function renderApp(){
+  renderTabs();
+  renderActivePanel();
+  updateActiveProfileLabel();
+  pushConfigToPreview();
+}
+
+/* ---------- export / import (identical schema to index.html) ---------- */
+// Gap-1 fix: the classic SETTINGS catalog above only covers 97 of the ~134
+// portable prefs ClackpadFieldMap.PAIRS knows about — Studio's headline
+// WYSIWYG-only fields (row_items, ctrl_combos, ctrl_shift_combos, key_style,
+// chin_stickers, layout_geometry, custom_grid, app_profiles, etc.) live
+// entirely outside it. Keep the original SETTINGS-driven loop byte-for-byte
+// unchanged (identical output for every field already covered — verified
+// against index.html's matching loop), then append every remaining PAIRS
+// row as a second, additive pass.
+function buildExportJson(){
+  const p = activeProfile();
+  const prefs={};
+  const settingsKeys = new Set(SETTINGS.map(s=>s.key));
+  for(const s of SETTINGS){
+    if(NON_PORTABLE_PREFS.includes(s.key)) continue;
+    const v = p.values[s.key];
+    if(s.kind==='bool') prefs[s.key]={t:'b', v:!!v};
+    else if(s.kind==='float') prefs[s.key]={t:'f', v:Number(v)};
+    else prefs[s.key]={t:'s', v:String(v)};
+  }
+  // Superset pass: every ClackpadFieldMap.PAIRS row not already exported
+  // above. 'special-group' (dict_tech/dict_slang/dict_names) is skipped here
+  // because those three are already exported as plain bools by the loop
+  // above. nonPortable rows (pro_unlocked) are never exported. 'special' and
+  // 'raw' rows' values already live in pref-space as plain strings in
+  // p.values (CSV/JSON/raw-text — see field-map.js), so they export as-is.
+  for(const row of ClackpadFieldMap.PAIRS){
+    if(settingsKeys.has(row.pref)) continue;
+    if(row.kind==='special-group') continue;
+    if(row.nonPortable) continue;
+    const v = p.values[row.pref];
+    if(row.kind==='bool') prefs[row.pref]={t:'b', v:!!v};
+    else if(row.kind==='int') prefs[row.pref]={t:'i', v: parseInt(v,10)||0};
+    else if(row.kind==='float') prefs[row.pref]={t:'f', v:Number(v)};
+    else prefs[row.pref]={t:'s', v:String(v==null?'':v)};
+  }
+  return { clackpad_config:1, prefs };
+}
+window.buildExportJson = buildExportJson; // exposed for verification
+
+$('#btnExport').addEventListener('click', ()=>{
+  const data = buildExportJson();
+  const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const safeName = activeProfile().name.replace(/[^a-z0-9-_]+/gi,'_').replace(/^_+|_+$/g,'') || 'clackpad';
+  a.href=url; a.download = `${safeName}.clackpad.json`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(()=>URL.revokeObjectURL(url), 2000);
+  showToast('Config downloaded.', 'ok');
+});
+
+$('#fileImport').addEventListener('change', e=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try{
+      const json = JSON.parse(reader.result);
+      if(!json || typeof json!=='object' || !json.prefs) throw new Error('Not a Clackpad config file.');
+      const p = activeProfile();
+      let applied=0, skipped=0;
+      const settingsKeys = new Set(SETTINGS.map(s=>s.key));
+      for(const s of SETTINGS){
+        const entry = json.prefs[s.key];
+        if(!entry) continue;
+        let v = entry.v;
+        if(s.kind==='bool') v = !!v;
+        else if(s.kind==='float') v = Number(v);
+        else v = String(v);
+        p.values[s.key]=v;
+        applied++;
+      }
+      // Gap-1 fix: PAIRS-only keys (Studio's own row_items, ctrl_combos,
+      // key_style, custom_grid, app_profiles, etc.) aren't in the classic
+      // SETTINGS catalog above — write them straight into p.values so a
+      // round trip (export -> import here, or export from index.html ->
+      // import here) preserves every field exactly.
+      for(const row of ClackpadFieldMap.PAIRS){
+        if(settingsKeys.has(row.pref)) continue;
+        if(row.kind==='special-group') continue;
+        const entry = json.prefs[row.pref];
+        if(!entry) continue;
+        let v = entry.v;
+        if(row.kind==='bool') v = !!v;
+        else if(row.kind==='int') v = parseInt(v,10)||0;
+        else if(row.kind==='float') v = Number(v);
+        else v = String(v==null?'':v);
+        p.values[row.pref] = v;
+        applied++;
+      }
+      skipped = Object.keys(json.prefs).length - applied;
+      ClackpadProfiles.saveStore();
+      renderApp();
+      showToast(`Imported ${applied} setting${applied===1?'':'s'}${skipped?` (${skipped} unrecognized, skipped)`:''}.`, 'ok');
+    }catch(err){
+      showToast('Could not read that file: ' + err.message, 'err');
+    }
+    e.target.value='';
+  };
+  reader.readAsText(file);
+});
+
+/* ---------- misc ---------- */
+let statusTimer=null;
+function setStatus(msg, cls){
+  const elx=$('#status'); elx.textContent=msg; elx.className='status'+(cls?' '+cls:'');
+  clearTimeout(statusTimer);
+  statusTimer=setTimeout(()=>{ elx.textContent=''; elx.className='status'; }, 2200);
+}
+let toastTimer=null;
+function showToast(msg, cls){
+  const elx=$('#toast'); elx.textContent=msg; elx.className='toast show'+(cls?' '+cls:'');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>elx.classList.remove('show'), 2600);
+}
+
+/* ---------- init ---------- */
+renderApp();
+</script>
+</body>
+</html>

@@ -54,6 +54,77 @@ object KbConfig {
     fun chinMode(p: SharedPreferences): String =
         (p.getString("chin_mode", "off") ?: "off").let { if (it in CHIN_MODES) it else "off" }
 
+    /** Physical key-slot grid the portrait/landscape layouts are rendered onto.
+     *  "staggered" is the classic offset-row typewriter grid; "ortho" renders the
+     *  same letters onto straight vertical columns (a la Planck/ortholinear
+     *  boards); "custom" renders a user-authored row/column grid (see
+     *  customGridJson below) instead of pulling letters from the active
+     *  character layout at all. No effect on which characters appear where in
+     *  the active character layout — only on their X/Y placement (and, for
+     *  "custom", which letter sits where). */
+    val LAYOUT_GEOMETRIES = setOf("staggered", "ortho", "custom")
+
+    fun layoutGeometry(p: SharedPreferences): String =
+        (p.getString("layout_geometry", "staggered") ?: "staggered").let { if (it in LAYOUT_GEOMETRIES) it else "staggered" }
+
+    /**
+     * Validates a candidate custom grid: an array of row-strings, each
+     * character either an uppercase A-Z letter or a blank space (' '), with
+     * every one of the 26 letters required to appear EXACTLY once across the
+     * whole array. Returns (valid, message) — on success message is a short
+     * "26/26 letters placed"-style summary; on failure it names the specific
+     * problem. Wording is kept in sync, on purpose, with
+     * web-config/shared/field-map.js's validateCustomGrid() (e.g. "3 letters
+     * unplaced: J,Q,X", "letter A appears more than once", invalid character
+     * `"1"`) — see that function's own comment for why parallel per-language
+     * copies of this same check exist.
+     *
+     * Pure and stateless (no SharedPreferences access) precisely so it has
+     * exactly ONE Kotlin implementation shared by both customGridJson() below
+     * (validating a SAVED pref before it ever reaches the live typing engine)
+     * and SettingsActivity's live "Custom Grid (JSON)" TextWatcher (validating
+     * in-progress typed JSON for on-screen feedback) — not a second, drifting
+     * copy of the same rules.
+     */
+    fun validateCustomGrid(rows: List<String>): Pair<Boolean, String> {
+        if (rows.isEmpty()) return false to "no rows"
+        val seen = mutableSetOf<Char>()
+        for (row in rows) {
+            for (ch in row) {
+                if (ch == ' ') continue
+                if (ch !in 'A'..'Z') return false to "invalid character \"$ch\""
+                if (!seen.add(ch)) return false to "letter $ch appears more than once"
+            }
+        }
+        val missing = ('A'..'Z').filterNot { seen.contains(it) }
+        if (missing.isNotEmpty()) return false to "${missing.size} letters unplaced: ${missing.joinToString(",")}"
+        return true to "26/26 letters placed"
+    }
+
+    /**
+     * The user-authored custom grid (item Phase-4) — a JSON array of row
+     * strings, each character an uppercase A-Z letter or a blank space, with
+     * every one of the 26 letters required to appear exactly once across the
+     * whole array. Mirrors the defensive-parse pattern of ctrlCombosJson/
+     * ctrlShiftCombosJson above: any structurally- or semantically-invalid
+     * grid (wrong character, duplicate letter, missing letter, not even valid
+     * JSON) is rejected wholesale back to "[]" rather than let a partially
+     * broken grid reach the live typing engine — keyboard.html's own
+     * validateCustomGrid() is the client-side mirror of this same contract
+     * and must stay in sync (see that function's comment). Row/letter
+     * validation itself is delegated to validateCustomGrid() above.
+     */
+    fun customGridJson(p: SharedPreferences): String {
+        val raw = p.getString("custom_grid", "") ?: ""
+        if (raw.isBlank()) return "[]"
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            val rows = (0 until arr.length()).map { arr.optString(it, "") }
+            val (ok, _) = validateCustomGrid(rows)
+            if (!ok) "[]" else org.json.JSONArray(rows as List<Any>).toString()
+        }.getOrDefault("[]")
+    }
+
     /**
      * The flexible function-row layout (CSV of shift/sym/emoji/tools/clip/punct/
      * ctrl/alt/pad/blank/hand/collapse). Prefers the new "row_items" pref; if
@@ -210,6 +281,8 @@ object KbConfig {
         val landLayout   = (p.getString("land_layout", "console") ?: "console")
         val landSplit    = p.getFloat("land_split", 1.0f).coerceIn(0.7f, 1.3f)
         val layout       = (p.getString("layout", "qwerty") ?: "qwerty")
+        val layoutGeometry = layoutGeometry(p)
+        val customGrid   = customGridJson(p)
         val enterAction  = (p.getString("enter_action", "auto") ?: "auto")
         val longpress    = p.getInt("longpress_ms", 400)
         val puncRow      = p.getBoolean("punc_row", false)
@@ -370,7 +443,7 @@ object KbConfig {
         val recoveryWin  = (p.getString("recovery_window", "off") ?: "off")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","chinHints":$chinHints,"toolbarPad":$padOn,""" +
-            """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","enterAction":"$enterAction",""" +
+            """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","layoutGeometry":"$layoutGeometry","customGrid":$customGrid,"enterAction":"$enterAction",""" +
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +

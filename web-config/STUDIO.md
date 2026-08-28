@@ -1,0 +1,211 @@
+# Clackpad Studio
+
+`web-config/studio.html` is a browser-based, WYSIWYG configurator for the
+Clackpad keyboard. It was built across four phases on
+`claude/wysiwyg-configurator`:
+
+1. **Studio configurator** — the two-pane page itself.
+2. **Geometry-derived key adjacency** — fat-finger autocorrect neighbor
+   tables computed from actual rendered key positions instead of a
+   hardcoded QWERTY table.
+3. **Ortholinear layout preset** — a straight-column grid alternative to
+   the classic staggered typewriter layout.
+4. **Custom row/column grid editor** — a fully hand-authored key grid.
+
+This document describes what Studio is, the one deployment requirement it
+has that is easy to get wrong, which settings it edits actually travel with
+an exported profile versus which stay behind on the device, and the known
+limitations of phases 2–4.
+
+## What it is
+
+Studio (`web-config/studio.html`) is a left-preview / right-controls page:
+
+- **Left**: the real `keyboard.html` — the exact file Clackpad ships in the
+  app's assets — running live inside an `<iframe>`. It is not a mockup or a
+  static rendering; it's the production keyboard, booted the same way the
+  Android host boots it (a stubbed `AndroidBridge`, `window.FORCE_PORT`, a
+  `document.write()` of the fetched source — see the "live iframe preview"
+  comment block in `studio.html` for why a plain `<iframe src="keyboard.html">`
+  doesn't work). Every control change on the right calls the iframe's own
+  `applyConfig()`, the same entry point the real Android app uses to push a
+  config to the keyboard, so what you see updating live is exactly what a
+  user would see on their device.
+- **Right**: tabbed visual controls — Colors, Keys & Legends, Lighting, Chin
+  & Stickers, Tool Layers, Ctrl Maps, Snippets, Profiles — that write into a
+  shared profile store (`web-config/shared/profiles.js`, backed by
+  `localStorage` in *your browser*, not the keyboard's) and push to the
+  preview on every change via `pushConfigToPreview()`.
+- **Translation layer**: `web-config/shared/field-map.js` (`ClackpadFieldMap`)
+  is the verified snake_case-pref ↔ camelCase-CFG translator, cross-checked
+  directly against `HorizKeebService.buildConfigJson()` / `KbConfig.kt` on
+  the Android side (see that file's header comment for the full provenance
+  and row count). It's what lets Studio's controls and `keyboard.html`'s
+  `CFG` object agree on shape without hand-maintained duplication drifting
+  out of sync.
+- **Sibling page**: `web-config/index.html` ("Classic list view", linked from
+  Studio's header) is the original flat settings-form config builder that
+  predates Studio. Both pages share the same profile store and the same
+  export/import JSON shape (`{clackpad_config:1, prefs:{key:{t,v}}}`), so a
+  profile built in one imports cleanly into the other — but `index.html`
+  itself has no link back to Studio; they're accessed independently.
+- **Output**: "Export & Download" produces a JSON profile a user pastes into
+  or imports from the real app's Settings screen. Studio does not talk to a
+  device directly — it's a config *author*, not a config *pusher*.
+
+## Deployment requirement: GitHub Pages must serve the repo root
+
+`studio.html` fetches the real keyboard source with a **relative path**:
+
+```js
+fetch('../clackpad/app/src/main/assets/keyboard.html')
+```
+
+That path only resolves if `web-config/` and `clackpad/` are siblings on
+whatever's actually serving the page. Concretely:
+
+- **Settings → Pages → Source → Deploy from a branch**, folder **`/` (root)**
+  — not `/web-config`.
+- If Pages is instead pointed at the `web-config/` folder (a common
+  first-instinct choice, since that's "the config tool"), the fetch 404s:
+  Studio's controls still render, but the iframe preview stays blank/broken
+  because there's no `clackpad/` directory one level up from where the page
+  is actually being served.
+- This was confirmed against a local static server during this integration
+  pass: serving `web-config/` alone as document root, the iframe never
+  resolves the keyboard; serving the **repo root** (so `/web-config/studio.html`
+  and `/clackpad/app/src/main/assets/keyboard.html` both hang off the same
+  origin), the fetch succeeds and the live preview boots normally in both
+  portrait and landport orientations.
+
+If you ever need to verify this after a Pages config change, the check is
+simple: open Studio, and if the left pane never shows a keyboard (stays
+empty under the "This is the real Clackpad keyboard…" caption), Pages is
+very likely still folder-scoped to `web-config/` instead of `/`.
+
+## Persistence scope: what travels with an exported profile
+
+Studio's controls, and the Colors/Keys & Legends/etc. tabs, only ever edit
+fields that go through `ClackpadFieldMap.PAIRS` — the same
+SharedPreferences-backed fields `HorizKeebService.buildConfigJson()` reads on
+a real device. As of Phase 4 that's **134 mapped rows / 132 distinct
+pref-backed settings** (three `dict_*` booleans count once as the
+`dictPacks` group), covering colors, lighting, keycap shape/legend, layout
+(including Phase 3's `layout_geometry` and Phase 4's `custom_grid`), ctrl
+maps, snippets, gesture behavior, and more. **Anything reachable through a
+Studio tab is portable**: export it as a profile JSON, import it into the
+app on any device, and it applies identically.
+
+What does **not** travel, because it was never part of that schema in the
+first place — this is device- or WebView-local state, not a Studio gap:
+
+- **Learned/adaptive data**, kept in the WebView's own `localStorage`, keyed
+  to that specific installation:
+  - Adaptive **touch calibration** nudges per key (`tcalNudge()` /
+    `TCAL_KEY`) — the *toggle* (`touch_cal_on`) is portable, the *learned
+    offsets themselves* are not.
+  - **Recent emoji** picks (`RECENT_EMOJI_KEY`).
+  - **GIF/sticker favorites** (`favKey(kind)`).
+  - **Saved Macros** (recorded action sequences, `clackpad_macros`) — distinct
+    from **Snippets**, which *is* a portable pref (`snippets`).
+- **Clip history**, held on the Android side via `AndroidBridge.clipHistory()`
+  and tied to that device's actual clipboard — nothing to export.
+- **App Profiles** (per-installed-app glow color, native Settings only —
+  see "Device/WebView-local-only UI" below): backed by a real
+  `app_profiles` SharedPreferences string, but **not currently wired into
+  `field-map.js`'s `PAIRS`** — a real gap in the schema's coverage today,
+  not a fundamental impossibility, and worth closing in a future phase since
+  the underlying data is pref-backed like everything else. Until then it's
+  configured only in-device via Settings → App Profiles.
+- **One explicitly-declared non-portable pref**: `pro_unlocked` (billing
+  entitlement state — `NON_PORTABLE_PREFS` in `studio.html`). Deliberately
+  excluded from export/import; it's an account/purchase fact, not a
+  preference.
+- **Runtime-only `CFG` fields**, computed live and never persisted at all,
+  by design (`field-map.js`'s header enumerates these against
+  `buildConfigJson()`'s 136–137 total emitted keys): `floatMode` (whether
+  the keyboard is currently drawn in the Kotlin floating frame), `preview`
+  (true only inside Settings' own live-preview/showcase), `chinEdit` (true
+  only during interactive sticker-editing), `aiAvailable` (on-device Gemini
+  Nano hardware/OS capability check), `codeMode` (detected from the focused
+  field, not chosen), `inputMode` (`'letters'`/`'num'`, set by Kotlin on
+  field focus), and `CFG.gifOnlineEnabled` (a live network/API-availability
+  signal computed by Kotlin — **not** the same thing as the portable
+  `gif_online_enabled` *preference toggle*, which is the user's "I want to
+  search GIFs online" choice and does export normally).
+
+### Device/WebView-local-only UI (not reachable from Studio at all)
+
+**App Profiles** — the per-app glow-color tile grid — lives only in the
+native Android Settings screen (`SettingsActivity.kt`); it has no
+`keyboard.html`/iframe presence and no Studio tab. This is unrelated to and
+unaffected by any of the four phases in this epic — confirmed via
+`git diff origin/main..HEAD` on `SettingsActivity.kt`, whose only change in
+this branch is the new, unrelated "Grid Geometry" / "Custom Grid (JSON)"
+fields for Phase 3/4.
+
+## Known limitations, phase by phase
+
+**Phase 1 — Studio configurator**
+- The keyboard preview is a real, live `keyboard.html`, but it runs with a
+  stubbed `AndroidBridge` — every bridge call (`commitText`, `vibrate`,
+  `clipHistory`, etc.) is a local no-op/mock. Anything that depends on a
+  real device (actual clipboard contents, actual on-device AI availability,
+  actual haptics) will look inert in the preview even though the setting
+  controlling it works correctly once applied on a real device.
+- See "Persistence scope" above for the full list of settings Studio simply
+  doesn't surface (App Profiles, learned/local-only data).
+
+**Phase 2 — Geometry-derived key adjacency**
+- Two regressions were found and fixed within the phase's own commits
+  before merge, both now resolved and covered by the existing test suite:
+  the neighbor-distance threshold (`NEIGHBOR_DIST_MULT`) initially didn't
+  match the distance the analysis was actually computed against, and
+  `deriveKeyAdjacency()` was only ever called from `buildPortrait()`,
+  leaving `KEY_ADJ` permanently empty (and fat-finger autocorrect silently
+  disabled) in landport/landscape mode. No open issues from this phase.
+
+**Phase 3 — Ortholinear layout preset**
+- Fixed a pre-existing (pre-Phase-3, not introduced by this epic) bug in
+  passing: landscape rendering had always used a hardcoded QWERTY-letters
+  literal regardless of the selected character layout; it now goes through
+  `activeLayout()` + `activeGeometry()` like portrait does.
+- No known open issues.
+
+**Phase 4 — Custom row/column grid editor**
+- **Landscape rendering of a custom grid is a documented, intentional
+  simplification**: landport's canvas has a fixed 10/9/7 hardware key-slot
+  shape with no flexible row/column layout of its own, so a custom grid's
+  letters are flattened into that fixed shape via `landscapeLetterRows()`
+  rather than rendered with the grid's own (possibly ragged, up-to-8-row)
+  structure. Portrait renders the custom grid's actual shape faithfully;
+  landscape approximates it. This is called out directly in the Phase 4
+  commit message as an accepted tradeoff, not an oversight.
+- The **visual, drag-free click-to-hold/click-to-drop Grid Editor exists
+  only in Studio**. The native Android Settings screen only has a raw JSON
+  paste field for `custom_grid` (see the new "Custom Grid (JSON)"
+  `EditText` in `SettingsActivity.kt`, whose own hint text says "edit
+  visually in the Web Studio") — building a custom grid without Studio
+  means hand-writing the row-string JSON array.
+- An invalid/incomplete grid (not all 26 letters exactly once) is rejected
+  back to `"[]"` at read time by `KbConfig.customGridJson()` on-device, and
+  Studio's own Save button is gated on the same "N letters unplaced"
+  validation client-side — but the raw Settings `EditText` field itself does
+  **not** block typing an invalid grid; it only silently falls back to
+  Staggered once saved, with no in-context error shown there.
+
+## Verification
+
+This document's deployment-requirement and persistence-scope claims were
+verified directly during this integration pass, not assumed:
+
+- Serving `web-config/` alone vs. the repo root, confirming the iframe fetch
+  behavior described above.
+- Reading `web-config/shared/field-map.js`'s own provenance comments and
+  cross-referencing the runtime-only `CFG` field list against
+  `keyboard.html`'s `CFG` defaults and `HorizKeebService.buildConfigJson()`.
+- Grepping every `localStorage.getItem`/`setItem` call site in
+  `keyboard.html` to enumerate device-local-only data.
+- `git diff origin/main..HEAD` to confirm `SettingsActivity.kt`'s only
+  change in this branch is additive (Grid Geometry / Custom Grid fields)
+  and unrelated to App Profiles.
