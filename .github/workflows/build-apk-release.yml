@@ -6,7 +6,7 @@ on:
     branches:
       - main
     paths:
-      - 'bb-keyboard/**'
+      - 'clackpad/**'
       - '.github/workflows/build-apk-release.yml'
 
 # Supersede in-flight runs on the same branch so a re-push doesn't queue behind a
@@ -23,6 +23,12 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The word-graph assets (graph.html, the vendored G6, the TSVs) live in
+          # the shared-libraries submodule and are merged in by an asset
+          # source-set. Without this the checkout leaves that directory empty and
+          # the graph screen ships blank — a silent failure, not a build error.
+          submodules: recursive
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -34,7 +40,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v3
 
       - name: Build debug APK
-        working-directory: bb-keyboard
+        working-directory: clackpad
         run: ./gradlew assembleDebug
 
       - name: Create GitHub Release
@@ -50,4 +56,4 @@ jobs:
             Built from commit ${{ github.sha }}.
 
             **Install:** download the APK, enable _Install unknown apps_ on your device, then open it.
-          files: bb-keyboard/app/build/outputs/apk/debug/app-debug.apk
+          files: clackpad/app/build/outputs/apk/debug/app-debug.apk

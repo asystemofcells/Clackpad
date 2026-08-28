@@ -1,0 +1,5291 @@
+package xyz.mdhv.clackpad
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.SoundPool
+import android.inputmethodservice.InputMethodService
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** P5.1 — result of scanning outward from the cursor for a line/paragraph
+ *  boundary (single '\n' for [HorizKeebService.AndroidBridge]'s `lineBounds`,
+ *  blank-line "\n\n" for its `paragraphBounds`). File-private top-level class
+ *  rather than nested inside `AndroidBridge` — Kotlin doesn't allow a class
+ *  declaration nested inside an `inner class`.
+ *  [toStart]/[toEnd]: characters from the cursor back to the boundary before
+ *  it / forward to the boundary after it (or to the edge of the scan window,
+ *  see [sawStart]/[sawEnd]).
+ *  [foundStart]/[foundEnd]: true if an actual boundary marker was found in
+ *  that direction (as opposed to just running out of scanned text).
+ *  [sawStart]/[sawEnd]: true if [toStart]/[toEnd] is DEFINITELY correct — a
+ *  marker was found, OR the scan window came back shorter than the scan
+ *  limit (meaning we saw all the way to the real field start/end). False
+ *  means the line/paragraph is longer than the scan limit in that direction
+ *  and the value is only the scan window's own edge, not a guaranteed
+ *  correct boundary. */
+private data class BoundScan(
+    val toStart: Int, val toEnd: Int,
+    val foundStart: Boolean, val foundEnd: Boolean,
+    val sawStart: Boolean, val sawEnd: Boolean
+)
+
+class HorizKeebService : InputMethodService() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
+
+    // Overlay strip windows used for the full-height landscape layout.
+    private var leftStrip: WebView? = null
+    private var rightStrip: WebView? = null
+    /** The docked portrait/landscape keyboard WebView — target for async JS pushes. */
+    private var mainView: WebView? = null
+    private var overlayShown = false
+
+    // ──────────────────────────────────────────────
+    // P1.1 — renderer-crash recovery / P1.3 — WebView pre-warm.
+    // ──────────────────────────────────────────────
+    /** Renderer-process-gone recoveries handled THIS IME instance; resets to 0
+     *  whenever a fresh HorizKeebService instance is created (e.g. after the OS
+     *  relaunches the IME process). 1st/2nd crash this session: rebuild the
+     *  WebView in place. 3rd+: give up rebuilding and drop into the P1.2
+     *  fallback keyboard permanently for the rest of this instance's life —
+     *  see the guard at the top of [populateInputView]. */
+    private var rendererCrashSessionCount = 0
+
+    /** A single pre-built, not-yet-attached spare WebView (never a pool — at
+     *  most one instance at a time) so the next real keyboard build can skip
+     *  process spin-up + library load. Consumed (and nulled) the moment
+     *  [obtainKeyboardWebView] hands it out; torn down in [onDestroy] if it
+     *  was never consumed. */
+    private var warmWebView: WebView? = null
+    private var warmWebViewMode: String? = null
+    private var warmWebViewSide: String? = null
+    private var warmWebViewOpaque: Boolean = false
+
+    // Joystick key-repeat state
+    private var joyRepeat: Runnable? = null
+    private var currentJoyDir = ""
+
+    // The IME's input view is a stable container we repopulate on rotation.
+    private var rootContainer: FrameLayout? = null
+
+    // ──────────────────────────────────────────────
+    // P8 — floating keyboard mode.
+    //
+    // The floating keyboard is NOT a second window. It is a repositionable
+    // child view inside the IME's own (framework-owned) TYPE_INPUT_METHOD
+    // window, which we grow to full display height for the duration of the
+    // float session; [onComputeInsets] then publishes a zero-height content
+    // inset plus a TOUCHABLE_INSETS_REGION equal to the float frame, so the
+    // host app neither resizes nor swallows-vs-loses touches outside it.
+    //
+    // Deliberately NOT a TYPE_APPLICATION_OVERLAY window (which is what
+    // ARCHITECTURE_NOTES §11.3 originally sketched): that needs
+    // SYSTEM_ALERT_WINDOW, is defeated by Window.setHideOverlayWindows(), and
+    // — worst — makes every host-app view with filterTouchesWhenObscured
+    // (banking/payment/MDM/password apps) silently drop ALL touches while the
+    // keyboard overlaps it. See docs/ARCHITECTURE_NOTES.md §11.3 for the full
+    // adjudication. The invariant that makes this cheap: the floating WebView
+    // *is* [mainView], still at ?mode=port, so every Kotlin→JS push site
+    // ([jsCall], [pushConfig], [pushFieldAction], onUpdateSelection) and the
+    // renderer-crash `wasMain` branch keep working untouched.
+    // ──────────────────────────────────────────────
+    /** Positioned child of [rootContainer] holding the chrome bar + [mainView]
+     *  while floating. Non-null iff [floatActive]. */
+    private var floatFrame: FrameLayout? = null
+    private var floatChrome: FloatChromeView? = null
+    /** RUNTIME truth (what is actually built right now), NOT the pref — read by
+     *  [onComputeInsets], [relayoutPortraitHeight] and [applyWindowGeometry].
+     *  [floatWanted] is the pref-plus-policy question; these two can disagree
+     *  for one show cycle, which is exactly what the rebuild gate in
+     *  [onStartInputView] keys off. */
+    private var floatActive = false
+    /** Companion to [builtLandscape] so the [onStartInputView] rebuild gate
+     *  notices a float-mode change (there is no SharedPreferences change
+     *  listener in this service — settings land at the next field focus). */
+    private var builtFloat: Boolean? = null
+    /** 0 small · 1 medium · 2 large — index into [FLOAT_PRESETS]. */
+    private var floatPreset = 2
+    /** Position as a fraction (0..1) of the free travel inside the container. */
+    private var floatXFrac = 0.5f
+    private var floatYFrac = 1.0f
+    /** Settled usable container height in px; 0 = not measured yet. */
+    private var floatWindowPx = 0
+    /** Unclamped virtual drag position so dragging into an edge and back out
+     *  doesn't silently eat travel. */
+    private var dragVx = 0
+    private var dragVy = 0
+    /** Consecutive failed float builds; 3 force-disables the pref (self-heal). */
+    private var floatFailCount = 0
+    /** Preallocated — [onComputeInsets] runs on EVERY traversal of a window
+     *  containing a 60fps WebView, so it must not allocate. */
+    private val insetsLoc = IntArray(2)
+
+    // Input mode detected from the focused field's inputType.
+    private var currentInputMode = "letters"
+    private var currentCodeMode = false
+    // Perpetual keyboard-on (R54-2): set only by the user's own manual collapse
+    // (AndroidBridge.hideKeyboard), cleared on the next field focus. Lets
+    // onFinishInputView/onWindowHidden tell "the user dismissed us" apart from
+    // an incidental system-driven hide it should re-assert itself against.
+    private var userCollapsedKeyboard = false
+
+    /**
+     * P2.1 — true when the currently focused field is privacy-sensitive: a
+     * password field (text or numeric), a field whose host app requested no
+     * personalized learning (Chrome/Firefox incognito set this), or an app
+     * the user force-marked "incognito" via Settings → Privacy (P2.4, see
+     * [AppPrivacyRules.isForceIncognitoApp]). Recomputed on every
+     * [onStartInputView] (i.e. every field focus). Bridge methods that read
+     * field text or start voice dictation MUST check this synchronously and
+     * no-op when true — this is the actual security boundary, not JS's own
+     * (best-effort) gating. A teammate's P2.2 task also reads this from the
+     * clipboard-capture listener.
+     */
+    private var currentPrivateMode = false
+
+    /**
+     * P4.1 — true while a screen reader / touch-exploration service (TalkBack or
+     * equivalent) is active. Unlike [currentPrivateMode] this is NOT per-field —
+     * it's system-wide accessibility state, so it's recomputed from
+     * [AccessibilityManager] itself (not derived from an [EditorInfo]) and can
+     * change at any time while the keyboard is showing (the user can toggle
+     * TalkBack from Settings/quick-settings without dismissing the field), which
+     * is why [accessibilityStateListener]/[touchExplorationStateListener] below
+     * keep it live rather than only checking once in [onCreate]. Pushed to JS via
+     * `window.setScreenReader(on)` — see the dedicated push in [pushScreenReader]
+     * and its mirrors of [jsCall]("setPrivateMode", …)'s exact call sites
+     * (onCreate initial push, onStartInputView, and onPageFinished's load-race
+     * re-push). JS uses it to gate the long-press (400ms-ish) and alt-glyph
+     * gestures off while touch exploration is active, since those conflict with
+     * TalkBack's own explore-by-touch/lift-to-type model — see keyboard.html's
+     * `SCREEN_READER` flag.
+     */
+    private var currentScreenReader = false
+    private val accessibilityManager: AccessibilityManager by lazy {
+        getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+    }
+    private val accessibilityStateListener =
+        AccessibilityManager.AccessibilityStateChangeListener { pushScreenReader() }
+    private val touchExplorationStateListener =
+        AccessibilityManager.TouchExplorationStateChangeListener { pushScreenReader() }
+
+    /** [AccessibilityManager.isEnabled] alone can be true with touch exploration
+     *  off (e.g. a Braille/switch-access-only service) — that isn't the
+     *  drag-to-explore interaction model P4.1 targets, so both flags are
+     *  required, matching the plan's "isEnabled + isTouchExplorationEnabled". */
+    private fun computeScreenReaderActive(): Boolean =
+        accessibilityManager.isEnabled && accessibilityManager.isTouchExplorationEnabled
+
+    /** Recompute + push `window.setScreenReader(on)` to the live WebView. Safe to
+     *  call anytime (listener callbacks, lifecycle points, or a fresh page load);
+     *  no-ops silently via [jsCall]'s `typeof` guard if the page hasn't finished
+     *  loading yet. */
+    private fun pushScreenReader() {
+        currentScreenReader = computeScreenReaderActive()
+        jsCall("setScreenReader", currentScreenReader.toString())
+    }
+
+    /**
+     * P4.2 — true while the OS-level "Remove animations" accessibility setting is
+     * on. Recon finding: CLACKPAD_BUILD_PLAN.md's P4.2 text asserted this was
+     * "already honoured — confirm"; it was NOT. The only existing signal was a
+     * `@media(prefers-reduced-motion:reduce)` CSS block in keyboard.html that (a)
+     * depends on this WebView's Chromium build actually mapping the OS setting to
+     * that media feature, which isn't guaranteed across OEM WebView versions, and
+     * (b) even where it fires, only killed key-press `transition`s plus two minor
+     * pulses — NOT the board-lighting glyph shimmer/hue-cycle, the trackball's
+     * lively hue-cycle, the spacebar-adjacent CAPS/battery underglow pulse (set via
+     * inline `style.animation`, which no stylesheet media query can ever override),
+     * the chin's rotating-tip flash, or the glide-trail draw calls (plain JS, not
+     * CSS at all). This flag is the authoritative native-side replacement: read
+     * directly from Settings.Global (both scales the system "Remove animations"
+     * toggle is documented to zero), watched live via [reducedMotionObserver] the
+     * same way [accessibilityStateListener] keeps the screen-reader flag live, and
+     * pushed to JS as `window.setReducedMotion(on)` — same mechanism as
+     * `setScreenReader`/`setPrivateMode` (onCreate initial push, onStartInputView,
+     * onPageFinished re-push). JS combines it with the manual `reduced_motion`
+     * Settings toggle (plain [CFG] key, see buildConfigJson) — either one being on
+     * silences the affected animation paths; see keyboard.html's `motionReduced()`.
+     */
+    private var currentReducedMotion = false
+    private val reducedMotionObserver = object : android.database.ContentObserver(handler) {
+        override fun onChange(selfChange: Boolean) { pushReducedMotion() }
+    }
+    /** P7.4 — Android's system Battery Saver toggling on/off mid-session (no field
+     *  refocus needed), same live-update shape as [reducedMotionObserver] above.
+     *  Registered in [onCreate], unregistered in [onDestroy]. */
+    private val powerSaveReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) { pushReducedMotion() }
+    }
+    private val powerManager by lazy { getSystemService(Context.POWER_SERVICE) as PowerManager }
+
+    /** Settings.Global.ANIMATOR_DURATION_SCALE / TRANSITION_ANIMATION_SCALE are the
+     *  two scales Android's Accessibility ▸ "Remove animations" toggle zeroes
+     *  together (WINDOW_ANIMATION_SCALE too, but that one governs window-manager
+     *  transitions we don't render, so it's not read here). Either being 0 is
+     *  treated as "reduce motion" — a developer manually zeroing just one of them
+     *  via Developer Options (rather than the accessibility toggle) is a reasonable
+     *  signal too, and erring toward silencing more often than missing a real
+     *  reduce-motion user is the safer default for a vestibular-safety feature.
+     *
+     *  P7.4 — ALSO true while the OS is in Battery Saver (`PowerManager.
+     *  isPowerSaveMode()`), unless the user has explicitly opted out via the new
+     *  Settings ▸ Keys ▸ Accessibility ▸ "Auto-reduce motion in Battery Saver"
+     *  toggle (`auto_battery_reduced_motion` pref, default true). This is
+     *  deliberately reusing the EXISTING reduced-motion plumbing end-to-end
+     *  (this same function → [pushReducedMotion] → `window.setReducedMotion` →
+     *  keyboard.html's `motionReduced()`) rather than inventing a second "lite
+     *  mode" concept — Battery Saver is just a second, automatic trigger for the
+     *  animation-silencing path P4.2 already built (board-lighting glow/shimmer,
+     *  trackball hue-cycle, glide trail, chin tip flash, spacebar/CAPS underglow
+     *  pulse). The plan's own framing for this item was "detect Android's system
+     *  power-save state and automatically apply the existing reduced-motion path
+     *  — do not build a second mechanism," which this satisfies directly. */
+    private fun computeReducedMotionActive(): Boolean = try {
+        val a11yOff =
+            Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f ||
+                Settings.Global.getFloat(contentResolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f) == 0f
+        val autoBatterySave = prefs().getBoolean("auto_battery_reduced_motion", true) &&
+            runCatching { powerManager.isPowerSaveMode }.getOrDefault(false)
+        a11yOff || autoBatterySave
+    } catch (e: Exception) { false }
+
+    /** Recompute + push `window.setReducedMotion(on)` to the live WebView. Mirrors
+     *  [pushScreenReader] exactly — safe to call anytime, no-ops silently if the
+     *  page hasn't finished loading yet. */
+    private fun pushReducedMotion() {
+        currentReducedMotion = computeReducedMotionActive()
+        jsCall("setReducedMotion", currentReducedMotion.toString())
+    }
+
+    // Orientation the docked WebView was last built for — so we only rebuild on a
+    // real flip, not on every input restart (which would reload & flash).
+    private var builtLandscape: Boolean? = null
+    // Timestamp of the last text edit WE made (commit/delete) so onUpdateSelection
+    // can tell our own typing apart from a user moving the caret.
+    @Volatile private var lastSelfEditMs = 0L
+    // moveCursor/moveCursorVert mark themselves as self-edits (see there) so a
+    // trackpad drag doesn't fire onCursorContext on every single step — but that
+    // means shift/autocap never got re-synced for wherever the cursor actually
+    // SETTLED once the drag ended, since every step's onUpdateSelection call got
+    // suppressed, including the last one. Reported as "half-typed word, move the
+    // cursor away and back, shift is still stuck on from before." Debounced
+    // resync: each cursor-pad step reschedules this; once steps stop arriving
+    // (drag paused or finger lifted), it fires once and does exactly what
+    // onUpdateSelection would have, regardless of the self-edit window.
+    private val cursorResyncRunnable = Runnable {
+        val v = mainView ?: return@Runnable
+        val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
+            .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
+        v.evaluateJavascript("typeof onCursorContext==='function'&&onCursorContext('$before')", null)
+    }
+    private fun scheduleCursorResync() {
+        handler.removeCallbacks(cursorResyncRunnable)
+        handler.postDelayed(cursorResyncRunnable, 300)
+    }
+    // Live caret/selection, mirrored from onUpdateSelection, plus the drag-select
+    // anchor. Selection extend uses InputConnection.setSelection (works across apps,
+    // unlike a synthetic Shift+DPAD KeyEvent which Samsung One UI ignores).
+    @Volatile private var selStart = 0
+    @Volatile private var selEnd = 0
+    private var selAnchor = -1     // caret where the current select-drag began (-1 = idle)
+    private var selMoving = -1     // the moving edge, advanced per drag step
+    private var selTextLen = Int.MAX_VALUE
+    // The focused field's contextual Enter action (search/go/send/…). Tracked so
+    // every keyboard rebuild (pushConfig → applyConfig → buildPortrait) re-applies
+    // it in the same JS batch — otherwise a rebuild leaves the Enter glyph stale
+    // ("adaptive enter doesn't change").
+    private var currentFieldAction = "return"
+    private val CODE_PACKAGES = listOf(
+        "termux", "com.github", "vscode", "code.dev", "jetbrains", "android.studio",
+        "com.google.android.apps.nbu", "com.server", "ssh", "juno", "spck", "acode", "quoda")
+
+    /**
+     * Does this package look like a code editor / terminal?
+     *
+     * Matched on whole dot-separated SEGMENTS, not raw substrings. A plain
+     * `pkg.contains("ssh")` fires on any package with those three letters buried
+     * in a word, and short entries like "ssh"/"juno"/"acode" made that a real
+     * hazard: an ordinary app silently got code mode, which changes the symbol
+     * strip and the long-press variants under the user with no way to see why.
+     */
+    private fun isCodeApp(pkg: String): Boolean {
+        if (pkg.isEmpty()) return false
+        val segs = pkg.lowercase().split('.')
+        return CODE_PACKAGES.any { entry ->
+            val want = entry.split('.')
+            (0..segs.size - want.size).any { i -> segs.subList(i, i + want.size) == want }
+        }
+    }
+    // App-aware profiles (value-add): the focused app's package name (set in
+    // onStartInputView), used to look up a per-app accent-colour override.
+    private var currentPkg = ""
+
+    // Inline translation (value-add): BCP-47 tag → plain display name, for the
+    // BYO/local-model prompt paths (ML Kit Translate itself just wants the tag).
+    private val TRANSLATE_LANG_NAMES = mapOf(
+        "en" to "English", "hi" to "Hindi", "es" to "Spanish", "fr" to "French", "de" to "German",
+        "it" to "Italian", "pt" to "Portuguese", "nl" to "Dutch", "pl" to "Polish", "tr" to "Turkish",
+        "id" to "Indonesian", "ro" to "Romanian"
+    )
+
+    /** Parses the "pkgsubstring=#RRGGBB" lines from the app_profiles pref. */
+    private fun appProfilesList(): List<Pair<String, String>> {
+        val raw = prefs().getString("app_profiles", "") ?: ""
+        return raw.lines().mapNotNull { line ->
+            val idx = line.indexOf('=')
+            if (idx <= 0) return@mapNotNull null
+            val pkg = line.substring(0, idx).trim().lowercase()
+            val color = line.substring(idx + 1).trim()
+            if (pkg.isEmpty() || !color.matches(Regex("#[0-9A-Fa-f]{6}"))) null else pkg to color
+        }
+    }
+
+    /** First app_profiles entry whose package substring matches the focused app. */
+    private fun appProfileColorFor(pkg: String): String? {
+        if (pkg.isEmpty()) return null
+        return appProfilesList().firstOrNull { pkg.contains(it.first) }?.second
+    }
+
+    // Trackpad → text-cursor accumulators (CSS px).
+    private var tpAccX = 0f
+    private var tpAccY = 0f
+
+    companion object {
+        private const val INITIAL_REPEAT_DELAY_MS = 380L
+        private const val REPEAT_INTERVAL_MS      = 95L   // ~10 Hz
+        // WebView CSS-px → screen-px gain for the real pointer (tunable feel).
+        private const val POINTER_GAIN = 2.2f
+        // Landscape split-keyboard canvas height in 3200-wide design units.
+        // MUST match keyboard.html buildLandPort() LKH:
+        // LIPL(10)+FRL(14)+R1(108)+FRL(14)+R2(104)+FRL(14)+R3(108)+BEZELL(18) = 390.
+        private const val LANDPORT_CANVAS_H = 390.0
+        // Pre-P2.2 separator used to serialise the on-device clipboard history as
+        // a flat list of plain strings. The store is now a JSON array of
+        // {id,text,at,sensitive} objects (see ClipItem/loadClipHistory) -- this
+        // constant is kept only so loadClipHistory() can still parse a history
+        // written by a pre-upgrade build once, and immediately re-save it in the
+        // new format.
+        private const val CLIP_SEP = "\u0001"
+
+        // ── P8 floating mode ─────────────────────────────────────
+        /** Height of the Kotlin-drawn grab/dock/size bar above the floating
+         *  WebView, in dp. Deliberately OUTSIDE the 1637-unit design canvas
+         *  (it is a Kotlin dp band, not HTML), so neither copy of
+         *  portraitCanvasHeight() has to learn a new term. Note this does mix
+         *  two unit systems inside [floatSizePx] — contained only because the
+         *  bar is 100% Kotlin and keyboard.html knows nothing about it. The
+         *  moment someone puts an HTML element in that bar it becomes a
+         *  two-copy sync problem exactly like portraitCanvasHeight(). */
+        private const val FLOAT_CHROME_DP = 34f
+        /** Never let a preset produce a frame narrower than this. */
+        private const val FLOAT_MIN_W_DP = 260f
+        /**
+         * P8 size presets — S · M · L as fractions of the SHORTEST display side.
+         *
+         * The honest arithmetic: KEY_W_CUR is 151 of KBW=1637, i.e. one key is
+         * 9.22% of the rendered keyboard width, so on a 393dp-wide phone the
+         * shipping DOCKED portrait keyboard already has ~36dp keys — below the
+         * 48dp guidance P4.2's hit-target expansion was aiming at. Floating
+         * cannot improve that; it can only make it worse. Hence L (1.00) is the
+         * default and reproduces today's docked key size exactly (a phone's
+         * portrait width and its landscape height are the same physical
+         * dimension), and nothing below 0.78 ships. Floating buys POSITION,
+         * not size reduction. See docs/ARCHITECTURE_NOTES.md §11.3.
+         */
+        private val FLOAT_PRESETS = floatArrayOf(0.78f, 0.89f, 1.00f)
+        /** How many global-layout callbacks [deferFloatWindowSettle] will look at
+         *  before giving up. > 1 because a dispatch can arrive without a real
+         *  layout having happened (ViewRootImpl fires it on a global-attribute
+         *  recompute too), and bounded because a tree that never reports a usable
+         *  height must not keep a listener attached forever. */
+        private const val FLOAT_SETTLE_TRIES = 5
+
+        // ── P8.1 typed-content recovery ──────────────────────────
+        /** Hard cap on the authorship ledger AND on any single recovery entry.
+         *  Both are tails, so overflow trims from the FRONT — the most recently
+         *  typed characters are the ones worth keeping. A loss longer than this
+         *  is truncated, documented, not silently dropped. */
+        private const val RECOVERY_LEDGER_MAX = 2000
+        /** §11.5 re-entry item 2's "a handful, not a log". Visibly below clip
+         *  history's 20 because the content is strictly more sensitive: clip
+         *  entries are text the user chose to copy, these are not. */
+        private const val RECOVERY_MAX_ENTRIES = 5
+        /** Below this, retyping beats recovering — and, more importantly, this
+         *  keeps the single most common DELIBERATE delete (backspacing a word
+         *  or two you reconsidered) out of the buffer entirely. */
+        private const val RECOVERY_MIN_DELETE = 12
+        /** Higher than [RECOVERY_MIN_DELETE] because field-leave is the one
+         *  trigger that can retain a draft the host app did NOT actually
+         *  discard — see §11.7's answer to objection 3. */
+        private const val RECOVERY_MIN_LEAVE = 40
+        /** Coalescing window. Comfortably above the 145 ms auto-repeat start and
+         *  the 26 ms floor (keyboard.html delTick), so one held backspace = one
+         *  entry rather than ~38/second; short enough that two separate
+         *  deliberate deletions stay two separate entries. */
+        private const val RECOVERY_COALESCE_MS = 1200L
+    }
+
+    // ──────────────────────────────────────────────
+    // JavaScript → Kotlin bridge
+    // ──────────────────────────────────────────────
+    // P0.3 — latency instrumentation. Everything here is gated on
+    // BuildConfig.CLACKPAD_DEBUG_METRICS (on by default in debug, off in
+    // release) so it costs nothing in shipped builds.
+    /** Set at onCreateInputView; cleared the first time JS signals "ready". */
+    @Volatile private var coldStartBeganMs = 0L
+    /** Set on ACTION_DOWN in the keyboard WebView; cleared on the next committed char. */
+    @Volatile private var lastTouchDownRt = 0L
+    private val touch2charSamples = ArrayDeque<Double>()
+    private var lastColdStartMs = -1.0
+    private var metricsOverlay: android.widget.TextView? = null
+    private var metricsOverlayUpdater: Runnable? = null
+
+    /** Emits one ClackMetric|name|ms logcat line; see scripts/parse_metrics.sh. */
+    private fun clackMetric(name: String, ms: Double) {
+        if (!BuildConfig.CLACKPAD_DEBUG_METRICS) return
+        android.util.Log.d("ClackMetric", "$name|" + "%.2f".format(ms))
+    }
+
+    /** Closes the touch→character span opened by the WebView's ACTION_DOWN listener. */
+    private fun reportTouch2Char() {
+        if (!BuildConfig.CLACKPAD_DEBUG_METRICS) return
+        val down = lastTouchDownRt
+        if (down == 0L) return
+        lastTouchDownRt = 0L
+        val elapsed = (android.os.SystemClock.elapsedRealtime() - down).toDouble()
+        clackMetric("touch2char", elapsed)
+        touch2charSamples.addLast(elapsed)
+        while (touch2charSamples.size > 200) touch2charSamples.removeFirst()
+        metricsOverlay?.let { updateMetricsOverlayText(it) }
+    }
+
+    /** Long-press anywhere on the keyboard (debug builds only) shows/hides the
+     *  rolling p50/p95 touch→character + last cold-start overlay. */
+    private fun toggleMetricsOverlay() {
+        if (!BuildConfig.CLACKPAD_DEBUG_METRICS) return
+        val root = rootContainer ?: return
+        val existing = metricsOverlay
+        if (existing != null) {
+            // P8 — the overlay may have been parented to floatFrame, not root.
+            ((existing.parent as? ViewGroup) ?: root).removeView(existing)
+            metricsOverlay = null
+            metricsOverlayUpdater?.let { handler.removeCallbacks(it) }
+            metricsOverlayUpdater = null
+            return
+        }
+        val tv = android.widget.TextView(this).apply {
+            setBackgroundColor(0xAA000000.toInt())
+            setTextColor(0xFF39FF88.toInt())
+            textSize = 10f
+            setPadding(16, 8, 16, 8)
+        }
+        // P8 — while floating, rootContainer is the whole screen, so a TOP|END
+        // overlay would land in the corner of an empty, non-touchable region.
+        // Pin it to the float frame instead. Debug-only either way.
+        (floatFrame ?: root).addView(
+            tv,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { gravity = Gravity.TOP or Gravity.END }
+        )
+        metricsOverlay = tv
+        val updater = object : Runnable {
+            override fun run() {
+                updateMetricsOverlayText(tv)
+                handler.postDelayed(this, 500)
+            }
+        }
+        metricsOverlayUpdater = updater
+        handler.post(updater)
+    }
+
+    private fun updateMetricsOverlayText(tv: android.widget.TextView) {
+        fun pct(p: Double): String {
+            if (touch2charSamples.isEmpty()) return "—"
+            val sorted = touch2charSamples.sorted()
+            val idx = ((sorted.size - 1) * p).toInt().coerceIn(0, sorted.size - 1)
+            return "%.0fms".format(sorted[idx])
+        }
+        val cold = if (lastColdStartMs >= 0) "%.0fms".format(lastColdStartMs) else "—"
+        tv.text = "touch→char p50 ${pct(0.5)} / p95 ${pct(0.95)} (n=${touch2charSamples.size})\ncold start: $cold"
+    }
+
+    inner class AndroidBridge {
+
+        /** Commit printable text into the focused field. */
+        @JavascriptInterface
+        fun commitText(text: String) {
+            lastSelfEditMs = System.currentTimeMillis()
+            handler.post {
+                currentInputConnection?.commitText(text, 1)
+                // P8.1 — the authorship ledger. No IPC, no extra handler.post: this
+                // rides the post that was already happening. Known, bounded limit
+                // (documented in §11.7): commitText silently REPLACES any active
+                // selection per the Android contract, and reading the selection to
+                // detect that would cost an IPC round trip on the hottest path in
+                // the app — so after typing over a selection the ledger's tail can
+                // name characters the field no longer holds. They are still
+                // characters this keyboard typed, so the structural guarantee holds;
+                // only the "was it lost just now" precision degrades.
+                noteAuthored(text)
+                reportTouch2Char()
+            }
+        }
+
+        /**
+         * P8.1 — commit text this keyboard did NOT author. Same InputConnection
+         * call as [commitText]; the ONLY difference is what it tells the
+         * authorship ledger, which is exactly why it is a separate method rather
+         * than a flag on a hot path.
+         *
+         * WHY IT EXISTS. `commitText` is the shared "put characters in the field"
+         * bridge method, and several of its callers are not typing at all: the
+         * scrub-clear Undo hands back the WHOLE previous field contents (which
+         * `clearField` read with getExtractedText and which therefore includes
+         * pasted, autofilled and pre-existing text), and the Clipboard tab /
+         * trackpad clip strip / Recovery tab insert stored text — including clips
+         * ClipSensitivity flagged as card numbers or OTPs. Routing those through
+         * `noteAuthored` would let the ledger adopt them, and a later backspace
+         * run over the inserted text would promote them into the recovery buffer.
+         * That would falsify the feature's headline structural guarantee ("the
+         * buffer cannot contain text the keyboard did not author") and four
+         * separate user-facing claims (docs/privacy.md, docs/data-safety.md, the
+         * Settings hint, the in-keyboard explainer). Provenance has to be decided
+         * by the CALLER, because only the caller knows where the characters came
+         * from.
+         *
+         * Ledger effect: [clearAuthored] — the same treatment `keyCombo('v')`
+         * (system paste) already gets, and for the same reason. It is not merely
+         * "do not append": after foreign text lands, the ledger no longer
+         * describes what precedes the caret at all, so it must be dropped, and
+         * any still-open coalescing loss sealed. Deliberately NOT
+         * [noteAuthored]'s no-op-on-empty shape: a zero-length insert cannot
+         * happen from these call sites, and clearing is always safe.
+         *
+         * Privacy: strictly reduces what the buffer can hold. Reads nothing.
+         */
+        @JavascriptInterface
+        fun commitPastedText(text: String) {
+            lastSelfEditMs = System.currentTimeMillis()
+            handler.post {
+                currentInputConnection?.commitText(text, 1)
+                clearAuthored()
+                // Deliberately no reportTouch2Char(): the touch→character span is
+                // the TYPING latency budget (PERF_BUDGETS.md), and a panel tap
+                // that inserts a stored clip is not a keystroke. Sampling it would
+                // quietly pollute the p50/p95 the budget is defended with.
+            }
+        }
+
+        /**
+         * P8.1 — the restore half of swipe-to-delete: keyboard.html's horizontal
+         * swipe gesture calls [deleteBack] as the finger travels left and puts a
+         * character back for each step it travels right again
+         * (attachSwipeGesture / attachLandSwipeDelete). This is that put-back.
+         *
+         * WHY IT IS NOT [commitText]. The ledger's coalescing window is still
+         * open when the restore arrives, and a character that was deleted and
+         * immediately un-deleted was never actually lost — sealing it into a
+         * recovery entry would retain text the user still has. The put-back
+         * therefore *un-records* the head of the open loss instead of sealing it.
+         *
+         * WHY IT IS AN EXPLICIT METHOD rather than a heuristic inside
+         * [noteAuthored]. Inferring "this commit is a swipe restore" from the
+         * committed text being a prefix of the open loss matches far more than
+         * the gesture it was written for: deleting a run and then RETYPING it —
+         * the single most ordinary thing a user does after a mis-hold of
+         * backspace — reproduces exactly that shape, and would silently eat the
+         * head of the pending entry (or shrink it below [RECOVERY_MIN_DELETE] and
+         * discard it entirely), handing the user back a mangled fragment of their
+         * own draft from the one feature whose whole job is not to do that.
+         * Timing/length narrowing only shrinks that window; it cannot close it,
+         * because the two cases are genuinely indistinguishable from the Kotlin
+         * side. keyboard.html already KNOWS which one it is doing, so it says so.
+         * One extra bridge method is a much better price than a safety net that
+         * truncates.
+         *
+         * Falls back to ordinary authorship when the character is not in fact the
+         * head of the open loss (keyboard.html's `typedBuffer` can drift from the
+         * real field), so a mismatch degrades to "this is new text", never to a
+         * wrong un-record.
+         *
+         * Privacy: strictly reduces what the buffer can hold. Reads nothing.
+         */
+        @JavascriptInterface
+        fun restoreChar(ch: String) {
+            lastSelfEditMs = System.currentTimeMillis()
+            handler.post {
+                currentInputConnection?.commitText(ch, 1)
+                noteRestored(ch)
+                reportTouch2Char()
+            }
+        }
+
+        /** Spoken key/word echo (value-add): speak `text` via on-device TTS.
+         *  Fire-and-forget — JS only calls this when speech echo is enabled, so
+         *  the engine is lazily created on first real use. */
+        @JavascriptInterface
+        fun speak(text: String) {
+            if (text.isBlank()) return
+            handler.post {
+                ensureTts()
+                if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "cp_echo")
+            }
+        }
+
+        /** Contextual smart-action chips (value-add): launch an implicit intent
+         *  (tel:/mailto:/geo:/content://com.android.calendar/…) for a detected
+         *  phone number, email, address or date. FLAG_ACTIVITY_NEW_TASK is
+         *  required since a Service (not an Activity) is starting the intent. */
+        @JavascriptInterface
+        fun openUri(uri: String) {
+            handler.post {
+                runCatching {
+                    val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri))
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(intent)
+                }
+            }
+        }
+
+        /** Copy arbitrary text (e.g. a generated password) to the system clipboard
+         *  without inserting it into the focused field. */
+        @JavascriptInterface
+        fun copyToClipboard(text: String) {
+            handler.post {
+                runCatching {
+                    clipManager()?.setPrimaryClip(android.content.ClipData.newPlainText("Clackpad", text))
+                }
+            }
+        }
+
+        /**
+         * Type a single character as a real hardware KEY event when possible.
+         * OTP / PIN fields are usually a row of separate single-char boxes that
+         * auto-advance focus on `keydown` — commitText() never fires that, so the
+         * cursor stays stuck in box 1. Sending a genuine KeyEvent (with the right
+         * keyCode + unicode char) makes those web/native fields advance normally.
+         * Falls back to commitText for anything that has no simple keycode.
+         *
+         * NB: we deliberately do NOT call performEditorAction(NEXT) to force the
+         * advance. An IME can't tell a 1-char OTP box from a multi-digit number
+         * field (both are NUMBER-class + actionNext) at the first digit, so forcing
+         * it would jump focus away mid-entry on card / PIN / quantity fields. The
+         * real KeyEvent below is the safe mechanism the boxes are designed for.
+         */
+        @JavascriptInterface
+        fun typeKey(ch: String) {
+            lastSelfEditMs = System.currentTimeMillis()
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val c = ch.firstOrNull()
+                val code = when (c) {
+                    in '0'..'9' -> KeyEvent.KEYCODE_0 + (c!! - '0')
+                    in 'a'..'z' -> KeyEvent.KEYCODE_A + (c!! - 'a')
+                    in 'A'..'Z' -> KeyEvent.KEYCODE_A + (c!! - 'A')
+                    else -> 0
+                }
+                if (ch.length == 1 && code != 0) {
+                    val meta = if (c in 'A'..'Z') KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+                    val t = android.os.SystemClock.uptimeMillis()
+                    ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
+                    ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+                } else {
+                    ic.commitText(ch, 1)
+                }
+                noteAuthored(ch)   // P8.1 — see commitText
+                reportTouch2Char()
+            }
+        }
+
+        /**
+         * Delete backwards. If there's a SELECTION (e.g. a fully-selected URL in a
+         * browser bar), delete the whole selection — deleteSurroundingText ignores
+         * selections, which is why backspace appeared dead there. Otherwise delete
+         * the single character before the cursor.
+         */
+        @JavascriptInterface
+        fun deleteBack() {
+            lastSelfEditMs = System.currentTimeMillis()
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val sel = ic.getSelectedText(0)
+                if (!sel.isNullOrEmpty()) {
+                    ic.commitText("", 1)   // clear the selection
+                    // P8.1 — `sel` is already in hand; ZERO added IPC. It is only
+                    // captured if it is a suffix of the ledger (see noteSelectionLoss).
+                    noteSelectionLoss(sel.toString())
+                } else {
+                    ic.deleteSurroundingText(1, 0)
+                    // P8.1 — the deleted character comes from the LEDGER, never from
+                    // a getTextBeforeCursor(1,0). At the 26 ms auto-repeat floor that
+                    // would be ~38 extra synchronous IPC round trips per second on the
+                    // hottest path in the app; PERF_BUDGETS.md exists to protect it.
+                    noteBackwardLoss(1)
+                }
+            }
+        }
+
+        /** Forward-delete (the "Delete" key, not Backspace) — the character AFTER
+         *  the cursor instead of before. Bound to Ctrl+Backspace. */
+        @JavascriptInterface
+        fun deleteForward() {
+            lastSelfEditMs = System.currentTimeMillis()
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val sel = ic.getSelectedText(0)
+                if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
+                else ic.deleteSurroundingText(0, 1)
+            }
+        }
+
+        /** Move the cursor left (steps<0) or right (steps>0) by sending DPAD keys. */
+        @JavascriptInterface
+        fun moveCursor(steps: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                // Trackpad-driven cursor moves are OUR edits: mark them so
+                // onUpdateSelection doesn't fire onCursorContext for every step
+                // (that feedback storm is what made the suggestion strip flicker
+                // wildly while dragging — the "trackpad went crazy" report).
+                lastSelfEditMs = System.currentTimeMillis()
+                val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                }
+                scheduleCursorResync()
+            }
+        }
+
+        /**
+         * In-field "trackpad": move the cursor vertically (between lines) by
+         * sending DPAD up/down. steps<0 = up, steps>0 = down.
+         */
+        @JavascriptInterface
+        fun moveCursorVert(steps: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                lastSelfEditMs = System.currentTimeMillis()
+                val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+                repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                }
+                scheduleCursorResync()
+            }
+        }
+
+        /**
+         * Ctrl+<letter> command from the on-screen ctrl key — copy/paste/cut/
+         * select-all/undo/redo. Sent as a hardware-style key event with CTRL meta.
+         */
+        @JavascriptInterface
+        fun keyCombo(ch: String) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val c = ch.lowercase().firstOrNull() ?: return@post
+                // Resolve the letter through the user's combo map (Config > Layout >
+                // Ctrl Key Combos); the built-in A/C/V/X/Z/Y assignments are the default.
+                val action = runCatching {
+                    org.json.JSONObject(prefs().getString("ctrl_combos", "") ?: "")
+                        .optString(c.toString(), "")
+                }.getOrDefault("").ifEmpty {
+                    when (c) {
+                        'a' -> "selectall"; 'c' -> "copy"; 'v' -> "paste"
+                        'x' -> "cut"; 'z' -> "undo"; 'y' -> "redo"
+                        else -> return@post
+                    }
+                }
+                // Prefer the editor's own context-menu actions. A synthetic Ctrl+key
+                // KeyEvent is silently ignored by many editors (notably Samsung One UI
+                // text fields, e.g. the S24), so copy/paste/select-all appeared dead
+                // there. performContextMenuAction routes through the editor's native
+                // editing commands and works across apps. undo/redo IDs only exist on
+                // API 33+, so fall back to the Ctrl chord there and on older platforms.
+                val sdk = android.os.Build.VERSION.SDK_INT
+                val menuId = when (action) {
+                    "selectall" -> android.R.id.selectAll
+                    "copy" -> android.R.id.copy
+                    "paste" -> android.R.id.paste
+                    "cut" -> android.R.id.cut
+                    "undo" -> if (sdk >= 33) android.R.id.undo else 0
+                    "redo" -> if (sdk >= 33) android.R.id.redo else 0
+                    else -> return@post
+                }
+                // Cut (confirm-and-undo safety net, value-add): capture the selected
+                // text BEFORE it's cut so the JS side can offer a tap-to-restore pill —
+                // performContextMenuAction/the Ctrl chord fallback below don't return
+                // what was removed, so this is the only point that can see it.
+                if (action == "cut") {
+                    val cutText = runCatching { ic.getSelectedText(0)?.toString() }.getOrNull()
+                    if (menuId != 0) ic.performContextMenuAction(menuId)
+                    else {
+                        val code = if (c in 'a'..'z') KeyEvent.KEYCODE_A + (c - 'a') else return@post
+                        val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+                        val t = android.os.SystemClock.uptimeMillis()
+                        ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
+                        ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+                    }
+                    if (!cutText.isNullOrEmpty()) {
+                        mainView?.evaluateJavascript(
+                            "typeof onCutUndo==='function'&&onCutUndo(${jsStr(cutText)})", null)
+                    }
+                    return@post
+                }
+                // Smart paste (value-add): read the clipboard directly and let the JS
+                // side clean it (trim, plain-ASCII quotes/dashes, strip URL tracking
+                // params) before committing, instead of the raw native paste action.
+                if (action == "paste" && prefs().getBoolean("smart_paste", true)) {
+                    val clipText = runCatching {
+                        clipManager()?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+                    }.getOrNull()
+                    if (!clipText.isNullOrEmpty()) {
+                        mainView?.evaluateJavascript(
+                            "typeof onSmartPaste==='function'&&onSmartPaste(${jsStr(clipText)})", null)
+                        return@post
+                    }
+                }
+                if (menuId != 0) { ic.performContextMenuAction(menuId); return@post }
+                // Ctrl chord fallback (undo/redo on API < 33) with the pressed letter.
+                val code = if (c in 'a'..'z') KeyEvent.KEYCODE_A + (c - 'a') else return@post
+                val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+                val t = android.os.SystemClock.uptimeMillis()
+                ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
+                ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+                // P8.1 — captures NOTHING, for every letter. Cut and paste-over-
+                // selection destroy text we cannot see; undo/redo drive the HOST
+                // app's own stack, which this keyboard neither mirrors nor hears
+                // back from; and we cannot even confirm the app honoured Ctrl at
+                // all. Select-all is included because whatever follows it will
+                // replace the field opaquely. All we can honestly do is admit the
+                // ledger no longer describes what precedes the caret.
+                clearAuthored()
+            }
+        }
+
+        /**
+         * Ctrl+Shift+<letter> command (item R54-1) — the independent tier above
+         * keyCombo(), resolved from the separate "ctrl_shift_combos" pref (no
+         * built-in default letters; unmapped just returns). Only called for the
+         * six InputConnection actions — the JS side handles the other four
+         * (hidekb/emoji/tools/onehand) itself and never reaches this bridge call.
+         * Mirrors keyCombo()'s own execution exactly, kept as its own method
+         * rather than refactored into a shared helper so keyCombo() itself stays
+         * untouched.
+         */
+        @JavascriptInterface
+        fun keyComboShift(ch: String) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val c = ch.lowercase().firstOrNull() ?: return@post
+                val action = runCatching {
+                    org.json.JSONObject(prefs().getString("ctrl_shift_combos", "") ?: "")
+                        .optString(c.toString(), "")
+                }.getOrDefault("")
+                if (action.isEmpty()) return@post
+                val sdk = android.os.Build.VERSION.SDK_INT
+                val menuId = when (action) {
+                    "selectall" -> android.R.id.selectAll
+                    "copy" -> android.R.id.copy
+                    "paste" -> android.R.id.paste
+                    "cut" -> android.R.id.cut
+                    "undo" -> if (sdk >= 33) android.R.id.undo else 0
+                    "redo" -> if (sdk >= 33) android.R.id.redo else 0
+                    else -> return@post
+                }
+                if (menuId != 0) { ic.performContextMenuAction(menuId); return@post }
+                val code = if (c in 'a'..'z') KeyEvent.KEYCODE_A + (c - 'a') else return@post
+                val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
+                    KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+                val t = android.os.SystemClock.uptimeMillis()
+                ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
+                ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+            }
+        }
+
+        /**
+         * Double-tap-to-select: select the word surrounding the cursor by
+         * inspecting the text on each side and re-anchoring the selection.
+         * Play-Store-safe — uses only InputConnection, no system pointer.
+         */
+        @JavascriptInterface
+        fun selectWord() {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: ""
+                val after  = ic.getTextAfterCursor(64, 0)?.toString() ?: ""
+                fun isWord(c: Char) = c.isLetterOrDigit() || c == '_' || c == '\''
+                var b = before.length
+                while (b > 0 && isWord(before[b - 1])) b--
+                var a = 0
+                while (a < after.length && isWord(after[a])) a++
+                val leftLen = before.length - b   // chars before cursor in the word
+                if (leftLen == 0 && a == 0) return@post   // not on a word
+                // setSelection takes ABSOLUTE indices; before is a capped 64-char
+                // window, so resolve the real caret position first.
+                val ext = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) ?: return@post
+                val cursor = ext.startOffset + ext.selectionStart
+                ic.setSelection(cursor - leftLen, cursor + a)
+            }
+        }
+
+        /**
+         * Begin a drag-select: anchor the selection at the current caret and note
+         * the field length, so selectExtend can grow the selection with setSelection.
+         */
+        @JavascriptInterface
+        fun selectStart() {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                // Read the LIVE caret straight from the editor rather than trusting the
+                // cached onUpdateSelection values, which can be stale or zero right after
+                // focus (that made the anchor land at position 0 and the selection look
+                // broken). getExtractedText gives absolute offsets we can setSelection with.
+                val et = runCatching {
+                    ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+                }.getOrNull()
+                if (et != null && et.selectionStart >= 0) {
+                    selAnchor = (et.startOffset + et.selectionStart).coerceAtLeast(0)
+                    selMoving = (et.startOffset + et.selectionEnd).coerceAtLeast(0)
+                    selTextLen = et.startOffset + (et.text?.length ?: 0)
+                } else {
+                    selAnchor = selStart.coerceAtLeast(0)
+                    selMoving = selEnd.coerceAtLeast(0)
+                    selTextLen = Int.MAX_VALUE
+                }
+            }
+        }
+
+        /**
+         * Extend the drag-selection by [steps] characters (<0 left, >0 right). Uses
+         * InputConnection.setSelection so it works in every app, including Samsung
+         * One UI where a synthetic Shift+DPAD KeyEvent is silently dropped. Falls back
+         * to the Shift+DPAD chord only if setSelection is rejected.
+         */
+        @JavascriptInterface
+        fun selectExtend(steps: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                if (selAnchor < 0) { selAnchor = selStart.coerceAtLeast(0); selMoving = selEnd.coerceAtLeast(0) }
+                selMoving = (selMoving + steps).coerceIn(0, selTextLen)
+                lastSelfEditMs = System.currentTimeMillis()
+                val lo = minOf(selAnchor, selMoving)
+                val hi = maxOf(selAnchor, selMoving)
+                if (!ic.setSelection(lo, hi)) {
+                    val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                    val meta = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+                    repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
+                        ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
+                        ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
+                    }
+                } else {
+                    selStart = lo; selEnd = hi
+                }
+            }
+        }
+
+        /**
+         * One-shot cursor-context sync — called by the keyboard when a trackpad
+         * drag ENDS, so suggestions/auto-cap catch up to the caret's final spot
+         * once (the per-step updates are suppressed as self-edits, above).
+         */
+        @JavascriptInterface
+        fun syncContext() {
+            handler.post {
+                val v = mainView ?: return@post
+                val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
+                    .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
+                v.evaluateJavascript("typeof onCursorContext==='function'&&onCursorContext('$before')", null)
+            }
+        }
+
+        /** Dismiss the keyboard (configurable gesture action). */
+        @JavascriptInterface
+        fun hideKeyboard() {
+            userCollapsedKeyboard = true
+            handler.post { requestHideSelf(0) }
+        }
+
+        /** Select all text in the focused field. */
+        @JavascriptInterface
+        fun selectAll() {
+            handler.post {
+                currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
+            }
+        }
+
+        // ── P5.1 — trackpad editing-mode overlay (select/delete word·line·paragraph,
+        // granular cursor jumps, live selection info for the overlay UI). NOTE: this
+        // is the BUILD PLAN's Phase 5 ("the trackpad moat" — see
+        // CLACKPAD_BUILD_PLAN.md/docs/REMAINING.md), NOT the same "Phase 5" labelling
+        // used further down this file for the on-device-AI bridge (that's SCOPE.md's
+        // own, unrelated phase numbering — see docs/ARCHITECTURE_NOTES.md §"Repo has a
+        // SCOPE.md..." for the explicit disambiguation note future readers hit here).
+        //
+        // Design choice made throughout this block: every method below drives the
+        // field with RELATIVE key events (DPAD / Shift+DPAD / Ctrl+DPAD / MOVE_HOME /
+        // MOVE_END / PAGE_UP / PAGE_DOWN, all via [sendKey]) or [deleteSurroundingText]
+        // — never an absolute-offset InputConnection#setSelection(start,end) call.
+        // getExtractedText()'s selectionStart/selectionEnd ARE absolute-ish, but only
+        // if the focused app's ExtractedText windowing (its `startOffset`) and its
+        // setSelection() coordinate space agree with each other — exactly the kind of
+        // "many apps report selection unreliably" mismatch the plan warns about, WebViews
+        // and custom InputConnections being the most likely to get it wrong. Every app
+        // that supports a soft keyboard already has to correctly implement basic DPAD
+        // cursor movement (baseline expected IME behaviour), so relative navigation
+        // degrades gracefully — worst case it stops short of the true target — rather
+        // than risking a jump to a wrong, surprising absolute position. See the P5.1
+        // build report / docs/ARCHITECTURE_NOTES.md for the full app-behaviour table.
+        // ──────────────────────────────────────────────────────────────────────
+
+        /** One DPAD/MOVE_HOME/MOVE_END/PAGE_UP/PAGE_DOWN key-down/up pair, optionally
+         *  with a meta mask (Shift/Ctrl) — the shared primitive behind every method in
+         *  this block, matching [moveCursor]/[selectExtend]/[keyCombo]'s existing style
+         *  exactly (0-timestamp KeyEvents like [selectExtend], not uptimeMillis like
+         *  [keyCombo] — both are fine per Android's own KeyEvent docs; kept consistent
+         *  with the nearer neighbour, [selectExtend], since this block sits right after
+         *  it). Never throws on a bad InputConnection — the caller's `handler.post` +
+         *  `?: return@post` null-check is the only guard needed. */
+        private fun sendKey(ic: android.view.inputmethod.InputConnection, code: Int, meta: Int = 0) {
+            ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
+            ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
+        }
+
+        /** Max characters scanned in EACH direction from the cursor when locating a
+         *  line/paragraph boundary in [lineBounds]/[paragraphBounds]. Cheap — each
+         *  direction is a single getTextBeforeCursor/getTextAfterCursor IPC call
+         *  regardless of size — so this can afford to be generous. */
+        private val LINE_SCAN = 4000
+
+        /** Hard ceiling on synthetic key EVENTS sent by a single selectLine/
+         *  selectParagraph call (see [clampNav]). Unlike [LINE_SCAN] this one has to
+         *  be conservative: each key event is its own IPC round-trip to the focused
+         *  app, so selecting e.g. a 4000-char line would mean up to ~8000 round trips
+         *  and a visibly frozen keyboard for a single button tap. 400 covers every
+         *  realistic line (a genuinely longer one degrades to "selects the nearest
+         *  400 chars on that side, not the true boundary" — an honest, documented
+         *  limit, not a silent wrong answer). [deleteLine] doesn't need this cap —
+         *  deleteSurroundingText(before,after) is ONE call no matter how large. */
+        private val MAX_LINE_NAV = 400
+        private fun clampNav(n: Int) = n.coerceIn(0, MAX_LINE_NAV)
+
+        private fun lineBounds(ic: android.view.inputmethod.InputConnection): BoundScan? {
+            val before = ic.getTextBeforeCursor(LINE_SCAN, 0)?.toString() ?: return null
+            val after = ic.getTextAfterCursor(LINE_SCAN, 0)?.toString() ?: ""
+            val nlBefore = before.lastIndexOf('\n')
+            val nlAfter = after.indexOf('\n')
+            return BoundScan(
+                toStart = before.length - (nlBefore + 1),
+                toEnd = if (nlAfter >= 0) nlAfter else after.length,
+                foundStart = nlBefore >= 0, foundEnd = nlAfter >= 0,
+                sawStart = nlBefore >= 0 || before.length < LINE_SCAN,
+                sawEnd = nlAfter >= 0 || after.length < LINE_SCAN
+            )
+        }
+
+        /** Same idea as [lineBounds] but the boundary is a blank line ("\n\n"). */
+        private fun paragraphBounds(ic: android.view.inputmethod.InputConnection): BoundScan? {
+            val before = ic.getTextBeforeCursor(LINE_SCAN, 0)?.toString() ?: return null
+            val after = ic.getTextAfterCursor(LINE_SCAN, 0)?.toString() ?: ""
+            val pBefore = before.lastIndexOf("\n\n")
+            val pAfter = after.indexOf("\n\n")
+            return BoundScan(
+                toStart = if (pBefore >= 0) before.length - (pBefore + 2) else before.length,
+                toEnd = if (pAfter >= 0) pAfter else after.length,
+                foundStart = pBefore >= 0, foundEnd = pAfter >= 0,
+                sawStart = pBefore >= 0 || before.length < LINE_SCAN,
+                sawEnd = pAfter >= 0 || after.length < LINE_SCAN
+            )
+        }
+
+        /** Select the line the cursor is on: from the nearest preceding '\n' (or
+         *  field start) to the nearest following '\n' (or field end), via relative
+         *  DPAD+SHIFT navigation (see this section's header comment for why not
+         *  setSelection). A field with NO '\n' anywhere (confirmed by [sawStart]/
+         *  [sawEnd] both true with neither boundary found) is a single-line field —
+         *  "the line" and "the whole field" are the same thing there, so this falls
+         *  back to select-all rather than a no-op. An empty line selects nothing
+         *  (harmless zero-width selection at the cursor). Leaves the caret untouched
+         *  if there's no InputConnection or the scan itself fails. Very long lines:
+         *  see [MAX_LINE_NAV]. */
+        @JavascriptInterface
+        fun selectLine() {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val b = lineBounds(ic) ?: return@post
+                if (!b.foundStart && !b.foundEnd && b.sawStart && b.sawEnd) {
+                    ic.performContextMenuAction(android.R.id.selectAll)
+                    return@post
+                }
+                val ls = clampNav(b.toStart); val le = clampNav(b.toEnd)
+                if (ls == 0 && le == 0) return@post
+                repeat(ls) { sendKey(ic, KeyEvent.KEYCODE_DPAD_LEFT) }
+                val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+                repeat(ls + le) { sendKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT, shift) }
+            }
+        }
+
+        /** Select the paragraph the cursor is on (bounded by blank lines "\n\n", or
+         *  field start/end) — same mechanics and single-paragraph-field fallback as
+         *  [selectLine], just with [paragraphBounds] instead of [lineBounds]. Doesn't
+         *  special-case "\r\n" — Android soft-keyboard text fields overwhelmingly use
+         *  bare '\n', so this is a documented, deliberately-unhandled edge case rather
+         *  than added complexity for a case this codebase is unlikely to ever hit. */
+        @JavascriptInterface
+        fun selectParagraph() {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val b = paragraphBounds(ic) ?: return@post
+                if (!b.foundStart && !b.foundEnd && b.sawStart && b.sawEnd) {
+                    ic.performContextMenuAction(android.R.id.selectAll)
+                    return@post
+                }
+                val ls = clampNav(b.toStart); val le = clampNav(b.toEnd)
+                if (ls == 0 && le == 0) return@post
+                repeat(ls) { sendKey(ic, KeyEvent.KEYCODE_DPAD_LEFT) }
+                val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+                repeat(ls + le) { sendKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT, shift) }
+            }
+        }
+
+        /**
+         * Extend (or, past the anchor, shrink-then-grow-the-other-way) the current
+         * selection by ONE unit of [granularity] ("char"|"word"|"line") in
+         * [direction] (-1 left/up, 1 right/down) — a single Shift(+Ctrl)+DPAD key
+         * event pair per call, cheap enough to call rapidly from a drag gesture (see
+         * this section's header comment; P5.2's trackpad drag calls this directly,
+         * escalating [granularity] itself as the drag travels further from its
+         * origin — see keyboard.html's attachOrb/flushSelDrag).
+         *
+         * P5.3 NOTE — code-convention word boundaries (camelCase/snake_case) were
+         * evaluated and deliberately DEFERRED for "word" here, in [moveCursorBy],
+         * and for [wordJump]: all three delegate word-stepping to the FOCUSED
+         * APP's own Ctrl+DPAD handling rather than computing a boundary locally,
+         * so there is no local boundary logic to make code-aware without instead
+         * abandoning delegation and hand-walking the caret char-by-char to a
+         * locally-computed subword boundary — a materially riskier rewrite of
+         * working, low-latency methods (P5.2 in particular depends on "word"
+         * staying a single cheap key-event pair for its 60fps drag budget) that
+         * cannot be feel-tested without a device this pass has. It's also likely
+         * lower-value than it first appears: many real code editors (VS Code,
+         * Android Studio/IntelliJ) already do camelCase/snake_case-aware subword
+         * navigation on Ctrl+Arrow themselves, so the app-delegated behaviour this
+         * file already produces is often already code-convention-aware for free.
+         * [deleteWord] below is the one method in this file that already scans
+         * boundaries locally (not delegated) rather than sending Ctrl+Backspace/
+         * Delete — it was left unchanged too, specifically so "delete word" and
+         * "jump word" stay consistent with each other; special-casing only one of
+         * the two would make identifier-editing feel inconsistent, not more
+         * code-aware. P5.3's stated DoD ("entering a known editor package surfaces
+         * editing mode without extra configuration") is about the badge-visibility
+         * wiring in keyboard.html, not this — flagged here as a real nice-to-have
+         * for a future pass with device access, not silently dropped.
+         *
+         * The anchor/focus tracking a real shift-drag needs is NOT hand-rolled here: holding Shift while pressing
+         * arrow keys is baseline Android text-editing behaviour that (unlike
+         * absolute setSelection offsets) every EditText/TextView-derived view
+         * already implements the desktop-convention way — the anchor stays fixed at
+         * wherever the selection started and the focus end moves/reverses with each
+         * key, entirely inside the focused app's own InputConnection. "word" reuses
+         * [wordJump]'s exact Ctrl+DPAD technique with Shift added (same confidence
+         * caveats — see the build report's app-behaviour table). "line" is
+         * Shift+DPAD_UP/DOWN, mirroring [moveCursorVert]. Unknown granularity is a
+         * silent no-op (never throws, never guesses). */
+        @JavascriptInterface
+        fun extendSelection(granularity: String, direction: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+                val ctrlShift = shift or KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+                when (granularity) {
+                    "char" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT, shift)
+                    "word" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT, ctrlShift)
+                    "line" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP, shift)
+                    else -> {}
+                }
+            }
+        }
+
+        /** True for a "word" character per this file's existing convention (matches
+         *  [selectWord]'s own isWord — kept as a private copy rather than a shared
+         *  top-level fun so each JavascriptInterface method stays self-contained,
+         *  same style the rest of this class already uses). */
+        private fun isWordChar(c: Char) = c.isLetterOrDigit() || c == '_' || c == '\''
+
+        /**
+         * Delete the word before ([direction]<0) or after (>=0) the cursor, via a
+         * manual char-class boundary scan (same [isWordChar] rule as [selectWord])
+         * + a single [android.view.inputmethod.InputConnection.deleteSurroundingText]
+         * call — chosen over Ctrl+Backspace/Ctrl+Delete KeyEvents because
+         * deleteSurroundingText is part of the MANDATORY InputConnection contract
+         * (BaseInputConnection implements it even when an app overrides nothing
+         * else), so it degrades gracefully everywhere, whereas a Ctrl-modified
+         * KeyEvent only does anything if the RECEIVING app's own key handler chose
+         * to interpret the modifier — soft-keyboard-reachable Ctrl+Backspace is a
+         * code path many apps have simply never had reason to wire up. Matches
+         * standard word-delete convention: trailing whitespace immediately
+         * adjacent to the cursor is skipped first, then the word itself. A
+         * non-word/non-space character right at the cursor (punctuation) deletes
+         * just that one character, so the button never feels dead. Scans at most
+         * 300 chars — long enough for any real word/URL/token, short enough to
+         * never be a performance concern (a single getText call regardless). */
+        @JavascriptInterface
+        fun deleteWord(direction: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                if (direction < 0) {
+                    val before = ic.getTextBeforeCursor(300, 0)?.toString() ?: return@post
+                    var i = before.length
+                    while (i > 0 && before[i - 1].isWhitespace()) i--
+                    while (i > 0 && isWordChar(before[i - 1])) i--
+                    val delLen = before.length - i
+                    if (delLen > 0) ic.deleteSurroundingText(delLen, 0)
+                    else if (before.isNotEmpty()) ic.deleteSurroundingText(1, 0)
+                    // P8.1 — only the LENGTH is needed; the characters come from the
+                    // ledger. `before` is already fetched here, but it is deliberately
+                    // not used as the capture source: it is field content, and reading
+                    // field content is the exact thing §11.5's objection 3 was about.
+                    noteBackwardLoss(if (delLen > 0) delLen else if (before.isNotEmpty()) 1 else 0)
+                } else {
+                    val after = ic.getTextAfterCursor(300, 0)?.toString() ?: return@post
+                    var i = 0
+                    while (i < after.length && after[i].isWhitespace()) i++
+                    while (i < after.length && isWordChar(after[i])) i++
+                    if (i > 0) ic.deleteSurroundingText(0, i)
+                    else if (after.isNotEmpty()) ic.deleteSurroundingText(0, 1)
+                    // P8.1 — forward deletions capture NOTHING. The ledger is a tail
+                    // ending at the caret, so text AFTER the caret is never
+                    // ledger-backed; there is nothing here we can prove we authored.
+                }
+            }
+        }
+
+        /** Delete the current line's own content — from the nearest preceding '\n'
+         *  (or field start) to the nearest following '\n' (or field end) — using
+         *  [lineBounds] + ONE deleteSurroundingText call (no key-event flood, no
+         *  [MAX_LINE_NAV] cap needed: deleteSurroundingText(before,after) is a single
+         *  IPC call no matter how large before/after are). Deliberately does NOT
+         *  also eat the line's own trailing newline (so this doesn't merge the now-
+         *  empty line with the next one) — the literal, least-surprising reading of
+         *  "delete from line start to line end". A single-line field deletes its
+         *  entire content (same "line == whole field" fallback as [selectLine]). */
+        @JavascriptInterface
+        fun deleteLine() {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val b = lineBounds(ic) ?: return@post
+                if (b.toStart == 0 && b.toEnd == 0) return@post
+                ic.deleteSurroundingText(b.toStart, b.toEnd)
+                // P8.1 — `b.toStart` is a LENGTH, which is all the ledger needs, so
+                // BoundScan does NOT have to be widened to carry the scanned strings
+                // (an earlier sketch of this feature proposed exactly that). Only the
+                // backward half is ledger-backed; b.toEnd is forward of the caret and
+                // is deliberately ignored — see the deleteWord forward branch.
+                noteBackwardLoss(b.toStart)
+            }
+        }
+
+        /**
+         * Move the cursor by [granularity] ("char"|"word"|"line"|"doc") in
+         * [direction] (-1/1) — one key event pair per call (see this section's
+         * header comment). "char" = plain DPAD (matches [moveCursor]'s per-step
+         * behaviour). "word" = Ctrl+DPAD, identical technique to the existing
+         * [wordJump] (two-finger swipe) — reused rather than re-invented. "line" =
+         * plain DPAD_UP/DOWN, matching [moveCursorVert]. "doc" sends
+         * KEYCODE_MOVE_HOME/MOVE_END with Ctrl held — the Ctrl+Home/Ctrl+End
+         * convention for "start/end of the whole document", NOT a manual walk to
+         * the field's true start/end: InputConnection has no API that reports a
+         * field's true total length without either pulling arbitrarily large text
+         * into memory (wasteful, and getTextBeforeCursor/getTextAfterCursor are
+         * capped anyway so that wouldn't even be complete for a huge field) or
+         * sending a huge number of individual DPAD events (the same latency problem
+         * [MAX_LINE_NAV] documents). Whether Ctrl+Home/End actually reaches the true
+         * document start/end, only line-start/end, or does nothing at all is up to
+         * the focused app's own key handling — see the build report's app-behaviour
+         * table; this is the best generic mechanism available, not a guarantee.
+         * Unknown granularity is a silent no-op. */
+        @JavascriptInterface
+        fun moveCursorBy(granularity: String, direction: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val ctrl = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+                when (granularity) {
+                    "char" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
+                    "word" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT, ctrl)
+                    "line" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP)
+                    "doc" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME, ctrl)
+                    else -> {}
+                }
+            }
+        }
+
+        /** Jump to the start ([direction]<0) or end (>=0) of the CURRENT line —
+         *  KEYCODE_MOVE_HOME/MOVE_END with no modifier. Backs the overlay's explicit
+         *  Home/End buttons; kept separate from [moveCursorBy] (whose "line"
+         *  granularity means vertical line-to-line movement, matching
+         *  [moveCursorVert]) rather than overloading that method's four-value enum
+         *  with a fifth meaning — see the P5.1 build report for this naming call. */
+        @JavascriptInterface
+        fun moveCursorLine(direction: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME)
+            }
+        }
+
+        /** Page Up ([direction]<0) / Page Down (>=0) — KEYCODE_PAGE_UP/PAGE_DOWN.
+         *  Backs the overlay's Page-Up/Page-Down buttons. Honest expectation: plain
+         *  single-line/short EditTexts have no "page" concept and will almost
+         *  certainly ignore this entirely (harmless no-op); it's aimed at code
+         *  editors, browsers and other apps with real scrollable multi-page text —
+         *  see the build report's app-behaviour table. */
+        @JavascriptInterface
+        fun pageScroll(direction: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_PAGE_DOWN else KeyEvent.KEYCODE_PAGE_UP)
+            }
+        }
+
+        /**
+         * Current selection/cursor state as JSON `{start,end,hasSelection,
+         * lineStart,lineEnd}` for the editing overlay to reflect real state.
+         * `start`/`end` are the focused app's OWN [android.view.inputmethod.ExtractedText]
+         * `selectionStart`/`selectionEnd`, reported AS-IS — i.e. relative to whatever
+         * internal windowing that app applies (see `ExtractedText.startOffset`'s own
+         * contract), not a verified true absolute document offset (this file
+         * deliberately never constructs one — see this section's header comment).
+         * `lineStart`/`lineEnd` are in that SAME coordinate space: `start` minus the
+         * scanned distance back to the nearest '\n' (or field start), `end` plus the
+         * scanned distance forward to the nearest '\n' (or field end) — so they're
+         * internally consistent with `start`/`end` (useful for "column N of the
+         * current line" style UI) even when not truly absolute. `hasSelection` is
+         * `start != end`. All four fields are `-1`/`false` (an explicit "unknown"
+         * sentinel, never a guessed 0) if the app won't answer getExtractedText, or
+         * there's no focused field at all. These numbers are read-only display
+         * data — NEVER feed them into your own setSelection call; use the other
+         * methods in this section to actually move/extend the selection. Never
+         * gated on [currentPrivateMode]: it returns only integers/booleans, never
+         * field text. */
+        @JavascriptInterface
+        fun getSelectionInfo(): String {
+            val unknown = """{"start":-1,"end":-1,"hasSelection":false,"lineStart":-1,"lineEnd":-1}"""
+            val ic = currentInputConnection ?: return unknown
+            val et = runCatching {
+                ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+            }.getOrNull() ?: return unknown
+            val start = et.selectionStart
+            val end = et.selectionEnd
+            if (start < 0 || end < 0) return unknown
+            val b = lineBounds(ic)
+            val lineStart = if (b != null) (start - b.toStart).coerceAtLeast(0) else -1
+            val lineEnd = if (b != null) (end + b.toEnd) else -1
+            val o = JSONObject()
+            o.put("start", start); o.put("end", end)
+            o.put("hasSelection", start != end)
+            o.put("lineStart", lineStart); o.put("lineEnd", lineEnd)
+            return o.toString()
+        }
+
+        /**
+         * Enter behaviour matching the platform keyboards: a MULTI-LINE text field
+         * (Instagram captions/comments, chat composers, notes …) always gets a real
+         * newline — never the editor action — as does any field flagged
+         * NO_ENTER_ACTION or without an explicit action. Only single-line fields with
+         * a real action (Search, Go, Send, Done …) perform that action.
+         */
+        @JavascriptInterface
+        fun pressEnter() {
+            handler.post { performEnter() }
+        }
+
+        /**
+         * Called when the joystick nub crosses the direction threshold.
+         * Sends one arrow key immediately, then repeats at ~10 Hz until [onArrowEnd].
+         * direction: "N" | "S" | "E" | "W"
+         */
+        @JavascriptInterface
+        fun onArrowStart(direction: String) {
+            handler.post {
+                stopJoyRepeat()
+                currentJoyDir = direction
+                sendArrow(direction)
+                val repeat = object : Runnable {
+                    override fun run() {
+                        if (currentJoyDir == direction) {
+                            sendArrow(direction)
+                            handler.postDelayed(this, REPEAT_INTERVAL_MS)
+                        }
+                    }
+                }
+                joyRepeat = repeat
+                handler.postDelayed(repeat, INITIAL_REPEAT_DELAY_MS)
+            }
+        }
+
+        /** Called when the joystick nub returns to the dead zone or is released. */
+        @JavascriptInterface
+        fun onArrowEnd() {
+            handler.post { stopJoyRepeat() }
+        }
+
+        /**
+         * Raw trackpad delta in CSS pixels from the WebView surface.
+         * If Shizuku is connected, move the real system pointer; otherwise fall
+         * back to scrubbing the *text* cursor (DPAD) so the pad is still useful.
+         */
+        @JavascriptInterface
+        fun onTrackpadDelta(dx: Float, dy: Float) {
+            if (ShizukuMouseController.ready) {
+                ShizukuMouseController.moveBy(dx * POINTER_GAIN, dy * POINTER_GAIN)
+                return
+            }
+            handler.post {
+                // Honour the trackpad sensitivity (smaller step = more sensitive).
+                val sens = prefs().getFloat("pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
+                tpAccX += dx
+                tpAccY += dy
+                val stepX = 22f / sens
+                while (kotlin.math.abs(tpAccX) >= stepX) {
+                    val right = tpAccX > 0
+                    sendArrow(if (right) "E" else "W")
+                    tpAccX += if (right) -stepX else stepX
+                }
+                val stepY = 32f / sens
+                while (kotlin.math.abs(tpAccY) >= stepY) {
+                    val down = tpAccY > 0
+                    sendArrow(if (down) "S" else "N")
+                    tpAccY += if (down) -stepY else stepY
+                }
+            }
+        }
+
+        /**
+         * Fired when the click or ⌥ alt button is tapped. With Shizuku, inject a
+         * real pointer click; otherwise just clear any pending trackpad drift.
+         */
+        @JavascriptInterface
+        fun onTrackpadClick(secondary: Boolean) {
+            if (ShizukuMouseController.ready) { ShizukuMouseController.click(secondary); return }
+            handler.post { tpAccX = 0f; tpAccY = 0f }
+        }
+
+        // ── Portrait cursor-mode trackpad (routes to Shizuku when ready) ──────
+
+        /** JS asks whether a real system pointer is available this gesture. */
+        @JavascriptInterface
+        fun pointerReady(): Boolean = ShizukuMouseController.ready
+
+        /** Move the real system pointer by a screen-pixel delta. */
+        @JavascriptInterface
+        fun padMove(dx: Float, dy: Float) {
+            ShizukuMouseController.moveBy(dx * POINTER_GAIN, dy * POINTER_GAIN)
+        }
+
+        /** Primary/secondary click at the current pointer position. */
+        @JavascriptInterface
+        fun padClick(secondary: Boolean) { ShizukuMouseController.click(secondary) }
+
+        /** Scroll wheel at the current pointer position. */
+        @JavascriptInterface
+        fun padScroll(dx: Float, dy: Float) { ShizukuMouseController.scroll(dx, dy) }
+
+        /** Pinch-zoom centred on the current pointer (factor>1 zooms in). */
+        @JavascriptInterface
+        fun padPinch(factor: Float) { ShizukuMouseController.pinch(factor) }
+
+        /** Two-finger vertical swipe → media volume up (dir>0) / down. Shows the UI. */
+        @JavascriptInterface
+        fun volumeAdjust(dir: Int) {
+            handler.post {
+                val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return@post
+                am.adjustStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    if (dir > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+                    AudioManager.FLAG_SHOW_UI
+                )
+            }
+        }
+
+        /** Two-finger horizontal swipe → jump the caret one word right (dir>0) / left. */
+        @JavascriptInterface
+        fun wordJump(dir: Int) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val code = if (dir >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+                ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
+                ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
+            }
+        }
+
+        /**
+         * Called by JS to store a colorway selection.
+         * Placeholder — the JS will call this; Kotlin stores it in prefs.
+         * The WebView applies it via CSS variable through evaluateJavascript.
+         */
+        @JavascriptInterface
+        fun setColorway(cw: String) {
+            getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+                .edit().putString("colorway", cw).apply()
+        }
+
+        /** Called when the user reverts an autocorrect fix back to what they typed
+         *  (the always-on typed-vs-fixed choice) — sessionNoCorrect already stops
+         *  autocorrect offering that fix again this session, but that's in-memory
+         *  only. Mirror the word into the persistent "no_correct" pref too, so it
+         *  actually shows up in Settings' Never Correct list and stays excluded in
+         *  future sessions, not just this one. */
+        @JavascriptInterface
+        fun addNeverCorrectWord(w: String) {
+            val word = w.trim().lowercase()
+            if (!word.matches(Regex("[a-z']{1,32}"))) return
+            val p = getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+            val existing = (p.getString("no_correct", "") ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (word in existing) return
+            p.edit().putString("no_correct", (existing + word).joinToString(",")).apply()
+        }
+
+        /** Persist the one-handed side rail: width multiplier + side. */
+        @JavascriptInterface
+        fun setOneHand(mult: Int, side: String) {
+            prefs().edit().putInt("one_hand_mult", mult).putString("one_hand_side", side).apply()
+        }
+
+        /** Persist the voice tap-to-talk / press-and-hold mode toggle — settable
+         *  both from Settings and from the in-panel toggle button next to the mic. */
+        @JavascriptInterface
+        fun setVoiceHoldMode(on: Boolean) {
+            prefs().edit().putBoolean("voice_hold_mode", on).apply()
+        }
+
+        /**
+         * P8 — JS→Kotlin. Request floating keyboard mode on/off.
+         *
+         * Returns a STATUS TOKEN rather than void so the keyboard can explain a
+         * refusal in ONE round trip instead of polling a second bridge call for
+         * the reason:  "ok" | "screen_reader" | "fallback".
+         *
+         * Returning a value means this runs synchronously on the WebView's JS
+         * thread, so it does ONLY cheap, thread-safe checks (SharedPreferences
+         * is thread-safe; AccessibilityManager.isTouchExplorationEnabled is a
+         * cheap binder read) and defers all window/view work to handler.post —
+         * the same discipline every other bridge method uses. Precedent for a
+         * value-returning @JavascriptInterface: clearField(), clipHistory().
+         *
+         * Privacy: none. Reads no field content and never touches the
+         * InputConnection; it only changes the geometry of the IME's own window.
+         */
+        @JavascriptInterface
+        fun setFloatMode(on: Boolean): String {
+            if (on) {
+                val why = floatBlockReason()
+                if (why.isNotEmpty()) return why
+            }
+            handler.post { this@HorizKeebService.setFloatMode(on) }
+            return "ok"
+        }
+
+        /**
+         * P8 — JS→Kotlin. Floating size preset: 0 small · 1 medium · 2 large.
+         * No-op unless currently floating. Mirrors the Kotlin chrome bar's own
+         * S/M/L control so neither surface is the sole owner of the state — the
+         * SharedPreferences key "float_preset" is the single source of truth.
+         * Privacy: none.
+         */
+        @JavascriptInterface
+        fun setFloatPreset(i: Int) {
+            handler.post { this@HorizKeebService.setFloatPreset(i.coerceIn(0, 2)) }
+        }
+
+        /** Scrub-to-clear: select-all + delete the whole field, returning the old
+            text so the keyboard can offer an Undo. */
+        @JavascriptInterface
+        fun clearField(): String {
+            // Runs on the WebView bridge thread; hop to main so the read+clear can't
+            // interleave with queued commits (bounded wait keeps the bridge safe).
+            var old = ""
+            val latch = java.util.concurrent.CountDownLatch(1)
+            handler.post {
+                runCatching {
+                    val ic = currentInputConnection ?: return@runCatching
+                    old = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString() ?: ""
+                    ic.beginBatchEdit()
+                    ic.performContextMenuAction(android.R.id.selectAll)
+                    ic.commitText("", 1)
+                    ic.endBatchEdit()
+                }
+                // P8.1 — captures the LEDGER, never `old`. `old` is the whole field
+                // (pasted, autofilled and pre-existing text included) and it is right
+                // there in a local, which is exactly why it is worth being explicit:
+                // it stays a JS closure variable driving the existing 4-second Undo
+                // flash with zero retention, and the recovery buffer never sees it.
+                //
+                // "Zero retention" is only true because the Undo tap hands `old` back
+                // through `commitPastedText`, NOT `commitText`: a plain commitText
+                // would run noteAuthored() over the whole previous field contents and
+                // promote pre-existing / autofilled text into the ledger. The read
+                // here and the re-entry there are two halves of one invariant.
+                //
+                // Inside the same handler.post as the clear (not after the latch) so
+                // it cannot observe a ledger some later queued commit has already
+                // mutated — the ordering the thread hop exists to guarantee.
+                noteWholeLedgerLost()
+                latch.countDown()
+            }
+            runCatching { latch.await(250, java.util.concurrent.TimeUnit.MILLISECONDS) }
+            return old
+        }
+
+        /** Recent clipboard entries as a JSON array of
+         *  `{id,text,at,sensitive}` objects (newest first). `at` is the
+         *  capture time in epoch ms; `sensitive` (P2.2 step 3) means the text
+         *  matched a card-number/OTP/high-entropy-token heuristic (see
+         *  ClipSensitivity) and should be rendered masked with an explicit
+         *  reveal tap rather than plain text. Expired items (per the
+         *  `clip_expiry` setting) are purged before this returns — see
+         *  [purgeExpiredClips]. */
+        @JavascriptInterface
+        fun clipHistory(): String {
+            purgeExpiredClips()
+            return clipHistoryJson()
+        }
+
+        // ── P8.1 · typed-content recovery buffer ──────────────────────────
+        // Three methods, all READ/FORGET. There is deliberately no capture method
+        // on this bridge: JS never initiates a capture, so currentPrivateMode is
+        // the real and only boundary (re-entry item 3) with no JS weak link to be
+        // "best-effort" about. See the P8.1 block above and docs/BRIDGE.md.
+
+        /** The in-memory typed-content recovery buffer as a JSON array of
+         *  `{id,text,at,kind}` (newest first). `at` is the capture time in epoch
+         *  ms; `kind` is "delete" or "leave" and drives the card's footer wording
+         *  only. Seals any still-open coalescing loss and purges expired entries
+         *  before returning — sweep point #2, the same no-timer pattern as
+         *  [purgeExpiredClips].
+         *
+         *  The caller MUST render EVERY entry masked with an explicit reveal tap.
+         *  Unlike `clipHistory()` there is no per-item `sensitive` flag, because
+         *  there is no unmasked case: every entry is verbatim text the user typed
+         *  and did NOT choose to save. Running [ClipSensitivity] here would be a
+         *  downgrade — it would imply the non-matching entries are safe to show.
+         *
+         *  Returns `[]` while [currentPrivateMode] is true. This deliberately
+         *  breaks with `learnedWords()`/`clipHistory()`'s "reads of already-vetted
+         *  past data are ungated" convention: those return a frequency-ordered
+         *  word list and explicitly-copied text respectively, whereas this returns
+         *  reconstructable prose FOR DISPLAY, and painting recovered plaintext on
+         *  screen while a password or incognito field is focused is the one
+         *  context this app's posture is most careful about. The entries are not
+         *  deleted by the gate — they reappear on leaving the private field,
+         *  subject to TTL.
+         *
+         *  Returns `[]` when `recovery_window` is "off", which is the default. */
+        @JavascriptInterface
+        fun recoveryHistory(): String {
+            if (currentPrivateMode) return "[]"
+            // Re-reads the setting live (this is a cold path) so the panel is
+            // never stale, and — see refreshRecoveryTtl — wipes the buffer if the
+            // feature has been switched off since the last field focus.
+            refreshRecoveryTtl()
+            if (recoveryTtlMs == 0L) return "[]"
+            return recoveryHistoryJson()
+        }
+
+        /** Forget one entry by its [RecoveryItem.id] — locally generated, never
+         *  derived from the text, so this works on an entry the caller has only
+         *  ever displayed masked (same rationale as [ClipItem.id]). */
+        @JavascriptInterface
+        fun recoveryDelete(id: String) {
+            synchronized(recoveryLock) { recoveryItems.removeAll { it.id == id } }
+        }
+
+        /** Wipe the whole buffer, including the open coalescing window and the
+         *  live ledger. Unscoped and unconditional, matching `clipClear()`'s
+         *  "deliberate, explicit, user-initiated wipe-everything" framing — and
+         *  here there is no pinning to exempt anything from it, by design. */
+        @JavascriptInterface
+        fun recoveryClear() = wipeRecovery()
+
+        /** Remove a single clip from the on-device history by [id] (its
+         *  `ClipItem.id`, NOT its text — P2.2 changed this parameter's
+         *  meaning; see docs/BRIDGE.md). */
+        @JavascriptInterface
+        fun clipDelete(id: String) {
+            clipHistory.removeAll { it.id == id }
+            saveClipHistory()
+        }
+
+        /** Clear the entire on-device clipboard history. P2.3 note: this is
+         *  unscoped — it clears pinned items too, same as before P2.3 added
+         *  pinning. Only [purgeExpiredClips] (the passive age-based sweep)
+         *  exempts pinned items; this remains a deliberate, explicit,
+         *  user-initiated "wipe everything" action. */
+        @JavascriptInterface
+        fun clipClear() {
+            synchronized(clipHistory) { clipHistory.clear() }
+            saveClipHistory()
+        }
+
+        /** P2.3 — pin/unpin a clip so it's exempt from [purgeExpiredClips]'s
+         *  age-based expiry (see that method's kdoc). [revealed] must be true
+         *  when [pinned] is true and the item is [ClipItem.sensitive] — the
+         *  UI (`keyboard.html`'s `buildClipboard()`) already hides/disables
+         *  the pin action on a masked-and-not-yet-revealed card, but Kotlin
+         *  independently re-checks this as a defense-in-depth backstop (same
+         *  pattern as `currentPrivateMode` gating in other bridge methods)
+         *  rather than trusting the caller. Kotlin has no notion of
+         *  "revealed" on its own — that's an ephemeral, panel-session-only
+         *  JS concept ([revealedClipIds] never crosses the bridge — see
+         *  `keyboard.html`) — so this parameter is the caller's honest report
+         *  of that local state; it's a best-effort check, not a guarantee,
+         *  same caveat as every other JS-reported signal in this bridge.
+         *  Unpinning ([pinned] = false) is always allowed, masked or not —
+         *  there's no secrecy risk in removing a protection. */
+        @JavascriptInterface
+        fun clipPin(id: String, pinned: Boolean, revealed: Boolean) {
+            val idx = clipHistory.indexOfFirst { it.id == id }
+            if (idx < 0) return
+            val item = clipHistory[idx]
+            if (pinned && item.sensitive && !revealed) return
+            clipHistory[idx] = item.copy(pinned = pinned)
+            saveClipHistory()
+        }
+
+        /* ── Your Vernacular (6e) — on-device learned lexicon ── */
+
+        /** The learned personal lexicon as a JSON object {word: count}, plus (as
+            of layer 2) a reserved "_pairs" key holding the same shape one level
+            deeper for two-word phrasing — see ARCHITECTURE_NOTES.md §13. Kotlin
+            never parses this beyond "is it a JSON object" (below); the shape is
+            entirely keyboard.html's contract. */
+        @JavascriptInterface
+        fun learnedWords(): String = prefs().getString("learned_words", "{}") ?: "{}"
+
+        /** Persist the learned lexicon. Validated as a JSON object and size-capped
+            so a misbehaving page can't bloat prefs. On-device only — this never
+            leaves SharedPreferences.
+            Cap raised 65536 → 131072 for layer 2 (VERN_PAIRS): the "_pairs"
+            key roughly doubles a heavy multi-app user's typical payload (pair
+            keys are two words, and per-app buckets accumulate across every app
+            ever typed in, not just the currently-focused one — see keyboard.html's
+            vernFlush()), so the old cap stopped comfortably covering a realistic
+            heavy-use case once pairs existed, not just an adversarial one. Still
+            a firm, silently-enforced ceiling, not an attempt at a true unbounded
+            store — SettingsActivity's backup/restore import cap for this same
+            pref must be kept in sync (see NON_PORTABLE_PREFS-adjacent code in
+            SettingsActivity.importConfigFrom's "s" branch). */
+        @JavascriptInterface
+        fun saveLearnedWords(json: String) {
+            if (json.length > 131072) return
+            if (runCatching { org.json.JSONObject(json) }.isFailure) return
+            prefs().edit().putString("learned_words", json).apply()
+        }
+
+        /** Persist the second-language pick from the spacebar pull-down; when
+            switching OFF, remember the language so the gesture can toggle back. */
+        @JavascriptInterface
+        fun setLang2(v: String) {
+            // Merge note: main validated only 7 languages here while Settings'
+            // langChips and JS's LANG2_CODES both offer 11 — the spacebar
+            // pull-down would silently reject nl/pl/tr/id/ro. Widened to match.
+            if (v !in setOf("off", "hi", "es", "fr", "de", "it", "pt", "nl", "pl", "tr", "id", "ro")) return
+            val p = prefs()
+            val cur = p.getString("lang2", "off") ?: "off"
+            val e = p.edit().putString("lang2", v)
+            if (cur != "off" && v == "off") e.putString("lang2_last", cur)
+            e.apply()
+        }
+
+        /** The last non-off second language, for the spacebar toggle-back. */
+        @JavascriptInterface
+        fun lastLang2(): String = prefs().getString("lang2_last", "") ?: ""
+
+        /** Persist the trackpad click-button mode picked from the in-keyboard
+            offer ('mouse' keeps Shizuku clicks, 'shortcuts' = Copy/Paste). */
+        @JavascriptInterface
+        fun setTpClickMode(v: String) {
+            if (v == "mouse" || v == "shortcuts") prefs().edit().putString("tp_click_mode", v).apply()
+        }
+
+        /** Open the Horizkeeb settings screen from the toolbar gear / Resize. */
+        @JavascriptInterface
+        fun openSettings() = openSettingsSection("")
+
+        /** Open Clackpad Config deep-linked to a section id (e.g. "ai"), so the
+         *  keyboard's tool panels can send the user straight to the right place. */
+        @JavascriptInterface
+        fun openSettingsSection(section: String) {
+            val i = Intent(this@HorizKeebService, SettingsActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (section.isNotBlank()) i.putExtra("section", section)
+            startActivity(i)
+        }
+
+        /** Toggle in-keyboard voice dictation (on-device where available).
+         *  P2.1: no-op while [currentPrivateMode] is set — defense in depth,
+         *  independent of whether JS itself chose not to call this. */
+        @JavascriptInterface
+        fun startVoice() { if (currentPrivateMode) return; handler.post { toggleVoice() } }
+
+        /** Press-and-hold mode: pointerdown/pointerup call these explicit
+         *  start/stop methods instead of the toggle above, so a stray extra
+         *  event (e.g. a synthetic click firing after pointerup) can't
+         *  re-toggle listening back on right after release. Both are
+         *  idempotent against the current state. */
+        @JavascriptInterface
+        fun holdVoiceStart() { handler.post { beginVoice() } }
+        @JavascriptInterface
+        fun holdVoiceStop() { handler.post { if (listening) stopVoice() } }
+
+        /** Rich haptic feedback with per-type intensity and composition. Also
+            plays the selected key click sound (JS calls this when either haptics
+            or a key sound is enabled). */
+        @JavascriptInterface
+        fun vibrate(type: String = "key") { handler.post { doVibrate(type) } }
+
+        // ── Phase 5 — on-device AI bridge (all inference on-device, nothing logged) ──
+
+        /** Cached: whether AI rewrite/tone is available — on-device GenAI OR a
+         *  user-configured remote LLM (bring-your-own). */
+        @JavascriptInterface
+        fun aiSupported(): Boolean =
+            AiEngine.isSupported(this@HorizKeebService) || RemoteAi.enabled(prefs()) ||
+                localModelEnabled(prefs())
+
+        /** Re-run the async capability check; result pushed to JS onAiSupport(bool). */
+        @JavascriptInterface
+        fun aiRequestSupport() {
+            AiEngine.get(this@HorizKeebService).checkSupport { ok -> jsCall("onAiSupport", ok.toString()) }
+        }
+
+        /** Up to [n] chars of text before the cursor — AI context. On-device only.
+         *  P2.1: returns "" while [currentPrivateMode] is set — defense in depth,
+         *  independent of whether JS itself chose not to call this. */
+        @JavascriptInterface
+        fun textBeforeCursor(n: Int): String {
+            if (currentPrivateMode) return ""
+            return currentInputConnection?.getTextBeforeCursor(n.coerceIn(1, 2000), 0)?.toString() ?: ""
+        }
+
+        /** Up to [n] chars of text after the cursor (auto-pair overtype detection).
+         *  P2.1: returns "" while [currentPrivateMode] is set (see [textBeforeCursor]). */
+        @JavascriptInterface
+        fun textAfterCursor(n: Int): String {
+            if (currentPrivateMode) return ""
+            return currentInputConnection?.getTextAfterCursor(n.coerceIn(1, 2000), 0)?.toString() ?: ""
+        }
+
+        /** 5b — rewrite/tone the text; result pushed to onAiRewrite / onAiError.
+         *  Routes to the user's own LLM when BYO-AI is configured, else on-device.
+         *  P2.1: no-op while [currentPrivateMode] is set (see [textBeforeCursor]). */
+        @JavascriptInterface
+        fun aiRewrite(text: String, tone: String) {
+            if (currentPrivateMode) return
+            val p = prefs()
+            // Pro perk ("On-device AI tools") — the JS tab already gates the UI;
+            // this backstop stops a stale/forged CFG from invoking it anyway.
+            if (!p.getBoolean("pro_unlocked", false)) { jsCall("onAiError", jsStr("Clackpad Pro perk")); return }
+            if (RemoteAi.enabled(p)) {
+                RemoteAi.rewrite(this@HorizKeebService, RemoteAi.configFrom(p), text, tone,
+                    { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+                return
+            }
+            if (localModelEnabled(p)) {
+                localModelRewrite(text, tone,
+                    { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+                return
+            }
+            val e = AiEngine.get(this@HorizKeebService)
+            if (tone == "grammar")
+                e.proofread(text, { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+            else
+                e.rewrite(text, tone, { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+        }
+
+        /** Inline translation (value-add): result pushed to onAiRewrite / onAiError,
+         *  reusing the exact same preview+insert flow as AI rewrite. Routes to the
+         *  user's own LLM when BYO-AI is configured, else the local .task model,
+         *  else on-device ML Kit Translate (auto-detects the source language, so
+         *  the same action works both typing-into-a-language and translating
+         *  incoming foreign text back). */
+        @JavascriptInterface
+        fun translateText(text: String) {
+            val p = prefs()
+            val target = p.getString("translate_lang", "es") ?: "es"
+            val targetName = TRANSLATE_LANG_NAMES[target] ?: "Spanish"
+            if (RemoteAi.enabled(p)) {
+                RemoteAi.translate(this@HorizKeebService, RemoteAi.configFrom(p), text, targetName,
+                    { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+                return
+            }
+            if (LocalModelAi.enabled(this@HorizKeebService, p)) {
+                LocalModelAi.translate(this@HorizKeebService, text, targetName,
+                    { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+                return
+            }
+            TranslateEngine.translate(text, target,
+                { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+        }
+
+        /**
+         * Auto-translate as you type (Pro). The keyboard calls this the moment a
+         * sentence or a paragraph closes — whichever boundary the user picked in
+         * Settings > AI > Inline Translation — with the segment that just ended.
+         *
+         * Always the ON-DEVICE ML Kit engine, never the BYO/remote path that the
+         * manual Translate action can route through: this fires on its own every
+         * few seconds while someone types, so a network round trip per sentence
+         * would be slow, would meter someone's API key without them asking, and
+         * would quietly send everything they type to a third party. The manual
+         * action keeps its routing; automatic translation stays local.
+         */
+        @JavascriptInterface
+        fun autoTranslate(source: String) {
+            val p = prefs()
+            // Pro backstop, same shape as aiRewrite/aiComplete: a stale pref in a
+            // free build can't smuggle the perk past the JS-side gate.
+            if (!p.getBoolean("pro_unlocked", false)) return
+            if ((p.getString("auto_translate", "off") ?: "off") == "off") return
+            val src = source.trim()
+            if (src.length < 2) return
+            val target = p.getString("translate_lang", "es") ?: "es"
+            TranslateEngine.translate(src, target,
+                { out -> handler.post { applyAutoTranslation(src, out) } },
+                { /* silent: an unsupported pair or a model still downloading must
+                     not interrupt typing with an error the user didn't ask for */ })
+        }
+
+        /** 5c — sentence-complete suggestions; result pushed to onAiComplete(jsonArray).
+         *  P2.1: no-op while [currentPrivateMode] is set (see [textBeforeCursor]). */
+        @JavascriptInterface
+        fun aiComplete(context: String) {
+            if (currentPrivateMode) return
+            val p = prefs()
+            // Pro perk — same backstop as aiRewrite; free builds just get no completions.
+            if (!p.getBoolean("pro_unlocked", false)) { jsCall("onAiComplete", "[]"); return }
+            if (RemoteAi.enabled(p)) {
+                RemoteAi.complete(this@HorizKeebService, RemoteAi.configFrom(p), context,
+                    { jsCall("onAiComplete", jsonStringArray(listOf(it))) },
+                    { jsCall("onAiComplete", "[]") })
+                return
+            }
+            if (localModelEnabled(p)) {
+                localModelComplete(context,
+                    { jsCall("onAiComplete", jsonStringArray(listOf(it))) },
+                    { jsCall("onAiComplete", "[]") })
+                return
+            }
+            AiEngine.get(this@HorizKeebService).smartReply(context) { list ->
+                jsCall("onAiComplete", jsonStringArray(list))
+            }
+        }
+
+        // P6.1's learnWord()/learnedWords() pair lived here until the two
+        // parallel lines of work merged. It and 6e's "Your Vernacular" were the
+        // same feature built twice: both claimed the "learned_words" pref key AND
+        // a learnedWords() bridge method, which is a Kotlin redeclaration, not a
+        // mergeable conflict. 6e won on substance (per-language and per-app
+        // buckets, a promotion threshold before a word may suggest, skipping words
+        // the bundled dictionary already knows, per-app weighted ranking, and real
+        // in-keyboard UX) and lives above. P6.1's stricter privacy predicates were
+        // not discarded — they were grafted onto 6e's gate; see [isSensitiveField].
+        // PersonalDict.kt is deleted. ARCHITECTURE_NOTES.md §13 has the full
+        // side-by-side and the reasoning (also layer 2 — learned phrasing,
+        // built on top of this same store under the "_pairs" reserved key).
+
+        // ── My GIFs — local, import-your-own (no network) ──────────────────────
+
+        /** Names of the imported GIFs, newest first, as a JSON array. */
+        @JavascriptInterface
+        fun gifList(): String {
+            val files = gifsDir().listFiles { f -> f.isFile && f.name.endsWith(".gif", true) }
+                ?.sortedByDescending { it.lastModified() } ?: emptyList()
+            val arr = org.json.JSONArray()
+            files.forEach { arr.put(it.name) }
+            return arr.toString()
+        }
+
+        /** Insert the named GIF into the focused field via commitContent (rich media). */
+        @JavascriptInterface
+        fun insertGif(name: String) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val ei = currentInputEditorInfo ?: return@post
+                val f = java.io.File(gifsDir(), name)
+                if (!f.exists()) return@post
+                val mimes = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
+                val accepts = mimes.any { android.content.ClipDescription.compareMimeTypes("image/gif", it) }
+                if (!accepts) {
+                    Toast.makeText(this@HorizKeebService, "This field can’t accept GIFs.", Toast.LENGTH_SHORT).show()
+                    return@post
+                }
+                val uri = runCatching {
+                    androidx.core.content.FileProvider.getUriForFile(this@HorizKeebService, "$packageName.fileprovider", f)
+                }.getOrNull() ?: return@post
+                val info = androidx.core.view.inputmethod.InputContentInfoCompat(
+                    uri, android.content.ClipDescription("gif", arrayOf("image/gif")), null)
+                runCatching {
+                    androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
+                        ic, ei, info,
+                        androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+                }
+                // P8.1 — commitContent inserts a media span whose character length in
+                // the field is unknown to us, which breaks the ledger's "N characters
+                // before the caret" relationship. Drop it rather than let it drift.
+                clearAuthored()
+            }
+        }
+
+        // ── Online GIF search (opt-in, BYO Tenor key — off by default) ──────────
+
+        /** Search Tenor with the user's own key; no-ops to an empty result unless
+         *  the user has both switched this on AND supplied a key in Settings. */
+        @JavascriptInterface
+        fun gifSearchOnline(query: String) {
+            if (!RemoteGif.enabled(prefs())) { jsCall("onGifSearchResults", "[]"); return }
+            RemoteGif.search(prefs(), query,
+                onResult = { hits ->
+                    val arr = org.json.JSONArray()
+                    hits.forEach { h ->
+                        arr.put(org.json.JSONObject().put("id", h.id).put("thumb", h.thumbUrl).put("full", h.fullUrl))
+                    }
+                    jsCall("onGifSearchResults", arr.toString())
+                },
+                onError = { msg -> jsCall("onGifSearchError", org.json.JSONObject.quote(msg)) }
+            )
+        }
+
+        /** Download the tapped online result, cache it alongside local GIFs (so it
+         *  works offline afterward too), then insert it exactly like a local GIF. */
+        @JavascriptInterface
+        fun insertGifOnline(url: String) {
+            if (!RemoteGif.enabled(prefs())) return
+            RemoteGif.fetchBytes(url,
+                onResult = { bytes ->
+                    handler.post {
+                        val name = "online_${System.nanoTime()}.gif"
+                        val f = java.io.File(gifsDir(), name)
+                        runCatching { f.writeBytes(bytes) }.onFailure { return@post }
+                        insertGif(name)
+                    }
+                },
+                onError = { }
+            )
+        }
+
+        // ── My Stickers: local, import-your-own (no network) ────────────────────
+
+        /** Names of the imported stickers, newest first, as a JSON array. */
+        @JavascriptInterface
+        fun stickerList(): String {
+            val exts = setOf("png", "webp", "jpg", "jpeg")
+            val files = stickersDir().listFiles { f -> f.isFile && exts.contains(f.extension.lowercase()) }
+                ?.sortedByDescending { it.lastModified() } ?: emptyList()
+            val arr = org.json.JSONArray()
+            files.forEach { arr.put(it.name) }
+            return arr.toString()
+        }
+
+        /** Insert the named sticker into the focused field via commitContent (rich media). */
+        @JavascriptInterface
+        fun insertSticker(name: String) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val ei = currentInputEditorInfo ?: return@post
+                val f = java.io.File(stickersDir(), name)
+                if (!f.exists()) return@post
+                val mime = when (f.extension.lowercase()) {
+                    "webp" -> "image/webp"
+                    "jpg", "jpeg" -> "image/jpeg"
+                    else -> "image/png"
+                }
+                val mimes = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
+                val accepts = mimes.any { android.content.ClipDescription.compareMimeTypes(mime, it) }
+                if (!accepts) {
+                    Toast.makeText(this@HorizKeebService, "This field can’t accept images.", Toast.LENGTH_SHORT).show()
+                    return@post
+                }
+                val uri = runCatching {
+                    androidx.core.content.FileProvider.getUriForFile(this@HorizKeebService, "$packageName.fileprovider", f)
+                }.getOrNull() ?: return@post
+                val info = androidx.core.view.inputmethod.InputContentInfoCompat(
+                    uri, android.content.ClipDescription("sticker", arrayOf(mime)), null)
+                runCatching {
+                    androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
+                        ic, ei, info,
+                        androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+                }
+            }
+        }
+
+        // ── Sign mode: insert a drawn signature as a PNG image ─────────────────
+
+        @JavascriptInterface
+        fun insertSignature(dataUrl: String) {
+            handler.post {
+                val ic = currentInputConnection ?: return@post
+                val ei = currentInputEditorInfo ?: return@post
+                val comma = dataUrl.indexOf(',')
+                if (comma < 0) return@post
+                val bytes = runCatching {
+                    android.util.Base64.decode(dataUrl.substring(comma + 1), android.util.Base64.DEFAULT)
+                }.getOrNull() ?: return@post
+                val f = java.io.File(gifsDir(), "sig_${System.nanoTime()}.png")
+                runCatching { f.outputStream().use { it.write(bytes) } }
+                val mimes = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
+                val accepts = mimes.any { android.content.ClipDescription.compareMimeTypes("image/png", it) }
+                if (!accepts) {
+                    Toast.makeText(this@HorizKeebService, "This field can’t accept images.", Toast.LENGTH_SHORT).show()
+                    return@post
+                }
+                val uri = runCatching {
+                    androidx.core.content.FileProvider.getUriForFile(this@HorizKeebService, "$packageName.fileprovider", f)
+                }.getOrNull() ?: return@post
+                val info = androidx.core.view.inputmethod.InputContentInfoCompat(
+                    uri, android.content.ClipDescription("signature", arrayOf("image/png")), null)
+                runCatching {
+                    androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
+                        ic, ei, info,
+                        androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+                }
+                clearAuthored()   // P8.1 — see insertGif
+            }
+        }
+
+        // ── Sticker editor: save a composited (base + text + emoji + ink) PNG ───
+
+        /** Persist the sticker editor's flattened PNG into the sticker library
+         *  (unlike insertSignature, this SAVES rather than one-shot-inserts, so
+         *  it shows up in the Stickers grid like any imported sticker). */
+        @JavascriptInterface
+        fun saveSticker(dataUrl: String) {
+            val comma = dataUrl.indexOf(',')
+            if (comma < 0) return
+            val bytes = runCatching {
+                android.util.Base64.decode(dataUrl.substring(comma + 1), android.util.Base64.DEFAULT)
+            }.getOrNull() ?: return
+            val f = java.io.File(stickersDir(), "sticker_${System.nanoTime()}.png")
+            runCatching { f.outputStream().use { it.write(bytes) } }
+        }
+
+        // ── Draw mode: recognise handwriting → text (ML Kit Digital Ink) ───────
+
+        @JavascriptInterface
+        fun recognizeInk(payload: String) {
+            InkRecognizer.recognize(this@HorizKeebService, payload,
+                { text -> jsCall("onInkResult", jsStr(text)) },
+                { reason -> jsCall("onInkError", jsStr(reason)) })   // reason: parse|download|recognize|blank
+        }
+
+        /** Pre-download the handwriting model when the Draw tab opens. */
+        @JavascriptInterface
+        fun warmInk() { InkRecognizer.warm(this@HorizKeebService) }
+
+        /**
+         * P0.3 latency harness — JS reports a span it measured itself (frame
+         * time, glide decode) under the shared `ClackMetric` logcat tag. The
+         * special name "ready" instead closes the native-started cold-start
+         * span (see [coldStartBeganMs]); its `ms` argument is ignored.
+         * No-op entirely outside debug-metrics builds.
+         */
+        @JavascriptInterface
+        fun metric(name: String, ms: Double) {
+            if (!BuildConfig.CLACKPAD_DEBUG_METRICS) return
+            if (name == "ready") {
+                val began = coldStartBeganMs
+                if (began != 0L) {
+                    coldStartBeganMs = 0L
+                    val elapsed = (android.os.SystemClock.elapsedRealtime() - began).toDouble()
+                    lastColdStartMs = elapsed
+                    clackMetric("cold_start", elapsed)
+                    metricsOverlay?.let { handler.post { updateMetricsOverlayText(it) } }
+                }
+            } else {
+                clackMetric(name, ms)
+            }
+        }
+    }
+
+    /**
+     * Enter behaviour matching the platform keyboards — the body of the old
+     * AndroidBridge.pressEnter(), factored out so both the JS bridge AND the
+     * pure-Kotlin fallback keyboard (see [activateFallbackKeyboard]) drive the
+     * exact same enter-action logic. Must be called on the main thread.
+     */
+    private fun performEnter() {
+        val ic = currentInputConnection ?: return
+        val ei = currentInputEditorInfo
+        val imeOptions = ei?.imeOptions ?: 0
+        val inputType = ei?.inputType ?: 0
+        val actionId = imeOptions and EditorInfo.IME_MASK_ACTION
+        val noEnterAction = (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+        val multiLine =
+            (inputType and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
+            (inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+        // Search/Go are single-shot "submit and leave" actions that never make
+        // sense on a literal multi-line composer, so they win even if the field
+        // ALSO happens to report the multi-line flag (some search boxes do, for
+        // suggestion-list layout reasons — this is exactly why the Google search
+        // box showed the search glyph yet Enter dropped a newline: the multiLine
+        // check below used to short-circuit before the action ever ran).
+        val searchOrGo = !noEnterAction &&
+            (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_GO)
+        // The user can force the action key to always Search / Go / Send /
+        // Return, overriding the field's own action.
+        val forced = prefs().getString("enter_action", "auto") ?: "auto"
+        if (forced != "auto") {
+            when (forced) {
+                // P8.1 — a newline is an ordinary authored character.
+                "return" -> { ic.commitText("\n", 1); noteAuthored("\n") }
+                // P8.1 — SEND, and therefore no capture at all. A sent message was
+                // delivered, not lost; putting every sent message in the buffer is
+                // precisely the "log, not a buffer" failure §11.5 warns about. This
+                // mirrors keyboard.html's own `typedBuffer=''` on the enter path.
+                "search" -> { forceAction(ic, EditorInfo.IME_ACTION_SEARCH); clearAuthored() }
+                "go"     -> { forceAction(ic, EditorInfo.IME_ACTION_GO);     clearAuthored() }
+                "send"   -> { forceAction(ic, EditorInfo.IME_ACTION_SEND);   clearAuthored() }
+            }
+            return
+        }
+        when {
+            searchOrGo -> { forceAction(ic, actionId); clearAuthored() }   // P8.1 — send, no capture
+            // Genuine multiline field, or the app says Enter must NOT fire an
+            // action → insert a real newline (Instagram captions, notes, etc.).
+            multiLine || noEnterAction -> { ic.commitText("\n", 1); noteAuthored("\n") }
+            // A concrete editor action (search / go / send / done / next…) → fire it.
+            actionId != EditorInfo.IME_ACTION_NONE &&
+                actionId != EditorInfo.IME_ACTION_UNSPECIFIED -> {
+                    ic.performEditorAction(actionId); clearAuthored()   // P8.1 — send, no capture
+                }
+            // Single-line field with no declared action (e.g. the Google search
+            // box) → send a genuine Enter key so it submits like a hardware
+            // keyboard, instead of dropping a newline that does nothing.
+            else -> {
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+                clearAuthored()   // P8.1 — send, no capture
+            }
+        }
+    }
+
+    /** Fire [action] on the field; if it doesn't handle it, fall back to Enter. */
+    private fun forceAction(ic: android.view.inputmethod.InputConnection, action: Int) {
+        if (!ic.performEditorAction(action)) {
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+        }
+    }
+
+    // ──────────────────────────────────────────────
+    // P1.2 — pure-Kotlin/View fallback keyboard (zero WebView dependency).
+    // A lifeboat: if the real WebView keyboard can't come up (or the user
+    // explicitly asks for it via Settings → Advanced → "Use simple keyboard"),
+    // this replaces rootContainer's content with a basic QWERTY grid that
+    // drives the SAME InputConnection operations as AndroidBridge, just
+    // without a WebView in the loop. A teammate wires the automatic
+    // renderer-crash/init-failure/timeout triggers on top of
+    // activateFallbackKeyboard(reason) — this only wires the manual path
+    // (Settings toggle).
+    // ──────────────────────────────────────────────
+
+    /** True while the fallback keyboard (not the WebView) is showing. */
+    private var usingFallback = false
+    private var fallbackView: FallbackKeyboardView? = null
+
+    // P8.1 — the fallback keyboard deliberately does NOT feed the recovery buffer.
+    // It is the lifeboat for a broken WebView: adding a content store to the
+    // emergency path is the wrong risk trade, and the viewing UI lives in the very
+    // WebView that is by definition unavailable here. What these three DO call is
+    // clearAuthored() — the opposite of wiring it up. Without that the ledger would
+    // silently go stale (it would keep describing a caret that fallback typing has
+    // since moved), and a later delete back in the WebView could then name the
+    // wrong characters. Clearing is free, stores nothing, and keeps the ledger's
+    // invariant honest in the one place this feature does not run.
+    private val fallbackListener = object : FallbackKeyboardListener {
+        override fun onChar(ch: String) {
+            lastSelfEditMs = System.currentTimeMillis()
+            currentInputConnection?.commitText(ch, 1)
+            clearAuthored()
+        }
+        override fun onBackspace() {
+            lastSelfEditMs = System.currentTimeMillis()
+            val ic = currentInputConnection ?: return
+            val sel = ic.getSelectedText(0)
+            if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
+            else ic.deleteSurroundingText(1, 0)
+            clearAuthored()
+        }
+        override fun onEnter() {
+            lastSelfEditMs = System.currentTimeMillis()
+            performEnter()
+            clearAuthored()
+        }
+        override fun onRestart() {
+            // Tear down the fallback view and retry the normal WebView path.
+            usingFallback = false
+            populateInputView()
+        }
+    }
+
+    /**
+     * Show the pure-Kotlin fallback keyboard instead of (or in place of) the
+     * WebView. [reason] is just for logging (e.g. "manual_setting",
+     * "renderer_crash", "init_timeout" — the latter two wired by a teammate).
+     * Safe to call repeatedly; reuses the FallbackKeyboardView if one exists.
+     */
+    private fun activateFallbackKeyboard(reason: String) {
+        android.util.Log.w("Clackpad", "Fallback keyboard engaged: $reason")
+        usingFallback = true
+        hideOverlay()
+        // Any existing docked WebView is either absent or presumed broken — drop it.
+        mainView?.let { v -> runCatching { v.destroy() } }
+        mainView = null
+        val c = rootContainer ?: return
+        // P8 — MANDATORY, and the single most important line in the floating
+        // teardown matrix. Without it the lifeboat renders inside a still-
+        // full-height IME window whose touchable region still points at a
+        // destroyed float frame: VISIBLE BUT UNTAPPABLE, i.e. exactly the
+        // failure the lifeboat exists to prevent. Reset before removeAllViews()
+        // so nothing can read a stale frame in between.
+        floatActive = false
+        floatFrame = null
+        floatChrome = null
+        builtFloat = false
+        floatWindowPx = 0
+        c.removeAllViews()
+        val view = fallbackView ?: FallbackKeyboardView(this).also {
+            it.listener = fallbackListener
+            fallbackView = it
+        }
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.enterLabel = fieldActionName(currentInputEditorInfo)
+        c.addView(view, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // P8 — shrink the window back to WRAP_CONTENT. Synchronously (closes the
+        // one-frame window in which super()'s insets would report a full-screen
+        // IME) AND posted (in case the container's LayoutParams are replaced
+        // during this attach).
+        applyWindowGeometry()
+        handler.post { applyWindowGeometry() }
+    }
+
+    // ──────────────────────────────────────────────
+    // IME lifecycle
+    // ──────────────────────────────────────────────
+
+    override fun onCreate() {
+        super.onCreate()
+        // Best-effort: if the user has already granted Shizuku, bind the pointer
+        // service now. Harmless no-op when Shizuku is absent.
+        // Deliberately still DisplayMetrics (not availableWidthPx/laid-out width):
+        // Shizuku injects raw absolute-coordinate touch/motion events at the OS
+        // input layer across the whole physical display, not into our own view
+        // hierarchy — it needs the true physical screen size, not our window's.
+        val dm = resources.displayMetrics
+        ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
+        ShizukuMouseController.connect(this)
+        // P2.5b — attach the on-keyboard network-activity indicator's actual
+        // push target (RemoteAi/SettingsActivity/AiEngine/InkRecognizer don't
+        // hold a HorizKeebService reference, only a plain Context — see
+        // NetworkIndicator.kt's kdoc). Detached in onDestroy.
+        NetworkIndicator.attach { on -> jsCall("setNetworkActive", on.toString()) }
+        // P4.1 — initial screen-reader read + live listeners so a TalkBack toggle
+        // mid-session (no field refocus needed) still reaches JS. Unregistered in
+        // onDestroy.
+        currentScreenReader = computeScreenReaderActive()
+        accessibilityManager.addAccessibilityStateChangeListener(accessibilityStateListener)
+        accessibilityManager.addTouchExplorationStateChangeListener(touchExplorationStateListener)
+        // P4.2 — initial reduced-motion read + a live ContentObserver so toggling
+        // the OS "Remove animations" setting mid-session (no field refocus needed)
+        // still reaches JS, mirroring the screen-reader listeners just above.
+        // Unregistered in onDestroy.
+        currentReducedMotion = computeReducedMotionActive()
+        runCatching {
+            contentResolver.registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, reducedMotionObserver)
+            contentResolver.registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.TRANSITION_ANIMATION_SCALE), false, reducedMotionObserver)
+        }
+        // P7.4 — live Battery Saver on/off, same reasoning as the ContentObserver
+        // just above. Unregistered in onDestroy.
+        runCatching {
+            registerReceiver(powerSaveReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        }
+        loadClipHistory()
+        purgeExpiredClips()   // P2.2 — sweep point #1: whatever expired while the IME was gone
+        registerClipListener()
+        // P8.1 — there is deliberately no loadRecoveryHistory() counterpart to
+        // loadClipHistory() above: the recovery buffer is never persisted, so a
+        // fresh IME process always starts empty. All this reads is the on/off +
+        // window setting.
+        refreshRecoveryTtl()
+        initSounds()
+        // P1.3 — pay the WebView process spin-up + library load cost now,
+        // ahead of the first real keyboard show, instead of on the user's
+        // first cold tap into a text field.
+        prewarmWebView()
+    }
+
+    // ──────────────────────────────────────────────
+    // Key click sounds (selectable; optional custom file). Built-ins are tiny
+    // bundled WAVs; "system" uses the OS keypress effect; "custom" loads the
+    // user's file (size/duration capped at import time in Settings).
+    // ──────────────────────────────────────────────
+    private var soundPool: SoundPool? = null
+    private val soundIds = HashMap<String, Int>()
+    private var customSoundId = 0
+    private var customSoundPath: String? = null
+
+    // ──────────────────────────────────────────────
+    // Spoken key/word echo (value-add): on-device TextToSpeech, lazily
+    // created on first use so speech-echo-off users never pay for it.
+    // ──────────────────────────────────────────────
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+
+    private fun ensureTts() {
+        if (tts != null) return
+        tts = TextToSpeech(this) { status -> ttsReady = (status == TextToSpeech.SUCCESS) }
+    }
+
+    private fun initSounds() {
+        soundPool = SoundPool.Builder().setMaxStreams(4)
+            .setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            .build()
+        soundPool?.let { sp ->
+            soundIds["clack"] = sp.load(this, R.raw.snd_clack, 1)
+            soundIds["thock"] = sp.load(this, R.raw.snd_thock, 1)
+            soundIds["tick"]  = sp.load(this, R.raw.snd_tick, 1)
+            soundIds["click"] = sp.load(this, R.raw.snd_click, 1)
+            soundIds["type"]  = sp.load(this, R.raw.snd_type, 1)
+            soundIds["soft"]  = sp.load(this, R.raw.snd_soft, 1)
+        }
+    }
+
+    private fun ensureCustomSound() {
+        val path = prefs().getString("key_sound_custom", null)
+        if (path == customSoundPath) return
+        customSoundPath = path
+        if (customSoundId != 0) { soundPool?.unload(customSoundId); customSoundId = 0 }
+        if (path != null && java.io.File(path).exists()) {
+            customSoundId = soundPool?.load(path, 1) ?: 0
+        }
+    }
+
+    /** Rich haptic feedback with per-type intensity and composition. Also plays
+     *  the selected key click sound. Callable both from JS (AndroidBridge.vibrate,
+     *  already posted to handler) and directly from other Kotlin call sites that
+     *  are already running on the handler thread (e.g. beginVoice/stopVoice —
+     *  those fire on voice start/stop regardless of trigger: tap, hold, or the
+     *  recognizer ending the session on its own). */
+    private fun doVibrate(type: String = "key") {
+        playKeySound(type)
+        if (!prefs().getBoolean("vibrate_on", true)) return
+        // Autocorrect nudge is opt-in.
+        if (type == "autocorrect" && !prefs().getBoolean("vibrate_autocorrect", false)) return
+        val master = prefs().getInt("haptics_intensity_int", 7)
+        val v = getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator ?: return
+        if (master <= 0) { runCatching { v.cancel() }; return }   // 0 = fully off
+        // Per-action strength (0-10, 0 = silent for that action). The master
+        // slider scales all of them, so users can e.g. keep the trackpad's
+        // tick barely-there while typing stays firm.
+        val actKey = when (type) {
+            "del" -> "hap_del"; "enter", "action" -> "hap_enter"
+            "suggest", "autocorrect" -> "hap_suggest"
+            "trackpad" -> "hap_trackpad"; "trackball" -> "hap_trackball"
+            else -> "hap_key"
+        }
+        val actDef = when (type) { "trackpad" -> 2; "trackball" -> 5; else -> 10 }
+        val act = prefs().getInt(actKey, actDef)
+        if (act <= 0) return
+        val intensity = (master / 10f) * (act / 10f)
+        // Grade by DURATION (felt on every motor; many LRAs ignore amplitude and
+        // composition scale), plus amplitude when the device supports it. Haptics
+        // handles the platform specifics.
+        val base = when (type) {
+            "del" -> 9L; "action", "enter" -> 20L; "suggest", "autocorrect" -> 16L
+            "swipe" -> 26L; "trackpad" -> 8L; "trackball" -> 12L; else -> 13L
+        }
+        // Haptic EFFECT / feel: each action can carry its OWN style (Config >
+        // Feedback > Per-Action Haptics), falling back to the global effect.
+        // "custom" plays the imported Workbench waveform. Haptics.playStyled
+        // falls back through primitives, a style-varied waveform, then
+        // predefined effects, so styles stay distinct on most motors.
+        val perStyle = prefs().getString(actKey.replace("hap_", "hap_style_"), "") ?: ""
+        val style = perStyle.ifEmpty { prefs().getString("haptic_effect", "auto") ?: "auto" }
+        if (style == "custom" &&
+            Haptics.playCustom(v, prefs().getString("custom_haptic", null), intensity)) return
+        if (style != "auto" && style != "custom" && Haptics.playStyled(v, style, intensity)) return
+        Haptics.playAuto(v, base, intensity)
+    }
+
+    private fun playKeySound(type: String) {
+        // Only actual key presses make the click; the trackpad/suggest/etc stay silent.
+        if (type != "key" && type != "del" && type != "enter" && type != "space") return
+        val choice = prefs().getString("key_sound", "off") ?: "off"
+        if (choice == "off") return
+        if (choice == "system") {
+            (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+                ?.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, 0.6f)
+            return
+        }
+        val sp = soundPool ?: return
+        val id = if (choice == "custom") { ensureCustomSound(); customSoundId } else soundIds[choice] ?: 0
+        if (id != 0) sp.play(id, 0.9f, 0.9f, 1, 0, 1f)
+    }
+
+    // ──────────────────────────────────────────────
+    // Clipboard history (Phase 5, upgraded in P2.2) — fully on-device.
+    // ──────────────────────────────────────────────
+
+    /** One clipboard-history entry. [id] is a locally-generated identifier
+     *  (NOT derived from [text] — two different captures of the same text at
+     *  different times get different ids) used for delete/pin/etc so the UI
+     *  doesn't need to key off the (possibly masked, possibly duplicated)
+     *  text itself. [at] is the capture time in epoch ms, used for P2.2
+     *  expiry. [sensitive] is P2.2 step 3's heuristic classification (see
+     *  [ClipSensitivity]) — the JS clipboard panel renders these masked with
+     *  an explicit reveal tap. [pinned] (P2.3) exempts the item from
+     *  [purgeExpiredClips] and is toggled via the `clipPin` bridge method —
+     *  see that method's kdoc for the "can't pin a masked secret you haven't
+     *  revealed" rule. Deliberately a plain data class (not a sealed/locked-
+     *  down shape) so a later phase can still add fields without another
+     *  storage-format migration. */
+    private data class ClipItem(val id: String, val text: String, val at: Long, val sensitive: Boolean, val pinned: Boolean = false)
+
+    private val clipHistory = ArrayDeque<ClipItem>()
+    private var clipListener: android.content.ClipboardManager.OnPrimaryClipChangedListener? = null
+    /** Monotonic counter (per process) appended to [nextClipId]'s timestamp so
+     *  two captures landing in the same millisecond still get distinct ids. */
+    private var clipIdSeq = 0L
+    private fun nextClipId(): String = "${System.currentTimeMillis()}-${clipIdSeq++}"
+
+    private fun clipManager(): android.content.ClipboardManager? =
+        getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+
+    /** Loads the persisted clip history. Understands two on-disk formats:
+     *  the current JSON array of `{id,text,at,sensitive,pinned}` objects, and
+     *  the pre-P2.2 flat `CLIP_SEP`-joined plain-string format (auto-migrated
+     *  in place — parsed once here, then immediately re-saved as JSON so this
+     *  branch only ever runs a single time per install). Legacy entries have
+     *  no real capture timestamp, so they're stamped "now" on migration
+     *  (meaning a fresh P2.2 expiry window starts from the upgrade moment,
+     *  not from whenever they were actually originally copied — we simply
+     *  don't have that information), freshly classified for sensitivity, and
+     *  unpinned (P2.3's `pinned` field didn't exist pre-migration either).
+     *  A pre-P2.3 JSON store (has `{id,text,at,sensitive}` but no `pinned`
+     *  key) is handled the same way as any other forward-compatible field:
+     *  `optBoolean("pinned", false)` below just defaults it, no separate
+     *  migration branch needed. */
+    private fun loadClipHistory() {
+        val raw = prefs().getString("clip_history", "") ?: ""
+        clipHistory.clear()
+        if (raw.isBlank()) return
+        val parsed = runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val text = o.optString("text", "")
+                if (text.isEmpty()) null
+                else ClipItem(
+                    id = o.optString("id", "").ifEmpty { nextClipId() },
+                    text = text,
+                    at = o.optLong("at", System.currentTimeMillis()),
+                    sensitive = o.optBoolean("sensitive", false),
+                    pinned = o.optBoolean("pinned", false)
+                )
+            }
+        }.getOrNull()
+        if (parsed != null) {
+            parsed.take(20).forEach { clipHistory.add(it) }
+            return
+        }
+        // Legacy (pre-P2.2) format — see kdoc above.
+        val now = System.currentTimeMillis()
+        raw.split(CLIP_SEP).filter { it.isNotEmpty() }.take(20).forEach { legacyText ->
+            clipHistory.add(ClipItem(nextClipId(), legacyText, now, ClipSensitivity.isSensitive(legacyText)))
+        }
+        saveClipHistory()
+    }
+
+    private fun saveClipHistory() {
+        val arr = JSONArray()
+        clipHistory.forEach { item ->
+            arr.put(JSONObject()
+                .put("id", item.id)
+                .put("text", item.text)
+                .put("at", item.at)
+                .put("sensitive", item.sensitive)
+                .put("pinned", item.pinned))
+        }
+        prefs().edit().putString("clip_history", arr.toString()).apply()
+    }
+
+    /** [clipHistory] serialised for JS — see the `clipHistory()` bridge
+     *  method's kdoc for the exact per-item shape. Uses [jsStr] (not
+     *  org.json) purely to match this file's existing JS-payload-building
+     *  convention (`buildConfigJson`, `jsonStringArray`, etc). */
+    private fun clipHistoryJson(): String =
+        clipHistory.joinToString(",", "[", "]") { item ->
+            """{"id":${jsStr(item.id)},"text":${jsStr(item.text)},"at":${item.at},"sensitive":${item.sensitive},"pinned":${item.pinned}}"""
+        }
+
+    /** P2.2 — clip-history retention window from the `clip_expiry` setting
+     *  ("off"/"1h"/"24h"/"7d", default "24h"). `null` means "off" (never
+     *  expire). Any unrecognized stored value falls back to the 24h default
+     *  rather than silently disabling expiry. */
+    private fun clipExpiryMillis(): Long? = when (prefs().getString("clip_expiry", "24h")) {
+        "off" -> null
+        "1h"  -> 60L * 60_000L
+        "7d"  -> 7L * 24 * 60 * 60_000L
+        else  -> 24L * 60 * 60_000L   // "24h" and any unrecognized/legacy value
+    }
+
+    /** Physically removes (and persists the removal of) any clip older than
+     *  the current expiry window. Called opportunistically — on IME creation,
+     *  on every clipboard-change capture, and on every `clipHistory()` read
+     *  from JS — rather than on a timer/loop, since those three points cover
+     *  "app just started", "something just changed", and "the user is about
+     *  to look at the list" without any busy-waiting.
+     *
+     *  P2.3 — pinned items are exempt: the whole point of pinning something
+     *  is that it survives past its would-be expiry, so [ClipItem.pinned]
+     *  short-circuits the age check here regardless of how old [at] is. */
+    private fun purgeExpiredClips() {
+        val ttl = clipExpiryMillis() ?: return
+        val cutoff = System.currentTimeMillis() - ttl
+        val before = clipHistory.size
+        clipHistory.removeAll { !it.pinned && it.at < cutoff }
+        if (clipHistory.size != before) saveClipHistory()
+    }
+
+    private fun pushClip(text: String) {
+        // Opportunistic P2.2 expiry sweep — see [purgeExpiredClips] kdoc for why
+        // this call site (rather than a timer) is one of the three sweep points.
+        purgeExpiredClips()
+        // P2.2 — don't capture anything at all while the currently-focused field
+        // is private/incognito (see currentPrivateMode's kdoc). Note this is a
+        // best-effort signal, not a guarantee: this listener fires globally for
+        // ANY clipboard change on the device, decoupled from which field (if
+        // any) currently has IME focus, so "currentPrivateMode is false" only
+        // means Clackpad's OWN last-focused field wasn't private — the copy that
+        // just happened could equally have come from a totally different app.
+        // That's exactly why step 3's content-shape heuristics (ClipSensitivity)
+        // exist as a second layer below.
+        if (currentPrivateMode) return
+        val t = text.trim()
+        if (t.isEmpty()) return
+        // P2.3 — if this exact text is already in the history (possibly
+        // pinned), carry its pinned flag forward onto the fresh capture below
+        // rather than silently unpinning it just because the same text got
+        // copied again.
+        val wasPinned = clipHistory.firstOrNull { it.text == t }?.pinned ?: false
+        clipHistory.removeAll { it.text == t }
+        clipHistory.addFirst(ClipItem(nextClipId(), t, System.currentTimeMillis(), ClipSensitivity.isSensitive(t), wasPinned))
+        while (clipHistory.size > 20) clipHistory.removeLast()
+        saveClipHistory()
+    }
+
+    private fun registerClipListener() {
+        val cm = clipManager() ?: return
+        // Seed with whatever is on the clipboard right now.
+        cm.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.coerceToText(this)?.toString()?.let { pushClip(it) }
+        clipListener = android.content.ClipboardManager.OnPrimaryClipChangedListener {
+            runCatching {
+                clipManager()?.primaryClip?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)?.coerceToText(this)?.toString()?.let { pushClip(it) }
+            }
+        }.also { cm.addPrimaryClipChangedListener(it) }
+    }
+
+    // ──────────────────────────────────────────────
+    // P8.1 — typed-content recovery buffer.
+    //
+    // THE ONE IDEA THIS RESTS ON. Every earlier sketch of this feature tried to
+    // capture "the text that is disappearing from the field" and then filter it
+    // for provenance. That ordering is what generated ARCHITECTURE_NOTES §11.5's
+    // objection 3, and it cannot be fixed — a filter you APPLY is a filter
+    // someone can forget to apply.
+    //
+    // So it is inverted. [authoredTail] is an authorship LEDGER: the trailing run
+    // of characters THIS KEYBOARD committed into the currently-focused field,
+    // bounded and privacy-gated at every append. The ledger is then the SOLE data
+    // source for every capture. Destructive operations do not donate text; they
+    // only report how MANY characters of the ledger just died.
+    //
+    // The consequence is structural, not procedural:
+    //
+    //     The recovery buffer cannot contain text the keyboard did not author,
+    //     because it has no code path that reads the field. Not one capture site
+    //     calls getExtractedText / getTextBeforeCursor / getTextAfterCursor.
+    //
+    // That is the same species of guarantee §11.5 praises for P6.4/P7.2's
+    // localStorage choice — "by construction, not by any check that could have
+    // been forgotten."
+    //
+    // MEMORY ONLY, KOTLIN SIDE. Nothing here is persisted: not SharedPreferences,
+    // not a second prefs file, not localStorage. §11.5's re-entry items 3 (gate in
+    // Kotlin at the point of capture) and 4 (stay out of configJson()'s dump) pull
+    // in opposite directions for any SharedPreferences-backed design — that unscoped
+    // `prefs.all` loop already exports clip_history verbatim. Process memory makes
+    // the two requirements the SAME requirement, with nothing left to remember.
+    // Kotlin rather than JS because the ledger must outlive a WebView page reload
+    // (populateInputView builds a fresh WebView on first show and every rotation,
+    // and renderer-crash recovery reloads the page — all three zero JS state), and
+    // because currentPrivateMode is only authoritative here.
+    //
+    // See docs/ARCHITECTURE_NOTES.md §11.7 for the full design + the objection-by-
+    // objection answer, and docs/BRIDGE.md for the three bridge methods.
+    // ──────────────────────────────────────────────
+
+    /** One recovered-text entry. [id] is locally generated and NOT derived from
+     *  [text] (same rationale as [ClipItem.id]: the UI only ever displays these
+     *  masked, so it must be able to address one without keying off its content).
+     *  [kind] is "delete" or "leave" and drives the card's footer wording only.
+     *  There is deliberately no `sensitive` flag and no `pinned` flag — every
+     *  entry is masked unconditionally, and pinning is refused by construction
+     *  (see [recoveryClearAll]'s neighbours in docs/BRIDGE.md).
+     *
+     *  [pkg] is the package of the app the text was typed in, and it is the
+     *  entry's SCOPE, not metadata: `recoveryHistoryJson` only serialises entries
+     *  whose [pkg] matches the currently focused field's. Without it a private
+     *  message drafted in one app would be revealable — and insertable — from
+     *  inside any other app, which nothing in privacy.md, data-safety.md, the
+     *  Settings hint or the in-keyboard explainer discloses, and which the
+     *  feature's own framing ("put back text you typed and deleted") reads as
+     *  excluded. Deliberately NOT displayed anywhere: showing "from Signal" on a
+     *  card would leak the source app to a shoulder-surfer for no benefit, since
+     *  the only app that can see the entry is the one it came from. It is also
+     *  never persisted — like the rest of this store it dies with the process. */
+    private data class RecoveryItem(
+        val id: String, val text: String, val at: Long, val kind: String, val pkg: String)
+
+    /** Package of the currently focused field — the capture scope for
+     *  [RecoveryItem.pkg] and the filter for [recoveryHistoryJson]. Set beside
+     *  [currentPrivateMode] on every field focus; "" when unknown (which then
+     *  only matches other unknown-package captures). */
+    @Volatile private var currentFieldPkg = ""
+
+    /** Guards ALL recovery state. Bridge methods run on the WebView's JS binder
+     *  thread while every ledger mutation runs on the main thread inside the
+     *  existing `handler.post` blocks, so the two genuinely race. [clipHistory]'s
+     *  ArrayDeque is read cross-thread with no synchronization at all; rather
+     *  than replicate that, this store takes one uncontended monitor. The cost is
+     *  a few nanoseconds — nowhere near the typing budget (see PERF_BUDGETS.md) —
+     *  and it is strictly better than the precedent it sits next to. */
+    private val recoveryLock = Any()
+
+    /** The authorship ledger: the trailing run of characters this keyboard
+     *  committed immediately before the caret, capped at [RECOVERY_LEDGER_MAX].
+     *  Cleared — never merely truncated — the moment provenance is lost. */
+    private val authoredTail = StringBuilder()
+
+    /** The still-open coalescing window. Deletions travel right-to-left through
+     *  the field, so each new loss is INSERTED AT THE FRONT and the buffer reads
+     *  in original text order. Sealed (and possibly promoted to an entry) by
+     *  [sealPendingLossLocked]. */
+    private val pendingLoss = StringBuilder()
+    private var pendingLossAt = 0L
+
+    private val recoveryItems = ArrayDeque<RecoveryItem>()
+    private var recoveryIdSeq = 0L
+
+    /** Retention window in ms; 0 means the feature is OFF, which is the default
+     *  and the shipping posture (see SettingsActivity.buildPrivacy). Cached from
+     *  the pref rather than re-read per keystroke: this is consulted on the
+     *  backspace auto-repeat path at up to ~38 Hz, and the service has no
+     *  OnSharedPreferenceChangeListener anyway — every other setting in this file
+     *  also lands at the next field focus. Refreshed in [onCreate],
+     *  [onStartInputView] and on every `recoveryHistory()` read. */
+    @Volatile private var recoveryTtlMs = 0L
+
+    /** The recovery block's OWN self-edit clock, deliberately separate from
+     *  [lastSelfEditMs]. deleteWord/deleteLine/clearField/keyCombo never stamp
+     *  lastSelfEditMs (a pre-existing coherence bug — see §11.7, observed and NOT
+     *  fixed here, because stamping it would suppress onCursorContext and change
+     *  existing autocap/suggestion behaviour). Without a private clock,
+     *  onUpdateSelection would wipe the ledger microseconds after each of those
+     *  ops. This costs one long and couples to nothing. */
+    @Volatile private var lastLedgerEditMs = 0L
+
+    // Instrumentation (P0.3 convention; costs nothing in release). Captures sit
+    // near the typing path, so what matters is the per-capture cost — accumulated
+    // here and emitted ONCE as a mean when a loss seals, deliberately not per
+    // backspace tick, so the hot path never logs at 38 Hz.
+    private var recoveryCostNs = 0L
+    private var recoveryOps = 0
+
+    private fun nextRecoveryId(): String = "r${System.currentTimeMillis()}-${recoveryIdSeq++}"
+
+    /** P8.1 — retention window from the `recovery_window` setting.
+     *
+     *  NOTE this deliberately INVERTS [clipExpiryMillis]'s fail-to-24h
+     *  convention: an unrecognized or missing value falls through to 0 (feature
+     *  off), not to a default retention. For a store this sensitive the safe
+     *  direction is disabled, not defaulted-on. Breaking a local precedent on
+     *  purpose, hence the comment. */
+    private fun refreshRecoveryTtl() {
+        val next = when (prefs().getString("recovery_window", "off")) {
+            "60s" -> 60_000L
+            "5m"  -> 5L * 60_000L
+            else  -> 0L
+        }
+        recoveryTtlMs = next
+        // A window that got SHORTER (5m → 1min) can retire entries immediately,
+        // and this runs on every field focus, so sweep here too rather than
+        // waiting for the next capture or panel read.
+        if (next != 0L) synchronized(recoveryLock) { purgeExpiredRecoveryLocked() }
+        // Turning the feature OFF is a WIPE, not a pause — and it has to happen
+        // here rather than only in the sweep, because the sweep runs on capture
+        // and on read: with the feature off there are no more captures, and the
+        // panel returns [] without reading, so entries captured before the switch
+        // would otherwise sit in memory unreachable-but-present until the process
+        // died. That would make the Settings hint's "cleared whenever…" promise
+        // narrower than it reads. This is the one place the setting is read, so
+        // wiping here makes the invariant hold everywhere.
+        if (next == 0L) wipeRecovery()
+    }
+
+    /** True when a capture may proceed at all. Both terms are the point:
+     *  [currentPrivateMode] already folds in P2.4's force-incognito app rule
+     *  (see [computePrivateMode]), so re-entry item 3's two halves are one test. */
+    private fun recoveryArmed(): Boolean = recoveryTtlMs != 0L && !currentPrivateMode
+
+    /** Append to the tail and trim from the front. Caller holds [recoveryLock]. */
+    private fun appendAuthoredLocked(text: String) {
+        authoredTail.append(text)
+        if (authoredTail.length > RECOVERY_LEDGER_MAX)
+            authoredTail.delete(0, authoredTail.length - RECOVERY_LEDGER_MAX)
+    }
+
+    /** THE ledger append. Every character this keyboard AUTHORS passes through
+     *  here and nothing else ever adds to [authoredTail].
+     *
+     *  "Authors" is the whole point, and it is decided by the CALLER, not
+     *  inferred here: text arriving from the clipboard panel, the recovery panel
+     *  or the scrub-clear Undo goes through `commitPastedText` (→
+     *  [clearAuthored]) instead, and the swipe-delete put-back goes through
+     *  `restoreChar` (→ [noteRestored]). Adding a `noteAuthored` call site is
+     *  therefore a provenance decision; tests/recovery-source.test.js enumerates
+     *  every one of them so a new one cannot be added by accident. */
+    private fun noteAuthored(text: String) {
+        if (text.isEmpty() || !recoveryArmed()) return
+        val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) System.nanoTime() else 0L
+        synchronized(recoveryLock) {
+            sealPendingLossLocked()
+            appendAuthoredLocked(text)
+        }
+        lastLedgerEditMs = System.currentTimeMillis()
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS) { recoveryCostNs += System.nanoTime() - t0; recoveryOps++ }
+    }
+
+    /** The swipe-delete gesture put [text] back (see the `restoreChar` bridge
+     *  method for why this is an explicit signal from JS and not a heuristic).
+     *  If it is exactly the head of the still-open loss, UN-record it — that
+     *  deletion did not survive the gesture, so it must not seal into an entry.
+     *  Anything else is ordinary authorship. Either way the characters are back
+     *  in front of the caret, so they re-enter the ledger. */
+    private fun noteRestored(text: String) {
+        if (text.isEmpty() || !recoveryArmed()) return
+        val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) System.nanoTime() else 0L
+        synchronized(recoveryLock) {
+            if (pendingLoss.length >= text.length && pendingLoss.startsWith(text)) {
+                pendingLoss.delete(0, text.length)
+                if (pendingLoss.isEmpty()) pendingLossAt = 0L
+            } else {
+                sealPendingLossLocked()
+            }
+            appendAuthoredLocked(text)
+        }
+        lastLedgerEditMs = System.currentTimeMillis()
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS) { recoveryCostNs += System.nanoTime() - t0; recoveryOps++ }
+    }
+
+    /** A destructive op removed [n] characters immediately before the caret.
+     *  The characters themselves come from the ledger — this method is never
+     *  told what died, and never asks the field. If the deletion reaches past
+     *  everything we authored, only the authored part is captured (the rest was
+     *  not ours) and the ledger empties. */
+    private fun noteBackwardLoss(n: Int) {
+        if (n <= 0 || !recoveryArmed()) return
+        val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) System.nanoTime() else 0L
+        synchronized(recoveryLock) {
+            val k = minOf(n, authoredTail.length)
+            if (k > 0) {
+                val lost = authoredTail.substring(authoredTail.length - k)
+                authoredTail.setLength(authoredTail.length - k)
+                recordLossLocked(lost)
+            }
+        }
+        lastLedgerEditMs = System.currentTimeMillis()
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS) { recoveryCostNs += System.nanoTime() - t0; recoveryOps++ }
+    }
+
+    /** Everything before the caret just died (scrub-clear). */
+    private fun noteWholeLedgerLost() = noteBackwardLoss(Int.MAX_VALUE)
+
+    /** A selection was replaced/deleted. [sel] is already in the caller's hand
+     *  (deleteBack reads it anyway), but it is NOT trusted as content: it is
+     *  captured only if it is exactly a suffix of the ledger, which proves this
+     *  keyboard typed it. Anything else — a selection containing pasted,
+     *  autofilled or pre-existing text — captures nothing and drops the ledger. */
+    private fun noteSelectionLoss(sel: String) {
+        if (sel.isEmpty() || !recoveryArmed()) return
+        val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) System.nanoTime() else 0L
+        synchronized(recoveryLock) {
+            if (authoredTail.endsWith(sel)) {
+                authoredTail.setLength(authoredTail.length - sel.length)
+                recordLossLocked(sel)
+            } else {
+                sealPendingLossLocked()
+                authoredTail.setLength(0)
+            }
+        }
+        lastLedgerEditMs = System.currentTimeMillis()
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS) { recoveryCostNs += System.nanoTime() - t0; recoveryOps++ }
+    }
+
+    /** Provenance for the current caret is gone — the caret moved somewhere we
+     *  did not put it, an opaque edit happened, or a new field took focus. Seals
+     *  whatever loss was still coalescing (that deletion was real and still
+     *  deserves its entry) and drops the ledger. Deliberately NOT gated on
+     *  [recoveryArmed]: clearing must always work, in every state. */
+    private fun clearAuthored() {
+        synchronized(recoveryLock) {
+            sealPendingLossLocked()
+            authoredTail.setLength(0)
+        }
+    }
+
+    /** The user is leaving this field (see [onFinishInput] / [onFinishInputView]).
+     *  Snapshots the LEDGER — never the field — so a draft abandoned by
+     *  navigating away is recoverable. This is the one trigger that can retain
+     *  text the host app did not actually discard, which is why it needs
+     *  [RECOVERY_MIN_LEAVE] rather than [RECOVERY_MIN_DELETE] and why the
+     *  Settings hint says so in as many words. */
+    private fun captureFieldLeave() {
+        synchronized(recoveryLock) {
+            sealPendingLossLocked()
+            if (recoveryTtlMs != 0L && !currentPrivateMode && authoredTail.length >= RECOVERY_MIN_LEAVE)
+                pushRecoveryLocked(authoredTail.toString(), "leave")
+            authoredTail.setLength(0)
+            // Sweep point #3, UNCONDITIONALLY — not only when we happened to push
+            // (pushRecoveryLocked sweeps, but it only runs when a capture actually
+            // qualifies). Leaving a field is the cheapest, most frequent moment we
+            // get, and it costs one list scan of at most RECOVERY_MAX_ENTRIES.
+            purgeExpiredRecoveryLocked()
+        }
+    }
+
+    /** Prepend [text] to the open coalescing window. Caller holds [recoveryLock]. */
+    private fun recordLossLocked(text: String) {
+        val now = System.currentTimeMillis()
+        if (pendingLoss.isNotEmpty() && now - pendingLossAt > RECOVERY_COALESCE_MS) sealPendingLossLocked()
+        pendingLoss.insert(0, text)
+        if (pendingLoss.length > RECOVERY_LEDGER_MAX)
+            pendingLoss.delete(0, pendingLoss.length - RECOVERY_LEDGER_MAX)
+        pendingLossAt = now
+    }
+
+    /** Close the coalescing window and promote it to an entry if it is big
+     *  enough. A 3-second backspace hold that destroyed ~110 characters yields
+     *  exactly ONE entry here; a 4-character correction yields none.
+     *  Caller holds [recoveryLock]. */
+    private fun sealPendingLossLocked() {
+        if (pendingLoss.isEmpty()) { pendingLossAt = 0L; return }
+        val text = pendingLoss.toString()
+        pendingLoss.setLength(0)
+        pendingLossAt = 0L
+        if (text.length >= RECOVERY_MIN_DELETE) pushRecoveryLocked(text, "delete")
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS && recoveryOps > 0) {
+            clackMetric("recovery_capture", (recoveryCostNs.toDouble() / recoveryOps) / 1_000_000.0)
+            recoveryCostNs = 0L; recoveryOps = 0
+        }
+    }
+
+    /** Caller holds [recoveryLock]. Re-checks both gates rather than trusting
+     *  callers: this is the single funnel every entry passes through, so it is
+     *  the cheapest place to make "nothing is ever stored while private" true by
+     *  inspection rather than by auditing five call sites. */
+    private fun pushRecoveryLocked(text: String, kind: String) {
+        if (recoveryTtlMs == 0L || currentPrivateMode || text.isEmpty()) return
+        val t = if (text.length > RECOVERY_LEDGER_MAX)
+            text.substring(text.length - RECOVERY_LEDGER_MAX) else text
+        purgeExpiredRecoveryLocked()
+        recoveryItems.addFirst(
+            RecoveryItem(nextRecoveryId(), t, System.currentTimeMillis(), kind, currentFieldPkg))
+        while (recoveryItems.size > RECOVERY_MAX_ENTRIES) recoveryItems.removeLast()
+        scheduleRecoverySweepLocked()
+    }
+
+    /** Age sweep. Runs on every capture, on every read, on field leave — and,
+     *  unlike [purgeExpiredClips]'s purely opportunistic pattern, on a timer too
+     *  (see [scheduleRecoverySweepLocked]). Turning the feature OFF empties the
+     *  buffer at the next sweep, so "Off" is a wipe, not just a pause. Caller
+     *  holds [recoveryLock]. */
+    private fun purgeExpiredRecoveryLocked() {
+        val ttl = recoveryTtlMs
+        if (ttl <= 0L) { recoveryItems.clear(); return }
+        val cutoff = System.currentTimeMillis() - ttl
+        recoveryItems.removeAll { it.at < cutoff }
+    }
+
+    /** The one-shot expiry sweep, re-armed on every push. */
+    private val recoverySweep = Runnable {
+        synchronized(recoveryLock) { purgeExpiredRecoveryLocked() }
+    }
+
+    /**
+     * Arm [recoverySweep] for the moment the OLDEST surviving entry expires.
+     * Caller holds [recoveryLock].
+     *
+     * WHY A TIMER HERE, when [purgeExpiredClips] deliberately has none. The
+     * clipboard's entries are persisted anyway, so a lazy sweep changes only
+     * *when* a file is rewritten. This buffer's entire safety argument is that
+     * it is memory-only with a 1- or 5-minute expiry — that is what
+     * docs/privacy.md ("forgotten automatically") and docs/data-safety.md say,
+     * and it is why the feature declares no Play data type. Purely lazy sweeping
+     * makes that claim false in the most ordinary case there is: type, delete,
+     * put the phone down. IMEs are kept warm, so with no further capture and no
+     * panel read the entry would sit in the process heap for hours — unreachable
+     * through the bridge (every read purges first), but visible to a bugreport,
+     * an ANR/tombstone dump, a debugger or swap.
+     *
+     * Costs nothing on the typing path: it is armed only when an entry is
+     * actually created (a rare, already-expensive moment), never per keystroke,
+     * and one pending message replaces the previous one.
+     */
+    private fun scheduleRecoverySweepLocked() {
+        handler.removeCallbacks(recoverySweep)
+        val ttl = recoveryTtlMs
+        if (ttl <= 0L || recoveryItems.isEmpty()) return
+        val oldest = recoveryItems.minOf { it.at }
+        // +50 ms so the sweep lands just PAST the cutoff rather than on it (the
+        // purge is a strict `at < cutoff`), and can never need a second pass.
+        val delay = (oldest + ttl - System.currentTimeMillis()).coerceAtLeast(0L) + 50L
+        handler.postDelayed(recoverySweep, delay)
+    }
+
+    /** Everything, gone. Used by the `recoveryClear()` bridge method and by
+     *  [onDestroy] (belt-and-braces: the store is process memory, so IME death
+     *  already takes it — but an explicit wipe is what the Settings hint
+     *  promises, and promises should be executable). */
+    private fun wipeRecovery() {
+        synchronized(recoveryLock) {
+            authoredTail.setLength(0)
+            pendingLoss.setLength(0)
+            pendingLossAt = 0L
+            recoveryItems.clear()
+            handler.removeCallbacks(recoverySweep)   // nothing left to expire
+        }
+    }
+
+    /** [recoveryItems] serialised for JS — see the `recoveryHistory()` bridge
+     *  method's kdoc for the per-item shape. Seals the open coalescing window
+     *  first (sweep point #2: "the user is about to look at the list"), so a
+     *  deletion that just happened is present the moment the panel opens. */
+    private fun recoveryHistoryJson(): String {
+        val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) System.nanoTime() else 0L
+        val here = currentFieldPkg
+        val out = synchronized(recoveryLock) {
+            sealPendingLossLocked()
+            purgeExpiredRecoveryLocked()
+            // SCOPED to the focused app — see [RecoveryItem.pkg]. Entries from
+            // other apps are filtered out of the serialisation, not deleted: the
+            // user gets them back by returning to the app they typed them in,
+            // which is the only place they are of any use anyway.
+            recoveryItems.filter { it.pkg == here }.joinToString(",", "[", "]") { item ->
+                """{"id":${jsStr(item.id)},"text":${jsStr(item.text)},"at":${item.at},"kind":${jsStr(item.kind)}}"""
+            }
+        }
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS)
+            clackMetric("recovery_read", (System.nanoTime() - t0) / 1_000_000.0)
+        return out
+    }
+
+    private fun jsonStringArray(items: List<String>): String =
+        items.joinToString(",", "[", "]") { jsStr(it) }
+
+    /** JSON-encode a single string (with surrounding quotes) for JS injection. */
+    private fun jsStr(s: String): String =
+        "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"")
+            .replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\""
+
+    /**
+     * Swap a just-finished sentence/paragraph for its translation, in place.
+     *
+     * The model runs asynchronously and people keep typing while it does, so the
+     * field is re-read and the replacement only happens if it still ends with
+     * exactly what was sent (plus, at most, trailing whitespace typed since).
+     * Anything else — the user carried on with the next word, hit backspace,
+     * moved the caret — and the translation is dropped rather than stamped over
+     * text it no longer matches. Wrapped in a batch edit so the target app sees
+     * one atomic change, not a delete followed by an insert.
+     */
+    private fun applyAutoTranslation(source: String, translated: String) {
+        if (translated.isBlank() || translated == source) return
+        val ic = currentInputConnection ?: return
+        val window = ic.getTextBeforeCursor(source.length + 24, 0)?.toString() ?: return
+        val idx = window.lastIndexOf(source)
+        if (idx < 0) return
+        val tail = window.substring(idx + source.length)
+        if (tail.isNotEmpty() && tail.isNotBlank()) return
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(source.length + tail.length, 0)
+        ic.commitText(translated + tail, 1)
+        ic.endBatchEdit()
+        // Re-seed the keyboard's own synchronous before-cursor mirror; without
+        // this typedBuffer still holds the pre-translation text and both autocap
+        // and the next boundary check would reason about text that is gone.
+        val before = ic.getTextBeforeCursor(120, 0)?.toString() ?: ""
+        jsCall("onCursorContext", jsStr(before))
+        // Tell the keyboard what landed, so its boundary check treats the
+        // translated sentence as already handled. Without this the very next
+        // keystroke sees a freshly-closed sentence sitting before the cursor and
+        // sends it off again — harmless (the translator returns it unchanged when
+        // it is already in the target language) but a wasted model run per
+        // sentence, every sentence.
+        jsCall("onAutoTranslated", jsStr(translated))
+    }
+
+    /** Call a JS global function on the docked keyboard with one pre-encoded arg. */
+    private fun jsCall(fn: String, arg: String) {
+        handler.post {
+            mainView?.let { v ->
+                runCatching { v.evaluateJavascript("typeof $fn==='function'&&$fn($arg)", null) }
+            }
+        }
+    }
+
+    // ──────────────────────────────────────────────
+    // Ambient-light-reactive glyph brightness (optional). When enabled we read the
+    // light sensor and push a live --glyph-a override to the keyboard (dim room →
+    // softer glyphs, bright room → full). Never persisted; CFG.glyphBright is base.
+    // ──────────────────────────────────────────────
+    private val sensorManager by lazy { getSystemService(Context.SENSOR_SERVICE) as? SensorManager }
+    private var lightSensor: Sensor? = null
+    private var lightListener: SensorEventListener? = null
+    private var lastGlyphPush = -1f
+
+    private fun startAmbientGlyph() {
+        if (!prefs().getBoolean("ambient_glyph", false)) return
+        if (lightListener != null) return
+        val sm = sensorManager ?: return
+        val sensor = sm.getDefaultSensor(Sensor.TYPE_LIGHT) ?: return
+        lightSensor = sensor
+        lightListener = object : SensorEventListener {
+            override fun onSensorChanged(e: SensorEvent) {
+                val lux = e.values.firstOrNull() ?: return
+                // log-ish map: ~0 lux → 0.5, ~600+ lux → 1.0
+                val b = (0.5f + (Math.log10((lux + 1.0)) / Math.log10(601.0)).toFloat() * 0.5f)
+                    .coerceIn(0.5f, 1.0f)
+                if (Math.abs(b - lastGlyphPush) < 0.03f) return
+                lastGlyphPush = b
+                jsCall("setGlyphBright", b.toString())
+            }
+            override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+        }
+        sm.registerListener(lightListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
+    private fun stopAmbientGlyph() {
+        lightListener?.let { l -> runCatching { sensorManager?.unregisterListener(l) } }
+        lightListener = null
+        lastGlyphPush = -1f
+    }
+
+    // ──────────────────────────────────────────────
+    // Occasional discovery tips in the notification shade (rate-limited; the chin
+    // also flashes tips). Best-effort: silently skips if notifications are blocked.
+    // ──────────────────────────────────────────────
+    private val TIP_NOTIFS = listOf(
+        "Swipe the spacebar right for a comma, left for a period.",
+        "Scrub left-right across the keys to clear the whole field.",
+        "Tap the side rail to switch to one-handed typing.",
+        "Long-press a key to type its alternate symbol.",
+        "Open Clackpad Settings to theme keys, add rows, and more."
+    )
+    private fun maybeShowTipNotification() {
+        val p = prefs()
+        val count = p.getInt("tip_notif_count", 0)
+        if (count >= TIP_NOTIFS.size) return
+        val now = System.currentTimeMillis()
+        if (now - p.getLong("tip_notif_last", 0L) < 24L * 60 * 60 * 1000) return
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val chId = "clackpad_tips"
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(
+                NotificationChannel(chId, "Clackpad tips", NotificationManager.IMPORTANCE_LOW))
+        }
+        val pi = PendingIntent.getActivity(this, 0,
+            Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE)
+        val tip = TIP_NOTIFS[count]
+        val n = Notification.Builder(this, chId)
+            .setSmallIcon(android.R.drawable.ic_menu_edit)
+            .setContentTitle("Clackpad tip")
+            .setContentText(tip)
+            .setStyle(Notification.BigTextStyle().bigText(tip))
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        runCatching { nm.notify(7001, n) }
+        p.edit().putInt("tip_notif_count", count + 1).putLong("tip_notif_last", now).apply()
+    }
+
+    // Never enter landscape fullscreen "extract" mode — we manage our own UI.
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    /**
+     * P8 — floating mode's entire contract with the window manager.
+     *
+     * Docked behaviour is byte-identical to today: super() computes it and the
+     * `!floatActive` guard returns before anything is changed. The added cost on
+     * the docked typing path is one boolean test per traversal.
+     *
+     * While floating we assert three things:
+     *  (1) contentTopInsets = window height — "the IME's content area is
+     *      zero-height", so no app reserves space or resizes for us. This is the
+     *      same value InputMethodService's own default uses when the input view
+     *      is not visible; we are using the documented field for exactly its
+     *      documented purpose.
+     *  (2) visibleTopInsets = window height — "the IME visibly covers nothing",
+     *      which feeds the app's mVisibleInsets and therefore ViewRootImpl's
+     *      adjustPan scroll-into-view. Without this, adjustPan apps pan as if a
+     *      full-screen IME had appeared.
+     *  (3) touchableInsets = REGION with touchableRegion = exactly the float
+     *      frame, so taps outside the keyboard reach the app underneath.
+     *
+     * (2) and (3) are COUPLED: the default TOUCHABLE_INSETS_VISIBLE combined
+     * with (2) would make the whole window untouchable and the keyboard a
+     * picture. A partial implementation of this override is worse than none.
+     *
+     * The region comes from a LIVE getLocationInWindow on the frame, never from
+     * stored screen coordinates: the IME window origin is not the screen origin,
+     * and Android 11+'s NavigationBarController inserts its own chrome inside
+     * the window. Reading the frame's post-layout position in window space is
+     * self-correcting for both.
+     *
+     * DEGENERATE CASE (frame not laid out yet) publishes an EMPTY touchable
+     * region, i.e. the whole window passes touches through to the app. That is
+     * the safe direction, and the reasoning is the mirror image of what an
+     * earlier revision of this comment claimed: with no laid-out frame there is
+     * no keyboard on screen to hit, so "keep the window touchable" would not
+     * preserve a single keystroke — it would turn a full-screen, almost entirely
+     * transparent window into a touch sink that swallows every tap and leaves
+     * the user unable to type OR to use the app underneath. Passing through
+     * costs nothing (there was nothing to hit) and stays recoverable: the next
+     * tap reaches the app, which re-focuses the field and rebuilds.
+     *
+     * Written explicitly rather than by falling out of super()'s
+     * TOUCHABLE_INSETS_VISIBLE: combined with (2) above, VISIBLE already yields
+     * an empty region — WindowState.getTouchableRegion() applies the visible
+     * insets to the frame, and visibleTopInsets is the full window height — so
+     * this is the SAME on-device behaviour, spelled out. The previous form
+     * asserted the opposite of what it did, which is exactly the kind of
+     * last-resort branch a future maintainer must be able to trust.
+     *
+     * Allocation-free and idempotent — ViewRootImpl short-circuits the setInsets
+     * IPC when the computed insets are unchanged, so a stationary floating
+     * keyboard costs one getLocationInWindow + one Region.set per traversal and
+     * no IPC at all.
+     */
+    override fun onComputeInsets(outInsets: InputMethodService.Insets) {
+        super.onComputeInsets(outInsets)
+        if (!floatActive) return
+        val c = rootContainer ?: return
+        val f = floatFrame ?: return
+        // Hiding: leave super's values. Safe — when the input view is not shown,
+        // InputMethodService's own default already reports a zero-height content
+        // area, which is what we would be asserting anyway.
+        if (!isInputViewShown) return
+        val winH = c.rootView.height
+        if (winH <= 0) return                             // nothing sensible to say yet
+        // Assert "we reserve no space" FIRST, before the frame-laid-out check.
+        // If the frame has not been measured yet we would otherwise fall through
+        // to super's *shown* computation, which reports the whole (now
+        // full-height) input frame as content — telling every adjustResize app
+        // that a full-screen IME just appeared, for one frame. The keyboard is
+        // not visible in that frame either, so "we cover nothing" is simply true.
+        outInsets.contentTopInsets = winH
+        outInsets.visibleTopInsets = winH
+        val w = f.width
+        val h = f.height
+        // Degenerate frame → publish an EMPTY touchable region: there is no
+        // keyboard on screen to hit, so every touch should reach the app
+        // underneath rather than die in a transparent full-screen window (see
+        // the DEGENERATE CASE paragraph in the block comment above).
+        if (w <= 0 || h <= 0) {
+            outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+            outInsets.touchableRegion.setEmpty()
+            return
+        }
+        f.getLocationInWindow(insetsLoc)
+        outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+        // touchableRegion is a `final` field (verified with javap against
+        // android-34) — mutate it, never reassign. No padding: exactly the
+        // frame. Larger creates a dead zone that neither types nor reaches the
+        // app; smaller drops taps on the outer key columns.
+        outInsets.touchableRegion.set(
+            insetsLoc[0], insetsLoc[1], insetsLoc[0] + w, insetsLoc[1] + h)
+    }
+
+    /**
+     * Deliberately still DisplayMetrics, not the container's laid-out aspect: this
+     * picks which *ergonomic design* to show (split thumb-typing vs docked normal
+     * keyboard), which is meant to track the physical device's rotation, not the
+     * shape of whatever window happens to be granted right now — see
+     * availableWidthPx's doc comment for the corresponding *sizing-math* question,
+     * which this is intentionally a separate concern from.
+     */
+    private fun isLandscape(): Boolean {
+        val dm = resources.displayMetrics
+        return dm.widthPixels > dm.heightPixels
+    }
+
+    /**
+     * P3.1 — the real usable width for docked-keyboard sizing math (aspect-ratio
+     * height derivation in [populateInputView] / [relayoutPortraitHeight]).
+     *
+     * Investigated whether split-screen multi-window makes `resources.displayMetrics`
+     * wrong here (it's a per-*display* value — see
+     * source.android.com/docs/core/display/multi_display/ime-support, which
+     * documents the IME's Resources being updated per-display via
+     * ContextImpl#updateDisplay in InputMethodService#attachToken(), not per-task).
+     * Conclusion: for ordinary split-screen, DisplayMetrics is *not* the bug it
+     * looks like — Android's soft-keyboard window (TYPE_INPUT_METHOD) is a
+     * per-display system window that docks full display-width regardless of which
+     * split-screen pane has focus (well documented as visually overlapping the
+     * *other* pane, not confined to the focused one), so the container's real
+     * laid-out width converges to the same number as DisplayMetrics there anyway.
+     *
+     * It's still the more robust source of truth in general, though: it also
+     * transparently absorbs any real difference between "the physical screen" and
+     * "what this window actually got" that DisplayMetrics can't see — e.g. left/right
+     * navigation-bar insets on landscape 3-button-nav phones, or however a future
+     * Android desktop-windowing revision ends up sizing the IME window for freeform
+     * (no authoritative documentation found either way for freeform specifically,
+     * so this is deliberately not assumed). Preferring the laid-out width costs
+     * nothing once the view has been through a layout pass, so we do that — falling
+     * back to DisplayMetrics only for the very first build, before [rootContainer]
+     * has ever been laid out (width == 0).
+     */
+    private fun availableWidthPx(): Int {
+        val w = rootContainer?.width ?: 0
+        return if (w > 0) w else resources.displayMetrics.widthPixels
+    }
+
+    /**
+     * First-build-only correction for [availableWidthPx]'s DisplayMetrics fallback:
+     * [rootContainer] has width 0 until the system actually lays out the IME window
+     * (which hasn't happened yet when [populateInputView] runs from
+     * [onCreateInputView]), so the very first height is computed from the
+     * DisplayMetrics guess. Once the container's first real layout pass lands, this
+     * one-shot listener re-derives the height from the now-known-real width and
+     * corrects [mainView]'s height if it turns out to differ — then detaches itself
+     * immediately, unconditionally, so it can never fire twice or loop.
+     *
+     * No-ops (attaches nothing) if the container is already laid out — the normal
+     * case for rotation/reuse, where [availableWidthPx] already reads the real width
+     * with no deferral needed.
+     */
+    private fun deferFirstLayoutWidthFix() {
+        val c = rootContainer ?: return
+        if (c.width > 0) return
+        val v = mainView ?: return
+        val wasLandscape = isLandscape()
+        c.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                // One-shot: detach first, unconditionally, before doing anything else.
+                runCatching { c.viewTreeObserver.removeOnGlobalLayoutListener(this) }
+                val realW = c.width
+                if (realW <= 0 || v !== mainView || rootContainer !== c) return
+                val h = if (wasLandscape) (realW * LANDPORT_CANVAS_H / 3200.0).toInt()
+                        else (realW * portraitCanvasHeight() / 1637.0).toInt()
+                val lp = v.layoutParams
+                if (lp != null && lp.height != h) { lp.height = h; v.layoutParams = lp }
+            }
+        })
+    }
+
+    // ──────────────────────────────────────────────
+    // P8 — floating keyboard: policy, geometry, build, drag.
+    //
+    // Read the block comment next to [floatFrame] first — it explains why this
+    // is a child view inside the IME's own window rather than a second
+    // TYPE_APPLICATION_OVERLAY window.
+    // ──────────────────────────────────────────────
+
+    /**
+     * Why floating is refused right now; "" means allowed.
+     *
+     * Cheap and thread-safe on purpose (SharedPreferences reads are thread-safe;
+     * AccessibilityManager.isTouchExplorationEnabled is a cheap binder read), so
+     * the value-returning bridge method [AndroidBridge.setFloatMode] can call it
+     * synchronously on the WebView's JS thread and explain a refusal in ONE
+     * round trip instead of a second polling call.
+     *
+     * TalkBack: floating is a stated functional LIMITATION, not a mitigation. A
+     * full-height IME window makes the IME's accessibility window bounds the
+     * whole screen; explore-by-touch ordering and window navigation under that
+     * are unverified and could quietly undercut the real P4.1 work, so we
+     * decline rather than ship something we can't check. Re-evaluated live —
+     * [touchExplorationStateListener] fires, and the next onStartInputView's
+     * rebuild gate drops float.
+     */
+    private fun floatBlockReason(): String = when {
+        rendererCrashSessionCount >= 3                       -> "fallback"
+        prefs().getBoolean("force_fallback_keyboard", false) -> "fallback"
+        computeScreenReaderActive()                          -> "screen_reader"
+        else                                                 -> ""
+    }
+
+    /** The pref-plus-policy question ("should we be floating?"), as opposed to
+     *  [floatActive] ("are we floating?"). Re-read on every show, which is what
+     *  makes a Settings toggle / TalkBack switch-on / 3rd renderer crash /
+     *  "use simple keyboard" all drop float at the next field focus. */
+    private fun floatWanted(): Boolean =
+        prefs().getBoolean("float_mode", false) && floatBlockReason().isEmpty()
+
+    /** float_preset is a STRING pref ("0"/"1"/"2") because SettingsActivity's
+     *  carSelect() reads/writes String prefs; two prefs for one value would be
+     *  worse than parsing here. */
+    private fun loadFloatPrefs() {
+        val p = prefs()
+        floatPreset = (p.getString("float_preset", "2")?.toIntOrNull() ?: 2).coerceIn(0, 2)
+        // Position is persisted PER ORIENTATION: a spot that's comfortable in
+        // portrait is not the same spot in landscape.
+        val land = isLandscape()
+        floatXFrac = p.getFloat(if (land) "float_x_land" else "float_x_port", 0.5f).coerceIn(0f, 1f)
+        floatYFrac = p.getFloat(if (land) "float_y_land" else "float_y_port", 1.0f).coerceIn(0f, 1f)
+        // Default 0.5/1.0 == centred at the bottom, i.e. exactly where the
+        // docked keyboard already was: the first entry into float mode should
+        // look like nothing moved except that a grab bar appeared.
+    }
+
+    /** Margins → fractions of free travel → prefs. Called once per drag gesture
+     *  (on pointer up), never per move. */
+    private fun saveFloatPos() {
+        val c = rootContainer ?: return
+        val lp = floatFrame?.layoutParams as? FrameLayout.LayoutParams ?: return
+        val maxX = (c.width - lp.width).coerceAtLeast(0)
+        val maxY = (c.height - lp.height).coerceAtLeast(0)
+        floatXFrac = if (maxX > 0) (lp.leftMargin.toFloat() / maxX).coerceIn(0f, 1f) else 0.5f
+        floatYFrac = if (maxY > 0) (lp.topMargin.toFloat() / maxY).coerceIn(0f, 1f) else 1.0f
+        val land = isLandscape()
+        prefs().edit()
+            .putFloat(if (land) "float_x_land" else "float_x_port", floatXFrac)
+            .putFloat(if (land) "float_y_land" else "float_y_port", floatYFrac)
+            .apply()
+    }
+
+    private fun floatChromePx(): Int = (FLOAT_CHROME_DP * resources.displayMetrics.density).toInt()
+
+    private fun floatUsableHeightPx(): Int =
+        if (floatWindowPx > 0) floatWindowPx else resources.displayMetrics.heightPixels
+
+    /**
+     * (width, height) of [floatFrame] in px, aspect-locked to the portrait
+     * canvas and clamped to fit the IME window.
+     *
+     * Reuses [portraitCanvasHeight] — the SAME ratio the docked path uses — so
+     * there is no second height model to keep in sync.
+     *
+     * NEVER distort the aspect: keyboard.html's scalePortrait() is a single
+     * uniform scalar, and both attachSwipeGesture's hit-testing and
+     * recordTapCalibration assume `rect.width / KBW` is the only scale in play.
+     * The height clamp therefore shrinks the WIDTH and re-derives, degrading to
+     * "smaller than requested" rather than "clipped". That clamp is not
+     * theoretical: with every optional row on and sugg_size 1.7 the ratio
+     * reaches ~0.92, which overflows a 1080-tall landscape display at preset L.
+     */
+    private fun floatSizePx(): Pair<Int, Int> {
+        val dm = resources.displayMetrics
+        val shortest = minOf(dm.widthPixels, dm.heightPixels)
+        // MUST be availableWidthPx(), not `rootContainer?.width ?: …`: on the
+        // cold-start path the container is non-null but has never been laid out
+        // (width == 0 — see deferFirstLayoutWidthFix's kdoc), so an elvis that
+        // only guards null collapses maxW to 1 and builds a 1px-wide keyboard
+        // for the whole first float session. availableWidthPx() is the existing
+        // zero-checking helper the docked branch already uses, and it is the
+        // same rule applyFloatPosition() and floatUsableHeightPx() encode.
+        val maxW = availableWidthPx().coerceAtLeast(1)
+        val maxH = floatUsableHeightPx().coerceAtLeast(1)
+        val minW = (FLOAT_MIN_W_DP * dm.density).toInt().coerceAtMost(maxW)
+        val chrome = floatChromePx()
+        val ratio = portraitCanvasHeight() / 1637.0
+        var w = (FLOAT_PRESETS[floatPreset.coerceIn(0, 2)] * shortest).toInt().coerceIn(minW, maxW)
+        var h = (w * ratio).toInt() + chrome
+        if (h > maxH) {                                   // height-bound: shrink w, keep aspect
+            w = ((maxH - chrome) / ratio).toInt().coerceIn(minW, maxW)
+            h = (w * ratio).toInt() + chrome
+        }
+        return w to h
+    }
+
+    /**
+     * Grow the IME window to full display height while floating; restore
+     * WRAP_CONTENT when docked.
+     *
+     * The IME window is MATCH_PARENT × WRAP_CONTENT, so its height is driven by
+     * [rootContainer]'s explicit LayoutParams.height, clamped by the decor's
+     * AT_MOST measure against the display frame. There is no getMaxHeight() on
+     * InputMethodService (verified against android-34's stubs — only
+     * getMaxWidth() exists), so we OVER-ASK and read the real value back in
+     * [deferFloatWindowSettle].
+     *
+     * Deliberately not WindowInsets-derived: over-asking is safe (the window
+     * manager clamps, and the settle corrects), whereas under-asking silently
+     * loses drag reach at the top of the screen with no signal at all.
+     *
+     * Idempotent, and called from several places on purpose — including after
+     * the build/reuse branch in [onStartInputView], which is the one place
+     * guaranteed to run post-attach. That makes correctness independent of
+     * whether setInputView() replaces the LayoutParams set in onCreateInputView.
+     *
+     * WHY the window stays full height for the whole float session instead of
+     * hugging the keyboard: a hugging window would force a WindowManagerService
+     * relayout IPC *per drag frame*, plus an insets recomputation and an
+     * app-side inset dispatch each time. Constant window geometry makes a drag
+     * a pure in-process child reposition — no IPC, no app-visible churn, no
+     * chance of an inset storm reaching the focused app mid-drag. The price is
+     * a full-screen translucent surface composited while floating (see
+     * docs/PERF_BUDGETS.md).
+     */
+    private fun applyWindowGeometry() {
+        val c = rootContainer ?: return
+        val want = if (floatActive)
+            (if (floatWindowPx > 0) floatWindowPx else resources.displayMetrics.heightPixels)
+        else ViewGroup.LayoutParams.WRAP_CONTENT
+        val lp = c.layoutParams ?: return
+        if (lp.height != want) { lp.height = want; c.layoutParams = lp }   // width untouched
+    }
+
+    /**
+     * Read back the height the window manager actually granted, after the next
+     * layout pass. Modelled on [deferFirstLayoutWidthFix] — detaches FIRST and
+     * unconditionally on every callback, then identity-guards — with one
+     * deliberate divergence: it re-arms on a callback that carried nothing
+     * usable (see RE-ARM below), because unlike the docked width fix it is the
+     * only corrector on its path.
+     *
+     * RESIDUAL-ERROR POLICY: this is best-effort and may converge one
+     * status-bar height short on some decors, and an OEM that hard-clamps IME
+     * window height will simply settle smaller. That costs DRAG RANGE ONLY,
+     * never correctness — the touchable region published by [onComputeInsets]
+     * always comes from a live getLocationInWindow on the frame, never from
+     * [floatWindowPx]. [relayoutFloat] re-derives on every subsequent show, so
+     * any residual converges.
+     *
+     * RE-ARM, not self-destruct, on a *useless* callback. ViewRootImpl dispatches
+     * onGlobalLayout whenever it recomputes global attributes, not only when a
+     * real layout happened, so the first callback this sees can legitimately
+     * carry `decorH <= 0` / `usable <= 0`. Detaching unconditionally in that case
+     * would forfeit the only correction this path has. The re-arm is bounded
+     * ([FLOAT_SETTLE_TRIES]) and identity-guarded, so it can neither loop nor
+     * outlive the frame it was armed for; a callback that DID produce a usable
+     * number still detaches for good, exactly as before.
+     */
+    private fun deferFloatWindowSettle() {
+        val c = rootContainer ?: return
+        val f = floatFrame ?: return
+        c.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            private var tries = 0
+            /** Keep listening for one more layout pass; give up after
+             *  [FLOAT_SETTLE_TRIES] so a permanently-degenerate tree can never
+             *  keep a listener attached. */
+            private fun retry() {
+                if (++tries >= FLOAT_SETTLE_TRIES) return
+                runCatching { c.viewTreeObserver.addOnGlobalLayoutListener(this) }
+            }
+            override fun onGlobalLayout() {
+                runCatching { c.viewTreeObserver.removeOnGlobalLayoutListener(this) }
+                if (rootContainer !== c || floatFrame !== f || !floatActive) return
+                val decorH = c.rootView.height
+                if (decorH <= 0) { retry(); return }
+                // Local array, not the shared insetsLoc: applyWindowGeometry()
+                // below can provoke a traversal, and a future edit that reads
+                // this after that call must not see clobbered values.
+                val loc = IntArray(2)
+                c.getLocationInWindow(loc)
+                // Visible extent of the container inside the window — correct
+                // whether the container overflows the top (loc[1] < 0, because
+                // the IME window is bottom-anchored) or fits inside it.
+                val visTop = maxOf(0, loc[1])
+                val visBot = minOf(decorH, loc[1] + c.height)
+                val usable = visBot - visTop
+                if (usable <= 0) { retry(); return }
+                if (usable != floatWindowPx) {
+                    floatWindowPx = usable
+                    applyWindowGeometry()
+                    relayoutFloat()
+                }
+            }
+        })
+    }
+
+    /** Position [floatFrame] from the persisted fractions of free travel. */
+    private fun applyFloatPosition() {
+        val c = rootContainer ?: return
+        val f = floatFrame ?: return
+        val lp = f.layoutParams as? FrameLayout.LayoutParams ?: return
+        val contW = if (c.width > 0) c.width else resources.displayMetrics.widthPixels
+        val contH = if (c.height > 0) c.height else floatUsableHeightPx()
+        val maxX = (contW - lp.width).coerceAtLeast(0)
+        val maxY = (contH - lp.height).coerceAtLeast(0)
+        val nx = Math.round(floatXFrac * maxX).coerceIn(0, maxX)
+        val ny = Math.round(floatYFrac * maxY).coerceIn(0, maxY)
+        if (lp.leftMargin != nx || lp.topMargin != ny) {
+            lp.leftMargin = nx; lp.topMargin = ny; f.requestLayout()
+        }
+    }
+
+    /**
+     * Build the floating frame + chrome bar + keyboard WebView into [c].
+     *
+     * The WebView tuple is ("port", null, opaque = false) — byte-identical to
+     * the docked portrait build — so [obtainKeyboardWebView]'s warm-view reuse
+     * still works across a float↔dock toggle in portrait, and no new HTML mode
+     * is introduced (keyboard.html's mode-regex dispatch is never exercised by
+     * this feature).
+     *
+     * Corner rounding + shadow come from the frame's own GradientDrawable, NOT
+     * from CSS: keyboard.html's `body.dock{background:#070707}` already paints
+     * the WebView's interior, and in float mode the WebView *is* the panel, so
+     * that is exactly the wanted fill. If clipToOutline fails to clip a
+     * hardware-layered WebView on some device the corners are square —
+     * cosmetic only, no functional fallback needed. keyboard.html gets zero CSS
+     * edits for this feature.
+     */
+    private fun buildFloatingPortrait(c: FrameLayout) {
+        floatWindowPx = 0                                 // never size against the old orientation
+        loadFloatPrefs()
+        val (fw, fh) = floatSizePx()
+        val chrome = floatChromePx()
+        val dens = resources.displayMetrics.density
+        val frame = FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 16f * dens
+                setColor(0xFF070707.toInt())              // matches keyboard.html body.dock
+            }
+            clipToOutline = true
+            elevation = 8f * dens
+            layoutParams = FrameLayout.LayoutParams(fw, fh, Gravity.TOP or Gravity.START)
+        }
+        val v = obtainKeyboardWebView("port", null, opaque = false)
+        // The service fields are assigned only once the whole tree is attached,
+        // and a partial build is unwound here rather than leaving an orphaned
+        // WebView behind for the docked fallback to leak past.
+        try {
+            frame.addView(v, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, (fh - chrome).coerceAtLeast(1), Gravity.TOP)
+                .apply { topMargin = chrome })
+            val bar = FloatChromeView(this).apply {
+                listener = floatListener
+                setPresetLabel(floatPreset)
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, chrome, Gravity.TOP)
+            }
+            // Added after the WebView. They do not overlap (the WebView carries
+            // topMargin = chrome), so this is ordering hygiene, not a z-fight —
+            // which is also why a post-crash re-add at a different child index
+            // is harmless.
+            frame.addView(bar)
+            c.addView(frame)
+            mainView = v; floatFrame = frame; floatChrome = bar
+        } catch (t: Throwable) {
+            runCatching { c.removeView(frame) }
+            runCatching { frame.removeAllViews() }
+            runCatching { v.destroy() }
+            throw t
+        }
+        applyFloatPosition()
+    }
+
+    private val floatListener = object : FloatChromeListener {
+        /** Debug-metrics only: accumulated onDragBy handler cost this gesture. */
+        private var dragCostNs = 0L
+        private var dragMoves = 0
+        private var dragBeganMs = 0L
+
+        override fun onDragStart() {
+            val lp = floatFrame?.layoutParams as? FrameLayout.LayoutParams ?: return
+            dragVx = lp.leftMargin; dragVy = lp.topMargin
+            if (BuildConfig.CLACKPAD_DEBUG_METRICS) {
+                dragCostNs = 0L; dragMoves = 0
+                dragBeganMs = android.os.SystemClock.elapsedRealtime()
+            }
+        }
+
+        override fun onDragBy(dxPx: Int, dyPx: Int) {
+            val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) System.nanoTime() else 0L
+            val c = rootContainer ?: return
+            val f = floatFrame ?: return
+            val lp = f.layoutParams as? FrameLayout.LayoutParams ?: return
+            // Accumulate UNCLAMPED so pushing into an edge and coming back out
+            // doesn't lose travel; clamp only what we actually apply.
+            dragVx += dxPx; dragVy += dyPx
+            val nx = dragVx.coerceIn(0, (c.width - lp.width).coerceAtLeast(0))
+            val ny = dragVy.coerceIn(0, (c.height - lp.height).coerceAtLeast(0))
+            if (nx != lp.leftMargin || ny != lp.topMargin) {
+                // Reposition by MARGIN + requestLayout, never setTranslationX/Y:
+                // onComputeInsets is dispatched from performTraversals() AFTER
+                // layout, so a change that goes through requestLayout() is
+                // reflected in the same traversal. A translation is not
+                // guaranteed to be — and the touchable region decides whether
+                // keystrokes land at all.
+                lp.leftMargin = nx; lp.topMargin = ny; f.requestLayout()
+            }
+            if (BuildConfig.CLACKPAD_DEBUG_METRICS) { dragCostNs += System.nanoTime() - t0; dragMoves++ }
+        }
+
+        override fun onDragEnd() {
+            saveFloatPos()
+            if (BuildConfig.CLACKPAD_DEBUG_METRICS) {
+                clackMetric("float_drag", (android.os.SystemClock.elapsedRealtime() - dragBeganMs).toDouble())
+                // Mean cost of one reposition, emitted ONCE per gesture rather
+                // than per frame so the drag path never logs at 60Hz.
+                if (dragMoves > 0) clackMetric("float_move", dragCostNs / dragMoves / 1_000_000.0)
+            }
+        }
+
+        override fun onCyclePreset() = setFloatPreset((floatPreset + 1) % 3)
+        /** Posted, not inline: setFloatMode(false) runs populateInputView(),
+         *  whose removeAllViews() would detach THIS bar in the middle of its own
+         *  touch dispatch. Same discipline the bridge methods use. */
+        override fun onDock() { handler.post { setFloatMode(false) } }
+    }
+
+    /**
+     * Float sibling of [relayoutPortraitHeight]: re-derive the frame size from
+     * the current preset and settings, and re-clamp the position against it.
+     *
+     * Resize is genuinely free: only `.bbfit`'s width changes, so keyboard.html's
+     * existing ResizeObserver(scalePortrait) reflows with NO buildPortrait(), no
+     * applyConfig() and no page reload.
+     */
+    private fun relayoutFloat() {
+        val f = floatFrame ?: return
+        val v = mainView ?: return
+        val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) android.os.SystemClock.elapsedRealtime() else 0L
+        loadFloatPrefs()                                  // picks up a Settings-side preset change
+        val (w, h) = floatSizePx()
+        val chrome = floatChromePx()
+        var changed = false
+        (f.layoutParams as? FrameLayout.LayoutParams)?.let {
+            if (it.width != w || it.height != h) { it.width = w; it.height = h; changed = true }
+        }
+        (v.layoutParams as? FrameLayout.LayoutParams)?.let {
+            val vh = (h - chrome).coerceAtLeast(1)
+            if (it.height != vh) { it.height = vh; changed = true }
+        }
+        floatChrome?.setPresetLabel(floatPreset)
+        applyFloatPosition()                              // re-clamps against the new size
+        if (changed) f.requestLayout()
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS) {
+            clackMetric("float_relayout", (android.os.SystemClock.elapsedRealtime() - t0).toDouble())
+        }
+    }
+
+    /** Persist float_mode and rebuild. The rebuild is a full [populateInputView]
+     *  (same cost as a rotation), which is the accepted price of a mode change —
+     *  exactly like keyboard.html's one-handed rail. */
+    private fun setFloatMode(on: Boolean) {
+        prefs().edit().putBoolean("float_mode", on).apply()
+        val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) android.os.SystemClock.elapsedRealtime() else 0L
+        populateInputView()
+        applyWindowGeometry()
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS) {
+            clackMetric(if (on) "float_show" else "float_dock",
+                (android.os.SystemClock.elapsedRealtime() - t0).toDouble())
+        }
+    }
+
+    /** Persist the size preset (a String pref — see [loadFloatPrefs]) and
+     *  relayout. No-op unless we are actually floating. */
+    private fun setFloatPreset(i: Int) {
+        val n = i.coerceIn(0, 2)
+        prefs().edit().putString("float_preset", n.toString()).apply()
+        if (floatActive) relayoutFloat()
+    }
+
+    private fun canOverlay(): Boolean = Settings.canDrawOverlays(this)
+
+    /**
+     * In landscape with overlay permission, the visible keyboard is drawn in two
+     * full-height overlay windows (see [showOverlay]); the IME's own input view is
+     * just a 1px placeholder so the IME still counts as "shown" and keeps the
+     * InputConnection alive. Otherwise we render a normal docked keyboard:
+     * portrait ~30% height, or — if the overlay permission is missing — a docked
+     * landscape fallback so something always appears.
+     */
+    override fun onCreateInputView(): View {
+        coldStartBeganMs = if (BuildConfig.CLACKPAD_DEBUG_METRICS) android.os.SystemClock.elapsedRealtime() else 0L
+        val c = FrameLayout(this)
+        c.layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        rootContainer = c
+        attachWidthCorrection()
+        // A previous fix padded this container by the system bars' bottom inset
+        // to keep the last key row clear of the nav bar, on the theory that
+        // targetSdk 35's edge-to-edge default reaches IME windows too. It
+        // turned out to reserve that space on EVERY screen, not just ones
+        // where the window was actually drawing behind the nav bar — an
+        // IME's window has always positioned itself clear of the nav bar on
+        // its own, edge-to-edge or not, so the padding was pure double
+        // counting and left a dead strip below the keyboard everywhere.
+        // Reverted; if the original overlap resurfaces on some device/OEM
+        // skin, the real cause is more likely in the keyboard's own portrait
+        // height calculation than a missing inset.
+        populateInputView()
+        return c
+    }
+
+    /**
+     * Fill the input-view container based on the *current* orientation. Called
+     * on creation, on every [onStartInputView], and on rotation — so the keyboard
+     * shows correctly no matter which orientation it was first created in.
+     *
+     * Landscape + overlay permission: a 1px placeholder (the visible keyboard is
+     * drawn in the two overlay windows). Otherwise a docked WebView — full-height
+     * landscape fallback, or ~40% in portrait.
+     */
+    private fun populateInputView() {
+        val c = rootContainer ?: return
+        // P1.1 — after 3 renderer-process crashes this IME instance, stop
+        // trying to rebuild the WebView keyboard at all (rotation, refocus, the
+        // fallback view's own "restart" banner…) and permanently show the
+        // pure-Kotlin fallback for the rest of this instance's life. A fresh
+        // instance (e.g. the OS relaunching the IME process) gets a clean slate.
+        if (rendererCrashSessionCount >= 3) {
+            activateFallbackKeyboard("renderer_crashed_3x")
+            return
+        }
+        // Settings → Advanced → "Use simple keyboard": skip the WebView entirely
+        // and always show the pure-Kotlin recovery keyboard.
+        if (prefs().getBoolean("force_fallback_keyboard", false)) {
+            activateFallbackKeyboard("manual_setting")
+            return
+        }
+        usingFallback = false
+        // Destroy the outgoing WebView (live JS + a live bridge holding a
+        // reference to this service) instead of leaking one per rotation/re-dock.
+        // Adopted from the parallel line of work at merge time — this path
+        // rebuilds on every rotation and re-dock and had no teardown, so each
+        // one stranded a full WebView. removeAllViews() below only DETACHES;
+        // it does not destroy, and a detached WebView keeps running JS.
+        mainView?.let { old -> runCatching { old.destroy() } }
+        mainView = null
+        lastPushedCfg = null
+        c.removeAllViews()
+        // P8 — c.removeAllViews() just detached whatever the float frame was;
+        // drop the stale references BEFORE anything can read them (notably
+        // onComputeInsets, which must never publish a region for a dead frame).
+        floatActive = false
+        floatFrame = null
+        floatChrome = null
+        // P3.1 — width for the height-ratio math: the container's real laid-out
+        // width once known, DisplayMetrics only as the first-build guess before
+        // that (see availableWidthPx doc comment for the split-screen/freeform
+        // investigation behind this).
+        val w = availableWidthPx()
+        // P8 — floating keyboard: the vertical (portrait) canvas in a small,
+        // draggable frame, in BOTH orientations. Built first because it replaces
+        // the docked branches entirely; any failure falls straight through to
+        // them, so the user always gets a keyboard.
+        if (floatWanted()) {
+            val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) android.os.SystemClock.elapsedRealtime() else 0L
+            val ok = runCatching { buildFloatingPortrait(c) }.isSuccess && floatFrame != null
+            if (ok) {
+                floatActive = true
+                floatFailCount = 0
+                if (BuildConfig.CLACKPAD_DEBUG_METRICS) {
+                    clackMetric("float_build", (android.os.SystemClock.elapsedRealtime() - t0).toDouble())
+                }
+            } else {
+                // Self-heal: three consecutive failed float builds turn the pref
+                // off, so a user who can't see why their keyboard keeps flashing
+                // ends up back on the known-good docked path without a support
+                // round-trip.
+                android.util.Log.w("Clackpad", "Floating keyboard build failed; falling back to docked")
+                floatFrame = null
+                floatChrome = null
+                c.removeAllViews()
+                if (++floatFailCount >= 3) prefs().edit().putBoolean("float_mode", false).apply()
+            }
+        }
+        if (!floatActive) {
+            if (isLandscape()) {
+                // Landscape: docked split keyboard (two thumb halves + centre trackpad).
+                // The 3200-wide canvas is scaled to the view width; height follows the
+                // same proportion (LANDPORT_CANVAS_H, kept in sync with keyboard.html
+                // buildLandPort()). No overlay permission required — always docked.
+                val h = (w * LANDPORT_CANVAS_H / 3200.0).toInt()
+                mainView = obtainKeyboardWebView("landport", null, opaque = true)
+                c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
+            } else {
+                // Portrait: the keyboard is a 1637-wide canvas scaled to the view
+                // width; its height grows with the fret/chin settings (see
+                // portraitCanvasHeight, kept in sync with keyboard.html computeLayout).
+                val h = (w * portraitCanvasHeight() / 1637.0).toInt()
+                // Transparent so the immersive suggestion strip can fade to reveal the
+                // app/wallpaper behind it (the keys get their own opaque backdrop in CSS).
+                mainView = obtainKeyboardWebView("port", null, opaque = false)
+                c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
+            }
+        }
+        // P8 — CRITICAL: deferFirstLayoutWidthFix() derives mainView's height
+        // from the CONTAINER's width, which in float mode is the whole screen —
+        // it would clobber the float height on the first layout pass. The float
+        // path gets its own one-shot settle instead.
+        if (floatActive) deferFloatWindowSettle() else deferFirstLayoutWidthFix()
+        builtLandscape = isLandscape()
+        builtFloat = floatActive
+        // P8 — grow/restore the IME window height to match the mode we just built.
+        applyWindowGeometry()
+        // P8 — CONFIG MUST BE PUSHED HERE, not left to makeKeyboardWebView's
+        // onPageFinished. A rebuild does not imply a page load: P1.3's
+        // obtainKeyboardWebView can adopt a PRE-WARMED WebView whose page already
+        // finished loading (prewarmWebView loadUrl()s immediately, and the float
+        // build's ("port", null, opaque=false) tuple matches the spare exactly),
+        // in which case onPageFinished has ALREADY fired — with a configJson built
+        // before floatActive was known. The keyboard would then run with
+        // CFG.floatMode disagreeing with reality, which silently defeats
+        // computeLayout()'s `!CFG.floatMode` one-handed suppression (keyboard.html
+        // calls that "mandatory, not a nicety") and inverts the Float tab's
+        // toggle. Pushing unconditionally makes the config authoritative and
+        // removes the dependence on an unsequenced page-load callback: on a
+        // genuinely fresh page this is a silent no-op (`typeof
+        // applyConfig==='function'&&`) and onPageFinished — which rebuilds the
+        // JSON at fire time, so it sees the same floatActive — still covers it.
+        pushConfig()
+        // Phase 5: resolve on-device AI support in the background; when it lands,
+        // re-push config so the keyboard reveals its AI surfaces (no stub UI until then).
+        AiEngine.get(this).checkSupport { ok -> if (ok) handler.post { pushConfig() } }
+    }
+
+    /** The action the focused field declares, as a JS token for the contextual
+     *  Enter-key icon (search/send/go/done/next/prev, or return for newline). */
+    private fun fieldActionName(ei: EditorInfo?): String {
+        val imeOptions = ei?.imeOptions ?: 0
+        val inputType = ei?.inputType ?: 0
+        val actionId = imeOptions and EditorInfo.IME_MASK_ACTION
+        val noEnterAction = (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+        val multiLine =
+            (inputType and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
+            (inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+        // Kept in lock-step with pressEnter()'s priority: Search/Go win over the bare
+        // multi-line flag so the glyph never promises an action that Enter won't take.
+        if (!noEnterAction && actionId == EditorInfo.IME_ACTION_SEARCH) return "search"
+        if (!noEnterAction && actionId == EditorInfo.IME_ACTION_GO) return "go"
+        if (multiLine || noEnterAction) return "return"
+        return when (actionId) {
+            EditorInfo.IME_ACTION_SEARCH   -> "search"
+            EditorInfo.IME_ACTION_SEND     -> "send"
+            EditorInfo.IME_ACTION_GO       -> "go"
+            EditorInfo.IME_ACTION_DONE     -> "done"
+            EditorInfo.IME_ACTION_NEXT     -> "next"
+            EditorInfo.IME_ACTION_PREVIOUS -> "prev"
+            else -> "return"
+        }
+    }
+
+    /**
+     * P2.1 — core privacy gate. True when the focused field is a password
+     * field (text or numeric variation), the host app asked for no
+     * personalized learning (Chrome incognito / Firefox private browsing set
+     * [EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING]), or the host app is on
+     * the user's "force incognito" list (P2.4). Same inputType/imeOptions
+     * bit-masking style as [fieldActionName].
+     */
+    private fun computePrivateMode(info: EditorInfo?): Boolean {
+        val inputType = info?.inputType ?: 0
+        val imeOptions = info?.imeOptions ?: 0
+        val cls = inputType and android.text.InputType.TYPE_MASK_CLASS
+        val variation = inputType and android.text.InputType.TYPE_MASK_VARIATION
+        val isTextPassword = cls == android.text.InputType.TYPE_CLASS_TEXT && (
+            variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+            variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+            variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
+        val isNumberPassword = cls == android.text.InputType.TYPE_CLASS_NUMBER &&
+            variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        val noPersonalizedLearning = (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        val forcedIncognitoApp = AppPrivacyRules.isForceIncognitoApp(this, info?.packageName ?: "")
+        return isTextPassword || isNumberPassword || noPersonalizedLearning || forcedIncognitoApp
+    }
+
+    /**
+     * True for fields where nothing may be learned from what the user types.
+     * Gates Your Vernacular (6e).
+     *
+     * MERGE NOTE (§12): deliberately the UNION of 6e's original predicate and
+     * P2.1's [computePrivateMode]. The two parallel lines of work each caught a
+     * case the other missed. 6e checked [android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS]
+     * but NOT [EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING] — the flag Chrome and
+     * Firefox set on incognito/private tabs — and not the user's P2.4
+     * force-incognito app list, so vernacular was learning from incognito
+     * browsing and from apps the user had explicitly marked incognito. P2.1
+     * checked both of those but not NO_SUGGESTIONS.
+     *
+     * Delegating to [computePrivateMode] rather than re-listing its predicates
+     * keeps ONE source of truth for "this field is private": any predicate added
+     * there in future is automatically honoured by vernacular too, which is the
+     * property that stops these two from drifting apart again.
+     */
+    private fun isSensitiveField(ei: EditorInfo?): Boolean {
+        val noSugg = ((ei?.inputType ?: 0) and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+        return noSugg || computePrivateMode(ei)
+    }
+
+    /** Push the focused field's action to JS so the Enter key shows the right glyph. */
+    private fun pushFieldAction(info: EditorInfo?) {
+        val fa = fieldActionName(info)
+        currentFieldAction = fa
+        runCatching {
+            mainView?.evaluateJavascript("typeof setFieldAction==='function'&&setFieldAction('$fa')", null)
+        }
+    }
+
+    /** True for any password-variation text/number field, so the suggestion row
+     *  can offer "Generate Strong Password?" instead of normal word suggestions. */
+    private fun isPasswordField(ei: EditorInfo?): Boolean {
+        val inputType = ei?.inputType ?: return false
+        val cls = inputType and android.text.InputType.TYPE_MASK_CLASS
+        val variation = inputType and android.text.InputType.TYPE_MASK_VARIATION
+        if (cls == android.text.InputType.TYPE_CLASS_TEXT) {
+            return variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+        }
+        if (cls == android.text.InputType.TYPE_CLASS_NUMBER) {
+            return variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
+        return false
+    }
+
+    /** Push whether the focused field is a password field to JS. */
+    private fun pushPasswordField(info: EditorInfo?) {
+        val isPw = isPasswordField(info)
+        runCatching {
+            mainView?.evaluateJavascript("typeof setPasswordField==='function'&&setPasswordField($isPw)", null)
+        }
+    }
+
+    // ── Local on-device model routing (two runtimes, one active at a time) ──
+    // SettingsActivity enforces "one local model at a time" at download time
+    // (deletes the other format's file before writing a new one — see its
+    // downloadModel()), so at most one of LocalModelAi/LocalGgufAi is ever
+    // `enabled` here. These three helpers are the AndroidBridge call sites'
+    // single dispatch point, so aiSupported/aiRewrite/aiComplete never have
+    // to know about two runtimes themselves.
+
+    private fun localModelEnabled(p: android.content.SharedPreferences): Boolean =
+        LocalModelAi.enabled(this, p) || LocalGgufAi.enabled(this, p)
+
+    private fun localModelRewrite(text: String, tone: String, onResult: (String) -> Unit, onError: (String) -> Unit) {
+        if (LocalGgufAi.isDownloaded(this)) LocalGgufAi.rewrite(this, text, tone, onResult, onError)
+        else LocalModelAi.rewrite(this, text, tone, onResult, onError)
+    }
+
+    private fun localModelComplete(context: String, onResult: (String) -> Unit, onError: (String) -> Unit) {
+        if (LocalGgufAi.isDownloaded(this)) LocalGgufAi.complete(this, context, onResult, onError)
+        else LocalModelAi.complete(this, context, onResult, onError)
+    }
+
+    // ── Voice dictation (SpeechRecognizer, on-device when the device supports it) ──
+    private var speech: android.speech.SpeechRecognizer? = null
+    @Volatile private var listening = false
+
+    private fun hasMic() = androidx.core.content.ContextCompat.checkSelfPermission(
+        this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun toggleVoice() {
+        if (listening) { stopVoice(); return }
+        beginVoice()
+    }
+
+    /** Starts listening if not already — the actual start logic, shared by the
+     *  tap-to-toggle path above and the press-and-hold path (holdVoiceStart). */
+    private fun beginVoice() {
+        if (listening) return
+        if (!hasMic()) {
+            Toast.makeText(this, "Turn on the microphone for voice typing in Clackpad Config → Voice.", Toast.LENGTH_LONG).show()
+            jsCall("onVoiceState", "'error'")
+            return
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(this, "Voice recognition isn’t available on this device.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        runCatching {
+            speech?.destroy()
+            speech = android.speech.SpeechRecognizer.createSpeechRecognizer(this).apply {
+                setRecognitionListener(voiceListener)
+            }
+            val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault())
+                putExtra("android.speech.extra.PREFER_OFFLINE", true)
+            }
+            speech?.startListening(intent)
+            listening = true
+            jsCall("onVoiceState", "'on'")
+            doVibrate("action")
+        }.onFailure { jsCall("onVoiceState", "'error'") }
+    }
+
+    /** Ends the current listening session — called on manual stop (tap toggle /
+     *  hold-release) AND every automatic end (recognizer got a result, hit
+     *  silence, or errored), so the stop haptic below fires exactly once per
+     *  real session end regardless of what triggered it. */
+    private fun stopVoice() {
+        if (!listening) return
+        listening = false
+        runCatching { speech?.stopListening() }
+        runCatching { speech?.destroy() }; speech = null
+        jsCall("onVoiceState", "'off'")
+        doVibrate("suggest")
+    }
+
+    private fun commitVoiceText(text: String) {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(1, 0)?.toString() ?: ""
+        val prefix = if (before.isNotEmpty() && !before.endsWith(" ") && !before.endsWith("\n")) " " else ""
+        ic.commitText(prefix + text, 1)
+        // P8.1 — dictation THROUGH this keyboard is authored by it. (keyboard.html's
+        // typedBuffer misses this path entirely, which is one of the reasons the
+        // ledger is a fresh Kotlin-side store rather than a re-use of typedBuffer.)
+        // Note startVoice() is already refused while currentPrivateMode is set, so
+        // this can only ever run in a non-private field; noteAuthored re-checks anyway.
+        noteAuthored(prefix + text)
+    }
+
+    private val voiceListener = object : android.speech.RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rms: Float) { jsCall("onVoiceRms", rms.toString()) }
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onError(error: Int) { stopVoice() }
+        override fun onPartialResults(bundle: Bundle?) {
+            val t = bundle?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+            jsCall("onVoicePartial", jsStr(t))
+        }
+        override fun onResults(bundle: Bundle?) {
+            val t = bundle?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+            if (!t.isNullOrBlank()) commitVoiceText(t)
+            stopVoice()
+        }
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+    }
+
+    private var lastPushedCfg: String? = null
+
+    /** Re-apply the current config JSON to the docked keyboard (e.g. after AI
+     *  check). Skipped when identical to the last push: applyConfig triggers a
+     *  full DOM rebuild in JS, and rebuilding on every input restart dropped
+     *  in-flight touches and repainted the strip mid-word. */
+    private fun pushConfig() {
+        val v = mainView ?: return
+        val cfg = buildConfigJson()
+        if (cfg == lastPushedCfg) return
+        lastPushedCfg = cfg
+        runCatching {
+            // applyConfig() rebuilds the keyboard, which re-creates the Enter key from
+            // curFieldAction — so re-assert the field's action right after, in the same
+            // batch, to keep the contextual Enter glyph correct across restyles.
+            v.evaluateJavascript(
+                "typeof applyConfig==='function'&&applyConfig($cfg);" +
+                    "typeof setFieldAction==='function'&&setFieldAction('$currentFieldAction')", null)
+        }
+    }
+
+    /**
+     * Resize the docked portrait WebView to the current keyboard height. Settings
+     * that change the canvas height (rails, chin, extra rows, trackpad spacing) move
+     * portraitCanvasHeight(); without this the reused container would clip or leave a
+     * gap after such a change. No-op in landscape (fixed-proportion canvas).
+     */
+    /**
+     * The width the keyboard is actually being drawn at.
+     *
+     * NOT [android.util.DisplayMetrics.widthPixels]: for a Service that reports
+     * the whole display, while the IME window is only as wide as the window it
+     * belongs to. In split-screen, freeform/desktop windowing and on an unfolded
+     * foldable running a narrow app, the two differ a lot — and since every key
+     * height here is derived from the width (the canvas has a fixed 1637:H aspect),
+     * using the display width sized the container far taller than the keyboard the
+     * WebView actually rendered at MATCH_PARENT. The result was a correctly-drawn
+     * but small keyboard stranded at the top of a big empty container.
+     *
+     * rootContainer.width is 0 until the first layout pass, so the display metric
+     * stays as the initial estimate; [attachWidthCorrection] fixes it up as soon
+     * as a real measurement exists.
+     */
+    private fun renderWidthPx(): Int {
+        val w = rootContainer?.width ?: 0
+        return if (w > 0) w else resources.displayMetrics.widthPixels
+    }
+
+    /**
+     * Re-derive the docked view's height whenever the container's width changes.
+     * Covers the first layout pass (where [renderWidthPx] could only guess) plus
+     * every later window resize that doesn't go through onStartInputView —
+     * dragging a split-screen divider, unfolding, entering freeform.
+     */
+    private fun attachWidthCorrection() {
+        val c = rootContainer ?: return
+        c.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or_, _ ->
+            if ((r - l) != (or_ - ol)) handler.post { relayoutPortraitHeight() }
+        }
+    }
+
+    private fun relayoutPortraitHeight() {
+        // P8 — MUST precede the isLandscape() bail: the floating keyboard uses
+        // the portrait canvas in landscape too, so the landscape short-circuit
+        // below would skip its relayout entirely.
+        if (floatActive) { relayoutFloat(); return }
+        if (isLandscape()) return
+        val v = mainView ?: return
+        // P3.1 — same real-width preference as populateInputView (see
+        // availableWidthPx); the container is already showing by the time this is
+        // called (a reused view, not a first build), so this always reads the real
+        // laid-out width with no deferral needed.
+        val h = (availableWidthPx() * portraitCanvasHeight() / 1637.0).toInt()
+        if (h <= 0) return
+        val lp = v.layoutParams
+        if (lp != null && lp.height != h) { lp.height = h; v.layoutParams = lp }
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        // A fresh field focus means the user is back to typing — any earlier
+        // manual collapse no longer applies.
+        userCollapsedKeyboard = false
+        // P8.1 — FIRST, and specifically BEFORE currentPrivateMode is recomputed
+        // below. Anything still pending belongs to the field we are leaving, and
+        // currentPrivateMode is sticky (nothing resets it on unfocus), so at this
+        // instant it still describes THAT field — which is the privacy state a
+        // pending capture must be judged against. Recompute first and a deletion
+        // made in an ordinary field would be judged by the incoming field's
+        // policy: silently dropped when tapping into a password box, and (far
+        // worse in principle, though pushRecoveryLocked re-checks and would still
+        // refuse) judged permissive when leaving one. Then drop the ledger: a new
+        // or restarted field means we no longer know what precedes the caret.
+        // NOTE this is a pure clear, not a leave-capture — the leave capture
+        // belongs to onFinishInput/onFinishInputView(true), which have already run
+        // by now in every real field-switch and app-switch.
+        clearAuthored()
+        // P8.1 — pick up a Settings change to `recovery_window`. Field focus is
+        // where every other setting in this service lands too (there is no
+        // OnSharedPreferenceChangeListener anywhere in this file).
+        refreshRecoveryTtl()
+        // Number/phone fields stay on the normal QWERTY — its alt-glyph layer
+        // already carries the digits, which the user prefers over the old squished
+        // T9-style numpad. (Numpad removed; the layout never auto-switches.)
+        currentInputMode = "letters"
+        // 6a — code-aware: code mode is now purely contextual (auto-on in known
+        // IDE/terminal apps); there's no manual toggle.
+        val pkg = info?.packageName ?: ""
+        currentCodeMode = isCodeApp(pkg)
+        currentPkg = pkg.lowercase()
+        // P2.1 — recompute the privacy gate on every field focus change.
+        currentPrivateMode = computePrivateMode(info)
+        // P8.1 — recovery entries are scoped to the app that produced them, so the
+        // focused package is part of the field state. Set in exactly the same
+        // place, and for exactly the same reason, as currentPrivateMode above:
+        // BOTH describe the field being entered, and both must land AFTER the
+        // clearAuthored() at the top of this method, which seals a capture that
+        // still belongs to the field being LEFT.
+        currentFieldPkg = pkg
+        // Reuse the existing docked WebView across input restarts (e.g. pressing
+        // "send" restarts the field) — rebuilding it reloaded the page and caused a
+        // visible flash. Only rebuild on first show or a real orientation flip;
+        // otherwise just re-apply config (mode/code) and clear the field buffer.
+        // P8 — `builtFloat != floatWanted()` is a deliberately MINIMAL extension
+        // of this gate (not a builtLandscape → KbMode enum refactor): this line
+        // is on the typing-reliability critical path, and getting it wrong means
+        // either a rebuild flash on every "press send" restart or a mode change
+        // that never takes. It is also the ONLY thing that makes the Settings
+        // toggle take effect — this service has no SharedPreferences change
+        // listener, so settings land at the next field focus — and the only
+        // thing that drops float when TalkBack is switched on mid-session.
+        if (mainView == null || builtLandscape != isLandscape() || builtFloat != floatWanted()) {
+            populateInputView()
+        } else {
+            // Reused view: RE-PUSH the full config first, so any settings changed in
+            // Clackpad Config since the keyboard was last shown (rails on/off, colours,
+            // extra rows, trackpad spacing, sensitivity, dictionaries…) actually take
+            // effect. applyConfig() re-runs computeLayout + buildPortrait in JS, so this
+            // is a live restyle with no page reload/flash. Then resize the docked
+            // container to the (possibly changed) keyboard height and nudge mode/buffer.
+            pushConfig()
+            relayoutPortraitHeight()
+            runCatching {
+                mainView?.evaluateJavascript(
+                    "typeof onFieldStart==='function'&&onFieldStart('$currentInputMode',$currentCodeMode,$restarting)", null)
+            }
+        }
+        // P8 — the one place guaranteed to run AFTER the input view is attached
+        // to its window, on both the rebuild and the reuse path. That is what
+        // makes the window height correct regardless of whether setInputView()
+        // replaced the LayoutParams we set in onCreateInputView (unverifiable
+        // offline — no AOSP sources here — so the design does not depend on it).
+        applyWindowGeometry()
+        // Tell the keyboard the field's action so the Enter key shows the right glyph.
+        pushFieldAction(info)
+        pushPasswordField(info)
+        // P2.1 — push the privacy gate so JS can show the indicator and hide/disable
+        // AI + voice affordances. No-ops silently if the page hasn't finished loading
+        // yet (fresh WebView build) — onPageFinished (see makeKeyboardWebView) pushes
+        // it again once loaded, so first-ever focus on a new WebView is still covered.
+        jsCall("setPrivateMode", currentPrivateMode.toString())
+        // P4.1 — re-push the screen-reader flag on every field focus too (mirrors
+        // setPrivateMode above): cheap, and covers the same "page wasn't loaded
+        // yet" no-op race as any other push (belt-and-suspenders alongside the
+        // onPageFinished re-push below and the live listeners registered in
+        // onCreate).
+        pushScreenReader()
+        // P4.2 — same re-push, same rationale, for the reduced-motion flag.
+        pushReducedMotion()
+        // 6e — vernacular learning must stay off in password/no-suggestion fields,
+        // and the lexicon is scoped per app: tell JS whose field this is.
+        jsCall("setFieldSensitive", isSensitiveField(info).toString())
+        jsCall("setFieldApp", jsStr(info?.packageName ?: ""))
+        // Pointer service may have become available / authorised since onCreate.
+        // Deliberately still DisplayMetrics (not availableWidthPx/laid-out width):
+        // Shizuku injects raw absolute-coordinate touch/motion events at the OS
+        // input layer across the whole physical display, not into our own view
+        // hierarchy — it needs the true physical screen size, not our window's.
+        val dm = resources.displayMetrics
+        ShizukuMouseController.setScreen(dm.widthPixels, dm.heightPixels)
+        ShizukuMouseController.connect(this)
+        // Landscape is now drawn as a docked split keyboard (see populateInputView);
+        // no overlay window is used for the keyboard itself.
+        hideOverlay()
+        startAmbientGlyph()
+        pushBattery()
+        maybeShowTipNotification()
+    }
+
+    /**
+     * Underglow battery lamp: read the sticky battery broadcast (no permission,
+     * no registered receiver) and hand level + charging to the LED under the
+     * spacebar. Refreshed whenever the keyboard is (re)shown.
+     */
+
+    /** The bundled "Full" (~119k) dictionary, served to keyboard.html's loadFullDict().
+     *  It is fetched with fetch() from a file:// page, whose origin is opaque, so the
+     *  request is cross-origin and the browser enforces CORS on the reply. Without an
+     *  Access-Control-Allow-Origin header the fetch REJECTS, loadFullDict()'s .catch
+     *  quietly falls back to the small bootstrap list and real words like "patent"
+     *  keep getting corrected into "parent". The GIF panel gets away with no header
+     *  because <img> isn't CORS-gated; fetch() is. */
+    private fun dictFullResponse(): android.webkit.WebResourceResponse =
+        android.webkit.WebResourceResponse(
+            "text/plain", "utf-8", 200, "OK",
+            mapOf("Access-Control-Allow-Origin" to "*"),
+            assets.open("dict_full_en.txt"))
+
+    /** One shard of the WordNet-derived definitions/thesaurus data, keyed by the
+     *  headword's first letter (assets/defs/<a-z>.txt). Sharding keeps a lookup
+     *  from paying for the whole 6.4 MB corpus: the keyboard fetches only the
+     *  letter it needs and caches a couple of them. Same CORS header, same reason
+     *  as above. Any path outside [a-z].txt is refused rather than reflected into
+     *  an asset path. */
+    private fun defsShardResponse(letter: String): android.webkit.WebResourceResponse {
+        // A null return from shouldInterceptRequest means "go to the real network",
+        // so a malformed shard path would trigger an actual DNS lookup of
+        // dict.clackpad.local. Answer 404 ourselves instead. The reason phrase must
+        // be non-empty — the 5-arg constructor throws on a null/blank one.
+        if (letter.length != 1 || letter[0] !in 'a'..'z')
+            return android.webkit.WebResourceResponse(
+                "text/plain", "utf-8", 404, "Not Found",
+                mapOf("Access-Control-Allow-Origin" to "*"),
+                java.io.ByteArrayInputStream(ByteArray(0)))
+        return android.webkit.WebResourceResponse(
+            "text/plain", "utf-8", 200, "OK",
+            mapOf("Access-Control-Allow-Origin" to "*"),
+            assets.open("defs/$letter.txt"))
+    }
+
+    private fun pushBattery() {
+        if ((prefs().getString("caps_mode", "battery") ?: "battery") != "battery") return
+        runCatching {
+            val i = registerReceiver(null, android.content.IntentFilter(
+                android.content.Intent.ACTION_BATTERY_CHANGED)) ?: return
+            val level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+            val scale = i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+            val status = i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+            // Only an ACTIVE charge pulses; FULL on the charger holds a steady glow.
+            val charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING
+            if (level < 0 || scale <= 0) return
+            val pct = level * 100 / scale
+            jsCall("onBattery", "$pct,$charging")
+        }
+    }
+
+    /**
+     * The caret moved. If it wasn't from our own typing (commit/delete just now),
+     * the user repositioned the cursor — re-sync the keyboard's context so shift /
+     * autocap reflect the new spot (fixes shift/caps sticking on after you tap into
+     * the middle of a word at the end of a sentence).
+     */
+    override fun onUpdateSelection(
+        oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
+        candidatesStart: Int, candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        // Mirror the live caret/selection for drag-select (setSelection-based).
+        selStart = newSelStart; selEnd = newSelEnd
+        // P8.1 — the caret moved. Unless one of OUR OWN ledger-affecting edits just
+        // caused it, we no longer know what precedes it, so the ledger is dropped.
+        // Uses the recovery block's own clock, NOT lastSelfEditMs: deleteWord /
+        // deleteLine / clearField / keyCombo never stamp lastSelfEditMs (a
+        // pre-existing coherence bug, deliberately observed-not-fixed here — see
+        // §11.7 — because stamping it would suppress onCursorContext and change
+        // existing autocap/suggestion behaviour). Placed BEFORE the `mainView ?:
+        // return` below on purpose: the ledger is Kotlin state and must stay honest
+        // even when there is no WebView left to notify.
+        // recoveryArmed() FIRST, and not merely for symmetry with the capture
+        // hooks: lastLedgerEditMs is only stamped INSIDE them, i.e. behind their
+        // own recoveryArmed() gate, so with the feature off (the shipped default)
+        // it stays 0 forever and the staleness test below is vacuously true —
+        // clearAuthored()'s synchronized block would then run on every single
+        // onUpdateSelection, which the framework dispatches per keystroke, ahead
+        // of the pre-existing lastSelfEditMs early return. Measurably free, but
+        // dead code in the shipped configuration and not what PERF_BUDGETS.md
+        // describes. Skipping is SAFE: nothing can append to the ledger while
+        // disarmed (all three note* hooks share this gate), and disarming via
+        // refreshRecoveryTtl() wipes, so there is provably nothing to clear.
+        if (recoveryArmed() && System.currentTimeMillis() - lastLedgerEditMs >= 250) clearAuthored()
+        if (System.currentTimeMillis() - lastSelfEditMs < 250) return   // our own edit
+        selAnchor = -1   // the user moved the caret themselves: drop any drag-select anchor
+        val v = mainView ?: return
+        val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
+            .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
+        v.evaluateJavascript("typeof onCursorContext==='function'&&onCursorContext('$before')", null)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Orientation may have flipped — rebuild the docked view and re-place overlays.
+        hideOverlay()
+        populateInputView()
+        // P8 — the container's LayoutParams can be re-applied by the framework
+        // as part of the configuration change; re-assert the window height once
+        // the dust settles. populateInputView() already called it synchronously.
+        handler.post { applyWindowGeometry() }
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        // P8.1 — `finishingInput` is what disambiguates "the user is LEAVING this
+        // field" (true) from "the keyboard was merely hidden, the field still has
+        // focus" (false). Until now this parameter was ignored. Only the former is
+        // a leave; a hide is not a loss and captures nothing.
+        if (finishingInput) captureFieldLeave()
+        hideOverlay()
+        stopJoyRepeat()
+        stopAmbientGlyph()
+        maybeReassertPerpetual()
+    }
+
+    override fun onWindowHidden() {
+        super.onWindowHidden()
+        hideOverlay()
+        stopAmbientGlyph()
+        maybeReassertPerpetual()
+    }
+
+    /**
+     * Perpetual keyboard-on (R54-2): when enabled, re-show the window if the
+     * system hides it while a field is still logically focused, rather than
+     * letting the hide stick. Deliberately narrow: it only fights an
+     * incidental/transient hide — never the user's own manual collapse
+     * (userCollapsedKeyboard) and never a genuine teardown (no live input
+     * connection means there's nothing left to type into, so re-asserting
+     * would be pointless/visibly wrong).
+     */
+    private fun maybeReassertPerpetual() {
+        if (!prefs().getBoolean("perpetual_on", false)) return
+        if (userCollapsedKeyboard) return
+        if (currentInputConnection == null) return
+        handler.post { requestShowSelf(InputMethodManager.SHOW_FORCED) }
+    }
+
+    override fun onFinishInput() {
+        super.onFinishInput()
+        // P8.1 — the correct "leaving this field" hook: it fires on app-switch and
+        // on field-switch, but NOT on a mere keyboard hide. Capturing at both this
+        // and onFinishInputView(true) is deliberate and idempotent — an app-switch
+        // fires both, and captureFieldLeave() clears the ledger, so the second call
+        // finds nothing and does nothing. Belt and braces, because a field-switch
+        // within an app typically fires only this one (the input view stays up).
+        captureFieldLeave()
+        stopJoyRepeat()
+    }
+
+    override fun onDestroy() {
+        // P2.5b — stop pushing into a WebView that's about to be gone.
+        NetworkIndicator.detach()
+        // P4.1 — unregister the live screen-reader listeners.
+        runCatching { accessibilityManager.removeAccessibilityStateChangeListener(accessibilityStateListener) }
+        runCatching { accessibilityManager.removeTouchExplorationStateChangeListener(touchExplorationStateListener) }
+        // P4.2 — unregister the live reduced-motion observer.
+        runCatching { contentResolver.unregisterContentObserver(reducedMotionObserver) }
+        // P7.4 — unregister the live Battery Saver receiver.
+        runCatching { unregisterReceiver(powerSaveReceiver) }
+        hideOverlay()
+        stopAmbientGlyph()
+        // P8.1 — the recovery buffer is process memory, so IME death already takes
+        // it; this is the explicit form of the promise the Settings hint makes
+        // ("cleared whenever the keyboard restarts"). Promises should be executable.
+        wipeRecovery()
+        runCatching { soundPool?.release() }; soundPool = null
+        clipListener?.let { l -> runCatching { clipManager()?.removePrimaryClipChangedListener(l) } }
+        clipListener = null
+        runCatching { tts?.stop(); tts?.shutdown() }; tts = null; ttsReady = false
+        // P1.3 — a pre-warmed spare that was never consumed would otherwise
+        // leak its WebView (and renderer process) past the IME's lifetime.
+        warmWebView?.let { runCatching { it.destroy() } }
+        warmWebView = null
+        warmWebViewMode = null
+        warmWebViewSide = null
+        super.onDestroy()
+    }
+
+    // ──────────────────────────────────────────────
+    // Overlay strip windows
+    // ──────────────────────────────────────────────
+
+    /**
+     * Layout params for the full-width landscape portrait-split overlay.
+     *
+     * Deliberately still DisplayMetrics (not availableWidthPx): this is a real
+     * [WindowManager.LayoutParams]-level `TYPE_APPLICATION_OVERLAY` window, added
+     * directly via `windowManager.addView` — a floating system overlay outside our
+     * own view hierarchy entirely, not a view laid out inside the IME's input-view
+     * window. Its width has to be specified up front as an explicit pixel count
+     * (there's no parent to hand it MATCH_PARENT from), and it's meant to float
+     * over the whole physical display regardless of which app/pane has focus — the
+     * same reasoning as the docked case (see availableWidthPx's doc comment)
+     * concludes the physical display width is the *correct* value here, not a bug.
+     */
+    private fun landParams(): WindowManager.LayoutParams {
+        val dm = resources.displayMetrics
+        // Canvas design width is 3200; derive keyboard height from the same
+        // proportions as the JS canvas (aspect 3200:LANDPORT_CANVAS_H).
+        val w = dm.widthPixels
+        val h = (w * LANDPORT_CANVAS_H / 3200.0).toInt().coerceAtLeast(180)
+        return WindowManager.LayoutParams(
+            w, h,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        }
+    }
+
+    private fun showOverlay() {
+        if (overlayShown || !canOverlay()) return
+        try {
+            val kbView = makeKeyboardWebView("landport", null, opaque = false)
+            windowManager.addView(kbView, landParams())
+            leftStrip = kbView
+            // rightStrip stays null — single-view landscape
+            overlayShown = true
+        } catch (e: Exception) {
+            hideOverlay()
+        }
+    }
+
+    private fun hideOverlay() {
+        leftStrip?.let { v -> runCatching { windowManager.removeView(v) }; v.destroy() }
+        rightStrip?.let { v -> runCatching { windowManager.removeView(v) }; v.destroy() }
+        leftStrip = null
+        rightStrip = null
+        overlayShown = false
+    }
+
+    // ──────────────────────────────────────────────
+    // WebView factory + helpers
+    // ──────────────────────────────────────────────
+
+    /**
+     * [ctx] defaults to the service instance itself (unchanged behaviour for
+     * every normal call site). P1.3's pre-warm call passes an
+     * application-context-wrapped Context instead, so the spare WebView built
+     * before it's ever shown isn't tied to a window/service context this early.
+     */
+    private fun makeKeyboardWebView(mode: String, side: String?, opaque: Boolean, ctx: Context = this): WebView =
+        WebView(ctx).apply {
+            settings.apply {
+                javaScriptEnabled    = true
+                domStorageEnabled    = true
+                setSupportZoom(false)
+                builtInZoomControls  = false
+                displayZoomControls  = false
+                loadWithOverviewMode = true
+                useWideViewPort      = true
+                cacheMode = WebSettings.LOAD_NO_CACHE
+            }
+            setBackgroundColor(if (opaque) 0xFF07060D.toInt() else Color.TRANSPARENT)
+            // The WebView fires its own (unscaled) virtual-key haptic on button taps,
+            // which ignored our intensity slider and buzzed even at 0. Disable it so
+            // the ONLY haptic source is our controlled vibrate().
+            isHapticFeedbackEnabled = false
+            setOnLongClickListener { true }   // also suppress the long-press haptic
+            if (BuildConfig.CLACKPAD_DEBUG_METRICS) {
+                // P0.3: stamp touch-down for the touch→character span, and let a
+                // long-press anywhere toggle the rolling-stats overlay. Never
+                // consumes the event — the WebView still handles it normally.
+                val longPress = android.view.GestureDetector(
+                    ctx,
+                    object : android.view.GestureDetector.SimpleOnGestureListener() {
+                        override fun onLongPress(e: android.view.MotionEvent) {
+                            toggleMetricsOverlay()
+                        }
+                    }
+                )
+                setOnTouchListener { _, event ->
+                    if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                        lastTouchDownRt = android.os.SystemClock.elapsedRealtime()
+                    }
+                    longPress.onTouchEvent(event)
+                    false
+                }
+            }
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    val cfg = buildConfigJson()
+                    lastPushedCfg = cfg
+                    view.evaluateJavascript(
+                        "typeof applyConfig==='function'?applyConfig($cfg):" +
+                            "(typeof applyColorway==='function'&&applyColorway('${getColorway()}'))",
+                        null
+                    )
+                    // Set the contextual Enter-key glyph for the field on first load.
+                    view.evaluateJavascript(
+                        "typeof setFieldAction==='function'&&setFieldAction('${fieldActionName(currentInputEditorInfo)}')", null)
+                    view.evaluateJavascript(
+                        "typeof setPasswordField==='function'&&setPasswordField(${isPasswordField(currentInputEditorInfo)})", null)
+                    // P2.1 — re-push the privacy gate: covers the case where the very
+                    // first field focus happened while this WebView was still loading
+                    // (the push from onStartInputView silently no-op'd since setPrivateMode
+                    // didn't exist yet).
+                    view.evaluateJavascript(
+                        "typeof setPrivateMode==='function'&&setPrivateMode($currentPrivateMode)", null)
+                    // P4.1 — same load-race re-push as setPrivateMode above, for
+                    // window.setScreenReader.
+                    view.evaluateJavascript(
+                        "typeof setScreenReader==='function'&&setScreenReader($currentScreenReader)", null)
+                    // P4.2 — same load-race re-push, for window.setReducedMotion.
+                    view.evaluateJavascript(
+                        "typeof setReducedMotion==='function'&&setReducedMotion($currentReducedMotion)", null)
+                    // Per-field flags are pushed in onStartInputView, which may have
+                    // run before the page existed — re-deliver them here so password
+                    // gating and per-app vernacular hold from the very first field.
+                    val ei = currentInputEditorInfo
+                    view.evaluateJavascript(
+                        "typeof setFieldSensitive==='function'&&setFieldSensitive(${isSensitiveField(ei)})", null)
+                    view.evaluateJavascript(
+                        "typeof setFieldApp==='function'&&setFieldApp(${jsStr(ei?.packageName ?: "")})", null)
+                }
+                // Serve imported GIF bytes to the panel's <img> tags from app-private
+                // storage, so the WebView never needs file:// or content:// access.
+                override fun shouldInterceptRequest(
+                    view: WebView, request: android.webkit.WebResourceRequest
+                ): android.webkit.WebResourceResponse? {
+                    val u = request.url
+                    if (u.host == "gifs.clackpad.local") {
+                        val name = u.lastPathSegment ?: return null
+                        val f = java.io.File(gifsDir(), name)
+                        if (f.exists() && f.canonicalPath.startsWith(gifsDir().canonicalPath)) {
+                            return runCatching {
+                                android.webkit.WebResourceResponse("image/gif", null, java.io.FileInputStream(f))
+                            }.getOrNull()
+                        }
+                        return null
+                    }
+                    // Same scheme, for imported stickers.
+                    if (u.host == "stickers.clackpad.local") {
+                        val name = u.lastPathSegment ?: return null
+                        val f = java.io.File(stickersDir(), name)
+                        if (f.exists() && f.canonicalPath.startsWith(stickersDir().canonicalPath)) {
+                            val mime = when (f.extension.lowercase()) {
+                                "webp" -> "image/webp"
+                                "jpg", "jpeg" -> "image/jpeg"
+                                else -> "image/png"
+                            }
+                            return runCatching {
+                                android.webkit.WebResourceResponse(mime, null, java.io.FileInputStream(f))
+                            }.getOrNull()
+                        }
+                        return null
+                    }
+                    // Bundled language assets, served the same way as GIFs above (modern
+                    // WebView blocks file:// fetch of sibling assets outright).
+                    if (u.host == "dict.clackpad.local") {
+                        val p = u.path ?: ""
+                        if (p.startsWith("/defs/")) {
+                            val letter = p.removePrefix("/defs/").removeSuffix(".txt")
+                            return runCatching { defsShardResponse(letter) }.getOrNull()
+                        }
+                        return runCatching { dictFullResponse() }.getOrNull()
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
+                /**
+                 * P1.1 — the WebView's renderer (a separate OS process) can be
+                 * killed under memory pressure or crash outright. The default
+                 * (returning false / not overriding this at all) takes the
+                 * WHOLE IME host process down with it — the user loses the
+                 * keyboard entirely until Android relaunches us. Returning
+                 * true keeps the host alive so [handleRendererGone] can
+                 * recover in place instead.
+                 */
+                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    handleRendererGone(view ?: this@apply, mode, side, opaque)
+                    return true
+                }
+            }
+            addJavascriptInterface(AndroidBridge(), "AndroidBridge")
+            val sideParam = if (side != null) "&side=$side" else ""
+            loadUrl("file:///android_asset/keyboard.html?mode=$mode$sideParam")
+        }
+
+    /**
+     * P1.3 — like [makeKeyboardWebView], but reuses [warmWebView] when it was
+     * pre-built for the exact same (mode, side, opaque) tuple, instead of
+     * paying WebView process spin-up + library load again. A mismatched spare
+     * is destroyed rather than kept around, so at most one WebView beyond the
+     * one actually in use ever exists at a time (never a pool).
+     */
+    private fun obtainKeyboardWebView(mode: String, side: String?, opaque: Boolean): WebView {
+        val warm = warmWebView
+        if (warm != null && warmWebViewMode == mode && warmWebViewSide == side && warmWebViewOpaque == opaque) {
+            warmWebView = null
+            warmWebViewMode = null
+            warmWebViewSide = null
+            return warm
+        }
+        if (warm != null) {
+            // Pre-warmed for a different mode than what's needed right now —
+            // drop it rather than holding two WebViews at once.
+            runCatching { warm.destroy() }
+            warmWebView = null
+            warmWebViewMode = null
+            warmWebViewSide = null
+        }
+        return makeKeyboardWebView(mode, side, opaque)
+    }
+
+    /**
+     * P1.3 — construct ONE spare WebView ahead of time (application-context-
+     * wrapped, not tied to this service instance's window) so the next real
+     * keyboard build can skip process spin-up + library load. Never a pool —
+     * a no-op if a spare already exists. Skips entirely on low-RAM devices,
+     * where a pre-warmed WebView's memory cost isn't worth paying speculatively.
+     */
+    private fun prewarmWebView() {
+        if (warmWebView != null) return
+        val am = getSystemService(ACTIVITY_SERVICE) as? android.app.ActivityManager
+        if (am?.isLowRamDevice == true) return
+        // P8 — a floating keyboard is always the portrait canvas, in either
+        // orientation, so pre-warm "port" whenever floating is wanted. `opaque`
+        // stays a PURE FUNCTION OF MODE on purpose: float uses opaque = false
+        // exactly like docked portrait, which keeps obtainKeyboardWebView's
+        // (mode, side, opaque) reuse tuple matching across a float↔dock toggle
+        // and leaves warmWebViewOpaque's never-reset quirk latent rather than
+        // activating it.
+        val mode = if (floatWanted() || !isLandscape()) "port" else "landport"
+        val opaque = mode == "landport"
+        runCatching {
+            warmWebView = makeKeyboardWebView(mode, null, opaque, ctx = applicationContext)
+            warmWebViewMode = mode
+            warmWebViewSide = null
+            warmWebViewOpaque = opaque
+        }
+    }
+
+    /**
+     * P1.1 — central recovery path for a crashed keyboard-WebView renderer
+     * process, reached from every WebView's onRenderProcessGone (see
+     * [makeKeyboardWebView]). [crashed] is the WebView instance that died;
+     * [mode]/[side]/[opaque] are the exact params it was originally built
+     * with, so a rebuilt replacement is pixel-for-pixel the same keyboard.
+     * The first two crashes this IME instance sees are rebuilt in place; the
+     * third+ escalates permanently to the pure-Kotlin P1.2 fallback keyboard
+     * for the rest of this instance's life (see the guard this adds to the
+     * top of [populateInputView]).
+     */
+    private fun handleRendererGone(crashed: WebView, mode: String, side: String?, opaque: Boolean) {
+        if (crashed === warmWebView) {
+            // Crashed before it was ever attached/shown — still just a
+            // pre-warmed spare, nothing visible to recover. Doesn't count
+            // against the session cap below since the user never saw a
+            // failure; just discard it.
+            android.util.Log.w("Clackpad", "Pre-warmed spare WebView's renderer process gone before use; discarding")
+            runCatching { warmWebView?.destroy() }
+            warmWebView = null; warmWebViewMode = null; warmWebViewSide = null
+            return
+        }
+
+        rendererCrashSessionCount++
+        android.util.Log.w("Clackpad",
+            "WebView renderer process gone (mode=$mode, crash #$rendererCrashSessionCount this session)")
+
+        // Lifetime diagnostic counter — a separate concept from the per-session
+        // cap below; purely informational, never read back to change behaviour.
+        val p = prefs()
+        p.edit().putInt("renderer_crash_total_lifetime",
+            p.getInt("renderer_crash_total_lifetime", 0) + 1).apply()
+
+        // Work out exactly where this WebView was attached so a rebuilt
+        // instance (or the fallback keyboard) can take the identical slot.
+        val wasMain = crashed === mainView
+        val wasLeft = crashed === leftStrip
+        val wasRight = crashed === rightStrip
+        val dockedLayoutParams = crashed.layoutParams
+        // P8 — in floating mode the keyboard WebView's parent is floatFrame, not
+        // rootContainer. Capture the real parent so the replacement goes back
+        // where the dead one was; combined with dockedLayoutParams (which in
+        // float mode already carries the frame-relative width/height/topMargin),
+        // POSITION AND SIZE SURVIVE A RENDERER CRASH for free.
+        val crashedParent = crashed.parent as? ViewGroup
+
+        if (wasLeft || wasRight) {
+            runCatching { windowManager.removeView(crashed) }
+        } else {
+            (crashed.parent as? ViewGroup)?.removeView(crashed)
+        }
+        runCatching { crashed.destroy() }
+        if (wasMain) mainView = null
+        if (wasLeft) leftStrip = null
+        if (wasRight) rightStrip = null
+
+        if (rendererCrashSessionCount >= 3) {
+            // Give up rebuilding the WebView for the rest of this IME
+            // instance's life — a renderer that keeps dying just burns
+            // battery/memory for a keyboard the user can't use anyway.
+            clackMetric("renderer_gone", 0.0)
+            activateFallbackKeyboard("renderer_crashed_3x")
+            Toast.makeText(this, "Clackpad switched to recovery mode after repeated crashes.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val fresh = makeKeyboardWebView(mode, side, opaque)
+        var reattached = true
+        when {
+            wasMain -> {
+                mainView = fresh
+                // P8 — crashedParent is floatFrame while floating, rootContainer
+                // when docked. Hard-coding rootContainer here would re-add the
+                // fresh view as a full-width SIBLING of the float frame.
+                (crashedParent ?: rootContainer)?.addView(fresh, dockedLayoutParams
+                    ?: FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            wasLeft -> {
+                leftStrip = fresh
+                overlayShown = true
+                runCatching { windowManager.addView(fresh, landParams()) }
+            }
+            wasRight -> {
+                rightStrip = fresh
+                overlayShown = true
+                runCatching { windowManager.addView(fresh, landParams()) }
+            }
+            else -> {
+                // Couldn't identify which slot this crashed view occupied
+                // (shouldn't happen in practice) — don't leak an unattached
+                // WebView.
+                runCatching { fresh.destroy() }
+                reattached = false
+            }
+        }
+        clackMetric("renderer_gone", if (reattached) 1.0 else 0.0)
+        // Pre-warm a fresh spare for next time now that we've paid the
+        // rebuild cost once already.
+        if (reattached) prewarmWebView()
+    }
+
+    // ──────────────────────────────────────────────
+    // SharedPreferences helpers
+    // ──────────────────────────────────────────────
+
+    /** Read the keyboard height multiplier (portrait only). Default 1.0. */
+    private fun readHeightMult(): Float =
+        getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+            .getFloat("height_mult", 1.0f)
+
+    /** Read the saved colorway key. Default "black" (all-black is the default look). */
+    private fun getColorway(): String =
+        getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+            .getString("colorway", "black") ?: "black"
+
+    private fun prefs() = getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+
+    /** App-private folder holding the user's imported GIFs (the "My GIFs" set). */
+    private fun gifsDir(): java.io.File =
+        java.io.File(filesDir, "gifs").apply { if (!exists()) mkdirs() }
+
+    /** App-private folder holding the user's imported stickers (the "My Stickers" set). */
+    private fun stickersDir(): java.io.File =
+        java.io.File(filesDir, "stickers").apply { if (!exists()) mkdirs() }
+
+    /**
+     * Portrait canvas height in 1637-wide design units. MUST match
+     * keyboard.html computeLayout():
+     *   TH=114, LIP=20, BEZEL=40, three fret bars of fretH,
+     *   key rows scaled by keyH (R1=112, R2=108, R3=112),
+     *   optional punc row (80*keyH), optional chin.
+     */
+    private fun portraitCanvasHeight(): Double {
+        val p = prefs()
+        // No-fret styles (candy/jelly/holo…) use the user's inter-row spacing
+        // instead of the fret height (keyboard.html: fh=fretsOn()?fretH:rowGap).
+        val fretH   = if (KbConfig.keyStyle(p) in KbConfig.NO_FRET_STYLES) p.getInt("row_gap", 8).coerceIn(0, 60)
+                      else p.getInt("fret_h", 28)
+        val keyH    = p.getFloat("key_h", 1.2f).toDouble()
+        val chinOn  = p.getBoolean("chin_on", false)
+        val chinH   = p.getInt("chin_h", 64)
+        val puncRow = p.getBoolean("punc_row", false)
+        val symRow  = p.getBoolean("sym_row", false)
+        val adpRow  = p.getBoolean("adaptive_row", false)
+        val pro     = p.getBoolean("pro_unlocked", false)
+        // Free builds always carry the mdhv.xyz chin watermark.
+        val chinShown = chinOn || !pro
+        // R1(112)+R2(108)+R3(112)=332; adaptive +84; sym +88; punc +80 (all *keyH)
+        val keyRows = 332.0 +
+            (if (adpRow) 84.0 else 0.0) +
+            (if (symRow) 88.0 else 0.0) +
+            (if (puncRow) 80.0 else 0.0)
+        // 3 base frets + one extra fret above each optional row that's shown
+        val frets = 3 + (if (adpRow) 1 else 0) + (if (symRow) 1 else 0) + (if (puncRow) 1 else 0)
+        // Top bands: SUGG_H tracks suggSize tightly (matches keyboard.html
+        // computeLayout), FUNC_H=138. base = SUGG_H + FUNC_H + LIP(20) + BEZEL(40).
+        val ss = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
+        val suggH = if (!p.getBoolean("sugg_row", true)) 0 else Math.round(62.0 * ss) + 44
+        // Optional breathing room above/below the trackpad (function) row.
+        val padTop = p.getInt("pad_gap_top", 0).coerceIn(0, 120)
+        val padBot = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
+        // The pad/orb needs real clearance above the function row to pop out without
+        // clipping (see keyboard.html computeLayout's MIN_POP_CLEARANCE) — enforce the
+        // same floor here so this always matches the JS-computed canvas height exactly,
+        // even with the suggestion row off (this was the "turning off suggestions
+        // pushes the keyboard out of frame" bug: this container went shorter than
+        // the JS content it hosts, clipping the bottom rows).
+        val funcY = Math.max(suggH + padTop, 140)
+        val topBands = funcY + 138 + 40 + padBot   // top lip removed
+        return topBands + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
+    }
+
+    /** JSON config pushed to keyboard.html via applyConfig(). */
+    private fun buildConfigJson(): String {
+        val p = prefs()
+        val cw           = (p.getString("colorway", "black") ?: "black")
+        val fretCw       = (p.getString("fret_colorway", "silver") ?: "silver")
+        val rails        = p.getBoolean("rails_on", false)
+        val railShape    = (p.getString("rail_shape", "round") ?: "round")
+        val iconGlow     = p.getBoolean("icon_glow", true)
+        val fretH        = p.getInt("fret_h", 28)
+        val keyH         = p.getFloat("key_h", 1.2f)
+        val chinOn       = p.getBoolean("chin_on", false)
+        val chinH        = p.getInt("chin_h", 64)
+                // ── Pro clamps: gated perks are enforced at the source of truth, not just
+        // in the Settings UI — a stale pref (set pre-refund, or hand-edited)
+        // can't smuggle a Pro perk into a free build. ──
+        val proNow       = p.getBoolean("pro_unlocked", false)
+        val chinText     = (p.getString("chin_text", "") ?: "").let { if (proNow) it else "" }
+            .replace("\\", "\\\\").replace("\"", "\\\"")
+            .replace("\n", "\\n").replace("\r", "")
+        val chinHints    = p.getBoolean("chin_hints", true)
+        val pad          = p.getBoolean("toolbar_pad", false)
+        val autocap      = p.getBoolean("autocap_on", true)
+        val dblspace     = p.getBoolean("dblspace_on", true)
+        val autocorrect  = p.getBoolean("autocorrect_on", true)
+        val longpress    = p.getInt("longpress_ms", 400)
+        val dblTapMs     = p.getInt("dbltap_ms", 300)
+        val tbLively     = proNow && p.getBoolean("trackball_lively", false)
+        val landLayout   = (p.getString("land_layout", "console") ?: "console")
+        val landSplit    = p.getFloat("land_split", 1.0f).coerceIn(0.7f, 1.3f)
+        val layout       = (p.getString("layout", "qwerty") ?: "qwerty")
+        val enterAction  = (p.getString("enter_action", "auto") ?: "auto")
+        val puncRow      = p.getBoolean("punc_row", false)
+        val symRow       = p.getBoolean("sym_row", false)
+        val popup        = p.getBoolean("popup_on", true)
+        val vibrate      = p.getBoolean("vibrate_on", true)
+        val trackpadMode = (p.getString("trackpad_mode", "optical") ?: "optical")
+        val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF")
+                              .replace("\\", "").replace("\"", "")
+        val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
+        val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
+        val oneHandMult  = p.getInt("one_hand_mult", 0)
+        val oneHandSide  = (p.getString("one_hand_side", "right") ?: "right")
+        val oneHandGesture = p.getBoolean("one_hand_gesture", false)
+        val altGlyphs    = p.getBoolean("os7_sym", true)
+        val suggSize     = p.getFloat("sugg_size", 1.0f)
+        val suggRow      = p.getBoolean("sugg_row", true)
+        val stripOrder   = (p.getString("strip_order", "shift,sym,emoji,tools,clip,punct") ?: "shift,sym,emoji,tools,clip,punct")
+        val rowItems     = KbConfig.rowItems(p)
+        val adaptiveRow  = p.getBoolean("adaptive_row", false)
+        val portCursor   = (p.getString("port_cursor", "pad") ?: "pad")
+        val joyStyle     = (p.getString("joy_style", "analog") ?: "analog")
+        val padBloom     = (p.getString("pad_bloom", "keyboard") ?: "keyboard")
+        val padGapTop    = p.getInt("pad_gap_top", 0).coerceIn(0, 120)
+        val padGapBottom = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
+        val padSens      = p.getFloat("pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
+        val padAccel     = p.getFloat("pad_accel", 0.5f).coerceIn(0.0f, 1.0f)
+        val padSelGest   = p.getBoolean("pad_select_gestures", true)
+        val multiGest    = p.getBoolean("multi_gestures", true)
+        // P5.1 — small badge on the cursor pad that opens the trackpad editing-mode
+        // overlay (see docs/BRIDGE.md's P5.1 entry). The pad's own long-press is
+        // the other, always-on entry point and isn't gated by this flag — this one
+        // only controls the badge's DISCOVERABILITY. On by default.
+        val editIcon     = p.getBoolean("edit_icon", true)
+        val acStrength   = (p.getString("ac_strength", "balanced") ?: "balanced")
+        val userWords    = (p.getString("user_words", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
+        val noCorrect    = (p.getString("no_correct", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
+        val dictPacks    = listOfNotNull(
+            if (p.getBoolean("dict_tech",  false)) "tech"  else null,
+            if (p.getBoolean("dict_slang", false)) "slang" else null,
+            if (p.getBoolean("dict_names", false)) "names" else null
+        ).joinToString(",")
+        val ambientGlyph = p.getBoolean("ambient_glyph", false)
+        val modSymbols   = p.getBoolean("mod_symbols", false)
+        val ctrlCombos   = KbConfig.ctrlCombosJson(p)
+        val ctrlShiftCombos = KbConfig.ctrlShiftCombosJson(p)
+        val keySound     = (p.getString("key_sound", "off") ?: "off").let { if (it == "custom" && !proNow) "off" else it }
+        val capSize      = p.getFloat("cap_size", 1.0f).coerceIn(0.75f, 1.15f)
+        val rowGap       = p.getInt("row_gap", 8).coerceIn(0, 60)
+        fun gest(k: String, def: String) = (p.getString(k, def) ?: def)
+        val g2u = gest("gest_2up", "volume");    val g2d = gest("gest_2down", "volume")
+        val g2l = gest("gest_2left", "wordjump"); val g2r = gest("gest_2right", "wordjump")
+        val gpi = gest("gest_pinch_in", "none"); val gpo = gest("gest_pinch_out", "none")
+        val g3u = gest("gest_3up", "none");      val g3d = gest("gest_3down", "none")
+        // Candy/Jellybean/Blocky are parked; clamp any stuck value to soft.
+        val keyStyle     = (p.getString("key_style", "soft") ?: "soft")
+            .let { if (it in KbConfig.KEY_STYLES) it else "soft" }
+        val holoTpadDiscreet = p.getBoolean("holo_tpad_discreet", false)
+        val legendStyle  = KbConfig.legendStyle(p)
+        val spaceAnim    = KbConfig.spaceAnim(p)
+        val chinMode     = KbConfig.chinMode(p)
+        val keyLightEffect = KbConfig.keyLightEffect(p)
+        val keyLightColor  = (p.getString("key_light_color", "") ?: "").replace("\\", "").replace("\"", "")
+        val modTint        = p.getBoolean("mod_tint", false)
+        val smartPaste     = p.getBoolean("smart_paste", true)
+        val inlineCalc     = p.getBoolean("inline_calc", true)
+        val autoIndent     = p.getBoolean("auto_indent", true)
+        val smartChips     = p.getBoolean("smart_chips", true)
+        val glideColor   = (p.getString("glide_color", "") ?: "").replace("\\", "").replace("\"", "")
+        val glideLen     = p.getFloat("glide_len", 1.0f)
+        val swipeAcross  = (p.getString("swipe_across", "glide") ?: "glide")
+        val autoPair     = p.getBoolean("auto_pair", true)
+        val listContinue = p.getBoolean("list_continue", true)
+        val altGesture   = (p.getString("alt_gesture", "hold") ?: "hold")
+        val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\\", "").replace("\"", "")
+        val primaryEffect= (p.getString("primary_effect", "none") ?: "none")
+        val altColor     = (p.getString("alt_color", "") ?: "").replace("\\", "").replace("\"", "")
+        val altEffect    = (p.getString("alt_effect", "none") ?: "none")
+        // App-aware profiles (value-add): a per-app accent-colour override for the
+        // currently focused app, layered on top of the user's chosen glow colour.
+        val glowColor    = (appProfileColorFor(currentPkg)
+            ?: (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF")).replace("\\", "").replace("\"", "")
+        val glyphBright  = p.getFloat("glyph_bright", 1.0f)
+        val capsOnKeys   = p.getBoolean("caps_on_keys", true)
+        val capsBar      = p.getBoolean("caps_bar", true)
+        val capsMode     = (p.getString("caps_mode", "battery") ?: "battery")
+        val capsColor    = (p.getString("caps_color", "#3DA5FF") ?: "#3DA5FF").replace("\\", "").replace("\"", "")
+        val battHiCol    = (p.getString("batt_high_color", "#54E0B0") ?: "#54E0B0").replace("\"", "")
+        val battMidCol   = (p.getString("batt_mid_color", "#FFA43D") ?: "#FFA43D").replace("\"", "")
+        val battLoCol    = (p.getString("batt_low_color", "#FF5C5C") ?: "#FF5C5C").replace("\"", "")
+        val battHigh     = p.getInt("batt_high", 60)
+        val battLow      = p.getInt("batt_low", 25)
+        val chinBg       = (p.getString("chin_bg", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        val chinStickers = (p.getString("chin_stickers", "[]") ?: "[]").replace("\\", "\\\\").replace("\"", "\\\"")
+        val padTint      = (p.getString("pad_tint", "") ?: "").replace("\\", "").replace("\"", "")
+        val cursorColor  = (p.getString("cursor_color", "") ?: "").let { if (it.startsWith("marble:") && !proNow) "" else it }.replace("\\", "").replace("\"", "")
+        val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\\", "").replace("\"", "")
+        val proUnlocked  = p.getBoolean("pro_unlocked", false)
+        // P4.2 — manual reduced-motion override (Settings ▸ Keys ▸ Accessibility).
+        // ORed with the live OS signal JS-side (see motionReduced() in
+        // keyboard.html) — either one silences board lighting, the spacebar/CAPS
+        // underglow pulse, glide trails, and the chin's rotating tips.
+        val reducedMotion = p.getBoolean("reduced_motion", false)
+        val aiAvailable  = AiEngine.isSupported(this) || RemoteAi.enabled(p) || localModelEnabled(p)
+        val aiPredict    = p.getBoolean("ai_predict", true)
+        val aiComplete   = p.getBoolean("ai_complete", false)
+        val gifOnline    = RemoteGif.enabled(p)
+        val lang2        = (p.getString("lang2", "off") ?: "off")
+        // Quick-pull reveal style, on-device vernacular learning, opt-in status
+        // glyphs and the trackpad click-button mode. These reached KbConfig's
+        // PREVIEW json but never this one, so the Settings preview honoured them
+        // while the real keyboard silently fell back to the JS defaults — the two
+        // builders have to stay in lock-step or a setting is only half-wired.
+        // Never explicitly chosen: default the reveal to whichever preset actually
+        // reads well against the current case colour, rather than one fixed
+        // default for everyone — smoke's black haze disappears into a black case
+        // the same way fog's white mist would wash out on silver.
+        val quickPullDefault = when (cw) { "black" -> "smoke"; "silver" -> "fog"; else -> "glow" }
+        val quickPullFx  = (p.getString("quick_pull_fx", quickPullDefault) ?: quickPullDefault)
+            // "smoke" is the dark counterpart to "glow" (front-end class .fx-smoke);
+            // both builders must accept it or the picker silently falls back to fog.
+            .let { if (it == "fog" || it == "glow" || it == "smoke" || it == "material") it else "fog" }
+        val vernacular   = p.getBoolean("vernacular_on", true)
+        val stateGlyphs  = p.getBoolean("state_glyphs", false)
+        val tpClickMode  = (p.getString("tp_click_mode", "") ?: "")
+            .let { if (it == "mouse" || it == "shortcuts") it else "" }
+        val snippets     = snippetsJson(p.getString("snippets", "") ?: "")
+        val voiceHold    = p.getBoolean("voice_hold_mode", false)
+        val navLabelMode = (p.getString("nav_label_mode", "both") ?: "both")
+        val navBarLayout = (p.getString("nav_bar_layout", "hfixed") ?: "hfixed")
+        val navFixedTabsCsv = (p.getString("nav_fixed_tabs", "") ?: "")
+        val navFixedTabs = (if (navFixedTabsCsv.isBlank()) listOf("clip","gif","sym","ai","xform","macro","sticker")
+            else navFixedTabsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() })
+            .joinToString(",", "[", "]") { "\"$it\"" }
+        val speechEcho   = (p.getString("speech_echo", "off") ?: "off")
+        val translateLang = (p.getString("translate_lang", "es") ?: "es")
+        // Auto-translate is a Pro perk ("On-device AI tools where supported"), so a
+        // pref left over from a refunded/expired unlock can't keep it running.
+        val autoTranslate = (p.getString("auto_translate", "off") ?: "off").let { if (proNow) it else "off" }
+        // P2.2 — clip-history retention window ("off"|"1h"|"24h"|"7d"). Enforcement
+        // itself is server-side (purgeExpiredClips()); JS doesn't currently act on
+        // this value, it's exposed purely so keyboard.html/Settings preview stay
+        // consistent with every other [CFG] key living in this one JSON blob.
+        val clipExpiry   = (p.getString("clip_expiry", "24h") ?: "24h")
+        // Phase 6 — typing intelligence. Pure client-side/JS conveniences (like
+        // autocorrect/autocap above), not privacy boundaries. NOTE: there is no
+        // separate "personalize"/"personalize_on" key here — P6.1's PersonalDict
+        // was the same feature as 6e's "Your Vernacular" built twice (both
+        // claimed the "learned_words" pref and a learnedWords() bridge method);
+        // 6e won and PersonalDict.kt is deleted — see the comment above
+        // AndroidBridge's old learnWord()/learnedWords() site and
+        // ARCHITECTURE_NOTES.md §13. The real privacy boundary is
+        // currentPrivateMode gating [isSensitiveField] / the vernacular learner
+        // itself, not a config flag.
+        val localProof   = p.getBoolean("proofread_on", true)     // P6.2 — deterministic proofread chip
+        val touchCal     = p.getBoolean("touch_cal_on", true)     // P6.4 — adaptive touch calibration
+        // 6e/layer-2 — Your Vernacular pairs. vernacular/stateGlyphs/tpClickMode
+        // are already declared above (see the lock-step bug-fix comment there);
+        // vernPairs is the one additional key PR#7 introduced alongside them.
+        val vernPairs    = p.getBoolean("vernacular_pairs_on", true)
+        // P8.1 — typed-content recovery window ("off"|"60s"|"5m", default "off").
+        // Unlike clipExpiry above, JS DOES act on this one: it picks between the
+        // Recovery tab's live list and its "turn this on in Settings" explainer.
+        // Enforcement is entirely server-side regardless (recoveryArmed() /
+        // purgeExpiredRecoveryLocked()); this key is a rendering hint, not a gate.
+        val recoveryWin  = (p.getString("recovery_window", "off") ?: "off")
+        // P8 — read straight from the pref; see the emit site below for why.
+        val floatPresetCfg = (p.getString("float_preset", "2")?.toIntOrNull() ?: 2).coerceIn(0, 2)
+        return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
+            """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","chinHints":$chinHints,"toolbarPad":$pad,""" +
+            """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
+            """"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","enterAction":"$enterAction",""" +
+            """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
+            """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
+            """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
+            """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","oneHandGesture":$oneHandGesture,"altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems",""" +
+            """"portCursor":"$portCursor","joyStyle":"$joyStyle","quickPullFx":"$quickPullFx","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"editIcon":$editIcon,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","holoTpadDiscreet":$holoTpadDiscreet,"legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"reducedMotion":$reducedMotion,"smartPaste":$smartPaste,"inlineCalc":$inlineCalc,"autoIndent":$autoIndent,"smartChips":$smartChips,"colorBlindSim":"none","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,"gifOnlineEnabled":$gifOnline,""" +
+            """"codeMode":$currentCodeMode,"lang2":"$lang2","vernacular":$vernacular,"vernPairs":$vernPairs,"stateGlyphs":$stateGlyphs,"tpClickMode":"$tpClickMode","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,"clipExpiry":"$clipExpiry",""" +
+            """"localProofread":$localProof,"touchCal":$touchCal,"recoveryWindow":"$recoveryWin",""" +
+            """"voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode","navBarLayout":"$navBarLayout","navFixedTabs":$navFixedTabs,"speechEcho":"$speechEcho","translateLang":"$translateLang","autoTranslate":"$autoTranslate",""" +
+            // P8 — deliberately the RUNTIME floatActive, not the float_mode pref:
+            // JS uses this to suppress one-handed mode, and that suppression must
+            // match what is actually on screen (the pref can be on while policy —
+            // TalkBack, fallback mode — has us docked).
+            //
+            // floatPreset conversely reads the PREF, not the floatPreset field:
+            // onStartInputView's reuse path calls pushConfig() BEFORE
+            // relayoutPortraitHeight() → relayoutFloat() → loadFloatPrefs(), so
+            // the field can be one push stale after a Settings-side change. The
+            // pref is the single source of truth for both this and the Kotlin
+            // chrome bar (see loadFloatPrefs for why it's a String pref).
+            """"floatMode":$floatActive,"floatPreset":$floatPresetCfg,""" +
+            """"inputMode":"$currentInputMode"}"""
+    }
+
+    /** Parse the "shortcut=expansion" lines pref into a JSON array for keyboard.html (6b). */
+    private fun snippetsJson(raw: String): String {
+        if (raw.isBlank()) return "[]"
+        val items = raw.lines().mapNotNull { line ->
+            val i = line.indexOf('=')
+            if (i <= 0) return@mapNotNull null
+            val k = line.substring(0, i).trim(); val v = line.substring(i + 1).trim()
+            if (k.isEmpty() || v.isEmpty()) null
+            else """{"k":${jsStr(k)},"v":${jsStr(v)}}"""
+        }
+        return items.joinToString(",", "[", "]")
+    }
+
+    private fun sendArrow(direction: String) {
+        val ic = currentInputConnection ?: return
+        val keyCode = when (direction) {
+            "N" -> KeyEvent.KEYCODE_DPAD_UP
+            "S" -> KeyEvent.KEYCODE_DPAD_DOWN
+            "W" -> KeyEvent.KEYCODE_DPAD_LEFT
+            "E" -> KeyEvent.KEYCODE_DPAD_RIGHT
+            else -> return
+        }
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+    }
+
+    private fun stopJoyRepeat() {
+        currentJoyDir = ""
+        joyRepeat?.let { handler.removeCallbacks(it) }
+        joyRepeat = null
+    }
+}

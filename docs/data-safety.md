@@ -31,6 +31,27 @@ Because nothing is collected or shared, most of the form collapses to "No".
   network calls with user text.
 - The ML Kit GenAI / Smart Reply SDKs may download their **models** from Google
   Play services on-device; this transfers model files, never user text.
+  **This form describes the `play` store flavor.** The `foss` flavor (for
+  F-Droid/non-Play stores) ships without Play Billing or any ML Kit SDK at
+  all — see `docs/ARCHITECTURE_NOTES.md` §15 — so for that build the only
+  possible model download is the pre-existing, user-initiated MediaPipe
+  `.task` download, already covered by the sentence above about no data
+  being collected or shared.
+- **"Data collected: None" was re-verified when P8.1 (typed-content recovery)
+  landed, and still holds.** That feature does keep verbatim recently-typed text
+  — so it is worth stating explicitly why it does not change this form rather
+  than leaving the next auditor to re-derive it. It is **off by default**;
+  everything it holds lives in the IME process's **memory only** (never
+  SharedPreferences, never a file, never `localStorage`), so it is not even
+  included in the app's own settings export, let alone transmitted; it is
+  capped at 5 entries with a 1- or 5-minute expiry (enforced by a scheduled
+  sweep, not only lazily on the next use, so the expiry is real wall-clock
+  retention rather than an upper bound on visibility) and is erased on IME
+  restart; it is scoped to the app it was typed in, so it is not readable from
+  any other app; and it is never populated at all while a password, incognito,
+  or user-marked-incognito field is focused. Nothing leaves the device and nothing
+  is persisted, so there is no "collected" or "shared" data type to declare.
+  See `docs/ARCHITECTURE_NOTES.md` §11.7 and `docs/privacy.md`.
 - If analytics, crash reporting, or any networked SDK is ever added, this form
   and `docs/privacy.md` MUST be revisited before release.
 

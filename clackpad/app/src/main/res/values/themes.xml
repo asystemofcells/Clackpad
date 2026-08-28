@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- IME service window — fully transparent so the keyboard floats above whatever is underneath. -->
+    <style name="Theme.HorizKeeb" parent="android:Theme.NoTitleBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+    </style>
+
+    <!-- Config / Settings activity — solid black from the very first frame so there
+         is no flicker to a system brownish/light shade before the view draws.
+
+         statusBarColor/navigationBarColor are no-ops from targetSdk 35 (the bars
+         are always transparent under edge-to-edge) and are kept only so the
+         pre-35 devices this app still supports — minSdk is 28 — get the same
+         black bars they always did. The edge-to-edge result on 35+ is identical
+         anyway: the window behind the bars is this same black. -->
+    <style name="Theme.HorizKeeb.Config" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+    </style>
+
+<!-- Typing Speed Test — the same dark, action-bar-less shell as Config.
+         It was on Theme.DeviceDefault.Light.DarkActionBar, which was wrong twice
+         over: the screen's content is dark (so the Light theme never showed), and
+         it already draws its own "Typing Speed Test" heading in content, so the
+         platform ActionBar was a duplicate title. Dropping the ActionBar also
+         removes the one surface in this app that edge-to-edge enforcement
+         (targetSdk 36) would have slid under the status bar — an ActionBar lives
+         in the decor, above the content view, so the content-level inset padding
+         used everywhere else cannot reach it. -->
+    <style name="Theme.HorizKeeb.Typing" parent="Theme.HorizKeeb.Config" />
+</resources>

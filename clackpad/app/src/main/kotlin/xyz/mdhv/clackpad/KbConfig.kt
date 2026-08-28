@@ -1,0 +1,394 @@
+package xyz.mdhv.clackpad
+
+import android.content.SharedPreferences
+
+/**
+ * Builds the config JSON consumed by keyboard.html's applyConfig(). Shared by the
+ * Settings live preview and the home-screen showcase preview so they always
+ * render identically to the real IME (minus the runtime inputMode the service
+ * sets per field). The service builds its own variant since it also carries the
+ * live inputMode and AI-availability flags.
+ */
+object KbConfig {
+    /** Keycap shapes the picker offers and the keyboard actually renders. Any other
+     *  stored value (legacy jellybean/blocky) clamps to soft. Shared by the preview
+     *  and the real IME so both honour the same set. */
+    val KEY_STYLES = setOf("soft", "sharp", "angled", "candy", "jelly", "holo", "stone")
+
+    /** Styles that hide the fret bars (keyboard.html fretsOn()). For these the row
+     *  gaps shrink to a fixed 8px instead of the configured fret height, so the
+     *  canvas-height math below must use 8 to stay pixel-identical to the JS. */
+    val NO_FRET_STYLES = setOf("candy", "jelly", "jellybean", "blocky", "holo", "stone")
+
+    /** The clamped keycap style actually in effect (mirrors the buildConfigJson clamp). */
+    fun keyStyle(p: SharedPreferences): String =
+        (p.getString("key_style", "soft") ?: "soft").let { if (it in KEY_STYLES) it else "soft" }
+
+    /** Keycap LEGEND styles — orthogonal to key_style/colorway (see keyboard.html
+     *  applyLegendStyle). "printed" is the classic look; the rest are a UI toggle
+     *  only, no layout impact. */
+    val LEGEND_STYLES = setOf("printed", "blank", "braille", "stealth")
+
+    fun legendStyle(p: SharedPreferences): String =
+        (p.getString("legend_style", "printed") ?: "printed").let { if (it in LEGEND_STYLES) it else "printed" }
+
+    /** Animated "artisan" space bar cap — purely cosmetic, no layout impact. */
+    val SPACE_ANIMS = setOf("none", "glow", "pulse", "fire", "burst", "scene")
+
+    fun spaceAnim(p: SharedPreferences): String =
+        (p.getString("space_anim", "none") ?: "none").let { if (it in SPACE_ANIMS) it else "none" }
+
+    /** QMK/Planck-style whole-board lighting — purely cosmetic, no layout impact. */
+    val KEY_LIGHT_EFFECTS = setOf("none", "breathing", "splash", "gradient", "swirl")
+
+    fun keyLightEffect(p: SharedPreferences): String =
+        (p.getString("key_light_effect", "none") ?: "none").let { if (it in KEY_LIGHT_EFFECTS) it else "none" }
+
+    /** Dot-matrix chin display — an alternate look for the always-present chin
+     *  band, drawn on a canvas instead of the plain engraved label. "off" keeps
+     *  the classic engraved-text chin (chinLabel/chinText). No layout impact
+     *  (chinH/chinShown are unaffected). "eq" is a stylised ambient bar dance,
+     *  not real system-audio capture. */
+    val CHIN_MODES = setOf("off", "text", "marquee", "clock", "word", "meter", "eq")
+
+    fun chinMode(p: SharedPreferences): String =
+        (p.getString("chin_mode", "off") ?: "off").let { if (it in CHIN_MODES) it else "off" }
+
+    /**
+     * The flexible function-row layout (CSV of shift/sym/emoji/tools/clip/punct/
+     * ctrl/alt/pad/blank/hand/collapse). Prefers the new "row_items" pref; if
+     * unset, derives it from the legacy 6-icon "strip_order" so existing setups
+     * keep their arrangement (four icons, then the pad, then two icons, then
+     * ctrl/alt).
+     *
+     * The default's 5th slot is "clip" (a direct clipboard shortcut — always
+     * jumps straight to the Clipboard tab, unlike "tools" which reopens wherever
+     * the tools panel was last left), not "hand" (one-handed mode): still on the
+     * token catalog and a drag-in away via Settings ▸ Trackpad Row, but no longer
+     * one of the two free row slots by default.
+     */
+    fun rowItems(p: SharedPreferences): String {
+        val ri = p.getString("row_items", "") ?: ""
+        if (ri.isNotBlank()) return ri
+        val so = (p.getString("strip_order", "shift,sym,emoji,tools,clip,punct")
+            ?: "shift,sym,emoji,tools,clip,punct").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val s = if (so.size == 6) so else listOf("shift", "sym", "emoji", "tools", "clip", "punct")
+        return (s.subList(0, 4) + listOf("pad") + s.subList(4, 6) + listOf("ctrl", "alt")).joinToString(",")
+    }
+
+    /**
+     * The ctrl combo map (letter -> command) as a JSON object string for CFG.
+     * Reads the user's "ctrl_combos" pref when it parses as a JSON object of
+     * known commands; otherwise the built-in A/C/V/X/Z/Y defaults.
+     */
+    fun ctrlCombosJson(p: SharedPreferences): String {
+        val def = """{"a":"selectall","c":"copy","v":"paste","x":"cut","z":"undo","y":"redo"}"""
+        val raw = p.getString("ctrl_combos", "") ?: ""
+        if (raw.isBlank()) return def
+        return runCatching {
+            val o = org.json.JSONObject(raw)
+            val ok = org.json.JSONObject()
+            val actions = setOf("selectall", "copy", "paste", "cut", "undo", "redo")
+            for (k in o.keys()) {
+                val letter = k.lowercase()
+                val act = o.optString(k, "")
+                if (letter.length == 1 && letter[0] in 'a'..'z' && act in actions)
+                    ok.put(letter, act)
+            }
+            if (ok.length() > 0) ok.toString() else def
+        }.getOrDefault(def)
+    }
+
+    /** The Ctrl+SHIFT combo tier (item R54-1) — an independent map above the
+     *  plain Ctrl combos above, entirely user-configured (no built-in default
+     *  letters). Adds hidekb/emoji/tools/onehand (pure JS-side actions,
+     *  resolved in keyboard.html) alongside the same six InputConnection
+     *  commands the base tier offers. */
+    val CTRL_SHIFT_ACTIONS = setOf(
+        "selectall", "copy", "paste", "cut", "undo", "redo", "hidekb", "emoji", "tools", "onehand"
+    )
+
+    /** JSON-encode a single string (with surrounding quotes) for JS injection. */
+    private fun jsStr(s: String): String =
+        "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"")
+            .replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\""
+
+    /** Parse the "shortcut=expansion" lines pref into a JSON array for keyboard.html
+     *  (item 6b) — mirrors HorizKeebService's own private copy so the Settings
+     *  preview actually shows snippet expansion too, not just the real IME. */
+    fun snippetsJson(raw: String): String {
+        if (raw.isBlank()) return "[]"
+        val items = raw.lines().mapNotNull { line ->
+            val i = line.indexOf('=')
+            if (i <= 0) return@mapNotNull null
+            val k = line.substring(0, i).trim(); val v = line.substring(i + 1).trim()
+            if (k.isEmpty() || v.isEmpty()) null
+            else """{"k":${jsStr(k)},"v":${jsStr(v)}}"""
+        }
+        return items.joinToString(",", "[", "]")
+    }
+
+    fun ctrlShiftCombosJson(p: SharedPreferences): String {
+        val raw = p.getString("ctrl_shift_combos", "") ?: ""
+        if (raw.isBlank()) return "{}"
+        return runCatching {
+            val o = org.json.JSONObject(raw)
+            val ok = org.json.JSONObject()
+            for (k in o.keys()) {
+                val letter = k.lowercase()
+                val act = o.optString(k, "")
+                if (letter.length == 1 && letter[0] in 'a'..'z' && act in CTRL_SHIFT_ACTIONS)
+                    ok.put(letter, act)
+            }
+            ok.toString()
+        }.getOrDefault("{}")
+    }
+
+    /**
+     * Portrait canvas height in 1637-wide design units — identical formula to
+     * HorizKeebService.portraitCanvasHeight(), so the Settings/home preview docks
+     * at the exact height & shape of the real IME (WYSIWYG).
+     */
+    fun portraitCanvasHeight(p: SharedPreferences): Double {
+        // No-fret styles (candy/jelly/holo…) use the user's inter-row spacing
+        // instead of the fret height, exactly like keyboard.html computeLayout's
+        // `fh=fretsOn()?CFG.fretH:rowGap`. The two sides MUST stay identical or
+        // the container clips/gaps.
+        val fretH   = if (keyStyle(p) in NO_FRET_STYLES) p.getInt("row_gap", 8).coerceIn(0, 60)
+                      else p.getInt("fret_h", 28)
+        val keyH    = p.getFloat("key_h", 1.2f).toDouble()
+        val chinOn  = p.getBoolean("chin_on", false)
+        val chinH   = p.getInt("chin_h", 64)
+        val puncRow = p.getBoolean("punc_row", false)
+        val symRow  = p.getBoolean("sym_row", false)
+        val adpRow  = p.getBoolean("adaptive_row", false)
+        val pro     = p.getBoolean("pro_unlocked", false)
+        val chinShown = chinOn || !pro
+        val keyRows = 332.0 +
+            (if (adpRow) 84.0 else 0.0) +
+            (if (symRow) 88.0 else 0.0) +
+            (if (puncRow) 80.0 else 0.0)
+        val frets = 3 + (if (adpRow) 1 else 0) + (if (symRow) 1 else 0) + (if (puncRow) 1 else 0)
+        // Top bands match HorizKeebService: SUGG_H(62*ss+44) + FUNC_H(138) + LIP(20) + BEZEL(40)
+        val ss = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
+        val suggH = if (!p.getBoolean("sugg_row", true)) 0 else Math.round(62.0 * ss) + 44
+        val padTop = p.getInt("pad_gap_top", 0).coerceIn(0, 120)
+        val padBot = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
+        // The pad/orb needs real clearance above the function row to pop out without
+        // clipping (see keyboard.html computeLayout's MIN_POP_CLEARANCE) — enforce the
+        // same floor here so this always matches the JS-computed canvas height exactly,
+        // even with the suggestion row off or a small suggSize/padTop.
+        val funcY = Math.max(suggH + padTop, 140)
+        val topBands = funcY + 138 + 40 + padBot   // top lip removed
+        return topBands + frets * fretH + keyH * keyRows + (if (chinShown) chinH else 0)
+    }
+
+    fun buildPreviewJson(p: SharedPreferences, aiAvailable: Boolean = false, chinEdit: Boolean = false): String {
+        val cw           = (p.getString("colorway", "black") ?: "black")
+        val fretCw       = (p.getString("fret_colorway", "silver") ?: "silver")
+        val rails        = p.getBoolean("rails_on", false)
+        val railShape    = (p.getString("rail_shape", "round") ?: "round")
+        val iconGlow     = p.getBoolean("icon_glow", true)
+        val fretH        = p.getInt("fret_h", 28)
+        val keyH         = p.getFloat("key_h", 1.2f)
+        val chinOn       = p.getBoolean("chin_on", false)
+        val chinH        = p.getInt("chin_h", 64)
+                // ── Pro clamps: gated perks are enforced at the source of truth, not just
+        // in the Settings UI — a stale pref (set pre-refund, or hand-edited)
+        // can't smuggle a Pro perk into a free build. ──
+        val proNow       = p.getBoolean("pro_unlocked", false)
+        val chinText     = (p.getString("chin_text", "") ?: "").let { if (proNow) it else "" }
+            .replace("\\", "\\\\").replace("\"", "\\\"")
+            .replace("\n", "\\n").replace("\r", "")
+        val chinHints    = p.getBoolean("chin_hints", true)
+        val padOn        = p.getBoolean("toolbar_pad", false)
+        val autocap      = p.getBoolean("autocap_on", true)
+        val dblspace     = p.getBoolean("dblspace_on", true)
+        val autocorrect  = p.getBoolean("autocorrect_on", true)
+        val dblTapMs     = p.getInt("dbltap_ms", 300)
+        val tbLively     = proNow && p.getBoolean("trackball_lively", false)
+        val landLayout   = (p.getString("land_layout", "console") ?: "console")
+        val landSplit    = p.getFloat("land_split", 1.0f).coerceIn(0.7f, 1.3f)
+        val layout       = (p.getString("layout", "qwerty") ?: "qwerty")
+        val enterAction  = (p.getString("enter_action", "auto") ?: "auto")
+        val longpress    = p.getInt("longpress_ms", 400)
+        val puncRow      = p.getBoolean("punc_row", false)
+        val symRow       = p.getBoolean("sym_row", false)
+        val popup        = p.getBoolean("popup_on", true)
+        val vibrate      = p.getBoolean("vibrate_on", true)
+        val trackpadMode = (p.getString("trackpad_mode", "optical") ?: "optical")
+        val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF").replace("\\", "").replace("\"", "")
+        val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
+        val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
+        val altGlyphs    = p.getBoolean("os7_sym", true)
+        val suggSize     = p.getFloat("sugg_size", 1.0f)
+        val suggRow      = p.getBoolean("sugg_row", true)
+        val stripOrder   = (p.getString("strip_order", "shift,sym,emoji,tools,clip,punct") ?: "shift,sym,emoji,tools,clip,punct")
+        val rowItems     = rowItems(p)
+        val adaptiveRow  = p.getBoolean("adaptive_row", false)
+        val portCursor   = (p.getString("port_cursor", "pad") ?: "pad")
+        val joyStyle     = (p.getString("joy_style", "analog") ?: "analog")
+        val oneHandMult  = p.getInt("one_hand_mult", 0)
+        val oneHandSide  = (p.getString("one_hand_side", "right") ?: "right")
+        val oneHandGesture = p.getBoolean("one_hand_gesture", false)
+        val padBloom     = (p.getString("pad_bloom", "keyboard") ?: "keyboard")
+        val padGapTop    = p.getInt("pad_gap_top", 0).coerceIn(0, 120)
+        val padGapBottom = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
+        val padSens      = p.getFloat("pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
+        val padAccel     = p.getFloat("pad_accel", 0.5f).coerceIn(0.0f, 1.0f)
+        val padSelGest   = p.getBoolean("pad_select_gestures", true)
+        val multiGest    = p.getBoolean("multi_gestures", true)
+        // P5.1 — small badge on the cursor pad that opens the trackpad editing-mode
+        // overlay (the pad's own long-press is the other, always-on entry point).
+        // On by default; see HorizKeebService.buildConfigJson()'s matching comment.
+        val editIcon     = p.getBoolean("edit_icon", true)
+        val acStrength   = (p.getString("ac_strength", "balanced") ?: "balanced")
+        val userWords    = (p.getString("user_words", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
+        val noCorrect    = (p.getString("no_correct", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
+        val dictPacks    = listOfNotNull(
+            if (p.getBoolean("dict_tech",  false)) "tech"  else null,
+            if (p.getBoolean("dict_slang", false)) "slang" else null,
+            if (p.getBoolean("dict_names", false)) "names" else null
+        ).joinToString(",")
+        val ambientGlyph = p.getBoolean("ambient_glyph", false)
+        val modSymbols   = p.getBoolean("mod_symbols", false)
+        val ctrlCombos   = ctrlCombosJson(p)
+        val ctrlShiftCombos = ctrlShiftCombosJson(p)
+        val keySound     = (p.getString("key_sound", "off") ?: "off").let { if (it == "custom" && !proNow) "off" else it }
+        val capSize      = p.getFloat("cap_size", 1.0f).coerceIn(0.75f, 1.15f)
+        val rowGap       = p.getInt("row_gap", 8).coerceIn(0, 60)
+        fun gest(k: String, def: String) = (p.getString(k, def) ?: def)
+        val g2u = gest("gest_2up", "volume");    val g2d = gest("gest_2down", "volume")
+        val g2l = gest("gest_2left", "wordjump"); val g2r = gest("gest_2right", "wordjump")
+        val gpi = gest("gest_pinch_in", "none"); val gpo = gest("gest_pinch_out", "none")
+        val g3u = gest("gest_3up", "none");      val g3d = gest("gest_3down", "none")
+        // Only the shapes the picker actually offers are allowed through; any other
+        // stuck legacy value (jellybean/blocky, still parked) clamps to soft.
+        val keyStyle     = (p.getString("key_style", "soft") ?: "soft")
+            .let { if (it in KEY_STYLES) it else "soft" }
+        val holoTpadDiscreet = p.getBoolean("holo_tpad_discreet", false)
+        val legendStyle  = legendStyle(p)
+        val spaceAnim    = spaceAnim(p)
+        val chinMode     = chinMode(p)
+        val keyLightEffect = keyLightEffect(p)
+        val keyLightColor  = (p.getString("key_light_color", "") ?: "").replace("\\", "").replace("\"", "")
+        val modTint        = p.getBoolean("mod_tint", false)
+        // P4.2 — manual reduced-motion override; see HorizKeebService.buildConfigJson()'s
+        // matching comment for the full contract (JS ORs this with the live OS signal).
+        val reducedMotion  = p.getBoolean("reduced_motion", false)
+        val smartPaste     = p.getBoolean("smart_paste", true)
+        val inlineCalc     = p.getBoolean("inline_calc", true)
+        val autoIndent     = p.getBoolean("auto_indent", true)
+        val smartChips     = p.getBoolean("smart_chips", true)
+        // Preview-only theme-design aid — deliberately never mirrored into the real
+        // IME's buildConfigJson (see the hardcoded "none" there): simulating colour
+        // blindness is for checking a theme while designing it, not for daily typing.
+        val colorBlindSim  = (p.getString("color_blind_sim", "none") ?: "none")
+        val snippets       = snippetsJson(p.getString("snippets", "") ?: "")
+        val glideColor   = (p.getString("glide_color", "") ?: "").replace("\\", "").replace("\"", "")
+        val glideLen     = p.getFloat("glide_len", 1.0f)
+        val swipeAcross  = (p.getString("swipe_across", "glide") ?: "glide")
+        val autoPair     = p.getBoolean("auto_pair", true)
+        val listContinue = p.getBoolean("list_continue", true)
+        val altGesture   = (p.getString("alt_gesture", "hold") ?: "hold")
+        val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\\", "").replace("\"", "")
+        val primaryEffect= (p.getString("primary_effect", "none") ?: "none")
+        val altColor     = (p.getString("alt_color", "") ?: "").replace("\\", "").replace("\"", "")
+        val altEffect    = (p.getString("alt_effect", "none") ?: "none")
+        val glowColor    = (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF").replace("\\", "").replace("\"", "")
+        // Never explicitly chosen: default the reveal to whichever preset actually
+        // reads well against the current case colour, rather than one fixed
+        // default for everyone — smoke's black haze disappears into a black case
+        // the same way fog's white mist would wash out on silver.
+        val quickPullDefault = when (cw) { "black" -> "smoke"; "silver" -> "fog"; else -> "glow" }
+        val quickPullFx  = (p.getString("quick_pull_fx", quickPullDefault) ?: quickPullDefault)
+            // "smoke" is the dark counterpart to "glow" (front-end class .fx-smoke);
+            // both builders must accept it or the picker silently falls back to fog.
+            .let { if (it == "fog" || it == "glow" || it == "smoke" || it == "material") it else "fog" }
+        val glyphBright  = p.getFloat("glyph_bright", 1.0f)
+        val capsOnKeys   = p.getBoolean("caps_on_keys", true)
+        val capsBar      = p.getBoolean("caps_bar", true)
+        val capsMode     = (p.getString("caps_mode", "battery") ?: "battery")
+        val capsColor    = (p.getString("caps_color", "#3DA5FF") ?: "#3DA5FF").replace("\\", "").replace("\"", "")
+        val battHiCol    = (p.getString("batt_high_color", "#54E0B0") ?: "#54E0B0").replace("\"", "")
+        val battMidCol   = (p.getString("batt_mid_color", "#FFA43D") ?: "#FFA43D").replace("\"", "")
+        val battLoCol    = (p.getString("batt_low_color", "#FF5C5C") ?: "#FF5C5C").replace("\"", "")
+        val battHigh     = p.getInt("batt_high", 60)
+        val battLow      = p.getInt("batt_low", 25)
+        val chinBg       = (p.getString("chin_bg", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        val chinStickers = (p.getString("chin_stickers", "[]") ?: "[]").replace("\\", "\\\\").replace("\"", "\\\"")
+        val padTint      = (p.getString("pad_tint", "") ?: "").replace("\\", "").replace("\"", "")
+        val cursorColor  = (p.getString("cursor_color", "") ?: "").let { if (it.startsWith("marble:") && !proNow) "" else it }.replace("\\", "").replace("\"", "")
+        val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\\", "").replace("\"", "")
+        val proUnlocked  = p.getBoolean("pro_unlocked", false)
+        // 6e — Your Vernacular. Note there is no longer a separate "personalize"
+        // key here: P6.1's PersonalDict store was removed when the two lines of
+        // work merged, because it and 6e were the same feature built twice and
+        // both claimed the "learned_words" pref AND a learnedWords() bridge
+        // method (a hard redeclaration, not a mergeable conflict). 6e won on
+        // substance — per-language and per-app buckets, a promotion threshold,
+        // dictionary-overlap skipping — and P6.1's stricter privacy predicates
+        // were grafted onto it instead. See ARCHITECTURE_NOTES.md §13.
+        val vernacular   = p.getBoolean("vernacular_on", true)
+        // Layer 2 — learned PHRASING ("Learn my phrasing", its own sub-pref,
+        // gated client-side on vernacular above by CFG.vernacular). See
+        // ARCHITECTURE_NOTES.md §13 for the design and honest limits.
+        val vernPairs    = p.getBoolean("vernacular_pairs_on", true)
+        val stateGlyphs  = p.getBoolean("state_glyphs", false)
+        val tpClickMode  = (p.getString("tp_click_mode", "") ?: "")
+            .let { if (it == "mouse" || it == "shortcuts") it else "" }
+        val aiPredict    = p.getBoolean("ai_predict", true)
+        val aiComplete   = p.getBoolean("ai_complete", false)
+        val lang2        = (p.getString("lang2", "off") ?: "off")
+        val voiceHold    = p.getBoolean("voice_hold_mode", false)
+        val navLabelMode = (p.getString("nav_label_mode", "both") ?: "both")
+        val navBarLayout = (p.getString("nav_bar_layout", "hfixed") ?: "hfixed")
+        val navFixedTabsCsv = (p.getString("nav_fixed_tabs", "") ?: "")
+        val navFixedTabs = (if (navFixedTabsCsv.isBlank()) listOf("clip","gif","sym","ai","xform","macro","sticker")
+            else navFixedTabsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() })
+            .joinToString(",", "[", "]") { "\"$it\"" }
+        val speechEcho   = (p.getString("speech_echo", "off") ?: "off")
+        val translateLang = (p.getString("translate_lang", "es") ?: "es")
+        // Auto-translate is a Pro perk ("On-device AI tools where supported"), so a
+        // pref left over from a refunded/expired unlock can't keep it running.
+        val autoTranslate = (p.getString("auto_translate", "off") ?: "off").let { if (proNow) it else "off" }
+        // P2.2 — clip-history retention window; see HorizKeebService.buildConfigJson()'s
+        // matching comment. Preview-only consumer (keyboard.html), no behavior here.
+        val clipExpiry   = (p.getString("clip_expiry", "24h") ?: "24h")
+        // Phase 6 — typing intelligence toggles; see HorizKeebService.buildConfigJson()'s
+        // matching comment. Preview-only consumers (no live proofread/calibration data
+        // in Settings preview). P6.1's "personalize_on" is deliberately absent: that
+        // store was removed in favour of 6e's vernacular above — see that comment.
+        val localProof   = p.getBoolean("proofread_on", true)
+        val touchCal     = p.getBoolean("touch_cal_on", true)
+        // P8.1 — typed-content recovery window; see HorizKeebService.buildConfigJson()'s
+        // matching comment. Read from the SAME pref so the Settings live preview
+        // agrees with the real keyboard about whether the feature is on — but the
+        // preview's Recovery tab never appears anyway, because PreviewBridge
+        // deliberately omits recoveryHistory() and keyboard.html gates the tab on
+        // that method existing (same mechanism as P8's Float tab).
+        val recoveryWin  = (p.getString("recovery_window", "off") ?: "off")
+        return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
+            """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","chinHints":$chinHints,"toolbarPad":$padOn,""" +
+            """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","enterAction":"$enterAction",""" +
+            """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
+            """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
+            """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +
+            """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems","portCursor":"$portCursor","joyStyle":"$joyStyle","quickPullFx":"$quickPullFx","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","oneHandGesture":$oneHandGesture,"padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"editIcon":$editIcon,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","holoTpadDiscreet":$holoTpadDiscreet,"legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"reducedMotion":$reducedMotion,"smartPaste":$smartPaste,"inlineCalc":$inlineCalc,"autoIndent":$autoIndent,"smartChips":$smartChips,"colorBlindSim":"$colorBlindSim","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":$chinEdit,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
+            """"lang2":"$lang2","vernacular":$vernacular,"vernPairs":$vernPairs,"stateGlyphs":$stateGlyphs,"tpClickMode":"$tpClickMode","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode","navBarLayout":"$navBarLayout","navFixedTabs":$navFixedTabs,"speechEcho":"$speechEcho","translateLang":"$translateLang","autoTranslate":"$autoTranslate","snippets":$snippets,"clipExpiry":"$clipExpiry",""" +
+            """"localProofread":$localProof,"touchCal":$touchCal,"recoveryWindow":"$recoveryWin",""" +
+            // P8 — hard-coded false/2: there is no IME window to float in the
+            // Settings live preview or the home showcase, and PreviewBridge
+            // deliberately omits setFloatMode/setFloatPreset (which is what hides
+            // the keyboard's Float tab there). Both keys are still emitted because
+            // the two-builder invariant requires the preview to carry every key
+            // the service does — see HorizKeebService.buildConfigJson().
+            """"floatMode":false,"floatPreset":2,""" +
+            // preview:true marks the non-typing showcase/live-preview so it renders resting
+            // (unshifted) keycaps; without it the always-empty field arms autocap and every
+            // keycap shows uppercase, masking the "uppercase keycaps" toggle. The real IME
+            // (HorizKeebService.buildConfigJson) omits this, keeping standard sentence caps.
+            """"preview":true,"inputMode":"letters"}"""
+    }
+}

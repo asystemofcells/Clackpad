@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Imported GIFs and stickers live in the app's private files/gifs and
+         files/stickers, shared to the target app per-insert via a temporary
+         read grant (commitContent). -->
+    <files-path name="gifs" path="gifs/" />
+    <files-path name="stickers" path="stickers/" />
+</paths>

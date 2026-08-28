@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  updatePeriodMillis is floored to 30 min by the platform regardless of the
+  value here; ClackpadWidgetProvider also refreshes on ACTION_DATE_CHANGED
+  and right after a Wordbook write, so the 30-minute floor only bounds how
+  stale the widget can get with the app untouched, not the common case.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="180dp"
+    android:minHeight="90dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="60dp"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_clackpad"
+    android:previewImage="@drawable/clackpad_logo"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:description="@string/widget_description" />
