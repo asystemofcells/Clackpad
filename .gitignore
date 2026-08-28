@@ -54,3 +54,7 @@ secrets.properties
 # published via the build-apk-release workflow (GitHub Release), not committed.
 *.apk
 *.aab
+
+# Phase 1 (web-config WYSIWYG Studio) Playwright verification screenshots —
+# local proof-of-work only, not source, never committed.
+web-config/verification-p1/
