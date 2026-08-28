@@ -12496,6 +12496,19 @@ function buildLandPortLinear(){
   repaintKeys(); checkAutoCap(); setShift(shiftOn);
   updateLandStrip(); updateLandClickBox();
   fit.appendChild(cv); attachLandSwipeDelete(cv); scaleLandPort();
+  // Geometry (COL_X_CUR/R1_Y/etc.) and the active layout are both settled well
+  // before this point (computeLayout() runs unconditionally at module load —
+  // see the boot IIFE — before either landscape build path can ever run), so
+  // recompute fat-finger adjacency here too, same as buildPortrait() does at
+  // its own end. Without this, KEY_ADJ stayed permanently {} for the lifetime
+  // of any landscape-typing session: HorizKeebService tears down and rebuilds
+  // a fresh WebView on every rotation, and this function (like buildPortrait())
+  // can run directly at boot via the mode=landport IIFE branch, never passing
+  // through applyConfig() at all. This derivation reads portrait geometry and
+  // activeLayout(), not any landport-local layout variables, so it is correct
+  // here regardless of the separate, pre-existing, out-of-scope hardcoded-
+  // QWERTY-letters issue in this function's own key rendering above.
+  deriveKeyAdjacency();
 }
 
 function buildLandPort(){
@@ -12734,6 +12747,9 @@ function buildLandPort(){
   updateLandStrip(); updateLandClickBox();
   fit.appendChild(cv); attachLandSwipeDelete(cv);
   scaleLandPort();
+  // See the matching comment in buildLandPortLinear() above — same fix, same
+  // reasoning. This is the console (non-linear) landscape build path.
+  deriveKeyAdjacency();
 }
 
 /* ── landscape centre-console strip + cluster ───────────────────── */
