@@ -5062,6 +5062,7 @@ class HorizKeebService : InputMethodService() {
         val landLayout   = (p.getString("land_layout", "console") ?: "console")
         val landSplit    = p.getFloat("land_split", 1.0f).coerceIn(0.7f, 1.3f)
         val layout       = (p.getString("layout", "qwerty") ?: "qwerty")
+        val layoutGeometry = KbConfig.layoutGeometry(p)
         val enterAction  = (p.getString("enter_action", "auto") ?: "auto")
         val puncRow      = p.getBoolean("punc_row", false)
         val symRow       = p.getBoolean("sym_row", false)
@@ -5232,7 +5233,7 @@ class HorizKeebService : InputMethodService() {
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","chinHints":$chinHints,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
-            """"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","enterAction":"$enterAction",""" +
+            """"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","layoutGeometry":"$layoutGeometry","enterAction":"$enterAction",""" +
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +

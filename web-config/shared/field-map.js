@@ -11,9 +11,10 @@
  * PROVENANCE / VERIFICATION NOTE — every row below was cross-checked directly
  * against the live source, not copied on faith:
  *   - clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/HorizKeebService.kt
- *     buildConfigJson() (136 CFG keys emitted; 132 backed by an explicit pref
- *     read or pref-derived group here — the other 6 are the runtime-only
- *     fields intentionally excluded below).
+ *     buildConfigJson() (137 CFG keys emitted as of Phase 3's layoutGeometry
+ *     addition — was 136 pre-Phase-3; 133 backed by an explicit pref read or
+ *     pref-derived group here — the other 6 are the runtime-only fields
+ *     intentionally excluded below).
  *   - clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/KbConfig.kt (the shared
  *     accessors buildConfigJson() delegates to for clamped/derived fields:
  *     rowItems, ctrlCombosJson, ctrlShiftCombosJson, legendStyle, spaceAnim,
@@ -27,11 +28,11 @@
  *     and CFG.chinStickers accepts either a JSON string or an array
  *     (getStickers(): `if(typeof s==='string'){ try{ s=JSON.parse(s...`).
  *
- * Every one of the 132 rows below matched the live source exactly on this
- * pass — no pref/cfg name in the design-doc table needed correcting. The ONE
- * thing that did NOT reconcile is the doc's own stated invariant that
+ * Every one of the 132 pre-Phase-3 rows below matched the live source exactly
+ * on that pass — no pref/cfg name in the design-doc table needed correcting.
+ * The ONE thing that did NOT reconcile is the doc's own stated invariant that
  * PAIRS.length (or "distinct pref-backed rows") should equal 119: the
- * doc's own literal PAIRS listing — which is what's below, verbatim — has
+ * doc's own literal PAIRS listing — which is what's below, verbatim — had
  * 132 rows (130 once the 3 dictPacks "special-group" rows are counted as the
  * single group they back). 136 total CFG keys minus the 6 confirmed
  * runtime-only keys (codeMode, gifOnlineEnabled, chinEdit, aiAvailable,
@@ -40,9 +41,19 @@
  * is 130, not 119, and no additional legitimate exclusion gets to 119
  * without deleting real, verified, pref-backed rows. Per this task's
  * instruction to trust the live source over the doc when the two conflict,
- * this file keeps the full, verified 132-row table rather than truncating it
- * to satisfy a count that doesn't itself reconcile against the source. See
+ * this file keeps the full, verified table rather than truncating it to
+ * satisfy a count that doesn't itself reconcile against the source. See
  * the Phase 1 completion report for the full reconciliation.
+ *
+ * PHASE 3 addition — layout_geometry/layoutGeometry (plain string, no special
+ * codec) is wired through both builders in lock-step (KbConfig.layoutGeometry(p)
+ * is the single clamp accessor both HorizKeebService.buildConfigJson() and
+ * KbConfig.buildPreviewJson() call — see those files), so it's added here the
+ * same way every other plain-string row is. This brings the live table to 133
+ * rows / 131 distinct pref-backed rows (dictPacks' 3 rows still counted once)
+ * against 137 total CFG keys (136 + layoutGeometry) minus the same 6
+ * runtime-only keys = 131 — the invariant above still doesn't land on 119, for
+ * the same pre-existing reason, and is otherwise unaffected by this addition.
  *
  * Deviation from the design doc's placeholder shape for chin_stickers: the
  * doc's §1.3 instructions correctly said not to assume the per-sticker
@@ -95,6 +106,7 @@ window.ClackpadFieldMap = (function(){
     {pref:'land_layout', cfg:'landLayout', kind:'string', def:'console'},
     {pref:'land_split', cfg:'landSplit', kind:'float', def:1.0},
     {pref:'layout', cfg:'layout', kind:'string', def:'qwerty'},
+    {pref:'layout_geometry', cfg:'layoutGeometry', kind:'string', def:'staggered'},
     {pref:'enter_action', cfg:'enterAction', kind:'string', def:'auto'},
     {pref:'punc_row', cfg:'puncRow', kind:'bool', def:false},
     {pref:'sym_row', cfg:'symRow', kind:'bool', def:false},

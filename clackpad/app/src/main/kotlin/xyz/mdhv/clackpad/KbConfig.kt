@@ -54,6 +54,16 @@ object KbConfig {
     fun chinMode(p: SharedPreferences): String =
         (p.getString("chin_mode", "off") ?: "off").let { if (it in CHIN_MODES) it else "off" }
 
+    /** Physical key-slot grid the portrait/landscape layouts are rendered onto.
+     *  "staggered" is the classic offset-row typewriter grid; "ortho" renders the
+     *  same letters onto straight vertical columns (a la Planck/ortholinear
+     *  boards). No effect on which characters appear where in the active
+     *  character layout — only on their X/Y placement. */
+    val LAYOUT_GEOMETRIES = setOf("staggered", "ortho")
+
+    fun layoutGeometry(p: SharedPreferences): String =
+        (p.getString("layout_geometry", "staggered") ?: "staggered").let { if (it in LAYOUT_GEOMETRIES) it else "staggered" }
+
     /**
      * The flexible function-row layout (CSV of shift/sym/emoji/tools/clip/punct/
      * ctrl/alt/pad/blank/hand/collapse). Prefers the new "row_items" pref; if
@@ -210,6 +220,7 @@ object KbConfig {
         val landLayout   = (p.getString("land_layout", "console") ?: "console")
         val landSplit    = p.getFloat("land_split", 1.0f).coerceIn(0.7f, 1.3f)
         val layout       = (p.getString("layout", "qwerty") ?: "qwerty")
+        val layoutGeometry = layoutGeometry(p)
         val enterAction  = (p.getString("enter_action", "auto") ?: "auto")
         val longpress    = p.getInt("longpress_ms", 400)
         val puncRow      = p.getBoolean("punc_row", false)
@@ -370,7 +381,7 @@ object KbConfig {
         val recoveryWin  = (p.getString("recovery_window", "off") ?: "off")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","chinHints":$chinHints,"toolbarPad":$padOn,""" +
-            """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","enterAction":"$enterAction",""" +
+            """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","layoutGeometry":"$layoutGeometry","enterAction":"$enterAction",""" +
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +

@@ -1118,6 +1118,11 @@ class SettingsActivity : Activity() {
             Opt("colemak","Colemak", seg = "CM")
         ), d, "The letter arrangement. QWERTZ (German/Central-Europe) swaps Y and Z; AZERTY (French) uses the A-Z-E-R-T-Y top row; Dvorak and Colemak are alternate layouts optimized for typing speed/comfort — note that on this keyboard's fixed 10/9/7 physical key grid, both are a close compaction of the real desktop layout rather than a perfect match (see docs/ARCHITECTURE_NOTES.md), so muscle memory carries over closely but not 100%."))
 
+        add(carSelect("Grid Geometry", "layout_geometry", "staggered", listOf(
+            Opt("staggered","Staggered", seg = "Stag"),
+            Opt("ortho","Ortholinear", seg = "Ortho")
+        ), d, "The physical key-slot grid the layout above is rendered onto. Staggered is the classic offset-row typewriter grid (each row shifted from the one below); Ortholinear renders the same letters onto straight, unstaggered vertical columns (Planck/ortholinear-board style)."))
+
         add(boolCar("Uppercase keycaps", "caps_on_keys", true, d,
             "Print letters in CAPITALS on the keys. Turn off for lowercase that shifts up only with Shift or Caps-Lock."))
 

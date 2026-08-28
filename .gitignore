@@ -58,3 +58,7 @@ secrets.properties
 # Phase 1 (web-config WYSIWYG Studio) Playwright verification screenshots —
 # local proof-of-work only, not source, never committed.
 web-config/verification-p1/
+
+# Phase 3 (ortholinear layout preset) Playwright verification screenshots —
+# same reasoning as verification-p1/ above.
+web-config/verification-p3/
