@@ -3706,8 +3706,13 @@ function layoutSlotLetter(row,col){
 // Tuned so the geometric derivation stays as close as possible to the original
 // hand-authored QWERTY table (see the diff check run when this was introduced,
 // documented in the comment block below) — DO NOT change without re-running
-// that QWERTY diff check.
-const NEIGHBOR_DIST_MULT = 1.5;
+// that QWERTY diff check against this app's REAL default geometry (rails:false,
+// keyH:1.2 — i.e. KEY_W_CUR=151, row heights 134/130/134; see computeLayout()).
+// A multiplier anywhere in ~[1.53, 2.0] reproduces the documented result below;
+// 1.5 does NOT (it silently drops ~32 diagonal neighbor-pairs app-wide) — this
+// was caught and fixed after an earlier commit shipped 1.5 while its own diff
+// analysis had been run against 1.6.
+const NEIGHBOR_DIST_MULT = 1.6;
 
 let KEY_ADJ = {};
 
@@ -3720,15 +3725,19 @@ let KEY_ADJ = {};
    only ever read KEY_ADJ[letter] and don't care how it was built.
 
    QWERTY diff-fidelity check (run against the pre-change literal table, at
-   NEIGHBOR_DIST_MULT=1.5 and this app's real default geometry — KEY_W_CUR=138,
-   COL_GAP=14 so column pitch=152, row pitch≈140 (row1→row2) / ≈136 (row2→row3)):
-   24 of 26 letters' neighbor SETS differ (p and z are byte-identical to the old
-   table); every diff is a one-row + one-column "diagonal" relationship, whose
-   distance (≈204–207px) sits right at this threshold (138×1.5=207px). Two root
-   causes, both make the new table MORE correct for THIS app's actual on-screen
-   key grid, not less — 18 letters (a,c,d,e,f,i,k,l,o,q,r,s,t,u,w,x,y plus the
-   below) are pure ADDITIONS (new gains a real diagonal neighbor the old table
-   missed); 7 letters (b,g,h,j,m,n,v) both gain and lose one:
+   NEIGHBOR_DIST_MULT=1.6 and this app's REAL default geometry — rails:false so
+   KEY_W_CUR=151, COL_GAP=14 (column pitch=165); keyH defaults to 1.2 so row
+   heights are 134/130/134 and, with fretH=28, row pitch=162 (row1→row2) / 158
+   (row2→row3)): 24 of 26 letters' neighbor SETS differ (p and z are byte-
+   identical to the old table); every diff is a one-row + one-column "diagonal"
+   relationship, whose distance (≈228–231px) sits just under this threshold
+   (151×1.6=241.6px — at 1.5 the threshold is only 226.5px, just BELOW that
+   ≈228–231px diagonal distance, which is what silently excluded diagonals
+   app-wide when 1.5 briefly shipped; see the note above NEIGHBOR_DIST_MULT).
+   Two root causes, both make the new table MORE correct for THIS
+   app's actual on-screen key grid, not less — 17 letters (a,c,d,e,f,i,k,l,o,
+   q,r,s,t,u,w,x,y) are pure ADDITIONS (new gains a real diagonal neighbor the
+   old table missed); 7 letters (b,g,h,j,m,n,v) both gain and lose one:
      1) The old table encodes real-HARDWARE QWERTY adjacency, where each row is
         physically staggered half a key from the one above. This app's rendered
         grid reuses the identical COL_X_CUR per column across all three rows
@@ -3751,7 +3760,7 @@ let KEY_ADJ = {};
    is strictly more correct for a fat-finger lookup meant to answer "are these
    two keys near each other" the same way in both directions. No letter's table
    gets worse for genuinely physically-close keys; every change traces to one of
-   the causes above, not noise. See NEIGHBOR_DIST_MULT's own comment for why 1.5
+   the causes above, not noise. See NEIGHBOR_DIST_MULT's own comment for why 1.6
    or thereabouts (not the low end of [1.0,2.0], which would instead strip the
    old table's ad hoc diagonals without adding the real geometric ones back). */
 function deriveKeyAdjacency(){
