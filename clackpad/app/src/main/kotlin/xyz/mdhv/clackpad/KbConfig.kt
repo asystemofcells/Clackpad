@@ -57,12 +57,47 @@ object KbConfig {
     /** Physical key-slot grid the portrait/landscape layouts are rendered onto.
      *  "staggered" is the classic offset-row typewriter grid; "ortho" renders the
      *  same letters onto straight vertical columns (a la Planck/ortholinear
-     *  boards). No effect on which characters appear where in the active
-     *  character layout — only on their X/Y placement. */
-    val LAYOUT_GEOMETRIES = setOf("staggered", "ortho")
+     *  boards); "custom" renders a user-authored row/column grid (see
+     *  customGridJson below) instead of pulling letters from the active
+     *  character layout at all. No effect on which characters appear where in
+     *  the active character layout — only on their X/Y placement (and, for
+     *  "custom", which letter sits where). */
+    val LAYOUT_GEOMETRIES = setOf("staggered", "ortho", "custom")
 
     fun layoutGeometry(p: SharedPreferences): String =
         (p.getString("layout_geometry", "staggered") ?: "staggered").let { if (it in LAYOUT_GEOMETRIES) it else "staggered" }
+
+    /**
+     * The user-authored custom grid (item Phase-4) — a JSON array of row
+     * strings, each character an uppercase A-Z letter or a blank space, with
+     * every one of the 26 letters required to appear exactly once across the
+     * whole array. Mirrors the defensive-parse pattern of ctrlCombosJson/
+     * ctrlShiftCombosJson above: any structurally- or semantically-invalid
+     * grid (wrong character, duplicate letter, missing letter, not even valid
+     * JSON) is rejected wholesale back to "[]" rather than let a partially
+     * broken grid reach the live typing engine — keyboard.html's own
+     * validateCustomGrid() is the client-side mirror of this same contract
+     * and must stay in sync (see that function's comment).
+     */
+    fun customGridJson(p: SharedPreferences): String {
+        val raw = p.getString("custom_grid", "") ?: ""
+        if (raw.isBlank()) return "[]"
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            val rows = mutableListOf<String>()
+            val seen = mutableSetOf<Char>()
+            for (i in 0 until arr.length()) {
+                val row = arr.optString(i, "")
+                for (ch in row) {
+                    if (ch == ' ') continue
+                    if (ch !in 'A'..'Z') return@runCatching "[]"
+                    if (!seen.add(ch)) return@runCatching "[]"   // duplicate letter -> reject whole grid
+                }
+                rows.add(row)
+            }
+            if (seen.size != 26) "[]" else org.json.JSONArray(rows as List<Any>).toString()
+        }.getOrDefault("[]")
+    }
 
     /**
      * The flexible function-row layout (CSV of shift/sym/emoji/tools/clip/punct/
@@ -221,6 +256,7 @@ object KbConfig {
         val landSplit    = p.getFloat("land_split", 1.0f).coerceIn(0.7f, 1.3f)
         val layout       = (p.getString("layout", "qwerty") ?: "qwerty")
         val layoutGeometry = layoutGeometry(p)
+        val customGrid   = customGridJson(p)
         val enterAction  = (p.getString("enter_action", "auto") ?: "auto")
         val longpress    = p.getInt("longpress_ms", 400)
         val puncRow      = p.getBoolean("punc_row", false)
@@ -381,7 +417,7 @@ object KbConfig {
         val recoveryWin  = (p.getString("recovery_window", "off") ?: "off")
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","chinHints":$chinHints,"toolbarPad":$padOn,""" +
-            """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","layoutGeometry":"$layoutGeometry","enterAction":"$enterAction",""" +
+            """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,"trackballLively":$tbLively,"landLayout":"$landLayout","landSplit":$landSplit,"layout":"$layout","layoutGeometry":"$layoutGeometry","customGrid":$customGrid,"enterAction":"$enterAction",""" +
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +

@@ -1120,8 +1120,29 @@ class SettingsActivity : Activity() {
 
         add(carSelect("Grid Geometry", "layout_geometry", "staggered", listOf(
             Opt("staggered","Staggered", seg = "Stag"),
-            Opt("ortho","Ortholinear", seg = "Ortho")
-        ), d, "The physical key-slot grid the layout above is rendered onto. Staggered is the classic offset-row typewriter grid (each row shifted from the one below); Ortholinear renders the same letters onto straight, unstaggered vertical columns (Planck/ortholinear-board style)."))
+            Opt("ortho","Ortholinear", seg = "Ortho"),
+            Opt("custom","Custom Grid", seg = "Custom")
+        ), d, "The physical key-slot grid the layout above is rendered onto. Staggered is the classic offset-row typewriter grid (each row shifted from the one below); Ortholinear renders the same letters onto straight, unstaggered vertical columns (Planck/ortholinear-board style); Custom Grid renders a hand-authored row/column layout (see Custom Grid (JSON) below) instead, ignoring the letter layout above entirely."))
+
+        // Phase 4 — the custom row/column grid backing "Custom Grid" above. This is a
+        // plain paste field (mirrors the Snippets EditText pattern below), not the
+        // drag/drop visual grid editor — that lives only in the Web Studio
+        // (web-config/studio.html's Grid Editor panel). Validation here is purely
+        // defensive (KbConfig.customGridJson rejects anything malformed back to
+        // "[]" at read time); this field does not block typing an invalid grid.
+        add(hint("Custom Grid (JSON) — edit visually in the Web Studio", d))
+        add(EditText(this).apply {
+            setText(prefs.getString("custom_grid", "") ?: "")
+            hint = """["QWERTYUIOP","ASDFGHJKL","ZXCVBNM"]"""
+            setTextColor(FG); setHintTextColor(Color.parseColor("#555566")); textSize = 15f
+            setBackgroundColor(CARD)
+            setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3
+            addTextChangedListener(simpleWatcher { prefs.edit().putString("custom_grid", it).apply(); notifyChanged() })
+            fixMultilineCaret(this)
+        })
+        add(hint("A JSON array of row strings — uppercase A-Z for a letter, space for a blank. All 26 letters must appear exactly once across every row combined, or the grid is ignored and the keyboard falls back to Staggered. Build one visually in the Web Studio's Grid Editor.", d))
 
         add(boolCar("Uppercase keycaps", "caps_on_keys", true, d,
             "Print letters in CAPITALS on the keys. Turn off for lowercase that shifts up only with Shift or Caps-Lock."))

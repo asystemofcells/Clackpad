@@ -62,3 +62,7 @@ web-config/verification-p1/
 # Phase 3 (ortholinear layout preset) Playwright verification screenshots —
 # same reasoning as verification-p1/ above.
 web-config/verification-p3/
+
+# Phase 4 (custom row/column grid editor) Playwright verification screenshots —
+# same reasoning as verification-p1/ above.
+web-config/verification-p4/

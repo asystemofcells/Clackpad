@@ -218,6 +218,35 @@ input[type=range]::-moz-range-thumb{
 .sticker-row input[type=number]{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:4px 5px;font-size:11.5px}
 .sticker-emoji{font-size:20px;text-align:center}
 
+/* Phase 4 — Grid Editor (custom row/column layout) */
+.gridwrap{display:flex;flex-direction:column;gap:12px}
+.gridsize-row{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.gridsize-row label{font-size:12px;color:var(--sub);display:flex;align-items:center;gap:6px;font-weight:600}
+.gridsize-row input[type=number]{width:58px}
+.gridtable{display:inline-flex;flex-direction:column;gap:4px;background:var(--panel2);padding:10px;border-radius:10px;border:1px solid var(--line);overflow-x:auto;max-width:100%}
+.gridtable .gridr{display:flex;gap:4px}
+.gridcell{
+  width:30px;height:30px;flex-shrink:0;border-radius:6px;border:1.5px solid var(--line);background:var(--bg2);
+  color:var(--text);font-weight:700;font-size:12.5px;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;user-select:none;transition:.12s;
+}
+.gridcell:hover{border-color:var(--accent2)}
+.gridcell.filled{background:var(--panel);border-color:var(--accent);color:#fff}
+.gridcell.blank{color:var(--sub)}
+.gridpal{display:flex;flex-wrap:wrap;gap:6px}
+.palkey{
+  width:28px;height:28px;flex-shrink:0;border-radius:7px;border:1.5px solid var(--line);background:var(--panel2);
+  color:var(--text);font-weight:700;font-size:12px;cursor:pointer;transition:.12s;
+}
+.palkey:hover{border-color:var(--accent2)}
+.palkey.placed{opacity:.35}
+.palkey.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset;background:linear-gradient(135deg,rgba(142,123,255,.3),rgba(90,160,255,.22));color:#fff}
+.gridfeedback{font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:6px}
+.gridfeedback.ok{color:var(--good)}
+.gridfeedback.bad{color:var(--bad)}
+.gridstate{font-size:11.5px;color:var(--sub);font-weight:600}
+.gridstate.active{color:var(--good)}
+
 .profile-list{display:flex;flex-direction:column;gap:8px}
 .profile-item{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .profile-item.active{border-color:var(--accent)}
@@ -349,6 +378,18 @@ window.kbLoadEventCount = 0; // for the "no reload between clicks" acceptance ch
 const BRIDGE_JSON_ARRAY = ['clipHistory','gifList','stickerList','recoveryHistory'];
 const BRIDGE_JSON_OBJECT = ['learnedWords'];
 const BRIDGE_BOOL_FALSE = ['pointerReady'];
+// Phase 4 — keyboard.html's own `bridge` binding is a `const` captured at
+// parse time from `window.AndroidBridge`, and this Proxy's `get` trap always
+// resolves through the private `fns` closure below — an outside caller
+// (Playwright, a manual console check) assigning `kbFrame.contentWindow.
+// AndroidBridge.commitText = myFn` silently lands on the Proxy's default
+// property behaviour on its EMPTY target object, never touching `fns`, so
+// the override is invisible to every real internal bridge.commitText() call.
+// Recording every commit here — on window, where an outside harness can
+// actually read it back — is what makes "confirm typing on it produces the
+// correct characters" (this build's own verification requirement) checkable
+// at all against a live iframe. Reset per test run by clearing the array.
+window.kbCommittedText = [];
 /** A no-op AndroidBridge stand-in: every bridge.<method>() call keyboard.html
  *  makes is guarded (directly or via `bridge&&bridge.x&&bridge.x()`), so any
  *  callable works — but a handful of call sites JSON.parse() the return
@@ -359,7 +400,12 @@ function makeDummyBridge(){
   return new Proxy({}, {
     get(_, prop){
       if(typeof prop !== 'string') return undefined;
-      if(!fns[prop]) fns[prop] = function(){
+      if(!fns[prop]) fns[prop] = function(arg){
+        // emitChar() routes single alphanumeric characters through
+        // bridge.typeKey() (not commitText) — see keyboard.html's emitChar()
+        // comment on why (typeKey is the fast per-keystroke path; commitText
+        // is for everything else, incl. multi-char strings). Both land here.
+        if(prop==='commitText' || prop==='typeKey') window.kbCommittedText.push(arg);
         if(BRIDGE_JSON_ARRAY.indexOf(prop)>=0) return '[]';
         if(BRIDGE_JSON_OBJECT.indexOf(prop)>=0) return '{}';
         if(BRIDGE_BOOL_FALSE.indexOf(prop)>=0) return false;
@@ -564,9 +610,213 @@ function buildColorsPanel(){
   ];
 }
 
+/* -- Phase 4: Grid Editor (custom row/column layout) --
+ * Interaction model chosen: click-to-hold, click-to-drop (not native HTML5
+ * drag-and-drop) — click a palette letter (or an already-placed cell) to
+ * "hold" it, then click a destination cell to drop it there. This reads
+ * identically on touch and mouse and needs no dragstart/dragover wiring;
+ * documented here per the design spec's "implementer's choice, document
+ * which" instruction.
+ *
+ * Edits are NOT written to values.custom_grid / pushed to the preview on
+ * every click — only Save does that (and only once the grid validates) —
+ * see the spec's §4.6. Until Save, the in-progress grid lives in
+ * gridEditorDraft, a module-level buffer (below) so it survives this panel
+ * being torn down and rebuilt by an unrelated re-render (e.g. switching to
+ * another tab and back) within the same profile — switching PROFILES resets
+ * it, since a draft grid for profile A has no business bleeding into
+ * profile B's editor.
+ */
+let gridEditorDraft = null;   // {profileId, rows:[...]} | null
+window.getGridEditorDraft = ()=>gridEditorDraft;   // exposed for Playwright/manual verification
+
+function normalizeGridRows(rows, rowCount, colCount){
+  const out=[];
+  for(let r=0;r<rowCount;r++){
+    let s = rows[r]!=null ? String(rows[r]) : '';
+    if(s.length>colCount) s=s.slice(0,colCount);
+    while(s.length<colCount) s+=' ';
+    out.push(s);
+  }
+  return out;
+}
+
+function currentGridRows(){
+  const p = activeProfile();
+  if(!gridEditorDraft || gridEditorDraft.profileId!==p.id){
+    let rows=null;
+    try{
+      const parsed = JSON.parse(val('custom_grid')||'[]');
+      if(Array.isArray(parsed) && parsed.length) rows = parsed.map(r=>String(r));
+    }catch(e){ /* fall through to the default below */ }
+    if(!rows){
+      // Sensible starting point: the QWERTY shape as a custom grid (see the
+      // design spec's own "literal valid example"), padded to a uniform
+      // 10-column rectangle — Studio's editor is always a strict rows×cols
+      // rectangle (blank-padded), even though a hand-written custom_grid can
+      // be ragged.
+      rows = normalizeGridRows(['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'], 3, 10);
+    } else {
+      const colCount = Math.min(14, Math.max(1, Math.max(...rows.map(r=>r.length))));
+      const rowCount = Math.min(8, Math.max(1, rows.length));
+      rows = normalizeGridRows(rows, rowCount, colCount);
+    }
+    gridEditorDraft = { profileId:p.id, rows };
+  }
+  return gridEditorDraft.rows;
+}
+
+function buildGridEditor(){
+  const wrap = el('div','gridwrap');
+  const sizeRow = el('div','gridsize-row');
+  const table = el('div','gridtable');
+  const pal = el('div','gridpal');
+  const feedback = el('div','gridfeedback');
+  const stateLine = el('div','gridstate');
+  const saveBtn = el('button','btn primary','Save &amp; Apply');
+  let selectedLetter = null;   // the "held" letter, if any — see the interaction-model note above
+
+  function rows(){ return currentGridRows(); }
+  function colCount(){ return rows()[0] ? rows()[0].length : 10; }
+
+  function placeAt(r,c,letter){
+    const rs = rows();
+    // Move semantics: clear every previous occurrence of this letter first,
+    // so placing an already-placed letter MOVES it rather than duplicating
+    // it — enforced here in the handler itself, not just by the validator.
+    for(let rr=0; rr<rs.length; rr++){
+      if(rs[rr].indexOf(letter)>=0) rs[rr] = rs[rr].split('').map(ch=>ch===letter?' ':ch).join('');
+    }
+    const arr = rs[r].split(''); arr[c]=letter; rs[r]=arr.join('');
+  }
+  function clearAt(r,c){
+    const rs = rows();
+    const arr = rs[r].split(''); const ch=arr[c]; arr[c]=' '; rs[r]=arr.join('');
+    return ch;
+  }
+
+  function onCellClick(r,c){
+    const rs = rows();
+    const existing = rs[r][c];
+    if(selectedLetter){
+      placeAt(r,c,selectedLetter);
+      selectedLetter=null;
+    } else if(existing && existing!==' '){
+      selectedLetter = clearAt(r,c);   // pick up: hold it, cell goes blank
+    }
+    paint();
+  }
+  function onPaletteClick(letter){
+    selectedLetter = (selectedLetter===letter) ? null : letter;
+    paint();
+  }
+
+  function paint(){
+    const rs = rows();
+    const v = ClackpadFieldMap.validateCustomGrid(rs);
+
+    // -- size inputs --
+    sizeRow.innerHTML='';
+    const rowLbl = el('label',null,'Rows'); const rowInp=document.createElement('input');
+    rowInp.type='number'; rowInp.min=1; rowInp.max=8; rowInp.value=rs.length;
+    rowInp.addEventListener('change', ()=>{
+      const n = Math.min(8, Math.max(1, parseInt(rowInp.value,10)||rs.length));
+      gridEditorDraft.rows = normalizeGridRows(rs, n, colCount());
+      selectedLetter=null; paint();
+    });
+    rowLbl.appendChild(rowInp); sizeRow.appendChild(rowLbl);
+    const colLbl = el('label',null,'Columns'); const colInp=document.createElement('input');
+    colInp.type='number'; colInp.min=1; colInp.max=14; colInp.value=colCount();
+    colInp.addEventListener('change', ()=>{
+      const n = Math.min(14, Math.max(1, parseInt(colInp.value,10)||colCount()));
+      gridEditorDraft.rows = normalizeGridRows(rs, rs.length, n);
+      selectedLetter=null; paint();
+    });
+    colLbl.appendChild(colInp); sizeRow.appendChild(colLbl);
+    if(selectedLetter){
+      const held = el('span','gridstate','Holding "'+selectedLetter+'" — click a cell to drop it.');
+      held.style.color='var(--accent2)';
+      sizeRow.appendChild(held);
+    }
+
+    // -- grid table --
+    table.innerHTML='';
+    rs.forEach((rowStr,r)=>{
+      const rowEl = el('div','gridr');
+      for(let c=0;c<rowStr.length;c++){
+        const ch = rowStr[c];
+        const filled = ch && ch!==' ';
+        const cell = el('button','gridcell'+(filled?' filled':' blank'), filled?ch:'');
+        cell.type='button';
+        cell.title = filled ? `${ch} — click to pick it up` : 'Empty — click to drop the held letter here';
+        cell.addEventListener('click', ()=>onCellClick(r,c));
+        rowEl.appendChild(cell);
+      }
+      table.appendChild(rowEl);
+    });
+
+    // -- A-Z palette --
+    pal.innerHTML='';
+    const placedSet = {};
+    rs.forEach(rowStr=>{ for(const ch of rowStr){ if(ch!==' ') placedSet[ch]=true; } });
+    for(let i=0;i<26;i++){
+      const L = String.fromCharCode(65+i);
+      const isPlaced = !!placedSet[L];
+      const btn = el('button','palkey'+(isPlaced?' placed':'')+(selectedLetter===L?' sel':''), L);
+      btn.type='button';
+      btn.title = isPlaced ? `${L} is already placed — click to move it` : `${L} is unplaced — click, then click a cell`;
+      btn.addEventListener('click', ()=>onPaletteClick(L));
+      pal.appendChild(btn);
+    }
+
+    // -- validity feedback + Save gating --
+    if(v.ok){
+      feedback.className='gridfeedback ok';
+      feedback.innerHTML='&#10003; All 26 letters placed';
+    } else {
+      feedback.className='gridfeedback bad';
+      feedback.textContent = v.reason;
+    }
+    saveBtn.disabled = !v.ok;
+
+    const isActive = CFG_layoutGeometryIsCustom();
+    stateLine.className='gridstate'+(isActive?' active':'');
+    stateLine.textContent = isActive
+      ? 'This grid is the ACTIVE layout.'
+      : 'Not active yet — Save below to switch Grid Geometry to Custom and apply this layout.';
+  }
+
+  function CFG_layoutGeometryIsCustom(){ return val('layout_geometry')==='custom'; }
+
+  saveBtn.addEventListener('click', ()=>{
+    const rs = rows();
+    const v = ClackpadFieldMap.validateCustomGrid(rs);
+    if(!v.ok) return;   // Save stays disabled for this case; defensive no-op anyway
+    const p = activeProfile();
+    p.values.custom_grid = JSON.stringify(rs);
+    p.values.layout_geometry = 'custom';
+    ClackpadProfiles.saveStore();
+    pushConfigToPreview();
+    showToast('Custom grid saved and applied.', 'ok');
+    renderApp();   // refresh the Grid Geometry picker + this panel's "active" state
+  });
+
+  paint();
+  wrap.appendChild(el('p','field-note',
+    'Build a custom physical key grid: set rows/columns, then click a letter below and click a cell to place it (click a filled cell to pick its letter back up). All 26 letters A-Z must be placed exactly once before Save unlocks.'));
+  wrap.appendChild(sizeRow);
+  wrap.appendChild(table);
+  wrap.appendChild(pal);
+  wrap.appendChild(feedback);
+  wrap.appendChild(stateLine);
+  wrap.appendChild(saveBtn);
+  return wrap;
+}
+
 function buildKeysPanel(){
   return [
-    section('Grid Geometry', [ fieldRow('Physical key grid','layout_geometry', pickerRow('layout_geometry', LAYOUT_GEOMETRY_OPTS)) ]),
+    section('Grid Geometry', [ fieldRow('Physical key grid','layout_geometry', pickerRow('layout_geometry', LAYOUT_GEOMETRY_OPTS, {onPick:()=>renderActivePanel()})) ]),
+    section('Grid Editor (Custom)', [ buildGridEditor() ]),
     section('Key Style', [ fieldRow('Letter keycap shape','key_style', pickerRow('key_style', KEY_STYLE_OPTS)) ]),
     section('Legend Style', [ fieldRow('Keycap legend','legend_style', pickerRow('legend_style', LEGEND_STYLE_OPTS)) ]),
     section('Shape & Size', [

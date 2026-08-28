@@ -64,6 +64,15 @@
  * `{id,art,x,y,scale,rot}` guess. studio.html's sticker editor uses the real
  * `{e,x,y,s,r}` shape.
  *
+ * PHASE 4 addition — custom_grid/customGrid (special codec: pref is a
+ * JSON-string of row-strings, CFG.customGrid is the parsed array) is wired
+ * through both Kotlin builders via the single KbConfig.customGridJson(p)
+ * accessor, the same lock-step discipline as layout_geometry above. Brings
+ * the live table to 134 rows / 132 distinct pref-backed rows (dictPacks'
+ * 3 rows still counted once). Also adds this file's own validateCustomGrid()
+ * — a byte-for-byte copy of keyboard.html's function of the same name (see
+ * that function's comment for why both copies must exist and must agree).
+ *
  * Addition beyond the design doc's literal code block: every row also
  * carries a `def` — the correct PREF-space default (verified against the
  * same Kotlin accessors, falling back to keyboard.html's own CFG default
@@ -107,6 +116,7 @@ window.ClackpadFieldMap = (function(){
     {pref:'land_split', cfg:'landSplit', kind:'float', def:1.0},
     {pref:'layout', cfg:'layout', kind:'string', def:'qwerty'},
     {pref:'layout_geometry', cfg:'layoutGeometry', kind:'string', def:'staggered'},
+    {pref:'custom_grid', cfg:'customGrid', kind:'special', def:''},
     {pref:'enter_action', cfg:'enterAction', kind:'string', def:'auto'},
     {pref:'punc_row', cfg:'puncRow', kind:'bool', def:false},
     {pref:'sym_row', cfg:'symRow', kind:'bool', def:false},
@@ -260,8 +270,47 @@ window.ClackpadFieldMap = (function(){
     dictPacks: {
       // reads/writes THREE prefs (dict_tech, dict_slang, dict_names) as one CSV-shaped concept; no CFG key of its own
       prefToCfg: (techBool, slangBool, namesBool)=> [techBool&&'tech', slangBool&&'slang', namesBool&&'names'].filter(Boolean).join(',')
+    },
+    // Phase 4 — the pref is a JSON-string of row-strings (see custom_grid's
+    // column in KbConfig.customGridJson()); CFG.customGrid is the parsed
+    // array itself. An unparsable/blank pref decodes to [] (validateCustomGrid
+    // below then rejects it, same as keyboard.html's activeCustomGrid()).
+    customGrid: {
+      prefToCfg: (raw)=>{ try{ return raw ? (JSON.parse(raw)||[]) : []; }catch(e){ return []; } },
+      cfgToPref: (arr)=> JSON.stringify(arr||[])
     }
   };
+
+  /* Phase 4 — validates a candidate custom grid: an array of row-strings, each
+   * character either an uppercase A-Z letter or a blank space (' '), with
+   * every one of the 26 letters required to appear EXACTLY once across the
+   * whole array. Returns {ok:true, missing:[]} or {ok:false, reason, missing}
+   * with a ready-to-display reason string (Studio's Grid Editor live feedback
+   * line renders it verbatim, e.g. "3 letters unplaced: J,Q,X").
+   *
+   * KEEP IN SYNC WITH keyboard.html's validateCustomGrid() — byte-for-byte
+   * identical on purpose. Studio cannot execute keyboard.html's inline
+   * <script> directly (it only talks to the live preview through
+   * applyConfig()), so this is Studio's own copy of the exact same check the
+   * real keyboard (and KbConfig.customGridJson() in Kotlin) runs before ever
+   * accepting a grid — the three must agree on every accept/reject decision.
+   */
+  function validateCustomGrid(rows){
+    if(!Array.isArray(rows) || rows.length===0) return {ok:false, reason:'no rows', missing:[...('ABCDEFGHIJKLMNOPQRSTUVWXYZ')]};
+    const seen={};
+    for(const r of rows){
+      if(typeof r!=='string') return {ok:false, reason:'row not a string', missing:[]};
+      for(const ch of r){
+        if(ch===' ') continue;
+        if(!/^[A-Z]$/.test(ch)) return {ok:false, reason:`invalid character "${ch}"`, missing:[]};
+        if(seen[ch]) return {ok:false, reason:`letter ${ch} appears more than once`, missing:[]};
+        seen[ch]=true;
+      }
+    }
+    const missing=[]; for(let i=0;i<26;i++){ const L=String.fromCharCode(65+i); if(!seen[L]) missing.push(L); }
+    if(missing.length) return {ok:false, reason:`${missing.length} letters unplaced: ${missing.join(',')}`, missing};
+    return {ok:true, missing:[]};
+  }
 
   function translatePrefsToCfg(prefs){
     const cfg = {};
@@ -310,5 +359,5 @@ window.ClackpadFieldMap = (function(){
     return d;
   }
 
-  return { PAIRS, SPECIAL_CODECS, translatePrefsToCfg, translateCfgToPrefs, defaultPrefs };
+  return { PAIRS, SPECIAL_CODECS, translatePrefsToCfg, translateCfgToPrefs, defaultPrefs, validateCustomGrid };
 })();
