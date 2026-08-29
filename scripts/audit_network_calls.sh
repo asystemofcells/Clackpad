@@ -49,6 +49,16 @@ pattern='HttpURLConnection|HttpsURLConnection|\.openConnection\(|\.openStream\(|
 #                        enter their own endpoint + key in Settings. Fires an
 #                        HttpURLConnection POST to that exact user-supplied
 #                        endpoint, only when the user taps an AI action.
+#   RemoteGif.kt      — user opt-in online GIF search, deliberately built to
+#                        the same "bring your own" shape as RemoteAi.kt above:
+#                        off by default, no key embedded in the app, and
+#                        `enabled()` requires BOTH gif_online_enabled AND a
+#                        user-supplied Tenor key before any request is made.
+#                        Local/imported GIFs remain the default and need no
+#                        network. Was missing from this list purely by
+#                        oversight, not by judgement — it shipped after the
+#                        list was written and the stale paths above meant the
+#                        omission never surfaced.
 #   SettingsActivity.kt — "Downloadable On-device Model" section. Off by
 #                        default (localmodel_url starts blank); requires the
 #                        user to paste a .task model URL AND tap "Download
@@ -68,11 +78,18 @@ pattern='HttpURLConnection|HttpsURLConnection|\.openConnection\(|\.openStream\(|
 #                        sites call NetworkIndicator.start()/stop() around
 #                        them. No code path in this file opens a connection
 #                        or touches any network API itself.
+# Paths are matched as substrings against each hit's full path, so they must
+# track the real package directory. They said com/clackpad/ime/ long after the
+# package became xyz/mdhv/clackpad/ — so NOTHING matched, every allowlisted
+# site reported as unallowlisted, and the guard failed on every run regardless
+# of what changed. A guard that is always red is a guard nobody reads, which
+# is the same as having none. Keep these in sync with the package.
 allowlist=(
-  "com/clackpad/ime/RemoteAi.kt"
-  "com/clackpad/ime/SettingsActivity.kt"
-  "com/clackpad/ime/NetworkAudit.kt"
-  "com/clackpad/ime/NetworkIndicator.kt"
+  "xyz/mdhv/clackpad/RemoteAi.kt"
+  "xyz/mdhv/clackpad/RemoteGif.kt"
+  "xyz/mdhv/clackpad/SettingsActivity.kt"
+  "xyz/mdhv/clackpad/NetworkAudit.kt"
+  "xyz/mdhv/clackpad/NetworkIndicator.kt"
 )
 
 is_allowlisted() {
