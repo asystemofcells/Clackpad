@@ -1,0 +1,5 @@
+Floating, resizable keyboard mode, and a typed-content recovery buffer so a
+mis-tap no longer costs you a paragraph.
+
+Dvorak and Colemak layouts, a recently-used emoji tray, adaptive touch
+calibration, and automatic reduced motion in Battery Saver.
