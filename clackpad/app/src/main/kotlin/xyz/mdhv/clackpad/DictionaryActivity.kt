@@ -215,6 +215,7 @@ class DictionaryActivity : Activity() {
             setPadding((18*d).toInt(), (8*d).toInt(), (18*d).toInt(), (18*d).toInt())
         }
         body.addView(searchField(d))
+        body.addView(languagePicker(d))
         resultsHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(resultsHolder)
 
@@ -386,7 +387,8 @@ class DictionaryActivity : Activity() {
         renderLoading()
         val ctx = applicationContext
         Thread {
-            val entry = Dict.lookup(ctx, query)
+            val lang = dictLang()
+            val entry = MultiLangDict.lookup(ctx, query, lang)
             main.post {
                 if (epoch != searchEpoch) return@post   // superseded by a newer query
                 if (entry != null) {
@@ -395,6 +397,7 @@ class DictionaryActivity : Activity() {
                     refreshReviewBadge()
                     ClackpadWidgetProvider.refreshAllAsync(ctx)
                     renderEntry(entry, query)
+                    appendReadingAndStrokes(ctx, entry.word, lang)
                 } else {
                     renderNotFound(query)
                 }
@@ -648,6 +651,117 @@ class DictionaryActivity : Activity() {
     /** An ImageView showing a (Streamline) vector drawable, tinted [color] — same
      *  helper as SettingsActivity.iconView, duplicated rather than shared since
      *  this screen has no dependency on SettingsActivity otherwise. */
+    // ── Dictionary language ──────────────────────────────────────────────────
+    // Reads the same "dict_lang" pref the keyboard's Define tab writes through
+    // AndroidBridge.setDictLang, so the two screens always agree on which
+    // language you are looking words up in.
+    //
+    // Deliberately NOT the lang2 pref. lang2 means "the other language I type
+    // in" and feeds autocorrect and the suggestion strip; this means "the
+    // language of the word I am looking up". They are genuinely different
+    // questions — you can type English and look up 漢字 — and lang2's code list
+    // is only the eleven Latin-script languages glide typing can aim at.
+    private fun dictLang(): String =
+        getSharedPreferences("clackpad", MODE_PRIVATE).getString("dict_lang", MultiLangDict.ENGLISH)
+            ?: MultiLangDict.ENGLISH
+
+    private fun setDictLang(code: String) {
+        getSharedPreferences("clackpad", MODE_PRIVATE).edit().putString("dict_lang", code).apply()
+    }
+
+    /** Horizontally scrolling chip row, one per bundled language, labelled in
+     *  the language's own name — someone hunting for Japanese scans for 日本語,
+     *  not "Japanese". Switching re-runs whatever is already in the box. */
+    private fun languagePicker(d: Float): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (4*d).toInt(), 0, (8*d).toInt())
+        }
+        val chips = HashMap<String, TextView>()
+        fun paint(active: String) {
+            for ((code, tv) in chips) {
+                val on = code == active
+                tv.setTextColor(if (on) Color.WHITE else SUB)
+                tv.background = GradientDrawable().apply {
+                    cornerRadius = 14*d
+                    setColor(if (on) ACCENT else Color.parseColor("#22FFFFFF"))
+                }
+            }
+        }
+        for (lang in MultiLangDict.LANGS) {
+            val tv = TextView(this).apply {
+                text = lang.native; textSize = 13f
+                setPadding((12*d).toInt(), (6*d).toInt(), (12*d).toInt(), (6*d).toInt())
+                isClickable = true
+                setOnClickListener {
+                    if (dictLang() == lang.code) return@setOnClickListener
+                    setDictLang(lang.code)
+                    paint(lang.code)
+                    val q = searchBox?.text?.toString().orEmpty()
+                    if (q.isNotBlank()) performLookup(q.trim())
+                }
+            }
+            chips[lang.code] = tv
+            row.addView(tv, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = (8*d).toInt() })
+        }
+        paint(dictLang())
+        return HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        }
+    }
+
+    /** Reading line (kana / tone-marked pinyin) plus a stroke-order diagram for
+     *  each ideograph in the headword. Appended after [renderEntry] rather than
+     *  folded into it so the English path renders byte-identically to before.
+     *
+     *  A character with no bundled stroke data gets an explicit note: Chinese
+     *  coverage is partial (KanjiVG is a Japanese corpus) and that must read as
+     *  a known gap, not as a broken screen. */
+    private fun appendReadingAndStrokes(ctx: Context, word: String, lang: String) {
+        val holder = resultsHolder ?: return
+        val d = d()
+        val reading = MultiLangDict.reading(ctx, word, lang)
+        if (reading.isNotEmpty()) {
+            holder.addView(TextView(this).apply {
+                text = reading; textSize = 15f; setTextColor(SUB)
+                setPadding(0, 0, 0, (8*d).toInt())
+            })
+        }
+        var drewStrokes = false
+        val chars = word.filter { isIdeograph(it) }.take(4)
+        for (ch in chars) {
+            val paths = MultiLangDict.strokes(ctx, ch.toString())
+            if (paths == null) {
+                holder.addView(TextView(this).apply {
+                    text = "No stroke data for $ch"; textSize = 13f; setTextColor(SUB)
+                    setPadding(0, (4*d).toInt(), 0, (4*d).toInt())
+                })
+            } else {
+                drewStrokes = true
+                holder.addView(StrokeOrderView(this, paths).apply {
+                    layoutParams = LinearLayout.LayoutParams((150*d).toInt(), (150*d).toInt())
+                        .apply { topMargin = (6*d).toInt(); bottomMargin = (10*d).toInt() }
+                })
+            }
+        }
+        // Required on every dictionary screen, not just in About — see
+        // MultiLangDict.sourceLine.
+        holder.addView(TextView(this).apply {
+            text = MultiLangDict.sourceLine(lang) +
+                if (drewStrokes) "\n" + MultiLangDict.STROKE_SOURCE else ""
+            textSize = 10.5f; setTextColor(SUB)
+            setPadding(0, (14*d).toInt(), 0, (6*d).toInt())
+        })
+    }
+
+    private fun isIdeograph(c: Char): Boolean {
+        val v = c.code
+        return (v in 0x4E00..0x9FFF) || (v in 0x3400..0x4DBF) || (v in 0xF900..0xFAFF)
+    }
+
     private fun iconView(resName: String, sizeDp: Int, color: Int, d: Float): ImageView {
         val id = resources.getIdentifier(resName, "drawable", packageName)
         return ImageView(this).apply {

@@ -67,3 +67,12 @@ web-config/verification-p3/
 # same reasoning as verification-p1/ above.
 web-config/verification-p4/
 web-config/verification-dict/
+
+# Multilingual dictionary Playwright verification (screenshots + the local
+# playwright symlink) — local proof-of-work only, same reasoning as
+# verification-p1/ above.
+web-config/verification-dict-multi/
+
+# Upstream download cache for scripts/build_multilang_dict.sh — gigabytes of
+# third-party source archives, re-fetchable at any time, never committed.
+build/mldict-cache/

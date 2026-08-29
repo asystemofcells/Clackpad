@@ -4727,6 +4727,31 @@ class SettingsActivity : Activity() {
      * port is a derivative work, so the notice is reproduced verbatim and in
      * full here — same treatment as the WordNet notice below.
      */
+    /**
+     * Multilingual dictionary / stroke-order attribution.
+     *
+     * EDRDG's licence is explicit that a smartphone app incorporating the data
+     * must acknowledge it "in an 'About' or similar page/screen", and separately
+     * that an on-screen dictionary display must carry the acknowledgement on each
+     * screen (that second one is handled by MultiLangDict.sourceLine, which the
+     * Dictionary screen renders at the foot of every result). It also requires a
+     * documented procedure for updating the data at least monthly —
+     * scripts/build_multilang_dict.sh is that procedure. See NOTICE.md.
+     */
+    private val MLDICT_NOTICE = """
+        Japanese dictionary data is from JMdict/KANJIDIC2, Copyright (C) James
+        William BREEN and The Electronic Dictionary Research and Development
+        Group, used under CC BY-SA 4.0. Chinese data is from CC-CEDICT, used
+        under CC BY-SA 4.0. Stroke-order graphics are from KanjiVG, Copyright
+        (C) Ulrich Apel, used under CC BY-SA 3.0. German, French, Italian,
+        Spanish, Korean and Arabic data is extracted from Wiktionary via
+        Wiktextract, used under CC BY-SA 4.0.
+
+        All of this data is bundled in the app and used entirely offline.
+        Share-alike applies to these data files, which remain available under
+        their original licences.
+    """.trimIndent()
+
     private val FSRS_NOTICE = """
         MIT License
 
@@ -4845,6 +4870,18 @@ class SettingsActivity : Activity() {
         add(hint("Wordbook review scheduling uses FSRS-6, ported from the MIT-licensed py-fsrs reference implementation.", d))
         add(stepLink("FSRS — Open Spaced Repetition", "https://github.com/open-spaced-repetition/py-fsrs", d))
         add(hint(FSRS_NOTICE, d))
+
+        // Multilingual dictionary + stroke order. EDRDG's licence requires the
+        // acknowledgement in an About screen specifically, on top of the
+        // per-screen source line the Dictionary itself shows; the other corpora
+        // are CC BY-SA and want attribution too. Full texts in NOTICE.md.
+        add(hint("Dictionary lookup for German, French, Italian, Spanish, Japanese, " +
+                 "Korean, Chinese and Arabic uses bundled, offline data:", d))
+        add(stepLink("JMdict & KANJIDIC2 — EDRDG (CC BY-SA 4.0)", "https://www.edrdg.org/edrdg/licence.html", d))
+        add(stepLink("CC-CEDICT — MDBG (CC BY-SA 4.0)", "https://www.mdbg.net/chinese/dictionary?page=cc-cedict", d))
+        add(stepLink("KanjiVG — Ulrich Apel (CC BY-SA 3.0)", "https://kanjivg.tagaini.net", d))
+        add(stepLink("Wiktionary via Wiktextract (CC BY-SA 4.0)", "https://kaikki.org", d))
+        add(hint(MLDICT_NOTICE, d))
 
         add(sectionHeader("Links", d))
         add(stepLink("Website: mdhv.xyz", "https://mdhv.xyz", d))
@@ -7498,6 +7535,36 @@ class SettingsActivity : Activity() {
             assets.open("defs/$letter.txt"))
     }
 
+    /** One file of the bundled multilingual dictionary / stroke-order data, for
+     *  the live preview. Same strict whitelist as HorizKeebService's copy —
+     *  anything not matching 404s here rather than returning null, because null
+     *  means "go to the real network" and would turn a bad path into a genuine
+     *  DNS lookup of dict.clackpad.local. */
+    private fun mlDictResponse(path: String): android.webkit.WebResourceResponse {
+        val notFound = {
+            android.webkit.WebResourceResponse(
+                "text/plain", "utf-8", 404, "Not Found",
+                mapOf("Access-Control-Allow-Origin" to "*"),
+                java.io.ByteArrayInputStream(ByteArray(0)))
+        }
+        val parts = path.split('/')
+        if (parts.size != 2) return notFound()
+        val (lang, file) = parts
+        if (lang !in MultiLangDict.ASSET_DIRS) return notFound()
+        val mime = when {
+            file == "index.json" -> "application/json"
+            file.matches(Regex("^s\\d{2}\\.txt$")) -> "text/plain"
+            lang == "words" && file.matches(Regex("^[a-z_]{2,5}\\.txt$")) -> "text/plain"
+            else -> return notFound()
+        }
+        return runCatching {
+            android.webkit.WebResourceResponse(
+                mime, "utf-8", 200, "OK",
+                mapOf("Access-Control-Allow-Origin" to "*"),
+                assets.open("mldict/$lang/$file"))
+        }.getOrElse { notFound() }
+    }
+
     private fun toast(msg: String) =
         android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
 
@@ -7592,6 +7659,12 @@ class SettingsActivity : Activity() {
                         if (p.startsWith("/defs/")) {
                             val letter = p.removePrefix("/defs/").removeSuffix(".txt")
                             return runCatching { defsShardResponse(letter) }.getOrNull()
+                        }
+                        // Multilingual dictionary + stroke order, so the live
+                        // preview's Dictionary tab behaves like the real keyboard
+                        // instead of 404ing every non-English lookup.
+                        if (p.startsWith("/ml/")) {
+                            return runCatching { mlDictResponse(p.removePrefix("/ml/")) }.getOrNull()
                         }
                         return runCatching { dictFullResponse() }.getOrNull()
                     }

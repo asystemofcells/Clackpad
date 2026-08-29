@@ -1834,6 +1834,19 @@ class HorizKeebService : InputMethodService() {
             e.apply()
         }
 
+        /** Persist the Dictionary tab's lookup language.
+            
+            Deliberately a separate pref from lang2: lang2 is "the other language
+            I type in" and drives autocorrect/suggestions, while this is "the
+            language of the word I am looking up". Someone types English and
+            looks up 漢字 all day; folding them together would either pour hanzi
+            into the suggestion word list or cap lookup at the Latin scripts. */
+        @JavascriptInterface
+        fun setDictLang(v: String) {
+            if (v !in MultiLangDict.LANGS.map { it.code }.toSet()) return
+            prefs().edit().putString("dict_lang", v).apply()
+        }
+
         /** The last non-off second language, for the spacebar toggle-back. */
         @JavascriptInterface
         fun lastLang2(): String = prefs().getString("lang2_last", "") ?: ""
@@ -4560,6 +4573,47 @@ class HorizKeebService : InputMethodService() {
             assets.open("defs/$letter.txt"))
     }
 
+    /** One file of the bundled multilingual dictionary / stroke-order data
+     *  (mldict/<lang>/{index.json,sNN.txt}, from the Shared-Libraries-asoc
+     *  submodule -- see scripts/build_multilang_dict.sh).
+     *
+     *  Same shape and same reasoning as [defsShardResponse]: a lookup pulls one
+     *  ~420 KB shard, not the whole corpus. The English corpus can shard on the
+     *  headword's first letter; CJK/Hangul/Arabic cannot, so those shards are
+     *  contiguous code-unit-ordered ranges and index.json carries the boundary
+     *  list the client binary-searches.
+     *
+     *  The path is matched against a strict whitelist rather than reflected into
+     *  assets.open(). Anything else 404s here instead of returning null, because
+     *  a null from shouldInterceptRequest means "go to the real network" -- which
+     *  would turn a malformed path into an actual DNS lookup of
+     *  dict.clackpad.local and breach the no-egress rule. */
+    private fun mlDictResponse(path: String): android.webkit.WebResourceResponse {
+        val notFound = {
+            android.webkit.WebResourceResponse(
+                "text/plain", "utf-8", 404, "Not Found",
+                mapOf("Access-Control-Allow-Origin" to "*"),
+                java.io.ByteArrayInputStream(ByteArray(0)))
+        }
+        // "<lang>/<file>" only: no nesting, no traversal, no absolute paths.
+        val parts = path.split('/')
+        if (parts.size != 2) return notFound()
+        val (lang, file) = parts
+        if (lang !in MultiLangDict.ASSET_DIRS) return notFound()
+        val mime = when {
+            file == "index.json" -> "application/json"
+            file.matches(Regex("^s\\d{2}\\.txt$")) -> "text/plain"
+            lang == "words" && file.matches(Regex("^[a-z_]{2,5}\\.txt$")) -> "text/plain"
+            else -> return notFound()
+        }
+        return runCatching {
+            android.webkit.WebResourceResponse(
+                mime, "utf-8", 200, "OK",
+                mapOf("Access-Control-Allow-Origin" to "*"),
+                assets.open("mldict/$lang/$file"))
+        }.getOrElse { notFound() }
+    }
+
     private fun pushBattery() {
         if ((prefs().getString("caps_mode", "battery") ?: "battery") != "battery") return
         runCatching {
@@ -4886,6 +4940,10 @@ class HorizKeebService : InputMethodService() {
                         if (p.startsWith("/defs/")) {
                             val letter = p.removePrefix("/defs/").removeSuffix(".txt")
                             return runCatching { defsShardResponse(letter) }.getOrNull()
+                        }
+                        // Multilingual dictionary + stroke order, bundled the same way.
+                        if (p.startsWith("/ml/")) {
+                            return runCatching { mlDictResponse(p.removePrefix("/ml/")) }.getOrNull()
                         }
                         return runCatching { dictFullResponse() }.getOrNull()
                     }
@@ -5277,6 +5335,7 @@ class HorizKeebService : InputMethodService() {
         val aiComplete   = p.getBoolean("ai_complete", false)
         val gifOnline    = RemoteGif.enabled(p)
         val lang2        = (p.getString("lang2", "off") ?: "off")
+        val dictLang     = (p.getString("dict_lang", "en") ?: "en")
         // Quick-pull reveal style, on-device vernacular learning, opt-in status
         // glyphs and the trackpad click-button mode. These reached KbConfig's
         // PREVIEW json but never this one, so the Settings preview honoured them
@@ -5347,7 +5406,7 @@ class HorizKeebService : InputMethodService() {
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","oneHandGesture":$oneHandGesture,"altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems",""" +
             """"portCursor":"$portCursor","joyStyle":"$joyStyle","quickPullFx":"$quickPullFx","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"editIcon":$editIcon,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","holoTpadDiscreet":$holoTpadDiscreet,"legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"reducedMotion":$reducedMotion,"smartPaste":$smartPaste,"inlineCalc":$inlineCalc,"autoIndent":$autoIndent,"smartChips":$smartChips,"colorBlindSim":"none","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,"gifOnlineEnabled":$gifOnline,""" +
-            """"codeMode":$currentCodeMode,"lang2":"$lang2","vernacular":$vernacular,"vernPairs":$vernPairs,"stateGlyphs":$stateGlyphs,"tpClickMode":"$tpClickMode","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,"clipExpiry":"$clipExpiry",""" +
+            """"codeMode":$currentCodeMode,"lang2":"$lang2","dictLang":"$dictLang","vernacular":$vernacular,"vernPairs":$vernPairs,"stateGlyphs":$stateGlyphs,"tpClickMode":"$tpClickMode","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,"clipExpiry":"$clipExpiry",""" +
             """"localProofread":$localProof,"touchCal":$touchCal,"recoveryWindow":"$recoveryWin",""" +
             """"voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode","navBarLayout":"$navBarLayout","navFixedTabs":$navFixedTabs,"speechEcho":"$speechEcho","translateLang":"$translateLang","autoTranslate":"$autoTranslate",""" +
             // P8 — deliberately the RUNTIME floatActive, not the float_mode pref:
