@@ -171,3 +171,44 @@ downloads it (see `SettingsActivity.confirmAndDownload`).
 
 - **Streamline "Sharp"** — https://streamlinehq.com — CC BY 4.0
 - **Lucide** — https://lucide.dev — CC BY 4.0 (ISC for the icon set)
+
+---
+
+## FSRS (Free Spaced Repetition Scheduler)
+
+Wordbook flashcard scheduling
+(`clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/Fsrs.kt`) is a hand port of
+**FSRS-6** from the MIT-licensed reference implementation
+[`open-spaced-repetition/py-fsrs`](https://github.com/open-spaced-repetition/py-fsrs)
+v6.3.2, including its published 21 default parameters. A port is a derivative
+work, so MIT's requirement that the notice appear "in all copies or substantial
+portions of the Software" applies here exactly as it would to a vendored copy;
+the notice is reproduced verbatim and in full below.
+
+Ported from py-fsrs (MIT) only. Deliberately **not** from `ankitects/anki` or
+`ankidroid/Anki-Android`, which are AGPL-3.0 / GPL-3.0 — see the provenance
+block at the top of `Fsrs.kt`.
+
+```
+MIT License
+
+Copyright (c) 2022 Open Spaced Repetition
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

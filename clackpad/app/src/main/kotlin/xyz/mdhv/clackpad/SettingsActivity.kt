@@ -608,10 +608,11 @@ class SettingsActivity : Activity() {
         SearchEntry("ai", "Bring your own AI", "Bring Your Own AI", "llm api remote model gpt claude custom rewrite"),
         SearchEntry("ai", "On-device model", "Downloadable On-device Model", "local llm download gemma offline private"),
         SearchEntry("advanced", "Keep keyboard open", "Keep Keyboard Open", "perpetual always show stay dismiss collapse hide never auto-hide"),
+        SearchEntry("advanced", "Wordbook Review", "Wordbook Review", "review flashcards spaced repetition srs fsrs wordbook vocabulary daily limit new cards leitner study"),
         SearchEntry("advanced", "Backup and restore", "Backup & Restore", "export import settings save transfer config json"),
         SearchEntry("advanced", "Clackpad Pro", "Clackpad Pro", "purchase unlock premium buy upgrade billing"),
         SearchEntry("about", "About Clackpad", null, "version links privacy policy website contact apps"),
-        SearchEntry("about", "Licenses & Attribution", "Licenses & Attribution", "licenses attribution wordnet princeton credits open source dictionary thesaurus"),
+        SearchEntry("about", "Licenses & Attribution", "Licenses & Attribution", "licenses attribution wordnet princeton credits open source dictionary thesaurus fsrs spaced repetition mit open spaced repetition"),
         // "dictionary" isn't one of SECTIONS — it's a whole separate Activity — so
         // searchResultRow special-cases this id to launch DictionaryActivity instead
         // of calling showSection.
@@ -4485,6 +4486,26 @@ class SettingsActivity : Activity() {
             recreate()
         })
 
+        add(sectionHeader("Wordbook Review", d,
+            "Words you look up in the Dictionary join your Wordbook and come back as flashcards, scheduled by FSRS-6 — the same spaced-repetition algorithm serious vocabulary learners use. It learns each word's own forgetting curve from how you grade it, so you see hard words often and easy ones rarely."))
+        add(carSelect("New words per day", Wordbook.KEY_NEW_LIMIT, Wordbook.DEFAULT_NEW_LIMIT.toString(), listOf(
+            Opt("5","5", seg = "5"),
+            Opt("10","10", seg = "10"),
+            Opt("20","20", seg = "20"),
+            Opt("40","40", seg = "40"),
+            Opt("0","No limit", seg = "∞")
+        ), d, "How many words you've never reviewed before Review will introduce in a day. Every new word becomes a review you owe on every following day, so a small daily number is what keeps the deck sustainable — 20 is a good default."))
+        add(carSelect("Reviews per day", Wordbook.KEY_REVIEW_LIMIT, Wordbook.DEFAULT_REVIEW_LIMIT.toString(), listOf(
+            Opt("50","50", seg = "50"),
+            Opt("100","100", seg = "100"),
+            Opt("200","200", seg = "200"),
+            Opt("500","500", seg = "500"),
+            Opt("0","No limit", seg = "∞")
+        ), d, "A ceiling on cards already due, so a week away doesn't greet you with a wall of hundreds. Anything over the limit simply waits for tomorrow — nothing is skipped or lost."))
+        add(linkAction("Open Review", d) {
+            startActivity(Intent(this, ReviewActivity::class.java))
+        })
+
         add(sectionHeader("Backup & Restore", d))
         add(linkAction("Save configuration to file", d) { exportConfig() })
         add(linkAction("Load configuration from file", d) { importConfigPick() })
@@ -4699,6 +4720,37 @@ class SettingsActivity : Activity() {
      * licence to use Princeton's name in the Play listing or any marketing copy,
      * which the same paragraph forbids.
      */
+    /**
+     * FSRS-6 (`Fsrs.kt`) is a hand port of the MIT-licensed py-fsrs reference
+     * implementation. MIT requires the copyright notice and permission notice
+     * be included in all copies or substantial portions of the Software, and a
+     * port is a derivative work, so the notice is reproduced verbatim and in
+     * full here — same treatment as the WordNet notice below.
+     */
+    private val FSRS_NOTICE = """
+        MIT License
+
+        Copyright (c) 2022 Open Spaced Repetition
+
+        Permission is hereby granted, free of charge, to any person obtaining a copy
+        of this software and associated documentation files (the "Software"), to deal
+        in the Software without restriction, including without limitation the rights
+        to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+        copies of the Software, and to permit persons to whom the Software is
+        furnished to do so, subject to the following conditions:
+
+        The above copyright notice and this permission notice shall be included in all
+        copies or substantial portions of the Software.
+
+        THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+        IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+        FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+        AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+        LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+        OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+        SOFTWARE.
+    """.trimIndent()
+
     private val WORDNET_NOTICE = """
         WordNet Release 3.0
 
@@ -4790,6 +4842,9 @@ class SettingsActivity : Activity() {
         add(hint("Word meanings, synonyms and antonyms come from Princeton WordNet 3.0.", d))
         add(stepLink("WordNet — Princeton University", "https://wordnet.princeton.edu", d))
         add(hint(WORDNET_NOTICE, d))
+        add(hint("Wordbook review scheduling uses FSRS-6, ported from the MIT-licensed py-fsrs reference implementation.", d))
+        add(stepLink("FSRS — Open Spaced Repetition", "https://github.com/open-spaced-repetition/py-fsrs", d))
+        add(hint(FSRS_NOTICE, d))
 
         add(sectionHeader("Links", d))
         add(stepLink("Website: mdhv.xyz", "https://mdhv.xyz", d))

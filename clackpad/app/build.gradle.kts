@@ -51,6 +51,15 @@ android {
     // directory empty and the graph screen renders blank.
     sourceSets["main"].assets.srcDir("../../shared-libraries/word-graph/assets")
 
+    // The multilingual dictionary + KanjiVG stroke-order data (mldict/) rides in
+    // the same submodule for the same reasons as word-graph above: it is ~46 MB
+    // of generated data with no code in it, an asset source-set keeps it out of
+    // the AGP version lockstep entirely, and Android merges it into the APK so
+    // HorizKeebService's dict.clackpad.local interceptor and DictionaryActivity's
+    // AssetManager reach it exactly like the English defs/ shards they sit
+    // beside. Regenerate with scripts/build_multilang_dict.sh, never by hand.
+    sourceSets["main"].assets.srcDir("../../shared-libraries/multilang-dict/assets")
+
     buildFeatures {
         aidl = true          // Shizuku user-service interface
         buildConfig = true   // CLACKPAD_DEBUG_METRICS flag (P0.2)
@@ -198,4 +207,15 @@ dependencies {
     // JUnit4 run needs nothing more than this one test-scoped dependency —
     // no Robolectric, no instrumentation, no emulator.
     testImplementation("junit:junit:4.13.2")
+
+    // TEST SCOPE ONLY — never packaged into the APK. The Wordbook's
+    // SharedPreferences-JSON -> SQLite migration parses the legacy blob with
+    // org.json, and org.json in the unit-test `android.jar` is a stub whose
+    // every method throws "not mocked". Putting the real (public-domain)
+    // reference implementation on the *test* classpath lets
+    // WordbookMigrationTest run the actual conversion over a realistic old
+    // blob instead of a hand-mocked stand-in. At runtime the app keeps using
+    // the platform's own org.json exactly as before — this adds nothing to
+    // the shipped app and no new runtime capability of any kind.
+    testImplementation("org.json:json:20240303")
 }
