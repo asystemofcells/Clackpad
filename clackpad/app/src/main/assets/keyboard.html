@@ -1917,6 +1917,36 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpdef-ant{padding:11px 20px;border-radius:14px;background:rgba(255,255,255,.05);
   color:#a9a6b4;font-size:28px;}
 .cpdef-empty{padding:40px 0 46px;text-align:center;color:#8b8796;font-size:30px;line-height:1.45;}
+
+/* ── Dictionary landing: ambient parallax word field ──────────────────────────
+   The Define tab's empty state is a slow drift of real dictionary words rather
+   than one line of grey copy. Three visual cues — size, speed and opacity — are
+   all lerped from ONE hidden per-word variable (`depth`, 0 = far … 1 = near),
+   and that coupling is the whole illusion: a word that is merely bigger reads
+   as "large text", a word that is merely faster reads as "hurrying", and a word
+   that is merely dimmer reads as "faded". Only when all three move together
+   does the eye stop seeing a flat plane of animated spans and start seeing
+   objects sitting at different distances. So none of the three is ever rolled
+   independently — see startDefineDrift().
+   Colour: this sheet already hardcodes its own palette (.cpdef-gloss,
+   .cpdef-empty, .cpdef-ant …) instead of deriving from the case colourway
+   tokens, so the field follows the same convention with a warm cream over the
+   panel's near-black. It is exposed as --cpdrift (an RGB triplet, like the
+   --qg-* tokens) so a future theme hook has exactly one place to override. */
+.cpdef-drift{position:absolute;inset:0;overflow:hidden;pointer-events:none;
+  --cpdrift:232,213,183;contain:layout paint style;}
+.cpdef-dw{position:absolute;left:0;top:0;white-space:nowrap;color:rgb(var(--cpdrift));
+  letter-spacing:.01em;will-change:transform,opacity;}
+/* The occasional speck between the words — same physics, no glyph. */
+.cpdef-dw.dot{border-radius:50%;background:rgb(var(--cpdrift));}
+/* The invitation still has to be readable, so it sits ON TOP of the field:
+   same cream (one composition, not a label pasted over a screensaver) with a
+   black glow behind it so a bright near-field word passing underneath can
+   never swallow the sentence. */
+.cpdef-driftcopy{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);
+  pointer-events:none;text-align:center;padding:0 30px;
+  color:rgba(var(--cpdrift),.90);font-size:31px;line-height:1.5;
+  text-shadow:0 0 30px #000,0 0 16px #000,0 0 6px #000;}
 .cpdef-spin{padding:46px 0;text-align:center;color:#8b8796;font-size:29px;}
 
 /* Voice: concentric sonar rings behind a big mic. Rings are explicit circles
@@ -3055,6 +3085,9 @@ function motionReduced(){ return OS_REDUCED_MOTION || !!CFG.reducedMotion; }
 function applyReducedMotionState(){
   document.documentElement.classList.toggle('reduce-motion', motionReduced());
   if(motionReduced() && chinTipTimer){ clearInterval(chinTipTimer); chinTipTimer=null; }
+  // Same contract for the Define tab's drift field: the words stay where they
+  // are (startDefineDrift already laid them out), the loop just stops.
+  if(motionReduced()) stopDefineDrift();
   if(typeof updateCapsBar==='function') updateCapsBar();   // re-evaluate the inline-styled battery pulse
 }
 function setReducedMotion(on){
@@ -10879,6 +10912,7 @@ function showClipboard(){
 }
 function hideClipboard(){
   if(clipPanelEl) clipPanelEl.classList.remove('show');
+  stopDefineDrift();   // the panel is off screen; nothing may keep animating behind it
   revealedClipIds=new Set();   // P2.2 — re-mask everything the next time the panel opens
   revealedRecoveryIds=new Set();   // P8.1 — same, for recovered-text cards
   // P2.3 — search/category/mini-keyboard state is likewise panel-session-only.
@@ -10886,6 +10920,11 @@ function hideClipboard(){
 }
 function buildClipboard(){
   if(!clipPanelEl) return;
+  // Every tab switch and every panel rebuild lands here and blows away
+  // clipBodyEl's contents, so this is the single choke point that guarantees
+  // the Define landing's rAF loop dies with the DOM it was animating — and
+  // that re-opening the tab can never leave two loops running at once.
+  stopDefineDrift();
   sizeClipPanel();
   clipPanelEl.innerHTML='';
   const body=document.createElement('div'); body.className='cpclip-body'; clipBodyEl=body;
@@ -11010,6 +11049,238 @@ function buildClipboard(){
   renderClipTab();
 }
 
+/* ── Dictionary landing: parallax word drift ───────────────────────────────────
+   Ambient background texture for the Define tab's empty state — words from the
+   app's own lexicon drifting slowly across a near-black field at several
+   apparent distances.
+
+   THE DEPTH MODEL. Every word carries one hidden number, `d` (0 = far away,
+   1 = right up against the glass), and size, drift speed and opacity are all
+   linear interpolations of that same `d`:
+
+       size    SZ_MIN → SZ_MAX     nearer words are physically larger
+       speed   SPD_MIN → SPD_MAX   nearer words sweep past faster (parallax)
+       opacity OP_MIN → OP_MAX     farther words sit further into the haze
+
+   They are deliberately never rolled independently. Randomising them
+   separately produces a field that reads as "assorted animated text" — the
+   brain has no consistent cue to bind size to distance, so it just sees noise.
+   Coupled to one axis, the three cues corroborate each other and the flat
+   plane resolves into depth. The speed ratio matters most: a ~2.6× spread
+   between the nearest and farthest layer is what makes the near words visibly
+   overtake the far ones, which is the actual parallax.
+
+   Sizes are in the 1637-unit logical canvas (see KBW), where the sheet's own
+   body copy is ~31 units — so the range below is roughly 0.8× to 2.1× body
+   text, the same spread as the reference design.
+
+   Density is deliberately low. This is meant to read as calm and meditative,
+   and the empty space between the words is doing as much work as the words. */
+const DRIFT_POOL=11;         // reused nodes; never grows, nothing is created per frame
+const DRIFT_SZ_MIN=25, DRIFT_SZ_MAX=66;      // canvas units
+const DRIFT_SPD_MIN=16, DRIFT_SPD_MAX=42;    // canvas units per second
+const DRIFT_OP_MIN=0.20, DRIFT_OP_MAX=0.72;
+// Every Nth pool SLOT is a speck rather than a word. Rolling this per respawn
+// instead let an unlucky draw turn most of the field into dots at once (7 of 11
+// in one observed run); pinning it to the slot keeps the composition fixed —
+// always a couple of specks, always the rest words — while the words, depths
+// and paths behind them stay fully random.
+const DRIFT_DOT_EVERY=5;
+let driftRaf=0;
+
+/** Cancel the landing animation. Safe to call when nothing is running, and
+ *  called from EVERY path that can take the field off screen — a leaked rAF
+ *  loop behind a closed panel would burn battery all day on a resident IME. */
+function stopDefineDrift(){
+  if(driftRaf){ cancelAnimationFrame(driftRaf); driftRaf=0; }
+}
+
+/* WORDS_EXT (and the bundled full dictionary behind it) are raw web-corpus
+   frequency lists, so the common ranks contain a handful of words nobody wants
+   idling on a landing screen in front of whoever is looking over their
+   shoulder. The typing path doesn't care — it only ever surfaces these when the
+   user typed them — but this one decorates the UI unprompted, so it needs its
+   own small exclusion list. */
+const DRIFT_SKIP=new Set(('fuck fucking fucked shit shitty bitch bitches cunt cock cocks dick dicks '+
+  'porn porno pussy tits boobs anal fetish slut whore nude nudes naked sexy sluts xxx erotic '+
+  'penis vagina orgasm horny milf hentai rape nazi hitler').split(' '));
+/** Words for the field. ACTIVE_WORDS is frequency-ordered in BOTH of its
+ *  states — the bundled BASE_WORDS bootstrap list AND the 118k full dictionary
+ *  that replaces it once loadFullDict() lands — so a rank window picks the same
+ *  character of word either way and the landing never has to wait on (or
+ *  degrade because of) the lazy dictionary fetch. The window skips the first
+ *  few dozen ranks because "the/of/and" read as noise rather than as words,
+ *  and the length filter drops both stopwords and unpronounceable long tail. */
+function driftWordPool(){
+  const src=(typeof ACTIVE_WORDS!=='undefined'&&ACTIVE_WORDS.length)?ACTIVE_WORDS:[];
+  const out=[]; const top=Math.min(src.length,2600);
+  for(let i=60;i<top;i++){
+    const w=src[i];
+    if(w.length>=4 && w.length<=10 && /^[a-z]+$/.test(w) && !DRIFT_SKIP.has(w)) out.push(w);
+  }
+  // Should never happen (BASE_WORDS is compiled into the page), but a landing
+  // screen with nothing on it is a worse failure than a short fixed list.
+  return out.length>=24 ? out : ['language','meaning','define','synonym','origin','sense','phrase','lexicon'];
+}
+
+/** Build the drift field inside `host` and start it. Under reduced motion the
+ *  same field is laid out once and left completely still — no loop is armed. */
+function startDefineDrift(host){
+  stopDefineDrift();
+  const stage=document.createElement('div'); stage.className='cpdef-drift';
+  host.appendChild(stage);
+  const pool=driftWordPool();
+  // Measured off the live stage; the panel adds .show BEFORE buildClipboard()
+  // runs, so this is a real layout. The fallbacks only matter if something ever
+  // renders this tab detached.
+  const W=stage.clientWidth||KBW, H=stage.clientHeight||Math.round(KBW*0.42);
+  // How far from an edge a word takes to fade fully in or out. Horizontal and
+  // vertical are sized off their own axis: the panel is much wider than it is
+  // tall, and one shared value either snaps words in at the sides or dims the
+  // whole middle band vertically.
+  const FADE_X=Math.max(70,W*0.10), FADE_Y=Math.max(40,H*0.12);
+  // Horizontal band reserved for .cpdef-driftcopy (two lines at ~31 units on a
+  // 1.5 line-height, plus breathing room), centred like the copy itself.
+  const COPY_H=Math.min(H*0.55,130), COPY_Y0=(H-COPY_H)/2, COPY_Y1=(H+COPY_H)/2;
+  const items=[];
+
+  /* Give one pooled node a fresh identity at a fresh depth. `seed` is true only
+     for the initial fill, where words are scattered across the whole field so
+     the tab opens mid-scene instead of with an empty screen slowly filling from
+     the right edge. */
+  function respawn(it,seed){
+    const d=Math.random();                       // the one depth axis; everything below derives from it
+    it.d=d;
+    it.size=DRIFT_SZ_MIN+(DRIFT_SZ_MAX-DRIFT_SZ_MIN)*d;
+    it.op=DRIFT_OP_MIN+(DRIFT_OP_MAX-DRIFT_OP_MIN)*d;
+    const spd=DRIFT_SPD_MIN+(DRIFT_SPD_MAX-DRIFT_SPD_MIN)*d;
+    // Everything drifts the same way (right → left) with only a few degrees of
+    // per-word wander. Randomising direction per word reads as scattering
+    // confetti; a shared heading reads as one field seen from a moving point,
+    // which is what lets the speed spread be legible as depth at all.
+    const ang=Math.PI+(Math.random()-0.5)*0.30;
+    it.vx=Math.cos(ang)*spd; it.vy=Math.sin(ang)*spd;
+    // Paint order is the fourth thing depth has to control. DOM order is fixed
+    // by the pool slot, so without this a FAR word can be drawn over a near one
+    // when their paths cross — which is the one arrangement the eye reads as
+    // definitely wrong, and it undoes the size/speed/opacity cues in one frame.
+    it.el.style.zIndex=String(Math.round(d*100));
+    if(it.slot%DRIFT_DOT_EVERY===DRIFT_DOT_EVERY-1){
+      const r=Math.max(3,it.size*0.085);
+      it.el.className='cpdef-dw dot';
+      it.el.textContent='';
+      it.el.style.width=(r*2).toFixed(1)+'px'; it.el.style.height=(r*2).toFixed(1)+'px';
+      it.w=r*2; it.h=r*2;
+    } else {
+      const word=pool[(Math.random()*pool.length)|0];
+      it.el.className='cpdef-dw';
+      it.el.style.width=''; it.el.style.height='';
+      it.el.textContent=word;
+      it.el.style.fontSize=it.size.toFixed(1)+'px';
+      // Cheap advance-width estimate rather than an offsetWidth read: this runs
+      // inside the frame loop on respawn, and measuring here would force a
+      // layout flush mid-animation. It only feeds the off-screen test and the
+      // fade envelope, where being ~10% out is invisible.
+      it.w=word.length*it.size*0.55; it.h=it.size*1.25;
+    }
+    // Seeds land inside the fully-lit band so the tab opens on a scene that is
+    // already legible; respawns start just past the right edge, invisible, and
+    // fade up as they come in.
+    it.x=seed ? FADE_X+Math.random()*Math.max(1,W-it.w-FADE_X*2) : W+8;
+    it.y=pickY(it,seed);
+  }
+
+  /* Placement is random, but purely random placement lets two words land on top
+     of each other, which reads as a rendering fault rather than as depth. Rather
+     than a real collision solver (overkill for a pool this small, and a hard constraint
+     would make the field look gridded), try a handful of candidates and keep
+     whichever sits furthest from its neighbours. Only neighbours that are
+     actually near this word horizontally count — anything already halfway across
+     the panel can never be confused with a word entering behind it. */
+  function pickY(it,seed){
+    let best=0, bestScore=-Infinity;
+    for(let n=0;n<10;n++){
+      const y=Math.random()*Math.max(1,H-it.h);
+      let gap=1e9;
+      for(let i=0;i<items.length;i++){
+        const o=items[i];
+        if(o===it) continue;
+        if(!seed && Math.abs(o.x-it.x)>Math.max(o.w,it.w)) continue;
+        gap=Math.min(gap, Math.abs(o.y-y)+(seed?Math.abs(o.x-it.x)*0.35:0));
+      }
+      // The invitation copy is the one thing on this screen that must stay
+      // readable, so the field parts around it rather than relying on the
+      // copy's drop shadow to win a fight with a large near-field word.
+      const score=(y<COPY_Y1 && y+it.h>COPY_Y0) ? gap-1e6 : gap;
+      if(score>bestScore){ bestScore=score; best=y; }
+    }
+    return best;
+  }
+
+  /* Write the node's position and alpha. Transform + opacity only — never
+     top/left, which would relayout the stage on every node every frame. */
+  function place(it){
+    it.el.style.transform='translate3d('+it.x.toFixed(1)+'px,'+it.y.toFixed(1)+'px,0)';
+    // Edge envelope: alpha ramps up while a word is entering and down while it
+    // is leaving, on both axes, so nothing ever pops in or out. It MULTIPLIES
+    // the depth opacity rather than replacing it — a far word fading in must
+    // still top out dimmer than a near one, or the depth cue breaks at the edges.
+    // Measured on the word's OWN box, not just its origin, so alpha reaches 0
+    // before any part of it touches the stage's overflow clip — a word sliced in
+    // half by the panel edge reads as a layout fault, not as something leaving.
+    const ax=Math.min(it.x/FADE_X,(W-it.x-it.w)/FADE_X,1);
+    const ay=Math.min(it.y/FADE_Y,(H-it.y-it.h)/FADE_Y,1);
+    const a=Math.max(0,Math.min(ax,ay));
+    it.el.style.opacity=(it.op*a).toFixed(3);
+  }
+
+  const frag=document.createDocumentFragment();
+  for(let i=0;i<DRIFT_POOL;i++){
+    const it={el:document.createElement('div'),slot:i,x:0,y:0,vx:0,vy:0,w:0,h:0,size:0,op:0,d:0};
+    respawn(it,true); place(it);
+    frag.appendChild(it.el); items.push(it);
+  }
+  stage.appendChild(frag);
+
+  // P4.2 — reduced motion gets the composition without the movement: the field
+  // is already laid out above, so simply never arming the loop leaves a still
+  // arrangement of words at their seeded depths. Same contract as the other
+  // motionReduced() call sites (chin tips, caps pulse, glide trail): the
+  // feature degrades to its static form, it does not disappear.
+  if(motionReduced()) return stage;
+
+  let last=0;
+  function defineDriftFrame(ts){
+    // Belt-and-braces teardown: every known path calls stopDefineDrift(), but
+    // if some future one forgets, the stage being detached from the document
+    // ends the loop on the very next frame instead of running forever.
+    if(!stage.isConnected){ driftRaf=0; return; }
+    // Clamped delta: a WebView that was backgrounded resumes with a multi-second
+    // gap, which would teleport the whole field across the panel in one frame.
+    const dt=last?Math.min(0.05,(ts-last)/1000):0;
+    last=ts;
+    for(let i=0;i<items.length;i++){
+      const it=items[i];
+      it.x+=it.vx*dt; it.y+=it.vy*dt;
+      if(it.x<-it.w-8 || it.y<-it.h*2 || it.y>H+it.h*2) respawn(it,false);
+      place(it);
+    }
+    driftRaf=requestAnimationFrame(defineDriftFrame);
+  }
+  driftRaf=requestAnimationFrame(defineDriftFrame);
+  return stage;
+}
+
+/** The Define tab's empty state: the drift field, with the invitation copy
+ *  overlaid on it so the tab still explains what it is for. */
+function renderDefineLanding(host){
+  host.style.position='relative';   // containing block for the absolutely-placed stage
+  startDefineDrift(host);
+  const copy=document.createElement('div'); copy.className='cpdef-driftcopy';
+  copy.innerHTML='Type a word to see what it means,<br>and what you could say instead.';
+  host.appendChild(copy);
+}
+
 /** Dictionary tab — look up any word, not just one that's on the suggestion
  *  strip. Opens pre-filled with whatever is being typed, so the common case
  *  ("what does the word I just wrote mean?") is already answered on arrival. */
@@ -11026,9 +11297,11 @@ function renderDefineTab(){
   clipBodyEl.appendChild(wrap);
 
   function render(d,asked){
+    // Any change of state ends the landing animation: the drift only ever runs
+    // while this tab is showing nothing else. Typing a query stops it here.
+    stopDefineDrift();
     out.innerHTML='';
-    if(!asked){ out.innerHTML='<div class="cpdef-empty">Type a word to see what it means,<br>'+
-      'and what you could say instead.</div>'; return; }
+    if(!asked){ renderDefineLanding(out); return; }
     if(!d){ out.innerHTML='<div class="cpdef-empty">No entry for “'+asked+'”.</div>'; return; }
     if(d.word!==asked) { const h=document.createElement('div'); h.className='cpdef-from';
       h.style.cssText='padding:6px 0 10px;'; h.textContent=asked+' · '+d.word; out.appendChild(h); }
@@ -11065,9 +11338,19 @@ function renderDefineTab(){
     defineQuery=box.value;
     if(!q){ render(null,''); return; }
     const my=++seq;
-    lookupWord(q).then(function(d){ if(my===seq) render(d,q); });
+    lookupWord(q).then(function(d){ if(my===seq && out.isConnected) render(d,q); });
   }
-  box.addEventListener('input',function(){ clearTimeout(deb); deb=setTimeout(run,180); });
+  // Both deferred paths above (the 180ms debounce and lookupWord's promise) can
+  // still resolve AFTER this tab's DOM has been torn down — switch tabs within
+  // the debounce window and the timer fires against a detached `out`. Harmless
+  // for the markup it writes into nowhere, but render() also calls
+  // stopDefineDrift(), which is module-global: a stale callback landing just
+  // after the tab was re-opened would silently kill the NEW landing's animation
+  // for good. Gating both on `out` still being in the document is what keeps
+  // that impossible. The first, synchronous run() below is deliberately not
+  // gated — it runs while `out` is definitely mounted.
+  box.addEventListener('input',function(){ clearTimeout(deb);
+    deb=setTimeout(function(){ if(out.isConnected) run(); },180); });
   run();
 }
 
