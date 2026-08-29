@@ -3277,6 +3277,93 @@ class HorizKeebService : InputMethodService() {
     // Never enter landscape fullscreen "extract" mode — we manage our own UI.
     override fun onEvaluateFullscreenMode(): Boolean = false
 
+    // ──────────────────────────────────────────────
+    // Hardware (Bluetooth / USB) keyboard visibility
+    // ──────────────────────────────────────────────
+
+    /**
+     * The user's "Show on-screen keyboard while a physical keyboard is active"
+     * system setting, read straight from Settings.Secure.
+     *
+     * `Settings.Secure.SHOW_IME_WITH_HARD_KEYBOARD` is @hide, so the key is
+     * spelled out; the *name* is the stable part of that contract and has been
+     * unchanged since it was introduced. On current platforms
+     * [InputMethodService]'s own settings observer already consults whatever the
+     * live mechanism is (the toggle is surfaced per-device in Settings → Physical
+     * keyboard on API 34+), and we ask it first via `super` below — this direct
+     * read is the graceful fallback that also covers older/OEM builds where that
+     * observer isn't wired up. Both directions are "did the user opt in", never
+     * an override of their choice.
+     */
+    private fun showImeWithHardKeyboardSetting(): Boolean = runCatching {
+        Settings.Secure.getInt(contentResolver, "show_ime_with_hard_keyboard", 0) != 0
+    }.getOrDefault(false)
+
+    /**
+     * BT-KEYBOARD FIX (1/2). Whether the soft keyboard may be shown at all.
+     *
+     * The base implementation returns false whenever
+     * `Configuration.keyboard != KEYBOARD_NOKEYS` and
+     * `hardKeyboardHidden != HARDKEYBOARDHIDDEN_YES` and the user's system
+     * setting is off — i.e. a paired Bluetooth keyboard deliberately hides us.
+     * That part is correct and we keep it: a user who wants no soft keyboard
+     * while typing on a real keyboard must keep getting none.
+     *
+     * What we add is the *phantom* case. Several devices/OEM skins leave
+     * `Configuration.keyboard` stuck at `KEYBOARD_QWERTY` after a Bluetooth
+     * keyboard disconnects (sometimes until reboot). The framework then keeps
+     * suppressing the IME forever even though there is no keyboard to type on —
+     * which is exactly "Clackpad wasn't opening after using a bt keyboard".
+     * [InputDevice] is the live, non-cached source of truth, so when
+     * Configuration claims a hard keyboard and no real one is attached, we
+     * ignore Configuration rather than leaving the user with no way to type.
+     */
+    override fun onEvaluateInputViewShown(): Boolean {
+        // No hard keyboard, hard keyboard folded away, or the user opted in.
+        if (runCatching { super.onEvaluateInputViewShown() }.getOrDefault(false)) return true
+        if (showImeWithHardKeyboardSetting()) return true
+        // Configuration says "hard keyboard". Only believe it if one is really there.
+        return !physicalKeyboardAttached()
+    }
+
+    /**
+     * BT-KEYBOARD FIX (2/2). Whether to honour a request to show the keyboard.
+     *
+     * Separate from [onEvaluateInputViewShown] and NOT redundant with it: the
+     * base implementation refuses every *implicit* show request (which is what
+     * tapping a text field produces) when `Configuration.keyboard !=
+     * KEYBOARD_NOKEYS` — and unlike [onEvaluateInputViewShown] that test does
+     * not consult `hardKeyboardHidden`. So on a device that reports
+     * `keyboard = KEYBOARD_QWERTY` together with `hardKeyboardHidden =
+     * HARDKEYBOARDHIDDEN_YES` (the usual state once a Bluetooth keyboard is
+     * disconnected or asleep) the input view is allowed — yet the show request
+     * is thrown away before it ever gets asked for, and the keyboard silently
+     * never appears. Overriding only the refusal, and only when we have already
+     * decided the input view may be shown, keeps the user's opt-out intact:
+     * with a genuinely attached keyboard and the setting off,
+     * [onEvaluateInputViewShown] is false and so is this.
+     */
+    override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean {
+        if (super.onShowInputRequested(flags, configChange)) return true
+        return onEvaluateInputViewShown()
+    }
+
+    /**
+     * True when a real, currently-attached, non-virtual alphabetic keyboard
+     * exists. Deliberately live-queried (never cached): connect/disconnect is
+     * precisely the event whose stale Configuration we are working around.
+     * On failure we return true, i.e. fall back to trusting Configuration and
+     * behaving exactly as the platform default would.
+     */
+    private fun physicalKeyboardAttached(): Boolean = runCatching {
+        android.view.InputDevice.getDeviceIds().any { id ->
+            val d = android.view.InputDevice.getDevice(id)
+            d != null && !d.isVirtual &&
+                d.keyboardType == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC &&
+                (d.sources and android.view.InputDevice.SOURCE_KEYBOARD) == android.view.InputDevice.SOURCE_KEYBOARD
+        }
+    }.getOrDefault(true)
+
     /**
      * P8 — floating mode's entire contract with the window manager.
      *
@@ -3958,23 +4045,42 @@ class HorizKeebService : InputMethodService() {
             }
         }
         if (!floatActive) {
-            if (isLandscape()) {
-                // Landscape: docked split keyboard (two thumb halves + centre trackpad).
-                // The 3200-wide canvas is scaled to the view width; height follows the
-                // same proportion (LANDPORT_CANVAS_H, kept in sync with keyboard.html
-                // buildLandPort()). No overlay permission required — always docked.
-                val h = (w * LANDPORT_CANVAS_H / 3200.0).toInt()
-                mainView = obtainKeyboardWebView("landport", null, opaque = true)
-                c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
-            } else {
-                // Portrait: the keyboard is a 1637-wide canvas scaled to the view
-                // width; its height grows with the fret/chin settings (see
-                // portraitCanvasHeight, kept in sync with keyboard.html computeLayout).
-                val h = (w * portraitCanvasHeight() / 1637.0).toInt()
-                // Transparent so the immersive suggestion strip can fade to reveal the
-                // app/wallpaper behind it (the keys get their own opaque backdrop in CSS).
-                mainView = obtainKeyboardWebView("port", null, opaque = false)
-                c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
+            // The float branch above has always been exception-guarded; this one
+            // was not, so a WebView that fails to construct (provider mid-update,
+            // OEM WebView disabled, OOM on a rebuild) propagated out of
+            // onCreateInputView()/onConfigurationChanged() — killing the IME, or
+            // leaving an empty container with mainView still null and no keyboard
+            // on screen. Config changes (a Bluetooth keyboard connecting or
+            // disconnecting is one) run this rebuild, so the guard belongs here:
+            // never return an empty input view — drop to the pure-Kotlin lifeboat,
+            // which is the same contract the renderer-crash path already honours.
+            val built = runCatching {
+                if (isLandscape()) {
+                    // Landscape: docked split keyboard (two thumb halves + centre trackpad).
+                    // The 3200-wide canvas is scaled to the view width; height follows the
+                    // same proportion (LANDPORT_CANVAS_H, kept in sync with keyboard.html
+                    // buildLandPort()). No overlay permission required — always docked.
+                    val h = (w * LANDPORT_CANVAS_H / 3200.0).toInt()
+                    mainView = obtainKeyboardWebView("landport", null, opaque = true)
+                    c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
+                } else {
+                    // Portrait: the keyboard is a 1637-wide canvas scaled to the view
+                    // width; its height grows with the fret/chin settings (see
+                    // portraitCanvasHeight, kept in sync with keyboard.html computeLayout).
+                    val h = (w * portraitCanvasHeight() / 1637.0).toInt()
+                    // Transparent so the immersive suggestion strip can fade to reveal the
+                    // app/wallpaper behind it (the keys get their own opaque backdrop in CSS).
+                    mainView = obtainKeyboardWebView("port", null, opaque = false)
+                    c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
+                }
+            }
+            if (built.isFailure || mainView == null) {
+                android.util.Log.e("Clackpad", "Docked keyboard WebView build failed", built.exceptionOrNull())
+                // Deliberately does NOT stamp builtLandscape/builtFloat, so the next
+                // onStartInputView() re-enters populateInputView() and retries the
+                // WebView — a transient failure heals itself on the next focus.
+                activateFallbackKeyboard("webview_build_failed")
+                return
             }
         }
         // P8 — CRITICAL: deferFirstLayoutWidthFix() derives mainView's height
