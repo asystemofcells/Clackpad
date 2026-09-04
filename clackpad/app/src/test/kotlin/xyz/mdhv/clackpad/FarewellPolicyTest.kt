@@ -138,12 +138,20 @@ class FarewellPolicyTest {
         var optedOut = false
         var farewellsSeen = 0
 
-        /** One app launch. Returns true if the farewell screen was opened. */
-        fun launch(imeEnabled: Boolean, farewellActivityRuns: Boolean = true): Boolean {
+        /** One app launch. Returns true if the farewell screen was opened.
+         *
+         *  [stillDefaultIme] is the second system reading: false in every
+         *  ordinary launch below, because a keyboard that is genuinely disabled
+         *  is not also the system default. */
+        fun launch(
+            imeEnabled: Boolean,
+            farewellActivityRuns: Boolean = true,
+            stillDefaultIme: Boolean = false,
+        ): Boolean {
             val step = FarewellPolicy.next(FarewellPolicy.Observation(
                 enabled = imeEnabled, everEnabled = everEnabled, lastSeenEnabled = lastSeen,
                 farewellPending = pending, firstEnabledMs = firstMs, lastShownMs = shownMs,
-                optedOut = optedOut, nowMs = now,
+                optedOut = optedOut, nowMs = now, stillDefaultIme = stillDefaultIme,
             ))
             step.everEnabled?.let { everEnabled = it }
             step.firstEnabledMs?.let { firstMs = it }
@@ -267,6 +275,54 @@ class FarewellPolicyTest {
         assertEquals(NOW, dev.firstMs)
         dev.advance(2 * HOUR)
         assertTrue(dev.launch(imeEnabled = false))
+    }
+
+    // ── the disable that was not a disable ───────────────────────────────────
+
+    @Test
+    fun `a disabled reading that contradicts the default-IME setting is ignored`() {
+        // The single reading this feature is built on —
+        // getEnabledInputMethodList() — can come back momentarily without us in
+        // it during an app update or a profile switch. That is not a disable,
+        // and asking a happy user why they left is the one thing this feature
+        // must never do. Being absent from that list while still being the
+        // system's default IME is not a state anybody is left in, so the two
+        // readings disagreeing means "look again later".
+        val step = FarewellPolicy.next(FarewellPolicy.Observation(
+            enabled = false, everEnabled = true, lastSeenEnabled = true, farewellPending = false,
+            firstEnabledMs = NOW - 30 * DAY, lastShownMs = 0L, optedOut = false, nowMs = NOW,
+            stillDefaultIme = true))
+        assertFalse(step.showFarewell)
+        // And nothing is written: in particular the edge is NOT consumed, so a
+        // real disable still earns its goodbye rather than being swallowed here.
+        assertTrue(step.writesNothing)
+    }
+
+    @Test
+    fun `a transient gap costs the user nothing, and a real disable still speaks`() {
+        val dev = Device(NOW)
+        assertFalse(dev.launch(imeEnabled = true))
+        dev.advance(30 * DAY)
+        // Mid-update: absent from the enabled list, still the default IME.
+        repeat(3) {
+            assertFalse(dev.launch(imeEnabled = false, stillDefaultIme = true))
+        }
+        assertEquals(0, dev.farewellsSeen)
+        // The update finishes and the list reads correctly again.
+        assertFalse(dev.launch(imeEnabled = true))
+        // Later they really do turn it off, and the goodbye is still there.
+        assertTrue(dev.launch(imeEnabled = false))
+        assertEquals(1, dev.farewellsSeen)
+    }
+
+    @Test
+    fun `the second reading never manufactures a farewell on its own`() {
+        // It can only ever withhold. Someone who never enabled the keyboard is
+        // still never asked anything, whatever the default-IME setting says.
+        val dev = Device(NOW)
+        repeat(5) { assertFalse(dev.launch(imeEnabled = false, stillDefaultIme = true)) }
+        repeat(5) { assertFalse(dev.launch(imeEnabled = false, stillDefaultIme = false)) }
+        assertEquals(0, dev.farewellsSeen)
     }
 
     @Test

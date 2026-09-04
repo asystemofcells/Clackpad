@@ -2,6 +2,8 @@ package xyz.mdhv.clackpad
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -172,5 +174,80 @@ class KeyboardHealthTest {
         assertEquals("Earlier today", KeyboardHealth.whenText(5 * HOUR))
         assertEquals("Yesterday", KeyboardHealth.whenText(20 * HOUR))
         assertEquals("2 days ago", KeyboardHealth.whenText(40 * HOUR))
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  summaryLine — the same gate, borrowed by FAREWELL-FLOW
+    //
+    //  The farewell screen pre-fills this into a feedback email. That is a
+    //  second surface for the health ledger, so the thing these tests are
+    //  really pinning down is that it is the SAME gate: anything the card
+    //  would stay quiet about, this stays quiet about too. The dismissal
+    //  cases are the ones that matter — an earlier version of the farewell
+    //  re-tested only the 48-hour window inline, and so volunteered events
+    //  the user had explicitly dismissed.
+    // ══════════════════════════════════════════════════════════════════════
+
+    @Test
+    fun `summary line says nothing when the card would say nothing`() {
+        val reason = "renderer_crashed_3x"
+        // Nothing ever recorded.
+        assertNull(KeyboardHealth.summaryLine(0L, 0L, NOW, ""))
+        // A timestamp with no reason attached.
+        assertNull(KeyboardHealth.summaryLine(NOW - HOUR, 0L, NOW, "  "))
+        // Older than the window.
+        assertNull(KeyboardHealth.summaryLine(NOW - 49 * HOUR, 0L, NOW, reason))
+        // A clock that moved backwards.
+        assertNull(KeyboardHealth.summaryLine(NOW + HOUR, 0L, NOW, reason))
+    }
+
+    @Test
+    fun `a dismissed event is not volunteered into the farewell email`() {
+        val last = NOW - HOUR
+        val reason = "js_build_failed_landport_boot"
+        // Not dismissed: it is exactly the line the user would want to send.
+        assertNotNull(KeyboardHealth.summaryLine(last, 0L, NOW, reason))
+        // Dismissed THIS event.
+        assertNull(KeyboardHealth.summaryLine(last, last, NOW, reason))
+        // Dismissed the same REASON recently, even though the event recurred
+        // and rewrote kb_health_last_ms since.
+        assertNull(KeyboardHealth.summaryLine(NOW - 60_000, NOW - 2 * HOUR, NOW, reason, reason))
+    }
+
+    @Test
+    fun `a dismissal does not hide a different or a much older problem`() {
+        val dismissedAt = NOW - 2 * HOUR
+        // A different reason is a different thing to say, and still speaks.
+        assertNotNull(KeyboardHealth.summaryLine(
+            NOW - 60_000, dismissedAt, NOW, "float_build_failed", "js_error"))
+        // The same reason speaks again once the dismissal has aged out.
+        assertNotNull(KeyboardHealth.summaryLine(
+            NOW - HOUR, NOW - 49 * HOUR, NOW, "js_error", "js_error"))
+    }
+
+    @Test
+    fun `the line carries the reason code, a plain sentence, and how recent it was`() {
+        val line = KeyboardHealth.summaryLine(NOW - 5 * HOUR, 0L, NOW, "js_error")
+        assertNotNull(line)
+        val text = line!!
+        // The reason code is for us; the sentence and the recency are for the
+        // user reading their own email before they send it.
+        assertTrue(text, text.startsWith("js_error "))
+        assertTrue(text, text.contains(KeyboardHealth.sentenceFor("js_error")))
+        assertTrue(text, text.endsWith("(Earlier today)"))
+        // One line: it is appended into a message body as a single line.
+        assertFalse(text, text.contains("\n"))
+    }
+
+    @Test
+    fun `summary line agrees with shouldShow on every combination`() {
+        val times = listOf(0L, NOW - 100 * HOUR, NOW - 49 * HOUR, NOW - HOUR, NOW, NOW + HOUR)
+        val reasons = listOf("", "js_error", "renderer_crashed_3x")
+        for (last in times) for (dismissed in times) for (r in reasons) for (dr in reasons) {
+            val shown = KeyboardHealth.shouldShow(last, dismissed, NOW, r, dr)
+            val line = KeyboardHealth.summaryLine(last, dismissed, NOW, r, dr)
+            assertEquals("last=$last dismissed=$dismissed reason='$r' dismissedReason='$dr'",
+                shown, line != null)
+        }
     }
 }

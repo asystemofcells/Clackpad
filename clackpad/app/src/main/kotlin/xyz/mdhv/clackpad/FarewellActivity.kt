@@ -79,6 +79,12 @@ class FarewellActivity : Activity() {
     )
     private var notes: EditText? = null
 
+    /** Notes text carried across an Activity recreation; see [onSaveInstanceState]. */
+    private var restoredNotes: String? = null
+
+    /** The scrolling content column, padded for the system bars in [onCreate]. */
+    private var contentColumn: View? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -103,12 +109,88 @@ class FarewellActivity : Activity() {
             android.util.Log.e("Clackpad", "recording the farewell as shown failed", it)
         }
 
+        // Put back whatever they had typed and ticked before the recreation.
+        // This runs BEFORE buildRoot() because the views are built from these
+        // two fields — there is no view state to restore afterwards.
+        restoreAnswers(savedInstanceState)
+
         density = resources.displayMetrics.density
-        runCatching { setContentView(buildRoot()) }.onFailure {
+        val built = runCatching { setContentView(buildRoot()); true }.getOrElse {
             // A goodbye screen that crashes on the way out would be the single
             // worst last impression this app could leave. Log it and go quietly.
             android.util.Log.e("Clackpad", "farewell screen failed to build; skipping it", it)
             finish()
+            false
+        }
+        if (!built) return
+
+        // Edge-to-edge is mandatory from targetSdk 36 — see SystemBarInsets.kt.
+        // Padding goes on the scrolling column, not the ScrollView, so content
+        // still scrolls under the bars instead of being clipped by them.
+        //
+        // AFTER setContentView, which is the ordering SystemBarInsets.kt's own
+        // kdoc assumes and the one SettingsActivity and TypingGameActivity both
+        // use: it requests a redelivery of insets that the first dispatch may
+        // already have consumed.
+        //
+        // includeIme is essential HERE, for the same reason it is on
+        // TypingGameActivity: this screen exists to collect a typed sentence, so
+        // it deliberately raises the system keyboard — whichever IME the user
+        // switched to. With the decor no longer fitting system windows the
+        // window stops resizing for it, and without the IME inset that keyboard
+        // would sit on top of the notes field and the Send button beneath it.
+        contentColumn?.let { col ->
+            runCatching { col.padForSystemBars(includeIme = true) }.onFailure {
+                // Never fatal: the screen is usable, some of it may just sit
+                // under a system bar. Losing the goodbye entirely is worse.
+                android.util.Log.e("Clackpad", "farewell insets failed to apply", it)
+            }
+        }
+    }
+
+    // ── surviving a recreation ───────────────────────────────────────────────
+    //
+    //  This screen is shown ONCE, ever, to somebody who is leaving. Losing the
+    //  sentence they were part-way through typing is the worst thing it could
+    //  do, and there is no second chance to ask.
+    //
+    //  Two layers, because they cover different events:
+    //   1. android:configChanges in the manifest keeps a rotation — by far the
+    //      likeliest recreation while typing — from destroying the Activity at
+    //      all, which also preserves the cursor, the selection and the IME's own
+    //      composing state, none of which a Bundle can carry.
+    //   2. These two functions cover everything configChanges does not: a
+    //      multi-window resize, a font or theme change, or the process being
+    //      killed in the background. The views are built in code with no ids, so
+    //      the platform's automatic view-state save covers nothing here; the two
+    //      answers have to be saved by name.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        runCatching {
+            outState.putString(STATE_NOTES, notes?.text?.toString().orEmpty())
+            outState.putStringArrayList(
+                STATE_REASONS, ArrayList(reasons.filterValues { it }.keys))
+        }.onFailure {
+            // Not fatal: the screen still works, the user has simply lost what
+            // they typed. Loud in the log, because that is a real regression.
+            android.util.Log.e("Clackpad", "saving the farewell answers failed", it)
+        }
+    }
+
+    /** The other half of [onSaveInstanceState]; a no-op on a first launch. */
+    private fun restoreAnswers(state: Bundle?) {
+        if (state == null) return
+        runCatching {
+            restoredNotes = state.getString(STATE_NOTES)
+            // Only labels this build still offers, so a saved answer from an
+            // older version cannot add a phantom row or crash the rebuild.
+            state.getStringArrayList(STATE_REASONS)?.forEach { label ->
+                if (reasons.containsKey(label)) reasons[label] = true
+            }
+        }.onFailure {
+            android.util.Log.e("Clackpad", "restoring the farewell answers failed", it)
         }
     }
 
@@ -148,6 +230,11 @@ class FarewellActivity : Activity() {
                 setStroke(dp(1f), Color.parseColor("#2A2A38"))
             }
             setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            restoredNotes?.takeIf { it.isNotEmpty() }?.let { saved ->
+                runCatching { setText(saved); setSelection(saved.length) }.onFailure {
+                    android.util.Log.e("Clackpad", "restoring the farewell notes failed", it)
+                }
+            }
             layoutParams = LinearLayout.LayoutParams(MATCH, WRAP)
                 .apply { topMargin = dp(14f) }
         })
@@ -160,7 +247,15 @@ class FarewellActivity : Activity() {
             text = "Don't ask again"
             setTextColor(SUB); textSize = 14f
             buttonTintList = android.content.res.ColorStateList.valueOf(SUB)
-            isChecked = runCatching { prefs.getBoolean(KEY_OPT_OUT, false) }.getOrDefault(false)
+            // Logged, not merely defaulted: if this read fails for somebody who
+            // already opted out, the box renders UNTICKED and their next tap
+            // would overwrite the choice they made. Rare, but silent otherwise.
+            isChecked = runCatching { prefs.getBoolean(KEY_OPT_OUT, false) }
+                .onFailure {
+                    android.util.Log.w("Clackpad",
+                        "reading the farewell opt-out failed; showing it unticked", it)
+                }
+                .getOrDefault(false)
             layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(14f) }
             // Written the moment it is ticked, not on some later "save": the user
             // may well leave this screen with Back, and the promise still holds.
@@ -184,10 +279,8 @@ class FarewellActivity : Activity() {
             isFillViewport = true
             addView(col, ViewGroup.LayoutParams(MATCH, WRAP))
         }
-        // Edge-to-edge is mandatory from targetSdk 36 — see SystemBarInsets.kt.
-        // Padding goes on the scrolling column, not the ScrollView, so content
-        // still scrolls under the bars instead of being clipped by them.
-        col.padForSystemBars()
+        // Padded by onCreate once the view is attached; see there.
+        contentColumn = col
         return scroll
     }
 
@@ -328,23 +421,52 @@ class FarewellActivity : Activity() {
     /**
      * One line about a recent keyboard degradation, or null.
      *
-     * Reuses the health ledger and the same 48-hour window as the Settings
-     * health card (HEALTH-RECOVERY H4), so this can never volunteer stale or
-     * invented history — if the card would not be shown, this says nothing.
+     * The decision is [KeyboardHealth.summaryLine], which is the health card's
+     * own gate — not a copy of it. This function only reads prefs and hands
+     * them over. Getting that wrong is not academic: an inline re-test of the
+     * 48-hour window omits the two DISMISSAL clauses, and a user who tapped
+     * Dismiss on the health card would then find that same event typed into
+     * their farewell email — the one place they cannot dismiss it, only
+     * delete it. The rule lives in one object with its own tests
+     * (KeyboardHealthTest) so the card and this line cannot drift apart.
+     *
+     * All four reads are individually guarded for the same reason the card's are
+     * (SettingsActivity.healthCard): these keys are written by the IME process
+     * while this one reads them, and an imported config can leave a pref of the
+     * wrong type (FIX-CRASHES F4). A bad read degrades to "say nothing", which
+     * is the default this whole feature already biases towards.
      */
     private fun healthSummaryOrNull(): String? = runCatching {
-        val lastMs = runCatching { prefs.getLong("kb_health_last_ms", 0L) }.getOrDefault(0L)
-        val reason = runCatching { prefs.getString("kb_health_last_reason", "") ?: "" }.getOrDefault("")
-        if (lastMs <= 0L || reason.isBlank()) return@runCatching null
-        val age = System.currentTimeMillis() - lastMs
-        if (age < 0 || age > KeyboardHealth.WINDOW_MS) return@runCatching null
-        "$reason — ${KeyboardHealth.sentenceFor(reason)} (${KeyboardHealth.whenText(age)})"
+        val lastMs = runCatching { prefs.getLong("kb_health_last_ms", 0L) }
+            .onFailure { android.util.Log.w("Clackpad", "farewell: kb_health_last_ms unreadable", it) }
+            .getOrDefault(0L)
+        val dismissedMs = runCatching { prefs.getLong("kb_health_dismissed_ms", 0L) }
+            .onFailure { android.util.Log.w("Clackpad", "farewell: kb_health_dismissed_ms unreadable", it) }
+            .getOrDefault(0L)
+        val reason = runCatching { prefs.getString("kb_health_last_reason", "") ?: "" }
+            .onFailure { android.util.Log.w("Clackpad", "farewell: kb_health_last_reason unreadable", it) }
+            .getOrDefault("")
+        // Blank for a dismissal written before this pref existed, which falls
+        // back to the old timestamp-only behaviour rather than misfiring.
+        val dismissedReason = runCatching { prefs.getString("kb_health_dismissed_reason", "") ?: "" }
+            .onFailure { android.util.Log.w("Clackpad", "farewell: kb_health_dismissed_reason unreadable", it) }
+            .getOrDefault("")
+        KeyboardHealth.summaryLine(
+            lastMs, dismissedMs, System.currentTimeMillis(), reason, dismissedReason,
+        )
     }.onFailure {
         android.util.Log.w("Clackpad", "reading the health ledger for the farewell failed", it)
     }.getOrNull()
 
+    /**
+     * Guarded because every caller is already on a failure path — a toast that
+     * throws must not turn "couldn't save that preference" into a crash on the
+     * goodbye screen. Logged rather than swallowed: the message the user should
+     * have seen still ends up somewhere a bug report can find it.
+     */
     private fun toast(msg: String) {
         runCatching { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
+            .onFailure { android.util.Log.w("Clackpad", "farewell toast failed, message was: $msg", it) }
     }
 
     private companion object {
@@ -352,6 +474,8 @@ class FarewellActivity : Activity() {
         const val KEY_SHOWN_MS = "farewell_shown_ms"
         const val KEY_PENDING = "farewell_pending"
         const val KEY_OPT_OUT = "farewell_opt_out"
+        const val STATE_NOTES = "farewell_notes"
+        const val STATE_REASONS = "farewell_reasons"
         const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
     }

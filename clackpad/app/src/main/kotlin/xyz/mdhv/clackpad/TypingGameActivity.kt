@@ -130,8 +130,9 @@ class TypingGameActivity : Activity() {
         // Edge-to-edge (mandatory from targetSdk 36 — see SystemBarInsets.kt).
         // Padded on the inner column rather than the ScrollView so the BG still
         // fills under the bars and the content merely starts below them.
-        // includeIme is essential HERE specifically: this is the one screen in
-        // the app that deliberately raises the system keyboard, and with the
+        // includeIme is essential HERE specifically: this is one of the two
+        // screens that deliberately raise the system keyboard (FarewellActivity,
+        // whose notes field is the other), and with the
         // decor no longer fitting system windows the window stops resizing for
         // it — without the IME inset the keyboard would sit on top of the very
         // EditText being typed into.

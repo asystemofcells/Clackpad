@@ -123,4 +123,29 @@ object KeyboardHealth {
             else       -> "2 days ago"
         }
     }
+
+    /**
+     * The health ledger as ONE line for a bug report, or null when there is
+     * nothing this package is willing to say.
+     *
+     * Written for FAREWELL-FLOW, which pre-fills it into the feedback message a
+     * departing user is about to read and send. It defers to [shouldShow] rather
+     * than re-testing the window itself, because the interesting clauses are the
+     * dismissal ones: somebody who tapped Dismiss on the health card has already
+     * said they do not want to hear about that event, and quietly typing it into
+     * their farewell email says it to them anyway — in the one place they cannot
+     * dismiss it, only delete it. Same gate, same answer, one implementation.
+     *
+     * Parameters are the same four prefs the card reads; see [shouldShow].
+     */
+    fun summaryLine(
+        lastMs: Long,
+        dismissedMs: Long,
+        nowMs: Long,
+        reason: String,
+        dismissedReason: String = "",
+    ): String? {
+        if (!shouldShow(lastMs, dismissedMs, nowMs, reason, dismissedReason)) return null
+        return "$reason — ${sentenceFor(reason)} (${whenText(nowMs - lastMs)})"
+    }
 }

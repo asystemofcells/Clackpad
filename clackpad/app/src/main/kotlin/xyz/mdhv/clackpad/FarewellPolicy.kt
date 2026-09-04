@@ -119,6 +119,19 @@ object FarewellPolicy {
         val lastShownMs: Long,
         val optedOut: Boolean,
         val nowMs: Long,
+        /**
+         * Is this app still the system's DEFAULT input method?
+         *
+         * A second, independently-stored reading of the same fact: [enabled]
+         * comes from `InputMethodManager.getEnabledInputMethodList()`, this one
+         * from `Settings.Secure.DEFAULT_INPUT_METHOD`. They disagree only while
+         * the system is inconsistent, and that is exactly the case this feature
+         * must not act on — see the INCONCLUSIVE clause in [next].
+         *
+         * Defaults to false so a caller that cannot determine it (or a test that
+         * does not care) gets the original single-reading behaviour.
+         */
+        val stillDefaultIme: Boolean = false,
     )
 
     /**
@@ -166,6 +179,24 @@ object FarewellPolicy {
                 farewellPending = if (o.farewellPending) false else null,
             )
         }
+        // INCONCLUSIVE — the two system readings disagree, so we saw nothing.
+        //
+        // getEnabledInputMethodList() is a single reading of a live system
+        // service, and it can come back momentarily without us in it for reasons
+        // that are not a disable at all: the package being replaced during an
+        // app update, or a user/work-profile switch. Read alone, that transient
+        // gap is an enabled -> disabled edge, and this feature would ask a happy
+        // user why they left — the one failure mode it exists to avoid.
+        //
+        // Being disabled while still being the default IME is not a state the
+        // platform leaves anybody in: disabling the selected IME makes the
+        // system pick another one. So the two readings disagreeing means the
+        // system is mid-change, and the honest answer is to do NOTHING — write
+        // no prefs, show nothing, and look again next time. Crucially the edge
+        // is left UNCONSUMED, so a real disable still gets its goodbye on the
+        // next look rather than being swallowed here.
+        if (o.stillDefaultIme) return Step()
+
         val show = shouldShowFarewell(
             everEnabled = o.everEnabled,
             lastSeenEnabled = o.lastSeenEnabled,

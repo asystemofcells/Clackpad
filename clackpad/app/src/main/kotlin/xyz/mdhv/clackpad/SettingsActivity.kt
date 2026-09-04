@@ -391,6 +391,12 @@ class SettingsActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) return
+        // Same reason as onResume: when the crash-recovery screen took over,
+        // this Activity is finishing and never built contentHolder (lateinit),
+        // which showHome()/showSection() below both touch. The platform does not
+        // normally give focus to an Activity finished inside onCreate, but this
+        // class must not depend on that detail in one callback and not the other.
+        if (recoveringFromCrash) return
         val sig = setupSig()
         if (sig == lastSetupSig) return
         lastSetupSig = sig
@@ -890,6 +896,13 @@ class SettingsActivity : Activity() {
                 lastShownMs = prefs.getLong("farewell_shown_ms", 0L),
                 optedOut = prefs.getBoolean("farewell_opt_out", false),
                 nowMs = System.currentTimeMillis(),
+                // A second, independent reading of the same fact, from a
+                // different system store: being absent from the enabled list
+                // while still being the default IME means the system is
+                // mid-change (an app update, a profile switch) rather than that
+                // anybody turned us off. FarewellPolicy treats that as
+                // inconclusive and does nothing at all — see the clause there.
+                stillDefaultIme = imeSelected(),
             ))
 
             // Applied as ONE edit, and applied before the launch below: the
