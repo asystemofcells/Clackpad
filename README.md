@@ -117,6 +117,32 @@ slow and cheap-first. Nothing is ever sent anywhere without a tap: **Share
 report** is an `ACTION_SEND` hand-off, and `audit_network_calls.sh` covers the
 crash-recovery module precisely so that stays checkable.
 
+## Farewell flow (IME disabled)
+
+Disabling an IME kills its process, so the app's only long-lived component is
+the thing being torn down: `onDestroy()` has no ordering guarantee during a
+disable, a `ContentObserver` registered by the service dies with it, and
+background Activity starts are blocked from Android 10 regardless. There is no
+supported way to show anything *at* the moment of disabling, and a
+notification-on-disable is a deliberate non-goal for the same reason.
+
+So `SettingsActivity.updateImeLifecycleState()` polls
+`InputMethodManager.getEnabledInputMethodList()` on resume and offers
+`FarewellActivity` on the enabled -> disabled **edge**. The whole state machine
+is `FarewellPolicy.next()` — a pure function with whole-journey unit tests
+(`FarewellPolicyTest`), because "shows twice" and "never shows" are both bugs in
+the ORDER of its pref writes rather than in its rules. It shows at most once:
+guarded by the edge itself (`ime_enabled_last_seen`), a one-hour minimum tenure
+so nobody mid-setup is asked why they left, a 90-day floor, and a permanent
+"Don't ask again".
+
+Nothing is transmitted. **Send feedback** builds the text only when tapped and
+hands it to `ACTION_SENDTO`/`mailto:` (falling back to an `ACTION_SEND`
+chooser); **Rate on Play** is an `ACTION_VIEW` hand-off. The device-context
+block is in the visible message body, labelled as editable, and includes one
+line from the health ledger only when it is inside the same 48-hour window the
+health card uses.
+
 `:crash-recovery` is taken as a plain Gradle subproject pointing into the
 submodule, **not** `includeBuild("../shared-libraries")` — that build pins AGP
 8.9.1 and Gradle refuses two AGP versions in one composite graph. This means

@@ -52,6 +52,16 @@
             </intent-filter>
         </activity>
 
+        <!-- FAREWELL-FLOW — shown on the launch after the user turns the keyboard
+             off (an IME's process dies with the disable, so there is no way to
+             show anything at that moment; see FarewellPolicy). Not exported:
+             the only launcher is SettingsActivity.updateImeLifecycleState(). -->
+        <activity
+            android:name=".FarewellActivity"
+            android:label="@string/app_name"
+            android:exported="false"
+            android:theme="@style/Theme.HorizKeeb.Config" />
+
         <!-- Dictionary & thesaurus (WordNet 3.0), native views, no WebView. Reachable
              from Settings and from its own launcher icon (the alias below) so it works
              as a standalone reference tool, not just a keyboard feature. -->

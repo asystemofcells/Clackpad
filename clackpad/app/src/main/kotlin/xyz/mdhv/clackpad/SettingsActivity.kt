@@ -218,6 +218,15 @@ class SettingsActivity : Activity() {
         }.onFailure {
             android.util.Log.e("Clackpad", "crash-recovery screen failed; continuing to Settings", it)
         }.getOrDefault(false)
+        // Remembered, not just returned on: maybeShowRecovery() calls finish(),
+        // and while the platform normally skips onStart/onResume for an Activity
+        // finished inside onCreate, every one of this class's lifecycle callbacks
+        // touches fields this early return leaves unbuilt (contentHolder is
+        // lateinit). One boolean makes "we bailed out" observable from those
+        // callbacks instead of relying on that platform detail — and it is what
+        // keeps the farewell screen (FAREWELL-FLOW) from ever being stacked on
+        // top of a crash-recovery screen, which always wins.
+        recoveringFromCrash = recovering
         if (recovering) return
         // Checkpoint settings as they stood BEFORE this session touches anything,
         // so "restore a version" can undo everything done since the last time
@@ -347,8 +356,18 @@ class SettingsActivity : Activity() {
     private var billing: BillingManager? = null
     private var backInvokedCallback: android.window.OnBackInvokedCallback? = null
 
+    /** Set in [onCreate] when the crash-recovery screen took over; see there. */
+    private var recoveringFromCrash = false
+
     override fun onResume() {
         super.onResume()
+        // This Activity is finishing and never built its views — do nothing.
+        if (recoveringFromCrash) return
+        // FAREWELL-FLOW — polled here, and only here. Ordered after onCreate's
+        // crash-recovery check (a crash screen always outranks a goodbye, which
+        // is what recoveringFromCrash above guarantees), and before the section
+        // render below so the launch is not stacked behind a rebuild.
+        updateImeLifecycleState()
         // Setup state changes outside the app (granting permissions, switching IME),
         // so refresh ticks and re-render whatever's on screen.
         lastSetupSig = setupSig()
@@ -826,6 +845,76 @@ class SettingsActivity : Activity() {
 
     /** Essentials done = keyboard enabled and selected. Overlay/pointer are optional. */
     private fun setupComplete(): Boolean = imeEnabled() && imeSelected()
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  FAREWELL-FLOW — noticing that somebody turned the keyboard off
+    //
+    //  Polling imeEnabled() on resume is not a shortcut, it is the only
+    //  mechanism available. Disabling an IME kills its process, so the app's one
+    //  long-lived component — HorizKeebService — is the thing being destroyed:
+    //  its onDestroy() has no ordering guarantee during a disable, a
+    //  ContentObserver it registered dies with it, and from Android 10 it could
+    //  not start an Activity from the background even if it survived. A
+    //  ContentObserver registered by THIS Activity would only ever fire while
+    //  this Activity is alive, which is exactly the window the resume poll
+    //  already covers, so it would add a moving part and no coverage.
+    //
+    //  The consequence, accepted rather than fought: the farewell appears the
+    //  next time Clackpad is opened, not at the instant of disabling. Deliberate
+    //  non-goal: a notification on disable. We cannot detect the disable without
+    //  a live process, and a notification fired later would read as nagging from
+    //  an app the user just switched off.
+    // ════════════════════════════════════════════════════════════════════════
+
+    /** One farewell per Activity instance, whatever onResume does. Belt to
+     *  FarewellPolicy's braces: the pref edge below already prevents a second
+     *  launch, but this makes it true even if a pref write silently fails. */
+    private var farewellLaunchedThisSession = false
+
+    /**
+     * Track enabled -> disabled transitions of our own IME, and offer the
+     * farewell on the edge.
+     *
+     * Whole body guarded: this runs on the resume path of the app's launcher
+     * Activity, and a settings screen that will not open is a far worse bug than
+     * a goodbye screen that never shows.
+     */
+    private fun updateImeLifecycleState() {
+        runCatching {
+            val step = FarewellPolicy.next(FarewellPolicy.Observation(
+                enabled = imeEnabled(),
+                everEnabled = prefs.getBoolean("ime_ever_enabled", false),
+                lastSeenEnabled = prefs.getBoolean("ime_enabled_last_seen", false),
+                farewellPending = prefs.getBoolean("farewell_pending", false),
+                firstEnabledMs = prefs.getLong("ime_enabled_first_ms", 0L),
+                lastShownMs = prefs.getLong("farewell_shown_ms", 0L),
+                optedOut = prefs.getBoolean("farewell_opt_out", false),
+                nowMs = System.currentTimeMillis(),
+            ))
+
+            // Applied as ONE edit, and applied before the launch below: the
+            // pending flag has to be durable before FarewellActivity can clear
+            // it, or a crash in between would lose the only record that a
+            // goodbye was owed. A steady state writes nothing at all, so the
+            // common case (keyboard enabled, nothing changed) costs no I/O.
+            if (!step.writesNothing) {
+                val e = prefs.edit()
+                step.everEnabled?.let { e.putBoolean("ime_ever_enabled", it) }
+                step.firstEnabledMs?.let { e.putLong("ime_enabled_first_ms", it) }
+                step.lastSeenEnabled?.let { e.putBoolean("ime_enabled_last_seen", it) }
+                step.farewellPending?.let { e.putBoolean("farewell_pending", it) }
+                e.apply()
+            }
+
+            if (!step.showFarewell || farewellLaunchedThisSession) return@runCatching
+            farewellLaunchedThisSession = true
+            startActivity(Intent(this, FarewellActivity::class.java))
+        }.onFailure {
+            // Never silent, never fatal. Settings continues to open normally; the
+            // only thing lost is one optional screen.
+            android.util.Log.e("Clackpad", "IME lifecycle check failed; skipping the farewell", it)
+        }
+    }
 
     private fun setupRows(d: Float): List<View> = listOf(
         checklistRow("Enable Clackpad", imeEnabled(), d) {
