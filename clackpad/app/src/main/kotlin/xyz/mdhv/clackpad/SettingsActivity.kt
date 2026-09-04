@@ -7306,10 +7306,15 @@ class SettingsActivity : Activity() {
         val lastMs = runCatching { prefs.getLong("kb_health_last_ms", 0L) }.getOrDefault(0L)
         val dismissedMs = runCatching { prefs.getLong("kb_health_dismissed_ms", 0L) }.getOrDefault(0L)
         val reason = runCatching { prefs.getString("kb_health_last_reason", "") ?: "" }.getOrDefault("")
+        // Blank for a dismissal written before this pref existed, which simply
+        // falls back to the old timestamp-only behaviour rather than misfiring.
+        val dismissedReason =
+            runCatching { prefs.getString("kb_health_dismissed_reason", "") ?: "" }.getOrDefault("")
         val now = System.currentTimeMillis()
         // The whole "does this ever bother a happy user?" decision, in one pure
         // function with its own unit tests — see KeyboardHealth.
-        if (!KeyboardHealth.shouldShow(lastMs, dismissedMs, now, reason)) return@runCatching null
+        if (!KeyboardHealth.shouldShow(lastMs, dismissedMs, now, reason, dismissedReason))
+            return@runCatching null
         val age = now - lastMs
 
         val box = LinearLayout(this).apply {
@@ -7359,7 +7364,24 @@ class SettingsActivity : Activity() {
         row.addView(chip("Reset keyboard", ACCENT) { resetKeyboardHealth() })
         row.addView(chip("Share report", ACCENT) { shareHealthReport(reason, lastMs) })
         row.addView(chip("Dismiss", SUB) {
-            runCatching { prefs.edit().putLong("kb_health_dismissed_ms", lastMs).apply() }
+            // The reason goes in alongside the timestamp: without it a dismissal
+            // only hid one occurrence, and a condition that keeps recurring
+            // rewrites kb_health_last_ms and brings the card straight back. See
+            // the RECURRING clause in KeyboardHealth.shouldShow.
+            runCatching {
+                prefs.edit()
+                    .putLong("kb_health_dismissed_ms", lastMs)
+                    .putString("kb_health_dismissed_reason", reason)
+                    .apply()
+            }.onFailure {
+                // Never silent: a dismissal that did not persist is a card that
+                // comes back, and the user is owed an explanation rather than a
+                // button that looks broken. The card itself stays up (the
+                // re-render below reads the prefs that did not change), which is
+                // the honest outcome — nothing is hidden that was not saved.
+                android.util.Log.e("Clackpad", "dismissing the health card failed", it)
+                toast("Couldn't dismiss that — it may come back.")
+            }
             rerenderCurrentScreen()
         })
         box.addView(row)

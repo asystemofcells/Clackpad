@@ -28,11 +28,41 @@ object KeyboardHealth {
      * @param dismissedMs `kb_health_dismissed_ms`; the [lastMs] the user dismissed.
      * @param nowMs       current wall clock.
      * @param reason      `kb_health_last_reason`; blank when nothing was recorded.
+     * @param dismissedReason `kb_health_dismissed_reason`; the [reason] that was
+     *        dismissed, blank when nothing has been dismissed (or when the
+     *        dismissal predates that pref). See the RECURRING clause below.
      */
-    fun shouldShow(lastMs: Long, dismissedMs: Long, nowMs: Long, reason: String): Boolean {
+    fun shouldShow(
+        lastMs: Long,
+        dismissedMs: Long,
+        nowMs: Long,
+        reason: String,
+        dismissedReason: String = "",
+    ): Boolean {
         if (lastMs <= 0L) return false            // nothing has ever gone wrong
         if (reason.isBlank()) return false        // a timestamp with nothing to say
         if (lastMs == dismissedMs) return false   // the user dismissed THIS event
+        // RECURRING — the clause that makes Dismiss mean something.
+        //
+        // Matching on the timestamp alone only ever hid one OCCURRENCE, and the
+        // failures this package records are mostly not one-offs: a persisted bad
+        // setting throws on every config push, and a build that fails before the
+        // first key drops to the lifeboat on every field focus. Each one rewrites
+        // kb_health_last_ms, so `lastMs == dismissedMs` was false again by the
+        // next visit and the card came back — un-dismissable for as long as the
+        // condition lasted. That is the same permanently-pinned card the
+        // "manual_setting" exclusion in HorizKeebService.activateFallbackKeyboard
+        // exists to prevent, reached by a different route.
+        //
+        // So a dismissal covers the same REASON for a window, not one timestamp:
+        //   • a different reason is a different thing to say, and still shows;
+        //   • the same reason still shows again once the dismissal itself has
+        //     aged out, so a problem that is still there is raised at most once
+        //     per window rather than never.
+        // dismissedMs is the dismissed EVENT's time, which is at or before the
+        // tap, so this window can only ever expire early — never late.
+        if (dismissedReason.isNotBlank() && dismissedReason == reason &&
+            dismissedMs > 0L && (nowMs - dismissedMs) in 0..WINDOW_MS) return false
         val age = nowMs - lastMs
         // A negative age means the clock moved backwards (timezone change, manual
         // set, or a pref written by a device whose clock was later corrected).

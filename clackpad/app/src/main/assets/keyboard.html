@@ -3042,18 +3042,35 @@ function _kbBoardBuilt(){
   try{
     var pk=document.getElementById('portkb');
     if(!(pk&&pk.firstElementChild)) return false;
-    /* A CONTAINER is not a keyboard, and this is the difference the callers all
-       depend on. buildPortrait() empties #portkb and appends its .cpfit/.cpkb
+    /* A CONTAINER is not a keyboard, and this is the difference every caller
+       depends on. buildPortrait() empties #portkb and appends its .cpfit/.cpkb
        wrapper within its first dozen statements — long before a single key
        exists — so `firstElementChild` alone is already true for a build that
-       threw halfway and left an empty box on screen, and it stays true for a
-       STALE board that a failed rebuild never replaced.
-       keyReg is the honest signal: buildPortrait() and both buildLandPort
-       variants set keyReg.length=0 at the top of the rebuild and push one entry
-       per key they actually create, so a non-empty keyReg means there are keys
-       on screen the user can press RIGHT NOW — never a leftover from the last
-       successful build. */
-    return typeof keyReg!=='undefined' && keyReg.length>0;
+       threw halfway and left an empty box on screen.
+       The honest question is therefore "is a real KEY attached under #portkb
+       right now?", and the only thing that can answer it is the LIVE DOM.
+       keyReg cannot, in two separate ways:
+         • keyReg is not the board. buildLandPort() and buildLandPortLinear()
+           clear keyReg and push one entry per key while building into a
+           DETACHED node (the FIX-CRASHES F2 transform), swapping it into
+           #portkb only at the very end — so mid-build keyReg counts keys that
+           are NOT on screen, while the PREVIOUS board is the one the user can
+           actually press. Measured, not reasoned: a fault injected into
+           mkLPKey after 8 keys takes keyReg from 26 to 8 while all 30 keys of
+           the previous board are still attached under #portkb.
+         • keyReg holds CHARACTER keys only. mkCPkey() and mkLPKey() both push
+           inside `if(!fn&&p)`, so space, backspace, enter, shift and the mode
+           toggles are absent (the space-bar tap handler further down says so in
+           as many words). A board built entirely from function keys —
+           reachable through a custom rowItems / custom_grid with no character
+           keys — is still a board the user is looking at, and counting keyReg
+           would call it "no keyboard" and walk the ready ladder down to the
+           lifeboat underneath a working one.
+       .cpk is portrait's key class (mkCPkey), .cpnk the numpad's, .lport-key
+       both landscape builders' (mkLPKey). Class selectors match whole tokens,
+       so `.cpk` cannot be satisfied by the `.cpkb` wrapper, and a detached
+       node is by definition not a descendant of #portkb. */
+    return !!pk.querySelector('.cpk,.cpnk,.lport-key');
   }catch(e){
     /* Cannot inspect the DOM at all — say "built" rather than condemn a keyboard
        we are simply unable to look at. A false NOT-ready costs a happy user a
@@ -3093,7 +3110,15 @@ function _reportBuildFault(stage,e){
     } else if(bridge&&bridge.reportBootFailure){
       bridge.reportBootFailure(stage, detail);
     }
-  }catch(_){}
+  }catch(e2){
+    /* An error REPORT must never raise a second error — this runs from a catch
+       block whose whole job is to keep a working keyboard on screen. But it does
+       not get to be silent either: without this line a broken bridge would make
+       every build fault vanish with no trace anywhere, which is the exact class
+       of invisible failure this package exists to end. console.error is itself
+       wrapped because a console shim is one of the things that can be broken. */
+    try{ console.error('_reportBuildFault('+stage+') could not report:',e2); }catch(_){}
+  }
 }
 function _kbReady(mode){
   try{ if(bridge&&bridge.keyboardReady) bridge.keyboardReady(String(mode||'')); }

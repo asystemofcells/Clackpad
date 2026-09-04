@@ -63,6 +63,67 @@ class KeyboardHealthTest {
         assertTrue(KeyboardHealth.shouldShow(newer, dismissed, NOW, "renderer_crashed_3x"))
     }
 
+    // ── a dismissal has to survive a failure that keeps happening ─────────
+    //
+    // The failures this package records are mostly not one-offs: a persisted bad
+    // setting throws on every config push, a build that dies before the first key
+    // drops to the lifeboat on every field focus. Each occurrence rewrites
+    // kb_health_last_ms, so a dismissal keyed on the timestamp alone was undone by
+    // the very next occurrence and the card became un-dismissable.
+
+    @Test
+    fun `a recurring failure cannot un-dismiss itself`() {
+        val dismissed = NOW - 5 * HOUR
+        val recurred = NOW - HOUR      // same failure, new timestamp
+        val reason = "js_build_failed_port_config"
+        // Timestamp-only (the pre-existing behaviour) lets it straight back in…
+        assertTrue(KeyboardHealth.shouldShow(recurred, dismissed, NOW, reason))
+        // …and naming the dismissed reason is what holds the door shut.
+        assertFalse(KeyboardHealth.shouldShow(recurred, dismissed, NOW, reason, reason))
+    }
+
+    @Test
+    fun `dismissing one reason never hides a different one`() {
+        val dismissed = NOW - 5 * HOUR
+        val newer = NOW - HOUR
+        assertTrue(
+            KeyboardHealth.shouldShow(
+                newer, dismissed, NOW, "renderer_crashed_3x", "js_build_failed_port_config",
+            )
+        )
+    }
+
+    @Test
+    fun `a dismissal ages out, so a problem that is still there is raised again`() {
+        val reason = "js_error"
+        val dismissed = NOW - 49 * HOUR
+        val recurred = NOW - HOUR
+        // Silenced for the window…
+        assertFalse(
+            KeyboardHealth.shouldShow(recurred, NOW - 47 * HOUR, NOW, reason, reason)
+        )
+        // …and audible again after it, at most once per window.
+        assertTrue(KeyboardHealth.shouldShow(recurred, dismissed, NOW, reason, reason))
+    }
+
+    @Test
+    fun `a blank dismissed reason keeps the old timestamp-only behaviour`() {
+        val last = NOW - HOUR
+        assertFalse(KeyboardHealth.shouldShow(last, last, NOW, "js_error", ""))
+        assertTrue(KeyboardHealth.shouldShow(last, NOW - 5 * HOUR, NOW, "js_error", ""))
+    }
+
+    @Test
+    fun `a clock that moved backwards cannot silence the card forever`() {
+        // dismissedMs in the future => negative gap. That must fall through to the
+        // ordinary rules rather than latching the card off, which would be the
+        // mirror image of pinning it on.
+        val reason = "js_error"
+        assertTrue(
+            KeyboardHealth.shouldShow(NOW - HOUR, NOW + 5 * HOUR, NOW, reason, reason)
+        )
+    }
+
     // ── it must say something a human can act on ──────────────────────────
 
     @Test
