@@ -7402,16 +7402,26 @@ class SettingsActivity : Activity() {
      * Every read is individually runCatching-guarded: these keys are written by
      * the IME process while this one reads them, and an imported config can leave
      * a pref of the wrong type (FIX-CRASHES F4). Neither may turn "your keyboard
-     * had a problem" into "Settings won't open".
+     * had a problem" into "Settings won't open". Each guard logs as well as
+     * degrading, so a card that silently stops appearing leaves a trace instead
+     * of looking like a healthy keyboard — matching the identical reads in
+     * FarewellActivity.healthSummaryOrNull.
      */
     private fun healthCard(d: Float): View? = runCatching {
-        val lastMs = runCatching { prefs.getLong("kb_health_last_ms", 0L) }.getOrDefault(0L)
-        val dismissedMs = runCatching { prefs.getLong("kb_health_dismissed_ms", 0L) }.getOrDefault(0L)
-        val reason = runCatching { prefs.getString("kb_health_last_reason", "") ?: "" }.getOrDefault("")
+        val lastMs = runCatching { prefs.getLong("kb_health_last_ms", 0L) }
+            .onFailure { android.util.Log.w("Clackpad", "healthCard: kb_health_last_ms unreadable", it) }
+            .getOrDefault(0L)
+        val dismissedMs = runCatching { prefs.getLong("kb_health_dismissed_ms", 0L) }
+            .onFailure { android.util.Log.w("Clackpad", "healthCard: kb_health_dismissed_ms unreadable", it) }
+            .getOrDefault(0L)
+        val reason = runCatching { prefs.getString("kb_health_last_reason", "") ?: "" }
+            .onFailure { android.util.Log.w("Clackpad", "healthCard: kb_health_last_reason unreadable", it) }
+            .getOrDefault("")
         // Blank for a dismissal written before this pref existed, which simply
         // falls back to the old timestamp-only behaviour rather than misfiring.
-        val dismissedReason =
-            runCatching { prefs.getString("kb_health_dismissed_reason", "") ?: "" }.getOrDefault("")
+        val dismissedReason = runCatching { prefs.getString("kb_health_dismissed_reason", "") ?: "" }
+            .onFailure { android.util.Log.w("Clackpad", "healthCard: kb_health_dismissed_reason unreadable", it) }
+            .getOrDefault("")
         val now = System.currentTimeMillis()
         // The whole "does this ever bother a happy user?" decision, in one pure
         // function with its own unit tests — see KeyboardHealth.

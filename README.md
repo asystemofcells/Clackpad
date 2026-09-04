@@ -137,21 +137,23 @@ so nobody mid-setup is asked why they left, a 90-day floor, and a permanent
 "Don't ask again".
 
 The enabled/disabled reading is confirmed against a second, independently
-stored one (`Settings.Secure.DEFAULT_INPUT_METHOD`) before anything happens.
-Being absent from the enabled list while still being the system's default IME
-means the system is mid-change — an app update, a profile switch — not that
-anybody turned the keyboard off; that reads as *inconclusive*, writes no prefs
-and leaves the edge unconsumed, so a transient gap can never ask a happy user
-why they left.
+stored one (`Settings.Secure.DEFAULT_INPUT_METHOD`) before a disable is ever
+acted on. Being absent from the enabled list while still being the system's
+default IME means the system is mid-change — an app update, a profile switch —
+not that anybody turned the keyboard off; that reads as *inconclusive*, writes
+no prefs and leaves the edge unconsumed, so a transient gap can never ask a
+happy user why they left.
 
 Nothing is transmitted. **Send feedback** builds the text only when tapped and
 hands it to `ACTION_SENDTO`/`mailto:` (falling back to an `ACTION_SEND`
 chooser); **Rate on Play** is an `ACTION_VIEW` hand-off. The device-context
 block is in the visible message body, labelled as editable, and includes one
 line from the health ledger only when `KeyboardHealth.shouldShow()` — the health
-card's own gate, dismissals included — would have shown it. Both surfaces call
-`KeyboardHealth.summaryLine()`, so an event the user dismissed is never
-volunteered into their email.
+card's own gate, dismissals included — would have shown it. Both surfaces go
+through that one gate: the card calls it directly, because it renders a
+multi-line layout, and the farewell calls `KeyboardHealth.summaryLine()`, which
+needs a single string and delegates its whole decision to it. So an event the
+user dismissed is never volunteered into their email.
 
 `:crash-recovery` is taken as a plain Gradle subproject pointing into the
 submodule, **not** `includeBuild("../shared-libraries")` — that build pins AGP

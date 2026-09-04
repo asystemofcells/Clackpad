@@ -421,8 +421,11 @@ class FarewellActivity : Activity() {
     /**
      * One line about a recent keyboard degradation, or null.
      *
-     * The decision is [KeyboardHealth.summaryLine], which is the health card's
-     * own gate — not a copy of it. This function only reads prefs and hands
+     * The decision is [KeyboardHealth.summaryLine], which delegates the whole
+     * of it to [KeyboardHealth.shouldShow] — the health card's own gate, not a
+     * copy of it. (The card calls shouldShow directly, because it renders a
+     * multi-line layout; summaryLine exists because this surface needs the
+     * same answer as one string.) This function only reads prefs and hands
      * them over. Getting that wrong is not academic: an inline re-test of the
      * 48-hour window omits the two DISMISSAL clauses, and a user who tapped
      * Dismiss on the health card would then find that same event typed into
