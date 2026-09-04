@@ -81,21 +81,31 @@ class HorizKeebService : InputMethodService() {
      * kills the IME process exactly as before. The guard has to live INSIDE the
      * post, so this is what the bridge posts through.
      *
-     * [what] is the bridge method's name, so logcat names the culprit. The lambda's
+     * [what] labels the task so logcat names the culprit — the bridge method's own
+     * name at the 49 [AndroidBridge] sites, a "where:what" label at the handful of
+     * NON-bridge main-looper posts that also go through here (the input-view attach
+     * geometry re-assert, the float bar's Dock button, the perpetual-keyboard
+     * re-assert). Those are not bridge calls, but they are the same hazard: an
+     * uncaught throw on the main looper is process death for the IME. The lambda's
      * implicit return label is `post`, matching the `handler.post` this replaced, so
      * the existing `return@post` early-outs keep working unchanged.
      *
-     * Degradation is deliberate and per-keystroke: one failed key/gesture is
+     * Degradation is deliberate and per-task: one failed key/gesture/re-assert is
      * dropped and logged, the keyboard stays on screen and stays typeable. That is
      * strictly better than the alternative on this path, which is process death
      * mid-sentence in whatever app the user was typing into.
+     *
+     * NOT everything on the main looper comes through here. A Runnable the
+     * framework re-posts (the joystick auto-repeat, [recoverySweep]) is posted by
+     * identity so it can be removeCallbacks'd, and carries its own guard at its
+     * definition instead.
      */
     private fun post(what: String, block: () -> Unit) {
         handler.post {
             try {
                 block()
             } catch (t: Throwable) {
-                android.util.Log.e("Clackpad", "bridge $what() failed on the main looper", t)
+                android.util.Log.e("Clackpad", "main-looper task '$what' failed", t)
             }
         }
     }
@@ -126,17 +136,36 @@ class HorizKeebService : InputMethodService() {
      *  renderer, so an isolated crash ages out instead of accumulating forever.
      *  Read it through [rendererCrashStrikes], never directly: the ageing has to
      *  happen on READ, because at the cap there is no WebView left to crash and
-     *  therefore nothing that would ever reach the write-side reset. */
-    private var rendererCrashSessionCount = 0
+     *  therefore nothing that would ever reach the write-side reset.
+     *
+     *  @Volatile because [rendererCrashStrikes] is reached from the WebView's
+     *  JavaBridge thread (setFloatMode -> floatBlockReason) as well as the main
+     *  thread, and every WRITE below happens on the main thread. Volatile is
+     *  sufficient precisely because the cross-thread access is now read-only —
+     *  see [rendererCrashStrikes]. */
+    @Volatile private var rendererCrashSessionCount = 0
 
-    /** elapsed-time stamp of the last counted crash, for the ageing window above. */
-    private var lastRendererCrashMs = 0L
+    /** elapsed-time stamp of the last counted crash, for the ageing window above.
+     *  @Volatile for the same reason as [rendererCrashSessionCount]. */
+    @Volatile private var lastRendererCrashMs = 0L
 
     /**
      * [rendererCrashSessionCount], aged out first — the ONLY thing that should
      * read the counter to make a decision.
      *
-     * FIX-CRASHES F5 — the ageing reset used to live solely inside
+     * PURE: it computes the aged value and writes NOTHING. That is load-bearing,
+     * not stylistic. [floatBlockReason] calls it, and [floatBlockReason] runs
+     * SYNCHRONOUSLY ON THE JAVABRIDGE THREAD (that is the whole reason
+     * [AndroidBridge.setFloatMode] returns a String instead of posting). An
+     * earlier version of this function reset the counter here, which turned a
+     * read-only cross-thread access into a read-modify-write racing the main
+     * thread's `rendererCrashSessionCount++` in [handleRendererGone] — the same
+     * main-thread/JavaBridge-thread hazard F8a fixed for clipHistory. A lost
+     * increment would stop the 3-strike cap latching and leave the IME rebuilding
+     * a renderer that keeps dying. The physical reset is main-thread-only, in
+     * [ageOutRendererCrashStrikes].
+     *
+     * FIX-CRASHES F5 — the ageing used to live solely inside
      * [handleRendererGone], which made the "ages out" claim above false at
      * exactly the point it mattered: once the count hits 3, [populateInputView]
      * returns early into the fallback and mainView is left null, so no WebView
@@ -147,13 +176,30 @@ class HorizKeebService : InputMethodService() {
      * claimed to be: a burst detector, not a lifetime latch.
      */
     private fun rendererCrashStrikes(): Int {
-        if (rendererCrashSessionCount > 0 &&
+        val n = rendererCrashSessionCount
+        if (n > 0 &&
+            android.os.SystemClock.elapsedRealtime() - lastRendererCrashMs > RENDERER_CRASH_WINDOW_MS) return 0
+        return n
+    }
+
+    /**
+     * Physically clear an aged-out crash burst, and say so in logcat.
+     *
+     * MAIN THREAD ONLY — it writes [rendererCrashSessionCount], which is also
+     * written by [handleRendererGone] on the main thread. Called from
+     * [populateInputView], i.e. exactly when the decision the counter gates is
+     * about to be re-taken, so the log line lands next to the retry it explains.
+     * Purely cosmetic for behaviour: [rendererCrashStrikes] already reports the
+     * aged value whether or not this has run.
+     */
+    private fun ageOutRendererCrashStrikes() {
+        val n = rendererCrashSessionCount
+        if (n > 0 &&
             android.os.SystemClock.elapsedRealtime() - lastRendererCrashMs > RENDERER_CRASH_WINDOW_MS) {
             android.util.Log.i("Clackpad",
-                "renderer crash count ($rendererCrashSessionCount) aged out; retrying the WebView keyboard")
+                "renderer crash count ($n) aged out; retrying the WebView keyboard")
             rendererCrashSessionCount = 0
         }
-        return rendererCrashSessionCount
     }
 
     /** OS memory reclaims of the renderer. Diagnostic only — never gates behaviour. */
@@ -381,11 +427,22 @@ class HorizKeebService : InputMethodService() {
     // resync: each cursor-pad step reschedules this; once steps stop arriving
     // (drag paused or finger lifted), it fires once and does exactly what
     // onUpdateSelection would have, regardless of the self-edit window.
+    // Guarded at the definition, not via [post]: like [recoverySweep] this is
+    // posted BY IDENTITY (postDelayed / removeCallbacks in scheduleCursorResync)
+    // so it cannot travel through the guarding helper. evaluateJavascript on a
+    // WebView destroyed between the schedule and the fire throws, and an uncaught
+    // throw on the main looper takes the IME process down mid-drag. Degradation:
+    // the keyboard's shift/context view stays one cursor step stale until the next
+    // onUpdateSelection or cursor-pad step, which reschedules this.
     private val cursorResyncRunnable = Runnable {
-        val v = mainView ?: return@Runnable
-        val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
-            .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
-        v.evaluateJavascript("typeof onCursorContext==='function'&&onCursorContext('$before')", null)
+        try {
+            val v = mainView ?: return@Runnable
+            val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
+                .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
+            v.evaluateJavascript("typeof onCursorContext==='function'&&onCursorContext('$before')", null)
+        } catch (t: Throwable) {
+            android.util.Log.e("Clackpad", "cursor resync failed; keyboard context stays stale until the next update", t)
+        }
     }
     private fun scheduleCursorResync() {
         handler.removeCallbacks(cursorResyncRunnable)
@@ -3119,7 +3176,7 @@ class HorizKeebService : InputMethodService() {
         // IME) AND posted (in case the container's LayoutParams are replaced
         // during this attach).
         applyWindowGeometry()
-        handler.post { applyWindowGeometry() }
+        post("attachInputView:applyWindowGeometry") { applyWindowGeometry() }
     }
 
     // ──────────────────────────────────────────────
@@ -3806,9 +3863,20 @@ class HorizKeebService : InputMethodService() {
         recoveryItems.removeAll { it.at < cutoff }
     }
 
-    /** The one-shot expiry sweep, re-armed on every push. */
+    /** The one-shot expiry sweep, re-armed on every push.
+     *
+     *  Guarded at the definition, not via [post]: this Runnable is posted BY
+     *  IDENTITY (handler.postDelayed / removeCallbacks in
+     *  [scheduleRecoverySweepLocked] and [wipeRecovery]), so it can never travel
+     *  through the guarding helper. An uncaught throw on the main looper kills the
+     *  IME process; a logged one costs at most one deferred expiry pass, and the
+     *  next push re-arms the sweep. */
     private val recoverySweep = Runnable {
-        synchronized(recoveryLock) { purgeExpiredRecoveryLocked() }
+        try {
+            synchronized(recoveryLock) { purgeExpiredRecoveryLocked() }
+        } catch (t: Throwable) {
+            android.util.Log.e("Clackpad", "recovery expiry sweep failed; entries expire at the next push", t)
+        }
     }
 
     /**
@@ -3929,6 +3997,7 @@ class HorizKeebService : InputMethodService() {
         handler.post {
             mainView?.let { v ->
                 runCatching { v.evaluateJavascript("typeof $fn==='function'&&$fn($arg)", null) }
+                    .onFailure { android.util.Log.w("Clackpad", "jsCall $fn() could not reach the keyboard", it) }
             }
         }
     }
@@ -4288,10 +4357,13 @@ class HorizKeebService : InputMethodService() {
      * Why floating is refused right now; "" means allowed.
      *
      * Cheap and thread-safe on purpose (SharedPreferences reads are thread-safe;
-     * AccessibilityManager.isTouchExplorationEnabled is a cheap binder read), so
-     * the value-returning bridge method [AndroidBridge.setFloatMode] can call it
+     * AccessibilityManager.isTouchExplorationEnabled is a cheap binder read;
+     * [rendererCrashStrikes] is a pure read of two @Volatile fields and writes
+     * nothing — see its kdoc, that purity exists FOR this call), so the
+     * value-returning bridge method [AndroidBridge.setFloatMode] can call it
      * synchronously on the WebView's JS thread and explain a refusal in ONE
-     * round trip instead of a second polling call.
+     * round trip instead of a second polling call. Nothing added here may write
+     * shared state or touch a view.
      *
      * TalkBack: floating is a stated functional LIMITATION, not a mitigation. A
      * full-height IME window makes the IME's accessibility window bounds the
@@ -4621,7 +4693,7 @@ class HorizKeebService : InputMethodService() {
         /** Posted, not inline: setFloatMode(false) runs populateInputView(),
          *  whose removeAllViews() would detach THIS bar in the middle of its own
          *  touch dispatch. Same discipline the bridge methods use. */
-        override fun onDock() { handler.post { setFloatMode(false) } }
+        override fun onDock() { post("floatBar:onDock") { setFloatMode(false) } }
     }
 
     /**
@@ -4739,11 +4811,16 @@ class HorizKeebService : InputMethodService() {
      */
     private fun populateInputView() {
         val c = rootContainer ?: return
-        // P1.1 — after 3 renderer-process crashes this IME instance, stop
-        // trying to rebuild the WebView keyboard at all (rotation, refocus, the
-        // fallback view's own "restart" banner…) and permanently show the
-        // pure-Kotlin fallback for the rest of this instance's life. A fresh
-        // instance (e.g. the OS relaunching the IME process) gets a clean slate.
+        // P1.1 / FIX-CRASHES F5 — after 3 renderer-process crashes CLUSTERED
+        // WITHIN [RENDERER_CRASH_WINDOW_MS], stop trying to rebuild the WebView
+        // keyboard at all (rotation, refocus, the fallback view's own "restart"
+        // banner…) and show the pure-Kotlin fallback instead. This is a burst
+        // detector, NOT a lifetime latch: once the burst ages out, the next entry
+        // here rebuilds the real keyboard, in this same IME instance and without
+        // waiting for the OS to relaunch the process. [rendererCrashStrikes] is
+        // what ages it; the call below just clears the stale count and logs the
+        // retry (it is main-thread-only — see its kdoc).
+        ageOutRendererCrashStrikes()
         if (rendererCrashStrikes() >= 3) {
             activateFallbackKeyboard("renderer_crashed_3x")
             return
@@ -5597,7 +5674,7 @@ class HorizKeebService : InputMethodService() {
         if (!prefs().getBoolean("perpetual_on", false)) return
         if (userCollapsedKeyboard) return
         if (currentInputConnection == null) return
-        handler.post { requestShowSelf(InputMethodManager.SHOW_FORCED) }
+        post("maybeReassertPerpetual:requestShowSelf") { requestShowSelf(InputMethodManager.SHOW_FORCED) }
     }
 
     override fun onFinishInput() {
@@ -5694,12 +5771,27 @@ class HorizKeebService : InputMethodService() {
         // FIX-CRASHES F3e — v.destroy() used to sit OUTSIDE the runCatching. This
         // runs immediately before populateInputView() on the rotation path, so a
         // throw here pre-empted the rebuild entirely and the user got no keyboard.
-        // Two separate runCatchings, not one: destroy() must still run when
-        // removeView() fails, or a WebView (and its renderer process) leaks.
+        // Two separate runCatchings PER STRIP, not one: destroy() must still run
+        // when removeView() fails, or a WebView (and its renderer process) leaks.
         // Same remove-then-destroy ordering as [retireWebView]; these are
         // windowManager overlay windows, so they have no view-hierarchy parent.
-        leftStrip?.let { v -> runCatching { windowManager.removeView(v) }; runCatching { v.destroy() } }
-        rightStrip?.let { v -> runCatching { windowManager.removeView(v) }; runCatching { v.destroy() } }
+        // All four catches LOG: a swallowed failure here is exactly the kind of
+        // invisible degradation this package exists to remove, and a leaked
+        // overlay window or renderer process is worth a logcat line. Degradation
+        // is unchanged and graceful — the fields are nulled and overlayShown is
+        // cleared below whatever happened.
+        leftStrip?.let { v ->
+            runCatching { windowManager.removeView(v) }
+                .onFailure { android.util.Log.w("Clackpad", "hideOverlay: left strip removeView failed", it) }
+            runCatching { v.destroy() }
+                .onFailure { android.util.Log.w("Clackpad", "hideOverlay: left strip destroy() failed", it) }
+        }
+        rightStrip?.let { v ->
+            runCatching { windowManager.removeView(v) }
+                .onFailure { android.util.Log.w("Clackpad", "hideOverlay: right strip removeView failed", it) }
+            runCatching { v.destroy() }
+                .onFailure { android.util.Log.w("Clackpad", "hideOverlay: right strip destroy() failed", it) }
+        }
         leftStrip = null
         rightStrip = null
         overlayShown = false
