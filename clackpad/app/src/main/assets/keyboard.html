@@ -9725,7 +9725,8 @@ function applyConfig(cfg){
       _cfgBuildOk=false;
       console.error('buildLandPort failed on config apply:',e);
       try{ if(bridge&&bridge.reportBootFailure)
-        bridge.reportBootFailure('landport_config', String((e&&e.stack)||e)); }catch(_){}
+        bridge.reportBootFailure('landport_config', String((e&&e.stack)||e)); }
+      catch(e2){ try{ console.error('could not report landport_config failure:',e2); }catch(_){} }
     }
   }
   else {
@@ -14834,7 +14835,8 @@ function attachSwipeGesture(kb){
       portOk=false;
       console.error('buildPortrait failed on boot:',e);
       try{ if(bridge&&bridge.reportBootFailure)
-        bridge.reportBootFailure('port_boot', String((e&&e.stack)||e)); }catch(_){}
+        bridge.reportBootFailure('port_boot', String((e&&e.stack)||e)); }
+      catch(e2){ try{ console.error('could not report port_boot failure:',e2); }catch(_){} }
     }
     new ResizeObserver(scalePortrait).observe(pk);
     addEventListener('resize',scalePortrait);
@@ -14864,7 +14866,8 @@ function attachSwipeGesture(kb){
       landOk=false;
       console.error('buildLandPort failed on boot:',e);
       try{ if(bridge&&bridge.reportBootFailure)
-        bridge.reportBootFailure('landport_boot', String((e&&e.stack)||e)); }catch(_){}
+        bridge.reportBootFailure('landport_boot', String((e&&e.stack)||e)); }
+      catch(e2){ try{ console.error('could not report landport_boot failure:',e2); }catch(_){} }
     }
     new ResizeObserver(scaleLandPort).observe(pk);
     addEventListener('resize',scaleLandPort);

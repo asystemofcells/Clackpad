@@ -4698,10 +4698,10 @@ class HorizKeebService : InputMethodService() {
      * rebuild gate drops float.
      */
     private fun floatBlockReason(): String = when {
-        rendererCrashStrikes() >= 3                          -> "fallback"
-        prefs().getBoolean("force_fallback_keyboard", false) -> "fallback"
-        computeScreenReaderActive()                          -> "screen_reader"
-        else                                                 -> ""
+        rendererCrashStrikes() >= 3                                  -> "fallback"
+        prefBool(prefs(), "force_fallback_keyboard", false)          -> "fallback"
+        computeScreenReaderActive()                                  -> "screen_reader"
+        else                                                         -> ""
     }
 
     /** The pref-plus-policy question ("should we be floating?"), as opposed to
@@ -4709,7 +4709,7 @@ class HorizKeebService : InputMethodService() {
      *  makes a Settings toggle / TalkBack switch-on / 3rd renderer crash /
      *  "use simple keyboard" all drop float at the next field focus. */
     private fun floatWanted(): Boolean =
-        prefs().getBoolean("float_mode", false) && floatBlockReason().isEmpty()
+        prefBool(prefs(), "float_mode", false) && floatBlockReason().isEmpty()
 
     /** float_preset is a STRING pref ("0"/"1"/"2") because SettingsActivity's
      *  carSelect() reads/writes String prefs; two prefs for one value would be
@@ -5157,7 +5157,7 @@ class HorizKeebService : InputMethodService() {
         }
         // Settings → Advanced → "Use simple keyboard": skip the WebView entirely
         // and always show the pure-Kotlin recovery keyboard.
-        if (prefs().getBoolean("force_fallback_keyboard", false)) {
+        if (prefBool(prefs(), "force_fallback_keyboard", false)) {
             activateFallbackKeyboard("manual_setting")
             return
         }
@@ -5731,9 +5731,26 @@ class HorizKeebService : InputMethodService() {
         // ever leaves a mainView behind — and it is verified not to cost a rebuild
         // flash, because populateInputView() clears `usingFallback` on its own
         // success path before this gate is consulted again.
-        if (usingFallback || mainView == null ||
-            builtLandscape != isLandscape() || builtFloat != floatWanted()) {
-            populateInputView()
+        // The gate is INSIDE the runCatching, not just the call: it evaluates
+        // floatWanted(), which reads prefs, and a wrong-typed pref throws from the
+        // condition itself — above populateInputView()'s own guards. This is the
+        // hottest entry point in the service (every field focus), so an escape
+        // here is the difference between one bad pref and a keyboard that never
+        // appears again. The other four call sites already wrap; this one and
+        // onCreateInputView's were the two that did not.
+        val needsRebuild = runCatching {
+            usingFallback || mainView == null ||
+                builtLandscape != isLandscape() || builtFloat != floatWanted()
+        }.getOrElse {
+            android.util.Log.e("Clackpad", "rebuild gate threw; forcing a rebuild", it)
+            true
+        }
+        if (needsRebuild) {
+            runCatching { populateInputView() }.onFailure {
+                android.util.Log.e("Clackpad", "populateInputView failed during onStartInputView", it)
+                runCatching { activateFallbackKeyboard("start_input_view_failed") }
+                    .onFailure { e -> android.util.Log.e("Clackpad", "fallback keyboard also failed", e) }
+            }
         } else {
             // Reused view: RE-PUSH the full config first, so any settings changed in
             // Clackpad Config since the keyboard was last shown (rails on/off, colours,
