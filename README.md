@@ -68,6 +68,26 @@ See the script's header comment for the current allowlist and why each entry
 is on it, and `docs/ARCHITECTURE_NOTES.md` / `docs/BRIDGE.md` for the full
 network-call-site audit it was derived from.
 
+## WebView renderer guard (no device or build needed)
+
+Clackpad's four WebViews — the keyboard, the Settings live preview, the word
+graph, the game — all share **one** renderer process (one app process, the same
+`file://` origin, no `android:process` anywhere in the manifest). The default
+`WebViewClient.onRenderProcessGone` returns false, and its documented
+consequence is that the framework kills the whole app process. That process is
+also the IME's, so a renderer death in a screen with nothing to do with typing
+takes the keyboard down with it.
+
+A second static guard fails if any `object : WebViewClient()` lacks an
+`onRenderProcessGone` override:
+
+```bash
+./scripts/audit_webview_clients.sh
+```
+
+What each override *does* is a per-screen judgement (rebuild in place, close
+the screen, drop a preview); the guard only enforces that one exists.
+
 ## Do not touch
 
 - **Signed-release / Play Billing config** once set: do not churn it.

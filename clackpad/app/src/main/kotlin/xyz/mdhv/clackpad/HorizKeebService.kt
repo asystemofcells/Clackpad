@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -79,13 +80,25 @@ class HorizKeebService : InputMethodService() {
     // ──────────────────────────────────────────────
     // P1.1 — renderer-crash recovery / P1.3 — WebView pre-warm.
     // ──────────────────────────────────────────────
-    /** Renderer-process-gone recoveries handled THIS IME instance; resets to 0
-     *  whenever a fresh HorizKeebService instance is created (e.g. after the OS
-     *  relaunches the IME process). 1st/2nd crash this session: rebuild the
-     *  WebView in place. 3rd+: give up rebuilding and drop into the P1.2
-     *  fallback keyboard permanently for the rest of this instance's life —
-     *  see the guard at the top of [populateInputView]. */
+    /** Genuine renderer CRASHES (detail.didCrash() == true) handled this IME
+     *  instance. 1st/2nd: rebuild the WebView in place. 3rd+: drop into the P1.2
+     *  fallback keyboard — see the guard at the top of [populateInputView].
+     *
+     *  FIX-CRASHES F5 — this used to count every onRenderProcessGone, including
+     *  didCrash() == false, which means "the OS reclaimed the renderer's memory".
+     *  That is a NORMAL event for a backgrounded IME, not a fault: three of them
+     *  across days permanently stranded the user on the recovery keyboard and
+     *  silently killed float mode, with nothing on screen explaining why. It is
+     *  also no longer a lifetime latch — only crashes clustered within
+     *  [RENDERER_CRASH_WINDOW_MS] of each other indicate a genuinely broken
+     *  renderer, so an isolated crash ages out instead of accumulating forever. */
     private var rendererCrashSessionCount = 0
+
+    /** elapsed-time stamp of the last counted crash, for the ageing window above. */
+    private var lastRendererCrashMs = 0L
+
+    /** OS memory reclaims of the renderer. Diagnostic only — never gates behaviour. */
+    private var rendererOomKillCount = 0
 
     /** A single pre-built, not-yet-attached spare WebView (never a pool — at
      *  most one instance at a time) so the next real keyboard build can skip
@@ -130,7 +143,7 @@ class HorizKeebService : InputMethodService() {
     private var floatFrame: FrameLayout? = null
     private var floatChrome: FloatChromeView? = null
     /** RUNTIME truth (what is actually built right now), NOT the pref — read by
-     *  [onComputeInsets], [relayoutPortraitHeight] and [applyWindowGeometry].
+     *  [onComputeInsets], [relayoutDockedHeight] and [applyWindowGeometry].
      *  [floatWanted] is the pref-plus-policy question; these two can disagree
      *  for one show cycle, which is exactly what the rebuild gate in
      *  [onStartInputView] keys off. */
@@ -402,6 +415,10 @@ class HorizKeebService : InputMethodService() {
         // constant is kept only so loadClipHistory() can still parse a history
         // written by a pre-upgrade build once, and immediately re-save it in the
         // new format.
+        /** FIX-CRASHES F5b — only renderer crashes within this window of each
+         *  other count toward the 3-strike cap; an isolated crash ages out. */
+        private const val RENDERER_CRASH_WINDOW_MS = 10 * 60 * 1000L
+
         private const val CLIP_SEP = "\u0001"
 
         // ── P8 floating mode ─────────────────────────────────────
@@ -551,6 +568,10 @@ class HorizKeebService : InputMethodService() {
         /** Commit printable text into the focused field. */
         @JavascriptInterface
         fun commitText(text: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             lastSelfEditMs = System.currentTimeMillis()
             handler.post {
                 currentInputConnection?.commitText(text, 1)
@@ -566,6 +587,8 @@ class HorizKeebService : InputMethodService() {
                 noteAuthored(text)
                 reportTouch2Char()
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge commitText() failed", it) }
         }
 
         /**
@@ -602,6 +625,10 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun commitPastedText(text: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             lastSelfEditMs = System.currentTimeMillis()
             handler.post {
                 currentInputConnection?.commitText(text, 1)
@@ -611,6 +638,8 @@ class HorizKeebService : InputMethodService() {
                 // that inserts a stored clip is not a keystroke. Sampling it would
                 // quietly pollute the p50/p95 the budget is defended with.
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge commitPastedText() failed", it) }
         }
 
         /**
@@ -649,12 +678,18 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun restoreChar(ch: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             lastSelfEditMs = System.currentTimeMillis()
             handler.post {
                 currentInputConnection?.commitText(ch, 1)
                 noteRestored(ch)
                 reportTouch2Char()
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge restoreChar() failed", it) }
         }
 
         /** Spoken key/word echo (value-add): speak `text` via on-device TTS.
@@ -662,11 +697,17 @@ class HorizKeebService : InputMethodService() {
          *  the engine is lazily created on first real use. */
         @JavascriptInterface
         fun speak(text: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             if (text.isBlank()) return
             handler.post {
                 ensureTts()
                 if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "cp_echo")
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge speak() failed", it) }
         }
 
         /** Contextual smart-action chips (value-add): launch an implicit intent
@@ -675,6 +716,10 @@ class HorizKeebService : InputMethodService() {
          *  required since a Service (not an Activity) is starting the intent. */
         @JavascriptInterface
         fun openUri(uri: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 runCatching {
                     val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri))
@@ -682,17 +727,25 @@ class HorizKeebService : InputMethodService() {
                     startActivity(intent)
                 }
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge openUri() failed", it) }
         }
 
         /** Copy arbitrary text (e.g. a generated password) to the system clipboard
          *  without inserting it into the focused field. */
         @JavascriptInterface
         fun copyToClipboard(text: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 runCatching {
                     clipManager()?.setPrimaryClip(android.content.ClipData.newPlainText("Clackpad", text))
                 }
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge copyToClipboard() failed", it) }
         }
 
         /**
@@ -711,6 +764,10 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun typeKey(ch: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             lastSelfEditMs = System.currentTimeMillis()
             handler.post {
                 val ic = currentInputConnection ?: return@post
@@ -732,6 +789,8 @@ class HorizKeebService : InputMethodService() {
                 noteAuthored(ch)   // P8.1 — see commitText
                 reportTouch2Char()
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge typeKey() failed", it) }
         }
 
         /**
@@ -742,6 +801,10 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun deleteBack() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             lastSelfEditMs = System.currentTimeMillis()
             handler.post {
                 val ic = currentInputConnection ?: return@post
@@ -760,12 +823,18 @@ class HorizKeebService : InputMethodService() {
                     noteBackwardLoss(1)
                 }
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge deleteBack() failed", it) }
         }
 
         /** Forward-delete (the "Delete" key, not Backspace) — the character AFTER
          *  the cursor instead of before. Bound to Ctrl+Backspace. */
         @JavascriptInterface
         fun deleteForward() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             lastSelfEditMs = System.currentTimeMillis()
             handler.post {
                 val ic = currentInputConnection ?: return@post
@@ -773,11 +842,17 @@ class HorizKeebService : InputMethodService() {
                 if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
                 else ic.deleteSurroundingText(0, 1)
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge deleteForward() failed", it) }
         }
 
         /** Move the cursor left (steps<0) or right (steps>0) by sending DPAD keys. */
         @JavascriptInterface
         fun moveCursor(steps: Int) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 // Trackpad-driven cursor moves are OUR edits: mark them so
@@ -792,6 +867,8 @@ class HorizKeebService : InputMethodService() {
                 }
                 scheduleCursorResync()
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge moveCursor() failed", it) }
         }
 
         /**
@@ -800,6 +877,10 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun moveCursorVert(steps: Int) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 lastSelfEditMs = System.currentTimeMillis()
@@ -810,6 +891,8 @@ class HorizKeebService : InputMethodService() {
                 }
                 scheduleCursorResync()
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge moveCursorVert() failed", it) }
         }
 
         /**
@@ -818,6 +901,10 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun keyCombo(ch: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 val c = ch.lowercase().firstOrNull() ?: return@post
@@ -898,6 +985,8 @@ class HorizKeebService : InputMethodService() {
                 // ledger no longer describes what precedes the caret.
                 clearAuthored()
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge keyCombo() failed", it) }
         }
 
         /**
@@ -912,6 +1001,10 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun keyComboShift(ch: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 val c = ch.lowercase().firstOrNull() ?: return@post
@@ -938,6 +1031,8 @@ class HorizKeebService : InputMethodService() {
                 ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
                 ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge keyComboShift() failed", it) }
         }
 
         /**
@@ -947,6 +1042,10 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun selectWord() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: ""
@@ -964,6 +1063,8 @@ class HorizKeebService : InputMethodService() {
                 val cursor = ext.startOffset + ext.selectionStart
                 ic.setSelection(cursor - leftLen, cursor + a)
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge selectWord() failed", it) }
         }
 
         /**
@@ -972,6 +1073,10 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun selectStart() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 // Read the LIVE caret straight from the editor rather than trusting the
@@ -991,6 +1096,8 @@ class HorizKeebService : InputMethodService() {
                     selTextLen = Int.MAX_VALUE
                 }
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge selectStart() failed", it) }
         }
 
         /**
@@ -1001,6 +1108,10 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun selectExtend(steps: Int) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 if (selAnchor < 0) { selAnchor = selStart.coerceAtLeast(0); selMoving = selEnd.coerceAtLeast(0) }
@@ -1019,6 +1130,8 @@ class HorizKeebService : InputMethodService() {
                     selStart = lo; selEnd = hi
                 }
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge selectExtend() failed", it) }
         }
 
         /**
@@ -1028,27 +1141,45 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun syncContext() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val v = mainView ?: return@post
                 val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
                     .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
                 v.evaluateJavascript("typeof onCursorContext==='function'&&onCursorContext('$before')", null)
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge syncContext() failed", it) }
         }
 
         /** Dismiss the keyboard (configurable gesture action). */
         @JavascriptInterface
         fun hideKeyboard() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             userCollapsedKeyboard = true
             handler.post { requestHideSelf(0) }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge hideKeyboard() failed", it) }
         }
 
         /** Select all text in the focused field. */
         @JavascriptInterface
         fun selectAll() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge selectAll() failed", it) }
         }
 
         // ── P5.1 — trackpad editing-mode overlay (select/delete word·line·paragraph,
@@ -1147,6 +1278,10 @@ class HorizKeebService : InputMethodService() {
          *  see [MAX_LINE_NAV]. */
         @JavascriptInterface
         fun selectLine() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 val b = lineBounds(ic) ?: return@post
@@ -1160,6 +1295,8 @@ class HorizKeebService : InputMethodService() {
                 val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
                 repeat(ls + le) { sendKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT, shift) }
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge selectLine() failed", it) }
         }
 
         /** Select the paragraph the cursor is on (bounded by blank lines "\n\n", or
@@ -1170,6 +1307,10 @@ class HorizKeebService : InputMethodService() {
          *  than added complexity for a case this codebase is unlikely to ever hit. */
         @JavascriptInterface
         fun selectParagraph() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 val b = paragraphBounds(ic) ?: return@post
@@ -1183,6 +1324,8 @@ class HorizKeebService : InputMethodService() {
                 val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
                 repeat(ls + le) { sendKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT, shift) }
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge selectParagraph() failed", it) }
         }
 
         /**
@@ -1230,6 +1373,10 @@ class HorizKeebService : InputMethodService() {
          * silent no-op (never throws, never guesses). */
         @JavascriptInterface
         fun extendSelection(granularity: String, direction: Int) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
@@ -1241,6 +1388,8 @@ class HorizKeebService : InputMethodService() {
                     else -> {}
                 }
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge extendSelection() failed", it) }
         }
 
         /** True for a "word" character per this file's existing convention (matches
@@ -1268,6 +1417,10 @@ class HorizKeebService : InputMethodService() {
          * never be a performance concern (a single getText call regardless). */
         @JavascriptInterface
         fun deleteWord(direction: Int) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 if (direction < 0) {
@@ -1295,6 +1448,8 @@ class HorizKeebService : InputMethodService() {
                     // ledger-backed; there is nothing here we can prove we authored.
                 }
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge deleteWord() failed", it) }
         }
 
         /** Delete the current line's own content — from the nearest preceding '\n'
@@ -1308,6 +1463,10 @@ class HorizKeebService : InputMethodService() {
          *  entire content (same "line == whole field" fallback as [selectLine]). */
         @JavascriptInterface
         fun deleteLine() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 val b = lineBounds(ic) ?: return@post
@@ -1320,6 +1479,8 @@ class HorizKeebService : InputMethodService() {
                 // is deliberately ignored — see the deleteWord forward branch.
                 noteBackwardLoss(b.toStart)
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge deleteLine() failed", it) }
         }
 
         /**
@@ -1343,6 +1504,10 @@ class HorizKeebService : InputMethodService() {
          * Unknown granularity is a silent no-op. */
         @JavascriptInterface
         fun moveCursorBy(granularity: String, direction: Int) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 val ctrl = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
@@ -1354,6 +1519,8 @@ class HorizKeebService : InputMethodService() {
                     else -> {}
                 }
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge moveCursorBy() failed", it) }
         }
 
         /** Jump to the start ([direction]<0) or end (>=0) of the CURRENT line —
@@ -1364,10 +1531,16 @@ class HorizKeebService : InputMethodService() {
          *  with a fifth meaning — see the P5.1 build report for this naming call. */
         @JavascriptInterface
         fun moveCursorLine(direction: Int) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME)
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge moveCursorLine() failed", it) }
         }
 
         /** Page Up ([direction]<0) / Page Down (>=0) — KEYCODE_PAGE_UP/PAGE_DOWN.
@@ -1378,10 +1551,16 @@ class HorizKeebService : InputMethodService() {
          *  see the build report's app-behaviour table. */
         @JavascriptInterface
         fun pageScroll(direction: Int) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_PAGE_DOWN else KeyEvent.KEYCODE_PAGE_UP)
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge pageScroll() failed", it) }
         }
 
         /**
@@ -1433,7 +1612,13 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun pressEnter() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post { performEnter() }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge pressEnter() failed", it) }
         }
 
         /**
@@ -1443,6 +1628,10 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun onArrowStart(direction: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 stopJoyRepeat()
                 currentJoyDir = direction
@@ -1458,12 +1647,20 @@ class HorizKeebService : InputMethodService() {
                 joyRepeat = repeat
                 handler.postDelayed(repeat, INITIAL_REPEAT_DELAY_MS)
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge onArrowStart() failed", it) }
         }
 
         /** Called when the joystick nub returns to the dead zone or is released. */
         @JavascriptInterface
         fun onArrowEnd() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post { stopJoyRepeat() }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge onArrowEnd() failed", it) }
         }
 
         /**
@@ -1473,6 +1670,10 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun onTrackpadDelta(dx: Float, dy: Float) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             if (ShizukuMouseController.ready) {
                 ShizukuMouseController.moveBy(dx * POINTER_GAIN, dy * POINTER_GAIN)
                 return
@@ -1495,6 +1696,8 @@ class HorizKeebService : InputMethodService() {
                     tpAccY += if (down) -stepY else stepY
                 }
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge onTrackpadDelta() failed", it) }
         }
 
         /**
@@ -1503,8 +1706,14 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun onTrackpadClick(secondary: Boolean) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             if (ShizukuMouseController.ready) { ShizukuMouseController.click(secondary); return }
             handler.post { tpAccX = 0f; tpAccY = 0f }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge onTrackpadClick() failed", it) }
         }
 
         // ── Portrait cursor-mode trackpad (routes to Shizuku when ready) ──────
@@ -1516,24 +1725,52 @@ class HorizKeebService : InputMethodService() {
         /** Move the real system pointer by a screen-pixel delta. */
         @JavascriptInterface
         fun padMove(dx: Float, dy: Float) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             ShizukuMouseController.moveBy(dx * POINTER_GAIN, dy * POINTER_GAIN)
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge padMove() failed", it) }
         }
 
         /** Primary/secondary click at the current pointer position. */
         @JavascriptInterface
-        fun padClick(secondary: Boolean) { ShizukuMouseController.click(secondary) }
+        fun padClick(secondary: Boolean) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching { ShizukuMouseController.click(secondary) 
+          }.onFailure { android.util.Log.e("Clackpad", "bridge padClick() failed", it) }
+        }
 
         /** Scroll wheel at the current pointer position. */
         @JavascriptInterface
-        fun padScroll(dx: Float, dy: Float) { ShizukuMouseController.scroll(dx, dy) }
+        fun padScroll(dx: Float, dy: Float) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching { ShizukuMouseController.scroll(dx, dy) 
+          }.onFailure { android.util.Log.e("Clackpad", "bridge padScroll() failed", it) }
+        }
 
         /** Pinch-zoom centred on the current pointer (factor>1 zooms in). */
         @JavascriptInterface
-        fun padPinch(factor: Float) { ShizukuMouseController.pinch(factor) }
+        fun padPinch(factor: Float) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching { ShizukuMouseController.pinch(factor) 
+          }.onFailure { android.util.Log.e("Clackpad", "bridge padPinch() failed", it) }
+        }
 
         /** Two-finger vertical swipe → media volume up (dir>0) / down. Shows the UI. */
         @JavascriptInterface
         fun volumeAdjust(dir: Int) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return@post
                 am.adjustStreamVolume(
@@ -1542,11 +1779,17 @@ class HorizKeebService : InputMethodService() {
                     AudioManager.FLAG_SHOW_UI
                 )
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge volumeAdjust() failed", it) }
         }
 
         /** Two-finger horizontal swipe → jump the caret one word right (dir>0) / left. */
         @JavascriptInterface
         fun wordJump(dir: Int) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 val code = if (dir >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
@@ -1554,6 +1797,8 @@ class HorizKeebService : InputMethodService() {
                 ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
                 ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge wordJump() failed", it) }
         }
 
         /**
@@ -1563,8 +1808,14 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun setColorway(cw: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
                 .edit().putString("colorway", cw).apply()
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge setColorway() failed", it) }
         }
 
         /** Called when the user reverts an autocorrect fix back to what they typed
@@ -1575,25 +1826,43 @@ class HorizKeebService : InputMethodService() {
          *  future sessions, not just this one. */
         @JavascriptInterface
         fun addNeverCorrectWord(w: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             val word = w.trim().lowercase()
             if (!word.matches(Regex("[a-z']{1,32}"))) return
             val p = getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
             val existing = (p.getString("no_correct", "") ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
             if (word in existing) return
             p.edit().putString("no_correct", (existing + word).joinToString(",")).apply()
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge addNeverCorrectWord() failed", it) }
         }
 
         /** Persist the one-handed side rail: width multiplier + side. */
         @JavascriptInterface
         fun setOneHand(mult: Int, side: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             prefs().edit().putInt("one_hand_mult", mult).putString("one_hand_side", side).apply()
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge setOneHand() failed", it) }
         }
 
         /** Persist the voice tap-to-talk / press-and-hold mode toggle — settable
          *  both from Settings and from the in-panel toggle button next to the mic. */
         @JavascriptInterface
         fun setVoiceHoldMode(on: Boolean) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             prefs().edit().putBoolean("voice_hold_mode", on).apply()
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge setVoiceHoldMode() failed", it) }
         }
 
         /**
@@ -1632,7 +1901,13 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun setFloatPreset(i: Int) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post { this@HorizKeebService.setFloatPreset(i.coerceIn(0, 2)) }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge setFloatPreset() failed", it) }
         }
 
         /** Scrub-to-clear: select-all + delete the whole field, returning the old
@@ -1734,7 +2009,13 @@ class HorizKeebService : InputMethodService() {
          *  ever displayed masked (same rationale as [ClipItem.id]). */
         @JavascriptInterface
         fun recoveryDelete(id: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             synchronized(recoveryLock) { recoveryItems.removeAll { it.id == id } }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge recoveryDelete() failed", it) }
         }
 
         /** Wipe the whole buffer, including the open coalescing window and the
@@ -1749,8 +2030,16 @@ class HorizKeebService : InputMethodService() {
          *  meaning; see docs/BRIDGE.md). */
         @JavascriptInterface
         fun clipDelete(id: String) {
-            clipHistory.removeAll { it.id == id }
-            saveClipHistory()
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
+            synchronized(clipLock) {
+                clipHistory.removeAll { it.id == id }
+                saveClipHistory()
+            }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge clipDelete() failed", it) }
         }
 
         /** Clear the entire on-device clipboard history. P2.3 note: this is
@@ -1760,8 +2049,16 @@ class HorizKeebService : InputMethodService() {
          *  user-initiated "wipe everything" action. */
         @JavascriptInterface
         fun clipClear() {
-            synchronized(clipHistory) { clipHistory.clear() }
-            saveClipHistory()
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
+            synchronized(clipLock) {
+                clipHistory.clear()
+                saveClipHistory()
+            }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge clipClear() failed", it) }
         }
 
         /** P2.3 — pin/unpin a clip so it's exempt from [purgeExpiredClips]'s
@@ -1780,11 +2077,11 @@ class HorizKeebService : InputMethodService() {
          *  Unpinning ([pinned] = false) is always allowed, masked or not —
          *  there's no secrecy risk in removing a protection. */
         @JavascriptInterface
-        fun clipPin(id: String, pinned: Boolean, revealed: Boolean) {
+        fun clipPin(id: String, pinned: Boolean, revealed: Boolean) = synchronized(clipLock) {
             val idx = clipHistory.indexOfFirst { it.id == id }
-            if (idx < 0) return
+            if (idx < 0) return@synchronized
             val item = clipHistory[idx]
-            if (pinned && item.sensitive && !revealed) return
+            if (pinned && item.sensitive && !revealed) return@synchronized
             clipHistory[idx] = item.copy(pinned = pinned)
             saveClipHistory()
         }
@@ -1814,15 +2111,25 @@ class HorizKeebService : InputMethodService() {
             SettingsActivity.importConfigFrom's "s" branch). */
         @JavascriptInterface
         fun saveLearnedWords(json: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             if (json.length > 131072) return
             if (runCatching { org.json.JSONObject(json) }.isFailure) return
             prefs().edit().putString("learned_words", json).apply()
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge saveLearnedWords() failed", it) }
         }
 
         /** Persist the second-language pick from the spacebar pull-down; when
             switching OFF, remember the language so the gesture can toggle back. */
         @JavascriptInterface
         fun setLang2(v: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             // Merge note: main validated only 7 languages here while Settings'
             // langChips and JS's LANG2_CODES both offer 11 — the spacebar
             // pull-down would silently reject nl/pl/tr/id/ro. Widened to match.
@@ -1832,6 +2139,8 @@ class HorizKeebService : InputMethodService() {
             val e = p.edit().putString("lang2", v)
             if (cur != "off" && v == "off") e.putString("lang2_last", cur)
             e.apply()
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge setLang2() failed", it) }
         }
 
         /** Persist the Dictionary tab's lookup language.
@@ -1843,8 +2152,14 @@ class HorizKeebService : InputMethodService() {
             into the suggestion word list or cap lookup at the Latin scripts. */
         @JavascriptInterface
         fun setDictLang(v: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             if (v !in MultiLangDict.LANGS.map { it.code }.toSet()) return
             prefs().edit().putString("dict_lang", v).apply()
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge setDictLang() failed", it) }
         }
 
         /** The last non-off second language, for the spacebar toggle-back. */
@@ -1855,7 +2170,13 @@ class HorizKeebService : InputMethodService() {
             offer ('mouse' keeps Shizuku clicks, 'shortcuts' = Copy/Paste). */
         @JavascriptInterface
         fun setTpClickMode(v: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             if (v == "mouse" || v == "shortcuts") prefs().edit().putString("tp_click_mode", v).apply()
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge setTpClickMode() failed", it) }
         }
 
         /** Open the Horizkeeb settings screen from the toolbar gear / Resize. */
@@ -1866,17 +2187,29 @@ class HorizKeebService : InputMethodService() {
          *  keyboard's tool panels can send the user straight to the right place. */
         @JavascriptInterface
         fun openSettingsSection(section: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             val i = Intent(this@HorizKeebService, SettingsActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (section.isNotBlank()) i.putExtra("section", section)
             startActivity(i)
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge openSettingsSection() failed", it) }
         }
 
         /** Toggle in-keyboard voice dictation (on-device where available).
          *  P2.1: no-op while [currentPrivateMode] is set — defense in depth,
          *  independent of whether JS itself chose not to call this. */
         @JavascriptInterface
-        fun startVoice() { if (currentPrivateMode) return; handler.post { toggleVoice() } }
+        fun startVoice() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching { if (currentPrivateMode) return; handler.post { toggleVoice() } 
+          }.onFailure { android.util.Log.e("Clackpad", "bridge startVoice() failed", it) }
+        }
 
         /** Press-and-hold mode: pointerdown/pointerup call these explicit
          *  start/stop methods instead of the toggle above, so a stray extra
@@ -1884,15 +2217,33 @@ class HorizKeebService : InputMethodService() {
          *  re-toggle listening back on right after release. Both are
          *  idempotent against the current state. */
         @JavascriptInterface
-        fun holdVoiceStart() { handler.post { beginVoice() } }
+        fun holdVoiceStart() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching { handler.post { beginVoice() } 
+          }.onFailure { android.util.Log.e("Clackpad", "bridge holdVoiceStart() failed", it) }
+        }
         @JavascriptInterface
-        fun holdVoiceStop() { handler.post { if (listening) stopVoice() } }
+        fun holdVoiceStop() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching { handler.post { if (listening) stopVoice() } 
+          }.onFailure { android.util.Log.e("Clackpad", "bridge holdVoiceStop() failed", it) }
+        }
 
         /** Rich haptic feedback with per-type intensity and composition. Also
             plays the selected key click sound (JS calls this when either haptics
             or a key sound is enabled). */
         @JavascriptInterface
-        fun vibrate(type: String = "key") { handler.post { doVibrate(type) } }
+        fun vibrate(type: String = "key") {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching { handler.post { doVibrate(type) } 
+          }.onFailure { android.util.Log.e("Clackpad", "bridge vibrate() failed", it) }
+        }
 
         // ── Phase 5 — on-device AI bridge (all inference on-device, nothing logged) ──
 
@@ -1906,7 +2257,13 @@ class HorizKeebService : InputMethodService() {
         /** Re-run the async capability check; result pushed to JS onAiSupport(bool). */
         @JavascriptInterface
         fun aiRequestSupport() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             AiEngine.get(this@HorizKeebService).checkSupport { ok -> jsCall("onAiSupport", ok.toString()) }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge aiRequestSupport() failed", it) }
         }
 
         /** Up to [n] chars of text before the cursor — AI context. On-device only.
@@ -1931,6 +2288,10 @@ class HorizKeebService : InputMethodService() {
          *  P2.1: no-op while [currentPrivateMode] is set (see [textBeforeCursor]). */
         @JavascriptInterface
         fun aiRewrite(text: String, tone: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             if (currentPrivateMode) return
             val p = prefs()
             // Pro perk ("On-device AI tools") — the JS tab already gates the UI;
@@ -1951,6 +2312,8 @@ class HorizKeebService : InputMethodService() {
                 e.proofread(text, { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
             else
                 e.rewrite(text, tone, { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge aiRewrite() failed", it) }
         }
 
         /** Inline translation (value-add): result pushed to onAiRewrite / onAiError,
@@ -1961,6 +2324,10 @@ class HorizKeebService : InputMethodService() {
          *  incoming foreign text back). */
         @JavascriptInterface
         fun translateText(text: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             val p = prefs()
             val target = p.getString("translate_lang", "es") ?: "es"
             val targetName = TRANSLATE_LANG_NAMES[target] ?: "Spanish"
@@ -1976,6 +2343,8 @@ class HorizKeebService : InputMethodService() {
             }
             TranslateEngine.translate(text, target,
                 { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge translateText() failed", it) }
         }
 
         /**
@@ -1992,6 +2361,10 @@ class HorizKeebService : InputMethodService() {
          */
         @JavascriptInterface
         fun autoTranslate(source: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             val p = prefs()
             // Pro backstop, same shape as aiRewrite/aiComplete: a stale pref in a
             // free build can't smuggle the perk past the JS-side gate.
@@ -2004,12 +2377,18 @@ class HorizKeebService : InputMethodService() {
                 { out -> handler.post { applyAutoTranslation(src, out) } },
                 { /* silent: an unsupported pair or a model still downloading must
                      not interrupt typing with an error the user didn't ask for */ })
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge autoTranslate() failed", it) }
         }
 
         /** 5c — sentence-complete suggestions; result pushed to onAiComplete(jsonArray).
          *  P2.1: no-op while [currentPrivateMode] is set (see [textBeforeCursor]). */
         @JavascriptInterface
         fun aiComplete(context: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             if (currentPrivateMode) return
             val p = prefs()
             // Pro perk — same backstop as aiRewrite; free builds just get no completions.
@@ -2029,6 +2408,8 @@ class HorizKeebService : InputMethodService() {
             AiEngine.get(this@HorizKeebService).smartReply(context) { list ->
                 jsCall("onAiComplete", jsonStringArray(list))
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge aiComplete() failed", it) }
         }
 
         // P6.1's learnWord()/learnedWords() pair lived here until the two
@@ -2059,6 +2440,10 @@ class HorizKeebService : InputMethodService() {
         /** Insert the named GIF into the focused field via commitContent (rich media). */
         @JavascriptInterface
         fun insertGif(name: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 val ei = currentInputEditorInfo ?: return@post
@@ -2085,6 +2470,8 @@ class HorizKeebService : InputMethodService() {
                 // before the caret" relationship. Drop it rather than let it drift.
                 clearAuthored()
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge insertGif() failed", it) }
         }
 
         // ── Online GIF search (opt-in, BYO Tenor key — off by default) ──────────
@@ -2093,6 +2480,10 @@ class HorizKeebService : InputMethodService() {
          *  the user has both switched this on AND supplied a key in Settings. */
         @JavascriptInterface
         fun gifSearchOnline(query: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             if (!RemoteGif.enabled(prefs())) { jsCall("onGifSearchResults", "[]"); return }
             RemoteGif.search(prefs(), query,
                 onResult = { hits ->
@@ -2104,12 +2495,18 @@ class HorizKeebService : InputMethodService() {
                 },
                 onError = { msg -> jsCall("onGifSearchError", org.json.JSONObject.quote(msg)) }
             )
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge gifSearchOnline() failed", it) }
         }
 
         /** Download the tapped online result, cache it alongside local GIFs (so it
          *  works offline afterward too), then insert it exactly like a local GIF. */
         @JavascriptInterface
         fun insertGifOnline(url: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             if (!RemoteGif.enabled(prefs())) return
             RemoteGif.fetchBytes(url,
                 onResult = { bytes ->
@@ -2122,6 +2519,8 @@ class HorizKeebService : InputMethodService() {
                 },
                 onError = { }
             )
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge insertGifOnline() failed", it) }
         }
 
         // ── My Stickers: local, import-your-own (no network) ────────────────────
@@ -2140,6 +2539,10 @@ class HorizKeebService : InputMethodService() {
         /** Insert the named sticker into the focused field via commitContent (rich media). */
         @JavascriptInterface
         fun insertSticker(name: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 val ei = currentInputEditorInfo ?: return@post
@@ -2167,12 +2570,18 @@ class HorizKeebService : InputMethodService() {
                         androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
                 }
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge insertSticker() failed", it) }
         }
 
         // ── Sign mode: insert a drawn signature as a PNG image ─────────────────
 
         @JavascriptInterface
         fun insertSignature(dataUrl: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             handler.post {
                 val ic = currentInputConnection ?: return@post
                 val ei = currentInputEditorInfo ?: return@post
@@ -2201,6 +2610,8 @@ class HorizKeebService : InputMethodService() {
                 }
                 clearAuthored()   // P8.1 — see insertGif
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge insertSignature() failed", it) }
         }
 
         // ── Sticker editor: save a composited (base + text + emoji + ink) PNG ───
@@ -2210,6 +2621,10 @@ class HorizKeebService : InputMethodService() {
          *  it shows up in the Stickers grid like any imported sticker). */
         @JavascriptInterface
         fun saveSticker(dataUrl: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             val comma = dataUrl.indexOf(',')
             if (comma < 0) return
             val bytes = runCatching {
@@ -2217,20 +2632,34 @@ class HorizKeebService : InputMethodService() {
             }.getOrNull() ?: return
             val f = java.io.File(stickersDir(), "sticker_${System.nanoTime()}.png")
             runCatching { f.outputStream().use { it.write(bytes) } }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge saveSticker() failed", it) }
         }
 
         // ── Draw mode: recognise handwriting → text (ML Kit Digital Ink) ───────
 
         @JavascriptInterface
         fun recognizeInk(payload: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             InkRecognizer.recognize(this@HorizKeebService, payload,
                 { text -> jsCall("onInkResult", jsStr(text)) },
                 { reason -> jsCall("onInkError", jsStr(reason)) })   // reason: parse|download|recognize|blank
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge recognizeInk() failed", it) }
         }
 
         /** Pre-download the handwriting model when the Draw tab opens. */
         @JavascriptInterface
-        fun warmInk() { InkRecognizer.warm(this@HorizKeebService) }
+        fun warmInk() {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching { InkRecognizer.warm(this@HorizKeebService) 
+          }.onFailure { android.util.Log.e("Clackpad", "bridge warmInk() failed", it) }
+        }
 
         /**
          * P0.3 latency harness — JS reports a span it measured itself (frame
@@ -2239,8 +2668,63 @@ class HorizKeebService : InputMethodService() {
          * span (see [coldStartBeganMs]); its `ms` argument is ignored.
          * No-op entirely outside debug-metrics builds.
          */
+        /**
+         * FIX-CRASHES F1 — JS could not build the keyboard.
+         *
+         * This is the ONLY way a renderer-side build failure can reach Kotlin.
+         * All 19 evaluateJavascript() sites in this file pass a null
+         * ResultCallback, so the WebView silently discards any JS exception:
+         * mainView stays non-null, builtLandscape stays correctly stamped, and
+         * the onStartInputView rebuild gate therefore never retries. A WebView
+         * that is attached, correctly sized and painting NOTHING is otherwise
+         * indistinguishable from a healthy one — which is exactly how the
+         * landscape vanish became invisible to every existing safety net.
+         *
+         * Runs on the WebView JavaBridge thread: must post to the main thread
+         * and must never throw (an uncaught throw here kills the IME process,
+         * which is the very outcome this exists to prevent).
+         */
+        @JavascriptInterface
+        fun reportBootFailure(stage: String, err: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
+            android.util.Log.e("Clackpad", "JS build failure [$stage]: ${err.take(1200)}")
+            handler.post {
+                runCatching {
+                    recordKeyboardHealth("js_build_failed_$stage")
+                    activateFallbackKeyboard("js_build_failed_$stage")
+                }.onFailure { android.util.Log.e("Clackpad", "reportBootFailure recovery failed", it) }
+            }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge reportBootFailure() failed", it) }
+        }
+
+        /**
+         * FIX-CRASHES F1 — non-fatal JS error (window.onerror / an unhandled
+         * promise rejection). Records only; deliberately never escalates on its
+         * own. A single caught error inside a panel must not cost the user a
+         * working keyboard — escalation is [reportBootFailure]'s job.
+         */
+        @JavascriptInterface
+        fun reportJsError(kind: String, err: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
+            android.util.Log.w("Clackpad", "JS error [$kind]: ${err.take(400)}")
+            handler.post { runCatching { recordKeyboardHealth("js_error") } }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge reportJsError() failed", it) }
+        }
+
         @JavascriptInterface
         fun metric(name: String, ms: Double) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process. No bridge
+          // method has any business being able to do that.
+          runCatching {
             if (!BuildConfig.CLACKPAD_DEBUG_METRICS) return
             if (name == "ready") {
                 val began = coldStartBeganMs
@@ -2254,6 +2738,8 @@ class HorizKeebService : InputMethodService() {
             } else {
                 clackMetric(name, ms)
             }
+        
+          }.onFailure { android.util.Log.e("Clackpad", "bridge metric() failed", it) }
         }
     }
 
@@ -2386,10 +2872,14 @@ class HorizKeebService : InputMethodService() {
      */
     private fun activateFallbackKeyboard(reason: String) {
         android.util.Log.w("Clackpad", "Fallback keyboard engaged: $reason")
+        // Every drop to the lifeboat is a degradation the user can see, so every
+        // reason goes in the ledger — this is the single choke point for that.
+        recordKeyboardHealth(reason)
         usingFallback = true
         hideOverlay()
         // Any existing docked WebView is either absent or presumed broken — drop it.
-        mainView?.let { v -> runCatching { v.destroy() } }
+        // FIX-CRASHES F7 — detach before destroy (see [retireWebView]).
+        retireWebView(mainView)
         mainView = null
         val c = rootContainer ?: return
         // P8 — MANDATORY, and the single most important line in the floating
@@ -2607,11 +3097,26 @@ class HorizKeebService : InputMethodService() {
     private data class ClipItem(val id: String, val text: String, val at: Long, val sensitive: Boolean, val pinned: Boolean = false)
 
     private val clipHistory = ArrayDeque<ClipItem>()
+    /**
+     * FIX-CRASHES F8 — [clipHistory] is genuinely cross-thread: pushClip() runs
+     * on the MAIN thread from the global clipboard-change listener, while
+     * clipHistory()/clipDelete()/clipPin()/clipClear() run on the WebView
+     * JavaBridge thread. ArrayDeque is not thread-safe, and the one
+     * `synchronized(clipHistory)` that existed (in clipClear) was honoured by
+     * nothing else — so it locked an object no other accessor contended on.
+     *
+     * Severity, stated honestly: this does NOT kill the IME. The realistic
+     * outcome is a transient empty or mis-ordered Clipboard panel, or a pin
+     * landing on the wrong clip. It is fixed because it is five lines and the
+     * correct pattern already exists next door in `recoveryLock`.
+     */
+    private val clipLock = Any()
     private var clipListener: android.content.ClipboardManager.OnPrimaryClipChangedListener? = null
     /** Monotonic counter (per process) appended to [nextClipId]'s timestamp so
-     *  two captures landing in the same millisecond still get distinct ids. */
-    private var clipIdSeq = 0L
-    private fun nextClipId(): String = "${System.currentTimeMillis()}-${clipIdSeq++}"
+     *  two captures landing in the same millisecond still get distinct ids.
+     *  Atomic because ids are minted from both threads named on [clipLock]. */
+    private val clipIdSeq = java.util.concurrent.atomic.AtomicLong(0L)
+    private fun nextClipId(): String = "${System.currentTimeMillis()}-${clipIdSeq.getAndIncrement()}"
 
     private fun clipManager(): android.content.ClipboardManager? =
         getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
@@ -2630,10 +3135,10 @@ class HorizKeebService : InputMethodService() {
      *  key) is handled the same way as any other forward-compatible field:
      *  `optBoolean("pinned", false)` below just defaults it, no separate
      *  migration branch needed. */
-    private fun loadClipHistory() {
+    private fun loadClipHistory() = synchronized(clipLock) {
         val raw = prefs().getString("clip_history", "") ?: ""
         clipHistory.clear()
-        if (raw.isBlank()) return
+        if (raw.isBlank()) return@synchronized
         val parsed = runCatching {
             val arr = JSONArray(raw)
             (0 until arr.length()).mapNotNull { i ->
@@ -2651,7 +3156,7 @@ class HorizKeebService : InputMethodService() {
         }.getOrNull()
         if (parsed != null) {
             parsed.take(20).forEach { clipHistory.add(it) }
-            return
+            return@synchronized
         }
         // Legacy (pre-P2.2) format — see kdoc above.
         val now = System.currentTimeMillis()
@@ -2661,7 +3166,7 @@ class HorizKeebService : InputMethodService() {
         saveClipHistory()
     }
 
-    private fun saveClipHistory() {
+    private fun saveClipHistory() = synchronized(clipLock) {
         val arr = JSONArray()
         clipHistory.forEach { item ->
             arr.put(JSONObject()
@@ -2678,10 +3183,11 @@ class HorizKeebService : InputMethodService() {
      *  method's kdoc for the exact per-item shape. Uses [jsStr] (not
      *  org.json) purely to match this file's existing JS-payload-building
      *  convention (`buildConfigJson`, `jsonStringArray`, etc). */
-    private fun clipHistoryJson(): String =
+    private fun clipHistoryJson(): String = synchronized(clipLock) {
         clipHistory.joinToString(",", "[", "]") { item ->
             """{"id":${jsStr(item.id)},"text":${jsStr(item.text)},"at":${item.at},"sensitive":${item.sensitive},"pinned":${item.pinned}}"""
         }
+    }
 
     /** P2.2 — clip-history retention window from the `clip_expiry` setting
      *  ("off"/"1h"/"24h"/"7d", default "24h"). `null` means "off" (never
@@ -2707,9 +3213,11 @@ class HorizKeebService : InputMethodService() {
     private fun purgeExpiredClips() {
         val ttl = clipExpiryMillis() ?: return
         val cutoff = System.currentTimeMillis() - ttl
-        val before = clipHistory.size
-        clipHistory.removeAll { !it.pinned && it.at < cutoff }
-        if (clipHistory.size != before) saveClipHistory()
+        synchronized(clipLock) {
+            val before = clipHistory.size
+            clipHistory.removeAll { !it.pinned && it.at < cutoff }
+            if (clipHistory.size != before) saveClipHistory()
+        }
     }
 
     private fun pushClip(text: String) {
@@ -2732,11 +3240,13 @@ class HorizKeebService : InputMethodService() {
         // pinned), carry its pinned flag forward onto the fresh capture below
         // rather than silently unpinning it just because the same text got
         // copied again.
-        val wasPinned = clipHistory.firstOrNull { it.text == t }?.pinned ?: false
-        clipHistory.removeAll { it.text == t }
-        clipHistory.addFirst(ClipItem(nextClipId(), t, System.currentTimeMillis(), ClipSensitivity.isSensitive(t), wasPinned))
-        while (clipHistory.size > 20) clipHistory.removeLast()
-        saveClipHistory()
+        synchronized(clipLock) {
+            val wasPinned = clipHistory.firstOrNull { it.text == t }?.pinned ?: false
+            clipHistory.removeAll { it.text == t }
+            clipHistory.addFirst(ClipItem(nextClipId(), t, System.currentTimeMillis(), ClipSensitivity.isSensitive(t), wasPinned))
+            while (clipHistory.size > 20) clipHistory.removeLast()
+            saveClipHistory()
+        }
     }
 
     private fun registerClipListener() {
@@ -3486,7 +3996,7 @@ class HorizKeebService : InputMethodService() {
 
     /**
      * P3.1 — the real usable width for docked-keyboard sizing math (aspect-ratio
-     * height derivation in [populateInputView] / [relayoutPortraitHeight]).
+     * height derivation in [populateInputView] / [relayoutDockedHeight]).
      *
      * Investigated whether split-screen multi-window makes `resources.displayMetrics`
      * wrong here (it's a per-*display* value — see
@@ -3898,7 +4408,7 @@ class HorizKeebService : InputMethodService() {
     }
 
     /**
-     * Float sibling of [relayoutPortraitHeight]: re-derive the frame size from
+     * Float sibling of [relayoutDockedHeight]: re-derive the frame size from
      * the current preset and settings, and re-clamp the position against it.
      *
      * Resize is genuinely free: only `.bbfit`'s width changes, so keyboard.html's
@@ -3932,6 +4442,12 @@ class HorizKeebService : InputMethodService() {
      *  (same cost as a rotation), which is the accepted price of a mode change —
      *  exactly like keyboard.html's one-handed rail. */
     private fun setFloatMode(on: Boolean) {
+        // FIX-CRASHES F9 — floatFailCount was reset ONLY inside the success
+        // branch, which becomes unreachable the moment the pref is auto-written
+        // false. Re-enabling Float in Settings then died on its very first
+        // failure thereafter, silently and permanently. An explicit user
+        // "turn it on" is exactly the signal the counter should yield to.
+        if (on) floatFailCount = 0
         prefs().edit().putBoolean("float_mode", on).apply()
         val t0 = if (BuildConfig.CLACKPAD_DEBUG_METRICS) android.os.SystemClock.elapsedRealtime() else 0L
         populateInputView()
@@ -3980,7 +4496,17 @@ class HorizKeebService : InputMethodService() {
         // Reverted; if the original overlap resurfaces on some device/OEM
         // skin, the real cause is more likely in the keyboard's own portrait
         // height calculation than a missing inset.
-        populateInputView()
+        // FIX-CRASHES F3d — the hard contract of this method is that it returns a
+        // container, always. A throw escaping here is an uncaught exception on the
+        // main looper during IME window creation, i.e. the keyboard simply never
+        // appears and the process may die. Nothing below the fallback is allowed
+        // to be the last word: if even that fails, an empty container still beats
+        // taking the process down, because onStartInputView re-enters
+        // populateInputView() at the next field focus and can heal.
+        runCatching { populateInputView() }.onFailure {
+            android.util.Log.e("Clackpad", "populateInputView failed during onCreateInputView", it)
+            runCatching { activateFallbackKeyboard("create_input_view_failed") }
+        }
         return c
     }
 
@@ -4017,7 +4543,9 @@ class HorizKeebService : InputMethodService() {
         // rebuilds on every rotation and re-dock and had no teardown, so each
         // one stranded a full WebView. removeAllViews() below only DETACHES;
         // it does not destroy, and a detached WebView keeps running JS.
-        mainView?.let { old -> runCatching { old.destroy() } }
+        // FIX-CRASHES F7 — retireWebView() detaches BEFORE destroy(); this site
+        // used to destroy() while still attached and only then removeAllViews().
+        retireWebView(mainView)
         mainView = null
         lastPushedCfg = null
         c.removeAllViews()
@@ -4054,7 +4582,10 @@ class HorizKeebService : InputMethodService() {
                 floatFrame = null
                 floatChrome = null
                 c.removeAllViews()
-                if (++floatFailCount >= 3) prefs().edit().putBoolean("float_mode", false).apply()
+                if (++floatFailCount >= 3) {
+                    prefs().edit().putBoolean("float_mode", false).apply()
+                    recordKeyboardHealth("float_build_failed")
+                }
             }
         }
         if (!floatActive) {
@@ -4073,14 +4604,17 @@ class HorizKeebService : InputMethodService() {
                     // The 3200-wide canvas is scaled to the view width; height follows the
                     // same proportion (LANDPORT_CANVAS_H, kept in sync with keyboard.html
                     // buildLandPort()). No overlay permission required — always docked.
-                    val h = (w * LANDPORT_CANVAS_H / 3200.0).toInt()
+                    // FIX-CRASHES F11 — same .coerceAtLeast(180) floor the overlay
+                    // path already carried: a bogus/zero width must not produce a
+                    // zero-height keyboard the user cannot see or tap.
+                    val h = dockedHeightPx(w, landscape = true).coerceAtLeast(180)
                     mainView = obtainKeyboardWebView("landport", null, opaque = true)
                     c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
                 } else {
                     // Portrait: the keyboard is a 1637-wide canvas scaled to the view
                     // width; its height grows with the fret/chin settings (see
                     // portraitCanvasHeight, kept in sync with keyboard.html computeLayout).
-                    val h = (w * portraitCanvasHeight() / 1637.0).toInt()
+                    val h = dockedHeightPx(w, landscape = false)
                     // Transparent so the immersive suggestion strip can fade to reveal the
                     // app/wallpaper behind it (the keys get their own opaque backdrop in CSS).
                     mainView = obtainKeyboardWebView("port", null, opaque = false)
@@ -4100,6 +4634,15 @@ class HorizKeebService : InputMethodService() {
         // from the CONTAINER's width, which in float mode is the whole screen —
         // it would clobber the float height on the first layout pass. The float
         // path gets its own one-shot settle instead.
+        // FIX-CRASHES F3c — everything from here to the end of this function runs
+        // AFTER the keyboard WebView is built and attached, i.e. the user already
+        // has something typeable. b89ee0c's runCatching closes at the
+        // built.isFailure check above, so all of this was still bare inside
+        // onConfigurationChanged(). Guard it, but deliberately do NOT drop to the
+        // fallback: tearing down a working keyboard because a post-build nicety
+        // (window geometry, an AI capability probe) failed would be a downgrade,
+        // not a recovery. Record it and let the health ledger explain it.
+        runCatching {
         if (floatActive) deferFloatWindowSettle() else deferFirstLayoutWidthFix()
         builtLandscape = isLandscape()
         builtFloat = floatActive
@@ -4123,7 +4666,11 @@ class HorizKeebService : InputMethodService() {
         pushConfig()
         // Phase 5: resolve on-device AI support in the background; when it lands,
         // re-push config so the keyboard reveals its AI surfaces (no stub UI until then).
-        AiEngine.get(this).checkSupport { ok -> if (ok) handler.post { pushConfig() } }
+        AiEngine.get(this).checkSupport { ok -> if (ok) handler.post { runCatching { pushConfig() } } }
+        }.onFailure {
+            android.util.Log.e("Clackpad", "populateInputView tail failed after a successful build", it)
+            recordKeyboardHealth("populate_tail_failed")
+        }
     }
 
     /** The action the focused field declares, as a JS token for the contextual
@@ -4351,7 +4898,15 @@ class HorizKeebService : InputMethodService() {
      *  in-flight touches and repainted the strip mid-word. */
     private fun pushConfig() {
         val v = mainView ?: return
-        val cfg = buildConfigJson()
+        // FIX-CRASHES F3a — buildConfigJson() used to sit OUTSIDE the runCatching
+        // below, so a single wrong-typed pref threw straight out of pushConfig()
+        // and therefore out of populateInputView() → onConfigurationChanged().
+        val cfg = runCatching { buildConfigJson() }
+            .onFailure {
+                android.util.Log.e("Clackpad", "buildConfigJson failed", it)
+                recordKeyboardHealth("config_build_failed")
+            }
+            .getOrNull() ?: return
         if (cfg == lastPushedCfg) return
         lastPushedCfg = cfg
         runCatching {
@@ -4400,22 +4955,44 @@ class HorizKeebService : InputMethodService() {
     private fun attachWidthCorrection() {
         val c = rootContainer ?: return
         c.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or_, _ ->
-            if ((r - l) != (or_ - ol)) handler.post { relayoutPortraitHeight() }
+            if ((r - l) != (or_ - ol)) handler.post { runCatching { relayoutDockedHeight() } }
         }
     }
 
-    private fun relayoutPortraitHeight() {
-        // P8 — MUST precede the isLandscape() bail: the floating keyboard uses
-        // the portrait canvas in landscape too, so the landscape short-circuit
-        // below would skip its relayout entirely.
+    /**
+     * FIX-CRASHES F11 — the docked keyboard's height for a given width, as pure
+     * arithmetic so the two canvas ratios are testable without a device.
+     * Landscape is the fixed 3200:[LANDPORT_CANVAS_H] canvas; portrait's height
+     * grows with the fret/chin settings via [portraitCanvasHeight].
+     */
+    private fun dockedHeightPx(widthPx: Int, landscape: Boolean): Int =
+        if (landscape) (widthPx * LANDPORT_CANVAS_H / 3200.0).toInt()
+        else (widthPx * portraitCanvasHeight() / 1637.0).toInt()
+
+    /**
+     * FIX-CRASHES F11 — was `relayoutPortraitHeight`, which bailed outright in
+     * landscape, so [attachWidthCorrection]'s width-change listener could never
+     * heal a docked LANDSCAPE height (split-screen divider drag, a 180° flip).
+     *
+     * Explicitly NOT a fix for the reported landscape vanish, and must not be
+     * described as one: on rotation the framework recreates the input view before
+     * populateInputView() runs, so rootContainer.width is 0 and availableWidthPx()
+     * correctly falls back to post-rotation DisplayMetrics. This is defence for
+     * the resize paths that rotation does not go through.
+     */
+    private fun relayoutDockedHeight() {
+        // P8 — MUST precede the isLandscape() branch: the floating keyboard uses
+        // the portrait canvas in landscape too, so a landscape short-circuit
+        // would skip its relayout entirely.
         if (floatActive) { relayoutFloat(); return }
-        if (isLandscape()) return
         val v = mainView ?: return
         // P3.1 — same real-width preference as populateInputView (see
         // availableWidthPx); the container is already showing by the time this is
         // called (a reused view, not a first build), so this always reads the real
         // laid-out width with no deferral needed.
-        val h = (availableWidthPx() * portraitCanvasHeight() / 1637.0).toInt()
+        val landscape = isLandscape()
+        val h = dockedHeightPx(availableWidthPx(), landscape)
+            .let { if (landscape) it.coerceAtLeast(180) else it }
         if (h <= 0) return
         val lp = v.layoutParams
         if (lp != null && lp.height != h) { lp.height = h; v.layoutParams = lp }
@@ -4484,7 +5061,7 @@ class HorizKeebService : InputMethodService() {
             // is a live restyle with no page reload/flash. Then resize the docked
             // container to the (possibly changed) keyboard height and nudge mode/buffer.
             pushConfig()
-            relayoutPortraitHeight()
+            relayoutDockedHeight()
             runCatching {
                 mainView?.evaluateJavascript(
                     "typeof onFieldStart==='function'&&onFieldStart('$currentInputMode',$currentCodeMode,$restarting)", null)
@@ -4672,15 +5249,70 @@ class HorizKeebService : InputMethodService() {
         v.evaluateJavascript("typeof onCursorContext==='function'&&onCursorContext('$before')", null)
     }
 
+    /** Last configuration this service rebuilt for; null until the first
+     *  onConfigurationChanged, so the very first one always rebuilds (see F10). */
+    private var lastConfig: Configuration? = null
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // Orientation may have flipped — rebuild the docked view and re-place overlays.
-        hideOverlay()
-        populateInputView()
+        val prev = lastConfig
+        lastConfig = Configuration(newConfig)
+        // FIX-CRASHES F10 — this used to ignore newConfig entirely and rebuild for
+        // EVERY configuration change: font scale, dark mode, locale, density,
+        // uiMode, a Bluetooth keyboard connecting. Each rebuild is a full WebView
+        // destroy plus a 935 KB page reload — a visible black flash for a change
+        // that never moves a single key. Only geometry-bearing fields can change
+        // the keyboard's layout, so only those force a rebuild; everything else
+        // restyles in place through pushConfig(), which is what applyConfig() in
+        // JS is for. Any doubt (prev == null) rebuilds — the safe default.
+        val geometryChanged = prev == null ||
+            prev.orientation         != newConfig.orientation ||
+            prev.screenWidthDp       != newConfig.screenWidthDp ||
+            prev.screenHeightDp      != newConfig.screenHeightDp ||
+            prev.densityDpi          != newConfig.densityDpi ||
+            prev.keyboard            != newConfig.keyboard ||
+            prev.hardKeyboardHidden  != newConfig.hardKeyboardHidden
+        if (!geometryChanged) {
+            runCatching { pushConfig() }
+                .onFailure { android.util.Log.e("Clackpad", "config-change restyle failed", it) }
+            return
+        }
+        // FIX-CRASHES F3d — THE outer net, and the reason the owner's IME died with
+        // no recovery UI. onConfigurationChanged IS the rotation path: anything
+        // that throws below (a WebView provider mid-update, a poisoned pref, a
+        // teardown race) propagated straight out of a framework callback, killing
+        // the IME or leaving an empty container with no keyboard on screen and
+        // nothing anywhere able to notice. Now the worst case is the pure-Kotlin
+        // lifeboat, which the user can still type on.
+        runCatching {
+            hideOverlay()
+            populateInputView()
+        }.onFailure {
+            android.util.Log.e("Clackpad", "onConfigurationChanged rebuild failed", it)
+            runCatching { activateFallbackKeyboard("config_change_failed") }
+                .onFailure { e -> android.util.Log.e("Clackpad", "fallback keyboard also failed", e) }
+        }
         // P8 — the container's LayoutParams can be re-applied by the framework
         // as part of the configuration change; re-assert the window height once
         // the dust settles. populateInputView() already called it synchronously.
-        handler.post { applyWindowGeometry() }
+        handler.post { runCatching { applyWindowGeometry() } }
+    }
+
+    /**
+     * FIX-CRASHES F6c — shed the pre-warmed spare WebView (a whole extra renderer
+     * process holding a second copy of a 935 KB document) as soon as the system
+     * says memory is tight. Keeping it is a latency optimisation; under pressure
+     * it is exactly what makes the shared renderer a kill target, and a killed
+     * renderer costs the user their keyboard. The live keyboard is never touched.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            runCatching { warmWebView?.destroy() }
+            warmWebView = null
+            warmWebViewMode = null
+            warmWebViewSide = null
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -4810,8 +5442,15 @@ class HorizKeebService : InputMethodService() {
     }
 
     private fun hideOverlay() {
-        leftStrip?.let { v -> runCatching { windowManager.removeView(v) }; v.destroy() }
-        rightStrip?.let { v -> runCatching { windowManager.removeView(v) }; v.destroy() }
+        // FIX-CRASHES F3e — v.destroy() used to sit OUTSIDE the runCatching. This
+        // runs immediately before populateInputView() on the rotation path, so a
+        // throw here pre-empted the rebuild entirely and the user got no keyboard.
+        // Two separate runCatchings, not one: destroy() must still run when
+        // removeView() fails, or a WebView (and its renderer process) leaks.
+        // Same remove-then-destroy ordering as [retireWebView]; these are
+        // windowManager overlay windows, so they have no view-hierarchy parent.
+        leftStrip?.let { v -> runCatching { windowManager.removeView(v) }; runCatching { v.destroy() } }
+        rightStrip?.let { v -> runCatching { windowManager.removeView(v) }; runCatching { v.destroy() } }
         leftStrip = null
         rightStrip = null
         overlayShown = false
@@ -4865,8 +5504,30 @@ class HorizKeebService : InputMethodService() {
                     false
                 }
             }
+            // FIX-CRASHES F1d — keyboard.html has several `console.error` catch
+            // sites (buildPortrait, buildLandPort, …). Without a WebChromeClient
+            // those write to nothing the app can read, so a caught-and-logged JS
+            // failure left no trace anywhere. Errors only; never consumes or
+            // throws (returning true tells the WebView we handled it).
+            webChromeClient = object : android.webkit.WebChromeClient() {
+                override fun onConsoleMessage(cm: android.webkit.ConsoleMessage): Boolean {
+                    runCatching {
+                        if (cm.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                            android.util.Log.w("ClackpadJS", "${cm.message()} @${cm.sourceId()}:${cm.lineNumber()}")
+                        }
+                    }
+                    return true
+                }
+            }
             webViewClient = object : WebViewClient() {
+                // FIX-CRASHES F3b — this whole body runs on the main looper from a
+                // framework callback: an uncaught throw (buildConfigJson() on a
+                // poisoned pref, a dead WebView mid-teardown) is an app crash, not
+                // a degraded keyboard. The page is already loaded and typeable by
+                // the time this fires, so logging and moving on is the correct
+                // degradation — the config re-push in onStartInputView covers it.
                 override fun onPageFinished(view: WebView, url: String) {
+                  runCatching {
                     val cfg = buildConfigJson()
                     lastPushedCfg = cfg
                     view.evaluateJavascript(
@@ -4900,6 +5561,7 @@ class HorizKeebService : InputMethodService() {
                         "typeof setFieldSensitive==='function'&&setFieldSensitive(${isSensitiveField(ei)})", null)
                     view.evaluateJavascript(
                         "typeof setFieldApp==='function'&&setFieldApp(${jsStr(ei?.packageName ?: "")})", null)
+                  }.onFailure { android.util.Log.e("Clackpad", "onPageFinished push failed", it) }
                 }
                 // Serve imported GIF bytes to the panel's <img> tags from app-private
                 // storage, so the WebView never needs file:// or content:// access.
@@ -4960,7 +5622,13 @@ class HorizKeebService : InputMethodService() {
                  * recover in place instead.
                  */
                 override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
-                    handleRendererGone(view ?: this@apply, mode, side, opaque)
+                    // FIX-CRASHES F5a — `detail` used to be accepted and dropped.
+                    // didCrash() is the only thing that distinguishes a broken
+                    // renderer from a routine OS memory reclaim. Absent detail is
+                    // treated as a crash (the conservative reading).
+                    val didCrash = runCatching { detail?.didCrash() ?: true }.getOrDefault(true)
+                    runCatching { handleRendererGone(view ?: this@apply, mode, side, opaque, didCrash) }
+                        .onFailure { android.util.Log.e("Clackpad", "renderer-gone recovery failed", it) }
                     return true
                 }
             }
@@ -5034,7 +5702,9 @@ class HorizKeebService : InputMethodService() {
      * for the rest of this instance's life (see the guard this adds to the
      * top of [populateInputView]).
      */
-    private fun handleRendererGone(crashed: WebView, mode: String, side: String?, opaque: Boolean) {
+    private fun handleRendererGone(
+        crashed: WebView, mode: String, side: String?, opaque: Boolean, didCrash: Boolean = true
+    ) {
         if (crashed === warmWebView) {
             // Crashed before it was ever attached/shown — still just a
             // pre-warmed spare, nothing visible to recover. Doesn't count
@@ -5046,9 +5716,22 @@ class HorizKeebService : InputMethodService() {
             return
         }
 
-        rendererCrashSessionCount++
-        android.util.Log.w("Clackpad",
-            "WebView renderer process gone (mode=$mode, crash #$rendererCrashSessionCount this session)")
+        // FIX-CRASHES F5b — only genuine crashes count toward the 3-strike cap,
+        // and only crashes clustered in time. An OOM kill still rebuilds in place
+        // (that path already works perfectly) — it just never condemns the user to
+        // the recovery keyboard for something the OS did on purpose.
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        if (didCrash) {
+            if (nowMs - lastRendererCrashMs > RENDERER_CRASH_WINDOW_MS) rendererCrashSessionCount = 0
+            lastRendererCrashMs = nowMs
+            rendererCrashSessionCount++
+            android.util.Log.w("Clackpad",
+                "WebView renderer process gone — crashed (mode=$mode, crash #$rendererCrashSessionCount in window)")
+        } else {
+            rendererOomKillCount++
+            android.util.Log.w("Clackpad",
+                "WebView renderer killed (oom) (mode=$mode, oom kill #$rendererOomKillCount); rebuilding, not counted")
+        }
 
         // Lifetime diagnostic counter — a separate concept from the per-session
         // cap below; purely informational, never read back to change behaviour.
@@ -5074,7 +5757,7 @@ class HorizKeebService : InputMethodService() {
         } else {
             (crashed.parent as? ViewGroup)?.removeView(crashed)
         }
-        runCatching { crashed.destroy() }
+        runCatching { crashed.destroy() }   // already detached just above (see [retireWebView])
         if (wasMain) mainView = null
         if (wasLeft) leftStrip = null
         if (wasRight) rightStrip = null
@@ -5089,7 +5772,14 @@ class HorizKeebService : InputMethodService() {
             return
         }
 
-        val fresh = makeKeyboardWebView(mode, side, opaque)
+        // FIX-CRASHES F5c — this construction sat unguarded inside the one
+        // function whose entire purpose is keeping the process alive. If the
+        // WebView provider is the thing that just died, this throws, and the
+        // throw escapes onRenderProcessGone into the framework.
+        val fresh = runCatching { makeKeyboardWebView(mode, side, opaque) }
+            .onFailure { android.util.Log.e("Clackpad", "renderer rebuild failed", it) }
+            .getOrNull()
+            ?: run { activateFallbackKeyboard("renderer_rebuild_failed"); return }
         var reattached = true
         when {
             wasMain -> {
@@ -5141,6 +5831,62 @@ class HorizKeebService : InputMethodService() {
 
     private fun prefs() = getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
 
+    // ──────────────────────────────────────────────
+    // FIX-CRASHES F4a — type-safe SharedPreferences reads.
+    //
+    // SharedPreferences.getInt/getFloat/getBoolean/getString throw
+    // ClassCastException when the stored entry is a different type than the
+    // getter asks for. That is not hypothetical here: applyConfigJsonText()
+    // writes whatever type an imported .clackpad.json declares, and a config
+    // file is hand-editable, shareable, untrusted input. One wrong-typed entry
+    // makes buildConfigJson()/portraitCanvasHeight() throw on EVERY attempt to
+    // show the keyboard — and because the bad value is persisted, forever.
+    // Degrading one setting to its default is strictly better than losing the
+    // keyboard, so every read on the keyboard-build path goes through these.
+    // ──────────────────────────────────────────────
+    private fun prefInt(p: SharedPreferences, k: String, d: Int): Int =
+        runCatching { p.getInt(k, d) }
+            .getOrElse { android.util.Log.w("Clackpad", "pref '$k' is not an Int; using default $d"); d }
+    private fun prefFloat(p: SharedPreferences, k: String, d: Float): Float =
+        runCatching { p.getFloat(k, d) }
+            .getOrElse { android.util.Log.w("Clackpad", "pref '$k' is not a Float; using default $d"); d }
+    private fun prefBool(p: SharedPreferences, k: String, d: Boolean): Boolean =
+        runCatching { p.getBoolean(k, d) }
+            .getOrElse { android.util.Log.w("Clackpad", "pref '$k' is not a Boolean; using default $d"); d }
+    private fun prefStr(p: SharedPreferences, k: String, d: String): String =
+        runCatching { p.getString(k, d) ?: d }
+            .getOrElse { android.util.Log.w("Clackpad", "pref '$k' is not a String; using default"); d }
+
+    /**
+     * Durable, plain-language record of a keyboard degradation the user could
+     * actually see. Deliberately independent of any crash reporter: the
+     * failures that matter most on this path are NON-FATAL (a renderer that is
+     * attached, correctly sized and painting nothing), so no throwable and no
+     * ApplicationExitInfo record exists for them.
+     *
+     * STUB — the body is filled in by the HEALTH-RECOVERY work package (§H4a),
+     * which also adds the Settings health card that reads these keys. The call
+     * sites are live and deliberate; do not delete them. Kept as a no-op rather
+     * than omitted so FIX-CRASHES compiles and ships standalone.
+     */
+    private fun recordKeyboardHealth(reason: String) {
+        android.util.Log.w("Clackpad", "keyboard health: $reason")
+    }
+
+    /**
+     * FIX-CRASHES F7 — retire a WebView in the order Android actually requires:
+     * remove it from the view system FIRST, then destroy(). An attached,
+     * destroyed WebView can abort natively on the next measure/draw pass, and
+     * two of the four teardown sites here were destroying while still attached.
+     * [handleRendererGone] already did it in this order; this carries that
+     * ordering to every site. Never throws.
+     */
+    private fun retireWebView(v: WebView?) {
+        if (v == null) return
+        runCatching { (v.parent as? ViewGroup)?.removeView(v) }
+        runCatching { v.destroy() }
+    }
+
     /** App-private folder holding the user's imported GIFs (the "My GIFs" set). */
     private fun gifsDir(): java.io.File =
         java.io.File(filesDir, "gifs").apply { if (!exists()) mkdirs() }
@@ -5160,15 +5906,15 @@ class HorizKeebService : InputMethodService() {
         val p = prefs()
         // No-fret styles (candy/jelly/holo…) use the user's inter-row spacing
         // instead of the fret height (keyboard.html: fh=fretsOn()?fretH:rowGap).
-        val fretH   = if (KbConfig.keyStyle(p) in KbConfig.NO_FRET_STYLES) p.getInt("row_gap", 8).coerceIn(0, 60)
-                      else p.getInt("fret_h", 28)
-        val keyH    = p.getFloat("key_h", 1.2f).toDouble()
-        val chinOn  = p.getBoolean("chin_on", false)
-        val chinH   = p.getInt("chin_h", 64)
-        val puncRow = p.getBoolean("punc_row", false)
-        val symRow  = p.getBoolean("sym_row", false)
-        val adpRow  = p.getBoolean("adaptive_row", false)
-        val pro     = p.getBoolean("pro_unlocked", false)
+        val fretH   = if (KbConfig.keyStyle(p) in KbConfig.NO_FRET_STYLES) prefInt(p, "row_gap", 8).coerceIn(0, 60)
+                      else prefInt(p, "fret_h", 28)
+        val keyH    = prefFloat(p, "key_h", 1.2f).toDouble()
+        val chinOn  = prefBool(p, "chin_on", false)
+        val chinH   = prefInt(p, "chin_h", 64)
+        val puncRow = prefBool(p, "punc_row", false)
+        val symRow  = prefBool(p, "sym_row", false)
+        val adpRow  = prefBool(p, "adaptive_row", false)
+        val pro     = prefBool(p, "pro_unlocked", false)
         // Free builds always carry the mdhv.xyz chin watermark.
         val chinShown = chinOn || !pro
         // R1(112)+R2(108)+R3(112)=332; adaptive +84; sym +88; punc +80 (all *keyH)
@@ -5180,11 +5926,11 @@ class HorizKeebService : InputMethodService() {
         val frets = 3 + (if (adpRow) 1 else 0) + (if (symRow) 1 else 0) + (if (puncRow) 1 else 0)
         // Top bands: SUGG_H tracks suggSize tightly (matches keyboard.html
         // computeLayout), FUNC_H=138. base = SUGG_H + FUNC_H + LIP(20) + BEZEL(40).
-        val ss = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
-        val suggH = if (!p.getBoolean("sugg_row", true)) 0 else Math.round(62.0 * ss) + 44
+        val ss = prefFloat(p, "sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
+        val suggH = if (!prefBool(p, "sugg_row", true)) 0 else Math.round(62.0 * ss) + 44
         // Optional breathing room above/below the trackpad (function) row.
-        val padTop = p.getInt("pad_gap_top", 0).coerceIn(0, 120)
-        val padBot = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
+        val padTop = prefInt(p, "pad_gap_top", 0).coerceIn(0, 120)
+        val padBot = prefInt(p, "pad_gap_bottom", 0).coerceIn(0, 120)
         // The pad/orb needs real clearance above the function row to pop out without
         // clipping (see keyboard.html computeLayout's MIN_POP_CLEARANCE) — enforce the
         // same floor here so this always matches the JS-computed canvas height exactly,
@@ -5199,143 +5945,143 @@ class HorizKeebService : InputMethodService() {
     /** JSON config pushed to keyboard.html via applyConfig(). */
     private fun buildConfigJson(): String {
         val p = prefs()
-        val cw           = (p.getString("colorway", "black") ?: "black")
-        val fretCw       = (p.getString("fret_colorway", "silver") ?: "silver")
-        val rails        = p.getBoolean("rails_on", false)
-        val railShape    = (p.getString("rail_shape", "round") ?: "round")
-        val iconGlow     = p.getBoolean("icon_glow", true)
-        val fretH        = p.getInt("fret_h", 28)
-        val keyH         = p.getFloat("key_h", 1.2f)
-        val chinOn       = p.getBoolean("chin_on", false)
-        val chinH        = p.getInt("chin_h", 64)
+        val cw           = (prefStr(p, "colorway", "black") ?: "black")
+        val fretCw       = (prefStr(p, "fret_colorway", "silver") ?: "silver")
+        val rails        = prefBool(p, "rails_on", false)
+        val railShape    = (prefStr(p, "rail_shape", "round") ?: "round")
+        val iconGlow     = prefBool(p, "icon_glow", true)
+        val fretH        = prefInt(p, "fret_h", 28)
+        val keyH         = prefFloat(p, "key_h", 1.2f)
+        val chinOn       = prefBool(p, "chin_on", false)
+        val chinH        = prefInt(p, "chin_h", 64)
                 // ── Pro clamps: gated perks are enforced at the source of truth, not just
         // in the Settings UI — a stale pref (set pre-refund, or hand-edited)
         // can't smuggle a Pro perk into a free build. ──
-        val proNow       = p.getBoolean("pro_unlocked", false)
-        val chinText     = (p.getString("chin_text", "") ?: "").let { if (proNow) it else "" }
+        val proNow       = prefBool(p, "pro_unlocked", false)
+        val chinText     = (prefStr(p, "chin_text", "") ?: "").let { if (proNow) it else "" }
             .replace("\\", "\\\\").replace("\"", "\\\"")
             .replace("\n", "\\n").replace("\r", "")
-        val chinHints    = p.getBoolean("chin_hints", true)
-        val pad          = p.getBoolean("toolbar_pad", false)
-        val autocap      = p.getBoolean("autocap_on", true)
-        val dblspace     = p.getBoolean("dblspace_on", true)
-        val autocorrect  = p.getBoolean("autocorrect_on", true)
-        val longpress    = p.getInt("longpress_ms", 400)
-        val dblTapMs     = p.getInt("dbltap_ms", 300)
-        val tbLively     = proNow && p.getBoolean("trackball_lively", false)
-        val landLayout   = (p.getString("land_layout", "console") ?: "console")
-        val landSplit    = p.getFloat("land_split", 1.0f).coerceIn(0.7f, 1.3f)
-        val layout       = (p.getString("layout", "qwerty") ?: "qwerty")
+        val chinHints    = prefBool(p, "chin_hints", true)
+        val pad          = prefBool(p, "toolbar_pad", false)
+        val autocap      = prefBool(p, "autocap_on", true)
+        val dblspace     = prefBool(p, "dblspace_on", true)
+        val autocorrect  = prefBool(p, "autocorrect_on", true)
+        val longpress    = prefInt(p, "longpress_ms", 400)
+        val dblTapMs     = prefInt(p, "dbltap_ms", 300)
+        val tbLively     = proNow && prefBool(p, "trackball_lively", false)
+        val landLayout   = (prefStr(p, "land_layout", "console") ?: "console")
+        val landSplit    = prefFloat(p, "land_split", 1.0f).coerceIn(0.7f, 1.3f)
+        val layout       = (prefStr(p, "layout", "qwerty") ?: "qwerty")
         val layoutGeometry = KbConfig.layoutGeometry(p)
         val customGrid   = KbConfig.customGridJson(p)
-        val enterAction  = (p.getString("enter_action", "auto") ?: "auto")
-        val puncRow      = p.getBoolean("punc_row", false)
-        val symRow       = p.getBoolean("sym_row", false)
-        val popup        = p.getBoolean("popup_on", true)
-        val vibrate      = p.getBoolean("vibrate_on", true)
-        val trackpadMode = (p.getString("trackpad_mode", "optical") ?: "optical")
-        val tbColor      = (p.getString("trackball_color", "#8E7BFF") ?: "#8E7BFF")
+        val enterAction  = (prefStr(p, "enter_action", "auto") ?: "auto")
+        val puncRow      = prefBool(p, "punc_row", false)
+        val symRow       = prefBool(p, "sym_row", false)
+        val popup        = prefBool(p, "popup_on", true)
+        val vibrate      = prefBool(p, "vibrate_on", true)
+        val trackpadMode = (prefStr(p, "trackpad_mode", "optical") ?: "optical")
+        val tbColor      = (prefStr(p, "trackball_color", "#8E7BFF") ?: "#8E7BFF")
                               .replace("\\", "").replace("\"", "")
-        val tpadCw       = (p.getString("trackpad_colorway", "dark") ?: "dark")
-        val tbChrome     = (p.getString("trackball_chrome", "silver") ?: "silver")
-        val oneHandMult  = p.getInt("one_hand_mult", 0)
-        val oneHandSide  = (p.getString("one_hand_side", "right") ?: "right")
-        val oneHandGesture = p.getBoolean("one_hand_gesture", false)
-        val altGlyphs    = p.getBoolean("os7_sym", true)
-        val suggSize     = p.getFloat("sugg_size", 1.0f)
-        val suggRow      = p.getBoolean("sugg_row", true)
-        val stripOrder   = (p.getString("strip_order", "shift,sym,emoji,tools,clip,punct") ?: "shift,sym,emoji,tools,clip,punct")
+        val tpadCw       = (prefStr(p, "trackpad_colorway", "dark") ?: "dark")
+        val tbChrome     = (prefStr(p, "trackball_chrome", "silver") ?: "silver")
+        val oneHandMult  = prefInt(p, "one_hand_mult", 0)
+        val oneHandSide  = (prefStr(p, "one_hand_side", "right") ?: "right")
+        val oneHandGesture = prefBool(p, "one_hand_gesture", false)
+        val altGlyphs    = prefBool(p, "os7_sym", true)
+        val suggSize     = prefFloat(p, "sugg_size", 1.0f)
+        val suggRow      = prefBool(p, "sugg_row", true)
+        val stripOrder   = (prefStr(p, "strip_order", "shift,sym,emoji,tools,clip,punct") ?: "shift,sym,emoji,tools,clip,punct")
         val rowItems     = KbConfig.rowItems(p)
-        val adaptiveRow  = p.getBoolean("adaptive_row", false)
-        val portCursor   = (p.getString("port_cursor", "pad") ?: "pad")
-        val joyStyle     = (p.getString("joy_style", "analog") ?: "analog")
-        val padBloom     = (p.getString("pad_bloom", "keyboard") ?: "keyboard")
-        val padGapTop    = p.getInt("pad_gap_top", 0).coerceIn(0, 120)
-        val padGapBottom = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
-        val padSens      = p.getFloat("pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
-        val padAccel     = p.getFloat("pad_accel", 0.5f).coerceIn(0.0f, 1.0f)
-        val padSelGest   = p.getBoolean("pad_select_gestures", true)
-        val multiGest    = p.getBoolean("multi_gestures", true)
+        val adaptiveRow  = prefBool(p, "adaptive_row", false)
+        val portCursor   = (prefStr(p, "port_cursor", "pad") ?: "pad")
+        val joyStyle     = (prefStr(p, "joy_style", "analog") ?: "analog")
+        val padBloom     = (prefStr(p, "pad_bloom", "keyboard") ?: "keyboard")
+        val padGapTop    = prefInt(p, "pad_gap_top", 0).coerceIn(0, 120)
+        val padGapBottom = prefInt(p, "pad_gap_bottom", 0).coerceIn(0, 120)
+        val padSens      = prefFloat(p, "pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
+        val padAccel     = prefFloat(p, "pad_accel", 0.5f).coerceIn(0.0f, 1.0f)
+        val padSelGest   = prefBool(p, "pad_select_gestures", true)
+        val multiGest    = prefBool(p, "multi_gestures", true)
         // P5.1 — small badge on the cursor pad that opens the trackpad editing-mode
         // overlay (see docs/BRIDGE.md's P5.1 entry). The pad's own long-press is
         // the other, always-on entry point and isn't gated by this flag — this one
         // only controls the badge's DISCOVERABILITY. On by default.
-        val editIcon     = p.getBoolean("edit_icon", true)
-        val acStrength   = (p.getString("ac_strength", "balanced") ?: "balanced")
-        val userWords    = (p.getString("user_words", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
-        val noCorrect    = (p.getString("no_correct", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
+        val editIcon     = prefBool(p, "edit_icon", true)
+        val acStrength   = (prefStr(p, "ac_strength", "balanced") ?: "balanced")
+        val userWords    = (prefStr(p, "user_words", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
+        val noCorrect    = (prefStr(p, "no_correct", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
         val dictPacks    = listOfNotNull(
-            if (p.getBoolean("dict_tech",  false)) "tech"  else null,
-            if (p.getBoolean("dict_slang", false)) "slang" else null,
-            if (p.getBoolean("dict_names", false)) "names" else null
+            if (prefBool(p, "dict_tech",  false)) "tech"  else null,
+            if (prefBool(p, "dict_slang", false)) "slang" else null,
+            if (prefBool(p, "dict_names", false)) "names" else null
         ).joinToString(",")
-        val ambientGlyph = p.getBoolean("ambient_glyph", false)
-        val modSymbols   = p.getBoolean("mod_symbols", false)
+        val ambientGlyph = prefBool(p, "ambient_glyph", false)
+        val modSymbols   = prefBool(p, "mod_symbols", false)
         val ctrlCombos   = KbConfig.ctrlCombosJson(p)
         val ctrlShiftCombos = KbConfig.ctrlShiftCombosJson(p)
-        val keySound     = (p.getString("key_sound", "off") ?: "off").let { if (it == "custom" && !proNow) "off" else it }
-        val capSize      = p.getFloat("cap_size", 1.0f).coerceIn(0.75f, 1.15f)
-        val rowGap       = p.getInt("row_gap", 8).coerceIn(0, 60)
-        fun gest(k: String, def: String) = (p.getString(k, def) ?: def)
+        val keySound     = (prefStr(p, "key_sound", "off") ?: "off").let { if (it == "custom" && !proNow) "off" else it }
+        val capSize      = prefFloat(p, "cap_size", 1.0f).coerceIn(0.75f, 1.15f)
+        val rowGap       = prefInt(p, "row_gap", 8).coerceIn(0, 60)
+        fun gest(k: String, def: String) = (prefStr(p, k, def) ?: def)
         val g2u = gest("gest_2up", "volume");    val g2d = gest("gest_2down", "volume")
         val g2l = gest("gest_2left", "wordjump"); val g2r = gest("gest_2right", "wordjump")
         val gpi = gest("gest_pinch_in", "none"); val gpo = gest("gest_pinch_out", "none")
         val g3u = gest("gest_3up", "none");      val g3d = gest("gest_3down", "none")
         // Candy/Jellybean/Blocky are parked; clamp any stuck value to soft.
-        val keyStyle     = (p.getString("key_style", "soft") ?: "soft")
+        val keyStyle     = (prefStr(p, "key_style", "soft") ?: "soft")
             .let { if (it in KbConfig.KEY_STYLES) it else "soft" }
-        val holoTpadDiscreet = p.getBoolean("holo_tpad_discreet", false)
+        val holoTpadDiscreet = prefBool(p, "holo_tpad_discreet", false)
         val legendStyle  = KbConfig.legendStyle(p)
         val spaceAnim    = KbConfig.spaceAnim(p)
         val chinMode     = KbConfig.chinMode(p)
         val keyLightEffect = KbConfig.keyLightEffect(p)
-        val keyLightColor  = (p.getString("key_light_color", "") ?: "").replace("\\", "").replace("\"", "")
-        val modTint        = p.getBoolean("mod_tint", false)
-        val smartPaste     = p.getBoolean("smart_paste", true)
-        val inlineCalc     = p.getBoolean("inline_calc", true)
-        val autoIndent     = p.getBoolean("auto_indent", true)
-        val smartChips     = p.getBoolean("smart_chips", true)
-        val glideColor   = (p.getString("glide_color", "") ?: "").replace("\\", "").replace("\"", "")
-        val glideLen     = p.getFloat("glide_len", 1.0f)
-        val swipeAcross  = (p.getString("swipe_across", "glide") ?: "glide")
-        val autoPair     = p.getBoolean("auto_pair", true)
-        val listContinue = p.getBoolean("list_continue", true)
-        val altGesture   = (p.getString("alt_gesture", "hold") ?: "hold")
-        val primaryColor = (p.getString("primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\\", "").replace("\"", "")
-        val primaryEffect= (p.getString("primary_effect", "none") ?: "none")
-        val altColor     = (p.getString("alt_color", "") ?: "").replace("\\", "").replace("\"", "")
-        val altEffect    = (p.getString("alt_effect", "none") ?: "none")
+        val keyLightColor  = (prefStr(p, "key_light_color", "") ?: "").replace("\\", "").replace("\"", "")
+        val modTint        = prefBool(p, "mod_tint", false)
+        val smartPaste     = prefBool(p, "smart_paste", true)
+        val inlineCalc     = prefBool(p, "inline_calc", true)
+        val autoIndent     = prefBool(p, "auto_indent", true)
+        val smartChips     = prefBool(p, "smart_chips", true)
+        val glideColor   = (prefStr(p, "glide_color", "") ?: "").replace("\\", "").replace("\"", "")
+        val glideLen     = prefFloat(p, "glide_len", 1.0f)
+        val swipeAcross  = (prefStr(p, "swipe_across", "glide") ?: "glide")
+        val autoPair     = prefBool(p, "auto_pair", true)
+        val listContinue = prefBool(p, "list_continue", true)
+        val altGesture   = (prefStr(p, "alt_gesture", "hold") ?: "hold")
+        val primaryColor = (prefStr(p, "primary_color", "#f2f2f2") ?: "#f2f2f2").replace("\\", "").replace("\"", "")
+        val primaryEffect= (prefStr(p, "primary_effect", "none") ?: "none")
+        val altColor     = (prefStr(p, "alt_color", "") ?: "").replace("\\", "").replace("\"", "")
+        val altEffect    = (prefStr(p, "alt_effect", "none") ?: "none")
         // App-aware profiles (value-add): a per-app accent-colour override for the
         // currently focused app, layered on top of the user's chosen glow colour.
         val glowColor    = (appProfileColorFor(currentPkg)
-            ?: (p.getString("glow_color", "#8E7BFF") ?: "#8E7BFF")).replace("\\", "").replace("\"", "")
-        val glyphBright  = p.getFloat("glyph_bright", 1.0f)
-        val capsOnKeys   = p.getBoolean("caps_on_keys", true)
-        val capsBar      = p.getBoolean("caps_bar", true)
-        val capsMode     = (p.getString("caps_mode", "battery") ?: "battery")
-        val capsColor    = (p.getString("caps_color", "#3DA5FF") ?: "#3DA5FF").replace("\\", "").replace("\"", "")
-        val battHiCol    = (p.getString("batt_high_color", "#54E0B0") ?: "#54E0B0").replace("\"", "")
-        val battMidCol   = (p.getString("batt_mid_color", "#FFA43D") ?: "#FFA43D").replace("\"", "")
-        val battLoCol    = (p.getString("batt_low_color", "#FF5C5C") ?: "#FF5C5C").replace("\"", "")
-        val battHigh     = p.getInt("batt_high", 60)
-        val battLow      = p.getInt("batt_low", 25)
-        val chinBg       = (p.getString("chin_bg", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
-        val chinStickers = (p.getString("chin_stickers", "[]") ?: "[]").replace("\\", "\\\\").replace("\"", "\\\"")
-        val padTint      = (p.getString("pad_tint", "") ?: "").replace("\\", "").replace("\"", "")
-        val cursorColor  = (p.getString("cursor_color", "") ?: "").let { if (it.startsWith("marble:") && !proNow) "" else it }.replace("\\", "").replace("\"", "")
-        val cursorRing   = (p.getString("cursor_ring", "") ?: "").replace("\\", "").replace("\"", "")
-        val proUnlocked  = p.getBoolean("pro_unlocked", false)
+            ?: (prefStr(p, "glow_color", "#8E7BFF") ?: "#8E7BFF")).replace("\\", "").replace("\"", "")
+        val glyphBright  = prefFloat(p, "glyph_bright", 1.0f)
+        val capsOnKeys   = prefBool(p, "caps_on_keys", true)
+        val capsBar      = prefBool(p, "caps_bar", true)
+        val capsMode     = (prefStr(p, "caps_mode", "battery") ?: "battery")
+        val capsColor    = (prefStr(p, "caps_color", "#3DA5FF") ?: "#3DA5FF").replace("\\", "").replace("\"", "")
+        val battHiCol    = (prefStr(p, "batt_high_color", "#54E0B0") ?: "#54E0B0").replace("\"", "")
+        val battMidCol   = (prefStr(p, "batt_mid_color", "#FFA43D") ?: "#FFA43D").replace("\"", "")
+        val battLoCol    = (prefStr(p, "batt_low_color", "#FF5C5C") ?: "#FF5C5C").replace("\"", "")
+        val battHigh     = prefInt(p, "batt_high", 60)
+        val battLow      = prefInt(p, "batt_low", 25)
+        val chinBg       = (prefStr(p, "chin_bg", "") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        val chinStickers = (prefStr(p, "chin_stickers", "[]") ?: "[]").replace("\\", "\\\\").replace("\"", "\\\"")
+        val padTint      = (prefStr(p, "pad_tint", "") ?: "").replace("\\", "").replace("\"", "")
+        val cursorColor  = (prefStr(p, "cursor_color", "") ?: "").let { if (it.startsWith("marble:") && !proNow) "" else it }.replace("\\", "").replace("\"", "")
+        val cursorRing   = (prefStr(p, "cursor_ring", "") ?: "").replace("\\", "").replace("\"", "")
+        val proUnlocked  = prefBool(p, "pro_unlocked", false)
         // P4.2 — manual reduced-motion override (Settings ▸ Keys ▸ Accessibility).
         // ORed with the live OS signal JS-side (see motionReduced() in
         // keyboard.html) — either one silences board lighting, the spacebar/CAPS
         // underglow pulse, glide trails, and the chin's rotating tips.
-        val reducedMotion = p.getBoolean("reduced_motion", false)
+        val reducedMotion = prefBool(p, "reduced_motion", false)
         val aiAvailable  = AiEngine.isSupported(this) || RemoteAi.enabled(p) || localModelEnabled(p)
-        val aiPredict    = p.getBoolean("ai_predict", true)
-        val aiComplete   = p.getBoolean("ai_complete", false)
+        val aiPredict    = prefBool(p, "ai_predict", true)
+        val aiComplete   = prefBool(p, "ai_complete", false)
         val gifOnline    = RemoteGif.enabled(p)
-        val lang2        = (p.getString("lang2", "off") ?: "off")
-        val dictLang     = (p.getString("dict_lang", "en") ?: "en")
+        val lang2        = (prefStr(p, "lang2", "off") ?: "off")
+        val dictLang     = (prefStr(p, "dict_lang", "en") ?: "en")
         // Quick-pull reveal style, on-device vernacular learning, opt-in status
         // glyphs and the trackpad click-button mode. These reached KbConfig's
         // PREVIEW json but never this one, so the Settings preview honoured them
@@ -5346,32 +6092,32 @@ class HorizKeebService : InputMethodService() {
         // default for everyone — smoke's black haze disappears into a black case
         // the same way fog's white mist would wash out on silver.
         val quickPullDefault = when (cw) { "black" -> "smoke"; "silver" -> "fog"; else -> "glow" }
-        val quickPullFx  = (p.getString("quick_pull_fx", quickPullDefault) ?: quickPullDefault)
+        val quickPullFx  = (prefStr(p, "quick_pull_fx", quickPullDefault) ?: quickPullDefault)
             // "smoke" is the dark counterpart to "glow" (front-end class .fx-smoke);
             // both builders must accept it or the picker silently falls back to fog.
             .let { if (it == "fog" || it == "glow" || it == "smoke" || it == "material") it else "fog" }
-        val vernacular   = p.getBoolean("vernacular_on", true)
-        val stateGlyphs  = p.getBoolean("state_glyphs", false)
-        val tpClickMode  = (p.getString("tp_click_mode", "") ?: "")
+        val vernacular   = prefBool(p, "vernacular_on", true)
+        val stateGlyphs  = prefBool(p, "state_glyphs", false)
+        val tpClickMode  = (prefStr(p, "tp_click_mode", "") ?: "")
             .let { if (it == "mouse" || it == "shortcuts") it else "" }
-        val snippets     = snippetsJson(p.getString("snippets", "") ?: "")
-        val voiceHold    = p.getBoolean("voice_hold_mode", false)
-        val navLabelMode = (p.getString("nav_label_mode", "both") ?: "both")
-        val navBarLayout = (p.getString("nav_bar_layout", "hfixed") ?: "hfixed")
-        val navFixedTabsCsv = (p.getString("nav_fixed_tabs", "") ?: "")
+        val snippets     = snippetsJson(prefStr(p, "snippets", "") ?: "")
+        val voiceHold    = prefBool(p, "voice_hold_mode", false)
+        val navLabelMode = (prefStr(p, "nav_label_mode", "both") ?: "both")
+        val navBarLayout = (prefStr(p, "nav_bar_layout", "hfixed") ?: "hfixed")
+        val navFixedTabsCsv = (prefStr(p, "nav_fixed_tabs", "") ?: "")
         val navFixedTabs = (if (navFixedTabsCsv.isBlank()) listOf("clip","gif","sym","ai","xform","macro","sticker")
             else navFixedTabsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() })
             .joinToString(",", "[", "]") { "\"$it\"" }
-        val speechEcho   = (p.getString("speech_echo", "off") ?: "off")
-        val translateLang = (p.getString("translate_lang", "es") ?: "es")
+        val speechEcho   = (prefStr(p, "speech_echo", "off") ?: "off")
+        val translateLang = (prefStr(p, "translate_lang", "es") ?: "es")
         // Auto-translate is a Pro perk ("On-device AI tools where supported"), so a
         // pref left over from a refunded/expired unlock can't keep it running.
-        val autoTranslate = (p.getString("auto_translate", "off") ?: "off").let { if (proNow) it else "off" }
+        val autoTranslate = (prefStr(p, "auto_translate", "off") ?: "off").let { if (proNow) it else "off" }
         // P2.2 — clip-history retention window ("off"|"1h"|"24h"|"7d"). Enforcement
         // itself is server-side (purgeExpiredClips()); JS doesn't currently act on
         // this value, it's exposed purely so keyboard.html/Settings preview stay
         // consistent with every other [CFG] key living in this one JSON blob.
-        val clipExpiry   = (p.getString("clip_expiry", "24h") ?: "24h")
+        val clipExpiry   = (prefStr(p, "clip_expiry", "24h") ?: "24h")
         // Phase 6 — typing intelligence. Pure client-side/JS conveniences (like
         // autocorrect/autocap above), not privacy boundaries. NOTE: there is no
         // separate "personalize"/"personalize_on" key here — P6.1's PersonalDict
@@ -5382,20 +6128,20 @@ class HorizKeebService : InputMethodService() {
         // ARCHITECTURE_NOTES.md §13. The real privacy boundary is
         // currentPrivateMode gating [isSensitiveField] / the vernacular learner
         // itself, not a config flag.
-        val localProof   = p.getBoolean("proofread_on", true)     // P6.2 — deterministic proofread chip
-        val touchCal     = p.getBoolean("touch_cal_on", true)     // P6.4 — adaptive touch calibration
+        val localProof   = prefBool(p, "proofread_on", true)     // P6.2 — deterministic proofread chip
+        val touchCal     = prefBool(p, "touch_cal_on", true)     // P6.4 — adaptive touch calibration
         // 6e/layer-2 — Your Vernacular pairs. vernacular/stateGlyphs/tpClickMode
         // are already declared above (see the lock-step bug-fix comment there);
         // vernPairs is the one additional key PR#7 introduced alongside them.
-        val vernPairs    = p.getBoolean("vernacular_pairs_on", true)
+        val vernPairs    = prefBool(p, "vernacular_pairs_on", true)
         // P8.1 — typed-content recovery window ("off"|"60s"|"5m", default "off").
         // Unlike clipExpiry above, JS DOES act on this one: it picks between the
         // Recovery tab's live list and its "turn this on in Settings" explainer.
         // Enforcement is entirely server-side regardless (recoveryArmed() /
         // purgeExpiredRecoveryLocked()); this key is a rendering hint, not a gate.
-        val recoveryWin  = (p.getString("recovery_window", "off") ?: "off")
+        val recoveryWin  = (prefStr(p, "recovery_window", "off") ?: "off")
         // P8 — read straight from the pref; see the emit site below for why.
-        val floatPresetCfg = (p.getString("float_preset", "2")?.toIntOrNull() ?: 2).coerceIn(0, 2)
+        val floatPresetCfg = (prefStr(p, "float_preset", "2")?.toIntOrNull() ?: 2).coerceIn(0, 2)
         return """{"colorway":"$cw","fretColorway":"$fretCw","rails":$rails,"railShape":"$railShape","iconGlow":$iconGlow,"fretH":$fretH,"keyH":$keyH,""" +
             """"chin":$chinOn,"chinText":"$chinText","chinH":$chinH,"chinMode":"$chinMode","chinHints":$chinHints,"toolbarPad":$pad,""" +
             """"autocap":$autocap,"dblspace":$dblspace,"autocorrect":$autocorrect,"longpressMs":$longpress,"dblTapMs":$dblTapMs,""" +
@@ -5416,11 +6162,16 @@ class HorizKeebService : InputMethodService() {
             //
             // floatPreset conversely reads the PREF, not the floatPreset field:
             // onStartInputView's reuse path calls pushConfig() BEFORE
-            // relayoutPortraitHeight() → relayoutFloat() → loadFloatPrefs(), so
+            // relayoutDockedHeight() → relayoutFloat() → loadFloatPrefs(), so
             // the field can be one push stale after a Settings-side change. The
             // pref is the single source of truth for both this and the Kotlin
             // chrome bar (see loadFloatPrefs for why it's a String pref).
             """"floatMode":$floatActive,"floatPreset":$floatPresetCfg,""" +
+            // FIX-CRASHES F1 verify — debug-only fault injector for keyboard.html's
+            // buildLandPort(). Hard-gated on the same BuildConfig constant as the
+            // Settings toggle that writes the pref, so this is the literal `false`
+            // in every release build and the throw in JS is unreachable there.
+            """"faultLandPort":${BuildConfig.CLACKPAD_DEBUG_METRICS && prefBool(p, "debug_fault_landport", false)},""" +
             """"inputMode":"$currentInputMode"}"""
     }
 

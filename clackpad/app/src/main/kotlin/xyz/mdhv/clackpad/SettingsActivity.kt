@@ -4532,6 +4532,16 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Troubleshooting", d))
         add(boolCar("Use simple keyboard", "force_fallback_keyboard", false, d,
             "Skip the full keyboard and always use the plain recovery keyboard. For troubleshooting."))
+        // FIX-CRASHES F1 verify — debug-only. Makes keyboard.html's buildLandPort()
+        // throw on purpose, so the landscape-vanish failure this work package fixes
+        // can actually be reproduced on a device instead of only reasoned about.
+        // Gated on BuildConfig.CLACKPAD_DEBUG_METRICS (hardcoded false for release)
+        // so this row can never appear in a shipped build, and buildConfigJson()
+        // gates the pref it writes on the same constant.
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS) {
+            add(boolCar("DEBUG: break landscape keyboard", "debug_fault_landport", false, d,
+                "Debug builds only. Forces the landscape keyboard build to throw, so the crash guards and the recovery keyboard can be exercised for real."))
+        }
 
         buildProSection(d)
     }
@@ -7412,13 +7422,50 @@ class SettingsActivity : Activity() {
         val root = org.json.JSONObject(text)
         val o = root.optJSONObject("prefs") ?: return false
         val e = prefs.edit()
+        // FIX-CRASHES F4b — a config file declares its own type per key ("t"),
+        // and until now that declaration was obeyed unconditionally. One
+        // hand-edited or version-skewed entry ({"fret_h":{"t":"s","v":"28"}})
+        // therefore wrote a String where the keyboard reads an Int, and
+        // SharedPreferences.getInt then threw ClassCastException on EVERY
+        // subsequent attempt to build the keyboard — permanently, because the
+        // bad value is persisted. HorizKeebService's prefInt/prefFloat/… helpers
+        // are the hard guarantee; this is the layer that stops the poison
+        // landing in the first place, and tells the user it happened.
+        //
+        // The authority for a key's type is the type that key ALREADY holds on
+        // this device — the same source configJson() exports from (prefs.all).
+        // A hand-maintained key→type table was considered and rejected: it would
+        // silently drop any key that drifted out of the table, and losing
+        // settings on import is a worse outcome than the bug being fixed. Keys
+        // this device has never seen are accepted as declared, because the
+        // primary use of import is restoring onto a FRESH install where nothing
+        // is known yet; those are covered by the read-side helpers.
+        val known = runCatching { prefs.all }.getOrDefault(emptyMap())
+        var wrongType = 0
         for (k in o.keys()) {
             // The actual security boundary — see NON_PORTABLE_PREFS. A config
             // file is untrusted input: it can be hand-edited, or shared by
             // someone else. Never let one write an entitlement.
             if (k in NON_PORTABLE_PREFS) continue
             val it = o.getJSONObject(k)
-            when (it.getString("t")) {
+            val declared = it.optString("t")
+            val existing = known[k]
+            val actual = when (existing) {
+                null       -> null
+                is Boolean -> "b"
+                is Int     -> "i"
+                is Float   -> "f"
+                is Long    -> "l"
+                is String  -> "s"
+                else       -> null
+            }
+            if (actual != null && actual != declared) {
+                android.util.Log.w("Clackpad",
+                    "config import: '$k' declares type '$declared' but this device stores '$actual'; skipped")
+                wrongType++
+                continue
+            }
+            when (declared) {
                 "b" -> e.putBoolean(k, it.getBoolean("v"))
                 "i" -> e.putInt(k, it.getInt("v"))
                 "f" -> e.putFloat(k, it.getDouble("v").toFloat())
@@ -7440,6 +7487,10 @@ class SettingsActivity : Activity() {
             }
         }
         e.apply()
+        if (wrongType > 0) {
+            toast(if (wrongType == 1) "1 setting in this file was ignored (wrong type)."
+                  else "$wrongType settings in this file were ignored (wrong type).")
+        }
         return true
     }
 
@@ -7648,6 +7699,26 @@ class SettingsActivity : Activity() {
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
                     previewReady = true; lastPreviewJson = null; refreshPreview()   // fresh document: force the first apply
+                }
+                /**
+                 * FIX-CRASHES F6 — without this override the inherited
+                 * `return false` lets the framework kill the app process when
+                 * the shared renderer dies. This app has no android:process
+                 * anywhere, so that process is ALSO the IME's: a renderer death
+                 * while Settings was open cost the user their keyboard.
+                 *
+                 * Deliberately does NOT finish() the way GraphActivity/
+                 * GameActivity do — losing the preview must not close Settings
+                 * out from under someone mid-edit. The preview is replaced with
+                 * a one-line placeholder and everything else keeps working.
+                 */
+                override fun onRenderProcessGone(
+                    view: WebView?, detail: android.webkit.RenderProcessGoneDetail?
+                ): Boolean {
+                    android.util.Log.w("Clackpad",
+                        "Renderer gone in SettingsActivity preview; dropping the preview, keeping process alive")
+                    runCatching { retirePreview(view) }
+                    return true
                 }
                 // Same "Full" dictionary asset serving as HorizKeebService: modern WebView
                 // blocks file:// fetch of a sibling asset outright.
@@ -8000,6 +8071,31 @@ class SettingsActivity : Activity() {
                 previewIds["custom"]?.let { if (it != 0) previewPool?.play(it, .9f, .9f, 1, 0, 1f) }
             }
             else -> previewIds[value]?.let { if (it != 0) previewPool?.play(it, .9f, .9f, 1, 0, 1f) }
+        }
+    }
+
+    /**
+     * FIX-CRASHES F6 — tear the live preview out of the layout and put a plain
+     * label in its place. Used by the renderer-gone path, where the WebView is
+     * already dead and re-loading it would just spin the renderer up again into
+     * whatever killed it. Never throws.
+     */
+    private fun retirePreview(view: WebView?) {
+        val pv = (view as? WebView) ?: preview ?: return
+        val parent = pv.parent as? ViewGroup
+        val idx = parent?.indexOfChild(pv) ?: -1
+        runCatching { parent?.removeView(pv) }
+        runCatching { pv.destroy() }
+        if (pv === preview) { preview = null; previewReady = false; lastPreviewJson = null }
+        if (parent != null && idx >= 0) {
+            runCatching {
+                parent.addView(TextView(this).apply {
+                    text = "Preview unavailable"
+                    setTextColor(Color.parseColor("#666677")); textSize = 13f
+                    gravity = Gravity.CENTER
+                    setPadding(0, (16 * density).toInt(), 0, (16 * density).toInt())
+                }, idx)
+            }
         }
     }
 

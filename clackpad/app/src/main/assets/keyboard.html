@@ -3012,6 +3012,23 @@ let altLock=false;   // sticky alt (double-tap alt) — type several numbers/sym
 
 /* ── bridge ──────────────────────────────────────── */
 const bridge=window.AndroidBridge||null;
+/* FIX-CRASHES F1c — until now there was NO global error handling anywhere in
+   this file: window.onerror had zero hits. Combined with every
+   evaluateJavascript() call site passing a null ResultCallback, that meant a
+   JS exception was discarded twice over and the host could not tell a keyboard
+   that had failed to draw from a healthy one. These two listeners are the
+   reporting channel; they deliberately only RECORD (see reportJsError's kdoc)
+   — escalation belongs to reportBootFailure, which knows the build actually
+   failed. Both are wrapped so a broken bridge can never turn an error report
+   into a second error. */
+addEventListener('error',e=>{
+  try{ if(bridge&&bridge.reportJsError)
+    bridge.reportJsError('window.onerror', String((e&&e.error&&e.error.stack)||(e&&e.message)||e)); }catch(_){}
+});
+addEventListener('unhandledrejection',e=>{
+  try{ if(bridge&&bridge.reportJsError)
+    bridge.reportJsError('unhandledrejection', String((e&&e.reason&&e.reason.stack)||(e&&e.reason)||e)); }catch(_){}
+});
 
 /* ── P2.1 — private/incognito field gate ────────────
    Pushed from Kotlin (HorizKeebService.onStartInputView → jsCall("setPrivateMode",…),
@@ -4147,6 +4164,7 @@ const keyReg=[];
 /* ── runtime config ── */
 const CFG={
   debugMetrics:false, // P0.3 — mirrors BuildConfig.CLACKPAD_DEBUG_METRICS; not user-facing, no settings row
+  faultLandPort:false, // FIX-CRASHES F1 verify — debug-only buildLandPort fault injector; literal false in every release build
   colorway:'black',         // case + keys colorway (data-cw) — all-black default
   fretColorway:'silver',    // fret bars colorway (data-fret) — independent metal frets
   rails:false,
@@ -9575,7 +9593,19 @@ function applyConfig(cfg){
     scalePortrait(); refreshSugg();
     if(clipWasOpen) showClipboard();
   }
-  else if(landPortActive){ buildLandPort(); }
+  else if(landPortActive){
+    /* FIX-CRASHES F1b — same guard, same reasoning as the portrait rebuild a few
+       lines above. Everything after this point (updateSpaceGlyphs, applyTpLabels,
+       the numpad round-trip, the ready signal) MUST still run when the landscape
+       build fails: one throw here used to suppress all of it, including the only
+       signal anybody had that the keyboard had rendered at all. */
+    try{ buildLandPort(); }
+    catch(e){
+      console.error('buildLandPort failed on config apply:',e);
+      try{ if(bridge&&bridge.reportBootFailure)
+        bridge.reportBootFailure('landport_config', String((e&&e.stack)||e)); }catch(_){}
+    }
+  }
   updateSpaceGlyphs();
   if(typeof window.applyTpLabels==='function') window.applyTpLabels();
   // Switch to/from the numpad as the focused field type changes (round-trip, so
@@ -13215,8 +13245,23 @@ function buildNumpad(){
 function buildLandPortLinear(){
   keyReg.length=0; landPortActive=true;
   lpStripEl=null; lpClickBoxEl=null; lpModeTogEl=null; lpAltBtn=null; lpCtrlBtn=null;
-  const host=document.getElementById('portkb'); host.innerHTML='';
-  const fit=document.createElement('div'); fit.className='lport-fit'; host.appendChild(fit);
+  const host=document.getElementById('portkb');
+  const fit=document.createElement('div'); fit.className='lport-fit';
+  /* FIX-CRASHES F2 — build DETACHED. `host.innerHTML=''` used to be the 5th
+     statement of this function, so a throw anywhere below left #portkb empty:
+     a black rectangle where the keyboard was, before F1's catch could do
+     anything about it. Building into a detached node and swapping it in at the
+     very end makes the rebuild atomic — a mid-build throw now leaves the
+     PREVIOUS board on screen, which the user can still type on, until the
+     fallback takes over.
+     Precondition, re-verified by hand rather than trusted: nothing between here
+     and the swap measures layout or re-queries the document for a .lport-*
+     node. The one call that DOES measure is scaleLandPort() (it reads
+     fit.clientWidth and finds its target via document.querySelector), which is
+     why it has been moved BELOW the swap — a detached node has clientWidth 0
+     and would have scaled the board to nothing. If a future edit adds a measure
+     or a document query above the swap, revert this transform rather than
+     patching around it. */
 
   const LW=3200, LIPL=10, FRL=14, R1HL=108, R2HL=104, R3HL=108, BEZELL=18;
   const LIPY=0, FR1Y=LIPY+LIPL, R1Y=FR1Y+FRL, FR2Y=R1Y+R1HL, R2Y=FR2Y+FRL,
@@ -13359,7 +13404,12 @@ function buildLandPortLinear(){
 
   repaintKeys(); checkAutoCap(); setShift(shiftOn);
   updateLandStrip(); updateLandClickBox();
-  fit.appendChild(cv); attachLandSwipeDelete(cv); scaleLandPort();
+  fit.appendChild(cv); attachLandSwipeDelete(cv);
+  /* FIX-CRASHES F2 — the atomic swap. Everything above built into a detached
+     node; only now does the old board leave the screen. scaleLandPort() must
+     run AFTER this (it measures fit.clientWidth). */
+  host.innerHTML=''; host.appendChild(fit);
+  scaleLandPort();
   // Geometry (COL_X_CUR/R1_Y/etc.) and the active layout are both settled well
   // before this point (computeLayout() runs unconditionally at module load —
   // see the boot IIFE — before either landscape build path can ever run), so
@@ -13376,13 +13426,34 @@ function buildLandPortLinear(){
 }
 
 function buildLandPort(){
+  /* FIX-CRASHES F1 verify — debug-only fault injector, so the landscape failure
+     this whole package exists for is actually reproducible on a device instead
+     of being reasoned about. CFG.faultLandPort is emitted by buildConfigJson()
+     as a literal `false` unless BuildConfig.CLACKPAD_DEBUG_METRICS is true, and
+     the Settings toggle that writes the pref is gated on the same constant, so
+     this line is unreachable in every release build. */
+  if(CFG.faultLandPort) throw new Error('injected landport fault');
   stopDelRepeat();   // a mid-hold orientation/layout switch destroys the backspace key
   if((CFG.landLayout||'console')==='linear'){ buildLandPortLinear(); return; }
   keyReg.length=0; landPortActive=true;
   lpStripEl=null; lpClickBoxEl=null; lpModeTogEl=null; lpAltBtn=null;
-  const host=document.getElementById('portkb'); host.innerHTML='';
+  const host=document.getElementById('portkb');
   const fit=document.createElement('div'); fit.className='lport-fit';
-  host.appendChild(fit);
+  /* FIX-CRASHES F2 — build DETACHED. `host.innerHTML=''` used to be the 5th
+     statement of this function, so a throw anywhere below left #portkb empty:
+     a black rectangle where the keyboard was, before F1's catch could do
+     anything about it. Building into a detached node and swapping it in at the
+     very end makes the rebuild atomic — a mid-build throw now leaves the
+     PREVIOUS board on screen, which the user can still type on, until the
+     fallback takes over.
+     Precondition, re-verified by hand rather than trusted: nothing between here
+     and the swap measures layout or re-queries the document for a .lport-*
+     node. The one call that DOES measure is scaleLandPort() (it reads
+     fit.clientWidth and finds its target via document.querySelector), which is
+     why it has been moved BELOW the swap — a detached node has clientWidth 0
+     and would have scaled the board to nothing. If a future edit adds a measure
+     or a document query above the swap, revert this transform rather than
+     patching around it. */
 
   // Canvas geometry — wide centre console (design 2026-06-24). The console width
   // is user-tunable (CFG.landSplit 0.7–1.3): narrower console = wider key halves.
@@ -13616,6 +13687,10 @@ function buildLandPort(){
   repaintKeys(); checkAutoCap(); setShift(shiftOn);
   updateLandStrip(); updateLandClickBox();
   fit.appendChild(cv); attachLandSwipeDelete(cv);
+  /* FIX-CRASHES F2 — the atomic swap. Everything above built into a detached
+     node; only now does the old board leave the screen. scaleLandPort() must
+     run AFTER this (it measures fit.clientWidth). */
+  host.innerHTML=''; host.appendChild(fit);
   scaleLandPort();
   // See the matching comment in buildLandPortLinear() above — same fix, same
   // reasoning. This is the console (non-linear) landscape build path.
@@ -14627,7 +14702,19 @@ function attachSwipeGesture(kb){
     halves.style.display='none';
     pk.classList.add('show');
     document.body.classList.add('dock');
-    buildLandPort();
+    /* FIX-CRASHES F1a — the portrait branch above has been guarded since its own
+       incident; this one never was. A throw inside buildLandPort() used to
+       propagate out of this IIFE, which ALSO skipped the ResizeObserver, the
+       resize listener and refreshSugg() below — that is what made the blank
+       landscape state permanent rather than merely wrong for one frame. Those
+       three now live outside the try on purpose, so a failed build still leaves
+       a page that can respond to a resize. */
+    try{ buildLandPort(); }
+    catch(e){
+      console.error('buildLandPort failed on boot:',e);
+      try{ if(bridge&&bridge.reportBootFailure)
+        bridge.reportBootFailure('landport_boot', String((e&&e.stack)||e)); }catch(_){}
+    }
     new ResizeObserver(scaleLandPort).observe(pk);
     addEventListener('resize',scaleLandPort);
     refreshSugg();

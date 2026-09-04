@@ -1357,6 +1357,13 @@ function buildExportJson(){
     const v = p.values[s.key];
     if(s.kind==='bool') prefs[s.key]={t:'b', v:!!v};
     else if(s.kind==='float') prefs[s.key]={t:'f', v:Number(v)};
+    /* FIX-CRASHES F4c — there was no 'int' branch, so a future kind:'int' row
+       would have fallen through to {t:'s'} and exported an integer setting as a
+       STRING. An importer that trusts the declared type then writes a String
+       where the keyboard reads an Int, and SharedPreferences.getInt throws on
+       every subsequent keyboard build — permanently, since the value persists.
+       Cheap to add now, unfixable-in-the-field later. */
+    else if(s.kind==='int') prefs[s.key]={t:'i', v:Math.round(Number(v))||0};
     else prefs[s.key]={t:'s', v:String(v)};
   }
   // Superset pass: every ClackpadFieldMap.PAIRS row not already exported

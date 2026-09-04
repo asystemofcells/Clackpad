@@ -11,6 +11,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -53,6 +54,24 @@ class GameActivity : Activity() {
             setBackgroundColor(0xFF070611.toInt())
             isHapticFeedbackEnabled = false
             addJavascriptInterface(GameBridge(this@GameActivity), "GameBridge")
+            // FIX-CRASHES F6 — this WebView had no WebViewClient at all, so it
+            // inherited the default onRenderProcessGone → `return false`, whose
+            // documented consequence is that the framework kills the app process.
+            // That process is the IME's too (no android:process in the manifest,
+            // and all four WebViews share one renderer), so a renderer death in
+            // the game took the keyboard down with it. Returning true keeps the
+            // process alive; the game is disposable, so it closes itself.
+            webViewClient = object : WebViewClient() {
+                override fun onRenderProcessGone(
+                    view: WebView?, detail: android.webkit.RenderProcessGoneDetail?
+                ): Boolean {
+                    android.util.Log.w("Clackpad",
+                        "Renderer gone in GameActivity; closing screen, keeping process alive")
+                    runCatching { (view?.parent as? android.view.ViewGroup)?.removeView(view); view?.destroy() }
+                    runCatching { finish() }
+                    return true
+                }
+            }
             loadUrl("file:///android_asset/game.html")
         }
         setContentView(web)

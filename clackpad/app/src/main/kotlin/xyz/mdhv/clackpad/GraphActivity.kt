@@ -105,6 +105,26 @@ class GraphActivity : Activity() {
      * origin, mirroring dictFullResponse/defsShardResponse exactly.
      */
     private fun graphWebViewClient() = object : WebViewClient() {
+        /**
+         * FIX-CRASHES F6 — all four of this app's WebViews share ONE renderer
+         * process (one process, same file:// origin, no android:process anywhere
+         * in the manifest). Only HorizKeebService used to override this; the
+         * documented consequence of the inherited `return false` is that the
+         * framework kills the app process — and that process is also the IME's,
+         * so a renderer death while the word graph was open cost the user their
+         * keyboard. Returning true keeps the process alive; this screen is
+         * disposable, so it just closes itself.
+         */
+        override fun onRenderProcessGone(
+            view: WebView?, detail: android.webkit.RenderProcessGoneDetail?
+        ): Boolean {
+            android.util.Log.w("Clackpad",
+                "Renderer gone in GraphActivity; closing screen, keeping process alive")
+            runCatching { (view?.parent as? android.view.ViewGroup)?.removeView(view); view?.destroy() }
+            runCatching { finish() }
+            return true
+        }
+
         override fun shouldInterceptRequest(
             view: WebView, request: WebResourceRequest
         ): WebResourceResponse? {
