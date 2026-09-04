@@ -115,11 +115,18 @@ class FallbackKeyboardView @JvmOverloads constructor(
     fun setBanner(text: String, clickable: Boolean) {
         val b = bannerView ?: return
         b.text = text
-        b.isClickable = clickable
-        b.isFocusable = clickable
+        // ORDER IS LOAD-BEARING: setOnClickListener() FIRST, then the flags.
+        // View.setOnClickListener() begins with `if (!isClickable()) setClickable(true)`
+        // and does that whether the listener is null or not, so setting the flags
+        // first and clearing the listener afterwards put isClickable straight back
+        // to true — the banner swallowed taps (doing nothing) and TalkBack still
+        // announced it as actionable, the exact opposite of what this call means.
+        // (isFocusable was never the one at fault; setClickable does not touch it.)
         // A non-clickable banner keeps the same amber ground (it is still telling
         // the user why this keyboard looks different) but must not answer taps.
         b.setOnClickListener(if (clickable) View.OnClickListener { listener?.onRestart() } else null)
+        b.isClickable = clickable
+        b.isFocusable = clickable
     }
 
     // ── key rows ─────────────────────────────────────────────────────────

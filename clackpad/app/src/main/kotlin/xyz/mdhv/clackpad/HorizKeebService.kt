@@ -571,11 +571,31 @@ class HorizKeebService : InputMethodService() {
          *  single <script> and a 199 KB <style>, loaded with cacheMode =
          *  LOAD_NO_CACHE from a file:// URL, so there is no V8 code cache and a
          *  realistic cold first paint is a few hundred ms to about a second on a
-         *  mid-range ARM device. The first rung is a free re-ask, so the first
-         *  thing that can actually cost the user anything is 7s in, and the
-         *  lifeboat only 10.5s in. If a real device ever produces a false
-         *  ready_timeout_retry, RAISE THIS rather than shipping it. */
-        private const val READY_TIMEOUT_MS = 3500L
+         *  mid-range ARM device.
+         *
+         *  Raised from 3500 ms because that number was only ever defensible for a
+         *  device that loads the page as fast as this one does. The costly rung is
+         *  the REBUILD, and it is destructive: it retires the in-flight WebView and
+         *  restarts the whole 935 KB load from scratch, so firing it against a cold
+         *  start that was merely slow guarantees the lifeboat — the restarted load
+         *  cannot possibly beat the rung after it. Two changes make that far harder
+         *  to hit: this timer, and [READY_MAX_LOADING_NUDGES], which refuses to
+         *  spend the rebuild at all while the WebView still reports progress < 100.
+         *  A slow device now gets free re-asks for as long as it is genuinely still
+         *  loading; only a page that has FINISHED loading and still has not said it
+         *  drew anything gets rebuilt. */
+        private const val READY_TIMEOUT_MS = 5000L
+
+        /** How many free, non-destructive re-asks the watchdog will spend on a
+         *  WebView that is still loading (progress < 100) before it gives up and
+         *  moves to the destructive rungs anyway.
+         *
+         *  Bounded on purpose, and bounded per SHOW rather than per arming (see
+         *  [readyNudges]): a page that never finishes loading must still reach the
+         *  lifeboat rather than being re-asked forever. At [READY_TIMEOUT_MS] per
+         *  rung this holds the whole ladder to 25 s even in the worst case, which
+         *  is far past any real cold start and unambiguously broken. */
+        private const val READY_MAX_LOADING_NUDGES = 3
 
         /** How long a keyboard must keep running after reporting ready before that
          *  counts as proof the renderer is healthy (see onKeyboardReported). Long
@@ -3316,9 +3336,20 @@ class HorizKeebService : InputMethodService() {
      */
     private var readyProbeToken = 0L
 
-    /** Rung 1 of the ladder — the cheap, NON-DESTRUCTIVE re-ask — already spent for
-     *  the current arming. Reset by [armReadyWatchdog]. */
-    private var readyNudgeUsed = false
+    /** How many cheap, NON-DESTRUCTIVE re-asks have been spent on the current SHOW.
+     *
+     *  Per-show, not per-arming, and so deliberately NOT reset by
+     *  [armReadyWatchdog] — for the same reason [readyRetryUsed] is not. Resetting
+     *  it on the post-rebuild arming would let the loading grace be spent twice
+     *  over, and the point of bounding it is that a user looking at a keyboard that
+     *  is not there must reach the lifeboat within a knowable time. As written, the
+     *  whole ladder can take at most (READY_MAX_LOADING_NUDGES + 2) x
+     *  READY_TIMEOUT_MS = 25 s in the worst case, and 15 s in the ordinary one.
+     *
+     *  The budget it is measured against is computed per firing in
+     *  [onReadyTimeout], because whether the page is still loading can change
+     *  between rungs. */
+    private var readyNudges = 0
 
     /** Rung 2 — the one free rebuild — already spent for the current SHOW.
      *  Deliberately survives [armReadyWatchdog] (the rebuild re-arms the watchdog,
@@ -3330,12 +3361,40 @@ class HorizKeebService : InputMethodService() {
     private val readyWatchdog = Runnable { onReadyTimeout() }
 
     /**
+     * The delayed half of [onKeyboardReported]: a keyboard that reported ready and
+     * then kept running for [READY_PROOF_MS] has proved the renderer works, so a
+     * stale crash burst may decay on that evidence.
+     *
+     * A FIELD rather than a fresh lambda per report, because [onKeyboardReported]
+     * runs on every single render: posting an anonymous runnable there queued one
+     * uncancellable 60-second message per render, each holding a reference to this
+     * service, and [cancelReadyWatchdog] could only ever remove [readyWatchdog].
+     * They outlived onDestroy(). The body is idempotent and re-guarded, so they
+     * could not misbehave — but a service kept alive for a minute after teardown,
+     * once per render, is not something to ship knowingly. One instance, removed
+     * before each re-post and again in onDestroy().
+     *
+     * Deliberately NOT cancelled by [cancelReadyWatchdog]: hiding the keyboard is
+     * not evidence the renderer is unhealthy, and the guards below already make a
+     * fire against a re-shown or torn-down keyboard a no-op (a fresh arming sets
+     * readyProbeToken non-zero again).
+     */
+    private val readyProofRunnable = Runnable {
+        if (mainView != null && readyProbeToken == 0L && !usingFallback &&
+            rendererCrashSessionCount != 0) {
+            android.util.Log.i("Clackpad",
+                "keyboard healthy for ${READY_PROOF_MS}ms; clearing renderer crash count")
+            rendererCrashSessionCount = 0
+            lastRendererCrashMs = 0L
+        }
+    }
+
+    /**
      * Start (or restart) the readiness probe for a WebView keyboard that was just
      * built. Cheap and idempotent; safe to call on every rebuild.
      */
     private fun armReadyWatchdog() {
         handler.removeCallbacks(readyWatchdog)
-        readyNudgeUsed = false
         readyProbeToken = android.os.SystemClock.elapsedRealtime()
         handler.postDelayed(readyWatchdog, READY_TIMEOUT_MS)
     }
@@ -3348,7 +3407,7 @@ class HorizKeebService : InputMethodService() {
     private fun cancelReadyWatchdog() {
         handler.removeCallbacks(readyWatchdog)
         readyProbeToken = 0L
-        readyNudgeUsed = false
+        readyNudges = 0
         readyRetryUsed = false
     }
 
@@ -3366,15 +3425,8 @@ class HorizKeebService : InputMethodService() {
         // renderer that renders once and then dies again still counts its strikes.
         // Re-checked at fire time: mainView must still exist, nothing new may be
         // in flight, and we must not be sitting in the lifeboat.
-        handler.postDelayed({
-            if (mainView != null && readyProbeToken == 0L && !usingFallback &&
-                rendererCrashSessionCount != 0) {
-                android.util.Log.i("Clackpad",
-                    "keyboard healthy for ${READY_PROOF_MS}ms; clearing renderer crash count")
-                rendererCrashSessionCount = 0
-                lastRendererCrashMs = 0L
-            }
-        }, READY_PROOF_MS)
+        handler.removeCallbacks(readyProofRunnable)
+        handler.postDelayed(readyProofRunnable, READY_PROOF_MS)
     }
 
     /**
@@ -3386,20 +3438,46 @@ class HorizKeebService : InputMethodService() {
      *     screen, and covers the whole class of "the page is fine, the one report
      *     was lost or arrived before we armed". A page that is merely slow to load
      *     no-ops on the `typeof` guard and answers when it gets there.
-     *  2. Rebuild ONCE. A genuinely slow cold start on a loaded device costs one
-     *     extra rebuild, never a downgrade.
+     *  2. Rebuild ONCE — but ONLY against a WebView that has actually finished
+     *     loading. See [READY_MAX_LOADING_NUDGES]: this rung is destructive (it
+     *     retires the in-flight WebView and restarts a 935 KB load at cacheMode
+     *     LOAD_NO_CACHE), so spending it on a cold start that was merely slow does
+     *     not rescue anything — it guarantees the downgrade, because the restarted
+     *     load cannot beat rung 3. While `progress < 100` the page is not failing,
+     *     it is loading, and it keeps getting free re-asks instead.
      *  3. Only now, the pure-Kotlin lifeboat — a keyboard the user can definitely
      *     type on, instead of a black bar.
      *
-     * Rung 1 is skipped on the post-rebuild arming (rung 2 already spent), so the
-     * worst case is 3 x READY_TIMEOUT_MS from first show to a working keyboard.
+     * The re-ask budget is per-SHOW (see [readyNudges]), so the grace cannot be
+     * spent twice by the rebuild re-arming the probe. A page that finishes loading
+     * reaches the lifeboat in 3 x READY_TIMEOUT_MS (15 s); one that keeps reporting
+     * progress buys at most READY_MAX_LOADING_NUDGES extra re-asks, which cost the
+     * user nothing and cannot themselves fail, for a hard ceiling of 25 s.
      */
     private fun onReadyTimeout() {
         if (readyProbeToken == 0L) return
-        if (!readyRetryUsed && !readyNudgeUsed) {
-            readyNudgeUsed = true
+        // getProgress() is the cheapest honest answer to "is this WebView still
+        // loading, or has it finished and simply not drawn anything?" — no extra
+        // state to keep in sync with page loads, and it is already main-thread
+        // (this runs on the handler). A WebView we cannot ask is treated as
+        // FINISHED, which is the conservative reading: it keeps the ladder moving
+        // toward a keyboard the user can type on rather than stalling on it.
+        val stillLoading = runCatching { (mainView?.progress ?: 100) < 100 }
+            .onFailure { android.util.Log.w("Clackpad", "WebView.getProgress() failed", it) }
+            .getOrDefault(false)
+        // A still-loading page gets several free re-asks; a loaded one gets exactly
+        // the single rung-1 nudge it always got, and none at all once the one
+        // rebuild has been spent.
+        val nudgeBudget = when {
+            stillLoading -> READY_MAX_LOADING_NUDGES
+            readyRetryUsed -> 0
+            else -> 1
+        }
+        if (readyNudges < nudgeBudget) {
+            readyNudges++
             android.util.Log.w("Clackpad",
-                "keyboard has not reported ready in ${READY_TIMEOUT_MS}ms; re-asking the page")
+                "keyboard has not reported ready in ${READY_TIMEOUT_MS}ms " +
+                    "(stillLoading=$stillLoading, nudge $readyNudges/$nudgeBudget); re-asking the page")
             runCatching {
                 mainView?.evaluateJavascript("typeof _kbReadyPing==='function'&&_kbReadyPing()", null)
             }.onFailure { android.util.Log.w("Clackpad", "ready re-ask failed", it) }
@@ -5641,16 +5719,18 @@ class HorizKeebService : InputMethodService() {
         // listener, so settings land at the next field focus — and the only
         // thing that drops float when TalkBack is switched on mid-session.
         // HEALTH-RECOVERY H2 — `usingFallback` was declared, written in three
-        // places and READ NOWHERE in 5458 lines. Reading it here is what stops a
-        // degraded session from staying degraded: without it, a user who dropped to
-        // the lifeboat for a one-off reason (a WebView provider mid-update, a
-        // renderer OOM burst) stayed on the simple keyboard until the IME process
-        // died, which for an IME is effectively forever. Now the next field focus
-        // retries the real keyboard, and if the cause has passed they get it back
-        // with no action and no explanation needed. If it has not, the guards at
-        // the top of populateInputView() put them straight back — at the cost of
-        // one rebuild attempt per focus, which is the same cost the crash path
-        // already pays.
+        // places and READ NOWHERE in 5458 lines. It is read here so the invariant
+        // is stated where it is relied on rather than left implicit.
+        //
+        // BE PRECISE ABOUT WHAT THIS CLAUSE DOES, because an earlier version of
+        // this comment was not: it is NOT what makes a degraded session retry the
+        // real keyboard. activateFallbackKeyboard() already sets `mainView = null`,
+        // so the `mainView == null` clause on the next line has always forced
+        // populateInputView() at the next field focus on its own. This clause is
+        // belt-and-braces — it keeps the gate correct if a future lifeboat path
+        // ever leaves a mainView behind — and it is verified not to cost a rebuild
+        // flash, because populateInputView() clears `usingFallback` on its own
+        // success path before this gate is consulted again.
         if (usingFallback || mainView == null ||
             builtLandscape != isLandscape() || builtFloat != floatWanted()) {
             populateInputView()
@@ -5978,6 +6058,10 @@ class HorizKeebService : InputMethodService() {
         // HEALTH-RECOVERY H1 — drop the readiness probe before anything else, so a
         // timeout can never fire against a half-torn-down service.
         cancelReadyWatchdog()
+        // …and the 60-second "it stayed healthy" runnable, which cancelReadyWatchdog()
+        // deliberately leaves alone (see [readyProofRunnable]). Nothing may hold this
+        // service on the main looper past teardown.
+        handler.removeCallbacks(readyProofRunnable)
         // P2.5b — stop pushing into a WebView that's about to be gone.
         NetworkIndicator.detach()
         // P4.1 — unregister the live screen-reader listeners.

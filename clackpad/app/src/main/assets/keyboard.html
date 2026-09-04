@@ -3041,7 +3041,19 @@ addEventListener('unhandledrejection',e=>{
 function _kbBoardBuilt(){
   try{
     var pk=document.getElementById('portkb');
-    return !!(pk&&pk.firstElementChild);
+    if(!(pk&&pk.firstElementChild)) return false;
+    /* A CONTAINER is not a keyboard, and this is the difference the callers all
+       depend on. buildPortrait() empties #portkb and appends its .cpfit/.cpkb
+       wrapper within its first dozen statements — long before a single key
+       exists — so `firstElementChild` alone is already true for a build that
+       threw halfway and left an empty box on screen, and it stays true for a
+       STALE board that a failed rebuild never replaced.
+       keyReg is the honest signal: buildPortrait() and both buildLandPort
+       variants set keyReg.length=0 at the top of the rebuild and push one entry
+       per key they actually create, so a non-empty keyReg means there are keys
+       on screen the user can press RIGHT NOW — never a leftover from the last
+       successful build. */
+    return typeof keyReg!=='undefined' && keyReg.length>0;
   }catch(e){
     /* Cannot inspect the DOM at all — say "built" rather than condemn a keyboard
        we are simply unable to look at. A false NOT-ready costs a happy user a
@@ -3049,6 +3061,39 @@ function _kbBoardBuilt(){
     console.error('_kbBoardBuilt could not inspect #portkb:',e);
     return true;
   }
+}
+
+/* HEALTH-RECOVERY H1b — how a build failure during a ROUTINE config push is
+   reported, and the one place that decides whether it is worth a teardown.
+
+   applyConfig() runs many times in a normal session (ambient-light glyph
+   brightness, a Settings change, a permission grant). A throw inside the
+   rebuild it does can land on either side of buildPortrait()'s
+   `host.innerHTML=''`, and those two outcomes are NOT the same event:
+
+     • keys still on screen  → the user is typing on a working board this very
+       second. It shows the previous configuration rather than the new one, so
+       it is worth RECORDING, but tearing it down would take a keyboard away
+       from someone who has one. reportJsError() is the record-only channel and
+       explicitly never escalates (see its kdoc on the Kotlin side).
+     • no keys on screen     → there is nothing to type on. reportBootFailure()
+       retires the WebView and raises the pure-Kotlin lifeboat, which is
+       strictly better than an empty box.
+
+   Escalating unconditionally is what makes this dangerous rather than merely
+   noisy: on the Kotlin side reportBootFailure() calls activateFallbackKeyboard(),
+   which nulls mainView, so the next field focus rebuilds, re-applies the same
+   bad config, throws again and drops again — a flip-flop on every field focus
+   for the rest of the session, from one persisted bad setting. */
+function _reportBuildFault(stage,e){
+  try{
+    var detail=String((e&&e.stack)||e);
+    if(_kbBoardBuilt()){
+      if(bridge&&bridge.reportJsError) bridge.reportJsError('build_failed_'+stage, detail);
+    } else if(bridge&&bridge.reportBootFailure){
+      bridge.reportBootFailure(stage, detail);
+    }
+  }catch(_){}
 }
 function _kbReady(mode){
   try{ if(bridge&&bridge.keyboardReady) bridge.keyboardReady(String(mode||'')); }
@@ -9626,12 +9671,20 @@ function applyConfig(cfg){
     // showing stale content for the rest of the session with no visible error
     // anywhere. Isolating just the rebuild means one bad build can't also take
     // down scalePortrait/refreshSugg/the tools-panel restore below with it.
+    //
+    // HEALTH-RECOVERY H1b — the consequence of a throw here depends entirely on
+    // whether keys survived it, so _reportBuildFault() looks before it escalates.
+    // Keys still on screen means the user is typing on a working (if stale)
+    // board, and that must be RECORDED rather than answered by retiring the
+    // whole keyboard: the exact "bad custom rowItems string" this comment names
+    // would otherwise throw on every routine push, and every one of those pushes
+    // would trade the user's working keyboard for the lifeboat. An empty board
+    // is a different event and does escalate — see _reportBuildFault.
     try{ buildPortrait(); }
     catch(e){
       _cfgBuildOk=false;
       console.error('buildPortrait failed, suggestion strip may be stale until the next rebuild:',e);
-      try{ if(bridge&&bridge.reportBootFailure)
-        bridge.reportBootFailure('port_config', String((e&&e.stack)||e)); }catch(_){}
+      _reportBuildFault('port_config',e);
     }
     scalePortrait(); refreshSugg();
     if(clipWasOpen) showClipboard();
