@@ -33,6 +33,27 @@ if [ ! -d "$kt_root" ]; then
   exit 1
 fi
 
+# HEALTH-RECOVERY H3 — :crash-recovery is now COMPILED INTO THE APP (see
+# clackpad/settings.gradle.kts), so its sources ship to users and must be under
+# the same guard. Scanning only clackpad/app/src/main/kotlin would have left a
+# hole in "No new network egress. Ever." the moment that module was added: the
+# module promises zero egress (its whole design is a local file plus an
+# ACTION_SEND hand-off), and this is what keeps that promise checkable rather
+# than merely stated.
+#
+# Missing directory = a checkout without submodules. Warn loudly rather than
+# fail: this script is a static guard people run by hand, and it must not go red
+# for a reason that has nothing to do with network calls. The build itself
+# already refuses to configure without the submodule.
+scan_roots=("$kt_root")
+cr_root="$repo_root/shared-libraries/crash-recovery/src/main"
+if [ -d "$cr_root" ]; then
+  scan_roots+=("$cr_root")
+else
+  echo "audit_network_calls: WARNING — shared-libraries/crash-recovery is not checked out;" >&2
+  echo "  its sources ship in the APK but were NOT scanned. Run: git submodule update --init" >&2
+fi
+
 # Network-capable API surface to watch for. Deliberately broad — better to
 # catch something that turns out to be fine (and needs an allowlist comment)
 # than to miss a real new egress path. Extend this list if a new HTTP/socket
@@ -84,12 +105,16 @@ pattern='HttpURLConnection|HttpsURLConnection|\.openConnection\(|\.openStream\(|
 # site reported as unallowlisted, and the guard failed on every run regardless
 # of what changed. A guard that is always red is a guard nobody reads, which
 # is the same as having none. Keep these in sync with the package.
+#
+# Paths are repo-relative (they used to be relative to the Kotlin source root;
+# they were re-rooted when :crash-recovery joined the scan, since two scan roots
+# cannot share one relative prefix).
 allowlist=(
-  "xyz/mdhv/clackpad/RemoteAi.kt"
-  "xyz/mdhv/clackpad/RemoteGif.kt"
-  "xyz/mdhv/clackpad/SettingsActivity.kt"
-  "xyz/mdhv/clackpad/NetworkAudit.kt"
-  "xyz/mdhv/clackpad/NetworkIndicator.kt"
+  "clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/RemoteAi.kt"
+  "clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/RemoteGif.kt"
+  "clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/SettingsActivity.kt"
+  "clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/NetworkAudit.kt"
+  "clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/NetworkIndicator.kt"
 )
 
 is_allowlisted() {
@@ -100,7 +125,7 @@ is_allowlisted() {
   return 1
 }
 
-matches="$(grep -rnE "$pattern" "$kt_root" --include='*.kt' || true)"
+matches="$(grep -rnE "$pattern" "${scan_roots[@]}" --include='*.kt' || true)"
 
 fail=0
 match_count=0
@@ -108,7 +133,7 @@ while IFS= read -r line; do
   [ -z "$line" ] && continue
   match_count=$((match_count + 1))
   abs_path="${line%%:*}"
-  rel_path="${abs_path#"$kt_root"/}"
+  rel_path="${abs_path#"$repo_root"/}"
   if ! is_allowlisted "$rel_path"; then
     fail=1
     echo "audit_network_calls: UNALLOWLISTED network-capable call site: $line" >&2

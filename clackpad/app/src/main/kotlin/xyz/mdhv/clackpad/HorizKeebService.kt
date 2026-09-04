@@ -202,8 +202,39 @@ class HorizKeebService : InputMethodService() {
         }
     }
 
+    /**
+     * HEALTH-RECOVERY H4b — one-shot: did Settings ask for a keyboard reset since
+     * we last looked?
+     *
+     * The health card's "Reset keyboard" button has to clear the renderer-crash
+     * burst, and that burst lives in THIS process's memory, so a pref is the only
+     * channel Settings has to reach it. Consuming (clearing the pref) rather than
+     * watermarking is deliberate: a reset can never be replayed, and there is no
+     * cross-process state to drift.
+     *
+     * Main thread only, for the same reason as [ageOutRendererCrashStrikes] — it
+     * writes [rendererCrashSessionCount]. Never throws.
+     */
+    private fun consumeKeyboardResetRequest() {
+        runCatching {
+            val p = prefs()
+            val asked = runCatching { p.getLong("keyboard_reset_requested_ms", 0L) }.getOrDefault(0L)
+            if (asked != 0L) {
+                p.edit().remove("keyboard_reset_requested_ms").apply()
+                android.util.Log.i("Clackpad",
+                    "keyboard reset requested from Settings; clearing renderer crash count")
+                rendererCrashSessionCount = 0
+                lastRendererCrashMs = 0L
+            }
+        }.onFailure { android.util.Log.w("Clackpad", "consumeKeyboardResetRequest failed", it) }
+    }
+
     /** OS memory reclaims of the renderer. Diagnostic only — never gates behaviour. */
     private var rendererOomKillCount = 0
+
+    /** HEALTH-RECOVERY H4b — at most ONE health toast per IME instance, whatever
+     *  else goes wrong. Never reset; the budget is per-process on purpose. */
+    private var healthToastShownThisSession = false
 
     /** A single pre-built, not-yet-attached spare WebView (never a pool — at
      *  most one instance at a time) so the next real keyboard build can skip
@@ -534,6 +565,23 @@ class HorizKeebService : InputMethodService() {
         /** FIX-CRASHES F5b — only renderer crashes within this window of each
          *  other count toward the 3-strike cap; an isolated crash ages out. */
         private const val RENDERER_CRASH_WINDOW_MS = 10 * 60 * 1000L
+
+        /** HEALTH-RECOVERY H1 — how long each rung of the readiness ladder waits.
+         *  Chosen against the measured payload: a 935 KB document with a 721 KB
+         *  single <script> and a 199 KB <style>, loaded with cacheMode =
+         *  LOAD_NO_CACHE from a file:// URL, so there is no V8 code cache and a
+         *  realistic cold first paint is a few hundred ms to about a second on a
+         *  mid-range ARM device. The first rung is a free re-ask, so the first
+         *  thing that can actually cost the user anything is 7s in, and the
+         *  lifeboat only 10.5s in. If a real device ever produces a false
+         *  ready_timeout_retry, RAISE THIS rather than shipping it. */
+        private const val READY_TIMEOUT_MS = 3500L
+
+        /** How long a keyboard must keep running after reporting ready before that
+         *  counts as proof the renderer is healthy (see onKeyboardReported). Long
+         *  enough that a renderer which paints once and immediately dies again
+         *  still accumulates its strikes. */
+        private const val READY_PROOF_MS = 60_000L
 
         private const val CLIP_SEP = "\u0001"
 
@@ -2986,6 +3034,24 @@ class HorizKeebService : InputMethodService() {
           }.onFailure { android.util.Log.e("Clackpad", "bridge reportJsError() failed", it) }
         }
 
+        /**
+         * HEALTH-RECOVERY H1 — "I have drawn a keyboard."
+         *
+         * Un-gated on both sides, unlike [metric]'s debug-only 'ready' span, and
+         * fired on EVERY render rather than once per page: the watchdog is re-armed
+         * on every rebuild and needs a fresh signal each time.
+         *
+         * Runs on the WebView JavaBridge thread, so it posts and never throws.
+         */
+        @JavascriptInterface
+        fun keyboardReady(mode: String) {
+          // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
+          // default uncaught handler and kills the IME process.
+          runCatching {
+            post("keyboardReady") { onKeyboardReported(mode) }
+          }.onFailure { android.util.Log.e("Clackpad", "bridge keyboardReady() failed", it) }
+        }
+
         @JavascriptInterface
         fun metric(name: String, ms: Double) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
@@ -3127,9 +3193,21 @@ class HorizKeebService : InputMethodService() {
             clearAuthored()
         }
         override fun onRestart() {
-            // Tear down the fallback view and retry the normal WebView path.
+            // HEALTH-RECOVERY H2 — an explicit user request to retry is exactly the
+            // signal the 3-strike cap should yield to. Without these two lines the
+            // banner was a button that provably could not do what it said: tapping
+            // it re-entered populateInputView(), whose FIRST statement re-read the
+            // cap and dropped straight back into this same fallback view.
+            rendererCrashSessionCount = 0
+            lastRendererCrashMs = 0L
             usingFallback = false
-            populateInputView()
+            // Force a real rebuild rather than letting the onStartInputView reuse
+            // gate decide: builtLandscape/builtFloat may still be stamped from the
+            // WebView that died.
+            builtLandscape = null
+            builtFloat = null
+            runCatching { populateInputView() }
+                .onFailure { android.util.Log.e("Clackpad", "restart from recovery banner failed", it) }
         }
     }
 
@@ -3141,9 +3219,24 @@ class HorizKeebService : InputMethodService() {
      */
     private fun activateFallbackKeyboard(reason: String) {
         android.util.Log.w("Clackpad", "Fallback keyboard engaged: $reason")
-        // Every drop to the lifeboat is a degradation the user can see, so every
-        // reason goes in the ledger — this is the single choke point for that.
-        recordKeyboardHealth(reason)
+        // HEALTH-RECOVERY H1 — the keyboard we were waiting on is gone; stop
+        // waiting. A watchdog left armed here would time out against a WebView
+        // that no longer exists and "recover" a keyboard that is already in the
+        // lifeboat.
+        cancelReadyWatchdog()
+        // Every UNPLANNED drop to the lifeboat is a degradation the user can see,
+        // so every such reason goes in the ledger — this is the single choke point
+        // for that.
+        //
+        // "manual_setting" is excluded, and that exclusion is load-bearing rather
+        // than tidy: it is the user's own Settings → Advanced → "Use simple
+        // keyboard" choice, not a failure, AND populateInputView() re-enters this
+        // function on EVERY field focus while that pref is on. Recording it would
+        // refresh kb_health_last_ms continuously, so the health card would never
+        // age out and would sit permanently on the home screen of a user whose
+        // keyboard is doing exactly what they asked. That is the nag this package
+        // exists to avoid.
+        if (reason != "manual_setting") recordKeyboardHealth(reason)
         usingFallback = true
         hideOverlay()
         // Any existing docked WebView is either absent or presumed broken — drop it.
@@ -3169,6 +3262,17 @@ class HorizKeebService : InputMethodService() {
         }
         (view.parent as? ViewGroup)?.removeView(view)
         view.enterLabel = fieldActionName(currentInputEditorInfo)
+        // HEALTH-RECOVERY H2 — say the true thing. When this is the user's own
+        // Settings choice, "tap to restart the keyboard" is both wrong (nothing is
+        // broken) and a trap (a restart would immediately land back here, because
+        // populateInputView re-reads the pref), so the banner explains where the
+        // switch is and stops being a button. Every other reason keeps the real
+        // recovery affordance, which onRestart() now honours for real.
+        if (reason == "manual_setting") {
+            view.setBanner("Simple keyboard is on (Settings \u2192 Advanced).", clickable = false)
+        } else {
+            view.setBanner("Clackpad recovery mode \u2014 tap to restart the keyboard.", clickable = true)
+        }
         c.addView(view, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // P8 — shrink the window back to WRAP_CONTENT. Synchronously (closes the
@@ -3177,6 +3281,148 @@ class HorizKeebService : InputMethodService() {
         // during this attach).
         applyWindowGeometry()
         post("attachInputView:applyWindowGeometry") { applyWindowGeometry() }
+    }
+
+    // ──────────────────────────────────────────────
+    // HEALTH-RECOVERY H1 — boot handshake + ready watchdog.
+    //
+    // THE gap this package exists to close. Before it, a WebView that was
+    // attached, correctly sized and painting NOTHING was indistinguishable from a
+    // healthy one: pushConfig() dispatches applyConfig with a null ResultCallback
+    // (all 19 evaluateJavascript sites in this file do), so a JS exception is
+    // discarded by the WebView; mainView stays non-null and builtLandscape stays
+    // correctly stamped, so the onStartInputView rebuild gate never retries. The
+    // one "it rendered" signal that did exist — _metric('ready') — is gated on
+    // BuildConfig.CLACKPAD_DEBUG_METRICS on BOTH sides, i.e. it does not exist in
+    // the release the owner runs, and it sits after the landscape build call, so a
+    // buildLandPort throw suppressed it anyway.
+    //
+    // So: keyboard.html calls bridge.keyboardReady(mode) UN-GATED, every time it
+    // finishes rendering, and this end holds a timer that says what to do when it
+    // does not. FIX-CRASHES F1's reportBootFailure is the fast path for the failure
+    // we know about; this is the backstop for the ones we do not.
+    // ──────────────────────────────────────────────
+
+    /**
+     * Token for the in-flight readiness probe; 0 = nothing armed.
+     *
+     * Deliberately NOT [coldStartBeganMs]: that one is gated on
+     * BuildConfig.CLACKPAD_DEBUG_METRICS and therefore absent from release builds,
+     * which is exactly why this class of failure was invisible to the person it
+     * happened to. Same signal point, un-gated channel.
+     *
+     * Main thread only (armed, cleared and read on the handler); the bridge method
+     * that answers it posts, so nothing here is touched from the JavaBridge thread.
+     */
+    private var readyProbeToken = 0L
+
+    /** Rung 1 of the ladder — the cheap, NON-DESTRUCTIVE re-ask — already spent for
+     *  the current arming. Reset by [armReadyWatchdog]. */
+    private var readyNudgeUsed = false
+
+    /** Rung 2 — the one free rebuild — already spent for the current SHOW.
+     *  Deliberately survives [armReadyWatchdog] (the rebuild re-arms the watchdog,
+     *  and resetting it there would loop: rebuild, time out, rebuild, forever).
+     *  Cleared only when a ready actually arrives or the view is torn down, so the
+     *  budget is per-show, not per-process and not per-rebuild. */
+    private var readyRetryUsed = false
+
+    private val readyWatchdog = Runnable { onReadyTimeout() }
+
+    /**
+     * Start (or restart) the readiness probe for a WebView keyboard that was just
+     * built. Cheap and idempotent; safe to call on every rebuild.
+     */
+    private fun armReadyWatchdog() {
+        handler.removeCallbacks(readyWatchdog)
+        readyNudgeUsed = false
+        readyProbeToken = android.os.SystemClock.elapsedRealtime()
+        handler.postDelayed(readyWatchdog, READY_TIMEOUT_MS)
+    }
+
+    /**
+     * Disarm. Called from every teardown — [onFinishInputView], [onWindowHidden],
+     * [activateFallbackKeyboard], [onDestroy] — because a keyboard that was hidden
+     * before it finished booting must never be condemned for not reporting.
+     */
+    private fun cancelReadyWatchdog() {
+        handler.removeCallbacks(readyWatchdog)
+        readyProbeToken = 0L
+        readyNudgeUsed = false
+        readyRetryUsed = false
+    }
+
+    /** The renderer said it has drawn a keyboard. Main thread (posted by the bridge). */
+    private fun onKeyboardReported(mode: String) {
+        if (readyProbeToken == 0L) return   // nothing armed: a late or duplicate report
+        val tookMs = android.os.SystemClock.elapsedRealtime() - readyProbeToken
+        cancelReadyWatchdog()
+        if (BuildConfig.CLACKPAD_DEBUG_METRICS) {
+            android.util.Log.i("Clackpad", "keyboard reported ready (mode=$mode) after ${tookMs}ms")
+        }
+        // A page that reported ready is proof the renderer works. Let a stale crash
+        // burst decay on that evidence rather than carrying it for the life of the
+        // IME process — but only after the keyboard has SURVIVED a while, so a
+        // renderer that renders once and then dies again still counts its strikes.
+        // Re-checked at fire time: mainView must still exist, nothing new may be
+        // in flight, and we must not be sitting in the lifeboat.
+        handler.postDelayed({
+            if (mainView != null && readyProbeToken == 0L && !usingFallback &&
+                rendererCrashSessionCount != 0) {
+                android.util.Log.i("Clackpad",
+                    "keyboard healthy for ${READY_PROOF_MS}ms; clearing renderer crash count")
+                rendererCrashSessionCount = 0
+                lastRendererCrashMs = 0L
+            }
+        }, READY_PROOF_MS)
+    }
+
+    /**
+     * The probe expired. A three-rung ladder, ordered cheapest-first on purpose:
+     * a false positive here costs a happy user their working keyboard, which is a
+     * far worse outcome than taking a few more seconds to reach the lifeboat.
+     *
+     *  1. Re-ASK the page (`_kbReadyPing`). Costs nothing, changes nothing on
+     *     screen, and covers the whole class of "the page is fine, the one report
+     *     was lost or arrived before we armed". A page that is merely slow to load
+     *     no-ops on the `typeof` guard and answers when it gets there.
+     *  2. Rebuild ONCE. A genuinely slow cold start on a loaded device costs one
+     *     extra rebuild, never a downgrade.
+     *  3. Only now, the pure-Kotlin lifeboat — a keyboard the user can definitely
+     *     type on, instead of a black bar.
+     *
+     * Rung 1 is skipped on the post-rebuild arming (rung 2 already spent), so the
+     * worst case is 3 x READY_TIMEOUT_MS from first show to a working keyboard.
+     */
+    private fun onReadyTimeout() {
+        if (readyProbeToken == 0L) return
+        if (!readyRetryUsed && !readyNudgeUsed) {
+            readyNudgeUsed = true
+            android.util.Log.w("Clackpad",
+                "keyboard has not reported ready in ${READY_TIMEOUT_MS}ms; re-asking the page")
+            runCatching {
+                mainView?.evaluateJavascript("typeof _kbReadyPing==='function'&&_kbReadyPing()", null)
+            }.onFailure { android.util.Log.w("Clackpad", "ready re-ask failed", it) }
+            handler.postDelayed(readyWatchdog, READY_TIMEOUT_MS)
+            return
+        }
+        if (!readyRetryUsed) {
+            readyRetryUsed = true
+            android.util.Log.w("Clackpad", "keyboard never reported ready; rebuilding once")
+            recordKeyboardHealth("ready_timeout_retry")
+            // Clear the reuse stamps so populateInputView() genuinely rebuilds.
+            builtLandscape = null
+            builtFloat = null
+            runCatching { populateInputView() }.onFailure {
+                android.util.Log.e("Clackpad", "ready-timeout rebuild failed", it)
+                runCatching { activateFallbackKeyboard("ready_retry_rebuild_failed") }
+                    .onFailure { e -> android.util.Log.e("Clackpad", "fallback keyboard also failed", e) }
+            }
+            return
+        }
+        android.util.Log.e("Clackpad", "keyboard never reported ready after a rebuild; dropping to the simple keyboard")
+        runCatching { activateFallbackKeyboard("js_never_reported_ready") }
+            .onFailure { android.util.Log.e("Clackpad", "fallback keyboard also failed", it) }
     }
 
     // ──────────────────────────────────────────────
@@ -4821,6 +5067,12 @@ class HorizKeebService : InputMethodService() {
         // what ages it; the call below just clears the stale count and logs the
         // retry (it is main-thread-only — see its kdoc).
         ageOutRendererCrashStrikes()
+        // HEALTH-RECOVERY H4b — the Settings health card's "Reset keyboard" button
+        // asks for the real keyboard back. The crash burst it has to clear lives in
+        // THIS process's memory, so a pref is the only channel Settings has; this
+        // consumes it. Placed above the cap check so the reset is honoured on the
+        // very next field focus rather than one focus later.
+        consumeKeyboardResetRequest()
         if (rendererCrashStrikes() >= 3) {
             activateFallbackKeyboard("renderer_crashed_3x")
             return
@@ -4878,7 +5130,14 @@ class HorizKeebService : InputMethodService() {
                 floatChrome = null
                 c.removeAllViews()
                 if (++floatFailCount >= 3) {
-                    prefs().edit().putBoolean("float_mode", false).apply()
+                    // HEALTH-RECOVERY H4b — `float_auto_disabled` marks this as OUR
+                    // doing, not the user's. It is the only thing that lets the
+                    // health card's "Reset keyboard" put Float back afterwards
+                    // without also switching it on for someone who never used it.
+                    prefs().edit()
+                        .putBoolean("float_mode", false)
+                        .putBoolean("float_auto_disabled", true)
+                        .apply()
                     recordKeyboardHealth("float_build_failed")
                 }
             }
@@ -4940,6 +5199,16 @@ class HorizKeebService : InputMethodService() {
                 return
             }
         }
+        // HEALTH-RECOVERY H1 — a real WebView keyboard was built and attached, so
+        // start the clock on it proving that it actually DREW something. Placed
+        // ahead of the guarded tail below on purpose: if that tail throws, that is
+        // precisely when the watchdog matters most, so it must already be armed.
+        // armReadyWatchdog() only touches the handler, so it cannot itself be the
+        // thing that fails.
+        //
+        // Never armed on the fallback path — activateFallbackKeyboard() returns
+        // before reaching this line, and cancels any probe already in flight.
+        if (!usingFallback && mainView != null) armReadyWatchdog()
         // P8 — CRITICAL: deferFirstLayoutWidthFix() derives mainView's height
         // from the CONTAINER's width, which in float mode is the whole screen —
         // it would clobber the float height on the first layout pass. The float
@@ -5371,7 +5640,19 @@ class HorizKeebService : InputMethodService() {
         // toggle take effect — this service has no SharedPreferences change
         // listener, so settings land at the next field focus — and the only
         // thing that drops float when TalkBack is switched on mid-session.
-        if (mainView == null || builtLandscape != isLandscape() || builtFloat != floatWanted()) {
+        // HEALTH-RECOVERY H2 — `usingFallback` was declared, written in three
+        // places and READ NOWHERE in 5458 lines. Reading it here is what stops a
+        // degraded session from staying degraded: without it, a user who dropped to
+        // the lifeboat for a one-off reason (a WebView provider mid-update, a
+        // renderer OOM burst) stayed on the simple keyboard until the IME process
+        // died, which for an IME is effectively forever. Now the next field focus
+        // retries the real keyboard, and if the cause has passed they get it back
+        // with no action and no explanation needed. If it has not, the guards at
+        // the top of populateInputView() put them straight back — at the cost of
+        // one rebuild attempt per focus, which is the same cost the crash path
+        // already pays.
+        if (usingFallback || mainView == null ||
+            builtLandscape != isLandscape() || builtFloat != floatWanted()) {
             populateInputView()
         } else {
             // Reused view: RE-PUSH the full config first, so any settings changed in
@@ -5643,6 +5924,9 @@ class HorizKeebService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        // HEALTH-RECOVERY H1 — the keyboard is going away; a page that never got
+        // the chance to report must not be condemned for it.
+        cancelReadyWatchdog()
         // P8.1 — `finishingInput` is what disambiguates "the user is LEAVING this
         // field" (true) from "the keyboard was merely hidden, the field still has
         // focus" (false). Until now this parameter was ignored. Only the former is
@@ -5656,6 +5940,7 @@ class HorizKeebService : InputMethodService() {
 
     override fun onWindowHidden() {
         super.onWindowHidden()
+        cancelReadyWatchdog()   // HEALTH-RECOVERY H1 — see onFinishInputView
         hideOverlay()
         stopAmbientGlyph()
         maybeReassertPerpetual()
@@ -5690,6 +5975,9 @@ class HorizKeebService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        // HEALTH-RECOVERY H1 — drop the readiness probe before anything else, so a
+        // timeout can never fire against a half-torn-down service.
+        cancelReadyWatchdog()
         // P2.5b — stop pushing into a WebView that's about to be gone.
         NetworkIndicator.detach()
         // P4.1 — unregister the live screen-reader listeners.
@@ -6116,7 +6404,17 @@ class HorizKeebService : InputMethodService() {
             // user back onto the real keyboard once the crashes stop.
             clackMetric("renderer_gone", 0.0)
             activateFallbackKeyboard("renderer_crashed_3x")
-            Toast.makeText(this, "Clackpad switched to recovery mode after repeated crashes.", Toast.LENGTH_LONG).show()
+            // HEALTH-RECOVERY H4b non-nagging rule — AT MOST ONE toast per IME
+            // instance across all health events. A keyboard that is already failing
+            // must not also become a source of repeated interruptions over the
+            // user's app; the durable, passive account of what happened is the
+            // health card in Settings. This is the one event that gets the toast,
+            // because it is the one where the keyboard visibly changes shape
+            // underneath the user with no other explanation.
+            if (!healthToastShownThisSession) {
+                healthToastShownThisSession = true
+                Toast.makeText(this, "Clackpad switched to recovery mode after repeated crashes.", Toast.LENGTH_LONG).show()
+            }
             return
         }
 
@@ -6212,13 +6510,36 @@ class HorizKeebService : InputMethodService() {
      * attached, correctly sized and painting nothing), so no throwable and no
      * ApplicationExitInfo record exists for them.
      *
-     * STUB — the body is filled in by the HEALTH-RECOVERY work package (§H4a),
-     * which also adds the Settings health card that reads these keys. The call
-     * sites are live and deliberate; do not delete them. Kept as a no-op rather
-     * than omitted so FIX-CRASHES compiles and ships standalone.
+     * HEALTH-RECOVERY H4a — the body. Every failure signal this service produces
+     * was invisible in a release build before it: `usingFallback` was write-only,
+     * clackMetric() compiles to a no-op (CLACKPAD_DEBUG_METRICS is hardcoded false
+     * for release), and Log.w/Log.e is not something a Play user can retrieve. A
+     * SharedPreferences row survives the IME process death that usually follows,
+     * and SettingsActivity.healthCard() is what turns it into a sentence the user
+     * can read — the answer to "going to Clackpad didn't tell me anything".
+     *
+     * Recorded, never reported: nothing here leaves the device, ever. The Share
+     * button on the health card is an ACTION_SEND hand-off behind an explicit tap.
+     *
+     * Never throws (the callers include a JavaBridge-thread post and the fallback
+     * path itself) and never touches the UI — a degradation must not be able to
+     * cause a second one.
      */
     private fun recordKeyboardHealth(reason: String) {
-        android.util.Log.w("Clackpad", "keyboard health: $reason")
+        runCatching {
+            android.util.Log.w("Clackpad", "keyboard health: $reason")
+            val p = prefs()
+            p.edit()
+                .putString("kb_health_last_reason", reason)
+                .putLong("kb_health_last_ms", System.currentTimeMillis())
+                // Per-reason lifetime tallies. prefInt (not getInt) because a
+                // poisoned/imported pref of the wrong type must not make the act of
+                // RECORDING a failure throw its own — see FIX-CRASHES F4.
+                .putInt("kb_health_count_$reason", prefInt(p, "kb_health_count_$reason", 0) + 1)
+                .putInt("kb_health_renderer_crashes", rendererCrashSessionCount)
+                .putInt("kb_health_renderer_oom", rendererOomKillCount)
+                .apply()
+        }.onFailure { android.util.Log.e("Clackpad", "recordKeyboardHealth('$reason') failed", it) }
     }
 
     /**

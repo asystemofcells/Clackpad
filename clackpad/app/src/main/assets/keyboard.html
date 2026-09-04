@@ -3030,6 +3030,39 @@ addEventListener('unhandledrejection',e=>{
     bridge.reportJsError('unhandledrejection', String((e&&e.reason&&e.reason.stack)||(e&&e.reason)||e)); }catch(_){}
 });
 
+/* ── HEALTH-RECOVERY H1 — the un-gated "I drew a keyboard" signal ──
+   Separate from _metric('ready'), which stays debug-only on BOTH sides
+   (CFG.debugMetrics here, BuildConfig.CLACKPAD_DEBUG_METRICS in Kotlin) and so
+   simply does not exist in the release the owner runs — which is precisely why
+   a keyboard that failed to draw looked identical to one that worked. This one
+   always fires, and it fires on EVERY render rather than once per page, because
+   the native watchdog is re-armed on every rebuild and needs a fresh answer
+   each time. */
+function _kbBoardBuilt(){
+  try{
+    var pk=document.getElementById('portkb');
+    return !!(pk&&pk.firstElementChild);
+  }catch(e){
+    /* Cannot inspect the DOM at all — say "built" rather than condemn a keyboard
+       we are simply unable to look at. A false NOT-ready costs a happy user a
+       rebuild; that trade is the wrong way round. Logged, never silent. */
+    console.error('_kbBoardBuilt could not inspect #portkb:',e);
+    return true;
+  }
+}
+function _kbReady(mode){
+  try{ if(bridge&&bridge.keyboardReady) bridge.keyboardReady(String(mode||'')); }
+  catch(e){ console.error('keyboardReady bridge call failed:',e); }
+}
+/* Answer to a native re-ask (HorizKeebService.onReadyTimeout rung 1). The point
+   of the re-ask is to be free: it renders nothing, rebuilds nothing, and only
+   answers when there is genuinely a board in #portkb — "the script is alive" is
+   not the claim being made, "there is a keyboard on screen" is. A page that has
+   not finished loading has no such function yet and the `typeof` guard on the
+   Kotlin side makes the call a silent no-op. */
+function _kbReadyPing(){ if(_kbBoardBuilt()) _kbReady(portMode?'port':'landport'); }
+window._kbReadyPing=_kbReadyPing;
+
 /* ── P2.1 — private/incognito field gate ────────────
    Pushed from Kotlin (HorizKeebService.onStartInputView → jsCall("setPrivateMode",…),
    re-pushed in onPageFinished for the very first field focus on a fresh WebView) on
@@ -9577,6 +9610,10 @@ function applyConfig(cfg){
   // closes it with no way back in until the user reopens it manually. Note
   // whether it was open first and restore it on the same tab afterward.
   const clipWasOpen=!!(clipPanelEl&&clipPanelEl.classList.contains('show'));
+  /* HEALTH-RECOVERY H1 — did this apply actually leave a keyboard on screen?
+     Only a "yes" may answer the native readiness watchdog at the end of this
+     function; a "no" must leave it running so it can recover. */
+  var _cfgBuildOk=true;
   if(portMode){
     computeLayout();
     // applyConfig() fires on every routine config push (ambient-light glyph
@@ -9589,7 +9626,13 @@ function applyConfig(cfg){
     // showing stale content for the rest of the session with no visible error
     // anywhere. Isolating just the rebuild means one bad build can't also take
     // down scalePortrait/refreshSugg/the tools-panel restore below with it.
-    try{ buildPortrait(); }catch(e){ console.error('buildPortrait failed, suggestion strip may be stale until the next rebuild:',e); }
+    try{ buildPortrait(); }
+    catch(e){
+      _cfgBuildOk=false;
+      console.error('buildPortrait failed, suggestion strip may be stale until the next rebuild:',e);
+      try{ if(bridge&&bridge.reportBootFailure)
+        bridge.reportBootFailure('port_config', String((e&&e.stack)||e)); }catch(_){}
+    }
     scalePortrait(); refreshSugg();
     if(clipWasOpen) showClipboard();
   }
@@ -9601,10 +9644,18 @@ function applyConfig(cfg){
        signal anybody had that the keyboard had rendered at all. */
     try{ buildLandPort(); }
     catch(e){
+      _cfgBuildOk=false;
       console.error('buildLandPort failed on config apply:',e);
       try{ if(bridge&&bridge.reportBootFailure)
         bridge.reportBootFailure('landport_config', String((e&&e.stack)||e)); }catch(_){}
     }
+  }
+  else {
+    /* Neither branch rebuilt anything this time round — which is also what
+       happens when a landscape build threw before it could set landPortActive,
+       i.e. exactly the reported failure. Fall back to asking the DOM whether a
+       board is actually there rather than assuming one is. */
+    _cfgBuildOk=_kbBoardBuilt();
   }
   updateSpaceGlyphs();
   if(typeof window.applyTpLabels==='function') window.applyTpLabels();
@@ -9615,6 +9666,11 @@ function applyConfig(cfg){
   // P0.3 cold-start span: first successful config apply + render == "ready".
   // Kotlin owns the start timestamp (onCreateInputView); this just signals the end.
   if(!_readySignalled){ _readySignalled=true; _metric('ready',0); }
+  /* HEALTH-RECOVERY H1 — the release-build readiness answer, LAST statement of
+     this function so everything above has had its chance to throw first. Unlike
+     _readySignalled above this is deliberately NOT once-only: the native
+     watchdog re-arms on every rebuild and needs a fresh answer each time. */
+  if(_cfgBuildOk) _kbReady(portMode?'port':'landport');
 }
 let _readySignalled=false;
 /** Called by the service when a field (re)gains focus — clear the local typing
@@ -14690,10 +14746,21 @@ function attachSwipeGesture(kb){
     halves.style.display='none';
     pk.classList.add('show');
     document.body.classList.add('dock');
-    try{ buildPortrait(); }catch(e){ console.error('buildPortrait failed on boot:',e); }
+    var portOk=true;
+    try{ buildPortrait(); }
+    catch(e){
+      portOk=false;
+      console.error('buildPortrait failed on boot:',e);
+      try{ if(bridge&&bridge.reportBootFailure)
+        bridge.reportBootFailure('port_boot', String((e&&e.stack)||e)); }catch(_){}
+    }
     new ResizeObserver(scalePortrait).observe(pk);
     addEventListener('resize',scalePortrait);
     refreshSugg();
+    /* HEALTH-RECOVERY H1 — last statement of the branch, and only when the build
+       actually succeeded: reporting ready after a failed build would cancel the
+       very watchdog that exists to catch it. */
+    if(portOk) _kbReady('port');
     return;
   }
   if(bridge&&/mode=landport/.test(s)){
@@ -14709,8 +14776,10 @@ function attachSwipeGesture(kb){
        landscape state permanent rather than merely wrong for one frame. Those
        three now live outside the try on purpose, so a failed build still leaves
        a page that can respond to a resize. */
+    var landOk=true;
     try{ buildLandPort(); }
     catch(e){
+      landOk=false;
       console.error('buildLandPort failed on boot:',e);
       try{ if(bridge&&bridge.reportBootFailure)
         bridge.reportBootFailure('landport_boot', String((e&&e.stack)||e)); }catch(_){}
@@ -14718,6 +14787,8 @@ function attachSwipeGesture(kb){
     new ResizeObserver(scaleLandPort).observe(pk);
     addEventListener('resize',scaleLandPort);
     refreshSugg();
+    /* HEALTH-RECOVERY H1 — see the portrait branch above. */
+    if(landOk) _kbReady('landport');
     return;
   }
   if(bridge&&land&&side){

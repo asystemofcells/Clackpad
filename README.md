@@ -55,7 +55,9 @@ behavior, not a claim that it's optimal.
 ## Network egress allowlist (no device or build needed)
 
 "No new network egress. Ever." is Clackpad's core differentiator. A static
-guard greps the whole Kotlin tree for network-capable API usage
+guard greps every Kotlin source tree that ships in the APK — `clackpad/app`
+**and** the `:crash-recovery` module in the `shared-libraries` submodule — for
+network-capable API usage
 (`HttpURLConnection`, `.openConnection(`, `DownloadManager`, OkHttp/Retrofit/
 Volley, raw sockets, …) and fails if any match falls outside the small,
 individually-justified allowlist of confirmed legitimate call sites:
@@ -87,6 +89,39 @@ A second static guard fails if any `object : WebViewClient()` lacks an
 
 What each override *does* is a per-screen judgement (rebuild in place, close
 the screen, drop a preview); the guard only enforces that one exists.
+
+## Keyboard health + crash recovery
+
+Two separate mechanisms, because keyboard failures come in two shapes:
+
+- **Fatal** — a throwable, a native crash, an ANR. `ClackpadApp` installs
+  `dev.aarso:crash-recovery`'s default uncaught-exception handler (the IME
+  service runs in the default process, so this covers the keyboard too), and
+  `SettingsActivity.onCreate` shows the recovery screen on the next launch. The
+  module also mines `ActivityManager.getHistoricalProcessExitReasons`, so native
+  deaths and ANRs surface even though no handler ever ran.
+- **Non-fatal** — a renderer that is attached, correctly sized and painting
+  nothing; a landscape build that threw; a float mode that gave up. Nothing
+  crashes, so there is no throwable and no `ApplicationExitInfo` record.
+  `HorizKeebService.recordKeyboardHealth()` writes a `kb_health_*` row and
+  `SettingsActivity.healthCard()` turns it into one plain sentence at the top of
+  Config's home and Advanced screens.
+
+The health card is **passive and self-expiring**: it renders nothing at all
+unless the keyboard actually degraded in the last 48 hours, it never dialogs,
+there is at most **one** toast per IME instance across all health events, and
+Dismiss hides that event rather than the feature. False positives here cost a
+happy user their trust, so anything that condemns a keyboard (see
+`READY_TIMEOUT_MS` and the three-rung ladder in `onReadyTimeout`) is deliberately
+slow and cheap-first. Nothing is ever sent anywhere without a tap: **Share
+report** is an `ACTION_SEND` hand-off, and `audit_network_calls.sh` covers the
+crash-recovery module precisely so that stays checkable.
+
+`:crash-recovery` is taken as a plain Gradle subproject pointing into the
+submodule, **not** `includeBuild("../shared-libraries")` — that build pins AGP
+8.9.1 and Gradle refuses two AGP versions in one composite graph. This means
+`git submodule update --init --recursive` is now required to configure the
+build, not just to fill in assets.
 
 ## Do not touch
 

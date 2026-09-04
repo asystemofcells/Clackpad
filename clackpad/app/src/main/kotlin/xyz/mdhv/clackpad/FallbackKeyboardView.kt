@@ -2,6 +2,7 @@ package xyz.mdhv.clackpad
 
 import android.content.Context
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -22,6 +23,11 @@ interface FallbackKeyboardListener {
     /** The recovery banner was tapped — the host should retry the normal keyboard. */
     fun onRestart()
 }
+
+/** The banner sentence for the failure case — the reason this view usually
+ *  appears. The manual "Use simple keyboard" case gets its own wording from the
+ *  host; see [FallbackKeyboardView.setBanner]. */
+private const val DEFAULT_BANNER = "Clackpad recovery mode \u2014 tap to restart the keyboard."
 
 /**
  * A minimal, pure-Kotlin/View QWERTY keyboard with ZERO WebView dependency —
@@ -53,6 +59,10 @@ class FallbackKeyboardView @JvmOverloads constructor(
     private fun dp(v: Int): Int = (v * d).toInt()
     private fun displayLabel(s: String) = s.replaceFirstChar { it.uppercase() }
 
+    /** The recovery banner across the top. Kept as a field so the host can retitle
+     *  it — see [setBanner]. */
+    private var bannerView: TextView? = null
+
     private lateinit var gridContainer: LinearLayout
     private var enterKeyView: Button? = null
     private var symbolsKeyView: Button? = null
@@ -75,7 +85,7 @@ class FallbackKeyboardView @JvmOverloads constructor(
     }
 
     private fun buildBanner(): TextView = TextView(context).apply {
-        text = "Clackpad recovery mode — tap to restart the keyboard."
+        text = DEFAULT_BANNER
         gravity = Gravity.CENTER
         textSize = 13f
         setTextColor(0xFF000000.toInt())
@@ -84,6 +94,32 @@ class FallbackKeyboardView @JvmOverloads constructor(
         isClickable = true
         isFocusable = true
         setOnClickListener { listener?.onRestart() }
+        bannerView = this
+    }
+
+    /**
+     * HEALTH-RECOVERY H2 — retitle the banner and say whether it does anything.
+     *
+     * This view is shown for two completely different reasons: something broke, or
+     * the user deliberately turned on Settings → Advanced → "Use simple keyboard".
+     * A single hard-coded "tap to restart the keyboard" was a lie in the second
+     * case — nothing is broken, and a restart would land straight back here because
+     * the host re-reads that pref on every rebuild. A banner that cannot do what it
+     * offers is worse than no banner, so the host now supplies both the sentence
+     * and whether it is a button at all.
+     *
+     * Defaults are unchanged, so a host that never calls this behaves exactly as
+     * before. Never throws: this runs on the one path that exists to keep a broken
+     * keyboard typeable.
+     */
+    fun setBanner(text: String, clickable: Boolean) {
+        val b = bannerView ?: return
+        b.text = text
+        b.isClickable = clickable
+        b.isFocusable = clickable
+        // A non-clickable banner keeps the same amber ground (it is still telling
+        // the user why this keyboard looks different) but must not answer taps.
+        b.setOnClickListener(if (clickable) View.OnClickListener { listener?.onRestart() } else null)
     }
 
     // ── key rows ─────────────────────────────────────────────────────────

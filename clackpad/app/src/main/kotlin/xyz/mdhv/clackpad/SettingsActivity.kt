@@ -36,6 +36,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import dev.aarso.crashrecovery.CrashRecovery
 
 /**
  * Clackpad Config.
@@ -53,6 +54,12 @@ import android.widget.TextView
 class SettingsActivity : Activity() {
 
     private val PREFS  = "clackpad_prefs"
+    // The one support address the app ever offers. Already the address printed on
+    // the About screen ("Email: hello@mdhv.xyz"); named here so the crash-recovery
+    // screen and the health card's "Share report" hand out the SAME one instead of
+    // each re-typing it. Nothing is ever sent to it without an explicit tap — the
+    // share paths are all Intent hand-offs to the user's own mail/share app.
+    private val SUPPORT_EMAIL = "hello@mdhv.xyz"
     private val BG     = Color.parseColor("#000000")
     private val CARD   = Color.parseColor("#101018")
     private val SEG    = Color.parseColor("#15131D")
@@ -186,7 +193,32 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // HEALTH-RECOVERY H3 — before maybeSnapshotHistory(), before billing,
+        // before any UI. If the last run of this process died — a throwable caught
+        // by ClackpadApp's handler, or a native crash / ANR the OS recorded in
+        // ApplicationExitInfo — show the recovery screen and build nothing else.
+        // The owner opened Clackpad after their keyboard died and was offered
+        // nothing; this line is why there was nothing to offer. It returns false
+        // (and costs one file existence check) on every ordinary launch.
+        //
+        // Guarded because a recovery screen that itself throws would turn a
+        // recoverable death into an unrecoverable launch loop — the exact failure
+        // the module exists to prevent. On failure we simply carry on into normal
+        // Settings, which is strictly better than not starting at all.
+        //
+        // `prefs` is assigned FIRST rather than after this check, deliberately: it
+        // is a plain lateinit field and maybeShowRecovery() finishes this activity,
+        // so an early return leaving it unassigned would arm an
+        // UninitializedPropertyAccessException in every other callback — turning a
+        // recoverable crash into an unrecoverable one. getSharedPreferences is a
+        // cheap, side-effect-free call that cannot itself be the thing that died.
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val recovering = runCatching {
+            CrashRecovery.maybeShowRecovery(this, appLabel = "Clackpad", contactEmail = SUPPORT_EMAIL)
+        }.onFailure {
+            android.util.Log.e("Clackpad", "crash-recovery screen failed; continuing to Settings", it)
+        }.getOrDefault(false)
+        if (recovering) return
         // Checkpoint settings as they stood BEFORE this session touches anything,
         // so "restore a version" can undo everything done since the last time
         // Config was opened. Must run before any UI is built / any pref write.
@@ -387,6 +419,10 @@ class SettingsActivity : Activity() {
             letterSpacing = 0.08f; gravity = Gravity.CENTER
             setPadding(0, (10*d).toInt(), 0, (18*d).toInt())
         })
+        // HEALTH-RECOVERY H4b — first thing under the title, and ONLY when the
+        // keyboard actually degraded in the last 48 hours. Null on every ordinary
+        // launch, so a happy user's home screen is byte-for-byte what it was.
+        healthCard(d)?.let { contentHolder.addView(it) }
         // Mac-style settings search: matches names, hints AND similar meanings
         // ("vibration" finds Haptics, "theme" finds colours). Results replace the
         // section list as you type and jump straight to the matching group.
@@ -706,6 +742,11 @@ class SettingsActivity : Activity() {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL); letterSpacing = 0.04f
         })
         contentHolder.addView(bar)
+        // HEALTH-RECOVERY H4b — also at the top of Advanced, because that is where
+        // "Use simple keyboard" and the other recovery controls live, so it is
+        // where someone hunting for an explanation ends up. Same null-unless-real
+        // rule; it never appears in any other section.
+        if (id == "advanced") healthCard(d)?.let { contentHolder.addView(it) }
 
         when (id) {
             "setup"      -> buildSetup(d)
@@ -7230,6 +7271,196 @@ class SettingsActivity : Activity() {
             isClickable = true
             setOnClickListener { onTap() }
         }
+
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  HEALTH-RECOVERY H4b — keyboard health card
+    //
+    //  The owner's second complaint, in full: "After the keyboard failed to
+    //  appear, going to Clackpad didn't give me the crash recovery thing - I know
+    //  it's not a crash, but we should detect issues." H3 wires the crash screen,
+    //  which covers throwables and OS-recorded deaths. This covers the other half
+    //  — the NON-FATAL degradations, where nothing crashed, no ApplicationExitInfo
+    //  record exists, and the only trace was a Log.w line no Play user can reach.
+    //
+    //  Non-nagging rules, implemented exactly:
+    //    • It renders NOTHING at all unless the keyboard actually degraded in the
+    //      last 48 hours. A user whose keyboard is fine never sees it, ever.
+    //    • It is passive: no dialog, no toast, no interruption. It sits at the top
+    //      of the screen the user chose to open, and it ages itself out.
+    //    • Dismiss hides THAT event, not the feature.
+    //    • Nothing leaves the device unless the user taps Share, which is an
+    //      ACTION_SEND hand-off to an app they pick. No HTTP, ever.
+    // ════════════════════════════════════════════════════════════════════════
+
+    /**
+     * The card, or null when there is nothing worth saying. Callers add the result
+     * only when it is non-null.
+     *
+     * Every read is individually runCatching-guarded: these keys are written by
+     * the IME process while this one reads them, and an imported config can leave
+     * a pref of the wrong type (FIX-CRASHES F4). Neither may turn "your keyboard
+     * had a problem" into "Settings won't open".
+     */
+    private fun healthCard(d: Float): View? = runCatching {
+        val lastMs = runCatching { prefs.getLong("kb_health_last_ms", 0L) }.getOrDefault(0L)
+        val dismissedMs = runCatching { prefs.getLong("kb_health_dismissed_ms", 0L) }.getOrDefault(0L)
+        val reason = runCatching { prefs.getString("kb_health_last_reason", "") ?: "" }.getOrDefault("")
+        val now = System.currentTimeMillis()
+        // The whole "does this ever bother a happy user?" decision, in one pure
+        // function with its own unit tests — see KeyboardHealth.
+        if (!KeyboardHealth.shouldShow(lastMs, dismissedMs, now, reason)) return@runCatching null
+        val age = now - lastMs
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(CARD); cornerRadius = 14*d
+                setStroke((1*d).toInt(), AMBER)
+            }
+            setPadding((16*d).toInt(), (14*d).toInt(), (16*d).toInt(), (12*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (16*d).toInt() }
+        }
+        box.addView(TextView(this).apply {
+            text = "Keyboard health"; textSize = 16f; setTextColor(AMBER)
+            setTypeface(null, Typeface.BOLD)
+        })
+        box.addView(TextView(this).apply {
+            text = KeyboardHealth.sentenceFor(reason); textSize = 14f; setTextColor(FG)
+            setPadding(0, (6*d).toInt(), 0, 0)
+        })
+        box.addView(TextView(this).apply {
+            text = KeyboardHealth.whenText(age) + "  \u00b7  Nothing has been sent anywhere."
+            textSize = 12f; setTextColor(SUB)
+            setPadding(0, (6*d).toInt(), 0, 0)
+        })
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (8*d).toInt(), 0, 0)
+        }
+        fun chip(label: String, tint: Int, onTap: () -> Unit): View =
+            TextView(this).apply {
+                text = label; textSize = 14f; setTextColor(tint)
+                setPadding((12*d).toInt(), (9*d).toInt(), (12*d).toInt(), (9*d).toInt())
+                isClickable = true
+                background = GradientDrawable().apply {
+                    cornerRadius = 12*d; setColor(Color.TRANSPARENT)
+                    setStroke((1*d).toInt(), tint)
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { rightMargin = (8*d).toInt() }
+                gravity = Gravity.CENTER
+                setOnClickListener { onTap() }
+            }
+        row.addView(chip("Reset keyboard", ACCENT) { resetKeyboardHealth() })
+        row.addView(chip("Share report", ACCENT) { shareHealthReport(reason, lastMs) })
+        row.addView(chip("Dismiss", SUB) {
+            runCatching { prefs.edit().putLong("kb_health_dismissed_ms", lastMs).apply() }
+            rerenderCurrentScreen()
+        })
+        box.addView(row)
+        box
+    }.onFailure {
+        android.util.Log.e("Clackpad", "healthCard failed; omitting it", it)
+    }.getOrNull()
+
+    /**
+     * Undo whatever self-protection the keyboard applied, and forget the event.
+     * Deliberately the only control here that CHANGES anything: the card is
+     * otherwise passive.
+     */
+    private fun resetKeyboardHealth() {
+        runCatching {
+            val e = prefs.edit()
+            // The lifeboat's manual latch. Cleared unconditionally: this button
+            // means "give me the real keyboard back".
+            e.putBoolean("force_fallback_keyboard", false)
+            // Only re-enable Float if CLACKPAD turned it off (see the auto-disable
+            // in HorizKeebService.populateInputView). Turning it on for someone who
+            // never used it would be a setting change they did not ask for.
+            if (prefs.getBoolean("float_auto_disabled", false)) {
+                e.putBoolean("float_mode", true)
+                e.putBoolean("float_auto_disabled", false)
+            }
+            // Forget the ledger, including the per-reason tallies: the label says
+            // Reset, so it resets.
+            prefs.all.keys.filter { it.startsWith("kb_health_") }.forEach { e.remove(it) }
+            // …and tell the IME to drop its IN-MEMORY renderer-crash burst, which no
+            // pref can reach from here (the counter lives in HorizKeebService, in
+            // another component's memory). Without this, a keyboard sitting in the
+            // lifeboat on renderer_crashed_3x would come straight back to the
+            // lifeboat at the next field focus and this button would be exactly the
+            // kind of lie H2 removed from the recovery banner. Deliberately NOT
+            // kb_health_-prefixed so the wipe above cannot swallow it.
+            // HorizKeebService.consumeKeyboardResetRequest() consumes and clears it.
+            e.putLong("keyboard_reset_requested_ms", System.currentTimeMillis())
+            e.apply()
+            toast("Keyboard reset. Tap a text field to bring it back.")
+        }.onFailure {
+            android.util.Log.e("Clackpad", "resetKeyboardHealth failed", it)
+            toast("Couldn't reset the keyboard.")
+        }
+        rerenderCurrentScreen()
+    }
+
+    /**
+     * Hand the ledger to whatever app the user picks. An ACTION_SEND intent and
+     * nothing else — no HTTP, no upload, no background send; this app's whole
+     * promise is that it makes no network calls, and a diagnostics feature is
+     * exactly where that promise would be easiest to quietly break.
+     */
+    private fun shareHealthReport(reason: String, lastMs: Long) {
+        runCatching {
+            val counts = prefs.all.keys
+                .filter { it.startsWith("kb_health_count_") }
+                .sorted()
+                .joinToString("\n") { k ->
+                    "  ${k.removePrefix("kb_health_count_")}: ${runCatching { prefs.getInt(k, 0) }.getOrDefault(0)}"
+                }
+            val body = buildString {
+                appendLine("Clackpad keyboard health report")
+                appendLine()
+                appendLine(KeyboardHealth.sentenceFor(reason))
+                appendLine()
+                appendLine("Reason code: $reason")
+                appendLine("When: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(lastMs))}")
+                appendLine("Renderer crashes (last session): ${runCatching { prefs.getInt("kb_health_renderer_crashes", 0) }.getOrDefault(0)}")
+                appendLine("Renderer memory kills (last session): ${runCatching { prefs.getInt("kb_health_renderer_oom", 0) }.getOrDefault(0)}")
+                if (counts.isNotEmpty()) { appendLine("Totals:"); appendLine(counts) }
+                appendLine()
+                appendLine("Clackpad ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                appendLine("Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+                appendLine("${Build.MANUFACTURER} ${Build.MODEL}")
+                appendLine()
+                appendLine("Sent by hand from Clackpad Config. Nothing was collected automatically.")
+            }
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "Clackpad keyboard health report")
+                putExtra(Intent.EXTRA_TEXT, body)
+                putExtra(Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
+            }
+            startActivity(Intent.createChooser(send, "Share report"))
+        }.onFailure {
+            android.util.Log.e("Clackpad", "shareHealthReport failed", it)
+            toast("No app available to share the report.")
+        }
+    }
+
+    /** Redraw whichever screen is currently up, so a card action takes effect
+     *  immediately instead of on the next navigation. */
+    private fun rerenderCurrentScreen() {
+        runCatching {
+            when (val sec = currentSection) {
+                null -> showHome()
+                else -> showSection(sec)
+            }
+        }.onFailure { android.util.Log.e("Clackpad", "re-render after a health action failed", it) }
+    }
 
     private fun actionButton(label: String, d: Float, onTap: () -> Unit): View =
         Button(this).apply {
