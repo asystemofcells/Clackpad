@@ -7718,6 +7718,7 @@ class SettingsActivity : Activity() {
                     android.util.Log.w("Clackpad",
                         "Renderer gone in SettingsActivity preview; dropping the preview, keeping process alive")
                     runCatching { retirePreview(view) }
+                        .onFailure { android.util.Log.e("Clackpad", "retirePreview failed after renderer death", it) }
                     return true
                 }
                 // Same "Full" dictionary asset serving as HorizKeebService: modern WebView
@@ -8085,7 +8086,9 @@ class SettingsActivity : Activity() {
         val parent = pv.parent as? ViewGroup
         val idx = parent?.indexOfChild(pv) ?: -1
         runCatching { parent?.removeView(pv) }
+            .onFailure { android.util.Log.w("Clackpad", "dead preview detach failed", it) }
         runCatching { pv.destroy() }
+            .onFailure { android.util.Log.w("Clackpad", "dead preview destroy() failed", it) }
         if (pv === preview) { preview = null; previewReady = false; lastPreviewJson = null }
         if (parent != null && idx >= 0) {
             runCatching {
@@ -8095,7 +8098,7 @@ class SettingsActivity : Activity() {
                     gravity = Gravity.CENTER
                     setPadding(0, (16 * density).toInt(), 0, (16 * density).toInt())
                 }, idx)
-            }
+            }.onFailure { android.util.Log.w("Clackpad", "preview placeholder insert failed", it) }
         }
     }
 

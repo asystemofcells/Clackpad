@@ -121,7 +121,9 @@ class GraphActivity : Activity() {
             android.util.Log.w("Clackpad",
                 "Renderer gone in GraphActivity; closing screen, keeping process alive")
             runCatching { (view?.parent as? android.view.ViewGroup)?.removeView(view); view?.destroy() }
+                .onFailure { android.util.Log.w("Clackpad", "dead graph WebView teardown failed", it) }
             runCatching { finish() }
+                .onFailure { android.util.Log.w("Clackpad", "GraphActivity finish() failed after renderer death", it) }
             return true
         }
 

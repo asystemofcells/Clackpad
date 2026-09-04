@@ -68,7 +68,9 @@ class GameActivity : Activity() {
                     android.util.Log.w("Clackpad",
                         "Renderer gone in GameActivity; closing screen, keeping process alive")
                     runCatching { (view?.parent as? android.view.ViewGroup)?.removeView(view); view?.destroy() }
+                        .onFailure { android.util.Log.w("Clackpad", "dead game WebView teardown failed", it) }
                     runCatching { finish() }
+                        .onFailure { android.util.Log.w("Clackpad", "GameActivity finish() failed after renderer death", it) }
                     return true
                 }
             }

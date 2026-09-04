@@ -68,6 +68,38 @@ private data class BoundScan(
 class HorizKeebService : InputMethodService() {
 
     private val handler = Handler(Looper.getMainLooper())
+
+    /**
+     * Run [block] on the main looper, guarded.
+     *
+     * FIX-CRASHES F8b — the @JavascriptInterface methods in [AndroidBridge] run on
+     * the WebView's JavaBridge thread and do almost nothing there: they hand the
+     * real work (InputConnection calls, view/window work, prefs) to the main looper
+     * and return. Wrapping only the bridge METHOD therefore guards almost nothing —
+     * the wrapper has already returned by the time the posted lambda runs, and a
+     * throw inside that lambda is an uncaught exception on the main looper, which
+     * kills the IME process exactly as before. The guard has to live INSIDE the
+     * post, so this is what the bridge posts through.
+     *
+     * [what] is the bridge method's name, so logcat names the culprit. The lambda's
+     * implicit return label is `post`, matching the `handler.post` this replaced, so
+     * the existing `return@post` early-outs keep working unchanged.
+     *
+     * Degradation is deliberate and per-keystroke: one failed key/gesture is
+     * dropped and logged, the keyboard stays on screen and stays typeable. That is
+     * strictly better than the alternative on this path, which is process death
+     * mid-sentence in whatever app the user was typing into.
+     */
+    private fun post(what: String, block: () -> Unit) {
+        handler.post {
+            try {
+                block()
+            } catch (t: Throwable) {
+                android.util.Log.e("Clackpad", "bridge $what() failed on the main looper", t)
+            }
+        }
+    }
+
     private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
 
     // Overlay strip windows used for the full-height landscape layout.
@@ -91,11 +123,38 @@ class HorizKeebService : InputMethodService() {
      *  silently killed float mode, with nothing on screen explaining why. It is
      *  also no longer a lifetime latch — only crashes clustered within
      *  [RENDERER_CRASH_WINDOW_MS] of each other indicate a genuinely broken
-     *  renderer, so an isolated crash ages out instead of accumulating forever. */
+     *  renderer, so an isolated crash ages out instead of accumulating forever.
+     *  Read it through [rendererCrashStrikes], never directly: the ageing has to
+     *  happen on READ, because at the cap there is no WebView left to crash and
+     *  therefore nothing that would ever reach the write-side reset. */
     private var rendererCrashSessionCount = 0
 
     /** elapsed-time stamp of the last counted crash, for the ageing window above. */
     private var lastRendererCrashMs = 0L
+
+    /**
+     * [rendererCrashSessionCount], aged out first — the ONLY thing that should
+     * read the counter to make a decision.
+     *
+     * FIX-CRASHES F5 — the ageing reset used to live solely inside
+     * [handleRendererGone], which made the "ages out" claim above false at
+     * exactly the point it mattered: once the count hits 3, [populateInputView]
+     * returns early into the fallback and mainView is left null, so no WebView
+     * exists, [handleRendererGone] can never fire again, and the counter could
+     * never age. Three crashes clustered in ten minutes then stranded the user on
+     * the recovery keyboard for the whole life of the IME process — which for an
+     * IME is effectively forever. Ageing on READ makes the cap what it always
+     * claimed to be: a burst detector, not a lifetime latch.
+     */
+    private fun rendererCrashStrikes(): Int {
+        if (rendererCrashSessionCount > 0 &&
+            android.os.SystemClock.elapsedRealtime() - lastRendererCrashMs > RENDERER_CRASH_WINDOW_MS) {
+            android.util.Log.i("Clackpad",
+                "renderer crash count ($rendererCrashSessionCount) aged out; retrying the WebView keyboard")
+            rendererCrashSessionCount = 0
+        }
+        return rendererCrashSessionCount
+    }
 
     /** OS memory reclaims of the renderer. Diagnostic only — never gates behaviour. */
     private var rendererOomKillCount = 0
@@ -570,10 +629,12 @@ class HorizKeebService : InputMethodService() {
         fun commitText(text: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             lastSelfEditMs = System.currentTimeMillis()
-            handler.post {
+            post("commitText") {
                 currentInputConnection?.commitText(text, 1)
                 // P8.1 — the authorship ledger. No IPC, no extra handler.post: this
                 // rides the post that was already happening. Known, bounded limit
@@ -627,10 +688,12 @@ class HorizKeebService : InputMethodService() {
         fun commitPastedText(text: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             lastSelfEditMs = System.currentTimeMillis()
-            handler.post {
+            post("commitPastedText") {
                 currentInputConnection?.commitText(text, 1)
                 clearAuthored()
                 // Deliberately no reportTouch2Char(): the touch→character span is
@@ -680,10 +743,12 @@ class HorizKeebService : InputMethodService() {
         fun restoreChar(ch: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             lastSelfEditMs = System.currentTimeMillis()
-            handler.post {
+            post("restoreChar") {
                 currentInputConnection?.commitText(ch, 1)
                 noteRestored(ch)
                 reportTouch2Char()
@@ -699,10 +764,12 @@ class HorizKeebService : InputMethodService() {
         fun speak(text: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             if (text.isBlank()) return
-            handler.post {
+            post("speak") {
                 ensureTts()
                 if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "cp_echo")
             }
@@ -718,9 +785,11 @@ class HorizKeebService : InputMethodService() {
         fun openUri(uri: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("openUri") {
                 runCatching {
                     val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri))
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -737,9 +806,11 @@ class HorizKeebService : InputMethodService() {
         fun copyToClipboard(text: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("copyToClipboard") {
                 runCatching {
                     clipManager()?.setPrimaryClip(android.content.ClipData.newPlainText("Clackpad", text))
                 }
@@ -766,10 +837,12 @@ class HorizKeebService : InputMethodService() {
         fun typeKey(ch: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             lastSelfEditMs = System.currentTimeMillis()
-            handler.post {
+            post("typeKey") {
                 val ic = currentInputConnection ?: return@post
                 val c = ch.firstOrNull()
                 val code = when (c) {
@@ -803,10 +876,12 @@ class HorizKeebService : InputMethodService() {
         fun deleteBack() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             lastSelfEditMs = System.currentTimeMillis()
-            handler.post {
+            post("deleteBack") {
                 val ic = currentInputConnection ?: return@post
                 val sel = ic.getSelectedText(0)
                 if (!sel.isNullOrEmpty()) {
@@ -833,10 +908,12 @@ class HorizKeebService : InputMethodService() {
         fun deleteForward() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             lastSelfEditMs = System.currentTimeMillis()
-            handler.post {
+            post("deleteForward") {
                 val ic = currentInputConnection ?: return@post
                 val sel = ic.getSelectedText(0)
                 if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
@@ -851,9 +928,11 @@ class HorizKeebService : InputMethodService() {
         fun moveCursor(steps: Int) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("moveCursor") {
                 val ic = currentInputConnection ?: return@post
                 // Trackpad-driven cursor moves are OUR edits: mark them so
                 // onUpdateSelection doesn't fire onCursorContext for every step
@@ -879,9 +958,11 @@ class HorizKeebService : InputMethodService() {
         fun moveCursorVert(steps: Int) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("moveCursorVert") {
                 val ic = currentInputConnection ?: return@post
                 lastSelfEditMs = System.currentTimeMillis()
                 val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
@@ -903,9 +984,11 @@ class HorizKeebService : InputMethodService() {
         fun keyCombo(ch: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("keyCombo") {
                 val ic = currentInputConnection ?: return@post
                 val c = ch.lowercase().firstOrNull() ?: return@post
                 // Resolve the letter through the user's combo map (Config > Layout >
@@ -1003,9 +1086,11 @@ class HorizKeebService : InputMethodService() {
         fun keyComboShift(ch: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("keyComboShift") {
                 val ic = currentInputConnection ?: return@post
                 val c = ch.lowercase().firstOrNull() ?: return@post
                 val action = runCatching {
@@ -1044,9 +1129,11 @@ class HorizKeebService : InputMethodService() {
         fun selectWord() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("selectWord") {
                 val ic = currentInputConnection ?: return@post
                 val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: ""
                 val after  = ic.getTextAfterCursor(64, 0)?.toString() ?: ""
@@ -1075,9 +1162,11 @@ class HorizKeebService : InputMethodService() {
         fun selectStart() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("selectStart") {
                 val ic = currentInputConnection ?: return@post
                 // Read the LIVE caret straight from the editor rather than trusting the
                 // cached onUpdateSelection values, which can be stale or zero right after
@@ -1110,9 +1199,11 @@ class HorizKeebService : InputMethodService() {
         fun selectExtend(steps: Int) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("selectExtend") {
                 val ic = currentInputConnection ?: return@post
                 if (selAnchor < 0) { selAnchor = selStart.coerceAtLeast(0); selMoving = selEnd.coerceAtLeast(0) }
                 selMoving = (selMoving + steps).coerceIn(0, selTextLen)
@@ -1143,9 +1234,11 @@ class HorizKeebService : InputMethodService() {
         fun syncContext() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("syncContext") {
                 val v = mainView ?: return@post
                 val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
                     .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
@@ -1160,10 +1253,12 @@ class HorizKeebService : InputMethodService() {
         fun hideKeyboard() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             userCollapsedKeyboard = true
-            handler.post { requestHideSelf(0) }
+            post("hideKeyboard") { requestHideSelf(0) }
         
           }.onFailure { android.util.Log.e("Clackpad", "bridge hideKeyboard() failed", it) }
         }
@@ -1173,9 +1268,11 @@ class HorizKeebService : InputMethodService() {
         fun selectAll() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("selectAll") {
                 currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
             }
         
@@ -1280,9 +1377,11 @@ class HorizKeebService : InputMethodService() {
         fun selectLine() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("selectLine") {
                 val ic = currentInputConnection ?: return@post
                 val b = lineBounds(ic) ?: return@post
                 if (!b.foundStart && !b.foundEnd && b.sawStart && b.sawEnd) {
@@ -1309,9 +1408,11 @@ class HorizKeebService : InputMethodService() {
         fun selectParagraph() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("selectParagraph") {
                 val ic = currentInputConnection ?: return@post
                 val b = paragraphBounds(ic) ?: return@post
                 if (!b.foundStart && !b.foundEnd && b.sawStart && b.sawEnd) {
@@ -1375,9 +1476,11 @@ class HorizKeebService : InputMethodService() {
         fun extendSelection(granularity: String, direction: Int) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("extendSelection") {
                 val ic = currentInputConnection ?: return@post
                 val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
                 val ctrlShift = shift or KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
@@ -1419,9 +1522,11 @@ class HorizKeebService : InputMethodService() {
         fun deleteWord(direction: Int) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("deleteWord") {
                 val ic = currentInputConnection ?: return@post
                 if (direction < 0) {
                     val before = ic.getTextBeforeCursor(300, 0)?.toString() ?: return@post
@@ -1465,9 +1570,11 @@ class HorizKeebService : InputMethodService() {
         fun deleteLine() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("deleteLine") {
                 val ic = currentInputConnection ?: return@post
                 val b = lineBounds(ic) ?: return@post
                 if (b.toStart == 0 && b.toEnd == 0) return@post
@@ -1506,9 +1613,11 @@ class HorizKeebService : InputMethodService() {
         fun moveCursorBy(granularity: String, direction: Int) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("moveCursorBy") {
                 val ic = currentInputConnection ?: return@post
                 val ctrl = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
                 when (granularity) {
@@ -1533,9 +1642,11 @@ class HorizKeebService : InputMethodService() {
         fun moveCursorLine(direction: Int) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("moveCursorLine") {
                 val ic = currentInputConnection ?: return@post
                 sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME)
             }
@@ -1553,9 +1664,11 @@ class HorizKeebService : InputMethodService() {
         fun pageScroll(direction: Int) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("pageScroll") {
                 val ic = currentInputConnection ?: return@post
                 sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_PAGE_DOWN else KeyEvent.KEYCODE_PAGE_UP)
             }
@@ -1614,9 +1727,11 @@ class HorizKeebService : InputMethodService() {
         fun pressEnter() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post { performEnter() }
+            post("pressEnter") { performEnter() }
         
           }.onFailure { android.util.Log.e("Clackpad", "bridge pressEnter() failed", it) }
         }
@@ -1630,18 +1745,31 @@ class HorizKeebService : InputMethodService() {
         fun onArrowStart(direction: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("onArrowStart") {
                 stopJoyRepeat()
                 currentJoyDir = direction
                 sendArrow(direction)
+                // FIX-CRASHES F8b — this Runnable is re-posted by the framework,
+                // NOT through [post], so it needs its own guard: a throw here is
+                // an uncaught exception on the main looper. On failure stop the
+                // repeat rather than re-arming a Runnable that just threw — the
+                // keyboard stays up and the next joystick push starts clean.
                 val repeat = object : Runnable {
                     override fun run() {
-                        if (currentJoyDir == direction) {
+                        if (currentJoyDir != direction) return
+                        try {
                             sendArrow(direction)
-                            handler.postDelayed(this, REPEAT_INTERVAL_MS)
+                        } catch (t: Throwable) {
+                            android.util.Log.e("Clackpad", "joystick arrow repeat failed; stopping repeat", t)
+                            runCatching { stopJoyRepeat() }
+                                .onFailure { e -> android.util.Log.w("Clackpad", "stopJoyRepeat() also failed", e) }
+                            return
                         }
+                        handler.postDelayed(this, REPEAT_INTERVAL_MS)
                     }
                 }
                 joyRepeat = repeat
@@ -1656,9 +1784,11 @@ class HorizKeebService : InputMethodService() {
         fun onArrowEnd() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post { stopJoyRepeat() }
+            post("onArrowEnd") { stopJoyRepeat() }
         
           }.onFailure { android.util.Log.e("Clackpad", "bridge onArrowEnd() failed", it) }
         }
@@ -1672,13 +1802,15 @@ class HorizKeebService : InputMethodService() {
         fun onTrackpadDelta(dx: Float, dy: Float) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             if (ShizukuMouseController.ready) {
                 ShizukuMouseController.moveBy(dx * POINTER_GAIN, dy * POINTER_GAIN)
                 return
             }
-            handler.post {
+            post("onTrackpadDelta") {
                 // Honour the trackpad sensitivity (smaller step = more sensitive).
                 val sens = prefs().getFloat("pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
                 tpAccX += dx
@@ -1708,10 +1840,12 @@ class HorizKeebService : InputMethodService() {
         fun onTrackpadClick(secondary: Boolean) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             if (ShizukuMouseController.ready) { ShizukuMouseController.click(secondary); return }
-            handler.post { tpAccX = 0f; tpAccY = 0f }
+            post("onTrackpadClick") { tpAccX = 0f; tpAccY = 0f }
         
           }.onFailure { android.util.Log.e("Clackpad", "bridge onTrackpadClick() failed", it) }
         }
@@ -1727,7 +1861,9 @@ class HorizKeebService : InputMethodService() {
         fun padMove(dx: Float, dy: Float) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             ShizukuMouseController.moveBy(dx * POINTER_GAIN, dy * POINTER_GAIN)
         
@@ -1739,7 +1875,9 @@ class HorizKeebService : InputMethodService() {
         fun padClick(secondary: Boolean) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching { ShizukuMouseController.click(secondary) 
           }.onFailure { android.util.Log.e("Clackpad", "bridge padClick() failed", it) }
         }
@@ -1749,7 +1887,9 @@ class HorizKeebService : InputMethodService() {
         fun padScroll(dx: Float, dy: Float) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching { ShizukuMouseController.scroll(dx, dy) 
           }.onFailure { android.util.Log.e("Clackpad", "bridge padScroll() failed", it) }
         }
@@ -1759,7 +1899,9 @@ class HorizKeebService : InputMethodService() {
         fun padPinch(factor: Float) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching { ShizukuMouseController.pinch(factor) 
           }.onFailure { android.util.Log.e("Clackpad", "bridge padPinch() failed", it) }
         }
@@ -1769,9 +1911,11 @@ class HorizKeebService : InputMethodService() {
         fun volumeAdjust(dir: Int) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("volumeAdjust") {
                 val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return@post
                 am.adjustStreamVolume(
                     AudioManager.STREAM_MUSIC,
@@ -1788,9 +1932,11 @@ class HorizKeebService : InputMethodService() {
         fun wordJump(dir: Int) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("wordJump") {
                 val ic = currentInputConnection ?: return@post
                 val code = if (dir >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
                 val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
@@ -1810,7 +1956,9 @@ class HorizKeebService : InputMethodService() {
         fun setColorway(cw: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
                 .edit().putString("colorway", cw).apply()
@@ -1828,7 +1976,9 @@ class HorizKeebService : InputMethodService() {
         fun addNeverCorrectWord(w: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             val word = w.trim().lowercase()
             if (!word.matches(Regex("[a-z']{1,32}"))) return
@@ -1845,7 +1995,9 @@ class HorizKeebService : InputMethodService() {
         fun setOneHand(mult: Int, side: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             prefs().edit().putInt("one_hand_mult", mult).putString("one_hand_side", side).apply()
         
@@ -1858,7 +2010,9 @@ class HorizKeebService : InputMethodService() {
         fun setVoiceHoldMode(on: Boolean) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             prefs().edit().putBoolean("voice_hold_mode", on).apply()
         
@@ -1888,7 +2042,7 @@ class HorizKeebService : InputMethodService() {
                 val why = floatBlockReason()
                 if (why.isNotEmpty()) return why
             }
-            handler.post { this@HorizKeebService.setFloatMode(on) }
+            post("setFloatMode") { this@HorizKeebService.setFloatMode(on) }
             return "ok"
         }
 
@@ -1903,9 +2057,11 @@ class HorizKeebService : InputMethodService() {
         fun setFloatPreset(i: Int) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post { this@HorizKeebService.setFloatPreset(i.coerceIn(0, 2)) }
+            post("setFloatPreset") { this@HorizKeebService.setFloatPreset(i.coerceIn(0, 2)) }
         
           }.onFailure { android.util.Log.e("Clackpad", "bridge setFloatPreset() failed", it) }
         }
@@ -1918,7 +2074,7 @@ class HorizKeebService : InputMethodService() {
             // interleave with queued commits (bounded wait keeps the bridge safe).
             var old = ""
             val latch = java.util.concurrent.CountDownLatch(1)
-            handler.post {
+            post("clearField") {
                 runCatching {
                     val ic = currentInputConnection ?: return@runCatching
                     old = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString() ?: ""
@@ -2011,7 +2167,9 @@ class HorizKeebService : InputMethodService() {
         fun recoveryDelete(id: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             synchronized(recoveryLock) { recoveryItems.removeAll { it.id == id } }
         
@@ -2032,7 +2190,9 @@ class HorizKeebService : InputMethodService() {
         fun clipDelete(id: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             synchronized(clipLock) {
                 clipHistory.removeAll { it.id == id }
@@ -2051,7 +2211,9 @@ class HorizKeebService : InputMethodService() {
         fun clipClear() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             synchronized(clipLock) {
                 clipHistory.clear()
@@ -2113,7 +2275,9 @@ class HorizKeebService : InputMethodService() {
         fun saveLearnedWords(json: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             if (json.length > 131072) return
             if (runCatching { org.json.JSONObject(json) }.isFailure) return
@@ -2128,7 +2292,9 @@ class HorizKeebService : InputMethodService() {
         fun setLang2(v: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             // Merge note: main validated only 7 languages here while Settings'
             // langChips and JS's LANG2_CODES both offer 11 — the spacebar
@@ -2154,7 +2320,9 @@ class HorizKeebService : InputMethodService() {
         fun setDictLang(v: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             if (v !in MultiLangDict.LANGS.map { it.code }.toSet()) return
             prefs().edit().putString("dict_lang", v).apply()
@@ -2172,7 +2340,9 @@ class HorizKeebService : InputMethodService() {
         fun setTpClickMode(v: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             if (v == "mouse" || v == "shortcuts") prefs().edit().putString("tp_click_mode", v).apply()
         
@@ -2189,7 +2359,9 @@ class HorizKeebService : InputMethodService() {
         fun openSettingsSection(section: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             val i = Intent(this@HorizKeebService, SettingsActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -2206,8 +2378,10 @@ class HorizKeebService : InputMethodService() {
         fun startVoice() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
-          runCatching { if (currentPrivateMode) return; handler.post { toggleVoice() } 
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
+          runCatching { if (currentPrivateMode) return; post("startVoice") { toggleVoice() } 
           }.onFailure { android.util.Log.e("Clackpad", "bridge startVoice() failed", it) }
         }
 
@@ -2220,16 +2394,20 @@ class HorizKeebService : InputMethodService() {
         fun holdVoiceStart() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
-          runCatching { handler.post { beginVoice() } 
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
+          runCatching { post("holdVoiceStart") { beginVoice() } 
           }.onFailure { android.util.Log.e("Clackpad", "bridge holdVoiceStart() failed", it) }
         }
         @JavascriptInterface
         fun holdVoiceStop() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
-          runCatching { handler.post { if (listening) stopVoice() } 
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
+          runCatching { post("holdVoiceStop") { if (listening) stopVoice() } 
           }.onFailure { android.util.Log.e("Clackpad", "bridge holdVoiceStop() failed", it) }
         }
 
@@ -2240,8 +2418,10 @@ class HorizKeebService : InputMethodService() {
         fun vibrate(type: String = "key") {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
-          runCatching { handler.post { doVibrate(type) } 
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
+          runCatching { post("vibrate") { doVibrate(type) } 
           }.onFailure { android.util.Log.e("Clackpad", "bridge vibrate() failed", it) }
         }
 
@@ -2259,7 +2439,9 @@ class HorizKeebService : InputMethodService() {
         fun aiRequestSupport() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             AiEngine.get(this@HorizKeebService).checkSupport { ok -> jsCall("onAiSupport", ok.toString()) }
         
@@ -2290,7 +2472,9 @@ class HorizKeebService : InputMethodService() {
         fun aiRewrite(text: String, tone: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             if (currentPrivateMode) return
             val p = prefs()
@@ -2326,7 +2510,9 @@ class HorizKeebService : InputMethodService() {
         fun translateText(text: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             val p = prefs()
             val target = p.getString("translate_lang", "es") ?: "es"
@@ -2363,7 +2549,9 @@ class HorizKeebService : InputMethodService() {
         fun autoTranslate(source: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             val p = prefs()
             // Pro backstop, same shape as aiRewrite/aiComplete: a stale pref in a
@@ -2374,7 +2562,7 @@ class HorizKeebService : InputMethodService() {
             if (src.length < 2) return
             val target = p.getString("translate_lang", "es") ?: "es"
             TranslateEngine.translate(src, target,
-                { out -> handler.post { applyAutoTranslation(src, out) } },
+                { out -> post("autoTranslate") { applyAutoTranslation(src, out) } },
                 { /* silent: an unsupported pair or a model still downloading must
                      not interrupt typing with an error the user didn't ask for */ })
         
@@ -2387,7 +2575,9 @@ class HorizKeebService : InputMethodService() {
         fun aiComplete(context: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             if (currentPrivateMode) return
             val p = prefs()
@@ -2442,9 +2632,11 @@ class HorizKeebService : InputMethodService() {
         fun insertGif(name: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("insertGif") {
                 val ic = currentInputConnection ?: return@post
                 val ei = currentInputEditorInfo ?: return@post
                 val f = java.io.File(gifsDir(), name)
@@ -2482,7 +2674,9 @@ class HorizKeebService : InputMethodService() {
         fun gifSearchOnline(query: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             if (!RemoteGif.enabled(prefs())) { jsCall("onGifSearchResults", "[]"); return }
             RemoteGif.search(prefs(), query,
@@ -2505,12 +2699,14 @@ class HorizKeebService : InputMethodService() {
         fun insertGifOnline(url: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             if (!RemoteGif.enabled(prefs())) return
             RemoteGif.fetchBytes(url,
                 onResult = { bytes ->
-                    handler.post {
+                    post("insertGifOnline") {
                         val name = "online_${System.nanoTime()}.gif"
                         val f = java.io.File(gifsDir(), name)
                         runCatching { f.writeBytes(bytes) }.onFailure { return@post }
@@ -2541,9 +2737,11 @@ class HorizKeebService : InputMethodService() {
         fun insertSticker(name: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("insertSticker") {
                 val ic = currentInputConnection ?: return@post
                 val ei = currentInputEditorInfo ?: return@post
                 val f = java.io.File(stickersDir(), name)
@@ -2580,9 +2778,11 @@ class HorizKeebService : InputMethodService() {
         fun insertSignature(dataUrl: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
-            handler.post {
+            post("insertSignature") {
                 val ic = currentInputConnection ?: return@post
                 val ei = currentInputEditorInfo ?: return@post
                 val comma = dataUrl.indexOf(',')
@@ -2623,7 +2823,9 @@ class HorizKeebService : InputMethodService() {
         fun saveSticker(dataUrl: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             val comma = dataUrl.indexOf(',')
             if (comma < 0) return
@@ -2642,7 +2844,9 @@ class HorizKeebService : InputMethodService() {
         fun recognizeInk(payload: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             InkRecognizer.recognize(this@HorizKeebService, payload,
                 { text -> jsCall("onInkResult", jsStr(text)) },
@@ -2656,7 +2860,9 @@ class HorizKeebService : InputMethodService() {
         fun warmInk() {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching { InkRecognizer.warm(this@HorizKeebService) 
           }.onFailure { android.util.Log.e("Clackpad", "bridge warmInk() failed", it) }
         }
@@ -2688,10 +2894,12 @@ class HorizKeebService : InputMethodService() {
         fun reportBootFailure(stage: String, err: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             android.util.Log.e("Clackpad", "JS build failure [$stage]: ${err.take(1200)}")
-            handler.post {
+            post("reportBootFailure") {
                 runCatching {
                     recordKeyboardHealth("js_build_failed_$stage")
                     activateFallbackKeyboard("js_build_failed_$stage")
@@ -2711,10 +2919,12 @@ class HorizKeebService : InputMethodService() {
         fun reportJsError(kind: String, err: String) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             android.util.Log.w("Clackpad", "JS error [$kind]: ${err.take(400)}")
-            handler.post { runCatching { recordKeyboardHealth("js_error") } }
+            post("reportJsError") { recordKeyboardHealth("js_error") }
         
           }.onFailure { android.util.Log.e("Clackpad", "bridge reportJsError() failed", it) }
         }
@@ -2723,7 +2933,9 @@ class HorizKeebService : InputMethodService() {
         fun metric(name: String, ms: Double) {
           // FIX-CRASHES F8b — a throw on the JavaBridge thread reaches the
           // default uncaught handler and kills the IME process. No bridge
-          // method has any business being able to do that.
+          // method has any business being able to do that. This wrapper covers
+          // ONLY what runs here on the JavaBridge thread; work handed to the
+          // main looper is guarded inside the post — see [post].
           runCatching {
             if (!BuildConfig.CLACKPAD_DEBUG_METRICS) return
             if (name == "ready") {
@@ -2733,7 +2945,7 @@ class HorizKeebService : InputMethodService() {
                     val elapsed = (android.os.SystemClock.elapsedRealtime() - began).toDouble()
                     lastColdStartMs = elapsed
                     clackMetric("cold_start", elapsed)
-                    metricsOverlay?.let { handler.post { updateMetricsOverlayText(it) } }
+                    metricsOverlay?.let { post("metric") { updateMetricsOverlayText(it) } }
                 }
             } else {
                 clackMetric(name, ms)
@@ -4051,8 +4263,13 @@ class HorizKeebService : InputMethodService() {
                 runCatching { c.viewTreeObserver.removeOnGlobalLayoutListener(this) }
                 val realW = c.width
                 if (realW <= 0 || v !== mainView || rootContainer !== c) return
-                val h = if (wasLandscape) (realW * LANDPORT_CANVAS_H / 3200.0).toInt()
-                        else (realW * portraitCanvasHeight() / 1637.0).toInt()
+                // FIX-CRASHES F11 — via [dockedHeightPx], the ONE place the two
+                // canvas ratios live. This listener and attachWidthCorrection's
+                // both fire on the first layout pass and write to the same view,
+                // so if they ever computed height differently the winner would be
+                // an ordering accident. Sharing the function makes that impossible.
+                val h = dockedHeightPx(realW, wasLandscape)
+                if (h <= 0) return
                 val lp = v.layoutParams
                 if (lp != null && lp.height != h) { lp.height = h; v.layoutParams = lp }
             }
@@ -4085,7 +4302,7 @@ class HorizKeebService : InputMethodService() {
      * rebuild gate drops float.
      */
     private fun floatBlockReason(): String = when {
-        rendererCrashSessionCount >= 3                       -> "fallback"
+        rendererCrashStrikes() >= 3                          -> "fallback"
         prefs().getBoolean("force_fallback_keyboard", false) -> "fallback"
         computeScreenReaderActive()                          -> "screen_reader"
         else                                                 -> ""
@@ -4506,6 +4723,7 @@ class HorizKeebService : InputMethodService() {
         runCatching { populateInputView() }.onFailure {
             android.util.Log.e("Clackpad", "populateInputView failed during onCreateInputView", it)
             runCatching { activateFallbackKeyboard("create_input_view_failed") }
+                .onFailure { e -> android.util.Log.e("Clackpad", "fallback keyboard also failed", e) }
         }
         return c
     }
@@ -4526,7 +4744,7 @@ class HorizKeebService : InputMethodService() {
         // fallback view's own "restart" banner…) and permanently show the
         // pure-Kotlin fallback for the rest of this instance's life. A fresh
         // instance (e.g. the OS relaunching the IME process) gets a clean slate.
-        if (rendererCrashSessionCount >= 3) {
+        if (rendererCrashStrikes() >= 3) {
             activateFallbackKeyboard("renderer_crashed_3x")
             return
         }
@@ -4604,10 +4822,25 @@ class HorizKeebService : InputMethodService() {
                     // The 3200-wide canvas is scaled to the view width; height follows the
                     // same proportion (LANDPORT_CANVAS_H, kept in sync with keyboard.html
                     // buildLandPort()). No overlay permission required — always docked.
-                    // FIX-CRASHES F11 — same .coerceAtLeast(180) floor the overlay
-                    // path already carried: a bogus/zero width must not produce a
-                    // zero-height keyboard the user cannot see or tap.
-                    val h = dockedHeightPx(w, landscape = true).coerceAtLeast(180)
+                    // FIX-CRASHES F11 — NO height floor here, deliberately. The
+                    // renderer draws the landscape board at exactly
+                    // width*LANDPORT_CANVAS_H/3200 (keyboard.html scaleLandPort),
+                    // and this container is OPAQUE, so any pixel of container the
+                    // board does not cover is a visible dead band under the keys.
+                    // An earlier revision of this fix copied landParams()'s
+                    // .coerceAtLeast(180); that floor is correct THERE because the
+                    // overlay window is PixelFormat.TRANSLUCENT (spare height is
+                    // invisible) and sized from the full display, but here it bit
+                    // for every docked width below 180*3200/390 = 1477px — i.e.
+                    // every phone in landscape — and painted the black bar this
+                    // very commit exists to remove. The real hazard a floor was
+                    // reaching for is a NON-POSITIVE height (a device that reports
+                    // no width at all); that is logged and then healed by
+                    // deferFirstLayoutWidthFix() below, which re-derives the height
+                    // from the container's real width on the first layout pass.
+                    val h = dockedHeightPx(w, landscape = true)
+                    if (h <= 0) android.util.Log.w("Clackpad",
+                        "landscape docked height $h from width $w; first layout pass will correct it")
                     mainView = obtainKeyboardWebView("landport", null, opaque = true)
                     c.addView(mainView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
                 } else {
@@ -4666,7 +4899,12 @@ class HorizKeebService : InputMethodService() {
         pushConfig()
         // Phase 5: resolve on-device AI support in the background; when it lands,
         // re-push config so the keyboard reveals its AI surfaces (no stub UI until then).
-        AiEngine.get(this).checkSupport { ok -> if (ok) handler.post { runCatching { pushConfig() } } }
+        AiEngine.get(this).checkSupport { ok ->
+            if (ok) handler.post {
+                runCatching { pushConfig() }
+                    .onFailure { android.util.Log.e("Clackpad", "AI-support config re-push failed", it) }
+            }
+        }
         }.onFailure {
             android.util.Log.e("Clackpad", "populateInputView tail failed after a successful build", it)
             recordKeyboardHealth("populate_tail_failed")
@@ -4955,7 +5193,10 @@ class HorizKeebService : InputMethodService() {
     private fun attachWidthCorrection() {
         val c = rootContainer ?: return
         c.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or_, _ ->
-            if ((r - l) != (or_ - ol)) handler.post { runCatching { relayoutDockedHeight() } }
+            if ((r - l) != (or_ - ol)) handler.post {
+                runCatching { relayoutDockedHeight() }
+                    .onFailure { e -> android.util.Log.e("Clackpad", "docked height relayout failed", e) }
+            }
         }
     }
 
@@ -4991,8 +5232,10 @@ class HorizKeebService : InputMethodService() {
         // called (a reused view, not a first build), so this always reads the real
         // laid-out width with no deferral needed.
         val landscape = isLandscape()
+        // No landscape floor — see the note in populateInputView(): this view is
+        // opaque and the board's height is a fixed ratio of its width, so forcing
+        // a taller container just paints a dead band under the keys.
         val h = dockedHeightPx(availableWidthPx(), landscape)
-            .let { if (landscape) it.coerceAtLeast(180) else it }
         if (h <= 0) return
         val lp = v.layoutParams
         if (lp != null && lp.height != h) { lp.height = h; v.layoutParams = lp }
@@ -5295,7 +5538,10 @@ class HorizKeebService : InputMethodService() {
         // P8 — the container's LayoutParams can be re-applied by the framework
         // as part of the configuration change; re-assert the window height once
         // the dust settles. populateInputView() already called it synchronously.
-        handler.post { runCatching { applyWindowGeometry() } }
+        handler.post {
+            runCatching { applyWindowGeometry() }
+                .onFailure { android.util.Log.e("Clackpad", "post-config applyWindowGeometry failed", it) }
+        }
     }
 
     /**
@@ -5309,6 +5555,9 @@ class HorizKeebService : InputMethodService() {
         super.onTrimMemory(level)
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             runCatching { warmWebView?.destroy() }
+                .onFailure { android.util.Log.w("Clackpad", "pre-warmed spare destroy() failed on trim", it) }
+            // Dropped either way: a spare we could not destroy is still a spare we
+            // must never attach, and the reference has to go or it leaks a renderer.
             warmWebView = null
             warmWebViewMode = null
             warmWebViewSide = null
@@ -5626,7 +5875,9 @@ class HorizKeebService : InputMethodService() {
                     // didCrash() is the only thing that distinguishes a broken
                     // renderer from a routine OS memory reclaim. Absent detail is
                     // treated as a crash (the conservative reading).
-                    val didCrash = runCatching { detail?.didCrash() ?: true }.getOrDefault(true)
+                    val didCrash = runCatching { detail?.didCrash() ?: true }
+                        .onFailure { android.util.Log.w("Clackpad", "RenderProcessGoneDetail.didCrash() threw; treating as a crash", it) }
+                        .getOrDefault(true)
                     runCatching { handleRendererGone(view ?: this@apply, mode, side, opaque, didCrash) }
                         .onFailure { android.util.Log.e("Clackpad", "renderer-gone recovery failed", it) }
                     return true
@@ -5712,6 +5963,7 @@ class HorizKeebService : InputMethodService() {
             // failure; just discard it.
             android.util.Log.w("Clackpad", "Pre-warmed spare WebView's renderer process gone before use; discarding")
             runCatching { warmWebView?.destroy() }
+                .onFailure { android.util.Log.w("Clackpad", "dead spare WebView destroy() failed", it) }
             warmWebView = null; warmWebViewMode = null; warmWebViewSide = null
             return
         }
@@ -5722,6 +5974,9 @@ class HorizKeebService : InputMethodService() {
         // the recovery keyboard for something the OS did on purpose.
         val nowMs = android.os.SystemClock.elapsedRealtime()
         if (didCrash) {
+            // Same ageing rule as [rendererCrashStrikes], applied before this
+            // crash is counted so a crash long after the last one starts a fresh
+            // burst rather than extending a stale one.
             if (nowMs - lastRendererCrashMs > RENDERER_CRASH_WINDOW_MS) rendererCrashSessionCount = 0
             lastRendererCrashMs = nowMs
             rendererCrashSessionCount++
@@ -5762,10 +6017,11 @@ class HorizKeebService : InputMethodService() {
         if (wasLeft) leftStrip = null
         if (wasRight) rightStrip = null
 
-        if (rendererCrashSessionCount >= 3) {
-            // Give up rebuilding the WebView for the rest of this IME
-            // instance's life — a renderer that keeps dying just burns
-            // battery/memory for a keyboard the user can't use anyway.
+        if (rendererCrashStrikes() >= 3) {
+            // Give up rebuilding the WebView until the burst ages out — a
+            // renderer that keeps dying just burns battery/memory for a keyboard
+            // the user can't use anyway. [rendererCrashStrikes] is what lets the
+            // user back onto the real keyboard once the crashes stop.
             clackMetric("renderer_gone", 0.0)
             activateFallbackKeyboard("renderer_crashed_3x")
             Toast.makeText(this, "Clackpad switched to recovery mode after repeated crashes.", Toast.LENGTH_LONG).show()
@@ -5884,7 +6140,9 @@ class HorizKeebService : InputMethodService() {
     private fun retireWebView(v: WebView?) {
         if (v == null) return
         runCatching { (v.parent as? ViewGroup)?.removeView(v) }
+            .onFailure { android.util.Log.w("Clackpad", "retireWebView: detach failed", it) }
         runCatching { v.destroy() }
+            .onFailure { android.util.Log.w("Clackpad", "retireWebView: destroy() failed", it) }
     }
 
     /** App-private folder holding the user's imported GIFs (the "My GIFs" set). */

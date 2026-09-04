@@ -60,7 +60,10 @@ while IFS= read -r m; do
     NR < start { next }
     {
       line_text = $0
-      # strip // comments so a commented-out override never counts
+      # Strip // comments so a commented-out override never counts. line_text is
+      # what gets PRINTED as well as what gets brace-counted -- a bare `print`
+      # here emits $0 (comments and all) and silently turns this strip into a
+      # no-op, which is exactly the bug this comment used to describe away.
       sub(/\/\/.*$/, "", line_text)
       n = gsub(/\{/, "{", line_text)
       m = gsub(/\}/, "}", line_text)
@@ -68,11 +71,11 @@ while IFS= read -r m; do
         if (n == 0) next          # opening brace is on a later line
         started = 1
         depth = n - m
-        print
+        print line_text
         if (depth <= 0) exit
         next
       }
-      print
+      print line_text
       depth += n - m
       if (depth <= 0) exit
     }
