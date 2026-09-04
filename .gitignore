@@ -52,6 +52,14 @@ secrets.properties
 
 # Built APKs/AABs are release artifacts, never repo content — they are
 # published via the build-apk-release workflow (GitHub Release), not committed.
+#
+# These two lines were here all along and did nothing for the two files that
+# mattered: clackpad/releases/clackpad-1.2.0-vc49.apk (98,338,346 B) and .aab
+# (78,192,908 B) were committed BEFORE the rule existed, and gitignore only
+# ever applies to untracked files. DEBLOAT D1 ran `git rm --cached` on both, so
+# the rule finally binds. The blobs stay in git history — rewriting a published
+# branch is the owner's call, not a cleanup's — so this shrinks future
+# checkouts, not the existing pack.
 *.apk
 *.aab
 

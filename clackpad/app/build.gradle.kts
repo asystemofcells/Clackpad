@@ -100,21 +100,41 @@ android {
             buildConfigField("boolean", "CLACKPAD_DEBUG_METRICS", "true")
         }
         release {
-            // App optimization (R8 shrink/obfuscate + unused-resource strip) is
-            // wired up in proguard-rules.pro (which explicitly keeps every
-            // @JavascriptInterface method the WebView bridge calls by reflection)
-            // but left OFF here: this AGP version (8.3.2) bundles an R8 whose
-            // kotlinx-metadata-jvm only parses Kotlin metadata up to 2.0.0, and
-            // the genai-rewriting/genai-proofreading dependencies (and the
-            // project's own Kotlin stdlib) ship 2.1.0 metadata, so
-            // minifyReleaseWithR8 hard-fails with "Provided Metadata instance
-            // has version 2.1.0, while maximum supported version is 2.0.0."
-            // The real fix is upgrading AGP to a version with a newer bundled R8
-            // — a build-system-wide change with its own regression surface, not
-            // something to force through blind in the same pass as everything
-            // else here with no emulator to catch a break. Flip both back on
-            // once AGP is upgraded; proguard-rules.pro is ready for it.
+            // R8 code shrinking/obfuscation is wired up in proguard-rules.pro
+            // (which keeps every @JavascriptInterface method the WebView bridge
+            // reaches by name) but is deliberately left OFF.
+            //
+            // The comment that used to sit here justified that with "this AGP
+            // version (8.3.2)" and an R8 whose kotlinx-metadata-jvm could not
+            // parse Kotlin metadata past 2.0.0. That justification EXPIRED — the
+            // project is on AGP 8.13.2 (clackpad/build.gradle.kts) and that
+            // failure no longer reproduces. What follows was measured on this
+            // tree in DEBLOAT D6, not inferred:
+            //
+            //  * `isMinifyEnabled = true` + `:app:bundleRelease` fails, but for a
+            //    different and much smaller reason: R8 reports five missing
+            //    com.google.protobuf.* classes referenced by
+            //    com.google.mediapipe.tasks.genai. The five -dontwarn lines AGP
+            //    writes to build/outputs/mapping/release/missing_rules.txt are
+            //    now already in proguard-rules.pro (inert while this flag is
+            //    false), so the flip is a one-line change, not a research task.
+            //  * With those rules present the bundle BUILDS, and the measured
+            //    saving is 98,388,646 B -> 96,800,562 B: -1,588,084 B, -1.6%.
+            //    Small, because this AAB is dominated by assets (~39.7 MB of
+            //    multilang-dict) and native libraries, not by dex.
+            //
+            // Left off on purpose all the same: R8 rewrites every stack trace and
+            // every reflective lookup, and this is the release where the owner
+            // needs the keyboard-health traces to be trustworthy. Flip it in its
+            // own release, after a manual pass over every Settings screen.
             isMinifyEnabled = false
+            // Keep this OFF even after minify is flipped on. SettingsActivity,
+            // DictionaryActivity and ReviewActivity resolve nearly every drawable
+            // reflectively through resources.getIdentifier(...) — including the
+            // alias drawables added in DEBLOAT D4 — and strict resource shrinking
+            // deletes exactly those. Enabling it needs shrinkMode="safe" plus
+            // explicit tools:keep for keycap_*, tile_*, empty_bowl and ic_*, and a
+            // manual pass over every settings screen to confirm nothing vanished.
             isShrinkResources = false
             // Bundle native debug symbols so Play can symbolicate crashes in the
             // ML Kit / MediaPipe .so libraries (clears the "no debug symbols" warning).

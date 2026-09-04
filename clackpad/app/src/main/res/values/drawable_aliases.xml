@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DEBLOAT D4 — byte-identical drawables collapsed into aliases.
+
+  Each of the three tiles below was a pixel-for-pixel copy (verified by md5sum)
+  of a colourway tile that already ships. They are declared here as alias
+  drawables rather than deleted outright because EVERY tile in Settings is
+  resolved reflectively — SettingsActivity.keyThemeCards() does
+  resources.getIdentifier("tile_theme_${theme.id}", "drawable", packageName) —
+  so the NAME has to keep resolving even though the file is gone. An alias
+  keeps getIdentifier() working and BitmapFactory/setImageResource follow the
+  reference transparently.
+
+  COUPLING HAZARD, read before editing the targets: a theme-preset tile and a
+  colourway tile are independently authored art that merely happen to be
+  identical today. Re-render tile_cw_jelly_grey and the Vintage theme tile
+  changes with it. If the two ever need to differ, do NOT try to patch around
+  the alias — delete the line here and drop a real PNG back into
+  res/drawable-nodpi/ under the original name. That restores the old
+  arrangement exactly.
+-->
+<resources>
+    <!-- was tile_theme_vintage.png, identical to tile_cw_jelly_grey.png (91,787 B) -->
+    <drawable name="tile_theme_vintage">@drawable/tile_cw_jelly_grey</drawable>
+    <!-- was tile_theme_classic.png, identical to tile_cw_black.png (56,105 B) -->
+    <drawable name="tile_theme_classic">@drawable/tile_cw_black</drawable>
+    <!-- was tile_theme_ortho.png, identical to tile_cw_holo_black.png (13,625 B) -->
+    <drawable name="tile_theme_ortho">@drawable/tile_cw_holo_black</drawable>
+</resources>

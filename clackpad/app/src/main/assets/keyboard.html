@@ -12103,7 +12103,11 @@ function renderClipTab(){
  *  the matching Settings import section). */
 function renderMediaEmpty(msg,sectionId){
   const wrap=document.createElement('div'); wrap.className='cpempty';
-  const img=document.createElement('img'); img.src='img/empty_bowl.png'; img.alt='';
+  // DEBLOAT D3: the JPEG is the SAME illustration at 640x714, 32,864 B, and is
+  // already what DictionaryActivity/ReviewActivity/SettingsActivity show for
+  // this exact empty state. The 700x781 PNG it replaces was 303,484 B for a
+  // picture drawn at 220 px wide, and carried no alpha to lose (colour type 2).
+  const img=document.createElement('img'); img.src='img/empty_bowl.jpg'; img.alt='';
   const m=document.createElement('div'); m.className='cpempty-msg'; m.textContent=msg;
   wrap.append(img,m);
   wrap.addEventListener('click',()=>{ if(bridge&&bridge.openSettingsSection) bridge.openSettingsSection(sectionId); hideClipboard(); });

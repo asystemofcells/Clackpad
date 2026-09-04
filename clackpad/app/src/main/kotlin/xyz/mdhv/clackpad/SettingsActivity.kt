@@ -147,6 +147,44 @@ class SettingsActivity : Activity() {
         Section("about",      "About",        "ic_about")
     )
 
+    /**
+     * Decode a bitmap resource at no more than the size it will actually be drawn.
+     *
+     * DEBLOAT D3. The keycap snapshots are 1283x1235 px and live in
+     * `res/drawable-nodpi/`; `nodpi` means Resources performs NO density
+     * downsampling, so a plain `setImageResource` decodes ~6.3 MB of
+     * ARGB_8888 per tile. keyShapeCards() builds seven of them into one scroll
+     * view — ~44 MB of bitmap, in the same process the IME itself runs in, and
+     * that process's renderer is already a memory-pressure kill target (see
+     * FIX-CRASHES F5/F6). `inSampleSize` is a power-of-two decode-time
+     * downsample: the loop below stops while the result is still at least
+     * [reqPx] on both axes, so the bitmap always has more pixels than the view
+     * draws and there is no visible change — only resolution is affected, not
+     * colour.
+     *
+     * Deliberately does NOT set `inPreferredConfig = RGB_565`. That would halve
+     * it again, but these are dark gradients where banding shows, and there is
+     * no device in this loop to look at the result.
+     *
+     * Returns null on any failure; every caller falls back to
+     * `setImageResource` so a decode problem can never blank a tile.
+     */
+    private fun decodeBounded(resId: Int, reqPx: Int): android.graphics.Bitmap? {
+        if (resId == 0 || reqPx <= 0) return null
+        return runCatching {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeResource(resources, resId, bounds)
+            val w = bounds.outWidth; val h = bounds.outHeight
+            if (w <= 0 || h <= 0) return null
+            var sample = 1
+            while (w / (sample * 2) >= reqPx && h / (sample * 2) >= reqPx) sample *= 2
+            android.graphics.BitmapFactory.decodeResource(resources, resId,
+                android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+        }.onFailure {
+            android.util.Log.w("Clackpad", "bounded decode failed for res $resId; using full-size decode", it)
+        }.getOrNull()
+    }
+
     /** An ImageView showing a (Streamline) vector drawable, tinted [color]. */
     private fun iconView(resName: String, sizeDp: Int, color: Int, d: Float): ImageView {
         val id = resources.getIdentifier(resName, "drawable", packageName)
@@ -6401,6 +6439,12 @@ class SettingsActivity : Activity() {
     private fun keyShapeCards(d: Float): View {
         // Jellybean / Blocky are parked for now (revisiting later); Candy and
         // Jelly are the fresh colourway-aware tilted-cap builds.
+        // Their keycap_*.png snapshots were deleted in DEBLOAT D2 (665,693 B of
+        // art no code path could reach: this list is the ONLY source of the
+        // `key` that keycap_$key is built from, and KbConfig.KEY_STYLES clamps a
+        // stored jellybean/blocky back to soft). Un-parking either shape means
+        // re-rendering its snapshot with tools/keycap-snapshot; without one the
+        // getIdentifier below returns 0 and the drawn keyCluster() stands in.
         val shapes = listOf(
             "soft" to "Soft", "sharp" to "Sharp", "angled" to "Angled",
             "candy" to "Candy", "jelly" to "Jelly", "holo" to "Holo", "stone" to "Stone")
@@ -6451,7 +6495,12 @@ class SettingsActivity : Activity() {
             // tools/keycap-snapshot) so the preview is true-to-life.
             val snapId = resources.getIdentifier("keycap_$key", "drawable", packageName)
             if (snapId != 0) frame.addView(android.widget.ImageView(this).apply {
-                setImageResource(snapId)
+                // DEBLOAT D3: these snapshots are 1283x1235 nodpi PNGs and seven of
+                // them are on screen at once. decodeBounded() caps each decode at the
+                // tile's own pixel size; it returns null (and we fall back to the
+                // unbounded path) rather than ever leaving the tile empty.
+                val snapBmp = decodeBounded(snapId, tile)
+                if (snapBmp != null) setImageBitmap(snapBmp) else setImageResource(snapId)
                 // the snapshot already carries the keyboard's dark deck, so fill the
                 // whole tile with it (CENTER_CROP) - reads as a real keyboard crop.
                 scaleType = android.widget.ImageView.ScaleType.CENTER_CROP

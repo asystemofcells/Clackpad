@@ -52,6 +52,19 @@ See `scripts/extract_logic.mjs` for what's extracted and why, and
 `tests/*.test.js` for coverage. These are regression snapshots of current
 behavior, not a claim that it's optimal.
 
+## Where built releases live
+
+Release artifacts are **not** tracked in this repo. `.github/workflows/build-aab-release.yml`
+builds the AAB and attaches it to a GitHub Release — download it from there.
+`.gitignore` has had `*.apk` / `*.aab` in it the whole time, but gitignore only
+applies to *untracked* files, and `clackpad/releases/clackpad-1.2.0-vc49.apk`
+(98,338,346 B) + `.aab` (78,192,908 B) predated the rule — 176.5 MB of binary
+every clone paid for, for nothing the Release page doesn't already cover.
+DEBLOAT D1 `git rm --cached`'d both so the rule finally binds. They stay in git
+*history*: shrinking that needs a history rewrite of a published branch, which
+is the owner's call, not a cleanup's, so this makes future checkouts smaller
+and leaves the existing pack file exactly as big as it was.
+
 ## Network egress allowlist (no device or build needed)
 
 "No new network egress. Ever." is Clackpad's core differentiator. A static
