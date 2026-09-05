@@ -3509,6 +3509,8 @@ class HorizKeebService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        runCatching { seedDefaultStickersIfNeeded() }
+            .onFailure { android.util.Log.e("Clackpad", "seedDefaultStickersIfNeeded failed", it) }
         // Best-effort: if the user has already granted Shizuku, bind the pointer
         // service now. Harmless no-op when Shizuku is absent.
         // Deliberately still DisplayMetrics (not availableWidthPx/laid-out width):
@@ -6666,6 +6668,38 @@ class HorizKeebService : InputMethodService() {
     /** App-private folder holding the user's imported stickers (the "My Stickers" set). */
     private fun stickersDir(): java.io.File =
         java.io.File(filesDir, "stickers").apply { if (!exists()) mkdirs() }
+
+    /**
+     * One-time copy of the bundled "default_stickers" asset pack into
+     * [stickersDir] so a fresh install already has a named sticker set to use,
+     * rather than starting completely empty until the user imports their own.
+     * Named `default_<file>` so they're recognizable in the list (stickerList()
+     * sorts newest-first, so anything the user later imports naturally sorts
+     * above these) and so a future "remove the defaults" action could filter on
+     * the prefix without guessing which files are which.
+     *
+     * Gated on a SharedPreferences flag, not "is the directory empty" — an empty
+     * directory is also what it looks like right after a user deletes every
+     * sticker they had (including these), and re-seeding on the next keyboard
+     * launch would silently undo that deliberate choice. One-time really means
+     * once, ever, per install.
+     */
+    private fun seedDefaultStickersIfNeeded() {
+        val p = prefs()
+        if (p.getBoolean("default_stickers_seeded", false)) return
+        val dir = stickersDir()
+        assets.list("default_stickers")?.forEach { name ->
+            if (!name.endsWith(".png")) return@forEach
+            val dst = java.io.File(dir, "default_$name")
+            if (dst.exists()) return@forEach
+            runCatching {
+                assets.open("default_stickers/$name").use { input ->
+                    dst.outputStream().use { output -> input.copyTo(output) }
+                }
+            }.onFailure { android.util.Log.e("Clackpad", "failed to seed default sticker $name", it) }
+        }
+        p.edit().putBoolean("default_stickers_seeded", true).apply()
+    }
 
     /**
      * Portrait canvas height in 1637-wide design units. MUST match
