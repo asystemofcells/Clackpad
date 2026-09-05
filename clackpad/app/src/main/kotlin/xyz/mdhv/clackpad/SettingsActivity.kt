@@ -5513,9 +5513,17 @@ class SettingsActivity : Activity() {
     }
 
     // Tokens the function row can hold and how each renders in the editor.
+    // 'gif'/'ai'/'xform'/'macro'/'sticker'/'voice'/'sign'/'pwgen'/'define' are
+    // direct-jump shortcuts into those tools-panel-nav tabs (JS: e.g.
+    // gifDirectBtn → panelTab='gif'; showClipboard()), the same idiom 'clip'
+    // already used for Clipboard — added so every action the tools panel
+    // offers (see keyboard.html's NAV_TABS) is reachable as a row tile too,
+    // not just the handful that used to be hard-coded here.
     private val ROW_GLYPH = mapOf(
         "shift" to "⇧", "sym" to "?123", "emoji" to "☺", "tools" to "⋯",
-        "hand" to "✋", "punct" to ".,?", "ctrl" to "ctrl", "alt" to "alt", "collapse" to "⌄")
+        "hand" to "✋", "punct" to ".,?", "ctrl" to "ctrl", "alt" to "alt", "collapse" to "⌄",
+        "gif" to "GIF", "ai" to "✦", "xform" to "Tt", "macro" to "●",
+        "sticker" to "STK", "voice" to "MIC", "sign" to "SIGN", "pwgen" to "ID", "define" to "DEF")
     private val ROW_NAME = mapOf(
         "shift" to "Shift", "sym" to "Symbols", "emoji" to "Emoji", "tools" to "Tools",
         // 'hand' is the ✋ one-handed-mode toggle (JS: handBtn → cycleOneHand), not
@@ -5526,8 +5534,18 @@ class SettingsActivity : Activity() {
         // unlike 'tools' (⋯), which reopens the tools panel wherever it was last
         // left. Row default's 5th slot as of the "clip instead of one-handed by
         // default" change; 'hand' moved off the default row but stays a token.
-        "clip" to "Clipboard")
-    private val ROW_ALL = listOf("shift", "sym", "emoji", "tools", "clip", "hand", "punct", "ctrl", "alt", "collapse", "pad", "blank")
+        "clip" to "Clipboard",
+        "gif" to "GIFs", "ai" to "AI", "xform" to "Transform", "macro" to "Macros",
+        "sticker" to "Stickers", "voice" to "Voice", "sign" to "Sign",
+        "pwgen" to "Generator", "define" to "Dictionary")
+    private val ROW_ALL = listOf(
+        "shift", "sym", "emoji", "tools", "clip", "hand", "punct", "ctrl", "alt", "collapse",
+        "gif", "ai", "xform", "macro", "sticker", "voice", "sign", "pwgen", "define",
+        "pad", "blank")
+    // Tokens whose ROW_GLYPH is a short word/abbreviation rather than one symbol
+    // — rendered smaller so it fits the tile (see glyphView's else branch).
+    private val ROW_WORDLIKE_GLYPHS = setOf(
+        "sym", "punct", "ctrl", "alt", "gif", "xform", "sticker", "voice", "sign", "pwgen", "define")
     // Not persisted: purely which face of this ONE section is showing right now.
     private var rowEditorEditing = false
     // The candy/jelly-only "Keycap size" slider row; keyShapeCards toggles its
@@ -5626,7 +5644,9 @@ class SettingsActivity : Activity() {
             }
             else -> TextView(this).apply {
                 text = ROW_GLYPH[token] ?: token
-                textSize = if (token == "sym" || token == "punct" || token == "ctrl" || token == "alt") 13f else 20f
+                // Multi-character glyphs (word-ish abbreviations, not a single
+                // symbol) need the smaller size to fit the tile without clipping.
+                textSize = if (token in ROW_WORDLIKE_GLYPHS) 13f else 20f
                 setTextColor(Color.parseColor("#C9C4E6")); gravity = Gravity.CENTER
                 background = keyBg()
             }
@@ -5693,7 +5713,23 @@ class SettingsActivity : Activity() {
             toast("Up to 4 on each side of the trackpad")
         }
         fun dropToken(idx: Int) {
-            if (idx in items.indices) { items.removeAt(idx); save(); rebuild() }
+            if (idx !in items.indices) return
+            val removed = items.removeAt(idx)
+            // Taking the trackpad out changes the row from "up to 4 tiles on each
+            // side of the pad" to one single 10-wide zone (see placementOk /
+            // the keyboard's own placeZone) — a row that was comfortably full
+            // either side of the pad can suddenly be well under 10 tiles wide,
+            // which placeZone centres with equal dead space on both edges. Back
+            // it with spares from the palette so removing the trackpad reads as
+            // "the row got wider", not "half the row went missing". This only
+            // fires on the trackpad's own removal — removing any tile after
+            // this still just shrinks the row, same as it always has, so the
+            // user can still empty it out on purpose.
+            if (removed == "pad") {
+                val spares = ROW_ALL.filter { it != "pad" && it != "blank" && it !in items }.iterator()
+                while (items.size < 10 && spares.hasNext()) items.add(spares.next())
+            }
+            save(); rebuild()
         }
         /**
          * Removal, gated on the one token whose loss strands other features: 'tools'

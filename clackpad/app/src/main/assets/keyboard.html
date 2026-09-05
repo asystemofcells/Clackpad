@@ -2678,10 +2678,14 @@ html.reduce-motion .cpstroke-ink{stroke-dashoffset:0;}
    deliberately not a full-bleed solid panel like .cpclip (the tools panel):
    this is meant to read as a temporary, dismissible overlay, and tapping the
    dimmed backdrop (anywhere the panel itself doesn't cover) closes it. */
-.bbedit-badge{position:absolute;top:-14px;right:-14px;width:52px;height:52px;
+/* Docked fully inside the pad's own corner (not straddling the edge) — .cporbpad
+   sets overflow:hidden for its inset shadow/dot-grid bloom, which was clipping
+   the old top:-14px/right:-14px placement down to a sliver whenever the badge
+   tried to sit half outside that box. */
+.bbedit-badge{position:absolute;top:6px;right:6px;width:36px;height:36px;
   border-radius:50%;display:flex;align-items:center;justify-content:center;
   background:linear-gradient(180deg,#6f5fd6,#4a3fae);border:2px solid rgba(255,255,255,.2);
-  color:#fff;font-size:30px;line-height:1;box-shadow:0 3px 10px rgba(0,0,0,.55);z-index:2;}
+  color:#fff;font-size:20px;line-height:1;box-shadow:0 3px 10px rgba(0,0,0,.55);z-index:2;}
 .bbedit-badge:active{filter:brightness(.8);}
 .bbedit-scrim{position:absolute;left:0;top:0;z-index:32;background:rgba(6,5,10,.6);display:none;}
 .bbedit-scrim.show{display:block;}
@@ -10385,6 +10389,19 @@ function buildPortrait(){
   // regardless of what was open last. Row default's 5th slot; still a
   // drag-in-either-direction swap with 'hand' via Settings ▸ Trackpad Row.
   const clipDirectBtn=mkFicon(IC.clip,()=>{ panelTab='clip'; showClipboard(); },'clipboard');
+  // Same "direct jump" idiom as clipDirectBtn above, one per remaining
+  // tools-panel-nav tab (see NAV_TABS in buildClipboard) — added so every
+  // action the tools panel offers is available as its own Trackpad Row tile
+  // via Settings ▸ Trackpad Row editor, not just Clipboard.
+  const gifDirectBtn=mkFicon('<span class="f123">GIF</span>',()=>{ panelTab='gif'; showClipboard(); },'GIFs');
+  const aiDirectBtn=mkFicon(IC.ai,()=>{ panelTab='ai'; showClipboard(); },'AI');
+  const xformDirectBtn=mkFicon('<span class="f123">Tt</span>',()=>{ panelTab='xform'; showClipboard(); },'Transform');
+  const macroDirectBtn=mkFicon('●',()=>{ panelTab='macro'; showClipboard(); },'Macros');
+  const stickerDirectBtn=mkFicon(IC.sticker,()=>{ panelTab='sticker'; showClipboard(); },'Stickers');
+  const voiceDirectBtn=mkFicon(IC.mic,()=>{ panelTab='voice'; showClipboard(); },'Voice');
+  const signDirectBtn=mkFicon(IC.pen,()=>{ panelTab='sign'; showClipboard(); },'Sign');
+  const pwgenDirectBtn=mkFicon('<span class="f123">ID</span>',()=>{ panelTab='pwgen'; showClipboard(); },'Password generator');
+  const defineDirectBtn=mkFicon(IC.book,()=>{ panelTab='define'; showClipboard(); },'Dictionary');
   // Optional function-row icon: dismiss/collapse the keyboard on demand. Not in
   // the row by default (the row is already at its 8-icon capacity either side of
   // the trackpad) — added to the token catalog so it's a drag-in swap away via
@@ -10552,7 +10569,10 @@ function buildPortrait(){
   })();
   // ── Flexible function-row layout (Settings → Trackpad Row editor) ──────────
   // CFG.rowItems is an ordered CSV of tokens laid left→right across the key area:
-  //   shift · sym · emoji · tools · hand · punct · ctrl · alt · collapse · pad · blank
+  //   shift · sym · emoji · tools · hand · punct · ctrl · alt · collapse · clip ·
+  //   gif · ai · xform · macro · sticker · voice · sign · pwgen · define · pad · blank
+  // (the tokens after 'clip' are all direct jumps into one tools-panel-nav tab —
+  // see BTN's *DirectBtn entries above and NAV_TABS in buildClipboard)
   // Column-aligned, not proportional: every non-pad icon is exactly ONE
   // key-column wide (the same columns as the letter row below it), and 'pad'
   // is exactly TWO columns wide, always dead-centre. Up to 4 icons sit on
@@ -10570,7 +10590,10 @@ function buildPortrait(){
   if(shiftBtn){ shiftBtn.classList.toggle('active',shiftOn); shiftBtn.classList.toggle('caps',capsLock); }
   (function(){
     const BTN={shift:shiftBtn,sym:symBtn,emoji:emojiBtn,tools:clipBtn,hand:handBtn,
-      punct:punctBtn,ctrl:ctrlBtn,alt:altBtn,collapse:collapseBtn,clip:clipDirectBtn};
+      punct:punctBtn,ctrl:ctrlBtn,alt:altBtn,collapse:collapseBtn,clip:clipDirectBtn,
+      gif:gifDirectBtn,ai:aiDirectBtn,xform:xformDirectBtn,macro:macroDirectBtn,
+      sticker:stickerDirectBtn,voice:voiceDirectBtn,sign:signDirectBtn,
+      pwgen:pwgenDirectBtn,define:defineDirectBtn};
     let items=(Array.isArray(CFG.rowItems)?CFG.rowItems:String(CFG.rowItems||'').split(','))
       .map(x=>String(x).trim()).filter(x=>x);
     if(!items.length) items=['shift','sym','emoji','tools','pad','clip','punct','ctrl','alt'];
