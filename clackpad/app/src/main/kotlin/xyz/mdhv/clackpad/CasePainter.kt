@@ -1,0 +1,610 @@
+package xyz.mdhv.clackpad
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.BlurMaskFilter
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import java.util.Random
+
+/**
+ * CLACKPAD SKIN — everything drawn AROUND the keys: the case backdrop, the
+ * side cheeks/rails, the fret bars between rows, the bottom bezel + chin,
+ * the suggestion-ribbon and function-strip backdrops, and the one-hand rail.
+ * Ported number-for-number from `assets/keyboard.html`'s CSS (line numbers
+ * cited inline) and the DOM placement in `buildPortrait()` (~10329-10935).
+ *
+ * All drawing methods take [PortraitGeometry] (DESIGN UNITS on the fixed
+ * `KBW=1637` canvas) and multiply by [scale] (`= view width / 1637`, set via
+ * [setScale]) at draw time — never dp. [drawOneHandRail]'s `RectF` follows
+ * the same convention: it arrives in design units too.
+ *
+ * CACHING: [drawBoard] is the expensive part — the case radial sheen, the
+ * inset "shadows" (approximated below; Android has no inset-shadow
+ * primitive) and, for `stone`, a tiled feTurbulence-alike grain bitmap — so
+ * it renders once into a cached [Bitmap] and blits it thereafter, exactly as
+ * the PERFORMANCE note asks. [drawFrets], [drawBezelAndChin] and the ribbon/
+ * function-strip backdrops are a handful of solid fills and 1-2 gradients
+ * each — cheap enough to paint straight onto the destination canvas every
+ * call, which also keeps each method independently correct (any subset can
+ * be called, in any order, without depending on another having run first)
+ * rather than depending on a single omnibus cached bitmap. Only
+ * [drawBezelAndChin]'s chin TEXT truly needs to be "live" (it can be a
+ * dot-matrix clock/tip that changes every frame); here everything but the
+ * cached case backdrop is live, which is a superset of that requirement.
+ */
+class CasePainter(private val context: Context, private var theme: SkinTheme) {
+
+    private var scale: Float = 1f
+
+    // ── the one cached layer: casebg + cheeks + rails (drawBoard's content) ──
+    private var boardBitmap: Bitmap? = null
+    private var boardGeometry: PortraitGeometry? = null
+    private var boardTheme: SkinTheme? = null
+    private var boardScale: Float = -1f
+
+    // stone's feTurbulence-alike grain (keyboard.html ~1151-1153); theme/scale-independent,
+    // tiled at native pixel size, so it's built at most once for the process lifetime.
+    private var noiseBitmap: Bitmap? = null
+
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+
+    private enum class Edge { TOP, BOTTOM, LEFT, RIGHT }
+
+    /** Fretless, "one board" cap styles: the deck/chin/fstrip/bezel share one continuous
+     *  surface rather than the default's separate metal bezel + dark strips. */
+    private val ONE_BOARD_STYLES = setOf("candy", "jelly", "holo", "stone")
+
+    // ── lifecycle ────────────────────────────────────────────────────────
+
+    fun setScale(scale: Float) {
+        if (this.scale == scale) return
+        this.scale = scale
+        invalidateBoardCache()
+    }
+
+    fun setTheme(theme: SkinTheme) {
+        if (this.theme == theme) return
+        this.theme = theme
+        invalidateBoardCache()
+    }
+
+    private fun invalidateBoardCache() {
+        boardBitmap?.recycle()
+        boardBitmap = null
+        boardGeometry = null
+    }
+
+    // ── small colour helpers (SkinTokens re-exports, kept short at call sites) ──
+    private fun hex(s: String) = SkinTokens.hex(s)
+    private fun rgba(r: Int, g: Int, b: Int, a: Float) = SkinTokens.rgba(r, g, b, a)
+    private fun channel(color: Int, shift: Int) = (color ushr shift) and 0xFF
+    private fun withAlpha(color: Int, a: Float): Int =
+        (Math.round(a.coerceIn(0f, 1f) * 255f) shl 24) or (color and 0x00FFFFFF)
+
+    // ── generic fill/shadow primitives, reused by every style branch below ──
+
+    private fun fillSolid(c: Canvas, rect: RectF, color: Int) {
+        fillPaint.shader = null
+        fillPaint.color = color
+        c.drawRect(rect, fillPaint)
+    }
+
+    private fun fillOver(c: Canvas, rect: RectF, fill: Fill) {
+        c.drawRect(rect, SkinShaders.paintFor(rect, fill, fillPaint))
+    }
+
+    /** A hard-edged inset band at one edge — CSS `box-shadow: <axis> <off> 0 <color>` (0 blur). */
+    private fun insetHardLine(c: Canvas, rect: RectF, color: Int, edge: Edge, thicknessDesign: Float) {
+        val t = thicknessDesign * scale
+        val r = when (edge) {
+            Edge.TOP -> RectF(rect.left, rect.top, rect.right, rect.top + t)
+            Edge.BOTTOM -> RectF(rect.left, rect.bottom - t, rect.right, rect.bottom)
+            Edge.LEFT -> RectF(rect.left, rect.top, rect.left + t, rect.bottom)
+            Edge.RIGHT -> RectF(rect.right - t, rect.top, rect.right, rect.bottom)
+        }
+        fillSolid(c, r, color)
+    }
+
+    /** `box-shadow: inset 0 0 0 <t> <color>` — a thin ring just inside all four edges. */
+    private fun insetRing(c: Canvas, rect: RectF, color: Int, thicknessDesign: Float) {
+        val t = thicknessDesign * scale
+        linePaint.shader = null
+        linePaint.color = color
+        linePaint.strokeWidth = t
+        val inset = t / 2f
+        c.drawRect(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset, linePaint)
+    }
+
+    /**
+     * Approximates a blurred CSS inset box-shadow (non-zero offset + blur) as a soft
+     * alpha gradient over the affected band — Android has no inset-shadow primitive,
+     * and at keyboard scale a gradient reads the same as the blurred original.
+     */
+    private fun insetEdgeFade(c: Canvas, rect: RectF, color: Int, edge: Edge, extentDesign: Float) {
+        val e = extentDesign * scale
+        val clear = withAlpha(color, 0f)
+        val (bandRect, fill) = when (edge) {
+            Edge.BOTTOM -> RectF(rect.left, (rect.bottom - e).coerceAtLeast(rect.top), rect.right, rect.bottom) to
+                Fill.Linear(180f, listOf(GradientStop(0f, clear), GradientStop(1f, color)))
+            Edge.TOP -> RectF(rect.left, rect.top, rect.right, (rect.top + e).coerceAtMost(rect.bottom)) to
+                Fill.Linear(0f, listOf(GradientStop(0f, clear), GradientStop(1f, color)))
+            Edge.LEFT -> RectF(rect.left, rect.top, (rect.left + e).coerceAtMost(rect.right), rect.bottom) to
+                Fill.Linear(90f, listOf(GradientStop(0f, color), GradientStop(1f, clear)))
+            Edge.RIGHT -> RectF((rect.right - e).coerceAtLeast(rect.left), rect.top, rect.right, rect.bottom) to
+                Fill.Linear(270f, listOf(GradientStop(0f, color), GradientStop(1f, clear)))
+        }
+        fillOver(c, bandRect, fill)
+    }
+
+    /** One repeat period of a CSS `repeating-linear-gradient`, tiled with `TileMode.REPEAT`. */
+    private fun drawRepeatingStripe(
+        c: Canvas, rect: RectF, angleDeg: Float, periodDesign: Float,
+        segments: List<Triple<Float, Float, Int>>,
+    ) {
+        val period = CasePainterMath.stripePeriodPx(periodDesign, scale)
+        val (ux, uy) = CasePainterMath.angleUnitVector(angleDeg)
+        val cx = rect.centerX()
+        val cy = rect.centerY()
+        val (positions, colors) = CasePainterMath.hardStopArrays(segments)
+        val shader = LinearGradient(
+            cx - ux * period / 2f, cy - uy * period / 2f,
+            cx + ux * period / 2f, cy + uy * period / 2f,
+            colors, positions, Shader.TileMode.REPEAT,
+        )
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = shader
+        c.drawRect(rect, p)
+    }
+
+    // ── the cached board bitmap (casebg + cheeks + rails) ───────────────
+
+    private fun ensureBoardCache(g: PortraitGeometry) {
+        if (boardBitmap != null && boardGeometry == g && boardTheme == theme && boardScale == scale) return
+        boardBitmap?.recycle()
+        val w = (g.kbw * scale).toInt().coerceAtLeast(1)
+        val h = ((g.kbh - g.suggH) * scale).toInt().coerceAtLeast(1)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val originY = g.suggH * scale
+        renderCaseBg(c, g, originY)
+        boardBitmap = bmp
+        boardGeometry = g
+        boardTheme = theme
+        boardScale = scale
+    }
+
+    /** `.cpcasebg` (keyboard.html 213-234) + its per-style overrides + cheeks + rails. */
+    private fun renderCaseBg(c: Canvas, g: PortraitGeometry, originY: Float) {
+        val rect = RectF(0f, 0f, g.kbw * scale, g.kbh * scale - originY)
+        val railed = theme.rails
+        val flatrail = railed && theme.railShape == "flat"
+        when (theme.keyStyle) {
+            "holo" -> renderCaseBgHolo(c, rect, railed, flatrail)
+            "candy" -> renderCaseBgCandy(c, rect)
+            "jelly" -> renderCaseBgJelly(c, rect)
+            "stone" -> renderCaseBgStone(c, rect, railed, flatrail)
+            else -> renderCaseBgDefault(c, rect, railed, flatrail)
+        }
+        // .cpcheek only exists when CFG.rails && !flatRail (buildPortrait ~10368); candy/jelly
+        // hide it (.cpkb.candy/.jelly .cpcheek{background:none;box-shadow:none} — 810/905).
+        if (railed && !flatrail && theme.keyStyle !in setOf("candy", "jelly")) {
+            renderCheeks(c, g, originY)
+        }
+        // .cprail: created whenever CFG.rails is on, no per-style override — always paints.
+        if (railed) renderRailBands(c, g, originY)
+    }
+
+    private val RADIAL_SHEEN = Fill.Radial(
+        .5f, 0f, 1.2f, .7f,
+        listOf(GradientStop(0f, rgba(255, 255, 255, .05f)), GradientStop(.6f, rgba(255, 255, 255, 0f))),
+    )
+
+    /** `.cpcasebg` default / `.railed` / `.railed.flatrail` (213-235). */
+    private fun renderCaseBgDefault(c: Canvas, rect: RectF, railed: Boolean, flatrail: Boolean) {
+        fillSolid(c, rect, hex("#0a0a0c"))
+        if (flatrail) {
+            // .railed.flatrail (231-235): linear-gradient(90deg,black.5 0,transparent 6%,transparent 94%,black.5 100%) — no radial sheen.
+            fillOver(
+                c, rect,
+                Fill.Linear(
+                    90f,
+                    listOf(
+                        GradientStop(0f, rgba(0, 0, 0, .5f)), GradientStop(.06f, rgba(0, 0, 0, 0f)),
+                        GradientStop(.94f, rgba(0, 0, 0, 0f)), GradientStop(1f, rgba(0, 0, 0, .5f)),
+                    ),
+                ),
+            )
+        } else {
+            fillOver(c, rect, RADIAL_SHEEN)
+            if (railed) {
+                // .railed (221-229): + linear-gradient(90deg,black.85 0,transparent 7%,transparent 93%,black.85 100%)
+                fillOver(
+                    c, rect,
+                    Fill.Linear(
+                        90f,
+                        listOf(
+                            GradientStop(0f, rgba(0, 0, 0, .85f)), GradientStop(.07f, rgba(0, 0, 0, 0f)),
+                            GradientStop(.93f, rgba(0, 0, 0, 0f)), GradientStop(1f, rgba(0, 0, 0, .85f)),
+                        ),
+                    ),
+                )
+            }
+        }
+        // box-shadow: inset 0 2px 0 white.07 (all 3 variants share this top highlight)
+        insetHardLine(c, rect, rgba(255, 255, 255, .07f), Edge.TOP, 2f)
+        if (railed && !flatrail) {
+            // .railed only: inset 34px 0 46px -28px black.9 (both sides)
+            insetEdgeFade(c, rect, rgba(0, 0, 0, .9f), Edge.LEFT, 80f)
+            insetEdgeFade(c, rect, rgba(0, 0, 0, .9f), Edge.RIGHT, 80f)
+        }
+        // all 3 variants: inset 0 -40px 50px -30px black.85
+        insetEdgeFade(c, rect, rgba(0, 0, 0, .85f), Edge.BOTTOM, 90f)
+    }
+
+    /** `.cpkb.holo .cpcasebg...` (726-730) + `[data-cw=black]` pitch override (974-975). */
+    private fun renderCaseBgHolo(c: Canvas, rect: RectF, railed: Boolean, flatrail: Boolean) {
+        if (theme.colorway == "black") {
+            // [data-cw=black] .cpkb.holo .cpcasebg...{background:#000;box-shadow:none;}
+            fillSolid(c, rect, hex("#000000"))
+            return
+        }
+        // background: linear(--key-tint,--key-tint) [topmost], radial sheen, #0a0a0c [base]
+        fillSolid(c, rect, hex("#0a0a0c"))
+        fillOver(c, rect, RADIAL_SHEEN)
+        val kt = SkinTokens.case(theme.colorway).keyTint
+        if (channel(kt, 24) != 0) fillSolid(c, rect, kt)
+        // box-shadow is NOT overridden by the .holo rule — whichever of default/railed/
+        // flatrail matched keeps its own inset shadow.
+        insetHardLine(c, rect, rgba(255, 255, 255, .07f), Edge.TOP, 2f)
+        if (railed && !flatrail) {
+            insetEdgeFade(c, rect, rgba(0, 0, 0, .9f), Edge.LEFT, 80f)
+            insetEdgeFade(c, rect, rgba(0, 0, 0, .9f), Edge.RIGHT, 80f)
+        }
+        insetEdgeFade(c, rect, rgba(0, 0, 0, .85f), Edge.BOTTOM, 90f)
+    }
+
+    /** `.cpkb.candy .cpcasebg...` (802-809) + `[data-cw=black]` pitch override (936-939). */
+    private fun renderCaseBgCandy(c: Canvas, rect: RectF) {
+        if (theme.colorway == "black") {
+            fillSolid(c, rect, hex("#000000"))
+            return
+        }
+        // linear(177deg, brushed-aluminium 3-stop) [base]
+        fillOver(
+            c, rect,
+            Fill.Linear(177f, listOf(GradientStop(0f, hex("#dfe1e5")), GradientStop(.42f, hex("#cccfd4")), GradientStop(1f, hex("#b9bcc2")))),
+        )
+        // repeating-linear-gradient(91deg, white.12 0-1px, black.035 1-2.5px) — brushed grain, period 2.5px
+        drawRepeatingStripe(
+            c, rect, 91f, 2.5f,
+            listOf(Triple(0f, 1f / 2.5f, rgba(255, 255, 255, .12f)), Triple(1f / 2.5f, 1f, rgba(0, 0, 0, .035f))),
+        )
+        // linear(--key-tint,--key-tint) listed twice in the CSS; one opaque-over pass is visually identical.
+        val kt = SkinTokens.case(theme.colorway).keyTint
+        if (channel(kt, 24) != 0) fillSolid(c, rect, kt)
+        // box-shadow: inset 0 2px 0 white.75, inset 0 0 0 1px black.20, inset 0 -40px 50px -30px black.18
+        insetHardLine(c, rect, rgba(255, 255, 255, .75f), Edge.TOP, 2f)
+        insetRing(c, rect, rgba(0, 0, 0, .20f), 1f)
+        insetEdgeFade(c, rect, rgba(0, 0, 0, .18f), Edge.BOTTOM, 90f)
+    }
+
+    /** `.cpkb.jelly .cpcasebg...` (898-904) + `[data-cw=black]` pitch override (936-939). */
+    private fun renderCaseBgJelly(c: Canvas, rect: RectF) {
+        if (theme.colorway == "black") {
+            fillSolid(c, rect, hex("#000000"))
+            return
+        }
+        fillOver(
+            c, rect,
+            Fill.Linear(178f, listOf(GradientStop(0f, hex("#f4f4f4")), GradientStop(.45f, hex("#e9e9e9")), GradientStop(1f, hex("#dbdbdb")))),
+        )
+        val kt = SkinTokens.case(theme.colorway).keyTint
+        if (channel(kt, 24) != 0) fillSolid(c, rect, kt)
+        // box-shadow: inset 0 2px 0 #fff, inset 0 0 0 1px black.12, inset 0 -40px 50px -30px black.14
+        insetHardLine(c, rect, hex("#ffffff"), Edge.TOP, 2f)
+        insetRing(c, rect, rgba(0, 0, 0, .12f), 1f)
+        insetEdgeFade(c, rect, rgba(0, 0, 0, .14f), Edge.BOTTOM, 90f)
+    }
+
+    /**
+     * `.cpkb.stone .cpcasebg...` (1145-1153). No `[data-cw=black]` pitch override exists for
+     * stone (deliberately — see the ~1195-1205 comment: the granite grain stays visible, the
+     * key-tint wash just layers over it darker, same as every other colourway).
+     */
+    private fun renderCaseBgStone(c: Canvas, rect: RectF, railed: Boolean, flatrail: Boolean) {
+        // linear(180deg, slab 6-stop) [base] -> radial bottom vignette -> radial top sheen -> key-tint [top]
+        fillOver(
+            c, rect,
+            Fill.Linear(
+                180f,
+                listOf(
+                    GradientStop(0f, hex("#38373c")), GradientStop(.25f, hex("#302f34")), GradientStop(.43f, hex("#252428")),
+                    GradientStop(.61f, hex("#1e1d21")), GradientStop(.79f, hex("#18171a")), GradientStop(.98f, hex("#111013")),
+                ),
+            ),
+        )
+        fillOver(c, rect, Fill.Radial(.5f, 1f, 1.4f, 1f, listOf(GradientStop(0f, rgba(0, 0, 0, .5f)), GradientStop(.6f, rgba(0, 0, 0, 0f)))))
+        fillOver(c, rect, Fill.Radial(.5f, 0f, 1.2f, .9f, listOf(GradientStop(0f, rgba(255, 255, 255, .03f)), GradientStop(.55f, rgba(255, 255, 255, 0f)))))
+        val kt = SkinTokens.case(theme.colorway).keyTint
+        if (channel(kt, 24) != 0) fillSolid(c, rect, kt)
+        // ::after feTurbulence grain, mix-blend-mode:overlay, opacity .5 (1151-1153)
+        drawGraniteGrain(c, rect)
+        // box-shadow not overridden by .stone — falls back to whichever of default/railed/flatrail matched.
+        insetHardLine(c, rect, rgba(255, 255, 255, .07f), Edge.TOP, 2f)
+        if (railed && !flatrail) {
+            insetEdgeFade(c, rect, rgba(0, 0, 0, .9f), Edge.LEFT, 80f)
+            insetEdgeFade(c, rect, rgba(0, 0, 0, .9f), Edge.RIGHT, 80f)
+        }
+        insetEdgeFade(c, rect, rgba(0, 0, 0, .85f), Edge.BOTTOM, 90f)
+    }
+
+    /** Cached 96x96 random-grey noise tile standing in for the CSS `feTurbulence` filter. */
+    private fun ensureNoiseBitmap(): Bitmap {
+        noiseBitmap?.let { return it }
+        val size = 96
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val rnd = Random(1337L) // fixed seed: stable grain across rebuilds/instances
+        val pixels = IntArray(size * size)
+        for (i in pixels.indices) {
+            val v = 96 + rnd.nextInt(65) // 96..160
+            pixels[i] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+        }
+        bmp.setPixels(pixels, 0, size, 0, 0, size, size)
+        noiseBitmap = bmp
+        return bmp
+    }
+
+    private fun drawGraniteGrain(c: Canvas, rect: RectF) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = BitmapShader(ensureNoiseBitmap(), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        p.alpha = 127 // opacity:.5
+        p.xfermode = PorterDuffXfermode(PorterDuff.Mode.OVERLAY) // mix-blend-mode:overlay
+        c.drawRect(rect, p)
+    }
+
+    /** `.cpcheek.l`/`.r` (238-242) — curved-down side darkening, cheek width 46px. */
+    private fun renderCheeks(c: Canvas, g: PortraitGeometry, originY: Float) {
+        val top = g.caseTop * scale - originY
+        val bottom = g.kbh * scale - originY
+        val w = 46f * scale
+        val kbw = g.kbw * scale
+        val left = RectF(0f, top, w, bottom)
+        fillOver(c, left, Fill.Linear(90f, listOf(GradientStop(0f, rgba(0, 0, 0, .75f)), GradientStop(1f, rgba(0, 0, 0, 0f)))))
+        insetHardLine(c, left, rgba(255, 255, 255, .06f), Edge.LEFT, 2f)
+        val right = RectF(kbw - w, top, kbw, bottom)
+        fillOver(c, right, Fill.Linear(270f, listOf(GradientStop(0f, rgba(0, 0, 0, .75f)), GradientStop(1f, rgba(0, 0, 0, 0f)))))
+        insetHardLine(c, right, rgba(255, 255, 255, .06f), Edge.RIGHT, 2f)
+    }
+
+    /** `.cprail` (413, styled via `--rail-bg`), width [PortraitLayout.RAIL], `CASE_TOP..BEZEL_Y+BEZEL`. */
+    private fun renderRailBands(c: Canvas, g: PortraitGeometry, originY: Float) {
+        val top = g.caseTop * scale - originY
+        val bottom = (g.bezelY + g.bezel) * scale - originY
+        val railW = PortraitLayout.RAIL * scale
+        val kbw = g.kbw * scale
+        val fill = SkinTokens.case(theme.colorway).railBg
+        fillOver(c, RectF(0f, top, railW, bottom), fill)
+        fillOver(c, RectF(kbw - railW, top, kbw, bottom), fill)
+    }
+
+    // ── public: board (cached) ───────────────────────────────────────────
+
+    fun drawBoard(canvas: Canvas, g: PortraitGeometry) {
+        ensureBoardCache(g)
+        boardBitmap?.let { canvas.drawBitmap(it, 0f, g.suggH * scale, null) }
+    }
+
+    // ── public: suggestion ribbon backdrop ───────────────────────────────
+
+    /** `.cprbn` (~2408-2414): fades transparent (top) to dark (bottom), height = SUGG_H. */
+    fun drawRibbonBg(canvas: Canvas, g: PortraitGeometry) {
+        val rect = RectF(0f, 0f, g.kbw * scale, g.suggH * scale)
+        val fill = Fill.Linear(
+            180f,
+            listOf(GradientStop(0f, rgba(7, 7, 7, 0f)), GradientStop(.55f, rgba(7, 7, 7, .35f)), GradientStop(1f, rgba(7, 7, 7, .9f))),
+        )
+        fillOver(canvas, rect, fill)
+    }
+
+    /** `.cprbn-item` colour: `#fff`/700 for primary, `var(--dim)` otherwise (2415-2427). */
+    fun ribbonTextColor(primary: Boolean): Int = if (primary) hex("#ffffff") else SkinTokens.DIM
+
+    /** `.cprbn-item.primary` chip fill/border (2422-2427), `--v`'s RGB swapped for [SkinTheme.glowColor]. */
+    fun ribbonPrimaryChip(): Pair<Int, Int> {
+        val r = channel(theme.glowColor, 16)
+        val g = channel(theme.glowColor, 8)
+        val b = channel(theme.glowColor, 0)
+        return rgba(r, g, b, .10f) to rgba(r, g, b, .20f)
+    }
+
+    // ── public: function-strip backdrop ──────────────────────────────────
+
+    /** `.cpfstrip` (324-326) + the `FUNC_Y>TH` filler (buildPortrait ~10402-10406); none for one-board styles. */
+    fun drawFunctionStripBg(canvas: Canvas, g: PortraitGeometry) {
+        if (theme.keyStyle in ONE_BOARD_STYLES) return // candy 825 / jelly 917 / holo 738 / stone 1193: background:none
+        val fill = Fill.Linear(180f, listOf(GradientStop(0f, rgba(8, 8, 11, .90f)), GradientStop(1f, rgba(7, 7, 9, .98f))))
+        fun band(top: Int, height: Int) {
+            if (height <= 0) return
+            val rect = RectF(0f, top * scale, g.kbw * scale, (top + height) * scale)
+            fillOver(canvas, rect, fill)
+            insetHardLine(canvas, rect, rgba(255, 255, 255, .05f), Edge.TOP, 1f)
+        }
+        if (g.funcY > g.suggH) band(g.suggH, g.funcY - g.suggH) // the pop-clearance gap filler
+        band(g.funcY, g.funcH)
+    }
+
+    /** `.cpfstrip .fi` icon colour (330) / black-pitch override (978-981). */
+    fun stripIconColor(): Int = when (theme.keyStyle) {
+        "candy" -> if (theme.colorway == "black") hex("#d6d8dc") else hex("#33383f")
+        "jelly" -> if (theme.colorway == "black") hex("#d6d8dc") else hex("#4a4a4c")
+        else -> SkinTokens.case(theme.colorway).toolIc
+    }
+
+    /** `.fsep` separator colour (334) / per-style overrides (830, 922) / black-pitch (982). */
+    fun stripSeparatorColor(): Int = when (theme.keyStyle) {
+        "candy" -> if (theme.colorway == "black") rgba(255, 255, 255, .22f) else rgba(0, 0, 0, .16f)
+        "jelly" -> if (theme.colorway == "black") rgba(255, 255, 255, .22f) else rgba(0, 0, 0, .14f)
+        else -> rgba(255, 255, 255, .16f)
+    }
+
+    // ── public: fret bars (live) ─────────────────────────────────────────
+
+    /** `.cpfret` (428-429) for every rect in [PortraitGeometry.fretRects]; `.cpfret-top` (434-436) on the first. */
+    fun drawFrets(canvas: Canvas, g: PortraitGeometry) {
+        if (g.fretRects.isEmpty()) return
+        val fill = SkinTokens.fret(theme.fretColorway).fretBg
+        val topFretY = g.fretRects.minOf { it[1] }
+        for (fr in g.fretRects) {
+            val (x, y, w, h) = fr
+            val rect = RectF(x * scale, y * scale, (x + w) * scale, (y + h) * scale)
+            val isTop = y == topFretY
+            // .cpfret-top masks the top 8px of THIS fret's own rendering to transparent —
+            // isolate it in a layer first so the mask can't erase what's already on `canvas`.
+            val layer = if (isTop) canvas.saveLayer(rect, null) else -1
+            fillOver(canvas, rect, fill)
+            insetHardLine(canvas, rect, rgba(255, 255, 255, .28f), Edge.TOP, 1f)
+            insetHardLine(canvas, rect, rgba(0, 0, 0, .42f), Edge.BOTTOM, 1f)
+            if (isTop) {
+                val fadePx = 8f * scale
+                val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(rect.left, rect.top, rect.left, rect.top + fadePx, 0x00000000, 0xFF000000.toInt(), Shader.TileMode.CLAMP)
+                    xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+                }
+                canvas.drawRect(rect, maskPaint)
+                canvas.restoreToCount(layer)
+            }
+        }
+    }
+
+    // ── public: bezel + chin (live) ───────────────────────────────────────
+
+    /**
+     * `.cpbezel` (412, transparent for one-board styles) + `.cpchin` background (440-447,
+     * 811-823/906-915 for candy/jelly, 936-937 for their black-pitch override) + the chin
+     * TEXT, drawn live every call so a dot-matrix/tip string can change frame to frame.
+     */
+    fun drawBezelAndChin(canvas: Canvas, g: PortraitGeometry, chinText: String?, chinIsTip: Boolean = false) {
+        val oneBoard = theme.keyStyle in ONE_BOARD_STYLES
+        if (!oneBoard) {
+            val bezelRect = RectF(0f, g.bezelY * scale, g.kbw * scale, (g.bezelY + g.bezel) * scale)
+            fillOver(canvas, bezelRect, SkinTokens.case(theme.colorway).bezel)
+        }
+        val chinTop = g.bezelY + g.bezel
+        val chinH = g.kbh - chinTop
+        if (chinH <= 0) return // chinShown() was false when the geometry was computed
+        val chinRect = RectF(0f, chinTop * scale, g.kbw * scale, g.kbh * scale)
+        renderChinBg(canvas, chinRect)
+        drawChinText(canvas, chinRect, chinText, chinIsTip)
+    }
+
+    /** `.cpchin` per-style background: candy/jelly get their own metal/plastic; everyone else `var(--chin-bg)`. */
+    private fun renderChinBg(c: Canvas, rect: RectF) {
+        when (theme.keyStyle) {
+            "candy" -> {
+                if (theme.colorway == "black") { fillSolid(c, rect, hex("#000000")); return } // 940-941
+                fillOver(c, rect, Fill.Linear(177f, listOf(GradientStop(0f, hex("#dfe1e5")), GradientStop(.42f, hex("#cccfd4")), GradientStop(1f, hex("#b9bcc2")))))
+                drawRepeatingStripe(c, rect, 91f, 2.5f, listOf(Triple(0f, 1f / 2.5f, rgba(255, 255, 255, .12f)), Triple(1f / 2.5f, 1f, rgba(0, 0, 0, .035f))))
+                val kt = SkinTokens.case(theme.colorway).keyTint
+                if (channel(kt, 24) != 0) fillSolid(c, rect, kt)
+                // border-top:none — nothing further.
+            }
+            "jelly" -> {
+                if (theme.colorway == "black") { fillSolid(c, rect, hex("#000000")); return } // 940-941
+                fillOver(c, rect, Fill.Linear(178f, listOf(GradientStop(0f, hex("#f4f4f4")), GradientStop(.45f, hex("#e9e9e9")), GradientStop(1f, hex("#dbdbdb")))))
+                val kt = SkinTokens.case(theme.colorway).keyTint
+                if (channel(kt, 24) != 0) fillSolid(c, rect, kt)
+            }
+            else -> {
+                // default .cpchin{background:var(--chin-bg);border-top:1px solid black.6} — holo/stone/
+                // jellybean/blocky/soft/sharp/angled all fall here; none override the chin.
+                fillSolid(c, rect, SkinTokens.case(theme.colorway).chinBg)
+                insetHardLine(c, rect, rgba(0, 0, 0, .6f), Edge.TOP, 1f)
+            }
+        }
+    }
+
+    private fun drawChinText(c: Canvas, chinRect: RectF, chinText: String?, chinIsTip: Boolean) {
+        val cx = chinRect.centerX()
+        // flex align-items:center + padding-bottom:26px shifts the centreline up by half that pad.
+        val cy = chinRect.centerY() - 13f * scale
+        when {
+            theme.chinWatermark -> drawEngravedText(c, "mdhv.xyz", cx, cy, 26f, Typeface.NORMAL, rgba(255, 255, 255, .20f), .16f)
+            chinIsTip && !chinText.isNullOrEmpty() -> drawGlowText(c, chinText, cx, cy, 24f, .05f)
+            !chinText.isNullOrEmpty() -> drawEngravedText(c, chinText.uppercase(), cx, cy, 30f, Typeface.BOLD, rgba(255, 255, 255, .14f), .28f)
+            // else: a dot-matrix chin mode (CFG.chinMode != 'off') paints its own live canvas
+            // content — out of CasePainter's scope (no text to draw here at all).
+        }
+    }
+
+    /** `.cpchin` / `.cpchin.cpwatermark` engraved text: two ±1px shadows either side of the glyph colour. */
+    private fun drawEngravedText(c: Canvas, text: String, cx: Float, cy: Float, sizeDesign: Float, style: Int, color: Int, letterSpacingEm: Float) {
+        val tp = textPaint
+        tp.typeface = Typeface.create("sans-serif", style)
+        tp.textSize = sizeDesign * scale
+        tp.letterSpacing = letterSpacingEm
+        val fm = tp.fontMetrics
+        val baseline = cy - (fm.ascent + fm.descent) / 2f
+        val dy = 1f * scale
+        tp.color = rgba(255, 255, 255, .08f) // text-shadow 0 1px 0
+        c.drawText(text, cx, baseline + dy, tp)
+        tp.color = rgba(0, 0, 0, .80f) // text-shadow 0 -1px 0
+        c.drawText(text, cx, baseline - dy, tp)
+        tp.color = color
+        c.drawText(text, cx, baseline, tp)
+    }
+
+    /** `.cpchin.cpchin-tip` (487-489): glowColor text with a soft `text-shadow:0 0 10px`. */
+    private fun drawGlowText(c: Canvas, text: String, cx: Float, cy: Float, sizeDesign: Float, letterSpacingEm: Float) {
+        val tp = textPaint
+        tp.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        tp.textSize = sizeDesign * scale
+        tp.letterSpacing = letterSpacingEm
+        val fm = tp.fontMetrics
+        val baseline = cy - (fm.ascent + fm.descent) / 2f
+        tp.maskFilter = BlurMaskFilter(10f * scale, BlurMaskFilter.Blur.NORMAL)
+        tp.color = withAlpha(theme.glowColor, .55f)
+        c.drawText(text, cx, baseline, tp)
+        tp.maskFilter = null
+        tp.color = theme.glowColor
+        c.drawText(text, cx, baseline, tp)
+    }
+
+    // ── public: one-hand rail (live; stateful on `pressed`, so never cached) ──
+
+    /** `.cpoh-rail` (415-427): repeating stripe over a fade, ring highlight, rotated "N×" label. */
+    fun drawOneHandRail(canvas: Canvas, r: RectF, mult: Int, side: String, pressed: Boolean) {
+        val rect = RectF(r.left * scale, r.top * scale, r.right * scale, r.bottom * scale)
+        val (linA, linB) = if (pressed) {
+            rgba(142, 123, 255, .20f) to rgba(142, 123, 255, .06f) // :active
+        } else {
+            rgba(0, 0, 0, .55f) to rgba(0, 0, 0, .18f)
+        }
+        fillOver(canvas, rect, Fill.Linear(90f, listOf(GradientStop(0f, linA), GradientStop(1f, linB))))
+        val stripeAlpha = if (pressed) .07f else .05f
+        drawRepeatingStripe(
+            canvas, rect, 0f, 16f,
+            listOf(Triple(0f, 2f / 16f, rgba(255, 255, 255, stripeAlpha)), Triple(2f / 16f, 1f, 0x00000000)),
+        )
+        insetRing(canvas, rect, rgba(255, 255, 255, .06f), 1f)
+        // .cpoh-lbl{writing-mode:vertical-rl;transform:rotate(180deg)} — net effect: text reads
+        // bottom-to-top along the rail. `side` is accepted for API symmetry with the CSS rule
+        // (which doesn't mirror the label by side either) — the rail's own x position already
+        // reflects which edge it's docked to.
+        val cx = rect.centerX()
+        val cy = rect.centerY()
+        canvas.save()
+        canvas.rotate(-90f, cx, cy)
+        drawGlowText(canvas, "${mult}×", cx, cy, 46f, 0f) // .cpoh-x: --v, 46px, 800 (approximated via sans-serif-medium+bold below)
+        canvas.restore()
+    }
+}
