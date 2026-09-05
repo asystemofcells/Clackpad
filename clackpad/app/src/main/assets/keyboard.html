@@ -5408,6 +5408,10 @@ function bestCorrection(w,maxd){
   // Contraction stems (doesnt, didnt, …): a 1-edit adjacent slip resolves to the
   // apostrophe form. The 1e9 sentinel rank keeps these out of the "common word"
   // fast-accept, so they only win on a genuine adjacent-key typo (via the adj gate).
+  // TYPO[k] below is safe unguarded — unlike correctionFor's TYPO[w] (see its
+  // hasOwnProperty comment), k here only ever comes from TYPO_KEYS itself
+  // (Object.keys(TYPO)), which can never yield an Object.prototype name like
+  // "constructor" in the first place.
   for(let ti=0;ti<TYPO_KEYS.length;ti++){
     const k=TYPO_KEYS[ti];
     if(k.length<3||k===w||Math.abs(k.length-w.length)>maxd) continue;
@@ -7124,7 +7128,14 @@ function correctionFor(w){
   // valid in the active second language is a real word here, full stop — never
   // run it through the TYPO map or edit-distance matching against English.
   if(WORDS2_SET.has(w)) return null;
-  if(TYPO[w]) return TYPO[w];
+  // hasOwnProperty guard, not a plain TYPO[w] truthiness check: TYPO is an
+  // object literal, so an unguarded lookup resolves Object.prototype's own
+  // members for a word that happens to share their name — "constructor",
+  // "toString", "hasOwnProperty", "valueOf", "__proto__" and friends — to
+  // that FUNCTION, which is truthy, so it would fall straight through as the
+  // "correction" and end up committed into the user's text via the bridge
+  // (which stringifies it as e.g. "function Object() { [native code] }").
+  if(Object.prototype.hasOwnProperty.call(TYPO,w)) return TYPO[w];
   const strength=CFG.acStrength||'balanced';
   if(strength==='gentle') return null;
   // Never "correct" a word that's already in the dictionary, and leave very short
@@ -12019,7 +12030,19 @@ function renderClipTab(){
       ['Stay hidden','Card numbers, one-time codes and long token-looking pastes show as •••• until you tap to reveal them. Nothing is captured at all while a password/incognito field is focused.'],
       ['Find fast','Search the box above, filter by Link / Number / Email / Text, or tap the pin to keep a card forever (once it\'s not hidden).']
     ];
-    SAMPLES.forEach(function(s){
+    // Render THREE copies (prev/current/next), same trick as the real clip
+    // list below (see `loop`/wireLoopingCoverflow) — and land on the FIRST
+    // card of the MIDDLE copy rather than the true first card. A one-copy
+    // render starts the coverflow at a genuine list edge: centerFlowPad's
+    // padding is sized to let that edge card reach dead-centre, which means
+    // the side with no neighbour renders as a huge slab of empty padding
+    // while the far side shows the next several cards tapering off, with
+    // whichever one lands on the flow's own boundary hard-sliced instead of
+    // faded out. Three copies means even "card 0" always has a real (if
+    // duplicate) neighbour on both sides, so it reads as a symmetric coverflow
+    // from the very first paint instead of a lopsided one.
+    const renderSamples=SAMPLES.concat(SAMPLES,SAMPLES);
+    renderSamples.forEach(function(s){
       const slot=document.createElement('div'); slot.className='cpclip-slot';
       const card=document.createElement('div'); card.className='cpclip-card sample';
       const hd=document.createElement('div'); hd.className='cpclip-shdr'; hd.textContent=s[0];
@@ -12027,8 +12050,13 @@ function renderClipTab(){
       card.append(hd,t); slot.appendChild(card); flow.appendChild(slot);
     });
     clipBodyEl.appendChild(flow);
-    flow.addEventListener('scroll',()=>applyFlowMag(flow),{passive:true});
-    centerFlowPad(flow); const f0=flow.querySelector('.cpclip-slot'); if(f0) centerStripOn(flow,f0); applyFlowMag(flow); return;
+    centerFlowPad(flow);
+    const sampleSlots=[...flow.querySelectorAll('.cpclip-slot')];
+    const sampleStart=sampleSlots[SAMPLES.length];
+    if(sampleStart) centerStripOn(flow,sampleStart);
+    applyFlowMag(flow);
+    wireLoopingCoverflow(flow,sampleSlots,SAMPLES.length);
+    return;
   }
   // P2.3 — search box + category chips, only once there's something to
   // search/filter. Both compose: category narrows first, then the search
@@ -12151,48 +12179,7 @@ function renderClipTab(){
   if(startSlot) centerStripOn(flow,startSlot);
   applyFlowMag(flow);
   if(loop){
-    let ticking=false;
-    // Runaway guard: a native snap/fling animation can survive a wrap teleport and
-    // keep chasing an offset a whole copy away, re-triggering the wrap forever
-    // (seen once in the field as an endless scroll). That failure mode is defined
-    // by wrapping with NO finger on the glass — while a finger IS down, every wrap
-    // is directly the user's own drag (with few clips, a deliberate back-and-forth
-    // browse can cross a "one set" boundary several times in a row, which is
-    // completely normal and must NOT be treated as runaway). So only count wraps,
-    // and only force-recentre, while the flow is untouched.
-    let wraps=0, lastWrap=0, touching=false;
-    flow.addEventListener('touchstart',()=>{ touching=true; wraps=0; },{passive:true});
-    flow.addEventListener('touchend',()=>{ touching=false; },{passive:true});
-    flow.addEventListener('touchcancel',()=>{ touching=false; },{passive:true});
-    flow.addEventListener('scroll',()=>{
-      applyFlowMag(flow);
-      if(ticking) return; ticking=true;
-      requestAnimationFrame(()=>{
-        ticking=false;
-        const oneSet=slots[clips.length].offsetLeft-slots[0].offsetLeft;
-        if(!oneSet) return;
-        const midStart=slots[clips.length].offsetLeft;
-        const midEnd=slots[2*clips.length-1].offsetLeft+slots[2*clips.length-1].offsetWidth;
-        const center=flow.scrollLeft+flow.clientWidth/2;
-        if(center>=midStart&&center<=midEnd) return;
-        if(!touching){
-          const now=performance.now();
-          if(now-lastWrap>1500) wraps=0;
-          lastWrap=now; wraps++;
-          if(wraps>6){
-            wraps=0;
-            flow.style.scrollSnapType='none';
-            const target=slots[clips.length];
-            flow.scrollLeft=target.offsetLeft+target.offsetWidth/2-flow.clientWidth/2;
-            applyFlowMag(flow);
-            requestAnimationFrame(()=>{ flow.style.scrollSnapType=''; });
-            return;
-          }
-        }
-        if(center<midStart) flow.scrollLeft+=oneSet;
-        else flow.scrollLeft-=oneSet;
-      });
-    },{passive:true});
+    wireLoopingCoverflow(flow,slots,clips.length);
   } else {
     flow.addEventListener('scroll',()=>applyFlowMag(flow),{passive:true});
   }
@@ -13426,6 +13413,62 @@ function applyFlowMag(flow){
     kids[i].style.zIndex=String(200-Math.round(dist[i]*10));
     card.classList.toggle('pri',i===ci);
   }
+}
+/** Shared by every coverflow rendered as THREE back-to-back copies of one list
+ *  (prev/current/next — see renderClipTab's `loop` for the real clip list and
+ *  its empty-state SAMPLES, the only two callers): watches scroll and, once the
+ *  centred card drifts out of the MIDDLE copy (index [setLen, 2*setLen-1]),
+ *  silently jumps back by exactly one copy's width so swiping past either end
+ *  wraps around instead of hitting a genuine list edge. Landing on a genuine
+ *  edge is exactly the bug this exists to avoid: centerFlowPad's padding lets
+ *  an edge card reach dead-centre, so the side with no neighbour renders as a
+ *  huge block of empty padding while the far side's cards taper off with
+ *  whichever one lands on the flow's own boundary hard-sliced instead of faded
+ *  — three real copies mean there's always a genuine (if duplicate) neighbour
+ *  on both sides, at any scroll position, including the very first paint. */
+function wireLoopingCoverflow(flow,slots,setLen){
+  let ticking=false;
+  // Runaway guard: a native snap/fling animation can survive a wrap teleport and
+  // keep chasing an offset a whole copy away, re-triggering the wrap forever
+  // (seen once in the field as an endless scroll). That failure mode is defined
+  // by wrapping with NO finger on the glass — while a finger IS down, every wrap
+  // is directly the user's own drag (with few items, a deliberate back-and-forth
+  // browse can cross a "one set" boundary several times in a row, which is
+  // completely normal and must NOT be treated as runaway). So only count wraps,
+  // and only force-recentre, while the flow is untouched.
+  let wraps=0, lastWrap=0, touching=false;
+  flow.addEventListener('touchstart',()=>{ touching=true; wraps=0; },{passive:true});
+  flow.addEventListener('touchend',()=>{ touching=false; },{passive:true});
+  flow.addEventListener('touchcancel',()=>{ touching=false; },{passive:true});
+  flow.addEventListener('scroll',()=>{
+    applyFlowMag(flow);
+    if(ticking) return; ticking=true;
+    requestAnimationFrame(()=>{
+      ticking=false;
+      const oneSet=slots[setLen].offsetLeft-slots[0].offsetLeft;
+      if(!oneSet) return;
+      const midStart=slots[setLen].offsetLeft;
+      const midEnd=slots[2*setLen-1].offsetLeft+slots[2*setLen-1].offsetWidth;
+      const center=flow.scrollLeft+flow.clientWidth/2;
+      if(center>=midStart&&center<=midEnd) return;
+      if(!touching){
+        const now=performance.now();
+        if(now-lastWrap>1500) wraps=0;
+        lastWrap=now; wraps++;
+        if(wraps>6){
+          wraps=0;
+          flow.style.scrollSnapType='none';
+          const target=slots[setLen];
+          flow.scrollLeft=target.offsetLeft+target.offsetWidth/2-flow.clientWidth/2;
+          applyFlowMag(flow);
+          requestAnimationFrame(()=>{ flow.style.scrollSnapType=''; });
+          return;
+        }
+      }
+      if(center<midStart) flow.scrollLeft+=oneSet;
+      else flow.scrollLeft-=oneSet;
+    });
+  },{passive:true});
 }
 
 function buildNumpad(){

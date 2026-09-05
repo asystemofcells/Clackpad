@@ -2634,10 +2634,21 @@ class SettingsActivity : Activity() {
                                render: (String, Int, Boolean) -> View,
                                onPick: (String) -> Unit, onCustom: () -> Unit, d: Float): View {
         val slot = (88*d).toInt(); val base = (58*d).toInt(); val cellH = (94*d).toInt()
+        // Cells scale up to ~1.17x around their own centre as they near the middle
+        // of the strip (applyMag below) - a plain transform, not a layout resize,
+        // so the magnified cell's own caption can draw past its un-scaled bounds.
+        // Left clipping on (the ViewGroup default), that overflow got sliced off
+        // instead of shown - a long caption like "Animalcules" came out cut off
+        // mid-word the moment its tile was centred and magnified, on every
+        // coverflowStrip, not just this one. Same fix as badgedIcon() above.
         val hsv = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
+            clipChildren = false; clipToPadding = false
         }
-        val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val rowv = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false; clipToPadding = false
+        }
         // Provisional estimate, corrected below once the strip's real width is
         // known: the raw screen width ignores the column's own horizontal
         // padding, so the lead/trail spacer used to be sized too wide for the
@@ -7478,13 +7489,25 @@ class SettingsActivity : Activity() {
         return col
     }
 
-    // Hints are collapsed behind a small "i" so options stay uncluttered (their
-    // rendered previews + press-hold labels usually say enough); tap to reveal.
-    // Prefer the sectionHeader(title, d, hintMsg) overload above when this note
-    // follows a header - it tucks the (i) into the header's own row instead of
-    // spending a whole line on it. This standalone form is for notes with no
-    // header of their own to ride along on: just the icon, over at the side
-    // (not a growing "What's this?" label) so it stays a quiet, secondary mark.
+    // A standalone hint() used to collapse its text behind its OWN small "i" -
+    // a full-width row whose only content was that icon, END-aligned, with the
+    // body hidden (GONE) until tapped. With nothing else on that row, every
+    // collapsed instance rendered as a bare (i) floating with no adjacent
+    // label: the "odd gap below WordNet / FSRS", the "too many (i) buttons"
+    // and the unexplained rhythm breaks throughout Settings were all this one
+    // shape, repeated ~40 times. A lone icon that toggles unlabelled text is
+    // not discoverable and, once found, is not worth the tap - so a standalone
+    // hint is now just its text, rendered directly as dim body copy: always
+    // visible, no icon, no hidden state, nothing to line up with. This also
+    // covers carSelect's optional [hintText] (it calls this same helper) and
+    // every call below that used to read "add(hint(...))" expecting a toggle -
+    // none of them kept a reference to retoggle it, so nothing else changes.
+    // Prefer the sectionHeader(title, d, hintMsg) overload above when a note
+    // follows a header of its own - it tucks its (i) into that header's row,
+    // where it stays attached to a label instead of floating alone. Required
+    // licence notices (WordNet, FSRS) use the analogous stepLink(...,noticeMsg)
+    // overload below for the same reason - collapsed, but behind an icon that
+    // sits on the labelled link row it belongs to, never alone.
     // ── Colour-blind-safe theme checker (value-add) ─────────────────────────
     // "Keys & Case Colour" is a fixed preset (colorway), not a raw hex, so the
     // WCAG check runs against the same swatch hexes the picker itself shows
@@ -7524,27 +7547,9 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun hint(msg: String, d: Float): View {
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val body = TextView(this).apply {
-            text = msg; textSize = 12.5f; setTextColor(HINT)
-            setPadding(0, (2*d).toInt(), 0, (4*d).toInt())
-            visibility = View.GONE
-        }
-        val toggle = TextView(this).apply {
-            text = "ⓘ"; textSize = 15f; setTextColor(SUB)
-            gravity = Gravity.END
-            setPadding(0, (3*d).toInt(), 0, (3*d).toInt())
-            isClickable = true
-            setOnClickListener {
-                val show = body.visibility != View.VISIBLE
-                body.visibility = if (show) View.VISIBLE else View.GONE
-                setTextColor(if (show) ACCENT else SUB)
-            }
-        }
-        col.addView(toggle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        col.addView(body)
-        return col
+    private fun hint(msg: String, d: Float): View = TextView(this).apply {
+        text = msg; textSize = 12.5f; setTextColor(HINT)
+        setPadding(0, (2*d).toInt(), 0, (4*d).toInt())
     }
 
     private fun simpleWatcher(onChange: (String) -> Unit) = object : TextWatcher {

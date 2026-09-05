@@ -71,3 +71,16 @@ test('a word already in the dictionary is never "corrected"', () => {
   logic.CFG.acStrength = 'aggressive';
   assert.equal(logic.correctionFor('the'), null);
 });
+
+test('Object.prototype names never resolve through the TYPO map', () => {
+  // TYPO is a plain object literal; an unguarded TYPO[w] lookup resolves
+  // Object.prototype's own members for a word that shares their name, and
+  // those are functions — truthy, so an unguarded `if(TYPO[w])` falls
+  // through as if it were a real correction. Typing "constructor" must never
+  // hand back the Object constructor function (which the bridge would then
+  // stringify into the user's text as "function Object() { [native code] }").
+  for (const w of ['constructor', 'toString', 'hasOwnProperty', 'valueOf', '__proto__']) {
+    const fix = logic.correctionFor(w);
+    assert.notEqual(typeof fix, 'function');
+  }
+});

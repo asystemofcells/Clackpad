@@ -99,22 +99,9 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     // ── static key data, ported from keyboard.html ───────────────────────
     private companion object {
-        /** keyboard.html LAYOUTS. */
-        val LAYOUTS = mapOf(
-            "qwerty"  to arrayOf("qwertyuiop", "asdfghjkl", "zxcvbnm"),
-            "qwertz"  to arrayOf("qwertzuiop", "asdfghjkl", "yxcvbnm"),
-            "azerty"  to arrayOf("azertyuiop", "qsdfghjkl", "wxcvbnm"),
-            "dvorak"  to arrayOf("pyfgcrlwvz", "aoeuidhtn", "qjkxbms"),
-            "colemak" to arrayOf("qwfpgjluyo", "arstdhnei", "zxcvbkm")
-        )
-        /** keyboard.html's altTables — the small corner hints printed on the letter
-         *  keys, which are also what a long press types. Indexed by POSITION in the
-         *  row, so a non-QWERTY layout keeps 1-0 across the top row. */
-        val ALT_ROWS = arrayOf(
-            "1234567890".map { it.toString() },
-            "@#\$_&-+()/".map { it.toString() },
-            listOf("*", "\"", "'", "!", ":", ";", "?")
-        )
+        /** keyboard.html LAYOUTS and its positional altTables now live in
+         *  [KeyLayouts] — the single source of truth also covered by
+         *  KeyLayoutsTest.kt — rather than a second private copy here. */
         /** keyboard.html SYM_SLOTS, laid onto the same three rows. */
         val SYM_ROWS = arrayOf(
             listOf("@", "#", "$", "&", "-", "+", "=", "(", ")", "/"),
@@ -265,7 +252,8 @@ class NativeKeyboardView @JvmOverloads constructor(
         colorway    = p.getString("colorway", "black") ?: "black"
         keyStyle    = KbConfig.keyStyle(p)
         legendStyle = KbConfig.legendStyle(p)
-        layoutName  = (p.getString("layout", "qwerty") ?: "qwerty").let { if (LAYOUTS.containsKey(it)) it else "qwerty" }
+        layoutName  = (p.getString(KeyLayouts.PREF_KEY, KeyLayouts.DEFAULT_LAYOUT) ?: KeyLayouts.DEFAULT_LAYOUT)
+            .let { if (KeyLayouts.LAYOUTS.containsKey(it)) it else KeyLayouts.DEFAULT_LAYOUT }
         ortho       = KbConfig.layoutGeometry(p) == "ortho"
         keyHMul     = p.getFloat("key_h", 1.2f).coerceIn(0.8f, 1.8f)
         capSize     = p.getFloat("cap_size", 1.0f).coerceIn(0.75f, 1.15f)
@@ -510,7 +498,8 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
 
         val rows: Array<List<String>> = if (symLayer) SYM_ROWS
-            else (LAYOUTS[layoutName] ?: LAYOUTS.getValue("qwerty")).map { r -> r.map { it.toString() } }.toTypedArray()
+            else KeyLayouts.forName(layoutName).rows()
+                .map { r -> r.map { it.lowercase() } }.toTypedArray()
 
         // Row 1 — ten keys, edge to edge.
         rows[0].forEachIndexed { i, ch ->
@@ -545,7 +534,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  positional alt table. */
     private fun altAt(row: Int, idx: Int): String? {
         if (symLayer) return SYM_VAR[SYM_ROWS[row].getOrNull(idx) ?: return null]
-        return ALT_ROWS[row].getOrNull(idx)
+        return KeyLayouts.altFor(row, idx)
     }
 
     private fun shiftGlyph(): String = if (shiftState == SHIFT_LOCKED) "⇪" else "⇧"
