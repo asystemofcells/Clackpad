@@ -26,8 +26,20 @@ import dev.aarso.crashrecovery.CrashRecovery
  * the process stayed perfectly alive. That half is the health ledger's job; see
  * HorizKeebService.recordKeyboardHealth and SettingsActivity.healthCard.
  *
- * Nothing here can throw: install() is runCatching-guarded so a failure to arm the
- * safety net can never itself become the crash. An Application.onCreate that
+ * POST-MORTEM P1 — and it would not have caught the death the owner hit either.
+ * CrashRecovery.captureExitDeath accepts REASON_CRASH_NATIVE, REASON_ANR and
+ * REASON_CRASH only; it says so in its own kdoc, and ignoring background
+ * low-memory kills is the right default for a generic app. An IME is not a
+ * generic app: it hosts a WebView plus a renderer process, which makes it a fat
+ * target for the low-memory killer, and REASON_LOW_MEMORY / REASON_SIGNALED
+ * carries no throwable for the handler above to see. That death produced exactly
+ * what was reported — the keyboard gone, the recovery screen absent, the health
+ * card silent. [KeyboardPostMortem.recordPreviousDeath] is the third leg: it runs
+ * here, on the next process start, and turns such a death into the same
+ * `kb_health_*` record the Settings card already knows how to read.
+ *
+ * Nothing here can throw: every call is runCatching-guarded so a failure to arm
+ * the safety net can never itself become the crash. An Application.onCreate that
  * throws takes down every component in the process, including the keyboard.
  */
 class ClackpadApp : android.app.Application() {
@@ -35,5 +47,13 @@ class ClackpadApp : android.app.Application() {
         super.onCreate()
         runCatching { CrashRecovery.install(this, appLabel = "Clackpad") }
             .onFailure { android.util.Log.e("Clackpad", "CrashRecovery.install failed", it) }
+        // POST-MORTEM P1 — before anything else can run, ask the OS what killed us
+        // last time. Cheap: with no liveness stamp (the ordinary case) it returns
+        // after a single prefs read, without touching ActivityManager at all.
+        // Synchronous on purpose — SettingsActivity builds its health card during
+        // this same launch, and the whole point is that the user who opens the app
+        // after a death finds the explanation already there.
+        runCatching { KeyboardPostMortem.recordPreviousDeath(this) }
+            .onFailure { android.util.Log.e("Clackpad", "post-mortem recording failed", it) }
     }
 }

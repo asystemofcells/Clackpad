@@ -126,6 +126,129 @@ class KeyboardHealthTest {
         )
     }
 
+    // ── POST-MORTEM P1: a death recorded by the OS, judged here ───────────
+    //
+    // Same asymmetry as everything above. Android reaps idle app processes all
+    // day and none of it is news; the ONE thing that is, is a process killed
+    // while the keyboard was on screen. These tests are the argument that this
+    // cannot be confused with the other thing.
+
+    /** The happy-path arguments, so each test below varies exactly one thing. */
+    private fun news(
+        reason: String = "died_low_memory",
+        exitMs: Long = NOW - HOUR,
+        exitPid: Int = 4242,
+        exitImportance: Int = 100,
+        livePid: Int = 4242,
+        liveMs: Long = NOW - 2 * HOUR,
+        seenMs: Long = 0L,
+        nowMs: Long = NOW,
+    ) = KeyboardHealth.postMortemIsNews(
+        reason, exitMs, exitPid, exitImportance, livePid, liveMs, seenMs, nowMs)
+
+    @Test
+    fun `a process killed with the keyboard on screen is news`() {
+        assertTrue(news())
+    }
+
+    @Test
+    fun `a death with no liveness stamp is never news`() {
+        // No stamp = the last process either never showed a keyboard or took it
+        // down cleanly. This is the ordinary background reap, and it is silent.
+        assertFalse(news(livePid = 0))
+        assertFalse(news(livePid = -1))
+    }
+
+    @Test
+    fun `some other process of ours dying is not our keyboard dying`() {
+        assertFalse(news(exitPid = 9999))
+    }
+
+    @Test
+    fun `a background or cached process was not one the user was looking at`() {
+        // IMPORTANCE_SERVICE (300) and IMPORTANCE_CACHED (400) are what an idle
+        // IME process is when the OS reclaims it.
+        assertFalse(news(exitImportance = 300))
+        assertFalse(news(exitImportance = 400))
+        // The ceiling itself, and everything visible below it, still counts.
+        assertTrue(news(exitImportance = KeyboardHealth.POST_MORTEM_IMPORTANCE_CEILING))
+        assertTrue(news(exitImportance = 125))
+        // A platform that recorded no importance at all is not evidence against
+        // the pid match, which is the real discriminator.
+        assertTrue(news(exitImportance = 0))
+    }
+
+    @Test
+    fun `a death we have no wording for stays unreported`() {
+        assertFalse(news(reason = ""))
+        assertFalse(news(reason = "   "))
+    }
+
+    @Test
+    fun `each death is reported exactly once`() {
+        val exit = NOW - HOUR
+        assertTrue(news(exitMs = exit, seenMs = 0L))
+        assertFalse("re-reported the death the watermark already covers",
+            news(exitMs = exit, seenMs = exit))
+        assertFalse(news(exitMs = exit, seenMs = exit + 1))
+        // A NEWER death after the watermark is still news.
+        assertTrue(news(exitMs = exit + 1, seenMs = exit))
+    }
+
+    @Test
+    fun `an old death is history, not news`() {
+        // liveMs moves with the death: the keyboard went up an hour before it.
+        fun aged(h: Long) = news(exitMs = NOW - h * HOUR, liveMs = NOW - (h + 1) * HOUR)
+        assertTrue(aged(47))
+        assertTrue(aged(48))
+        assertFalse(aged(49))
+        assertFalse(aged(30 * 24))
+    }
+
+    @Test
+    fun `a clock that moved backwards never produces a card that cannot age out`() {
+        // Same guard, same reason, as shouldShow's negative-age clause.
+        assertFalse(news(exitMs = NOW + HOUR))
+    }
+
+    @Test
+    fun `a death that predates the keyboard going up is incoherent and silent`() {
+        val live = NOW - HOUR
+        assertFalse(news(exitMs = live - 5 * HOUR, liveMs = live))
+        // Within the slack, the pair is just clock jitter and still counts.
+        assertTrue(news(exitMs = live - KeyboardHealth.POST_MORTEM_CLOCK_SLACK_MS / 2, liveMs = live))
+        // liveMs unknown (0) puts no constraint on the exit at all.
+        assertTrue(news(exitMs = NOW - HOUR, liveMs = 0L))
+    }
+
+    @Test
+    fun `a recorded death always has a sentence and always shows`() {
+        // The two halves have to agree: anything postMortemIsNews accepts gets
+        // written to kb_health_last_*, so shouldShow must then be willing to
+        // display it and sentenceFor must have real wording for it.
+        val generic = KeyboardHealth.sentenceFor("something_nobody_has_written_yet")
+        val codes = listOf(
+            "died_low_memory", "died_signal", "died_native_crash", "died_anr",
+            "died_resource_limit", "died_crash", "died_system_kill",
+        )
+        codes.forEach { r ->
+            val exit = NOW - HOUR
+            assertTrue(r, news(reason = r, exitMs = exit))
+            assertTrue(r, KeyboardHealth.shouldShow(exit, 0L, NOW, r))
+            assertFalse("no specific wording for '$r'", KeyboardHealth.sentenceFor(r) == generic)
+        }
+    }
+
+    @Test
+    fun `an unrecognised death code still says the keyboard disappeared`() {
+        // Not the generic "ran into a problem and recovered" sentence: a process
+        // that was killed did not recover, and saying so would be a lie.
+        val generic = KeyboardHealth.sentenceFor("something_nobody_has_written_yet")
+        val s = KeyboardHealth.sentenceFor("died_something_new")
+        assertFalse(s, s == generic)
+        assertTrue(s, s.contains("disappeared"))
+    }
+
     // ── it must say something a human can act on ──────────────────────────
 
     @Test
@@ -151,6 +274,10 @@ class KeyboardHealthTest {
             "renderer_rebuild_failed", "webview_build_failed",
             "config_change_failed", "create_input_view_failed",
             "populate_tail_failed", "config_build_failed", "float_build_failed",
+            // POST-MORTEM P3 — the last-resort surface and the nowhere-to-draw
+            // case, plus the onStartInputView reason that was recorded from the
+            // very first version of the lifeboat and never had wording.
+            "start_input_view_failed", "emergency_keyboard", "no_input_container",
         )
         reasons.forEach { r ->
             assertFalse("no specific wording for '$r'", KeyboardHealth.sentenceFor(r) == generic)

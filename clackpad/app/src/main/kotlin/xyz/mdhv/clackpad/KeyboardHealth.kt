@@ -19,6 +19,30 @@ object KeyboardHealth {
     const val WINDOW_MS = 48L * 60 * 60 * 1000
 
     /**
+     * POST-MORTEM P1 — the importance ceiling a dead process has to have been
+     * under for its death to count as "the user watched the keyboard vanish".
+     *
+     * Mirrors `ActivityManager.RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE`
+     * (230), which sits below IMPORTANCE_SERVICE (300) and IMPORTANCE_CACHED
+     * (400) — the two buckets that describe an idle IME process being reaped in
+     * the background, which happens constantly, is correct, and is invisible to
+     * the user because the next field focus just starts it again.
+     *
+     * A literal rather than the platform constant because this file takes no
+     * Android types (see the class kdoc); [KeyboardPostMortem] is where the real
+     * constants are read.
+     */
+    const val POST_MORTEM_IMPORTANCE_CEILING = 230
+
+    /**
+     * How far the recorded death may precede the moment the keyboard was stamped
+     * on screen before we call the pair incoherent. Only a clock that moved
+     * backwards mid-session can produce that, and a nonsense pair is a reason to
+     * say nothing rather than to guess.
+     */
+    const val POST_MORTEM_CLOCK_SLACK_MS = 60L * 1000
+
+    /**
      * Should the card be shown at all?
      *
      * Every clause is a way of saying "no" — the default answer is silence, and a
@@ -73,6 +97,61 @@ object KeyboardHealth {
     }
 
     /**
+     * POST-MORTEM P1 — should a recorded process death become a health record?
+     *
+     * The counterpart of [shouldShow] for deaths the IME could not report itself
+     * because it was killed outright. Same asymmetry, same default: every clause
+     * is a way of saying "no". Android reaps idle app processes constantly and
+     * correctly, and a user whose keyboard is fine must never be told it died.
+     *
+     * The load-bearing clause is [exitPid] == [livePid]. [KeyboardPostMortem]
+     * stamps this process's pid while the input view is on screen and removes it
+     * SYNCHRONOUSLY on a clean teardown, so a stamp that outlived its process
+     * proves that process never ran its teardown — it was killed with the keyboard
+     * up. That is not an inference about memory pressure or importance; it is the
+     * literal thing the user reported.
+     *
+     * @param reason the mapped `died_*` code, blank/absent for a death we do not report.
+     * @param exitMs `ApplicationExitInfo.getTimestamp` — when the process died.
+     * @param exitPid `ApplicationExitInfo.getPid`.
+     * @param exitImportance `ApplicationExitInfo.getImportance`; see
+     *        [POST_MORTEM_IMPORTANCE_CEILING].
+     * @param livePid the stamped pid, 0 when nothing was stamped.
+     * @param liveMs when that pid put the keyboard on screen, 0 when unknown.
+     * @param seenMs watermark — the newest exit already turned into a record.
+     * @param nowMs current wall clock.
+     */
+    fun postMortemIsNews(
+        reason: String,
+        exitMs: Long,
+        exitPid: Int,
+        exitImportance: Int,
+        livePid: Int,
+        liveMs: Long,
+        seenMs: Long,
+        nowMs: Long,
+    ): Boolean {
+        if (reason.isBlank()) return false          // a death we are not willing to describe
+        if (livePid <= 0) return false              // the keyboard was not on screen
+        if (exitPid != livePid) return false        // some OTHER process of ours died
+        if (exitMs <= seenMs) return false          // already reported once; never twice
+        val age = nowMs - exitMs
+        // Out of window in EITHER direction. Negative means the clock moved
+        // backwards; a card that can never age out is the nag this package exists
+        // to avoid, and the same guard is why [shouldShow] rejects a future lastMs.
+        if (age < 0 || age > WINDOW_MS) return false
+        // The death cannot meaningfully predate the keyboard going up. Only a clock
+        // change can produce that pair, and a nonsense pair earns silence.
+        if (liveMs > 0L && exitMs < liveMs - POST_MORTEM_CLOCK_SLACK_MS) return false
+        // Belt to the pid's braces: a process the OS considered background/cached
+        // at the moment it died was not one the user was looking at. Values at or
+        // below zero mean the platform recorded no importance at all, which is not
+        // evidence against the pid match, so they pass.
+        if (exitImportance > POST_MORTEM_IMPORTANCE_CEILING) return false
+        return true
+    }
+
+    /**
      * Plain language, no jargon, no reason codes: what the user SAW, and what
      * Clackpad did about it — the only two things they can act on.
      *
@@ -81,6 +160,31 @@ object KeyboardHealth {
      * sentence instead of the generic fallback.
      */
     fun sentenceFor(reason: String): String = when {
+        // ── POST-MORTEM P1: the process was killed with the keyboard on screen.
+        // Written for the one question the user actually asked — "why did my
+        // keyboard disappear and why did nothing tell me?" — so each of these
+        // says what killed it and, where the user can do anything at all, what.
+        // Listed before the js_* cases only for readability; the codes cannot
+        // collide.
+        reason == "died_low_memory" ->
+            "Your phone ran out of memory and Android shut Clackpad down while the keyboard was on screen. Closing a few apps makes this less likely."
+        reason == "died_signal" ->
+            "Android shut Clackpad down while the keyboard was on screen, usually to reclaim memory for another app."
+        reason == "died_native_crash" ->
+            "The keyboard's display engine crashed and took Clackpad down with it."
+        reason == "died_anr" ->
+            "The keyboard stopped responding and Android closed it."
+        reason == "died_resource_limit" ->
+            "Android closed Clackpad for using too much memory or battery while the keyboard was on screen."
+        reason == "died_crash" ->
+            "Clackpad hit an error and closed while the keyboard was on screen."
+        reason == "died_system_kill" ->
+            "Android closed Clackpad while the keyboard was on screen."
+        // A death shape nobody has written wording for yet still gets the one
+        // fact that matters, rather than the generic "recovered" sentence — which
+        // would be a lie, because it did not recover.
+        reason.startsWith("died_") ->
+            "Clackpad closed while the keyboard was on screen, so the keyboard disappeared."
         reason.startsWith("js_build_failed_landport") ->
             "The landscape keyboard failed to draw, so Clackpad switched to the simple keyboard."
         reason.startsWith("js_build_failed_port") ->
@@ -96,6 +200,15 @@ object KeyboardHealth {
             "Clackpad could not start its keyboard view and switched to the simple keyboard."
         reason == "config_change_failed" || reason == "create_input_view_failed" ->
             "The keyboard failed to rebuild (this usually happens on rotation) and switched to the simple keyboard."
+        reason == "start_input_view_failed" ->
+            "The keyboard failed to build when you tapped a text field, so Clackpad switched to the simple keyboard."
+        // POST-MORTEM P3 — the floor. Recorded only when the ordinary lifeboat
+        // could not be put in the water either, which used to mean an empty input
+        // view and no way to type at all.
+        reason == "emergency_keyboard" ->
+            "Clackpad could not build any keyboard, so it showed a basic emergency one."
+        reason == "no_input_container" ->
+            "Clackpad had nowhere to draw a keyboard and could not show one."
         reason == "float_build_failed" ->
             "Floating mode kept failing to start, so Clackpad turned it off and went back to the docked keyboard."
         reason == "config_build_failed" ->

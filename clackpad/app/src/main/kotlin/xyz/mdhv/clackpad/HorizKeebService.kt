@@ -3258,12 +3258,27 @@ class HorizKeebService : InputMethodService() {
         // exists to avoid.
         if (reason != "manual_setting") recordKeyboardHealth(reason)
         usingFallback = true
+        // The lifeboat outranks the native keyboard as well as the WebView: a
+        // renderer-crash / "use simple keyboard" path must land on the surface
+        // with the fewest moving parts, not the newest one.
+        usingNative = false
+        nativeView = null
         hideOverlay()
         // Any existing docked WebView is either absent or presumed broken — drop it.
         // FIX-CRASHES F7 — detach before destroy (see [retireWebView]).
         retireWebView(mainView)
         mainView = null
-        val c = rootContainer ?: return
+        val c = rootContainer ?: run {
+            // POST-MORTEM P3 — this used to be a bare `?: return`: the lifeboat was
+            // asked for, silently was not launched, and nothing anywhere recorded
+            // that. There is genuinely nothing to draw into here (the container is
+            // whatever onCreateInputView returned, and it has not run yet), so the
+            // only honest thing left is to say so — onCreateInputView's own floor
+            // covers the drawing half.
+            android.util.Log.e("Clackpad", "fallback keyboard requested with no input container ($reason)")
+            recordKeyboardHealth("no_input_container")
+            return
+        }
         // P8 — MANDATORY, and the single most important line in the floating
         // teardown matrix. Without it the lifeboat renders inside a still-
         // full-height IME window whose touchable region still points at a
@@ -3276,6 +3291,17 @@ class HorizKeebService : InputMethodService() {
         builtFloat = false
         floatWindowPx = 0
         c.removeAllViews()
+        // POST-MORTEM P3 — GUARDED, and the guard is the point. Between the
+        // removeAllViews() above and the addView() below the container is EMPTY,
+        // and every step in between can throw: constructing a FallbackKeyboardView
+        // allocates ~40 Buttons (an OOM on the one path most likely to be taken
+        // BECAUSE memory just ran out is not hypothetical), fieldActionName reads
+        // an EditorInfo, addView measures. A throw here escaped into callers that
+        // log it and move on, leaving a zero-height input view — NO KEYBOARD AT
+        // ALL, which is precisely the outcome the lifeboat exists to prevent, and
+        // one of the ways a user can end up unable to type anywhere on the phone.
+        // The failure now lands on [installLastResortKeyboard] instead of on them.
+        val attached = runCatching {
         val view = fallbackView ?: FallbackKeyboardView(this).also {
             it.listener = fallbackListener
             fallbackView = it
@@ -3295,12 +3321,93 @@ class HorizKeebService : InputMethodService() {
         }
         c.addView(view, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }.onFailure {
+            android.util.Log.e("Clackpad", "fallback keyboard failed to attach ($reason)", it)
+            // A half-attached view is worse than none: clear the slate so the
+            // last-resort surface below is the only thing in the container.
+            runCatching { c.removeAllViews() }
+        }.isSuccess
+        if (!attached || c.childCount == 0) installLastResortKeyboard(c)
         // P8 — shrink the window back to WRAP_CONTENT. Synchronously (closes the
         // one-frame window in which super()'s insets would report a full-screen
         // IME) AND posted (in case the container's LayoutParams are replaced
         // during this attach).
         applyWindowGeometry()
         post("attachInputView:applyWindowGeometry") { applyWindowGeometry() }
+    }
+
+    /**
+     * POST-MORTEM P3 — THE FLOOR. There must always be a typeable surface.
+     *
+     * The service's recovery ladder was: real keyboard -> pure-Kotlin lifeboat ->
+     * nothing. That last rung is not a rung. Three call sites already read
+     * `runCatching { activateFallbackKeyboard(...) }.onFailure { Log.e("fallback
+     * keyboard also failed") }` and then simply carried on, and
+     * [onCreateInputView]'s own comment conceded the outcome out loud: "if even
+     * that fails, an empty container still beats taking the process down". For an
+     * IME it does not — an empty input view is a phone the user cannot type on
+     * anywhere, which is what "didn't open again, nothing" looks like from the
+     * outside, and the retry it hopes for (`onStartInputView` re-entering
+     * populateInputView) fires on the next FIELD FOCUS, which the user cannot
+     * perform without a keyboard.
+     *
+     * So: one more rung, and it holds nothing back. First a FRESH
+     * FallbackKeyboardView — fresh deliberately, because if we are here the cached
+     * one is a prime suspect. If even that cannot be built (an OOM is the likely
+     * reason we are on this path at all), a single TextView, which allocates
+     * almost nothing and gives the user the one action that always works: open the
+     * system keyboard picker and switch to another IME. A way out beats a black
+     * bar.
+     *
+     * Never throws. Records `emergency_keyboard` so the Settings health card can
+     * say this happened — that path used to leave no trace whatsoever.
+     */
+    private fun installLastResortKeyboard(c: FrameLayout) {
+        android.util.Log.e("Clackpad", "installing the last-resort keyboard surface")
+        recordKeyboardHealth("emergency_keyboard")
+        val ok = runCatching {
+            val fresh = FallbackKeyboardView(this)
+            fresh.listener = fallbackListener
+            fallbackView = fresh
+            usingFallback = true
+            fresh.setBanner("Clackpad could not start normally — tap to try again.", clickable = true)
+            c.addView(fresh, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }.onFailure {
+            android.util.Log.e("Clackpad", "last-resort fallback keyboard failed too", it)
+            runCatching { c.removeAllViews() }
+        }.isSuccess
+        if (ok && c.childCount > 0) return
+        // The absolute floor: no grid, no keys, just an escape hatch and an
+        // explanation. A fixed height so the IME window is never zero-tall —
+        // a WRAP_CONTENT container with nothing measurable in it is invisible,
+        // which is the failure state, not the fix.
+        runCatching {
+            usingFallback = true
+            val msg = android.widget.TextView(this).apply {
+                text = "Clackpad could not start. Tap here to switch keyboards."
+                gravity = Gravity.CENTER
+                textSize = 15f
+                setTextColor(Color.parseColor("#000000"))
+                setBackgroundColor(Color.parseColor("#FFD54F"))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    // showInputMethodPicker() is the honest option: it lets the
+                    // user pick ANY installed keyboard, including this one again.
+                    // switchToNextInputMethod() is the fallback for the (rare)
+                    // devices/policies where the picker will not open.
+                    val shown = runCatching {
+                        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                            .showInputMethodPicker()
+                    }.isSuccess
+                    if (!shown) runCatching { switchToNextInputMethod(false) }
+                }
+            }
+            val d = resources.displayMetrics.density
+            c.addView(msg, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, (96 * d).toInt()))
+        }.onFailure { android.util.Log.e("Clackpad", "even the escape hatch failed", it) }
     }
 
     // ──────────────────────────────────────────────
@@ -3390,11 +3497,34 @@ class HorizKeebService : InputMethodService() {
     }
 
     /**
+     * POST-MORTEM P4 — has the WebView currently in [mainView] EVER reported that
+     * it drew something?
+     *
+     * The hole this closes, which was a permanent blank keyboard with no route
+     * out. The watchdog is armed only from [populateInputView], and
+     * [onStartInputView] skips populateInputView entirely on its reuse path
+     * (mainView non-null, orientation unchanged) — that reuse is deliberate, it is
+     * what stops a rebuild flash on every "press send" restart. So: build a
+     * keyboard that renders nothing, then dismiss it before READY_TIMEOUT_MS
+     * (onFinishInputView/onWindowHidden call cancelReadyWatchdog, correctly — a
+     * page hidden before it could report must not be condemned). At the next field
+     * focus the reuse gate is satisfied by that same never-drawn WebView, no
+     * watchdog is armed, and the ladder that ends at the lifeboat is never
+     * climbed. The user gets a blank bar at every focus, forever, and — before the
+     * post-mortem work — nothing recorded a thing.
+     *
+     * Cleared on every arming (a rebuilt page has to prove itself again) and set
+     * in [onKeyboardReported]. Main thread only, like the rest of the probe state.
+     */
+    private var readyConfirmed = false
+
+    /**
      * Start (or restart) the readiness probe for a WebView keyboard that was just
      * built. Cheap and idempotent; safe to call on every rebuild.
      */
     private fun armReadyWatchdog() {
         handler.removeCallbacks(readyWatchdog)
+        readyConfirmed = false
         readyProbeToken = android.os.SystemClock.elapsedRealtime()
         handler.postDelayed(readyWatchdog, READY_TIMEOUT_MS)
     }
@@ -3413,6 +3543,10 @@ class HorizKeebService : InputMethodService() {
 
     /** The renderer said it has drawn a keyboard. Main thread (posted by the bridge). */
     private fun onKeyboardReported(mode: String) {
+        // POST-MORTEM P4 — set BEFORE the early return, deliberately. A late or
+        // duplicate report is still proof this page draws, and the reuse-path
+        // re-arm below keys off exactly that proof.
+        readyConfirmed = true
         if (readyProbeToken == 0L) return   // nothing armed: a late or duplicate report
         val tookMs = android.os.SystemClock.elapsedRealtime() - readyProbeToken
         cancelReadyWatchdog()
@@ -3501,6 +3635,150 @@ class HorizKeebService : InputMethodService() {
         android.util.Log.e("Clackpad", "keyboard never reported ready after a rebuild; dropping to the simple keyboard")
         runCatching { activateFallbackKeyboard("js_never_reported_ready") }
             .onFailure { android.util.Log.e("Clackpad", "fallback keyboard also failed", it) }
+    }
+
+    // ──────────────────────────────────────────────
+    // Stage 1 — native (WebView-free) keyboard, behind the "native_keyboard"
+    // pref (Settings ▸ Advanced ▸ "Native keyboard (beta)"), default OFF.
+    //
+    // This is the FallbackKeyboardView contract grown into a real typing
+    // surface: [NativeKeyboardView] draws itself on one Canvas and reports
+    // intent; everything with a consequence — the InputConnection, the
+    // EditorInfo, haptics, key sounds, the dictionary — stays here, exactly as
+    // it does for the lifeboat. When the pref is off not one line of this runs
+    // and the WebView path below is untouched.
+    // ──────────────────────────────────────────────
+
+    /** True while the native Kotlin keyboard (not the WebView, not the lifeboat)
+     *  is showing. Mutually exclusive with [usingFallback]. */
+    private var usingNative = false
+    private var nativeView: NativeKeyboardView? = null
+    /** Bumped per suggestion request so a slow lookup can never overwrite the
+     *  strip with results for a prefix the user has already typed past. */
+    private var nativeSuggestGen = 0
+    private var nativeSuggestExec: java.util.concurrent.ExecutorService? = null
+
+    private fun nativeSuggestExecutor(): java.util.concurrent.ExecutorService =
+        nativeSuggestExec ?: java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "clackpad-suggest").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 }
+        }.also { nativeSuggestExec = it }
+
+    /** Commit one character the way [AndroidBridge.typeKey] does: digits and
+     *  letters go out as a real KeyEvent so OTP / PIN boxes that auto-advance on
+     *  keydown actually move on, everything else is a plain commit. Shared with
+     *  the native keyboard so both surfaces behave identically in those fields. */
+    private fun emitCharToField(ch: String) {
+        val ic = currentInputConnection ?: return
+        val c = ch.firstOrNull()
+        val code = when (c) {
+            in '0'..'9' -> KeyEvent.KEYCODE_0 + (c!! - '0')
+            in 'a'..'z' -> KeyEvent.KEYCODE_A + (c!! - 'a')
+            in 'A'..'Z' -> KeyEvent.KEYCODE_A + (c!! - 'A')
+            else -> 0
+        }
+        if (ch.length == 1 && code != 0) {
+            val meta = if (c in 'A'..'Z') KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+            val t = android.os.SystemClock.uptimeMillis()
+            ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
+            ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+        } else {
+            ic.commitText(ch, 1)
+        }
+    }
+
+    // P8.1 — like the fallback listener above, the native keyboard deliberately
+    // does NOT feed the recovery buffer: the viewing UI for it lives in the very
+    // WebView tools panel this surface exists to avoid. Every path here calls
+    // clearAuthored() for the same reason the lifeboat does — a ledger nobody
+    // updates would keep describing a caret that native typing has since moved.
+    private val nativeListener = object : NativeKeyboardListener {
+        override fun onChar(ch: String) {
+            lastSelfEditMs = System.currentTimeMillis()
+            emitCharToField(ch)
+            clearAuthored()
+        }
+        override fun onBackspace() {
+            lastSelfEditMs = System.currentTimeMillis()
+            val ic = currentInputConnection ?: return
+            val sel = ic.getSelectedText(0)
+            if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
+            else ic.deleteSurroundingText(1, 0)
+            clearAuthored()
+        }
+        override fun onEnter() {
+            lastSelfEditMs = System.currentTimeMillis()
+            performEnter()
+            clearAuthored()
+        }
+        override fun onSuggestionPicked(word: String, replacing: String) {
+            lastSelfEditMs = System.currentTimeMillis()
+            val ic = currentInputConnection ?: return
+            ic.beginBatchEdit()
+            if (replacing.isNotEmpty()) ic.deleteSurroundingText(replacing.length, 0)
+            ic.commitText("$word ", 1)
+            ic.endBatchEdit()
+            clearAuthored()
+        }
+        override fun onPrefixChanged(prefix: String) {
+            val gen = ++nativeSuggestGen
+            // P2.1 — no completions in password / no-personalized-learning /
+            // force-incognito fields, the same gate the WebView strip honours.
+            if (prefix.isEmpty() || currentPrivateMode || isSensitiveField(currentInputEditorInfo)) {
+                nativeView?.setSuggestions(emptyList())
+                return
+            }
+            val extras = NativeSuggest.userWords(prefs())
+            runCatching {
+                nativeSuggestExecutor().execute {
+                    val out = runCatching {
+                        NativeSuggest.suggest(this@HorizKeebService, prefix, 3, extras)
+                    }.getOrDefault(emptyList())
+                    handler.post { if (gen == nativeSuggestGen) nativeView?.setSuggestions(out) }
+                }
+            }
+        }
+        override fun onFeedback(type: String) = doVibrate(type)
+    }
+
+    /**
+     * Show the native Kotlin keyboard in place of the WebView. Mirrors
+     * [activateFallbackKeyboard]'s teardown exactly — including the P8 float
+     * reset, which is the difference between "a new keyboard appeared" and
+     * "a visible but untappable window" — then attaches the view and lets the
+     * container wrap it.
+     */
+    private fun activateNativeKeyboard() {
+        usingNative = true
+        usingFallback = false
+        hideOverlay()
+        mainView?.let { v -> runCatching { v.destroy() } }
+        mainView = null
+        lastPushedCfg = null
+        val c = rootContainer ?: return
+        // P8 — see activateFallbackKeyboard: reset BEFORE removeAllViews() so
+        // onComputeInsets can never publish a region for a dead float frame.
+        floatActive = false
+        floatFrame = null
+        floatChrome = null
+        builtFloat = false
+        floatWindowPx = 0
+        c.removeAllViews()
+        val view = nativeView ?: NativeKeyboardView(this).also {
+            it.listener = nativeListener
+            nativeView = it
+        }
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.applyPrefs(prefs())
+        view.enterLabel = fieldActionName(currentInputEditorInfo)
+        view.onFieldStart()
+        c.addView(view, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        builtLandscape = isLandscape()
+        // Pay the ~119k-word dictionary read now, off the main thread, so the
+        // very first typed letter doesn't wait on an asset load.
+        runCatching { nativeSuggestExecutor().execute { NativeSuggest.ensureLoaded(this) } }
+        applyWindowGeometry()
+        handler.post { applyWindowGeometry() }
     }
 
     // ──────────────────────────────────────────────
@@ -5114,15 +5392,21 @@ class HorizKeebService : InputMethodService() {
         // FIX-CRASHES F3d — the hard contract of this method is that it returns a
         // container, always. A throw escaping here is an uncaught exception on the
         // main looper during IME window creation, i.e. the keyboard simply never
-        // appears and the process may die. Nothing below the fallback is allowed
-        // to be the last word: if even that fails, an empty container still beats
-        // taking the process down, because onStartInputView re-enters
-        // populateInputView() at the next field focus and can heal.
+        // appears and the process may die.
         runCatching { populateInputView() }.onFailure {
             android.util.Log.e("Clackpad", "populateInputView failed during onCreateInputView", it)
             runCatching { activateFallbackKeyboard("create_input_view_failed") }
                 .onFailure { e -> android.util.Log.e("Clackpad", "fallback keyboard also failed", e) }
         }
+        // POST-MORTEM P3 — and the contract is stronger than "returns a container":
+        // it returns a container the user can TYPE ON. This line replaces the old
+        // concession that "if even that fails, an empty container still beats
+        // taking the process down, because onStartInputView re-enters
+        // populateInputView() at the next field focus and can heal" — which quietly
+        // assumed the user could produce another field focus, and they cannot,
+        // because focusing a field is what shows the keyboard they no longer have.
+        // An empty input view is the "nothing at all" state; it never ships again.
+        if (c.childCount == 0) installLastResortKeyboard(c)
         return c
     }
 
@@ -5163,7 +5447,18 @@ class HorizKeebService : InputMethodService() {
             activateFallbackKeyboard("manual_setting")
             return
         }
+        // Settings → Advanced → "Native keyboard (beta)": the pure-Kotlin/Canvas
+        // typing surface. Checked AFTER the two lifeboat gates above (a crashed
+        // renderer or an explicit "use simple keyboard" must still land on the
+        // simplest possible surface) and BEFORE any WebView is built, so with the
+        // pref on nothing here ever creates one.
+        if (prefs().getBoolean("native_keyboard", false)) {
+            activateNativeKeyboard()
+            return
+        }
         usingFallback = false
+        usingNative = false
+        nativeView = null
         // Destroy the outgoing WebView (live JS + a live bridge holding a
         // reference to this service) instead of leaking one per rotation/re-dock.
         // Adopted from the parallel line of work at merge time — this path
@@ -5669,6 +5964,18 @@ class HorizKeebService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // POST-MORTEM P1 — the black box arms here: from now until a clean
+        // teardown, this process is on the record as having the keyboard on
+        // screen. If it is killed instead (low memory, a native crash in the
+        // renderer, an ANR), the stamp outlives it and the NEXT process start
+        // turns that death into a health record the user can read — the one class
+        // of failure that could never write anything for itself, because there is
+        // no code running afterwards to write it.
+        //
+        // One small synchronous write per IME process (see markKeyboardOnScreen's
+        // in-memory latch), not one per field focus, and to its own three-key
+        // prefs file rather than clackpad_prefs. Never throws.
+        KeyboardPostMortem.markKeyboardOnScreen(this)
         // A fresh field focus means the user is back to typing — any earlier
         // manual collapse no longer applies.
         userCollapsedKeyboard = false
@@ -5740,20 +6047,62 @@ class HorizKeebService : InputMethodService() {
         // here is the difference between one bad pref and a keyboard that never
         // appears again. The other four call sites already wrap; this one and
         // onCreateInputView's were the two that did not.
+        //
+        // Stage 1 native keyboard: it has no WebView to reload, so "reuse" here
+        // means re-reading the prefs and the new field's action in place — the
+        // native equivalent of the pushConfig() the WebView branch does below.
+        // A real orientation flip, or the pref having been turned off since,
+        // still goes through the full rebuild. Read through the same runCatching
+        // discipline as the rest of this gate: a wrong-typed pref must not throw
+        // out of the hottest entry point in the service.
+        val nativeWanted = runCatching { prefs().getBoolean("native_keyboard", false) }
+            .getOrElse { false }
         val needsRebuild = runCatching {
             usingFallback || mainView == null ||
-                builtLandscape != isLandscape() || builtFloat != floatWanted()
+                builtLandscape != isLandscape() || builtFloat != floatWanted() ||
+                // Pref flipped ON while a WebView keyboard was already docked: the
+                // gate below would otherwise take the "reuse" branch forever, since
+                // nothing else about the view has changed.
+                nativeWanted
         }.getOrElse {
             android.util.Log.e("Clackpad", "rebuild gate threw; forcing a rebuild", it)
             true
         }
-        if (needsRebuild) {
+        if (usingNative) {
+            val nv = nativeView
+            if (nv == null || builtLandscape != isLandscape() || !nativeWanted) {
+                runCatching { populateInputView() }.onFailure {
+                    android.util.Log.e("Clackpad", "populateInputView failed during onStartInputView", it)
+                    runCatching { activateFallbackKeyboard("start_input_view_failed") }
+                        .onFailure { e -> android.util.Log.e("Clackpad", "fallback keyboard also failed", e) }
+                }
+            } else {
+                runCatching {
+                    nv.applyPrefs(prefs())
+                    nv.enterLabel = fieldActionName(info)
+                    nv.onFieldStart()
+                }.onFailure {
+                    android.util.Log.e("Clackpad", "native keyboard re-apply failed", it)
+                }
+            }
+        } else if (needsRebuild) {
             runCatching { populateInputView() }.onFailure {
                 android.util.Log.e("Clackpad", "populateInputView failed during onStartInputView", it)
                 runCatching { activateFallbackKeyboard("start_input_view_failed") }
                     .onFailure { e -> android.util.Log.e("Clackpad", "fallback keyboard also failed", e) }
             }
         } else {
+            // POST-MORTEM P4 — a reused WebView that has never once reported that
+            // it drew anything is not a keyboard, it is a blank bar, and this is
+            // the only place that can notice. Re-arm the probe so the same ladder
+            // (re-ask -> one rebuild -> lifeboat) runs for it; a page that HAS
+            // reported is left completely alone, which is what keeps the reuse
+            // path free of a rebuild flash. See [readyConfirmed].
+            if (!readyConfirmed && mainView != null && !usingFallback) {
+                android.util.Log.w("Clackpad",
+                    "reusing a keyboard that never reported ready; re-arming the readiness probe")
+                armReadyWatchdog()
+            }
             // Reused view: RE-PUSH the full config first, so any settings changed in
             // Clackpad Config since the keyboard was last shown (rails on/off, colours,
             // extra rows, trackpad spacing, sensitivity, dictionaries…) actually take
@@ -6026,6 +6375,12 @@ class HorizKeebService : InputMethodService() {
         // HEALTH-RECOVERY H1 — the keyboard is going away; a page that never got
         // the chance to report must not be condemned for it.
         cancelReadyWatchdog()
+        // POST-MORTEM P1 — and disarm the black box. This removal is what gives
+        // the stamp its meaning: a stamp found on the next process start can then
+        // ONLY mean "killed with the keyboard up", never "reaped in the background
+        // hours later", which is routine and must never produce a health card.
+        // Synchronous for the same reason (see markKeyboardOffScreen).
+        KeyboardPostMortem.markKeyboardOffScreen(this)
         // P8.1 — `finishingInput` is what disambiguates "the user is LEAVING this
         // field" (true) from "the keyboard was merely hidden, the field still has
         // focus" (false). Until now this parameter was ignored. Only the former is
@@ -6040,6 +6395,7 @@ class HorizKeebService : InputMethodService() {
     override fun onWindowHidden() {
         super.onWindowHidden()
         cancelReadyWatchdog()   // HEALTH-RECOVERY H1 — see onFinishInputView
+        KeyboardPostMortem.markKeyboardOffScreen(this)   // POST-MORTEM P1 — ditto
         hideOverlay()
         stopAmbientGlyph()
         maybeReassertPerpetual()
@@ -6081,6 +6437,9 @@ class HorizKeebService : InputMethodService() {
         // deliberately leaves alone (see [readyProofRunnable]). Nothing may hold this
         // service on the main looper past teardown.
         handler.removeCallbacks(readyProofRunnable)
+        // POST-MORTEM P1 — an orderly teardown is the definition of "not killed
+        // with the keyboard up". Last chance to say so before the process goes.
+        KeyboardPostMortem.markKeyboardOffScreen(this)
         // P2.5b — stop pushing into a WebView that's about to be gone.
         NetworkIndicator.detach()
         // P4.1 — unregister the live screen-reader listeners.
@@ -6106,6 +6465,13 @@ class HorizKeebService : InputMethodService() {
         warmWebView = null
         warmWebViewMode = null
         warmWebViewSide = null
+        // Stage 1 native keyboard: the bundled word list is a process-lifetime
+        // static (~2 MB) and the lookup thread a daemon — neither should outlive
+        // the IME that asked for them.
+        runCatching { nativeSuggestExec?.shutdownNow() }
+        nativeSuggestExec = null
+        nativeView = null
+        NativeSuggest.release()
         super.onDestroy()
     }
 
@@ -6632,7 +6998,7 @@ class HorizKeebService : InputMethodService() {
         runCatching {
             android.util.Log.w("Clackpad", "keyboard health: $reason")
             val p = prefs()
-            p.edit()
+            val e = p.edit()
                 .putString("kb_health_last_reason", reason)
                 .putLong("kb_health_last_ms", System.currentTimeMillis())
                 // Per-reason lifetime tallies. prefInt (not getInt) because a
@@ -6641,7 +7007,24 @@ class HorizKeebService : InputMethodService() {
                 .putInt("kb_health_count_$reason", prefInt(p, "kb_health_count_$reason", 0) + 1)
                 .putInt("kb_health_renderer_crashes", rendererCrashSessionCount)
                 .putInt("kb_health_renderer_oom", rendererOomKillCount)
-                .apply()
+            // POST-MORTEM P2 — DURABILITY, which this ledger quietly did not have.
+            // apply() hands the write to a background thread and returns; a SIGKILL
+            // arriving before that thread flushes loses it completely. The failures
+            // recorded here are exactly the ones a kill tends to follow — a
+            // renderer that has died three times, a WebView that could not be
+            // built, a keyboard that never drew — so "the process survived long
+            // enough to record it" was doing more work in this design than anyone
+            // intended, and a lost write is indistinguishable from the silence the
+            // owner reported.
+            //
+            // commit() is synchronous, so it is chosen per reason rather than
+            // blanket: js_error is a page-level notice that can arrive repeatedly
+            // while the keyboard is perfectly usable, and turning that into a
+            // synchronous disk write on the main thread would trade a rare lost
+            // record for typing jank. Everything else is a degradation the user can
+            // see, happens at most a handful of times, and is worth the few
+            // milliseconds.
+            if (reason == "js_error") e.apply() else e.commit()
         }.onFailure { android.util.Log.e("Clackpad", "recordKeyboardHealth('$reason') failed", it) }
     }
 

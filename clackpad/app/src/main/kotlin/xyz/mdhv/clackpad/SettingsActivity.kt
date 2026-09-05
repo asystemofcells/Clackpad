@@ -722,6 +722,7 @@ class SettingsActivity : Activity() {
         SearchEntry("ai", "Bring your own AI", "Bring Your Own AI", "llm api remote model gpt claude custom rewrite"),
         SearchEntry("ai", "On-device model", "Downloadable On-device Model", "local llm download gemma offline private"),
         SearchEntry("advanced", "Keep keyboard open", "Keep Keyboard Open", "perpetual always show stay dismiss collapse hide never auto-hide"),
+        SearchEntry("advanced", "Native keyboard (beta)", "Native Keyboard (Beta)", "no webview native kotlin canvas crash stability beta experimental reliable"),
         SearchEntry("advanced", "Wordbook Review", "Wordbook Review", "review flashcards spaced repetition srs fsrs wordbook vocabulary daily limit new cards leitner study"),
         SearchEntry("advanced", "Backup and restore", "Backup & Restore", "export import settings save transfer config json"),
         SearchEntry("advanced", "Clackpad Pro", "Clackpad Pro", "purchase unlock premium buy upgrade billing"),
@@ -4989,9 +4990,22 @@ class SettingsActivity : Activity() {
             startActivity(Intent(this, TypingGameActivity::class.java))
         })
 
+        add(sectionHeader("Native Keyboard (Beta)", d))
+        add(boolCar("Native keyboard (beta)", "native_keyboard", false, d,
+            "Types on a keyboard drawn by Android itself, with no web view anywhere in the loop — " +
+            "the part of Clackpad that has been crashing. You get QWERTY with the little corner " +
+            "symbols, a symbols and numbers layer, shift and caps lock, hold-to-repeat backspace, " +
+            "an action key that matches the field, word suggestions from the bundled dictionary, " +
+            "hold a letter for its corner symbol, plus your colour, keycap shape, legend, key " +
+            "height, cap size and spacing settings.\n\nNot there yet: glide typing, autocorrect, " +
+            "the trackpad, the tools panel (clipboard, emoji, AI, macros…), the landscape split " +
+            "layout, the chin, the extra punctuation/symbol/adaptive rows, board lighting and " +
+            "space-bar animations. Takes effect the next time you tap into a text field."))
+
         add(sectionHeader("Troubleshooting", d))
         add(boolCar("Use simple keyboard", "force_fallback_keyboard", false, d,
-            "Skip the full keyboard and always use the plain recovery keyboard. For troubleshooting."))
+            "Skip the full keyboard and always use the plain recovery keyboard. For troubleshooting. " +
+            "Wins over the native keyboard above."))
         // FIX-CRASHES F1 verify — debug-only. Makes keyboard.html's buildLandPort()
         // throw on purpose, so the landscape-vanish failure this work package fixes
         // can actually be reproduced on a device instead of only reasoned about.
