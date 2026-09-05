@@ -3192,6 +3192,19 @@ window._kbReadyPing=_kbReadyPing;
    — see HorizKeebService's currentPrivateMode checks). Clipboard-capture gating is
    a Kotlin-only concern (P2.2) and deliberately NOT handled here. */
 let PRIVATE_MODE=false;
+/* True only inside the Settings/Dictionary "live preview" — a narrow embedded
+   box, nowhere near a real keyboard's width, loaded with &preview=1 (see the
+   mode-wiring IIFE below). PreviewBridge already no-ops every tools-panel
+   action (clipHistory/gifList/insertGif/insertSignature/recognizeInk all
+   return empty or do nothing — see PreviewBridge.kt), so the panel was never
+   actually usable there; it was just reachable, which meant a real coverflow
+   (built assuming a full keyboard's width) got squeezed into a box a few
+   hundred px wide with almost no room for its own edge padding — that's the
+   clipped-card-jammed-against-the-wall look reported against the Clipboard
+   tab. Gating the panel shut in preview mode removes a broken-looking,
+   already-nonfunctional surface instead of trying to make coverflow math work
+   at an arbitrary, much narrower width it was never designed for. */
+let PREVIEW_MODE=false;
 function applyPrivateModeUi(){
   document.body.classList.toggle('bb-private-mode', PRIVATE_MODE);
   const badge=document.getElementById('bbprivate');
@@ -11450,6 +11463,26 @@ function showClipboard(){
   // console/landscape layout with no error and no way in. landPortActive
   // mounts it on .lport-cv instead, sized to that canvas by sizeClipPanel().
   const kbEl=document.querySelector(landPortActive?'.lport-cv':'.cpkb'); if(!kbEl) return;
+  // PREVIEW_MODE: none of these tabs actually work here (PreviewBridge no-ops
+  // clipHistory/gifList/insertGif/insertSignature/recognizeInk), and the real
+  // panel's coverflow layouts assume a full keyboard's width, which this
+  // narrow embedded box doesn't have. Rather than let someone poke at a
+  // broken-looking, already-nonfunctional surface, say so plainly and bail —
+  // the real keyboard is one tap away for anything that needs this panel.
+  if(PREVIEW_MODE){
+    if(!clipPanelEl || clipPanelEl.parentNode!==kbEl){
+      if(clipPanelEl && clipPanelEl.parentNode) clipPanelEl.parentNode.removeChild(clipPanelEl);
+      clipPanelEl=document.createElement('div'); clipPanelEl.className='cpclip'+(landPortActive?' landmode':'');
+      kbEl.appendChild(clipPanelEl);
+    }
+    sizeClipPanel();
+    clipPanelEl.innerHTML='';
+    const msg=document.createElement('div'); msg.className='cpclip-empty';
+    msg.textContent='Clipboard, GIFs, Stickers and the other tools only work on the real keyboard — not in this preview.';
+    clipPanelEl.appendChild(msg);
+    clipPanelEl.classList.add('show');
+    return;
+  }
   if(!clipPanelEl || clipPanelEl.parentNode!==kbEl){
     if(clipPanelEl && clipPanelEl.parentNode) clipPanelEl.parentNode.removeChild(clipPanelEl);
     clipPanelEl=document.createElement('div'); clipPanelEl.className='cpclip'+(landPortActive?' landmode':'');
@@ -14879,6 +14912,7 @@ function attachSwipeGesture(kb){
   // this real keyboard in an iframe via document.write) boot portrait mode without
   // a location query — the bridge is injected on the iframe window before parse.
   const land=/mode=land/.test(s), port=/mode=port/.test(s)||!!window.FORCE_PORT;
+  PREVIEW_MODE=/[?&]preview=1/.test(s);
   // Start pulling the real dictionary the moment the page boots, in every mode.
   // applyDict() also kicks this off, but applyDict only runs when the host pushes
   // config — so a slow or missing first pushConfig used to leave the keyboard

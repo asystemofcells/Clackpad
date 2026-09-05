@@ -8522,7 +8522,7 @@ class SettingsActivity : Activity() {
                     return super.shouldInterceptRequest(view, request)
                 }
             }
-            loadUrl("file:///android_asset/keyboard.html?mode=port")
+            loadUrl("file:///android_asset/keyboard.html?mode=port&preview=1")
         }
         preview = pv
         val (pw0, ph0) = previewSizePx()
