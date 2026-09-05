@@ -4,14 +4,14 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import kotlin.math.abs
 
 /**
@@ -28,16 +28,48 @@ fun interface NativeFunctionRowListener {
 }
 
 /**
- * The function/trackpad row above the letters: the ordered, user-configured
- * strip of icon tiles from Settings ▸ Trackpad Row, with the trackpad/
- * trackball slot dead-centre. Ported from keyboard.html's function-strip
- * builder (mkFicon / the BTN map / the placeZone layout math around line
- * 10637-10711 of keyboard.html) into one self-contained Canvas component.
+ * Toggle/armed state this row needs to colour its own tiles — owned and
+ * mutated by [NativeKeyboardView] (shift/sym/ctrl/alt/one-hand all live
+ * there), pushed in via [NativeFunctionRow.setState] whenever any of them
+ * change. Mirrors the CSS states `.fi.active`/`.fkey.active` (violet, or
+ * icon-glow white+glow), `.fkey.caps`/`.fi.caps` (violet, unconditionally —
+ * shift's caps-lock indicator) and `.fkey.lock` (a filled violet chip — alt's
+ * double-tap sticky lock), keyboard.html ~336-352.
+ */
+data class FunctionRowState(
+    val shiftOn: Boolean = false,
+    val capsLock: Boolean = false,
+    val symOn: Boolean = false,
+    val ctrlOn: Boolean = false,
+    val altOn: Boolean = false,
+    val altLocked: Boolean = false,
+    val oneHandOn: Boolean = false,
+)
+
+/**
+ * THE CLACKPAD FUNCTION STRIP — ported from keyboard.html's `.cpfstrip`
+ * (CSS 328-360) and its DOM builder (the `BTN`/`placeZone`/`IC` machinery
+ * around ~10637-10711 and the `IC` icon set ~9987-10021). Unlike Stage 1's
+ * generic tile row, tokens here are NOT drawn on their own keycaps — they are
+ * bare 70-unit icons (or, for `?123`/`ctrl`/`alt`, plain text) sitting
+ * directly on the strip band [CasePainter.drawFunctionStripBg] paints behind
+ * this view, exactly like the CSS's `.fi`/`.fkey` rules. `.fsep` hairline
+ * separators mark the gaps between adjacent non-blank tokens.
+ *
+ * COORDINATE SYSTEM: [setGeometry] hands this view the SAME column grid
+ * ([PortraitGeometry.colX]/`keyW`) and `scale` the letter rows below it use,
+ * so a token always sits under the exact key column `placeZone` would put it
+ * on in the JS — never a second, independently-derived column width. This
+ * view's measured HEIGHT is always `funcH · scale` (floored at the
+ * accessibility/hit-target minimum on a pathologically narrow host), never a
+ * flat dp constant — see [onMeasure].
  *
  * A ViewGroup, not a bare View, because 'pad' is a SLOT for a real child
- * view — the trackpad/orb another wave builds — not something this class
- * draws itself once [padView] is set. Every other token is drawn straight to
- * the Canvas, exactly like NativeKeyboardView draws its keys, and reported
+ * view (the trackpad/orb another wave built) — sized and centred exactly like
+ * `.cporbpad` (keyboard.html ~10508-10531: a square `round(FUNC_H*0.94)` on a
+ * side, centred on the whole key area) — not something this class draws
+ * itself once [padView] is set. Every other token is drawn straight to the
+ * Canvas, exactly like NativeKeyboardView draws its keys, and reported
  * through [NativeFunctionRowListener] on tap. A swipe across the whole row
  * (not one tile) comes out through [onRowSwipe] so the host can drive the
  * one_hand_gesture toggle keyboard.html implements with attachOneHandGesture.
@@ -45,10 +77,9 @@ fun interface NativeFunctionRowListener {
  * Reads the SAME "row_items" pref (via [KbConfig.rowItems], which already
  * carries the ROW_DEFAULT fallback and the legacy strip_order migration
  * keyboard.html itself does) plus "port_cursor" (drops the pad slot when
- * cursor control is off), "pad_gap_top"/"pad_gap_bottom" for vertical
- * padding, and the same colorway/key_style/primary_color/glow_color/
- * glyph_bright theming keys NativeKeyboardView reads, so the row looks like
- * part of the same keyboard rather than a bolted-on strip.
+ * cursor control is off). Colour/scale/theme come from [setSkin], pushed in
+ * by [NativeKeyboardView] from its own [CasePainter] instance rather than
+ * this view owning a second one (see [setSkin]'s own doc).
  */
 class NativeFunctionRow(
     context: Context
@@ -63,9 +94,9 @@ class NativeFunctionRow(
     /**
      * The child view the host places into the 'pad' slot (the real trackpad/
      * trackball built in another file) — sized and positioned to the same
-     * dead-centre, up-to-2-column cell keyboard.html's placeZone reserves for
-     * it. Pass null to fall back to a placeholder tile (e.g. before the pad
-     * component is wired in, or while the trackpad is disabled).
+     * dead-centre SQUARE `.cporbpad` occupies (see [computeGeometry]). Pass
+     * null to fall back to a placeholder tile (e.g. before the pad component
+     * is wired in, or while the trackpad is disabled).
      */
     var padView: View? = null
         set(value) {
@@ -86,17 +117,17 @@ class NativeFunctionRow(
          *  "row_items" and the legacy "strip_order" are unset. */
         const val ROW_DEFAULT = "shift,sym,emoji,tools,pad,clip,punct,ctrl,alt"
 
-        /** Row content height floor: Android's own accessibility minimum, and
-         *  this task's own "hit targets ≥48dp tall" requirement — never
-         *  shrunk for gaps, landscape, or anything else. */
-        private const val ROW_H_DP = 50f
+        /** Android's own accessibility minimum, and this task's own "hit
+         *  targets ≥48dp tall" requirement — the floor [onMeasure] falls back
+         *  to ONLY when `funcH·scale` itself would dip under it (a screen
+         *  narrower than ~570px design-canvas-equivalent width; see the class
+         *  doc). Never applied above that floor — funcH=138 design units is
+         *  already ≥48dp on every phone width the keyboard actually ships on. */
+        private const val MIN_ROW_H_DP = 48f
 
         /** SettingsActivity's ROW_GLYPH — the printed face for every token
-         *  except 'pad' and 'blank', which this view renders specially. Kept
-         *  here (not imported from SettingsActivity, which is private) since
-         *  a Canvas component has no drawable-icon set to draw from; short
-         *  text stands in for the tools-panel icons SettingsActivity draws as
-         *  real vector art in its row editor preview. */
+         *  that has no [ICON_RES] entry, plus 'pad'/'blank' which this view
+         *  renders specially. */
         val GLYPH: Map<String, String> = mapOf(
             "shift" to "⇧", "sym" to "?123", "emoji" to "☺", "tools" to "⋯",
             "hand" to "✋", "punct" to ".,?", "ctrl" to "ctrl", "alt" to "alt",
@@ -105,11 +136,39 @@ class NativeFunctionRow(
             "sign" to "SIGN", "pwgen" to "ID", "define" to "DEF"
         )
         /** Word-ish glyphs (SettingsActivity's ROW_WORDLIKE_GLYPHS) print
-         *  smaller so multi-character labels fit the tile. */
-        private val WORDLIKE = setOf(
-            "sym", "punct", "ctrl", "alt", "clip", "gif", "xform",
-            "sticker", "voice", "sign", "pwgen", "define"
+         *  smaller so multi-character labels fit the tile. Only consulted for
+         *  tokens with no [ICON_RES] entry and not 'sym'/'ctrl'/'alt' (which
+         *  have their own dedicated text styling below). */
+        private val WORDLIKE = setOf("gif", "xform", "sticker", "voice", "sign", "pwgen", "define")
+
+        /**
+         * keyboard.html's `IC` icon set (~9987-10021) for every token this
+         * row actually renders as a bare icon rather than text — 'clip' uses
+         * [R.drawable.ic_fn_clip], never the text "CLIP" [GLYPH] falls back
+         * to for API callers that bypass this table. Tokens absent here
+         * ('gif','xform','macro','pwgen','define','punct','sym','blank') keep
+         * their [GLYPH] text label, exactly per the task brief.
+         */
+        val ICON_RES: Map<String, Int> = mapOf(
+            "shift" to R.drawable.ic_fn_shift,
+            "emoji" to R.drawable.ic_fn_emoji,
+            "tools" to R.drawable.ic_fn_tools,
+            "hand" to R.drawable.ic_fn_hand,
+            "collapse" to R.drawable.ic_fn_collapse,
+            "clip" to R.drawable.ic_fn_clip,
+            "ai" to R.drawable.ic_fn_ai,
+            "sticker" to R.drawable.ic_fn_sticker,
+            "voice" to R.drawable.ic_fn_mic,
+            "sign" to R.drawable.ic_fn_pen,
         )
+
+        /** `.cpfstrip .fkey{width:110px}` (357). */
+        private const val FKW = 110f
+        /** `.cpfstrip .fi svg{width:70px;height:70px}` (333). */
+        private const val ICON_SIZE = 70f
+        /** `.fsep{width:2px;height:42px}` (334). */
+        private const val SEP_W = 2f
+        private const val SEP_H = 42f
 
         /**
          * Parse a "row_items"-shaped CSV the way keyboard.html's function-strip
@@ -141,35 +200,49 @@ class NativeFunctionRow(
 
     private class Tile(val token: String, val rect: RectF)
 
-    // ── prefs mirror ─────────────────────────────────────────────────────
+    // ── prefs mirror (tokens/pad only — colour/scale come from setSkin) ────
     private var tokens: List<String> = ROW_DEFAULT.split(",")
-    private var colorway = "black"
-    private var keyStyle = "soft"
-    private var padGapTopUnits = 0
-    private var padGapBottomUnits = 0
-    private var glyphColor = Color.parseColor("#f2f2f2")
-    private var glyphAlpha = 1.0f
-    private var accent = Color.parseColor("#8E7BFF")
-    private var modTop = Color.parseColor("#1B1B1B")
-    private var modBot = Color.parseColor("#0A0A0A")
 
-    // ── geometry, recomputed on width/pref change ───────────────────────
+    // ── skin, pushed in by NativeKeyboardView from its own CasePainter ─────
+    private var iconColor = Color.parseColor("#cfcfd4")
+    private var separatorColor = Color.argb(41, 255, 255, 255) // rgba(255,255,255,.16)
+    private var accent = Color.parseColor("#8E7BFF")
+    private var iconGlow = true
+    private var scale = 1f
+
+    // ── geometry, pushed in by NativeKeyboardView (same colX/keyW the letter
+    //    rows use) — defaulted to PortraitLayout's own defaults so this view
+    //    still renders sanely before the host ever calls setGeometry(). ────
+    private var geomColX: IntArray = PortraitLayout.compute(PortraitGeometryInput()).colX
+    private var geomKeyW: Int = PortraitLayout.compute(PortraitGeometryInput()).keyW
+    private var geomFuncH: Int = PortraitLayout.compute(PortraitGeometryInput()).funcH
+
+    // ── row state (shift/sym/ctrl/alt/one-hand), pushed in by NativeKeyboardView ──
+    private var state = FunctionRowState()
+
+    // ── geometry, recomputed on width/pref/scale change ─────────────────
     private var rowH = 0f
-    private var topPad = 0f
-    private var botPad = 0f
-    private var capRadius = 0f
     private val tiles = ArrayList<Tile>(10)
+    private val seps = ArrayList<Float>(10) // x-centres, px
     private var padRect: RectF? = null
     private var hasPadSlot = false
 
     // ── paints ───────────────────────────────────────────────────────────
-    private val capPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
-    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val f123Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    }
+    private val fkeyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+    }
+    private val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val sepPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val iconCache = HashMap<Int, Drawable?>()
 
     // ── touch ────────────────────────────────────────────────────────────
     private var trackingPointerId = -1
@@ -183,65 +256,60 @@ class NativeFunctionRow(
     // ─────────────────────────────────────────────────────────────────────
 
     /**
-     * Re-read every pref this row honours. The host calls this wherever it
-     * calls NativeKeyboardView.applyPrefs — on build and on every field
-     * focus (there is no SharedPreferences listener anywhere in
-     * HorizKeebService; see NativeKeyboardView's own applyPrefs doc).
+     * Re-read the token/pad-visibility prefs this row honours. The host
+     * calls this wherever it calls NativeKeyboardView.applyPrefs — on build
+     * and on every field focus (there is no SharedPreferences listener
+     * anywhere in HorizKeebService; see NativeKeyboardView's own applyPrefs
+     * doc). Colour/geometry/state are pushed separately — see [setSkin],
+     * [setGeometry] and [setState] — since those change on every relayout,
+     * not only on a pref re-read.
      */
     fun applyPrefs(p: SharedPreferences) {
         tokens = parseTokens(KbConfig.rowItems(p))
         val portCursor = p.getString("port_cursor", "pad") ?: "pad"
         if (portCursor == "off") tokens = tokens.filter { it != "pad" }
-
-        colorway = p.getString("colorway", "black") ?: "black"
-        keyStyle = KbConfig.keyStyle(p)
-        padGapTopUnits = p.getInt("pad_gap_top", 0).coerceIn(0, 120)
-        padGapBottomUnits = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
-        glyphColor = parseColorOr(p.getString("primary_color", "#f2f2f2"), Color.parseColor("#f2f2f2"))
-        glyphAlpha = p.getFloat("glyph_bright", 1.0f).coerceIn(0.3f, 1.0f)
-        accent = parseColorOr(p.getString("glow_color", "#8E7BFF"), Color.parseColor("#8E7BFF"))
-        buildPalette()
         requestLayout()
         invalidate()
     }
 
-    private fun parseColorOr(s: String?, def: Int): Int =
-        if (s.isNullOrBlank()) def else runCatching { Color.parseColor(s) }.getOrDefault(def)
-
-    /** The same six-colorway approximation NativeKeyboardView.buildPalette
-     *  uses for its modifier-key pair, so the row's tiles read as the same
-     *  keyboard rather than a different theme bolted above it. */
-    private fun buildPalette() {
-        when (colorway) {
-            "silver" -> { modTop = 0xFF373737.toInt(); modBot = 0xFF141414.toInt() }
-            "violet" -> { modTop = 0xFF32286B.toInt(); modBot = 0xFF170F3C.toInt() }
-            "forest" -> { modTop = 0xFF244028.toInt(); modBot = 0xFF0F1F11.toInt() }
-            "red"    -> { modTop = 0xFF6E1F14.toInt(); modBot = 0xFF2E0A06.toInt() }
-            "grey"   -> { modTop = 0xFF3E3E3E.toInt(); modBot = 0xFF1B1B1B.toInt() }
-            else     -> { modTop = 0xFF1B1B1B.toInt(); modBot = 0xFF0A0A0A.toInt() }   // "black"
-        }
-        if (keyStyle == "stone") { modTop = blend(modTop, modBot, 0.55f); modBot = modTop }
+    /**
+     * Pushes this frame's theme colours — computed by [NativeKeyboardView]
+     * from its OWN [CasePainter] instance ([CasePainter.stripIconColor]/
+     * [CasePainter.stripSeparatorColor]/[SkinTheme.glowColor]/
+     * [SkinTheme.iconGlow]) — rather than this view owning a second
+     * `CasePainter` (which would duplicate its cached board bitmap for no
+     * reason; this row never draws the strip BACKGROUND itself, only the
+     * tokens on top of it — see the class doc).
+     */
+    fun setSkin(iconColor: Int, separatorColor: Int, accent: Int, iconGlow: Boolean) {
+        this.iconColor = iconColor
+        this.separatorColor = separatorColor
+        this.accent = accent
+        this.iconGlow = iconGlow
+        invalidate()
     }
 
-    private fun blend(a: Int, b: Int, t: Float): Int {
-        val u = 1f - t
-        return Color.argb(255,
-            (Color.red(a) * u + Color.red(b) * t).toInt().coerceIn(0, 255),
-            (Color.green(a) * u + Color.green(b) * t).toInt().coerceIn(0, 255),
-            (Color.blue(a) * u + Color.blue(b) * t).toInt().coerceIn(0, 255))
+    /**
+     * Pushes the SAME column grid ([PortraitGeometry.colX]/`keyW`/`funcH`)
+     * and `scale` the letter rows below this strip are laid out with, so a
+     * token always sits on the exact key column `placeZone` would put it on
+     * in keyboard.html — never a second, independently-derived column width.
+     * Called by [NativeKeyboardView] on every relayout.
+     */
+    fun setGeometry(colX: IntArray, keyW: Int, funcH: Int, scale: Float) {
+        geomColX = colX
+        geomKeyW = keyW
+        geomFuncH = funcH
+        this.scale = scale
+        requestLayout()
+        invalidate()
     }
 
-    private fun withAlpha(c: Int, a: Float): Int =
-        Color.argb((255 * a.coerceIn(0f, 1f)).toInt(), Color.red(c), Color.green(c), Color.blue(c))
-
-    private fun radiusFor(h: Float, w: Float): Float = when (keyStyle) {
-        "sharp"  -> dp(4f)
-        "angled" -> dp(6f)
-        "candy"  -> minOf(h, w) * 0.48f
-        "jelly"  -> minOf(h, w) * 0.40f
-        "holo"   -> dp(10f)
-        "stone"  -> dp(7f)
-        else     -> minOf(dp(11f), h * 0.24f)
+    /** Pushes shift/sym/ctrl/alt/one-hand state so this row's tokens can
+     *  colour themselves per the CSS active/caps/lock rules — see
+     *  [FunctionRowState]'s own doc. */
+    fun setState(newState: FunctionRowState) {
+        if (newState != state) { state = newState; invalidate() }
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -249,26 +317,22 @@ class NativeFunctionRow(
     // ─────────────────────────────────────────────────────────────────────
 
     /**
-     * keyboard.html's placeZone laid onto a 10-column grid the same width the
-     * letter rows use (matching NativeKeyboardView's sidePad convention so
-     * tiles line up under the same columns). pad_gap_top/bottom are design
-     * units on keyboard.html's 1637-wide canvas, converted to real px the
-     * same way NativeKeyboardView converts fret_h/row_gap/pad_gap_bottom —
-     * this view's own width stands in for that design canvas.
+     * `placeZone` laid onto the REAL key-column grid [setGeometry] pushed in
+     * (matching NativeKeyboardView's own colX so tiles line up under the
+     * same columns), all in already-scaled PX — everything here is a
+     * `design-unit * scale` conversion, never a second dp-based approximation
+     * of the JS geometry.
      */
     private fun computeGeometry(w: Int) {
-        rowH = dp(ROW_H_DP)
-        topPad = (padGapTopUnits * w / 1637f).coerceIn(0f, dp(28f))
-        botPad = (padGapBottomUnits * w / 1637f).coerceIn(0f, dp(28f))
+        rowH = geomFuncH * scale
+        val colX = geomColX
+        val keyW = geomKeyW * scale
+        // computeLayout(): const PITCH=COL_X_CUR[1]-COL_X_CUR[0] (keyW+COL_GAP).
+        val pitch = if (colX.size > 1) (colX[1] - colX[0]) * scale else keyW
 
         tiles.clear()
+        seps.clear()
         padRect = null
-        val sidePad = dp(3f)
-        val usable = w - sidePad * 2f
-        val colW = usable / 10f
-        capRadius = radiusFor(rowH, colW)
-        val top = topPad
-        val bottom = topPad + rowH
 
         val (left, right, hasPad) = placeZones(tokens)
         hasPadSlot = hasPad
@@ -277,16 +341,25 @@ class NativeFunctionRow(
             val n = minOf(list.size, zoneCols)
             val startCol = zoneCol0 + (zoneCols - n) / 2f
             for (i in 0 until n) {
-                val colX = sidePad + (startCol + i) * colW
-                tiles.add(Tile(list[i], RectF(colX, top, colX + colW, bottom)))
+                val t = list[i]
+                val colXPx = colX[0] * scale + (startCol + i) * pitch
+                if (t != "blank") tiles.add(Tile(t, RectF(colXPx, 0f, colXPx + keyW, rowH)))
+                if (i > 0 && list[i - 1] != "blank" && t != "blank") {
+                    seps.add(colXPx - (pitch - keyW) / 2f)
+                }
             }
         }
 
         if (hasPad) {
             placeZone(left, 0, 4)
             placeZone(right, 6, 4)
-            val padColX = sidePad + 4 * colW
-            padRect = RectF(padColX, top, padColX + colW * 2f, bottom)
+            // .cporbpad (keyboard.html ~10508-10531): a SQUARE round(FUNC_H*0.94)
+            // on a side, centred horizontally on the whole key area and
+            // vertically in the strip (top:50%, transform:translate(-50%,-50%)).
+            val sz = Math.round(geomFuncH * 0.94f) * scale
+            val cx = (colX[0] + colX[9] + geomKeyW) / 2f * scale
+            val cy = rowH / 2f
+            padRect = RectF(cx - sz / 2f, cy - sz / 2f, cx + sz / 2f, cy + sz / 2f)
         } else {
             placeZone(left, 0, 10)
         }
@@ -295,7 +368,7 @@ class NativeFunctionRow(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         if (w > 0) computeGeometry(w)
-        val h = (topPad + rowH + botPad).toInt()
+        val h = maxOf(rowH, dp(MIN_ROW_H_DP)).toInt()
         setMeasuredDimension(w, h)
         padView?.let { pv ->
             padRect?.let { r ->
@@ -320,68 +393,119 @@ class NativeFunctionRow(
     // ─────────────────────────────────────────────────────────────────────
 
     override fun onDraw(canvas: Canvas) {
+        // .fsep hairline separators (keyboard.html 334), UNDER the tokens.
+        sepPaint.color = separatorColor
+        for (sx in seps) {
+            val cy = rowH / 2f
+            canvas.drawRect(sx - (SEP_W * scale) / 2f, cy - (SEP_H * scale) / 2f, sx + (SEP_W * scale) / 2f, cy + (SEP_H * scale) / 2f, sepPaint)
+        }
         for ((i, tile) in tiles.withIndex()) drawTile(canvas, tile, i == pressedTile)
         if (hasPadSlot && padView == null) padRect?.let { drawPadPlaceholder(canvas, it) }
+    }
+
+    /** 0 = normal, 1 = active (violet, or icon-glow white), 2 = caps/lock
+     *  (always solid violet — shift's caps-lock LED state, or a filled chip
+     *  for alt's sticky lock) — CSS ~336-352. */
+    private fun visualState(token: String): Int = when (token) {
+        "shift" -> if (state.capsLock) 2 else if (state.shiftOn) 1 else 0
+        "sym", "punct" -> if (state.symOn) 1 else 0
+        "ctrl" -> if (state.ctrlOn) 1 else 0
+        "alt" -> if (state.altLocked) 2 else if (state.altOn) 1 else 0
+        "hand" -> if (state.oneHandOn) 1 else 0
+        else -> 0
+    }
+
+    private fun colorFor(vs: Int): Int = when (vs) {
+        // `.fi.active{color:var(--v)}` / icon-glow override to white (the glow
+        // halo itself is a live-canvas hardware-acceleration casualty — see
+        // the class doc's "still does not match" note); `.fkey.caps` is
+        // ALWAYS solid accent, never white, regardless of icon-glow.
+        1 -> if (iconGlow) Color.WHITE else accent
+        2 -> accent
+        else -> iconColor
     }
 
     private fun drawTile(canvas: Canvas, tile: Tile, pressed: Boolean) {
         if (tile.token == "blank") return   // deliberately empty — a gap, not a button
         val r = tile.rect
-        val ins = dp(2.2f)
-        val cap = RectF(r.left + ins, r.top + ins, r.right - ins, r.bottom - ins)
-        val drop = if (pressed) dp(1.2f) else 0f
-        val rr = RectF(cap.left, cap.top + drop, cap.right, cap.bottom + drop)
+        val vs = visualState(tile.token)
+        val dropDim = if (pressed) 0.6f else 1f // `.fi:active{filter:brightness(.6)}`
 
-        capPaint.shader = null
-        capPaint.color = if (pressed) blend(modBot, Color.BLACK, 0.30f)
-            else run {
-                val sh = LinearGradient(0f, rr.top, 0f, rr.bottom, modTop, modBot, Shader.TileMode.CLAMP)
-                capPaint.shader = sh
-                Color.WHITE
-            }
-        canvas.drawRoundRect(rr, capRadius, capRadius, capPaint)
-        capPaint.shader = null
-
-        // Active-state underline, same idiom as NativeKeyboardView's modifier
-        // keys — a faint accent bar so the row reads consistently themed
-        // rather than a set of plain buttons.
-        linePaint.color = withAlpha(accent, 0.28f)
-        canvas.drawRect(rr.left + capRadius, rr.bottom - dp(2f), rr.right - capRadius, rr.bottom - dp(0.8f), linePaint)
-
-        val label = GLYPH[tile.token] ?: tile.token
-        if (label.isNotEmpty()) {
-            glyphPaint.color = withAlpha(glyphColor, glyphAlpha)
-            glyphPaint.textSize = glyphSizeFor(tile.token, label, rr.width())
-            drawCentered(canvas, label, rr, glyphPaint)
+        // Alt's sticky lock is a FILLED violet chip with white text/icon
+        // (`.fkey.lock{color:#fff;background:var(--v)}`, 352) — draw the chip
+        // before the glyph/icon so it sits behind it.
+        if (tile.token == "alt" && state.altLocked) {
+            chipPaint.color = accent
+            canvas.drawRoundRect(RectF(r.left + 6f * scale, r.top + r.height() * 0.18f, r.right - 6f * scale, r.bottom - r.height() * 0.18f), 8f * scale, 8f * scale, chipPaint)
         }
+
+        val color = dim(colorFor(vs), dropDim)
+        val icon = ICON_RES[tile.token]
+        if (icon != null) {
+            drawIcon(canvas, icon, r.centerX(), r.centerY(), ICON_SIZE * scale, if (tile.token == "alt" && state.altLocked) Color.WHITE else color)
+            return
+        }
+        when (tile.token) {
+            "sym", "punct" -> {
+                // `.f123{font-size:46px;font-weight:700}` (336).
+                f123Paint.color = color
+                f123Paint.textSize = 46f * scale
+                drawCentered(canvas, GLYPH[tile.token] ?: tile.token, r, f123Paint)
+            }
+            "ctrl", "alt" -> {
+                // `.fkey{font-size:38px;font-weight:600}` (349).
+                fkeyPaint.color = if (tile.token == "alt" && state.altLocked) Color.WHITE else color
+                fkeyPaint.textSize = 38f * scale
+                fkeyPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                drawCentered(canvas, GLYPH[tile.token] ?: tile.token, r, fkeyPaint)
+            }
+            else -> {
+                val label = GLYPH[tile.token] ?: tile.token
+                if (label.isNotEmpty()) {
+                    glyphPaint.color = color
+                    glyphPaint.textSize = glyphSizeFor(tile.token, label, r.width())
+                    drawCentered(canvas, label, r, glyphPaint)
+                }
+            }
+        }
+    }
+
+    private fun dim(color: Int, factor: Float): Int {
+        if (factor >= 1f) return color
+        return Color.argb(
+            Color.alpha(color),
+            (Color.red(color) * factor).toInt().coerceIn(0, 255),
+            (Color.green(color) * factor).toInt().coerceIn(0, 255),
+            (Color.blue(color) * factor).toInt().coerceIn(0, 255),
+        )
+    }
+
+    private fun drawIcon(canvas: Canvas, resId: Int, cx: Float, cy: Float, sizePx: Float, color: Int) {
+        val dw = iconCache.getOrPut(resId) { ContextCompat.getDrawable(context, resId) } ?: return
+        val half = sizePx / 2f
+        dw.setTint(color)
+        dw.setBounds((cx - half).toInt(), (cy - half).toInt(), (cx + half).toInt(), (cy + half).toInt())
+        dw.draw(canvas)
     }
 
     /** Before the host wires a real trackpad view in — or with the trackpad
      *  disabled and no view supplied — a plain crosshair card so the slot
      *  never reads as a rendering bug. */
     private fun drawPadPlaceholder(canvas: Canvas, r: RectF) {
-        val ins = dp(2.2f)
-        val rr = RectF(r.left + ins, r.top + ins, r.right - ins, r.bottom - ins)
-        capPaint.shader = null
-        capPaint.color = blend(modTop, Color.BLACK, 0.25f)
-        canvas.drawRoundRect(rr, capRadius, capRadius, capPaint)
-        edgePaint.shader = null
-        edgePaint.color = withAlpha(accent, 0.35f)
-        edgePaint.strokeWidth = dp(1.2f)
-        canvas.drawRoundRect(rr, capRadius, capRadius, edgePaint)
-        val cx = rr.centerX(); val cy = rr.centerY()
-        val armLen = minOf(rr.width(), rr.height()) * 0.16f
-        linePaint.color = withAlpha(accent, 0.55f)
-        canvas.drawLine(cx - armLen, cy, cx + armLen, cy, linePaint.apply { strokeWidth = dp(1.4f) })
-        canvas.drawLine(cx, cy - armLen, cx, cy + armLen, linePaint)
-        val dotR = dp(1.6f)
-        canvas.drawCircle(cx, cy, dotR, capPaint.apply { color = withAlpha(accent, 0.85f) })
+        chipPaint.color = Color.argb(60, 255, 255, 255)
+        canvas.drawRoundRect(r, 16f * scale, 16f * scale, chipPaint)
+        val cx = r.centerX(); val cy = r.centerY()
+        val armLen = minOf(r.width(), r.height()) * 0.16f
+        sepPaint.color = Color.argb(140, 255, 255, 255)
+        sepPaint.strokeWidth = 1.4f * scale
+        canvas.drawLine(cx - armLen, cy, cx + armLen, cy, sepPaint)
+        canvas.drawLine(cx, cy - armLen, cx, cy + armLen, sepPaint)
     }
 
     private fun glyphSizeFor(token: String, label: String, width: Float): Float {
-        val base = if (token in WORDLIKE) rowH * 0.24f else rowH * 0.42f
+        val base = if (token in WORDLIKE) geomFuncH * 0.20f * scale else geomFuncH * 0.32f * scale
         glyphPaint.textSize = base
-        val avail = width - dp(6f)
+        val avail = width - 6f * scale
         val wNeeded = glyphPaint.measureText(label)
         return if (wNeeded > avail && wNeeded > 0f) base * (avail / wNeeded) else base
     }

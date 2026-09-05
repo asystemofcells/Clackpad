@@ -2,13 +2,10 @@ package xyz.mdhv.clackpad
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
@@ -117,32 +114,54 @@ interface NativeKeyboardListener {
 }
 
 /**
- * Stage 1(+Wave C) of the native keyboard: a pure Kotlin/Canvas QWERTY typing
- * surface with ZERO WebView dependency, grown out of [FallbackKeyboardView]'s
- * proven host-owns-the-InputConnection design but built to actually be typed
- * on all day rather than to survive an emergency.
+ * THE CLACKPAD KEYBOARD — a pure Kotlin/Canvas QWERTY typing surface with
+ * ZERO WebView dependency, grown out of [FallbackKeyboardView]'s proven
+ * host-owns-the-InputConnection design. Wave E2 replaced Stage 1's generic
+ * dp-based grid with the real Clackpad skin: geometry from [PortraitLayout]
+ * (keyboard.html's `computeLayout()`, the fixed `KBW=1637` design canvas —
+ * see the class doc on [PortraitGeometry]), key placement from
+ * [PortraitKeyPlan] (`buildPortrait()`'s row/column/space/bksp/enter rules),
+ * and drawing from [CasePainter] (the case/frets/bezel/chin/ribbon/strip
+ * backdrops) + [KeycapPainter] (every keycap style, popups, the caps-lock LED
+ * tab) — the SAME painters [SkinParityRenderTest] checks pixel-for-pixel
+ * against `keyboard.html`. [NativeFunctionRow] (with [NativeTrackpad] set
+ * into its 'pad' slot) sits between the ribbon and the letter rows.
  *
- * A ViewGroup (not a bare View) because Wave C adds real mounted children —
- * [NativeFunctionRow] (with [NativeTrackpad] set into its 'pad' slot) sits
- * between the suggestion strip and the letter rows, and [NativeEditOverlay]
- * covers the key area on request — while the letter rows, suggestion/number
- * strip and space/comma/period bottom row stay exactly what they were: one
- * Canvas, drawn and hit-tested by this class directly, no per-key child
+ * A ViewGroup (not a bare View) because [NativeFunctionRow] and
+ * [NativeEditOverlay] are real mounted children, while the letter rows,
+ * suggestion/number ribbon and one-hand rail stay exactly what they were:
+ * one Canvas, drawn and hit-tested by this class directly, no per-key child
  * views. Multi-finger gestures ([GestureAdapter]/[GestureClassifier]) and
  * the spacebar pull ([SpacebarPullDetector]) are observed on the same touch
  * stream this view already owns.
  *
+ * COORDINATE SYSTEM: everything — key rects, popup placement, the ribbon,
+ * the caps tab, the one-hand rail — is computed and stored in DESIGN UNITS
+ * on the fixed `KBW=1637` canvas, exactly like `keyboard.html` itself (see
+ * the "DESIGN CANVAS RULE"). [scale] (`= boardWidthPx / 1637`, reduced
+ * uniformly — never by squashing rows — if the full-height board would
+ * exceed ~58% of the screen) and [xOffset] (horizontal centring when that
+ * reduction leaves the board narrower than the view) are applied ONCE, by
+ * translating the canvas before every draw call and by converting an
+ * incoming touch's px coordinates back to design units before hit-testing —
+ * see [updateGeometry], [onDraw] and [toDesignX]/[toDesignY]. One-handed mode
+ * is the JS's OWN narrowed key area ([PortraitGeometryInput.oneHandMult]
+ * shrinks `KEY_AREA_W` inside the geometry itself), never View padding.
+ *
  * It reads the SAME SharedPreferences keys HorizKeebService already feeds to
- * keyboard.html (colorway, key_style, layout, key_h, cap_size, row_gap/fret_h,
- * sugg_row/sugg_size, longpress_ms, popup_on, os7_sym, legend_style,
- * caps_on_keys, autocap_on, primary_color, glyph_bright, glow_color, plus —
- * Wave C — row_items, port_cursor, the pad_ family, trackball_lively, the
- * cursor_ family, multi_gestures, the gest_ family, the one_hand_ family) so
- * turning the native keyboard on doesn't reset the user's board to a stranger's.
+ * keyboard.html (colorway, fret_colorway, key_style, legend_style, cap_size,
+ * row_gap/fret_h, key_h, sugg_row/sugg_size, rails_on/rail_shape, chin_on/
+ * chin_h/chin_text/chin_mode, caps_bar/caps_color, primary_color/alt_color/
+ * glow_color/glyph_bright, mod_tint, icon_glow, pro_unlocked, longpress_ms,
+ * popup_on, os7_sym, caps_on_keys, autocap_on, layout_geometry, pad_gap_top/
+ * bottom, adaptive_row/sym_row/punc_row, one_hand_mult/side, plus — Wave C —
+ * row_items, port_cursor, the pad_ family, trackball_lively, the cursor_
+ * family, multi_gestures, the gest_ family) so turning the native keyboard on
+ * doesn't reset the user's board to a stranger's.
  *
  * What this view deliberately still does NOT do — glide typing, the tools
- * panel proper, emoji, the landscape split layout, the chin, the extra
- * punctuation/symbol/adaptive rows, key light effects — is Wave D/E's job;
+ * panel proper, emoji, the landscape split layout, key-light effects, the
+ * dot-matrix chin, braille legends, a custom letter grid — is Wave D/E's job;
  * see the toggle's own Settings description and [handleFunctionToken]'s
  * "coming soon" fallback.
  */
@@ -161,9 +180,6 @@ class NativeKeyboardView @JvmOverloads constructor(
     var enterLabel: String = initialEnterLabel
         set(value) { field = value; invalidate() }
 
-    private val d = resources.displayMetrics.density
-    private fun dp(v: Float): Float = v * d
-
     private val handler = Handler(Looper.getMainLooper())
 
     // ── static key data, ported from keyboard.html ───────────────────────
@@ -171,13 +187,18 @@ class NativeKeyboardView @JvmOverloads constructor(
         /** keyboard.html LAYOUTS and its positional altTables now live in
          *  [KeyLayouts] — the single source of truth also covered by
          *  KeyLayoutsTest.kt — rather than a second private copy here. */
-        /** keyboard.html SYM_SLOTS, laid onto the same three rows. */
+        /** keyboard.html SYM_SLOTS (~3550-3554): the flattened 26-symbol set
+         *  keyMode==='sym' repaints the SAME 10/9/7 letter-shaped keys with —
+         *  the cap SHAPE stays "letterkey" the whole time (buildPortrait never
+         *  rebuilds the DOM on a mode switch, only the glyph text), which is
+         *  why [PortraitKeyPlan.Kind.LETTER] is still the CapKind these slots
+         *  draw as even while showing a symbol. */
         val SYM_ROWS = arrayOf(
             listOf("@", "#", "$", "&", "-", "+", "=", "(", ")", "/"),
             listOf("*", "\"", "'", "!", "?", ":", ";", "%", "~"),
             listOf("^", "|", "[", "]", "{", "}", "\\")
         )
-        /** keyboard.html SYM_VAR — the shifted twin of each symbol. */
+        /** keyboard.html SYM_VAR — the shifted/long-press twin of each symbol. */
         val SYM_VAR = mapOf(
             "-" to "_", "/" to "\\", "\\" to "/", "(" to "[", ")" to "]", "[" to "(", "]" to ")",
             "{" to "<", "}" to ">", "\"" to "`", "'" to "`", "$" to "€", "@" to "&", "+" to "±",
@@ -200,30 +221,25 @@ class NativeKeyboardView @JvmOverloads constructor(
         const val SHIFT_ON = 1
         const val SHIFT_LOCKED = 2
 
-        /** keyboard.html OH_UNIT — one-handed rail step, in the SAME
-         *  1637-design-unit canvas every other pad_gap/fret_h pref converts
-         *  through (see [computeMetrics]'s own w/1637 conversions). */
-        const val OH_UNIT = 120f
-    }
+        /** keyboard.html `const LIP=20` (~4494) — the metallic top-lip band's
+         *  thickness, design units; `showKeyPopup`'s own floor is
+         *  `CASE_TOP+LIP` (~10029). */
+        const val LIP = 20f
 
-    private enum class Fn { CHAR, SHIFT, BACKSPACE, ENTER, LAYER, SPACE }
-
-    /** One laid-out key. [cell] is the touch target (edge-to-edge, so the gaps
-     *  are never dead); [cap] is the smaller painted keycap. */
-    private class Key(
-        val fn: Fn,
-        val cell: RectF,
-        val cap: RectF,
-        val label: String,
-        val alt: String?,
-        val out: String?,
-        val isLetter: Boolean
-    ) {
-        var shader: Shader? = null
+        /** `ACT_ICONS` (keyboard.html ~9966-9974) minus 'return' — the
+         *  default enter icon is [KeycapPainter]'s own built-in drawable. */
+        val ENTER_ICONS: Map<String, Int> = mapOf(
+            "search" to R.drawable.ic_search,
+            "send" to R.drawable.ic_send,
+            "go" to R.drawable.ic_key_enter_go,
+            "done" to R.drawable.ic_key_enter_done,
+            "next" to R.drawable.ic_key_enter_next,
+            "prev" to R.drawable.ic_key_enter_prev,
+        )
     }
 
     // ── live state ───────────────────────────────────────────────────────
-    private val keys = ArrayList<Key>(40)
+    private var keys: List<PortraitKeyPlan.KeySlot> = emptyList()
     private var symLayer = false
     private var shiftState = SHIFT_OFF
     private var lastShiftTapMs = 0L
@@ -249,14 +265,14 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  (including at the DEL_MAX backstop) — the release must still know the
      *  hold already deleted, or it adds one more character to the damage. */
     private var delRepeated = false
-    private var popupKey: Key? = null
+    private var popupKey: PortraitKeyPlan.KeySlot? = null
     private var popupText = ""
 
-    // ── Wave C — function-row modifiers (armed for exactly the next char) ──
+    // ── function-row modifiers (armed for exactly the next char) ──────────
     private var ctrlArmed = false
     private var altArmed = false
 
-    // ── Wave C — multi-finger gestures + spacebar pull ──────────────────
+    // ── multi-finger gestures + spacebar pull ────────────────────────────
     private val gestureAdapter = GestureAdapter()
     private val spacePull = SpacebarPullDetector()
     /** True from the moment a 2nd finger lands until every finger lifts —
@@ -265,79 +281,57 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  extra fingers happened to land on. */
     private var multiTouchActive = false
 
-    // ── Wave C — one-handed mode ─────────────────────────────────────────
+    // ── one-handed mode — a geometry input, never View padding ───────────
     private var oneHandMult = 0            // 0 (off) | 2 | 3 | 4
     private var oneHandSide = "right"      // "left" | "right"
     private var oneHandGesture = false     // one_hand_gesture: row-swipe toggles it
     private var railPointerId = -1
     private var railDownAtMs = 0L
 
-    // ── prefs mirror ─────────────────────────────────────────────────────
-    private var colorway = "black"
-    private var keyStyle = "soft"
-    private var legendStyle = "printed"
+    // ── prefs mirror (behaviour, not geometry/skin — those live in
+    //    [geomInput]/[theme]) ────────────────────────────────────────────
     private var layoutName = "qwerty"
     private var ortho = false
-    private var keyHMul = 1.2f
-    private var capSize = 1.0f
-    private var gapUnits = 28
-    private var padBottomUnits = 0
-    private var suggRow = true
-    private var suggSize = 1.0f
-    private var showAltGlyphs = true
     private var capsOnKeys = true
     private var autocap = true
     private var popupOn = true
     private var longPressMs = 400
     private var dblTapMs = 300
-    private var glyphColor = Color.parseColor("#f2f2f2")
-    private var glyphAlpha = 1.0f
-    private var accent = Color.parseColor("#8E7BFF")
+    private var showAltGlyphs = true
+    private var suggSizeVal = 1f
+    private var chinText: String? = null
+    private var capsColor = Color.parseColor("#3DA5FF")
 
-    // ── palette ──────────────────────────────────────────────────────────
-    private var caseBg = Color.parseColor("#000000")
-    private var keyTop = Color.parseColor("#2B2B2B")
-    private var keyBot = Color.parseColor("#141414")
-    private var modTop = Color.parseColor("#1A1A1A")
-    private var modBot = Color.parseColor("#0B0B0B")
-    private var stripBg = Color.parseColor("#0A0A0A")
+    // ── skin + geometry ────────────────────────────────────────────────
+    private var theme = SkinTheme()
+    private var geomInput = PortraitGeometryInput()
+    private var geometry: PortraitGeometry = PortraitLayout.compute(geomInput)
+    private val casePainter = CasePainter(context, theme)
+    private val keycapPainter = KeycapPainter(context, theme)
 
-    // ── paints ───────────────────────────────────────────────────────────
-    private val capPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    }
-    private val altPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-    }
-    private val stripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-    }
-    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val bgPaint = Paint()
-    private val railPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    }
+    /** view px per design unit — see the class doc's COORDINATE SYSTEM note. */
+    private var scale = 1f
+    /** Horizontal centring offset (px) when the ~58%-of-screen height guard
+     *  shrinks [scale] below `contentWidthPx / 1637`. */
+    private var xOffset = 0f
 
-    // ── geometry, recomputed on size/pref change ─────────────────────────
-    private var stripH = 0f
-    private var rowH = 0f
-    private var gapPx = 0f
-    private var sidePad = 0f
-    private var topPad = 0f
-    private var botPad = 0f
-    private var capRadius = 0f
-    private var functionRowHeightPx = 0f
+    // ── ribbon rects (design units) ───────────────────────────────────────
     private val suggRects = ArrayList<RectF>(3)
     private val numRects = ArrayList<RectF>(10)
     private var pressedSugg = -1
 
-    // ── Wave C — mounted children ────────────────────────────────────────
+    // ── paints (sizes set in design units; the canvas's own scale does the
+    //    px conversion — see onDraw) ───────────────────────────────────────
+    private val ribbonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+    }
+    private val ribbonFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    }
+
+    // ── mounted children ────────────────────────────────────────────────
     private val functionRow = NativeFunctionRow(context)
     private val trackpad = NativeTrackpad(context)
     private val editOverlay = NativeEditOverlay(context)
@@ -357,39 +351,73 @@ class NativeKeyboardView @JvmOverloads constructor(
      * onStartInputView comment).
      */
     fun applyPrefs(p: SharedPreferences) {
-        colorway    = p.getString("colorway", "black") ?: "black"
-        keyStyle    = KbConfig.keyStyle(p)
-        legendStyle = KbConfig.legendStyle(p)
-        layoutName  = (p.getString(KeyLayouts.PREF_KEY, KeyLayouts.DEFAULT_LAYOUT) ?: KeyLayouts.DEFAULT_LAYOUT)
-            .let { if (KeyLayouts.LAYOUTS.containsKey(it)) it else KeyLayouts.DEFAULT_LAYOUT }
-        ortho       = KbConfig.layoutGeometry(p) == "ortho"
-        keyHMul     = p.getFloat("key_h", 1.2f).coerceIn(0.8f, 1.8f)
-        capSize     = p.getFloat("cap_size", 1.0f).coerceIn(0.75f, 1.15f)
-        // Fret-less styles use the user's inter-row spacing instead of the fret
-        // height — the same substitution KbConfig.portraitCanvasHeight makes.
-        gapUnits    = if (keyStyle in KbConfig.NO_FRET_STYLES) p.getInt("row_gap", 8).coerceIn(0, 60)
-                      else p.getInt("fret_h", 28).coerceIn(0, 60)
-        padBottomUnits = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120)
-        suggRow     = p.getBoolean("sugg_row", true)
-        suggSize    = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
-        showAltGlyphs = p.getBoolean("os7_sym", true)
-        capsOnKeys  = p.getBoolean("caps_on_keys", true)
-        autocap     = p.getBoolean("autocap_on", true)
-        popupOn     = p.getBoolean("popup_on", true)
-        longPressMs = p.getInt("longpress_ms", 400).coerceIn(150, 1200)
-        dblTapMs    = p.getInt("dbltap_ms", 300).coerceIn(120, 900)
-        glyphColor  = parseColorOr(p.getString("primary_color", "#f2f2f2"), Color.parseColor("#f2f2f2"))
-        glyphAlpha  = p.getFloat("glyph_bright", 1.0f).coerceIn(0.3f, 1.0f)
-        accent      = parseColorOr(p.getString("glow_color", "#8E7BFF"), Color.parseColor("#8E7BFF"))
-        buildPalette()
+        val colorway = p.getString("colorway", "black") ?: "black"
+        val fretColorway = p.getString("fret_colorway", "silver") ?: "silver"
+        val keyStyle = KbConfig.keyStyle(p)
+        val legendStyle = KbConfig.legendStyle(p)
+        val capSize = p.getFloat("cap_size", 1.0f).coerceIn(0.75f, 1.15f)
+        val glyphColor = parseColorOr(p.getString("primary_color", "#f2f2f2"), Color.parseColor("#f2f2f2"))
+        val glyphAlpha = p.getFloat("glyph_bright", 1.0f).coerceIn(0.3f, 1.0f)
+        val altColorStr = p.getString("alt_color", "") ?: ""
+        val altColor = if (altColorStr.isBlank()) null else parseColorOrNull(altColorStr)
+        val glowColor = parseColorOr(p.getString("glow_color", "#8E7BFF"), Color.parseColor("#8E7BFF"))
+        val modTint = p.getBoolean("mod_tint", false)
+        val iconGlow = p.getBoolean("icon_glow", true)
+        val railsOn = p.getBoolean("rails_on", false)
+        val railShape = p.getString("rail_shape", "round") ?: "round"
+        capsColor = parseColorOr(p.getString("caps_color", "#3DA5FF"), Color.parseColor("#3DA5FF"))
+        val proUnlocked = p.getBoolean("pro_unlocked", false)
 
-        // Wave C — one-handed mode: only the discrete {0,2,3,4} strengths mean
-        // anything (matches keyboard.html's own `{0,2,3,4}` cycle set); an
-        // unrecognised stored value reads as off rather than guessed.
-        oneHandMult = p.getInt("one_hand_mult", 0).let { if (it == 2 || it == 3 || it == 4) it else 0 }
-        oneHandSide = if (p.getString("one_hand_side", "right") == "left") "left" else "right"
-        oneHandGesture = p.getBoolean("one_hand_gesture", false)
-        applyOneHandPadding()
+        theme = SkinTheme(
+            colorway = colorway, fretColorway = fretColorway, keyStyle = keyStyle, legendStyle = legendStyle,
+            capSize = capSize, glyphColor = glyphColor, glyphAlpha = glyphAlpha, altColor = altColor,
+            glowColor = glowColor, modTint = modTint, iconGlow = iconGlow, rails = railsOn,
+            railShape = railShape, capsColor = capsColor, chinWatermark = !proUnlocked,
+        )
+        casePainter.setTheme(theme)
+        keycapPainter.setTheme(theme)
+
+        layoutName = (p.getString(KeyLayouts.PREF_KEY, KeyLayouts.DEFAULT_LAYOUT) ?: KeyLayouts.DEFAULT_LAYOUT)
+            .let { if (KeyLayouts.LAYOUTS.containsKey(it)) it else KeyLayouts.DEFAULT_LAYOUT }
+        val layoutGeometryName = KbConfig.layoutGeometry(p)
+        ortho = layoutGeometryName == "ortho"
+        capsOnKeys = p.getBoolean("caps_on_keys", true)
+        autocap = p.getBoolean("autocap_on", true)
+        popupOn = p.getBoolean("popup_on", true)
+        longPressMs = p.getInt("longpress_ms", 400).coerceIn(150, 1200)
+        dblTapMs = p.getInt("dbltap_ms", 300).coerceIn(120, 900)
+        showAltGlyphs = p.getBoolean("os7_sym", true)
+        suggSizeVal = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
+        chinText = (p.getString("chin_text", "") ?: "").takeIf { it.isNotBlank() }
+
+        val chinOn = p.getBoolean("chin_on", false)
+        val oneHandMultPref = p.getInt("one_hand_mult", 0).let { if (it == 2 || it == 3 || it == 4) it else 0 }
+        val oneHandSidePref = if (p.getString("one_hand_side", "right") == "left") "left" else "right"
+
+        geomInput = PortraitGeometryInput(
+            keyStyle = keyStyle,
+            fretH = p.getInt("fret_h", 28).coerceIn(0, 60),
+            rowGap = p.getInt("row_gap", 8).coerceIn(0, 60),
+            keyH = p.getFloat("key_h", 1.2f).let { if (it > 0f) it else 1.2f },
+            suggRow = p.getBoolean("sugg_row", true),
+            suggSize = suggSizeVal,
+            rails = railsOn,
+            oneHandMult = oneHandMultPref,
+            oneHandSide = oneHandSidePref,
+            floatMode = false, // no float/floating window in the native keyboard (yet)
+            padGapTop = p.getInt("pad_gap_top", 0).coerceIn(0, 120),
+            padGapBottom = p.getInt("pad_gap_bottom", 0).coerceIn(0, 120),
+            adaptiveRow = p.getBoolean("adaptive_row", false),
+            symRow = p.getBoolean("sym_row", false),
+            puncRow = p.getBoolean("punc_row", false),
+            layoutGeometry = layoutGeometryName,
+            chinShown = chinOn || !proUnlocked,
+            chinH = p.getInt("chin_h", 64),
+            capsBar = p.getBoolean("caps_bar", true),
+            chinMode = KbConfig.chinMode(p),
+        )
+        oneHandMult = oneHandMultPref
+        oneHandSide = oneHandSidePref
 
         // Wave C — multi-finger gesture config, same prefs/defaults KbConfig's
         // own gest(key,default) helper and HorizKeebService's buildConfigJson use.
@@ -409,35 +437,71 @@ class NativeKeyboardView @JvmOverloads constructor(
     }
 
     /**
-     * Recompute the grid and repaint. MUST be used (not a bare requestLayout)
-     * anywhere the key set or its metrics change, because [onSizeChanged] — the
-     * only other thing that rebuilds — does not fire when the new layout happens
-     * to be the same height. That is the difference between the symbols key
-     * working and the symbols key doing nothing at every suggestion size where
-     * the two strips match.
+     * Recompute the geometry/key set and repaint. MUST be used (not a bare
+     * requestLayout) anywhere the key set or its metrics change, because
+     * [onSizeChanged] — the only other thing that rebuilds — does not fire
+     * when the new layout happens to be the same height. That is the
+     * difference between the symbols key working and the symbols key doing
+     * nothing at every suggestion size where the two strips match.
      */
     private fun relayout() {
         if (width > 0) {
-            refreshFunctionRowHeight(width)
-            computeMetrics(width)
-            rebuildKeys(width.toFloat())
+            updateGeometry(width)
+            rebuildKeys()
+            syncFunctionRowState()
         }
         requestLayout()
         invalidate()
     }
 
-    /** Measure the (real, width-driven) function row NOW so [computeMetrics]
-     *  has an up-to-date [functionRowHeightPx] to lay the letter rows out
-     *  below — done via a real `.measure()` call rather than a second copy of
-     *  NativeFunctionRow's own topPad/rowH/botPad math, so the two views can
-     *  never drift out of sync. */
-    private fun refreshFunctionRowHeight(w: Int) {
+    /**
+     * Computes [geometry]/[scale]/[xOffset] for content width [w] and pushes
+     * the result into the painters and [functionRow] — the one place all of
+     * that happens, called from [relayout], [onMeasure] and [onSizeChanged]
+     * alike so none of them can drift out of sync with another.
+     */
+    private fun updateGeometry(w: Int) {
         val cw = contentWidth(w)
-        functionRow.measure(
-            MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        geometry = PortraitLayout.compute(geomInput)
+        val g = geometry
+        var s = if (cw > 0) cw / PortraitLayout.KBW.toFloat() else 1f
+        // Never let the full-height board eat more than ~58% of the screen —
+        // shrink scale UNIFORMLY (never by squashing individual rows) and
+        // centre the smaller board horizontally; the side bands paint in the
+        // case colour as an ordinary side-effect of onDraw's own background.
+        val maxH = resources.displayMetrics.heightPixels * 0.58f
+        if (maxH > 0f && g.kbh * s > maxH) s = maxH / g.kbh
+        scale = s
+        xOffset = paddingLeft + (cw - g.kbw * s) / 2f
+        casePainter.setScale(s)
+        keycapPainter.setScale(s)
+        pushFunctionRowSkin()
+        pushFunctionRowGeometry()
+    }
+
+    private fun pushFunctionRowSkin() {
+        functionRow.setSkin(casePainter.stripIconColor(), casePainter.stripSeparatorColor(), theme.glowColor, theme.iconGlow)
+    }
+
+    private fun pushFunctionRowGeometry() {
+        functionRow.setGeometry(geometry.colX, geometry.keyW, geometry.funcH, scale)
+    }
+
+    private fun syncFunctionRowState() {
+        functionRow.setState(
+            FunctionRowState(
+                shiftOn = shiftState == SHIFT_ON,
+                capsLock = shiftState == SHIFT_LOCKED,
+                symOn = symLayer,
+                ctrlOn = ctrlArmed,
+                altOn = altArmed,
+                // Stage 1 has no double-tap sticky-alt lock yet (altArmed is a
+                // plain one-shot toggle) — always unlocked; see the "still
+                // does not match" list in the integration summary.
+                altLocked = false,
+                oneHandOn = oneHandMult > 0,
+            )
         )
-        functionRowHeightPx = functionRow.measuredHeight.toFloat()
     }
 
     /**
@@ -491,128 +555,31 @@ class NativeKeyboardView @JvmOverloads constructor(
     private fun parseColorOr(s: String?, def: Int): Int =
         if (s.isNullOrBlank()) def else runCatching { Color.parseColor(s) }.getOrDefault(def)
 
-    /**
-     * Approximate the keyboard.html CASE colorways (its `[data-cw=…]` token
-     * blocks) in flat Android colours: the case/bezel colour, the keycap
-     * gradient the `--key-tint` overlay produces on top of the shared grey cap,
-     * and a darker pair for the modifier keys. Not a pixel match to the CSS —
-     * Stage 1 aims at "recognisably the user's board", not at reproducing six
-     * stacked gradients per key.
-     */
-    private fun buildPalette() {
-        when (colorway) {
-            "silver" -> { caseBg = 0xFF2D2D2D.toInt(); keyTop = 0xFF4E4E4E.toInt(); keyBot = 0xFF1E1E1E.toInt()
-                          modTop = 0xFF373737.toInt(); modBot = 0xFF141414.toInt() }
-            "violet" -> { caseBg = 0xFF160F38.toInt(); keyTop = 0xFF554A8C.toInt(); keyBot = 0xFF241C52.toInt()
-                          modTop = 0xFF32286B.toInt(); modBot = 0xFF170F3C.toInt() }
-            "forest" -> { caseBg = 0xFF0E1E10.toInt(); keyTop = 0xFF3F6B45.toInt(); keyBot = 0xFF1B2E1D.toInt()
-                          modTop = 0xFF244028.toInt(); modBot = 0xFF0F1F11.toInt() }
-            "red"    -> { caseBg = 0xFF1A0503.toInt(); keyTop = 0xFFB03626.toInt(); keyBot = 0xFF5E1810.toInt()
-                          modTop = 0xFF6E1F14.toInt(); modBot = 0xFF2E0A06.toInt() }
-            "grey"   -> { caseBg = 0xFF242424.toInt(); keyTop = 0xFF5A5A5A.toInt(); keyBot = 0xFF272727.toInt()
-                          modTop = 0xFF3E3E3E.toInt(); modBot = 0xFF1B1B1B.toInt() }
-            else     -> { caseBg = 0xFF000000.toInt(); keyTop = 0xFF2B2B2B.toInt(); keyBot = 0xFF141414.toInt()
-                          modTop = 0xFF1B1B1B.toInt(); modBot = 0xFF0A0A0A.toInt() }   // "black"
-        }
-        // "stone" is a matte cap: kill the gloss by flattening the gradient.
-        if (keyStyle == "stone") {
-            keyTop = blend(keyTop, keyBot, 0.55f); keyBot = keyTop
-            modTop = blend(modTop, modBot, 0.55f); modBot = modTop
-        }
-        stripBg = blend(caseBg, Color.BLACK, 0.28f)
-    }
-
-    private fun blend(a: Int, b: Int, t: Float): Int {
-        val u = 1f - t
-        return Color.argb(255,
-            (Color.red(a) * u + Color.red(b) * t).toInt().coerceIn(0, 255),
-            (Color.green(a) * u + Color.green(b) * t).toInt().coerceIn(0, 255),
-            (Color.blue(a) * u + Color.blue(b) * t).toInt().coerceIn(0, 255))
-    }
-
-    private fun withAlpha(c: Int, a: Float): Int =
-        Color.argb((255 * a.coerceIn(0f, 1f)).toInt(), Color.red(c), Color.green(c), Color.blue(c))
-
-    /** Keycap corner radius per keyboard.html's keycap-shape families. */
-    private fun radiusFor(h: Float, w: Float): Float = when (keyStyle) {
-        "sharp"  -> dp(4f)
-        "angled" -> dp(6f)
-        "candy"  -> minOf(h, w) * 0.48f
-        "jelly"  -> minOf(h, w) * 0.40f
-        "holo"   -> dp(10f)
-        "stone"  -> dp(7f)
-        else     -> minOf(dp(11f), h * 0.24f)          // "soft" — the default cap
-    }
+    private fun parseColorOrNull(s: String?): Int? =
+        if (s.isNullOrBlank()) null else runCatching { Color.parseColor(s) }.getOrNull()
 
     // ─────────────────────────────────────────────────────────────────────
     // Measurement + layout
     // ─────────────────────────────────────────────────────────────────────
 
-    private fun isLandscape(): Boolean =
-        resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-
-    /** Strip height for the CURRENT layer: the number row that replaces the
-     *  suggestion strip in the symbols layer is always shown, even for users who
-     *  turned suggestions off — otherwise that layer would have no digits. */
-    private fun stripHeight(): Float {
-        if (!symLayer && !suggRow) return 0f
-        return dp(40f) * (if (symLayer) 1.0f else suggSize)
-    }
-
-    /**
-     * [w] is the FULL view width (including one-handed padding); every ratio
-     * conversion below uses the NARROWED content width instead, so one-handed
-     * mode shrinks the letter rows and the function row identically (both
-     * simply see a smaller "canvas" — see [applyOneHandPadding]'s own doc).
-     * The function row's own height ([functionRowHeightPx], refreshed by
-     * [refreshFunctionRowHeight] before this runs) is protected from the
-     * overflow shrink below — its hit targets are speced ≥48dp unconditionally.
-     */
-    private fun computeMetrics(w: Int): Float {
-        val cw = contentWidth(w)
-        stripH = stripHeight()
-        rowH = (dp(44f) * keyHMul).coerceIn(dp(34f), dp(74f))
-        if (isLandscape()) rowH *= 0.74f
-        // keyboard.html works in 1637-wide design units; convert the user's
-        // fret/row spacing into real pixels the same way, then keep it inside a
-        // range that stays a keyboard rather than a set of floating tiles.
-        gapPx = (gapUnits * cw / 1637f).coerceIn(dp(2f), dp(13f))
-        // keyboard.html's RAIL=62 (of its 1637-wide canvas) is normally only
-        // reserved when the optional decorative side rails (rails_on) are on
-        // — but the owner's on-device screenshot showed Q and P sitting flush
-        // against the physical screen edge here regardless, which the WebView
-        // never does in practice (its per-key CSS margins add their own
-        // breathing room even at a zero KEY_AREA_L). Reserve the same RAIL
-        // width unconditionally as a sane minimum edge gutter.
-        sidePad = (62f * cw / 1637f).coerceAtLeast(dp(3f))
-        topPad = dp(4f)
-        botPad = dp(6f) + (padBottomUnits * cw / 1637f).coerceIn(0f, dp(28f))
-
-        var lettersTotal = stripH + gapPx + rowH * 4f + gapPx * 3f
-        var total = topPad + lettersTotal + functionRowHeightPx + botPad
-        // Never eat more than ~58% of the screen — a tall key_h on a short phone
-        // would otherwise push the field being typed into out of view.
-        val maxH = resources.displayMetrics.heightPixels * 0.58f
-        if (total > maxH && total > 0f) {
-            val avail = (maxH - topPad - functionRowHeightPx - botPad).coerceAtLeast(dp(80f))
-            val k = avail / lettersTotal
-            rowH *= k; stripH *= k; gapPx *= k
-            lettersTotal = stripH + gapPx + rowH * 4f + gapPx * 3f
-            total = topPad + lettersTotal + functionRowHeightPx + botPad
-        }
-        return total
-    }
-
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         if (w <= 0) { setMeasuredDimension(w, 0); return }
-        refreshFunctionRowHeight(w)
-        val h = computeMetrics(w).toInt()
+        updateGeometry(w)
+        val h = Math.round(geometry.kbh * scale)
         setMeasuredDimension(w, h)
+        // The function row's own height is funcH·scale (its onMeasure floors
+        // it at the accessibility minimum only on a pathologically narrow
+        // host — see NativeFunctionRow's own doc); width matches the
+        // (possibly height-guard-shrunk) board, not the full content width.
+        val boardW = Math.round(geometry.kbw * scale)
+        functionRow.measure(
+            MeasureSpec.makeMeasureSpec(boardW, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        )
         if (editOverlayVisible) {
-            val cw = contentWidth(w)
             editOverlay.measure(
-                MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(boardW, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             )
         }
@@ -620,54 +587,22 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (w > 0) { refreshFunctionRowHeight(w); computeMetrics(w); rebuildKeys(w.toFloat()) }
+        if (w > 0) { updateGeometry(w); rebuildKeys() }
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val cw = contentWidth(width)
-        val funcTop = (topPad + stripH).toInt()
-        functionRow.layout(paddingLeft, funcTop, paddingLeft + cw, funcTop + functionRowHeightPx.toInt())
+        val boardW = Math.round(geometry.kbw * scale)
+        val left = Math.round(xOffset)
+        val funcTop = Math.round(geometry.funcY * scale)
+        functionRow.layout(left, funcTop, left + boardW, funcTop + functionRow.measuredHeight)
         if (editOverlayVisible) {
-            val top = funcTop + functionRowHeightPx.toInt()
+            val top = funcTop + functionRow.measuredHeight
             val bottom = minOf(height, top + editOverlay.measuredHeight)
-            editOverlay.layout(paddingLeft, top, paddingLeft + cw, bottom)
+            editOverlay.layout(left, top, left + boardW, bottom)
         }
     }
 
-    private fun cellCap(cell: RectF): RectF {
-        // cap_size trades gap for cap: 1.15 grows the cap into the gutter, 0.75
-        // shrinks it. Bounded so caps can never actually touch.
-        val colW = cell.width()
-        val shrink = (1f - capSize) * 0.5f * colW
-        val ix = (dp(2.2f) + shrink).coerceAtLeast(dp(0.6f))
-        val iy = (dp(2.2f) + shrink * 0.5f).coerceAtLeast(dp(0.6f))
-        return RectF(cell.left + ix, cell.top + iy, cell.right - ix, cell.bottom - iy)
-    }
-
-    private fun addKey(
-        fn: Fn, x: Float, y: Float, w: Float, h: Float,
-        label: String, alt: String? = null, out: String? = null, isLetter: Boolean = false
-    ) {
-        val cell = RectF(x, y, x + w, y + h)
-        val cap = cellCap(cell)
-        val k = Key(fn, cell, cap, label, alt, out, isLetter)
-        val (t, b) = if (isPlainCap(fn)) keyTop to keyBot else modTop to modBot
-        k.shader = if (t == b) null
-                   else LinearGradient(0f, cap.top, 0f, cap.bottom, t, b, Shader.TileMode.CLAMP)
-        keys.add(k)
-    }
-
-    /**
-     * True for keys that wear the ordinary keycap colour. Deliberately keyed off
-     * [Fn], not `isLetter`: every key in the SYMBOLS layer is a character key
-     * too, and colouring the whole layer with the darker modifier cap would make
-     * switching to it look like something had gone wrong. `isLetter` stays what
-     * it says — an a-z key — because that is what the legend rules (uppercase
-     * caps, blank, stealth) are actually about.
-     */
-    private fun isPlainCap(fn: Fn): Boolean = fn == Fn.CHAR || fn == Fn.SPACE
-
-    private fun rebuildKeys(width: Float) {
+    private fun rebuildKeys() {
         // The key list is about to be REPLACED, and every in-flight press is an
         // index into the old one. Abandon the gesture rather than let a release
         // fire whatever happens to sit at that index in the new layout (a layer
@@ -676,213 +611,31 @@ class NativeKeyboardView @JvmOverloads constructor(
         pointerKeys.clear()
         pressedSugg = -1
         popupKey = null
-        keys.clear()
+
+        val rows: Array<List<String>> = if (symLayer) SYM_ROWS else KeyLayouts.forName(layoutName).rows()
+        keys = PortraitKeyPlan.plan(geometry, rows, ortho)
+
         suggRects.clear()
         numRects.clear()
-
-        val cw = contentWidth(width.toInt()).toFloat()
-        val basePad = paddingLeft.toFloat() + sidePad
-        capRadius = radiusFor(rowH, (cw - sidePad * 2) / 10f)
-
-        val usable = cw - sidePad * 2f
-        val colW = usable / 10f
-        val stripTop = topPad
-        val stripBottom = stripTop + stripH
-        val r1y = stripBottom + functionRowHeightPx + gapPx
-        val r2y = r1y + rowH + gapPx
-        val r3y = r2y + rowH + gapPx
-        val r4y = r3y + rowH + gapPx
-
-        // Strip: three suggestion slots, or ten digit cells in the symbols layer.
-        if (stripH > 0f) {
+        if (geometry.suggH > 0) {
             if (symLayer) {
                 for (i in 0 until 10) {
-                    numRects.add(RectF(basePad + i * colW, stripTop, basePad + (i + 1) * colW, stripBottom))
+                    numRects.add(RectF(geometry.colX[i].toFloat(), 0f, (geometry.colX[i] + geometry.keyW).toFloat(), geometry.suggH.toFloat()))
                 }
             } else {
-                val slot = usable / 3f
-                for (i in 0 until 3) {
-                    suggRects.add(RectF(basePad + i * slot, stripTop, basePad + (i + 1) * slot, stripBottom))
-                }
+                val slotW = geometry.kbw / 3f
+                for (i in 0 until 3) suggRects.add(RectF(i * slotW, 0f, (i + 1) * slotW, geometry.suggH.toFloat()))
             }
         }
-
-        val rows: Array<List<String>> = if (symLayer) SYM_ROWS
-            else KeyLayouts.forName(layoutName).rows()
-                .map { r -> r.map { it.lowercase() } }.toTypedArray()
-
-        // Row 1 — ten keys, edge to edge.
-        rows[0].forEachIndexed { i, ch ->
-            addKey(Fn.CHAR, basePad + i * colW, r1y, colW, rowH,
-                label = ch, alt = altAt(0, i), out = ch, isLetter = !symLayer)
-        }
-        // Row 2 — nine keys; staggered by half a column unless the user picked the
-        // ortholinear grid, which lines every row up on the same columns.
-        val r2Off = if (ortho) 0f else colW * 0.5f
-        rows[1].forEachIndexed { i, ch ->
-            addKey(Fn.CHAR, basePad + r2Off + i * colW, r2y, colW, rowH,
-                label = ch, alt = altAt(1, i), out = ch, isLetter = !symLayer)
-        }
-        // Row 3 — shift, seven keys, backspace. 1.5 + 7 + 1.5 = the same ten units.
-        addKey(Fn.SHIFT, basePad, r3y, colW * 1.5f, rowH, label = shiftGlyph())
-        rows[2].forEachIndexed { i, ch ->
-            addKey(Fn.CHAR, basePad + colW * (1.5f + i), r3y, colW, rowH,
-                label = ch, alt = altAt(2, i), out = ch, isLetter = !symLayer)
-        }
-        addKey(Fn.BACKSPACE, basePad + colW * 8.5f, r3y, colW * 1.5f, rowH, label = "⌫")
-
-        // Row 4 — layer switch, comma, space, period, action.
-        addKey(Fn.LAYER, basePad, r4y, colW * 1.4f, rowH, label = if (symLayer) "ABC" else "?123")
-        addKey(Fn.CHAR, basePad + colW * 1.4f, r4y, colW * 1.0f, rowH, label = ",", out = ",")
-        addKey(Fn.SPACE, basePad + colW * 2.4f, r4y, colW * 4.6f, rowH, label = "")
-        addKey(Fn.CHAR, basePad + colW * 7.0f, r4y, colW * 1.0f, rowH, label = ".", out = ".")
-        addKey(Fn.ENTER, basePad + colW * 8.0f, r4y, colW * 2.0f, rowH, label = "")
-    }
-
-    /** The printed corner hint (and long-press character) for a key. In the
-     *  symbols layer that is the SYM_VAR twin; on letters it is keyboard.html's
-     *  positional alt table. */
-    private fun altAt(row: Int, idx: Int): String? {
-        if (symLayer) return SYM_VAR[SYM_ROWS[row].getOrNull(idx) ?: return null]
-        return KeyLayouts.altFor(row, idx)
-    }
-
-    private fun shiftGlyph(): String = if (shiftState == SHIFT_LOCKED) "⇪" else "⇧"
-
-    private fun enterGlyph(): String = when (enterLabel) {
-        "return", "" -> "⏎"
-        else -> enterLabel.replaceFirstChar { it.uppercase() }
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // Drawing
+    // Character casing / alt lookup
     // ─────────────────────────────────────────────────────────────────────
 
-    override fun onDraw(canvas: Canvas) {
-        bgPaint.color = caseBg
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
-
-        if (stripH > 0f) {
-            bgPaint.color = stripBg
-            canvas.drawRect(0f, topPad, width.toFloat(), topPad + stripH, bgPaint)
-            if (symLayer) drawNumberStrip(canvas) else drawSuggestionStrip(canvas)
-        }
-
-        for ((i, k) in keys.withIndex()) drawKey(canvas, k, isKeyPressed(i))
-        popupKey?.let { drawPopup(canvas, it) }
-
-        if (oneHandMult > 0) drawOneHandRail(canvas)
-    }
-
-    /** The one-handed rail: the padding band this view narrowed itself into,
-     *  with a plain multiplier label so "tap to cycle / hold to flip" has a
-     *  visible target rather than being an invisible dead zone. */
-    private fun drawOneHandRail(canvas: Canvas) {
-        val leftW = paddingLeft.toFloat()
-        val rightW = paddingRight.toFloat()
-        if (leftW <= 0f && rightW <= 0f) return
-        bgPaint.color = blend(caseBg, Color.BLACK, 0.35f)
-        if (leftW > 0f) canvas.drawRect(0f, 0f, leftW, height.toFloat(), bgPaint)
-        if (rightW > 0f) canvas.drawRect(width - rightW, 0f, width.toFloat(), height.toFloat(), bgPaint)
-        val railW = if (leftW > 0f) leftW else rightW
-        val cx = if (leftW > 0f) leftW / 2f else width - rightW / 2f
-        railPaint.color = withAlpha(accent, 0.75f)
-        railPaint.textSize = (railW * 0.42f).coerceAtMost(dp(15f))
-        val fm = railPaint.fontMetrics
-        val cy = height / 2f
-        canvas.drawText("${oneHandMult}×", cx, cy - (fm.ascent + fm.descent) / 2f, railPaint)
-    }
-
-    private fun isKeyPressed(index: Int): Boolean {
-        for (i in 0 until pointerKeys.size()) if (pointerKeys.valueAt(i) == index) return true
-        return false
-    }
-
-    private fun drawKey(canvas: Canvas, k: Key, pressed: Boolean) {
-        val r = k.cap
-        val holo = keyStyle == "holo"
-        val drop = if (pressed) dp(1.5f) else 0f
-        val rr = RectF(r.left, r.top + drop, r.right, r.bottom + drop)
-
-        if (holo) {
-            edgePaint.shader = null
-            edgePaint.color = withAlpha(accent, if (pressed) 0.95f else 0.42f)
-            edgePaint.strokeWidth = dp(1.4f)
-            canvas.drawRoundRect(rr, capRadius, capRadius, edgePaint)
-            if (pressed) {
-                capPaint.shader = null
-                capPaint.color = withAlpha(accent, 0.18f)
-                canvas.drawRoundRect(rr, capRadius, capRadius, capPaint)
-            }
-        } else {
-            capPaint.shader = if (pressed) null else k.shader
-            if (pressed) {
-                val base = if (isPlainCap(k.fn)) keyBot else modBot
-                capPaint.color = blend(base, Color.BLACK, 0.30f)
-            } else if (k.shader == null) {
-                capPaint.color = if (isPlainCap(k.fn)) keyTop else modTop
-            } else {
-                capPaint.color = Color.WHITE   // ignored while a shader is set
-            }
-            canvas.drawRoundRect(rr, capRadius, capRadius, capPaint)
-            capPaint.shader = null
-            // A single bright top edge is what reads as "keycap" at this size;
-            // sharp/angled get a harder, brighter one to match their CSS facets.
-            if (!pressed && keyStyle != "stone") {
-                val hi = if (keyStyle == "sharp" || keyStyle == "angled") 0.34f else 0.22f
-                edgePaint.shader = null
-                edgePaint.color = withAlpha(Color.WHITE, hi)
-                edgePaint.strokeWidth = dp(1.1f)
-                val inset = capRadius * 0.42f
-                canvas.drawLine(rr.left + inset, rr.top + dp(0.9f), rr.right - inset, rr.top + dp(0.9f), edgePaint)
-            }
-        }
-
-        // Modifier keys carry a faint accent underline so shift/layer/action read
-        // as "not a letter" at a glance without needing icons.
-        if (!isPlainCap(k.fn) && !holo) {
-            linePaint.color = withAlpha(accent, if (k.fn == Fn.SHIFT && shiftState != SHIFT_OFF) 0.85f else 0.30f)
-            canvas.drawRect(rr.left + capRadius, rr.bottom - dp(2.2f),
-                rr.right - capRadius, rr.bottom - dp(0.8f), linePaint)
-        }
-
-        val ink = if (holo) accent else glyphColor
-        val label = labelFor(k)
-        if (label.isNotEmpty() && !(k.isLetter && legendStyle == "blank")) {
-            glyphPaint.color = withAlpha(ink, glyphAlpha * legendAlpha(k))
-            glyphPaint.textSize = glyphSizeFor(k, label)
-            drawCentered(canvas, label, rr, glyphPaint)
-        }
-        // The small printed hint in the corner — keyboard.html's .cpka.
-        val alt = k.alt
-        if (alt != null && showAltGlyphs && k.fn == Fn.CHAR && legendStyle != "blank") {
-            altPaint.color = withAlpha(ink, glyphAlpha * 0.46f * legendAlpha(k))
-            altPaint.textSize = rowH * 0.22f
-            canvas.drawText(alt, rr.right - dp(7f) - altPaint.textSize * 0.3f,
-                rr.top + altPaint.textSize + dp(3f), altPaint)
-        }
-        // Space bar: a hairline instead of a word, like a real bar.
-        if (k.fn == Fn.SPACE) {
-            linePaint.color = withAlpha(ink, glyphAlpha * 0.30f)
-            val cy = rr.centerY()
-            canvas.drawRect(rr.left + rr.width() * 0.28f, cy - dp(0.8f),
-                rr.right - rr.width() * 0.28f, cy + dp(0.8f), linePaint)
-        }
-    }
-
-    /** "stealth" legends print at a fraction of the glyph brightness (the CSS
-     *  toggle of the same name); "braille" isn't rendered in Stage 1 and simply
-     *  reads as printed. */
-    private fun legendAlpha(k: Key): Float =
-        if (k.isLetter && legendStyle == "stealth") 0.34f else 1f
-
-    private fun labelFor(k: Key): String = when (k.fn) {
-        Fn.ENTER -> enterGlyph()
-        Fn.SHIFT -> shiftGlyph()
-        Fn.SPACE -> ""
-        Fn.CHAR -> displayChar(k)
-        else -> k.label
-    }
+    /** KeyLayouts strings are upper-case; SYM_ROWS entries are already the
+     *  base (unshifted) symbol — lower-casing a symbol is a no-op. */
+    private fun baseChar(k: PortraitKeyPlan.KeySlot): String = k.label.lowercase()
 
     /**
      * What a character key TYPES. Always follows the shift state — `caps_on_keys`
@@ -890,78 +643,150 @@ class NativeKeyboardView @JvmOverloads constructor(
      * in uppercase, and a rendering preference must never change what a key
      * actually enters into the field.
      */
-    private fun outputChar(k: Key): String {
-        val base = k.out ?: k.label
+    private fun outputChar(k: PortraitKeyPlan.KeySlot): String {
+        val base = baseChar(k)
         if (symLayer) return if (shiftState != SHIFT_OFF) (SYM_VAR[base] ?: base) else base
-        if (!k.isLetter) return base
         return if (shiftState != SHIFT_OFF) base.uppercase() else base
     }
 
     /** What a character key SHOWS — [outputChar], except that letter caps stay
-     *  lowercase while shift is up if the user turned "uppercase keycaps" off. */
-    private fun displayChar(k: Key): String {
-        if (k.isLetter && !capsOnKeys) return k.out ?: k.label
+     *  lowercase while shift is up if the user turned "uppercase keycaps" off
+     *  (meaningless in the symbols layer, which has no case). */
+    private fun displayChar(k: PortraitKeyPlan.KeySlot): String {
+        if (!symLayer && !capsOnKeys) return baseChar(k)
         return outputChar(k)
     }
 
-    private fun glyphSizeFor(k: Key, label: String): Float {
-        val base = when (k.fn) {
-            Fn.CHAR -> rowH * 0.42f
-            Fn.SHIFT, Fn.BACKSPACE -> rowH * 0.40f
-            Fn.LAYER -> rowH * 0.30f
-            Fn.ENTER -> if (label == "⏎") rowH * 0.40f else rowH * 0.27f
-            else -> rowH * 0.34f
-        }
-        // Shrink to fit rather than letting "search"/"previous" run off the cap.
-        glyphPaint.textSize = base
-        val avail = k.cap.width() - dp(8f)
-        val wNeeded = glyphPaint.measureText(label)
-        return if (wNeeded > avail && wNeeded > 0f) base * (avail / wNeeded) else base
+    /** The long-press / corner-hint character for a key: keyboard.html's
+     *  positional alt table on letters, SYM_VAR's twin on symbols; PUNC/BKSP/
+     *  ENTER/SPACE carry none. */
+    private fun altFor(k: PortraitKeyPlan.KeySlot): String? {
+        if (k.kind != PortraitKeyPlan.Kind.LETTER) return null
+        if (symLayer) return SYM_VAR[baseChar(k)]
+        return KeyLayouts.altFor(k.row, k.idxInRow)
     }
 
-    private fun drawCentered(canvas: Canvas, text: String, r: RectF, p: Paint) {
-        val fm = p.fontMetrics
-        val y = r.centerY() - (fm.ascent + fm.descent) / 2f
-        canvas.drawText(text, r.centerX(), y, p)
+    private fun capKindOf(kind: PortraitKeyPlan.Kind): CapKind = when (kind) {
+        PortraitKeyPlan.Kind.LETTER -> CapKind.LETTER
+        PortraitKeyPlan.Kind.BKSP -> CapKind.BKSP
+        PortraitKeyPlan.Kind.ENTER -> CapKind.ENTER
+        PortraitKeyPlan.Kind.SPACE -> CapKind.SPACE
+        PortraitKeyPlan.Kind.PUNC -> CapKind.PUNC
     }
 
-    private fun drawSuggestionStrip(canvas: Canvas) {
-        // Separators, not bubbles — the same treatment the WebView strip settled on.
-        // Hidden entirely with no suggestions (the owner's on-device screenshot
-        // showed two orphan divider ticks floating with nothing between them).
-        if (suggestions.isNotEmpty()) {
-            linePaint.color = withAlpha(glyphColor, 0.14f)
-            for (i in 1 until suggRects.size) {
-                if (suggestions.getOrNull(i) == null && suggestions.getOrNull(i - 1) == null) continue
-                val x = suggRects[i].left
-                canvas.drawRect(x - dp(0.5f), suggRects[i].top + stripH * 0.24f,
-                    x + dp(0.5f), suggRects[i].bottom - stripH * 0.24f, linePaint)
-            }
+    // ─────────────────────────────────────────────────────────────────────
+    // Drawing — everything below draws in DESIGN UNITS; the canvas is
+    // translated by [xOffset] once at the top of [onDraw], and every painter
+    // call applies its own [scale] internally (see their own class docs) —
+    // never call canvas.scale here too, or the board would double-scale.
+    // ─────────────────────────────────────────────────────────────────────
+
+    override fun onDraw(canvas: Canvas) {
+        val g = geometry
+        canvas.save()
+        canvas.translate(xOffset, 0f)
+
+        casePainter.drawBoard(canvas, g)
+        casePainter.drawRibbonBg(canvas, g)
+        casePainter.drawFunctionStripBg(canvas, g)
+        casePainter.drawFrets(canvas, g)
+        casePainter.drawBezelAndChin(canvas, g, chinText, chinIsTip = false)
+
+        if (g.suggH > 0) {
+            if (symLayer) drawNumberStrip(canvas, g) else drawSuggestionStrip(canvas, g)
         }
-        stripPaint.textSize = stripH * 0.40f
+
+        for ((i, k) in keys.withIndex()) drawKey(canvas, k, isKeyPressed(i))
+        popupKey?.let { drawPopup(canvas, it) }
+
+        g.capsTab?.let {
+            val r = RectF(it[0].toFloat(), it[1].toFloat(), (it[0] + it[2]).toFloat(), (it[1] + it[3]).toFloat())
+            keycapPainter.drawCapsTab(canvas, r, shiftState == SHIFT_LOCKED, capsColor)
+        }
+
+        if (oneHandMult > 0 && g.ohW > 0) {
+            val r = if (oneHandSide == "left") RectF(0f, g.caseTop.toFloat(), g.ohW.toFloat(), (g.bezelY + g.bezel).toFloat())
+                    else RectF((g.kbw - g.ohW).toFloat(), g.caseTop.toFloat(), g.kbw.toFloat(), (g.bezelY + g.bezel).toFloat())
+            casePainter.drawOneHandRail(canvas, r, oneHandMult, oneHandSide, railPointerId >= 0)
+        }
+
+        canvas.restore()
+    }
+
+    private fun isKeyPressed(index: Int): Boolean {
+        for (i in 0 until pointerKeys.size()) if (pointerKeys.valueAt(i) == index) return true
+        return false
+    }
+
+    private fun drawKey(canvas: Canvas, k: PortraitKeyPlan.KeySlot, pressed: Boolean) {
+        val r = RectF(k.x, k.y, k.x + k.w, k.y + k.h)
+        val kind = capKindOf(k.kind)
+        val legend = when (k.kind) {
+            PortraitKeyPlan.Kind.LETTER -> displayChar(k)
+            PortraitKeyPlan.Kind.PUNC -> k.label
+            else -> null
+        }
+        val alt = if (showAltGlyphs) altFor(k) else null
+        val iconRes = if (k.kind == PortraitKeyPlan.Kind.ENTER) ENTER_ICONS[enterLabel] else null
+        keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF)
+    }
+
+    /** The press preview bubble above a key (popup_on) — keyboard.html's
+     *  `showKeyPopup` (~10022-10036): per-style size from [KeycapPainter.popupSize],
+     *  top clamped to `max(CASE_TOP+LIP, y-ph+16)` so it never rises above the
+     *  metallic top lip even for row 1. */
+    private fun drawPopup(canvas: Canvas, k: PortraitKeyPlan.KeySlot) {
+        val (pw, ph) = keycapPainter.popupSize(capKindOf(k.kind), k.w, k.h)
+        val cx = (k.x + k.w / 2f).coerceIn(pw / 2f, geometry.kbw - pw / 2f)
+        val top = maxOf(geometry.caseTop + LIP, k.y - ph + 16f)
+        keycapPainter.drawPopup(canvas, RectF(cx - pw / 2f, top, cx + pw / 2f, top + ph), popupText)
+    }
+
+    /** `.cprbn-item`/`.cprbn-sep` (keyboard.html ~2415-2439): plain separators
+     *  between slots, not bubbles; the primary suggestion gets `.primary`'s
+     *  chip fill+border. Hidden entirely with no suggestions at all. */
+    private fun drawSuggestionStrip(canvas: Canvas, g: PortraitGeometry) {
+        if (suggestions.isEmpty()) return
+        for (i in 1 until suggRects.size) {
+            if (suggestions.getOrNull(i) == null && suggestions.getOrNull(i - 1) == null) continue
+            val x = suggRects[i].left
+            val cy = g.suggH / 2f
+            ribbonFillPaint.color = Color.argb(18, 255, 255, 255) // rgba(255,255,255,.07)
+            canvas.drawRect(x - 0.5f, cy - g.suggH * 0.30f, x + 0.5f, cy + g.suggH * 0.30f, ribbonFillPaint)
+        }
         for (i in suggRects.indices) {
             val word = suggestions.getOrNull(i) ?: continue
             val r = suggRects[i]
-            if (pressedSugg == i) {
-                bgPaint.color = withAlpha(accent, 0.22f)
-                canvas.drawRect(r, bgPaint)
+            val primary = i == 0
+            if (primary) {
+                val (fill, _) = casePainter.ribbonPrimaryChip()
+                ribbonFillPaint.color = fill
+                canvas.drawRoundRect(RectF(r.left + 4f, 6f, r.right - 4f, g.suggH - 6f), 6f, 6f, ribbonFillPaint)
             }
-            stripPaint.color = withAlpha(glyphColor, if (i == 0) 0.98f else 0.72f)
-            stripPaint.typeface = if (i == 0) Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                                  else Typeface.create("sans-serif", Typeface.NORMAL)
-            drawCentered(canvas, ellipsize(word, r.width() - dp(10f), stripPaint), r, stripPaint)
+            if (pressedSugg == i) {
+                ribbonFillPaint.color = Color.argb(56, 142, 123, 255)
+                canvas.drawRect(r, ribbonFillPaint)
+            }
+            ribbonPaint.color = casePainter.ribbonTextColor(primary)
+            ribbonPaint.typeface = Typeface.create(if (primary) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
+            ribbonPaint.textSize = 30f // .cprbn-item{font-size:30px} — fixed, not sugg_size-scaled.
+            drawCenteredDesign(canvas, ellipsize(word, r.width() - 20f, ribbonPaint), r, ribbonPaint)
         }
-        linePaint.color = withAlpha(Color.BLACK, 0.35f)
-        canvas.drawRect(0f, topPad + stripH - dp(0.8f), width.toFloat(), topPad + stripH, linePaint)
     }
 
-    private fun drawNumberStrip(canvas: Canvas) {
-        stripPaint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        stripPaint.textSize = stripH * 0.44f
-        stripPaint.color = withAlpha(glyphColor, glyphAlpha)
-        for (i in numRects.indices) drawCentered(canvas, NUM_STRIP[i], numRects[i], stripPaint)
-        linePaint.color = withAlpha(Color.BLACK, 0.35f)
-        canvas.drawRect(0f, topPad + stripH - dp(0.8f), width.toFloat(), topPad + stripH, linePaint)
+    /** `.cprbn-numkey` (keyboard.html ~2513-2514): plain text digits centred
+     *  over each key column — no keycap chrome (`renderNumberRow`, not the
+     *  unrelated `.cpnk` numpad-overlay class). */
+    private fun drawNumberStrip(canvas: Canvas, g: PortraitGeometry) {
+        numPaint.color = Color.parseColor("#dcdce6")
+        numPaint.textSize = 46f * suggSizeVal
+        for (i in numRects.indices) drawCenteredDesign(canvas, NUM_STRIP[i], numRects[i], numPaint)
+    }
+
+    private fun drawCenteredDesign(canvas: Canvas, text: String, r: RectF, p: Paint) {
+        val fm = p.fontMetrics
+        val y = r.centerY() - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(text, r.centerX(), y, p)
     }
 
     private fun ellipsize(s: String, maxW: Float, p: Paint): String {
@@ -971,64 +796,39 @@ class NativeKeyboardView @JvmOverloads constructor(
         return "$out…"
     }
 
-    /** The press preview bubble above a key (popup_on). Drawn inside our own
-     *  bounds — row 1's bubble rises into the strip band, which is why the strip
-     *  is never zero-height above it in practice. Its shape follows key_style
-     *  (a round/candy/jelly cap gets a rounder popup, sharp/angled a squarer
-     *  one, holo an outlined one) via the SAME [radiusFor]/[capRadius] the keys
-     *  themselves use, rather than one fixed corner radius for every skin. */
-    private fun drawPopup(canvas: Canvas, k: Key) {
-        val w = k.cap.width() * 1.3f
-        val h = k.cap.height() * 1.15f
-        val cx = k.cap.centerX().coerceIn(w / 2f, width - w / 2f)
-        val bottom = k.cap.top - dp(3f)
-        val top = (bottom - h).coerceAtLeast(dp(1f))
-        val r = RectF(cx - w / 2f, top, cx + w / 2f, bottom)
-        val popRadius = radiusFor(h, w)
-        val holo = keyStyle == "holo"
-        if (holo) {
-            edgePaint.shader = null
-            edgePaint.color = withAlpha(accent, 0.9f)
-            edgePaint.strokeWidth = dp(1.6f)
-            canvas.drawRoundRect(r, popRadius, popRadius, edgePaint)
-            capPaint.shader = null
-            capPaint.color = withAlpha(accent, 0.14f)
-            canvas.drawRoundRect(r, popRadius, popRadius, capPaint)
-        } else {
-            capPaint.shader = null
-            capPaint.color = blend(keyTop, Color.WHITE, 0.16f)
-            canvas.drawRoundRect(r, popRadius, popRadius, capPaint)
-            edgePaint.shader = null
-            edgePaint.color = withAlpha(accent, 0.55f)
-            edgePaint.strokeWidth = dp(1.2f)
-            canvas.drawRoundRect(r, popRadius, popRadius, edgePaint)
-        }
-        glyphPaint.color = withAlpha(glyphColor, 1f)
-        glyphPaint.textSize = h * 0.52f
-        drawCentered(canvas, popupText, r, glyphPaint)
-    }
-
     // ─────────────────────────────────────────────────────────────────────
     // Touch
     // ─────────────────────────────────────────────────────────────────────
 
-    private fun keyAt(x: Float, y: Float): Int {
-        for (i in keys.indices) if (keys[i].cell.contains(x, y)) return i
+    /** keyboard.html's touch coordinates ARE CSS-pixel (i.e. design-unit)
+     *  coordinates — the whole canvas is CSS-scaled, so `fire()`'s own pull/
+     *  tap thresholds are calibrated in that space. Converting an Android
+     *  touch's real px back to design units before hit-testing/gesture math
+     *  is what keeps [SpacebarPullDetector]'s thresholds meaning the same
+     *  thing here as they do in the browser. */
+    private fun toDesignX(px: Float): Float = (px - xOffset) / scale
+    private fun toDesignY(px: Float): Float = px / scale
+
+    private fun keyAt(xd: Float, yd: Float): Int {
+        for (i in keys.indices) {
+            val k = keys[i]
+            if (xd >= k.x && xd <= k.x + k.w && yd >= k.y && yd <= k.y + k.h) return i
+        }
         return -1
     }
 
-    private fun suggAt(x: Float, y: Float): Int {
-        for (i in suggRects.indices) if (suggRects[i].contains(x, y)) return i
+    private fun suggAt(xd: Float, yd: Float): Int {
+        for (i in suggRects.indices) if (suggRects[i].contains(xd, yd)) return i
         return -1
     }
 
-    private fun numAt(x: Float, y: Float): Int {
-        for (i in numRects.indices) if (numRects[i].contains(x, y)) return i
+    private fun numAt(xd: Float, yd: Float): Int {
+        for (i in numRects.indices) if (numRects[i].contains(xd, yd)) return i
         return -1
     }
 
-    private fun inLeftRail(x: Float): Boolean = oneHandMult > 0 && paddingLeft > 0 && x < paddingLeft
-    private fun inRightRail(x: Float): Boolean = oneHandMult > 0 && paddingRight > 0 && x > width - paddingRight
+    private fun inLeftRail(xd: Float): Boolean = oneHandMult > 0 && oneHandSide == "left" && geometry.ohW > 0 && xd < geometry.ohW
+    private fun inRightRail(xd: Float): Boolean = oneHandMult > 0 && oneHandSide == "right" && geometry.ohW > 0 && xd > geometry.kbw - geometry.ohW
 
     /**
      * Observes EVERY touch event for the multi-finger gesture classifier and
@@ -1070,14 +870,14 @@ class NativeKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val pi = event.actionIndex
                 val id = event.getPointerId(pi)
-                val x = event.getX(pi); val y = event.getY(pi)
-                if (inLeftRail(x) || inRightRail(x)) { onRailDown(x, y, id); return true }
+                val xd = toDesignX(event.getX(pi)); val yd = toDesignY(event.getY(pi))
+                if (inLeftRail(xd) || inRightRail(xd)) { onRailDown(id); return true }
                 if (multiTouchActive) return true
-                if (y < topPad + stripH) { onStripDown(x, y); return true }
-                val ki = keyAt(x, y)
+                if (yd < geometry.suggH) { onStripDown(xd, yd); return true }
+                val ki = keyAt(xd, yd)
                 if (ki < 0) return true
                 pointerKeys.put(id, ki)
-                onKeyDown(keys[ki], id, x, y)
+                onKeyDown(keys[ki], id, xd, yd)
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
@@ -1086,7 +886,8 @@ class NativeKeyboardView @JvmOverloads constructor(
                     val id = event.getPointerId(pi)
                     val cur = pointerKeys.get(id, -1)
                     if (cur < 0) continue
-                    val ki = keyAt(event.getX(pi), event.getY(pi))
+                    val xd = toDesignX(event.getX(pi)); val yd = toDesignY(event.getY(pi))
+                    val ki = keyAt(xd, yd)
                     if (ki != cur) {
                         // Slid off: cancel anything that key had armed, and adopt
                         // the new one so sliding between letters still types.
@@ -1097,7 +898,8 @@ class NativeKeyboardView @JvmOverloads constructor(
                     }
                 }
                 if (pressedSugg >= 0 && event.pointerCount > 0) {
-                    val si = suggAt(event.getX(0), event.getY(0))
+                    val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
+                    val si = suggAt(xd, yd)
                     if (si != pressedSugg) { pressedSugg = -1; changed = true }
                 }
                 if (changed) invalidate()
@@ -1105,10 +907,10 @@ class NativeKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val pi = event.actionIndex
                 val id = event.getPointerId(pi)
-                val ux = event.getX(pi); val uy = event.getY(pi)
+                val uxd = toDesignX(event.getX(pi)); val uyd = toDesignY(event.getY(pi))
                 if (id == railPointerId) { onRailUp(); return true }
                 if (pressedSugg >= 0 && event.actionMasked == MotionEvent.ACTION_UP) {
-                    onStripUp(ux, uy)
+                    onStripUp(uxd, uyd)
                 }
                 val ki = pointerKeys.get(id, -1)
                 if (ki >= 0 && ki < keys.size) {
@@ -1118,10 +920,10 @@ class NativeKeyboardView @JvmOverloads constructor(
                     // character, and a held backspace already ran its repeat, so
                     // neither may fire once more on release.
                     val consumed = consumedPointers.get(id, false) ||
-                        (k.fn == Fn.BACKSPACE && delRepeated)
+                        (k.kind == PortraitKeyPlan.Kind.BKSP && delRepeated)
                     cancelHolds(id)
                     pointerKeys.delete(id)
-                    if (!consumed) fireKey(k, ux, uy)
+                    if (!consumed) fireKey(k, uxd, uyd)
                 }
                 popupKey = null
                 invalidate()
@@ -1138,18 +940,18 @@ class NativeKeyboardView @JvmOverloads constructor(
         return true
     }
 
-    private fun onStripDown(x: Float, y: Float) {
+    private fun onStripDown(xd: Float, yd: Float) {
         if (symLayer) {
-            val ni = numAt(x, y)
+            val ni = numAt(xd, yd)
             if (ni >= 0) { listener?.onFeedback("key"); commit(NUM_STRIP[ni], breaksWord = false, digit = true) }
             return
         }
-        val si = suggAt(x, y)
+        val si = suggAt(xd, yd)
         if (si >= 0 && suggestions.getOrNull(si) != null) { pressedSugg = si; invalidate() }
     }
 
-    private fun onStripUp(x: Float, y: Float) {
-        val si = suggAt(x, y)
+    private fun onStripUp(xd: Float, yd: Float) {
+        val si = suggAt(xd, yd)
         val word = if (si >= 0 && si == pressedSugg) suggestions.getOrNull(si) else null
         pressedSugg = -1
         if (word != null) {
@@ -1163,31 +965,31 @@ class NativeKeyboardView @JvmOverloads constructor(
         invalidate()
     }
 
-    private fun onKeyDown(k: Key, pointerId: Int, x: Float, y: Float) {
-        when (k.fn) {
-            Fn.BACKSPACE -> listener?.onFeedback("del")
-            Fn.SPACE -> { listener?.onFeedback("space"); spacePull.onDown(x.toDouble(), y.toDouble()) }
-            Fn.ENTER -> listener?.onFeedback("enter")
+    private fun onKeyDown(k: PortraitKeyPlan.KeySlot, pointerId: Int, x: Float, y: Float) {
+        when (k.kind) {
+            PortraitKeyPlan.Kind.BKSP -> listener?.onFeedback("del")
+            PortraitKeyPlan.Kind.SPACE -> { listener?.onFeedback("space"); spacePull.onDown(x.toDouble(), y.toDouble()) }
+            PortraitKeyPlan.Kind.ENTER -> listener?.onFeedback("enter")
             else -> listener?.onFeedback("key")
         }
         armHolds(k, pointerId)
     }
 
-    /** Arm the per-key hold behaviours: the alt-character long press on character
-     *  keys, the popup preview, and backspace auto-repeat. */
-    private fun armHolds(k: Key, pointerId: Int) {
+    /** Arm the per-key hold behaviours: the alt-character long press on
+     *  letter keys, the popup preview, and backspace auto-repeat. */
+    private fun armHolds(k: PortraitKeyPlan.KeySlot, pointerId: Int) {
         // Exactly one long press may ever be pending — drop any older one rather
         // than leave two posted callbacks racing for one longPressPointer.
         handler.removeCallbacks(longPressRunnable)
         longPressPointer = -1
         consumedPointers.delete(pointerId)
-        if (popupOn && k.fn == Fn.CHAR) {
+        if (popupOn && (k.kind == PortraitKeyPlan.Kind.LETTER || k.kind == PortraitKeyPlan.Kind.PUNC)) {
             popupKey = k
-            popupText = outputChar(k)      // the preview shows what will be typed
+            popupText = if (k.kind == PortraitKeyPlan.Kind.PUNC) k.label else outputChar(k)
         }
-        if (k.fn == Fn.BACKSPACE && !delActive) startDelRepeat()
-        val alt = k.alt
-        if (k.fn == Fn.CHAR && alt != null) {
+        if (k.kind == PortraitKeyPlan.Kind.BKSP && !delActive) startDelRepeat()
+        val alt = altFor(k)
+        if (k.kind == PortraitKeyPlan.Kind.LETTER && alt != null) {
             longPressPointer = pointerId
             handler.postDelayed(longPressRunnable, longPressMs.toLong())
         }
@@ -1217,7 +1019,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         val ki = pointerKeys.get(id, -1)
         if (ki < 0 || ki >= keys.size) return@Runnable
         val k = keys[ki]
-        val alt = k.alt ?: return@Runnable
+        val alt = altFor(k) ?: return@Runnable
         consumedPointers.put(id, true)
         listener?.onFeedback("key")
         popupText = alt
@@ -1266,55 +1068,49 @@ class NativeKeyboardView @JvmOverloads constructor(
     // Key actions
     // ─────────────────────────────────────────────────────────────────────
 
-    private fun fireKey(k: Key, ux: Float = 0f, uy: Float = 0f) {
-        when (k.fn) {
-            Fn.SHIFT -> tapShift()
-            Fn.LAYER -> {
-                symLayer = !symLayer
-                if (shiftState != SHIFT_LOCKED) shiftState = SHIFT_OFF
-                // A different key set AND (usually) a different strip height —
-                // relayout(), never a bare requestLayout(). See its comment.
-                relayout()
-            }
-            Fn.BACKSPACE -> {
+    private fun fireKey(k: PortraitKeyPlan.KeySlot, ux: Float = 0f, uy: Float = 0f) {
+        when (k.kind) {
+            PortraitKeyPlan.Kind.BKSP -> {
                 // Only reached for a TAP — a hold that already auto-repeated is
                 // filtered out as "consumed" by the ACTION_UP handler.
                 listener?.onBackspace()
                 noteBackspace()
                 stopDelRepeat()
             }
-            Fn.ENTER -> {
+            PortraitKeyPlan.Kind.ENTER -> {
                 listener?.onEnter()
                 prefix = ""; tail = "\n"
                 autoCapFromTail()
                 listener?.onPrefixChanged("")
             }
-            Fn.SPACE -> {
+            PortraitKeyPlan.Kind.SPACE -> {
                 when (val outcome = spacePull.onUp(ux.toDouble(), uy.toDouble())) {
                     is PullOutcome.Pull -> handleSpacePull(outcome.action)
                     PullOutcome.Cancelled -> {}
                     PullOutcome.Tap -> commit(" ", breaksWord = true)
                 }
             }
-            Fn.CHAR -> {
-                val ch0 = (k.out ?: k.label).firstOrNull()
+            PortraitKeyPlan.Kind.LETTER, PortraitKeyPlan.Kind.PUNC -> {
+                val base = baseChar(k)
+                val ch0 = base.firstOrNull()
                 when {
                     ctrlArmed && ch0 != null && ch0.isLetter() -> {
                         ctrlArmed = false; altArmed = false
                         listener?.onFeedback("key")
                         listener?.onCtrlCombo(ch0.lowercaseChar().toString())
                     }
-                    altArmed && k.alt != null -> {
+                    altArmed && altFor(k) != null -> {
                         ctrlArmed = false; altArmed = false
-                        val alt = k.alt!!
+                        val alt = altFor(k)!!
                         commit(alt, breaksWord = !alt[0].isLetterOrDigit(), digit = alt[0].isDigit())
                     }
                     else -> {
                         ctrlArmed = false; altArmed = false
-                        val ch = outputChar(k)
+                        val ch = if (k.kind == PortraitKeyPlan.Kind.PUNC) k.label else outputChar(k)
                         commit(ch, breaksWord = !ch[0].isLetter() && ch[0] != '\'', digit = ch[0].isDigit())
                     }
                 }
+                syncFunctionRowState()
             }
         }
     }
@@ -1343,6 +1139,7 @@ class NativeKeyboardView @JvmOverloads constructor(
             else -> SHIFT_ON
         }
         lastShiftTapMs = now
+        syncFunctionRowState()
         invalidate()
     }
 
@@ -1352,7 +1149,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         // A one-shot shift is spent by ANY character this produces — including
         // one a long press produced, which is why this lives here and not in
         // fireKey's tap path.
-        if (shiftState == SHIFT_ON) shiftState = SHIFT_OFF
+        if (shiftState == SHIFT_ON) { shiftState = SHIFT_OFF; syncFunctionRowState() }
         tail = (tail + ch).takeLast(3)
         if (breaksWord || digit) {
             if (prefix.isNotEmpty()) { prefix = ""; listener?.onPrefixChanged("") }
@@ -1384,11 +1181,11 @@ class NativeKeyboardView @JvmOverloads constructor(
         val armed = tail.isEmpty() || tail.endsWith("\n") ||
             tail.endsWith(". ") || tail.endsWith("! ") || tail.endsWith("? ")
         val want = if (armed) SHIFT_ON else SHIFT_OFF
-        if (want != shiftState) { shiftState = want; invalidate() }
+        if (want != shiftState) { shiftState = want; syncFunctionRowState(); invalidate() }
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // Wave C — function row tokens
+    // Function row tokens
     // ─────────────────────────────────────────────────────────────────────
 
     /** Tokens this view can already serve natively: shift/sym/punct/ctrl/alt/
@@ -1404,30 +1201,32 @@ class NativeKeyboardView @JvmOverloads constructor(
             "sym", "punct" -> {
                 symLayer = !symLayer
                 if (shiftState != SHIFT_LOCKED) shiftState = SHIFT_OFF
+                // A different key set AND (usually) a different strip content —
+                // relayout(), never a bare requestLayout(). See its comment.
                 relayout()
             }
-            "ctrl" -> { ctrlArmed = !ctrlArmed; altArmed = false; listener?.onFeedback("key"); invalidate() }
-            "alt" -> { altArmed = !altArmed; ctrlArmed = false; listener?.onFeedback("key"); invalidate() }
+            "ctrl" -> { ctrlArmed = !ctrlArmed; altArmed = false; listener?.onFeedback("key"); syncFunctionRowState(); invalidate() }
+            "alt" -> { altArmed = !altArmed; ctrlArmed = false; listener?.onFeedback("key"); syncFunctionRowState(); invalidate() }
             "collapse" -> listener?.onGesture("hidekb")
             else -> listener?.onToken(token)
         }
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // Wave C — one-handed mode
+    // One-handed mode — a PortraitGeometryInput field, never View padding
     // ─────────────────────────────────────────────────────────────────────
 
     /**
-     * Narrows the whole keyboard (letter rows AND the function row — both
-     * simply measure/lay out against `width - paddingLeft - paddingRight`)
-     * toward [oneHandSide] by [oneHandInsets]' rail width. Applies the new
-     * padding, notifies the host to persist it (the view itself never writes
-     * SharedPreferences), and relayouts.
+     * Narrows the key area from the INSIDE of the design canvas — exactly
+     * keyboard.html's own `OH_W`/`leftPad`/`rightPad` (computeLayout ~4585-
+     * 4587) — by feeding [mult]/[side] into [geomInput] and recomputing.
+     * Notifies the host to persist it (the view itself never writes
+     * SharedPreferences) and relayouts.
      */
     private fun applyOneHand(mult: Int, side: String) {
         oneHandMult = mult
         oneHandSide = if (side == "left") "left" else "right"
-        applyOneHandPadding()
+        geomInput = geomInput.copy(oneHandMult = oneHandMult, oneHandSide = oneHandSide)
         relayout()
         listener?.onOneHandChanged(oneHandMult, oneHandSide)
     }
@@ -1455,23 +1254,10 @@ class NativeKeyboardView @JvmOverloads constructor(
         applyOneHand(if (oneHandMult > 0) oneHandMult else 2, if (dir == "right") "right" else "left")
     }
 
-    /** Applies [oneHandMult]/[oneHandSide] as real View padding — narrowing
-     *  the keyboard's own "canvas" is then just an ordinary side-effect of
-     *  every existing width-driven layout computation (this view's own
-     *  [computeMetrics]/[rebuildKeys], and [NativeFunctionRow]'s identical
-     *  width-driven geometry), not a second parallel narrowing formula. */
-    private fun applyOneHandPadding() {
-        val w = width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-        val ohW = if (oneHandMult > 0) oneHandMult * OH_UNIT * w / 1637f else 0f
-        val left = if (oneHandMult > 0 && oneHandSide == "left") ohW.toInt() else 0
-        val right = if (oneHandMult > 0 && oneHandSide == "right") ohW.toInt() else 0
-        setPadding(left, paddingTop, right, paddingBottom)
-    }
-
-    /** The rail band (the padding gap one-handed mode opens up) — tap cycles
-     *  the strength, a long-press flips the side, exactly like keyboard.html's
-     *  own side-rail chip. */
-    private fun onRailDown(x: Float, y: Float, pointerId: Int) {
+    /** The rail band (the `OH_W` gap one-handed mode opens up inside the
+     *  design canvas) — tap cycles the strength, a long-press flips the
+     *  side, exactly like keyboard.html's own side-rail chip. */
+    private fun onRailDown(pointerId: Int) {
         railPointerId = pointerId
         railDownAtMs = System.currentTimeMillis()
         handler.removeCallbacks(railLongPressRunnable)
@@ -1495,7 +1281,7 @@ class NativeKeyboardView @JvmOverloads constructor(
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // Wave C — mounted children: trackpad + edit overlay listeners
+    // Mounted children: trackpad + edit overlay listeners
     // ─────────────────────────────────────────────────────────────────────
 
     private fun showEditOverlay() {

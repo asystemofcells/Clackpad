@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- keyboard.html ACT_ICONS.next, ~line 9972: shown on Enter when the
+         focused field's IME action is "next". Same conventions as
+         ic_key_enter.xml. -->
+    <path
+        android:pathData="M4,12h14M13,6l6,6l-6,6"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+</vector>
