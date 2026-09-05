@@ -1801,6 +1801,13 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpstk-editbtn{position:absolute;left:8px;bottom:8px;width:44px;height:44px;border-radius:50%;
   background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;pointer-events:auto;}
 .cpstk-editbtn svg{width:24px;height:24px;stroke:#fff;fill:none;}
+/* Category chip row — same look as the clipboard tab's .cpclip-chip* (48dp-equivalent
+   tap height in design units), between the search box and the sticker grid. */
+.cpstk-chips{flex:0 0 auto;display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:0 0 18px;}
+.cpstk-chips::-webkit-scrollbar{display:none;}
+.cpstk-chip{flex:0 0 auto;color:#8a84a8;font-size:calc(26px*var(--sugg,1));font-weight:600;padding:12px 26px;border-radius:16px;
+  background:#15151c;cursor:pointer;white-space:nowrap;border:1px solid rgba(255,255,255,.07);}
+.cpstk-chip.on{color:#e6e6ee;background:rgba(142,123,255,.20);box-shadow:inset 0 0 0 1.5px var(--v);}
 
 /* ── Sticker editor: a full-panel stage (base image + ink + draggable text/
    emoji layers) with a WhatsApp-style top toolbar (close / emoji / text / draw)
@@ -12714,7 +12721,27 @@ window.showSymbols=showSymbols;
  *  sideways. Tap to drop one in; the panel stays open to add several in a row.
  *  Long-press any sticker (imported or built-in) to favourite/unfavourite it;
  *  the star rail icon then filters the grid down to favourites only. */
-let stkSearchQ='', stkFavOnly=false;
+let stkSearchQ='', stkFavOnly=false, stkCat='all';
+// Category buckets are derived purely from the seeded file-name prefixes (see
+// the naming convention: "default_" + asset path with "/" -> "_"). Anything
+// that doesn't match a known pack/category prefix is the user's own sticker
+// ("Mine"). Order here is also the chip display order.
+const STK_CATS=[
+  ['all','All',null],
+  ['originals','Originals','default_bao_00-originals_'],
+  ['emotions','Emotions','default_bao_01-core-emotions_'],
+  ['chat','Chat','default_bao_02-conversation_'],
+  ['love','Love','default_bao_03-affection-support_'],
+  ['life','Life','default_bao_04-everyday-life_'],
+  ['fauna','Fauna','default_fauna_'],
+  ['flora','Flora','default_flora_'],
+  ['mine','Mine',null]
+];
+function stkCatOf(name){
+  const n=(name||'').toLowerCase();
+  for(const [id,,pfx] of STK_CATS){ if(pfx&&n.startsWith(pfx)) return id; }
+  return 'mine';
+}
 function renderStickersTab(){
   let names=[];
   try{ names=JSON.parse((bridge&&bridge.stickerList)?bridge.stickerList():'[]')||[]; }catch(e){ names=[]; }
@@ -12732,19 +12759,34 @@ function renderStickersTab(){
   const searchBox=document.createElement('input'); searchBox.className='cpmedia-search'; searchBox.placeholder='Search stickers';
   searchBox.style.display='none'; searchBox.value=stkSearchQ;
   searchBox.addEventListener('input',()=>{ stkSearchQ=searchBox.value.toLowerCase(); buildGrid(); });
+  // Category chip row — counts are taken from the current sticker list once
+  // per tab render (imports happen via the editor, which re-renders the tab
+  // on return), so a bucket with nothing in it just doesn't get a chip.
+  const catCounts={};
+  names.forEach(n=>{ const c=stkCatOf(n); catCounts[c]=(catCounts[c]||0)+1; });
+  if(!STK_CATS.some(([id])=>id===stkCat&&(id==='all'||catCounts[id]))) stkCat='all';
+  const chips=document.createElement('div'); chips.className='cpstk-chips';
+  STK_CATS.forEach(([id,label])=>{
+    if(id!=='all'&&!catCounts[id]) return;
+    const chip=document.createElement('div'); chip.className='cpstk-chip'+(stkCat===id?' on':''); chip.textContent=label;
+    chip.setAttribute('role','button'); chip.setAttribute('aria-label',label); chip.setAttribute('aria-pressed',stkCat===id?'true':'false');
+    chip.addEventListener('click',()=>{ if(stkCat===id) return; stkCat=id; chips.querySelectorAll('.cpstk-chip').forEach(c=>{ c.classList.remove('on'); c.setAttribute('aria-pressed','false'); }); chip.classList.add('on'); chip.setAttribute('aria-pressed','true'); buildGrid(); });
+    chips.appendChild(chip);
+  });
   const scroll=document.createElement('div'); scroll.className='cpstk-scroll';
   function buildGrid(){
     scroll.innerHTML='';
     const grid=document.createElement('div'); grid.className='cpstk-grid';
-    // "Create a sticker" tile - always first, opens the editor on a blank canvas.
-    if(!stkSearchQ&&!stkFavOnly){
+    // "Create a sticker" tile - opens the editor on a blank canvas. Shown
+    // under "All" and "Mine" only (it makes something that belongs in Mine).
+    if(!stkSearchQ&&!stkFavOnly&&(stkCat==='all'||stkCat==='mine')){
       const create=document.createElement('div'); create.className='cpstk-cell cpstk-create';
       create.innerHTML='<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>';
       create.addEventListener('click',()=>openStickerEditor(null));
       grid.appendChild(create);
     }
     // Your own imported stickers come first, then the built-in emoji set below.
-    names.filter(n=>(!stkSearchQ||n.toLowerCase().indexOf(stkSearchQ)>=0)&&(!stkFavOnly||isFav('sticker',n)))
+    names.filter(n=>(!stkSearchQ||n.toLowerCase().indexOf(stkSearchQ)>=0)&&(!stkFavOnly||isFav('sticker',n))&&(stkCat==='all'||stkCatOf(n)===stkCat))
       .forEach(function(n){
       const cell=document.createElement('div'); cell.className='cpstk-cell';
       const img=document.createElement('img'); img.src='https://stickers.clackpad.local/'+encodeURIComponent(n); img.alt='';
@@ -12759,7 +12801,8 @@ function renderStickersTab(){
       cell.appendChild(editBtn);
       grid.appendChild(cell);
     });
-    LAND_STICKERS.filter(s=>(!stkSearchQ)&&(!stkFavOnly||isFav('sticker',s))).forEach(function(s){
+    // Built-in emoji fallback: only under "All" (it isn't part of any pack/category).
+    LAND_STICKERS.filter(s=>(!stkSearchQ)&&(!stkFavOnly||isFav('sticker',s))&&stkCat==='all').forEach(function(s){
       const cell=document.createElement('div'); cell.className='cpstk-cell'; cell.textContent=s;
       const hold=attachFavHold(cell,'sticker',s,()=>{ if(stkFavOnly) buildGrid(); });
       cell.addEventListener('click',()=>{ if(hold.wasLongPress()) return; if(bridge) bridge.commitText(s); typedBuffer+=s; curWord='';
@@ -12769,7 +12812,7 @@ function renderStickersTab(){
     scroll.appendChild(grid);
   }
   buildGrid();
-  body.append(searchBox,scroll); wrap.appendChild(body); clipBodyEl.appendChild(wrap);
+  body.append(searchBox,chips,scroll); wrap.appendChild(body); clipBodyEl.appendChild(wrap);
 }
 function showStickers(){ panelTab='sticker'; showClipboard(); }
 window.showStickers=showStickers;

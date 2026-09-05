@@ -60,6 +60,15 @@ android {
     // beside. Regenerate with scripts/build_multilang_dict.sh, never by hand.
     sourceSets["main"].assets.srcDir("../../shared-libraries/multilang-dict/assets")
 
+    // The default sticker library (Bao, Fauna, Flora) rides in the same submodule
+    // for the same reasons: pure data, no code, kept out of the AGP lockstep. The
+    // packs' source of truth is shared-libraries/stickers/<pack>/; android-assets/
+    // is the pngquant-optimised copy laid out as assets/default_stickers/<pack>/
+    // <category>/<file>.png plus a manifest, which DefaultStickers.kt seeds into
+    // the app-private sticker folder on first run (and re-seeds on version bumps).
+    // Regenerate with stickers/tools/build_android_assets.py, never by hand.
+    sourceSets["main"].assets.srcDir("../../shared-libraries/stickers/android-assets")
+
     buildFeatures {
         aidl = true          // Shizuku user-service interface
         buildConfig = true   // CLACKPAD_DEBUG_METRICS flag (P0.2)
