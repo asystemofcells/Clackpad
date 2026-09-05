@@ -1285,13 +1285,13 @@ class SettingsActivity : Activity() {
     }
 
     private fun buildKeys(d: Float) {
-        add(floatSlider("Key Height", "key_h", 0.8f, 1.5f, 0.05f, 1.2f, d, "Makes all key rows taller"))
+        add(floatSlider("Key Height", "key_h", 0.8f, 1.5f, 0.05f, 1.2f, d, null))
         // The sculpted styles (candy/jelly/holo) have no fret bars — for them the
         // meaningful control is the SPACE between the key rows instead.
         if (KbConfig.keyStyle(prefs) in KbConfig.NO_FRET_STYLES)
             add(intSlider("Row Spacing", "row_gap", 0, 60, 8, d, "Space between the key rows (this style has no fret bars)"))
         else
-            add(intSlider("Fret Bar Height", "fret_h", 12, 80, 28, d, "Height of the separators between key rows"))
+            add(intSlider("Fret Bar Height", "fret_h", 12, 80, 28, d, null))
 
         // P4.2 — manual reduced-motion override. The OS-level Accessibility ▸
         // "Remove animations" setting is honoured automatically and needs no
@@ -1313,69 +1313,16 @@ class SettingsActivity : Activity() {
             Opt("azerty","AZERTY", seg = "AZ"),
             Opt("dvorak","Dvorak", seg = "DV"),
             Opt("colemak","Colemak", seg = "CM")
-        ), d, "The letter arrangement. QWERTZ (German/Central-Europe) swaps Y and Z; AZERTY (French) uses the A-Z-E-R-T-Y top row; Dvorak and Colemak are alternate layouts optimized for typing speed/comfort — note that on this keyboard's fixed 10/9/7 physical key grid, both are a close compaction of the real desktop layout rather than a perfect match (see docs/ARCHITECTURE_NOTES.md), so muscle memory carries over closely but not 100%."))
+        ), d, "QWERTZ (German) swaps Y and Z; AZERTY (French) uses the A-Z-E-R-T-Y row; Dvorak and Colemak are alternate layouts built for typing speed. On this keyboard's compact grid they're a close match to the full desktop layout, not a perfect one."))
 
         add(carSelect("Grid Geometry", "layout_geometry", "staggered", listOf(
             Opt("staggered","Staggered", seg = "Stag"),
             Opt("ortho","Ortholinear", seg = "Ortho"),
             Opt("custom","Custom Grid", seg = "Custom")
-        ), d, "The physical key-slot grid the layout above is rendered onto. Staggered is the classic offset-row typewriter grid (each row shifted from the one below); Ortholinear renders the same letters onto straight, unstaggered vertical columns (Planck/ortholinear-board style); Custom Grid renders a hand-authored row/column layout (see Custom Grid (JSON) below) instead, ignoring the letter layout above entirely."))
+        ), d, "Staggered is the classic offset-row typewriter grid. Ortholinear lines the same letters up in straight, unstaggered columns (Planck-style). Custom Grid uses your own row/column layout below instead, ignoring the letter layout above."))
 
-        // Phase 4 — the custom row/column grid backing "Custom Grid" above. This is a
-        // plain paste field (mirrors the Snippets EditText pattern below), not the
-        // drag/drop visual grid editor — that lives only in the Web Studio
-        // (web-config/studio.html's Grid Editor panel). Validation here is purely
-        // defensive (KbConfig.customGridJson rejects anything malformed back to
-        // "[]" at read time); this field does not block typing an invalid grid.
-        add(hint("Custom Grid (JSON) — edit visually in the Web Studio", d))
-        val customGridStatus = TextView(this).apply {
-            textSize = 12.5f
-            setPadding(0, (4*d).toInt(), 0, (2*d).toInt())
-        }
-        // Gap-4 fix: live validity feedback as you type, instead of an
-        // invalid/incomplete grid silently falling back to Staggered later
-        // with no in-context explanation. Reuses KbConfig.validateCustomGrid()
-        // — the SAME row/letter-validation logic customGridJson() runs before
-        // ever accepting a saved grid — so this is not a second, independent
-        // copy of the rules (only the JSON-parse step and the message
-        // formatting are specific to this TextView).
-        fun updateCustomGridStatus(text: String) {
-            if (text.isBlank()) {
-                customGridStatus.text = "No custom grid set — falls back to Staggered until Grid Geometry is Custom and a valid grid is saved here."
-                customGridStatus.setTextColor(SUB)
-                return
-            }
-            val rows = runCatching {
-                val arr = org.json.JSONArray(text)
-                (0 until arr.length()).map { arr.optString(it, "") }
-            }.getOrNull()
-            if (rows == null) {
-                customGridStatus.text = "⚠ invalid JSON"
-                customGridStatus.setTextColor(Color.parseColor("#FF6B6B"))
-                return
-            }
-            val (ok, msg) = KbConfig.validateCustomGrid(rows)
-            customGridStatus.text = if (ok) "✓ valid — $msg" else "⚠ $msg"
-            customGridStatus.setTextColor(if (ok) Color.parseColor("#54E0B0") else Color.parseColor("#FF6B6B"))
-        }
-        val initialGridText = prefs.getString("custom_grid", "") ?: ""
-        updateCustomGridStatus(initialGridText)
-        add(EditText(this).apply {
-            setText(initialGridText)
-            hint = """["QWERTYUIOP","ASDFGHJKL","ZXCVBNM"]"""
-            setTextColor(FG); setHintTextColor(Color.parseColor("#555566")); textSize = 15f
-            setBackgroundColor(CARD)
-            setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines = 3
-            addTextChangedListener(simpleWatcher {
-                prefs.edit().putString("custom_grid", it).apply(); notifyChanged()
-                updateCustomGridStatus(it)
-            })
-            fixMultilineCaret(this)
-        })
-        add(customGridStatus)
-        add(hint("A JSON array of row strings — uppercase A-Z for a letter, space for a blank. All 26 letters must appear exactly once across every row combined, or the grid is ignored and the keyboard falls back to Staggered. Build one visually in the Web Studio's Grid Editor.", d))
+        add(sectionHeader("Custom Grid", d, "Tap any key to assign or clear its letter. Use the row/column steppers to reshape the grid — every one of the 26 letters must be placed exactly once before Grid Geometry's Custom option will actually render this instead of falling back to Staggered."))
+        add(customGridEditor(d))
 
         add(boolCar("Uppercase keycaps", "caps_on_keys", true, d,
             "Print letters in CAPITALS on the keys. Turn off for lowercase that shifts up only with Shift or Caps-Lock."))
@@ -1403,7 +1350,7 @@ class SettingsActivity : Activity() {
             Opt("off","Off", icon = "ic_power", danger = true)
         ), d, "Type a key's alt symbol without the alt key. Long Press is the default; switching to Double-tap or Swipe frees long-press back up for a quick single-letter CAPS instead. Double-tap the alt key itself any time to lock it on for several numbers or symbols in a row."))
 
-        add(intSlider("Long-press hold (ms)", "longpress_ms", 150, 600, 400, d, "How long to hold a key before the long-press action fires. Raised from 300 by default — that was short enough that an ordinary, unhurried tap could misfire as a long-press and type a key's alt symbol/number instead of its letter."))
+        add(intSlider("Long-press hold (ms)", "longpress_ms", 150, 600, 400, d, "How long to hold a key before it fires its alt symbol instead of its letter. Raise this if ordinary taps sometimes misfire as long-presses."))
         // Turtle (right, longer window = slower taps still count) ↔ rabbit (left,
         // shorter window = you must tap fast), so the direction reads at a glance.
         add(intSlider("Double-tap window (ms)", "dbltap_ms", 150, 500, 300, d,
@@ -1431,10 +1378,8 @@ class SettingsActivity : Activity() {
         // left alone — relabelling it here would be actively misleading.
         add(sectionHeader("Floating keyboard", d))
         add(boolCar("Floating keyboard", "float_mode", false, d,
-            "Shows the vertical keyboard in a small window you can drag anywhere on the screen — in both portrait and landscape. " +
-            "Drag the bar at the top of the keyboard to move it; tap the chevron on that bar to dock it again. " +
-            "One-handed mode pauses while floating. Unavailable while TalkBack or the simple recovery keyboard is on. " +
-            "Takes effect the next time the keyboard opens."))
+            "Shows a small draggable keyboard window instead of the docked one — drag its top bar to move it, tap the chevron to dock it again. " +
+            "Unavailable while TalkBack or the simple recovery keyboard is on, and only takes effect the next time the keyboard opens."))
         // float_preset is a STRING pref ("0"/"1"/"2") because carSelect reads and
         // writes String prefs; two prefs for one value would be worse than the
         // toIntOrNull() parse on the service side.
@@ -1442,7 +1387,7 @@ class SettingsActivity : Activity() {
             Opt("0","Small", seg = "S"),
             Opt("1","Medium", seg = "M"),
             Opt("2","Large", seg = "L")
-        ), d, "How wide the floating keyboard is. Large matches the normal docked key size."))
+        ), d, "Large matches the normal docked key size."))
 
         add(sectionHeader("Modifier Labels", d))
         add(carSelect(null, "mod_symbols_s", modSymToString(), listOf(
@@ -1457,6 +1402,320 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("Ctrl+Shift Shortcuts", d, "A second, independent tier above the plain Ctrl combos: pick a letter for each command and it only fires with BOTH ctrl and shift engaged, leaving that same letter's plain-Ctrl assignment (if any) untouched. Blank means that command has no Ctrl+Shift shortcut."))
         add(ctrlShiftComboEditor(d))
+    }
+
+    /**
+     * WYSIWYG editor for the "custom_grid" pref (Grid Geometry → Custom Grid):
+     * a genuine tappable row/column grid instead of the old raw-JSON-only field.
+     * Tapping a cell opens a compact A-Z picker; picking a letter already used
+     * elsewhere MOVES it here (clears the old cell) rather than erroring, so the
+     * grid can never end up holding a duplicate by construction — the same
+     * conflict-resolution shape ctrlComboEditor/ctrlShiftComboEditor use for
+     * their own letter fields above. Row/column +/- steppers reshape the grid
+     * (1-8 rows, 1-14 columns, mirroring web-config/studio.html's Grid Editor
+     * bounds); a "Clear" option in the picker blanks a cell without assigning
+     * a letter. The grid state, the validity line, and the Advanced raw-JSON
+     * field underneath are kept in sync in BOTH directions: editing a cell
+     * rewrites the JSON text, and typing structurally-valid JSON (a JSON array
+     * of strings) rebuilds the visual grid from it — but a parse failure while
+     * typing just leaves the last-good visual grid alone (only the status line
+     * complains), so a mid-edit "invalid JSON" state never nukes the picker's
+     * work in progress. Persists to the SAME "custom_grid" pref, in the SAME
+     * array-of-row-strings format (KbConfig.validateCustomGrid's rules), so
+     * keyboard.html's customGrid consumer and validateCustomGrid() keep working
+     * unchanged — this editor is just a friendlier way to write that format.
+     */
+    private fun customGridEditor(d: Float): View {
+        val MIN_ROWS = 1; val MAX_ROWS = 8
+        val MIN_COLS = 1; val MAX_COLS = 14
+        val STARTER = listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
+
+        fun parseRows(text: String): List<String>? = runCatching {
+            val arr = org.json.JSONArray(text)
+            (0 until arr.length()).map { arr.optString(it, "") }
+        }.getOrNull()
+
+        val savedRaw = prefs.getString("custom_grid", "") ?: ""
+        val initialRows = (if (savedRaw.isBlank()) null else parseRows(savedRaw))
+            ?.takeIf { it.isNotEmpty() } ?: STARTER
+
+        var cols = (initialRows.maxOf { it.length }).coerceIn(MIN_COLS, MAX_COLS)
+        val grid: MutableList<CharArray> = initialRows.take(MAX_ROWS).map { r ->
+            CharArray(cols) { i -> r.getOrElse(i) { ' ' }.let { c -> if (c in 'a'..'z') c.uppercaseChar() else c } }
+        }.toMutableList()
+        if (grid.isEmpty()) grid.add(CharArray(cols) { ' ' })
+
+        fun serialize(): List<String> = grid.map { String(it).trimEnd() }
+        fun findLetter(ch: Char): Pair<Int, Int>? {
+            for (r in grid.indices) for (c in grid[r].indices) if (grid[r][c] == ch) return r to c
+            return null
+        }
+
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val gridBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = 14*d; setColor(Color.parseColor("#0C0B12"))
+                setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#242231"))
+            }
+            setPadding((8*d).toInt(), (8*d).toInt(), (8*d).toInt(), (8*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (8*d).toInt() }
+        }
+        val dimsLabel = TextView(this).apply {
+            textSize = 12f; setTextColor(SUB)
+            setPadding(0, (10*d).toInt(), 0, 0)
+        }
+        val statusText = TextView(this).apply {
+            textSize = 12.5f
+            setPadding(0, (8*d).toInt(), 0, (2*d).toInt())
+        }
+        lateinit var jsonField: EditText
+        var syncingJson = false   // guards the grid<->JSON TextWatcher feedback loop
+
+        fun updateStatus() {
+            val (ok, msg) = KbConfig.validateCustomGrid(serialize())
+            statusText.text = if (ok) "✓ valid — $msg" else "⚠ $msg"
+            statusText.setTextColor(if (ok) Color.parseColor("#54E0B0") else Color.parseColor("#FF6B6B"))
+            dimsLabel.text = "${grid.size} row${if (grid.size == 1) "" else "s"} × $cols column${if (cols == 1) "" else "s"}"
+        }
+        fun pushJsonFromGrid() {
+            syncingJson = true
+            jsonField.setText(org.json.JSONArray(serialize() as List<Any>).toString())
+            syncingJson = false
+        }
+        fun save() {
+            prefs.edit().putString("custom_grid", org.json.JSONArray(serialize() as List<Any>).toString()).apply()
+            notifyChanged()
+            updateStatus()
+            pushJsonFromGrid()
+        }
+
+        lateinit var rebuildGrid: () -> Unit
+        lateinit var rebuildControls: () -> Unit
+
+        fun openPicker(r: Int, c: Int) {
+            val cur = grid[r][c]
+            lateinit var dlg: android.app.AlertDialog
+            val dv = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding((16*d).toInt(), (8*d).toInt(), (16*d).toInt(), (4*d).toInt())
+            }
+            val letters = android.widget.GridLayout(this).apply { columnCount = 6 }
+            for (letter in 'A'..'Z') {
+                val usedAt = findLetter(letter)
+                val isHere = usedAt == r to c
+                letters.addView(TextView(this).apply {
+                    text = letter.toString(); gravity = Gravity.CENTER; textSize = 17f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(when { isHere -> Color.parseColor("#0A0910"); usedAt != null -> SUB; else -> FG })
+                    background = GradientDrawable().apply {
+                        cornerRadius = 10*d
+                        when {
+                            isHere -> setColor(ACCENT)
+                            usedAt != null -> { setColor(Color.parseColor("#17161D")); setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#332F44")) }
+                            else -> { setColor(CARD); setStroke((1*d).toInt().coerceAtLeast(1), Color.parseColor("#2A2738")) }
+                        }
+                    }
+                    layoutParams = android.widget.GridLayout.LayoutParams().apply {
+                        width = (42*d).toInt(); height = (42*d).toInt()
+                        setMargins((4*d).toInt(), (4*d).toInt(), (4*d).toInt(), (4*d).toInt())
+                    }
+                    isClickable = true
+                    setOnClickListener {
+                        if (!isHere) {
+                            usedAt?.let { (ur, uc) -> grid[ur][uc] = ' ' }
+                            grid[r][c] = letter
+                            save(); rebuildGrid()
+                        }
+                        dlg.dismiss()
+                    }
+                })
+            }
+            dv.addView(letters)
+            dv.addView(TextView(this).apply {
+                text = "Clear this key"; gravity = Gravity.CENTER; textSize = 14f
+                setTextColor(if (cur == ' ') Color.parseColor("#4A4658") else Color.parseColor("#FF6B6B"))
+                setTypeface(null, Typeface.BOLD)
+                setPadding(0, (14*d).toInt(), 0, (6*d).toInt())
+                isClickable = cur != ' '
+                if (cur != ' ') setOnClickListener { grid[r][c] = ' '; save(); rebuildGrid(); dlg.dismiss() }
+            })
+            dlg = android.app.AlertDialog.Builder(this)
+                .setTitle("Row ${r + 1}, Column ${c + 1}")
+                .setView(dv)
+                .setNegativeButton("Cancel", null)
+                .create()
+            dlg.show()
+        }
+
+        rebuildGrid = {
+            gridBox.removeAllViews()
+            val cellH = (42*d).toInt()
+            grid.forEachIndexed { r, row ->
+                val rowView = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, cellH)
+                        .apply { if (r > 0) topMargin = (5*d).toInt() }
+                }
+                row.forEachIndexed { c, ch ->
+                    rowView.addView(TextView(this).apply {
+                        text = if (ch == ' ') "" else ch.toString()
+                        gravity = Gravity.CENTER; textSize = 15f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(if (ch == ' ') Color.parseColor("#4A4658") else FG)
+                        background = GradientDrawable().apply {
+                            cornerRadius = 8*d
+                            setColor(if (ch == ' ') Color.parseColor("#0A0910") else Color.parseColor("#232030"))
+                            setStroke((1*d).toInt().coerceAtLeast(1), if (ch == ' ') Color.parseColor("#242231") else Color.parseColor("#3A3550"))
+                        }
+                        isClickable = true
+                        setOnClickListener { openPicker(r, c) }
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                            .apply { if (c > 0) marginStart = (5*d).toInt() }
+                    })
+                }
+                gridBox.addView(rowView)
+            }
+            updateStatus()
+        }
+
+        fun lettersIn(chars: Iterable<Char>) = chars.filter { it in 'A'..'Z' }
+        fun addRow() {
+            if (grid.size >= MAX_ROWS) { toast("Up to $MAX_ROWS rows"); return }
+            grid.add(CharArray(cols) { ' ' }); save(); rebuildGrid(); rebuildControls()
+        }
+        fun doRemoveRow() { grid.removeAt(grid.size - 1); save(); rebuildGrid(); rebuildControls() }
+        fun removeRow() {
+            if (grid.size <= MIN_ROWS) return
+            val lost = lettersIn(grid.last().toList())
+            if (lost.isEmpty()) { doRemoveRow(); return }
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Remove the last row?")
+                .setMessage("This row holds ${lost.joinToString(", ")} — removing it clears those letters.")
+                .setPositiveButton("Remove") { _, _ -> doRemoveRow() }
+                .setNegativeButton("Keep it", null)
+                .show()
+        }
+        fun addCol() {
+            if (cols >= MAX_COLS) { toast("Up to $MAX_COLS columns"); return }
+            cols++
+            for (i in grid.indices) grid[i] = CharArray(cols) { idx -> grid[i].getOrElse(idx) { ' ' } }
+            save(); rebuildGrid(); rebuildControls()
+        }
+        fun doRemoveCol() {
+            cols--
+            for (i in grid.indices) grid[i] = grid[i].copyOf(cols)
+            save(); rebuildGrid(); rebuildControls()
+        }
+        fun removeCol() {
+            if (cols <= MIN_COLS) return
+            val lost = lettersIn(grid.map { it.getOrElse(cols - 1) { ' ' } })
+            if (lost.isEmpty()) { doRemoveCol(); return }
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Remove the last column?")
+                .setMessage("This column holds ${lost.joinToString(", ")} — removing it clears those letters.")
+                .setPositiveButton("Remove") { _, _ -> doRemoveCol() }
+                .setNegativeButton("Keep it", null)
+                .show()
+        }
+
+        fun stepBtn(label: String, enabled: Boolean, onTap: () -> Unit): View = TextView(this).apply {
+            text = label; gravity = Gravity.CENTER; textSize = 16f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(if (enabled) ACCENT else Color.parseColor("#4A4658"))
+            background = GradientDrawable().apply {
+                cornerRadius = 9*d; setColor(Color.TRANSPARENT)
+                setStroke((1.5f*d).toInt().coerceAtLeast(1), if (enabled) Color.parseColor("#4D8E7BFF") else Color.parseColor("#2A2738"))
+            }
+            layoutParams = LinearLayout.LayoutParams((38*d).toInt(), (34*d).toInt())
+            isClickable = enabled; isEnabled = enabled
+            if (enabled) setOnClickListener { onTap() }
+        }
+        fun stepGroup(label: String, minus: View, plus: View): View = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(TextView(this@SettingsActivity).apply {
+                text = label; textSize = 13f; setTextColor(FG)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(minus, LinearLayout.LayoutParams((38*d).toInt(), (34*d).toInt()).apply { marginEnd = (6*d).toInt() })
+            addView(plus)
+        }
+        val controlsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        rebuildControls = {
+            controlsRow.removeAllViews()
+            controlsRow.addView(stepGroup("Rows",
+                stepBtn("−", grid.size > MIN_ROWS) { removeRow() },
+                stepBtn("+", grid.size < MAX_ROWS) { addRow() }
+            ), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = (10*d).toInt() })
+            controlsRow.addView(stepGroup("Cols",
+                stepBtn("−", cols > MIN_COLS) { removeCol() },
+                stepBtn("+", cols < MAX_COLS) { addCol() }
+            ), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+
+        wrap.addView(controlsRow)
+        wrap.addView(dimsLabel)
+        wrap.addView(gridBox)
+        wrap.addView(statusText)
+
+        // Advanced: the raw JSON field, tucked behind a disclosure — still the
+        // same pref, still writable directly, kept in sync with the grid above.
+        val advancedBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = View.GONE
+        }
+        val advancedToggle = TextView(this).apply {
+            text = "▸ Advanced: raw JSON"; textSize = 12.5f; setTextColor(SUB)
+            setPadding(0, (14*d).toInt(), 0, (4*d).toInt())
+            isClickable = true
+            setOnClickListener {
+                val show = advancedBody.visibility != View.VISIBLE
+                advancedBody.visibility = if (show) View.VISIBLE else View.GONE
+                text = (if (show) "▾" else "▸") + " Advanced: raw JSON"
+                setTextColor(if (show) ACCENT else SUB)
+            }
+        }
+        jsonField = EditText(this).apply {
+            hint = """["QWERTYUIOP","ASDFGHJKL","ZXCVBNM"]"""
+            setTextColor(FG); setHintTextColor(Color.parseColor("#555566")); textSize = 15f
+            setBackgroundColor(CARD)
+            setPadding((12*d).toInt(), (12*d).toInt(), (12*d).toInt(), (12*d).toInt())
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3
+            addTextChangedListener(simpleWatcher { text ->
+                if (syncingJson) return@simpleWatcher
+                prefs.edit().putString("custom_grid", text).apply(); notifyChanged()
+                // Best-effort sync back into the visual grid: only when the typed
+                // text is at least a structurally valid JSON array of strings —
+                // a mid-keystroke parse failure (an open quote, a trailing comma)
+                // just leaves the grid as it was; the status line below still
+                // reflects whatever was last saved to the pref via KbConfig's
+                // own read-time validation, so nothing silently goes stale.
+                val rows = parseRows(text)?.takeIf { it.isNotEmpty() } ?: return@simpleWatcher
+                val newCols = (rows.maxOf { it.length }).coerceIn(MIN_COLS, MAX_COLS)
+                val newGrid = rows.take(MAX_ROWS).map { r ->
+                    CharArray(newCols) { i -> r.getOrElse(i) { ' ' }.let { c -> if (c in 'a'..'z') c.uppercaseChar() else c } }
+                }
+                cols = newCols
+                grid.clear(); grid.addAll(newGrid)
+                rebuildGrid(); rebuildControls(); updateStatus()
+            })
+            fixMultilineCaret(this)
+        }
+        advancedBody.addView(hint("A JSON array of row strings — uppercase A-Z for a letter, space for a blank. All 26 letters must appear exactly once across every row combined, or the grid is ignored and the keyboard falls back to Staggered.", d))
+        advancedBody.addView(jsonField)
+        wrap.addView(advancedToggle)
+        wrap.addView(advancedBody)
+
+        rebuildControls()
+        rebuildGrid()
+        pushJsonFromGrid()
+        return wrap
     }
 
     /** Editable letter assignments for the Ctrl+SHIFT tier (item R54-1), stored as
@@ -1703,10 +1962,7 @@ class SettingsActivity : Activity() {
             Opt("glow", "Glow", swatch = 0xFFFFFFFF.toInt()),
             Opt("smoke", "Smoke", swatch = 0xFF15131C.toInt()),
             Opt("material", "Material", swatch = 0xFF8E7BFF.toInt())
-        ), d, "Hold a toolbar icon and pull down to flip through its recent items. " +
-            "Fog mists the keys in the key colour, Glow is always white, Smoke is the " +
-            "dark counterpart to Glow — a black haze that settles over the keys — and " +
-            "Material grows a disc of the keycap colour from the centre of the keyboard."))
+        ), d, "Hold a toolbar icon and pull down to flip through its recent items. Fog and Material tint the keys in your key colour; Glow is always white; Smoke is a dark haze instead."))
 
 
         add(sectionHeader("Glyph Colour", d))
@@ -1716,10 +1972,10 @@ class SettingsActivity : Activity() {
             Opt("#CFE8FF","Ice Blue", swatch = 0xFFCFE8FF.toInt()),
             Opt("#FFE6B0","Warm Amber", swatch = 0xFFFFE6B0.toInt()),
             Opt("#BFF3C8","Mint", swatch = 0xFFBFF3C8.toInt())
-        ), d, "Colour of letters, numbers and symbols printed on the keycaps.", caseInsensitive = true, picker = true,
+        ), d, null, caseInsensitive = true, picker = true,
             onPick = { reRenderSection() }))
         add(contrastCheckHint(d))
-        add(floatSlider("Glyph brightness", "glyph_bright", 0.3f, 1.0f, 0.05f, 1.0f, d, "Dim or brighten the printed glyphs."))
+        add(floatSlider("Glyph brightness", "glyph_bright", 0.3f, 1.0f, 0.05f, 1.0f, d, null))
 
         add(sectionHeader("Colour-Blind Preview", d,
             "Simulates the preview above under a form of colour blindness — a design aid for checking your theme, not a setting for daily typing (the real keyboard is never affected)."))
@@ -1759,7 +2015,7 @@ class SettingsActivity : Activity() {
         add(boolCar("Tint modifier keys", "mod_tint", false, d,
             "Function/modifier keys (shift, ctrl, backspace, enter, etc.) get a subtle brightness lift so they read as a distinct group from the letter keys."))
 
-        add(sectionHeader("Trackpad Row", d, "Your live function row, shown as it really looks on the keyboard. Tap Edit to rearrange it: hold and drag a tile to move it, drag one up into the tray to remove it, or drag a tray tile down into the row to add it. The trackpad stays centred; tiles before it sit on the left, after it on the right, up to 4 each side. Remove the trackpad to fit up to 10 tiles across. Blank gaps are fine."))
+        add(sectionHeader("Trackpad Row", d, "Tap Edit to rearrange this row: drag a tile to move it, drag it up into the tray to remove it, or drag a tray tile down to add it. The trackpad stays centred, with up to 4 tiles on each side (or 10 across if you remove it)."))
         add(rowEditor(d))
 
         add(sectionHeader("Alt Symbol Glyphs", d))
@@ -1853,7 +2109,7 @@ class SettingsActivity : Activity() {
             Opt("metal","Metal",     swatch = 0xFF3D4046.toInt()),
             Opt("glass","Glass",     swatch = 0xFFCFCFD4.toInt()),
             Opt("fret","Fret-match", swatch = 0xFFB0B0B0.toInt())
-        ), d, "Match board keeps the chin the same colour as the rest of the keyboard body. Or dress it individually: leather, carbon, marble, wood, metal, glass, your fret colour, or any solid colour.", picker = true))
+        ), d, "Match board keeps the chin the same colour as the rest of the keyboard; every other option gives it its own material or colour.", picker = true))
         add(actionButton("Use a custom image…", d) { pickChinImage() })
         if ((prefs.getString("chin_bg", "") ?: "").startsWith("url(")) {
             add(actionButton("Clear chin image", d) {
@@ -1870,7 +2126,7 @@ class SettingsActivity : Activity() {
             Opt("word","Word", seg = "Word"),
             Opt("meter","Meter", seg = "Meter"),
             Opt("eq","EQ", seg = "EQ")
-        ), d, "Swap the plain engraved chin for a live dot-matrix display. Text holds your chin text steady; Marquee crawls it across like an airport board; Clock shows the live time; Word spells out whatever you're currently typing; Meter is a bar graph that reacts to your typing speed; EQ is a stylised ambient bar animation (not real audio). The caps-lock light hides itself automatically while a display is active."))
+        ), d, "Swap the engraved chin for a live dot-matrix display: Text holds it steady, Marquee scrolls it, Clock shows the time, Word spells out what you type, Meter reacts to your typing speed, and EQ is a stylised animation. The caps-lock light hides itself while any display is active."))
 
         add(sectionHeader("Chin Decoration", d, "Tap an emoji to drop it on the chin, then arrange it right in the preview below: drag to move, drag the violet corner handle to resize & rotate, tap × to remove."))
         add(stickerPalette(d))
@@ -2076,9 +2332,7 @@ class SettingsActivity : Activity() {
             Opt("", "Ask when needed"),
             Opt("mouse", "Mouse clicks", icon = "ic_mouse"),
             Opt("shortcuts", "Copy / Paste", icon = "ic_keys")
-        ), d, "The landscape trackpad's click buttons inject real mouse clicks only while Shizuku runs. " +
-            "Without it they'd do nothing, so the keyboard offers once to turn them into Copy/Paste — " +
-            "or pick a mode here."))
+        ), d, "The landscape trackpad's click buttons only send real mouse clicks while Shizuku runs — without it, pick Copy/Paste instead so they still do something."))
 
         val cursorKind = prefs.getString("port_cursor", "pad") ?: "pad"
         if (cursorKind != "off") {
@@ -2105,7 +2359,7 @@ class SettingsActivity : Activity() {
             // The joystick swaps the pad/orb colour-&-bezel picker for a scrolling
             // gallery of stick skins.
             if (isJoy) {
-                add(sectionHeader("Joystick Style", d, "Pick a stick. It goes live in the preview below."))
+                add(sectionHeader("Joystick Style", d))
                 add(joyStyleScroller(d))
                 return
             }
@@ -2383,9 +2637,16 @@ class SettingsActivity : Activity() {
             isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
         }
         val rowv = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        // Provisional estimate, corrected below once the strip's real width is
+        // known: the raw screen width ignores the column's own horizontal
+        // padding, so the lead/trail spacer used to be sized too wide for the
+        // strip's actual (narrower, padding-inset) viewport — leaving no room
+        // to scroll the first/last tile fully into view, so it settled clipped
+        // against the strip's edge instead of centred with a clean peek.
         val side = (resources.displayMetrics.widthPixels / 2 - slot / 2).coerceAtLeast(0)
-        fun spacer() = View(this).apply { layoutParams = LinearLayout.LayoutParams(side, 1) }
-        rowv.addView(spacer())
+        fun spacer(w: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(w, 1) }
+        val leadSpacer = spacer(side); val trailSpacer = spacer(side)
+        rowv.addView(leadSpacer)
         val cells = ArrayList<LinearLayout>()
         items.forEachIndexed { i, (value, label, custom) ->
             val cell = LinearLayout(this).apply {
@@ -2407,7 +2668,7 @@ class SettingsActivity : Activity() {
             }
             cells.add(cell); rowv.addView(cell)
         }
-        rowv.addView(spacer())
+        rowv.addView(trailSpacer)
         hsv.addView(rowv)
 
         fun applyMag() {
@@ -2435,8 +2696,18 @@ class SettingsActivity : Activity() {
         hsv.setOnScrollChangeListener { _, _, _, _, _ ->
             applyMag(); hsv.removeCallbacks(settle); hsv.postDelayed(settle, 150)
         }
+        var spacerCorrected = false
         hsv.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
             override fun onGlobalLayout() {
+                if (!spacerCorrected) {
+                    spacerCorrected = true
+                    val realSide = (hsv.width / 2 - slot / 2).coerceAtLeast(0)
+                    if (realSide != side) {
+                        leadSpacer.layoutParams = LinearLayout.LayoutParams(realSide, 1)
+                        trailSpacer.layoutParams = LinearLayout.LayoutParams(realSide, 1)
+                        return // the resize triggers another pass; finish once it lands
+                    }
+                }
                 hsv.viewTreeObserver.removeOnGlobalLayoutListener(this)
                 if (selIndex in cells.indices) centerCell(hsv, cells[selIndex])
                 applyMag()
@@ -2751,21 +3022,25 @@ class SettingsActivity : Activity() {
         val lastAction = prefs.getString(actionKey, null)
             ?: cur.takeIf { it != "none" } ?: actions.first().first
 
+        // Every row in this family lines up the same way regardless of how long its
+        // own label or action name is: the power toggle pinned at a fixed x on the
+        // far left, the label centered in whatever space is left, and a pill on the
+        // far right that's the SAME fixed width on every row (rather than
+        // wrap-content, which let a longer action name like "Volume Up" push its own
+        // pill wider than a row reading "Word jump", staggering the right edges).
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, (10*d).toInt(), 0, (10*d).toInt())
         }
-        row.addView(TextView(this).apply {
-            text = label; textSize = 15f; setTextColor(FG)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
 
+        val pillWidth = (128*d).toInt()
         val pill = TextView(this).apply {
             textSize = 13f; setTextColor(FG); gravity = Gravity.CENTER
-            setPadding((14*d).toInt(), (7*d).toInt(), (14*d).toInt(), (7*d).toInt())
+            ellipsize = android.text.TextUtils.TruncateAt.END; maxLines = 1
+            setPadding((10*d).toInt(), (7*d).toInt(), (10*d).toInt(), (7*d).toInt())
             background = GradientDrawable().apply { cornerRadius = 16*d; setColor(SEG) }
             isClickable = true
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams(pillWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { marginStart = (10*d).toInt() }
             visibility = if (isOn) View.VISIBLE else View.INVISIBLE
         }
@@ -2788,6 +3063,7 @@ class SettingsActivity : Activity() {
                 .show()
         }
 
+        // Far left, same x-position on every row regardless of label/pill length.
         row.addView(roundToggle(isOn, d) { on ->
             if (on) {
                 val action = prefs.getString(actionKey, null) ?: actions.first().first
@@ -2799,6 +3075,12 @@ class SettingsActivity : Activity() {
                 pill.visibility = View.INVISIBLE
             }
             notifyChanged()
+        })
+        // Centered in whatever space is left between the toggle and the fixed-width pill.
+        row.addView(TextView(this).apply {
+            text = label; textSize = 15f; setTextColor(FG); gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginStart = (12*d).toInt() }
         })
         row.addView(pill)
         return row
@@ -2863,22 +3145,8 @@ class SettingsActivity : Activity() {
         add(boolCar("Common names", "dict_names", false, d, "Stops everyday first names being autocorrected."))
 
         add(sectionHeader("Your Vernacular", d))
-        add(hint("Clackpad learns the words YOU actually use — vernacular, community spellings, " +
-            "names, in-jokes. Type a word it doesn't know three times and it joins your suggestions, " +
-            "and autocorrect stops \"fixing\" it. Your language is language, not slang to be stamped out. " +
-            "Everything stays on this device. Nothing is learned in password fields, in private/incognito " +
-            "browser tabs, or in any app you've marked private under Privacy.", d))
-        add(hint("Being honest about what this can't do: it cannot learn your GRAMMAR — no keyboard " +
-            "can model habitual \"be,\" dropped copulas, or reduplication (\"different different\") as " +
-            "rules. What it CAN do is remember the exact word pairs you actually type often enough to " +
-            "count as yours, lead suggestions with them, and refuse to let deterministic proofreading " +
-            "or AI \"Fix grammar\" erase them — we can't stop a model from normalizing dialect, so " +
-            "instead we decline to apply the normalization where it touches your own attested words " +
-            "or pairs.", d))
-        add(hint("The lexicon is kept per language, and each app builds its own voice: what you type " +
-            "most in an app leads that app's suggestions. Quick toggles live on the spacebar — " +
-            "flick UP to pause/resume your vernacular in the current app, pull DOWN to switch the " +
-            "second suggestion language on and off.", d))
+        add(hint("Type a word Clackpad doesn't know three times and it joins your suggestions, so autocorrect stops \"fixing\" it. Everything stays on this device — nothing is learned in password fields, incognito tabs, or apps you've marked private.", d))
+        add(hint("The lexicon is kept per language, and each app builds its own voice — what you type most in an app leads its suggestions there.", d))
         add(boolCar("Learn my vernacular", "vernacular_on", true, d,
             "Off pauses learning everywhere; words already learned keep working. Tap a learned word below to forget it."))
         add(boolCar("Learn my phrasing", "vernacular_pairs_on", true, d,
@@ -2929,7 +3197,7 @@ class SettingsActivity : Activity() {
         add(boolCar("Local proofreading", "proofread_on", true, d, "Adds a ✓ button by the suggestion strip that fixes repeated words, doubled spaces, and stray punctuation spacing — fully on-device, no AI model needed. Hides itself once Gemini Nano's AI tools are available for this field, since \"Fix grammar\" there covers the same ground and more."))
         add(boolCar("Adaptive touch calibration", "touch_cal_on", true, d, "Learns small per-key tap-accuracy adjustments over time so borderline taps land on the key you meant. Bounded to a few pixels and never moves the visible keys. Calibration is tied to this device's exact screen, so it starts fresh if you switch phones (even after restoring a backup)."))
 
-        add(sectionHeader("Second Language", d, "For code-mixed typing like Hinglish, Spanglish, Taglish, Tanglish, Manglish, Japanglish, Konglish or Chinglish — pick the language you switch into mid-sentence. Suggestions interleave English with it, ranked by likelihood, and autocorrect/swipe-typing both know its words too, so they're never mistaken for English typos. All on-device, same Latin layout — Tamil, Malayalam and the East Asian entries are the common informal romanized/loanword spellings people actually type, not native script."))
+        add(sectionHeader("Second Language", d, "For code-mixed typing (Hinglish, Spanglish, Konglish, etc.) — pick the language you switch into mid-sentence. Suggestions interleave it with English, and autocorrect won't mistake its words for English typos. Entries are the informal romanized spellings people actually type, not native script."))
         add(langChips(d))
 
         add(sectionHeader("Voice, Stickers & Sign", d))
@@ -2942,7 +3210,7 @@ class SettingsActivity : Activity() {
         // panel-overview + Transform notes into one hint keeps them collapsed
         // behind a single icon instead of two; Dev's note is gone with the tab
         // itself, and Macros' is its own short note below.
-        add(hint("Open the keyboard's tools panel; it has Voice, Stickers and Sign (insert your signature) tabs alongside Clipboard, GIFs, Symbols, AI, Transform and Macros. Voice needs microphone access, used only while you dictate. Transform turns the current selection (or recent text) into UPPERCASE/lowercase/Title Case/camelCase/snake_case/kebab-case/PascalCase/CONSTANT_CASE, trims whitespace, sorts/dedupes/joins lines, or encodes/decodes URL, Base64 and JSON — all on-device. Preview then Insert, same as the AI rewrite tools.", d))
+        add(hint("Open the keyboard's tools panel for Voice, Stickers, Sign, Clipboard, GIFs, Symbols, AI, Transform and Macros. Voice needs microphone access, used only while dictating. Transform converts text case, trims whitespace, sorts lines, or encodes/decodes URL/Base64/JSON — all on-device, with a preview before you insert.", d))
         add(hint("Macros: tap Record, close this panel and type or paste your sequence, then reopen the panel and tap Stop to name and save it. Tap ▶ to replay it anytime.", d))
         if (!micOk) add(actionButton("Enable microphone for voice typing", d) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
@@ -2963,7 +3231,7 @@ class SettingsActivity : Activity() {
             Opt("hscroll","Horizontal Scroll", seg = "Scroll"),
             Opt("vscroll","Vertical Scroll", seg = "Vertical"),
             Opt("hfixed","Horizontal Fixed", seg = "Fixed 7")
-        ), d, "Ten tabs no longer fit one comfortable row. Horizontal Fixed (default): the classic single row along the bottom with Done at the right — pick exactly 7 tabs below. Horizontal Scroll: every tab at a natural width, swipe to reach the rest. Vertical Scroll: every tab in a scrollable column on the left, Done pinned at the bottom.",
+        ), d, "Horizontal Fixed: one row along the bottom with Done at the right — pick exactly 7 tabs below. Horizontal Scroll: every tab at natural width, swipe for the rest. Vertical Scroll: all tabs in a column on the left, Done at the bottom.",
             onPick = { reRenderSection() }))
         if ((prefs.getString("nav_bar_layout", "hfixed") ?: "hfixed") == "hfixed") {
             add(navTabsPicker(d))
@@ -2988,7 +3256,7 @@ class SettingsActivity : Activity() {
 
     private fun buildFeedback(d: Float) {
         add(boolCar("Key press popup", "popup_on", true, d, "Shows a floating bubble above each key when tapped."))
-        add(boolCar("Vibrate on keypress", "vibrate_on", true, d, "Short haptic tap on each keypress."))
+        add(boolCar("Vibrate on keypress", "vibrate_on", true, d, null))
         add(intSlider("Haptics intensity", "haptics_intensity_int", 0, 10, 7, d, "Master strength · 0 = off · 10 = maximum. Scales every per-action buzz below."))
 
         add(sectionHeader("Haptic effect", d, "The FEEL of the buzz, not just its strength: each tile's waveform traces that effect's actual pulse shape. Auto is a plain graded pulse. Tap a tile to feel it right away."))
@@ -3352,7 +3620,7 @@ class SettingsActivity : Activity() {
         add(boolCar("Smart sentence complete", "ai_complete", false, d, "Shows a “Complete” chip at the end of a sentence."))
         // Same orphan-icon pattern as Voice/Stickers & Sign: two standalone hint()
         // rows back to back with nothing else between them. Merged into one.
-        add(hint("Three ways to power AI tools: built-in Gemini Nano, your own API key, or a downloadable on-device model. On-device AI runs entirely on your device; no text leaves it. The optional setting below is the only thing that can use the network.", d))
+        add(hint("Three ways to power AI tools: built-in Gemini Nano, your own API key, or a downloadable on-device model. On-device options never send text off your phone — only the endpoint setting below can use the network.", d))
 
         add(sectionHeader("Inline Translation", d,
             "A Translate action in the AI tab detects the language of your recent text (or a BYO/local model if configured) and translates it to the language below — the same action works both ways: type in a foreign language and translate it out, or paste in foreign text and translate it to your language. Preview then Insert, same as Rewrite."))
@@ -4151,7 +4419,7 @@ class SettingsActivity : Activity() {
             Opt("1h", "1 Hour", seg = "1h"),
             Opt("24h", "24 Hours", seg = "24h"),
             Opt("7d", "7 Days", seg = "7d")
-        ), d, "Clackpad's on-device clipboard history automatically forgets items older than this. \"Off\" keeps them until you delete them yourself or hit Clear all. Card numbers, one-time codes and long token-looking pastes are also masked (••••) in the Clipboard tab until you tap to reveal them — and nothing is captured at all while a password or incognito field is focused."))
+        ), d, "Clipboard history auto-deletes items older than this (\"Off\" keeps them until you clear them). Card numbers and other sensitive-looking pastes are masked until you tap to reveal, and nothing is captured while a password or incognito field is focused."))
 
         // P8.1 — typed-content recovery. DEFAULT OFF, and that is load-bearing:
         // this screen's own hint above promises "Nothing here is on by default",
@@ -4167,17 +4435,10 @@ class SettingsActivity : Activity() {
             Opt("off", "Off", seg = "Off", danger = true),
             Opt("60s", "1 Minute", seg = "1 min"),
             Opt("5m", "5 Minutes", seg = "5 min")
-        ), d, "Keeps a short, in-memory copy of text YOU typed on this keyboard and then deleted, " +
-            "so you can put it back from the Recovery tab. Only ever holds what this keyboard typed — " +
-            "never pasted, autofilled or pre-existing text, and nothing at all from password or " +
-            "incognito fields. Recovered text stays inside the app you typed it in. " +
-            "At most 5 entries, always shown as •••• until you tap to reveal, " +
-            "never written to storage, never in a settings backup, and cleared whenever the keyboard " +
-            "restarts. Note: switching away from a field also saves the draft you typed there, even " +
-            "if the app kept it. Off by default."))
+        ), d, "Keeps a short, in-memory copy of text you typed and then deleted, so you can restore it from the Recovery tab. Only holds what you typed here — never pasted or autofilled text, and nothing from password or incognito fields. At most 5 entries, shown as •••• until you tap to reveal, never written to storage, and cleared when the keyboard restarts."))
 
         add(sectionHeader("Curated presets", d))
-        add(hint("A short, illustrative list of well-known authenticator and password-manager apps — not exhaustive, and deliberately NOT including banking apps (too many, too regional, impossible to keep current). Checks only what's actually installed on this device; adds nothing until you confirm.", d))
+        add(hint("Checks your device for well-known authenticator and password-manager apps (not banking apps — too many to keep current) and asks before adding privacy rules for any it finds installed.", d))
         add(actionButton("Check for known sensitive apps", d) { checkCuratedPresets() })
 
         add(sectionHeader("Per-app rules", d))
@@ -4212,10 +4473,10 @@ class SettingsActivity : Activity() {
      */
     private fun buildNetworkActivity(d: Float) {
         add(sectionHeader("Network activity", d))
-        add(hint("Clackpad makes a network call only for things you explicitly turn on: your own AI endpoint (\"Bring your own AI\"), a model URL you paste in AI settings, or a one-time on-device model download (handwriting recognition, or Gemini Nano / AICore rewriting) the first time you use that feature. Nothing here is transmitted anywhere — this is a log of what already happened, kept only on this device, so you can check it yourself.", d))
+        add(hint("Clackpad only calls the network when you turn on Bring Your Own AI, paste a model URL, or download an on-device model (handwriting or Gemini Nano). This log stays on your device and is never sent anywhere.", d))
 
         if (!BuildConfig.CLACKPAD_DEBUG_METRICS) {
-            add(hint("Logging below is compiled into debug builds only, so this list isn't one more thing a release build persists about you. This build will always show empty here below, whether or not a call above has ever actually fired.", d))
+            add(hint("This log only exists in debug builds, so it will always be empty here — that's expected, not a bug.", d))
         }
 
         val events = NetworkAudit.readPersisted(this).sortedByDescending { it.atMs }
@@ -4240,7 +4501,7 @@ class SettingsActivity : Activity() {
         }
 
         add(sectionHeader("GIFs", d))
-        add(hint("Clackpad's GIF picker (My GIFs) only ever shows GIFs you've imported into local storage — there is no GIF search and no network call of any kind behind it, so there is nothing to log here, ever.", d))
+        add(hint("My GIFs only shows GIFs you've already imported — there's no GIF search or network call, so nothing will ever appear here.", d))
 
         add(actionButton("Clear log", d) {
             NetworkAudit.clear(this)
@@ -5074,11 +5335,9 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("Licenses & Attribution", d))
         add(hint("Word meanings, synonyms and antonyms come from Princeton WordNet 3.0.", d))
-        add(stepLink("WordNet — Princeton University", "https://wordnet.princeton.edu", d))
-        add(hint(WORDNET_NOTICE, d))
+        add(stepLink("WordNet — Princeton University", "https://wordnet.princeton.edu", d, WORDNET_NOTICE))
         add(hint("Wordbook review scheduling uses FSRS-6, ported from the MIT-licensed py-fsrs reference implementation.", d))
-        add(stepLink("FSRS — Open Spaced Repetition", "https://github.com/open-spaced-repetition/py-fsrs", d))
-        add(hint(FSRS_NOTICE, d))
+        add(stepLink("FSRS — Open Spaced Repetition", "https://github.com/open-spaced-repetition/py-fsrs", d, FSRS_NOTICE))
 
         // Multilingual dictionary + stroke order. EDRDG's licence requires the
         // acknowledgement in an About screen specifically, on top of the
@@ -7436,6 +7695,38 @@ class SettingsActivity : Activity() {
         setOnClickListener {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
+    }
+
+    /** stepLink with a required licence notice tucked behind a small (i) at the
+     *  END of the SAME row - same idiom as sectionHeader(title, d, hintMsg) -
+     *  instead of a separate hint() row stacked below. A standalone hint() row
+     *  here used to add its own top+bottom padding on top of this link's own,
+     *  which is what bloated the gap below this entry past every other plain
+     *  stepLink-to-stepLink gap in the same list. */
+    private fun stepLink(label: String, url: String, d: Float, noticeMsg: String): View {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val body = TextView(this).apply {
+            text = noticeMsg; textSize = 12.5f; setTextColor(HINT)
+            setPadding(0, (2*d).toInt(), 0, (4*d).toInt())
+            visibility = View.GONE
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        row.addView(stepLink(label, url, d), LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(TextView(this).apply {
+            text = "ⓘ"; textSize = 15f; setTextColor(SUB)
+            setPadding((10*d).toInt(), (8*d).toInt(), 0, 0)
+            isClickable = true
+            setOnClickListener {
+                val show = body.visibility != View.VISIBLE
+                body.visibility = if (show) View.VISIBLE else View.GONE
+                setTextColor(if (show) ACCENT else SUB)
+            }
+        })
+        col.addView(row); col.addView(body)
+        return col
     }
 
     /** Shared "nothing here yet" illustration (the empty bowl), used wherever a

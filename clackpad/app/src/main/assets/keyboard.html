@@ -1192,8 +1192,17 @@ html.kl-modtint .cpk:not(.letterkey):not(.cpspace){filter:brightness(1.1) contra
 /* One board: strips stop painting their own dark bars so the slab runs through. */
 .cpkb.stone .cpfstrip,.cpkb.stone .cptool{background:none;box-shadow:none;border-bottom:none;}
 .cpkb.stone .cpbezel{background:none;}
-[data-cw=black] .cpkb.stone .cpcasebg,[data-cw=black] .cpkb.stone .cpcasebg.railed,
-[data-cw=black] .cpkb.stone .cpcasebg.railed.flatrail{background:#000;box-shadow:none;}
+/* Full Black deliberately does NOT get the holo-style "true pitch OLED black"
+   override here (compare .cpkb.holo's .cpcasebg override above): stone has a
+   real granite texture to lose, and --key-tint (a near-opaque black wash under
+   this colourway, set in [data-cw=black] above) already layers over that
+   texture in .cpcasebg's own background list, same as every other cap style —
+   the slab reads black with the grain still visible through it. A
+   [data-cw=black] .cpkb.stone .cpcasebg{background:#000} rule used to sit
+   here, replacing that whole layered background (texture included) with flat
+   black — copied from the holo override just above without accounting for
+   stone actually having a texture worth keeping. Removing it restores the
+   intended carved-granite look for every colourway, Full Black included. */
 
 /* Stone — landscape port: same carved caps at console scale. Letter keys are
    the ones carrying [data-col] (wired in mkLPKey), which scopes the pips;
@@ -1231,7 +1240,9 @@ html.kl-modtint .cpk:not(.letterkey):not(.cpspace){filter:brightness(1.1) contra
     radial-gradient(120% 90% at 50% 0%,rgba(255,255,255,.03),rgba(0,0,0,0) 55%),
     linear-gradient(180deg,#38373c 0%,#302f34 25%,#252428 43%,#1e1d21 61%,#18171a 79%,#111013 98%);}
 .lport-cv.stone .lport-lip,.lport-cv.stone .lport-fret,.lport-cv.stone .lport-bezel{background:none;}
-[data-cw=black] .lport-cv.stone,[data-cw=black] .lport-cv.stone .lport-center{background:#000;}
+/* Same fix as .cpkb.stone .cpcasebg above: no flat-black override here either
+   — --key-tint already darkens this slab correctly for Full Black while
+   keeping the granite gradient underneath it. */
 
 /* Trapezoidal space bar */
 .cpk.cpspace{border-radius:6px;clip-path:polygon(0 0,100% 0,91.5% 100%,8.5% 100%);
@@ -1397,6 +1408,20 @@ html.kl-modtint .cpk:not(.letterkey):not(.cpspace){filter:brightness(1.1) contra
    0 8px 16px rgba(0,0,0,.65);}
 [data-cw=black] .cpkb.candy .cpk-popup span,[data-cw=black] .cpkb.jelly .cpk-popup span{
   color:#ececf0;}
+/* Stone: every other non-candy/jelly style (sharp, angled, jellybean, blocky,
+   soft) is some flavour of rounded rectangle already close enough to the
+   default bubble's own 12px radius to pass, so only candy/jelly ever got a
+   shape override. Stone's carved caps are a near-circle (56px radius on a key
+   not much wider than that), so the default bubble read as a plain grey
+   rectangle sitting on top of a completely round pressed key — the one style
+   where the mismatch is unmistakable. Same carved-slab gradient as the caps
+   themselves (colourway-independent, like .cpkb.stone .cpk above), just round. */
+.cpkb.stone .cpk-popup{
+  border-radius:50%;
+  background:linear-gradient(180deg,#0f0f13 2%,#17161b 20%,#1e1d24 45%,#34333a 88%,#2a2930 96%,#0a090e 100%);
+  box-shadow:inset 0 3px 3px rgba(140,139,150,.28),inset 0 -3px 6px rgba(0,0,0,.55),
+   0 0 0 4px #0d0c11,0 0 0 6px rgba(94,93,100,.22),0 8px 16px rgba(0,0,0,.45);}
+.cpkb.stone .cpk-popup span{color:#dcdadf;text-shadow:0 2px 3px rgba(0,0,0,.7);}
 
 body.dock{padding:0;align-items:stretch;background:#070707;}
 body.single{padding:0;display:block;}
@@ -1919,10 +1944,17 @@ body.single .half{width:100%;height:100%;justify-content:center;gap:clamp(12px,3
 .cpdef-empty{padding:40px 0 46px;text-align:center;color:#8b8796;font-size:30px;line-height:1.45;}
 /* Dictionary-language picker (Define tab). A plain scrolling chip row rather
    than a <select>: the panel is already a touch surface and a native dropdown
-   inside the IME window renders behind the keyboard on several OEM builds. */
-.cpdef-langs{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px;scrollbar-width:none;}
+   inside the IME window renders behind the keyboard on several OEM builds.
+   Edge spacing lives in the row's own PADDING (not an outer margin the way
+   renderDefineTab used to apply it inline) so the scrollable content itself
+   carries the gutter: the last chip gets real breathing room past it when
+   scrolled all the way over instead of stopping flush against the row's own
+   right edge, which is what read as the row getting clipped just short of
+   the screen edge. Chip size matches .cpdef-syn/.cpdef-ant just below —
+   tappable pills already sized right for this same panel. */
+.cpdef-langs{display:flex;gap:10px;overflow-x:auto;padding:2px 30px 14px;scrollbar-width:none;}
 .cpdef-langs::-webkit-scrollbar{display:none;}
-.cpdef-lang{flex:0 0 auto;padding:7px 15px;border-radius:16px;font-size:24px;
+.cpdef-lang{flex:0 0 auto;padding:11px 20px;border-radius:16px;font-size:28px;
   background:rgba(255,255,255,.06);color:#b9b4c6;white-space:nowrap;cursor:pointer;}
 .cpdef-lang.on{background:#5b53d6;color:#fff;}
 /* Reading line: kana for Japanese, tone-marked pinyin for Chinese. */
@@ -1993,19 +2025,26 @@ html.reduce-motion .cpstroke-ink{stroke-dashoffset:0;}
    on all four sides and gets cropped, exactly as in the mockup. */
 .cpvoice-ring{position:absolute;left:50%;top:50%;border-radius:50%;border:0;
   background:radial-gradient(closest-side,
-    rgba(12,16,180,.095) 0%,
-    rgba(12,16,180,.095) 91%,
-    rgba(12,16,180,.055) 97%,
+    rgba(12,16,180,.16) 0%,
+    rgba(12,16,180,.16) 91%,
+    rgba(12,16,180,.09) 97%,
     rgba(12,16,180,0) 100%);
   transform:translate(-50%,-50%) scale(1);will-change:transform,opacity;}
 /* Listening: the stack breathes rather than sweeping outward from nothing.
    A full sonar sweep (scale .3 → 1) collapses the nested-disc look for most of
-   the cycle; a shallow staggered pulse keeps the mockup's composition on screen
-   at every frame while still reading as live. */
+   the cycle, so this never drops to fully hidden — but the swing still has to
+   be wide enough to actually read as motion against these low-alpha discs:
+   the original pulse (opacity .72→1, scale .955→1.045 on a .095-alpha disc)
+   measured under 6% of full-scale luminance change frame-to-frame — the '.on'
+   class was toggling correctly, but nothing about its effect was visible
+   against the resting disc, so the panel read as a static mic no matter the
+   listening state. Raising the disc's own peak alpha (.095→.16) and widening
+   the swing (opacity .3→1, scale .82→1.18) keeps the staggered cascade on
+   screen at every frame while making it unmistakably breathe. */
 .cpvoice-ring.on{animation:vripple 3.2s ease-in-out infinite;}
 @keyframes vripple{
-  0%,100%{opacity:.72;transform:translate(-50%,-50%) scale(.955);}
-  50%{opacity:1;transform:translate(-50%,-50%) scale(1.045);}
+  0%,100%{opacity:.3;transform:translate(-50%,-50%) scale(.82);}
+  50%{opacity:1;transform:translate(-50%,-50%) scale(1.18);}
 }
 .cpvoice-mic{position:relative;z-index:1;color:#fff;cursor:pointer;transition:transform .06s;
   filter:drop-shadow(0 6px 18px rgba(0,0,0,.5));}
@@ -2699,28 +2738,32 @@ html.reduce-motion .cpstroke-ink{stroke-dashoffset:0;}
 .bbedit-body{flex:1;overflow-y:auto;padding:0 26px 28px;}
 .bbedit-row{display:flex;gap:12px;margin-top:16px;}
 .bbedit-seg{display:flex;gap:8px;background:#151318;border-radius:14px;padding:6px;flex:1;}
-.bbedit-chip{flex:1;text-align:center;padding:14px 8px;border-radius:10px;
-  font-size:24px;font-weight:700;color:#8a84a8;cursor:pointer;}
+/* Sizing below matches the tappable-pill convention used for similar controls
+   elsewhere (.cpxform-pill, .cpmacro-row): ~28-30px body text and enough
+   padding that each control clears a legible/tappable target, not the
+   original 24px text on a barely-there 14px/8px pad. */
+.bbedit-chip{flex:1;text-align:center;padding:18px 10px;border-radius:10px;
+  font-size:28px;font-weight:700;color:#8a84a8;cursor:pointer;}
 .bbedit-chip.on{background:linear-gradient(180deg,#6f5fd6,#4a3fae);color:#fff;}
-.bbedit-btn{flex:1;min-width:0;text-align:center;padding:20px 8px;border-radius:14px;
-  font-size:24px;font-weight:700;color:#e8e6f5;background:#1c1a22;
+.bbedit-btn{flex:1;min-width:0;text-align:center;padding:24px 10px;border-radius:14px;
+  font-size:28px;font-weight:700;color:#e8e6f5;background:#1c1a22;
   border:1px solid rgba(255,255,255,.08);cursor:pointer;}
 .bbedit-btn:active{filter:brightness(.75);}
 .bbedit-btn.danger{color:#ffb0b0;}
 .bbedit-btn.primary{color:#fff;background:linear-gradient(180deg,#6f5fd6,#4a3fae);
-  border-color:rgba(142,123,255,.6);flex:0 0 auto;padding:20px 34px;}
-.bbedit-arrows{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,64px);
+  border-color:rgba(142,123,255,.6);flex:0 0 auto;padding:24px 36px;}
+.bbedit-arrows{display:grid;grid-template-columns:repeat(3,76px);grid-template-rows:repeat(2,76px);
   gap:8px;justify-content:center;margin-top:18px;}
 .bbedit-arrow{display:flex;align-items:center;justify-content:center;background:#1c1a22;
-  border:1px solid rgba(255,255,255,.08);border-radius:14px;font-size:28px;color:#e8e6f5;cursor:pointer;}
+  border:1px solid rgba(255,255,255,.08);border-radius:14px;font-size:32px;color:#e8e6f5;cursor:pointer;}
 .bbedit-arrow:active{filter:brightness(.75);}
-.bbedit-sublabel{font-size:22px;color:#8a84a8;margin-top:22px;font-weight:600;}
+.bbedit-sublabel{font-size:26px;color:#8a84a8;margin-top:22px;font-weight:600;}
 .bbedit-clipstrip{display:flex;gap:10px;overflow-x:auto;margin-top:10px;padding-bottom:6px;}
-.bbedit-clipitem{flex:0 0 auto;max-width:220px;background:#1c1a22;border:1px solid rgba(255,255,255,.08);
-  border-radius:12px;padding:12px 16px;font-size:20px;color:#c9c5db;
+.bbedit-clipitem{flex:0 0 auto;max-width:260px;background:#1c1a22;border:1px solid rgba(255,255,255,.08);
+  border-radius:12px;padding:16px 20px;font-size:26px;color:#c9c5db;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;}
 .bbedit-clipitem.masked{color:#ffd27a;letter-spacing:.2em;font-weight:700;}
-.bbedit-empty{color:#6f6a86;font-size:20px;padding:10px 0;}
+.bbedit-empty{color:#6f6a86;font-size:26px;padding:10px 0;}
 /* ── Phase 5 — AI surfaces (only shown when CFG.aiAvailable) ── */
 .cpai-btn{position:absolute;display:flex;align-items:center;justify-content:center;
   border-radius:14px;background:linear-gradient(180deg,#2a2350,#1a1633);
@@ -11803,7 +11846,7 @@ function renderDefineTab(){
   // immediately rather than clearing the box: looking a word up in one language
   // and then checking whether the other has it is the actual motion here.
   const langRow=document.createElement('div');
-  langRow.className='cpdef-langs'; langRow.style.margin='0 30px';
+  langRow.className='cpdef-langs';   // edge spacing is CSS padding on .cpdef-langs, not a margin here
   ML_LANGS.forEach(function(pair){
     const chip=document.createElement('div');
     chip.className='cpdef-lang'+(pair[0]===dictLang()?' on':'');

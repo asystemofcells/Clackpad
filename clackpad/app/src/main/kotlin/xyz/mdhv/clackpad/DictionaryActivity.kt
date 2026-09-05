@@ -22,6 +22,7 @@ import android.view.inputmethod.EditorInfo
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -168,6 +169,12 @@ class DictionaryActivity : Activity() {
     private lateinit var reviewCountBadge: TextView
     private var density = 1f
 
+    // The ambient parallax word-drift backdrop behind the empty Wordbook state
+    // (see WordDriftView) -- tracked so onPause/onResume can stop and restart
+    // it without hunting the view tree, and null whenever the empty state
+    // isn't the thing currently on screen.
+    private var wordDriftView: WordDriftView? = null
+
     private val main = Handler(Looper.getMainLooper())
     private var searchEpoch = 0
     private var suppressWatcher = false
@@ -249,6 +256,16 @@ class DictionaryActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshReviewBadge()
+        wordDriftView?.resume()
+    }
+
+    // Belt-and-braces alongside WordDriftView's own window-visibility hook:
+    // stops the drift loop the moment this screen isn't the foreground, so a
+    // resident-app screen left open behind another Activity never keeps
+    // ticking (and burning battery) unattended.
+    override fun onPause() {
+        super.onPause()
+        wordDriftView?.pause()
     }
 
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
@@ -422,6 +439,7 @@ class DictionaryActivity : Activity() {
 
     // ── rendering ────────────────────────────────────────────────────────────
     private fun renderLoading() {
+        wordDriftView = null   // its view is about to be removed from resultsHolder
         resultsHolder.removeAllViews()
         resultsHolder.addView(TextView(this).apply {
             text = "Looking up…"; textSize = 14f; setTextColor(SUB)
@@ -430,6 +448,7 @@ class DictionaryActivity : Activity() {
     }
 
     private fun renderNotFound(query: String) {
+        wordDriftView = null
         resultsHolder.removeAllViews()
         val d = density
         val wrap = LinearLayout(this).apply {
@@ -454,6 +473,7 @@ class DictionaryActivity : Activity() {
     }
 
     private fun renderEntry(entry: DictEntry, typedQuery: String) {
+        wordDriftView = null
         resultsHolder.removeAllViews()
         val d = density
         resultsHolder.addView(headwordHeader(entry, typedQuery, d))
@@ -552,6 +572,7 @@ class DictionaryActivity : Activity() {
 
     // ── Wordbook list ────────────────────────────────────────────────────────
     private fun renderHistory() {
+        wordDriftView = null   // reset; emptyWordbookState() below re-sets it if the list is empty
         resultsHolder.removeAllViews()
         val d = density
         val arr = Wordbook.rows(this)
@@ -580,7 +601,20 @@ class DictionaryActivity : Activity() {
         }
     }
 
+    /** Empty Wordbook: the bowl icon + invitation copy, over an ambient
+     *  parallax word-drift backdrop (see WordDriftView) — the same landing
+     *  effect keyboard.html runs behind the in-keyboard Define tab's empty
+     *  state, ported natively here so this standalone screen isn't a flatter
+     *  experience than the one inside the keyboard. */
     private fun emptyWordbookState(d: Float): View {
+        val stageHeight = (240 * d).toInt()
+        val stage = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stageHeight)
+        }
+        val drift = WordDriftView(this)
+        wordDriftView = drift
+        stage.addView(drift, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
         val wrap = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, (18*d).toInt(), 0, (8*d).toInt())
@@ -594,7 +628,10 @@ class DictionaryActivity : Activity() {
             text = "Nothing looked up yet — search any English word above."
             textSize = 14f; setTextColor(SUB); gravity = Gravity.CENTER
         })
-        return wrap
+        stage.addView(wrap, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+        ))
+        return stage
     }
 
     private fun historyRow(word: String, ts: Long, d: Float): View {
