@@ -747,6 +747,249 @@ class HorizKeebService : InputMethodService() {
         tv.text = "touch→char p50 ${pct(0.5)} / p95 ${pct(0.95)} (n=${touch2charSamples.size})\ncold start: $cold"
     }
 
+    // ──────────────────────────────────────────────
+    // Shared host operations — Wave C integration.
+    //
+    // Every function below is the exact body that used to live inline inside
+    // one AndroidBridge @JavascriptInterface method (see that method's own
+    // doc, still present, for the "why"). AndroidBridge's methods now just
+    // wrap one of these in their existing runCatching/post plumbing, and the
+    // native keyboard's [nativeListener] (below) calls the SAME function —
+    // so a trackpad drag, an edit-overlay arrow tap, or a multi-finger
+    // gesture drives the field through IDENTICAL code to the WebView path,
+    // including Shizuku system-pointer mode where relevant. Never called
+    // directly from JS — @JavascriptInterface stays on the AndroidBridge
+    // wrapper only.
+    // ──────────────────────────────────────────────
+
+    /** Moved out of AndroidBridge (was private there) so both AndroidBridge's
+     *  own methods and the shared host-operations above can send the same
+     *  DPAD/MOVE_HOME/MOVE_END/PAGE_UP/PAGE_DOWN key pairs. */
+    private fun sendKey(ic: android.view.inputmethod.InputConnection, code: Int, meta: Int = 0) {
+        ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
+        ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
+    }
+
+    private fun hostMoveCursor(steps: Int) {
+        val ic = currentInputConnection ?: return
+        lastSelfEditMs = System.currentTimeMillis()
+        val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+        repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        }
+        scheduleCursorResync()
+    }
+
+    private fun hostMoveCursorVert(steps: Int) {
+        val ic = currentInputConnection ?: return
+        lastSelfEditMs = System.currentTimeMillis()
+        val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+        repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        }
+        scheduleCursorResync()
+    }
+
+    private fun hostSelectWord() {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: ""
+        val after = ic.getTextAfterCursor(64, 0)?.toString() ?: ""
+        fun isWord(c: Char) = c.isLetterOrDigit() || c == '_' || c == '\''
+        var b = before.length
+        while (b > 0 && isWord(before[b - 1])) b--
+        var a = 0
+        while (a < after.length && isWord(after[a])) a++
+        val leftLen = before.length - b
+        if (leftLen == 0 && a == 0) return
+        val ext = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) ?: return
+        val cursor = ext.startOffset + ext.selectionStart
+        ic.setSelection(cursor - leftLen, cursor + a)
+    }
+
+    private fun hostSelectStart() {
+        val ic = currentInputConnection ?: return
+        val et = runCatching {
+            ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+        }.getOrNull()
+        if (et != null && et.selectionStart >= 0) {
+            selAnchor = (et.startOffset + et.selectionStart).coerceAtLeast(0)
+            selMoving = (et.startOffset + et.selectionEnd).coerceAtLeast(0)
+            selTextLen = et.startOffset + (et.text?.length ?: 0)
+        } else {
+            selAnchor = selStart.coerceAtLeast(0)
+            selMoving = selEnd.coerceAtLeast(0)
+            selTextLen = Int.MAX_VALUE
+        }
+    }
+
+    private fun hostSelectExtend(steps: Int) {
+        val ic = currentInputConnection ?: return
+        if (selAnchor < 0) { selAnchor = selStart.coerceAtLeast(0); selMoving = selEnd.coerceAtLeast(0) }
+        selMoving = (selMoving + steps).coerceIn(0, selTextLen)
+        lastSelfEditMs = System.currentTimeMillis()
+        val lo = minOf(selAnchor, selMoving)
+        val hi = maxOf(selAnchor, selMoving)
+        if (!ic.setSelection(lo, hi)) {
+            val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+            val meta = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+            repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
+                ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
+                ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
+            }
+        } else {
+            selStart = lo; selEnd = hi
+        }
+    }
+
+    private fun hostSelectAll() {
+        currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
+    }
+
+    private fun hostSyncContext() {
+        // Native mode has no `onCursorContext` JS callback to resync (mainView
+        // is null while usingNative) — a trackpad drag ending there just needs
+        // the view's own stale "word so far" belief cleared, so a suggestion
+        // tapped right after landing at the new caret position never replaces
+        // characters that aren't actually there any more.
+        if (usingNative) { nativeView?.onCursorMovedExternally(); return }
+        val v = mainView ?: return
+        val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
+            .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
+        v.evaluateJavascript("typeof onCursorContext==='function'&&onCursorContext('$before')", null)
+    }
+
+    private fun hostExtendSelectionBy(granularity: String, direction: Int) {
+        val ic = currentInputConnection ?: return
+        val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+        val ctrlShift = shift or KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        when (granularity) {
+            "char" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT, shift)
+            "word" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT, ctrlShift)
+            "line" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP, shift)
+            else -> {}
+        }
+    }
+
+    private fun hostMoveCursorBy(granularity: String, direction: Int) {
+        val ic = currentInputConnection ?: return
+        val ctrl = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        when (granularity) {
+            "char" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
+            "word" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT, ctrl)
+            "line" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP)
+            "doc" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME, ctrl)
+            else -> {}
+        }
+    }
+
+    private fun hostMoveCursorLine(direction: Int) {
+        val ic = currentInputConnection ?: return
+        sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME)
+    }
+
+    private fun hostPageScroll(direction: Int) {
+        val ic = currentInputConnection ?: return
+        sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_PAGE_DOWN else KeyEvent.KEYCODE_PAGE_UP)
+    }
+
+    private fun hostPadClick(secondary: Boolean) {
+        ShizukuMouseController.click(secondary)
+    }
+
+    private fun hostSetOneHand(mult: Int, side: String) {
+        prefs().edit().putInt("one_hand_mult", mult).putString("one_hand_side", side).apply()
+    }
+
+    private fun hostVolumeAdjust(dir: Int) {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        am.adjustStreamVolume(
+            AudioManager.STREAM_MUSIC,
+            if (dir > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+            AudioManager.FLAG_SHOW_UI
+        )
+    }
+
+    private fun hostWordJump(dir: Int) {
+        val ic = currentInputConnection ?: return
+        val code = if (dir >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+        val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
+        ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
+    }
+
+    private fun hostHideKeyboard() {
+        userCollapsedKeyboard = true
+        requestHideSelf(0)
+    }
+
+    /**
+     * Resolve + perform a Copy/Cut/Paste/Undo/Redo/Select-all action directly
+     * from its NAME (not a letter — [AndroidBridge.keyCombo]'s own letter→
+     * ctrl_combos-pref resolution stays untouched there; this is the smaller
+     * table AndroidBridge.keyCombo already uses internally, factored out so
+     * the native gesture dispatcher and the native ctrl-token chord can reach
+     * it too). Deliberately narrower than keyCombo: no cut-undo pill, no
+     * smart-paste preview — both read `mainView` (the WebView) to show their
+     * JS-side UI, which is null in native mode; native mode gets a plain
+     * paste/cut instead of silently doing nothing.
+     */
+    private fun performCtrlAction(action: String) {
+        val ic = currentInputConnection ?: return
+        val sdk = android.os.Build.VERSION.SDK_INT
+        val menuId = when (action) {
+            "selectall" -> android.R.id.selectAll
+            "copy" -> android.R.id.copy
+            "paste" -> android.R.id.paste
+            "cut" -> android.R.id.cut
+            "undo" -> if (sdk >= 33) android.R.id.undo else 0
+            "redo" -> if (sdk >= 33) android.R.id.redo else 0
+            else -> return
+        }
+        if (menuId != 0) { ic.performContextMenuAction(menuId); clearAuthored(); return }
+        val letter = when (action) { "undo" -> 'z'; "redo" -> 'y'; else -> return }
+        val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        val code = KeyEvent.KEYCODE_A + (letter - 'a')
+        val t = android.os.SystemClock.uptimeMillis()
+        ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
+        ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+        clearAuthored()
+    }
+
+    /** Gesture-action executor for the native keyboard's [GestureClassifier]
+     *  OneShot events — the same action vocabulary SettingsActivity's
+     *  Gestures screen writes (`gest_2up`… prefs), minus "volume"/"wordjump"
+     *  (always continuous — see [nativeListener].onGestureContinuous) and
+     *  "onehand" (handled inside NativeKeyboardView itself, since the
+     *  one-handed layout state lives in that view, not here — see its own
+     *  cycleOneHand()). "none" never reaches here — GestureClassifier already
+     *  drops it. */
+    private fun performGestureAction(action: String) {
+        when (action) {
+            "undo", "redo", "copy", "paste", "cut", "selectall" -> performCtrlAction(action)
+            "hidekb" -> hostHideKeyboard()
+            "emoji", "tools" -> nativeComingSoon()
+            // Space-pull's two non-punctuation outcomes (toggle 2nd suggestion
+            // language / pause vernacular) route through this same "named
+            // action" channel — see NativeKeyboardListener.onGesture's doc.
+            // Neither is wired to a real effect yet: the ported NativeSuggest
+            // engine is English-only prefix completion with no second-language
+            // or vernacular-layer concept (those live in keyboard.html's own
+            // JS dictionary code, out of Wave C's scope) — an honest "coming
+            // soon" beats a toggle that visibly does nothing.
+            "toggle_second_lang", "pause_vernacular" -> nativeComingSoon()
+            else -> {}
+        }
+    }
+
+    /** Wave D isn't built yet: any tools-panel tab token (tools/clip/gif/ai/
+     *  xform/macro/sticker/voice/sign/pwgen/define/emoji) tapped on the
+     *  native keyboard's function row lands here instead of a silent no-op. */
+    private fun nativeComingSoon() {
+        Toast.makeText(this, "Coming to the native keyboard soon", Toast.LENGTH_SHORT).show()
+    }
+
     inner class AndroidBridge {
 
         /** Commit printable text into the focused field. */
@@ -1057,21 +1300,8 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("moveCursor") {
-                val ic = currentInputConnection ?: return@post
-                // Trackpad-driven cursor moves are OUR edits: mark them so
-                // onUpdateSelection doesn't fire onCursorContext for every step
-                // (that feedback storm is what made the suggestion strip flicker
-                // wildly while dragging — the "trackpad went crazy" report).
-                lastSelfEditMs = System.currentTimeMillis()
-                val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-                repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
-                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-                }
-                scheduleCursorResync()
-            }
-        
+            post("moveCursor") { hostMoveCursor(steps) }
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge moveCursor() failed", it) }
         }
 
@@ -1087,17 +1317,8 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("moveCursorVert") {
-                val ic = currentInputConnection ?: return@post
-                lastSelfEditMs = System.currentTimeMillis()
-                val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
-                repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
-                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-                }
-                scheduleCursorResync()
-            }
-        
+            post("moveCursorVert") { hostMoveCursorVert(steps) }
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge moveCursorVert() failed", it) }
         }
 
@@ -1258,24 +1479,8 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("selectWord") {
-                val ic = currentInputConnection ?: return@post
-                val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: ""
-                val after  = ic.getTextAfterCursor(64, 0)?.toString() ?: ""
-                fun isWord(c: Char) = c.isLetterOrDigit() || c == '_' || c == '\''
-                var b = before.length
-                while (b > 0 && isWord(before[b - 1])) b--
-                var a = 0
-                while (a < after.length && isWord(after[a])) a++
-                val leftLen = before.length - b   // chars before cursor in the word
-                if (leftLen == 0 && a == 0) return@post   // not on a word
-                // setSelection takes ABSOLUTE indices; before is a capped 64-char
-                // window, so resolve the real caret position first.
-                val ext = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) ?: return@post
-                val cursor = ext.startOffset + ext.selectionStart
-                ic.setSelection(cursor - leftLen, cursor + a)
-            }
-        
+            post("selectWord") { hostSelectWord() }
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge selectWord() failed", it) }
         }
 
@@ -1291,26 +1496,8 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("selectStart") {
-                val ic = currentInputConnection ?: return@post
-                // Read the LIVE caret straight from the editor rather than trusting the
-                // cached onUpdateSelection values, which can be stale or zero right after
-                // focus (that made the anchor land at position 0 and the selection look
-                // broken). getExtractedText gives absolute offsets we can setSelection with.
-                val et = runCatching {
-                    ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
-                }.getOrNull()
-                if (et != null && et.selectionStart >= 0) {
-                    selAnchor = (et.startOffset + et.selectionStart).coerceAtLeast(0)
-                    selMoving = (et.startOffset + et.selectionEnd).coerceAtLeast(0)
-                    selTextLen = et.startOffset + (et.text?.length ?: 0)
-                } else {
-                    selAnchor = selStart.coerceAtLeast(0)
-                    selMoving = selEnd.coerceAtLeast(0)
-                    selTextLen = Int.MAX_VALUE
-                }
-            }
-        
+            post("selectStart") { hostSelectStart() }
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge selectStart() failed", it) }
         }
 
@@ -1328,25 +1515,8 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("selectExtend") {
-                val ic = currentInputConnection ?: return@post
-                if (selAnchor < 0) { selAnchor = selStart.coerceAtLeast(0); selMoving = selEnd.coerceAtLeast(0) }
-                selMoving = (selMoving + steps).coerceIn(0, selTextLen)
-                lastSelfEditMs = System.currentTimeMillis()
-                val lo = minOf(selAnchor, selMoving)
-                val hi = maxOf(selAnchor, selMoving)
-                if (!ic.setSelection(lo, hi)) {
-                    val code = if (steps >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-                    val meta = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
-                    repeat(kotlin.math.min(kotlin.math.abs(steps), 50)) {
-                        ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
-                        ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
-                    }
-                } else {
-                    selStart = lo; selEnd = hi
-                }
-            }
-        
+            post("selectExtend") { hostSelectExtend(steps) }
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge selectExtend() failed", it) }
         }
 
@@ -1363,13 +1533,8 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("syncContext") {
-                val v = mainView ?: return@post
-                val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
-                    .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
-                v.evaluateJavascript("typeof onCursorContext==='function'&&onCursorContext('$before')", null)
-            }
-        
+            post("syncContext") { hostSyncContext() }
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge syncContext() failed", it) }
         }
 
@@ -1382,9 +1547,8 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            userCollapsedKeyboard = true
-            post("hideKeyboard") { requestHideSelf(0) }
-        
+            post("hideKeyboard") { hostHideKeyboard() }
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge hideKeyboard() failed", it) }
         }
 
@@ -1397,10 +1561,8 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("selectAll") {
-                currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
-            }
-        
+            post("selectAll") { hostSelectAll() }
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge selectAll() failed", it) }
         }
 
@@ -1428,18 +1590,12 @@ class HorizKeebService : InputMethodService() {
         // build report / docs/ARCHITECTURE_NOTES.md for the full app-behaviour table.
         // ──────────────────────────────────────────────────────────────────────
 
-        /** One DPAD/MOVE_HOME/MOVE_END/PAGE_UP/PAGE_DOWN key-down/up pair, optionally
-         *  with a meta mask (Shift/Ctrl) — the shared primitive behind every method in
-         *  this block, matching [moveCursor]/[selectExtend]/[keyCombo]'s existing style
-         *  exactly (0-timestamp KeyEvents like [selectExtend], not uptimeMillis like
-         *  [keyCombo] — both are fine per Android's own KeyEvent docs; kept consistent
-         *  with the nearer neighbour, [selectExtend], since this block sits right after
-         *  it). Never throws on a bad InputConnection — the caller's `handler.post` +
-         *  `?: return@post` null-check is the only guard needed. */
-        private fun sendKey(ic: android.view.inputmethod.InputConnection, code: Int, meta: Int = 0) {
-            ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
-            ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
-        }
+        // sendKey() — the shared DPAD/MOVE_HOME/MOVE_END/PAGE_UP/PAGE_DOWN
+        // key-down/up primitive every method in this block uses — moved to
+        // the outer HorizKeebService class (this inner class still resolves
+        // it unqualified) so the shared host-operations section above and
+        // the native keyboard's listener can send the same key pairs. See
+        // that outer declaration's own doc.
 
         /** Max characters scanned in EACH direction from the cursor when locating a
          *  line/paragraph boundary in [lineBounds]/[paragraphBounds]. Cheap — each
@@ -1605,18 +1761,8 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("extendSelection") {
-                val ic = currentInputConnection ?: return@post
-                val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
-                val ctrlShift = shift or KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
-                when (granularity) {
-                    "char" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT, shift)
-                    "word" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT, ctrlShift)
-                    "line" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP, shift)
-                    else -> {}
-                }
-            }
-        
+            post("extendSelection") { hostExtendSelectionBy(granularity, direction) }
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge extendSelection() failed", it) }
         }
 
@@ -1742,18 +1888,8 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("moveCursorBy") {
-                val ic = currentInputConnection ?: return@post
-                val ctrl = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
-                when (granularity) {
-                    "char" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
-                    "word" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT, ctrl)
-                    "line" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP)
-                    "doc" -> sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME, ctrl)
-                    else -> {}
-                }
-            }
-        
+            post("moveCursorBy") { hostMoveCursorBy(granularity, direction) }
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge moveCursorBy() failed", it) }
         }
 
@@ -1771,11 +1907,8 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("moveCursorLine") {
-                val ic = currentInputConnection ?: return@post
-                sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME)
-            }
-        
+            post("moveCursorLine") { hostMoveCursorLine(direction) }
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge moveCursorLine() failed", it) }
         }
 
@@ -1793,11 +1926,8 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("pageScroll") {
-                val ic = currentInputConnection ?: return@post
-                sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_PAGE_DOWN else KeyEvent.KEYCODE_PAGE_UP)
-            }
-        
+            post("pageScroll") { hostPageScroll(direction) }
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge pageScroll() failed", it) }
         }
 
@@ -1969,9 +2099,9 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            if (ShizukuMouseController.ready) { ShizukuMouseController.click(secondary); return }
+            if (ShizukuMouseController.ready) { hostPadClick(secondary); return }
             post("onTrackpadClick") { tpAccX = 0f; tpAccY = 0f }
-        
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge onTrackpadClick() failed", it) }
         }
 
@@ -2003,7 +2133,7 @@ class HorizKeebService : InputMethodService() {
           // method has any business being able to do that. This wrapper covers
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
-          runCatching { ShizukuMouseController.click(secondary) 
+          runCatching { hostPadClick(secondary)
           }.onFailure { android.util.Log.e("Clackpad", "bridge padClick() failed", it) }
         }
 
@@ -2040,15 +2170,8 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("volumeAdjust") {
-                val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return@post
-                am.adjustStreamVolume(
-                    AudioManager.STREAM_MUSIC,
-                    if (dir > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
-                    AudioManager.FLAG_SHOW_UI
-                )
-            }
-        
+            post("volumeAdjust") { hostVolumeAdjust(dir) }
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge volumeAdjust() failed", it) }
         }
 
@@ -2061,14 +2184,8 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("wordJump") {
-                val ic = currentInputConnection ?: return@post
-                val code = if (dir >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-                val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
-                ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
-                ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, meta))
-            }
-        
+            post("wordJump") { hostWordJump(dir) }
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge wordJump() failed", it) }
         }
 
@@ -2123,9 +2240,7 @@ class HorizKeebService : InputMethodService() {
           // method has any business being able to do that. This wrapper covers
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
-          runCatching {
-            prefs().edit().putInt("one_hand_mult", mult).putString("one_hand_side", side).apply()
-        
+          runCatching { hostSetOneHand(mult, side)
           }.onFailure { android.util.Log.e("Clackpad", "bridge setOneHand() failed", it) }
         }
 
@@ -3738,6 +3853,64 @@ class HorizKeebService : InputMethodService() {
             }
         }
         override fun onFeedback(type: String) = doVibrate(type)
+
+        // ── Wave C — trackpad / edit overlay / gestures / tokens / one-hand ──
+        // Every one of these routes onto the SAME shared host operations the
+        // JS/AndroidBridge path already uses (see that section's own doc,
+        // right before AndroidBridge) — no logic is reimplemented here.
+
+        override fun onCursorMove(dx: Int, dy: Int) {
+            if (dx != 0) hostMoveCursor(dx)
+            if (dy != 0) hostMoveCursorVert(dy)
+        }
+        override fun onCursorClick(secondary: Boolean) {
+            // Mirrors attachOrb's own tap-without-a-real-pointer behaviour: a
+            // lone single tap (secondary=false, no system pointer) does
+            // nothing in the JS either (see NativeTrackpad's own class doc).
+            if (ShizukuMouseController.ready) hostPadClick(secondary)
+            else if (secondary) hostSelectWord()
+        }
+        override fun onSelectWordTap() = hostSelectWord()
+        override fun onSelectStart() = hostSelectStart()
+        override fun onSelectDrag(granularity: String, direction: Int) = hostExtendSelectionBy(granularity, direction)
+        override fun onSelectionDragEnd() = hostSyncContext()
+        override fun onEditCursor(dx: Int, dy: Int, selecting: Boolean, unit: String) {
+            if (selecting) {
+                if (dx != 0) hostExtendSelectionBy(unit, if (dx >= 0) 1 else -1)
+                if (dy != 0) hostExtendSelectionBy("line", if (dy >= 0) 1 else -1)
+            } else {
+                if (dx != 0) hostMoveCursorBy(unit, if (dx >= 0) 1 else -1)
+                if (dy != 0) hostMoveCursorBy("line", if (dy >= 0) 1 else -1)
+            }
+        }
+        // Home/End/Page Up/Page Down have no "extend selection" variant in the
+        // JS either (doEditMove only branches on select-mode for the arrow
+        // cluster) — [selecting] is deliberately ignored here to match.
+        override fun onEditHome(selecting: Boolean) = hostMoveCursorLine(-1)
+        override fun onEditEnd(selecting: Boolean) = hostMoveCursorLine(1)
+        override fun onEditPageUp(selecting: Boolean) = hostPageScroll(-1)
+        override fun onEditPageDown(selecting: Boolean) = hostPageScroll(1)
+        override fun onEditSelectAll() = hostSelectAll()
+        override fun onToken(token: String) = nativeComingSoon()   // Wave D tools-panel tabs only — see handleFunctionToken's own doc
+        override fun onCtrlCombo(letter: String) {
+            val c = letter.lowercase().firstOrNull() ?: return
+            val action = runCatching {
+                org.json.JSONObject(prefs().getString("ctrl_combos", "") ?: "")
+                    .optString(c.toString(), "")
+            }.getOrDefault("").ifEmpty {
+                when (c) {
+                    'a' -> "selectall"; 'c' -> "copy"; 'v' -> "paste"
+                    'x' -> "cut"; 'z' -> "undo"; 'y' -> "redo"
+                    else -> return
+                }
+            }
+            performCtrlAction(action)
+        }
+        override fun onGesture(action: String) = performGestureAction(action)
+        override fun onGestureContinuous(action: String, dir: Int) {
+            when (action) { "volume" -> hostVolumeAdjust(dir); "wordjump" -> hostWordJump(dir) }
+        }
+        override fun onOneHandChanged(mult: Int, side: String) = hostSetOneHand(mult, side)
     }
 
     /**
