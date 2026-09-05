@@ -61,7 +61,7 @@ class FarewellActivity : Activity() {
     private val ACCENT = Color.parseColor("#8E7BFF")
 
     /** Same address the About screen and the health card already hand out. */
-    private val SUPPORT_EMAIL = "hello@mdhv.xyz"
+    private val SUPPORT_EMAIL = "clackpad@asystemofcells.com"
 
     private lateinit var prefs: SharedPreferences
     private var density = 1f

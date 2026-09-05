@@ -55,11 +55,11 @@ class SettingsActivity : Activity() {
 
     private val PREFS  = "clackpad_prefs"
     // The one support address the app ever offers. Already the address printed on
-    // the About screen ("Email: hello@mdhv.xyz"); named here so the crash-recovery
+    // the About screen ("Email: clackpad@asystemofcells.com"); named here so the crash-recovery
     // screen and the health card's "Share report" hand out the SAME one instead of
     // each re-typing it. Nothing is ever sent to it without an explicit tap — the
     // share paths are all Intent hand-offs to the user's own mail/share app.
-    private val SUPPORT_EMAIL = "hello@mdhv.xyz"
+    private val SUPPORT_EMAIL = "clackpad@asystemofcells.com"
     private val BG     = Color.parseColor("#000000")
     private val CARD   = Color.parseColor("#101018")
     private val SEG    = Color.parseColor("#15131D")
@@ -310,7 +310,22 @@ class SettingsActivity : Activity() {
         // read once at creation, so toggling it recreates the activity (the same
         // pattern already used after restoring a config).
         if (prefs.getBoolean("preview_enabled", true)) {
-            outer.addView(buildPreviewDock(d))
+            // FIX-CRASHES F7 — buildPreviewDock() constructs a WebView, and
+            // WebView(this) itself can throw (MissingWebViewPackageException,
+            // or any other failure while the system WebView provider is mid-
+            // update or disabled) before onPageFinished / onRenderProcessGone
+            // ever get a chance to run. That construction happened directly in
+            // onCreate()'s view tree, so an uncaught throw here didn't just lose
+            // the preview — it crashed the whole Activity, which is why opening
+            // Clackpad from the launcher could fail outright with nothing to
+            // recover from. Guarding it the same way HorizKeebService guards
+            // its own WebView build means the settings screen — everything
+            // that ISN'T the live preview — always opens.
+            outer.addView(runCatching { buildPreviewDock(d) }.getOrElse { e ->
+                android.util.Log.e("Clackpad",
+                    "Live preview WebView failed to initialize; showing a placeholder instead", e)
+                buildPreviewUnavailableDock(d)
+            })
             // Auto-hide: the preview tucks itself away the moment you start
             // scrolling the settings list, and comes back a beat after you stop —
             // so it never has to be manually re-expanded for it to be "in the
@@ -2898,7 +2913,10 @@ class SettingsActivity : Activity() {
             fixMultilineCaret(this)
         })
         add(sectionHeader("Never Correct", d, "Words autocorrect must leave exactly as typed (they will not be suggested). Type a word and hit space to add it — tap the × on any chip to remove it. Words you revert an autocorrect fix on (tapping your original spelling in the suggestion strip) land here automatically too."))
-        add(tagChipField("no_correct", d, "ok, teh…"))
+        // "teh" used to sit here as the example — a bad one, since "teh" is
+        // exactly the kind of typo autocorrect SHOULD fix. "ok" and "gonna" are
+        // real words people type on purpose that autocorrect tends to "fix" anyway.
+        add(tagChipField("no_correct", d, "ok, gonna…"))
 
         // "Learn from my typing" (personalize_on) + "Clear learned words" are
         // deliberately NOT here. They drove PR#7's PersonalDict, which was the
@@ -5045,7 +5063,7 @@ class SettingsActivity : Activity() {
         }
 
         add(sectionHeader("Contact", d))
-        add(stepLink("Email: hello@mdhv.xyz", "mailto:hello@mdhv.xyz", d))
+        add(stepLink("Email: clackpad@asystemofcells.com", "mailto:clackpad@asystemofcells.com", d))
 
         add(sectionHeader("Support", d))
         add(appCard("ic_tipjar", "Tip Jar", "If Clackpad's useful to you, buy me a coffee.",
@@ -6595,12 +6613,6 @@ class SettingsActivity : Activity() {
                 0xFFC0392B.toInt(), "angled",
                 { bundle("red", "angled", "black", ROW_DEFAULT, "none", chinBg = "#8f1f14") },
                 { matches("red", "angled", "black", "none") }),
-            // Silver case, black keys, silver frets, angled caps — Fast's sibling in
-            // the chassis-colour family, just the silver trim instead of red.
-            QuickTheme("fastback", "Fastback", "Silver case, black keys, angled",
-                0xFFC9C9C9.toInt(), "angled",
-                { bundle("silver", "angled", "silver", ROW_DEFAULT, "none") },
-                { matches("silver", "angled", "silver", "none") }),
             // Grey case, curve (jelly) caps, black trackpad with a silver trim ring.
             QuickTheme("vintage", "Vintage", "Grey, curve keys, silver-trim trackpad",
                 0xFF7A7A7A.toInt(), "jelly",
@@ -8043,6 +8055,32 @@ class SettingsActivity : Activity() {
         prefs.edit().putBoolean("preview_collapsed", v).apply()
         previewBody?.visibility = if (v) View.GONE else View.VISIBLE
         previewChevron?.text = if (v) "▸" else "▾"
+    }
+
+    /** Fallback for when [buildPreviewDock] fails before it can build the real
+     *  WebView-backed dock (see FIX-CRASHES F7 at the call site). Matches the
+     *  dock's own chrome so it doesn't read as broken — just as a preview that
+     *  isn't available right now, with everything else on the screen intact. */
+    private fun buildPreviewUnavailableDock(d: Float): View {
+        val gap8 = (8 * d).toInt()
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((14*d).toInt(), gap8, (14*d).toInt(), gap8)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#08070D")); setStroke((1*d).toInt(), Color.parseColor("#1C1A28"))
+            }
+            addView(TextView(this@SettingsActivity).apply {
+                text = "LIVE PREVIEW"; textSize = 10f; setTextColor(Color.parseColor("#7A6FB0"))
+                letterSpacing = 0.18f; setTypeface(null, Typeface.BOLD)
+                setPadding(0, 0, 0, gap8 / 2)
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = "Preview unavailable right now — Android's WebView component " +
+                    "didn't start (often mid system update). Everything else on this " +
+                    "screen still works; the preview will come back once it's ready."
+                textSize = 13f; setTextColor(Color.parseColor("#8C89A0")); setLineSpacing(2f, 1f)
+            })
+        }
     }
 
     private fun buildPreviewDock(d: Float): View {
