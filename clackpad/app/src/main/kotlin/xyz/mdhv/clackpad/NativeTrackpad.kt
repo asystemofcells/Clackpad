@@ -1,0 +1,739 @@
+package xyz.mdhv.clackpad
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import kotlin.math.hypot
+import kotlin.math.min
+
+/**
+ * Output contract for [NativeTrackpad] — same rule as [NativeKeyboardListener]:
+ * the view never touches an InputConnection, a Vibrator, ShizukuMouseController
+ * or a SharedPreferences write. It only reports intent; the host
+ * (HorizKeebService) routes each call onto the existing operations its
+ * AndroidBridge already implements (moveCursor/moveCursorVert, selectStart/
+ * extendSelection, onTrackpadClick/padClick, doVibrate…) — see this file's
+ * class doc for the exact JS this was ported from.
+ */
+interface NativeTrackpadListener {
+    /**
+     * A drag moved the cursor. [dx]/[dy] are already-accumulated, already
+     * pad_sens/pad_accel-scaled WHOLE STEPS for this move event (0 in an axis
+     * most calls — a step is a real single-character/line move, not a raw
+     * pixel), so the host can pass them straight to its existing
+     * `moveCursor(dx)` / `moveCursorVert(dy)` (steps<0 = left/up). Fired with
+     * a non-zero [dy] even while a selection drag is in progress — that is
+     * keyboard.html's own attachOrb behaviour (vertical drag always steers
+     * the plain cursor; only the horizontal axis feeds [onSelectDrag]).
+     */
+    fun onPointerDelta(dx: Int, dy: Int)
+
+    /** A tap (or a secondary tap — see [onSelectWordTap]'s sibling case)
+     *  released without a drag. [secondary] mirrors a triple-tap / two-finger
+     *  tap — the host's existing "right click" affordance
+     *  (`onTrackpadClick(true)`/`padClick(true)`, or `selectWord()` when no
+     *  real pointer is attached, exactly like attachOrb's own triple-tap
+     *  branch). A plain single tap is `onClick(false)`. */
+    fun onClick(secondary: Boolean)
+
+    /** pad_select_gestures double-tap (word-select, keyboard.html's
+     *  tapStreak===2 branch) — maps onto the host's existing `selectWord()`. */
+    fun onSelectWordTap()
+
+    /** A pad_select_gestures drag just armed (long-press-and-hold, or a
+     *  double-tap-then-drag) — the host's existing `selectStart()`, called
+     *  once per drag before the first [onSelectDrag]. */
+    fun onSelectStart()
+
+    /**
+     * A pad_select_gestures drag extended the selection. [granularity] is
+     * "char" | "word" | "line", escalating with total drag distance from the
+     * gesture's origin exactly like keyboard.html's flushSelDrag; [steps] is
+     * the signed whole-step count for THIS move event at that granularity —
+     * pass it straight to the host's existing `extendSelection(granularity,
+     * direction)`, once per unit of [steps] (steps<0 = direction -1).
+     */
+    fun onSelectDrag(granularity: String, steps: Int)
+
+    /** The drag gesture ended (pointer up/cancel after any movement) — the
+     *  host's existing `syncContext()` hook to refresh suggestions/auto-cap
+     *  for the caret's final position, exactly like attachOrb's own `end()`. */
+    fun onDragEnd()
+
+    /** Ask the host for feedback; same vocabulary as
+     *  HorizKeebService.doVibrate() — "trackpad" | "trackball" | "action" | "key". */
+    fun onFeedback(type: String)
+
+    /** The corner edit badge (edit_icon pref) was tapped, or a long-press on
+     *  the pad/orb fired (keyboard.html's showEditMode entry points #1 and
+     *  #2) — the host should present [NativeEditOverlay]. */
+    fun onEditRequested()
+}
+
+/**
+ * Output contract for [NativeEditOverlay] — the P5.1 trackpad editing-mode
+ * overlay. Every method is a plain intent, never an InputConnection call;
+ * the host maps [onCursor] onto its existing `moveCursorBy(unit, dir)` /
+ * `extendSelection(unit, dir)`, [onHome]/[onEnd] onto `moveCursorLine(dir)`,
+ * [onPageUp]/[onPageDown] onto `pageScroll(dir)`, and [onSelectAll] onto the
+ * existing `selectAll()` — see keyboard.html's doEditMove/buildEditPanel,
+ * which this view is a Canvas-drawn twin of.
+ */
+interface NativeEditOverlayListener {
+    /**
+     * An arrow was tapped (or auto-repeated while held). Exactly one of
+     * [dx]/[dy] is non-zero, matching doEditMove's own axis split: left/right
+     * honour [unit] ("char"|"word"|"doc" — "line" degrades to "char", the
+     * same fallback doEditMove uses since it has no horizontal meaning);
+     * up/down are always whole-line moves, reported as [unit]=="line".
+     * [selecting] is true in Select mode (host should extend the selection
+     * rather than just move the caret).
+     */
+    fun onCursor(dx: Int, dy: Int, selecting: Boolean, unit: String)
+    /** Jump to the start of the current line. */
+    fun onHome(selecting: Boolean)
+    /** Jump to the end of the current line. */
+    fun onEnd(selecting: Boolean)
+    fun onPageUp(selecting: Boolean)
+    fun onPageDown(selecting: Boolean)
+    fun onSelectAll()
+    /** The "Done" button was tapped — dismiss the overlay. */
+    fun onDone()
+    /** Same vocabulary as [NativeTrackpadListener.onFeedback]. */
+    fun onFeedback(type: String)
+}
+
+/**
+ * Stage C's cursor control: a Canvas-drawn, WebView-free twin of
+ * keyboard.html's `.cporbpad` (the optical trackpad, `attachOrb` +
+ * `.cporbpad`/`.bbedit-badge` CSS ~2683-2731) and `.cporb` (the trackball
+ * orb, same `attachOrb` function, `.cporb` CSS ~2512-2524) — one View that
+ * renders whichever the user picked (`port_cursor`) and reports every
+ * gesture through [NativeTrackpadListener]. Never touches an
+ * InputConnection, ShizukuMouseController or a Vibrator itself — see that
+ * interface's own doc for exactly which host operation each call maps onto.
+ *
+ * Ported faithfully from `attachOrb` where a plain View can reproduce it:
+ * the pad_sens/pad_accel drag curve ([TrackpadMath], pinned by
+ * TrackpadMathTest against the JS's own `padSensV`/`pStepX`/`pStepY`/
+ * `accelGain`), the tap/double-tap/triple-tap streak timing, the
+ * long-press-arms-selection / long-press-opens-the-editor pair of timers,
+ * and the select-drag granularity escalation. Two things are a deliberate
+ * APPROXIMATION rather than a pixel match, because they rely on the JS
+ * having other elements (a full-keyboard overlay, CSS transforms) a single
+ * self-contained View cannot reach into: the CSS "pop out 2.4×/3.2× outside
+ * my own box" engage animation becomes a same-bounds glow/brighten instead
+ * of an actual scale-up (which would either overflow this View's own clip
+ * rect or need the host to reserve dead space around it at all times), and
+ * `pad_bloom`'s "keyboard"-scope dot-grid (which in the JS blooms on an
+ * overlay spanning the WHOLE keyboard, owned by the caller building the
+ * function row, not this pad) is rendered as the same self-contained bloom
+ * as the "pad" scope — a real full-keyboard bloom is the function row
+ * builder's job, not this component's.
+ */
+class NativeTrackpad @JvmOverloads constructor(
+    context: Context
+) : View(context) {
+
+    var listener: NativeTrackpadListener? = null
+
+    private val d = resources.displayMetrics.density
+    private fun dp(v: Float): Float = v * d
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    private companion object {
+        // attachOrb's own tap/long-press timing constants.
+        const val TAP_MS = 320L
+        const val TAP_DIST_DP = 30f
+        const val LONGPRESS_SELECT_MS = 430L   // JS LONGPRESS_MS (armSelect)
+        const val LONGPRESS_EDIT_MS = 550L     // JS LP_MS (showEditMode)
+        const val MOVE_THRESHOLD_DP = 10f      // JS's `>10` pixel-moved test
+
+        val DEFAULT_RING = Color.argb(46, 255, 255, 255)          // rgba(255,255,255,.18)-ish
+        val DEFAULT_TB_C = Color.parseColor("#8E7BFF")            // keyboard.html's --v default
+        val DEFAULT_TB_C2 = Color.parseColor("#3A2F86")
+        val DEFAULT_TB_C3 = Color.parseColor("#140F33")
+    }
+
+    // ── prefs mirror ─────────────────────────────────────────────────────
+    private var portCursor = "pad"           // "pad" | "orb" — joystick/off are the host's concern
+    private var padTint: Int? = null
+    private var cursorColor: Int? = null
+    private var cursorRing: Int? = null
+    private var trackballLively = false
+    private var padSens: Float = 1.0f
+    private var padAccel: Float = 0.5f
+    private var padSelectGestures = true
+    private var editIconOn = true
+
+    fun applyPrefs(p: SharedPreferences) {
+        portCursor = (p.getString("port_cursor", "pad") ?: "pad").let { if (it == "orb") "orb" else "pad" }
+        padTint = parseColorOrNull(p.getString("pad_tint", null))
+        cursorColor = parseColorOrNull(p.getString("cursor_color", null))
+        cursorRing = parseColorOrNull(p.getString("cursor_ring", null))
+        trackballLively = p.getBoolean("trackball_lively", false)
+        padSens = p.getFloat("pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
+        padAccel = p.getFloat("pad_accel", 0.5f).coerceIn(0f, 1f)
+        padSelectGestures = p.getBoolean("pad_select_gestures", true)
+        editIconOn = p.getBoolean("edit_icon", true)
+        computeBadgeRect()
+        startOrStopHueLoop()
+        invalidate()
+    }
+
+    private fun parseColorOrNull(s: String?): Int? =
+        if (s.isNullOrBlank()) null else runCatching { Color.parseColor(s) }.getOrNull()
+
+    // ── geometry, recomputed on size change ─────────────────────────────
+    private val padRect = RectF()
+    private var orbCx = 0f
+    private var orbCy = 0f
+    private var orbR = 0f
+    private val badgeRect = RectF()
+    private val clipPath = Path()
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // The pad/orb is square, like keyboard.html's own orbEl (width==height,
+        // sz=Math.round(FUNC_H*0.94)) — whichever dimension the host's row
+        // layout constrains, use it for both.
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        val side = when {
+            w > 0 && h > 0 -> min(w, h)
+            w > 0 -> w
+            h > 0 -> h
+            else -> dp(56f).toInt()
+        }
+        setMeasuredDimension(side, side)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val inset = dp(1.5f)
+        padRect.set(inset, inset, w - inset, h - inset)
+        orbCx = w / 2f
+        orbCy = h / 2f
+        orbR = (min(w, h) / 2f) - dp(1.5f)
+        computeBadgeRect()
+    }
+
+    /** Docked fully INSIDE the shape's own bounds — the bug keyboard.html's
+     *  own comment on `.bbedit-badge` documents (a `top:-14px/right:-14px`
+     *  placement straddling the edge got clipped by the pad's own
+     *  `overflow:hidden`). Kept inset from both edges by a real margin on
+     *  every side, not just clamped after the fact. */
+    private fun computeBadgeRect() {
+        if (width <= 0 || height <= 0) return
+        val margin = dp(6f)
+        val size = minOf(dp(30f), min(padRect.width(), padRect.height()) * 0.30f)
+        if (portCursor == "orb") {
+            val rB = size / 2f
+            val dist = (orbR - rB - margin).coerceAtLeast(0f)
+            val bx = orbCx + dist * 0.70711f
+            val by = orbCy - dist * 0.70711f
+            badgeRect.set(bx - rB, by - rB, bx + rB, by + rB)
+        } else {
+            badgeRect.set(
+                padRect.right - margin - size, padRect.top + margin,
+                padRect.right - margin, padRect.top + margin + size
+            )
+        }
+    }
+
+    // ── live gesture state ───────────────────────────────────────────────
+    private var down = false
+    private var downX = 0f
+    private var downY = 0f
+    private var lastX = 0f
+    private var lastY = 0f
+    private var downTimeMs = 0L
+    private var moved = false
+    private var accX = 0f
+    private var accY = 0f
+    private var selecting = false
+    private var selGranularity = "char"
+    private var lpFired = false          // the edit-overlay long-press already opened it
+    private var badgeDown = false
+    private var secondDown = false
+    private var secondDownTimeMs = 0L
+    private var suppressNextTap = false
+
+    private var lastTapTimeMs = 0L
+    private var lastTapX = 0f
+    private var lastTapY = 0f
+    private var tapStreak = 0
+
+    private var engaged = false
+    private var bloomVisible = false
+    private var bloomFx = 0.5f
+    private var bloomFy = 0.5f
+
+    private val armSelectRunnable = Runnable {
+        if (down && !moved && !selecting) armSelect()
+    }
+    private val openEditRunnable = Runnable {
+        if (down && !moved) {
+            lpFired = true
+            listener?.onFeedback("action")
+            listener?.onEditRequested()
+            invalidate()
+        }
+    }
+
+    private fun armSelect() {
+        selecting = true
+        selGranularity = "char"
+        accX = 0f
+        listener?.onSelectStart()
+        listener?.onFeedback("action")
+        invalidate()
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Touch
+    // ─────────────────────────────────────────────────────────────────────
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> handleDown(event)
+            MotionEvent.ACTION_POINTER_DOWN -> handleSecondDown()
+            MotionEvent.ACTION_POINTER_UP -> handleSecondUp()
+            MotionEvent.ACTION_MOVE -> handleMove(event)
+            MotionEvent.ACTION_UP -> handleUp(event)
+            MotionEvent.ACTION_CANCEL -> handleCancel()
+        }
+        return true
+    }
+
+    private fun handleDown(e: MotionEvent) {
+        val x = e.x; val y = e.y
+        if (editIconOn && badgeRect.contains(x, y)) {
+            badgeDown = true
+            invalidate()
+            return
+        }
+        badgeDown = false
+        down = true
+        engaged = true
+        bloomVisible = true
+        downX = x; downY = y; lastX = x; lastY = y
+        downTimeMs = System.currentTimeMillis()
+        moved = false
+        accX = 0f; accY = 0f
+        lpFired = false
+        suppressNextTap = false
+        updateBloom(x, y)
+
+        // Double-tap-then-drag arms a select-drag immediately, same as
+        // attachOrb's own `selecting = tapStreak===1 && near && withinTapMs`.
+        val near = hypot((x - lastTapX).toDouble(), (y - lastTapY).toDouble()) < dp(TAP_DIST_DP)
+        if (!(near && System.currentTimeMillis() - lastTapTimeMs < TAP_MS)) tapStreak = 0
+        selecting = padSelectGestures && tapStreak == 1 && near &&
+            (System.currentTimeMillis() - lastTapTimeMs < TAP_MS)
+        if (selecting) {
+            selGranularity = "char"
+            listener?.onSelectStart()
+        }
+
+        handler.removeCallbacks(armSelectRunnable)
+        if (padSelectGestures && !selecting) handler.postDelayed(armSelectRunnable, LONGPRESS_SELECT_MS)
+        handler.removeCallbacks(openEditRunnable)
+        handler.postDelayed(openEditRunnable, LONGPRESS_EDIT_MS)
+
+        listener?.onFeedback(if (portCursor == "orb") "trackball" else "trackpad")
+        invalidate()
+    }
+
+    private fun handleSecondDown() {
+        if (!down || moved) return
+        secondDown = true
+        secondDownTimeMs = System.currentTimeMillis()
+        // A second finger changes the gesture's meaning entirely (two-finger
+        // tap → secondary click below) — the single-finger long-press timers
+        // no longer apply to what's happening.
+        handler.removeCallbacks(armSelectRunnable)
+        handler.removeCallbacks(openEditRunnable)
+    }
+
+    private fun handleSecondUp() {
+        if (secondDown && !moved && System.currentTimeMillis() - secondDownTimeMs < TAP_MS) {
+            listener?.onFeedback("action")
+            listener?.onClick(true)
+            suppressNextTap = true
+        }
+        secondDown = false
+    }
+
+    private fun handleMove(e: MotionEvent) {
+        if (badgeDown || !down || lpFired) return
+        val x = e.x; val y = e.y
+        val ddx = x - lastX
+        val ddy = y - lastY
+        lastX = x; lastY = y
+
+        if (!moved && hypot((x - downX).toDouble(), (y - downY).toDouble()) > dp(MOVE_THRESHOLD_DP)) {
+            moved = true
+            if (!selecting) handler.removeCallbacks(armSelectRunnable)
+            handler.removeCallbacks(openEditRunnable)
+        }
+        updateBloom(x, y)
+
+        // Horizontal axis: selection-drag OR cursor-drag, never both.
+        var cursorStepsX = 0
+        if (selecting) {
+            val dist = hypot((x - downX).toDouble(), (y - downY).toDouble()).toFloat()
+            val g = TrackpadMath.granularityFor(dist)
+            if (g != selGranularity) {
+                selGranularity = g
+                accX = 0f   // drop any pending sub-step crossing the boundary, same as flushSelDrag
+                listener?.onFeedback("action")
+            }
+            val stepPx = TrackpadMath.selectStep(padSens, selGranularity)
+            val (newAcc, steps) = TrackpadMath.accumulateAndDrain(accX, ddx, padAccel, stepPx)
+            accX = newAcc
+            if (steps != 0) listener?.onSelectDrag(selGranularity, steps)
+        } else {
+            val stepPx = TrackpadMath.stepX(padSens)
+            val (newAcc, steps) = TrackpadMath.accumulateAndDrain(accX, ddx, padAccel, stepPx)
+            accX = newAcc
+            cursorStepsX = steps
+        }
+
+        // Vertical axis ALWAYS steers the plain cursor, selecting or not —
+        // attachOrb's own parity quirk (see [NativeTrackpadListener.onPointerDelta]).
+        val stepYpx = TrackpadMath.stepY(padSens)
+        val (newAccY, stepsY) = TrackpadMath.accumulateAndDrain(accY, ddy, padAccel, stepYpx)
+        accY = newAccY
+
+        if (cursorStepsX != 0 || stepsY != 0) listener?.onPointerDelta(cursorStepsX, stepsY)
+        invalidate()
+    }
+
+    private fun handleUp(e: MotionEvent) {
+        handler.removeCallbacks(armSelectRunnable)
+        handler.removeCallbacks(openEditRunnable)
+
+        if (badgeDown) {
+            badgeDown = false
+            if (badgeRect.contains(e.x, e.y)) {
+                listener?.onFeedback("action")
+                listener?.onEditRequested()
+            }
+            invalidate()
+            return
+        }
+        if (!down) return
+        down = false
+        engaged = false
+        bloomVisible = false
+
+        if (lpFired) {
+            // The long press already opened the overlay — don't also treat
+            // this release as a tap/select gesture (attachOrb's own `end()`).
+            selecting = false
+            lpFired = false
+            invalidate()
+            return
+        }
+        if (suppressNextTap) {
+            suppressNextTap = false
+            selecting = false
+            listener?.onDragEnd()
+            invalidate()
+            return
+        }
+
+        val wasTap = !moved && (System.currentTimeMillis() - downTimeMs) < TAP_MS
+        if (wasTap) {
+            val x = e.x; val y = e.y
+            val near = hypot((x - lastTapX).toDouble(), (y - lastTapY).toDouble()) < dp(TAP_DIST_DP)
+            tapStreak = if (near && System.currentTimeMillis() - lastTapTimeMs < TAP_MS) tapStreak + 1 else 1
+            lastTapTimeMs = System.currentTimeMillis(); lastTapX = x; lastTapY = y
+            when {
+                padSelectGestures && tapStreak >= 3 -> { listener?.onClick(true); tapStreak = 0 }
+                padSelectGestures && tapStreak == 2 -> listener?.onSelectWordTap()
+                else -> listener?.onClick(false)
+            }
+        } else {
+            tapStreak = 0
+        }
+        selecting = false
+        listener?.onDragEnd()
+        invalidate()
+    }
+
+    private fun handleCancel() {
+        handler.removeCallbacks(armSelectRunnable)
+        handler.removeCallbacks(openEditRunnable)
+        down = false; engaged = false; selecting = false
+        lpFired = false; badgeDown = false; secondDown = false; suppressNextTap = false
+        bloomVisible = false
+        invalidate()
+    }
+
+    private fun updateBloom(x: Float, y: Float) {
+        val left: Float; val top: Float; val w: Float; val h: Float
+        if (portCursor == "orb") {
+            left = orbCx - orbR; top = orbCy - orbR; w = orbR * 2f; h = orbR * 2f
+        } else {
+            left = padRect.left; top = padRect.top; w = padRect.width(); h = padRect.height()
+        }
+        if (w <= 0f || h <= 0f) return
+        bloomFx = ((x - left) / w).coerceIn(0f, 1f)
+        bloomFy = ((y - top) / h).coerceIn(0f, 1f)
+    }
+
+    override fun onDetachedFromWindow() {
+        handler.removeCallbacks(armSelectRunnable)
+        handler.removeCallbacks(openEditRunnable)
+        handler.removeCallbacks(hueRunnable)
+        hueLooping = false
+        super.onDetachedFromWindow()
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // "Lively" trackball hue drift — keyboard.html's `@keyframes tbHue` /
+    // `.cporb.lively` (a 6s linear 360° hue-rotate loop).
+    // ─────────────────────────────────────────────────────────────────────
+
+    private var hueLooping = false
+    private var hueStartMs = 0L
+    private val HUE_PERIOD_MS = 6000L
+
+    private val hueRunnable = object : Runnable {
+        override fun run() {
+            if (!hueLooping) return
+            invalidate()
+            handler.postDelayed(this, 32L)
+        }
+    }
+
+    private fun startOrStopHueLoop() {
+        val want = trackballLively && portCursor == "orb" && isAttachedToWindow
+        if (want && !hueLooping) {
+            hueLooping = true
+            hueStartMs = System.currentTimeMillis()
+            handler.postDelayed(hueRunnable, 32L)
+        } else if (!want && hueLooping) {
+            hueLooping = false
+            handler.removeCallbacks(hueRunnable)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        startOrStopHueLoop()
+    }
+
+    private fun currentHueDeg(): Float {
+        if (!hueLooping) return 0f
+        val elapsed = (System.currentTimeMillis() - hueStartMs) % HUE_PERIOD_MS
+        return elapsed / HUE_PERIOD_MS.toFloat() * 360f
+    }
+
+    private fun rotateHue(color: Int, degrees: Float): Int {
+        if (degrees == 0f) return color
+        val hsv = FloatArray(3)
+        Color.colorToHSV(color, hsv)
+        hsv[0] = (hsv[0] + degrees) % 360f
+        if (hsv[0] < 0f) hsv[0] += 360f
+        return Color.HSVToColor(Color.alpha(color), hsv)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Drawing
+    // ─────────────────────────────────────────────────────────────────────
+
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (width <= 0 || height <= 0) return
+        if (portCursor == "orb") drawOrb(canvas) else drawPad(canvas)
+        if (editIconOn) drawBadge(canvas)
+    }
+
+    private fun ringColor(): Int = cursorRing ?: padTint ?: DEFAULT_RING
+    private fun surfaceTint(): Int? = cursorColor ?: padTint
+
+    private fun drawPad(canvas: Canvas) {
+        val r = padRect
+        val radius = dp(14f)
+        canvas.save()
+        clipPath.reset()
+        clipPath.addRoundRect(r, radius, radius, Path.Direction.CW)
+        canvas.clipPath(clipPath)
+
+        // keyboard.html's `linear-gradient(175deg,#1c1c26,#0a0a12)` base.
+        fillPaint.shader = LinearGradient(
+            r.left, r.top, r.left, r.bottom,
+            Color.parseColor("#1c1c26"), Color.parseColor("#0a0a12"), Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(r, fillPaint)
+        fillPaint.shader = null
+
+        // Optional tint overlay (`--tpad-tint`, from cursor_color/pad_tint).
+        surfaceTint()?.let { tint ->
+            fillPaint.color = withAlpha(tint, 0.30f)
+            canvas.drawRect(r, fillPaint)
+        }
+
+        // A few faint horizontal scan-lines for the `repeating-linear-gradient`
+        // texture, capped so a large pad never draws hundreds of hairlines.
+        linePaint.color = withAlpha(Color.WHITE, 0.025f)
+        val step = dp(5f)
+        var y = r.top
+        var lines = 0
+        while (y < r.bottom && lines < 60) { canvas.drawLine(r.left, y, r.right, y, linePaint); y += step; lines++ }
+
+        if (bloomVisible) drawBloomDots(canvas, r.left, r.top, r.width(), r.height())
+
+        // Engaged state: keyboard.html pops the pad out 2.4×/3.2×; a
+        // same-bounds View approximates that with a brighter fill + glow ring
+        // instead (see the class doc for why).
+        if (engaged) {
+            fillPaint.color = withAlpha(Color.WHITE, 0.06f)
+            canvas.drawRect(r, fillPaint)
+        }
+        canvas.restore()
+
+        strokePaint.shader = null
+        strokePaint.strokeWidth = dp(2f)
+        strokePaint.color = withAlpha(ringColor(), if (engaged) 1f else 0.85f)
+        canvas.drawRoundRect(r, radius, radius, strokePaint)
+        if (engaged) {
+            strokePaint.strokeWidth = dp(1f)
+            strokePaint.color = withAlpha(ringColor(), 0.35f)
+            val glow = RectF(r.left - dp(3f), r.top - dp(3f), r.right + dp(3f), r.bottom + dp(3f))
+            canvas.drawRoundRect(glow, radius, radius, strokePaint)
+        }
+    }
+
+    private fun drawOrb(canvas: Canvas) {
+        val hue = currentHueDeg()
+        val base = rotateHue(surfaceTint() ?: DEFAULT_TB_C, hue)
+        val mid = rotateHue(DEFAULT_TB_C2, hue)
+        val dark = rotateHue(DEFAULT_TB_C3, hue)
+
+        canvas.save()
+        clipPath.reset()
+        clipPath.addCircle(orbCx, orbCy, orbR, Path.Direction.CW)
+        canvas.clipPath(clipPath)
+
+        fillPaint.shader = RadialGradient(
+            orbCx - orbR * 0.14f, orbCy - orbR * 0.20f, orbR * 1.6f,
+            intArrayOf(base, mid, dark),
+            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(orbCx, orbCy, orbR, fillPaint)
+        fillPaint.shader = null
+
+        // Specular highlight, top-left, like the CSS's `radial-gradient(circle
+        // at 36% 30%, rgba(255,255,255,.85), transparent 42%)`.
+        fillPaint.shader = RadialGradient(
+            orbCx - orbR * 0.28f, orbCy - orbR * 0.40f, orbR * 0.9f,
+            withAlpha(Color.WHITE, 0.75f), Color.TRANSPARENT, Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(orbCx, orbCy, orbR, fillPaint)
+        fillPaint.shader = null
+
+        if (bloomVisible) drawBloomDots(canvas, orbCx - orbR, orbCy - orbR, orbR * 2f, orbR * 2f)
+        canvas.restore()
+
+        // Glow shadow, hardware-canvas-safe (no BlurMaskFilter): a few
+        // concentric fading rings instead of a real blur, approximating the
+        // CSS's `0 0 14px 3px var(--vs)` / `0 0 40px 14px var(--v)` glow.
+        val glowColor = if (cursorRing != null || padTint != null) ringColor() else base
+        val glowRings = if (engaged) 5 else 3
+        val glowSpread = dp(if (engaged) 5f else 2.5f)
+        val baseAlpha = if (engaged) 0.16f else 0.09f
+        for (i in 1..glowRings) {
+            strokePaint.shader = null
+            strokePaint.strokeWidth = glowSpread
+            strokePaint.color = withAlpha(glowColor, baseAlpha * (1f - i.toFloat() / (glowRings + 1)))
+            canvas.drawCircle(orbCx, orbCy, orbR + glowSpread * i, strokePaint)
+        }
+    }
+
+    /** Radial-masked dot grid following the finger — approximates
+     *  keyboard.html's bloom (`.cporbpad.padmode::after` / `.padbloom`), a
+     *  precision-aid grid that lights up around the touch point. Bounded to a
+     *  handful of dots regardless of pad size (checked against the shape's
+     *  own bounds, not a fixed loop count) so this stays cheap on every frame
+     *  of a drag. */
+    private fun drawBloomDots(canvas: Canvas, left: Float, top: Float, w: Float, h: Float) {
+        if (w <= 0f || h <= 0f) return
+        val cx = left + bloomFx * w
+        val cy = top + bloomFy * h
+        val maskR = min(w, h) * 0.5f
+        val spacing = dp(9f)
+        val dotColor = ringColor().let { if (it == DEFAULT_RING) DEFAULT_TB_C else it }
+        var gy = top + spacing * 0.5f
+        while (gy < top + h) {
+            var gx = left + spacing * 0.5f
+            while (gx < left + w) {
+                val dist = hypot((gx - cx).toDouble(), (gy - cy).toDouble()).toFloat()
+                if (dist < maskR) {
+                    val a = (1f - dist / maskR).coerceIn(0f, 1f)
+                    fillPaint.shader = null
+                    fillPaint.color = withAlpha(dotColor, a * a * 0.55f)
+                    canvas.drawCircle(gx, gy, dp(1.3f), fillPaint)
+                }
+                gx += spacing
+            }
+            gy += spacing
+        }
+    }
+
+    private fun drawBadge(canvas: Canvas) {
+        val r = badgeRect
+        if (r.width() <= 0f) return
+        fillPaint.shader = LinearGradient(
+            r.left, r.top, r.left, r.bottom,
+            Color.parseColor("#6f5fd6"), Color.parseColor("#4a3fae"), Shader.TileMode.CLAMP
+        )
+        canvas.drawOval(r, fillPaint)
+        fillPaint.shader = null
+        if (badgeDown) {
+            fillPaint.color = withAlpha(Color.BLACK, 0.25f)
+            canvas.drawOval(r, fillPaint)
+        }
+        strokePaint.shader = null
+        strokePaint.strokeWidth = dp(1.4f)
+        strokePaint.color = withAlpha(Color.WHITE, 0.5f)
+        canvas.drawOval(r, strokePaint)
+        glyphPaint.color = Color.WHITE
+        glyphPaint.textSize = r.height() * 0.52f
+        val fm = glyphPaint.fontMetrics
+        canvas.drawText("✎", r.centerX(), r.centerY() - (fm.ascent + fm.descent) / 2f, glyphPaint)
+    }
+
+    private fun withAlpha(c: Int, a: Float): Int =
+        Color.argb((255 * a.coerceIn(0f, 1f)).toInt(), Color.red(c), Color.green(c), Color.blue(c))
+
+    init {
+        isHapticFeedbackEnabled = false   // the host owns haptics (Haptics.kt)
+        isClickable = true
+        isFocusable = false
+        contentDescription = "Clackpad cursor trackpad"
+        applyPrefs(context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE))
+    }
+}
