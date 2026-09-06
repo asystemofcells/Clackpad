@@ -1,0 +1,287 @@
+package xyz.mdhv.clackpad
+
+import android.view.MotionEvent
+import android.view.View
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * Interaction coverage for [AiTabView] — [ToolsTabAiRenderTest] covers
+ * pixel/screenshot parity (gated, `-Dskinparity=1`, so it does not run in a
+ * normal `testDebugUnitTest` pass); this class drives real touch events
+ * through [AiTabView.onTouchEvent]/[AiTabView.onAiRewrite] and asserts on
+ * the resulting [ToolsHost] side effects, using the `internal` seams
+ * [AiTabView] exposes for exactly this purpose (see that class's doc on
+ * [ToolsTabMacro]'s identical convention for why).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ToolsTabAiTest {
+
+    private class FakeHost(
+        var privateMode: Boolean = false,
+        override var proUnlocked: Boolean = true,
+        var aiAvailable: Boolean = true,
+        var contextText: String = "The quick brown fox jumps over the lazy dog.",
+        var learnedWordsJson: String = "{}",
+    ) : ToolsHost {
+        val calls = mutableListOf<String>()
+        override fun commitText(text: String) { calls += "commitText($text)" }
+        override fun commitPastedText(text: String) { calls += "commitPastedText($text)" }
+        override fun vibrate(type: String) { calls += "vibrate($type)" }
+        override fun openSettings() {}
+        override fun openSettingsSection(section: String) { calls += "openSettingsSection($section)" }
+        override fun getSelectionInfo(): String = "{}"
+        override fun textBeforeCursor(n: Int): String { calls += "textBeforeCursor($n)"; return contextText }
+        override fun textAfterCursor(n: Int): String = ""
+        override fun speak(text: String) {}
+        override fun clipHistory(): String = "[]"
+        override fun clipPin(id: String, pinned: Boolean, revealed: Boolean) {}
+        override fun clipDelete(id: String) {}
+        override fun clipClear() {}
+        override fun gifList(): String = "[]"
+        override fun insertGif(name: String) {}
+        override fun gifSearchOnline(query: String) {}
+        override fun insertGifOnline(url: String) {}
+        override fun stickerList(): String = "[]"
+        override fun insertSticker(name: String) {}
+        override fun saveStickerPng(bytes: ByteArray): String = ""
+        override fun insertSignaturePng(bytes: ByteArray) {}
+        override fun recognizeInk(payload: String) {}
+        override fun aiSupported(): Boolean = aiAvailable
+        override fun aiRewrite(text: String, tone: String) { calls += "aiRewrite($text,$tone)" }
+        override fun aiComplete(context: String) {}
+        override fun translateText(text: String) { calls += "translateText($text)" }
+        override fun autoTranslate(source: String) {}
+        override fun addNeverCorrectWord(w: String) {}
+        override fun learnedWords(): String = learnedWordsJson
+        override fun saveLearnedWords(json: String) {}
+        override fun startVoice() {}
+        override fun holdVoiceStart() {}
+        override fun holdVoiceStop() {}
+        override fun setVoiceHoldMode(on: Boolean) {}
+        override fun recoveryHistory(): String = "[]"
+        override fun recoveryDelete(id: String) {}
+        override fun recoveryClear() {}
+        override fun setFloatMode(on: Boolean): String = "ok"
+        override fun setFloatPreset(i: Int) {}
+        override fun setOneHand(mult: Int, side: String) {}
+        override fun setDictLang(v: String) {}
+        override fun lastLang2(): String = ""
+        override fun setLang2(v: String) {}
+        override fun deleteBack() { calls += "deleteBack()" }
+        override fun deleteForward() {}
+        override fun moveCursor(steps: Int) {}
+        override fun moveCursorVert(steps: Int) {}
+        override fun selectExtend(steps: Int) {}
+        override fun translateTargetLabel(): String = "Spanish"
+        override val capabilities: ToolsCapabilities
+            get() = ToolsCapabilities(
+                canRecover = true, canFloat = true, privateMode = privateMode,
+                aiAvailable = aiAvailable, onlineGifAllowed = true,
+            )
+    }
+
+    private class FakeEnv(override val host: ToolsHost) : ToolsTabEnv {
+        override val theme: SkinTheme = SkinTheme()
+        override val scale: Float = 1f
+        override fun closePanel() {}
+        override fun switchTab(id: String) {}
+    }
+
+    private val W = 1637
+    private val H = 900
+
+    private fun newView(host: FakeHost): AiTabView {
+        val view = AiTabView(RuntimeEnvironment.getApplication(), host, FakeEnv(host))
+        view.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, W, H)
+        return view
+    }
+
+    private fun tap(view: AiTabView, x: Float, y: Float) {
+        val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x, y, 0)
+        val up = MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, x, y, 0)
+        view.onTouchEvent(down)
+        view.onTouchEvent(up)
+        down.recycle(); up.recycle()
+    }
+
+    @Test
+    fun `Private Mode shows no cards and every tap is a no-op`() {
+        val host = FakeHost(privateMode = true)
+        val view = newView(host)
+        assertTrue(view.resolveContent(H.toFloat()) is AiTabView.Content.Private)
+        tap(view, 200f, 200f)
+        assertTrue(host.calls.isEmpty())
+    }
+
+    @Test
+    fun `non-Pro users get a single upsell card that deep-links to Settings`() {
+        val host = FakeHost(proUnlocked = false)
+        val view = newView(host)
+        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        assertTrue(content.upsell)
+        // The upsell row's one card fills the row, same math as Translate's.
+        val availW = W - 2 * AiCardMath.ROW_PAD_SIDE
+        val r = AiCardMath.cardRects(1, availW)[0]
+        val cx = AiCardMath.ROW_PAD_SIDE + r.x + r.width / 2f
+        val cy = content.translateRowH + content.toneRowH / 2f
+        tap(view, cx, cy)
+        assertEquals(listOf("openSettingsSection(advanced)"), host.calls)
+    }
+
+    @Test
+    fun `tapping Translate reads context and calls translateText, showing the thinking sheet`() {
+        val host = FakeHost()
+        val view = newView(host)
+        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        val availW = W - 2 * AiCardMath.ROW_PAD_SIDE
+        val r = AiCardMath.cardRects(1, availW)[0]
+        val cx = AiCardMath.ROW_PAD_SIDE + r.x + r.width / 2f
+        val cy = content.translateRowH / 2f
+        tap(view, cx, cy)
+        assertEquals(listOf("textBeforeCursor(500)", "translateText(The quick brown fox jumps over the lazy dog.)"), host.calls)
+    }
+
+    @Test
+    fun `tapping a tone card calls aiRewrite with that tone`() {
+        val host = FakeHost()
+        val view = newView(host)
+        val (cx, cy) = toneCardCenterFor(view, host, "grammar")
+        tap(view, cx, cy)
+        assertEquals(listOf("textBeforeCursor(500)", "aiRewrite(The quick brown fox jumps over the lazy dog.,grammar)"), host.calls)
+    }
+
+    /** Finds a tone card's centre by tone key, independent of [ToolsTabAi]'s
+     *  own private `TONES` ordering constant — walks index 0..4 (5 AI_TONES)
+     *  and asks the host which one was requested, since the tone key itself
+     *  isn't exposed as a geometry label. Rephrase/Shorten/Formal/Casual/
+     *  Fix grammar is the documented `AI_TONES` order (keyboard.html ~7302);
+     *  "grammar" is index 4. */
+    private fun toneCardCenterFor(view: AiTabView, host: FakeHost, tone: String): Pair<Float, Float> {
+        val order = listOf("rephrase", "shorten", "formal", "casual", "grammar")
+        val index = order.indexOf(tone)
+        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        val availW = W - 2 * AiCardMath.ROW_PAD_SIDE
+        val r = AiCardMath.cardRects(5, availW)[index]
+        val cx = AiCardMath.ROW_PAD_SIDE + r.x + r.width / 2f
+        val cy = content.translateRowH + content.toneRowH / 2f
+        return cx to cy
+    }
+
+    @Test
+    fun `Insert deletes back the context length and commits the AI result via commitText`() {
+        val host = FakeHost(contextText = "hello")
+        val view = newView(host)
+        val (cx, cy) = toneCardCenterFor(view, host, "rephrase")
+        tap(view, cx, cy)
+        host.calls.clear()
+
+        view.onAiRewrite("hi there")
+
+        val sheet = view.computeSheetLayout(W.toFloat(), H.toFloat())
+        tap(view, sheet.insBox.centerX(), sheet.insBox.centerY())
+        // "hello" is 5 chars -> 5 deleteBack() calls, then commitText (NOT
+        // commitPastedText — see AiTabView's own doc on this exact point).
+        assertEquals(listOf("deleteBack()", "deleteBack()", "deleteBack()", "deleteBack()", "deleteBack()", "commitText(hi there)", "vibrate(action)"), host.calls)
+    }
+
+    @Test
+    fun `Cancel discards the result without committing anything`() {
+        val host = FakeHost(contextText = "hello")
+        val view = newView(host)
+        val (cx, cy) = toneCardCenterFor(view, host, "rephrase")
+        tap(view, cx, cy)
+        view.onAiRewrite("hi there")
+        host.calls.clear()
+
+        val sheet = view.computeSheetLayout(W.toFloat(), H.toFloat())
+        tap(view, sheet.cxlBox.centerX(), sheet.cxlBox.centerY())
+        assertTrue(host.calls.isEmpty())
+    }
+
+    @Test
+    fun `onAiError leaves nothing to insert — tapping Insert afterward is a no-op`() {
+        val host = FakeHost(contextText = "hello")
+        val view = newView(host)
+        val (cx, cy) = toneCardCenterFor(view, host, "rephrase")
+        tap(view, cx, cy)
+        view.onAiError("unavailable")
+        host.calls.clear()
+
+        val sheet = view.computeSheetLayout(W.toFloat(), H.toFloat())
+        tap(view, sheet.insBox.centerX(), sheet.insBox.centerY())
+        assertTrue(host.calls.isEmpty())
+    }
+
+    @Test
+    fun `grammar tone reverts an attested vernacular word the model changed`() {
+        // "ain't" attested (count 5 >= VERN_PROMOTE=3) under language "en".
+        val host = FakeHost(contextText = "ain't", learnedWordsJson = """{"en":{"ain't":5}}""")
+        val view = newView(host)
+        val (cx, cy) = toneCardCenterFor(view, host, "grammar")
+        tap(view, cx, cy)
+        host.calls.clear()
+
+        view.onAiRewrite("isn't") // the model "fixed" the user's own attested vernacular
+
+        val sheet = view.computeSheetLayout(W.toFloat(), H.toFloat())
+        tap(view, sheet.insBox.centerX(), sheet.insBox.centerY())
+        // Reverted back to "ain't" (5 chars deleted, "ain't" re-committed) —
+        // NOT "isn't", which is what a naive pass-through would have inserted.
+        assertEquals(listOf("deleteBack()", "deleteBack()", "deleteBack()", "deleteBack()", "deleteBack()", "commitText(ain't)", "vibrate(action)"), host.calls)
+    }
+
+    @Test
+    fun `a non-grammar tone does NOT apply the vernacular guard`() {
+        val host = FakeHost(contextText = "ain't", learnedWordsJson = """{"en":{"ain't":5}}""")
+        val view = newView(host)
+        val (cx, cy) = toneCardCenterFor(view, host, "casual")
+        tap(view, cx, cy)
+        host.calls.clear()
+
+        view.onAiRewrite("isn't") // unrelated to grammar tone -> passes through unchanged
+
+        val sheet = view.computeSheetLayout(W.toFloat(), H.toFloat())
+        tap(view, sheet.insBox.centerX(), sheet.insBox.centerY())
+        assertEquals(listOf("deleteBack()", "deleteBack()", "deleteBack()", "deleteBack()", "deleteBack()", "commitText(isn't)", "vibrate(action)"), host.calls)
+    }
+
+    @Test
+    fun `empty AI availability shows the empty-state row, not the tone cards`() {
+        val host = FakeHost(aiAvailable = false)
+        val view = newView(host)
+        val content = view.resolveContent(H.toFloat())
+        assertTrue(content is AiTabView.Content.Empty)
+    }
+
+    @Test
+    fun `tapping Get models for your phone opens Settings' ai section`() {
+        val host = FakeHost(aiAvailable = false)
+        val view = newView(host)
+        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Empty
+        // The CTA sits somewhere in the lower portion of the vertically-
+        // centred empty-state block (heading/sub/carousel/button stacked,
+        // justify-content:center) — its exact Y depends on StaticLayout's
+        // wrapped line count for the two text blocks above it, which this
+        // test deliberately does not re-derive (that's [AiTabView]'s own
+        // layout code, not something worth duplicating here). Sweep a
+        // handful of Y fractions of the empty row instead of pinning one.
+        val emptyRowTop = content.rowH
+        val emptyRowH = H - content.rowH
+        var fired = false
+        for (frac in listOf(0.7f, 0.75f, 0.8f, 0.85f, 0.9f, 0.95f)) {
+            if (fired) break
+            tap(view, W / 2f, emptyRowTop + emptyRowH * frac)
+            fired = host.calls.contains("openSettingsSection(ai)")
+        }
+        assertTrue("expected a tap in the empty row's lower half to hit the CTA button", fired)
+    }
+}
