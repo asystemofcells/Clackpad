@@ -520,12 +520,18 @@ class ClipTabView(
         layout.draw(canvas)
         canvas.restore()
 
-        // .cpclip-aff — faint up/down affordance, bottom:20, padding 0 40.
+        // .cpclip-aff — faint up/down affordance, bottom:20, padding 0 40,
+        // font-weight:600 (~1608-1611) — same 600-and-up→BOLD mapping this
+        // codebase already uses for the Back pill's own 600-weight label
+        // (see NativeToolsPanel.drawBack).
+        val prevAffTypeface = textPaint.typeface
+        textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         textPaint.textSize = AFF_FONT
         textPaint.color = withAlpha(COL_AFF_UP, alphaMul)
         drawBaselineCentered(canvas, "↑ paste", box.left + AFF_PAD_H, box.bottom - AFF_BOTTOM - AFF_FONT / 2f, textPaint, Paint.Align.LEFT)
         textPaint.color = withAlpha(COL_AFF_DN, alphaMul)
         drawBaselineCentered(canvas, "↓ remove", box.right - AFF_PAD_H, box.bottom - AFF_BOTTOM - AFF_FONT / 2f, textPaint, Paint.Align.RIGHT)
+        textPaint.typeface = prevAffTypeface
     }
 
     private fun drawPinBadge(canvas: Canvas, box: RectF, pinned: Boolean, masked: Boolean, alphaMul: Float) {
