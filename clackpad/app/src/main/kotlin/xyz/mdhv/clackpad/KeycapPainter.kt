@@ -109,6 +109,45 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
     /** `BlurMaskFilter` radius is in device px regardless of the canvas matrix — always pre-scale it. */
     private fun blur(designPx: Float): BlurMaskFilter = BlurMaskFilter(max(0.5f, designPx * scale), BlurMaskFilter.Blur.NORMAL)
 
+    // ── Round 5/B: font-metrics-derived legend baselines ────────────────────
+    // Every legend span in keyboard.html is `line-height:1` — its own line-box
+    // height equals its `font-size` exactly. For a line box of height L placed
+    // with its TOP edge at design-unit y=`top`, the baseline sits at
+    // `top + halfLeading + ascent`, where `halfLeading = (L-(ascent+descent))/2`
+    // (CSS's own inline-box layout rule) — which simplifies to
+    // `top + L/2 - (ascent+descent)/2` (L's contribution to halfLeading and to
+    // "L/2" cancel). Android's `Paint.FontMetrics.ascent` is NEGATIVE-up (the
+    // CSS "ascent" is `-fm.ascent`), so in Android terms that's
+    // `top + L/2 - (fm.ascent+fm.descent)/2`.
+    //
+    // `.cpk` itself is `display:flex;align-items:center;justify-content:center`,
+    // so a span with no `top`/`bottom` of its own gets centred in a `containerH`
+    // box, i.e. `top = (containerH-L)/2` — substituting into the formula above
+    // makes L cancel ENTIRELY, leaving `containerH/2 - (fm.ascent+fm.descent)/2`:
+    // the same baseline regardless of L, hence regardless of font-size, which is
+    // why [centeredBaselineY] below takes no font-size parameter at all.
+    private fun Paint.ascDesc(): Float = fontMetrics.ascent + fontMetrics.descent
+
+    /** Baseline y for a legend flex-centred in a `containerH`-tall cap (the
+     *  `.cpk{align-items:center;justify-content:center}` case — every style's
+     *  main letter except candy/jelly's own bottom-anchored spans). */
+    private fun centeredBaselineY(containerH: Float, paint: Paint): Float =
+        containerH / 2f - paint.ascDesc() / 2f
+
+    /** Baseline y for a `position:absolute;top:topPx` span (line-height:1, so
+     *  its own box height is `fontSizePx`) — e.g. the default `.cpk .cpka` alt
+     *  glyph (`top:9px`) or candy's alt (`top:22px`). */
+    private fun topBaselineY(topPx: Float, fontSizePx: Float, paint: Paint): Float =
+        topPx + fontSizePx / 2f - paint.ascDesc() / 2f
+
+    /** Baseline y for a `position:absolute;bottom:…` span whose box's own
+     *  ABSOLUTE bottom edge is at `bottomEdgeY` — e.g. candy's main letter
+     *  (`bottom:16px` inside an `h`-tall cap => bottomEdgeY = h-16) or jelly's
+     *  (`bottom:12px`, called with a canvas already translated so that edge
+     *  sits at local y=0). Mirror image of [topBaselineY]. */
+    private fun bottomBaselineY(bottomEdgeY: Float, fontSizePx: Float, paint: Paint): Float =
+        bottomEdgeY - fontSizePx / 2f - paint.ascDesc() / 2f
+
     private fun brightnessFilter(factor: Float): ColorMatrixColorFilter {
         val m = ColorMatrix(floatArrayOf(
             factor, 0f, 0f, 0f, 0f,
@@ -292,10 +331,17 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         insetEdge(canvas, path, bounds, 2, 0f, loThick, loBlur, loColor)
 
         // ::after LED, inset 18% 16% 26% 16% (502) — off: faint white; on: capsColor + glow (506-507).
+        // C2 (jelly capsTab residual, ~12 mean): `fillPaint` still carried
+        // `paintTabBody()`'s tab-body LinearGradient SHADER here — a Paint's shader
+        // wins over its plain color whenever both are set, so this LED (both on and
+        // off states) was silently painted with the surrounding gradient instead of
+        // its own flat colour, reading as an almost invisible pill against the
+        // near-identical gradient tint. Reset the shader before every LED draw.
         canvas.save()
         canvas.clipPath(path)
         val inset = CapGeometry.cssInset(w, h, .18f, .16f, .26f, .16f)
         scratchRect.set(inset[0], inset[1], inset[2], inset[3])
+        fillPaint.shader = null
         if (on) {
             fillPaint.maskFilter = blur(12f)
             fillPaint.color = capsGlow(capsColor)
@@ -349,7 +395,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
                 legendPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                 legendPaint.setShadowLayer(0f, 0f, 0f, 0)
                 canvas.save(); canvas.translate(w / 2f, h / 2f); canvas.rotate(-11f)
-                canvas.drawText(legend, 0f, (legendPaint.textSize * .35f), legendPaint)
+                canvas.drawText(legend, 0f, centeredBaselineY(0f, legendPaint), legendPaint)
                 canvas.restore()
                 canvas.restore()
             }
@@ -392,7 +438,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
                 legendPaint.textSize = 80f
                 legendPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                 legendPaint.setShadowLayer(0f, 0f, 0f, 0)
-                canvas.drawText(legend, w / 2f, h / 2f + legendPaint.textSize * .35f, legendPaint)
+                canvas.drawText(legend, w / 2f, centeredBaselineY(h, legendPaint), legendPaint)
             }
             "stone" -> {
                 val fill = Fill.Linear(180f, listOf(
@@ -410,7 +456,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
                 legendPaint.textSize = 80f
                 legendPaint.typeface = GLYPH_TYPEFACE
                 legendPaint.setShadowLayer(3f * scale, 0f, 2f, SkinTokens.rgba(0, 0, 0, .7f))
-                canvas.drawText(legend, w / 2f, h / 2f + legendPaint.textSize * .35f, legendPaint)
+                canvas.drawText(legend, w / 2f, centeredBaselineY(h, legendPaint), legendPaint)
                 legendPaint.setShadowLayer(0f, 0f, 0f, 0)
             }
             else -> {
@@ -446,7 +492,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
                 legendPaint.textSize = 80f
                 legendPaint.typeface = GLYPH_TYPEFACE
                 legendPaint.setShadowLayer(2f * scale, 0f, 2f, SkinTokens.rgba(0, 0, 0, .8f))
-                canvas.drawText(legend, w / 2f, h / 2f + legendPaint.textSize * .35f, legendPaint)
+                canvas.drawText(legend, w / 2f, centeredBaselineY(h, legendPaint), legendPaint)
                 legendPaint.setShadowLayer(0f, 0f, 0f, 0)
             }
         }
@@ -807,18 +853,38 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             // bloom inside the ring's top. Bring both up to the CSS values.
             insetEdge(c, path, rect, 0, 0f, 6f, 5f, if (black) SkinTokens.rgba(255, 255, 255, .14f) else SkinTokens.rgba(255, 255, 255, .85f))
         }
-        // `border:6px solid …` (764) is box-sizing:border-box — inset the (centered)
-        // stroke rect/radii by half the width so its outer edge lands on `rect`,
-        // same reasoning as jelly's [borderStrokeRect] (which this elliptical case
-        // can't reuse directly since rx != ry here). Drawn AFTER the inset shadows
-        // above (see C2) so the ring itself always reads crisp and unobscured,
-        // matching the CSS painting order.
+        // `border:6px solid …` (764) is box-sizing:border-box: its OUTER edge sits
+        // EXACTLY on `rect` (the ::before box's own bounds) and its inner edge is
+        // `rect` shrunk by the FULL border width on every side — CSS never "centers"
+        // a border the way `Paint.Style.STROKE` centers a path. C3 (candy ring, ~1px
+        // off on candy_silver_silver): a CENTRED stroke whose rect/radii are inset by
+        // HALF the width (this file's [borderStrokeRect] trick, reused here since
+        // jelly's own circular-corner version can't be reused directly) is only exact
+        // for CIRCULAR corners — reducing BOTH an ellipse's rx and ry by the same
+        // scalar half-width is an approximation of the true inward offset curve, and
+        // measurably missed the reference's outer edge by ~1px along the vertical
+        // centreline where the flat-run/corner-arc transition is most sensitive to
+        // that approximation. Filling the exact ring (outer path at the box's own
+        // untouched rx/ry, inner path at rx/ry shrunk by the FULL stroke width) draws
+        // the outer edge with NO offset-approximation at all — it's the same path the
+        // shadows/fill above already use — matching the reference exactly regardless
+        // of how elliptical the corner is. Drawn AFTER the inset shadows above (see
+        // C2) so the ring itself always reads crisp and unobscured, matching the CSS
+        // painting order.
         strokePaint.color = if (black) SkinTokens.hex("#0c0c0e") else SkinTokens.hex("#2c2d2f")
-        strokePaint.strokeWidth = 6f
         strokePaint.maskFilter = null
-        val chalf = 3f
-        val cStrokeRect = RectF(rect.left + chalf, rect.top + chalf, rect.right - chalf, rect.bottom - chalf)
-        c.drawRoundRect(cStrokeRect, (rx - chalf).coerceAtLeast(0f), (ry - chalf).coerceAtLeast(0f), strokePaint)
+        val ringStroke = 6f
+        val innerRect = RectF(rect.left + ringStroke, rect.top + ringStroke, rect.right - ringStroke, rect.bottom - ringStroke)
+        val innerRx = (rx - ringStroke).coerceAtLeast(0f)
+        val innerRy = (ry - ringStroke).coerceAtLeast(0f)
+        val ringPath = Path(path).apply { fillType = Path.FillType.EVEN_ODD }
+        if (innerRect.width() > 0f && innerRect.height() > 0f) {
+            ringPath.addRoundRect(innerRect, innerRx, innerRy, Path.Direction.CW)
+        }
+        fillPaint.shader = null
+        fillPaint.maskFilter = null
+        fillPaint.color = strokePaint.color
+        c.drawPath(ringPath, fillPaint)
         if (pressed) outerShadow(c, path, 0f, 1f, 2f, SkinTokens.rgba(0, 0, 0, .4f))
         c.restore()
     }
@@ -1148,7 +1214,17 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         legendPaint.alpha = (255 * a).roundToInt().coerceIn(0, 255)
         legendPaint.setShadowLayer(3f * scale, 0f, 2f, SkinTokens.rgba(0, 0, 0, .92f))
 
-        canvas.drawText(legend, w / 2f + w * offsetPct, h / 2f + legendPaint.textSize * .35f, legendPaint)
+        // Round 5/B: a CSS `transform: translateX(N%)` percentage resolves against
+        // the TRANSFORMED ELEMENT'S OWN border-box width (its `transform-box`
+        // defaults to border-box) — here that's the span's own shrink-to-fit content
+        // box, i.e. the rendered GLYPH's width, not the parent cap's `w`. Scaling by
+        // the full cap width overshot by ~3-4x on a single-letter glyph (a 151-wide
+        // key's -9% was an 13.6px shift; the glyph itself is only ~35-45px wide, so
+        // -9% of THAT is ~3-4px) — invisible while the legend region was masked out
+        // (font mismatch dwarfed it), but now the single biggest legend-score miss
+        // on every offsetPct!=0 style (soft/angled/holo).
+        val textW = legendPaint.measureText(legend)
+        canvas.drawText(legend, w / 2f + textW * offsetPct, centeredBaselineY(h, legendPaint), legendPaint)
         legendPaint.setShadowLayer(0f, 0f, 0f, 0)
 
         if (!alt.isNullOrEmpty() && kind == CapKind.LETTER) {
@@ -1157,7 +1233,8 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             altPaint.alpha = (255 * .82f).roundToInt()
             altPaint.setShadowLayer(2f * scale, 0f, 1f, SkinTokens.rgba(0, 0, 0, .8f))
             val ax = if (right) 13f + altPaint.measureText(alt) / 2f else w - 13f - altPaint.measureText(alt) / 2f
-            canvas.drawText(alt, ax, 9f + altPaint.textSize * .8f, altPaint)
+            // `.cpk .cpka{top:9px;...font-size:30px;line-height:1}` (582-583).
+            canvas.drawText(alt, ax, topBaselineY(9f, altPaint.textSize, altPaint), altPaint)
             altPaint.setShadowLayer(0f, 0f, 0f, 0)
         }
     }
@@ -1169,14 +1246,18 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         legendPaint.color = if (black) SkinTokens.hex("#e9e9ed") else SkinTokens.hex("#202224")
         legendPaint.alpha = 255
         legendPaint.setShadowLayer(0f, 0f, 0f, 0)
-        canvas.drawText(legend, w / 2f, h - 16f, legendPaint)
+        // `span:not(.cpka){...bottom:16px;...font-size:54px}` (767-770), line-height:1
+        // inherited from the base `.cpk span` rule — box's own ABSOLUTE bottom edge
+        // sits at (h-16).
+        canvas.drawText(legend, w / 2f, bottomBaselineY(h - 16f, legendPaint.textSize, legendPaint), legendPaint)
         if (!alt.isNullOrEmpty() && kind == CapKind.LETTER) {
             altPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
             altPaint.textSize = 26f
             altPaint.color = if (black) SkinTokens.hex("#8fb8e8") else SkinTokens.hex("#2f63a6")
             altPaint.alpha = 255
             altPaint.setShadowLayer(0f, 0f, 0f, 0)
-            canvas.drawText(alt, w - 34f - altPaint.measureText(alt) / 2f, 22f + altPaint.textSize * .8f, altPaint)
+            // `.cpka{top:22px;right:34px;...font-size:26px}` (771-774).
+            canvas.drawText(alt, w - 34f - altPaint.measureText(alt) / 2f, topBaselineY(22f, altPaint.textSize, altPaint), altPaint)
         }
     }
 
@@ -1191,21 +1272,50 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         // read visibly thinner than the reference; 600 maps to Typeface.BOLD per
         // the project's CSS-weight convention (400->regular,500->medium,600/700->bold).
         legendPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        // J3: `font-size:48px` (keyboard.html 858) ported literally, but the
-        // browser's actual body font (Chromium's default sans-serif, not
-        // Android's Roboto-derived "sans-serif") sets that nominal size with a
-        // visibly larger x-height/cap-height — the reference crop's letters read
-        // ~10% larger than the native ones at the same 48px. Bump to compensate
-        // rather than chase an exact cross-platform font-metrics match.
-        legendPaint.textSize = 53f
+        // Round 5/A: J3's "48->53" bump above was compensating for headless
+        // Chromium's font-substitution fallback (DejaVu/Liberation, whose
+        // x-height/cap-height at a given px size reads visibly larger than
+        // Roboto's) — now that scripts/skin_parity_ref.mjs injects real Roboto
+        // @font-face rules, the reference renders Roboto at the SAME nominal
+        // 48px the CSS asks for (keyboard.html 858), so the size ported
+        // literally is correct again; the bump would now overshoot.
+        legendPaint.textSize = 48f
         legendPaint.color = if (black) SkinTokens.hex("#e7e7eb") else SkinTokens.hex("#3a3a3c")
         legendPaint.alpha = 255
         legendPaint.setShadowLayer(0f, 0f, 0f, 0)
-        canvas.drawText(legend, 0f, 0f, legendPaint)
+        // `span:not(.cpka){...bottom:12px;...font-size:48px}` (859-860), line-height:1.
+        // Canvas is already translated so this box's own bottom edge sits at local y=0.
+        // J5: the font-metrics formula alone still measured ~6 design units too low
+        // against the Roboto-injected reference (verified by cross-correlating ref
+        // vs native crops at col0, where --cpk-oy is 0 so no offsetY term is in play,
+        // AND by directly comparing the "Q" glyph's own pixel bounding box on both
+        // sides — identical HEIGHT [38px] on both, confirming the size/weight match
+        // and ruling out a scale bug, but a uniform ~6px vertical shift). This is the
+        // one legend on the whole sheet using Android's SYNTHESIZED `sans-serif`+
+        // `Typeface.BOLD` (600->bold, matching the project's CSS-weight convention);
+        // Robolectric's own `Paint.getFontMetrics()` for that combination measures
+        // identically to `sans-serif`/`sans-serif-medium` at the same size (checked
+        // directly), so the residual isn't a wrong-typeface-metrics bug this formula
+        // could see — it's Chromium's own text layout rounding/hinting for that
+        // specific weight synthesis not matching Android's FreeType metrics bit-for-
+        // bit at this small size. Empirically measured correction, same convention
+        // as this file's other documented per-style pixel-match nudges (J1-J4/C1-C2).
+        canvas.drawText(legend, 0f, bottomBaselineY(0f, legendPaint.textSize, legendPaint) - 6f, legendPaint)
         canvas.restore()
         if (!alt.isNullOrEmpty() && kind == CapKind.LETTER) {
             canvas.save()
-            canvas.translate(20f, 10f)
+            // J6: `.cpka{left:20px}` resolves against `.cpk`'s PADDING box (the
+            // containing block a `position:absolute` descendant sizes against),
+            // which for jelly sits `border:7px solid` INSIDE this w×h border-box —
+            // measured on both a left-hand (col0) and right-hand (col9) key, the alt
+            // glyph's own rendered width matched the reference exactly but sat a
+            // constant 7 design units too far left (matching the jelly border width
+            // one-for-one; no analogous vertical gap versus `top:10px`, which this
+            // file's other position:absolute reads — the default `.cpk .cpka` corner
+            // anchor, stone's corner anchor — also never needed a border correction,
+            // so this is specific to jelly's own uniquely thick 7px border eating
+            // into ITS OWN containing block on the axis CSS `left` reads from).
+            canvas.translate(20f + 7f, 10f)
             canvas.skew(0f, -kotlin.math.tan(Math.toRadians(skew.skewDeg.toDouble())).toFloat())
             // J2: the cap's own transform chain drops by `skew.offsetY` (up to 39
             // design units — see [CapGeometry.jellySkew]) AFTER the translate-to-
@@ -1223,7 +1333,9 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             altPaint.textAlign = Paint.Align.LEFT
             altPaint.color = if (black) SkinTokens.hex("#a2a2ab") else SkinTokens.hex("#5a5a5c")
             altPaint.alpha = 255
-            canvas.drawText(alt, 0f, altPaint.textSize * .8f, altPaint)
+            // `.cpka{top:10px;...font-size:25px}` (860-862), line-height:1. Canvas is
+            // already translated so this box's own top edge sits at local y=0.
+            canvas.drawText(alt, 0f, topBaselineY(0f, altPaint.textSize, altPaint), altPaint)
             altPaint.textAlign = Paint.Align.CENTER
             canvas.restore()
         }
@@ -1235,7 +1347,11 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         legendPaint.color = SkinTokens.hex("#b9b7c1")
         legendPaint.alpha = 255
         legendPaint.setShadowLayer(3f * scale, 0f, 2f, SkinTokens.rgba(0, 0, 0, .7f))
-        canvas.drawText(legend, w / 2f, h / 2f - h * .06f + legendPaint.textSize * .35f, legendPaint)
+        // `transform:translateY(-6%)` (1166) — a CSS percentage transform is relative
+        // to the TRANSFORMED ELEMENT'S OWN border-box height, i.e. this span's own
+        // line-box height (=font-size 56px, line-height:1), NOT the h-tall cap the
+        // previous `h*.06f` used — fixed to scale by legendPaint.textSize instead.
+        canvas.drawText(legend, w / 2f, centeredBaselineY(h, legendPaint) - legendPaint.textSize * .06f, legendPaint)
         legendPaint.setShadowLayer(0f, 0f, 0f, 0)
         // P5b: `.cpkb.stone .cpk .cpka` (1166-1167) only overrides colour/opacity/
         // text-shadow — the higher-specificity `.cpkb.stone .cpk span` rule (1161-1163)
@@ -1253,7 +1369,11 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             altPaint.alpha = (255 * .8f).roundToInt()
             altPaint.setShadowLayer(2f * scale, 0f, 1f, SkinTokens.rgba(0, 0, 0, .7f))
             val ax = if (right) 13f + altPaint.measureText(alt) / 2f else w - 13f - altPaint.measureText(alt) / 2f
-            canvas.drawText(alt, ax, 9f + altPaint.textSize * .8f - h * .06f, altPaint)
+            // Position (top:9px) from the base `.cpk .cpka` rule; font-size/transform
+            // (56px, translateY(-6%) of THIS span's own 56px line-box) from the
+            // higher-specificity `.cpkb.stone .cpk span` rule — see the class doc's
+            // P5b note above drawStoneLegend's call site.
+            canvas.drawText(alt, ax, topBaselineY(9f, altPaint.textSize, altPaint) - altPaint.textSize * .06f, altPaint)
             altPaint.setShadowLayer(0f, 0f, 0f, 0)
         }
         // P5d: the letter LED pip (1170-1173) is `radial-gradient(circle,pip 0%,pip 35%,

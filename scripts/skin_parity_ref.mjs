@@ -17,7 +17,7 @@
 // (NODE_PATH lets plain `import 'playwright'` resolve without a local
 // node_modules/package.json in the repo — Playwright itself is NOT vendored
 // into this repo, it lives in the scratchpad per the task's tooling note.)
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -38,6 +38,80 @@ try {
 
 const PREVIEW_URL =
   'file://' + join(repoRoot, 'clackpad/app/src/main/assets/keyboard.html') + '?mode=port&preview=1';
+
+// ── ROUND 5 / A: font parity ────────────────────────────────────────────────
+// keyboard.html's font stack (line 106) is `"Inter",ui-sans-serif,system-ui,
+// -apple-system,sans-serif`. On the real phone WebView "Inter" isn't installed
+// either, so it falls through to `ui-sans-serif`/`system-ui`, which Android
+// resolves to Roboto — the SAME family the native painters draw with
+// (Typeface sans-serif / sans-serif-medium / bold / sans-serif-black). Headless
+// Linux Chromium has none of Inter/Roboto and resolves the whole stack to
+// DejaVu/Liberation instead, which is why every legend region has had to be
+// scored with the glyph area masked out up to now. Fix: inject @font-face
+// rules that redirect every name in that stack (that headless Chromium would
+// otherwise actually resolve, i.e. not the Apple-only `-apple-system` keyword)
+// to real Roboto TTFs, so the reference renders the same glyphs the phone does.
+//
+// TTF SOURCE: no Roboto ships in this repo or in the Robolectric android-all
+// jars this project's tests already pull from Maven (checked: `unzip -l` on
+// both org.robolectric:android-all-instrumented 14/15 jars in ~/.m2 turns up
+// no font resources at all — Robolectric's shadow font loader for THOSE jars
+// draws on the JVM's own installed fonts, not a bundled Roboto TTF, so there's
+// nothing to extract from them). Obtained instead via PyPI: `pip download
+// font-roboto` (a data-only package - https://pypi.org/project/font-roboto/,
+// mirrors Google Fonts' own Roboto build) unpacks Roboto-{Regular,Medium,Bold,
+// Black}.ttf under font_roboto/files/ — those four weights are exactly what
+// KeycapPainter.kt's Typeface.create() calls need (sans-serif=400,
+// sans-serif-medium=500, bold=700, sans-serif-black=900). Copied to
+// FONTS_DIR below (not vendored into the repo — a scratch asset, like the
+// Playwright browser install already is per this script's own header note).
+const FONTS_DIR = '/tmp/claude-0/-home-user/2335ba79-a1f6-5c73-8c1f-721ab9d6f587/scratchpad/fonts';
+let ROBOTO_FACES = null;
+try {
+  const b64 = (name) => readFileSync(join(FONTS_DIR, name)).toString('base64');
+  ROBOTO_FACES = {
+    regular: b64('Roboto-Regular.ttf'), // weight 400
+    medium: b64('Roboto-Medium.ttf'),   // weight 500
+    bold: b64('Roboto-Bold.ttf'),       // weight 600 (matches Android's Typeface.BOLD
+                                         // synthesis for CSS 600 — see KeycapPainter's
+                                         // own "600/700 -> BOLD" convention) and 700
+    black: b64('Roboto-Black.ttf'),     // weight 800 (matches Android's sans-serif-black
+                                         // being reused for CSS >=800) and 900
+  };
+} catch (err) {
+  console.warn(
+    `[fonts] Roboto TTFs not found under ${FONTS_DIR} (${err.message}) — ` +
+      'reference boards will render with headless Chromium\'s fallback serif/sans ' +
+      '(DejaVu/Liberation), NOT Roboto. Legend regions will need the legacy ' +
+      'legend-masked score again until this is fixed.'
+  );
+}
+
+/** @font-face rules mapping every name in keyboard.html's stack that headless
+ *  Chromium would actually resolve (all but the Apple-only `-apple-system`
+ *  keyword, which no Linux browser matches to anything, so it's a harmless
+ *  no-op to skip) straight to the Roboto TTFs above, at the same weight
+ *  buckets Android's Typeface.create() family names collapse onto. */
+function robotoFontFaceCss(faces) {
+  const families = ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif', 'Arial', 'Helvetica', 'Roboto'];
+  const weights = [
+    [400, faces.regular],
+    [500, faces.medium],
+    [600, faces.bold],
+    [700, faces.bold],
+    [800, faces.black],
+    [900, faces.black],
+  ];
+  let css = '';
+  for (const fam of families) {
+    for (const [w, data] of weights) {
+      css +=
+        `@font-face{font-family:'${fam}';font-weight:${w};font-style:normal;` +
+        `font-display:block;src:url(data:font/ttf;base64,${data}) format('truetype');}\n`;
+    }
+  }
+  return css;
+}
 
 // build/skin-parity is NOT git-ignored at the repo root (only clackpad/build/
 // etc. are — verified with `git check-ignore build/skin-parity`, which came
@@ -192,8 +266,28 @@ async function main() {
     window.AndroidBridge = {};
   });
 
+  // A: inject the Roboto @font-face set BEFORE navigation, at document start,
+  // so it's already registered by the time keyboard.html's own stylesheet
+  // resolves font-family. addInitScript runs before any page script but the
+  // parser hasn't necessarily created <head> yet at that instant, so fall
+  // back to appending on DOMContentLoaded when it hasn't.
+  if (ROBOTO_FACES) {
+    const css = robotoFontFaceCss(ROBOTO_FACES);
+    await page.addInitScript((cssText) => {
+      const inject = () => {
+        const style = document.createElement('style');
+        style.setAttribute('data-skin-parity-roboto', '1');
+        style.textContent = cssText;
+        (document.head || document.documentElement).appendChild(style);
+      };
+      if (document.head) inject();
+      else document.addEventListener('DOMContentLoaded', inject, { once: true });
+    }, css);
+  }
+
   page.on('pageerror', (err) => console.error('[pageerror]', err.message));
 
+  console.log(ROBOTO_FACES ? `[fonts] Roboto TTFs loaded from ${FONTS_DIR} (source: PyPI font-roboto package)` : '[fonts] NO ROBOTO — falling back to Chromium default sans');
   console.log('Navigating to', PREVIEW_URL);
   await page.goto(PREVIEW_URL, { waitUntil: 'load' });
   await page.waitForFunction(() => document.querySelectorAll('.cpk.letterkey').length > 0, {

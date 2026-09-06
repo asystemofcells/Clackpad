@@ -343,6 +343,23 @@ def legend_mask(shape: tuple[int, int]) -> np.ndarray:
     return mask
 
 
+def legend_box_stats(per_pixel: np.ndarray) -> dict:
+    """Round 5/B: the 'legend' sub-score — mean/p95/max over the SAME central
+    LEGEND_MASK_FRAC x LEGEND_MASK_FRAC box that 'legend-masked' excludes, i.e.
+    the box where the glyph itself sits. Meaningful now that scripts/
+    skin_parity_ref.mjs injects real Roboto @font-face rules so the reference
+    renders the same family the native painters use — before that fix this
+    score was dominated by cross-platform font substitution (DejaVu/Liberation
+    vs Roboto) rather than any real KeycapPainter mismatch, which is why it
+    was masked out entirely up to Round 4. Reported ALONGSIDE legend-masked,
+    never replacing it: legend-masked still isolates cap SHAPE/shading."""
+    if not per_pixel.size:
+        return {"mean": 0.0, "p95": 0.0, "max": 0.0}
+    mask = legend_mask(per_pixel.shape)
+    inside = per_pixel[mask]
+    return mean_p95_max(inside) if inside.size else {"mean": 0.0, "p95": 0.0, "max": 0.0}
+
+
 def build_full_sheet(stem: str, ref_im: Image.Image, nat_im: Image.Image, global_score: dict) -> Image.Image:
     diff_im, _ = diff_image(ref_im, nat_im)
     ref_s = scale_to_width(ref_im, SHEET_DOWNSCALE_W)
@@ -368,6 +385,8 @@ def build_regions_sheet(stem: str, regions_data: list[dict]) -> Image.Image:
         label = f"{rd['name']}  mean={rd['mean']:.2f} p95={rd['p95']:.2f} max={rd['max']:.2f}"
         if rd.get("masked") is not None:
             label += f"  | legend-masked mean={rd['masked']['mean']:.2f}"
+        if rd.get("legend") is not None:
+            label += f"  | legend mean={rd['legend']['mean']:.2f}"
         label += f"  [{rd['verdict']}]"
         label_h = 20
         labeled = Image.new("RGBA", (trio.width, trio.height + label_h), (30, 30, 34, 255))
@@ -417,11 +436,17 @@ def process_stem(root: Path, stem: str, pass_thr: float, flag_thr: float, out_di
         stats["verdict"] = verdict(stats["mean"], pass_thr, flag_thr)
 
         masked_stats = None
+        legend_stats = None
         if name in KEY_REGIONS and per_pixel.size:
             mask = legend_mask(per_pixel.shape)
             outside = per_pixel[~mask]
             masked_stats = mean_p95_max(outside) if outside.size else {"mean": 0.0, "p95": 0.0, "max": 0.0}
             masked_stats["verdict"] = verdict(masked_stats["mean"], pass_thr, flag_thr)
+            # Round 5/B: the un-masked counterpart, now that the reference
+            # renders real Roboto (see scripts/skin_parity_ref.mjs) — scores
+            # the glyph itself instead of masking it out.
+            legend_stats = legend_box_stats(per_pixel)
+            legend_stats["verdict"] = verdict(legend_stats["mean"], pass_thr, flag_thr)
 
         regions_data.append({
             "name": name,
@@ -431,10 +456,13 @@ def process_stem(root: Path, stem: str, pass_thr: float, flag_thr: float, out_di
             "rect": rect,
             **stats,
             "masked": masked_stats,
+            "legend": legend_stats,
         })
         region_report[name] = {k: v for k, v in stats.items()}
         if masked_stats is not None:
             region_report[name]["legend_masked"] = masked_stats
+        if legend_stats is not None:
+            region_report[name]["legend"] = legend_stats
 
     regions_sheet = build_regions_sheet(stem, regions_data)
     regions_sheet.convert("RGB").save(out_dir / f"{stem}_regions.png")
