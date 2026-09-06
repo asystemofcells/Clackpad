@@ -162,7 +162,58 @@ async function runAiEmpty() {
   await page.click('.cpclip-navtab[aria-label="AI"]');
   await page.waitForSelector('.cpai-empty', { timeout: 5000 });
   await settle(page);
-  await dumpAndShoot(page, await page.$('.cpclip.show'), 'ai-empty');
+  // Wave D / ToolsTabAi's renderEmptyState() port needs the REAL measured
+  // heights (not hand-derived CSS arithmetic) to fit heading+subtitle+
+  // carousel+CTA inside the body without clipping — same discipline as
+  // ClipFlowMathTest's own tab_clip.json citations. rectOf/computed give
+  // both the box geometry AND the actual resolved font-size/margin/gap
+  // (calc()/percentage values as pixels) for every constant this port cares
+  // about.
+  const emptyData = await page.evaluate(() => {
+    const rectOf = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+    };
+    const styleOf = (el, props) => {
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      const out = {};
+      for (const p of props) out[p] = cs[p];
+      return out;
+    };
+    const body = document.querySelector('.cpclip-body');
+    const empty = document.querySelector('.cpai-empty');
+    const heading = document.querySelector('.cpai-empty-h');
+    const sub = document.querySelector('.cpai-empty-sub');
+    const carousel = document.querySelector('.cpai-carousel');
+    const chip = document.querySelector('.cpai-chipm');
+    const badge = document.querySelector('.cpai-chipm .badge');
+    const btn = document.querySelector('.cpai-getbtn');
+    const transRow = document.querySelector('.cpai-cards');
+    return {
+      bodyRect: rectOf(body),
+      transRowRect: rectOf(transRow),
+      transRowStyle: styleOf(transRow, ['flex', 'height']),
+      emptyRect: rectOf(empty),
+      emptyStyle: styleOf(empty, ['gap', 'paddingTop', 'paddingBottom', 'justifyContent']),
+      headingRect: rectOf(heading),
+      headingStyle: styleOf(heading, ['fontSize', 'fontWeight', 'lineHeight']),
+      subRect: rectOf(sub),
+      subStyle: styleOf(sub, ['fontSize', 'lineHeight', 'paddingLeft', 'paddingRight']),
+      carouselRect: rectOf(carousel),
+      carouselStyle: styleOf(carousel, ['gap', 'paddingTop', 'paddingBottom', 'paddingLeft']),
+      chipRect: rectOf(chip),
+      chipStyle: styleOf(chip, ['width', 'padding', 'borderRadius']),
+      badgeRect: rectOf(badge),
+      badgeStyle: styleOf(badge, ['width', 'height', 'fontSize', 'borderRadius']),
+      btnRect: rectOf(btn),
+      btnStyle: styleOf(btn, ['fontSize', 'padding', 'borderRadius', 'gap']),
+    };
+  });
+  console.log('=== ai-empty measured layout ===');
+  console.log(JSON.stringify(emptyData, null, 2));
+  await dumpAndShoot(page, await page.$('.cpclip.show'), 'ai-empty', emptyData);
   await browser.close();
 }
 

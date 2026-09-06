@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.view.MotionEvent
 import android.view.View
 import java.io.File
-import kotlin.math.roundToInt
 import org.junit.Assume
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,16 +15,24 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * MACROS TAB PARITY — NATIVE RENDERER. Sibling to [ToolsTabAiRenderTest]/
- * [ToolsTabClipRenderTest] (same fake-host / Robolectric / gated-render
- * discipline), comparable against `scripts/tools_panel_ref_ai.mjs --tab
- * macro|macro-recording|macro-naming|macro-list`'s browser screenshots.
+ * [ToolsTabClipRenderTest] — renders the WHOLE [NativeToolsPanel] (not the
+ * bare [MacroTabView]) at the identical `1637×`[PortraitLayout] geometry,
+ * `scale=1`, comparable against `scripts/tools_panel_ref_ai.mjs --tab
+ * macro|macro-recording|macro-naming|macro-list`'s whole-panel screenshots.
+ * Uses `"hscroll"` nav (not the default `"hfixed"`) so "Macros" actually
+ * appears in the drawn nav bar as the active tab — `hfixed`'s default 7
+ * fixed slots ([NativeToolsPanel.DEFAULT_FIXED_TABS]) don't include it,
+ * same reason the reference script overrides `navBarLayout` for these
+ * states.
  *
- * Renders [MacroTabView] DIRECTLY (see [ToolsTabAiRenderTest]'s doc for why
- * this wave's tabs do that rather than going through [NativeToolsPanel]) —
- * `macro-recording`/`macro-naming` are driven by REAL taps through
- * [MacroTabView.onTouchEvent] (the same [MacroTabView] internal seams
- * [ToolsTabMacroTest] uses), not by poking private state, so the rendered
- * frame is whatever an actual user interaction would produce.
+ * `macro-recording`/`macro-naming` are driven by REAL taps on the hosted
+ * tab View (via [NativeToolsPanel.getChildAt] — the panel hosts exactly one
+ * child, the current tab), through the SAME round trip a real user does:
+ * tapping "Record new macro" calls [ToolsTabEnv.closePanel] (the panel
+ * really goes `GONE`); [MacroRecorder] keeps recording regardless; a fresh
+ * [NativeToolsPanel.open] (mirroring the user reopening Macros) creates a
+ * NEW [MacroTabView] whose own init reads [MacroRecorder.recording] and
+ * lands directly on the Stop row — see [MacroTabView]'s own doc for why.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -34,7 +41,7 @@ class ToolsTabMacroRenderTest {
 
     companion object {
         private const val OUTPUT_DIR =
-            "/tmp/claude-0/-home-user/2335ba79-a1f6-5c73-8c1f-721ab9d6f587/scratchpad/skin-parity/tools/macro/native"
+            "/tmp/claude-0/-home-user/2335ba79-a1f6-5c73-8c1f-721ab9d6f587/scratchpad/skin-parity/view"
     }
 
     private fun fakeHost(): ToolsHost = object : ToolsHost {
@@ -94,11 +101,27 @@ class ToolsTabMacroRenderTest {
         )
     }
 
-    private class FakeEnv(override val host: ToolsHost) : ToolsTabEnv {
-        override val theme: SkinTheme = SkinTheme()
-        override val scale: Float = 1f
-        override fun closePanel() {}
-        override fun switchTab(id: String) {}
+    private fun newPanel(context: android.content.Context, host: ToolsHost, kbw: Int, kbh: Int): NativeToolsPanel {
+        ToolsTabMacro.register()
+        val panel = NativeToolsPanel(context, host)
+        panel.setGeometry(kbw = kbw, kbh = kbh, scale = 1f)
+        panel.setNav("hscroll", "both", NativeToolsPanel.DEFAULT_FIXED_TABS)
+        panel.setTheme(SkinTheme())
+        return panel
+    }
+
+    private fun layoutPanel(panel: NativeToolsPanel, kbw: Int, kbh: Int) {
+        panel.measure(
+            View.MeasureSpec.makeMeasureSpec(kbw, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(kbh, View.MeasureSpec.EXACTLY),
+        )
+        panel.layout(0, 0, kbw, kbh)
+    }
+
+    private fun save(panel: NativeToolsPanel, kbw: Int, kbh: Int, fileName: String, outDir: File) {
+        val bmp = Bitmap.createBitmap(kbw, kbh, Bitmap.Config.ARGB_8888)
+        panel.draw(Canvas(bmp))
+        File(outDir, fileName).outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
     }
 
     private fun tap(view: MacroTabView, x: Float, y: Float) {
@@ -114,14 +137,6 @@ class ToolsTabMacroRenderTest {
         tap(view, r.centerX() + 30f, r.centerY())
     }
 
-    private fun save(view: MacroTabView, w: Int, h: Int, fileName: String, outDir: File) {
-        view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-        view.layout(0, 0, w, h)
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        view.draw(Canvas(bmp))
-        File(outDir, fileName).outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
-    }
-
     @Test
     fun `render all four Macros tab states`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
@@ -129,41 +144,60 @@ class ToolsTabMacroRenderTest {
         outDir.mkdirs()
 
         val g = PortraitLayout.compute(PortraitGeometryInput())
-        val body = ToolsNavLayout.bodyBounds(g.kbw, g.kbh, "hfixed")
-        val w = body.w.roundToInt()
-        val h = body.h.roundToInt()
         val context = RuntimeEnvironment.getApplication()
-
-        MacroRecorder.discard()
         val host = fakeHost()
 
-        // macro — idle, no saved macros.
-        val idleView = MacroTabView(context, host, FakeEnv(host))
-        save(idleView, w, h, "macro.png", outDir)
-
-        // macro-recording — a real tap on "Record new macro".
         MacroRecorder.discard()
-        val recView = MacroTabView(context, host, FakeEnv(host))
-        recView.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-        recView.layout(0, 0, w, h)
-        tapControl(recView, "record")
-        MacroRecorder.record("commitText", "hello")
-        MacroRecorder.record("typeKey", "!")
-        save(recView, w, h, "macro-recording.png", outDir)
 
-        // macro-naming — Record, then Stop.
-        val nameView = MacroTabView(context, host, FakeEnv(host))
-        nameView.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-        nameView.layout(0, 0, w, h)
-        tapControl(nameView, "stop") // MacroRecorder is already recording from above — reopen lands straight on Stop
-        save(nameView, w, h, "macro-naming.png", outDir)
+        // macro — idle, no saved macros.
+        run {
+            val panel = newPanel(context, host, g.kbw, g.kbh)
+            panel.open("macro")
+            layoutPanel(panel, g.kbw, g.kbh)
+            save(panel, g.kbw, g.kbh, "tab_macro.png", outDir)
+        }
+
+        // macro-recording — tap Record, then REOPEN Macros (a fresh
+        // MacroTabView, matching a real close+reopen round trip) so the new
+        // view's own init lands on the Stop row.
+        run {
+            val panel = newPanel(context, host, g.kbw, g.kbh)
+            panel.open("macro")
+            layoutPanel(panel, g.kbw, g.kbh)
+            tapControl(panel.getChildAt(0) as MacroTabView, "record")
+
+            panel.open("macro") // reopen — visibility back to VISIBLE, fresh child view
+            layoutPanel(panel, g.kbw, g.kbh)
+            val recView = panel.getChildAt(0) as MacroTabView
+            MacroRecorder.record("commitText", "hello")
+            MacroRecorder.record("typeKey", "!")
+            // The nav-tab "still recording" dot is [NativeToolsPanel]'s own
+            // concern, driven by [MacroRecorder.listener] in the real IME
+            // (see MacroStore.kt's own doc) — set directly here so this
+            // screenshot shows the full, wired-up picture rather than the
+            // panel's un-networked default.
+            panel.macroRecording = true
+            save(panel, g.kbw, g.kbh, "tab_macro-recording.png", outDir)
+        }
+
+        // macro-naming — from the still-recording state above, tap Stop.
+        run {
+            val panel = newPanel(context, host, g.kbw, g.kbh)
+            panel.open("macro") // MacroRecorder is still recording -> lands straight on the Stop row
+            layoutPanel(panel, g.kbw, g.kbh)
+            tapControl(panel.getChildAt(0) as MacroTabView, "stop")
+            save(panel, g.kbw, g.kbh, "tab_macro-naming.png", outDir)
+        }
         MacroRecorder.discard()
 
         // macro-list — two saved macros.
-        val listStore = MacroStore(context)
-        listStore.save("Sign-off", listOf(MacroMath.MacroStep("commitText", listOf("Best,\nAlex"))))
-        listStore.save("Delete word", listOf(MacroMath.MacroStep("deleteBack"), MacroMath.MacroStep("deleteBack")))
-        val listView = MacroTabView(context, host, FakeEnv(host))
-        save(listView, w, h, "macro-list.png", outDir)
+        run {
+            MacroStore(context).save("Sign-off", listOf(MacroMath.MacroStep("commitText", listOf("Best,\nAlex"))))
+            MacroStore(context).save("Delete word", listOf(MacroMath.MacroStep("deleteBack"), MacroMath.MacroStep("deleteBack")))
+            val panel = newPanel(context, host, g.kbw, g.kbh)
+            panel.open("macro")
+            layoutPanel(panel, g.kbw, g.kbh)
+            save(panel, g.kbw, g.kbh, "tab_macro-list.png", outDir)
+        }
     }
 }

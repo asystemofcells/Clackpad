@@ -134,7 +134,13 @@ class AiTabView(
         const val CHIP_DIM_ALPHA = 0.55f // filter:grayscale(1) is NOT simulated — see class doc.
 
         const val GETBTN_FONT = 34f
-        const val GETBTN_PAD_V = 24f * 1.2f // calc(var --keyh, default 1.2 — see ClipTabView.KEYH_DEFAULT)
+        // `.cpai-getbtn{padding:24px 46px}` — a FLAT 24px, unlike the sheet's
+        // Cancel/Insert buttons (`calc(26px*var(--keyh,1))`, CSS ~2813): no
+        // `calc()`/`--keyh` on this one. Confirmed against a real browser's
+        // `getComputedStyle` (`scripts/tools_panel_ref_ai.mjs --tab
+        // ai-empty`'s own `btnStyle.padding` dump: `"24px 46px"`, and
+        // `btnRect.h`=88 = 24*2 + the ~40px line box a 34px font renders at).
+        const val GETBTN_PAD_V = 24f
         const val GETBTN_PAD_H = 46f
         const val GETBTN_RADIUS = 38f
         const val GETBTN_GAP = 16f
@@ -377,22 +383,40 @@ class AiTabView(
             "Rewrite, proofread and smart-reply run right on your phone. Pick a model it can handle, or connect your own API key.",
             duW - 2 * EMPTYSUB_PAD_H, EMPTYSUB_FONT, EMPTYSUB_LINE_MULT, Typeface.NORMAL,
         )
-        val carH = CAROUSEL_H
         val btnH = GETBTN_PAD_V * 2 + GETBTN_FONT
-        val blockH = hLayout.height + EMPTY2_GAP + subLayout.height + EMPTY2_GAP + carH + EMPTY2_GAP + btnH + 2 * EMPTY2_PAD_V
-        // `justify-content:center` in the real CSS overflows symmetrically
-        // above and below when the block is taller than its row (no
-        // clipping) — a fixed-height Canvas row has no such luxury. Clamp
-        // to the row's own top so an oversized block loses its BOTTOM
-        // (the CTA button, least critical) rather than its TOP (the
-        // heading, most critical) — see this wave's report for the
-        // known block-height-vs-available-space mismatch this papers over.
-        var y = max(top, top + (rowH - blockH) / 2f) + EMPTY2_PAD_V
+        // Real flexbox behaviour, confirmed against a live browser
+        // (`scripts/tools_panel_ref_ai.mjs --tab ai-empty`'s measured-layout
+        // dump): heading/subtitle/button are ordinary text/content boxes —
+        // their "automatic minimum size" for flex-shrink purposes is their
+        // own content height, so they NEVER shrink below it. `.cpai-
+        // carousel{overflow-x:auto}` is the one child whose automatic
+        // minimum is effectively 0 (any axis with non-`visible` overflow
+        // drops out of the min-content-size floor per the flexbox spec), so
+        // on a tight geometry it alone absorbs the whole deficit, right down
+        // to unreadable — exactly what the reference screenshot shows: the
+        // heading/subtitle/CTA are always fully drawn; the carousel is the
+        // sacrificial element. Mirrored here: give the fixed three their
+        // full natural height always, and the carousel whatever height is
+        // left over (floor 0) — never the reverse.
+        val naturalCarH = CAROUSEL_H
+        val fixedH = hLayout.height + EMPTY2_GAP + subLayout.height + EMPTY2_GAP + btnH + EMPTY2_GAP + 2 * EMPTY2_PAD_V
+        val naturalBlockH = fixedH + naturalCarH
+        val carH: Float
+        var y: Float
+        if (naturalBlockH <= rowH) {
+            // Room to spare — centre the whole (natural-height) block, same as CSS justify-content:center.
+            carH = naturalCarH
+            y = top + (rowH - naturalBlockH) / 2f + EMPTY2_PAD_V
+        } else {
+            // Tight — heading/subtitle/button keep their full size; the carousel shrinks to whatever remains.
+            carH = max(0f, rowH - fixedH)
+            y = top + EMPTY2_PAD_V
+        }
         canvas.save(); canvas.translate(0f, y); hLayout.draw(canvas); canvas.restore()
         y += hLayout.height + EMPTY2_GAP
         canvas.save(); canvas.translate(EMPTYSUB_PAD_H, y); subLayout.draw(canvas); canvas.restore()
         y += subLayout.height + EMPTY2_GAP
-        drawCarousel(canvas, duW, y, carH)
+        if (carH > 0f) drawCarousel(canvas, duW, y, carH)
         y += carH + EMPTY2_GAP
         drawGetButton(canvas, duW, y, btnH)
         canvas.restore()
@@ -473,7 +497,32 @@ class AiTabView(
         boldPaint.color = Color.WHITE
         val textLeft = box.centerX() - contentW / 2f
         drawBaselineCentered(canvas, text, textLeft, box.centerY(), boldPaint, Paint.Align.LEFT)
-        drawIconRes(canvas, R.drawable.ic_tools_back, textLeft + textW + GETBTN_GAP + GETBTN_ICON / 2f, box.centerY(), GETBTN_ICON, Color.WHITE)
+        drawRightArrow(canvas, textLeft + textW + GETBTN_GAP + GETBTN_ICON / 2f, box.centerY(), GETBTN_ICON)
+    }
+
+    /** `.cpai-getbtn`'s own inline SVG (keyboard.html ~12377-12378):
+     *  `<path d="M4 12h15M13 6l6 6-6 6"/>` — a rightward arrow, stroke-width
+     *  2, round joins. [R.drawable.ic_tools_back] (used elsewhere in this
+     *  wave) points the OTHER way, so this draws the two-segment path
+     *  directly rather than reusing it or adding a dedicated one-off asset. */
+    private fun drawRightArrow(canvas: Canvas, cx: Float, cy: Float, size: Float) {
+        // 24-unit viewBox scaled to [size]; original path spans x:4..21, y:6..18.
+        val s = size / 24f
+        val left = cx - size / 2f
+        val top = cy - size / 2f
+        strokePaint.strokeWidth = 2f * s
+        strokePaint.strokeCap = Paint.Cap.ROUND
+        strokePaint.strokeJoin = Paint.Join.ROUND
+        strokePaint.color = Color.WHITE
+        canvas.drawLine(left + 4 * s, top + 12 * s, left + 19 * s, top + 12 * s, strokePaint)
+        val path = android.graphics.Path().apply {
+            moveTo(left + 13 * s, top + 6 * s)
+            lineTo(left + 19 * s, top + 12 * s)
+            lineTo(left + 13 * s, top + 18 * s)
+        }
+        canvas.drawPath(path, strokePaint)
+        strokePaint.strokeCap = Paint.Cap.BUTT
+        strokePaint.strokeJoin = Paint.Join.MITER
     }
 
     /** One layout pass for the whole sheet — a PURE function of [duW]/[duH]

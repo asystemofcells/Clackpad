@@ -2,9 +2,9 @@ package xyz.mdhv.clackpad
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.MotionEvent
 import android.view.View
 import java.io.File
-import kotlin.math.roundToInt
 import org.junit.Assume
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,23 +15,23 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * AI TAB PARITY — NATIVE RENDERER. Sibling to [ToolsTabClipRenderTest] (same
- * fake-host / Robolectric / gated-render discipline) covering [AiTabView]'s
- * four states side-by-side comparable against `scripts/tools_panel_ref_ai.mjs
- * --tab ai|ai-empty|ai-private|ai-sheet`'s browser screenshots.
+ * fake-host / Robolectric / gated-render discipline, and — unlike this
+ * file's own earlier revision — the SAME "render the whole
+ * [NativeToolsPanel], not the bare tab View" approach, so the PNG frames
+ * the identical content area, at the identical `1637×`[PortraitLayout]
+ * geometry and `scale=1`, that `scripts/tools_panel_ref_ai.mjs --tab
+ * ai|ai-empty|ai-private|ai-sheet`'s whole-panel screenshots do). Covers
+ * [AiTabView]'s four states.
  *
- * RENDERS [AiTabView] DIRECTLY, NOT THROUGH [NativeToolsPanel] — unlike
- * [ToolsTabClipRenderTest]'s precedent. [NativeToolsPanel] only forwards
- * [ToolsHostCallbacks] pushes to WHATEVER tab is current, and exposes no way
- * to reach the tab View instance it created — fine for a tab whose every
- * state is reachable purely through [ToolsHost]/[ToolsCapabilities] (Clip),
- * but the `ai-sheet` state here needs to fire [ToolsHostCallbacks.onAiRewrite]
- * on the SAME instance a tap already put into "request in flight", which
- * this file only has a reference to when it builds [AiTabView] itself. Sized
- * to [ToolsNavLayout.bodyBounds]'s own `hfixed` body rect (the same body a
- * panel-hosted tab would actually get), so the PNG frames the same content
- * area the reference script's whole-panel screenshot does, minus the nav
- * bar — noted as the one framing difference from [ToolsTabClipRenderTest]'s
- * whole-panel screenshots when comparing side-by-sides.
+ * REACHING EACH STATE: [NativeToolsPanel.open] switches tabs directly by id
+ * — it does not consult nav-tab visibility (so Private Mode dropping the
+ * "ai" nav entry doesn't stop `.open("ai")` from working here, same as
+ * [ClipTabView]'s tab needs no nav click either). For `ai-sheet`, this reads
+ * the just-opened tab View back via [NativeToolsPanel.getChildAt] (the panel
+ * hosts exactly one child, the current tab — see that class's own doc) to
+ * fire a real tap, then calls [NativeToolsPanel.onAiRewrite] — a public
+ * override of [ToolsHostCallbacks] that forwards to whichever tab is
+ * current — exactly the same path a real async AI result arrives through.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -40,15 +40,13 @@ class ToolsTabAiRenderTest {
 
     companion object {
         private const val OUTPUT_DIR =
-            "/tmp/claude-0/-home-user/2335ba79-a1f6-5c73-8c1f-721ab9d6f587/scratchpad/skin-parity/tools/ai/native"
+            "/tmp/claude-0/-home-user/2335ba79-a1f6-5c73-8c1f-721ab9d6f587/scratchpad/skin-parity/view"
     }
 
     private fun fakeHost(
         privateMode: Boolean = false,
-        proUnlocked: Boolean = true,
+        proUnlockedVal: Boolean = true,
         aiAvailable: Boolean = true,
-        translateLabel: String = "Spanish",
-        onAiRewriteCall: ((String, String) -> Unit)? = null,
     ): ToolsHost = object : ToolsHost {
         override fun commitText(text: String) {}
         override fun commitPastedText(text: String) {}
@@ -73,7 +71,7 @@ class ToolsTabAiRenderTest {
         override fun insertSignaturePng(bytes: ByteArray) {}
         override fun recognizeInk(payload: String) {}
         override fun aiSupported(): Boolean = aiAvailable
-        override fun aiRewrite(text: String, tone: String) { onAiRewriteCall?.invoke(text, tone) }
+        override fun aiRewrite(text: String, tone: String) {}
         override fun aiComplete(context: String) {}
         override fun translateText(text: String) {}
         override fun autoTranslate(source: String) {}
@@ -98,26 +96,34 @@ class ToolsTabAiRenderTest {
         override fun moveCursor(steps: Int) {}
         override fun moveCursorVert(steps: Int) {}
         override fun selectExtend(steps: Int) {}
-        override val proUnlocked: Boolean = proUnlocked
-        override fun translateTargetLabel(): String = translateLabel
+        override val proUnlocked: Boolean = proUnlockedVal
+        override fun translateTargetLabel(): String = "Spanish"
         override val capabilities: ToolsCapabilities = ToolsCapabilities(
             canRecover = true, canFloat = true, privateMode = privateMode,
             aiAvailable = aiAvailable, onlineGifAllowed = true,
         )
     }
 
-    private class FakeEnv(override val host: ToolsHost) : ToolsTabEnv {
-        override val theme: SkinTheme = SkinTheme()
-        override val scale: Float = 1f
-        override fun closePanel() {}
-        override fun switchTab(id: String) {}
+    private fun newPanel(context: android.content.Context, host: ToolsHost, kbw: Int, kbh: Int): NativeToolsPanel {
+        ToolsTabAi.register()
+        val panel = NativeToolsPanel(context, host)
+        panel.setGeometry(kbw = kbw, kbh = kbh, scale = 1f)
+        panel.setNav("hfixed", "both", NativeToolsPanel.DEFAULT_FIXED_TABS)
+        panel.setTheme(SkinTheme())
+        return panel
     }
 
-    private fun renderAndSave(view: View, w: Int, h: Int, fileName: String, outDir: File) {
-        view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-        view.layout(0, 0, w, h)
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        view.draw(Canvas(bmp))
+    private fun layoutPanel(panel: NativeToolsPanel, kbw: Int, kbh: Int) {
+        panel.measure(
+            View.MeasureSpec.makeMeasureSpec(kbw, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(kbh, View.MeasureSpec.EXACTLY),
+        )
+        panel.layout(0, 0, kbw, kbh)
+    }
+
+    private fun save(panel: NativeToolsPanel, kbw: Int, kbh: Int, fileName: String, outDir: File) {
+        val bmp = Bitmap.createBitmap(kbw, kbh, Bitmap.Config.ARGB_8888)
+        panel.draw(Canvas(bmp))
         File(outDir, fileName).outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
     }
 
@@ -127,35 +133,65 @@ class ToolsTabAiRenderTest {
         val outDir = File(OUTPUT_DIR)
         outDir.mkdirs()
 
-        val g = PortraitLayout.compute(PortraitGeometryInput())
-        val body = ToolsNavLayout.bodyBounds(g.kbw, g.kbh, "hfixed")
-        val w = body.w.roundToInt()
-        val h = body.h.roundToInt()
+        // chinShown=false: every state below sets the fake host's
+        // `proUnlocked=true` (needed to see the tone cards at all — see
+        // ToolsHost.proUnlocked's own doc), and `chinShown()` in
+        // keyboard.html is `CFG.chin || !CFG.proUnlocked` — a Pro user with
+        // no explicit `CFG.chin` override loses the bottom watermark chin
+        // row entirely, which is 64 design units of KBH (864 -> 800).
+        // Confirmed against a live browser: `scripts/tools_panel_ref_ai.mjs
+        // --tab ai` (proUnlocked:true) measures `.cpclip.show` at
+        // 1637×800, not 864 — using the default chinShown=true here would
+        // silently render 64 units of extra (unused) canvas the reference
+        // never has.
+        val g = PortraitLayout.compute(PortraitGeometryInput(chinShown = false))
         val context = RuntimeEnvironment.getApplication()
 
         // ai — tones + Translate, Pro unlocked, model available.
-        renderAndSave(AiTabView(context, fakeHost(), FakeEnv(fakeHost())), w, h, "ai.png", outDir)
+        run {
+            val panel = newPanel(context, fakeHost(), g.kbw, g.kbh)
+            panel.open("ai")
+            layoutPanel(panel, g.kbw, g.kbh)
+            save(panel, g.kbw, g.kbh, "tab_ai.png", outDir)
+        }
 
         // ai-empty — Pro unlocked, no on-device model.
-        renderAndSave(AiTabView(context, fakeHost(aiAvailable = false), FakeEnv(fakeHost(aiAvailable = false))), w, h, "ai-empty.png", outDir)
+        run {
+            val panel = newPanel(context, fakeHost(aiAvailable = false), g.kbw, g.kbh)
+            panel.open("ai")
+            layoutPanel(panel, g.kbw, g.kbh)
+            save(panel, g.kbw, g.kbh, "tab_ai-empty.png", outDir)
+        }
 
         // ai-private — Private Mode message only.
-        renderAndSave(AiTabView(context, fakeHost(privateMode = true), FakeEnv(fakeHost(privateMode = true))), w, h, "ai-private.png", outDir)
+        run {
+            val panel = newPanel(context, fakeHost(privateMode = true), g.kbw, g.kbh)
+            panel.open("ai")
+            layoutPanel(panel, g.kbw, g.kbh)
+            save(panel, g.kbw, g.kbh, "tab_ai-private.png", outDir)
+        }
 
-        // ai-sheet — tap Translate, then fire onAiRewrite as the async result would.
-        val host = fakeHost()
-        val env = FakeEnv(host)
-        val sheetView = AiTabView(context, host, env)
-        sheetView.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-        sheetView.layout(0, 0, w, h)
-        val down = android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 100f, 100f, 0)
-        val up = android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_UP, 100f, 100f, 0)
-        sheetView.onTouchEvent(down)
-        sheetView.onTouchEvent(up)
-        down.recycle(); up.recycle()
-        sheetView.onAiRewrite("El zorro marrón rápido salta sobre el perro perezoso.")
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        sheetView.draw(Canvas(bmp))
-        File(outDir, "ai-sheet.png").outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        // ai-sheet — tap Translate on the hosted tab View, then fire
+        // onAiRewrite through the PANEL's own ToolsHostCallbacks forwarding,
+        // exactly as a real async result would arrive.
+        run {
+            val host = fakeHost()
+            val panel = newPanel(context, host, g.kbw, g.kbh)
+            panel.open("ai")
+            layoutPanel(panel, g.kbw, g.kbh)
+
+            val body = ToolsNavLayout.bodyBounds(g.kbw, g.kbh, "hfixed")
+            val tabView = panel.getChildAt(0) as AiTabView
+            val downX = body.w / 2f
+            val downY = 40f
+            val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, downX, downY, 0)
+            val up = MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, downX, downY, 0)
+            tabView.onTouchEvent(down)
+            tabView.onTouchEvent(up)
+            down.recycle(); up.recycle()
+
+            panel.onAiRewrite("El zorro marrón rápido salta sobre el perro perezoso.")
+            save(panel, g.kbw, g.kbh, "tab_ai-sheet.png", outDir)
+        }
     }
 }
