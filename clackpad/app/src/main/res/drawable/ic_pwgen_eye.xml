@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- keyboard.html IC_EYE, ~line 11373: 24-unit viewBox, no fill, 1.6 stroke.
+         The <circle cx=12 cy=12 r=3> is expressed as its equivalent path
+         (VectorDrawable has no <circle> element). -->
+    <path
+        android:pathData="M2,12s3.5,-7 10,-7 10,7 10,7 -3.5,7 -10,7 -10,-7 -10,-7Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M9,12 A3,3 0 1,0 15,12 A3,3 0 1,0 9,12"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+</vector>
