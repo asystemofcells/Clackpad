@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- keyboard.html VOICE_MIC, ~line 11381: a 24-unit-viewBox mic glyph —
+         a filled "pill" body (the rect x=9 y=2.5 w=6 h=11 rx=3, which with
+         rx=w/2 is a full stadium shape, expressed here as two quarter-circle
+         arcs + two straight sides) plus a stroked stand (the U-shaped base
+         arc, the stem, and the foot). Two <path> elements so the fill and
+         the stroke can differ, same split the source SVG itself uses
+         (<rect fill="currentColor"/> + <path stroke="currentColor"/>). -->
+    <path
+        android:pathData="M9,5.5 A3,3 0 0,1 12,2.5 A3,3 0 0,1 15,5.5 L15,10.5 A3,3 0 0,1 12,13.5 A3,3 0 0,1 9,10.5 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M5.5,11 A6.5,6.5 0 0,0 18.5,11 M12,17.5 L12,21 M8.5,21 L15.5,21"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+</vector>
