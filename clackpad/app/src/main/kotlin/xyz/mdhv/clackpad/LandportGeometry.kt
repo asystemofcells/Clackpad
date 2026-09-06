@@ -1,0 +1,384 @@
+package xyz.mdhv.clackpad
+
+/**
+ * LANDSCAPE ("landport") CANVAS GEOMETRY — Android-free pure Kotlin port of
+ * `assets/keyboard.html`'s `buildLandPort()` (console layout, ~line 13752)
+ * and `buildLandPortLinear()` (linear layout, ~line 13569), plus the shared
+ * `mkLPKey()` (~14188) key-rect placement and `landscapeLetterRows()`
+ * (~4048) row-source rule.
+ *
+ * PARITY IS THE CONTRACT, same discipline as [PortraitGeometry]: every
+ * formula here is the JS's, in the JS's order, with a same-line comment
+ * naming the JS variable/rule it mirrors. All values are DESIGN UNITS on the
+ * fixed `LW=3200` x `LKH=390` canvas — `LKH` MUST equal
+ * `HorizKeebService.LANDPORT_CANVAS_H` (see that constant's own doc) and
+ * `scaleLandPort()`'s own `s=fit.clientWidth/3200` — a later integration
+ * step multiplies every rect here by a single `scale = viewWidthPx / 3200`
+ * (with NO height clamp, unlike portrait's 58%-of-screen guard) at draw time.
+ *
+ * NO ANDROID TYPES, NO I/O — this file compiles and is unit-tested on a
+ * plain JVM (see LandportGeometryTest.kt), same as [PortraitGeometry] /
+ * [SkinTokens].
+ */
+
+/** One rect in landport design units — plain data, not android.graphics.RectF,
+ *  so this file stays Android-free. The view layer converts to RectF once. */
+data class LRect(val x: Float, val y: Float, val w: Float, val h: Float) {
+    val right: Float get() = x + w
+    val bottom: Float get() = y + h
+}
+
+/** A single landport key slot — one `mkLPKey()` call's worth of placement +
+ *  identity. [row]/[idxInRow] are -1 for the non-letter kinds (bksp/enter/
+ *  space carry no `row`/`slot` in the JS either). [col] mirrors `mkLPKey`'s
+ *  own `data-col` (null when the JS never passes one — bksp/enter). */
+data class LandportKey(
+    val x: Float, val y: Float, val w: Float, val h: Float,
+    val kind: Kind,
+    /** Upper-case base letter for [Kind.LETTER]; empty for every other kind —
+     *  same shape as [PortraitKeyPlan.KeySlot.label]. */
+    val label: String,
+    /** The positional alt hint (`a:` in `mkLPKey`'s opts) — row1 digit,
+     *  row2 symbol, row3 punctuation. Null for non-letter keys. */
+    val alt: String?,
+    val row: Int,
+    val col: Int?,
+    /** `right:true` in the JS opts — this key belongs to the RIGHT half's
+     *  cluster (mirrors the left half's gradient/skew art per [CapGeometry]/
+     *  the `.lport-key.r` CSS rule). */
+    val right: Boolean,
+) {
+    enum class Kind { LETTER, BKSP, ENTER, SPACE }
+}
+
+/** The trackpad/trackball's resting and pop-out ("engaged") geometry —
+ *  `attachLandPad(el,{base,eng})`'s two rects. Null at the call site
+ *  entirely when `port_cursor==='off'` (`cursorOff`) — the JS drops the
+ *  control and gives its column back to its neighbours. */
+data class LandportTrackpad(
+    /** `port_cursor==='orb'` — a round trackball; otherwise a square pad. */
+    val isBall: Boolean,
+    val rest: LRect,
+    val engaged: LRect,
+)
+
+/** Mirrors the subset of `CFG`/layout state `buildLandPort()`/
+ *  `buildLandPortLinear()` read. */
+data class LandportInput(
+    /** `CFG.landLayout` — "console" (default) | "linear". */
+    val landLayout: String = "console",
+    /** `CFG.landSplit` — console console-width multiplier, clamped [0.7,1.3]
+     *  by the caller exactly like the JS's own `Math.max(0.7,Math.min(1.3,…))`;
+     *  meaningless for the linear layout (it has no split console). */
+    val landSplit: Float = 1.0f,
+    /** `CFG.portCursor` — "pad" (default) | "orb" | "off" | anything else
+     *  (e.g. "joystick") renders as the square pad, exactly like the JS's own
+     *  `isTrackball=(CFG.portCursor||'orb')==='orb'` (only "orb" is special;
+     *  only "off" removes the control — everything else is the pad shape). */
+    val portCursor: String = "pad",
+    /** The three letter rows (10/9/7 chars, upper-case) — `landscapeLetterRows()`'s
+     *  result. [KeyLayouts.Layout.rows] already produces this exact shape. */
+    val rows: List<List<String>> = KeyLayouts.forName(KeyLayouts.DEFAULT_LAYOUT).rows().toList(),
+)
+
+/** Every rect the landport board needs to draw + hit-test, in 3200x390 design units. */
+data class LandportGeometry(
+    val kbw: Int,
+    val kbh: Int,
+    val landLayout: String,
+    val keys: List<LandportKey>,
+    /** `.lport-lip` rects — one per half (console) or one full-width (linear). */
+    val lipRects: List<LRect>,
+    /** `.lport-bezel` rects — same one-per-half/full-width split as [lipRects]. */
+    val bezelRects: List<LRect>,
+    /** `.lport-fret` rects — 6 per-half row frets always; console adds 4 more
+     *  (the centre console's own chrome frame: 2 horizontal + 2 vertical). */
+    val fretRects: List<LRect>,
+    /** `.lport-div` centre dividers — console only, empty for linear. */
+    val dividerRects: List<LRect>,
+    /** `.lport-center` backdrop — console only, null for linear. */
+    val centerPanelRect: LRect?,
+    /** `.lport-strip` (suggestion/emoji strip). */
+    val stripRect: LRect,
+    /** `attachLandPad`'s target, or null when `port_cursor==='off'`. */
+    val trackpad: LandportTrackpad?,
+    /** `.lport-modetog` (‹ mode ›). */
+    val modeTogRect: LRect,
+    /** `.lport-alt` "ctrl". */
+    val ctrlRect: LRect,
+    /** `.lport-alt` "alt". */
+    val altRect: LRect,
+    /** `.lport-clickbox` outer rect. */
+    val clickboxRect: LRect,
+    /** The clickbox's two `flex:1` halves — `updateLandClickBox()`'s
+     *  "Left Click"/"Right Click" buttons (side by side, equal width). */
+    val clickLeftRect: LRect,
+    val clickRightRect: LRect,
+)
+
+object LandportLayout {
+    /** keyboard.html: `const LW=3200` (both build functions). */
+    const val LW = 3200
+    /** keyboard.html: `LKH=BEZELY+BEZELL` — MUST equal
+     *  `HorizKeebService.LANDPORT_CANVAS_H`. */
+    const val LKH = 390
+
+    // Row geometry — IDENTICAL in both buildLandPort() and
+    // buildLandPortLinear(): `LIPL=10, FRL=14, R1HL=108, R2HL=104, R3HL=108,
+    // BEZELL=18`, then `LIPY=0, FR1Y=LIPY+LIPL, R1Y=FR1Y+FRL, FR2Y=R1Y+R1HL,
+    // R2Y=FR2Y+FRL, FR3Y=R2Y+R2HL, R3Y=FR3Y+FRL, BEZELY=R3Y+R3HL,
+    // LKH=BEZELY+BEZELL` (==390, verified by both functions' own comments).
+    private const val LIPL = 10f
+    private const val FRL = 14f
+    private const val R1HL = 108f
+    private const val R2HL = 104f
+    private const val R3HL = 108f
+    private const val BEZELL = 18f
+    private const val LIPY = 0f
+    private const val FR1Y = LIPY + LIPL              // 10
+    private const val R1Y = FR1Y + FRL                // 24
+    private const val FR2Y = R1Y + R1HL               // 132
+    private const val R2Y = FR2Y + FRL                // 146
+    private const val FR3Y = R2Y + R2HL               // 250
+    private const val R3Y = FR3Y + FRL                // 264
+    private const val BEZELY = R3Y + R3HL             // 372
+    // LKH = BEZELY + BEZELL == 390, asserted by LandportGeometryTest.
+
+    fun compute(input: LandportInput): LandportGeometry =
+        if (input.landLayout == "linear") computeLinear(input) else computeConsole(input)
+
+    // ── shared key-row builder — buildLandPort()/buildLandPortLinear() build
+    // the SAME 26-letter + bksp + enter + split-space skeleton, differing only
+    // in the x-placement functions and key width fed in here (mkLPKey ~14188
+    // for every call site below). ─────────────────────────────────────────
+    private val R1_ALT = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")   // R1N
+    private val R2_ALT = listOf("@", "#", "$", "_", "&", "-", "+", "(", ")", "/")   // R2S
+    private val R3_LEFT_ALT = listOf("*", "\"", "'", "!")                          // row3 left literal array
+    private val R3_RIGHT_ALT = listOf(":", ";", "?")                               // row3 right literal array
+
+    private fun buildKeys(
+        rows: List<List<String>>,
+        lx: (Int) -> Float, rx: (Int) -> Float, keyW: Float,
+    ): List<LandportKey> {
+        require(rows.size == 3) { "landport rows must be [r1(10), r2(9), r3(7)]" }
+        val r1 = rows[0]; val r2 = rows[1]; val r3 = rows[2]
+        val keys = ArrayList<LandportKey>(26 + 2 + 2)
+
+        // r1.slice(0,5) / r1.slice(5) — row 1, 5 left + 5 right.
+        for (i in 0 until 5) keys.add(LandportKey(lx(i), R1Y, keyW, R1HL, LandportKey.Kind.LETTER, r1[i], R1_ALT[i], 1, i, false))
+        for (i in 0 until 5) keys.add(LandportKey(rx(i), R1Y, keyW, R1HL, LandportKey.Kind.LETTER, r1[5 + i], R1_ALT[5 + i], 1, 5 + i, true))
+
+        // r2.slice(0,5) / r2.slice(5) (4 letters) + Bksp at rx(4).
+        for (i in 0 until 5) keys.add(LandportKey(lx(i), R2Y, keyW, R2HL, LandportKey.Kind.LETTER, r2[i], R2_ALT[i], 2, i, false))
+        for (i in 0 until 4) keys.add(LandportKey(rx(i), R2Y, keyW, R2HL, LandportKey.Kind.LETTER, r2[5 + i], R2_ALT[5 + i], 2, 5 + i, true))
+        keys.add(LandportKey(rx(4), R2Y, keyW, R2HL, LandportKey.Kind.BKSP, "", null, -1, null, true))
+
+        // Row3 left: 4 letters (col 0-3) + space (carries col:3).
+        for (i in 0 until 4) keys.add(LandportKey(lx(i), R3Y, keyW, R3HL, LandportKey.Kind.LETTER, r3[i], R3_LEFT_ALT[i], 3, i, false))
+        keys.add(LandportKey(lx(4), R3Y, keyW, R3HL, LandportKey.Kind.SPACE, "", null, -1, 3, false))
+        // Row3 right: space (carries col:6) + 3 letters (col 6-8) + Enter.
+        keys.add(LandportKey(rx(0), R3Y, keyW, R3HL, LandportKey.Kind.SPACE, "", null, -1, 6, true))
+        for (i in 0 until 3) keys.add(LandportKey(rx(1 + i), R3Y, keyW, R3HL, LandportKey.Kind.LETTER, r3[4 + i], R3_RIGHT_ALT[i], 3, 6 + i, true))
+        keys.add(LandportKey(rx(4), R3Y, keyW, R3HL, LandportKey.Kind.ENTER, "", null, -1, null, true))
+
+        return keys
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // CONSOLE — buildLandPort() ~13752
+    // ─────────────────────────────────────────────────────────────────────
+    private fun computeConsole(input: LandportInput): LandportGeometry {
+        // const LW=3200, CW=Math.round(1560*Math.max(0.7,Math.min(1.3,CFG.landSplit||1.0))), HW=(LW-CW)/2;
+        val split = input.landSplit.coerceIn(0.7f, 1.3f)
+        val cw = Math.round(1560f * split).toFloat()
+        val hw = (LW - cw) / 2f
+        // const CGX=HW, RX=HW+CW;
+        val cgx = hw
+        val rx0 = hw + cw
+
+        // const LP=14, KGAP=10;
+        val lp = 14f
+        val kgap = 10f
+        // const KW5=Math.floor((HW-2*LP-4*KGAP)/5);
+        val kw5 = Math.floor(((hw - 2 * lp - 4 * kgap) / 5.0)).toFloat()
+        // const lx=(col,kw)=>LP+col*(kw+KGAP), rx=(col,kw)=>RX+LP+col*(kw+KGAP);
+        val lx: (Int) -> Float = { col -> lp + col * (kw5 + kgap) }
+        val rx: (Int) -> Float = { col -> rx0 + lp + col * (kw5 + kgap) }
+
+        // [{x:0,w:HW},{x:RX,w:HW}] lips/bezels
+        val lipRects = listOf(LRect(0f, LIPY, hw, LIPL), LRect(rx0, LIPY, hw, LIPL))
+        val bezelRects = listOf(LRect(0f, BEZELY, hw, BEZELL), LRect(rx0, BEZELY, hw, BEZELL))
+        // [FR1Y,FR2Y,FR3Y] x [{x:0,w:HW},{x:RX,w:HW}] — per-half row frets.
+        val fretRects = ArrayList<LRect>(10)
+        for (fy in listOf(FR1Y, FR2Y, FR3Y)) {
+            fretRects.add(LRect(0f, fy, hw, FRL))
+            fretRects.add(LRect(rx0, fy, hw, FRL))
+        }
+        // div1 at x=HW, div2 at x=RX-2, both full lip-to-bezel-bottom height, width 2 (.lport-div CSS).
+        val dividerH = BEZELY + BEZELL - LIPY
+        val dividerRects = listOf(LRect(hw, LIPY, 2f, dividerH), LRect(rx0 - 2f, LIPY, 2f, dividerH))
+
+        // const cTop=LIPY+LIPL, cBot=BEZELY, cH=cBot-cTop;
+        val cTop = LIPY + LIPL
+        val cBot = BEZELY
+        val cH = cBot - cTop
+        val centerPanelRect = LRect(cgx, cTop, cw, cH)
+        // Console's own chrome frame: 2 horizontal (top/bottom of the panel) + 2 vertical pillars.
+        fretRects.add(LRect(cgx, cTop, cw, FRL))
+        fretRects.add(LRect(cgx, cBot - FRL, cw, FRL))
+        fretRects.add(LRect(cgx, cTop, FRL, cBot - cTop))
+        fretRects.add(LRect(rx0 - FRL, cTop, FRL, cBot - cTop))
+
+        // const PADIN=26, COLG=26;
+        val padIn = 26f
+        val colG = 26f
+        // const cursorOff=(CFG.portCursor||'pad')==='off';
+        val cursorOff = input.portCursor == "off"
+        // const TPW=cursorOff?0:Math.round(CW*0.27), RCW=Math.round(CW*0.27);
+        val tpw = if (cursorOff) 0f else Math.round(cw * 0.27f).toFloat()
+        val rcw = Math.round(cw * 0.27f).toFloat()
+        // const MIDX=cursorOff?(CGX+PADIN):(CGX+PADIN+TPW+COLG);
+        val midX = if (cursorOff) (cgx + padIn) else (cgx + padIn + tpw + colG)
+        // const MIDW=cursorOff?(CW-2*PADIN-RCW-COLG):(CW-2*PADIN-TPW-RCW-2*COLG);
+        val midW = if (cursorOff) (cw - 2 * padIn - rcw - colG) else (cw - 2 * padIn - tpw - rcw - 2 * colG)
+        // const RCX=CGX+CW-PADIN-RCW;
+        val rcx = cgx + cw - padIn - rcw
+
+        val trackpad = if (cursorOff) null else {
+            val isBall = input.portCursor == "orb"
+            val padW: Float; val padH: Float
+            if (isBall) { val s = minOf(tpw - 28f, cH - 40f); padW = s; padH = s }
+            else { val s = minOf(tpw - 8f, cH - 8f); padW = s; padH = s }
+            val padLeft = cgx + padIn + (tpw - padW) / 2f
+            val padTop = cTop + (cH - padH) / 2f
+            val rest = LRect(padLeft, padTop, padW, padH)
+            val engaged = if (isBall) {
+                val s = cH - 12f
+                LRect(cgx + (cw - s) / 2f, cTop + 6f, s, s)
+            } else {
+                LRect(cgx + padIn, cTop + 6f, cw - 2 * padIn, cH - 12f)
+            }
+            LandportTrackpad(isBall, rest, engaged)
+        }
+
+        val stripRect = LRect(midX, cTop, midW, cH)
+
+        // const togH=Math.round(cH*0.42);
+        val togH = Math.round(cH * 0.42f).toFloat()
+        // const modSlot=Math.round(RCW*0.52), tgGap=12, tgW=RCW-modSlot-tgGap;
+        val modSlot = Math.round(rcw * 0.52f).toFloat()
+        val tgGap = 12f
+        val tgW = rcw - modSlot - tgGap
+        val modeTogRect = LRect(rcx, cTop, tgW, togH)
+        // const modX=RCX+tgW+tgGap, halfW=Math.round((modSlot-8)/2);
+        val modX = rcx + tgW + tgGap
+        val halfW = Math.round((modSlot - 8f) / 2f).toFloat()
+        val ctrlRect = LRect(modX, cTop, halfW, togH)
+        val altRect = LRect(modX + halfW + 8f, cTop, halfW, togH)
+
+        // clickbox: left:RCX, top:cTop+togH+14, w:RCW, h:cH-togH-14.
+        val clickTop = cTop + togH + 14f
+        val clickboxRect = LRect(rcx, clickTop, rcw, cH - togH - 14f)
+        val clickHalfW = clickboxRect.w / 2f
+        val clickLeftRect = LRect(clickboxRect.x, clickboxRect.y, clickHalfW, clickboxRect.h)
+        val clickRightRect = LRect(clickboxRect.x + clickHalfW, clickboxRect.y, clickboxRect.w - clickHalfW, clickboxRect.h)
+
+        val keys = buildKeys(input.rows, lx, rx, kw5)
+
+        return LandportGeometry(
+            kbw = LW, kbh = LKH, landLayout = "console", keys = keys,
+            lipRects = lipRects, bezelRects = bezelRects, fretRects = fretRects,
+            dividerRects = dividerRects, centerPanelRect = centerPanelRect,
+            stripRect = stripRect, trackpad = trackpad,
+            modeTogRect = modeTogRect, ctrlRect = ctrlRect, altRect = altRect,
+            clickboxRect = clickboxRect, clickLeftRect = clickLeftRect, clickRightRect = clickRightRect,
+        )
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // LINEAR — buildLandPortLinear() ~13569
+    // ─────────────────────────────────────────────────────────────────────
+    private fun computeLinear(input: LandportInput): LandportGeometry {
+        // const PAD=26, GAP=20, KGAP=10, TBW=300, SUGW=470, FRW=338;
+        val pad = 26f; val gap = 20f; val kgap = 10f; val tbw = 300f; val sugw = 470f; val frw = 338f
+        // const KWL=Math.floor((LW-2*PAD-4*GAP-TBW-SUGW-FRW-8*KGAP)/10);
+        val kwl = Math.floor(((LW - 2 * pad - 4 * gap - tbw - sugw - frw - 8 * kgap) / 10.0)).toFloat()
+        // const leftW=5*KWL+4*KGAP;
+        val leftW = 5 * kwl + 4 * kgap
+        // const xTB=PAD, xL=xTB+TBW+GAP, xSUG=xL+leftW+GAP, xR=xSUG+SUGW+GAP, xFR=xR+leftW+GAP;
+        val xTB = pad
+        val xL = xTB + tbw + gap
+        val xSUG = xL + leftW + gap
+        val xR = xSUG + sugw + gap
+        val xFR = xR + leftW + gap
+        // const lxk=c=>xL+c*(KWL+KGAP), rxk=c=>xR+c*(KWL+KGAP);
+        val lxk: (Int) -> Float = { c -> xL + c * (kwl + kgap) }
+        val rxk: (Int) -> Float = { c -> xR + c * (kwl + kgap) }
+
+        // lip.style: left:0,width:LW — single full-width lip; same for bezel.
+        val lipRects = listOf(LRect(0f, LIPY, LW.toFloat(), LIPL))
+        val bezelRects = listOf(LRect(0f, BEZELY, LW.toFloat(), BEZELL))
+        // [FR1Y,FR2Y,FR3Y] x [{x:xL,w:leftW},{x:xR,w:leftW}]
+        val fretRects = ArrayList<LRect>(6)
+        for (fy in listOf(FR1Y, FR2Y, FR3Y)) {
+            fretRects.add(LRect(xL, fy, leftW, FRL))
+            fretRects.add(LRect(xR, fy, leftW, FRL))
+        }
+
+        // const colY=R1Y, colH=BEZELY-R1Y;
+        val colY = R1Y
+        val colH = BEZELY - R1Y
+
+        // const cursorOff=(CFG.portCursor||'pad')==='off';
+        val cursorOff = input.portCursor == "off"
+        // const modH=cursorOff?colH:84, tbAreaH=cursorOff?0:(colH-modH-10);
+        val modH = if (cursorOff) colH else 84f
+        val tbAreaH = if (cursorOff) 0f else (colH - modH - 10f)
+
+        val trackpad = if (cursorOff) null else {
+            val isBall = input.portCursor == "orb"
+            val padW: Float; val padH: Float
+            if (isBall) { val s = minOf(tbw - 28f, tbAreaH - 12f); padW = s; padH = s }
+            else { val s = minOf(tbw - 8f, tbAreaH - 8f); padW = s; padH = s }
+            val tL = xTB + (tbw - padW) / 2f
+            val tT = colY + (tbAreaH - padH) / 2f
+            val rest = LRect(tL, tT, padW, padH)
+            val engaged = if (isBall) {
+                val s = tbAreaH
+                LRect(maxOf(6f, xTB + tbw / 2f - s / 2f), colY, s, s)
+            } else {
+                LRect(xTB, colY, tbw, tbAreaH)
+            }
+            LandportTrackpad(isBall, rest, engaged)
+        }
+
+        // const modTop=cursorOff?colY:(colY+tbAreaH+10), lHalf=Math.round((TBW-8)/2);
+        val modTop = if (cursorOff) colY else (colY + tbAreaH + 10f)
+        val lHalf = Math.round((tbw - 8f) / 2f).toFloat()
+        val ctrlRect = LRect(xTB, modTop, lHalf, modH)
+        val altRect = LRect(xTB + lHalf + 8f, modTop, lHalf, modH)
+
+        val stripRect = LRect(xSUG, colY, sugw, colH)
+
+        // const togH2=Math.round(colH*0.34);
+        val togH2 = Math.round(colH * 0.34f).toFloat()
+        val modeTogRect = LRect(xFR, colY, frw, togH2)
+        // const clkTop=colY+togH2+12;
+        val clkTop = colY + togH2 + 12f
+        val clickboxRect = LRect(xFR, clkTop, frw, colY + colH - clkTop)
+        val clickHalfW = clickboxRect.w / 2f
+        val clickLeftRect = LRect(clickboxRect.x, clickboxRect.y, clickHalfW, clickboxRect.h)
+        val clickRightRect = LRect(clickboxRect.x + clickHalfW, clickboxRect.y, clickboxRect.w - clickHalfW, clickboxRect.h)
+
+        val keys = buildKeys(input.rows, lxk, rxk, kwl)
+
+        return LandportGeometry(
+            kbw = LW, kbh = LKH, landLayout = "linear", keys = keys,
+            lipRects = lipRects, bezelRects = bezelRects, fretRects = fretRects,
+            dividerRects = emptyList(), centerPanelRect = null,
+            stripRect = stripRect, trackpad = trackpad,
+            modeTogRect = modeTogRect, ctrlRect = ctrlRect, altRect = altRect,
+            clickboxRect = clickboxRect, clickLeftRect = clickLeftRect, clickRightRect = clickRightRect,
+        )
+    }
+}
