@@ -18,6 +18,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { loadRobotoFaces, injectRobotoFonts } from './ref_fonts.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, '..');
@@ -69,6 +70,17 @@ const FIXED_CFG = {
 };
 
 const LAYOUTS = ['hfixed', 'hscroll', 'vscroll'];
+
+// Roboto @font-face injection (see scripts/ref_fonts.mjs) — loaded once here
+// and used by runRecoverFloatHandTab below, so its button/chip/hint text
+// renders in the SAME glyphs the phone shows (Android resolves keyboard.
+// html's `"Inter",ui-sans-serif,system-ui,sans-serif` stack to Roboto,
+// same as the native painters' own Typeface calls) instead of headless
+// Linux Chromium's narrower DejaVu/Liberation fallback — see
+// ToolsTabFloat.kt/ToolsTabHand.kt's own render-parity notes for the
+// measured gap this closes. Every OTHER --tab mode in this file predates
+// this fix and is left alone, per the wave's house rules.
+const ROBOTO_FACES = loadRobotoFaces();
 
 // ── --tab clip ── Wave D / ToolsTabClip parity — same boot trick as the nav
 // parity run above (FIXED_CFG, portrait file:// URL, empty AndroidBridge
@@ -632,17 +644,43 @@ async function panelTabRectDump(page) {
         opacity: getComputedStyle(el).opacity,
         text: el.querySelector('.cpclip-ctext')?.textContent || null,
       })),
-      btns: Array.from(document.querySelectorAll('.cpclip-btn')).map((el) => ({
-        text: el.textContent,
-        primary: el.classList.contains('primary'),
-        rect: rectOf(el),
-      })),
-      chips: Array.from(document.querySelectorAll('.cpclip-chip')).map((el) => ({
-        text: el.textContent,
-        on: el.classList.contains('on'),
-        rect: rectOf(el),
-      })),
-      hint: document.querySelector('.cpempty-msg')?.textContent || null,
+      btns: Array.from(document.querySelectorAll('.cpclip-btn')).map((el) => {
+        const cs = getComputedStyle(el);
+        return {
+          text: el.textContent,
+          primary: el.classList.contains('primary'),
+          rect: rectOf(el),
+          fontSize: cs.fontSize,
+          fontWeight: cs.fontWeight,
+          padding: cs.padding,
+          borderRadius: cs.borderRadius,
+        };
+      }),
+      chips: Array.from(document.querySelectorAll('.cpclip-chip')).map((el) => {
+        const cs = getComputedStyle(el);
+        return {
+          text: el.textContent,
+          on: el.classList.contains('on'),
+          rect: rectOf(el),
+          fontSize: cs.fontSize,
+          fontWeight: cs.fontWeight,
+          padding: cs.padding,
+          borderRadius: cs.borderRadius,
+        };
+      }),
+      hint: (() => {
+        const el = document.querySelector('.cpempty-msg');
+        if (!el) return null;
+        const cs = getComputedStyle(el);
+        return {
+          text: el.textContent,
+          rect: rectOf(el),
+          fontSize: cs.fontSize,
+          maxWidth: cs.maxWidth,
+          parentPadding: getComputedStyle(el.parentElement).padding,
+          parentRect: rectOf(el.parentElement),
+        };
+      })(),
     };
   });
 }
@@ -701,6 +739,11 @@ async function runRecoverFloatHandTabBody(browser, tabId, spec) {
       id === 'float' ? { setFloatMode: () => 'ok', setFloatPreset() {} } :
       {};
   }, { id: tabId, samples: RECOVERY_SAMPLES });
+
+  // Inject BEFORE goto (addInitScript only takes effect on the navigation
+  // that follows it) — see scripts/ref_fonts.mjs's own doc for why this has
+  // to happen this early.
+  await injectRobotoFonts(page, ROBOTO_FACES);
 
   page.on('pageerror', (err) => console.error('[pageerror]', err.message));
 
