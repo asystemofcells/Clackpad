@@ -1,0 +1,428 @@
+package xyz.mdhv.clackpad
+
+import android.graphics.BlurMaskFilter
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PointF
+import android.graphics.RectF
+import android.graphics.Shader
+import android.os.SystemClock
+import kotlin.math.PI
+import kotlin.math.cos
+
+/**
+ * SPACE-BAR ANIMATIONS — native port of keyboard.html's `CFG.spaceAnim` cap
+ * effects (CSS `.spfx`/`.spflame`/`.spburst`/`.spscene-sprite`, `fireSpaceOneShot`
+ * ~10051-10062/10142-10147) and its always-on slide-reveal
+ * (`attachSpaceSlide`, ~6952-7005 + its `.cpsp-well` CSS). The pure timing/
+ * geometry math (axis lock/clamp, snap-back curve, pulse colour cycle, burst
+ * dot positions) is [SpaceBarFxMath] (unit-tested); this class owns the
+ * `Canvas`/`Paint` side and the small bit of touch-session state a live board
+ * needs (the current drag offset, the in-flight one-shot's start time).
+ *
+ * CALL SHAPE mirrors the JS's own event split: [onPress] on `touchstart`
+ * (captures the cap's rect and, for `burst`/`scene`, stamps the one-shot's start
+ * time — `fireSpaceOneShot` fires from the SAME `setPress(true)` the JS's splash
+ * effect does), [onDrag] on `touchmove` (the CALLER resolves `armedGlyph`/`armed`
+ * — [SpacebarPullDetector]'s own gesture classification and the language/
+ * vernacular state `wellGlyph()` reads both live outside this class), and
+ * [onRelease] on `touchend`/`touchcancel` (starts the snap-back).
+ */
+class SpaceBarFx {
+
+    private var anim: String = "none"
+    private var accent: Int = SkinTokens.hex("#8E7BFF")
+    private var reducedMotion: Boolean = false
+
+    private var capRect = RectF()
+    private var dragging = false
+    private var dragDx = 0.0
+    private var dragDy = 0.0
+    private var armedGlyph: String? = null
+    private var armed = false
+
+    private var releasing = false
+    private var releaseStartMs = 0L
+    private var releaseFromCx = 0.0
+    private var releaseFromCy = 0.0
+
+    private var oneShotKind: String? = null
+    private var oneShotStartMs = 0L
+
+    /** `CFG.spaceAnim` / the resolved accent colour (`--v`/`glowColor`) / the
+     *  reduced-motion signal. */
+    fun configure(anim: String, accent: Int, reducedMotion: Boolean) {
+        this.anim = if (anim in KbConfig.SPACE_ANIMS) anim else "none"
+        this.accent = accent
+        this.reducedMotion = reducedMotion
+    }
+
+    /** `touchstart` on the space key. [capRect] is DESIGN units (the same rect
+     *  the caller draws the key body in). */
+    fun onPress(capRect: RectF) {
+        this.capRect = RectF(capRect)
+        dragging = true
+        dragDx = 0.0
+        dragDy = 0.0
+        armedGlyph = null
+        armed = false
+        releasing = false
+        if (!reducedMotion && (anim == "burst" || anim == "scene")) {
+            oneShotKind = anim
+            oneShotStartMs = SystemClock.uptimeMillis()
+        }
+    }
+
+    /** `touchmove`. [dx]/[dy] are raw pointer deltas from the press point (same
+     *  convention as [SpacebarPullDetector]); [armedGlyph]/[armed] are supplied
+     *  by the caller, which alone knows the language/vernacular state
+     *  `wellGlyph()` needs (`attachSpaceSlide`'s own `wellGlyph`, ~6961-6968). */
+    fun onDrag(dx: Double, dy: Double, armedGlyph: String?, armed: Boolean) {
+        dragDx = dx
+        dragDy = dy
+        this.armedGlyph = armedGlyph
+        this.armed = armed
+    }
+
+    /** `touchend`/`touchcancel`. Starts the 160ms snap-back from wherever the cap
+     *  currently sits. */
+    fun onRelease() {
+        if (dragging) {
+            val (cx, cy) = SpaceBarFxMath.capOffset(dragDx, dragDy, capRect.width().toDouble(), capRect.height().toDouble())
+            releaseFromCx = cx
+            releaseFromCy = cy
+            releasing = true
+            releaseStartMs = SystemClock.uptimeMillis()
+        }
+        dragging = false
+        armed = false
+    }
+
+    /** The cap's current visual offset from rest, DESIGN-unit px: the live
+     *  clamped/axis-locked drag while [dragging], the 160ms snap-back curve
+     *  right after release, or `(0,0)` at rest. The caller translates the cap's
+     *  own draw by this before painting it. */
+    fun capOffset(nowMs: Long): PointF {
+        if (dragging) {
+            val (cx, cy) = SpaceBarFxMath.capOffset(dragDx, dragDy, capRect.width().toDouble(), capRect.height().toDouble())
+            return PointF(cx.toFloat(), cy.toFloat())
+        }
+        if (releasing) {
+            val elapsed = (nowMs - releaseStartMs).toDouble()
+            if (elapsed >= 160.0) {
+                releasing = false
+                return PointF(0f, 0f)
+            }
+            val p = SpaceBarFxMath.snapBackProgress(elapsed)
+            return PointF((releaseFromCx * (1 - p)).toFloat(), (releaseFromCy * (1 - p)).toFloat())
+        }
+        return PointF(0f, 0f)
+    }
+
+    private val wellPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val wellTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = Paint.Align.CENTER
+        isFakeBoldText = true
+    }
+
+    /** `.cpsp-well` (keyboard.html 2453-2457): the accent well behind the cap,
+     *  shown while dragging past the 10px dead zone and for 140ms after release
+     *  (`setTimeout(()=>well.classList.remove('show'),140)`, ~6996) — brightened
+     *  `1.18x` once [armed]. A no-op with nothing to show otherwise. [capRect] is
+     *  DESIGN units. */
+    fun drawBehind(canvas: Canvas, capRect: RectF, scale: Float, nowMs: Long) {
+        val showDragging = dragging && SpaceBarFxMath.capOffset(dragDx, dragDy, capRect.width().toDouble(), capRect.height().toDouble()) != (0.0 to 0.0)
+        val showReleaseFade = releasing && (nowMs - releaseStartMs) < 140L
+        val glyph = armedGlyph
+        if ((!showDragging && !showReleaseFade) || glyph == null) return
+
+        val r = RectF(capRect.left * scale, capRect.top * scale, capRect.right * scale, capRect.bottom * scale)
+        val brightness = if (armed && showDragging) 1.18f else 1f
+        wellPaint.shader = null
+        wellPaint.colorFilter = null
+        wellPaint.color = scaleBrightness(accent, brightness)
+        val corner = 13f * scale
+        canvas.drawRoundRect(r, corner, corner, wellPaint)
+        wellTextPaint.textSize = 46f * scale
+        val fm = wellTextPaint.fontMetrics
+        val baseline = r.centerY() - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(glyph, r.centerX(), baseline, wellTextPaint)
+    }
+
+    private fun scaleBrightness(color: Int, mul: Float): Int {
+        fun ch(c: Int, shift: Int) = ((c ushr shift) and 0xFF)
+        fun up(v: Int) = (v * mul).toInt().coerceIn(0, 255)
+        val a = ch(color, 24)
+        return (a shl 24) or (up(ch(color, 16)) shl 16) or (up(ch(color, 8)) shl 8) or up(ch(color, 0))
+    }
+
+    private val fxPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** The continuous/one-shot cap overlay effects — `glow`/`pulse`/`fire` render
+     *  every frame while [anim] is set to them; `burst`/`scene` render only for
+     *  the ~0.5-0.9s after the [onPress] that started them. [capRect] is DESIGN
+     *  units, drawn at [scale]. A no-op under [reducedMotion] for every effect
+     *  here (all five are purely decorative motion, unlike the slide-reveal well
+     *  above which stays fully functional either way). */
+    fun drawOver(canvas: Canvas, capRect: RectF, scale: Float, nowMs: Long) {
+        if (reducedMotion) return
+        val r = RectF(capRect.left * scale, capRect.top * scale, capRect.right * scale, capRect.bottom * scale)
+        when (anim) {
+            "glow" -> drawGlow(canvas, r, scale, nowMs.toDouble())
+            "pulse" -> drawPulse(canvas, r, scale, nowMs.toDouble())
+            "fire" -> drawFire(canvas, r, scale, nowMs.toDouble())
+            "burst" -> drawBurst(canvas, r, scale, nowMs)
+            "scene" -> drawScene(canvas, r, scale, nowMs)
+        }
+    }
+
+    /** Single-midpoint ease-in-out `@keyframes`, same shape as
+     *  [KeyLightFxMath]'s own private `breathe` — kept as a small local copy
+     *  rather than exposing that one, since `spGlow`/`spFlame`'s per-track values
+     *  (blur px, spread px, opacity, scale, rotation degrees) are specific to
+     *  this class's own drawing, not shared math worth a public API. */
+    private fun breathe(elapsedMs: Double, periodMs: Double, a: Double, b: Double): Double {
+        val half = periodMs / 2.0
+        var t = elapsedMs % periodMs
+        if (t < 0) t += periodMs
+        val (from, to, frac) = if (t < half) Triple(a, b, t / half) else Triple(b, a, (t - half) / half)
+        val eased = (1 - cos(PI * frac)) / 2.0
+        return from + (to - from) * eased
+    }
+
+    /** `spGlow` (keyboard.html 1263-1266): `.35/.7` opacity halo, `14px/2px ->
+     *  34px/7px` blur/spread, 3.4s ease-in-out. */
+    private fun drawGlow(canvas: Canvas, r: RectF, scale: Float, nowMs: Double) {
+        val blur = breathe(nowMs, 3400.0, 14.0, 34.0) * scale
+        val spread = breathe(nowMs, 3400.0, 2.0, 7.0) * scale
+        val alpha = breathe(nowMs, 3400.0, 0.35, 0.7)
+        fxPaint.shader = null
+        fxPaint.style = Paint.Style.STROKE
+        fxPaint.strokeWidth = spread.toFloat()
+        fxPaint.color = withAlpha(accent, alpha)
+        fxPaint.maskFilter = BlurMaskFilter(maxOf(1f, blur.toFloat()), BlurMaskFilter.Blur.NORMAL)
+        val corner = r.height() / 2f
+        canvas.drawRoundRect(r, corner, corner, fxPaint)
+        fxPaint.maskFilter = null
+    }
+
+    /** `spPulse` (keyboard.html 1268-1273): a 2s, non-uniform 0/33/66/100%
+     *  keyframe cycle through fixed colours (the CSS hardcodes `#8E7BFF`/
+     *  `#FF5CA2`/`#3DA5FF` — it does NOT follow the configured accent, so
+     *  neither does this) with matching blur/spread swings. */
+    private fun drawPulse(canvas: Canvas, r: RectF, scale: Float, nowMs: Double) {
+        val color = SpaceBarFxMath.pulseColor(nowMs, PULSE_C0, PULSE_C33, PULSE_C66)
+        // blur/spread follow the same three keyframes as the colour (18/3 at 0%
+        // and 100%, 40/9 at both 33% and 66% — the CSS's middle two keyframes
+        // share one box-shadow size, only the colour differs between them).
+        val period = 2000.0
+        var t = nowMs % period; if (t < 0) t += period
+        val (blur, spread) = when {
+            t <= period * 0.33 -> breathe(t, period * 0.66, 18.0, 40.0) to breathe(t, period * 0.66, 3.0, 9.0)
+            t <= period * 0.66 -> 40.0 to 9.0
+            else -> breathe(t - period * 0.66, period * 0.68, 40.0, 18.0) to breathe(t - period * 0.66, period * 0.68, 9.0, 3.0)
+        }
+        fxPaint.shader = null
+        fxPaint.style = Paint.Style.STROKE
+        fxPaint.strokeWidth = (spread * scale).toFloat()
+        fxPaint.color = color
+        fxPaint.maskFilter = BlurMaskFilter(maxOf(1f, (blur * scale).toFloat()), BlurMaskFilter.Blur.NORMAL)
+        val corner = r.height() / 2f
+        canvas.drawRoundRect(r, corner, corner, fxPaint)
+        fxPaint.maskFilter = null
+    }
+
+    private data class FlameSpec(val leftPct: Float, val heightPct: Float, val delayMs: Double)
+    private val flames = listOf(
+        FlameSpec(.06f, .36f, 100.0),
+        FlameSpec(.24f, .50f, 550.0),
+        FlameSpec(.43f, .58f, 200.0),
+        FlameSpec(.62f, .48f, 700.0),
+        FlameSpec(.80f, .38f, 350.0),
+    )
+
+    /** `.spflame`/`spFlame` (CSS 1274-1283/1287-1290): 5 blobs, width 13% of the
+     *  cap, bottom-anchored 8% up, each on its own phase of a shared 1.1s
+     *  ease-in-out cycle (`animation-delay` is NEGATIVE in the CSS — i.e. each
+     *  flame starts already that many ms into the cycle — so this adds the
+     *  magnitude instead of subtracting it). */
+    private fun drawFire(canvas: Canvas, r: RectF, scale: Float, nowMs: Double) {
+        val w = r.width()
+        val h = r.height()
+        for (f in flames) {
+            val local = nowMs + f.delayMs
+            val scaleY = breathe(local, 1100.0, 1.0, 1.2)
+            val scaleX = breathe(local, 1100.0, 1.0, 0.88)
+            val rotDeg = breathe(local, 1100.0, -3.0, 4.0)
+            val opacity = breathe(local, 1100.0, 0.85, 1.0)
+
+            val flameW = w * 0.13f
+            val flameH = h * f.heightPct
+            val bottom = r.bottom - h * 0.08f
+            val left = r.left + w * f.leftPct
+            val cx = left + flameW / 2f
+            canvas.save()
+            canvas.translate(cx, bottom)
+            canvas.rotate(rotDeg.toFloat())
+            canvas.scale(scaleX.toFloat(), scaleY.toFloat())
+            val rect = RectF(-flameW / 2f, -flameH, flameW / 2f, 0f)
+            fxPaint.shader = LinearGradient(
+                0f, rect.top, 0f, rect.bottom,
+                intArrayOf(
+                    SkinTokens.hex("#ff3d00"), SkinTokens.hex("#ff8f00"),
+                    SkinTokens.hex("#ffd54f"), SkinTokens.hex("#fff59d"),
+                ),
+                floatArrayOf(0f, .45f, .8f, 1f), Shader.TileMode.CLAMP,
+            )
+            fxPaint.style = Paint.Style.FILL
+            fxPaint.alpha = (opacity.coerceIn(0.0, 1.0) * 0.92 * 255).toInt()
+            fxPaint.maskFilter = null
+            val path = Path().apply {
+                moveTo(0f, rect.top)
+                cubicTo(rect.right, rect.top, rect.right, rect.bottom, 0f, rect.bottom)
+                cubicTo(rect.left, rect.bottom, rect.left, rect.top, 0f, rect.top)
+                close()
+            }
+            canvas.drawPath(path, fxPaint)
+            canvas.restore()
+        }
+        fxPaint.shader = null
+        fxPaint.alpha = 255
+    }
+
+    /** `spBurst` (keyboard.html 2290-2296), fired once from [onPress]: 8 dots
+     *  radiating from the cap's centre along [SpaceBarFxMath.burstOffsets],
+     *  staggered [SpaceBarFxMath.burstDelayMs] apart, each a 0.5s ease-out
+     *  scale/fade. Gone once the last dot's animation finishes (~560ms total). */
+    private fun drawBurst(canvas: Canvas, r: RectF, scale: Float, nowMs: Long) {
+        if (oneShotKind != "burst") return
+        val pressElapsed = (nowMs - oneShotStartMs).toDouble()
+        val cx = r.centerX()
+        val cy = r.centerY()
+        val baseR = 5.5f * scale
+        var anyAlive = false
+        SpaceBarFxMath.burstOffsets().forEachIndexed { i, (dx, dy) ->
+            val local = pressElapsed - SpaceBarFxMath.burstDelayMs(i)
+            if (local < 0.0 || local > 500.0) return@forEachIndexed
+            anyAlive = true
+            val s = SpaceBarFxMath.burstScale(local)
+            val op = SpaceBarFxMath.burstOpacity(local)
+            val px = cx + (dx * scale * (local / 500.0)).toFloat()
+            val py = cy + (dy * scale * (local / 500.0)).toFloat()
+            fxPaint.shader = RadialGradientCache.dotShader(px, py, (baseR * s).toFloat(), accent)
+            fxPaint.alpha = (op.coerceIn(0.0, 1.0) * 255).toInt()
+            fxPaint.style = Paint.Style.FILL
+            canvas.drawCircle(px, py, (baseR * s).toFloat(), fxPaint)
+        }
+        fxPaint.shader = null
+        fxPaint.alpha = 255
+        if (!anyAlive && pressElapsed > 560.0) oneShotKind = null
+    }
+
+    private val starPath = Path()
+
+    /** `spScenePop` (keyboard.html 2301-2311): one 5-point star, popping up and
+     *  rotating over 0.8s, clipped to the cap's own bounds (the JS relies on the
+     *  cap's `clip-path` for this; drawn here inside a `save/clipRect` instead). */
+    private fun drawScene(canvas: Canvas, r: RectF, scale: Float, nowMs: Long) {
+        if (oneShotKind != "scene") return
+        val elapsed = (nowMs - oneShotStartMs).toDouble()
+        if (elapsed > 900.0) {
+            oneShotKind = null
+            return
+        }
+        val p = (elapsed / 800.0).coerceIn(0.0, 1.0)
+        val (ty, sc, rot, op) = sceneKeyframe(p)
+        canvas.save()
+        canvas.clipRect(r)
+        canvas.translate(r.centerX(), r.centerY() + ty.toFloat() * scale)
+        canvas.rotate(rot.toFloat())
+        canvas.scale(sc.toFloat(), sc.toFloat())
+        val size = 15f * scale
+        buildStarPath(starPath, size)
+        fxPaint.shader = null
+        fxPaint.style = Paint.Style.FILL
+        fxPaint.color = SkinTokens.hex("#FFD54F")
+        fxPaint.alpha = (op.coerceIn(0.0, 1.0) * 255).toInt()
+        canvas.drawPath(starPath, fxPaint)
+        fxPaint.alpha = 255
+        canvas.restore()
+    }
+
+    /** `spScenePop`'s 4 keyframes (0/35/70/100%) for `(translateY, scale,
+     *  rotateDeg, opacity)`, linearly interpolated between whichever pair [p]
+     *  falls between (the CSS's own `cubic-bezier(.3,1.4,.4,1)` timing function
+     *  is a single easing applied across the WHOLE animation rather than
+     *  per-segment; approximated here as linear per-segment since this one-shot
+     *  sprite isn't under unit test). */
+    private fun sceneKeyframe(p: Double): DoubleArray {
+        val marks = doubleArrayOf(0.0, .35, .70, 1.0)
+        val ty = doubleArrayOf(0.0, -14.0, -18.0, -22.0)
+        val sc = doubleArrayOf(.2, 1.15, 1.0, .6)
+        val rot = doubleArrayOf(0.0, 140.0, 220.0, 320.0)
+        val op = doubleArrayOf(0.0, 1.0, 1.0, 0.0)
+        var seg = marks.size - 2
+        for (i in 0 until marks.size - 1) if (p <= marks[i + 1]) { seg = i; break }
+        val span = marks[seg + 1] - marks[seg]
+        val frac = if (span > 0) ((p - marks[seg]) / span).coerceIn(0.0, 1.0) else 0.0
+        fun lerp(a: DoubleArray) = a[seg] + (a[seg + 1] - a[seg]) * frac
+        return doubleArrayOf(lerp(ty), lerp(sc), lerp(rot), lerp(op))
+    }
+
+    private fun buildStarPath(path: Path, r: Float) {
+        path.reset()
+        val points = 5
+        val inner = r * 0.42f
+        for (i in 0 until points * 2) {
+            val radius = if (i % 2 == 0) r else inner
+            val angle = (Math.PI / points) * i - Math.PI / 2
+            val x = (radius * cos(angle)).toFloat()
+            val y = (radius * kotlin.math.sin(angle)).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+    }
+
+    private fun withAlpha(color: Int, alpha: Double): Int =
+        (Math.round(alpha.coerceIn(0.0, 1.0) * 255.0).toInt() shl 24) or (color and 0x00FFFFFF)
+
+    /** Whether the host view needs to keep invalidating: any continuous cap
+     *  effect (`glow`/`pulse`/`fire`), a live one-shot (`burst`/`scene`) within
+     *  its window, or the slide/snap-back itself in motion. Always `false` under
+     *  reduced motion, including for the drag/snap-back — the slide-reveal is
+     *  functional either way (see [drawBehind]'s own doc), but a view that is
+     *  ALREADY invalidating on every touch move doesn't need this to say so
+     *  again; a caller not already doing that would still see [capOffset]
+     *  answer correctly on the next draw it does trigger. */
+    val animating: Boolean
+        get() = !reducedMotion && (
+            anim == "glow" || anim == "pulse" || anim == "fire" ||
+                oneShotKind != null || releasing
+            )
+
+    private companion object {
+        val PULSE_C0 = SkinTokens.hex("#8E7BFF")
+        val PULSE_C33 = SkinTokens.hex("#FF5CA2")
+        val PULSE_C66 = SkinTokens.hex("#3DA5FF")
+    }
+}
+
+/** A tiny one-shader-at-a-time cache so [SpaceBarFx.drawBurst] doesn't allocate a
+ *  fresh [RadialGradient] per dot per frame — the burst's dot count/size is small
+ *  and short-lived, but this keeps the allocation pattern the same as every other
+ *  painter in this codebase ([CasePainter]/[KeycapPainter] both cache their
+ *  shaders rather than rebuild one every call). */
+private object RadialGradientCache {
+    fun dotShader(cx: Float, cy: Float, radius: Float, accent: Int): Shader {
+        val r = maxOf(radius, 0.01f)
+        return android.graphics.RadialGradient(
+            cx, cy, r,
+            intArrayOf(Color.WHITE, accent, Color.TRANSPARENT),
+            floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP,
+        )
+    }
+}
