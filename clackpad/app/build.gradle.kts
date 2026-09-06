@@ -197,6 +197,15 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    // Inline autofill suggestions (native keyboard path only, API 30+ — see
+    // HorizKeebService.onCreateInlineSuggestionsRequest/onInlineSuggestionsResponse
+    // and InlineSuggestionStrip.kt). Without accepting inline suggestions, Android
+    // falls back to its own floating autofill dropdown drawn OVER the IME (the
+    // reported "stuck rounded rectangle" showing a contact name) because this IME
+    // never told the platform it can render them itself. InlinePresentationSpec/
+    // InlineSuggestionsRequest/UiVersions/InlineSuggestionUi all live in this
+    // artifact, not in core-ktx or the platform SDK jar alone.
+    implementation("androidx.autofill:autofill:1.1.0")
     // HEALTH-RECOVERY H3 — the shared crash-recovery screen. Zero-dependency, plain
     // android.widget (no Compose, no Material), so it adds no UI stack of its own —
     // that independence is why an app forbidden from depending on Hyle can take it.

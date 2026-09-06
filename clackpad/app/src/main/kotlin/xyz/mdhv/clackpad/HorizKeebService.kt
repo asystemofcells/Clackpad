@@ -9,8 +9,13 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.drawable.Icon
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -19,12 +24,15 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
 import android.inputmethodservice.InputMethodService
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import android.util.Size
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -32,6 +40,8 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -40,6 +50,11 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
+import android.widget.inline.InlinePresentationSpec
+import androidx.autofill.inline.UiVersions
+import androidx.autofill.inline.common.TextViewStyle
+import androidx.autofill.inline.common.ViewStyle
+import androidx.autofill.inline.v1.InlineSuggestionUi
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -3769,6 +3784,11 @@ class HorizKeebService : InputMethodService() {
      *  is showing. Mutually exclusive with [usingFallback]. */
     private var usingNative = false
     private var nativeView: NativeKeyboardView? = null
+    /** Inline-autofill chip strip, overlaid on the native ribbon band — see
+     *  the "Inline autofill suggestions" section below [activateNativeKeyboard].
+     *  Null until the native keyboard has been activated at least once;
+     *  never touched at all on the WebView/lifeboat path. */
+    private var inlineSuggestionStrip: InlineSuggestionStrip? = null
     /** Bumped per suggestion request so a slow lookup can never overwrite the
      *  strip with results for a prefix the user has already typed past. */
     private var nativeSuggestGen = 0
@@ -3812,6 +3832,7 @@ class HorizKeebService : InputMethodService() {
             lastSelfEditMs = System.currentTimeMillis()
             emitCharToField(ch)
             InputLatencyProbe.onCommit("native")
+            clearInlineSuggestions()   // the user typed past whatever autofill offered
             clearAuthored()
         }
         override fun onBackspace() {
@@ -3835,6 +3856,7 @@ class HorizKeebService : InputMethodService() {
             ic.commitText("$word ", 1)
             ic.endBatchEdit()
             InputLatencyProbe.onCommit("native")
+            clearInlineSuggestions()
             clearAuthored()
         }
         override fun onPrefixChanged(prefix: String) {
@@ -3974,12 +3996,130 @@ class HorizKeebService : InputMethodService() {
         view.onFieldStart()
         c.addView(view, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // Inline autofill chips render INSIDE the ribbon, not as the platform's
+        // own floating dropdown (see the Inline autofill section below) — the
+        // strip has to be a sibling ON TOP of the native view, added after it,
+        // sized/positioned to the ribbon band each time that band's height
+        // might have changed (colorway/sugg_size prefs, screen rotation, …).
+        val strip = inlineSuggestionStrip ?: InlineSuggestionStrip(this).also { inlineSuggestionStrip = it }
+        (strip.parent as? ViewGroup)?.removeView(strip)
+        c.addView(strip, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, view.ribbonHeightPx(), Gravity.TOP))
+        strip.clear()   // a fresh view/field has nothing to show yet
         builtLandscape = isLandscape()
         // Pay the ~119k-word dictionary read now, off the main thread, so the
         // very first typed letter doesn't wait on an asset load.
         runCatching { nativeSuggestExecutor().execute { NativeSuggest.ensureLoaded(this) } }
         applyWindowGeometry()
         handler.post { applyWindowGeometry() }
+    }
+
+    // ──────────────────────────────────────────────
+    // Inline autofill suggestions (native keyboard only, API 30+)
+    // ──────────────────────────────────────────────
+    // WHY: without an IME accepting inline suggestions, Android renders
+    // autofill's OWN floating dropdown on top of the keyboard window instead —
+    // the reported "stuck rounded rectangle" showing a contact/password
+    // suggestion that never goes away on its own, because nothing ever told
+    // the platform this IME can render them itself. Accepting the request and
+    // rendering the chips inside [inlineSuggestionStrip] (laid directly over
+    // the native ribbon — see [activateNativeKeyboard]) replaces that floating
+    // dropdown with chips that look like part of the keyboard.
+    //
+    // WebView/lifeboat path is UNTOUCHED: gated on [usingNative] (the
+    // "native_keyboard" pref), so with that pref off this returns null exactly
+    // like an IME that never overrode these methods at all — Android falls
+    // straight back to its own dropdown, i.e. today's behaviour, unchanged.
+
+    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        if (!usingNative) return null
+        val view = nativeView ?: return null
+        return runCatching {
+            val heightPx = view.ribbonHeightPx().coerceAtLeast(1)
+            // Sizing math lives in InlineChipSizing (Android-free, unit-tested)
+            // rather than inline here — this method itself can only run under
+            // Robolectric (resources, prefs(), the real platform inline-
+            // suggestion classes), so the arithmetic needed a pure home to be
+            // testable at all.
+            val minWidthPx = InlineChipSizing.minWidthPx(heightPx)
+            val maxWidthPx = InlineChipSizing.maxWidthPx(heightPx, resources.displayMetrics.widthPixels)
+            val cornerRadiusPx = InlineChipSizing.cornerRadiusPx(heightPx)
+            val tokens = SkinTokens.case(prefs().getString("colorway", "black") ?: "black")
+            val chipStyle = ViewStyle.Builder()
+                .setBackground(chipBackgroundIcon(tokens.qgMat, cornerRadiusPx))
+                .setPadding(heightPx / 4, 0, heightPx / 4, 0)
+                .build()
+            val titleStyle = TextViewStyle.Builder()
+                .setTextColor(tokens.qgMatInk)
+                .setTextSize(TypedValue.COMPLEX_UNIT_PX, view.ribbonTextPx())
+                .build()
+            val style = InlineSuggestionUi.newStyleBuilder()
+                .setChipStyle(chipStyle)
+                .setTitleStyle(titleStyle)
+                .build()
+            val stylesBundle = UiVersions.newStylesBuilder().addStyle(style).build()
+            val spec = InlinePresentationSpec.Builder(
+                Size(minWidthPx, heightPx), Size(maxWidthPx, heightPx)
+            ).setStyle(stylesBundle).build()
+            InlineSuggestionsRequest.Builder(listOf(spec)).setMaxSuggestionCount(3).build()
+        }.onFailure {
+            android.util.Log.e("Clackpad", "onCreateInlineSuggestionsRequest failed", it)
+        }.getOrNull()
+    }
+
+    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        if (!usingNative) return false
+        val strip = inlineSuggestionStrip ?: return false
+        val suggestions = response.inlineSuggestions.take(3)
+        if (suggestions.isEmpty()) { strip.clear(); return true }
+        val heightPx = nativeView?.ribbonHeightPx()?.coerceAtLeast(1) ?: return false
+        val size = Size(InlineChipSizing.minWidthPx(heightPx), heightPx)
+        // Each chip inflates asynchronously and may land out of order; index
+        // into a fixed-size array and re-push the whole (nulls-filtered) list
+        // to the strip every time one more arrives, rather than juggling a
+        // separate "how many are left" counter.
+        val chips = arrayOfNulls<View>(suggestions.size)
+        suggestions.forEachIndexed { i, suggestion ->
+            runCatching {
+                suggestion.inflate(this, size, mainExecutor) { inflated ->
+                    chips[i] = inflated
+                    strip.setChips(chips.filterNotNull())
+                }
+            }.onFailure { android.util.Log.e("Clackpad", "InlineSuggestion.inflate failed", it) }
+        }
+        return true
+    }
+
+    /** Drop whatever inline-autofill chips are currently showing. Called
+     *  wherever their content goes stale: a fresh field ([onStartInputView]),
+     *  leaving one ([onFinishInputView]), a native character actually
+     *  committed ([nativeListener]'s onChar/onSuggestionPicked — the same spot
+     *  [InputLatencyProbe.onCommit] fires from), and rebuilding the native
+     *  view ([activateNativeKeyboard], which also re-clears via `strip.clear()`
+     *  directly since the strip itself may be brand new there). No-op (and
+     *  cheap) when nothing is showing or the native keyboard isn't active. */
+    private fun clearInlineSuggestions() {
+        inlineSuggestionStrip?.clear()
+    }
+
+    /** A small solid rounded-rect bitmap, wrapped as an [Icon], used as the
+     *  inline-suggestion chip's background — [ViewStyle.Builder.setBackground]
+     *  takes an Icon, not a colour or a Drawable resource, and there is no
+     *  stock "rounded rect, any colour" drawable to hand it: the OS stretches
+     *  this to fill whatever size the chip actually renders at, so exact
+     *  corner roundness varies slightly with chip width — acceptable for a
+     *  small UI chip, not worth a real 9-patch for. */
+    private fun chipBackgroundIcon(color: Int, cornerRadiusPx: Float): Icon {
+        val w = 240
+        val h = 120
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        val r = cornerRadiusPx.coerceIn(0f, h / 2f)
+        canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, paint)
+        return Icon.createWithBitmap(bmp)
     }
 
     // ──────────────────────────────────────────────
@@ -6177,6 +6317,11 @@ class HorizKeebService : InputMethodService() {
         // in-memory latch), not one per field focus, and to its own three-key
         // prefs file rather than clackpad_prefs. Never throws.
         KeyboardPostMortem.markKeyboardOnScreen(this)
+        // A fresh field means whatever inline-autofill chips were showing for
+        // the PREVIOUS field no longer apply — a new onCreateInlineSuggestionsRequest/
+        // onInlineSuggestionsResponse round trip for this field will repopulate
+        // the strip if this field also gets an offer.
+        clearInlineSuggestions()
         // A fresh field focus means the user is back to typing — any earlier
         // manual collapse no longer applies.
         userCollapsedKeyboard = false
@@ -6591,6 +6736,7 @@ class HorizKeebService : InputMethodService() {
         stopJoyRepeat()
         stopAmbientGlyph()
         maybeReassertPerpetual()
+        clearInlineSuggestions()
         runCatching { InputLatencyProbe.persist(prefs()) }
     }
 

@@ -64,3 +64,80 @@ class WordPrefixRulesTest {
         assertEquals("ab", WordPrefixRules.append("a", "B"))
     }
 }
+
+/**
+ * Android-free unit test for [WordPrefixRules.sentenceStartArmed] — the exact
+ * port of keyboard.html's `checkAutoCap` arming test (~9223):
+ * `t.length===0||/[.!?]["')\]]?\s+$/.test(t)||/\n$/.test(t)`.
+ *
+ * The regression this guards: the pre-port Kotlin only ever tested
+ * `endsWith(". ")`/`("! ")`/`("? ")`/`"\n"` — a single ASCII space, nothing
+ * else. That misses a closing quote/bracket after the punctuation ('Hi!" '),
+ * any other whitespace (a tab, two spaces), and the compound case of both at
+ * once ('ok?) '). This test computes each case exactly the way the JS regex
+ * would, so a fix that quietly narrows the rule back down fails loudly here.
+ */
+class SentenceStartArmedTest {
+
+    @Test
+    fun `empty buffer is armed -- start of field or right after Enter`() {
+        assertEquals(true, WordPrefixRules.sentenceStartArmed(""))
+    }
+
+    @Test
+    fun `terminal punctuation plus a single space arms`() {
+        assertEquals(true, WordPrefixRules.sentenceStartArmed("Hello. "))
+        assertEquals(true, WordPrefixRules.sentenceStartArmed("Wait! "))
+        assertEquals(true, WordPrefixRules.sentenceStartArmed("Really? "))
+    }
+
+    @Test
+    fun `more than one trailing whitespace char still arms -- not just a lone space`() {
+        assertEquals(true, WordPrefixRules.sentenceStartArmed("Hello.  "))
+    }
+
+    @Test
+    fun `a closing quote between the punctuation and the whitespace still arms`() {
+        assertEquals(true, WordPrefixRules.sentenceStartArmed("Hi!\" "))
+    }
+
+    @Test
+    fun `a closing paren between the punctuation and the whitespace still arms`() {
+        assertEquals(true, WordPrefixRules.sentenceStartArmed("ok?) "))
+    }
+
+    @Test
+    fun `a tab counts as the required whitespace, not just an ASCII space`() {
+        assertEquals(true, WordPrefixRules.sentenceStartArmed("done.\t"))
+    }
+
+    @Test
+    fun `a bare trailing newline arms even with no punctuation before it`() {
+        assertEquals(true, WordPrefixRules.sentenceStartArmed("x\n"))
+    }
+
+    @Test
+    fun `terminal punctuation with nothing after it does not arm -- no trailing whitespace yet`() {
+        assertEquals(false, WordPrefixRules.sentenceStartArmed("Hello."))
+    }
+
+    @Test
+    fun `an abbreviation's period followed by a space DOES arm -- the JS regex has no abbreviation exception`() {
+        // Deliberately the "gotcha" case: "e.g. " looks like it should stay
+        // mid-sentence, but keyboard.html's regex is naive punctuation
+        // matching with no dictionary of abbreviations, so upstream arms here
+        // too. Porting this any more cleverly than the JS would be a behaviour
+        // change, not a fix.
+        assertEquals(true, WordPrefixRules.sentenceStartArmed("e.g. "))
+    }
+
+    @Test
+    fun `a plain trailing space with no punctuation before it does not arm`() {
+        assertEquals(false, WordPrefixRules.sentenceStartArmed("Hello "))
+    }
+
+    @Test
+    fun `punctuation mid-string with more text typed after it does not arm`() {
+        assertEquals(false, WordPrefixRules.sentenceStartArmed("a. b"))
+    }
+}

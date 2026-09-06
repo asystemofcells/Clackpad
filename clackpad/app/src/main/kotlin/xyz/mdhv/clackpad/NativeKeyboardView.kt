@@ -146,6 +146,34 @@ object WordPrefixRules {
      *  decided this does NOT break the word (see [ch]'s `breaksWord` at the
      *  call site) — this only ever runs for "keep building the same word". */
     fun append(prefix: String, ch: String): String = prefix + ch.lowercase()
+
+    /** `[.!?]["')\]]?\s+\z` — matched against the FULL trailing text with a
+     *  true end-of-input anchor (`\z`, not `$`: Java/Kotlin's `$` matches
+     *  before a trailing line terminator, which JS's un-flagged `$` does not —
+     *  using `$` here would silently diverge from keyboard.html on a tail
+     *  ending in "...\n" with nothing else after it). */
+    private val SENTENCE_END = Regex("[.!?][\"')\\]]?\\s+\\z")
+
+    /**
+     * Port of keyboard.html's `checkAutoCap` arming test (~9223,
+     * `t.length===0||/[.!?]["')\]]?\s+$/.test(t)||/\n$/.test(t)`): the typed
+     * buffer is empty, OR ends in terminal punctuation (optionally followed by
+     * one closing quote/bracket) then one-or-more whitespace characters of any
+     * kind, OR simply ends in a newline (a bare `\n` — e.g. Enter continuing a
+     * bullet list — arms it even with no punctuation before it, which is why
+     * this is a second, independent `||` arm rather than folded into the
+     * regex above).
+     *
+     * [tail] must be the FULL text run this call cares about, not truncated —
+     * an arbitrarily long run of trailing whitespace (rare, but "sentence.   "
+     * with several spaces is legal input) still has to find the punctuation
+     * before it, exactly like JS's unbounded `typedBuffer` does.
+     */
+    fun sentenceStartArmed(tail: CharSequence): Boolean {
+        if (tail.isEmpty()) return true
+        if (tail[tail.length - 1] == '\n') return true
+        return SENTENCE_END.containsMatchIn(tail)
+    }
 }
 
 /**
@@ -281,6 +309,12 @@ class NativeKeyboardView @JvmOverloads constructor(
         /** keyboard.html DEL_MAX — the runaway backstop. */
         const val DEL_MAX = 300
 
+        /** [tail]'s cap: terminal punctuation (1) + optional closing quote/
+         *  bracket (1) + a run of trailing whitespace generous enough that a
+         *  human mashing the spacebar a few extra times doesn't push the
+         *  punctuation out of the window (see [WordPrefixRules.sentenceStartArmed]). */
+        const val TAIL_MAX = 16
+
         const val SHIFT_OFF = 0
         const val SHIFT_ON = 1
         const val SHIFT_LOCKED = 2
@@ -311,7 +345,11 @@ class NativeKeyboardView @JvmOverloads constructor(
     private var prefix = ""
     /** Last few committed characters, for sentence auto-capitalisation. Never
      *  read back from the field (that would be an IPC round trip per keystroke);
-     *  the host re-syncs it on every field start. */
+     *  the host re-syncs it on every field start. Bounded to [TAIL_MAX] rather
+     *  than kept unbounded like keyboard.html's `typedBuffer` — long enough to
+     *  hold "punctuation + closing quote/bracket + a generous run of trailing
+     *  whitespace" for [WordPrefixRules.sentenceStartArmed] without the string
+     *  growing for the life of the field. */
     private var tail = ""
 
     private val pointerKeys = SparseIntArray()
@@ -615,6 +653,21 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /** The prefix this view believes is being typed (what a suggestion replaces). */
     fun currentPrefix(): String = prefix
+
+    /** The suggestion ribbon's current on-screen height, in pixels — the same
+     *  band [onStripDown]/[onStripUp] hit-test against (`yd < geometry.suggH`,
+     *  a DESIGN-unit comparison), converted through this view's own [scale].
+     *  Exposed only so the host can lay an inline-autofill-suggestion overlay
+     *  exactly over the ribbon band (see HorizKeebService's
+     *  onCreateInlineSuggestionsRequest/onInlineSuggestionsResponse) — nothing
+     *  inside this view reads it. */
+    fun ribbonHeightPx(): Int = Math.round(geometry.suggH * scale)
+
+    /** The suggestion ribbon's current glyph size, in pixels — the same
+     *  `SUGG_FONT_PX * suggSizeVal` every ribbon label is drawn with
+     *  ([drawSuggestionStrip]), scaled the same way. Exposed for the same
+     *  reason as [ribbonHeightPx]. */
+    fun ribbonTextPx(): Float = SUGG_FONT_PX * suggSizeVal * scale
 
     /**
      * TEST-ONLY: flips the ?123 symbol/number layer on or off exactly like a
@@ -1360,6 +1413,10 @@ class NativeKeyboardView @JvmOverloads constructor(
                 stopDelRepeat()
             }
             PortraitKeyPlan.Kind.ENTER -> {
+                // Enter closes whatever word was mid-flight too — fix a lone
+                // "i" BEFORE the newline goes out, same ordering as every
+                // other word-close site (see [fixLoneI]).
+                fixLoneI()
                 listener?.onEnter()
                 prefix = ""; tail = "\n"
                 autoCapFromTail()
@@ -1427,12 +1484,18 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /** Emit one character and keep the word/auto-cap bookkeeping honest. */
     private fun commit(ch: String, breaksWord: Boolean, digit: Boolean = false) {
+        // keyboard.html calls fixLoneI() BEFORE committing the char that closes
+        // the word (~8964/8977/9104/9384) — the field still has the "i" as the
+        // last-committed char at this point, which is what makes a single
+        // backspace+recommit correct instead of eating the char we're about to
+        // send.
+        if (breaksWord || digit) fixLoneI()
         listener?.onChar(ch)
         // A one-shot shift is spent by ANY character this produces — including
         // one a long press produced, which is why this lives here and not in
         // fireKey's tap path.
         if (shiftState == SHIFT_ON) { shiftState = SHIFT_OFF; syncFunctionRowState() }
-        tail = (tail + ch).takeLast(3)
+        tail = (tail + ch).takeLast(TAIL_MAX)
         if (breaksWord || digit) {
             if (prefix.isNotEmpty()) { prefix = ""; listener?.onPrefixChanged("") }
             autoCapFromTail()
@@ -1452,6 +1515,31 @@ class NativeKeyboardView @JvmOverloads constructor(
     }
 
     /**
+     * Port of keyboard.html's `fixLoneI` (~9262): the word about to be closed
+     * (space, punctuation/digit, or Enter — see every call site) is exactly
+     * "i" typed on its own — replace it with "I". [prefix] is this view's
+     * `curWord` equivalent and is ALWAYS lowercase (see [WordPrefixRules]), so
+     * this can't tell a plain "i" from a shift-typed "I" any more than the JS
+     * can — recommitting "I" over an already-correct "I" is a harmless no-op,
+     * exactly like upstream.
+     *
+     * Deliberately NOT wired into suggestion-accept ([onStripUp]): a picked
+     * suggestion already deletes the whole prefix and commits its own
+     * replacement text (see [NativeKeyboardListener.onSuggestionPicked]), so
+     * there is no lone "i" left in the field to fix by the time that runs —
+     * keyboard.html has no fixLoneI() call on its suggestion-accept path
+     * either, for the same reason.
+     */
+    private fun fixLoneI() {
+        if (!autocap || prefix != "i") return
+        listener?.onBackspace()
+        listener?.onChar("I")
+        // Keep this view's own mirror in sync with what the field now has —
+        // no round trip needed, we know exactly what we just told the host to do.
+        if (tail.isNotEmpty()) tail = tail.dropLast(1) + "I"
+    }
+
+    /**
      * Sentence auto-capitalisation, derived only from what THIS view has typed —
      * never from a getTextBeforeCursor round trip, which on the hot path would
      * cost a synchronous IPC per keystroke (see the PERF note on
@@ -1460,8 +1548,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      */
     private fun autoCapFromTail() {
         if (!autocap || shiftState == SHIFT_LOCKED) return
-        val armed = tail.isEmpty() || tail.endsWith("\n") ||
-            tail.endsWith(". ") || tail.endsWith("! ") || tail.endsWith("? ")
+        val armed = WordPrefixRules.sentenceStartArmed(tail)
         val want = if (armed) SHIFT_ON else SHIFT_OFF
         if (want != shiftState) { shiftState = want; syncFunctionRowState(); invalidate() }
     }
