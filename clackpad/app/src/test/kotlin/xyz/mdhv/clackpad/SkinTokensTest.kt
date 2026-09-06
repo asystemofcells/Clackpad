@@ -1,6 +1,7 @@
 package xyz.mdhv.clackpad
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
@@ -150,6 +151,41 @@ class SkinTokensTest {
     fun gradientLine0DegOn100x50() {
         // 0deg ("to top"): straight vertical line up the centre.
         assertVec(floatArrayOf(50f, 50f, 50f, 0f), SkinTokens.cssGradientLine(100f, 50f, 0f))
+    }
+
+    /**
+     * P2: soft's dark facet uses 97deg on left-hand keys / 263deg on right-hand
+     * keys — the task brief calls these "nearly VERTICAL band structure[s]
+     * tilted only 7 degrees", which describes the visible iso-colour bands
+     * (perpendicular to the gradient LINE), not the gradient line itself. The
+     * gradient line for a near-90/270deg angle is correctly near-HORIZONTAL
+     * (mostly dx, small dy) — that is exactly what makes the resulting colour
+     * bands read as near-vertical. Pins the [SkinTokens.cssGradientLine]
+     * direction vector against the CSS spec's own sin/-cos formula so a
+     * future change can't silently flip which axis dominates.
+     */
+    @Test
+    fun gradientLine97DegDirectionIsNearlyHorizontal() {
+        val (x0, y0, x1, y1) = SkinTokens.cssGradientLine(151f, 130f, 97f)
+        val dx = x1 - x0
+        val dy = y1 - y0
+        val rad = Math.toRadians(97.0)
+        val expectedDx = Math.sin(rad)
+        val expectedDy = -Math.cos(rad)
+        // Direction ratio dy/dx must match sin/-cos's ratio (near-horizontal: |dx| >> |dy|).
+        assertEquals(expectedDy / expectedDx, (dy / dx).toDouble(), 1e-3)
+        assertTrue("97deg gradient line should be mostly horizontal (|dx|>|dy|)", Math.abs(dx) > Math.abs(dy) * 5)
+    }
+
+    @Test
+    fun gradientLine263DegMirrors97Deg() {
+        // .r keys use 263deg — the mirror of 97deg (263 = 360-97) around the vertical
+        // axis: same near-horizontal magnitude, opposite horizontal direction.
+        val w = 151f; val h = 130f
+        val (x0a, y0a, x1a, y1a) = SkinTokens.cssGradientLine(w, h, 97f)
+        val (x0b, y0b, x1b, y1b) = SkinTokens.cssGradientLine(w, h, 263f)
+        assertEquals((x1a - x0a).toDouble(), -(x1b - x0b).toDouble(), 1e-3)
+        assertEquals((y1a - y0a).toDouble(), (y1b - y0b).toDouble(), 1e-3)
     }
 
     private operator fun FloatArray.component1() = this[0]

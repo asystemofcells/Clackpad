@@ -32,5 +32,4 @@ data class SkinTheme(
     val railShape: String = "round",             // CFG.railShape — round | flat
     val capsColor: Int = 0xFF3DA5FF.toInt(),    // CFG.capsColor — caps-lock LED colour
     val chinLabel: String = "BALIGA",            // chinLabel() — fixed, uppercased at draw time
-    val chinWatermark: Boolean = true            // !CFG.proUnlocked → draw 'mdhv.xyz' instead of chinLabel
 )

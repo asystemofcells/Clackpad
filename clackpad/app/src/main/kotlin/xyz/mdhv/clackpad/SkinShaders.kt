@@ -63,7 +63,24 @@ object SkinShaders {
         return gradient
     }
 
-    /** Configures `paint`'s shader/color for `fill` on `rect` and returns it. */
+    /**
+     * Configures `paint`'s shader/color for `fill` on `rect` and returns it.
+     *
+     * P1 ROOT CAUSE: Android's `Paint.setColor(int)` sets BOTH the paint's RGB
+     * (ignored once a shader is attached) AND its alpha channel — and that
+     * paint-level alpha is then multiplied over the SHADER's own per-pixel
+     * alpha at draw time, exactly like `Paint.setAlpha()` would be. The old
+     * code here set `paint.color` from the gradient's LAST stop purely as a
+     * no-shader fallback, never noticing that stop's alpha silently became a
+     * second, paint-wide alpha multiplier on top of the shader it had JUST
+     * attached. Every CSS gradient here that fades "to transparent" (soft's
+     * dome-sheen/specular/top-gloss bloom layers, jellybean's pillow dome,
+     * candy/jelly/stone's inset highlights via the same helper, …) ends its
+     * stop list at alpha 0 or near it — so the entire gradient layer, not
+     * just its faded edge, was being rendered at that stop's alpha and often
+     * came out completely invisible. Force the paint's own alpha to fully
+     * opaque whenever a shader carries the real per-pixel alpha itself.
+     */
     fun paintFor(rect: RectF, fill: Fill, paint: Paint): Paint {
         when (fill) {
             is Fill.Solid -> {
@@ -73,10 +90,12 @@ object SkinShaders {
             is Fill.Linear -> {
                 paint.shader = linear(rect, fill.angleDeg, fill.stops)
                 paint.color = fill.stops.lastOrNull()?.color ?: 0
+                paint.alpha = 255
             }
             is Fill.Radial -> {
                 paint.shader = radial(rect, fill)
                 paint.color = fill.stops.lastOrNull()?.color ?: 0
+                paint.alpha = 255
             }
         }
         return paint

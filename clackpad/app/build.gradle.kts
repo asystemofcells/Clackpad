@@ -171,6 +171,28 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    // Skin-parity harness (Wave E1 follow-up): SkinParityRenderTest.kt rasterises
+    // the native painters under Robolectric so they can be diffed against
+    // keyboard.html's own rendering. isIncludeAndroidResources lets Robolectric's
+    // ResourceTable resolve this module's real drawables (R.drawable.ic_key_bksp
+    // etc — KeycapPainter.bkspDrawable()/enterDrawable() load them through
+    // ContextCompat.getDrawable(context, ...), which needs a real resource
+    // table, not the empty one unit tests get by default).
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            // The harness is opt-in (see SkinParityRenderTest's own
+            // Assume.assumeTrue gate) so the normal `test` task is unaffected
+            // by its cost; forward -Dskinparity=<val> into the test JVM only
+            // when it's actually set — forwarding an empty string here would
+            // make System.getProperty("skinparity") non-null on every run and
+            // defeat the gate.
+            all {
+                System.getProperty("skinparity")?.let { p -> it.systemProperty("skinparity", p) }
+            }
+        }
+    }
 }
 
 dependencies {
@@ -254,4 +276,10 @@ dependencies {
     // the platform's own org.json exactly as before — this adds nothing to
     // the shipped app and no new runtime capability of any kind.
     testImplementation("org.json:json:20240303")
+
+    // Skin-parity harness (Wave E1 follow-up) — SkinParityRenderTest.kt rasterises
+    // CasePainter/KeycapPainter on the JVM via Robolectric's native (Skia-backed)
+    // graphics mode so they can be diffed pixel-for-pixel against keyboard.html.
+    // TEST SCOPE ONLY, same as junit/org.json above — never packaged into the APK.
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }

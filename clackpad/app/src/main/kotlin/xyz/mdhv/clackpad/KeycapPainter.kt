@@ -211,10 +211,18 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             fillPaint.shader = null
             fillPaint.style = Paint.Style.FILL
             when {
-                ks == "candy" && theme.colorway == "black" -> fillPaint.color = SkinTokens.hex("#232326") // approx 954-956 (linear 232326->17171a)
-                ks == "candy" -> fillPaint.color = SkinTokens.hex("#cdd0d6")           // 831-836 (linear cdd0d6->bcbfc5)
-                ks == "jelly" && theme.colorway == "black" -> fillPaint.color = SkinTokens.hex("#232326") // 972
-                ks == "jelly" -> fillPaint.color = SkinTokens.hex("#e2e2e2")           // 923-928 (linear e2e2e2->d2d2d2)
+                // `[data-cw=black] .cpkb.candy .cpcaps{background:linear-gradient(180deg,#232326,#17171a)}` (954-956).
+                ks == "candy" && theme.colorway == "black" ->
+                    SkinShaders.paintFor(RectF(0f, 0f, w, h), Fill.Linear(180f, listOf(stop(0f, "#232326"), stop(1f, "#17171a"))), fillPaint)
+                // `.cpkb.candy .cpcaps{background:...,linear-gradient(180deg,#cdd0d6,#bcbfc5)}` (831-836).
+                ks == "candy" ->
+                    SkinShaders.paintFor(RectF(0f, 0f, w, h), Fill.Linear(180f, listOf(stop(0f, "#cdd0d6"), stop(1f, "#bcbfc5"))), fillPaint)
+                // `[data-cw=black] .cpkb.jelly .cpcaps{background:linear-gradient(180deg,#232326,#17171a)}` (972).
+                ks == "jelly" && theme.colorway == "black" ->
+                    SkinShaders.paintFor(RectF(0f, 0f, w, h), Fill.Linear(180f, listOf(stop(0f, "#232326"), stop(1f, "#17171a"))), fillPaint)
+                // `.cpkb.jelly .cpcaps{background:...,linear-gradient(180deg,#e2e2e2,#d2d2d2)}` (923-928).
+                ks == "jelly" ->
+                    SkinShaders.paintFor(RectF(0f, 0f, w, h), Fill.Linear(180f, listOf(stop(0f, "#e2e2e2"), stop(1f, "#d2d2d2"))), fillPaint)
                 else -> {
                     // .cpcaps default 498-501 / .cpcaps.on 504-505
                     val bodyFill = if (on) Fill.Linear(180f, listOf(
@@ -433,6 +441,21 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
     private fun roundRectPath(w: Float, h: Float, radius: Float): Path =
         Path().apply { addRoundRect(RectF(0f, 0f, w, h), radius, radius, Path.Direction.CW) }
 
+    /**
+     * CSS `border: Wpx solid …` on a (default) box-sizing:border-box element draws
+     * the border entirely INSIDE the box — its outer edge sits exactly on the
+     * element's own w×h bounds, its inner edge W px in. Android's `Paint.Style.STROKE`
+     * centers the stroke ON the path instead (half bleeds outward, half inward), which
+     * both overshoots the true box edge by W/2 and undershoots the inner border-radius
+     * curvature. Returns the inset `(rect, radius)` a centered stroke of width [strokeW]
+     * must be drawn on so its OUTER edge lands on the original `w`×`h` box — i.e. the
+     * rect/radius to hand `drawRoundRect` in place of the raw `(0,0,w,h,outerRadius)`.
+     */
+    private fun borderStrokeRect(w: Float, h: Float, outerRadius: Float, strokeW: Float): Pair<RectF, Float> {
+        val half = strokeW / 2f
+        return RectF(half, half, w - half, h - half) to (outerRadius - half).coerceAtLeast(0f)
+    }
+
     /** An outer `box-shadow` layer: draw the shape, offset+blurred, BEHIND the shape itself. */
     private fun outerShadow(c: Canvas, path: Path, dx: Float, dy: Float, blurPx: Float, color: Int) {
         fillPaint.shader = null
@@ -518,8 +541,20 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         }
     }
 
-    /** `--key-tint` (34-78): a solid overlay, LAST-listed CSS background = drawn on top. */
+    /** `--key-tint` (34-78): a solid overlay, LAST-listed CSS background = drawn on top.
+     *  `[data-cw=black] .cpkb.candy,[data-cw=black] .cpkb.jelly{--key-tint:transparent}`
+     *  (934) resets it back to transparent for these two styles specifically — they paint
+     *  their own dedicated dark charcoal cap art under black instead of tinting the light
+     *  one, so applying black's normal near-opaque wash on top would double-darken them.
+     *  P5a: `.cpkb.stone .cpk` (1145-1197) never lists `linear-gradient(var(--key-tint),
+     *  var(--key-tint))` among its own background layers at all — only stone's
+     *  `.cpcasebg` (the deck) carries the tint; the cap itself renders the identical
+     *  slab gradient under every colorway. Applying the shared tint here anyway made
+     *  stone's black-colorway caps read far darker (mean ~15) than its silver ones
+     *  (~3.5), which should be near-identical modulo the deck/rail tint around them. */
     private fun keyTintOverlay(c: Canvas, path: Path) {
+        if (theme.keyStyle == "stone") return
+        if (theme.colorway == "black" && (theme.keyStyle == "candy" || theme.keyStyle == "jelly")) return
         val tint = SkinTokens.case(theme.colorway).keyTint
         if ((tint ushr 24) == 0) return
         fillPaint.shader = null
@@ -651,10 +686,16 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         else Fill.Linear(158f, listOf(stop(0f, "#f4f5f7"), stop(.42f, "#e2e4e8"), stop(.78f, "#cfd2d7"), stop(1f, "#c4c7cd")))
         fill(c, path, faceFill, rect)
         keyTintOverlay(c, path)
+        // `border:6px solid …` (764) is box-sizing:border-box — inset the (centered)
+        // stroke rect/radii by half the width so its outer edge lands on `rect`,
+        // same reasoning as jelly's [borderStrokeRect] (which this elliptical case
+        // can't reuse directly since rx != ry here).
         strokePaint.color = if (black) SkinTokens.hex("#0c0c0e") else SkinTokens.hex("#2c2d2f")
         strokePaint.strokeWidth = 6f
         strokePaint.maskFilter = null
-        c.drawRoundRect(rect, rx, ry, strokePaint)
+        val chalf = 3f
+        val cStrokeRect = RectF(rect.left + chalf, rect.top + chalf, rect.right - chalf, rect.bottom - chalf)
+        c.drawRoundRect(cStrokeRect, (rx - chalf).coerceAtLeast(0f), (ry - chalf).coerceAtLeast(0f), strokePaint)
         if (pressed) {
             insetEdge(c, path, rect, 2, 0f, 4.5f, 9f, SkinTokens.rgba(0, 0, 0, .3f))
             insetEdge(c, path, rect, 0, 0f, 1f, 0f, SkinTokens.rgba(255, 255, 255, .4f))
@@ -685,17 +726,30 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
 
         val rect = RectF(0f, 0f, w, h)
         val path = roundRectPath(w, h, 50f)
-        if (!pressed) outerShadow(c, path, 0f, 5f, 6f, SkinTokens.rgba(0, 0, 0, .16f))
+        // `box-shadow` differs under `[data-cw=black]` (846-849 default vs 962-964
+        // black override): outer shadow goes darker/heavier, the inset top highlight
+        // goes from a strong white sheen to barely-there, and the inset bottom shadow
+        // goes from a faint hint to a deep, wider one.
+        if (!pressed) outerShadow(c, path, 0f, 5f, 6f, if (black) SkinTokens.rgba(0, 0, 0, .5f) else SkinTokens.rgba(0, 0, 0, .16f))
         val fillSpec = if (black) Fill.Linear(168f, listOf(stop(0f, "#232327"), stop(1f, "#17171a")))
         else Fill.Linear(168f, listOf(stop(0f, "#fbfbfb"), stop(1f, "#e9e9e9")))
         fill(c, path, fillSpec, rect)
         keyTintOverlay(c, path)
+        // `border:7px solid #4a4a4c` (846) is box-sizing:border-box — its OUTER edge
+        // sits exactly on the w×h box, not straddling it — so the (centered) stroke
+        // path must be inset by half the stroke width, per [borderStrokeRect].
         strokePaint.color = SkinTokens.hex("#4a4a4c")
         strokePaint.strokeWidth = 7f
         strokePaint.maskFilter = null
-        c.drawRoundRect(rect, 50f, 50f, strokePaint)
-        insetEdge(c, path, rect, 0, 0f, 2.5f, 2f, SkinTokens.rgba(255, 255, 255, .9f))
-        insetEdge(c, path, rect, 2, 0f, 3.5f, 4f, SkinTokens.rgba(0, 0, 0, .05f))
+        val (jsr, jsRad) = borderStrokeRect(w, h, 50f, 7f)
+        c.drawRoundRect(jsr, jsRad, jsRad, strokePaint)
+        if (black) {
+            insetEdge(c, path, rect, 0, 0f, 2.5f, 2f, SkinTokens.rgba(255, 255, 255, .07f))
+            insetEdge(c, path, rect, 2, 0f, 3.5f, 4f, SkinTokens.rgba(0, 0, 0, .4f))
+        } else {
+            insetEdge(c, path, rect, 0, 0f, 2.5f, 2f, SkinTokens.rgba(255, 255, 255, .9f))
+            insetEdge(c, path, rect, 2, 0f, 3.5f, 4f, SkinTokens.rgba(0, 0, 0, .05f))
+        }
         c.restore()
     }
 
@@ -729,7 +783,12 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         fill(c, path, fillSpec, rect)
         keyTintOverlay(c, path)
         strokePaint.color = SkinTokens.hex("#4a4a4c")
-        strokePaint.strokeWidth = 16f
+        // `stroke-width='16'` is in the SVG's own 702x452 viewBox (895), stretched
+        // non-uniformly onto (w,h) same as the path's own points — see
+        // [CapGeometry.jellySpaceStrokeWidth] for why a single Android stroke width
+        // can only approximate this (a real SVG stroke's thickness varies by segment
+        // direction under a non-uniform scale; a Paint's stroke width can't).
+        strokePaint.strokeWidth = CapGeometry.jellySpaceStrokeWidth(w, h)
         strokePaint.maskFilter = null
         c.drawPath(path, strokePaint)
         c.restore()
@@ -757,17 +816,28 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             stop(.02f, "#0f0f13"), stop(.20f, "#17161b"), stop(.45f, "#1e1d24"),
             stop(.88f, "#34333a"), stop(.96f, "#2a2930"), stop(1f, "#0a090e"),
         ))
+        // `0 0 0 4px #0d0c11, 0 0 0 6px rgba(94,93,100,.22)` (1157-1158): two ZERO-BLUR,
+        // ZERO-OFFSET box-shadows — CSS paints these entirely OUTSIDE the box (a spread
+        // shadow is the box's own shape dilated by the spread, with the box's own opaque
+        // background covering everything inside its true edge), each shadow on top of the
+        // ones listed after it. So the visible result is two concentric OUTWARD-only rings
+        // ([0,4]=opaque #0d0c11, [4,6]=translucent grey) — never a band straddling the true
+        // edge the way a centered `Paint.Style.STROKE` would draw it (same border-vs-centered-
+        // stroke mismatch as jelly/candy's real CSS `border`, worked around the opposite way
+        // here since these are shadows, not a border: paint the dilated fills BEHIND the cap's
+        // own fill instead of inset-shrinking a stroke path).
+        val ringRadius = if (isSpace) kotlin.math.min(w, h) / 2f else 56f
+        fillPaint.shader = null; fillPaint.maskFilter = null
+        fillPaint.color = SkinTokens.rgba(94, 93, 100, .22f)
+        c.drawRoundRect(RectF(-6f, -6f, w + 6f, h + 6f), ringRadius + 6f, ringRadius + 6f, fillPaint)
+        fillPaint.color = SkinTokens.hex("#0d0c11")
+        c.drawRoundRect(RectF(-4f, -4f, w + 4f, h + 4f), ringRadius + 4f, ringRadius + 4f, fillPaint)
+
         if (isSpace) {
             fill(c, path, Fill.Radial(.50f, .88f, .60f, .45f, listOf(stopA(0f, 58, 57, 64, .9f), stopA(.70f, 58, 57, 64, 0f))), rect)
         }
         fill(c, path, slab, rect)
         keyTintOverlay(c, path)
-        // ring: 0 0 0 4px #0d0c11, 0 0 0 6px rgba(94,93,100,.22)
-        strokePaint.maskFilter = null
-        strokePaint.color = SkinTokens.hex("#0d0c11"); strokePaint.strokeWidth = 4f
-        c.drawPath(path, strokePaint)
-        strokePaint.color = SkinTokens.rgba(94, 93, 100, .22f); strokePaint.strokeWidth = 6f
-        c.drawPath(path, strokePaint)
         insetEdge(c, path, rect, 0, 0f, 3f, 3f, SkinTokens.rgba(140, 139, 150, .28f))
         insetEdge(c, path, rect, 2, 0f, 3f, 6f, SkinTokens.rgba(0, 0, 0, .55f))
 
@@ -954,7 +1024,10 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         canvas.translate(w / 2f, h - 12f)
         canvas.skew(0f, -kotlin.math.tan(Math.toRadians(skew.skewDeg.toDouble())).toFloat())
         canvas.translate(0f, skew.offsetY)
-        legendPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        // P9/P6b: `font-weight:600` (keyboard.html 858) — the native NORMAL weight
+        // read visibly thinner than the reference; 600 maps to Typeface.BOLD per
+        // the project's CSS-weight convention (400->regular,500->medium,600/700->bold).
+        legendPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
         legendPaint.textSize = 48f
         legendPaint.color = if (black) SkinTokens.hex("#e7e7eb") else SkinTokens.hex("#3a3a3c")
         legendPaint.alpha = 255
@@ -965,7 +1038,8 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             canvas.save()
             canvas.translate(20f, 10f)
             canvas.skew(0f, -kotlin.math.tan(Math.toRadians(skew.skewDeg.toDouble())).toFloat())
-            altPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            // P9/P6b: `.cpka` under jelly is also `font-weight:600` (keyboard.html 861).
+            altPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
             altPaint.textSize = 25f
             altPaint.textAlign = Paint.Align.LEFT
             altPaint.color = if (black) SkinTokens.hex("#a2a2ab") else SkinTokens.hex("#5a5a5c")
@@ -984,22 +1058,38 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         legendPaint.setShadowLayer(3f * scale, 0f, 2f, SkinTokens.rgba(0, 0, 0, .7f))
         canvas.drawText(legend, w / 2f, h / 2f - h * .06f + legendPaint.textSize * .35f, legendPaint)
         legendPaint.setShadowLayer(0f, 0f, 0f, 0)
+        // P5b: `.cpkb.stone .cpk .cpka` (1166-1167) only overrides colour/opacity/
+        // text-shadow — the higher-specificity `.cpkb.stone .cpk span` rule (1161-1163)
+        // still wins the shared `span` properties (font-size/weight/transform), so the
+        // alt glyph is 56px/500/translateY(-6%) like the main letter, NOT the generic
+        // 30px/700 `.cpk .cpka` rule. Its POSITION is untouched by either stone rule,
+        // so the generic corner anchor (top:9px, right:13px on left-hand keys / left:13px
+        // on right-hand keys via `.cpk.r .cpka`, 578-581) still applies and must mirror
+        // by `right` — the prior code always anchored to the right edge regardless of
+        // hand, which is why it showed up top-right on every key.
         if (!alt.isNullOrEmpty()) {
             altPaint.typeface = GLYPH_TYPEFACE
-            altPaint.textSize = 30f
+            altPaint.textSize = 56f
             altPaint.color = SkinTokens.hex("#87868f")
             altPaint.alpha = (255 * .8f).roundToInt()
-            canvas.drawText(alt, w - 13f - altPaint.measureText(alt) / 2f, 9f + altPaint.textSize * .8f, altPaint)
+            altPaint.setShadowLayer(2f * scale, 0f, 1f, SkinTokens.rgba(0, 0, 0, .7f))
+            val ax = if (right) 13f + altPaint.measureText(alt) / 2f else w - 13f - altPaint.measureText(alt) / 2f
+            canvas.drawText(alt, ax, 9f + altPaint.textSize * .8f - h * .06f, altPaint)
+            altPaint.setShadowLayer(0f, 0f, 0f, 0)
         }
-        // letter LED pip (1170-1173) drawn by the caller via legend's own first char,
-        // since only LETTER kind carries one — see drawStoneLetterPip below, called
-        // from draw() through drawGlyphOrIcon's caller when kind==LETTER.
+        // P5d: the letter LED pip (1170-1173) is `radial-gradient(circle,pip 0%,pip 35%,
+        // transparent 72%)` at .75 opacity — a soft-edged disc, not the flat, fully-opaque
+        // one a plain `drawCircle` produces (which reads visibly larger/harder-edged).
         if (legend.length == 1 && legend[0].isLetter()) {
-            val pipColor = SkinTokens.hex(CapGeometry.stonePip(legend[0]))
-            fillPaint.shader = null
-            fillPaint.maskFilter = null
-            fillPaint.color = SkinTokens.rgba(Color.red(pipColor), Color.green(pipColor), Color.blue(pipColor), .75f)
-            canvas.drawCircle(w / 2f, h - 13f - 12f, 12f, fillPaint)
+            val pipHex = CapGeometry.stonePip(legend[0])
+            val pipColor = SkinTokens.hex(pipHex)
+            val pr = SkinTokens.rgba(Color.red(pipColor), Color.green(pipColor), Color.blue(pipColor), .75f)
+            val cx = w / 2f; val cy = h - 13f - 12f
+            val pipRect = RectF(cx - 12f, cy - 12f, cx + 12f, cy + 12f)
+            fill(canvas, Path().apply { addCircle(cx, cy, 12f, Path.Direction.CW) }, Fill.Radial(
+                .5f, .5f, .5f, .5f,
+                listOf(GradientStop(0f, pr), GradientStop(.35f, pr), GradientStop(.72f, pr and 0x00FFFFFF)),
+            ), pipRect)
         }
     }
 
@@ -1034,31 +1124,72 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         // `.cpk.r svg{transform:translateX(6%)}` (583) — jelly's right-hand icon nudge only.
         val dx = if (style == "jelly" && right) w * .06f else 0f
         val cx = w / 2f + dx; val cy = h / 2f
-        val stroke = when (style) {
-            "candy" -> SkinTokens.hex("#2f63a6") // 776-777
-            else -> SkinTokens.hex("#dcdcde")    // 582
+        // `.cpk svg{stroke:#dcdcde;...}` (582) is the shared default (soft/sharp/
+        // angled/jellybean/blocky/holo — holo's `.cpk{background:none}` rule never
+        // touches the icon selector, so it falls through to this same base rule).
+        // Per-style overrides that ALSO replace the stroke colour: candy (776-777)
+        // #2f63a6, jelly (863-864) #444, stone (1174) #dcae9c. P6c: jelly's stroke
+        // is further overridden under [data-cw=black] (970-971) to #d2d2d8 — the
+        // light-colorway #444 read near-invisible against jelly's own near-black
+        // cap face under black; only jelly carries this black-specific override
+        // (candy/stone's icon strokes don't vary by colorway).
+        val stroke = when {
+            style == "candy" -> SkinTokens.hex("#2f63a6")
+            style == "jelly" && theme.colorway == "black" -> SkinTokens.hex("#d2d2d8")
+            style == "jelly" -> SkinTokens.hex("#444444")
+            style == "stone" -> SkinTokens.hex("#dcae9c")
+            else -> SkinTokens.hex("#dcdcde")
         }
         val left = (cx - size / 2f).toInt(); val top = (cy - size / 2f).toInt()
         val right2 = (cx + size / 2f).toInt(); val bottom = (cy + size / 2f).toInt()
 
-        // `filter:drop-shadow(0 2px 2px rgba(0,0,0,.85))` (582) — a plain offset dark
-        // copy underneath, approximating the shadow without a per-drawable blur pass.
-        d.colorFilter = filter
-        d.setTint(SkinTokens.rgba(0, 0, 0, .85f))
-        d.setBounds(left, top + 2, right2, bottom + 2)
-        d.draw(canvas)
-
-        if (theme.iconGlow) {
-            // Optional colourway glow halo (theme.glowColor) behind the icon.
-            val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = theme.glowColor
-                alpha = 110
-                maskFilter = blur(6f)
+        // The base rule's `filter:drop-shadow(0 2px 2px rgba(0,0,0,.85))` (582) is
+        // NOT inherited as-is by every style — candy/jelly's own `.cpk...svg` rules
+        // (777/864) explicitly set `filter:none` (no shadow at all, out-specified by
+        // selector), and stone's (1174) replaces it outright with a colored, unoffset
+        // glow (`drop-shadow(0 0 10px rgba(225,150,128,.55))`) instead of a dark
+        // offset copy. There is no CSS rule anywhere that puts theme.glowColor behind
+        // these icons — `CFG.iconGlow` only affects the (separately-drawn) function-
+        // strip icons' :active state (338-345), never `.cpk svg` — so no such halo
+        // is drawn here for any style.
+        when (style) {
+            "candy", "jelly" -> {} // filter:none (777/864) — nothing underneath.
+            "stone" -> {
+                // `drop-shadow(0 0 10px rgba(225,150,128,.55))` (1174): the ICON'S OWN
+                // ALPHA SHAPE, blurred (sigma ~= blur/2) and tinted coral at .55 alpha —
+                // per the class doc's drop-shadow note. P5e: a plain filled circle (the
+                // prior code) reads as a bright solid blob with no relation to the
+                // bksp/enter glyph's actual silhouette — the single worst pixel-diff
+                // patch on the whole stone sheet. Rasterise the drawable itself, tinted
+                // solid, then blur+alpha THAT bitmap so the glow follows the real icon
+                // shape.
+                val gw = size.roundToInt().coerceAtLeast(1)
+                val gh = size.roundToInt().coerceAtLeast(1)
+                val silhouette = Bitmap.createBitmap(gw, gh, Bitmap.Config.ARGB_8888)
+                val sc = Canvas(silhouette)
+                d.setTint(SkinTokens.rgba(225, 150, 128, 1f))
+                d.colorFilter = null
+                d.setBounds(0, 0, gw, gh)
+                d.draw(sc)
+                val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    alpha = (255 * .55f).roundToInt()
+                    colorFilter = filter
+                    maskFilter = blur(10f)
+                }
+                canvas.drawBitmap(silhouette, left.toFloat(), top.toFloat(), glowPaint)
             }
-            canvas.drawCircle(cx, cy, size * .45f, glowPaint)
+            else -> {
+                // `drop-shadow(0 2px 2px rgba(0,0,0,.85))` (582) — a plain offset dark
+                // copy underneath, approximating the shadow without a per-drawable blur pass.
+                d.colorFilter = filter
+                d.setTint(SkinTokens.rgba(0, 0, 0, .85f))
+                d.setBounds(left, top + 2, right2, bottom + 2)
+                d.draw(canvas)
+            }
         }
 
         d.setTint(stroke)
+        d.colorFilter = filter
         d.setBounds(left, top, right2, bottom)
         d.draw(canvas)
         d.colorFilter = null

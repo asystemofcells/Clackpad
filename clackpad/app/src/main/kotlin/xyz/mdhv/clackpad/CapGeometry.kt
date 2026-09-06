@@ -85,4 +85,22 @@ object CapGeometry {
         val sy = h / 452f
         return floatArrayOf(vx * sx, (vy + 8f) * sy)
     }
+
+    /**
+     * Effective on-canvas width of the jelly space bar's outline stroke
+     * (`stroke-width='16'` in the 702x452 SVG viewBox, keyboard.html 895) once
+     * that SVG is stretched non-uniformly (`preserveAspectRatio="none"`) onto a
+     * `w`×`h` box: a browser scales stroke width by the LOCAL transform, so a
+     * horizontal segment's thickness follows the Y scale and a vertical
+     * segment's follows the X scale — there is no single correct width once
+     * `w`×`h` isn't a 702:452 rectangle. [jellySpaceMapPoint]'s own path is
+     * mostly horizontal top/bottom runs with short vertical sides, so the
+     * average of the two axis scales is the closest single-width approximation
+     * a plain `Paint.strokeWidth` (which can't vary by segment) can offer.
+     */
+    fun jellySpaceStrokeWidth(w: Float, h: Float): Float {
+        val sx = w / 702f
+        val sy = h / 452f
+        return 16f * (sx + sy) / 2f
+    }
 }

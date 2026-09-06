@@ -533,21 +533,52 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
         }
     }
 
+    /**
+     * P8: keyboard.html NEVER applies `.cpwatermark` (the CSS rule at 446-447
+     * is dead — `chinEl.textContent=chinLabel()` at ~10938 is the only text
+     * path outside the tip ticker/dot-matrix modes, and `chinLabel()` (4654)
+     * unconditionally `return 'BALIGA'` regardless of `CFG.proUnlocked`), so
+     * every reference board's chin reads "BALIGA", not "mdhv.xyz". Draw
+     * [chinText] (`CFG.chinText`, when the caller set one) or else
+     * [SkinTheme.chinLabel] — both go through the same 30px/700/.28em
+     * engraved-label styling `.cpchin`'s own base rule declares (440-445);
+     * there is no separate "watermark" look to fall back to.
+     */
     private fun drawChinText(c: Canvas, chinRect: RectF, chinText: String?, chinIsTip: Boolean) {
         val cx = chinRect.centerX()
         // flex align-items:center + padding-bottom:26px shifts the centreline up by half that pad.
         val cy = chinRect.centerY() - 13f * scale
         when {
-            theme.chinWatermark -> drawEngravedText(c, "mdhv.xyz", cx, cy, 26f, Typeface.NORMAL, rgba(255, 255, 255, .20f), .16f)
             chinIsTip && !chinText.isNullOrEmpty() -> drawGlowText(c, chinText, cx, cy, 24f, .05f)
-            !chinText.isNullOrEmpty() -> drawEngravedText(c, chinText.uppercase(), cx, cy, 30f, Typeface.BOLD, rgba(255, 255, 255, .14f), .28f)
-            // else: a dot-matrix chin mode (CFG.chinMode != 'off') paints its own live canvas
-            // content — out of CasePainter's scope (no text to draw here at all).
+            else -> {
+                val label = if (!chinText.isNullOrEmpty()) chinText else theme.chinLabel
+                val black = theme.colorway == "black"
+                // P8: candy/jelly's `.cpchin` carries its OWN colour/text-shadow (811-816 /
+                // 906-915, combined black override 940-941) — reusing the generic
+                // rgba(255,255,255,.14)-on-dark-shadow formula on their pale plastic chin
+                // read as bold black text where the reference shows a soft engraved grey.
+                val (color, shadowTop, shadowBottom) = when {
+                    theme.keyStyle == "candy" && black -> Triple(rgba(226, 226, 232, .38f), null, null)
+                    theme.keyStyle == "candy" -> Triple(rgba(20, 22, 26, .32f), rgba(255, 255, 255, .5f), rgba(0, 0, 0, .18f))
+                    theme.keyStyle == "jelly" && black -> Triple(rgba(226, 226, 232, .38f), null, null)
+                    theme.keyStyle == "jelly" -> Triple(rgba(20, 22, 26, .30f), rgba(255, 255, 255, .6f), rgba(0, 0, 0, .16f))
+                    else -> Triple(rgba(255, 255, 255, .14f), rgba(255, 255, 255, .08f), rgba(0, 0, 0, .80f))
+                }
+                drawEngravedText(c, label.uppercase(), cx, cy, 30f, Typeface.BOLD, color, .28f, shadowTop, shadowBottom)
+            }
+            // a dot-matrix chin mode (CFG.chinMode != 'off') paints its own live canvas
+            // content — out of CasePainter's scope (no text to draw here at all); the
+            // caller is responsible for not invoking drawBezelAndChin's text path then.
         }
     }
 
-    /** `.cpchin` / `.cpchin.cpwatermark` engraved text: two ±1px shadows either side of the glyph colour. */
-    private fun drawEngravedText(c: Canvas, text: String, cx: Float, cy: Float, sizeDesign: Float, style: Int, color: Int, letterSpacingEm: Float) {
+    /** `.cpchin` engraved text: an optional ±1px shadow pair either side of the glyph
+     *  colour — `shadowTop`/`shadowBottom` null (candy/jelly's black-colorway override,
+     *  which declares `text-shadow:none`) skips that pass entirely. */
+    private fun drawEngravedText(
+        c: Canvas, text: String, cx: Float, cy: Float, sizeDesign: Float, style: Int, color: Int,
+        letterSpacingEm: Float, shadowTop: Int? = rgba(255, 255, 255, .08f), shadowBottom: Int? = rgba(0, 0, 0, .80f),
+    ) {
         val tp = textPaint
         tp.typeface = Typeface.create("sans-serif", style)
         tp.textSize = sizeDesign * scale
@@ -555,10 +586,14 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
         val fm = tp.fontMetrics
         val baseline = cy - (fm.ascent + fm.descent) / 2f
         val dy = 1f * scale
-        tp.color = rgba(255, 255, 255, .08f) // text-shadow 0 1px 0
-        c.drawText(text, cx, baseline + dy, tp)
-        tp.color = rgba(0, 0, 0, .80f) // text-shadow 0 -1px 0
-        c.drawText(text, cx, baseline - dy, tp)
+        if (shadowTop != null) {
+            tp.color = shadowTop // text-shadow 0 1px 0
+            c.drawText(text, cx, baseline + dy, tp)
+        }
+        if (shadowBottom != null) {
+            tp.color = shadowBottom // text-shadow 0 -1px 0
+            c.drawText(text, cx, baseline - dy, tp)
+        }
         tp.color = color
         c.drawText(text, cx, baseline, tp)
     }

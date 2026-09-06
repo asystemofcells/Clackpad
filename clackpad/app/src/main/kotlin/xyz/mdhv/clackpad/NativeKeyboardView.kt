@@ -372,7 +372,7 @@ class NativeKeyboardView @JvmOverloads constructor(
             colorway = colorway, fretColorway = fretColorway, keyStyle = keyStyle, legendStyle = legendStyle,
             capSize = capSize, glyphColor = glyphColor, glyphAlpha = glyphAlpha, altColor = altColor,
             glowColor = glowColor, modTint = modTint, iconGlow = iconGlow, rails = railsOn,
-            railShape = railShape, capsColor = capsColor, chinWatermark = !proUnlocked,
+            railShape = railShape, capsColor = capsColor,
         )
         casePainter.setTheme(theme)
         keycapPainter.setTheme(theme)
@@ -649,12 +649,23 @@ class NativeKeyboardView @JvmOverloads constructor(
         return if (shiftState != SHIFT_OFF) base.uppercase() else base
     }
 
-    /** What a character key SHOWS — [outputChar], except that letter caps stay
-     *  lowercase while shift is up if the user turned "uppercase keycaps" off
-     *  (meaningless in the symbols layer, which has no case). */
+    /**
+     * What a character key SHOWS. keyboard.html ~10167-10170: keycap case
+     * follows `capsOnKeys` — true (the default) means keycaps are ALWAYS
+     * printed uppercase, independent of shift/caps-lock state; only when the
+     * user has explicitly turned it off does the keycap follow the live
+     * shift/caps-lock case (lowercase while neither is active). V: the prior
+     * `!capsOnKeys` short-circuit here fell through to [outputChar] whenever
+     * `capsOnKeys` was true, which — with shift off — returns the LOWERCASE
+     * base char (outputChar only uppercases when shift/caps-lock is active),
+     * so every key rendered lowercase by default instead of the CSS's
+     * `p.toUpperCase()` default. Meaningless in the symbols layer (no case).
+     */
     private fun displayChar(k: PortraitKeyPlan.KeySlot): String {
-        if (!symLayer && !capsOnKeys) return baseChar(k)
-        return outputChar(k)
+        if (symLayer) return outputChar(k)
+        val base = baseChar(k)
+        val shiftedOrLocked = shiftState != SHIFT_OFF
+        return if (!capsOnKeys && !shiftedOrLocked) base else base.uppercase()
     }
 
     /** The long-press / corner-hint character for a key: keyboard.html's
