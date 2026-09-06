@@ -171,6 +171,22 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
     }
+    /** `.lport-key span` — font-weight 500, NOT bold; see [drawLetterGlyph]. */
+    private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    /** `.lport-sitem` (font-weight 500) vs `.lport-sitem.pri` (700, bold) —
+     *  see [drawSuggestionStrip]/[updateSuggestionLayout]. */
+    private val suggPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val suggPriPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    }
+    /** `.lport-tplabel` — the dim "TRACKPAD" caption under the square pad
+     *  (never shown under the round trackball). See [dispatchDraw]. */
+    private val trackpadLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = Color.argb(87, 255, 255, 255) // rgba(255,255,255,.34)
+        letterSpacing = 0.22f
+    }
 
     // ── mounted child: the pad/orb (see the class doc's KNOWN GAPS) ───────
     private val trackpad = NativeTrackpad(context)
@@ -219,7 +235,15 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             rows = KeyLayouts.forName(layoutName).rows().toList(),
         )
 
-        trackpad.applyPrefs(p)
+        // `mkLPKey`'s landport pad never carries the portrait pad's edit-mode
+        // badge (that paperclip icon is `bbedit-badge`-only, a PORTRAIT
+        // concept — see keyboard.html's own attachOrb, never attachLandPad).
+        // NativeTrackpad reads its own "edit_icon" pref to decide whether to
+        // draw/hit-test that badge at all — override just that one key
+        // through the SAME real prefs object (never touching the persisted
+        // value: portrait still gets its own honest pref) so this shared
+        // widget renders true to landport's own look.
+        trackpad.applyPrefs(NoEditBadgePrefs(p))
         relayout()
     }
 
@@ -254,8 +278,15 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         relayout()
     }
 
+    /**
+     * Push completions into the strip. Unlike [NativeKeyboardView]'s portrait
+     * ribbon (capped at 3 — it only has room for one row), `updateLandStrip`'s
+     * text-mode branch (keyboard.html ~14134: `cands=w?suggestWords(w).slice(0,24):[]`)
+     * shows every candidate it gets, up to 24, WRAPPED across as many rows as
+     * `.lport-strip`'s `flex-wrap:wrap` needs — see [updateSuggestionLayout].
+     */
     fun setSuggestions(words: List<String>) {
-        suggestions = words.take(3)
+        suggestions = words.take(24)
         updateSuggestionLayout()
         invalidate()
     }
@@ -318,22 +349,74 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     /** Lays [suggestions] out centred, left-to-right, inside [LandportGeometry.stripRect]
      *  — `.lport-strip{gap:6px 30px}`'s column gap, no scrolling attempted
      *  (the strip only ever needs to hold up to three words here). */
+    /**
+     * `.lport-strip{display:flex;flex-wrap:wrap;justify-content:center;
+     * align-content:safe center;gap:6px 30px;padding:10px 26px}` +
+     * `.lport-sitem{font-size:calc(48px*var(--sugg,1));padding:6px 4px}` /
+     * `.pri{font-size:calc(56px*var(--sugg,1))}` — a plain CSS flex-wrap
+     * greedy line-break (items never split), each line then centred
+     * (`justify-content:center`) and the whole wrapped block centred
+     * vertically in the strip (`align-content:safe center`, i.e. top-aligned
+     * instead only if the block is taller than the box). [suggRects] ends up
+     * one box per [suggestions] entry, in order, spanning as many rows as
+     * needed — [suggAt]/tap-to-pick need no changes since they only ever
+     * scan this list for a containing rect, never assume one row.
+     */
     private fun updateSuggestionLayout() {
         suggRects.clear()
         val strip = geometry.stripRect
         if (suggestions.isEmpty()) return
-        val gap = 30f
+        val padX = 26f
+        val padY = 10f
+        val rowGap = 6f
+        val colGap = 30f
+        val maxW = (strip.w - 2 * padX).coerceAtLeast(1f)
         val n = suggestions.size
-        val widths = FloatArray(n) { i ->
-            val p = if (i == 0) chipTextPaint else textPaint
-            p.textSize = (if (i == 0) 56f else 48f) * suggSizeVal
-            p.measureText(suggestions[i]) + 24f
-        }
-        val total = widths.sum() + gap * (n - 1)
-        var pen = strip.x + (strip.w - total) / 2f
+
+        // `.lport-sitem{padding:6px 4px}` — 4px each side horizontally, 6px
+        // each side vertically, added around the bare text metrics.
+        val widths = FloatArray(n)
+        val heights = FloatArray(n)
         for (i in 0 until n) {
-            suggRects.add(RectF(pen, strip.y, pen + widths[i], strip.y + strip.h))
-            pen += widths[i] + gap
+            val primary = i == 0
+            val p = if (primary) suggPriPaint else suggPaint
+            p.textSize = (if (primary) 56f else 48f) * suggSizeVal
+            widths[i] = p.measureText(suggestions[i]) + 8f
+            heights[i] = p.textSize + 12f
+        }
+
+        // Greedy flex-wrap: keep adding to the current line while it fits.
+        val lineStarts = ArrayList<Int>()   // index of each line's first item
+        lineStarts.add(0)
+        var lineW = widths[0]
+        for (i in 1 until n) {
+            val addW = colGap + widths[i]
+            if (lineW + addW > maxW) { lineStarts.add(i); lineW = widths[i] }
+            else lineW += addW
+        }
+        lineStarts.add(n) // sentinel end
+
+        val lineCount = lineStarts.size - 1
+        val lineHeights = FloatArray(lineCount) { li ->
+            var h = 0f
+            for (i in lineStarts[li] until lineStarts[li + 1]) h = maxOf(h, heights[i])
+            h
+        }
+        val totalH = lineHeights.sum() + rowGap * (lineCount - 1).coerceAtLeast(0)
+        // align-content:safe center — centre when it fits, else start from the top.
+        var y = strip.y + maxOf(padY, (strip.h - totalH) / 2f)
+
+        for (li in 0 until lineCount) {
+            val from = lineStarts[li]; val to = lineStarts[li + 1]
+            var lineWidth = 0f
+            for (i in from until to) lineWidth += widths[i] + (if (i > from) colGap else 0f)
+            var x = strip.x + padX + (maxW - lineWidth) / 2f
+            val h = lineHeights[li]
+            for (i in from until to) {
+                suggRects.add(RectF(x, y, x + widths[i], y + h))
+                x += widths[i] + colGap
+            }
+            y += h + rowGap
         }
     }
 
@@ -392,6 +475,32 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         canvas.restore()
     }
 
+    /**
+     * `.lport-tplabel{position:absolute;left:0;bottom:14px;width:100%;
+     * text-align:center;font-size:24px;letter-spacing:.22em;
+     * color:rgba(255,255,255,.34);text-transform:uppercase}` — only the
+     * SQUARE pad gets this (`lpTpad.innerHTML='<div class="lport-tpad-
+     * glow"></div><div class="lport-tplabel">Trackpad</div>'` — the
+     * `isTrackball` branch never adds one). Must be painted in
+     * [dispatchDraw], AFTER `super.dispatchDraw` draws the mounted
+     * [trackpad] child — [onDraw] runs BEFORE children in View's own draw
+     * pipeline, so painting it there would leave the pad's own background
+     * covering the label every frame.
+     */
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        val tp = geometry.trackpad ?: return
+        if (tp.isBall) return
+        canvas.save()
+        canvas.scale(scale, scale)
+        trackpadLabelPaint.textSize = 24f
+        val r = tp.rest
+        val fm = trackpadLabelPaint.fontMetrics
+        val y = r.bottom - 14f - fm.descent
+        canvas.drawText("TRACKPAD", (r.x + r.right) / 2f, y, trackpadLabelPaint)
+        canvas.restore()
+    }
+
     private fun drawChrome(canvas: Canvas, g: LandportGeometry, caseTokens: CaseTokens) {
         val fretTokens = SkinTokens.fret(theme.fretColorway)
         for (r in g.lipRects) {
@@ -419,14 +528,45 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun drawKey(canvas: Canvas, k: LandportKey, pressed: Boolean) {
         val r = RectF(k.x, k.y, k.x + k.w, k.y + k.h)
         val kind = capKindOf(k.kind)
-        val legend = if (k.kind == LandportKey.Kind.LETTER) displayChar(k) else null
-        // `mkLPKey` never renders a corner alt-hint span at all (only ONE
-        // `span` is ever appended — see keyboard.html ~14188-14213): the `a:`
-        // value is kept purely for `fire2`'s own long-press-to-alt gesture,
-        // never painted — so the glyph is always withheld here too, even
-        // though [k.alt] itself stays available to [armHolds]/[fireKey].
+        // SHAPE ONLY here — legend=null skips KeycapPainter's own text draw
+        // (KeycapPainter.drawGlyphOrIcon: `if (legend.isNullOrEmpty()...)
+        // return`) entirely. KeycapPainter's legend metrics are tuned for
+        // portrait's ~112-134-tall keys (`.cpk span{font-size:63px}`); at
+        // landport's own shorter 104-108-tall keys that same fixed 63px read
+        // visibly larger/bolder than the reference. [drawLetterGlyph] below
+        // draws the legend itself at `.lport-key span`'s OWN metrics
+        // (46px/500) instead. `mkLPKey` also never renders a corner alt-hint
+        // span at all (only ONE `span` is ever appended — see keyboard.html
+        // ~14188-14213): the `a:` value is kept purely for `fire2`'s own
+        // long-press-to-alt gesture, never painted — so no alt glyph is drawn
+        // here either, even though [k.alt] itself stays available to
+        // [armHolds]/[fireKey].
         val iconRes = if (k.kind == LandportKey.Kind.ENTER) ENTER_ICONS[enterLabel] else null
-        keycapPainter.draw(canvas, r, kind, k.col ?: 9, k.right, pressed, legend, null, iconRes, shiftOn)
+        keycapPainter.draw(canvas, r, kind, k.col ?: 9, k.right, pressed, null, null, iconRes, shiftOn)
+        if (k.kind == LandportKey.Kind.LETTER) drawLetterGlyph(canvas, k)
+    }
+
+    /**
+     * `.lport-key span{color:var(--glyph);opacity:var(--glyph-a,1);
+     * font-size:46px;font-weight:500;line-height:1;
+     * text-shadow:0 2px 3px rgba(0,0,0,.92)}` — drawn at DESIGN-UNIT
+     * coordinates under the SAME `canvas.scale(scale,scale)` convention
+     * [KeycapPainter] uses internally (this call is deliberately its own
+     * save/scale/restore block since it runs OUTSIDE any painter call).
+     */
+    private fun drawLetterGlyph(canvas: Canvas, k: LandportKey) {
+        val legend = displayChar(k)
+        if (legend.isEmpty()) return
+        canvas.save()
+        canvas.scale(scale, scale)
+        glyphPaint.typeface = keycapPainter.glyphTypeface()
+        glyphPaint.textSize = 46f
+        glyphPaint.color = theme.glyphColor
+        glyphPaint.alpha = Math.round(theme.glyphAlpha.coerceIn(0f, 1f) * 255f)
+        glyphPaint.setShadowLayer(3f, 0f, 2f, Color.argb(235, 0, 0, 0))
+        drawCentered(canvas, legend, RectF(k.x, k.y, k.x + k.w, k.y + k.h), glyphPaint)
+        glyphPaint.clearShadowLayer()
+        canvas.restore()
     }
 
     private fun isKeyPressed(k: LandportKey): Boolean {
@@ -467,10 +607,19 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         if ((tint ushr 24) != 0) { fillPaint.color = tint; canvas.drawRoundRect(togRect, 16f, 16f, fillPaint) }
         strokePaint.color = MODETOG_BORDER
         canvas.drawRoundRect(togRect, 16f, 16f, strokePaint)
+        // `.lport-modetog{padding:0 14px}` with `.mt-ar{font-size:34px}` —
+        // the arrows are INLINE-sized glyphs at the box's own edges (CSS
+        // flex `justify-content:space-between` gives them only their own
+        // content width), never a box as wide as the whole toggle's height
+        // — using `tog.h` as each arrow's box width (as this used to) made
+        // a 152-tall/190-wide toggle's two "boxes" overlap the centred T
+        // almost entirely, squeezing "‹T›" together.
+        val arrowBoxW = 46f
+        val padIn = 14f
         chipTextPaint.color = theme.glowColor or (0xFF shl 24)
         chipTextPaint.textSize = 34f
-        drawCentered(canvas, "‹", RectF(tog.x, tog.y, tog.x + tog.h, tog.bottom), chipTextPaint)
-        drawCentered(canvas, "›", RectF(tog.right - tog.h, tog.y, tog.right, tog.bottom), chipTextPaint)
+        drawCentered(canvas, "‹", RectF(tog.x + padIn, tog.y, tog.x + padIn + arrowBoxW, tog.bottom), chipTextPaint)
+        drawCentered(canvas, "›", RectF(tog.right - padIn - arrowBoxW, tog.y, tog.right - padIn, tog.bottom), chipTextPaint)
         chipTextPaint.color = 0xFFF2F2F5.toInt()
         chipTextPaint.textSize = 40f
         drawCentered(canvas, "T", togRect, chipTextPaint)
@@ -507,9 +656,13 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             val word = suggestions.getOrNull(i) ?: continue
             val box = suggRects[i]
             val primary = i == 0
-            val p = if (primary) chipTextPaint else textPaint
+            // `.lport-sitem{color:var(--dim);opacity:.6}` /
+            // `.pri{color:var(--v);opacity:1}` — font-weight 500 vs 700 is
+            // [suggPaint] vs [suggPriPaint] themselves (see their own field docs).
+            val p = if (primary) suggPriPaint else suggPaint
             p.textSize = (if (primary) 56f else 48f) * suggSizeVal
             p.color = if (primary) (theme.glowColor or (0xFF shl 24)) else SkinTokens.DIM
+            p.alpha = if (primary) 255 else 153
             drawCentered(canvas, word, box, p)
         }
     }
@@ -857,4 +1010,16 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
         applyPrefs(context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE))
     }
+}
+
+/**
+ * Delegates every read to [base] except `"edit_icon"`, which always answers
+ * `false` — see [NativeLandscapeKeyboardView.applyPrefs]'s own doc for why.
+ * A read-through view, never written back: [edit] simply forwards to
+ * [base]'s own editor, so nothing this view does can ever persist the
+ * override into the user's real prefs.
+ */
+private class NoEditBadgePrefs(private val base: SharedPreferences) : SharedPreferences by base {
+    override fun getBoolean(key: String?, defValue: Boolean): Boolean =
+        if (key == "edit_icon") false else base.getBoolean(key, defValue)
 }

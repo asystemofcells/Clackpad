@@ -61,12 +61,15 @@ class NativeLandscapeKeyboardViewRenderTest {
 
         val view = NativeLandscapeKeyboardView(context)
         view.applyPrefs(prefs)
-        // Matches landport_ref.mjs's own reference boards, which show the
-        // same three sample words in the strip (that page's real dictionary
-        // happens to rank "the/and/you" top for an empty prefix) — an empty
-        // strip here would compare a populated ref against a blank native
-        // board for no reason tied to the geometry/skin this test checks.
-        view.setSuggestions(listOf("the", "and", "you"))
+        // keyboard.html's own idle-hint list (updateLandStrip(), text mode,
+        // empty curWord: `['the','and','you','that','have','for','with',
+        // 'this','what','your','from','they']`) — the SAME 12 words
+        // landport_ref.mjs's boards show wrapped across 3 rows, so the two
+        // renders compare the strip's real multi-row layout, not an empty
+        // native strip against a populated reference for no geometry reason.
+        view.setSuggestions(
+            listOf("the", "and", "you", "that", "have", "for", "with", "this", "what", "your", "from", "they")
+        )
 
         val widthSpec = View.MeasureSpec.makeMeasureSpec(BOARD_WIDTH_PX, View.MeasureSpec.EXACTLY)
         val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
