@@ -466,6 +466,112 @@ interface ToolsHost {
      * re-derived per tab. See [ToolsCapabilities] for field docs.
      */
     val capabilities: ToolsCapabilities
+
+    // ── WAVE D / MACROS — the five recorded-step playback primitives ──────
+    //
+    // Added for [ToolsTabMacro]'s macro PLAYBACK (a saved macro is a list of
+    // `{m, a}` steps — see `MacroMath.MacroStep` — and playing it back means
+    // calling the ToolsHost member named by each step's `m` with its `a`
+    // arguments, exactly like keyboard.html's own `playMacro()`:
+    // `macroOrigFns[s.m].apply(bridge, s.a)`, HorizKeebService.kt-adjacent JS
+    // ~12500). [commitText] above is the sixth such method — already on this
+    // interface — so `MacroMath.HOOK_METHODS` (mirroring keyboard.html's
+    // `MACRO_HOOK_METHODS`, ~12478) names all six, but only the five below
+    // are NEW here.
+    //
+    // NAMING RULE still applies: same name, same argument shape as the
+    // matching `AndroidBridge` method (line refs below) — including
+    // [typeKey] taking a [String], NOT an [Int] code point, because that is
+    // AndroidBridge's actual signature (a single character, or occasionally
+    // a short run of them — see [typeKey]'s own doc).
+    //
+    // DEFAULT NO-OP BODIES: every member below has a `{}` default (or a
+    // trivial return) rather than being a bare abstract declaration like
+    // this interface's pre-existing members. Every OTHER wave's tab/panel
+    // tests already build their own small `object : ToolsHost { ... }` fake
+    // against the interface as it stood before this wave — a bare abstract
+    // addition would force every one of those (files this wave may not
+    // touch) to grow six new overrides just to keep compiling. A default
+    // body keeps them source-compatible unchanged; the real
+    // `HorizKeebToolsHost` implementation (a later wave) overrides all six
+    // for real, and THIS wave's own fakes (see `ToolsTabMacroTest`/
+    // `MacroStoreTest`'s `RecordingHost`/`FakeHost`) override them too,
+    // since macro playback is meaningless against a no-op stub.
+
+    /**
+     * Type [ch] as a real hardware KEY event when [ch] is a single
+     * recognised letter/digit (so OTP/PIN boxes that auto-advance focus on
+     * `keydown` behave correctly), falling back to a plain [commitText]-
+     * style insert otherwise. Mirrors `AndroidBridge.typeKey(ch)`
+     * (HorizKeebService.kt ~1206) EXACTLY, including the [String] parameter
+     * shape — this is not a key CODE, it is the character(s) to type, same
+     * as the bridge. Counts as authored text for P8.1 recovery, same as
+     * [commitText]. Default: no-op.
+     */
+    fun typeKey(ch: String) {}
+
+    /**
+     * Delete backwards: the current selection if there is one, else one
+     * character before the cursor. Mirrors `AndroidBridge.deleteBack()`
+     * (HorizKeebService.kt ~1245) — including feeding the P8.1 recovery
+     * buffer from the deleted content, same as the bridge. Default: no-op.
+     */
+    fun deleteBack() {}
+
+    /** Forward-delete (the character AFTER the cursor, or the selection).
+     *  Mirrors `AndroidBridge.deleteForward()` (HorizKeebService.kt ~1277).
+     *  Default: no-op. */
+    fun deleteForward() {}
+
+    /** Move the cursor left ([steps]<0) or right ([steps]>0) by sending
+     *  DPAD key events. Mirrors `AndroidBridge.moveCursor(steps)`
+     *  (HorizKeebService.kt ~1297). Default: no-op. */
+    fun moveCursor(steps: Int) {}
+
+    /** In-field "trackpad": move the cursor vertically between lines
+     *  ([steps]<0 up, [steps]>0 down). Mirrors
+     *  `AndroidBridge.moveCursorVert(steps)` (HorizKeebService.kt ~1314).
+     *  Default: no-op. */
+    fun moveCursorVert(steps: Int) {}
+
+    /** Extend a drag-selection by [steps] characters ([steps]<0 left,
+     *  [steps]>0 right) via `InputConnection.setSelection`, falling back to
+     *  a Shift+DPAD chord where that's rejected. Mirrors
+     *  `AndroidBridge.selectExtend(steps)` (HorizKeebService.kt ~1512).
+     *  Default: no-op. */
+    fun selectExtend(steps: Int) {}
+
+    // ── WAVE D / AI TAB — two values with no AndroidBridge counterpart ────
+    //
+    // Both are plain `CFG.*` fields `keyboard.html` reads directly off its
+    // own in-page config object with zero bridge round trip (`applyConfig`
+    // pushes the whole config as one JSON blob — see KbConfig.kt ~396/450,
+    // HorizKeebService.kt ~7446) — there is no `AndroidBridge.proUnlocked()`
+    // or `.translateTargetLabel()` to mirror by name. A native host has no
+    // equivalent "push the whole config" path into a tab today, so these are
+    // exposed here instead, the same way [ToolsCapabilities.aiAvailable]
+    // stands in for `CFG.aiAvailable` for the same reason.
+
+    /**
+     * Clackpad Pro (`CFG.proUnlocked`, KbConfig.kt ~396) unlocked on this
+     * device. Gates the AI tab's tone/rewrite cards
+     * (`renderAiTab()`'s `if(!CFG.proUnlocked){...}` branch, keyboard.html
+     * ~12640) — Translate itself is NOT gated on this (it runs on ML Kit
+     * Translate, not the Pro-only on-device rewrite model). Default:
+     * `false` (same "default no-op bodies" reasoning as the six members
+     * above — see that section's note).
+     */
+    val proUnlocked: Boolean get() = false
+
+    /**
+     * A human-readable label for the user's configured translate target
+     * language (`TRANSLATE_LANG_LABELS[CFG.translateLang]`, keyboard.html
+     * ~7431-7433 — e.g. `"Spanish"` for `"es"`), for the AI tab's Translate
+     * card (`'Translate → '+label`, keyboard.html ~12625). Falls back to the
+     * raw language code, same as the JS's `||CFG.translateLang` fallback,
+     * when the implementation doesn't recognise it. Default: `""`.
+     */
+    fun translateTargetLabel(): String = ""
 }
 
 /**
