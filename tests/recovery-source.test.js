@@ -160,11 +160,15 @@ test('P8.1: every noteAuthored() call site is an AUTHORSHIP site, enumerated her
   // coming from the clipboard panel, the recovery panel or the scrub-clear Undo
   // did not — that is commitPastedText (→ clearAuthored). The swipe-delete
   // put-back is restoreChar (→ noteRestored).
+  // Since the native tools panel landed, the bridge methods and the ToolsHost
+  // implementation share one private body each (doCommitText / doTypeKey), so
+  // the authorship boundary is those shared bodies, not the @JavascriptInterface
+  // wrappers.
   assert.deepEqual(callSitesOf('noteAuthored'), [
-    'commitText',       // the ordinary typing path
     'commitVoiceText',  // dictation THROUGH this keyboard is authored by it
+    'doCommitText',     // the ordinary typing path (bridge + native panel)
+    'doTypeKey',        // digits/letters sent as real KeyEvents (bridge + native panel)
     'performEnter',     // a newline is an ordinary authored character (×2 branches)
-    'typeKey',          // digits/letters sent as real KeyEvents
   ]);
   // The un-record path is reachable ONLY from the explicit swipe-restore bridge
   // method. If it ever becomes reachable from the generic commit path, the
@@ -174,9 +178,15 @@ test('P8.1: every noteAuthored() call site is an AUTHORSHIP site, enumerated her
 
 test('P8.1: foreign text reaches the field WITHOUT touching the ledger', () => {
   // The Kotlin half: a commit variant whose ledger effect is clearAuthored().
-  const paste = funBody('commitPastedText', '@JavascriptInterface\n        fun ');
-  assert.match(paste, /clearAuthored\(\)/, 'commitPastedText must drop the ledger');
-  assert.ok(!paste.includes('noteAuthored'), 'commitPastedText must never feed the ledger');
+  // The shared body behind both AndroidBridge.commitPastedText and
+  // ToolsHost.commitPastedText.
+  const paste = funBody('doCommitPastedText');
+  assert.match(paste, /clearAuthored\(\)/, 'doCommitPastedText must drop the ledger');
+  assert.ok(!paste.includes('noteAuthored'), 'doCommitPastedText must never feed the ledger');
+  // …and both public entry points route through it, never through doCommitText.
+  const bridgePaste = funBody('commitPastedText', '@JavascriptInterface\n        fun ');
+  assert.match(bridgePaste, /doCommitPastedText\(/);
+  assert.ok(!bridgePaste.includes('doCommitText('), 'bridge commitPastedText must not use the ledgered body');
 
   // The JS half: the four call sites that insert text this keyboard did not
   // author must not pass it to bridge.commitText. Pinned by the exact
@@ -259,11 +269,15 @@ test('P8.1: recoveryHistory() refuses to paint plaintext in a private field', ()
   // character window, which would silently start passing/failing as comments are
   // edited around it. What matters is that the FIRST statement is an
   // unconditional early return on currentPrivateMode.
-  const bridge = funBody('recoveryHistory', '@JavascriptInterface\n        fun ');
+  // The gate lives in the shared body behind AndroidBridge.recoveryHistory and
+  // ToolsHost.recoveryHistory.
+  const bridge = funBody('doRecoveryHistory');
   assert.match(bridge, /^\{\s*if\s*\(currentPrivateMode\)\s*return/,
-    'recoveryHistory() must OPEN by returning [] while a private/incognito field is focused');
+    'doRecoveryHistory() must OPEN by returning [] while a private/incognito field is focused');
   // …and that it re-reads the on/off state rather than trusting a stale field.
   assert.match(bridge, /refreshRecoveryTtl\(\)/);
+  assert.match(code, /fun recoveryHistory\(\): String = doRecoveryHistory\(\)/,
+    'the bridge entry point must be a pure delegate to doRecoveryHistory');
 });
 
 /* ── re-entry item 4: invisible to the settings backup ───────────────── */
