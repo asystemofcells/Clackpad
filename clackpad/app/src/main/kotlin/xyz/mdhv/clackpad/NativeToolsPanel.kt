@@ -210,6 +210,18 @@ class NativeToolsPanel(
      *  disappear from the host's own view tree / restore focus. */
     var onClosed: (() -> Unit)? = null
 
+    /** Fired every time [currentTabId] changes — from [open], a nav-bar tap,
+     *  or [ToolsTabEnv.switchTab] — with the new tab's id, so a host that
+     *  wants "reopen whichever tab was last open" for its own `"tools"`
+     *  token (mirrors `keyboard.html`'s `panelTab` default-to-last-tab
+     *  behaviour) can track it without this class exposing [currentTabId]
+     *  itself as a public var. */
+    var onTabChanged: ((String) -> Unit)? = null
+
+    /** The id of the tab currently shown in the body rect (`"clip"` before
+     *  the first [open]). Read-only — change it via [open]/[ToolsTabEnv.switchTab]. */
+    val currentTab: String get() = currentTabId
+
     private var currentTabId: String = "clip"
     private var currentTabView: View? = null
 
@@ -370,6 +382,7 @@ class NativeToolsPanel(
             ?: emptyMessageView("Coming to the native keyboard soon")
         currentTabView = view
         addView(view)
+        onTabChanged?.invoke(id)
     }
 
     private fun emptyMessageView(message: String): View = object : View(context) {
@@ -382,7 +395,6 @@ class NativeToolsPanel(
             val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = COLOR_DIM
                 textSize = 36f * scale
-                textAlign = Paint.Align.CENTER
             }
             val availW = (width - 2 * padH).coerceAtLeast(1f).roundToInt()
             val layout = StaticLayout.Builder

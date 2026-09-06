@@ -49,6 +49,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import android.widget.inline.InlinePresentationSpec
 import androidx.autofill.inline.UiVersions
@@ -794,6 +795,11 @@ class HorizKeebService : InputMethodService() {
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
         }
         scheduleCursorResync()
+        // WAVE E / MACROS — this is the ONE place both AndroidBridge.moveCursor
+        // (HorizKeebService.kt ~1297) and the native keyboard's own trackpad-drag
+        // path (nativeListener.onCursorMove) land, so recording here captures a
+        // macro step from EITHER surface with no per-caller duplication.
+        MacroRecorder.record("moveCursor", steps)
     }
 
     private fun hostMoveCursorVert(steps: Int) {
@@ -805,6 +811,7 @@ class HorizKeebService : InputMethodService() {
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
         }
         scheduleCursorResync()
+        MacroRecorder.record("moveCursorVert", steps)   // see hostMoveCursor's own note
     }
 
     private fun hostSelectWord() {
@@ -856,6 +863,7 @@ class HorizKeebService : InputMethodService() {
         } else {
             selStart = lo; selEnd = hi
         }
+        MacroRecorder.record("selectExtend", steps)   // see hostMoveCursor's own note
     }
 
     private fun hostSelectAll() {
@@ -1005,6 +1013,494 @@ class HorizKeebService : InputMethodService() {
         Toast.makeText(this, "Coming to the native keyboard soon", Toast.LENGTH_SHORT).show()
     }
 
+    // ─────────────────────────────────────────────────────────────────────
+    // WAVE E — shared bodies for [AndroidBridge] methods that [toolsHost]
+    // (below, after AndroidBridge) also needs to call. Each is the exact
+    // logic that used to live inline inside the matching AndroidBridge
+    // method's `post {}` block, moved out here — unqualified from either
+    // caller — so neither side duplicates it. Named `doXxx` to keep them
+    // visually distinct from the public bridge method of the same base name
+    // and from the `hostXxx` shared-host-operations section above (those are
+    // for the P5.1 trackpad/editing-overlay primitives; these are for the
+    // methods every [ToolsHost] Wave D tab also needs).
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** Max characters scanned in EACH direction from the cursor when locating
+     *  a line/paragraph boundary in [lineBounds]/[paragraphBounds]. */
+    private val LINE_SCAN = 4000
+
+    /** Hard ceiling on synthetic key EVENTS sent by a single selectLine/
+     *  selectParagraph call — see [AndroidBridge.selectLine]'s own doc for
+     *  the full reasoning (unchanged by this move). */
+    private val MAX_LINE_NAV = 400
+    private fun clampNav(n: Int) = n.coerceIn(0, MAX_LINE_NAV)
+
+    private fun lineBounds(ic: android.view.inputmethod.InputConnection): BoundScan? {
+        val before = ic.getTextBeforeCursor(LINE_SCAN, 0)?.toString() ?: return null
+        val after = ic.getTextAfterCursor(LINE_SCAN, 0)?.toString() ?: ""
+        val nlBefore = before.lastIndexOf('\n')
+        val nlAfter = after.indexOf('\n')
+        return BoundScan(
+            toStart = before.length - (nlBefore + 1),
+            toEnd = if (nlAfter >= 0) nlAfter else after.length,
+            foundStart = nlBefore >= 0, foundEnd = nlAfter >= 0,
+            sawStart = nlBefore >= 0 || before.length < LINE_SCAN,
+            sawEnd = nlAfter >= 0 || after.length < LINE_SCAN
+        )
+    }
+
+    /** Same idea as [lineBounds] but the boundary is a blank line ("\n\n"). */
+    private fun paragraphBounds(ic: android.view.inputmethod.InputConnection): BoundScan? {
+        val before = ic.getTextBeforeCursor(LINE_SCAN, 0)?.toString() ?: return null
+        val after = ic.getTextAfterCursor(LINE_SCAN, 0)?.toString() ?: ""
+        val pBefore = before.lastIndexOf("\n\n")
+        val pAfter = after.indexOf("\n\n")
+        return BoundScan(
+            toStart = if (pBefore >= 0) before.length - (pBefore + 2) else before.length,
+            toEnd = if (pAfter >= 0) pAfter else after.length,
+            foundStart = pBefore >= 0, foundEnd = pAfter >= 0,
+            sawStart = pBefore >= 0 || before.length < LINE_SCAN,
+            sawEnd = pAfter >= 0 || after.length < LINE_SCAN
+        )
+    }
+
+    /** True for a "word" character per this file's existing convention
+     *  (matches [hostSelectWord]'s own local `isWord`). */
+    private fun isWordChar(c: Char) = c.isLetterOrDigit() || c == '_' || c == '\''
+
+    /** Shared body of `AndroidBridge.commitText`/[ToolsHost.commitText].
+     *  [measureLatency] is false for the tools-panel path: [InputLatencyProbe]
+     *  keys its "webview"/"native" buffers off a matching [InputLatencyProbe.onTouchDown]
+     *  the tools panel never fires, so sampling here would attribute a stale
+     *  or bogus span to the wrong engine's bucket rather than just doing
+     *  nothing — worse than not sampling at all. */
+    private fun doCommitText(text: String, measureLatency: Boolean = true) {
+        currentInputConnection?.commitText(text, 1)
+        if (measureLatency) InputLatencyProbe.onCommit("webview")
+        // P8.1 — the authorship ledger; see AndroidBridge.commitText's own doc
+        // for the full reasoning (unchanged by this move).
+        noteAuthored(text)
+        reportTouch2Char()
+        MacroRecorder.record("commitText", text)
+    }
+
+    /** Shared body of `AndroidBridge.commitPastedText`/[ToolsHost.commitPastedText].
+     *  Deliberately NOT a [MacroRecorder.record] site — `commitPastedText` is
+     *  excluded from [MacroMath.HOOK_METHODS] on purpose (see that list's own
+     *  doc): a macro replays the user's OWN authored keystrokes, never text
+     *  recalled from elsewhere. */
+    private fun doCommitPastedText(text: String) {
+        currentInputConnection?.commitText(text, 1)
+        clearAuthored()
+    }
+
+    /** Shared body of `AndroidBridge.typeKey`/[ToolsHost.typeKey]. */
+    private fun doTypeKey(ch: String) {
+        val ic = currentInputConnection ?: return
+        val c = ch.firstOrNull()
+        val code = when (c) {
+            in '0'..'9' -> KeyEvent.KEYCODE_0 + (c!! - '0')
+            in 'a'..'z' -> KeyEvent.KEYCODE_A + (c!! - 'a')
+            in 'A'..'Z' -> KeyEvent.KEYCODE_A + (c!! - 'A')
+            else -> 0
+        }
+        if (ch.length == 1 && code != 0) {
+            val meta = if (c in 'A'..'Z') KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+            val t = android.os.SystemClock.uptimeMillis()
+            ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
+            ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+        } else {
+            ic.commitText(ch, 1)
+        }
+        noteAuthored(ch)   // P8.1 — see doCommitText
+        reportTouch2Char()
+        MacroRecorder.record("typeKey", ch)
+    }
+
+    /** Shared body of `AndroidBridge.deleteBack`/[ToolsHost.deleteBack]. */
+    private fun doDeleteBack() {
+        val ic = currentInputConnection ?: return
+        val sel = ic.getSelectedText(0)
+        if (!sel.isNullOrEmpty()) {
+            ic.commitText("", 1)   // clear the selection
+            noteSelectionLoss(sel.toString())
+        } else {
+            ic.deleteSurroundingText(1, 0)
+            noteBackwardLoss(1)
+        }
+        MacroRecorder.record("deleteBack")
+    }
+
+    /** Shared body of `AndroidBridge.deleteForward`/[ToolsHost.deleteForward]. */
+    private fun doDeleteForward() {
+        val ic = currentInputConnection ?: return
+        val sel = ic.getSelectedText(0)
+        if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
+        else ic.deleteSurroundingText(0, 1)
+        MacroRecorder.record("deleteForward")
+    }
+
+    /** Shared body of `AndroidBridge.getSelectionInfo`/[ToolsHost.getSelectionInfo]. */
+    private fun doGetSelectionInfo(): String {
+        val unknown = """{"start":-1,"end":-1,"hasSelection":false,"lineStart":-1,"lineEnd":-1}"""
+        val ic = currentInputConnection ?: return unknown
+        val et = runCatching {
+            ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+        }.getOrNull() ?: return unknown
+        val start = et.selectionStart
+        val end = et.selectionEnd
+        if (start < 0 || end < 0) return unknown
+        val b = lineBounds(ic)
+        val lineStart = if (b != null) (start - b.toStart).coerceAtLeast(0) else -1
+        val lineEnd = if (b != null) (end + b.toEnd) else -1
+        val o = JSONObject()
+        o.put("start", start); o.put("end", end)
+        o.put("hasSelection", start != end)
+        o.put("lineStart", lineStart); o.put("lineEnd", lineEnd)
+        return o.toString()
+    }
+
+    /** Shared body of `AndroidBridge.openSettingsSection`/[ToolsHost.openSettingsSection]. */
+    private fun doOpenSettingsSection(section: String) {
+        val i = Intent(this, SettingsActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (section.isNotBlank()) i.putExtra("section", section)
+        startActivity(i)
+    }
+
+    /** Shared body of `AndroidBridge.addNeverCorrectWord`/[ToolsHost.addNeverCorrectWord]. */
+    private fun doAddNeverCorrectWord(w: String) {
+        val word = w.trim().lowercase()
+        if (!word.matches(Regex("[a-z']{1,32}"))) return
+        val p = getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        val existing = (p.getString("no_correct", "") ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        if (word in existing) return
+        p.edit().putString("no_correct", (existing + word).joinToString(",")).apply()
+    }
+
+    /** Shared body of `AndroidBridge.learnedWords`/[ToolsHost.learnedWords]. */
+    private fun doLearnedWords(): String = prefs().getString("learned_words", "{}") ?: "{}"
+
+    /** Shared body of `AndroidBridge.saveLearnedWords`/[ToolsHost.saveLearnedWords]. */
+    private fun doSaveLearnedWords(json: String) {
+        if (json.length > 131072) return
+        if (runCatching { org.json.JSONObject(json) }.isFailure) return
+        prefs().edit().putString("learned_words", json).apply()
+    }
+
+    /** Shared body of `AndroidBridge.setLang2`/[ToolsHost.setLang2]. */
+    private fun doSetLang2(v: String) {
+        if (v !in setOf("off", "hi", "es", "fr", "de", "it", "pt", "nl", "pl", "tr", "id", "ro")) return
+        val p = prefs()
+        val cur = p.getString("lang2", "off") ?: "off"
+        val e = p.edit().putString("lang2", v)
+        if (cur != "off" && v == "off") e.putString("lang2_last", cur)
+        e.apply()
+    }
+
+    /** Shared body of `AndroidBridge.setDictLang`/[ToolsHost.setDictLang]. */
+    private fun doSetDictLang(v: String) {
+        if (v !in MultiLangDict.LANGS.map { it.code }.toSet()) return
+        prefs().edit().putString("dict_lang", v).apply()
+    }
+
+    /** Shared body of `AndroidBridge.lastLang2`/[ToolsHost.lastLang2]. */
+    private fun doLastLang2(): String = prefs().getString("lang2_last", "") ?: ""
+
+    /** Shared body of `AndroidBridge.setFloatMode`/[ToolsHost.setFloatMode]. */
+    private fun doSetFloatMode(on: Boolean): String {
+        if (on) {
+            val why = floatBlockReason()
+            if (why.isNotEmpty()) return why
+        }
+        post("setFloatMode") { setFloatMode(on) }
+        return "ok"
+    }
+
+    /** Shared body of `AndroidBridge.insertGif`/[ToolsHost.insertGif] — also
+     *  the recursion target for [doInsertGifOnline] (mirrors the original
+     *  bridge's own `insertGif(name)` self-call). */
+    private fun doInsertGif(name: String) {
+        val ic = currentInputConnection ?: return
+        val ei = currentInputEditorInfo ?: return
+        val f = java.io.File(gifsDir(), name)
+        if (!f.exists()) return
+        val mimes = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
+        val accepts = mimes.any { android.content.ClipDescription.compareMimeTypes("image/gif", it) }
+        if (!accepts) {
+            Toast.makeText(this, "This field can’t accept GIFs.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val uri = runCatching {
+            androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+        }.getOrNull() ?: return
+        val info = androidx.core.view.inputmethod.InputContentInfoCompat(
+            uri, android.content.ClipDescription("gif", arrayOf("image/gif")), null)
+        runCatching {
+            androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
+                ic, ei, info,
+                androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+        }
+        clearAuthored()   // P8.1 — see AndroidBridge.insertGif's own doc
+    }
+
+    /** Shared body of `AndroidBridge.gifSearchOnline`/[ToolsHost.gifSearchOnline]. */
+    private fun doGifSearchOnline(query: String) {
+        if (!RemoteGif.enabled(prefs())) { pushGifSearchResults("[]"); return }
+        RemoteGif.search(prefs(), query,
+            onResult = { hits ->
+                val arr = org.json.JSONArray()
+                hits.forEach { h ->
+                    arr.put(org.json.JSONObject().put("id", h.id).put("thumb", h.thumbUrl).put("full", h.fullUrl))
+                }
+                pushGifSearchResults(arr.toString())
+            },
+            onError = { msg -> pushGifSearchError(msg) }
+        )
+    }
+
+    /** Shared body of `AndroidBridge.insertGifOnline`/[ToolsHost.insertGifOnline]. */
+    private fun doInsertGifOnline(url: String) {
+        if (!RemoteGif.enabled(prefs())) return
+        RemoteGif.fetchBytes(url,
+            onResult = { bytes ->
+                post("insertGifOnline") {
+                    val name = "online_${System.nanoTime()}.gif"
+                    val f = java.io.File(gifsDir(), name)
+                    runCatching { f.writeBytes(bytes) }.onFailure { return@post }
+                    doInsertGif(name)
+                }
+            },
+            onError = { }
+        )
+    }
+
+    /** Shared body of `AndroidBridge.insertSticker`/[ToolsHost.insertSticker]. */
+    private fun doInsertSticker(name: String) {
+        val ic = currentInputConnection ?: return
+        val ei = currentInputEditorInfo ?: return
+        val f = java.io.File(stickersDir(), name)
+        if (!f.exists()) return
+        val mime = when (f.extension.lowercase()) {
+            "webp" -> "image/webp"
+            "jpg", "jpeg" -> "image/jpeg"
+            else -> "image/png"
+        }
+        val mimes = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
+        val accepts = mimes.any { android.content.ClipDescription.compareMimeTypes(mime, it) }
+        if (!accepts) {
+            Toast.makeText(this, "This field can’t accept images.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val uri = runCatching {
+            androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+        }.getOrNull() ?: return
+        val info = androidx.core.view.inputmethod.InputContentInfoCompat(
+            uri, android.content.ClipDescription("sticker", arrayOf(mime)), null)
+        runCatching {
+            androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
+                ic, ei, info,
+                androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+        }
+    }
+
+    /** Shared insert-a-PNG-signature body: `AndroidBridge.insertSignature`
+     *  base64-decodes its `dataUrl` and calls this; [ToolsHost.insertSignaturePng]
+     *  already has raw bytes (see that method's own "no `<canvas>`" doc) and
+     *  calls it directly. */
+    private fun doInsertSignatureBytes(bytes: ByteArray) {
+        val ic = currentInputConnection ?: return
+        val ei = currentInputEditorInfo ?: return
+        val f = java.io.File(gifsDir(), "sig_${System.nanoTime()}.png")
+        runCatching { f.outputStream().use { it.write(bytes) } }
+        val mimes = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
+        val accepts = mimes.any { android.content.ClipDescription.compareMimeTypes("image/png", it) }
+        if (!accepts) {
+            Toast.makeText(this, "This field can’t accept images.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val uri = runCatching {
+            androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+        }.getOrNull() ?: return
+        val info = androidx.core.view.inputmethod.InputContentInfoCompat(
+            uri, android.content.ClipDescription("signature", arrayOf("image/png")), null)
+        runCatching {
+            androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
+                ic, ei, info,
+                androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+        }
+        clearAuthored()   // P8.1 — see AndroidBridge.insertSignature's own doc
+    }
+
+    /** Shared write-a-PNG-sticker-to-disk body: `AndroidBridge.saveSticker`
+     *  base64-decodes its `dataUrl` and calls this, discarding the returned
+     *  name (its own signature is `Unit`, unlike [ToolsHost.saveStickerPng} —
+     *  see that method's own "no `<canvas>`" doc for why the native path
+     *  needs the name back and the WebView one never did). Returns the new
+     *  file's name, or `""` on write failure. */
+    private fun doWriteStickerPng(bytes: ByteArray): String {
+        val name = "sticker_${System.nanoTime()}.png"
+        val f = java.io.File(stickersDir(), name)
+        val ok = runCatching { f.outputStream().use { it.write(bytes) } }.isSuccess
+        return if (ok) name else ""
+    }
+
+    /** Shared body of `AndroidBridge.recognizeInk`/[ToolsHost.recognizeInk]. */
+    private fun doRecognizeInk(payload: String) {
+        InkRecognizer.recognize(this, payload,
+            { text -> pushInkResult(text) },
+            { reason -> pushInkError(reason) })   // reason: parse|download|recognize|blank
+    }
+
+    /** Shared body of `AndroidBridge.aiSupported`/[ToolsHost.aiSupported]. */
+    private fun doAiSupported(): Boolean =
+        AiEngine.isSupported(this) || RemoteAi.enabled(prefs()) || localModelEnabled(prefs())
+
+    /** Shared body of `AndroidBridge.aiRewrite`/[ToolsHost.aiRewrite]. */
+    private fun doAiRewrite(text: String, tone: String) {
+        if (currentPrivateMode) return
+        val p = prefs()
+        // Pro perk ("On-device AI tools") — the JS tab already gates the UI;
+        // this backstop stops a stale/forged CFG from invoking it anyway.
+        if (!p.getBoolean("pro_unlocked", false)) { pushAiError("Clackpad Pro perk"); return }
+        if (RemoteAi.enabled(p)) {
+            RemoteAi.rewrite(this, RemoteAi.configFrom(p), text, tone,
+                { pushAiRewrite(it) }, { pushAiError(it) })
+            return
+        }
+        if (localModelEnabled(p)) {
+            localModelRewrite(text, tone, { pushAiRewrite(it) }, { pushAiError(it) })
+            return
+        }
+        val e = AiEngine.get(this)
+        if (tone == "grammar")
+            e.proofread(text, { pushAiRewrite(it) }, { pushAiError(it) })
+        else
+            e.rewrite(text, tone, { pushAiRewrite(it) }, { pushAiError(it) })
+    }
+
+    /** Shared body of `AndroidBridge.translateText`/[ToolsHost.translateText]. */
+    private fun doTranslateText(text: String) {
+        val p = prefs()
+        val target = p.getString("translate_lang", "es") ?: "es"
+        val targetName = TRANSLATE_LANG_NAMES[target] ?: "Spanish"
+        if (RemoteAi.enabled(p)) {
+            RemoteAi.translate(this, RemoteAi.configFrom(p), text, targetName,
+                { pushAiRewrite(it) }, { pushAiError(it) })
+            return
+        }
+        if (LocalModelAi.enabled(this, p)) {
+            LocalModelAi.translate(this, text, targetName, { pushAiRewrite(it) }, { pushAiError(it) })
+            return
+        }
+        TranslateEngine.translate(text, target, { pushAiRewrite(it) }, { pushAiError(it) })
+    }
+
+    /** Shared body of `AndroidBridge.autoTranslate`/[ToolsHost.autoTranslate]. */
+    private fun doAutoTranslate(source: String) {
+        val p = prefs()
+        // Pro backstop, same shape as doAiRewrite/doAiComplete.
+        if (!p.getBoolean("pro_unlocked", false)) return
+        if ((p.getString("auto_translate", "off") ?: "off") == "off") return
+        val src = source.trim()
+        if (src.length < 2) return
+        val target = p.getString("translate_lang", "es") ?: "es"
+        TranslateEngine.translate(src, target,
+            { out -> post("autoTranslate") { applyAutoTranslation(src, out) } },
+            { /* silent — see AndroidBridge.autoTranslate's own doc */ })
+    }
+
+    /** Shared body of `AndroidBridge.aiComplete`/[ToolsHost.aiComplete]. */
+    private fun doAiComplete(context: String) {
+        if (currentPrivateMode) return
+        val p = prefs()
+        if (!p.getBoolean("pro_unlocked", false)) { pushAiComplete("[]"); return }
+        if (RemoteAi.enabled(p)) {
+            RemoteAi.complete(this, RemoteAi.configFrom(p), context,
+                { pushAiComplete(jsonStringArray(listOf(it))) }, { pushAiComplete("[]") })
+            return
+        }
+        if (localModelEnabled(p)) {
+            localModelComplete(context,
+                { pushAiComplete(jsonStringArray(listOf(it))) }, { pushAiComplete("[]") })
+            return
+        }
+        AiEngine.get(this).smartReply(context) { list -> pushAiComplete(jsonStringArray(list)) }
+    }
+
+    /** Shared body of `AndroidBridge.clipHistory`/[ToolsHost.clipHistory]. */
+    private fun doClipHistory(): String {
+        purgeExpiredClips()
+        return clipHistoryJson()
+    }
+
+    /** Shared body of `AndroidBridge.clipPin`/[ToolsHost.clipPin]. */
+    private fun doClipPin(id: String, pinned: Boolean, revealed: Boolean) = synchronized(clipLock) {
+        val idx = clipHistory.indexOfFirst { it.id == id }
+        if (idx < 0) return@synchronized
+        val item = clipHistory[idx]
+        if (pinned && item.sensitive && !revealed) return@synchronized
+        clipHistory[idx] = item.copy(pinned = pinned)
+        saveClipHistory()
+    }
+
+    /** Shared body of `AndroidBridge.clipDelete`/[ToolsHost.clipDelete]. */
+    private fun doClipDelete(id: String) = synchronized(clipLock) {
+        clipHistory.removeAll { it.id == id }
+        saveClipHistory()
+    }
+
+    /** Shared body of `AndroidBridge.clipClear`/[ToolsHost.clipClear]. */
+    private fun doClipClear() = synchronized(clipLock) {
+        clipHistory.clear()
+        saveClipHistory()
+    }
+
+    /** Shared body of `AndroidBridge.gifList`/[ToolsHost.gifList]. */
+    private fun doGifList(): String {
+        val files = gifsDir().listFiles { f -> f.isFile && f.name.endsWith(".gif", true) }
+            ?.sortedByDescending { it.lastModified() } ?: emptyList()
+        val arr = org.json.JSONArray()
+        files.forEach { arr.put(it.name) }
+        return arr.toString()
+    }
+
+    /** Shared body of `AndroidBridge.stickerList`/[ToolsHost.stickerList]. */
+    private fun doStickerList(): String {
+        val exts = setOf("png", "webp", "jpg", "jpeg")
+        val files = stickersDir().listFiles { f -> f.isFile && exts.contains(f.extension.lowercase()) }
+            ?.sortedByDescending { it.lastModified() } ?: emptyList()
+        val arr = org.json.JSONArray()
+        files.forEach { arr.put(it.name) }
+        return arr.toString()
+    }
+
+    /** Shared body of `AndroidBridge.setVoiceHoldMode`/[ToolsHost.setVoiceHoldMode]. */
+    private fun doSetVoiceHoldMode(on: Boolean) {
+        prefs().edit().putBoolean("voice_hold_mode", on).apply()
+    }
+
+    /** Shared body of `AndroidBridge.recoveryHistory`/[ToolsHost.recoveryHistory]. */
+    private fun doRecoveryHistory(): String {
+        if (currentPrivateMode) return "[]"
+        refreshRecoveryTtl()
+        if (recoveryTtlMs == 0L) return "[]"
+        return recoveryHistoryJson()
+    }
+
+    /** Shared body of `AndroidBridge.recoveryDelete`/[ToolsHost.recoveryDelete]. */
+    private fun doRecoveryDelete(id: String) {
+        synchronized(recoveryLock) { recoveryItems.removeAll { it.id == id } }
+    }
+
+    /** Shared body of `AndroidBridge.setFloatPreset`/[ToolsHost.setFloatPreset];
+     *  named distinctly from the outer [setFloatPreset] it calls (the real
+     *  Unit-returning implementation) so a [ToolsHost] override of the same
+     *  interface method name can call this without shadowing itself. */
+    private fun doSetFloatPreset(i: Int) {
+        post("setFloatPreset") { setFloatPreset(i.coerceIn(0, 2)) }
+    }
+
     inner class AndroidBridge {
 
         /** Commit printable text into the focused field. */
@@ -1017,22 +1513,7 @@ class HorizKeebService : InputMethodService() {
           // main looper is guarded inside the post — see [post].
           runCatching {
             lastSelfEditMs = System.currentTimeMillis()
-            post("commitText") {
-                currentInputConnection?.commitText(text, 1)
-                InputLatencyProbe.onCommit("webview")
-                // P8.1 — the authorship ledger. No IPC, no extra handler.post: this
-                // rides the post that was already happening. Known, bounded limit
-                // (documented in §11.7): commitText silently REPLACES any active
-                // selection per the Android contract, and reading the selection to
-                // detect that would cost an IPC round trip on the hottest path in
-                // the app — so after typing over a selection the ledger's tail can
-                // name characters the field no longer holds. They are still
-                // characters this keyboard typed, so the structural guarantee holds;
-                // only the "was it lost just now" precision degrades.
-                noteAuthored(text)
-                reportTouch2Char()
-            }
-        
+            post("commitText") { doCommitText(text) }
           }.onFailure { android.util.Log.e("Clackpad", "bridge commitText() failed", it) }
         }
 
@@ -1077,15 +1558,11 @@ class HorizKeebService : InputMethodService() {
           // main looper is guarded inside the post — see [post].
           runCatching {
             lastSelfEditMs = System.currentTimeMillis()
-            post("commitPastedText") {
-                currentInputConnection?.commitText(text, 1)
-                clearAuthored()
-                // Deliberately no reportTouch2Char(): the touch→character span is
-                // the TYPING latency budget (PERF_BUDGETS.md), and a panel tap
-                // that inserts a stored clip is not a keystroke. Sampling it would
-                // quietly pollute the p50/p95 the budget is defended with.
-            }
-        
+            // Deliberately no reportTouch2Char(): the touch→character span is the
+            // TYPING latency budget (PERF_BUDGETS.md), and a panel tap that
+            // inserts a stored clip is not a keystroke. Sampling it would quietly
+            // pollute the p50/p95 the budget is defended with.
+            post("commitPastedText") { doCommitPastedText(text) }
           }.onFailure { android.util.Log.e("Clackpad", "bridge commitPastedText() failed", it) }
         }
 
@@ -1226,27 +1703,7 @@ class HorizKeebService : InputMethodService() {
           // main looper is guarded inside the post — see [post].
           runCatching {
             lastSelfEditMs = System.currentTimeMillis()
-            post("typeKey") {
-                val ic = currentInputConnection ?: return@post
-                val c = ch.firstOrNull()
-                val code = when (c) {
-                    in '0'..'9' -> KeyEvent.KEYCODE_0 + (c!! - '0')
-                    in 'a'..'z' -> KeyEvent.KEYCODE_A + (c!! - 'a')
-                    in 'A'..'Z' -> KeyEvent.KEYCODE_A + (c!! - 'A')
-                    else -> 0
-                }
-                if (ch.length == 1 && code != 0) {
-                    val meta = if (c in 'A'..'Z') KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
-                    val t = android.os.SystemClock.uptimeMillis()
-                    ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
-                    ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
-                } else {
-                    ic.commitText(ch, 1)
-                }
-                noteAuthored(ch)   // P8.1 — see commitText
-                reportTouch2Char()
-            }
-        
+            post("typeKey") { doTypeKey(ch) }
           }.onFailure { android.util.Log.e("Clackpad", "bridge typeKey() failed", it) }
         }
 
@@ -1265,24 +1722,7 @@ class HorizKeebService : InputMethodService() {
           // main looper is guarded inside the post — see [post].
           runCatching {
             lastSelfEditMs = System.currentTimeMillis()
-            post("deleteBack") {
-                val ic = currentInputConnection ?: return@post
-                val sel = ic.getSelectedText(0)
-                if (!sel.isNullOrEmpty()) {
-                    ic.commitText("", 1)   // clear the selection
-                    // P8.1 — `sel` is already in hand; ZERO added IPC. It is only
-                    // captured if it is a suffix of the ledger (see noteSelectionLoss).
-                    noteSelectionLoss(sel.toString())
-                } else {
-                    ic.deleteSurroundingText(1, 0)
-                    // P8.1 — the deleted character comes from the LEDGER, never from
-                    // a getTextBeforeCursor(1,0). At the 26 ms auto-repeat floor that
-                    // would be ~38 extra synchronous IPC round trips per second on the
-                    // hottest path in the app; PERF_BUDGETS.md exists to protect it.
-                    noteBackwardLoss(1)
-                }
-            }
-        
+            post("deleteBack") { doDeleteBack() }
           }.onFailure { android.util.Log.e("Clackpad", "bridge deleteBack() failed", it) }
         }
 
@@ -1297,13 +1737,7 @@ class HorizKeebService : InputMethodService() {
           // main looper is guarded inside the post — see [post].
           runCatching {
             lastSelfEditMs = System.currentTimeMillis()
-            post("deleteForward") {
-                val ic = currentInputConnection ?: return@post
-                val sel = ic.getSelectedText(0)
-                if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
-                else ic.deleteSurroundingText(0, 1)
-            }
-        
+            post("deleteForward") { doDeleteForward() }
           }.onFailure { android.util.Log.e("Clackpad", "bridge deleteForward() failed", it) }
         }
 
@@ -1613,53 +2047,6 @@ class HorizKeebService : InputMethodService() {
         // the native keyboard's listener can send the same key pairs. See
         // that outer declaration's own doc.
 
-        /** Max characters scanned in EACH direction from the cursor when locating a
-         *  line/paragraph boundary in [lineBounds]/[paragraphBounds]. Cheap — each
-         *  direction is a single getTextBeforeCursor/getTextAfterCursor IPC call
-         *  regardless of size — so this can afford to be generous. */
-        private val LINE_SCAN = 4000
-
-        /** Hard ceiling on synthetic key EVENTS sent by a single selectLine/
-         *  selectParagraph call (see [clampNav]). Unlike [LINE_SCAN] this one has to
-         *  be conservative: each key event is its own IPC round-trip to the focused
-         *  app, so selecting e.g. a 4000-char line would mean up to ~8000 round trips
-         *  and a visibly frozen keyboard for a single button tap. 400 covers every
-         *  realistic line (a genuinely longer one degrades to "selects the nearest
-         *  400 chars on that side, not the true boundary" — an honest, documented
-         *  limit, not a silent wrong answer). [deleteLine] doesn't need this cap —
-         *  deleteSurroundingText(before,after) is ONE call no matter how large. */
-        private val MAX_LINE_NAV = 400
-        private fun clampNav(n: Int) = n.coerceIn(0, MAX_LINE_NAV)
-
-        private fun lineBounds(ic: android.view.inputmethod.InputConnection): BoundScan? {
-            val before = ic.getTextBeforeCursor(LINE_SCAN, 0)?.toString() ?: return null
-            val after = ic.getTextAfterCursor(LINE_SCAN, 0)?.toString() ?: ""
-            val nlBefore = before.lastIndexOf('\n')
-            val nlAfter = after.indexOf('\n')
-            return BoundScan(
-                toStart = before.length - (nlBefore + 1),
-                toEnd = if (nlAfter >= 0) nlAfter else after.length,
-                foundStart = nlBefore >= 0, foundEnd = nlAfter >= 0,
-                sawStart = nlBefore >= 0 || before.length < LINE_SCAN,
-                sawEnd = nlAfter >= 0 || after.length < LINE_SCAN
-            )
-        }
-
-        /** Same idea as [lineBounds] but the boundary is a blank line ("\n\n"). */
-        private fun paragraphBounds(ic: android.view.inputmethod.InputConnection): BoundScan? {
-            val before = ic.getTextBeforeCursor(LINE_SCAN, 0)?.toString() ?: return null
-            val after = ic.getTextAfterCursor(LINE_SCAN, 0)?.toString() ?: ""
-            val pBefore = before.lastIndexOf("\n\n")
-            val pAfter = after.indexOf("\n\n")
-            return BoundScan(
-                toStart = if (pBefore >= 0) before.length - (pBefore + 2) else before.length,
-                toEnd = if (pAfter >= 0) pAfter else after.length,
-                foundStart = pBefore >= 0, foundEnd = pAfter >= 0,
-                sawStart = pBefore >= 0 || before.length < LINE_SCAN,
-                sawEnd = pAfter >= 0 || after.length < LINE_SCAN
-            )
-        }
-
         /** Select the line the cursor is on: from the nearest preceding '\n' (or
          *  field start) to the nearest following '\n' (or field end), via relative
          *  DPAD+SHIFT navigation (see this section's header comment for why not
@@ -1781,12 +2168,6 @@ class HorizKeebService : InputMethodService() {
 
           }.onFailure { android.util.Log.e("Clackpad", "bridge extendSelection() failed", it) }
         }
-
-        /** True for a "word" character per this file's existing convention (matches
-         *  [selectWord]'s own isWord — kept as a private copy rather than a shared
-         *  top-level fun so each JavascriptInterface method stays self-contained,
-         *  same style the rest of this class already uses). */
-        private fun isWordChar(c: Char) = c.isLetterOrDigit() || c == '_' || c == '\''
 
         /**
          * Delete the word before ([direction]<0) or after (>=0) the cursor, via a
@@ -1968,24 +2349,7 @@ class HorizKeebService : InputMethodService() {
          * gated on [currentPrivateMode]: it returns only integers/booleans, never
          * field text. */
         @JavascriptInterface
-        fun getSelectionInfo(): String {
-            val unknown = """{"start":-1,"end":-1,"hasSelection":false,"lineStart":-1,"lineEnd":-1}"""
-            val ic = currentInputConnection ?: return unknown
-            val et = runCatching {
-                ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
-            }.getOrNull() ?: return unknown
-            val start = et.selectionStart
-            val end = et.selectionEnd
-            if (start < 0 || end < 0) return unknown
-            val b = lineBounds(ic)
-            val lineStart = if (b != null) (start - b.toStart).coerceAtLeast(0) else -1
-            val lineEnd = if (b != null) (end + b.toEnd) else -1
-            val o = JSONObject()
-            o.put("start", start); o.put("end", end)
-            o.put("hasSelection", start != end)
-            o.put("lineStart", lineStart); o.put("lineEnd", lineEnd)
-            return o.toString()
-        }
+        fun getSelectionInfo(): String = doGetSelectionInfo()
 
         /**
          * Enter behaviour matching the platform keyboards: a MULTI-LINE text field
@@ -2238,13 +2602,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            val word = w.trim().lowercase()
-            if (!word.matches(Regex("[a-z']{1,32}"))) return
-            val p = getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
-            val existing = (p.getString("no_correct", "") ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
-            if (word in existing) return
-            p.edit().putString("no_correct", (existing + word).joinToString(",")).apply()
-        
+            doAddNeverCorrectWord(w)
           }.onFailure { android.util.Log.e("Clackpad", "bridge addNeverCorrectWord() failed", it) }
         }
 
@@ -2270,8 +2628,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            prefs().edit().putBoolean("voice_hold_mode", on).apply()
-        
+            doSetVoiceHoldMode(on)
           }.onFailure { android.util.Log.e("Clackpad", "bridge setVoiceHoldMode() failed", it) }
         }
 
@@ -2293,14 +2650,7 @@ class HorizKeebService : InputMethodService() {
          * InputConnection; it only changes the geometry of the IME's own window.
          */
         @JavascriptInterface
-        fun setFloatMode(on: Boolean): String {
-            if (on) {
-                val why = floatBlockReason()
-                if (why.isNotEmpty()) return why
-            }
-            post("setFloatMode") { this@HorizKeebService.setFloatMode(on) }
-            return "ok"
-        }
+        fun setFloatMode(on: Boolean): String = doSetFloatMode(on)
 
         /**
          * P8 — JS→Kotlin. Floating size preset: 0 small · 1 medium · 2 large.
@@ -2317,8 +2667,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("setFloatPreset") { this@HorizKeebService.setFloatPreset(i.coerceIn(0, 2)) }
-        
+            doSetFloatPreset(i)
           }.onFailure { android.util.Log.e("Clackpad", "bridge setFloatPreset() failed", it) }
         }
 
@@ -2370,10 +2719,7 @@ class HorizKeebService : InputMethodService() {
          *  `clip_expiry` setting) are purged before this returns — see
          *  [purgeExpiredClips]. */
         @JavascriptInterface
-        fun clipHistory(): String {
-            purgeExpiredClips()
-            return clipHistoryJson()
-        }
+        fun clipHistory(): String = doClipHistory()
 
         // ── P8.1 · typed-content recovery buffer ──────────────────────────
         // Three methods, all READ/FORGET. There is deliberately no capture method
@@ -2406,15 +2752,7 @@ class HorizKeebService : InputMethodService() {
          *
          *  Returns `[]` when `recovery_window` is "off", which is the default. */
         @JavascriptInterface
-        fun recoveryHistory(): String {
-            if (currentPrivateMode) return "[]"
-            // Re-reads the setting live (this is a cold path) so the panel is
-            // never stale, and — see refreshRecoveryTtl — wipes the buffer if the
-            // feature has been switched off since the last field focus.
-            refreshRecoveryTtl()
-            if (recoveryTtlMs == 0L) return "[]"
-            return recoveryHistoryJson()
-        }
+        fun recoveryHistory(): String = doRecoveryHistory()
 
         /** Forget one entry by its [RecoveryItem.id] — locally generated, never
          *  derived from the text, so this works on an entry the caller has only
@@ -2427,8 +2765,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            synchronized(recoveryLock) { recoveryItems.removeAll { it.id == id } }
-        
+            doRecoveryDelete(id)
           }.onFailure { android.util.Log.e("Clackpad", "bridge recoveryDelete() failed", it) }
         }
 
@@ -2450,11 +2787,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            synchronized(clipLock) {
-                clipHistory.removeAll { it.id == id }
-                saveClipHistory()
-            }
-        
+            doClipDelete(id)
           }.onFailure { android.util.Log.e("Clackpad", "bridge clipDelete() failed", it) }
         }
 
@@ -2471,11 +2804,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            synchronized(clipLock) {
-                clipHistory.clear()
-                saveClipHistory()
-            }
-        
+            doClipClear()
           }.onFailure { android.util.Log.e("Clackpad", "bridge clipClear() failed", it) }
         }
 
@@ -2495,14 +2824,7 @@ class HorizKeebService : InputMethodService() {
          *  Unpinning ([pinned] = false) is always allowed, masked or not —
          *  there's no secrecy risk in removing a protection. */
         @JavascriptInterface
-        fun clipPin(id: String, pinned: Boolean, revealed: Boolean) = synchronized(clipLock) {
-            val idx = clipHistory.indexOfFirst { it.id == id }
-            if (idx < 0) return@synchronized
-            val item = clipHistory[idx]
-            if (pinned && item.sensitive && !revealed) return@synchronized
-            clipHistory[idx] = item.copy(pinned = pinned)
-            saveClipHistory()
-        }
+        fun clipPin(id: String, pinned: Boolean, revealed: Boolean) = doClipPin(id, pinned, revealed)
 
         /* ── Your Vernacular (6e) — on-device learned lexicon ── */
 
@@ -2512,7 +2834,7 @@ class HorizKeebService : InputMethodService() {
             never parses this beyond "is it a JSON object" (below); the shape is
             entirely keyboard.html's contract. */
         @JavascriptInterface
-        fun learnedWords(): String = prefs().getString("learned_words", "{}") ?: "{}"
+        fun learnedWords(): String = doLearnedWords()
 
         /** Persist the learned lexicon. Validated as a JSON object and size-capped
             so a misbehaving page can't bloat prefs. On-device only — this never
@@ -2535,10 +2857,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            if (json.length > 131072) return
-            if (runCatching { org.json.JSONObject(json) }.isFailure) return
-            prefs().edit().putString("learned_words", json).apply()
-        
+            doSaveLearnedWords(json)
           }.onFailure { android.util.Log.e("Clackpad", "bridge saveLearnedWords() failed", it) }
         }
 
@@ -2555,13 +2874,7 @@ class HorizKeebService : InputMethodService() {
             // Merge note: main validated only 7 languages here while Settings'
             // langChips and JS's LANG2_CODES both offer 11 — the spacebar
             // pull-down would silently reject nl/pl/tr/id/ro. Widened to match.
-            if (v !in setOf("off", "hi", "es", "fr", "de", "it", "pt", "nl", "pl", "tr", "id", "ro")) return
-            val p = prefs()
-            val cur = p.getString("lang2", "off") ?: "off"
-            val e = p.edit().putString("lang2", v)
-            if (cur != "off" && v == "off") e.putString("lang2_last", cur)
-            e.apply()
-        
+            doSetLang2(v)
           }.onFailure { android.util.Log.e("Clackpad", "bridge setLang2() failed", it) }
         }
 
@@ -2580,15 +2893,13 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            if (v !in MultiLangDict.LANGS.map { it.code }.toSet()) return
-            prefs().edit().putString("dict_lang", v).apply()
-        
+            doSetDictLang(v)
           }.onFailure { android.util.Log.e("Clackpad", "bridge setDictLang() failed", it) }
         }
 
         /** The last non-off second language, for the spacebar toggle-back. */
         @JavascriptInterface
-        fun lastLang2(): String = prefs().getString("lang2_last", "") ?: ""
+        fun lastLang2(): String = doLastLang2()
 
         /** Persist the trackpad click-button mode picked from the in-keyboard
             offer ('mouse' keeps Shizuku clicks, 'shortcuts' = Copy/Paste). */
@@ -2619,11 +2930,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            val i = Intent(this@HorizKeebService, SettingsActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (section.isNotBlank()) i.putExtra("section", section)
-            startActivity(i)
-        
+            doOpenSettingsSection(section)
           }.onFailure { android.util.Log.e("Clackpad", "bridge openSettingsSection() failed", it) }
         }
 
@@ -2686,9 +2993,7 @@ class HorizKeebService : InputMethodService() {
         /** Cached: whether AI rewrite/tone is available — on-device GenAI OR a
          *  user-configured remote LLM (bring-your-own). */
         @JavascriptInterface
-        fun aiSupported(): Boolean =
-            AiEngine.isSupported(this@HorizKeebService) || RemoteAi.enabled(prefs()) ||
-                localModelEnabled(prefs())
+        fun aiSupported(): Boolean = doAiSupported()
 
         /** Re-run the async capability check; result pushed to JS onAiSupport(bool). */
         @JavascriptInterface
@@ -2699,7 +3004,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            AiEngine.get(this@HorizKeebService).checkSupport { ok -> jsCall("onAiSupport", ok.toString()) }
+            AiEngine.get(this@HorizKeebService).checkSupport { ok -> pushAiSupport(ok) }
         
           }.onFailure { android.util.Log.e("Clackpad", "bridge aiRequestSupport() failed", it) }
         }
@@ -2732,27 +3037,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            if (currentPrivateMode) return
-            val p = prefs()
-            // Pro perk ("On-device AI tools") — the JS tab already gates the UI;
-            // this backstop stops a stale/forged CFG from invoking it anyway.
-            if (!p.getBoolean("pro_unlocked", false)) { jsCall("onAiError", jsStr("Clackpad Pro perk")); return }
-            if (RemoteAi.enabled(p)) {
-                RemoteAi.rewrite(this@HorizKeebService, RemoteAi.configFrom(p), text, tone,
-                    { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
-                return
-            }
-            if (localModelEnabled(p)) {
-                localModelRewrite(text, tone,
-                    { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
-                return
-            }
-            val e = AiEngine.get(this@HorizKeebService)
-            if (tone == "grammar")
-                e.proofread(text, { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
-            else
-                e.rewrite(text, tone, { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
-        
+            doAiRewrite(text, tone)
           }.onFailure { android.util.Log.e("Clackpad", "bridge aiRewrite() failed", it) }
         }
 
@@ -2770,22 +3055,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            val p = prefs()
-            val target = p.getString("translate_lang", "es") ?: "es"
-            val targetName = TRANSLATE_LANG_NAMES[target] ?: "Spanish"
-            if (RemoteAi.enabled(p)) {
-                RemoteAi.translate(this@HorizKeebService, RemoteAi.configFrom(p), text, targetName,
-                    { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
-                return
-            }
-            if (LocalModelAi.enabled(this@HorizKeebService, p)) {
-                LocalModelAi.translate(this@HorizKeebService, text, targetName,
-                    { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
-                return
-            }
-            TranslateEngine.translate(text, target,
-                { jsCall("onAiRewrite", jsStr(it)) }, { jsCall("onAiError", jsStr(it)) })
-        
+            doTranslateText(text)
           }.onFailure { android.util.Log.e("Clackpad", "bridge translateText() failed", it) }
         }
 
@@ -2809,19 +3079,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            val p = prefs()
-            // Pro backstop, same shape as aiRewrite/aiComplete: a stale pref in a
-            // free build can't smuggle the perk past the JS-side gate.
-            if (!p.getBoolean("pro_unlocked", false)) return
-            if ((p.getString("auto_translate", "off") ?: "off") == "off") return
-            val src = source.trim()
-            if (src.length < 2) return
-            val target = p.getString("translate_lang", "es") ?: "es"
-            TranslateEngine.translate(src, target,
-                { out -> post("autoTranslate") { applyAutoTranslation(src, out) } },
-                { /* silent: an unsupported pair or a model still downloading must
-                     not interrupt typing with an error the user didn't ask for */ })
-        
+            doAutoTranslate(source)
           }.onFailure { android.util.Log.e("Clackpad", "bridge autoTranslate() failed", it) }
         }
 
@@ -2835,26 +3093,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            if (currentPrivateMode) return
-            val p = prefs()
-            // Pro perk — same backstop as aiRewrite; free builds just get no completions.
-            if (!p.getBoolean("pro_unlocked", false)) { jsCall("onAiComplete", "[]"); return }
-            if (RemoteAi.enabled(p)) {
-                RemoteAi.complete(this@HorizKeebService, RemoteAi.configFrom(p), context,
-                    { jsCall("onAiComplete", jsonStringArray(listOf(it))) },
-                    { jsCall("onAiComplete", "[]") })
-                return
-            }
-            if (localModelEnabled(p)) {
-                localModelComplete(context,
-                    { jsCall("onAiComplete", jsonStringArray(listOf(it))) },
-                    { jsCall("onAiComplete", "[]") })
-                return
-            }
-            AiEngine.get(this@HorizKeebService).smartReply(context) { list ->
-                jsCall("onAiComplete", jsonStringArray(list))
-            }
-        
+            doAiComplete(context)
           }.onFailure { android.util.Log.e("Clackpad", "bridge aiComplete() failed", it) }
         }
 
@@ -2875,13 +3114,7 @@ class HorizKeebService : InputMethodService() {
 
         /** Names of the imported GIFs, newest first, as a JSON array. */
         @JavascriptInterface
-        fun gifList(): String {
-            val files = gifsDir().listFiles { f -> f.isFile && f.name.endsWith(".gif", true) }
-                ?.sortedByDescending { it.lastModified() } ?: emptyList()
-            val arr = org.json.JSONArray()
-            files.forEach { arr.put(it.name) }
-            return arr.toString()
-        }
+        fun gifList(): String = doGifList()
 
         /** Insert the named GIF into the focused field via commitContent (rich media). */
         @JavascriptInterface
@@ -2892,33 +3125,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("insertGif") {
-                val ic = currentInputConnection ?: return@post
-                val ei = currentInputEditorInfo ?: return@post
-                val f = java.io.File(gifsDir(), name)
-                if (!f.exists()) return@post
-                val mimes = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
-                val accepts = mimes.any { android.content.ClipDescription.compareMimeTypes("image/gif", it) }
-                if (!accepts) {
-                    Toast.makeText(this@HorizKeebService, "This field can’t accept GIFs.", Toast.LENGTH_SHORT).show()
-                    return@post
-                }
-                val uri = runCatching {
-                    androidx.core.content.FileProvider.getUriForFile(this@HorizKeebService, "$packageName.fileprovider", f)
-                }.getOrNull() ?: return@post
-                val info = androidx.core.view.inputmethod.InputContentInfoCompat(
-                    uri, android.content.ClipDescription("gif", arrayOf("image/gif")), null)
-                runCatching {
-                    androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
-                        ic, ei, info,
-                        androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
-                }
-                // P8.1 — commitContent inserts a media span whose character length in
-                // the field is unknown to us, which breaks the ledger's "N characters
-                // before the caret" relationship. Drop it rather than let it drift.
-                clearAuthored()
-            }
-        
+            post("insertGif") { doInsertGif(name) }
           }.onFailure { android.util.Log.e("Clackpad", "bridge insertGif() failed", it) }
         }
 
@@ -2934,18 +3141,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            if (!RemoteGif.enabled(prefs())) { jsCall("onGifSearchResults", "[]"); return }
-            RemoteGif.search(prefs(), query,
-                onResult = { hits ->
-                    val arr = org.json.JSONArray()
-                    hits.forEach { h ->
-                        arr.put(org.json.JSONObject().put("id", h.id).put("thumb", h.thumbUrl).put("full", h.fullUrl))
-                    }
-                    jsCall("onGifSearchResults", arr.toString())
-                },
-                onError = { msg -> jsCall("onGifSearchError", org.json.JSONObject.quote(msg)) }
-            )
-        
+            doGifSearchOnline(query)
           }.onFailure { android.util.Log.e("Clackpad", "bridge gifSearchOnline() failed", it) }
         }
 
@@ -2959,19 +3155,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            if (!RemoteGif.enabled(prefs())) return
-            RemoteGif.fetchBytes(url,
-                onResult = { bytes ->
-                    post("insertGifOnline") {
-                        val name = "online_${System.nanoTime()}.gif"
-                        val f = java.io.File(gifsDir(), name)
-                        runCatching { f.writeBytes(bytes) }.onFailure { return@post }
-                        insertGif(name)
-                    }
-                },
-                onError = { }
-            )
-        
+            doInsertGifOnline(url)
           }.onFailure { android.util.Log.e("Clackpad", "bridge insertGifOnline() failed", it) }
         }
 
@@ -2979,14 +3163,7 @@ class HorizKeebService : InputMethodService() {
 
         /** Names of the imported stickers, newest first, as a JSON array. */
         @JavascriptInterface
-        fun stickerList(): String {
-            val exts = setOf("png", "webp", "jpg", "jpeg")
-            val files = stickersDir().listFiles { f -> f.isFile && exts.contains(f.extension.lowercase()) }
-                ?.sortedByDescending { it.lastModified() } ?: emptyList()
-            val arr = org.json.JSONArray()
-            files.forEach { arr.put(it.name) }
-            return arr.toString()
-        }
+        fun stickerList(): String = doStickerList()
 
         /** Insert the named sticker into the focused field via commitContent (rich media). */
         @JavascriptInterface
@@ -2997,34 +3174,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("insertSticker") {
-                val ic = currentInputConnection ?: return@post
-                val ei = currentInputEditorInfo ?: return@post
-                val f = java.io.File(stickersDir(), name)
-                if (!f.exists()) return@post
-                val mime = when (f.extension.lowercase()) {
-                    "webp" -> "image/webp"
-                    "jpg", "jpeg" -> "image/jpeg"
-                    else -> "image/png"
-                }
-                val mimes = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
-                val accepts = mimes.any { android.content.ClipDescription.compareMimeTypes(mime, it) }
-                if (!accepts) {
-                    Toast.makeText(this@HorizKeebService, "This field can’t accept images.", Toast.LENGTH_SHORT).show()
-                    return@post
-                }
-                val uri = runCatching {
-                    androidx.core.content.FileProvider.getUriForFile(this@HorizKeebService, "$packageName.fileprovider", f)
-                }.getOrNull() ?: return@post
-                val info = androidx.core.view.inputmethod.InputContentInfoCompat(
-                    uri, android.content.ClipDescription("sticker", arrayOf(mime)), null)
-                runCatching {
-                    androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
-                        ic, ei, info,
-                        androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
-                }
-            }
-        
+            post("insertSticker") { doInsertSticker(name) }
           }.onFailure { android.util.Log.e("Clackpad", "bridge insertSticker() failed", it) }
         }
 
@@ -3039,34 +3189,14 @@ class HorizKeebService : InputMethodService() {
           // main looper is guarded inside the post — see [post].
           runCatching {
             post("insertSignature") {
-                val ic = currentInputConnection ?: return@post
-                val ei = currentInputEditorInfo ?: return@post
                 val comma = dataUrl.indexOf(',')
                 if (comma < 0) return@post
                 val bytes = runCatching {
                     android.util.Base64.decode(dataUrl.substring(comma + 1), android.util.Base64.DEFAULT)
                 }.getOrNull() ?: return@post
-                val f = java.io.File(gifsDir(), "sig_${System.nanoTime()}.png")
-                runCatching { f.outputStream().use { it.write(bytes) } }
-                val mimes = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
-                val accepts = mimes.any { android.content.ClipDescription.compareMimeTypes("image/png", it) }
-                if (!accepts) {
-                    Toast.makeText(this@HorizKeebService, "This field can’t accept images.", Toast.LENGTH_SHORT).show()
-                    return@post
-                }
-                val uri = runCatching {
-                    androidx.core.content.FileProvider.getUriForFile(this@HorizKeebService, "$packageName.fileprovider", f)
-                }.getOrNull() ?: return@post
-                val info = androidx.core.view.inputmethod.InputContentInfoCompat(
-                    uri, android.content.ClipDescription("signature", arrayOf("image/png")), null)
-                runCatching {
-                    androidx.core.view.inputmethod.InputConnectionCompat.commitContent(
-                        ic, ei, info,
-                        androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
-                }
-                clearAuthored()   // P8.1 — see insertGif
+                doInsertSignatureBytes(bytes)
             }
-        
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge insertSignature() failed", it) }
         }
 
@@ -3088,9 +3218,7 @@ class HorizKeebService : InputMethodService() {
             val bytes = runCatching {
                 android.util.Base64.decode(dataUrl.substring(comma + 1), android.util.Base64.DEFAULT)
             }.getOrNull() ?: return
-            val f = java.io.File(stickersDir(), "sticker_${System.nanoTime()}.png")
-            runCatching { f.outputStream().use { it.write(bytes) } }
-        
+            doWriteStickerPng(bytes)
           }.onFailure { android.util.Log.e("Clackpad", "bridge saveSticker() failed", it) }
         }
 
@@ -3104,10 +3232,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            InkRecognizer.recognize(this@HorizKeebService, payload,
-                { text -> jsCall("onInkResult", jsStr(text)) },
-                { reason -> jsCall("onInkError", jsStr(reason)) })   // reason: parse|download|recognize|blank
-        
+            doRecognizeInk(payload)
           }.onFailure { android.util.Log.e("Clackpad", "bridge recognizeInk() failed", it) }
         }
 
@@ -3224,8 +3349,155 @@ class HorizKeebService : InputMethodService() {
             } else {
                 clackMetric(name, ms)
             }
-        
+
           }.onFailure { android.util.Log.e("Clackpad", "bridge metric() failed", it) }
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // WAVE E — [ToolsHost] REAL IMPLEMENTATION. The native counterpart to
+    // [AndroidBridge] above: every member either directly calls one of the
+    // `doXxx`/`hostXxx` shared bodies declared just before [AndroidBridge]
+    // (or another already-shared outer function — [toggleVoice]/[beginVoice]/
+    // [stopVoice]/[wipeRecovery]/[hostSetOneHand]/etc.), so nothing here
+    // duplicates an AndroidBridge body; see each member's own one-line doc
+    // for exactly which shared function it is. This is what
+    // [activateNativeKeyboard] constructs [NativeToolsPanel] with —
+    // [AndroidBridge] remains the WebView's own surface, byte-for-byte
+    // unchanged in behaviour by this wave.
+    //
+    // THREADING: [ToolsHost]'s own contract (see that interface's doc) only
+    // promises a call is safe from the panel's UI thread — which is already
+    // the IME's main thread, the same thread [post] hands AndroidBridge's
+    // JavaBridge-thread calls onto. Every member below still routes its real
+    // work through [post] anyway (matching whichever `doXxx` its AndroidBridge
+    // twin also wraps that way): [post] is a plain `handler.post{}` wrapped in
+    // a catch-and-log (see [post]'s own doc), so calling it from a thread that
+    // is already the target looper merely defers the work one message-queue
+    // turn — cheap, and it keeps this object's error-containment identical to
+    // AndroidBridge's ("one bad tools-panel call never takes the keyboard
+    // down with it") with no separate discipline to maintain.
+    // ─────────────────────────────────────────────────────────────────────
+    private val toolsHost = object : ToolsHost {
+
+        override fun commitText(text: String) {
+            lastSelfEditMs = System.currentTimeMillis()
+            // measureLatency=false — see doCommitText's own doc: InputLatencyProbe's
+            // "native"/"webview" buffers are keyed off a matching onTouchDown a
+            // tools-panel tap never fires.
+            post("toolsCommitText") { doCommitText(text, measureLatency = false) }
+        }
+
+        override fun commitPastedText(text: String) {
+            lastSelfEditMs = System.currentTimeMillis()
+            post("toolsCommitPastedText") { doCommitPastedText(text) }
+        }
+
+        override fun vibrate(type: String) { post("toolsVibrate") { doVibrate(type) } }
+
+        override fun openSettings() = openSettingsSection("")
+        override fun openSettingsSection(section: String) { doOpenSettingsSection(section) }
+
+        override fun getSelectionInfo(): String = doGetSelectionInfo()
+
+        override fun textBeforeCursor(n: Int): String {
+            if (currentPrivateMode) return ""
+            return currentInputConnection?.getTextBeforeCursor(n.coerceIn(1, 2000), 0)?.toString() ?: ""
+        }
+
+        override fun textAfterCursor(n: Int): String {
+            if (currentPrivateMode) return ""
+            return currentInputConnection?.getTextAfterCursor(n.coerceIn(1, 2000), 0)?.toString() ?: ""
+        }
+
+        override fun speak(text: String) {
+            if (text.isBlank()) return
+            post("toolsSpeak") {
+                ensureTts()
+                if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "cp_echo")
+            }
+        }
+
+        override fun clipHistory(): String = doClipHistory()
+        override fun clipPin(id: String, pinned: Boolean, revealed: Boolean) = doClipPin(id, pinned, revealed)
+        override fun clipDelete(id: String) { doClipDelete(id) }
+        override fun clipClear() { doClipClear() }
+
+        override fun gifList(): String = doGifList()
+        override fun insertGif(name: String) { post("toolsInsertGif") { doInsertGif(name) } }
+        override fun gifSearchOnline(query: String) { doGifSearchOnline(query) }
+        override fun insertGifOnline(url: String) { doInsertGifOnline(url) }
+
+        override fun stickerList(): String = doStickerList()
+        override fun insertSticker(name: String) { post("toolsInsertSticker") { doInsertSticker(name) } }
+        override fun saveStickerPng(bytes: ByteArray): String = doWriteStickerPng(bytes)
+
+        override fun insertSignaturePng(bytes: ByteArray) {
+            post("toolsInsertSignature") { doInsertSignatureBytes(bytes) }
+        }
+
+        override fun recognizeInk(payload: String) { doRecognizeInk(payload) }
+
+        override fun aiSupported(): Boolean = doAiSupported()
+        override fun aiRewrite(text: String, tone: String) { doAiRewrite(text, tone) }
+        override fun aiComplete(context: String) { doAiComplete(context) }
+        override fun translateText(text: String) { doTranslateText(text) }
+        override fun autoTranslate(source: String) { doAutoTranslate(source) }
+
+        override fun addNeverCorrectWord(w: String) { doAddNeverCorrectWord(w) }
+        override fun learnedWords(): String = doLearnedWords()
+        override fun saveLearnedWords(json: String) { doSaveLearnedWords(json) }
+
+        override fun startVoice() {
+            if (currentPrivateMode) return
+            post("toolsStartVoice") { toggleVoice() }
+        }
+        override fun holdVoiceStart() { post("toolsHoldVoiceStart") { beginVoice() } }
+        override fun holdVoiceStop() { post("toolsHoldVoiceStop") { if (listening) stopVoice() } }
+        override fun setVoiceHoldMode(on: Boolean) { doSetVoiceHoldMode(on) }
+
+        override fun recoveryHistory(): String = doRecoveryHistory()
+        override fun recoveryDelete(id: String) { doRecoveryDelete(id) }
+        override fun recoveryClear() = wipeRecovery()
+
+        override fun setFloatMode(on: Boolean): String = doSetFloatMode(on)
+        override fun setFloatPreset(i: Int) { doSetFloatPreset(i) }
+        override fun setOneHand(mult: Int, side: String) = hostSetOneHand(mult, side)
+
+        override fun setDictLang(v: String) { doSetDictLang(v) }
+        override fun lastLang2(): String = doLastLang2()
+        override fun setLang2(v: String) { doSetLang2(v) }
+
+        // Cached, not recomputed per call — see [ToolsCapabilities]'s own doc
+        // ("resolved ONCE per panel geometry/theme push... rather than
+        // re-derived per tab") and [refreshToolsCapabilities]'s doc for
+        // exactly when that cache is refreshed. [NativeToolsPanel] reads this
+        // from its own `onDraw`/hit-testing, so recomputing it per-access
+        // (doAiSupported() in particular) would mean re-probing AI support up
+        // to once a frame while the panel is open.
+        override val capabilities: ToolsCapabilities get() = cachedToolsCapabilities
+
+        override fun typeKey(ch: String) {
+            lastSelfEditMs = System.currentTimeMillis()
+            post("toolsTypeKey") { doTypeKey(ch) }
+        }
+        override fun deleteBack() {
+            lastSelfEditMs = System.currentTimeMillis()
+            post("toolsDeleteBack") { doDeleteBack() }
+        }
+        override fun deleteForward() {
+            lastSelfEditMs = System.currentTimeMillis()
+            post("toolsDeleteForward") { doDeleteForward() }
+        }
+        override fun moveCursor(steps: Int) { post("toolsMoveCursor") { hostMoveCursor(steps) } }
+        override fun moveCursorVert(steps: Int) { post("toolsMoveCursorVert") { hostMoveCursorVert(steps) } }
+        override fun selectExtend(steps: Int) { post("toolsSelectExtend") { hostSelectExtend(steps) } }
+
+        override val proUnlocked: Boolean get() = prefs().getBoolean("pro_unlocked", false)
+
+        override fun translateTargetLabel(): String {
+            val target = prefs().getString("translate_lang", "es") ?: "es"
+            return TRANSLATE_LANG_NAMES[target] ?: target
         }
     }
 
@@ -3394,6 +3666,7 @@ class HorizKeebService : InputMethodService() {
         // with the fewest moving parts, not the newest one.
         usingNative = false
         nativeView = null
+        nativeLandscapeView = null
         hideOverlay()
         // Any existing docked WebView is either absent or presumed broken — drop it.
         // FIX-CRASHES F7 — detach before destroy (see [retireWebView]).
@@ -3784,6 +4057,23 @@ class HorizKeebService : InputMethodService() {
      *  is showing. Mutually exclusive with [usingFallback]. */
     private var usingNative = false
     private var nativeView: NativeKeyboardView? = null
+    /** The landscape twin of [nativeView] — see [activateNativeKeyboard]'s
+     *  orientation branch. Kept as a SEPARATE field rather than widening
+     *  [nativeView]'s type: [NativeKeyboardView] and [NativeLandscapeKeyboardView]
+     *  share no common supertype/interface today, and this wave may not edit
+     *  either file to add one (both are off-limits — see the wave's house
+     *  rules), so a shared `NativeBoardView` abstraction is not achievable
+     *  without touching them. [activeBoardView] is the one place that picks
+     *  between the two by [isLandscape]. */
+    private var nativeLandscapeView: NativeLandscapeKeyboardView? = null
+    /** WAVE E — the native tools panel's own last-opened tab, for the
+     *  `"tools"` function-row token (mirrors `keyboard.html`'s own
+     *  `panelTab` default-to-last-tab behaviour — see [ToolsTabs.tabForToken]'s
+     *  own doc for why `"tools"` is deliberately NOT in that lookup table). */
+    private var lastToolsTab: String = ToolsTabClip.ID
+    /** WAVE E — "Recording macro… tap to stop" overlay, mirrors `.cpmacrorec-badge`
+     *  (assets/keyboard.html ~2786/7385) — see [ensureMacroBadge]. */
+    private var macroBadge: TextView? = null
     /** Inline-autofill chip strip, overlaid on the native ribbon band — see
      *  the "Inline autofill suggestions" section below [activateNativeKeyboard].
      *  Null until the native keyboard has been activated at least once;
@@ -3834,6 +4124,14 @@ class HorizKeebService : InputMethodService() {
             InputLatencyProbe.onCommit("native")
             clearInlineSuggestions()   // the user typed past whatever autofill offered
             clearAuthored()
+            // WAVE E / MACROS — emitCharToField() is functionally typeKey()'s own
+            // key-vs-commit logic (see that method's shared doTypeKey doc), so this
+            // is recorded under the SAME "typeKey" hook name. Deliberately NOT a
+            // call to doTypeKey() itself: that function also drives the P8.1
+            // authorship ledger, which this surface intentionally never feeds (see
+            // this block's own header comment) — recording a macro step and
+            // feeding the recovery buffer are independent concerns.
+            MacroRecorder.record("typeKey", ch)
         }
         override fun onBackspace() {
             lastSelfEditMs = System.currentTimeMillis()
@@ -3842,6 +4140,7 @@ class HorizKeebService : InputMethodService() {
             if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
             else ic.deleteSurroundingText(1, 0)
             clearAuthored()
+            MacroRecorder.record("deleteBack")   // see onChar's own note
         }
         override fun onEnter() {
             lastSelfEditMs = System.currentTimeMillis()
@@ -3916,7 +4215,7 @@ class HorizKeebService : InputMethodService() {
         override fun onEditPageUp(selecting: Boolean) = hostPageScroll(-1)
         override fun onEditPageDown(selecting: Boolean) = hostPageScroll(1)
         override fun onEditSelectAll() = hostSelectAll()
-        override fun onToken(token: String) = nativeComingSoon()   // Wave D tools-panel tabs only — see handleFunctionToken's own doc
+        override fun onToken(token: String) = handleNativeToolsToken(token)
         override fun onCtrlCombo(letter: String) {
             val c = letter.lowercase().firstOrNull() ?: return
             val action = runCatching {
@@ -3936,6 +4235,181 @@ class HorizKeebService : InputMethodService() {
             when (action) { "volume" -> hostVolumeAdjust(dir); "wordjump" -> hostWordJump(dir) }
         }
         override fun onOneHandChanged(mult: Int, side: String) = hostSetOneHand(mult, side)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // WAVE E — the native tools panel: mounting, geometry/nav/theme sync,
+    // the "tools"/tab-token → [NativeToolsPanel.open] router, and the macro-
+    // recording badge overlay. All native-keyboard-only — the WebView path's
+    // equivalent is `showClipboard()`/`sizeClipPanel()`/`updateMacroRecBadge()`
+    // in keyboard.html, untouched by this wave.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** The currently attached native board view (portrait or landscape),
+     *  whichever [isLandscape] says is active — the one thing every tools-
+     *  panel geometry/measurement call needs and neither view exposes a
+     *  shared type for (see [nativeLandscapeView]'s own doc). `null` before
+     *  either has ever been attached. */
+    private fun activeBoardView(): View? = if (isLandscape()) nativeLandscapeView else nativeView
+
+    /** The design-unit canvas width the active board view measures against —
+     *  [PortraitLayout.KBW] (1637) in portrait, [LandportLayout.LW] (3200) in
+     *  landscape — matching [NativeToolsPanel.setGeometry]'s own `kbw` param. */
+    private fun toolsKbw(): Int = if (isLandscape()) LandportLayout.LW else PortraitLayout.KBW
+
+    /**
+     * Push the tools panel's geometry from the active board view's OWN laid-
+     * out pixel size — `scale = view.width / kbw` (same convention as every
+     * other native surface), `kbh = view.height / scale`. Deriving kbh this
+     * way (rather than reading the view's own design-unit geometry object)
+     * is deliberate: both [NativeKeyboardView] and [NativeLandscapeKeyboardView]
+     * keep that geometry `private` and this wave may not edit either file to
+     * expose it (see [nativeLandscapeView]'s own doc) — the laid-out pixel
+     * size is the one thing already public (inherited from [View]) on both.
+     * No-ops before the view has been laid out at least once (`width <= 0`).
+     */
+    private fun syncToolsPanelGeometry() {
+        val panel = toolsPanel ?: return
+        val v = activeBoardView() ?: return
+        val vw = v.width
+        if (vw <= 0) return
+        val kbw = toolsKbw()
+        val scale = vw.toFloat() / kbw
+        val kbh = if (scale > 0f) Math.round(v.height / scale) else 0
+        panel.setGeometry(kbw, kbh, scale)
+    }
+
+    /** Push the user's nav-bar layout/label-mode/fixed-tabs picks — the same
+     *  three prefs [KbConfig] parses for the WebView's own config push
+     *  (`nav_bar_layout`/`nav_label_mode`/`nav_fixed_tabs`, KbConfig.kt
+     *  ~417-421) — with the same defaults, so a fresh install behaves
+     *  identically on either surface. */
+    private fun pushToolsNav() {
+        val panel = toolsPanel ?: return
+        val p = prefs()
+        val layout = p.getString("nav_bar_layout", "hfixed") ?: "hfixed"
+        val labelMode = p.getString("nav_label_mode", "both") ?: "both"
+        val fixedCsv = p.getString("nav_fixed_tabs", "") ?: ""
+        val fixed = fixedCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        panel.setNav(layout, labelMode, fixed)
+    }
+
+    /** `CFG.glowColor` (`--v`), read straight from the same pref
+     *  [NativeKeyboardView.applyPrefs] parses — that accessor is `private`
+     *  there (a file this wave may not edit — see [nativeLandscapeView]'s own
+     *  doc), so this is a small local re-derivation, not a call into it. Only
+     *  [SkinTheme.glowColor] matters to [NativeToolsPanel] (see its own
+     *  `setTheme` doc), so every other [SkinTheme] field is left at its
+     *  default. */
+    private fun toolsGlowColor(): Int = runCatching {
+        Color.parseColor(prefs().getString("glow_color", "#8E7BFF"))
+    }.getOrDefault(Color.parseColor("#8E7BFF"))
+
+    private fun pushToolsTheme() {
+        toolsPanel?.setTheme(SkinTheme(glowColor = toolsGlowColor()))
+    }
+
+    /** Backing store for [toolsHost]'s `capabilities` — see that property's
+     *  own comment for why it is cached rather than recomputed per access.
+     *  The defaults here (recovery/float available, nothing else) are never
+     *  actually observed: [refreshToolsCapabilities] runs before the panel
+     *  that reads this can be opened (from [activateNativeKeyboard]). */
+    @Volatile private var cachedToolsCapabilities = ToolsCapabilities(
+        canRecover = true, canFloat = true, privateMode = false,
+        aiAvailable = false, onlineGifAllowed = false,
+    )
+
+    /** Refresh [cachedToolsCapabilities] — called at the same two cadences
+     *  [ToolsCapabilities]'s own doc names for [NativeToolsPanel.setTheme]/
+     *  [NativeToolsPanel.setNav] ([activateNativeKeyboard], on every native-
+     *  keyboard (re)build), PLUS every field focus ([onStartInputView], right
+     *  after [currentPrivateMode] is recomputed there) — [privateMode]/
+     *  [ToolsCapabilities.canRecover] must react to a field switch even when
+     *  the native keyboard view itself is merely reused, not rebuilt. */
+    private fun refreshToolsCapabilities() {
+        cachedToolsCapabilities = ToolsCapabilities(
+            canRecover = !currentPrivateMode,
+            canFloat = floatBlockReason().isEmpty(),
+            privateMode = currentPrivateMode,
+            aiAvailable = doAiSupported(),
+            onlineGifAllowed = RemoteGif.enabled(prefs()),
+        )
+    }
+
+    /** Create (once) or reparent the tools panel into container [c], sized to
+     *  cover the whole key area exactly like [NativeToolsPanel]'s own class
+     *  doc describes (`MATCH_PARENT × MATCH_PARENT`, hidden — GONE — until
+     *  [NativeToolsPanel.open]). [ToolsTabs.registerAll] runs once here,
+     *  right before the panel it registers tabs into is even constructed. */
+    private fun ensureToolsPanel(c: FrameLayout): NativeToolsPanel {
+        toolsPanel?.let { panel ->
+            if (panel.parent !== c) {
+                (panel.parent as? ViewGroup)?.removeView(panel)
+                c.addView(panel, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
+            return panel
+        }
+        ToolsTabs.registerAll()
+        val panel = NativeToolsPanel(this, toolsHost)
+        panel.onTabChanged = { id -> lastToolsTab = id }
+        MacroRecorder.listener = { recording ->
+            panel.macroRecording = recording
+            macroBadge?.visibility = if (recording) View.VISIBLE else View.GONE
+        }
+        toolsPanel = panel
+        c.addView(panel, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        return panel
+    }
+
+    /** Create (once) or reparent the "Recording macro… tap to stop" badge —
+     *  mirrors `.cpmacrorec-badge` (assets/keyboard.html ~2786-2792, built at
+     *  ~7385-7391): a full-width band pinned to the very top of the key area,
+     *  dark red with a pulsing dot and light-pink text, tapping it jumps
+     *  straight to the Macros tab. Hidden ([View.GONE]) until
+     *  [MacroRecorder.listener] says recording started — see [ensureToolsPanel]. */
+    private fun ensureMacroBadge(c: FrameLayout): TextView {
+        macroBadge?.let { badge ->
+            if (badge.parent !== c) {
+                (badge.parent as? ViewGroup)?.removeView(badge)
+                c.addView(badge, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Math.round(dp(64f)), Gravity.TOP))
+            }
+            return badge
+        }
+        val badge = TextView(this).apply {
+            text = "●  Recording macro… tap to stop"
+            setTextColor(Color.parseColor("#FFDCDC"))
+            setBackgroundColor(Color.parseColor("#2A1418"))
+            gravity = Gravity.CENTER
+            textSize = 14f
+            visibility = View.GONE
+            setOnClickListener { toolsPanel?.open(ToolsTabMacro.ID) }
+        }
+        c.addView(badge, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, Math.round(dp(64f)), Gravity.TOP))
+        macroBadge = badge
+        return badge
+    }
+
+    private fun dp(v: Float): Float = v * resources.displayMetrics.density
+
+    /**
+     * Route a function-row/nav token that names a tools-panel tab (see
+     * [ToolsTabs.tabForToken]'s own doc for the exact vocabulary) to
+     * [NativeToolsPanel.open]. `"tools"` reopens whichever tab was last open
+     * (default [ToolsTabClip.ID], mirroring `keyboard.html`'s own `panelTab`
+     * default) — every other recognised token opens that specific tab. A
+     * token this mapping doesn't recognise as a tools-panel tab at all keeps
+     * the pre-Wave-E "coming soon" toast, unchanged.
+     */
+    private fun handleNativeToolsToken(token: String) {
+        val panel = toolsPanel
+        if (panel == null) { nativeComingSoon(); return }
+        if (token == "tools") { panel.open(lastToolsTab); return }
+        val tab = ToolsTabs.tabForToken(token)
+        if (tab != null) panel.open(tab) else nativeComingSoon()
     }
 
     /**
@@ -3961,57 +4435,93 @@ class HorizKeebService : InputMethodService() {
         builtFloat = false
         floatWindowPx = 0
         c.removeAllViews()
-        val view = nativeView ?: NativeKeyboardView(this).also {
-            it.listener = nativeListener
-            // Owner-requested latency numbers (see InputLatencyProbe). Both
-            // listeners are attached once here, at creation, rather than on
-            // every activateNativeKeyboard() call — they survive the
-            // removeAllViews()/addView() cycling below via
-            // addOnAttachStateChangeListener, which fires on every re-attach.
-            it.setOnTouchListener { _, event ->
-                if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
-                    InputLatencyProbe.onTouchDown("native", event.eventTime)
-                }
-                false   // non-consuming: the view still handles the touch normally
+        val landscape = isLandscape()
+        // WAVE E — landscape gets its own board view (see [nativeLandscapeView]'s
+        // own doc for why this is a second field rather than a widened
+        // [nativeView] type); everything below the branch (tools panel, macro
+        // badge, geometry/nav/theme pushes) is shared by both.
+        val view: View = if (landscape) {
+            (nativeLandscapeView ?: NativeLandscapeKeyboardView(this).also {
+                it.listener = nativeListener
+                nativeLandscapeView = it
+            }).also {
+                (it.parent as? ViewGroup)?.removeView(it)
+                it.applyPrefs(prefs())
+                it.enterLabel = fieldActionName(currentInputEditorInfo)
+                it.onFieldStart()
+                c.addView(it, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
-            it.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                private var drawListener: android.view.ViewTreeObserver.OnDrawListener? = null
-                override fun onViewAttachedToWindow(v: View) {
-                    val l = android.view.ViewTreeObserver.OnDrawListener {
-                        InputLatencyProbe.onFrameDrawn("native")
+        } else {
+            (nativeView ?: NativeKeyboardView(this).also {
+                it.listener = nativeListener
+                // Owner-requested latency numbers (see InputLatencyProbe). Both
+                // listeners are attached once here, at creation, rather than on
+                // every activateNativeKeyboard() call — they survive the
+                // removeAllViews()/addView() cycling below via
+                // addOnAttachStateChangeListener, which fires on every re-attach.
+                it.setOnTouchListener { _, event ->
+                    if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                        InputLatencyProbe.onTouchDown("native", event.eventTime)
                     }
-                    drawListener = l
-                    v.viewTreeObserver.addOnDrawListener(l)
+                    false   // non-consuming: the view still handles the touch normally
                 }
-                override fun onViewDetachedFromWindow(v: View) {
-                    drawListener?.let { l -> runCatching { v.viewTreeObserver.removeOnDrawListener(l) } }
-                    drawListener = null
-                }
-            })
-            nativeView = it
+                it.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                    private var drawListener: android.view.ViewTreeObserver.OnDrawListener? = null
+                    override fun onViewAttachedToWindow(v: View) {
+                        val l = android.view.ViewTreeObserver.OnDrawListener {
+                            InputLatencyProbe.onFrameDrawn("native")
+                        }
+                        drawListener = l
+                        v.viewTreeObserver.addOnDrawListener(l)
+                    }
+                    override fun onViewDetachedFromWindow(v: View) {
+                        drawListener?.let { l -> runCatching { v.viewTreeObserver.removeOnDrawListener(l) } }
+                        drawListener = null
+                    }
+                })
+                nativeView = it
+            }).also {
+                (it.parent as? ViewGroup)?.removeView(it)
+                it.applyPrefs(prefs())
+                it.enterLabel = fieldActionName(currentInputEditorInfo)
+                it.onFieldStart()
+                c.addView(it, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
         }
-        (view.parent as? ViewGroup)?.removeView(view)
-        view.applyPrefs(prefs())
-        view.enterLabel = fieldActionName(currentInputEditorInfo)
-        view.onFieldStart()
-        c.addView(view, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // Inline autofill chips render INSIDE the ribbon, not as the platform's
         // own floating dropdown (see the Inline autofill section below) — the
         // strip has to be a sibling ON TOP of the native view, added after it,
         // sized/positioned to the ribbon band each time that band's height
         // might have changed (colorway/sugg_size prefs, screen rotation, …).
-        val strip = inlineSuggestionStrip ?: InlineSuggestionStrip(this).also { inlineSuggestionStrip = it }
-        (strip.parent as? ViewGroup)?.removeView(strip)
-        c.addView(strip, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, view.ribbonHeightPx(), Gravity.TOP))
-        strip.clear()   // a fresh view/field has nothing to show yet
-        builtLandscape = isLandscape()
+        // Portrait only: [NativeLandscapeKeyboardView] has no `ribbonHeightPx()`
+        // (that file is off-limits to this wave) and no inline-autofill surface
+        // of its own — [onCreateInlineSuggestionsRequest] already only fires
+        // while [nativeView] is non-null, so this is a matching, not a new, gap.
+        if (!landscape) {
+            val nv = view as NativeKeyboardView
+            val strip = inlineSuggestionStrip ?: InlineSuggestionStrip(this).also { inlineSuggestionStrip = it }
+            (strip.parent as? ViewGroup)?.removeView(strip)
+            c.addView(strip, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, nv.ribbonHeightPx(), Gravity.TOP))
+            strip.clear()   // a fresh view/field has nothing to show yet
+        }
+        // WAVE E — the tools panel overlays whichever board view is docked
+        // above, plus the macro-recording badge pinned above both. Both are
+        // created once and reparented on later rebuilds, same pattern as
+        // [inlineSuggestionStrip] just above.
+        ensureToolsPanel(c)
+        ensureMacroBadge(c)
+        pushToolsNav()
+        pushToolsTheme()
+        refreshToolsCapabilities()
+        builtLandscape = landscape
         // Pay the ~119k-word dictionary read now, off the main thread, so the
         // very first typed letter doesn't wait on an asset load.
         runCatching { nativeSuggestExecutor().execute { NativeSuggest.ensureLoaded(this) } }
         applyWindowGeometry()
-        handler.post { applyWindowGeometry() }
+        handler.post { applyWindowGeometry(); syncToolsPanelGeometry() }
     }
 
     // ──────────────────────────────────────────────
@@ -4947,6 +5457,33 @@ class HorizKeebService : InputMethodService() {
         }
     }
 
+    // ── WAVE E — native tools-panel push channel ────────────────────────────
+    // [toolsPanel] (a [NativeToolsPanel], which itself implements
+    // [ToolsHostCallbacks] and forwards to whichever tab is current — see
+    // that class's own doc) is the ONE thing every jsCall("onXxx", ...) site
+    // below also has to reach, so every async push in this file goes through
+    // one of these small wrappers instead of a bare jsCall — each keeps the
+    // WebView path unchanged (same jsCall, same pre-encoded arg shape) and
+    // ALSO calls the matching ToolsHostCallbacks method with the RAW value
+    // already in scope at the call site (no re-decoding jsCall's JS-literal
+    // argument string, which would be lossy/fragile for no benefit). A push
+    // that arrives with no native panel mounted (WebView keyboard active, or
+    // the panel simply not built yet) is a plain no-op on the native side —
+    // [toolsPanel] is null then and every wrapper below already null-checks.
+    private var toolsPanel: NativeToolsPanel? = null
+
+    private fun pushGifSearchResults(json: String) { jsCall("onGifSearchResults", json); toolsPanel?.onGifSearchResults(json) }
+    private fun pushGifSearchError(message: String) { jsCall("onGifSearchError", org.json.JSONObject.quote(message)); toolsPanel?.onGifSearchError(message) }
+    private fun pushAiSupport(ok: Boolean) { jsCall("onAiSupport", ok.toString()); toolsPanel?.onAiSupport(ok) }
+    private fun pushAiRewrite(text: String) { jsCall("onAiRewrite", jsStr(text)); toolsPanel?.onAiRewrite(text) }
+    private fun pushAiError(message: String) { jsCall("onAiError", jsStr(message)); toolsPanel?.onAiError(message) }
+    private fun pushAiComplete(json: String) { jsCall("onAiComplete", json); toolsPanel?.onAiComplete(json) }
+    private fun pushInkResult(text: String) { jsCall("onInkResult", jsStr(text)); toolsPanel?.onInkResult(text) }
+    private fun pushInkError(reason: String) { jsCall("onInkError", jsStr(reason)); toolsPanel?.onInkError(reason) }
+    private fun pushVoiceState(state: String) { jsCall("onVoiceState", "'$state'"); toolsPanel?.onVoiceState(state) }
+    private fun pushVoicePartial(text: String) { jsCall("onVoicePartial", jsStr(text)); toolsPanel?.onVoicePartial(text) }
+    private fun pushVoiceRms(value: Float) { jsCall("onVoiceRms", value.toString()); toolsPanel?.onVoiceRms(value) }
+
     // ──────────────────────────────────────────────
     // Ambient-light-reactive glyph brightness (optional). When enabled we read the
     // light sensor and push a live --glyph-a override to the keyboard (dim room →
@@ -5718,6 +6255,14 @@ class HorizKeebService : InputMethodService() {
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         rootContainer = c
+        // WAVE E — re-derive the tools panel's geometry on every layout pass
+        // of this (freshly built) container, not only right after
+        // [activateNativeKeyboard] — a board view's height can change without
+        // a full rebuild (one-handed toggle, symbol layer, colorway/cap-size
+        // prefs, …), and [syncToolsPanelGeometry] is cheap/idempotent
+        // (no-ops before either board view has a laid-out width) so it is
+        // safe to call on every pass rather than tracking each cause.
+        c.viewTreeObserver.addOnGlobalLayoutListener { syncToolsPanelGeometry() }
         attachWidthCorrection()
         // A previous fix padded this container by the system bars' bottom inset
         // to keep the last key row clear of the nav bar, on the theory that
@@ -5800,6 +6345,7 @@ class HorizKeebService : InputMethodService() {
         usingFallback = false
         usingNative = false
         nativeView = null
+        nativeLandscapeView = null
         // Destroy the outgoing WebView (live JS + a live bridge holding a
         // reference to this service) instead of leaking one per rotation/re-dock.
         // Adopted from the parallel line of work at merge time — this path
@@ -6119,7 +6665,7 @@ class HorizKeebService : InputMethodService() {
         if (listening) return
         if (!hasMic()) {
             Toast.makeText(this, "Turn on the microphone for voice typing in Clackpad Config → Voice.", Toast.LENGTH_LONG).show()
-            jsCall("onVoiceState", "'error'")
+            pushVoiceState("error")
             return
         }
         if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
@@ -6140,9 +6686,9 @@ class HorizKeebService : InputMethodService() {
             }
             speech?.startListening(intent)
             listening = true
-            jsCall("onVoiceState", "'on'")
+            pushVoiceState("on")
             doVibrate("action")
-        }.onFailure { jsCall("onVoiceState", "'error'") }
+        }.onFailure { pushVoiceState("error") }
     }
 
     /** Ends the current listening session — called on manual stop (tap toggle /
@@ -6154,7 +6700,7 @@ class HorizKeebService : InputMethodService() {
         listening = false
         runCatching { speech?.stopListening() }
         runCatching { speech?.destroy() }; speech = null
-        jsCall("onVoiceState", "'off'")
+        pushVoiceState("off")
         doVibrate("suggest")
     }
 
@@ -6174,13 +6720,13 @@ class HorizKeebService : InputMethodService() {
     private val voiceListener = object : android.speech.RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {}
         override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(rms: Float) { jsCall("onVoiceRms", rms.toString()) }
+        override fun onRmsChanged(rms: Float) { pushVoiceRms(rms) }
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onError(error: Int) { stopVoice() }
         override fun onPartialResults(bundle: Bundle?) {
             val t = bundle?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
-            jsCall("onVoicePartial", jsStr(t))
+            pushVoicePartial(t)
         }
         override fun onResults(bundle: Bundle?) {
             val t = bundle?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
@@ -6354,6 +6900,10 @@ class HorizKeebService : InputMethodService() {
         currentPkg = pkg.lowercase()
         // P2.1 — recompute the privacy gate on every field focus change.
         currentPrivateMode = computePrivateMode(info)
+        // WAVE E — the native tools panel's own capabilities cache (canRecover/
+        // privateMode in particular) must track this per-field, not only per
+        // native-keyboard rebuild — see [refreshToolsCapabilities]'s own doc.
+        refreshToolsCapabilities()
         // P8.1 — recovery entries are scoped to the app that produced them, so the
         // focused package is part of the field state. Set in exactly the same
         // place, and for exactly the same reason, as currentPrivateMode above:
@@ -6415,7 +6965,13 @@ class HorizKeebService : InputMethodService() {
             true
         }
         if (usingNative) {
-            val nv = nativeView
+            // WAVE E — check whichever board view matches the CURRENT
+            // orientation, not always [nativeView]: that field is null the
+            // entire time landscape is active (see [activeBoardView]'s own
+            // doc), and checking it unconditionally would force a rebuild on
+            // every single field focus while in landscape instead of ever
+            // taking the cheap "reuse" branch below.
+            val nv = activeBoardView()
             if (nv == null || builtLandscape != isLandscape() || !nativeWanted) {
                 runCatching { populateInputView() }.onFailure {
                     android.util.Log.e("Clackpad", "populateInputView failed during onStartInputView", it)
@@ -6424,9 +6980,10 @@ class HorizKeebService : InputMethodService() {
                 }
             } else {
                 runCatching {
-                    nv.applyPrefs(prefs())
-                    nv.enterLabel = fieldActionName(info)
-                    nv.onFieldStart()
+                    when (nv) {
+                        is NativeKeyboardView -> { nv.applyPrefs(prefs()); nv.enterLabel = fieldActionName(info); nv.onFieldStart() }
+                        is NativeLandscapeKeyboardView -> { nv.applyPrefs(prefs()); nv.enterLabel = fieldActionName(info); nv.onFieldStart() }
+                    }
                 }.onFailure {
                     android.util.Log.e("Clackpad", "native keyboard re-apply failed", it)
                 }
@@ -6718,6 +7275,9 @@ class HorizKeebService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        // WAVE E — the tools panel overlays the keyboard, so it must not be left
+        // open over whatever field/app comes next.
+        toolsPanel?.close()
         // HEALTH-RECOVERY H1 — the keyboard is going away; a page that never got
         // the chance to report must not be condemned for it.
         cancelReadyWatchdog()
@@ -6775,6 +7335,10 @@ class HorizKeebService : InputMethodService() {
         // within an app typically fires only this one (the input view stays up).
         captureFieldLeave()
         stopJoyRepeat()
+        // WAVE E — a field switch within the same app fires only this hook (see
+        // this method's own doc above) — close the tools panel here too, not
+        // only in onFinishInputView, so it doesn't survive into the next field.
+        toolsPanel?.close()
     }
 
     override fun onDestroy() {
@@ -6822,6 +7386,7 @@ class HorizKeebService : InputMethodService() {
         runCatching { nativeSuggestExec?.shutdownNow() }
         nativeSuggestExec = null
         nativeView = null
+        nativeLandscapeView = null
         NativeSuggest.release()
         super.onDestroy()
     }
