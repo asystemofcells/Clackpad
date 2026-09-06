@@ -87,7 +87,15 @@ class DefineTabView(
     private val env: ToolsTabEnv,
 ) : ViewGroup(context) {
 
-    private val driftView = WordDriftView(context)
+    // GONE by default, set BEFORE `content` is constructed below — its own
+    // init synchronously resolves the landing state for a blank initial
+    // query (see DefineLookup.lookup's blank-query short-circuit) and would
+    // otherwise have its `onDriftVisibilityChanged(true)` call clobbered by
+    // a default applied AFTER content exists. For a non-blank initial query
+    // the lookup is asynchronous, so this default is what's actually on
+    // screen until that callback lands — no flash of the drift field behind
+    // a result that's about to replace it.
+    private val driftView = WordDriftView(context).apply { visibility = GONE }
     private val content = DefineContentView(context, host, env, onDriftVisibilityChanged = { visible ->
         driftView.visibility = if (visible) VISIBLE else GONE
         if (visible) driftView.resume() else driftView.pause()
@@ -96,7 +104,6 @@ class DefineTabView(
     init {
         addView(driftView)
         addView(content)
-        driftView.visibility = GONE
     }
 
     /** Test-only seam (used by [ToolsTabDefineRenderTest] and the reference-
