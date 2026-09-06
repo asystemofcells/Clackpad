@@ -362,10 +362,14 @@ class AiTabView(
     }
 
     private fun buildLabelLayout(label: String, boxW: Float): StaticLayout {
+        // NOTE: no `textAlign = CENTER` on this Paint — StaticLayout's own
+        // `Alignment.ALIGN_CENTER` below already centres each line; pairing
+        // BOTH double-centres (StaticLayout computes a left-edge x assuming
+        // a left-aligned draw, then a CENTER-aligned Paint centres AROUND
+        // that x too, shifting the whole line left by half its own width).
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = LABEL_FONT
-            textAlign = Paint.Align.CENTER
         }
         val w = boxW.coerceAtLeast(1f).roundToInt()
         return StaticLayout.Builder.obtain(label, 0, label.length, tp, w)
@@ -423,10 +427,13 @@ class AiTabView(
     }
 
     private fun centeredLayout(text: String, w: Float, fontSize: Float, lineMult: Float, style: Int): StaticLayout {
+        // No Paint `textAlign` here either — see [buildLabelLayout]'s doc on
+        // why pairing it with StaticLayout's own ALIGN_CENTER double-centres
+        // (this exact bug shifted the ai-empty subtitle a full half-width
+        // off its own left edge).
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = fontSize
-            textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, style)
         }
         if (style == Typeface.NORMAL) tp.color = COL_DIM
@@ -603,7 +610,9 @@ class AiTabView(
     }
 
     private fun drawWrappedCentered(canvas: Canvas, message: String, rect: RectF, color: Int, font: Float, lineMult: Float, padH: Float, padV: Float) {
-        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; textSize = font; textAlign = Paint.Align.CENTER }
+        // No Paint `textAlign` — see [buildLabelLayout]'s doc on why pairing
+        // it with StaticLayout's own ALIGN_CENTER double-centres.
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; textSize = font }
         val availW = (rect.width() - 2 * padH).coerceAtLeast(1f).roundToInt()
         val layout = StaticLayout.Builder.obtain(message, 0, message.length, tp, availW)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)

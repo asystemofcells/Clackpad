@@ -15,9 +15,21 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { loadRobotoFaces, injectRobotoFonts } from './ref_fonts.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, '..');
+
+// Roboto @font-face injection (see scripts/ref_fonts.mjs, and
+// tools_panel_ref.mjs's own `runRecoverFloatHandTabBody` for the live
+// pattern this copies) — keyboard.html's font stack
+// (`"Inter",ui-sans-serif,system-ui,-apple-system,sans-serif`) resolves to
+// Roboto on Android, same as every native painter's own `Typeface.create`
+// calls; without this, headless Linux Chromium falls back to DejaVu/
+// Liberation, which measures WIDER for the same string — exactly the kind
+// of glyph-width mismatch that made the ai-empty subtitle/CTA width compare
+// unreliable against the native side.
+const ROBOTO_FACES = loadRobotoFaces();
 
 const SCRATCH_PW = '/tmp/claude-0/-home-user/2335ba79-a1f6-5c73-8c1f-721ab9d6f587/scratchpad/pw';
 let chromium;
@@ -97,6 +109,11 @@ async function bootPage(cfgOverrides, bridgeOverrides) {
       typeKey() {},
     };
   }, { sampleContext: SAMPLE_CONTEXT, aiRewriteReply: bridgeOverrides?.aiRewriteReply, translateReply: bridgeOverrides?.translateReply ?? TRANSLATE_REPLY });
+
+  // Inject BEFORE goto (addInitScript only takes effect on the navigation
+  // that follows it) — see scripts/ref_fonts.mjs's own doc for why this has
+  // to happen this early.
+  await injectRobotoFonts(page, ROBOTO_FACES);
 
   page.on('pageerror', (err) => console.error('[pageerror]', err.message));
 
