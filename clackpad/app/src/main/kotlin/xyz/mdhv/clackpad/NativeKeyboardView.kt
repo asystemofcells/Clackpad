@@ -114,6 +114,38 @@ interface NativeKeyboardListener {
 }
 
 /**
+ * The "current word" (keyboard.html's `curWord`) update rule — pulled out as
+ * a pure, Android-free object so it can be unit-tested without Robolectric
+ * (see WordPrefixRulesTest) and so the one rule that matters can't drift back
+ * apart from its own doc.
+ *
+ * keyboard.html's `typeChar`/`pressKey` (~8872-8880, ~9282) always do
+ * `curWord+=out.toLowerCase()` — the ALREADY-CASED character just committed
+ * (upper or lower, whatever `shiftOn` made it) is folded to lowercase before
+ * joining the word-so-far. `setShift`/`setCapsLock` (~9459-9475) never read
+ * or write `curWord` at all — a shift tap only changes what the NEXT
+ * character's case will be, never what's already been typed.
+ *
+ * V: [NativeKeyboardView.commit] used to do a plain `prefix += ch`, keeping
+ * whatever case `ch` already had. That means a shift tap mid-word ("im",
+ * shift, "Y", "d") left the tracked prefix as the mixed-case "imYd" instead
+ * of curWord's "imyd" — cosmetically invisible (nothing here re-displays the
+ * prefix), but exactly the kind of value a downstream prefix/dictionary
+ * lookup can trip on: a capital letter appearing mid-string reads as a fresh
+ * word start to code that assumes suggestion prefixes are already
+ * lower-case, so the lookup ran on "Yd" instead of the whole word — the
+ * shift tap never "reset" anything in this view's own control flow, but the
+ * capitalisation it left behind had the same effect one turn downstream.
+ */
+object WordPrefixRules {
+    /** [ch] is the character exactly as it was committed (already cased by
+     *  shift/caps-lock, or a long-press alt glyph); the caller has already
+     *  decided this does NOT break the word (see [ch]'s `breaksWord` at the
+     *  call site) — this only ever runs for "keep building the same word". */
+    fun append(prefix: String, ch: String): String = prefix + ch.lowercase()
+}
+
+/**
  * THE CLACKPAD KEYBOARD — a pure Kotlin/Canvas QWERTY typing surface with
  * ZERO WebView dependency, grown out of [FallbackKeyboardView]'s proven
  * host-owns-the-InputConnection design. Wave E2 replaced Stage 1's generic
@@ -326,6 +358,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
     }
     private val ribbonFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ribbonStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f }
     private val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -536,6 +569,20 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /** The prefix this view believes is being typed (what a suggestion replaces). */
     fun currentPrefix(): String = prefix
+
+    /**
+     * TEST-ONLY: flips the ?123 symbol/number layer on or off exactly like a
+     * "sym" function-row tap ([handleFunctionToken]), without needing to
+     * drive a real touch through the mounted [NativeFunctionRow] to reach a
+     * private method. Exists solely so [NativeKeyboardViewRenderTest] can
+     * render `drawNumberStrip`'s output for skin-parity checks.
+     */
+    fun setSymLayerForTest(on: Boolean) {
+        if (symLayer == on) return
+        symLayer = on
+        if (shiftState != SHIFT_LOCKED) shiftState = SHIFT_OFF
+        relayout()
+    }
 
     /**
      * The caret moved somewhere this view didn't cause (a trackpad drag just
@@ -755,43 +802,84 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /** `.cprbn-item`/`.cprbn-sep` (keyboard.html ~2415-2439): plain separators
      *  between slots, not bubbles; the primary suggestion gets `.primary`'s
-     *  chip fill+border. Hidden entirely with no suggestions at all. */
+     *  chip fill+border, and `:active` (2435) — same colour, no border — wins
+     *  over `.primary`'s own idle fill on whichever item is currently pressed
+     *  (later rule in the cascade at equal specificity), while the primary's
+     *  border keeps showing through a press since `:active` never sets one.
+     *  Hidden entirely with no suggestions at all.
+     *
+     *  Like every other design-unit drawing here, this must run inside the
+     *  SAME `canvas.scale(scale, scale)` convention [KeycapPainter] documents
+     *  (canvas is only translated in [onDraw], never globally scaled) — every
+     *  rect/text-size below is a literal keyboard.html CSS px number. */
     private fun drawSuggestionStrip(canvas: Canvas, g: PortraitGeometry) {
         if (suggestions.isEmpty()) return
+        canvas.save()
+        canvas.scale(scale, scale)
+        // .cprbn-sep{width:1px;background:rgba(255,255,255,.07);margin:10px 0}
         for (i in 1 until suggRects.size) {
             if (suggestions.getOrNull(i) == null && suggestions.getOrNull(i - 1) == null) continue
             val x = suggRects[i].left
-            val cy = g.suggH / 2f
             ribbonFillPaint.color = Color.argb(18, 255, 255, 255) // rgba(255,255,255,.07)
-            canvas.drawRect(x - 0.5f, cy - g.suggH * 0.30f, x + 0.5f, cy + g.suggH * 0.30f, ribbonFillPaint)
+            canvas.drawRect(x - 0.5f, 10f, x + 0.5f, g.suggH - 10f, ribbonFillPaint)
         }
         for (i in suggRects.indices) {
             val word = suggestions.getOrNull(i) ?: continue
             val r = suggRects[i]
             val primary = i == 0
-            if (primary) {
+            val pressed = pressedSugg == i
+            // .cprbn-item{margin:6px 4px;border-radius:6px;padding:0 18px} —
+            // the actual flex-item box background/border/press paint into,
+            // inset from the 1/3-width slot by that margin.
+            val box = RectF(r.left + 4f, 6f, r.right - 4f, g.suggH - 6f)
+            if (pressed) {
+                ribbonFillPaint.color = Color.argb(46, 142, 123, 255) // rgba(142,123,255,.18)
+                canvas.drawRoundRect(box, 6f, 6f, ribbonFillPaint)
+            } else if (primary) {
                 val (fill, _) = casePainter.ribbonPrimaryChip()
                 ribbonFillPaint.color = fill
-                canvas.drawRoundRect(RectF(r.left + 4f, 6f, r.right - 4f, g.suggH - 6f), 6f, 6f, ribbonFillPaint)
+                canvas.drawRoundRect(box, 6f, 6f, ribbonFillPaint)
             }
-            if (pressedSugg == i) {
-                ribbonFillPaint.color = Color.argb(56, 142, 123, 255)
-                canvas.drawRect(r, ribbonFillPaint)
+            if (primary) {
+                val (_, border) = casePainter.ribbonPrimaryChip()
+                ribbonStrokePaint.color = border
+                canvas.drawRoundRect(box, 6f, 6f, ribbonStrokePaint)
             }
             ribbonPaint.color = casePainter.ribbonTextColor(primary)
             ribbonPaint.typeface = Typeface.create(if (primary) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
             ribbonPaint.textSize = 30f // .cprbn-item{font-size:30px} — fixed, not sugg_size-scaled.
-            drawCenteredDesign(canvas, ellipsize(word, r.width() - 20f, ribbonPaint), r, ribbonPaint)
+            drawCenteredDesign(canvas, ellipsize(word, box.width() - 36f, ribbonPaint), box, ribbonPaint)
         }
+        canvas.restore()
     }
 
-    /** `.cprbn-numkey` (keyboard.html ~2513-2514): plain text digits centred
-     *  over each key column — no keycap chrome (`renderNumberRow`, not the
-     *  unrelated `.cpnk` numpad-overlay class). */
+    /** `.cprbn-numkey` (keyboard.html ~2513-2516) via `renderNumberRow`
+     *  (~5237-5248): plain text digits centred over each key column — no
+     *  separators, no keycap chrome (this is NOT the unrelated `.cpnk`
+     *  numpad-overlay class).
+     *
+     *  V: this used to draw [numRects] (design units) directly onto the
+     *  outer canvas, which [onDraw] only TRANSLATES (by [xOffset]) and never
+     *  scales — every other design-unit drawing call in this view (every key
+     *  via [KeycapPainter], the ribbon/frets/bezel via [CasePainter]) either
+     *  multiplies its own coordinates by [scale] or wraps itself in
+     *  `canvas.scale(scale, scale)`, so drawing raw design-unit rects/text
+     *  sizes here with neither left the whole strip positioned and sized as
+     *  if `scale` were always 1 — correct only on a 1637px-wide screen. On a
+     *  narrower phone (`scale`<1) columns 8/9/0 fell entirely outside the
+     *  physical view width (clipped, never drawn) while the earlier digits
+     *  ended up smeared to the right of their real key column — the stray
+     *  "dot" near 6/7 was one such digit rendered at the wrong, overlapping
+     *  position/size, not a separate marker. Wrapping in the SAME
+     *  `canvas.scale` every other painter uses fixes both at once. */
     private fun drawNumberStrip(canvas: Canvas, g: PortraitGeometry) {
+        canvas.save()
+        canvas.scale(scale, scale)
         numPaint.color = Color.parseColor("#dcdce6")
-        numPaint.textSize = 46f * suggSizeVal
+        numPaint.textSize = 46f * suggSizeVal // .cprbn-numkey{font-size:calc(46px*var(--sugg,1))}
+        numPaint.setShadowLayer(5f, 0f, 2f, Color.argb(179, 0, 0, 0)) // text-shadow:0 2px 5px rgba(0,0,0,.7)
         for (i in numRects.indices) drawCenteredDesign(canvas, NUM_STRIP[i], numRects[i], numPaint)
+        canvas.restore()
     }
 
     private fun drawCenteredDesign(canvas: Canvas, text: String, r: RectF, p: Paint) {
@@ -1166,7 +1254,7 @@ class NativeKeyboardView @JvmOverloads constructor(
             if (prefix.isNotEmpty()) { prefix = ""; listener?.onPrefixChanged("") }
             autoCapFromTail()
         } else {
-            prefix += ch
+            prefix = WordPrefixRules.append(prefix, ch)
             listener?.onPrefixChanged(prefix)
         }
         invalidate()

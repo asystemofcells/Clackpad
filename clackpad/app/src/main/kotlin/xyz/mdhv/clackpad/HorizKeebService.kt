@@ -1004,6 +1004,7 @@ class HorizKeebService : InputMethodService() {
             lastSelfEditMs = System.currentTimeMillis()
             post("commitText") {
                 currentInputConnection?.commitText(text, 1)
+                InputLatencyProbe.onCommit("webview")
                 // P8.1 — the authorship ledger. No IPC, no extra handler.post: this
                 // rides the post that was already happening. Known, bounded limit
                 // (documented in §11.7): commitText silently REPLACES any active
@@ -3810,6 +3811,7 @@ class HorizKeebService : InputMethodService() {
         override fun onChar(ch: String) {
             lastSelfEditMs = System.currentTimeMillis()
             emitCharToField(ch)
+            InputLatencyProbe.onCommit("native")
             clearAuthored()
         }
         override fun onBackspace() {
@@ -3832,6 +3834,7 @@ class HorizKeebService : InputMethodService() {
             if (replacing.isNotEmpty()) ic.deleteSurroundingText(replacing.length, 0)
             ic.commitText("$word ", 1)
             ic.endBatchEdit()
+            InputLatencyProbe.onCommit("native")
             clearAuthored()
         }
         override fun onPrefixChanged(prefix: String) {
@@ -3938,6 +3941,31 @@ class HorizKeebService : InputMethodService() {
         c.removeAllViews()
         val view = nativeView ?: NativeKeyboardView(this).also {
             it.listener = nativeListener
+            // Owner-requested latency numbers (see InputLatencyProbe). Both
+            // listeners are attached once here, at creation, rather than on
+            // every activateNativeKeyboard() call — they survive the
+            // removeAllViews()/addView() cycling below via
+            // addOnAttachStateChangeListener, which fires on every re-attach.
+            it.setOnTouchListener { _, event ->
+                if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                    InputLatencyProbe.onTouchDown("native", event.eventTime)
+                }
+                false   // non-consuming: the view still handles the touch normally
+            }
+            it.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                private var drawListener: android.view.ViewTreeObserver.OnDrawListener? = null
+                override fun onViewAttachedToWindow(v: View) {
+                    val l = android.view.ViewTreeObserver.OnDrawListener {
+                        InputLatencyProbe.onFrameDrawn("native")
+                    }
+                    drawListener = l
+                    v.viewTreeObserver.addOnDrawListener(l)
+                }
+                override fun onViewDetachedFromWindow(v: View) {
+                    drawListener?.let { l -> runCatching { v.viewTreeObserver.removeOnDrawListener(l) } }
+                    drawListener = null
+                }
+            })
             nativeView = it
         }
         (view.parent as? ViewGroup)?.removeView(view)
@@ -6563,6 +6591,7 @@ class HorizKeebService : InputMethodService() {
         stopJoyRepeat()
         stopAmbientGlyph()
         maybeReassertPerpetual()
+        runCatching { InputLatencyProbe.persist(prefs()) }
     }
 
     override fun onWindowHidden() {
@@ -6613,6 +6642,9 @@ class HorizKeebService : InputMethodService() {
         // POST-MORTEM P1 — an orderly teardown is the definition of "not killed
         // with the keyboard up". Last chance to say so before the process goes.
         KeyboardPostMortem.markKeyboardOffScreen(this)
+        // Owner-requested latency numbers: last chance to flush whatever the
+        // periodic every-25-samples writes in InputLatencyProbe haven't yet.
+        runCatching { InputLatencyProbe.persist(prefs()) }
         // P2.5b — stop pushing into a WebView that's about to be gone.
         NetworkIndicator.detach()
         // P4.1 — unregister the live screen-reader listeners.
@@ -6770,8 +6802,19 @@ class HorizKeebService : InputMethodService() {
                 setOnTouchListener { _, event ->
                     if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
                         lastTouchDownRt = android.os.SystemClock.elapsedRealtime()
+                        InputLatencyProbe.onTouchDown("webview", event.eventTime)
                     }
                     longPress.onTouchEvent(event)
+                    false
+                }
+            } else {
+                // Owner-requested latency numbers (see InputLatencyProbe): the
+                // same non-consuming touch-down stamp as above, minus the
+                // debug-metrics overlay wiring this build doesn't have.
+                setOnTouchListener { _, event ->
+                    if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                        InputLatencyProbe.onTouchDown("webview", event.eventTime)
+                    }
                     false
                 }
             }

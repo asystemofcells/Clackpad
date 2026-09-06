@@ -56,6 +56,12 @@ class NativeKeyboardViewRenderTest {
         private const val OUTPUT_DIR =
             "/tmp/claude-0/-home-user/2335ba79-a1f6-5c73-8c1f-721ab9d6f587/scratchpad/skin-parity/view"
         private const val BOARD_WIDTH_PX = 1637
+        /** A representative on-device width narrower than the 1637 design
+         *  canvas (`scale = 1080/1637 ≈ 0.66`, close to a real 1080px phone)
+         *  — the width at which the V2 number-strip bug (raw design-unit
+         *  coordinates drawn on an unscaled canvas) actually manifested:
+         *  digits past column 7 landed outside the physical view entirely. */
+        private const val NARROW_WIDTH_PX = 1080
     }
 
     @Test
@@ -84,6 +90,71 @@ class NativeKeyboardViewRenderTest {
         val outDir = File(OUTPUT_DIR)
         outDir.mkdirs()
         File(outDir, "soft_black_silver.png").outputStream().use { out ->
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+    }
+
+    /** ITEM 1 — the ?123 layer's number strip (`drawNumberStrip`). Renders at
+     *  the same 1637px-wide board [BOARD_WIDTH_PX] used everywhere else in
+     *  this suite so `scale==1` and any digit landing outside the physical
+     *  canvas (the V bug: raw design-unit coordinates drawn onto an unscaled
+     *  canvas) would still be visible here — the real regression only shows
+     *  up at `scale<1`, which is exactly why this same board is ALSO
+     *  rendered at [NARROW_WIDTH_PX] below. */
+    @Test
+    fun `render the sym layer number strip`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear()
+            .putString("colorway", "black")
+            .putString("fret_colorway", "silver")
+            .putString("key_style", "soft")
+            .apply()
+
+        val view = NativeKeyboardView(context)
+        view.applyPrefs(prefs)
+        view.setSymLayerForTest(true)
+
+        renderToFile(view, NARROW_WIDTH_PX, "soft_black_silver__sym.png")
+    }
+
+    /** ITEM 2 — the suggestion ribbon (`drawSuggestionStrip`) with three
+     *  sample candidates, primary chip + separators + press highlight, at
+     *  the same narrower width so a `scale<1` board (the common on-device
+     *  case) is what actually gets compared against the reference band. */
+    @Test
+    fun `render the suggestion ribbon with three candidates`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear()
+            .putString("colorway", "black")
+            .putString("fret_colorway", "silver")
+            .putString("key_style", "soft")
+            .apply()
+
+        val view = NativeKeyboardView(context)
+        view.applyPrefs(prefs)
+        view.setSuggestions(listOf("the", "and", "you"))
+
+        renderToFile(view, NARROW_WIDTH_PX, "soft_black_silver__ribbon.png")
+    }
+
+    private fun renderToFile(view: NativeKeyboardView, widthPx: Int, fileName: String) {
+        val widthSpec = View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY)
+        val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        view.measure(widthSpec, heightSpec)
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+
+        val bmp = Bitmap.createBitmap(view.measuredWidth, view.measuredHeight, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bmp))
+
+        val outDir = File(OUTPUT_DIR)
+        outDir.mkdirs()
+        File(outDir, fileName).outputStream().use { out ->
             bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
         }
     }

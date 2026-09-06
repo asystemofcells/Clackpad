@@ -76,6 +76,10 @@ class SettingsActivity : Activity() {
 
     private var preview: WebView? = null
     private var previewReady = false
+    // Set instead of [preview] when "native_keyboard" is on at dock build time —
+    // see buildPreviewDock. Mutually exclusive with [preview]: exactly one of the
+    // two is non-null whenever the dock has a live keyboard mounted at all.
+    private var nativePreview: NativeKeyboardView? = null
     // The live-preview dock's own body (test field + rendered keyboard) and its
     // quick-collapse chevron, kept as refs so both the dock's own header AND the
     // Advanced-section toggle can collapse/expand it without rebuilding the dock
@@ -5012,6 +5016,8 @@ class SettingsActivity : Activity() {
             "the trackpad, the tools panel (clipboard, emoji, AI, macros…), the landscape split " +
             "layout, the chin, the extra punctuation/symbol/adaptive rows, board lighting and " +
             "space-bar animations. Takes effect the next time you tap into a text field."))
+        add(latencyStatsRow(d))
+        add(hint("Timed on this device — nothing here is ever sent anywhere. Reset clears it.", d))
 
         add(sectionHeader("Troubleshooting", d))
         add(boolCar("Use simple keyboard", "force_fallback_keyboard", false, d,
@@ -7552,6 +7558,65 @@ class SettingsActivity : Activity() {
         setPadding(0, (2*d).toInt(), 0, (4*d).toInt())
     }
 
+    /** One line of "Input latency (this session)" — reads a bucket
+     *  ({"count","p50","p90","p95","max"}, all in ms) out of the
+     *  "input_latency_stats" JSON pref. Absent bucket or a zero count both
+     *  read as "no samples yet" rather than a misleading "p50 0 ms". [label]
+     *  is padded to line the numbers up between the "Native"/"WebView" rows. */
+    private fun latencyLine(label: String, stats: org.json.JSONObject?): String {
+        val padded = label.padEnd(7)
+        val n = stats?.optInt("count", 0) ?: 0
+        if (stats == null || n <= 0) return "$padded no samples yet"
+        val p50 = Math.round(stats.optDouble("p50", 0.0))
+        val p95 = Math.round(stats.optDouble("p95", 0.0))
+        return "$padded p50 $p50 ms · p95 $p95 ms · n=$n"
+    }
+
+    private fun latencyBody(): String {
+        val root = prefs.getString("input_latency_stats", null)
+            ?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
+        return latencyLine("Native", root?.optJSONObject("native.commit")) + "\n" +
+            latencyLine("WebView", root?.optJSONObject("webview.commit"))
+    }
+
+    /** Advanced → next to "Native keyboard (beta)": a read-only look at which
+     *  path is actually faster on THIS device, so the beta toggle above isn't
+     *  a guess. Purely local — [latencyBody] only ever reads prefs a keyboard
+     *  process on this device already wrote; nothing here calls out anywhere. */
+    private fun latencyStatsRow(d: Float): View {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, (10*d).toInt(), 0, 0)
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(this).apply {
+            text = "Input latency (this session)"; textSize = 16f; setTextColor(FG)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        lateinit var body: TextView
+        header.addView(linkAction("Reset", d) {
+            // InputLatencyProbe.reset also drops the in-memory ring buffers, not
+            // just these two prefs — without that, a keyboard session already
+            // running would just rewrite the "cleared" prefs from its stale
+            // buffers at its next periodic persist (every 25 samples).
+            InputLatencyProbe.reset(prefs)
+            body.text = latencyBody()
+        })
+        wrap.addView(header)
+        body = TextView(this).apply {
+            text = latencyBody(); textSize = 13f; setTextColor(SUB)
+            setLineSpacing((3*d), 1f)
+            setPadding(0, (2*d).toInt(), 0, 0)
+            // Monospace so the "p50 12 ms · p95 20 ms" columns line up between
+            // the Native/WebView rows instead of drifting with digit width.
+            typeface = Typeface.MONOSPACE
+        }
+        wrap.addView(body)
+        return wrap
+    }
+
     private fun simpleWatcher(onChange: (String) -> Unit) = object : TextWatcher {
         override fun afterTextChanged(s: Editable?) = onChange(s?.toString() ?: "")
         override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -8482,6 +8547,25 @@ class SettingsActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).also { it.bottomMargin = gap8 })
 
+        // "Native keyboard (beta)" (Advanced) is read once here, same as
+        // preview_enabled above — toggling it takes effect the next time this
+        // dock is (re)built, matching that row's own "takes effect the next
+        // time you tap into a text field" copy for the real IME. Exactly one
+        // of [nativePreview]/[preview] ends up non-null.
+        if (prefs.getBoolean("native_keyboard", false)) {
+            val nv = NativeKeyboardView(this).apply {
+                listener = PreviewNativeListener(testField)
+            }
+            nativePreview = nv
+            nv.applyPrefs(prefs)
+            nv.onFieldStart()
+            // Full dock width; the view measures its own height from that width
+            // (see NativeKeyboardView.onMeasure) — no previewSizePx() math needed.
+            body.addView(nv, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            return dock
+        }
+
         val pv = WebView(this).apply {
             settings.apply {
                 javaScriptEnabled = true; domStorageEnabled = true
@@ -8490,7 +8574,19 @@ class SettingsActivity : Activity() {
                 cacheMode = WebSettings.LOAD_NO_CACHE
             }
             setBackgroundColor(0xFF07060D.toInt())
-            addJavascriptInterface(PreviewBridge(this@SettingsActivity, testField) { steps ->
+            addJavascriptInterface(PreviewBridge(this@SettingsActivity, testField, onBootFailure = { stage, detail ->
+                // FIX-CRASHES F8 — keyboard.html itself reported a boot/rebuild
+                // failure that left NO board on screen (see PreviewBridge's kdoc
+                // on this callback). That is precisely the "blank, dark, no
+                // placeholder" state the F7 guard below was supposed to catch
+                // and couldn't, because this bridge had no way to say so until
+                // now. Retire the dead WebView into the same placeholder
+                // onRenderProcessGone already uses, so the failure is at least
+                // visible instead of silent.
+                android.util.Log.w("Clackpad", "Live preview failed to draw a keyboard [$stage]: $detail")
+                runCatching { retirePreview(this@apply) }
+                    .onFailure { android.util.Log.e("Clackpad", "retirePreview failed after boot failure", it) }
+            }) { steps ->
                 // Scroll the settings list from the docked trackpad/trackball.
                 (contentHolder.parent as? ScrollView)?.smoothScrollBy(0, (steps * 22 * density).toInt())
             }, "AndroidBridge")
@@ -8519,6 +8615,17 @@ class SettingsActivity : Activity() {
                         .onFailure { android.util.Log.e("Clackpad", "retirePreview failed after renderer death", it) }
                     return true
                 }
+                // FIX-CRASHES F8 — the WebView's own load-level failures (blocked
+                // asset, bad scheme, etc.), as distinct from a JS build exception
+                // inside a page that DID load (see reportBootFailure above). Never
+                // seen in the field before because nothing logged it either.
+                override fun onReceivedError(
+                    view: WebView, request: android.webkit.WebResourceRequest,
+                    error: android.webkit.WebResourceError
+                ) {
+                    if (request.isForMainFrame) android.util.Log.w("Clackpad",
+                        "Live preview main-frame load error: ${error.errorCode} ${error.description} (${request.url})")
+                }
                 // Same "Full" dictionary asset serving as HorizKeebService: modern WebView
                 // blocks file:// fetch of a sibling asset outright.
                 override fun shouldInterceptRequest(
@@ -8541,12 +8648,85 @@ class SettingsActivity : Activity() {
                     return super.shouldInterceptRequest(view, request)
                 }
             }
+            // FIX-CRASHES F8 — console.error()/console.warn() from keyboard.html
+            // (every catch block in the boot/rebuild path logs to console FIRST,
+            // before it ever reaches the bridge — see buildPortrait's callers)
+            // otherwise vanish into the WebView's own renderer process with no
+            // way to see them from here. This is the one channel that survives
+            // even a bridge call that itself throws.
+            webChromeClient = object : android.webkit.WebChromeClient() {
+                override fun onConsoleMessage(msg: android.webkit.ConsoleMessage): Boolean {
+                    if (msg.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR ||
+                        msg.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.WARNING) {
+                        android.util.Log.w("Clackpad",
+                            "Live preview console: ${msg.message()} (${msg.sourceId()}:${msg.lineNumber()})")
+                    }
+                    return true
+                }
+            }
             loadUrl("file:///android_asset/keyboard.html?mode=port&preview=1")
         }
         preview = pv
         val (pw0, ph0) = previewSizePx()
         body.addView(pv, LinearLayout.LayoutParams(pw0, ph0).apply { gravity = Gravity.CENTER_HORIZONTAL })
         return dock
+    }
+
+    /** Types [NativeKeyboardView]'s intents into the docked preview's test
+     *  field — the native-preview analogue of [PreviewBridge], which does the
+     *  same job for keyboard.html/WebView. Same philosophy as that class's own
+     *  kdoc: real text editing works, everything else (tools panel, gestures,
+     *  one-hand mode, ctrl combos…) has no meaningful analogue against a plain
+     *  EditText and is a quiet no-op — except the one thing a curious user
+     *  might actually go looking for, the function row's tools-panel token,
+     *  which gets the same "not in preview" toast style as elsewhere. */
+    private inner class PreviewNativeListener(private val field: EditText) : NativeKeyboardListener {
+        private fun commit(text: String) {
+            val s = field.selectionStart.coerceAtLeast(0)
+            val e = field.selectionEnd.coerceAtLeast(0)
+            field.text.replace(minOf(s, e), maxOf(s, e), text)
+            field.setSelection((minOf(s, e) + text.length).coerceAtMost(field.text.length))
+        }
+        override fun onChar(ch: String) = commit(ch)
+        override fun onBackspace() {
+            val s = field.selectionStart; val e = field.selectionEnd
+            if (s != e) field.text.delete(minOf(s, e), maxOf(s, e))
+            else if (s > 0) field.text.delete(s - 1, s)
+        }
+        override fun onEnter() = commit("\n")
+        override fun onSuggestionPicked(word: String, replacing: String) {
+            val s = field.selectionStart.coerceAtLeast(0)
+            val start = (s - replacing.length).coerceIn(0, s)
+            field.text.replace(start, s, "$word ")
+            field.setSelection((start + word.length + 1).coerceAtMost(field.text.length))
+        }
+        // No dictionary lookup is wired into the live preview (same reasoning as
+        // PreviewBridge's clipHistory()/gifList() no-ops) — the strip just stays empty.
+        override fun onPrefixChanged(prefix: String) { nativePreview?.setSuggestions(emptyList()) }
+        override fun onFeedback(type: String) = PreviewBridge.vibrate(this@SettingsActivity, type)
+        override fun onCursorMove(dx: Int, dy: Int) {
+            if (dy != 0) {
+                (contentHolder.parent as? ScrollView)?.smoothScrollBy(0, (dy * 22 * density).toInt())
+                return
+            }
+            if (dx != 0) field.setSelection((field.selectionStart + dx).coerceIn(0, field.text.length))
+        }
+        override fun onCursorClick(secondary: Boolean) {}
+        override fun onSelectWordTap() {}
+        override fun onSelectStart() {}
+        override fun onSelectDrag(granularity: String, direction: Int) {}
+        override fun onSelectionDragEnd() {}
+        override fun onEditCursor(dx: Int, dy: Int, selecting: Boolean, unit: String) {}
+        override fun onEditHome(selecting: Boolean) { field.setSelection(0) }
+        override fun onEditEnd(selecting: Boolean) { field.setSelection(field.text.length) }
+        override fun onEditPageUp(selecting: Boolean) {}
+        override fun onEditPageDown(selecting: Boolean) {}
+        override fun onEditSelectAll() { field.selectAll() }
+        override fun onToken(token: String) { toast("Not available in the live preview") }
+        override fun onCtrlCombo(letter: String) {}
+        override fun onGesture(action: String) {}
+        override fun onGestureContinuous(action: String, dir: Int) {}
+        override fun onOneHandChanged(mult: Int, side: String) {}
     }
 
     /** Fit the preview into a bounding box instead of always deriving its height
@@ -8903,6 +9083,7 @@ class SettingsActivity : Activity() {
     override fun onDestroy() {
         preview?.let { runCatching { it.destroy() } }
         preview = null
+        nativePreview = null
         runCatching { previewPool?.release() }; previewPool = null
         runCatching { billing?.end() }; billing = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -8916,6 +9097,13 @@ class SettingsActivity : Activity() {
 
     // ── live preview plumbing ────────────────────────────────────────────────
     private fun refreshPreview() {
+        // Every settings-change path funnels through here (notifyChanged/
+        // forcePreviewRefresh -> refreshRunnable -> refreshPreview) — the one
+        // choke point task A's "re-apply prefs live" hooks into. Re-laying-out
+        // is cheap enough (no IPC, no JSON, no rebuild-the-whole-DOM cost the
+        // WebView path pays) to just do it unconditionally rather than
+        // threading a second lastPreviewJson-style diff through this.
+        nativePreview?.applyPrefs(prefs)
         val pv = preview ?: return
         if (!previewReady) return
         resizePreview()
