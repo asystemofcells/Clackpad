@@ -2,10 +2,13 @@ package xyz.mdhv.clackpad
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
@@ -239,6 +242,35 @@ class NativeKeyboardView @JvmOverloads constructor(
         )
         val NUM_STRIP = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
 
+        // ── suggestion ribbon (`.cprbn-sc`, keyboard.html ~2484-2491) ─────
+        /** `.cprbn-sc{font-size:calc(50px*var(--sugg,1))}`. */
+        const val SUGG_FONT_PX = 50f
+        /** `.cprbn-sc{padding:0 22px 26px}` — horizontal padding each side. */
+        const val SUGG_PAD_X = 22f
+        /** `.cprbn-sc{padding:0 22px 26px}` — bottom padding (items are
+         *  `align-items:flex-end`, i.e. bottom-aligned within the strip). */
+        const val SUGG_PAD_BOTTOM = 26f
+        /** `.cprbn-sep{width:1px}`. */
+        const val SUGG_SEP_W = 1f
+        /** `applyMag`'s falloff radius floor (~4928): `Math.max(160, ...)`. */
+        const val SUGG_MAG_R_FLOOR = 160f
+        /** `applyMag`'s falloff radius (~4928): `strip.clientWidth*0.46`. */
+        const val SUGG_MAG_R_FRAC = 0.46f
+        /** The dock curve's scale range: `0.62+0.5*f*f` → 0.62 … 1.12. */
+        const val SUGG_MAG_SCALE_BASE = 0.62f
+        const val SUGG_MAG_SCALE_RANGE = 0.5f
+        /** The dock curve's opacity range: `0.55+0.45*f` → 0.55 … 1.0. */
+        const val SUGG_MAG_OPACITY_BASE = 0.55f
+        const val SUGG_MAG_OPACITY_RANGE = 0.45f
+        /** The ribbon-background "lens" lift (owner's follow-up): shifts the
+         *  `.cprbn` gradient's iso-lines up by `mag*LIFT_FRAC*suggH*f*f` under
+         *  the centred/magnified item. */
+        const val SUGG_LENS_LIFT_FRAC = 0.35f
+        /** Vertical strip width (design units) the cached lens bitmap is
+         *  built from — fine enough to look like a smooth curve, coarse
+         *  enough that the cache is cheap to (re)build. */
+        const val SUGG_LENS_STRIP_W = 4f
+
         /** keyboard.html startDelRepeat: 360 ms before the first repeat, then
          *  max(26, 145 - n*9) ms — the same accelerating feel, same 26 ms floor
          *  HorizKeebService's RECOVERY_COALESCE_MS comment is calibrated against. */
@@ -331,6 +363,11 @@ class NativeKeyboardView @JvmOverloads constructor(
     private var dblTapMs = 300
     private var showAltGlyphs = true
     private var suggSizeVal = 1f
+    /** `sugg_mag` pref — interpolates the suggestion ribbon's dock-magnify
+     *  curve. 0 = every candidate the same size/opacity (flat), 1.0 = exactly
+     *  keyboard.html's `applyMag` curve, >1 exaggerates it. See [magScale]/
+     *  [magOpacity]/[liftFor]. */
+    private var suggMag = 1f
     private var chinText: String? = null
     private var capsColor = Color.parseColor("#3DA5FF")
 
@@ -352,13 +389,20 @@ class NativeKeyboardView @JvmOverloads constructor(
     private val numRects = ArrayList<RectF>(10)
     private var pressedSugg = -1
 
+    // ── ribbon background "lens" bitmap cache — see [ribbonLensBitmap];
+    //    keyed by (widthPx, suggHPx, mag) exactly, since the bulge is always
+    //    centred on the strip's own centre (the primary item is always
+    //    re-centred there — see [layoutSuggestionItems]), never on which
+    //    word is showing. ────────────────────────────────────────────────
+    private var ribbonLensBitmap: Bitmap? = null
+    private var ribbonLensKey: Triple<Int, Int, Float>? = null
+
     // ── paints (sizes set in design units; the canvas's own scale does the
     //    px conversion — see onDraw) ───────────────────────────────────────
     private val ribbonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
     }
     private val ribbonFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val ribbonStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f }
     private val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -421,6 +465,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         dblTapMs = p.getInt("dbltap_ms", 300).coerceIn(120, 900)
         showAltGlyphs = p.getBoolean("os7_sym", true)
         suggSizeVal = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
+        suggMag = p.getFloat("sugg_mag", 1.0f).coerceIn(0f, 1.6f)
         chinText = (p.getString("chin_text", "") ?: "").takeIf { it.isNotBlank() }
 
         val chinOn = p.getBoolean("chin_on", false)
@@ -564,6 +609,7 @@ class NativeKeyboardView @JvmOverloads constructor(
     /** Push completions into the strip. Main thread. */
     fun setSuggestions(words: List<String>) {
         suggestions = words.take(3)
+        updateSuggestionLayout()
         invalidate()
     }
 
@@ -662,17 +708,52 @@ class NativeKeyboardView @JvmOverloads constructor(
         val rows: Array<List<String>> = if (symLayer) SYM_ROWS else KeyLayouts.forName(layoutName).rows()
         keys = PortraitKeyPlan.plan(geometry, rows, ortho)
 
-        suggRects.clear()
         numRects.clear()
-        if (geometry.suggH > 0) {
-            if (symLayer) {
-                for (i in 0 until 10) {
-                    numRects.add(RectF(geometry.colX[i].toFloat(), 0f, (geometry.colX[i] + geometry.keyW).toFloat(), geometry.suggH.toFloat()))
-                }
-            } else {
-                val slotW = geometry.kbw / 3f
-                for (i in 0 until 3) suggRects.add(RectF(i * slotW, 0f, (i + 1) * slotW, geometry.suggH.toFloat()))
+        if (geometry.suggH > 0 && symLayer) {
+            for (i in 0 until 10) {
+                numRects.add(RectF(geometry.colX[i].toFloat(), 0f, (geometry.colX[i] + geometry.keyW).toFloat(), geometry.suggH.toFloat()))
             }
+        }
+        updateSuggestionLayout()
+    }
+
+    /**
+     * keyboard.html's word-suggestion ribbon (`refreshSugg`'s default `cands`
+     * path → `.cprbn.sc` + `.cprbn-sc` items — ~5082-5147 — NOT the
+     * `.cprbn-item` flex:1 rows, which are reserved for one-off single/dual
+     * chips like the password generator or "Complete"). Items are sized to
+     * their OWN text (`.cprbn-sc{padding:0 22px 26px}` — 22px each side),
+     * separated by 1px dividers (`.cprbn-sep`), laid out left-to-right in
+     * candidate order, then the WHOLE row is shifted so the primary
+     * candidate ([suggestions][0] — always the single best match, see the
+     * comment at ~5117 for why NOT "whatever lands in the visual middle")
+     * lands centred in the strip — exactly what
+     * `strip.scrollLeft = primary.offsetLeft + primary.offsetWidth/2 -
+     * strip.clientWidth/2` (`centerStripOn`, ~4993) produces in the browser.
+     * Populates [suggRects] with these FINAL (already shifted, NOT
+     * magnified) boxes — [drawSuggestionStrip] paints a per-item
+     * `canvas.scale` on top for the dock-magnify effect, but hit-testing
+     * ([suggAt]) deliberately stays on these laid-out rects, exactly as
+     * asked (a CSS `transform:scale` doesn't move a click target here).
+     */
+    private fun updateSuggestionLayout() {
+        suggRects.clear()
+        if (geometry.suggH <= 0 || symLayer || suggestions.isEmpty()) return
+        ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        ribbonPaint.textSize = SUGG_FONT_PX * suggSizeVal
+        val n = suggestions.size
+        val widths = FloatArray(n) { i -> ribbonPaint.measureText(suggestions[i]) + 2 * SUGG_PAD_X }
+        val lefts = FloatArray(n)
+        var pen = 0f
+        for (i in 0 until n) {
+            lefts[i] = pen
+            pen += widths[i]
+            if (i < n - 1) pen += SUGG_SEP_W
+        }
+        val primaryCenter = lefts[0] + widths[0] / 2f
+        val shift = geometry.kbw / 2f - primaryCenter
+        for (i in 0 until n) {
+            suggRects.add(RectF(lefts[i] + shift, 0f, lefts[i] + widths[i] + shift, geometry.suggH.toFloat()))
         }
     }
 
@@ -745,7 +826,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         canvas.translate(xOffset, 0f)
 
         casePainter.drawBoard(canvas, g)
-        casePainter.drawRibbonBg(canvas, g)
+        if (!symLayer && suggestions.isNotEmpty() && g.suggH > 0) drawSuggestionRibbonBg(canvas, g) else casePainter.drawRibbonBg(canvas, g)
         casePainter.drawFunctionStripBg(canvas, g)
         casePainter.drawFrets(canvas, g)
         casePainter.drawBezelAndChin(canvas, g, chinText, chinIsTip = false)
@@ -800,57 +881,159 @@ class NativeKeyboardView @JvmOverloads constructor(
         keycapPainter.drawPopup(canvas, RectF(cx - pw / 2f, top, cx + pw / 2f, top + ph), popupText)
     }
 
-    /** `.cprbn-item`/`.cprbn-sep` (keyboard.html ~2415-2439): plain separators
-     *  between slots, not bubbles; the primary suggestion gets `.primary`'s
-     *  chip fill+border, and `:active` (2435) — same colour, no border — wins
-     *  over `.primary`'s own idle fill on whichever item is currently pressed
-     *  (later rule in the cascade at equal specificity), while the primary's
-     *  border keeps showing through a press since `:active` never sets one.
-     *  Hidden entirely with no suggestions at all.
+    /**
+     * `.cprbn-sc`/`.cprbn-sep` (keyboard.html ~2474-2491, ~2438): the real
+     * word-suggestion ribbon — see [updateSuggestionLayout]'s doc for why
+     * this is NOT the `.cprbn-item` flex:1 chip row. [suggRects] already
+     * holds each item's final, centred-on-primary box; this only adds the
+     * per-item dock-magnify PAINT transform (`applyMag`, ~4924-4943) on top
+     * — scale from the item's own centre, opacity, and the primary's accent
+     * colour + weight — via [magScale]/[magOpacity]. Separators are plain
+     * 1px dividers between items, unscaled (keyboard.html's `applyMag` does
+     * technically walk over `.cprbn-sep` elements too since it only skips
+     * `.spc`, but scaling a 1px hairline is not a visible effect worth the
+     * complexity here).
      *
-     *  Like every other design-unit drawing here, this must run inside the
-     *  SAME `canvas.scale(scale, scale)` convention [KeycapPainter] documents
-     *  (canvas is only translated in [onDraw], never globally scaled) — every
-     *  rect/text-size below is a literal keyboard.html CSS px number. */
+     * Like every other design-unit drawing here, this must run inside the
+     * SAME `canvas.scale(scale, scale)` convention [KeycapPainter] documents
+     * (canvas is only translated in [onDraw], never globally scaled).
+     */
     private fun drawSuggestionStrip(canvas: Canvas, g: PortraitGeometry) {
-        if (suggestions.isEmpty()) return
+        if (suggestions.isEmpty() || suggRects.isEmpty()) return
         canvas.save()
         canvas.scale(scale, scale)
+
+        val stripCenterX = g.kbw / 2f
+        val r = maxOf(SUGG_MAG_R_FLOOR, SUGG_MAG_R_FRAC * g.kbw)
+
         // .cprbn-sep{width:1px;background:rgba(255,255,255,.07);margin:10px 0}
+        // — one between each adjacent pair of laid-out items.
         for (i in 1 until suggRects.size) {
-            if (suggestions.getOrNull(i) == null && suggestions.getOrNull(i - 1) == null) continue
-            val x = suggRects[i].left
+            val x = suggRects[i].left - SUGG_SEP_W
             ribbonFillPaint.color = Color.argb(18, 255, 255, 255) // rgba(255,255,255,.07)
-            canvas.drawRect(x - 0.5f, 10f, x + 0.5f, g.suggH - 10f, ribbonFillPaint)
+            canvas.drawRect(x, 10f, x + SUGG_SEP_W, g.suggH - 10f, ribbonFillPaint)
         }
+
+        ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        ribbonPaint.textSize = SUGG_FONT_PX * suggSizeVal
         for (i in suggRects.indices) {
             val word = suggestions.getOrNull(i) ?: continue
-            val r = suggRects[i]
+            val box = suggRects[i]
             val primary = i == 0
-            val pressed = pressedSugg == i
-            // .cprbn-item{margin:6px 4px;border-radius:6px;padding:0 18px} —
-            // the actual flex-item box background/border/press paint into,
-            // inset from the 1/3-width slot by that margin.
-            val box = RectF(r.left + 4f, 6f, r.right - 4f, g.suggH - 6f)
-            if (pressed) {
-                ribbonFillPaint.color = Color.argb(46, 142, 123, 255) // rgba(142,123,255,.18)
-                canvas.drawRoundRect(box, 6f, 6f, ribbonFillPaint)
-            } else if (primary) {
-                val (fill, _) = casePainter.ribbonPrimaryChip()
-                ribbonFillPaint.color = fill
-                canvas.drawRoundRect(box, 6f, 6f, ribbonFillPaint)
-            }
-            if (primary) {
-                val (_, border) = casePainter.ribbonPrimaryChip()
-                ribbonStrokePaint.color = border
-                canvas.drawRoundRect(box, 6f, 6f, ribbonStrokePaint)
-            }
-            ribbonPaint.color = casePainter.ribbonTextColor(primary)
-            ribbonPaint.typeface = Typeface.create(if (primary) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
-            ribbonPaint.textSize = 30f // .cprbn-item{font-size:30px} — fixed, not sugg_size-scaled.
-            drawCenteredDesign(canvas, ellipsize(word, box.width() - 36f, ribbonPaint), box, ribbonPaint)
+            val cx = box.centerX()
+            val cy = g.suggH / 2f
+            val d = kotlin.math.abs(cx - stripCenterX)
+            val f = (1f - d / r).coerceAtLeast(0f)
+            val sc = magScale(f)
+            val opacity = magOpacity(f)
+
+            // .cprbn-sc{color:#cfcdda} / .cprbn-sc.pri{color:var(--v)} — the
+            // primary item takes the theme's own accent/glow colour, not a
+            // fixed violet, so it follows `--v`/`glow_color` like the CSS var.
+            ribbonPaint.color = if (primary) (theme.glowColor or (0xFF shl 24)) else Color.parseColor("#cfcdda")
+            ribbonPaint.alpha = Math.round(opacity.coerceIn(0f, 1f) * 255f)
+            val shadow = if (primary) Color.argb(217, 0, 0, 0) else Color.argb(179, 0, 0, 0) // .pri: 0 0 0/.85; base: 0 0 0/.7
+            ribbonPaint.setShadowLayer(if (primary) 10f else 6f, 0f, if (primary) 3f else 2f, shadow)
+
+            // transform-origin:center — scale the glyph from the item box's
+            // own geometric centre, matching CSS's `transform:scale(sc)`.
+            canvas.save()
+            canvas.scale(sc, sc, cx, cy)
+            drawCenteredDesign(canvas, ellipsize(word, box.width() - 2 * SUGG_PAD_X, ribbonPaint), box, ribbonPaint)
+            canvas.restore()
         }
+        ribbonPaint.clearShadowLayer()
         canvas.restore()
+    }
+
+    /** `applyMag`'s dock-magnify scale (~4934: `0.62+0.5*f*f`), interpolated
+     *  by [suggMag] per the owner's `sugg_mag` pref: `scale(x) = 1 +
+     *  mag·(sc_js(x)−1)` — 0 = every item the SAME size (1.0), 1.0 =
+     *  keyboard.html's own curve verbatim, >1 exaggerates it. */
+    private fun magScale(f: Float): Float {
+        val scJs = SUGG_MAG_SCALE_BASE + SUGG_MAG_SCALE_RANGE * f * f
+        return (1f + suggMag * (scJs - 1f)).coerceAtLeast(0.05f)
+    }
+
+    /** `applyMag`'s dock-magnify opacity (~4935: `0.55+0.45*f`), interpolated
+     *  the same way: `opacity(x) = 1 + mag·(op_js(x)−1)`. */
+    private fun magOpacity(f: Float): Float {
+        val opJs = SUGG_MAG_OPACITY_BASE + SUGG_MAG_OPACITY_RANGE * f
+        return (1f + suggMag * (opJs - 1f)).coerceIn(0f, 1f)
+    }
+
+    /**
+     * The suggestion ribbon's background — keyboard.html's `.cprbn` gradient
+     * (`rgba(7,7,7,0) 0%, rgba(7,7,7,.35) 55%, rgba(7,7,7,.9) 100%`,
+     * [CasePainter.drawRibbonBg]) with its iso-lines LIFTED under the
+     * centred/magnified primary item, per the owner's follow-up: at column
+     * `x`, `lift(x) = mag·0.35·suggH·f(x)²` where `f` is the SAME
+     * centre-distance falloff [magScale]/[magOpacity] use (so the lens is
+     * always centred on the strip's own centre — the primary item is always
+     * shifted there by [updateSuggestionLayout], independent of which word
+     * is showing). `mag=0` collapses every strip's `lift` to 0, which makes
+     * this pixel-identical to the flat gradient — no separate flat-case
+     * branch needed.
+     *
+     * Rendered as narrow vertical strips into a [Bitmap] cached by
+     * `(widthPx, suggHPx, mag)` ([ribbonLensKey]) so the (comparatively
+     * expensive, one `LinearGradient` shader per strip) build only happens
+     * when the board is resized or `sugg_mag` changes — never per frame.
+     * Built with per-pixel alpha (no opaque fill anywhere a stop's alpha is
+     * 0) so the app content underneath still shows through exactly like the
+     * flat gradient does.
+     */
+    private fun drawSuggestionRibbonBg(canvas: Canvas, g: PortraitGeometry) {
+        val widthPx = Math.round(g.kbw * scale).coerceAtLeast(1)
+        val suggHPx = Math.round(g.suggH * scale).coerceAtLeast(1)
+        val bmp = ribbonLensBitmap(widthPx, suggHPx, suggMag)
+        canvas.drawBitmap(bmp, 0f, 0f, null)
+    }
+
+    private fun ribbonLensBitmap(widthPx: Int, suggHPx: Int, mag: Float): Bitmap {
+        val key = Triple(widthPx, suggHPx, mag)
+        ribbonLensBitmap?.let { if (ribbonLensKey == key) return it }
+        val bmp = Bitmap.createBitmap(widthPx, suggHPx, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        // NOT anti-aliased: these strips must tile EXACTLY (no partial-coverage
+        // blending at a shared edge) — two adjacent strips carry two slightly
+        // different LinearGradients, and letting AA blend a fraction of both
+        // into a seam pixel produced a fine vertical hairline/moiré pattern
+        // across the whole lens (visible even at 1x). Snapping every edge to
+        // an integer pixel with AA off makes each strip's own rect the sole
+        // writer of its pixels, so the only visible transition is the
+        // (smooth, since `lift` is continuous in `f`) column-to-column change
+        // in the gradient itself.
+        val stripPaint = Paint()
+        // widthPx/suggHPx are already physical px (== design units * scale),
+        // so the 4-design-unit strip width and the 160-design-unit radius
+        // floor both need that same `scale` to land back in this bitmap's
+        // own pixel space.
+        val stripWpx = (SUGG_LENS_STRIP_W * scale).coerceAtLeast(1f)
+        val cx = widthPx / 2f
+        val r = maxOf(SUGG_MAG_R_FLOOR * scale, SUGG_MAG_R_FRAC * widthPx)
+        val top = Color.argb(0, 7, 7, 7)
+        val mid = Color.argb(89, 7, 7, 7) // rgba(7,7,7,.35)
+        val bot = Color.argb(230, 7, 7, 7) // rgba(7,7,7,.9)
+        var xPx = 0
+        while (xPx < widthPx) {
+            val nextXPx = minOf(widthPx, Math.round(xPx + stripWpx))
+            if (nextXPx <= xPx) break
+            val colCenter = (xPx + nextXPx) / 2f
+            val d = kotlin.math.abs(colCenter - cx)
+            val f = (1f - d / r).coerceAtLeast(0f)
+            val lift = mag * SUGG_LENS_LIFT_FRAC * suggHPx * f * f
+            stripPaint.shader = LinearGradient(
+                0f, -lift, 0f, suggHPx - lift,
+                intArrayOf(top, mid, bot), floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            c.drawRect(xPx.toFloat(), 0f, nextXPx.toFloat(), suggHPx.toFloat(), stripPaint)
+            xPx = nextXPx
+        }
+        ribbonLensBitmap = bmp
+        ribbonLensKey = key
+        return bmp
     }
 
     /** `.cprbn-numkey` (keyboard.html ~2513-2516) via `renderNumberRow`

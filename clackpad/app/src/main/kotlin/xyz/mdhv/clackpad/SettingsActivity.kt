@@ -2056,6 +2056,8 @@ class SettingsActivity : Activity() {
         add(boolCar("Suggestion row", "sugg_row", true, d,
             "Off removes the word/emoji strip entirely; the keyboard gets shorter. Emoji and symbols stay reachable from the tools panel and the emoji key."))
         add(floatSlider("Suggestion size", "sugg_size", 0.8f, 1.6f, 0.05f, 1.0f, d, "Scales the magnified word/emoji strip."))
+        add(floatSlider("Suggestion magnification", "sugg_mag", 0f, 1.6f, 0.1f, 1.0f, d,
+            "0 keeps every suggestion the same size with a flat fade; higher values enlarge the centred word and curve the fade with it. Native keyboard only for now."))
 
         add(sectionHeader("CAPS-lock Light", d))
         add(boolCar("Show CAPS indicator", "caps_bar", true, d, "A soft-plastic LED tab under the spacebar that glows when caps-lock is on."))

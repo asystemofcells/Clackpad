@@ -120,27 +120,49 @@ class NativeKeyboardViewRenderTest {
         renderToFile(view, NARROW_WIDTH_PX, "soft_black_silver__sym.png")
     }
 
-    /** ITEM 2 — the suggestion ribbon (`drawSuggestionStrip`) with three
-     *  sample candidates, primary chip + separators + press highlight, at
-     *  the same narrower width so a `scale<1` board (the common on-device
-     *  case) is what actually gets compared against the reference band. */
+    /** ITEM 2 — the suggestion ribbon (`drawSuggestionStrip`/
+     *  `drawSuggestionRibbonBg`) with three sample candidates: text-sized
+     *  items centred on the primary ("the"), dock-magnified at the default
+     *  `sugg_mag=1.0`, at the same narrower width so a `scale<1` board (the
+     *  common on-device case) is what actually gets compared against the
+     *  reference band. */
     @Test
     fun `render the suggestion ribbon with three candidates`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderRibbon(1.0f, "soft_black_silver__ribbon.png")
+    }
 
+    /** `sugg_mag=0`: every candidate the same size/opacity, flat fade —
+     *  the "no dock magnification" end of the owner's new pref. */
+    @Test
+    fun `render the suggestion ribbon at sugg_mag 0 (flat)`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderRibbon(0f, "soft_black_silver__ribbon_mag0.png")
+    }
+
+    /** `sugg_mag=1.6`: the exaggerated end — the centred word larger and the
+     *  background lens more visibly curved than the default 1.0. */
+    @Test
+    fun `render the suggestion ribbon at sugg_mag 1_6 (exaggerated)`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderRibbon(1.6f, "soft_black_silver__ribbon_mag16.png")
+    }
+
+    private fun renderRibbon(suggMag: Float, fileName: String) {
         val context = RuntimeEnvironment.getApplication()
         val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
         prefs.edit().clear()
             .putString("colorway", "black")
             .putString("fret_colorway", "silver")
             .putString("key_style", "soft")
+            .putFloat("sugg_mag", suggMag)
             .apply()
 
         val view = NativeKeyboardView(context)
         view.applyPrefs(prefs)
         view.setSuggestions(listOf("the", "and", "you"))
 
-        renderToFile(view, NARROW_WIDTH_PX, "soft_black_silver__ribbon.png")
+        renderToFile(view, NARROW_WIDTH_PX, fileName)
     }
 
     private fun renderToFile(view: NativeKeyboardView, widthPx: Int, fileName: String) {
