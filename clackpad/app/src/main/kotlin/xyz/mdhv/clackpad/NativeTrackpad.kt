@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -162,7 +164,7 @@ class NativeTrackpad @JvmOverloads constructor(
         const val LONGPRESS_EDIT_MS = 550L     // JS LP_MS (showEditMode)
         const val MOVE_THRESHOLD_DP = 10f      // JS's `>10` pixel-moved test
 
-        val DEFAULT_RING = Color.argb(46, 255, 255, 255)          // rgba(255,255,255,.18)-ish
+        val DEFAULT_RING = Color.argb(31, 255, 255, 255)          // rgba(255,255,255,.12) — CSS default --tpad-ring
         val DEFAULT_TB_C = Color.parseColor("#8E7BFF")            // keyboard.html's --v default
         val DEFAULT_TB_C2 = Color.parseColor("#3A2F86")
         val DEFAULT_TB_C3 = Color.parseColor("#140F33")
@@ -178,17 +180,37 @@ class NativeTrackpad @JvmOverloads constructor(
     private var padAccel: Float = 0.5f
     private var padSelectGestures = true
     private var editIconOn = true
+    private var glowColor: Int = Color.parseColor("#8E7BFF")   // glow_color, keyboard.html's --v/--vs
+    private var keyStyle: String = "soft"                      // key_style, gates discreet holo below
+    private var holoTpadDiscreet = false
+    /** "onyx" | "pearl" | null — cursor_color's `marble:<kind>` special value
+     *  (SettingsActivity's Marble trackball finishes), keyboard.html's own
+     *  applyTbFinish()/`.cporb.onyx`/`.cporb.pearl` (~2683-2688). */
+    private var trackballFinish: String? = null
 
     fun applyPrefs(p: SharedPreferences) {
         portCursor = (p.getString("port_cursor", "pad") ?: "pad").let { if (it == "orb") "orb" else "pad" }
         padTint = parseColorOrNull(p.getString("pad_tint", null))
-        cursorColor = parseColorOrNull(p.getString("cursor_color", null))
+        val rawCursorColor = p.getString("cursor_color", null)
+        trackballFinish = when {
+            rawCursorColor == null -> null
+            rawCursorColor.startsWith("marble:onyx") -> "onyx"
+            rawCursorColor.startsWith("marble:") -> "pearl"   // marble:pearl, and any other marble: kind
+            else -> null
+        }
+        // A `marble:...` token isn't a colour — Color.parseColor would just
+        // throw and parseColorOrNull would swallow it into null anyway, but
+        // being explicit here keeps this in step with trackballFinish above.
+        cursorColor = if (trackballFinish == null) parseColorOrNull(rawCursorColor) else null
         cursorRing = parseColorOrNull(p.getString("cursor_ring", null))
         trackballLively = p.getBoolean("trackball_lively", false)
         padSens = p.getFloat("pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
         padAccel = p.getFloat("pad_accel", 0.5f).coerceIn(0f, 1f)
         padSelectGestures = p.getBoolean("pad_select_gestures", true)
         editIconOn = p.getBoolean("edit_icon", true)
+        glowColor = parseColorOrNull(p.getString("glow_color", null)) ?: Color.parseColor("#8E7BFF")
+        keyStyle = p.getString("key_style", "soft") ?: "soft"
+        holoTpadDiscreet = p.getBoolean("holo_tpad_discreet", false)
         computeBadgeRect()
         startOrStopHueLoop()
         invalidate()
@@ -560,6 +582,9 @@ class NativeTrackpad @JvmOverloads constructor(
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+    }
     private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -571,136 +596,298 @@ class NativeTrackpad @JvmOverloads constructor(
         if (editIconOn) drawBadge(canvas)
     }
 
-    private fun ringColor(): Int = cursorRing ?: padTint ?: DEFAULT_RING
+    /** `--tpad-ring`: `rgba(pr,.85)` when a custom cursor_ring/pad_tint colour
+     *  is set (applyColors' own `hexRGB(ring)` + `,.85`), else the CSS
+     *  default `rgba(255,255,255,.12)` ([DEFAULT_RING]) — NOT the same alpha
+     *  either way, so this bakes the right one in rather than leaving it to
+     *  a caller's own `withAlpha` (which would just overwrite it again). */
+    private fun ringColor(): Int {
+        val custom = cursorRing ?: padTint
+        return if (custom != null) withAlpha(custom, 0.85f) else DEFAULT_RING
+    }
     private fun surfaceTint(): Int? = cursorColor ?: padTint
+
+    /** True for keyboard.html's `.cpkb.holo.tpad-discreet` (Trackpad > Cursor
+     *  Control's "discreet holo trackpad" toggle) — key_style=="holo" AND
+     *  holo_tpad_discreet, matching the JS's own AND gate on both classes. */
+    private fun discreetHolo(): Boolean = keyStyle == "holo" && holoTpadDiscreet
 
     private fun drawPad(canvas: Canvas) {
         val r = padRect
         val radius = dp(14f)
+        val discreet = discreetHolo()
         canvas.save()
         clipPath.reset()
         clipPath.addRoundRect(r, radius, radius, Path.Direction.CW)
         canvas.clipPath(clipPath)
 
-        // keyboard.html's `linear-gradient(175deg,#1c1c26,#0a0a12)` base.
-        fillPaint.shader = LinearGradient(
-            r.left, r.top, r.left, r.bottom,
-            Color.parseColor("#1c1c26"), Color.parseColor("#0a0a12"), Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(r, fillPaint)
-        fillPaint.shader = null
-
-        // Optional tint overlay (`--tpad-tint`, from cursor_color/pad_tint).
-        surfaceTint()?.let { tint ->
-            fillPaint.color = withAlpha(tint, 0.30f)
+        if (discreet) {
+            // keyboard.html:296-320 — the pad fades into the case entirely: an
+            // 8px-pitch hairline grid on BOTH axes, no dark base fill, no tint,
+            // no inset shadow (this rule is a full `background`/`box-shadow`
+            // override, not a `--tpad-tint` tweak — see that comment block for
+            // why `.cptpad` was the wrong, dead selector this bug hid behind).
+            linePaint.color = withAlpha(Color.WHITE, 0.05f)
+            val step = dp(8f)
+            var y = r.top; var lines = 0
+            while (y < r.bottom && lines < 80) { canvas.drawLine(r.left, y, r.right, y, linePaint); y += step; lines++ }
+            var x = r.left; lines = 0
+            while (x < r.right && lines < 80) { canvas.drawLine(x, r.top, x, r.bottom, linePaint); x += step; lines++ }
+        } else {
+            // keyboard.html's `linear-gradient(175deg,#1c1c26,#0a0a12)` base.
+            fillPaint.shader = LinearGradient(
+                r.left, r.top, r.left, r.bottom,
+                Color.parseColor("#1c1c26"), Color.parseColor("#0a0a12"), Shader.TileMode.CLAMP
+            )
             canvas.drawRect(r, fillPaint)
-        }
+            fillPaint.shader = null
 
-        // A few faint horizontal scan-lines for the `repeating-linear-gradient`
-        // texture, capped so a large pad never draws hundreds of hairlines.
-        linePaint.color = withAlpha(Color.WHITE, 0.025f)
-        val step = dp(5f)
-        var y = r.top
-        var lines = 0
-        while (y < r.bottom && lines < 60) { canvas.drawLine(r.left, y, r.right, y, linePaint); y += step; lines++ }
+            // Optional tint overlay (`--tpad-tint`, from cursor_color/pad_tint).
+            surfaceTint()?.let { tint ->
+                fillPaint.color = withAlpha(tint, 0.30f)
+                canvas.drawRect(r, fillPaint)
+            }
+
+            // A few faint horizontal scan-lines for the `repeating-linear-gradient`
+            // texture, capped so a large pad never draws hundreds of hairlines.
+            linePaint.color = withAlpha(Color.WHITE, 0.025f)
+            val step = dp(5f)
+            var y = r.top
+            var lines = 0
+            while (y < r.bottom && lines < 60) { canvas.drawLine(r.left, y, r.right, y, linePaint); y += step; lines++ }
+        }
 
         if (bloomVisible) drawBloomDots(canvas, r.left, r.top, r.width(), r.height())
 
         // Engaged state: keyboard.html pops the pad out 2.4×/3.2×; a
         // same-bounds View approximates that with a brighter fill + glow ring
-        // instead (see the class doc for why).
-        if (engaged) {
+        // instead (see the class doc for why). Discreet holo has no such
+        // brighten in the CSS — engaged there ONLY adds the hairline ring below.
+        if (engaged && !discreet) {
             fillPaint.color = withAlpha(Color.WHITE, 0.06f)
             canvas.drawRect(r, fillPaint)
         }
         canvas.restore()
 
-        strokePaint.shader = null
-        strokePaint.strokeWidth = dp(2f)
-        strokePaint.color = withAlpha(ringColor(), if (engaged) 1f else 0.85f)
-        canvas.drawRoundRect(r, radius, radius, strokePaint)
-        if (engaged) {
+        if (discreet) {
+            // border:1px solid rgba(255,255,255,.06); box-shadow:none — engaged
+            // swaps that for a hairline var(--vs)/glow_color accent ring, no bloom.
+            strokePaint.shader = null
             strokePaint.strokeWidth = dp(1f)
-            strokePaint.color = withAlpha(ringColor(), 0.35f)
-            val glow = RectF(r.left - dp(3f), r.top - dp(3f), r.right + dp(3f), r.bottom + dp(3f))
-            canvas.drawRoundRect(glow, radius, radius, strokePaint)
+            strokePaint.color = withAlpha(Color.WHITE, 0.06f)
+            canvas.drawRoundRect(r, radius, radius, strokePaint)
+            if (engaged) {
+                strokePaint.strokeWidth = dp(1f)
+                strokePaint.color = withAlpha(glowColor, 0.9f)
+                canvas.drawRoundRect(r, radius, radius, strokePaint)
+            }
+        } else {
+            // `border:2px solid var(--tpad-ring,...)` — a static border colour
+            // the CSS never changes on `.engaged` (only box-shadow does, right
+            // below); ringColor() already carries its own correct alpha.
+            strokePaint.shader = null
+            strokePaint.strokeWidth = dp(2f)
+            strokePaint.color = ringColor()
+            canvas.drawRoundRect(r, radius, radius, strokePaint)
+            if (engaged) {
+                // `0 0 0 2px var(--vs)` — glow_color-based, not the border's own
+                // cursor_ring/pad_tint colour (--tpad-ring is a separate var).
+                strokePaint.strokeWidth = dp(1f)
+                strokePaint.color = withAlpha(glowColor, 0.35f)
+                val glow = RectF(r.left - dp(3f), r.top - dp(3f), r.right + dp(3f), r.bottom + dp(3f))
+                canvas.drawRoundRect(glow, radius, radius, strokePaint)
+            }
         }
     }
 
     private fun drawOrb(canvas: Canvas) {
         val hue = currentHueDeg()
-        val base = rotateHue(surfaceTint() ?: DEFAULT_TB_C, hue)
-        val mid = rotateHue(DEFAULT_TB_C2, hue)
-        val dark = rotateHue(DEFAULT_TB_C3, hue)
+        val finish = trackballFinish
 
         canvas.save()
         clipPath.reset()
         clipPath.addCircle(orbCx, orbCy, orbR, Path.Direction.CW)
         canvas.clipPath(clipPath)
 
-        fillPaint.shader = RadialGradient(
-            orbCx - orbR * 0.14f, orbCy - orbR * 0.20f, orbR * 1.6f,
-            intArrayOf(base, mid, dark),
-            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(orbCx, orbCy, orbR, fillPaint)
-        fillPaint.shader = null
+        if (finish != null) {
+            drawFinishOrb(canvas, finish, hue)
+        } else {
+            val base = rotateHue(surfaceTint() ?: DEFAULT_TB_C, hue)
+            val mid = rotateHue(DEFAULT_TB_C2, hue)
+            val dark = rotateHue(DEFAULT_TB_C3, hue)
 
-        // Specular highlight, top-left, like the CSS's `radial-gradient(circle
-        // at 36% 30%, rgba(255,255,255,.85), transparent 42%)`.
-        fillPaint.shader = RadialGradient(
-            orbCx - orbR * 0.28f, orbCy - orbR * 0.40f, orbR * 0.9f,
-            withAlpha(Color.WHITE, 0.75f), Color.TRANSPARENT, Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(orbCx, orbCy, orbR, fillPaint)
-        fillPaint.shader = null
+            fillPaint.shader = RadialGradient(
+                orbCx - orbR * 0.14f, orbCy - orbR * 0.20f, orbR * 1.6f,
+                intArrayOf(base, mid, dark),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(orbCx, orbCy, orbR, fillPaint)
+            fillPaint.shader = null
+
+            // Specular highlight, top-left, like the CSS's `radial-gradient(circle
+            // at 36% 30%, rgba(255,255,255,.85), transparent 42%)`.
+            fillPaint.shader = RadialGradient(
+                orbCx - orbR * 0.28f, orbCy - orbR * 0.40f, orbR * 0.9f,
+                withAlpha(Color.WHITE, 0.75f), Color.TRANSPARENT, Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(orbCx, orbCy, orbR, fillPaint)
+            fillPaint.shader = null
+        }
 
         if (bloomVisible) drawBloomDots(canvas, orbCx - orbR, orbCy - orbR, orbR * 2f, orbR * 2f)
         canvas.restore()
 
+        if (finish != null) {
+            // `.cporb.marble{box-shadow:...!important}` — a flat matte finish:
+            // NO outer glow in any state (engaged included), just the inset
+            // shading its background gradient already carries.
+            return
+        }
+
         // Glow shadow, hardware-canvas-safe (no BlurMaskFilter): a few
         // concentric fading rings instead of a real blur, approximating the
         // CSS's `0 0 14px 3px var(--vs)` / `0 0 40px 14px var(--v)` glow.
-        val glowColor = if (cursorRing != null || padTint != null) ringColor() else base
+        val fallbackGlow = rotateHue(surfaceTint() ?: DEFAULT_TB_C, hue)
+        val glow = if (cursorRing != null || padTint != null) ringColor() else fallbackGlow
         val glowRings = if (engaged) 5 else 3
         val glowSpread = dp(if (engaged) 5f else 2.5f)
         val baseAlpha = if (engaged) 0.16f else 0.09f
         for (i in 1..glowRings) {
             strokePaint.shader = null
             strokePaint.strokeWidth = glowSpread
-            strokePaint.color = withAlpha(glowColor, baseAlpha * (1f - i.toFloat() / (glowRings + 1)))
+            strokePaint.color = withAlpha(glow, baseAlpha * (1f - i.toFloat() / (glowRings + 1)))
             canvas.drawCircle(orbCx, orbCy, orbR + glowSpread * i, strokePaint)
         }
     }
 
-    /** Radial-masked dot grid following the finger — approximates
-     *  keyboard.html's bloom (`.cporbpad.padmode::after` / `.padbloom`), a
-     *  precision-aid grid that lights up around the touch point. Bounded to a
-     *  handful of dots regardless of pad size (checked against the shape's
-     *  own bounds, not a fixed loop count) so this stays cheap on every frame
-     *  of a drag. */
+    /** Farthest-corner distance (as a fraction of the box side) from a point
+     *  at (cxPct,cyPct) in a UNIT SQUARE box — CSS `radial-gradient(circle at
+     *  X% Y%, ...)` without an explicit size defaults to `farthest-corner`,
+     *  so this is the shader radius [SkinShaders.radial] needs for `rxPct`/
+     *  `ryPct` (equal, since it's a `circle` on a square orb bounding box) to
+     *  reproduce that sizing faithfully. */
+    private fun farthestCornerFrac(cxPct: Float, cyPct: Float): Float {
+        val dx = maxOf(cxPct, 1f - cxPct)
+        val dy = maxOf(cyPct, 1f - cyPct)
+        return kotlin.math.sqrt(dx * dx + dy * dy)
+    }
+
+    /** keyboard.html:2683-2688 — the "Marble trackball finishes" Pro feature
+     *  (`cursor_color` = "marble:onyx" | "marble:pearl"). Each finish is three
+     *  stacked `circle at X% Y%` radial layers with NO explicit size, i.e.
+     *  CSS's `farthest-corner` default — see [farthestCornerFrac]. Colours are
+     *  still run through [rotateHue] since keyboard.html's `lively` hue-rotate
+     *  is a CSS `filter` on the whole element, applying on top of ANY
+     *  background (marble finishes included), not just the tinted default. */
+    private fun drawFinishOrb(canvas: Canvas, finish: String, hue: Float) {
+        val rect = RectF(orbCx - orbR, orbCy - orbR, orbCx + orbR, orbCy + orbR)
+        fun rgba(r: Int, g: Int, b: Int, a: Float) = rotateHue(Color.argb((a * 255).toInt(), r, g, b), hue)
+        fun hex(s: String) = rotateHue(Color.parseColor(s), hue)
+
+        val layers: List<Fill.Radial> = if (finish == "onyx") {
+            listOf(
+                Fill.Radial(
+                    .50f, .50f, farthestCornerFrac(.50f, .50f), farthestCornerFrac(.50f, .50f),
+                    listOf(GradientStop(0f, hex("#3c3c46")), GradientStop(.60f, hex("#1c1c24")), GradientStop(1f, hex("#0a0a0e")))
+                ),
+                Fill.Radial(
+                    .70f, .74f, farthestCornerFrac(.70f, .74f), farthestCornerFrac(.70f, .74f),
+                    listOf(GradientStop(0f, rgba(90, 90, 108, .5f)), GradientStop(.52f, rgba(90, 90, 108, 0f)))
+                ),
+                Fill.Radial(
+                    .32f, .26f, farthestCornerFrac(.32f, .26f), farthestCornerFrac(.32f, .26f),
+                    listOf(GradientStop(0f, rgba(255, 255, 255, .55f)), GradientStop(.38f, rgba(255, 255, 255, 0f)))
+                ),
+            )
+        } else {
+            listOf(
+                Fill.Radial(
+                    .50f, .50f, farthestCornerFrac(.50f, .50f), farthestCornerFrac(.50f, .50f),
+                    listOf(GradientStop(0f, hex("#ececf2")), GradientStop(.56f, hex("#c6c6d0")), GradientStop(1f, hex("#9a9aa8")))
+                ),
+                Fill.Radial(
+                    .72f, .76f, farthestCornerFrac(.72f, .76f), farthestCornerFrac(.72f, .76f),
+                    listOf(GradientStop(0f, rgba(120, 120, 140, .45f)), GradientStop(.52f, rgba(120, 120, 140, 0f)))
+                ),
+                Fill.Radial(
+                    .32f, .26f, farthestCornerFrac(.32f, .26f), farthestCornerFrac(.32f, .26f),
+                    listOf(GradientStop(0f, rgba(255, 255, 255, .95f)), GradientStop(.40f, rgba(255, 255, 255, 0f)))
+                ),
+            )
+        }
+        // CSS background layers paint FIRST layer on TOP — draw base-to-top.
+        for (layer in layers) {
+            fillPaint.shader = SkinShaders.radial(rect, layer)
+            // A shader carries its own per-pixel alpha; Paint.alpha would
+            // otherwise multiply on top of it using whatever this shared
+            // Paint's alpha was last left at (SkinShaders' own P1 note).
+            fillPaint.alpha = 255
+            canvas.drawCircle(orbCx, orbCy, orbR, fillPaint)
+            fillPaint.shader = null
+        }
+    }
+
+    /** Radial-masked dot grid following the finger — keyboard.html's own
+     *  bloom, which is actually TWO different rules depending on shape:
+     *  `.cporbpad.padmode::after` (pad — a 9px dot grid PLUS 9px hairlines on
+     *  both axes, mask solid to 20% fading out by 56%, opacity .95) and
+     *  `.padbloom` (orb — 15px dots only, mask solid to 8%, a .35-alpha ring
+     *  out to 26%, fading out by 46%, opacity .85). Composited with an actual
+     *  radial-gradient mask (`saveLayer` + `DST_IN`) rather than a per-dot
+     *  distance fade, so the falloff curve matches the CSS mask exactly
+     *  instead of eyeballing it — cheap here since the grid itself is bounded
+     *  to this shape's own bounds (a handful of dots/lines, not a
+     *  keyboard-spanning field) regardless of pad size. */
     private fun drawBloomDots(canvas: Canvas, left: Float, top: Float, w: Float, h: Float) {
         if (w <= 0f || h <= 0f) return
         val cx = left + bloomFx * w
         val cy = top + bloomFy * h
         val maskR = min(w, h) * 0.5f
-        val spacing = dp(9f)
-        val dotColor = ringColor().let { if (it == DEFAULT_RING) DEFAULT_TB_C else it }
-        var gy = top + spacing * 0.5f
-        while (gy < top + h) {
-            var gx = left + spacing * 0.5f
-            while (gx < left + w) {
-                val dist = hypot((gx - cx).toDouble(), (gy - cy).toDouble()).toFloat()
-                if (dist < maskR) {
-                    val a = (1f - dist / maskR).coerceIn(0f, 1f)
-                    fillPaint.shader = null
-                    fillPaint.color = withAlpha(dotColor, a * a * 0.55f)
-                    canvas.drawCircle(gx, gy, dp(1.3f), fillPaint)
-                }
-                gx += spacing
-            }
-            gy += spacing
+        if (maskR <= 0f) return
+        val isPad = portCursor != "orb"
+        val spacing = dp(if (isPad) 9f else 15f)
+        val dotRadius = dp(if (isPad) 1.1f else 1.3f)   // CSS's 1.1px / 1.3px dot radius
+        val maxOpacity = if (isPad) 0.95f else 0.85f
+        val dotColor = withAlpha(glowColor, maxOpacity)   // currentColor := var(--tb-c,var(--v)) == glow_color here
+        val hairlineColor = withAlpha(Color.WHITE, 0.12f * maxOpacity)
+
+        val bounds = RectF(left, top, left + w, top + h)
+        val layerId = canvas.saveLayer(bounds, null)
+
+        if (isPad) {
+            linePaint.color = hairlineColor
+            var y = top + spacing * 0.5f; var lines = 0
+            while (y < top + h && lines < 80) { canvas.drawLine(left, y, left + w, y, linePaint); y += spacing; lines++ }
+            var x = left + spacing * 0.5f; lines = 0
+            while (x < left + w && lines < 80) { canvas.drawLine(x, top, x, top + h, linePaint); x += spacing; lines++ }
         }
+
+        fillPaint.shader = null
+        fillPaint.color = dotColor
+        var gy = top + spacing * 0.5f; var rows = 0
+        while (gy < top + h && rows < 80) {
+            var gx = left + spacing * 0.5f; var cols = 0
+            while (gx < left + w && cols < 80) {
+                canvas.drawCircle(gx, gy, dotRadius, fillPaint)
+                gx += spacing; cols++
+            }
+            gy += spacing; rows++
+        }
+
+        // The CSS `-webkit-mask:radial-gradient(...)` curve, ported as an
+        // alpha-only RadialGradient composited with DST_IN — only the grid
+        // pixels drawn above survive, faded exactly like the CSS mask.
+        val (positions, alphas) = if (isPad) {
+            floatArrayOf(0f, 0.20f, 0.56f) to intArrayOf(255, 255, 0)
+        } else {
+            floatArrayOf(0f, 0.08f, 0.26f, 0.46f) to intArrayOf(255, 255, (255 * 0.35f).toInt(), 0)
+        }
+        val maskColors = IntArray(alphas.size) { Color.argb(alphas[it], 255, 255, 255) }
+        maskPaint.shader = RadialGradient(cx, cy, maskR, maskColors, positions, Shader.TileMode.CLAMP)
+        canvas.drawRect(bounds, maskPaint)
+        maskPaint.shader = null
+
+        canvas.restoreToCount(layerId)
     }
 
     private fun drawBadge(canvas: Canvas) {

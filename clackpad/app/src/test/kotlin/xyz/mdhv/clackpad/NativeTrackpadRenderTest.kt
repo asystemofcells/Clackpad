@@ -1,0 +1,124 @@
+package xyz.mdhv.clackpad
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import java.io.File
+import org.junit.Assume
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * SKIN PARITY — [NativeTrackpad]. Rasterises the real View (not just a
+ * painter) at a fixed 124px square for every visual state the owner asked to
+ * be checked against `keyboard.html`'s `.cporbpad`/`.cporb`: the default pad,
+ * the discreet-holo pad (`key_style=holo` + `holo_tpad_discreet`, both plain
+ * and engaged), an engaged default pad, the default orb, and the two Marble
+ * trackball finishes (`cursor_color="marble:onyx"|"marble:pearl"`).
+ *
+ * "Engaged" is reproduced by actually dispatching an ACTION_DOWN at the
+ * shape's centre and leaving it down (no ACTION_UP) rather than poking a
+ * private field — [NativeTrackpad.handleDown] is what flips `engaged`/
+ * `bloomVisible` in the real gesture path, so this exercises the same code a
+ * real touch would.
+ *
+ * SKIPPED BY DEFAULT: gated on `-Dskinparity=<anything>`, exactly like
+ * [SkinParityRenderTest] and [NativeKeyboardViewRenderTest] — see
+ * [SkinParityRenderTest]'s own doc for why.
+ *
+ * OUTPUT PATH: mirrors [SkinParityRenderTest.OUTPUT_DIR]'s own reasoning —
+ * top-level `build/` is not git-ignored, so this writes under the scratchpad.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w1637dp-h3000dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class NativeTrackpadRenderTest {
+
+    companion object {
+        private const val OUTPUT_DIR =
+            "/tmp/claude-0/-home-user/2335ba79-a1f6-5c73-8c1f-721ab9d6f587/scratchpad/skin-parity/trackpad"
+        private const val SIDE_PX = 124
+    }
+
+    private fun freshPrefs(): SharedPreferences {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().apply()
+        return prefs
+    }
+
+    private fun render(stem: String, engage: Boolean, outDir: File, configure: (SharedPreferences) -> Unit) {
+        val prefs = freshPrefs()
+        configure(prefs)
+        val context = RuntimeEnvironment.getApplication()
+        val view = NativeTrackpad(context)
+        view.applyPrefs(prefs)
+
+        val spec = View.MeasureSpec.makeMeasureSpec(SIDE_PX, View.MeasureSpec.EXACTLY)
+        view.measure(spec, spec)
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+
+        if (engage) {
+            // A real ACTION_DOWN at centre, left down (no ACTION_UP) — drives
+            // handleDown's own engaged=true/bloomVisible=true, exactly like a
+            // finger actually resting on the pad/orb.
+            val now = SystemClock.uptimeMillis()
+            val cx = view.measuredWidth / 2f
+            val cy = view.measuredHeight / 2f
+            val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, cx, cy, 0)
+            try {
+                view.dispatchTouchEvent(down)
+            } finally {
+                down.recycle()
+            }
+        }
+
+        val bmp = Bitmap.createBitmap(view.measuredWidth, view.measuredHeight, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bmp))
+        File(outDir, "$stem.png").outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
+    }
+
+    @Test
+    fun `render trackpad states for skin parity`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+
+        val outDir = File(OUTPUT_DIR)
+        outDir.mkdirs()
+
+        render("pad_default", engage = false, outDir) { p ->
+            p.edit().putString("port_cursor", "pad").apply()
+        }
+        render("pad_engaged", engage = true, outDir) { p ->
+            p.edit().putString("port_cursor", "pad").apply()
+        }
+        render("pad_holo_discreet", engage = false, outDir) { p ->
+            p.edit().putString("port_cursor", "pad")
+                .putString("key_style", "holo")
+                .putBoolean("holo_tpad_discreet", true)
+                .apply()
+        }
+        render("pad_holo_discreet_engaged", engage = true, outDir) { p ->
+            p.edit().putString("port_cursor", "pad")
+                .putString("key_style", "holo")
+                .putBoolean("holo_tpad_discreet", true)
+                .apply()
+        }
+        render("orb_default", engage = false, outDir) { p ->
+            p.edit().putString("port_cursor", "orb").apply()
+        }
+        render("orb_onyx", engage = false, outDir) { p ->
+            p.edit().putString("port_cursor", "orb").putString("cursor_color", "marble:onyx").apply()
+        }
+        render("orb_pearl", engage = false, outDir) { p ->
+            p.edit().putString("port_cursor", "orb").putString("cursor_color", "marble:pearl").apply()
+        }
+    }
+}
