@@ -5,9 +5,13 @@ import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
@@ -506,9 +510,23 @@ class GifTabView(
         }
     }
 
+    /**
+     * `.cpgif-scroll{-webkit-mask-image / mask-image:linear-gradient(90deg,
+     * transparent,#000 3%)}` (CSS ~1663-1664): the strip's own LEFT edge
+     * fades in over its first 3% of width (transparent → fully opaque),
+     * then stays fully opaque the rest of the way — a CSS `mask-image`
+     * gradient with only two stops clamps to its last colour past that
+     * stop, it doesn't loop/repeat. Reproduced here by drawing every cell
+     * (+ the no-match message) into an offscreen layer, then multiplying
+     * that layer's ALPHA by a matching [LinearGradient] via
+     * [PorterDuff.Mode.DST_IN] before compositing it back — the Canvas
+     * equivalent of a CSS alpha mask (no drawable/View-level mask API this
+     * simple exists on a plain [Canvas]).
+     */
     private fun drawMasonry(canvas: Canvas, r: Regions) {
         canvas.save()
         canvas.clipRect(r.scrollRect)
+        val layer = canvas.saveLayer(r.scrollRect, null)
 
         val local = filteredLocal()
         val online = visibleOnlineHits()
@@ -517,27 +535,43 @@ class GifTabView(
         val allHeights = localHeights + onlineHeights
         if (allHeights.isEmpty()) {
             drawNoMatch(canvas, r.scrollRect)
-            canvas.restore()
-            return
-        }
-        val frames = GifMasonryMath.layoutWithHeights(allHeights, r.scrollRect.height())
-        val contentW = GifMasonryMath.contentWidthOf(frames)
-        val maxScroll = max(0f, contentW - r.scrollRect.width())
-        scrollXDu = scrollXDu.coerceIn(0f, maxScroll)
+        } else {
+            val frames = GifMasonryMath.layoutWithHeights(allHeights, r.scrollRect.height())
+            val contentW = GifMasonryMath.contentWidthOf(frames)
+            val maxScroll = max(0f, contentW - r.scrollRect.width())
+            scrollXDu = scrollXDu.coerceIn(0f, maxScroll)
 
-        for (f in frames) {
-            val cellRect = RectF(
-                r.scrollRect.left + f.x - scrollXDu, r.scrollRect.top + f.y,
-                r.scrollRect.left + f.right - scrollXDu, r.scrollRect.top + f.bottom,
-            )
-            if (cellRect.right < r.scrollRect.left || cellRect.left > r.scrollRect.right) continue // off-screen
-            if (f.index < local.size) {
-                drawLocalCell(canvas, cellRect, local[f.index])
-            } else {
-                drawOnlineCell(canvas, cellRect, online[f.index - local.size])
+            for (f in frames) {
+                val cellRect = RectF(
+                    r.scrollRect.left + f.x - scrollXDu, r.scrollRect.top + f.y,
+                    r.scrollRect.left + f.right - scrollXDu, r.scrollRect.top + f.bottom,
+                )
+                if (cellRect.right < r.scrollRect.left || cellRect.left > r.scrollRect.right) continue // off-screen
+                if (f.index < local.size) {
+                    drawLocalCell(canvas, cellRect, local[f.index])
+                } else {
+                    drawOnlineCell(canvas, cellRect, online[f.index - local.size])
+                }
             }
         }
+
+        drawScrollEdgeFadeMask(canvas, r.scrollRect)
+        canvas.restoreToCount(layer)
         canvas.restore()
+    }
+
+    private fun drawScrollEdgeFadeMask(canvas: Canvas, scrollRect: RectF) {
+        val fadeWidth = scrollRect.width() * 0.03f
+        if (fadeWidth <= 0f) return
+        val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                scrollRect.left, 0f, scrollRect.left + fadeWidth, 0f,
+                Color.TRANSPARENT, Color.BLACK, // only the alpha channel is used (DST_IN below)
+                Shader.TileMode.CLAMP,
+            )
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        }
+        canvas.drawRect(scrollRect, maskPaint)
     }
 
     private fun drawLocalCell(canvas: Canvas, box: RectF, name: String) {

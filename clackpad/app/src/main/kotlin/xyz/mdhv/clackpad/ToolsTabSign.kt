@@ -121,7 +121,15 @@ class SignTabView(
         val duH = toDu(height.toFloat())
 
         drawInk(canvas)
-        if (strokes.isEmpty() && currentStroke == null) drawHint(canvas, duW)
+        // `renderSignTab()` appends `.cpsign-hint` unconditionally and never
+        // removes/hides it — it stays on screen (`pointer-events:none`, so
+        // it never blocks drawing) even once strokes exist and the Insert
+        // pill has appeared; ports here mirrored that ONCE (correctly), but
+        // an earlier revision of this file added an "only while empty" gate
+        // that doesn't exist in the source. Always draw it now, matching a
+        // real render of `scripts/tools_panel_ref_media.mjs --tab sign`'s
+        // `tab_sign_stroke.png` (hint still visible over the finished stroke).
+        drawHint(canvas, duW)
         drawToolButton(canvas, R.drawable.ic_tools_x, TOOL_X_TOP)
         drawToolButton(canvas, R.drawable.ic_tools_docpen, TOOL_CLEAR_TOP)
         if (strokes.isNotEmpty()) drawInsertPill(canvas, duW, duH)
