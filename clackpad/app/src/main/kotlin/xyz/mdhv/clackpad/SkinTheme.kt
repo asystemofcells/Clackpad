@@ -32,4 +32,13 @@ data class SkinTheme(
     val railShape: String = "round",             // CFG.railShape — round | flat
     val capsColor: Int = 0xFF3DA5FF.toInt(),    // CFG.capsColor — caps-lock LED colour
     val chinLabel: String = "BALIGA",            // chinLabel() — fixed, uppercased at draw time
+    // CFG.chinBg, verbatim: "" (match board), a CHIN_SKINS key (leather/carbon/marble/
+    // wood/metal/glass), "fret" (match the fret colourway), a raw CSS colour/gradient
+    // string, or "url(data:image/jpeg;base64,…)" (a user-imported photo) — see
+    // applyChinSkin() in keyboard.html and [CasePainter]'s chin-skin rendering.
+    val chinBg: String = "",
+    // CFG.chinStickers, verbatim JSON array string (getStickers()) — parsed lazily by
+    // [CasePainter]/the view only when non-empty, same "tolerate a raw JSON string pref"
+    // contract as every other JSON-blob pref in this codebase.
+    val chinStickers: String = "[]",
 )

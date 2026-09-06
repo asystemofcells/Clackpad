@@ -149,6 +149,12 @@ window.ClackpadFieldMap = (function(){
     {pref:'adaptive_row', cfg:'adaptiveRow', kind:'bool', def:false},
     {pref:'popup_on', cfg:'popup', kind:'bool', def:true},
     {pref:'vibrate_on', cfg:'vibrate', kind:'bool', def:true},
+    // item10-d/item10-m(6): legacy, WebView-only — no Settings screen writes
+    // these on ANY engine and no shipping engine (native or WebView-fallback
+    // config JSON) branches on them for anything cursor_color/cursor_ring
+    // doesn't already cover. Kept in the map only so a profile that already
+    // has them round-trips without loss; Studio must not offer new controls
+    // for them.
     {pref:'trackpad_mode', cfg:'trackpadMode', kind:'string', def:'optical'},
     {pref:'trackball_color', cfg:'trackballColor', kind:'string', def:'#8E7BFF'},
     {pref:'trackpad_colorway', cfg:'trackpadColorway', kind:'string', def:'dark'},
@@ -159,6 +165,13 @@ window.ClackpadFieldMap = (function(){
     {pref:'os7_sym', cfg:'altGlyphs', kind:'bool', def:true},  // NOTE: deliberate key-name mismatch, verified against HorizKeebService.buildConfigJson()
     {pref:'sugg_size', cfg:'suggSize', kind:'float', def:1.0},
     {pref:'sugg_row', cfg:'suggRow', kind:'bool', def:true},
+    // item10-m(1): sugg_mag (Settings "Suggestion magnification" slider,
+    // 0-1.6, default 1.0) is a NATIVE-ENGINE-ONLY pref — it has no CFG/JS
+    // twin in keyboard.html at all (it drives NativeKeyboardView's own
+    // ribbon dock-magnify lens), unlike sugg_size above which both engines
+    // read. cfg:null, same convention as app_profiles, so it round-trips
+    // through export/import without pushing a nonexistent CFG key.
+    {pref:'sugg_mag', cfg:null, kind:'float', def:1.0},
     {pref:'strip_order', cfg:'stripOrder', kind:'string', def:'shift,sym,emoji,tools,clip,punct'},  // legacy, superseded by rowItems
     {pref:'row_items', cfg:'rowItems', kind:'special', def:'shift,sym,emoji,tools,pad,clip,punct,ctrl,alt'},
     {pref:'port_cursor', cfg:'portCursor', kind:'string', def:'pad'},
@@ -171,7 +184,6 @@ window.ClackpadFieldMap = (function(){
     {pref:'pad_accel', cfg:'padAccel', kind:'float', def:0.5},
     {pref:'pad_select_gestures', cfg:'padSelectGestures', kind:'bool', def:true},
     {pref:'multi_gestures', cfg:'multiGestures', kind:'bool', def:true},
-    {pref:'edit_icon', cfg:'editIcon', kind:'bool', def:true},
     {pref:'ambient_glyph', cfg:'ambientGlyph', kind:'bool', def:false},
     {pref:'mod_symbols', cfg:'modSymbols', kind:'bool', def:false},
     {pref:'ctrl_combos', cfg:'ctrlCombos', kind:'special', def:''},
@@ -252,7 +264,14 @@ window.ClackpadFieldMap = (function(){
     {pref:'speech_echo', cfg:'speechEcho', kind:'string', def:'off'},
     {pref:'translate_lang', cfg:'translateLang', kind:'string', def:'es'},
     {pref:'auto_translate', cfg:'autoTranslate', kind:'string', def:'off'},
-    {pref:'float_preset', cfg:'floatPreset', kind:'int', def:'2'},
+    // item10-x3: MUST be 'string', not 'int' — the device stores this as a
+    // String pref ("0"/"1"/"2", see HorizKeebService.loadFloatPrefs's own
+    // comment and SettingsActivity's carSelect()). Exporting it as an Int
+    // (the bug this fixed) writes an Int into a fresh install's prefs on
+    // import, which SettingsActivity's F4b guard cannot catch (it only
+    // fires when the device already holds a value) and which then throws
+    // ClassCastException on every entry into float mode.
+    {pref:'float_preset', cfg:'floatPreset', kind:'string', def:'2'},
     // POST-MERGE GAP FIX — see the header comment above. No cfg key: this
     // never reaches keyboard.html/CFG, only exists so it round-trips through
     // export/import like every other portable pref.
@@ -347,6 +366,12 @@ window.ClackpadFieldMap = (function(){
     for (const p of PAIRS){
       if (p.kind==='special-group') continue; // handled separately (dictPacks)
       if (p.kind==='raw') continue; // no cfg key at all — e.g. app_profiles, see header comment
+      // item10-m(1): sugg_mag is a NATIVE-ENGINE-ONLY float (no CFG twin at
+      // all, unlike app_profiles' 'raw' rows above it still needs correct
+      // {t:'f'} export typing, so it can't just be kind:'raw' too) — guard
+      // on cfg===null generically rather than adding a second sugg_mag-only
+      // special case here.
+      if (p.cfg == null) continue;
       if (p.kind==='special') { cfg[p.cfg] = SPECIAL_CODECS[p.cfg].prefToCfg(prefs[p.pref]); continue; }
       let v = prefs[p.pref];
       if (p.kind==='bool') v = !!v;
@@ -367,6 +392,7 @@ window.ClackpadFieldMap = (function(){
     for (const p of PAIRS){
       if (p.kind==='special-group') continue;
       if (p.kind==='raw') continue; // no cfg key at all — e.g. app_profiles, see header comment
+      if (p.cfg == null) continue; // e.g. sugg_mag — see translatePrefsToCfg's own comment
       if (p.kind==='special') { prefs[p.pref] = SPECIAL_CODECS[p.cfg].cfgToPref(cfg[p.cfg]); continue; }
       prefs[p.pref] = cfg[p.cfg];
     }

@@ -359,7 +359,12 @@ class ReviewActivity : Activity() {
                         setPadding(0, 0, 0, (4*d).toInt())
                     })
                     holder.addView(TextView(this).apply {
-                        text = sense.gloss; textSize = 15.5f; setTextColor(FG); setLineSpacing(0f, 1.15f)
+                        // item2-c: same serif/line-height treatment as
+                        // DictionaryActivity's sense cards, so Review and
+                        // Dictionary read as one product.
+                        text = sense.gloss; textSize = 16.5f; setTextColor(FG)
+                        typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+                        setLineSpacing(0f, 1.30f)
                         gravity = Gravity.CENTER
                     })
                     // Synonyms are the other half of "did I actually know this

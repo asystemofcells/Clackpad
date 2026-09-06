@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.SparseIntArray
 import android.view.MotionEvent
 import android.view.View
@@ -151,6 +152,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private var ctrlArmed = false
     private var altArmed = false
 
+    // item9-x2: holding the ‹ ▣ › mode-toggle icon opens the tools panel --
+    // the only entry point to it in landscape (keyboard.html:13721's own
+    // addLongPress(togIco, ...) on the strip's mode-toggle icon).
+    private var modeTogPointerId = -1
+    private var modeTogPendingDir: String? = null
+    private var modeTogHoldConsumed = false
+    private val modeTogHoldRunnable = Runnable {
+        modeTogHoldConsumed = true
+        listener?.onFeedback("action")
+        listener?.onToken("tools")
+    }
+
     // ── prefs mirror ────────────────────────────────────────────────────
     private var layoutName = "qwerty"
     private var capsOnKeys = true
@@ -163,10 +176,35 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private var input = LandportInput()
     private var geometry: LandportGeometry = LandportLayout.compute(input)
     private val keycapPainter = KeycapPainter(context, theme)
+    // item10-x2 — board lighting was one of landport's genuine parity losses
+    // (key_light_effect/key_light_color had no seam here at all): same
+    // instance shape and configure() call as NativeKeyboardView.kt's own
+    // keyLightFx, drawn as a whole-deck overlay only (no per-key splash
+    // bloom here — landport has no key-press bloom trigger site to hang one
+    // off of, and the ambient breathing/gradient/swirl looks are the part
+    // Settings' "Board Lighting" section actually promises everywhere).
+    private val keyLightFx = KeyLightFx()
+    private val boardClock = BoardClock()
+    /** `reduced_motion` pref OR'd with the live OS signal — copied VERBATIM
+     *  from NativeKeyboardView.applyPrefs's own comment: same two inputs,
+     *  same order, so a user's accessibility setting is honoured identically
+     *  in both orientations rather than re-derived and risking drift. */
+    private var reducedMotion = false
 
     /** view px per design unit — `scale = width / 3200`, NO height clamp
      *  (see the class doc). */
     private var scale = 1f
+
+    // ── test-only seams (NativeLandscapeKeyboardViewTest) ───────────────
+    internal fun scaleForTest(): Float = scale
+    internal fun modeTogRectPxForTest(): RectF {
+        val g = geometry.modeTogRect
+        return RectF(g.x * scale, g.y * scale, g.right * scale, g.bottom * scale)
+    }
+    /** item8-e: drives the private word-tracking [commit] path directly —
+     *  the same seam-by-convention as [scaleForTest]/[modeTogRectPxForTest]
+     *  above, rather than simulating real key taps this test doesn't need. */
+    internal fun commitForTest(ch: String, breaksWord: Boolean) { commit(ch, breaksWord) }
 
     // ── suggestion strip (design units) ────────────────────────────────
     private val suggRects = ArrayList<RectF>(3)
@@ -191,6 +229,14 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     }
     // ── mounted child: the pad/orb (see the class doc's KNOWN GAPS) ───────
     private val trackpad = NativeTrackpad(context)
+    /** Test seam only — item10-b's App Profiles override must be visible on
+     *  the mounted trackpad without duplicating its own resolution logic. */
+    internal val trackpadGlowColorForTest: Int get() = trackpad.glowColorForTest
+    /** Test seam only — item10-x2: whether [keyLightFx] currently wants the
+     *  animation loop running (breathing/swirl, not reduced-motion). */
+    internal val boardLightingAnimatingForTest: Boolean get() = keyLightFx.animating
+    /** Test seam only — item10-x2's reduced-motion read. */
+    internal val reducedMotionForTest: Boolean get() = reducedMotion
 
     private fun contentWidth(w: Int): Int = (w - paddingLeft - paddingRight).coerceAtLeast(0)
 
@@ -198,7 +244,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     // Host API — same shape as NativeKeyboardView's
     // ─────────────────────────────────────────────────────────────────────
 
-    fun applyPrefs(p: SharedPreferences) {
+    /** [glowOverride] — item10-b: same seam as [NativeKeyboardView.applyPrefs]'s
+     *  own parameter of the same name — the resolved App Profiles accent
+     *  colour for the focused app, parsed ONCE by the caller. `null` means no
+     *  override (the Settings live preview always passes null). */
+    fun applyPrefs(p: SharedPreferences, glowOverride: Int? = null) {
         val colorway = p.getString("colorway", "black") ?: "black"
         val fretColorway = p.getString("fret_colorway", "silver") ?: "silver"
         val keyStyle = KbConfig.keyStyle(p)
@@ -208,10 +258,21 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val glyphAlpha = p.getFloat("glyph_bright", 1.0f).coerceIn(0.3f, 1.0f)
         val altColorStr = p.getString("alt_color", "") ?: ""
         val altColor = if (altColorStr.isBlank()) null else parseColorOrNull(altColorStr)
-        val glowColor = parseColorOr(p.getString("glow_color", "#8E7BFF"), Color.parseColor("#8E7BFF"))
+        val glowColor = glowOverride
+            ?: parseColorOr(p.getString("glow_color", "#8E7BFF"), Color.parseColor("#8E7BFF"))
         val modTint = p.getBoolean("mod_tint", false)
         val iconGlow = p.getBoolean("icon_glow", true)
         val capsColor = parseColorOr(p.getString("caps_color", "#3DA5FF"), Color.parseColor("#3DA5FF"))
+        // item10-x2 — verbatim copy of NativeKeyboardView.applyPrefs's own
+        // reduced-motion check: the manual pref OR'd with the live OS one.
+        reducedMotion = p.getBoolean("reduced_motion", false) || runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
+        val keyLightEffect = KbConfig.keyLightEffect(p)
+        val keyLightColorStr = (p.getString("key_light_color", "") ?: "")
+        val keyLightColor = if (keyLightColorStr.isBlank()) glowColor else parseColorOr(keyLightColorStr, glowColor)
+        keyLightFx.configure(keyLightEffect, keyLightColor, modTint, reducedMotion)
+        syncAnimationLoop()
 
         theme = SkinTheme(
             colorway = colorway, fretColorway = fretColorway, keyStyle = keyStyle, legendStyle = legendStyle,
@@ -243,8 +304,17 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // the full CSS mapping); [updateGeometry] pushes the matching
         // `24*scale` caption size once [scale] is known.
         trackpad.padChrome = PadChrome.LANDPORT
-        trackpad.applyPrefs(p)
+        trackpad.applyPrefs(p, glowOverride)
         relayout()
+    }
+
+    /** item7-c(3): mirrors [NativeKeyboardView.setScreenReader] — a no-op in
+     *  practice today since [trackpad]'s own padChrome==LANDPORT guard
+     *  already keeps its edit-mode long-press from arming here, but kept in
+     *  step so a future landport edit overlay doesn't have to rediscover
+     *  this wiring. */
+    fun setScreenReader(on: Boolean) {
+        trackpad.screenReaderOn = on
     }
 
     private fun relayout() {
@@ -471,6 +541,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         canvas.restore()
 
         for (k in keys) drawKey(canvas, k, isKeyPressed(k))
+
+        // item10-x2 — whole-deck board lighting (breathing/gradient/swirl),
+        // same z-order as NativeKeyboardView's own: over the keys, under the
+        // suggestion strip/mode toggle chrome drawn next.
+        keyLightFx.drawDeckOverlay(canvas, RectF(0f, 0f, g.kbw.toFloat(), g.kbh.toFloat()), scale, boardClock.nowMs)
 
         canvas.save()
         canvas.scale(scale, scale)
@@ -700,8 +775,15 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 if (inRect(g.clickLeftRect, xd, yd)) { listener?.onFeedback("key"); listener?.onCursorClick(false); return true }
                 if (inRect(g.clickRightRect, xd, yd)) { listener?.onFeedback("key"); listener?.onCursorClick(true); return true }
                 if (inRect(g.modeTogRect, xd, yd)) {
-                    val dir = if (xd - g.modeTogRect.x < g.modeTogRect.h) "landport_mode_prev" else "landport_mode_next"
-                    listener?.onFeedback("key"); listener?.onToken(dir); return true
+                    // item9-x2: don't fire prev/next on DOWN any more -- a
+                    // HOLD opens the tools panel instead; a plain tap (UP
+                    // before longPressMs, with no drag-off in between)
+                    // still does the old prev/next.
+                    modeTogPointerId = id
+                    modeTogPendingDir = if (xd - g.modeTogRect.x < g.modeTogRect.h) "landport_mode_prev" else "landport_mode_next"
+                    modeTogHoldConsumed = false
+                    handler.postDelayed(modeTogHoldRunnable, longPressMs.toLong())
+                    return true
                 }
                 if (inRect(g.stripRect, xd, yd)) { onStripDown(xd, yd); return true }
                 val ki = keyAt(xd, yd)
@@ -712,6 +794,17 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_MOVE -> {
                 var changed = false
+                if (modeTogPointerId >= 0) {
+                    val mpi = event.findPointerIndex(modeTogPointerId)
+                    if (mpi >= 0) {
+                        val mxd = toDesignX(event.getX(mpi)); val myd = toDesignY(event.getY(mpi))
+                        if (!inRect(geometry.modeTogRect, mxd, myd)) {
+                            handler.removeCallbacks(modeTogHoldRunnable)
+                            modeTogPointerId = -1
+                            modeTogPendingDir = null
+                        }
+                    }
+                }
                 for (pi in 0 until event.pointerCount) {
                     val id = event.getPointerId(pi)
                     val cur = pointerKeys.get(id, -1)
@@ -735,6 +828,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 val pi = event.actionIndex
                 val id = event.getPointerId(pi)
                 val uxd = toDesignX(event.getX(pi)); val uyd = toDesignY(event.getY(pi))
+                if (id == modeTogPointerId) {
+                    // item9-x2: UP before longPressMs (and never dragged
+                    // off) still does the old prev/next; the hold already
+                    // fired "tools" if it got there first.
+                    handler.removeCallbacks(modeTogHoldRunnable)
+                    if (!modeTogHoldConsumed) {
+                        modeTogPendingDir?.let { dir -> listener?.onFeedback("key"); listener?.onToken(dir) }
+                    }
+                    modeTogPointerId = -1
+                    modeTogPendingDir = null
+                    return true
+                }
                 if (pressedSugg >= 0 && event.actionMasked == MotionEvent.ACTION_UP) onStripUp(uxd, uyd)
                 val ki = pointerKeys.get(id, -1)
                 if (ki >= 0 && ki < keys.size) {
@@ -749,6 +854,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_CANCEL -> {
                 cancelAllHolds()
+                handler.removeCallbacks(modeTogHoldRunnable)
+                modeTogPointerId = -1
+                modeTogPendingDir = null
                 pointerKeys.clear()
                 pressedSugg = -1
                 invalidate()
@@ -828,6 +936,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         longPressPointer = -1
         consumedPointers.clear()
         stopDelRepeat()
+        handler.removeCallbacks(modeTogHoldRunnable)
+        modeTogPointerId = -1
+        modeTogPendingDir = null
     }
 
     private val longPressRunnable = Runnable {
@@ -922,7 +1033,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         listener?.onChar(ch)
         tail = (tail + ch).takeLast(3)
         if (breaksWord || digit) {
-            if (prefix.isNotEmpty()) { prefix = ""; listener?.onPrefixChanged("") }
+            // item8-e: raised here too — this view duplicates the commit path
+            // rather than sharing NativeKeyboardView's (see that hook's own
+            // kdoc), so a hook fired only from the portrait board would make
+            // any future autocorrect-on-word-boundary feature silently
+            // portrait-only with no error anywhere.
+            if (prefix.isNotEmpty()) { listener?.onWordFinalised(prefix, ch); prefix = ""; listener?.onPrefixChanged("") }
             autoCapFromTail()
         } else {
             prefix = WordPrefixRules.append(prefix, ch)
@@ -974,15 +1090,29 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         }
         override fun onDragEnd() { listener?.onSelectionDragEnd() }
         override fun onFeedback(type: String) { listener?.onFeedback(type) }
-        // Landport has no edit-overlay mount point (out of this task's scope,
-        // same as NativeKeyboardView's own KNOWN GAPS style call) — swallow.
+        // item7-c(4): landport has no edit-overlay mount point, so
+        // [NativeTrackpad] itself is guarded (padChrome == PORTRAIT) to never
+        // arm the long-press timer that would call this in the first place —
+        // this override only exists to satisfy the interface and should never
+        // actually fire. Kept as an explicit no-op (not a TODO/crash) so a
+        // future landport overlay has an obvious call site to fill in.
         override fun onEditRequested() {}
     }
 
     override fun onDetachedFromWindow() {
         cancelAllHolds()
         pointerKeys.clear()
+        boardClock.stop()
         super.onDetachedFromWindow()
+    }
+
+    /** item10-x2 — starts/stops the shared [BoardClock] frame loop exactly
+     *  like NativeKeyboardView's own board-lighting sync: only while
+     *  [keyLightFx] actually has motion to show (breathing/swirl, not
+     *  reduced), so a static effect (gradient/none) or reduced-motion never
+     *  keeps a Choreographer callback running for nothing. */
+    private fun syncAnimationLoop() {
+        if (keyLightFx.animating) boardClock.start(this) else boardClock.stop()
     }
 
     init {

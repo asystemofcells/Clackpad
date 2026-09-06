@@ -33,6 +33,7 @@ import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -487,6 +488,42 @@ class SettingsActivity : Activity() {
         performBackNavigation()
     }
 
+    // ── Config | Dictionary pill (item2-a) ──────────────────────────────────
+    /** Mirror of DictionaryActivity's own placePill() -- deliberately
+     *  duplicated rather than shared, since the two Activities share no
+     *  code (see the note near DictionaryActivity's Dict-vs-native
+     *  separation). "Config" is selected and inert here; "Word" opens the
+     *  Dictionary with the same plain Intent the Dictionary home row uses. */
+    private fun configWordPill(d: Float): View {
+        val track = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = GradientDrawable().apply { cornerRadius = 16*d; setColor(SEG); setStroke((1*d).toInt(), Color.parseColor("#23202F")) }
+            setPadding((2*d).toInt(), (2*d).toInt(), (2*d).toInt(), (2*d).toInt())
+        }
+        fun seg(label: String, selected: Boolean, onClick: () -> Unit): TextView = TextView(this).apply {
+            text = label; textSize = 12.5f
+            setPadding((11*d).toInt(), (5*d).toInt(), (11*d).toInt(), (5*d).toInt())
+            isClickable = true
+            if (selected) {
+                background = GradientDrawable().apply { cornerRadius = 13*d; setColor(SEGSEL) }
+                setTextColor(FG); setTypeface(null, Typeface.BOLD)
+            } else {
+                background = null; setTextColor(Color.parseColor("#8E8E9A"))
+            }
+            setOnClickListener { onClick() }
+        }
+        track.addView(seg("Config", selected = true) {})
+        track.addView(seg("Word", selected = false) {
+            startActivity(Intent(this, DictionaryActivity::class.java))
+        })
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL
+            addView(track)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = (14*d).toInt() }
+        }
+    }
+
     // ── navigation ───────────────────────────────────────────────────────────
     private fun showHome() {
         currentSection = null
@@ -501,6 +538,7 @@ class SettingsActivity : Activity() {
             letterSpacing = 0.08f; gravity = Gravity.CENTER
             setPadding(0, (10*d).toInt(), 0, (18*d).toInt())
         })
+        contentHolder.addView(configWordPill(d))
         // HEALTH-RECOVERY H4b — first thing under the title, and ONLY when the
         // keyboard actually degraded in the last 48 hours. Null on every ordinary
         // launch, so a happy user's home screen is byte-for-byte what it was.
@@ -2156,21 +2194,13 @@ class SettingsActivity : Activity() {
 
     /** The learned store is scoped: {_offApps:[…], "<lang>":{word:count},
      *  "<lang>@<pkg>":{word:count}}. Word buckets are the keys that aren't
-     *  metadata; language-wide buckets are the ones without an @. */
-    private fun vernacularStore(): org.json.JSONObject =
-        runCatching { org.json.JSONObject(prefs.getString("learned_words", "{}") ?: "{}") }
-            .getOrDefault(org.json.JSONObject())
+     *  metadata; language-wide buckets are the ones without an @. Delegates
+     *  to [VernacularStore] (shared with the item5-x4 tools-panel tab and
+     *  item5-c's spacebar pause toggle) rather than re-parsing here. */
+    private fun vernacularStore(): org.json.JSONObject = VernacularStore.load(prefs)
 
     /** Distinct learned words across all language buckets, summed counts. */
-    private fun vernacularWords(store: org.json.JSONObject): Map<String, Int> {
-        val out = HashMap<String, Int>()
-        for (key in store.keys()) {
-            if (key.startsWith("_") || key.contains("@")) continue
-            val bucket = store.optJSONObject(key) ?: continue
-            for (w in bucket.keys()) out[w] = (out[w] ?: 0) + bucket.optInt(w, 0)
-        }
-        return out
-    }
+    private fun vernacularWords(store: org.json.JSONObject): Map<String, Int> = VernacularStore.words(store)
 
     /** Layer 2's `_pairs` bucket (`{"<lang>"|"<lang>@<pkg>": {"prev word": count}}`,
      *  see keyboard.html's vernFlush/pairBucket) is a SEPARATE store from the
@@ -2178,20 +2208,11 @@ class SettingsActivity : Activity() {
      *  forgetting "ex" out of the word buckets left "my ex" alive in `_pairs`,
      *  still leading suggestions and still protected from proofread rewrite.
      *  Removes every pair key where either half equals [w] from every
-     *  language/app pair bucket. Mutates [store] in place; caller persists. */
-    private fun purgeWordFromPairs(store: org.json.JSONObject, w: String) {
-        val pairs = store.optJSONObject("_pairs") ?: return
-        for (key in pairs.keys().asSequence().toList()) {
-            val bucket = pairs.optJSONObject(key) ?: continue
-            for (pairKey in bucket.keys().asSequence().toList()) {
-                val sp = pairKey.indexOf(' ')
-                if (sp < 1 || sp != pairKey.lastIndexOf(' ')) continue   // not a well-formed "a b" key
-                val a = pairKey.substring(0, sp)
-                val b = pairKey.substring(sp + 1)
-                if (a == w || b == w) bucket.remove(pairKey)
-            }
-        }
-    }
+     *  language/app pair bucket. Mutates [store] in place; caller persists.
+     *  Delegates to [VernacularStore] (item5-x4) so this exact behaviour is
+     *  shared with the tools-panel Vernacular tab instead of re-derived. */
+    private fun purgeWordFromPairs(store: org.json.JSONObject, w: String) =
+        VernacularStore.purgeWordFromPairs(store, w)
 
     /** Learned-vernacular chips, strongest first; tapping one forgets it from
      *  every language and app bucket (6e), AND from every layer-2 pair it
@@ -2232,6 +2253,186 @@ class SettingsActivity : Activity() {
         }
         scroller.addView(row)
         return scroller
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  item5-b — "What Clackpad learned": the full detail view behind the
+    //  chip strip above. A full-screen Dialog rather than a new Section (see
+    //  showSection's fixed 12-entry list) — this is a detail drill-down off
+    //  Typing, not a first-class nav destination.
+    //
+    //  Deliberately does NOT restate Personal Dictionary / Never Correct —
+    //  those are separate stores a tap away in this same section (footer
+    //  links below, via showSection's anchor-scroll) — see item5-b's own
+    //  spec amendment on cross-linking rather than merging the three "what
+    //  does Clackpad know about my words" surfaces.
+    // ════════════════════════════════════════════════════════════════════════
+
+    private fun showLearnedScreen() {
+        val d = resources.displayMetrics.density
+        val dlg = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BG)
+            setPadding((18*d).toInt(), (18*d).toInt(), (18*d).toInt(), (28*d).toInt())
+        }
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(BG)
+            addView(col, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        dlg.setContentView(scroll)
+
+        fun appLabel(pkg: String): String = runCatching {
+            packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
+        }.getOrDefault(pkg)
+
+        fun render() {
+            col.removeAllViews()
+            col.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(TextView(this@SettingsActivity).apply {
+                    text = "What Clackpad learned"; textSize = 20f; setTextColor(FG)
+                    setTypeface(null, Typeface.BOLD)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                addView(TextView(this@SettingsActivity).apply {
+                    text = "Close"; textSize = 15f; setTextColor(ACCENT); isClickable = true
+                    minHeight = (44*d).toInt(); gravity = Gravity.CENTER
+                    setPadding((12*d).toInt(), 0, (4*d).toInt(), 0)
+                    setOnClickListener { dlg.dismiss() }
+                })
+            })
+
+            val store = vernacularStore()
+            val words = vernacularWords(store)
+            val pairsMap = VernacularStore.pairs(store)
+            val offApps = VernacularStore.offApps(store)
+            val appPkgs = store.keys().asSequence().filter { it.contains("@") }
+                .map { it.substringAfter("@") }.toSet()
+
+            col.addView(TextView(this).apply {
+                text = if (words.isEmpty()) "Nothing learned yet — just keep typing the way you talk."
+                       else buildString {
+                           append(words.size); append(if (words.size == 1) " word" else " words")
+                           append(" learned")
+                           if (appPkgs.isNotEmpty()) { append(" across "); append(appPkgs.size)
+                               append(if (appPkgs.size == 1) " app" else " apps") }
+                       }
+                textSize = 14f; setTextColor(Color.parseColor("#8a84a8"))
+                setPadding(0, (8*d).toInt(), 0, (2*d).toInt())
+            })
+            col.addView(hint("Your learned words are included in Settings backups — clear them, or use \"Export vernacular only\" below with it unticked, before sharing a config file.", d))
+
+            // ── Paused in these apps — the only surface for _offApps ──
+            if (offApps.isNotEmpty()) {
+                col.addView(sectionHeader("Paused in these apps", d,
+                    "Vernacular learning is off in these apps (spacebar pull-up, or a per-app toggle in the tools panel). Nothing new is learned there; already-learned words keep suggesting."))
+                offApps.sorted().forEach { pkg ->
+                    col.addView(LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                        minimumHeight = (44*d).toInt()
+                        addView(TextView(this@SettingsActivity).apply {
+                            text = appLabel(pkg); textSize = 15f; setTextColor(FG)
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        })
+                        addView(TextView(this@SettingsActivity).apply {
+                            text = "Resume"; textSize = 14f; setTextColor(ACCENT); isClickable = true
+                            minHeight = (44*d).toInt(); gravity = Gravity.CENTER
+                            setPadding((12*d).toInt(), 0, 0, 0)
+                            setOnClickListener {
+                                VernacularStore.resumeApp(store, pkg)
+                                VernacularStore.save(prefs, store)
+                                notifyChanged(); render()
+                            }
+                        })
+                    })
+                }
+            }
+
+            // ── Vertical word list, real 44dp touch targets ──
+            col.addView(sectionHeader("Learned words", d))
+            if (words.isEmpty()) {
+                col.addView(TextView(this).apply {
+                    text = "Nothing learned yet."; textSize = 13f; setTextColor(Color.parseColor("#8a84a8"))
+                })
+            } else {
+                words.entries.sortedByDescending { it.value }.forEach { (w, count) ->
+                    col.addView(LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                        minimumHeight = (44*d).toInt()
+                        addView(TextView(this@SettingsActivity).apply {
+                            text = w; textSize = 15f; setTextColor(FG)
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        })
+                        addView(TextView(this@SettingsActivity).apply {
+                            text = count.toString(); textSize = 13f; setTextColor(Color.parseColor("#8a84a8"))
+                            setPadding(0, 0, (12*d).toInt(), 0)
+                        })
+                        addView(TextView(this@SettingsActivity).apply {
+                            text = "✕"; textSize = 16f; setTextColor(Color.parseColor("#8a84a8")); isClickable = true
+                            minWidth = (44*d).toInt(); minHeight = (44*d).toInt(); gravity = Gravity.CENTER
+                            setOnClickListener {
+                                VernacularStore.purgeWord(store, w)
+                                VernacularStore.save(prefs, store)
+                                notifyChanged(); render()
+                            }
+                        })
+                    })
+                }
+            }
+
+            // ── Phrasing (layer 2 pairs) ──
+            col.addView(sectionHeader("Learned phrasing", d, "Two-word constructions you type enough that they lead suggestions and survive proofreading."))
+            if (pairsMap.isEmpty()) {
+                col.addView(TextView(this).apply {
+                    text = "No phrasing learned yet."; textSize = 13f; setTextColor(Color.parseColor("#8a84a8"))
+                })
+            } else {
+                pairsMap.entries.sortedByDescending { it.value }.forEach { (pairKey, count) ->
+                    col.addView(LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                        minimumHeight = (44*d).toInt()
+                        addView(TextView(this@SettingsActivity).apply {
+                            text = "“$pairKey”"; textSize = 15f; setTextColor(FG)
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        })
+                        addView(TextView(this@SettingsActivity).apply {
+                            text = count.toString(); textSize = 13f; setTextColor(Color.parseColor("#8a84a8"))
+                            setPadding(0, 0, (12*d).toInt(), 0)
+                        })
+                        addView(TextView(this@SettingsActivity).apply {
+                            text = "✕"; textSize = 16f; setTextColor(Color.parseColor("#8a84a8")); isClickable = true
+                            minWidth = (44*d).toInt(); minHeight = (44*d).toInt(); gravity = Gravity.CENTER
+                            setOnClickListener {
+                                VernacularStore.purgePair(store, pairKey)
+                                VernacularStore.save(prefs, store)
+                                notifyChanged(); render()
+                            }
+                        })
+                    })
+                }
+                col.addView(actionButton("Forget all phrasing", d) {
+                    VernacularStore.clearAllPairs(store)
+                    VernacularStore.save(prefs, store)
+                    notifyChanged(); render()
+                })
+            }
+
+            // ── Vernacular-only backup (item5-x3's merge-import) ──
+            col.addView(sectionHeader("Vernacular backup", d,
+                "Separate from the full Settings export above: just your learned words, phrasing and paused apps. Importing here MERGES into what's already on this device (keeping the higher count per word) instead of replacing it, so restoring an old backup never discards anything you've learned since."))
+            col.addView(actionButton("Export vernacular only", d) { exportVernacular() })
+            col.addView(actionButton("Import & merge vernacular", d) { importVernacularMergePick() })
+
+            // ── Cross-links (not restated here) ──
+            col.addView(sectionHeader("See also", d))
+            col.addView(linkAction("Personal Dictionary →", d) { dlg.dismiss(); showSection("typing", "Personal Dictionary") })
+            col.addView(linkAction("Never Correct →", d) { dlg.dismiss(); showSection("typing", "Never Correct") })
+        }
+
+        render()
+        dlg.show()
     }
 
     /** Horizontal emoji palette; tapping one drops it onto the chin (centred). */
@@ -2357,11 +2558,9 @@ class SettingsActivity : Activity() {
                 "Double-tap-then-drag selects text (like click-and-drag). Double-tap selects the word; triple-tap acts like a right-click / long-press."))
 
             // P5.1 — trackpad editing-mode overlay: select/delete word·line·paragraph,
-            // granular cursor jumps, clipboard preview. Long-pressing the pad always
-            // opens it; this toggle just controls the small discoverability badge on
-            // the pad itself (on by default).
-            add(boolCar("Edit-mode badge", "edit_icon", true, d,
-                "Shows a small badge on the cursor pad that opens the text-editing overlay (select word/line/paragraph, delete word/line, jump by word/line/doc, clipboard preview). You can always open it by long-pressing the pad, badge on or off."))
+            // granular cursor jumps, clipboard preview. Long-pressing the pad is the
+            // sole entry point (the discoverability badge this section used to expose
+            // a toggle for has been removed).
 
             // The joystick swaps the pad/orb colour-&-bezel picker for a scrolling
             // gallery of stick skins.
@@ -2809,8 +3008,24 @@ class SettingsActivity : Activity() {
             setPadding((2*d).toInt(), (10*d).toInt(), (2*d).toInt(), (4*d).toInt())
         }
         lateinit var rebuild: () -> Unit
+        // item6-x1 — real state per tile, from ML Kit's own RemoteModelManager
+        // (queried once, batched — see [TranslateEngine.downloadedTags] —
+        // rather than once per tile) instead of the picker knowing nothing
+        // at all about what's actually on disk.
+        val downloaded = HashSet<String>()
+        val downloading = HashSet<String>()
+        var queried = false
+        fun refreshDownloadedSet() {
+            TranslateEngine.downloadedTags(langs.map { it.first }) { set ->
+                queried = true
+                downloaded.clear(); downloaded.addAll(set)
+                runOnUiThread { rebuild() }
+            }
+        }
         fun tile(value: String, code: String, name: String): View {
             val sel = value == (prefs.getString("translate_lang", "es") ?: "es")
+            val ready = downloaded.contains(value)
+            val busy = downloading.contains(value)
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true
                 background = GradientDrawable().apply {
@@ -2833,13 +3048,51 @@ class SettingsActivity : Activity() {
                 setTextColor(if (sel) ACCENT else Color.parseColor("#8E8E9A"))
                 setPadding(0, (4*d).toInt(), 0, 0)
             })
+            // item6-x1 — the pack's own state, honest about only ever
+            // speaking for the TARGET side (the source is auto-detected per
+            // request, so it has no fixed state to show here).
+            col.addView(TextView(this).apply {
+                text = when {
+                    busy -> "Downloading…"
+                    !queried -> " "
+                    ready -> "Ready"
+                    else -> "Downloads on first use (~30 MB)"
+                }
+                textSize = 9.5f; gravity = Gravity.CENTER
+                setTextColor(AiCardSpec.stateColor(if (ready) AiCardSpec.State.ACCENT else AiCardSpec.State.SUB))
+                setPadding(0, (3*d).toInt(), 0, 0)
+            })
+            col.contentDescription = "$name. ${if (ready) "Pack downloaded" else "Pack downloads on first use, about 30 megabytes"}. Tap to select, long-press to ${if (ready) "delete" else "download"} the pack."
             col.setOnClickListener {
                 prefs.edit().putString("translate_lang", value).apply(); notifyChanged(); rebuild()
+            }
+            col.setOnLongClickListener {
+                when {
+                    busy -> {}
+                    ready -> confirmDeleteModel("the $name language pack", "~30 MB") {
+                        TranslateEngine.deleteModel(value) {
+                            downloaded.remove(value)
+                            runOnUiThread { toast("$name pack deleted."); rebuild() }
+                        }
+                    }
+                    else -> {
+                        downloading.add(value); rebuild()
+                        TranslateEngine.ensureModel(value, onReady = {
+                            downloading.remove(value); downloaded.add(value)
+                            runOnUiThread { toast("$name pack ready."); rebuild() }
+                        }, onError = { err ->
+                            downloading.remove(value)
+                            runOnUiThread { toast("Couldn't download $name: $err"); rebuild() }
+                        })
+                    }
+                }
+                true
             }
             return col
         }
         rebuild = { row.removeAllViews(); langs.forEach { (v, c, n) -> row.addView(tile(v, c, n)) } }
         rebuild()
+        refreshDownloadedSet()
         scroller.addView(row)
         return scroller
     }
@@ -2860,7 +3113,11 @@ class SettingsActivity : Activity() {
         // reference a "dev" tab the Dev panel removal already deleted, which
         // would render as a dead/blank slot for anyone who never touched this
         // picker.
-        val defaultTabs = listOf("clip","gif","sym","ai","sticker","voice","sign")
+        // item9-b: unified with NativeToolsPanel.DEFAULT_FIXED_TABS,
+        // KbConfig/HorizKeebService's CFG.navFixedTabs fallback, and
+        // keyboard.html:11623 -- 'define' replaces 'sign' so the Dictionary
+        // tab is reachable from a default install's bottom bar.
+        val defaultTabs = listOf("clip","gif","sym","ai","sticker","voice","define")
         fun current(): MutableList<String> {
             val csv = prefs.getString("nav_fixed_tabs", "") ?: ""
             val list = if (csv.isBlank()) defaultTabs
@@ -3174,6 +3431,7 @@ class SettingsActivity : Activity() {
             "Turn this on to ALSO etch the language pair (EN\u00b7HI) and vernacular \u2731 " +
             "permanently into the cap; the \u2731 dims where vernacular is paused."))
         add(vernacularWordList(d))
+        add(linkAction("What Clackpad learned →", d) { showLearnedScreen() })
         run {
             val n = vernacularWords(vernacularStore()).size
             if (n > 0) add(actionButton("Forget all $n learned words", d) {
@@ -3619,6 +3877,206 @@ class SettingsActivity : Activity() {
         } catch (e: Exception) { toast("Couldn't import that sticker.") }
     }
 
+    /**
+     * item6-c — the Translate card's state line, using the EXACT precedence
+     * `HorizKeebService.doTranslateText` applies (`RemoteAi.enabled(p)`
+     * FIRST, then a local model, else on-device ML Kit) rather than the
+     * flat "On-device · no network" the investigator's own correction
+     * flagged as false: with a BYO endpoint configured, Translate DOES go
+     * over the network, and a card that claims privacy has to say so.
+     */
+    private fun translateStateLine(): Pair<String, AiCardSpec.State> = when {
+        RemoteAi.enabled(prefs) -> "Runs on your endpoint · sends text over the network" to AiCardSpec.State.SUB
+        LocalModelAi.enabled(this, prefs) || LocalGgufAi.enabled(this, prefs) ->
+            "Runs on your downloaded model · on-device" to AiCardSpec.State.ACCENT
+        else -> "On-device translator · no network" to AiCardSpec.State.ACCENT
+    }
+
+    /**
+     * item6-c — the Rewrite/Grammar/Complete cards' state line: the SAME
+     * precedence as [translateStateLine] (mirroring `doAiRewrite`/
+     * `doAiComplete` instead of `doTranslateText`), plus the two states
+     * those engines have that Translate doesn't — no Pro perk, or no engine
+     * at all available (Gemini Nano unsupported, no BYO key, no downloaded
+     * model) — since unlike ML Kit Translate, none of these three features
+     * has an always-available on-device fallback.
+     */
+    private fun aiEngineStateLine(): Pair<String, AiCardSpec.State> = when {
+        !isPro() -> "Clackpad Pro feature" to AiCardSpec.State.AMBER
+        RemoteAi.enabled(prefs) -> "Runs on your endpoint · sends text over the network" to AiCardSpec.State.SUB
+        LocalModelAi.enabled(this, prefs) || LocalGgufAi.enabled(this, prefs) ->
+            "Runs on your downloaded model · on-device" to AiCardSpec.State.ACCENT
+        AiEngine.isSupported(this) -> "Runs on Gemini Nano · on-device" to AiCardSpec.State.ACCENT
+        else -> "Needs a model" to AiCardSpec.State.AMBER
+    }
+
+    /** item6-c/item6-d — one AI-feature card: a 28dp accent icon, a bold
+     *  title, one grey line of copy, and a coloured state line — the shared
+     *  vocabulary [AiCardSpec] documents. */
+    private fun aiCard(iconRes: Int, title: String, desc: String, state: Pair<String, AiCardSpec.State>, d: Float, onTap: () -> Unit): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { cornerRadius = AiCardSpec.RADIUS_DP * d; setColor(CARD) }
+            setPadding((AiCardSpec.PAD_DP * d).toInt(), (AiCardSpec.PAD_DP * d).toInt(), (AiCardSpec.PAD_DP * d).toInt(), (AiCardSpec.PAD_DP * d).toInt())
+            isClickable = true; isFocusable = true
+            setOnClickListener { onTap() }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        card.addView(ImageView(this).apply {
+            setImageResource(iconRes)
+            imageTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            layoutParams = LinearLayout.LayoutParams((AiCardSpec.ICON_DP * d).toInt(), (AiCardSpec.ICON_DP * d).toInt())
+        })
+        card.addView(TextView(this).apply {
+            text = title; textSize = AiCardSpec.TITLE_SP; setTypeface(null, Typeface.BOLD); setTextColor(FG)
+            setPadding(0, (AiCardSpec.GAP_DP * d).toInt(), 0, 0)
+        })
+        card.addView(TextView(this).apply {
+            text = desc; textSize = AiCardSpec.VALUE_SP; setTextColor(SUB)
+            setPadding(0, (4 * d).toInt(), 0, 0)
+        })
+        card.addView(TextView(this).apply {
+            text = state.first; textSize = AiCardSpec.STATE_SP; setTypeface(null, Typeface.BOLD)
+            setTextColor(AiCardSpec.stateColor(state.second))
+            setPadding(0, (6 * d).toInt(), 0, 0)
+        })
+        card.contentDescription = "$title. $desc. ${state.first}."
+        return card
+    }
+
+    /** item6-c — two rows of two [aiCard]s. Taps navigate or toggle rather
+     *  than duplicating a control that already exists further down this
+     *  same section (never a second place to flip the same pref). */
+    private fun aiFeatureCardsRow(d: Float): View {
+        val translateState = translateStateLine()
+        val engineState = aiEngineStateLine()
+        val completeOn = prefs.getBoolean("ai_complete", false)
+        val completeState: Pair<String, AiCardSpec.State> =
+            if (!completeOn) "Off · tap to turn on" to AiCardSpec.State.SUB else engineState
+
+        fun engineTap() {
+            when {
+                !isPro() -> proGate("AI rewrite tools")
+                engineState.second == AiCardSpec.State.AMBER -> showSection("ai", "One-Click Models")
+                else -> showSection("ai", "Bring Your Own AI")
+            }
+        }
+
+        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row1.addView(aiCard(R.drawable.ic_tools_ai_translate, "Translate", "Detects your language and translates it, right from the AI tab.", translateState, d) {
+            showSection("ai", "Inline Translation")
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = (AiCardSpec.GAP_DP * d).toInt() })
+        row1.addView(aiCard(R.drawable.ic_tools_ai_rephrase, "Rewrite & tone", "Rephrase, shorten, or formalize selected text.", engineState, d, ::engineTap),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = (AiCardSpec.GAP_DP * d).toInt() }
+        }
+        row2.addView(aiCard(R.drawable.ic_tools_ai_grammar, "Fix grammar", "Corrects spelling and grammar with one tap.", engineState, d, ::engineTap),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = (AiCardSpec.GAP_DP * d).toInt() })
+        row2.addView(aiCard(R.drawable.ic_fn_ai, "Smart complete", "Suggests how your sentence might continue.", completeState, d) {
+            prefs.edit().putBoolean("ai_complete", !completeOn).apply()
+            notifyChanged(); reRenderSection()
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        wrap.addView(row1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        wrap.addView(row2)
+        return wrap
+    }
+
+    /**
+     * item6-g — the BYO card's state, from `byo_key` plus the LAST
+     * "Test connection" result ([buildByoAiCard] persists `byo_test_ok`/
+     * `byo_test_msg` right after each attempt — nothing here ever fires a
+     * network call itself). `byo_test_ok` is read with [SharedPreferences.contains]
+     * first so "never tested" (state AVAILABLE) is distinguishable from "last
+     * test failed" (state UNSUPPORTED) — both would otherwise read as
+     * `getBoolean(..., false)`'s same default.
+     */
+    private fun byoCardState(): Pair<String, AiCardSpec.State> {
+        val key = prefs.getString("byo_key", "")?.trim().orEmpty()
+        if (key.isEmpty()) return "No key yet" to AiCardSpec.State.AMBER
+        if (!prefs.contains("byo_test_ok")) return "Key saved — not tested yet" to AiCardSpec.State.SUB
+        return if (prefs.getBoolean("byo_test_ok", false)) {
+            val model = prefs.getString("byo_model", "")?.trim()?.ifBlank { "gpt-4o-mini" } ?: "gpt-4o-mini"
+            "Working · $model" to AiCardSpec.State.ACCENT
+        } else {
+            val msg = prefs.getString("byo_test_msg", "") ?: ""
+            "Last test failed: ${msg.ifBlank { "unknown error" }}" to AiCardSpec.State.RED
+        }
+    }
+
+    /**
+     * item6-g — one card owning the three BYO fields plus a live state line
+     * and a "Test connection" action. The test itself: [RemoteAi.rewrite]
+     * against a throwaway "hello"/"rephrase" request — no extra timeout
+     * threaded through (there is none to pass; [RemoteAi.chat] hardcodes
+     * `connectTimeout=12_000`/`readTimeout=30_000` and takes no timeout
+     * parameter — worst case ~42s, hence the disabled "Testing…" button
+     * rather than a claimed bound). Works even with `byo_enabled` off — the
+     * chat call itself only rejects a blank endpoint/key, which is exactly
+     * right: verify before switching it on. The key is read only to build
+     * [RemoteAi.Config] and is never logged or toasted; [RemoteAi.chat]'s
+     * own `NetworkAudit.record` call already logs the endpoint HOST only.
+     */
+    private fun buildByoAiCard(d: Float): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { cornerRadius = AiCardSpec.RADIUS_DP * d; setColor(CARD) }
+            setPadding((AiCardSpec.PAD_DP * d).toInt(), (AiCardSpec.PAD_DP * d).toInt(), (AiCardSpec.PAD_DP * d).toInt(), (AiCardSpec.PAD_DP * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = (8 * d).toInt() }
+        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_fn_ai)
+            imageTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            layoutParams = LinearLayout.LayoutParams((AiCardSpec.ICON_DP * d).toInt(), (AiCardSpec.ICON_DP * d).toInt())
+        })
+        val stateTv = TextView(this).apply {
+            textSize = AiCardSpec.STATE_SP; setTypeface(null, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = (AiCardSpec.GAP_DP * d).toInt() }
+        }
+        header.addView(stateTv)
+        card.addView(header)
+
+        fun refreshState() {
+            val (label, state) = byoCardState()
+            stateTv.text = label; stateTv.setTextColor(AiCardSpec.stateColor(state))
+        }
+        refreshState()
+
+        card.addView(byoField("Endpoint URL", "byo_endpoint", "https://api.openai.com/v1/chat/completions", false, d))
+        card.addView(byoField("API key", "byo_key", "sk-…", true, d))
+        card.addView(byoField("Model", "byo_model", "gpt-4o-mini", false, d))
+
+        val testBtn = TextView(this).apply {
+            text = "Test connection"; textSize = 13f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            background = GradientDrawable().apply { cornerRadius = 10 * d; setColor(ACCENT) }
+            setPadding((10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt())
+            isClickable = true; isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = (AiCardSpec.GAP_DP * d).toInt() }
+        }
+        card.addView(testBtn)
+        testBtn.setOnClickListener {
+            // Fresh values every tap — the fields above may have just changed.
+            testBtn.isEnabled = false; testBtn.alpha = 0.6f; testBtn.text = "Testing…"
+            val cfg = RemoteAi.configFrom(prefs)
+            fun finish(ok: Boolean, message: String) {
+                prefs.edit().putBoolean("byo_test_ok", ok).putString("byo_test_msg", message).apply()
+                testBtn.isEnabled = true; testBtn.alpha = 1f; testBtn.text = "Test connection"
+                refreshState()
+            }
+            RemoteAi.rewrite(this, cfg, "hello", "rephrase", { finish(true, "") }, { err -> finish(false, err) })
+        }
+        return card
+    }
+
     private fun buildAi(d: Float) {
         val aiStatus = TextView(this).apply {
             text = "Checking device support…"; textSize = 13f
@@ -3634,6 +4092,15 @@ class SettingsActivity : Activity() {
                 aiStatus.setTextColor(if (ok) ACCENT else SUB)
             }
         }
+        // item6-c — four feature cards, the first "rich card-like state"
+        // Settings itself offers (everything below was toggles/hints/bare
+        // text fields). See [aiEngineStateLine]/[translateStateLine] for why
+        // each card's state line is DERIVED from the same engine precedence
+        // `HorizKeebService.doAiRewrite`/`doTranslateText` actually use,
+        // rather than a flat three-way "Ready · …" list that could claim
+        // on-device privacy for a request that is actually leaving the
+        // device via a configured BYO endpoint.
+        add(aiFeatureCardsRow(d))
         add(boolCar("AI next-word predictions", "ai_predict", true, d, "Augments suggestions with on-device AI when supported; falls back to the dictionary otherwise."))
         add(boolCar("Smart sentence complete", "ai_complete", false, d, "Shows a “Complete” chip at the end of a sentence."))
         // Same orphan-icon pattern as Voice/Stickers & Sign: two standalone hint()
@@ -3643,7 +4110,7 @@ class SettingsActivity : Activity() {
         add(sectionHeader("Inline Translation", d,
             "A Translate action in the AI tab detects the language of your recent text (or a BYO/local model if configured) and translates it to the language below — the same action works both ways: type in a foreign language and translate it out, or paste in foreign text and translate it to your language. Preview then Insert, same as Rewrite."))
         add(translateLangChips(d))
-        add(hint("The on-device translator (used when BYO-AI and a local model are both off) downloads a small language-pair model the first time you translate to a new language.", d))
+        add(hint("The on-device translator (used when BYO-AI and a local model are both off) downloads a small language-pair model the first time you translate to a new language. Long-press a language above to download or delete its pack ahead of time.", d))
 
         add(sectionHeader("Translate As You Type", d,
             "Instead of reaching for the Translate action, let Clackpad translate what you have just written the moment you finish it — type in your own language and watch each sentence (or each paragraph) turn into the target language above."))
@@ -3667,9 +4134,7 @@ class SettingsActivity : Activity() {
 
         add(sectionHeader("Bring Your Own AI", d, "Off by default. Enter your own OpenAI-compatible endpoint and key to power Rewrite and Complete on any device. Text is sent only to your endpoint, only when you tap an AI action. Your key stays on this device."))
         add(boolCar("Use my own AI endpoint", "byo_enabled", false, d, "Routes AI Rewrite & Complete to your endpoint instead of on-device."))
-        add(byoField("Endpoint URL", "byo_endpoint", "https://api.openai.com/v1/chat/completions", false, d))
-        add(byoField("API key", "byo_key", "sk-…", true, d))
-        add(byoField("Model", "byo_model", "gpt-4o-mini", false, d))
+        add(buildByoAiCard(d))
 
         add(sectionHeader("Downloadable On-device Model", d))
         val haveTask = LocalModelAi.isDownloaded(this)
@@ -3688,14 +4153,21 @@ class SettingsActivity : Activity() {
             textSize = 13f; setTextColor(if (have) ACCENT else SUB); setPadding(0, (4*d).toInt(), 0, (8*d).toInt())
         }
         add(statusTv)
+        val manualProgressBar = modelProgressBar(d).apply { visibility = View.GONE }
+        add(manualProgressBar)
         add(actionButton(if (have) "Re-download model" else "Download model", d) {
-            downloadModel(prefs.getString("localmodel_url", "")?.trim() ?: "", ModelCatalogue.Format.TASK, statusTv)
+            downloadModel(prefs.getString("localmodel_url", "")?.trim() ?: "", ModelCatalogue.Format.TASK, statusTv, manualProgressBar)
         })
         add(actionButton("Import a .task file…", d) { pickModelFile() })
         if (have) {
             add(boolCar("Use my downloaded model", "localmodel_enabled", false, d,
                 "Routes AI Rewrite & Complete to the on-device model. (A configured BYO endpoint takes priority.)"))
-            add(actionButton("Delete model", d) { deleteActiveModel() })
+            // item6-x2 — confirmed, same as every other model-delete affordance.
+            add(actionButton("Delete model", d) {
+                confirmDeleteModel(if (haveGguf) "your GGUF model" else "your .task model", "${sizeMb} MB") {
+                    deleteActiveModel()
+                }
+            })
         }
     }
 
@@ -3754,6 +4226,10 @@ class SettingsActivity : Activity() {
             setTextColor(when (m.state) { "ready" -> ACCENT; "failed" -> Color.parseColor("#FF6B6B"); else -> SUB })
             setPadding(0, (2*d).toInt(), 0, 0)
         })
+        // item6-e — Nooz already re-renders this card on its own 1200ms poll
+        // (scheduleNoozPoll), so a plain progress bar keyed off its live
+        // progressPct needs no extra plumbing here.
+        if (m.state == "downloading") card.addView(modelProgressBar(d).apply { progress = m.progressPct })
         when (m.state) {
             "downloading" -> card.addView(actionButton("Cancel", d) {
                 NoozModelCatalog.cancelDownload(this, m.id); reRenderSection()
@@ -3819,7 +4295,8 @@ class SettingsActivity : Activity() {
      * flip themselves — is untouched.
      */
     private fun downloadModel(
-        url: String, format: ModelCatalogue.Format, statusTv: TextView, onSuccess: (() -> Unit)? = null
+        url: String, format: ModelCatalogue.Format, statusTv: TextView, progressBar: ProgressBar? = null,
+        onSuccess: (() -> Unit)? = null
     ) {
         if (url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
             toast("Enter a valid model URL first."); return
@@ -3863,12 +4340,12 @@ class SettingsActivity : Activity() {
         val stopIndicatorOnce: () -> Unit = {
             if (!indicatorStopped) { indicatorStopped = true; NetworkIndicator.stop() }
         }
-        pollModelDownload(dm, id, format, statusTv, stopIndicatorOnce, onSuccess)
+        pollModelDownload(dm, id, format, statusTv, stopIndicatorOnce, progressBar, onSuccess)
     }
 
     private fun pollModelDownload(
         dm: android.app.DownloadManager, id: Long, format: ModelCatalogue.Format, statusTv: TextView,
-        onDone: () -> Unit, onSuccess: (() -> Unit)? = null
+        onDone: () -> Unit, progressBar: ProgressBar? = null, onSuccess: (() -> Unit)? = null
     ) {
         if (currentSection != "ai" || !statusTv.isAttachedToWindow || currentDownloadId != id) {
             // Gave up tracking this download — either the user navigated away
@@ -3879,7 +4356,7 @@ class SettingsActivity : Activity() {
             // indicator rather than risk it getting stuck lit forever, and
             // stop rescheduling rather than poll a cancelled/superseded
             // download forever.
-            onDone(); return
+            onDone(); progressBar?.visibility = View.GONE; return
         }
         val q = android.app.DownloadManager.Query().setFilterById(id)
         val c = dm.query(q)
@@ -3892,6 +4369,7 @@ class SettingsActivity : Activity() {
                 android.app.DownloadManager.STATUS_SUCCESSFUL -> {
                     reschedule = false
                     onDone()
+                    progressBar?.visibility = View.GONE
                     currentDownloadId = null; currentDownloadCatalogueId = null; currentDownloadFormat = null
                     val part = java.io.File(getExternalFilesDir(null), localModelPartName(format))
                     val dest = localModelFile(format)
@@ -3906,18 +4384,25 @@ class SettingsActivity : Activity() {
                 }
                 android.app.DownloadManager.STATUS_FAILED -> {
                     reschedule = false; onDone()
+                    progressBar?.visibility = View.GONE
                     currentDownloadId = null; currentDownloadCatalogueId = null; currentDownloadFormat = null
                     statusTv.text = "Status: download failed"; statusTv.setTextColor(RED)
                 }
                 else -> {
+                    // item6-e — a bar alongside the text, not text alone; the
+                    // string itself keeps a two-line split ("Downloading… N%"
+                    // then the byte counts on their own line) so a long MB
+                    // count stops clipping the 172dp coverflow tile.
                     val pct = if (total > 0) (sofar * 100 / total).toInt() else 0
-                    statusTv.text = if (total > 0) "Downloading… $pct%  (${sofar / (1024*1024)} / ${total / (1024*1024)} MB)"
-                        else "Downloading… ${sofar / (1024*1024)} MB"
+                    progressBar?.apply { visibility = View.VISIBLE; progress = pct }
+                    statusTv.text = if (total > 0)
+                        "Downloading… $pct%\n(${sofar / (1024 * 1024)} / ${total / (1024 * 1024)} MB)"
+                    else "Downloading… ${sofar / (1024 * 1024)} MB"
                 }
             }
         }
         c?.close()
-        if (reschedule) statusTv.postDelayed({ pollModelDownload(dm, id, format, statusTv, onDone, onSuccess) }, 800)
+        if (reschedule) statusTv.postDelayed({ pollModelDownload(dm, id, format, statusTv, onDone, progressBar, onSuccess) }, 800)
     }
 
     // ── Model coverflow (task #18): Nooz catalogue → one-click tiles ──────────
@@ -4045,6 +4530,42 @@ class SettingsActivity : Activity() {
             })
             setPadding(0, (2 * d).toInt(), 0, 0)
         }
+
+    /**
+     * item6-e — a horizontal determinate bar for a model download's live
+     * percentage, alongside the existing text status. `ProgressBar(this,
+     * null, android.R.attr.progressBarStyleHorizontal)` per that item's own
+     * spec correction — the "set a child View's width directly" version
+     * cannot work without a measured track width; this needs none. Starts
+     * at `progress=0`/invisible-looking (0% filled) until the first real
+     * tick sets it — callers show/hide the bar itself (`visibility`) around
+     * whether a download is actually in flight.
+     */
+    private fun modelProgressBar(d: Float): ProgressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+        isIndeterminate = false; max = 100; progress = 0
+        progressTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#26262C"))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (6 * d).toInt())
+            .apply { topMargin = (8 * d).toInt() }
+    }
+
+    /**
+     * item6-x2 — every model deletion (the coverflow tile's own button, its
+     * whole-card tap having been redirected to details instead — see
+     * [buildModelTile] — and the manual "Downloadable On-device Model"
+     * section's own "Delete model" button) now goes through this one
+     * confirmation, matching the care [confirmAndDownload] already takes on
+     * the way IN: the file can be up to ~2 GB the user paid mobile data to
+     * fetch, so a stray tap must never delete it silently.
+     */
+    private fun confirmDeleteModel(name: String, sizeLabel: String, onConfirm: () -> Unit) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Delete $name?")
+            .setMessage("You'll need to download it again ($sizeLabel) to use on-device AI.")
+            .setPositiveButton("Delete") { _, _ -> onConfirm() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
 
     private fun tileButton(label: String, bg: Int, d: Float, onTap: () -> Unit): View =
         TextView(this).apply {
@@ -4187,41 +4708,99 @@ class SettingsActivity : Activity() {
             setPadding(0, (4 * d).toInt(), 0, 0)
         }
         card.addView(statusTv)
+        // item6-e — live download percentage as a bar, not text alone.
+        val progressBar = modelProgressBar(d).apply { visibility = if (downloading) View.VISIBLE else View.GONE }
+        card.addView(progressBar)
         card.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, 0, 1f)
         })
 
-        when {
-            downloading -> card.addView(tileButton("Cancel", Color.parseColor("#3A3550"), d) {
-                cancelModelDownload(entry.id, statusTv)
-            })
-            active -> card.addView(tileButton("Delete model", RED, d) { deleteActiveModel() })
-            !compatible -> card.addView(tileButton("Why not?", Color.parseColor("#241F3E"), d) {
-                showIncompatibleInfoDialog(entry)
-            })
-            blockedByOtherDownload -> card.addView(tileButton("Please wait…", Color.parseColor("#241F3E"), d) {
-                toast("Another model is downloading — wait for it to finish, or cancel it, first.")
-            })
-            else -> card.addView(tileButton("Download", Color.parseColor("#241F3E"), d) {
-                confirmAndDownload(entry, statusTv)
-            })
+        lateinit var actionBtn: TextView
+
+        // item6-f — EVERY input re-derived FRESH, never the [downloading]/
+        // [active]/[blockedByOtherDownload] vals this function captured at
+        // BUILD time — see this function's own class-doc correction for why
+        // that staleness is exactly what let a second tap enqueue a second
+        // DownloadManager job into the same .part file.
+        fun refreshTile() {
+            val nowDownloading = isDownloadingEntry(entry.id)
+            val nowActive = isActiveEntry(entry.id)
+            val nowBlocked = !nowDownloading && currentDownloadId != null
+            progressBar.visibility = if (nowDownloading) View.VISIBLE else View.GONE
+            val (label, bg) = when {
+                nowDownloading -> "Cancel" to Color.parseColor("#3A3550")
+                nowActive -> "Delete model" to RED
+                !compatible -> "Why not?" to Color.parseColor("#241F3E")
+                nowBlocked -> "Please wait…" to Color.parseColor("#241F3E")
+                else -> "Download" to Color.parseColor("#241F3E")
+            }
+            actionBtn.text = label
+            actionBtn.background = GradientDrawable().apply { cornerRadius = 10 * d; setColor(bg) }
         }
 
-        card.contentDescription = tileContentDescription(entry, verdict, compatible, active, downloading, blockedByOtherDownload)
-        card.setOnClickListener {
+        // item6-x2 — the single delete affordance: the LABELLED button only,
+        // always behind [confirmDeleteModel]. Shared by the button and (for
+        // every non-destructive branch) the card body below.
+        fun handleAction() {
+            val nowDownloading = isDownloadingEntry(entry.id)
+            val nowActive = isActiveEntry(entry.id)
+            val nowBlocked = !nowDownloading && currentDownloadId != null
             when {
-                downloading -> cancelModelDownload(entry.id, statusTv)
-                active -> deleteActiveModel()
+                nowDownloading -> { cancelModelDownload(entry.id, statusTv); refreshTile() }
+                nowActive -> confirmDeleteModel(entry.name, ModelFitVerdict.humanBytes(entry.sizeBytes)) {
+                    deleteActiveModel()
+                }
                 !compatible -> showIncompatibleInfoDialog(entry)
-                blockedByOtherDownload ->
-                    toast("Another model is downloading — wait for it to finish, or cancel it, first.")
-                else -> confirmAndDownload(entry, statusTv)
+                nowBlocked -> toast("Another model is downloading — wait for it to finish, or cancel it, first.")
+                else -> confirmAndDownload(entry, statusTv, progressBar) { refreshTile() }
             }
+        }
+
+        actionBtn = tileButton("", Color.TRANSPARENT, d) { handleAction() } as TextView
+        card.addView(actionBtn)
+        refreshTile()
+
+        card.contentDescription = tileContentDescription(entry, verdict, compatible, active, downloading, blockedByOtherDownload)
+        // item6-x2 — the WHOLE card is still tappable, but an ACTIVE (already
+        // downloaded) model now opens details instead of deleting —
+        // destructive actions live on the labelled button alone. Every other
+        // branch re-derives fresh state via [handleAction] exactly like the
+        // button does (same staleness fix).
+        card.setOnClickListener {
+            if (isActiveEntry(entry.id)) showActiveModelInfoDialog(entry) else handleAction()
         }
         return card
     }
 
-    private fun confirmAndDownload(entry: ModelCatalogue.Entry, statusTv: TextView) {
+    /** item6-x2 — the active tile's whole-card tap: information only, never
+     *  destructive. Deleting stays on [confirmDeleteModel] behind the
+     *  labelled "Delete model" button alone. */
+    private fun showActiveModelInfoDialog(entry: ModelCatalogue.Entry) {
+        val metaBits = listOfNotNull(entry.params, entry.quant).joinToString(" · ")
+        android.app.AlertDialog.Builder(this)
+            .setTitle(entry.name)
+            .setMessage(
+                "This is your active on-device model.\n\n" +
+                "Size: ${ModelFitVerdict.humanBytes(entry.sizeBytes)}" +
+                (if (metaBits.isNotBlank()) " · $metaBits" else "") + "\n" +
+                (entry.license?.let { "License: $it\n" } ?: "") +
+                (entry.note.takeIf { it.isNotBlank() }?.let { "Note: $it" } ?: "")
+            )
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    private fun confirmAndDownload(
+        entry: ModelCatalogue.Entry, statusTv: TextView, progressBar: ProgressBar? = null, onStart: (() -> Unit)? = null
+    ) {
+        // item6-f — defense in depth: [buildModelTile]'s own callers already
+        // re-check this fresh before ever reaching here, but a direct call
+        // (or a future one) must not be able to enqueue a second job into
+        // the same .part file just because it skipped that check.
+        if (currentDownloadId != null) {
+            toast("Another model is downloading — wait for it to finish, or cancel it, first.")
+            return
+        }
         // License disclosure requirement: a non-permissive license (Gemma
         // Terms of Use, Llama 3 Community License, …) must be shown before
         // the user commits to a download, not just discreetly on the card —
@@ -4249,13 +4828,14 @@ class SettingsActivity : Activity() {
                 if (entry.format == ModelCatalogue.Format.TASK) {
                     prefs.edit().putString("localmodel_url", entry.downloadUrl).apply()
                 }
-                downloadModel(entry.downloadUrl, entry.format, statusTv) {
+                downloadModel(entry.downloadUrl, entry.format, statusTv, progressBar) {
                     prefs.edit()
                         .putBoolean("localmodel_enabled", true)
                         .putString("localmodel_catalogue_id", entry.id)
                         .apply()
                     toast("${entry.name} downloaded and set as your local model.")
                 }
+                onStart?.invoke()
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -4421,10 +5001,14 @@ class SettingsActivity : Activity() {
     }
 
     // ── Privacy: per-app rules (P2.4) ──────────────────────────────────────────
-    // Rules are stored/queried via AppPrivacyRules (AppPrivacyRules.kt) — a
-    // teammate's P2.1 privateMode computation calls
-    // AppPrivacyRules.isNeverLearnApp(ctx, pkg) / isForceIncognitoApp(ctx, pkg)
-    // directly from HorizKeebService. This screen is just CRUD over that store.
+    // Rules are stored/queried via AppPrivacyRules (AppPrivacyRules.kt). This
+    // screen is just CRUD over that store; enforcement lives in
+    // HorizKeebService — computePrivateMode() calls isForceIncognitoApp(),
+    // and isNeverLearnField() (item5-x1) calls isNeverLearnApp() for the
+    // separate learning gate (NOT folded into privateMode — see that
+    // function's own kdoc for why). Until item5-x1, isNeverLearnApp() had
+    // ZERO callers despite this comment claiming otherwise — a comment
+    // asserting a privacy gate that doesn't exist is how a gate stays missing.
     private fun buildPrivacy(d: Float) {
         add(hint("Set rules for specific apps: never learn from what you type there, or force full incognito (no clipboard capture, no AI context, no voice dictation) the moment that app is focused. Nothing here is on by default, and nothing is added without you tapping something.", d))
 
@@ -4983,6 +5567,17 @@ class SettingsActivity : Activity() {
         add(linkAction("Open Review", d) {
             startActivity(Intent(this, ReviewActivity::class.java))
         })
+
+        // item1-a: the Dictionary landing's ambient word field. Four states
+        // -- "off" is required here, not optional: a full-screen animated
+        // backdrop on a resident screen needs a battery/taste escape hatch,
+        // and there was previously no way to turn this effect off at all.
+        add(carSelect("Dictionary landing effect", "dict_landing_fx", "matrix", listOf(
+            Opt("matrix", "Matrix", seg = "Mtx"),
+            Opt("matrix_green", "Matrix (green)", seg = "Grn"),
+            Opt("drift", "Drift", seg = "Drf"),
+            Opt("off", "Off", seg = "Off"),
+        ), d, "The ambient word field behind the Dictionary app's landing screen. \"Matrix\" and \"Matrix (green)\" are vertical falling-word columns in the app's violet accent or the classic green; \"Drift\" is the original slow horizontal parallax field; \"Off\" turns it off entirely."))
 
         add(sectionHeader("Backup & Restore", d))
         add(linkAction("Save configuration to file", d) { exportConfig() })
@@ -8092,6 +8687,8 @@ class SettingsActivity : Activity() {
     private val REQ_MIC = 4807
     private val REQ_HAPTIC = 4808
     private val REQ_STICKER = 4809
+    private val REQ_EXPORT_VERN = 4810
+    private val REQ_IMPORT_VERN_MERGE = 4811
     private val MAX_KEYSOUND_BYTES = 512 * 1024
 
     private fun pickChinImage() {
@@ -8177,10 +8774,20 @@ class SettingsActivity : Activity() {
      */
     private val NON_PORTABLE_PREFS = setOf("pro_unlocked")
 
-    private fun configJson(): String {
+    /**
+     * [skipKeys] (item5-x3) additionally omits keys from THIS ONE export —
+     * unlike [NON_PORTABLE_PREFS], which is a permanent security boundary
+     * enforced on both export AND import, this is a per-export user choice
+     * (e.g. "learned_words", when sharing a config file without handing
+     * along your vernacular). Deliberately NOT added to [NON_PORTABLE_PREFS]
+     * itself: that set is also consulted by [applyConfigJsonText], and a
+     * user's OWN version-history checkpoints/imports must still be able to
+     * restore their own learned words — see that val's own kdoc.
+     */
+    private fun configJson(skipKeys: Set<String> = emptySet()): String {
         val prefsObj = org.json.JSONObject()
         for ((k, v) in prefs.all) {
-            if (k in NON_PORTABLE_PREFS) continue   // entitlement, not a setting
+            if (k in NON_PORTABLE_PREFS || k in skipKeys) continue   // entitlement, or this export's own opt-out
             val item = org.json.JSONObject()
             when (v) {
                 is Boolean -> { item.put("t", "b"); item.put("v", v) }
@@ -8195,7 +8802,25 @@ class SettingsActivity : Activity() {
         return org.json.JSONObject().put("clackpad_config", 1).put("prefs", prefsObj).toString(2)
     }
 
+    /** item5-x3 — asks before every export whether the learned-vernacular
+     *  blob (words, phrasing, AND the `_offApps` paused-app list it leaks —
+     *  see that gap's spec) should ride along. Nothing in the file names
+     *  this today, and a config file is explicitly expected to be handed to
+     *  someone else ([importConfigFrom]'s own comment). */
     private fun exportConfig() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Export settings")
+            .setMessage("Your learned vernacular (words you've typed, and which apps you typed them in) can be included. Include it?")
+            .setPositiveButton("Include") { _, _ -> startExportConfig(skipVernacular = false) }
+            .setNegativeButton("Leave it out") { _, _ -> startExportConfig(skipVernacular = true) }
+            .setNeutralButton("Cancel", null)
+            .show()
+    }
+
+    private var pendingExportSkipsVernacular = false
+
+    private fun startExportConfig(skipVernacular: Boolean) {
+        pendingExportSkipsVernacular = skipVernacular
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = "application/json"
             putExtra(Intent.EXTRA_TITLE, "clackpad-config.json")
@@ -8212,16 +8837,108 @@ class SettingsActivity : Activity() {
         catch (e: Exception) { toast("Couldn't open the file picker.") }
     }
 
+    /** item5-x3/item5-b — exports JUST the `learned_words` blob, in the same
+     *  configJson()-shaped envelope so [extractLearnedWordsBlob] (and a
+     *  human skimming the file) can tell it apart from a full config. */
+    private fun exportVernacular() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "clackpad-vernacular.json")
+        }
+        try { startActivityForResult(intent, REQ_EXPORT_VERN) }
+        catch (e: Exception) { toast("Couldn't open the file picker.") }
+    }
+
+    private fun importVernacularMergePick() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+        }
+        try { startActivityForResult(intent, REQ_IMPORT_VERN_MERGE) }
+        catch (e: Exception) { toast("Couldn't open the file picker.") }
+    }
+
+    /** Pulls the `learned_words` JSON object out of EITHER a full
+     *  configJson()-shaped export (`{"prefs":{"learned_words":{"t":"s","v":…}}}`)
+     *  OR a bare vernacular-only export produced by [exportVernacular] (same
+     *  shape, since that's just configJson() scoped to one key) OR, as a
+     *  last resort, a raw `{"_offApps":…}`-shaped blob someone hand-saved.
+     *  Returns null if none of those parse. */
+    private fun extractLearnedWordsBlob(text: String): org.json.JSONObject? = runCatching {
+        val root = org.json.JSONObject(text)
+        if (root.has("clackpad_config")) {
+            val fromConfig = root.optJSONObject("prefs")?.optJSONObject("learned_words")?.optString("v")
+                ?: return@runCatching null   // a real config export with nothing under learned_words
+            return@runCatching org.json.JSONObject(fromConfig)
+        }
+        // Not configJson()-shaped: accept only if it actually looks like a
+        // raw learned_words blob, so an unrelated JSON file doesn't silently
+        // "merge" as zero words with a misleading success toast.
+        if (root.has("_offApps") || root.has("_pairs")) root else null
+    }.getOrNull()
+
+    /** item5-b/item5-x3's MERGE import: unlike [importConfigFrom] (which
+     *  REPLACES every pref, including learned_words, wholesale), this takes
+     *  the MAX count per word/pair key and UNIONS `_offApps`, so restoring
+     *  an old vernacular backup never discards anything learned since. Safe
+     *  to import the same backup twice — counts never inflate, only ever
+     *  rise to the max of the two sides. */
+    private fun mergeVernacularBlob(incomingText: String) {
+        val incoming = extractLearnedWordsBlob(incomingText)
+        if (incoming == null) { toast("Not a Clackpad vernacular file."); return }
+        val current = vernacularStore()
+        for (key in incoming.keys().asSequence().toList()) {
+            when (key) {
+                "_offApps" -> {
+                    val merged = (VernacularStore.offApps(current) + VernacularStore.offApps(incoming)).distinct()
+                    current.put("_offApps", org.json.JSONArray(merged))
+                }
+                "_pairs" -> {
+                    val curPairs = current.optJSONObject("_pairs") ?: org.json.JSONObject().also { current.put("_pairs", it) }
+                    val incPairs = incoming.optJSONObject("_pairs") ?: org.json.JSONObject()
+                    for (bucketKey in incPairs.keys()) {
+                        val curBucket = curPairs.optJSONObject(bucketKey) ?: org.json.JSONObject().also { curPairs.put(bucketKey, it) }
+                        val incBucket = incPairs.getJSONObject(bucketKey)
+                        for (pairKey in incBucket.keys()) {
+                            curBucket.put(pairKey, maxOf(curBucket.optInt(pairKey, 0), incBucket.optInt(pairKey, 0)))
+                        }
+                    }
+                }
+                else -> {
+                    val incBucket = incoming.optJSONObject(key) ?: continue
+                    val curBucket = current.optJSONObject(key) ?: org.json.JSONObject().also { current.put(key, it) }
+                    for (w in incBucket.keys()) {
+                        curBucket.put(w, maxOf(curBucket.optInt(w, 0), incBucket.optInt(w, 0)))
+                    }
+                }
+            }
+        }
+        VernacularStore.save(prefs, current)
+        notifyChanged()
+        toast("Vernacular merged.")
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != Activity.RESULT_OK) return
         val uri = data?.data ?: return
         when (requestCode) {
             REQ_EXPORT -> try {
-                contentResolver.openOutputStream(uri)?.use { it.write(configJson().toByteArray()) }
+                val skip = if (pendingExportSkipsVernacular) setOf("learned_words") else emptySet()
+                contentResolver.openOutputStream(uri)?.use { it.write(configJson(skip).toByteArray()) }
                 toast("Settings saved.")
             } catch (e: Exception) { toast("Save failed.") }
             REQ_IMPORT -> importConfigFrom(uri)
+            REQ_EXPORT_VERN -> try {
+                val payload = org.json.JSONObject().put("clackpad_config", 1)
+                    .put("prefs", org.json.JSONObject().put("learned_words",
+                        org.json.JSONObject().put("t", "s").put("v", vernacularStore().toString())))
+                contentResolver.openOutputStream(uri)?.use { it.write(payload.toString(2).toByteArray()) }
+                toast("Vernacular saved.")
+            } catch (e: Exception) { toast("Save failed.") }
+            REQ_IMPORT_VERN_MERGE -> try {
+                val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                if (text != null) mergeVernacularBlob(text) else toast("Couldn't read that file.")
+            } catch (e: Exception) { toast("Couldn't read that file.") }
             REQ_KEYSOUND -> importKeySound(uri)
             REQ_CHINIMG -> importChinImage(uri)
             REQ_GIF -> importGif(uri)

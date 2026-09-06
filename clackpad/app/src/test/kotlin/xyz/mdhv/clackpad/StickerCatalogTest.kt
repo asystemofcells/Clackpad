@@ -135,38 +135,75 @@ class StickerCatalogTest {
 
     @Test
     fun `filterStickers with All and no filters preserves input order`() {
-        assertEquals(library, StickerCatalog.filterStickers(library, "all", "", false) { false })
+        assertEquals(library, StickerCatalog.filterStickers(library, "all", "", false, { false }))
     }
 
     @Test
     fun `filterStickers narrows by chip`() {
-        val fauna = StickerCatalog.filterStickers(library, "fauna", "", false) { false }
+        val fauna = StickerCatalog.filterStickers(library, "fauna", "", false, { false })
         assertEquals(listOf("default_fauna_02-lanternfly.png", "default_fauna_01-owl.png"), fauna)
     }
 
     @Test
     fun `filterStickers narrows by Mine bucket`() {
-        val mine = StickerCatalog.filterStickers(library, "mine", "", false) { false }
+        val mine = StickerCatalog.filterStickers(library, "mine", "", false, { false })
         assertEquals(listOf("sticker_300.png", "my_cat_meme.png"), mine)
     }
 
     @Test
     fun `filterStickers search is case-insensitive substring against the raw file name`() {
-        val hits = StickerCatalog.filterStickers(library, "all", "CAT", false) { false }
+        val hits = StickerCatalog.filterStickers(library, "all", "CAT", false, { false })
         assertEquals(listOf("my_cat_meme.png"), hits)
     }
 
     @Test
     fun `filterStickers favourites-only keeps only names isFav reports true for`() {
         val favs = setOf("default_fauna_01-owl.png", "my_cat_meme.png")
-        val result = StickerCatalog.filterStickers(library, "all", "", true) { it in favs }
+        val result = StickerCatalog.filterStickers(library, "all", "", true, { it in favs })
         assertEquals(listOf("my_cat_meme.png", "default_fauna_01-owl.png"), result)
     }
 
     @Test
     fun `filterStickers combines chip and search`() {
-        val result = StickerCatalog.filterStickers(library, "fauna", "lantern", false) { false }
+        val result = StickerCatalog.filterStickers(library, "fauna", "lantern", false, { false })
         assertEquals(listOf("default_fauna_02-lanternfly.png"), result)
+    }
+
+    // ── filterStickers: item4-e keyword search, layered on the filename match ──
+
+    private val keywordLibrary = listOf(
+        "default_bao_01-core-emotions_01-delighted-grin.png",
+        "default_bao_00-originals_14-sad.png",
+        "sticker_300.png",
+    )
+    private val keywordsFor: (String) -> List<String> = { name ->
+        when (name) {
+            "default_bao_01-core-emotions_01-delighted-grin.png" -> listOf("delighted", "grin", "happy", "smile", "joy")
+            "default_bao_00-originals_14-sad.png" -> listOf("sad", "blue", "down", "cry")
+            else -> emptyList()
+        }
+    }
+
+    @Test
+    fun `filterStickers matches a synonym the raw file name never contains`() {
+        val result = StickerCatalog.filterStickers(keywordLibrary, "all", "happy", false, { false }, keywordsFor)
+        assertEquals(listOf("default_bao_01-core-emotions_01-delighted-grin.png"), result)
+    }
+
+    @Test
+    fun `filterStickers keyword match is layered on top of, not instead of, the filename match`() {
+        // "sad" is a keyword AND already a filename substring for 14-sad.png -- either path
+        // finding it is fine, but the other keywordLibrary entries must not spuriously match.
+        val result = StickerCatalog.filterStickers(keywordLibrary, "all", "sad", false, { false }, keywordsFor)
+        assertEquals(listOf("default_bao_00-originals_14-sad.png"), result)
+    }
+
+    @Test
+    fun `filterStickers with no keywordsFor argument behaves exactly as before item4-e`() {
+        // the default overload (omitting keywordsFor entirely) must not suddenly start
+        // matching on words the raw file name doesn't contain
+        val result = StickerCatalog.filterStickers(keywordLibrary, "all", "happy", false, { false })
+        assertTrue(result.isEmpty())
     }
 
     // ── filterFallbackEmoji: All-only, gated by search/favourites ───────────

@@ -2,16 +2,20 @@ package xyz.mdhv.clackpad
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.util.Base64
 import java.util.Random
 
 /**
@@ -50,6 +54,18 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
     private var boardTheme: SkinTheme? = null
     private var boardScale: Float = -1f
 
+    // item3-d: CHIN_SKINS' 5 bundled photo textures (keyboard.html:9689-9698), decoded
+    // once from assets/skins/*.jpg and kept for the process lifetime — same reasoning
+    // as [noiseBitmap] below (small, static, theme/scale-independent source art).
+    private val chinSkinAssetCache = HashMap<String, Bitmap>()
+
+    // item3-d: a user-imported chin photo (`chin_bg="url(data:image/jpeg;base64,…)"`,
+    // SettingsActivity.kt:8121) decoded once and kept keyed by the exact pref STRING —
+    // decoding a base64 payload that can run to hundreds of KB on every onDraw would
+    // stall the keyboard; this is invalidated only when the string itself changes.
+    private var customChinImageKey: String? = null
+    private var customChinImageBitmap: Bitmap? = null
+
     // stone's feTurbulence-alike grain (keyboard.html ~1151-1153); theme/scale-independent,
     // tiled at native pixel size, so it's built at most once for the process lifetime.
     private var noiseBitmap: Bitmap? = null
@@ -57,6 +73,7 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val stickerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
     private enum class Edge { TOP, BOTTOM, LEFT, RIGHT }
 
@@ -441,6 +458,11 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
     }
 
     // ── public: suggestion ribbon backdrop ───────────────────────────────
+    // item8-a: this used to also carry ribbonTextColor()/ribbonPrimaryChip()
+    // for a `.cprbn-item` flex:1 chip-row rendering the ribbon never actually
+    // uses (NativeKeyboardView's drawSuggestionStrip/updateSuggestionLayout
+    // paint the `.cprbn.sc`/`.cprbn-sc` scan-lens path instead) — both were
+    // dead code with no call site and have been deleted rather than fixed.
 
     /** `.cprbn` (~2408-2414): fades transparent (top) to dark (bottom), height = SUGG_H. */
     fun drawRibbonBg(canvas: Canvas, g: PortraitGeometry) {
@@ -450,17 +472,6 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
             listOf(GradientStop(0f, rgba(7, 7, 7, 0f)), GradientStop(.55f, rgba(7, 7, 7, .35f)), GradientStop(1f, rgba(7, 7, 7, .9f))),
         )
         fillOver(canvas, rect, fill)
-    }
-
-    /** `.cprbn-item` colour: `#fff`/700 for primary, `var(--dim)` otherwise (2415-2427). */
-    fun ribbonTextColor(primary: Boolean): Int = if (primary) hex("#ffffff") else SkinTokens.DIM
-
-    /** `.cprbn-item.primary` chip fill/border (2422-2427), `--v`'s RGB swapped for [SkinTheme.glowColor]. */
-    fun ribbonPrimaryChip(): Pair<Int, Int> {
-        val r = channel(theme.glowColor, 16)
-        val g = channel(theme.glowColor, 8)
-        val b = channel(theme.glowColor, 0)
-        return rgba(r, g, b, .10f) to rgba(r, g, b, .20f)
     }
 
     // ── public: function-strip backdrop ──────────────────────────────────
@@ -564,6 +575,16 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
 
     /** `.cpchin` per-style background: candy/jelly get their own metal/plastic; everyone else `var(--chin-bg)`. */
     private fun renderChinBg(c: Canvas, rect: RectF) {
+        // item3-d: `applyChinSkin()` sets `el.style.background` — an INLINE style, which
+        // beats every one of the per-`keyStyle` selectors below (candy/jelly's own
+        // material included) regardless of specificity, exactly like a real DOM element's
+        // inline style always wins. So a non-empty `chinBg` short-circuits this whole
+        // `when` — see [chinSkinTextColor] for the matching text-colour override that
+        // [drawChinText] applies for the same reason.
+        if (theme.chinBg.isNotBlank()) {
+            renderChinSkin(c, rect, theme.chinBg)
+            return
+        }
         when (theme.keyStyle) {
             "candy" -> {
                 if (theme.colorway == "black") { fillSolid(c, rect, hex("#000000")); return } // 940-941
@@ -588,6 +609,124 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
         }
     }
 
+    /** `CHIN_SKINS`'s 5 bundled photo textures (leather/carbon/marble/wood/glass) — keyed
+     *  by `chin_bg` value; `scrim` is drawn OVER the photo, `txt` is the engraved-text
+     *  colour override [chinSkinTextColor] returns. Ported verbatim from
+     *  keyboard.html:9689-9698 (glass's asset comment kept for context). */
+    private data class BuiltinChinSkin(val asset: String, val scrim: Fill, val txt: Int)
+    private val BUILTIN_CHIN_SKINS: Map<String, BuiltinChinSkin> = mapOf(
+        "leather" to BuiltinChinSkin("skins/leather.jpg", Fill.Linear(180f, listOf(GradientStop(0f, rgba(0, 0, 0, .10f)), GradientStop(1f, rgba(0, 0, 0, .34f)))), hex("#efe7dc")),
+        "carbon" to BuiltinChinSkin("skins/carbon.jpg", Fill.Linear(180f, listOf(GradientStop(0f, rgba(0, 0, 0, .10f)), GradientStop(1f, rgba(0, 0, 0, .34f)))), hex("#eef0f6")),
+        "marble" to BuiltinChinSkin("skins/marble.jpg", Fill.Linear(180f, listOf(GradientStop(0f, rgba(255, 255, 255, .10f)), GradientStop(1f, rgba(255, 255, 255, .02f)))), hex("#26262c")),
+        "wood" to BuiltinChinSkin("skins/wood.jpg", Fill.Linear(180f, listOf(GradientStop(0f, rgba(0, 0, 0, .06f)), GradientStop(1f, rgba(0, 0, 0, .30f)))), hex("#fbeede")),
+        // Glass / transparent: a frosted pane over the phone internals, bottom-aligned —
+        // see keyboard.html's own comment at CHIN_SKINS.glass for why the milky scrim.
+        "glass" to BuiltinChinSkin("skins/glass.jpg", Fill.Linear(180f, listOf(GradientStop(0f, rgba(190, 214, 232, .30f)), GradientStop(1f, rgba(34, 52, 72, .42f)))), hex("#f0f5fb")),
+    )
+
+    /** `chinFretBg()` (keyboard.html:9702-9709): the fret-colourway's own 3-stop
+     *  vertical gradient plus its matching engraved-text colour. */
+    private fun fretChinFill(): Pair<Fill, Int> {
+        val stops = when (theme.fretColorway) {
+            "black" -> Triple("#3a3a3a", "#2a2a2a", "#151515")
+            "violet" -> Triple("#8e80f0", "#6a5bd0", "#3a2d80")
+            "forest" -> Triple("#6cba6e", "#4a8a4c", "#244a26")
+            "gold" -> Triple("#fbe89a", "#d4ad48", "#8a6b22")
+            else -> Triple("#e2e2e2", "#b0b0b0", "#6e6e6e") // silver, and the fallback
+        }
+        val fill = Fill.Linear(180f, listOf(GradientStop(0f, hex(stops.first)), GradientStop(.5f, hex(stops.second)), GradientStop(1f, hex(stops.third))))
+        val txt = if (theme.fretColorway == "silver" || theme.fretColorway == "gold") hex("#1a1a1a") else hex("#ffffff")
+        return fill to txt
+    }
+
+    /** Dispatch for every non-empty `chin_bg` value — see [renderChinBg]'s call site. */
+    private fun renderChinSkin(c: Canvas, rect: RectF, bg: String) {
+        when {
+            bg == "fret" -> fillOver(c, rect, fretChinFill().first)
+            BUILTIN_CHIN_SKINS.containsKey(bg) -> drawChinPhoto(c, rect, chinSkinAssetBitmap(BUILTIN_CHIN_SKINS.getValue(bg).asset), BUILTIN_CHIN_SKINS.getValue(bg).scrim)
+            // `metal:{bg:'repeating-linear-gradient(90deg,rgba(255,255,255,.06) 0 1px,
+            // transparent 1px 4px),linear-gradient(180deg,#3d4046,#23262b 55%,#15171a)'}`
+            // (9699-9701) — base gradient first (it's the LAST-listed, i.e. bottommost,
+            // CSS background layer), brushed hairlines on top.
+            bg == "metal" -> {
+                fillOver(c, rect, Fill.Linear(180f, listOf(GradientStop(0f, hex("#3d4046")), GradientStop(.55f, hex("#23262b")), GradientStop(1f, hex("#15171a")))))
+                drawRepeatingStripe(c, rect, 90f, 4f, listOf(Triple(0f, 1f / 4f, rgba(255, 255, 255, .06f)), Triple(1f / 4f, 1f, 0x00000000)))
+            }
+            // `url(data:image/jpeg;base64,…)` — SettingsActivity.kt:8121's "Use a custom
+            // image…" import. Falls through applyChinSkin's raw-value branch too (no
+            // CHIN_SKINS entry matches), but needs its own decode+cache path.
+            bg.startsWith("url(data:image") -> {
+                chinCustomImageBitmap(bg)?.let { drawChinPhoto(c, rect, it, null) }
+                    ?: fillSolid(c, rect, SkinTokens.case(theme.colorway).chinBg)
+            }
+            else -> {
+                // Raw CSS colour (the shipped "#8f1f14" red preset, SettingsActivity.kt:6936)
+                // or, from an imported Studio config, a raw CSS GRADIENT string that
+                // `el.style.background=v` would also accept — Color.parseColor can't parse
+                // the latter, so fall back to the colourway default rather than silently
+                // painting nothing.
+                val parsed = runCatching { Color.parseColor(bg) }.getOrNull()
+                fillSolid(c, rect, parsed ?: SkinTokens.case(theme.colorway).chinBg)
+            }
+        }
+    }
+
+    /** One of [BUILTIN_CHIN_SKINS]' bundled JPGs, decoded from `assets/` once and cached
+     *  for the process lifetime (theme/scale-independent source art, same reasoning as
+     *  [noiseBitmap]). */
+    private fun chinSkinAssetBitmap(assetPath: String): Bitmap? {
+        chinSkinAssetCache[assetPath]?.let { return it }
+        val bmp = runCatching { context.assets.open(assetPath).use { BitmapFactory.decodeStream(it) } }.getOrNull() ?: return null
+        chinSkinAssetCache[assetPath] = bmp
+        return bmp
+    }
+
+    /** The user-imported custom chin photo, decoded once and cached by the exact pref
+     *  STRING (see [customChinImageBitmap]'s doc — decoding per frame would stall onDraw). */
+    private fun chinCustomImageBitmap(bg: String): Bitmap? {
+        if (customChinImageKey == bg) return customChinImageBitmap
+        val marker = "base64,"
+        val idx = bg.indexOf(marker)
+        val bmp = if (idx < 0) null else runCatching {
+            val bytes = Base64.decode(bg.substring(idx + marker.length).trimEnd(')'), Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }.getOrNull()
+        customChinImageKey = bg
+        customChinImageBitmap = bmp
+        return bmp
+    }
+
+    /** `background:<scrim>,url(...) center bottom / cover no-repeat` — CSS `cover`
+     *  (scale to fill, cropping the overflow axis) anchored at the bottom edge, with an
+     *  optional scrim gradient drawn over it after. [scrim] is `null` for the raw
+     *  user-imported photo (applyChinSkin's fallback branch never sets one). */
+    private fun drawChinPhoto(c: Canvas, rect: RectF, bmp: Bitmap?, scrim: Fill?) {
+        if (bmp == null) {
+            fillSolid(c, rect, SkinTokens.case(theme.colorway).chinBg)
+            return
+        }
+        val coverScale = kotlin.math.max(rect.width() / bmp.width, rect.height() / bmp.height)
+        val dw = bmp.width * coverScale
+        val dh = bmp.height * coverScale
+        val dx = rect.left + (rect.width() - dw) / 2f // center horizontally
+        val dy = rect.bottom - dh                     // bottom-aligned vertically
+        c.save()
+        c.clipRect(rect)
+        val m = Matrix().apply { setScale(coverScale, coverScale); postTranslate(dx, dy) }
+        c.drawBitmap(bmp, m, fillPaint.apply { shader = null })
+        c.restore()
+        if (scrim != null) fillOver(c, rect, scrim)
+    }
+
+    /** The engraved-text colour override a non-empty `chin_bg` skin declares — `null` for
+     *  the raw-colour/custom-image branches, which never set `el.style.color` at all
+     *  (applyChinSkin only touches `color` inside its `if(sk)` block), so the caller
+     *  falls back to the ordinary colourway-based text colour for those. */
+    private fun chinSkinTextColor(): Int? = when {
+        theme.chinBg == "fret" -> fretChinFill().second
+        else -> BUILTIN_CHIN_SKINS[theme.chinBg]?.txt ?: if (theme.chinBg == "metal") hex("#f0f2f5") else null
+    }
+
     /**
      * P8: keyboard.html NEVER applies `.cpwatermark` (the CSS rule at 446-447
      * is dead — `chinEl.textContent=chinLabel()` at ~10938 is the only text
@@ -607,19 +746,34 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
             chinIsTip && !chinText.isNullOrEmpty() -> drawGlowText(c, chinText, cx, cy, 24f, .05f)
             else -> {
                 val label = if (!chinText.isNullOrEmpty()) chinText else theme.chinLabel
-                val black = theme.colorway == "black"
-                // P8: candy/jelly's `.cpchin` carries its OWN colour/text-shadow (811-816 /
-                // 906-915, combined black override 940-941) — reusing the generic
-                // rgba(255,255,255,.14)-on-dark-shadow formula on their pale plastic chin
-                // read as bold black text where the reference shows a soft engraved grey.
-                val (color, shadowTop, shadowBottom) = when {
-                    theme.keyStyle == "candy" && black -> Triple(rgba(226, 226, 232, .38f), null, null)
-                    theme.keyStyle == "candy" -> Triple(rgba(20, 22, 26, .32f), rgba(255, 255, 255, .5f), rgba(0, 0, 0, .18f))
-                    theme.keyStyle == "jelly" && black -> Triple(rgba(226, 226, 232, .38f), null, null)
-                    theme.keyStyle == "jelly" -> Triple(rgba(20, 22, 26, .30f), rgba(255, 255, 255, .6f), rgba(0, 0, 0, .16f))
-                    else -> Triple(rgba(255, 255, 255, .14f), rgba(255, 255, 255, .08f), rgba(0, 0, 0, .80f))
+                // item3-d: applyChinSkin() only touches `el.style.color`/`textShadow` inside
+                // its `if(sk)` branch (a MATCHED skin — a CHIN_SKINS key or 'fret'); the raw-
+                // colour and custom-image branches clear those inline properties instead of
+                // setting them, which lets the ordinary CSS cascade (candy/jelly's own
+                // selector, or the generic rule) keep painting the text exactly as if no
+                // `chin_bg` were set at all — only the BACKGROUND differs. So [chinSkinTextColor]
+                // (non-null only for a matched skin) is what actually branches this, not
+                // `chinBg` being non-blank on its own.
+                val skinTxt = chinSkinTextColor()
+                if (skinTxt != null) {
+                    // `text-shadow:0 1px 2px rgba(0,0,0,.45)` (applyChinSkin) — a single soft
+                    // drop shadow, replacing the generic/candy/jelly ±1px engraved PAIR outright.
+                    drawSkinEngravedText(c, label.uppercase(), cx, cy, 30f, Typeface.BOLD, skinTxt, .28f)
+                } else {
+                    val black = theme.colorway == "black"
+                    // P8: candy/jelly's `.cpchin` carries its OWN colour/text-shadow (811-816 /
+                    // 906-915, combined black override 940-941) — reusing the generic
+                    // rgba(255,255,255,.14)-on-dark-shadow formula on their pale plastic chin
+                    // read as bold black text where the reference shows a soft engraved grey.
+                    val (color, shadowTop, shadowBottom) = when {
+                        theme.keyStyle == "candy" && black -> Triple(rgba(226, 226, 232, .38f), null, null)
+                        theme.keyStyle == "candy" -> Triple(rgba(20, 22, 26, .32f), rgba(255, 255, 255, .5f), rgba(0, 0, 0, .18f))
+                        theme.keyStyle == "jelly" && black -> Triple(rgba(226, 226, 232, .38f), null, null)
+                        theme.keyStyle == "jelly" -> Triple(rgba(20, 22, 26, .30f), rgba(255, 255, 255, .6f), rgba(0, 0, 0, .16f))
+                        else -> Triple(rgba(255, 255, 255, .14f), rgba(255, 255, 255, .08f), rgba(0, 0, 0, .80f))
+                    }
+                    drawEngravedText(c, label.uppercase(), cx, cy, 30f, Typeface.BOLD, color, .28f, shadowTop, shadowBottom)
                 }
-                drawEngravedText(c, label.uppercase(), cx, cy, 30f, Typeface.BOLD, color, .28f, shadowTop, shadowBottom)
             }
             // a dot-matrix chin mode (CFG.chinMode != 'off') paints its own live canvas
             // content — out of CasePainter's scope (no text to draw here at all); the
@@ -653,6 +807,21 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
         c.drawText(text, cx, baseline, tp)
     }
 
+    /** item3-d: a matched chin skin's `text-shadow:0 1px 2px rgba(0,0,0,.45)` (applyChinSkin) —
+     *  a single soft offset+blur shadow, unlike [drawEngravedText]'s hard-edged ±1px pair. */
+    private fun drawSkinEngravedText(c: Canvas, text: String, cx: Float, cy: Float, sizeDesign: Float, style: Int, color: Int, letterSpacingEm: Float) {
+        val tp = textPaint
+        tp.typeface = Typeface.create("sans-serif", style)
+        tp.textSize = sizeDesign * scale
+        tp.letterSpacing = letterSpacingEm
+        val fm = tp.fontMetrics
+        val baseline = cy - (fm.ascent + fm.descent) / 2f
+        tp.setShadowLayer(2f * scale, 0f, 1f * scale, rgba(0, 0, 0, .45f))
+        tp.color = color
+        c.drawText(text, cx, baseline, tp)
+        tp.setShadowLayer(0f, 0f, 0f, 0)
+    }
+
     /** `.cpchin.cpchin-tip` (487-489): glowColor text with a soft `text-shadow:0 0 10px`. */
     private fun drawGlowText(c: Canvas, text: String, cx: Float, cy: Float, sizeDesign: Float, letterSpacingEm: Float) {
         val tp = textPaint
@@ -667,6 +836,67 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
         tp.maskFilter = null
         tp.color = theme.glowColor
         c.drawText(text, cx, baseline, tp)
+    }
+
+    // ── public: chin decorations (live; emoji stickers dragged onto the chin) ──
+
+    private data class ChinSticker(val emoji: String, val x: Float, val y: Float, val s: Float, val r: Float)
+
+    /** `getStickers()` (keyboard.html:10972): tolerates the pref arriving as a raw JSON
+     *  array string; defaults every field the way its own consumers do (x=.5, y=.5,
+     *  s=1, r=0) so a Studio-imported config that omits a field still places sanely. */
+    private fun parseChinStickers(json: String): List<ChinSticker> {
+        if (json.isBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(json)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val e = o.optString("e", "")
+                if (e.isEmpty()) return@mapNotNull null
+                ChinSticker(
+                    emoji = e,
+                    x = if (o.has("x") && !o.isNull("x")) o.optDouble("x", .5).toFloat() else .5f,
+                    y = if (o.has("y") && !o.isNull("y")) o.optDouble("y", .5).toFloat() else .5f,
+                    s = if (o.has("s") && !o.isNull("s")) o.optDouble("s", 1.0).toFloat() else 1f,
+                    r = if (o.has("r") && !o.isNull("r")) o.optInt("r", 0).toFloat() else 0f,
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    /**
+     * `.cpsticker{position:absolute;font-size:46px;line-height:1;transform-origin:
+     * center center;user-select:none;text-shadow:0 2px 4px rgba(0,0,0,.5)}`
+     * (keyboard.html:478-479) + `renderChinStickers()`'s placement (10974-10985):
+     * `left=x*KBW` is a fraction of the FULL BOARD width (not the chin rect's own
+     * width — identical only because the chin spans the full board width),
+     * `top=y*regionH` a fraction of the CHIN band's own height, then
+     * `transform:translate(-50%,-50%) rotate(r) scale(s)` about the glyph's own
+     * centre. The caller skips this entirely when a dot-matrix chin mode owns the
+     * band (`CFG.chinMode != 'off'`) and calls it AFTER [drawBezelAndChin] — stickers
+     * sit on top of both the chin background and its engraved label, matching
+     * `chinDecoEl` being appended to the host after the chin element itself.
+     */
+    fun drawChinStickers(canvas: Canvas, g: PortraitGeometry) {
+        val chinRect = chinRectDesign(g) ?: return
+        val stickers = parseChinStickers(theme.chinStickers)
+        if (stickers.isEmpty()) return
+        val kbw = g.kbw.toFloat()
+        val regionH = chinRect.height()
+        stickerPaint.textSize = 46f * scale
+        for (st in stickers) {
+            val cx = st.x * kbw * scale
+            val cy = (chinRect.top + st.y * regionH) * scale
+            canvas.save()
+            canvas.translate(cx, cy)
+            canvas.rotate(st.r) // rotate before scale — faithful to the CSS transform order
+            canvas.scale(st.s, st.s)
+            stickerPaint.setShadowLayer(4f * scale, 0f, 2f * scale, rgba(0, 0, 0, .5f))
+            val fm = stickerPaint.fontMetrics
+            canvas.drawText(st.emoji, 0f, -(fm.ascent + fm.descent) / 2f, stickerPaint)
+            stickerPaint.setShadowLayer(0f, 0f, 0f, 0)
+            canvas.restore()
+        }
     }
 
     // ── public: one-hand rail (live; stateful on `pressed`, so never cached) ──

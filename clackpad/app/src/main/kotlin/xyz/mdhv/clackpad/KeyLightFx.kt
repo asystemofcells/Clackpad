@@ -46,6 +46,15 @@ class KeyLightFx {
 
     private var charging = false
     private var batteryReceiver: BroadcastReceiver? = null
+    /** item10-f — battery percentage (0-100), or -1 before the first sticky
+     *  broadcast lands (there always is one immediately on [attach], since
+     *  ACTION_BATTERY_CHANGED is a sticky broadcast — same guarantee
+     *  [charging] already relies on). Public var, not just a private field
+     *  behind a getter, so a render test can stub it directly without
+     *  simulating a broadcast (see NativeKeyboardViewRenderTest's battery
+     *  caps-tab cases) — this class has no opinion on `caps_mode`, only the
+     *  raw battery state, same division of labour as [charging]. */
+    var level: Int = -1
 
     private data class Splash(val rect: RectF, val startMs: Long)
     private val splashes = ArrayList<Splash>()
@@ -213,6 +222,11 @@ class KeyLightFx {
             override fun onReceive(c: Context, intent: Intent) {
                 val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
                 charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+                // item10-f — same broadcast, same receiver: the battery-lamp
+                // caps tab needs the level, not just charging.
+                val rawLevel = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                if (rawLevel >= 0 && scale > 0) level = rawLevel * 100 / scale
             }
         }
         batteryReceiver = receiver

@@ -165,6 +165,105 @@ class NativeKeyboardViewRenderTest {
         renderToFile(view, NARROW_WIDTH_PX, fileName)
     }
 
+    /** item5-e — etched spacebar state glyphs, OFF (the default: `state_glyphs`
+     *  is false). Renders identically to the plain board — captured mainly
+     *  as the baseline the two ON captures below are compared against. */
+    @Test
+    fun `render space glyphs off`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear()
+            .putString("colorway", "black").putString("fret_colorway", "silver").putString("key_style", "soft")
+            .putBoolean("state_glyphs", false)
+            .apply()
+        val view = NativeKeyboardView(context)
+        view.applyPrefs(prefs)
+        renderToFile(view, NARROW_WIDTH_PX, "soft_black_silver__space_glyphs_off.png")
+    }
+
+    /** item5-e — `state_glyphs` on, second language LIVE (`lang2=hi`),
+     *  vernacular ON (not paused): expect an "EN·HI" pill plus a solid
+     *  (opacity .8) accent ✱ centred on the spacebar cap. */
+    @Test
+    fun `render space glyphs on -- EN dot HI plus vernacular on`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear()
+            .putString("colorway", "black").putString("fret_colorway", "silver").putString("key_style", "soft")
+            .putBoolean("state_glyphs", true)
+            .putString("lang2", "hi")
+            .putBoolean("vernacular_on", true)
+            .apply()
+        val view = NativeKeyboardView(context)
+        view.applyPrefs(prefs)
+        view.setVernacularPaused(false)
+        renderToFile(view, NARROW_WIDTH_PX, "soft_black_silver__space_glyphs_on.png")
+    }
+
+    /** item5-e — `state_glyphs` on, vernacular PAUSED for the focused app:
+     *  the ✱ must dim to opacity .28 (colour unchanged) while the pull-well
+     *  glyph (unrelated to this state — see [NativeKeyboardView]'s own doc
+     *  on why) stays solid white regardless. */
+    @Test
+    fun `render space glyphs on -- vernacular paused dims the star only`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear()
+            .putString("colorway", "black").putString("fret_colorway", "silver").putString("key_style", "soft")
+            .putBoolean("state_glyphs", true)
+            .putString("lang2", "off")
+            .putBoolean("vernacular_on", true)
+            .apply()
+        val view = NativeKeyboardView(context)
+        view.applyPrefs(prefs)
+        view.setVernacularPaused(true)
+        renderToFile(view, NARROW_WIDTH_PX, "soft_black_silver__space_glyphs_paused.png")
+    }
+
+    /** item5-x2 — the ✓ "Local proofreading" chip at the trailing end of
+     *  the suggestion strip, alongside two real suggestions so the chip's
+     *  placement relative to them (and that it does NOT shift their
+     *  dock-magnify centring — see [NativeKeyboardView.proofreadRect]'s own
+     *  doc) is visible in one capture. */
+    @Test
+    fun `render the proofread chip alongside suggestions`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear()
+            .putString("colorway", "black").putString("fret_colorway", "silver").putString("key_style", "soft")
+            .apply()
+        val view = NativeKeyboardView(context)
+        view.applyPrefs(prefs)
+        view.setSuggestions(listOf("the", "and"))
+        view.setProofreadAvailable(true)
+        renderToFile(view, NARROW_WIDTH_PX, "soft_black_silver__proofread_chip.png")
+    }
+
+    /** item6-h — the full-width "Complete" chip REPLACING the suggestion
+     *  strip entirely (unlike the ✓ proofread chip above, which sits
+     *  alongside real suggestions — see [NativeKeyboardView.primaryChip]'s
+     *  own doc for why these two can never legitimately coexist). */
+    @Test
+    fun `render the Complete chip replacing the suggestion strip`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear()
+            .putString("colorway", "black").putString("fret_colorway", "silver").putString("key_style", "soft")
+            .apply()
+        val view = NativeKeyboardView(context)
+        view.applyPrefs(prefs)
+        // Even with ordinary suggestions queued, the chip takes over the
+        // whole strip — [drawSuggestionStrip]'s early-return chain.
+        view.setSuggestions(listOf("the", "and"))
+        view.setPrimaryChip("Complete")
+        renderToFile(view, NARROW_WIDTH_PX, "soft_black_silver__primary_chip.png")
+    }
+
     private fun renderToFile(view: NativeKeyboardView, widthPx: Int, fileName: String) {
         val widthSpec = View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY)
         val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
@@ -178,6 +277,77 @@ class NativeKeyboardViewRenderTest {
         outDir.mkdirs()
         File(outDir, fileName).outputStream().use { out ->
             bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+    }
+
+    /** item8-a: the deletion of [CasePainter.ribbonPrimaryChip]/
+     *  [CasePainter.ribbonTextColor] IS the fix — with those gone, the
+     *  `.cprbn-item` flex:1 chip they drew is uncallable and the compiler
+     *  enforces it. This is a structural backstop, not a pixel oracle (see
+     *  the item's own report for why a pixel-position assertion at x≈2..6
+     *  would be wrong): it records every `drawRoundRect` call the real view
+     *  makes while rendering three suggestions, and asserts none of them
+     *  lies entirely within the ribbon band — a rounded-rect chip is
+     *  exactly the shape [CasePainter.drawSuggestionRibbonBg]'s per-column
+     *  scan-lens strips (rectangles, not round-rects) and the plain-text
+     *  candidate labels never draw, so a round-rect fully inside that band
+     *  would mean a chip-shaped element crept back in.
+     *
+     *  Runs UNGATED (no `-Dskinparity` Assume) — this is a correctness
+     *  assertion, not a visual reference capture. */
+    @Test
+    fun `ribbon draws no per-item chip background`() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear()
+            .putString("colorway", "black")
+            .putString("fret_colorway", "silver")
+            .putString("key_style", "soft")
+            .apply()
+
+        val view = NativeKeyboardView(context)
+        view.applyPrefs(prefs)
+        view.setSuggestions(listOf("the", "and", "you"))
+
+        val widthSpec = View.MeasureSpec.makeMeasureSpec(NARROW_WIDTH_PX, View.MeasureSpec.EXACTLY)
+        val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        view.measure(widthSpec, heightSpec)
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+
+        val bmp = Bitmap.createBitmap(view.measuredWidth, view.measuredHeight, Bitmap.Config.ARGB_8888)
+        val spy = RoundRectSpyCanvas(bmp)
+        view.draw(spy)
+
+        // Keys are drawn under their OWN per-key canvas.translate (a local
+        // 0..keyW/0..keyH space) on top of the board's own canvas.scale —
+        // comparing raw drawRoundRect() arguments across calls made under
+        // different transforms is meaningless (a key's local rect can
+        // numerically resemble a ribbon-band rect while being drawn rows
+        // below it), so [RoundRectSpyCanvas] maps every rect through the
+        // canvas's OWN matrix at call time first — everything below is in
+        // one shared space: this view's own final pixel coordinates, the
+        // same space [ribbonHeightPx] is already expressed in.
+        val ribbonBottomPx = view.ribbonHeightPx().toFloat()
+        val offender = spy.pixelRoundRects.firstOrNull { it.top >= -0.5f && it.bottom <= ribbonBottomPx }
+        org.junit.Assert.assertNull(
+            "found a round-rect chip fully inside the ribbon band (rect=$offender, ribbonBottomPx=$ribbonBottomPx) " +
+                "— the .cprbn-item chip painters should be gone",
+            offender
+        )
+    }
+
+    /** Records every [Canvas.drawRoundRect] call made through it, mapped
+     *  into this Canvas's OWN final pixel space via its current matrix at
+     *  the moment of the call — so a rect recorded under a per-key
+     *  `canvas.translate` and one recorded under the ribbon's own
+     *  `canvas.scale` land in the same comparable coordinate space. */
+    private class RoundRectSpyCanvas(bmp: Bitmap) : Canvas(bmp) {
+        val pixelRoundRects = mutableListOf<android.graphics.RectF>()
+        override fun drawRoundRect(rect: android.graphics.RectF, rx: Float, ry: Float, paint: android.graphics.Paint) {
+            val mapped = android.graphics.RectF(rect)
+            matrix.mapRect(mapped)
+            pixelRoundRects.add(mapped)
+            super.drawRoundRect(rect, rx, ry, paint)
         }
     }
 }

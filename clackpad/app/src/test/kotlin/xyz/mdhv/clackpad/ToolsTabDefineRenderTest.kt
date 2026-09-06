@@ -45,7 +45,11 @@ class ToolsTabDefineRenderTest {
             "/tmp/claude-0/-home-user/2335ba79-a1f6-5c73-8c1f-721ab9d6f587/scratchpad/skin-parity/view"
     }
 
-    private fun fakeHost(seedTextBeforeCursor: String): ToolsHost = object : ToolsHost {
+    private fun fakeHost(
+        seedTextBeforeCursor: String,
+        lang: String = "en",
+        privateMode: Boolean = false,
+    ): ToolsHost = object : ToolsHost {
         override fun commitText(text: String) {}
         override fun commitPastedText(text: String) {}
         override fun vibrate(type: String) {}
@@ -87,6 +91,7 @@ class ToolsTabDefineRenderTest {
         override fun setFloatPreset(i: Int) {}
         override fun setOneHand(mult: Int, side: String) {}
         override fun setDictLang(v: String) {}
+        override fun dictLang(): String = lang
         override fun lastLang2(): String = ""
         override fun setLang2(v: String) {}
         override fun typeKey(ch: String) {}
@@ -98,7 +103,7 @@ class ToolsTabDefineRenderTest {
         override fun translateTargetLabel(): String = ""
         override val proUnlocked: Boolean = true
         override val capabilities: ToolsCapabilities = ToolsCapabilities(
-            canRecover = true, canFloat = true, privateMode = false,
+            canRecover = true, canFloat = true, privateMode = privateMode,
             aiAvailable = true, onlineGifAllowed = true,
         )
     }
@@ -115,7 +120,12 @@ class ToolsTabDefineRenderTest {
         ShadowLooper.idleMainLooper()
     }
 
-    private fun renderOnce(seedTextBeforeCursor: String, fileName: String) {
+    private fun renderOnce(
+        seedTextBeforeCursor: String,
+        fileName: String,
+        lang: String = "en",
+        privateMode: Boolean = false,
+    ) {
         val outDir = File(OUTPUT_DIR)
         outDir.mkdirs()
 
@@ -124,7 +134,7 @@ class ToolsTabDefineRenderTest {
         val g = PortraitLayout.compute(PortraitGeometryInput())
         val context = RuntimeEnvironment.getApplication()
 
-        val panel = NativeToolsPanel(context, fakeHost(seedTextBeforeCursor))
+        val panel = NativeToolsPanel(context, fakeHost(seedTextBeforeCursor, lang, privateMode))
         panel.setGeometry(kbw = g.kbw, kbh = g.kbh, scale = 1f)
         panel.setNav("hfixed", "both", NativeToolsPanel.DEFAULT_FIXED_TABS)
         panel.setTheme(SkinTheme())
@@ -170,5 +180,45 @@ class ToolsTabDefineRenderTest {
     fun `render the dictionary tab no-entry state`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
         renderOnce(seedTextBeforeCursor = "zzznotarealword", fileName = "tab_define_empty.png")
+    }
+
+    /** item1-x3: Private Mode gets no word field at all -- same treatment
+     *  NativeToolsPanel.kt gives the AI tab. */
+    @Test
+    fun `landing shows no drift words at all in Private Mode`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        ToolsTabDefine.register()
+        val g = PortraitLayout.compute(PortraitGeometryInput())
+        val context = RuntimeEnvironment.getApplication()
+        val panel = NativeToolsPanel(context, fakeHost("", privateMode = true))
+        panel.setGeometry(kbw = g.kbw, kbh = g.kbh, scale = 1f)
+        panel.setNav("hfixed", "both", NativeToolsPanel.DEFAULT_FIXED_TABS)
+        panel.setTheme(SkinTheme())
+        panel.open(ToolsTabDefine.ID)
+        panel.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(g.kbw, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(g.kbh, android.view.View.MeasureSpec.EXACTLY),
+        )
+        panel.layout(0, 0, g.kbw, g.kbh)
+        val tab = findDefineTabView(panel)
+        org.junit.Assert.assertNotNull(tab)
+        val drift = (tab as android.view.ViewGroup).let { vg -> (0 until vg.childCount).map { vg.getChildAt(it) }.firstOrNull { it is WordDriftView } }
+        org.junit.Assert.assertNotNull("DefineTabView should still host a WordDriftView", drift)
+        org.junit.Assert.assertEquals(
+            "Private Mode must hide the drift field entirely",
+            android.view.View.GONE, drift!!.visibility,
+        )
+        val bmp = Bitmap.createBitmap(g.kbw, g.kbh, Bitmap.Config.ARGB_8888)
+        panel.draw(Canvas(bmp))
+        File(OUTPUT_DIR).mkdirs()
+        File(OUTPUT_DIR, "tab_define_privatemode.png").outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
+    }
+
+    /** item9-c: the tab reopens on whatever dictLang() the host reports,
+     *  not always English. */
+    @Test
+    fun `render the dictionary tab with a restored German language`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        renderOnce(seedTextBeforeCursor = "Wir kaufen Haus", fileName = "tab_define_de.png", lang = "de")
     }
 }

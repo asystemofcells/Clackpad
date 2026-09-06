@@ -2437,6 +2437,44 @@ this next:**
   vernacular token disguised as a nearby "fix," which is the actual
   failure mode this feature exists to prevent.
 
+### 13.7 What's actually native vs. WebView-only, post Wave F cutover
+
+Wave F (§ elsewhere in this file) made the native engine the shipping
+default, but this whole §13's "Your Vernacular"/layer-2 machinery was ported
+and verified against `keyboard.html` running in the WebView — porting the
+KOTLIN EQUIVALENTS of the pure logic did not, on its own, wire them into the
+native input path. As of this writing:
+
+- **Learning itself (item5-a) has not landed on native.** No native code
+  observes committed words or promotes new ones into `learned_words` —
+  `HorizKeebService.performGestureAction` still routes
+  `"toggle_second_lang"`/`"pause_vernacular"` through `nativeComingSoon()`
+  (the pause half is now real — see below), and nothing calls anything
+  resembling `NativeSuggest`-style word learning. Every bucket in
+  `learned_words` on a native-only install was written by the WebView
+  engine at some point; a device that has never opened the WebView fallback
+  has nothing to show in "Your Vernacular"/"What Clackpad learned" yet.
+- **`VernacularGuard.aiVernacularGuard`** (§13.6's AI half) IS wired — see
+  `ToolsTabAi.onAiRewrite`'s `isVernAttestedLite` predicate.
+- **`VernacularGuard.deterministicProofread`** (the non-AI half — the
+  advertised "Local proofreading" ✓ chip, `proofread_on`, default ON) is
+  ported but was, before item5-x2, uncalled anywhere in main sources except
+  its own test — no native view drew the chip and nothing invoked the
+  function, so an on-by-default advertised feature was entirely absent on
+  the default engine.
+- **The pause-vernacular spacebar gesture (item5-c)** and the per-app
+  "Never learn from this app" gate (item5-x1) are the two pieces of this
+  area that do NOT depend on item5-a's learning engine to be real — both
+  are gates/toggles over state that already exists (`_offApps`,
+  `AppPrivacyRules`), not new learning — and are wired as of this pass.
+
+The practical rule for anyone reading this file after a native-engine
+change: "ported" only means the Kotlin function exists and passes its unit
+test against the JS behaviour. Whether anything on the native input path
+actually CALLS it is a separate, must-verify-by-grep question — this
+section's own history (§13.1) is exactly the kind of bug that assuming
+otherwise produces.
+
 ---
 
 ## 14. Model catalogue coverflow (task #18)

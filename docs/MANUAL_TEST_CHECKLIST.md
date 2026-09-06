@@ -2139,6 +2139,14 @@ rather than trusting "each half passed its own section." Unverified on real
 hardware like everything else in this file — do not treat as confirmed
 until run.
 
+**Engine note:** every vernacular-LEARNING step below (promotion after 3
+sightings, per-app buckets) exercises `keyboard.html`'s learner and is only
+meaningful with the WebView fallback active (Settings ▸ Advanced ▸ turn
+`native_keyboard` off) — the native engine does not yet observe or promote
+new words (`docs/ARCHITECTURE_NOTES.md` §13.7). Steps that only toggle or
+read the EXISTING store (pause/resume, forget, the "What Clackpad learned"
+screen, the never-learn-app gate) are real on either engine.
+
 1. [ ] **Vernacular in a floating keyboard.** Turn on Floating keyboard
        (Settings ▸ Keys, or the P8 flow in §"Phase 8" above) and undock the
        keyboard. In a floating session: type a made-up word 3+ times across

@@ -26,7 +26,7 @@
         android:name=".ClackpadApp"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.HorizKeeb"
         android:supportsRtl="false"
         android:enableOnBackInvokedCallback="true">
@@ -70,16 +70,21 @@
             android:name=".DictionaryActivity"
             android:label="Clackpad Dictionary"
             android:exported="false"
+            android:taskAffinity="${applicationId}.dictionary"
             android:theme="@style/Theme.HorizKeeb.Config" />
 
-        <!-- Second launcher icon for the same activity — same target, its own
-             MAIN/LAUNCHER entry point and label, no separate art (reuses the app icon). -->
+        <!-- Second launcher icon for the same activity, in its OWN task (item2-b)
+             and with its OWN adaptive-icon art (item2-x2) so the two launcher
+             entries are distinct in both behaviour and appearance. An alias does
+             not inherit the target activity's taskAffinity for launch purposes,
+             so it is repeated here. -->
         <activity-alias
             android:name=".DictionaryLauncher"
             android:targetActivity=".DictionaryActivity"
             android:label="Clackpad Dictionary"
-            android:icon="@mipmap/ic_launcher"
-            android:roundIcon="@mipmap/ic_launcher_round"
+            android:icon="@mipmap/ic_launcher_dict"
+            android:roundIcon="@mipmap/ic_launcher_dict_round"
+            android:taskAffinity="${applicationId}.dictionary"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

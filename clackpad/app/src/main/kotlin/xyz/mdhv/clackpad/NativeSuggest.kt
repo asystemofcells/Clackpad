@@ -109,8 +109,18 @@ object NativeSuggest {
      * [extra] is searched ahead of the dictionary — the host passes the user's
      * own "Your words" list there so a name or a piece of jargon they added in
      * Settings outranks anything bundled. Exact matches of [prefix] itself are
-     * skipped (a completion that completes nothing is a wasted slot), and the
-     * result is case-matched to what was actually typed, so "Lond" → "London".
+     * skipped (a completion that completes nothing is a wasted slot), and
+     * [matchCase] re-cases each result against [prefix] AS PASSED IN — but
+     * item8-d: [prefix] arriving from either native board's own typing state
+     * ([NativeKeyboardView.prefix]/[NativeLandscapeKeyboardView]'s equivalent)
+     * is ALWAYS lowercase (`WordPrefixRules.append` lowercases on purpose —
+     * load-bearing for item8-a's root-cause fix, see that class's kdoc), so
+     * [matchCase] is a no-op on that path in practice. The host
+     * (HorizKeebService.onPrefixChanged) re-cases the returned list itself,
+     * from the board's separately-tracked `prefixLeadCap()` flag, BEFORE
+     * handing completions to the ribbon. [matchCase] stays correct and in
+     * place for any OTHER caller that passes an already-cased prefix
+     * directly (e.g. the `extra`/user-words path called with real casing).
      *
      * Blocking; call off the main thread (it may trigger [ensureLoaded]).
      */

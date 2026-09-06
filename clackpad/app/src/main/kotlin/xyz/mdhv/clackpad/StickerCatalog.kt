@@ -117,6 +117,16 @@ object StickerCatalog {
      * against the raw file name — same as the JS, which never strips the
      * `default_..._` prefix before matching), the favourites-only toggle via
      * [isFav], and the selected chip (["all"] matches everything).
+     *
+     * [keywordsFor] is a **deliberate divergence from keyboard.html:12793**:
+     * the JS only ever matches the raw file name, so `manifest.json`'s
+     * `name`/`keywords` fields go completely unread by the picker. Here a
+     * sticker also matches if the query is found among the extra words
+     * [keywordsFor] returns for it (e.g. "happy" matching a file whose name
+     * has neither "happy" nor "smile" in it) — on top of, never instead of,
+     * the raw-filename match, so today's behaviour is a strict subset of
+     * tomorrow's. Defaults to always-empty so every existing call site (and
+     * every existing test) keeps behaving exactly as before.
      */
     fun filterStickers(
         names: List<String>,
@@ -124,10 +134,11 @@ object StickerCatalog {
         query: String,
         favOnly: Boolean,
         isFav: (String) -> Boolean,
+        keywordsFor: (String) -> List<String> = { emptyList() },
     ): List<String> {
         val q = query.trim().lowercase()
         return names.filter { n ->
-            (q.isEmpty() || n.lowercase().contains(q)) &&
+            (q.isEmpty() || n.lowercase().contains(q) || keywordsFor(n).any { it.lowercase().contains(q) }) &&
                 (!favOnly || isFav(n)) &&
                 (chip == ALL_ID || categoryOf(n) == chip)
         }

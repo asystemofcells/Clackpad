@@ -116,6 +116,56 @@ private object StickerFavorites {
 }
 
 /**
+ * item4-e: the manifest's own `name`/`keywords` fields, read for search —
+ * a deliberate divergence from keyboard.html:12793, which only ever matches
+ * the raw file name (see [StickerCatalog.filterStickers]'s own KDoc). Parsed
+ * once per process and cached, keyed by the seeded [DefaultStickers.destName]
+ * a sticker would carry on disk (`"bao/01-core-emotions/01-x.png"` ->
+ * `"default_bao_01-core-emotions_01-x.png"`) so a lookup by the actual on-disk
+ * file name is a single map hit. A malformed or absent manifest degrades to
+ * an empty map — [keywordsFor] then always returns `emptyList()`, which is
+ * exactly today's (pre-item4-e) behaviour, never a crash.
+ */
+private object StickerKeywords {
+    private const val MANIFEST_ASSET = "default_stickers/manifest.json"
+    @Volatile private var cache: Map<String, List<String>>? = null
+
+    private fun parse(context: Context): Map<String, List<String>> = runCatching {
+        val text = context.assets.open(MANIFEST_ASSET).bufferedReader().use { it.readText() }
+        val root = org.json.JSONObject(text)
+        val packs = root.getJSONArray("packs")
+        val out = HashMap<String, List<String>>()
+        for (pi in 0 until packs.length()) {
+            val cats = packs.getJSONObject(pi).getJSONArray("categories")
+            for (ci in 0 until cats.length()) {
+                val stickers = cats.getJSONObject(ci).getJSONArray("stickers")
+                for (si in 0 until stickers.length()) {
+                    val s = stickers.getJSONObject(si)
+                    val file = s.getString("file")
+                    val name = s.optString("name", "")
+                    val kwArr = s.optJSONArray("keywords")
+                    val words = buildList {
+                        if (name.isNotEmpty()) add(name)
+                        if (kwArr != null) for (wi in 0 until kwArr.length()) add(kwArr.getString(wi))
+                    }
+                    out[DefaultStickers.destName(file)] = words
+                }
+            }
+        }
+        out
+    }.getOrDefault(emptyMap())
+
+    /** Extra search words for the seeded sticker file [name] (its actual
+     *  on-disk name, e.g. "default_bao_01-core-emotions_01-x.png") — empty
+     *  for anything the manifest doesn't know about (a user's own sticker,
+     *  or a manifest that failed to parse). */
+    fun keywordsFor(context: Context, name: String): List<String> {
+        val map = cache ?: parse(context).also { cache = it }
+        return map[name] ?: emptyList()
+    }
+}
+
+/**
  * Remembered UI selection, kept across tab switches — [NativeToolsPanel]
  * builds a brand-new [StickerTabView] every time this tab is opened (see
  * [ToolsTabFactory]'s own doc: "this class does not cache tab views across a
@@ -774,7 +824,8 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
         }
 
         val reqPx = (252f * scale).roundToInt().coerceAtLeast(1)
-        for (name in StickerCatalog.filterStickers(list, chip, query, favOnly, isFav)) {
+        val keywordsFor: (String) -> List<String> = { StickerKeywords.keywordsFor(context, it) }
+        for (name in StickerCatalog.filterStickers(list, chip, query, favOnly, isFav, keywordsFor)) {
             val cell = StickerCellView(context, scale, glow).apply {
                 bindSticker(editable = true)
                 favourited = isFav(name)

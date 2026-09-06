@@ -284,6 +284,16 @@ object Wordbook {
         }
     }.getOrDefault(0)
 
+    /** item2-e: the count of [Entry.box] >= 4, i.e. stability >= 21 days --
+     *  keep this constant in step with [Entry.box]'s own bucket boundaries
+     *  so the number the UI shows and the bucket the rest of the code
+     *  already uses can never drift apart. */
+    fun learnedCount(context: Context): Int = runCatching {
+        db(context).rawQuery("SELECT COUNT(*) FROM $TABLE WHERE stability >= 21.0", null).use { c ->
+            if (c.moveToFirst()) c.getInt(0) else 0
+        }
+    }.getOrDefault(0)
+
     fun find(context: Context, word: String): Entry? =
         readEntries(context, "word = ?", arrayOf(word), null, "1").firstOrNull()
 

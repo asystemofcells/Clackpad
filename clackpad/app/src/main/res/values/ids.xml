@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- item2-x3: a fixed id for DictionaryActivity's search EditText, so the
+         platform's automatic view-state save/restore (selection, IME state)
+         works across a rotation - a dynamically generated id would not
+         survive being recreated in a new Activity instance. -->
+    <item name="dict_search" type="id" />
+</resources>

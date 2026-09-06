@@ -83,4 +83,14 @@ object DefineLookup {
             main.post { callback(result) }
         }
     }
+
+    /** item9-f: record a keyboard-side lookup into the shared Wordbook, off
+     *  the main thread (Wordbook.recordLookup is SQLite I/O) but without
+     *  spinning up a second thread pool for it -- reuses this same
+     *  single-thread executor. Callers gate this on `!capabilities.privateMode`
+     *  themselves; this function has no opinion about that. */
+    fun recordAsync(context: Context, word: String) {
+        val appCtx = context.applicationContext ?: context
+        executor.execute { runCatching { Wordbook.recordLookup(appCtx, word) } }
+    }
 }

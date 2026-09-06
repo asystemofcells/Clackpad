@@ -1,0 +1,64 @@
+name: Deploy Studio to GitHub Pages
+
+# item10-l — publishes web-config's Studio/Classic-list-view configurator as
+# a GitHub Pages PROJECT page for this repo. This does NOT publish the whole
+# repo — scripts/build_studio.mjs assembles a small, self-contained `dist/`
+# (see that script's own header comment for why) and only `dist/` is
+# uploaded as the Pages artifact.
+#
+# DOMAIN: a project Pages site is served at `<pages-host>/<repo-name>` by
+# default (e.g. https://mbaliga.github.io/Clackpad/studio/studio.html), and
+# additionally at `<custom-domain>/<repo-name>` if — and only if — the
+# account's USER Pages site (the `<user>.github.io` repo) already has a
+# custom apex domain configured via ITS OWN CNAME/Pages settings. That
+# custom-domain routing is NOT something this workflow can set up: it lives
+# entirely in the OTHER repo's Pages configuration. This workflow enables
+# Pages here and publishes the artifact; whether it also answers at
+# asystemofcells.com/Clackpad (vs. asystemofcells.dev/Clackpad, vs. only the
+# github.io URL) depends on that other repo's settings, which nothing in
+# this repo can see or confirm. See STUDIO.md's "Publishing to Pages"
+# section for the open question this leaves.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'web-config/**'
+      - 'clackpad/app/src/main/assets/keyboard.html'
+      - 'scripts/build_studio.mjs'
+      - '.github/workflows/deploy-studio.yml'
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build dist/
+        run: node scripts/build_studio.mjs
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

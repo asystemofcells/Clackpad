@@ -105,6 +105,26 @@ interface NativeKeyboardListener {
      *  tab). Default-bodied so existing hosts/tests compiled before this
      *  method existed keep working unchanged. */
     fun onTokenLongPress(token: String) {}
+    /**
+     * item5-x2 — the ✓ "Local proofreading" chip at the trailing end of the
+     * suggestion strip was tapped. The host should read the field's text,
+     * run [VernacularGuard.deterministicProofread], and commit the result.
+     * Default-bodied for the same reason as [onTokenLongPress]: existing
+     * hosts/tests compiled before this method existed keep working.
+     */
+    fun onProofread() {}
+    /**
+     * item6-h — the full-width "Complete" chip was tapped (see
+     * [NativeKeyboardView.setPrimaryChip]). Deliberately NOT
+     * [onSuggestionPicked]: that method commits `"$word "` — the literal
+     * word "Complete" — which is exactly the bug this method exists to
+     * avoid. The host should fire its own AI-completion request and, on
+     * success, commit the continuation itself (mirrors keyboard.html's
+     * `requestComplete()`/`window.onAiComplete` pair, which never route
+     * through the ordinary suggestion-commit path either). Default-bodied
+     * for the same reason as [onProofread]/[onTokenLongPress].
+     */
+    fun onPrimaryChipTap() {}
     /** The function row's 'ctrl' modifier was armed and the next character key
      *  was tapped: [letter] is that key's lowercase letter. The host resolves
      *  it through the SAME ctrl_combos pref / built-in default table
@@ -126,6 +146,20 @@ interface NativeKeyboardListener {
      *  this is purely so the host can persist it to prefs (the view itself
      *  never writes SharedPreferences). */
     fun onOneHandChanged(mult: Int, side: String)
+    /**
+     * item8-e — a word was just closed by typing a breaking character:
+     * [word] is the word as tracked in [NativeKeyboardView.prefix] (always
+     * lowercase — see [WordPrefixRules.append]'s own kdoc), [breaker] is the
+     * character/string that closed it (a space, punctuation, or "\n" for
+     * Enter). Infrastructure for an autocorrect-on-word-boundary feature
+     * (out of THIS item's scope — see item8-e's own report for why
+     * onAutocorrectKeep/onAutocorrectAccept aren't added here speculatively);
+     * this hook alone is real and fired from both boards' commit paths.
+     * Default-bodied for the same reason as [onTokenLongPress]/[onProofread]/
+     * [onPrimaryChipTap]: existing implementors (including SettingsActivity's
+     * preview) compiled before this method existed keep working unchanged.
+     */
+    fun onWordFinalised(word: String, breaker: String) {}
 }
 
 /**
@@ -156,7 +190,17 @@ object WordPrefixRules {
     /** [ch] is the character exactly as it was committed (already cased by
      *  shift/caps-lock, or a long-press alt glyph); the caller has already
      *  decided this does NOT break the word (see [ch]'s `breaksWord` at the
-     *  call site) — this only ever runs for "keep building the same word". */
+     *  call site) — this only ever runs for "keep building the same word".
+     *
+     *  Lower-casing here is LOAD-BEARING (item8-a's root-cause fix — see this
+     *  class's own doc above) and must stay: [NativeKeyboardView] separately
+     *  tracks whether the word's first character was typed uppercase in its
+     *  own `prefixLeadCap` (item8-d) rather than by leaving a capital in
+     *  [prefix] itself. This is a DELIBERATE divergence from keyboard.html,
+     *  which drops the capital on autocorrect-accept the same way this
+     *  lower-casing would if nothing re-cased the result afterward — do not
+     *  "fix" this function back to preserving case without also removing
+     *  [NativeKeyboardView.prefixLeadCap] and its host-side re-casing. */
     fun append(prefix: String, ch: String): String = prefix + ch.lowercase()
 
     /** `[.!?]["')\]]?\s+\z` — matched against the FULL trailing text with a
@@ -292,6 +336,9 @@ class NativeKeyboardView @JvmOverloads constructor(
         const val SUGG_PAD_BOTTOM = 26f
         /** `.cprbn-sep{width:1px}`. */
         const val SUGG_SEP_W = 1f
+        /** item5-x2 — the ✓ proofread glyph's own drawn width (design units),
+         *  used only to size [NativeKeyboardView.proofreadRect]'s hit/draw box. */
+        const val PROOFREAD_GLYPH_W = 40f
         /** `applyMag`'s falloff radius floor (~4928): `Math.max(160, ...)`. */
         const val SUGG_MAG_R_FLOOR = 160f
         /** `applyMag`'s falloff radius (~4928): `strip.clientWidth*0.46`. */
@@ -354,7 +401,23 @@ class NativeKeyboardView @JvmOverloads constructor(
     private var shiftState = SHIFT_OFF
     private var lastShiftTapMs = 0L
     private var suggestions: List<String> = emptyList()
+    /** item5-d — the currently-displayed [flash] message, if any; drawn by
+     *  [drawSuggestionStrip] IN PLACE of the suggestions, mirroring
+     *  keyboard.html's `flashMsg()` (assets/keyboard.html ~14458-14466),
+     *  which clears the ribbon and shows one left-aligned line for 1800ms
+     *  before restoring it. Non-null exactly while a flash is showing. */
+    private var flashText: String? = null
+    private var flashRunnable: Runnable? = null
+    private val flashHandler = Handler(Looper.getMainLooper())
     private var prefix = ""
+    /** item8-d: [WordPrefixRules.append] always lowercases (load-bearing for
+     *  item8-a — see its own kdoc), so a word typed with an initial capital
+     *  ("Lond") is indistinguishable from "lond" by the time it reaches
+     *  [NativeSuggest]. This remembers whether the FIRST character of the
+     *  current word was typed uppercase, purely for the host to re-case
+     *  suggestions with (see [prefixLeadCap] and HorizKeebService's
+     *  onPrefixChanged) — cleared at every site that clears [prefix]. */
+    private var prefixLeadCap = false
     /** Last few committed characters, for sentence auto-capitalisation. Never
      *  read back from the field (that would be an IPC round trip per keystroke);
      *  the host re-syncs it on every field start. Bounded to [TAIL_MAX] rather
@@ -420,9 +483,47 @@ class NativeKeyboardView @JvmOverloads constructor(
     private var suggMag = 1f
     private var chinText: String? = null
     private var capsColor = Color.parseColor("#3DA5FF")
+    // ── item10-f: battery-lamp colours/thresholds (caps_mode=="battery") ───
+    // keyboard.html:4269-4272 — the SAME three-tier pick, in the SAME order
+    // (>= hi first, THEN <= lo, mid otherwise) as updateCapsBar().
+    private var battHighColor = Color.parseColor("#54E0B0")
+    private var battMidColor = Color.parseColor("#FFA43D")
+    private var battLowColor = Color.parseColor("#FF5C5C")
+    private var battHigh = 60
+    private var battLow = 25
 
     // ── skin + geometry ────────────────────────────────────────────────
     private var theme = SkinTheme()
+    /** Test seam only — item10-b's App Profiles override must be visible to
+     *  a test without duplicating [theme]'s own resolution logic. */
+    internal val glowColorForTest: Int get() = theme.glowColor
+    /** Test seam only — item10-f: stubs the battery percentage
+     *  [KeyLightFx.level] normally learns from the sticky
+     *  ACTION_BATTERY_CHANGED broadcast, without a test needing to simulate
+     *  one. */
+    internal fun setBatteryLevelForTest(level: Int) { keyLightFx.level = level }
+    /** Test seam only — the actual colour [currentCapsTabColor] resolves,
+     *  without a test needing to rasterise the caps tab and sample a pixel. */
+    internal val capsTabColorForTest: Int get() = currentCapsTabColor()
+
+    /**
+     * item10-f — keyboard.html:4265-4272's colour pick: in battery mode the
+     * lamp's colour follows the charge level (hi/mid/lo thresholds against
+     * [battHigh]/[battLow]), not the plain `caps_color`. Caps-LOCKED still
+     * wins outright ([capsColor]) — that state is a deliberate override
+     * signal from the user, not ambient status, and [capsMode]=="caps" (the
+     * non-battery mode) always uses [capsColor] regardless of lock state.
+     */
+    private fun currentCapsTabColor(): Int {
+        val level = keyLightFx.level
+        return if (capsMode == "battery" && shiftState != SHIFT_LOCKED && level >= 0) {
+            when {
+                level >= battHigh -> battHighColor
+                level <= battLow -> battLowColor
+                else -> battMidColor
+            }
+        } else capsColor
+    }
     private var geomInput = PortraitGeometryInput()
     private var geometry: PortraitGeometry = PortraitLayout.compute(geomInput)
     private val casePainter = CasePainter(context, theme)
@@ -436,6 +537,37 @@ class NativeKeyboardView @JvmOverloads constructor(
     private val spaceBarFx = SpaceBarFx()
     private var chinMode = "off"
     private var capsMode = "battery"
+    // ── item5-e: etched spacebar state glyphs (`.cpsp-status`) ────────────
+    /** `state_glyphs` pref — render nothing at all unless this is on. */
+    private var stateGlyphsOn = false
+    /** `vernacular_on` pref — the ✱ shows whenever this is not false, same
+     *  as keyboard.html's `updateSpaceGlyphs` (`vernacular_on!==false`). */
+    private var vernacularOnPref = true
+    /** The language pill's text — "EN·<CODE>" when `lang2` is LIVE, bare
+     *  "EN" when `lang2` is off but `lang2_last` remembers one, or null
+     *  when neither names a language at all. See [applyPrefs]'s read of it. */
+    private var spaceLangPillText: String? = null
+    /** item5-c's pause toggle result for the CURRENTLY FOCUSED app, pushed
+     *  by [HorizKeebService] via [setVernacularPaused] on every field start
+     *  and every pause/resume gesture — this view has no package-name
+     *  concept of its own. Dims the ✱ only; never affects the pull-well
+     *  glyph (see that function's own doc). */
+    private var vernacularPausedHere = false
+    // ── item5-x2: the "Local proofreading" ✓ chip ──────────────────────────
+    /** Whether the host currently wants the ✓ chip shown — it decides
+     *  `proofread_on` AND "does the field have text" AND "is ML Kit GenAI
+     *  grammar NOT already available" (the JS hides its own chip once
+     *  `CFG.aiAvailable`, mirrored here — see [setProofreadAvailable]). This
+     *  view tracks none of those inputs itself. */
+    private var showProofreadChip = false
+    /** item6-h — the "Complete" chip: when non-null, REPLACES the entire
+     *  suggestion strip (see [drawSuggestionStrip]'s own early-return chain)
+     *  with one full-width accent chip reading this text, exactly like
+     *  keyboard.html's `maybeCompleteChip()`/`.cpai-cmpl`. Set by
+     *  [setPrimaryChip]; the host decides when (see
+     *  `HorizKeebService.refreshCompleteChip`'s own doc) — this view has no
+     *  opinion about `ai_complete`/Private Mode/sensitive fields itself. */
+    private var primaryChip: String? = null
     /** `reduced_motion` pref OR'd with the live OS signal — same two inputs, same
      *  order, as [StrokeOrderView]'s own `still` and keyboard.html's `motionReduced()`. */
     private var reducedMotion = false
@@ -460,6 +592,13 @@ class NativeKeyboardView @JvmOverloads constructor(
     private val suggRects = ArrayList<RectF>(3)
     private val numRects = ArrayList<RectF>(10)
     private var pressedSugg = -1
+    /** item6-h — mirrors [pressedSugg]'s own "was the DOWN over this target"
+     *  bookkeeping, for the Complete chip: [suggestions] is typically EMPTY
+     *  exactly when the chip shows (that's its own gating condition — see
+     *  `HorizKeebService.refreshCompleteChip`), so [pressedSugg] alone would
+     *  never go `>= 0` and the ACTION_UP branch below would never even call
+     *  [onStripUp] for a chip tap. */
+    private var pressedPrimaryChip = false
 
     // ── ribbon background "lens" bitmap cache — see [ribbonLensBitmap];
     //    keyed by (widthPx, suggHPx, mag) exactly, since the bulge is always
@@ -475,6 +614,37 @@ class NativeKeyboardView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
     }
     private val ribbonFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** item5-d's flash line — `.cprbn-swipe-hint{font-size:24px;color:var(--dim);
+     *  opacity:.45}` as overridden inline by `flashMsg()` itself
+     *  (`font-size:28px`, left-aligned instead of centred) — see [flash]. */
+    private val flashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.LEFT
+        textSize = 28f
+        color = Color.parseColor("#8E89A8") // --dim
+        alpha = Math.round(0.45f * 255f)
+    }
+    // ── item5-e's etched spacebar status glyphs (`.cpsp-status`, keyboard.html
+    //    ~2460-2464) — see [drawSpaceStatusGlyphs]. ──
+    private val spaceStatusPillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.LEFT
+        textSize = 30f
+        letterSpacing = 0.10f
+        typeface = Typeface.create("sans-serif", Typeface.BOLD) // weight 600
+        color = Color.argb(Math.round(0.34f * 255f), 235, 235, 245) // rgba(235,235,245,.34)
+    }
+    private val spaceStatusStarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.LEFT
+        textSize = 34f
+    }
+    /** item5-x2's ✓ proofread chip — same legend colour/weight as the
+     *  suggestion strip's own non-primary items so it reads as PART of the
+     *  strip rather than a foreign control. */
+    private val proofreadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = 34f
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        color = Color.parseColor("#cfcdda")
+    }
     private val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -498,8 +668,19 @@ class NativeKeyboardView @JvmOverloads constructor(
      * where HorizKeebService lands every other setting change (there is no
      * SharedPreferences listener anywhere in that service — see its
      * onStartInputView comment).
+     *
+     * [glowOverride] — item10-b: the resolved App Profiles accent colour for
+     * the CURRENTLY FOCUSED app (HorizKeebService.appProfileColorFor), parsed
+     * to an Int ONCE by the caller — never re-read from `glow_color` here.
+     * `null` means "no override for this app" (or this view is the Settings
+     * live preview, which always passes null — a preview has no focused
+     * app). This is the SINGLE seam every glow-driven child reads through:
+     * [chinDotMatrix], [keyLightFx] (its own `key_light_color` fallback),
+     * [spaceBarFx], [functionRow] and [trackpad] all take the resolved
+     * colour as an explicit argument now instead of re-reading the pref, so
+     * none of them can disagree with the board about which app is focused.
      */
-    fun applyPrefs(p: SharedPreferences) {
+    fun applyPrefs(p: SharedPreferences, glowOverride: Int? = null) {
         val colorway = p.getString("colorway", "black") ?: "black"
         val fretColorway = p.getString("fret_colorway", "silver") ?: "silver"
         val keyStyle = KbConfig.keyStyle(p)
@@ -509,7 +690,8 @@ class NativeKeyboardView @JvmOverloads constructor(
         val glyphAlpha = p.getFloat("glyph_bright", 1.0f).coerceIn(0.3f, 1.0f)
         val altColorStr = p.getString("alt_color", "") ?: ""
         val altColor = if (altColorStr.isBlank()) null else parseColorOrNull(altColorStr)
-        val glowColor = parseColorOr(p.getString("glow_color", "#8E7BFF"), Color.parseColor("#8E7BFF"))
+        val glowColor = glowOverride
+            ?: parseColorOr(p.getString("glow_color", "#8E7BFF"), Color.parseColor("#8E7BFF"))
         val modTint = p.getBoolean("mod_tint", false)
         val iconGlow = p.getBoolean("icon_glow", true)
         // P4.2-equivalent reduced-motion signal: the manual pref ORed with the live
@@ -529,6 +711,11 @@ class NativeKeyboardView @JvmOverloads constructor(
         val railsOn = p.getBoolean("rails_on", false)
         val railShape = p.getString("rail_shape", "round") ?: "round"
         capsColor = parseColorOr(p.getString("caps_color", "#3DA5FF"), Color.parseColor("#3DA5FF"))
+        battHighColor = parseColorOr(p.getString("batt_high_color", "#54E0B0"), Color.parseColor("#54E0B0"))
+        battMidColor = parseColorOr(p.getString("batt_mid_color", "#FFA43D"), Color.parseColor("#FFA43D"))
+        battLowColor = parseColorOr(p.getString("batt_low_color", "#FF5C5C"), Color.parseColor("#FF5C5C"))
+        battHigh = p.getInt("batt_high", 60)
+        battLow = p.getInt("batt_low", 25)
         val proUnlocked = p.getBoolean("pro_unlocked", false)
 
         theme = SkinTheme(
@@ -536,6 +723,8 @@ class NativeKeyboardView @JvmOverloads constructor(
             capSize = capSize, glyphColor = glyphColor, glyphAlpha = glyphAlpha, altColor = altColor,
             glowColor = glowColor, modTint = modTint, iconGlow = iconGlow, rails = railsOn,
             railShape = railShape, capsColor = capsColor,
+            chinBg = p.getString("chin_bg", "") ?: "",
+            chinStickers = p.getString("chin_stickers", "[]") ?: "[]",
         )
         casePainter.setTheme(theme)
         keycapPainter.setTheme(theme)
@@ -550,6 +739,20 @@ class NativeKeyboardView @JvmOverloads constructor(
         longPressMs = KbConfig.longPressMs(p)
         dblTapMs = p.getInt("dbltap_ms", 300).coerceIn(120, 900)
         showAltGlyphs = p.getBoolean("os7_sym", true)
+        // item5-e — etched spacebar status glyphs. Content rules mirror
+        // keyboard.html's updateSpaceGlyphs(): render nothing unless
+        // state_glyphs===true; the language pill shows when lang2 is LIVE
+        // ("EN·<CODE>") or only a REMEMBERED lang2_last exists (bare "EN");
+        // the ✱ shows whenever vernacular_on is not false.
+        stateGlyphsOn = p.getBoolean("state_glyphs", false)
+        vernacularOnPref = p.getBoolean("vernacular_on", true)
+        val lang2 = p.getString("lang2", "off") ?: "off"
+        val lang2Last = p.getString("lang2_last", "off") ?: "off"
+        spaceLangPillText = when {
+            lang2 != "off" -> "EN·${lang2.uppercase()}"
+            lang2Last != "off" -> "EN"
+            else -> null
+        }
         suggSizeVal = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
         suggMag = p.getFloat("sugg_mag", 1.0f).coerceIn(0f, 1.6f)
         chinText = (p.getString("chin_text", "") ?: "").takeIf { it.isNotBlank() }
@@ -560,6 +763,12 @@ class NativeKeyboardView @JvmOverloads constructor(
         chinDotMatrix.configure(chinMode, chinText ?: "", glowColor, chinHVal, reducedMotion)
         val oneHandMultPref = p.getInt("one_hand_mult", 0).let { if (it == 2 || it == 3 || it == 4) it else 0 }
         val oneHandSidePref = if (p.getString("one_hand_side", "right") == "left") "left" else "right"
+        // item10-x1: this was declared and checked (handleOneHandSwipe's first
+        // line) but never assigned anywhere, so the row-swipe toggle attached
+        // in init{} via onRowSwipe could never fire. Portrait-only (see
+        // NativeLandscapeKeyboardView.applyPrefs, which has no one-hand
+        // handling at all — the Settings hint should say so).
+        oneHandGesture = p.getBoolean("one_hand_gesture", false)
 
         geomInput = PortraitGeometryInput(
             keyStyle = keyStyle,
@@ -598,7 +807,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         )
 
         functionRow.applyPrefs(p)
-        trackpad.applyPrefs(p)
+        trackpad.applyPrefs(p, glowOverride)
 
         relayout()
     }
@@ -646,6 +855,16 @@ class NativeKeyboardView @JvmOverloads constructor(
         pushFunctionRowGeometry()
     }
 
+    /** item7-c(3)/item7-x-a11y: pushed by HorizKeebService.pushScreenReader()
+     *  alongside its existing `jsCall("setScreenReader", …)`, the same way
+     *  [pushFunctionRowGeometry] is pushed — this view has no SharedPreferences
+     *  key of its own for it (screen-reader state comes from
+     *  AccessibilityManager, not a stored pref) so it can't just be read in
+     *  [applyPrefs]. */
+    fun setScreenReader(on: Boolean) {
+        trackpad.screenReaderOn = on
+    }
+
     private fun pushFunctionRowSkin() {
         functionRow.setSkin(casePainter.stripIconColor(), casePainter.stripSeparatorColor(), theme.glowColor, theme.iconGlow)
     }
@@ -678,6 +897,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      */
     fun onFieldStart() {
         prefix = ""
+        prefixLeadCap = false
         lastWord = ""
         tail = ""
         suggestions = emptyList()
@@ -701,6 +921,78 @@ class NativeKeyboardView @JvmOverloads constructor(
     fun setSuggestions(words: List<String>) {
         suggestions = words.take(3)
         updateSuggestionLayout()
+        invalidate()
+    }
+
+    /**
+     * item5-d — the native port of keyboard.html's `flashMsg(msg)`: replaces
+     * the suggestion strip with one message line for [ms] (default 1800, the
+     * same duration the JS uses), then restores whatever [suggestions]
+     * already holds. Used today by the spacebar pause-vernacular toggle
+     * (item5-c); a general-purpose channel any future caller can reuse
+     * instead of a Toast, which is the wrong surface for anything tied to a
+     * spacebar gesture the user is mid-interaction with.
+     *
+     * Does NOT touch [suggestions] itself — when the flash clears,
+     * whatever the last [setSuggestions] call left in place reappears
+     * unchanged, exactly like the JS's `setTimeout(refreshSugg,1800)`.
+     */
+    /**
+     * item5-e/item5-c — tells this view whether vernacular learning is
+     * currently paused for the FOCUSED app, so the etched ✱ can dim
+     * ([drawSpaceStatusGlyphs]). Called by [HorizKeebService] on every
+     * field start (bind) and every pause/resume gesture; this view has no
+     * package-name concept of its own to compute it from.
+     */
+    fun setVernacularPaused(paused: Boolean) {
+        if (vernacularPausedHere == paused) return
+        vernacularPausedHere = paused
+        invalidate()
+    }
+
+    /** item5-x2 — show or hide the trailing-end ✓ proofread chip. See
+     *  [showProofreadChip]'s own doc for what decides this on the host side. */
+    fun setProofreadAvailable(show: Boolean) {
+        if (showProofreadChip == show) return
+        showProofreadChip = show
+        invalidate()
+    }
+
+    /** item6-h — show (non-null) or hide (`null`) the full-width "Complete"
+     *  chip. See [primaryChip]'s own doc. */
+    fun setPrimaryChip(text: String?) {
+        if (primaryChip == text) return
+        primaryChip = text
+        invalidate()
+    }
+
+    /** Whether the Complete chip is currently showing — the host reads this
+     *  to keep it and the (differently-positioned, but same strip) ✓
+     *  proofread chip from ever being offered at once (see
+     *  `HorizKeebService.refreshProofreadChip`'s own doc). */
+    fun hasPrimaryChip(): Boolean = primaryChip != null
+
+    /** The ✓ chip's hit/draw box — a fixed-width zone at the trailing
+     *  (right) end of the suggestion band, deliberately NOT part of
+     *  [suggRects]/[updateSuggestionLayout]'s dock-magnify centring (that
+     *  layout is keyed off the PRIMARY suggestion's centre; folding a 4th,
+     *  always-present item into it would shift every suggestion's position
+     *  whenever the chip toggles on/off). Same band metrics
+     *  ([suggAt]/[onStripUp]) otherwise — width chosen to match a single
+     *  suggestion item's typical padding ([SUGG_PAD_X] each side around one
+     *  glyph). */
+    private fun proofreadRect(): RectF? {
+        if (!showProofreadChip || geometry.suggH <= 0) return null
+        val w = 2 * SUGG_PAD_X + PROOFREAD_GLYPH_W
+        return RectF(geometry.kbw - w, 0f, geometry.kbw.toFloat(), geometry.suggH.toFloat())
+    }
+
+    fun flash(text: String, ms: Long = 1800) {
+        flashText = text
+        flashRunnable?.let { flashHandler.removeCallbacks(it) }
+        val r = Runnable { flashText = null; invalidate() }
+        flashRunnable = r
+        flashHandler.postDelayed(r, ms)
         invalidate()
     }
 
@@ -801,7 +1093,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      * position — see HorizKeebService.hostSyncContext()'s own doc.
      */
     fun onCursorMovedExternally() {
-        if (prefix.isNotEmpty()) { prefix = ""; listener?.onPrefixChanged("") }
+        if (prefix.isNotEmpty()) { prefix = ""; prefixLeadCap = false; listener?.onPrefixChanged("") }
         invalidate()
     }
 
@@ -835,9 +1127,12 @@ class NativeKeyboardView @JvmOverloads constructor(
             MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         )
         if (editOverlayVisible) {
+            // item7-d/item7-a: covers the WHOLE board (scrim + bottom sheet),
+            // not just a wrap-content strip below the function row — EXACTLY
+            // boardW x h, the same full size this view itself just measured.
             editOverlay.measure(
                 MeasureSpec.makeMeasureSpec(boardW, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
             )
         }
     }
@@ -853,9 +1148,10 @@ class NativeKeyboardView @JvmOverloads constructor(
         val funcTop = Math.round(geometry.funcY * scale)
         functionRow.layout(left, funcTop, left + boardW, funcTop + functionRow.measuredHeight)
         if (editOverlayVisible) {
-            val top = funcTop + functionRow.measuredHeight
-            val bottom = minOf(height, top + editOverlay.measuredHeight)
-            editOverlay.layout(left, top, left + boardW, bottom)
+            // item7-d/item7-a: from the very top of the board (0) to this
+            // view's own bottom — the scrim covers everything, including the
+            // strip/function row, with only the bottom-sheet portion opaque.
+            editOverlay.layout(left, 0, left + boardW, editOverlay.measuredHeight)
         }
     }
 
@@ -1003,7 +1299,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
 
         casePainter.drawBoard(canvas, g)
-        if (!symLayer && suggestions.isNotEmpty() && g.suggH > 0) drawSuggestionRibbonBg(canvas, g) else casePainter.drawRibbonBg(canvas, g)
+        if (!symLayer && (suggestions.isNotEmpty() || flashText != null) && g.suggH > 0) drawSuggestionRibbonBg(canvas, g) else casePainter.drawRibbonBg(canvas, g)
         casePainter.drawFunctionStripBg(canvas, g)
         casePainter.drawFrets(canvas, g)
         // A dot-matrix chin mode replaces the engraved-text chin outright (and,
@@ -1015,10 +1311,17 @@ class NativeKeyboardView @JvmOverloads constructor(
                 chinDotMatrix.setWord(prefix, lastWord)
                 chinDotMatrix.draw(canvas, chinRect, scale, nowMs)
             }
+        } else {
+            // item3-e: `chinDecoEl` is appended to the host AFTER the chin element and
+            // its engraved label (renderChinStickers, keyboard.html:10974-10985), so
+            // stickers paint on top of both — and only when a dot-matrix mode isn't
+            // already owning the band (ChinDotMatrix's own doc: it owns the whole band).
+            casePainter.drawChinStickers(canvas, g)
         }
 
         if (g.suggH > 0) {
             if (symLayer) drawNumberStrip(canvas, g) else drawSuggestionStrip(canvas, g)
+            if (!symLayer) drawProofreadChip(canvas)
         }
 
         for ((i, k) in keys.withIndex()) drawKey(canvas, k, isKeyPressed(i), nowMs)
@@ -1035,12 +1338,13 @@ class NativeKeyboardView @JvmOverloads constructor(
             // `cpcapspulse` (CFG.capsMode=="battery", charging, motion not reduced) —
             // a brightness multiplier over the whole tab; see [KeyLightFx.capsPulseBrightness].
             val pulse = if (capsMode == "battery") keyLightFx.capsPulseBrightness(nowMs) else 1f
+            val tabColor = currentCapsTabColor()
             if (pulse != 1f) {
                 val layer = canvas.saveLayer(r, brightnessLayerPaint(pulse))
-                keycapPainter.drawCapsTab(canvas, r, shiftState == SHIFT_LOCKED, capsColor)
+                keycapPainter.drawCapsTab(canvas, r, shiftState == SHIFT_LOCKED, tabColor)
                 canvas.restoreToCount(layer)
             } else {
-                keycapPainter.drawCapsTab(canvas, r, shiftState == SHIFT_LOCKED, capsColor)
+                keycapPainter.drawCapsTab(canvas, r, shiftState == SHIFT_LOCKED, tabColor)
             }
         }
 
@@ -1106,6 +1410,7 @@ class NativeKeyboardView @JvmOverloads constructor(
             canvas.translate(offset.x * scale, offset.y * scale)
             keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, modTintFilter)
             spaceBarFx.drawOver(canvas, r, scale, nowMs)
+            if (stateGlyphsOn) drawSpaceStatusGlyphs(canvas, r)
             canvas.restore()
             return
         }
@@ -1141,6 +1446,8 @@ class NativeKeyboardView @JvmOverloads constructor(
      * (canvas is only translated in [onDraw], never globally scaled).
      */
     private fun drawSuggestionStrip(canvas: Canvas, g: PortraitGeometry) {
+        flashText?.let { msg -> drawFlashLine(canvas, g, msg); return }
+        primaryChip?.let { text -> drawPrimaryChip(canvas, g, text); return }
         if (suggestions.isEmpty() || suggRects.isEmpty()) return
         canvas.save()
         canvas.scale(scale, scale)
@@ -1185,6 +1492,109 @@ class NativeKeyboardView @JvmOverloads constructor(
             canvas.restore()
         }
         ribbonPaint.clearShadowLayer()
+        canvas.restore()
+    }
+
+    /** item5-d — one left-aligned line replacing the whole strip, per
+     *  keyboard.html's `flashMsg()` (see [flash]'s own doc for the exact
+     *  source lines). [ellipsize] reuses the same suggestion-strip padding
+     *  ([SUGG_PAD_X]) so a long message truncates the same way an
+     *  overlong suggestion word already does. */
+    private fun drawFlashLine(canvas: Canvas, g: PortraitGeometry, msg: String) {
+        canvas.save()
+        canvas.scale(scale, scale)
+        val fm = flashPaint.fontMetrics
+        val y = g.suggH / 2f - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(ellipsize(msg, g.kbw - 2 * SUGG_PAD_X, flashPaint), SUGG_PAD_X, y, flashPaint)
+        canvas.restore()
+    }
+
+    /** item6-h — `.cpai-cmpl`/`.cprbn-item.primary` (keyboard.html's
+     *  `maybeCompleteChip()`, ~7755-7767): a full-width accent chip
+     *  replacing every ordinary suggestion, same theme colour the primary
+     *  suggestion item itself takes ([drawSuggestionStrip]'s own
+     *  `theme.glowColor` use). [primaryChipRect] gives [onStripUp] the
+     *  identical box to hit-test against. */
+    private fun drawPrimaryChip(canvas: Canvas, g: PortraitGeometry, text: String) {
+        canvas.save()
+        canvas.scale(scale, scale)
+        ribbonFillPaint.color = theme.glowColor or (0xFF shl 24)
+        canvas.drawRect(0f, 0f, g.kbw.toFloat(), g.suggH.toFloat(), ribbonFillPaint)
+        ribbonPaint.clearShadowLayer()
+        ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        ribbonPaint.textSize = SUGG_FONT_PX * suggSizeVal
+        ribbonPaint.color = Color.WHITE
+        ribbonPaint.alpha = 255
+        val prevAlign = ribbonPaint.textAlign
+        ribbonPaint.textAlign = Paint.Align.CENTER
+        val fm = ribbonPaint.fontMetrics
+        canvas.drawText(text, g.kbw / 2f, g.suggH / 2f - (fm.ascent + fm.descent) / 2f, ribbonPaint)
+        ribbonPaint.textAlign = prevAlign
+        canvas.restore()
+    }
+
+    /** The Complete chip's hit/draw box — the WHOLE strip, unlike
+     *  [proofreadRect]'s small trailing zone, since [drawPrimaryChip] fills
+     *  it entirely. `null` when [primaryChip] isn't set. Same no-arg
+     *  convention as [proofreadRect] (reads [geometry] directly) so
+     *  [onStripUp] can call it exactly the same way. */
+    private fun primaryChipRect(): RectF? {
+        if (primaryChip == null || geometry.suggH <= 0) return null
+        return RectF(0f, 0f, geometry.kbw.toFloat(), geometry.suggH.toFloat())
+    }
+
+    /**
+     * item5-e — `.cpsp-status` (keyboard.html ~2460-2464): absolutely
+     * positioned over the WHOLE cap, flex-centred, gap 30 design units,
+     * pointer-events none (there is nothing to hit-test here — this is
+     * pure paint). [r] is the cap's rest-position rect in DESIGN units,
+     * same convention every other per-key painter here uses, so this wraps
+     * its own `canvas.scale(scale,scale)` rather than assuming the caller
+     * already did (drawKey does not — see its own coordinate note).
+     *
+     * Content: the language pill (`spaceLangPillText`, see [applyPrefs])
+     * when set, then the ✱ (`vernacularOnPref`) — `.vern.on{color:var(--v);
+     * opacity:.8}` / `.vern.paused{opacity:.28}`: only the ALPHA changes
+     * between on/paused, never the colour. The pull-WELL glyph
+     * ([spaceWellGlyph]) is a completely separate element and must stay
+     * solid white regardless of this state — see that function's own doc.
+     */
+    private fun drawSpaceStatusGlyphs(canvas: Canvas, r: RectF) {
+        val pillText = spaceLangPillText
+        if (pillText == null && !vernacularOnPref) return
+        canvas.save()
+        canvas.scale(scale, scale)
+
+        spaceStatusStarPaint.color = theme.glowColor or (0xFF shl 24) // var(--v)
+        spaceStatusStarPaint.alpha = Math.round((if (vernacularPausedHere) 0.28f else 0.8f) * 255f)
+
+        val pillW = if (pillText != null) spaceStatusPillPaint.measureText(pillText) else 0f
+        val starW = if (vernacularOnPref) spaceStatusStarPaint.measureText("✱") else 0f
+        val gap = if (pillText != null && vernacularOnPref) 30f else 0f
+        var x = r.centerX() - (pillW + gap + starW) / 2f
+        val cy = r.centerY()
+        if (pillText != null) {
+            val fm = spaceStatusPillPaint.fontMetrics
+            canvas.drawText(pillText, x, cy - (fm.ascent + fm.descent) / 2f, spaceStatusPillPaint)
+            x += pillW + gap
+        }
+        if (vernacularOnPref) {
+            val fm = spaceStatusStarPaint.fontMetrics
+            canvas.drawText("✱", x, cy - (fm.ascent + fm.descent) / 2f, spaceStatusStarPaint)
+        }
+        canvas.restore()
+    }
+
+    /** item5-x2 — draws the ✓ into [proofreadRect]'s box, when present.
+     *  Called unconditionally from [onDraw] regardless of the sym layer or
+     *  suggestion state — [proofreadRect] itself returns null when there is
+     *  nothing to draw. */
+    private fun drawProofreadChip(canvas: Canvas) {
+        val box = proofreadRect() ?: return
+        canvas.save()
+        canvas.scale(scale, scale)
+        val fm = proofreadPaint.fontMetrics
+        canvas.drawText("✓", box.centerX(), box.centerY() - (fm.ascent + fm.descent) / 2f, proofreadPaint)
         canvas.restore()
     }
 
@@ -1365,8 +1775,17 @@ class NativeKeyboardView @JvmOverloads constructor(
      * reports intent via [listener].
      */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        val result = gestureAdapter.onTouchEvent(ev) { _, _ -> false }
-        dispatchGestureEvents(result.gestures)
+        // item7-d(4): NOT in the original spec, but a two/three-finger swipe
+        // mapped to delete-word/undo/etc. must not fire THROUGH the edit
+        // overlay's scrim/sheet — cancel any gesture already in flight the
+        // moment the overlay opens, and don't feed it any more events while
+        // it's up (mirrors the JS scrim's own event.stopPropagation()).
+        if (editOverlayVisible) {
+            gestureAdapter.reset()
+        } else {
+            val result = gestureAdapter.onTouchEvent(ev) { _, _ -> false }
+            dispatchGestureEvents(result.gestures)
+        }
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> multiTouchActive = false
             MotionEvent.ACTION_POINTER_DOWN -> if (ev.pointerCount >= 2 && !multiTouchActive) {
@@ -1444,7 +1863,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                 val id = event.getPointerId(pi)
                 val uxd = toDesignX(event.getX(pi)); val uyd = toDesignY(event.getY(pi))
                 if (id == railPointerId) { onRailUp(); return true }
-                if (pressedSugg >= 0 && event.actionMasked == MotionEvent.ACTION_UP) {
+                if ((pressedSugg >= 0 || pressedPrimaryChip) && event.actionMasked == MotionEvent.ACTION_UP) {
                     onStripUp(uxd, uyd)
                 }
                 // Decoupled from pointerKeys/fireKey below on purpose: a big enough
@@ -1473,6 +1892,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                 cancelAllHolds()
                 pointerKeys.clear()
                 pressedSugg = -1
+                pressedPrimaryChip = false
                 popupKey = null
                 if (railPointerId >= 0) { handler.removeCallbacks(railLongPressRunnable); railPointerId = -1 }
                 invalidate()
@@ -1499,11 +1919,27 @@ class NativeKeyboardView @JvmOverloads constructor(
             if (ni >= 0) { listener?.onFeedback("key"); commit(NUM_STRIP[ni], breaksWord = false, digit = true) }
             return
         }
+        if (primaryChipRect()?.contains(xd, yd) == true) { pressedPrimaryChip = true; return }
         val si = suggAt(xd, yd)
         if (si >= 0 && suggestions.getOrNull(si) != null) { pressedSugg = si; invalidate() }
     }
 
     private fun onStripUp(xd: Float, yd: Float) {
+        // item6-h — checked FIRST: the Complete chip fills the whole strip,
+        // so any tap that lands here (while it's showing) is the chip, never
+        // a suggestion/proofread tap. It does NOT route through
+        // onSuggestionPicked (that commits "$word " — see
+        // NativeKeyboardListener.onPrimaryChipTap's own doc for why this
+        // needs its own tap route).
+        if (pressedPrimaryChip) {
+            pressedPrimaryChip = false
+            primaryChipRect()?.let { box ->
+                if (box.contains(xd, yd)) { listener?.onFeedback("suggest"); listener?.onPrimaryChipTap(); return }
+            }
+        }
+        proofreadRect()?.let { box ->
+            if (box.contains(xd, yd)) { listener?.onFeedback("suggest"); listener?.onProofread(); return }
+        }
         val si = suggAt(xd, yd)
         val word = if (si >= 0 && si == pressedSugg) suggestions.getOrNull(si) else null
         pressedSugg = -1
@@ -1512,6 +1948,7 @@ class NativeKeyboardView @JvmOverloads constructor(
             listener?.onSuggestionPicked(word, prefix)
             if (prefix.isNotEmpty()) lastWord = prefix
             prefix = ""
+            prefixLeadCap = false
             tail = " "
             if (shiftState != SHIFT_LOCKED) shiftState = SHIFT_OFF
             listener?.onPrefixChanged("")
@@ -1648,8 +2085,11 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // other word-close site (see [fixLoneI]).
                 fixLoneI()
                 listener?.onEnter()
-                if (prefix.isNotEmpty()) lastWord = prefix
-                prefix = ""; tail = "\n"
+                if (prefix.isNotEmpty()) {
+                    lastWord = prefix
+                    listener?.onWordFinalised(prefix, "\n")   // item8-e
+                }
+                prefix = ""; prefixLeadCap = false; tail = "\n"
                 autoCapFromTail()
                 listener?.onPrefixChanged("")
             }
@@ -1731,9 +2171,16 @@ class NativeKeyboardView @JvmOverloads constructor(
             // Keep the just-finished word as the chin's "word" mode fallback
             // (keyboard.html's `chinLastWord` — see [lastWord]'s own doc) BEFORE
             // it's cleared below.
-            if (prefix.isNotEmpty()) { lastWord = prefix; prefix = ""; listener?.onPrefixChanged("") }
+            if (prefix.isNotEmpty()) {
+                lastWord = prefix
+                listener?.onWordFinalised(prefix, ch)   // item8-e
+                prefix = ""; prefixLeadCap = false
+                listener?.onPrefixChanged("")
+            }
             autoCapFromTail()
         } else {
+            // item8-d: capture BEFORE WordPrefixRules.append lowercases ch.
+            if (prefix.isEmpty() && ch.isNotEmpty() && ch.first().isUpperCase()) prefixLeadCap = true
             prefix = WordPrefixRules.append(prefix, ch)
             lastWord = prefix
             listener?.onPrefixChanged(prefix)
@@ -1741,10 +2188,17 @@ class NativeKeyboardView @JvmOverloads constructor(
         invalidate()
     }
 
+    /** item8-d: whether the word currently in [prefix] started with a typed
+     *  capital — see [prefixLeadCap]'s own field doc. HorizKeebService reads
+     *  this on the main thread BEFORE handing the (always-lowercase) prefix
+     *  off to the background suggest executor, then re-cases the returned
+     *  list — never read from a background thread. */
+    fun prefixLeadCap(): Boolean = prefixLeadCap
+
     private fun noteBackspace() {
         if (prefix.isNotEmpty()) {
             prefix = prefix.dropLast(1)
-            if (prefix.isNotEmpty()) lastWord = prefix
+            if (prefix.isNotEmpty()) lastWord = prefix else prefixLeadCap = false
             listener?.onPrefixChanged(prefix)
         }
         if (tail.isNotEmpty()) tail = tail.dropLast(1)
@@ -1904,6 +2358,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         editOverlayVisible = true
         editOverlay.visibility = View.VISIBLE
         editOverlay.reset()
+        gestureAdapter.reset()   // item7-d(4): cancel anything already in flight
         requestLayout()
         invalidate()
     }
@@ -1912,6 +2367,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         if (!editOverlayVisible) return
         editOverlayVisible = false
         editOverlay.visibility = View.GONE
+        editOverlay.reset()   // item7-d(3): never leak selectMode/unit/scroll into the next opening
         requestLayout()
         invalidate()
     }
@@ -1964,6 +2420,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         railPointerId = -1
         boardClock.stop()
         keyLightFx.detach(context)
+        flashRunnable?.let { flashHandler.removeCallbacks(it) }
         super.onDetachedFromWindow()
     }
 

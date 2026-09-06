@@ -1,8 +1,12 @@
 package xyz.mdhv.clackpad
 
+import android.content.res.AssetManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,12 +69,106 @@ class ToolsTabStickersRenderTest {
             "default_bao_00-originals_02-thumbsup.png",
             "default_bao_00-originals_01-wave-hello.png",
         )
+
+        /** ~12 real shipped PNGs, deliberately mixing Bao and Fauna, bundled as test
+         *  resources (`src/test/resources/stickers_real/`) under their real
+         *  [DefaultStickers.destName] names. */
+        val REAL_SAMPLE_RESOURCES = listOf(
+            "default_bao_00-originals_02-victory.png",
+            "default_bao_01-core-emotions_01-delighted-grin.png",
+            "default_bao_01-core-emotions_16-exhausted.png",
+            "default_bao_02-conversation_11-shh.png",
+            "default_bao_03-affection-support_13-peace.png",
+            "default_bao_04-everyday-life_09-dancing.png",
+            "default_fauna_01-leaf-footed-bug.png",
+            "default_fauna_03-lanternfly.png",
+            "default_fauna_06-shield-bug.png",
+            "default_fauna_08-pink-frog.png",
+            "default_fauna_09-bird-of-paradise.png",
+            "default_fauna_10-deep-sea-drifter.png",
+        )
+
+        /** Same recursive walk as [DefaultStickers]'s private `listAssetsRecursively`,
+         *  restricted to `.png` leaves — duplicated rather than exposed, since that
+         *  function is `private` and this is a test-only concern. */
+        private fun listPngsRecursively(assets: AssetManager, assetDir: String): List<String> {
+            val out = mutableListOf<String>()
+            fun walk(dir: String) {
+                val names = assets.list(dir)?.sorted() ?: return
+                for (name in names) {
+                    val childPath = if (dir.isEmpty()) name else "$dir/$name"
+                    val grandchildren = assets.list(childPath)
+                    val isDir = !name.contains('.') && !grandchildren.isNullOrEmpty()
+                    if (isDir) {
+                        walk(childPath)
+                    } else if (name.endsWith(".png")) {
+                        out += childPath.removePrefix("$assetDir/")
+                    }
+                }
+            }
+            walk(assetDir)
+            return out
+        }
+
+        /** Max of the alpha->[threshold] content bbox's width/height, in [pixels] (ARGB_8888,
+         *  row-major, [w]x[h]) — 0 if every pixel is at or below [threshold]. */
+        private fun maxAlphaContentExtent(pixels: IntArray, w: Int, h: Int, threshold: Int): Int {
+            var minX = w; var maxX = -1; var minY = h; var maxY = -1
+            for (y in 0 until h) {
+                val row = y * w
+                for (x in 0 until w) {
+                    val a = (pixels[row + x] ushr 24) and 0xFF
+                    if (a > threshold) {
+                        if (x < minX) minX = x
+                        if (x > maxX) maxX = x
+                        if (y < minY) minY = y
+                        if (y > maxY) maxY = y
+                    }
+                }
+            }
+            if (maxX < 0) return 0
+            return maxOf(maxX - minX + 1, maxY - minY + 1)
+        }
+
+        /** Size (px) of the largest 4-connected component of alpha->[threshold] pixels in
+         *  [pixels] EXCLUDING the single largest one — i.e. the biggest stray fragment, 0 if
+         *  there's at most one component at all. Plain iterative flood fill (no scipy on the
+         *  JVM) over an explicit int-stack, sized for the worst case (every pixel queued once). */
+        private fun biggestDisjointComponentPx(pixels: IntArray, w: Int, h: Int, threshold: Int): Int {
+            val mask = BooleanArray(w * h) { (pixels[it] ushr 24) and 0xFF > threshold }
+            val visited = BooleanArray(w * h)
+            val stack = IntArray(w * h)
+            val sizes = mutableListOf<Int>()
+            for (start in 0 until w * h) {
+                if (!mask[start] || visited[start]) continue
+                var sp = 0
+                stack[sp++] = start
+                visited[start] = true
+                var size = 0
+                while (sp > 0) {
+                    val idx = stack[--sp]
+                    size++
+                    val x = idx % w
+                    val y = idx / w
+                    if (x > 0) { val n = idx - 1; if (mask[n] && !visited[n]) { visited[n] = true; stack[sp++] = n } }
+                    if (x < w - 1) { val n = idx + 1; if (mask[n] && !visited[n]) { visited[n] = true; stack[sp++] = n } }
+                    if (y > 0) { val n = idx - w; if (mask[n] && !visited[n]) { visited[n] = true; stack[sp++] = n } }
+                    if (y < h - 1) { val n = idx + w; if (mask[n] && !visited[n]) { visited[n] = true; stack[sp++] = n } }
+                }
+                sizes += size
+            }
+            if (sizes.size <= 1) return 0
+            sizes.sortDescending()
+            return sizes[1]
+        }
     }
 
     /** A fake [ToolsHost] with no real behaviour beyond [stickerList] and
      *  [capabilities] — this test never asserts on [insertSticker]/[vibrate]
-     *  calls, it only needs the tab to draw without throwing. */
-    private fun fakeHost(): ToolsHost = object : ToolsHost {
+     *  calls, it only needs the tab to draw without throwing. [names]
+     *  defaults to [SAMPLE_STICKER_NAMES] (the placeholder-only render); the
+     *  real-artwork render passes [REAL_SAMPLE_RESOURCES] instead. */
+    private fun fakeHost(names: List<String> = SAMPLE_STICKER_NAMES): ToolsHost = object : ToolsHost {
         override fun commitText(text: String) {}
         override fun commitPastedText(text: String) {}
         override fun vibrate(type: String) {}
@@ -89,7 +187,7 @@ class ToolsTabStickersRenderTest {
         override fun gifSearchOnline(query: String) {}
         override fun insertGifOnline(url: String) {}
         override fun stickerList(): String =
-            org.json.JSONArray(SAMPLE_STICKER_NAMES).toString()
+            org.json.JSONArray(names).toString()
         override fun insertSticker(name: String) {}
         override fun saveStickerPng(bytes: ByteArray): String = ""
         override fun insertSignaturePng(bytes: ByteArray) {}
@@ -113,6 +211,7 @@ class ToolsTabStickersRenderTest {
         override fun setFloatPreset(i: Int) {}
         override fun setOneHand(mult: Int, side: String) {}
         override fun setDictLang(v: String) {}
+        override fun dictLang(): String = "en"
         override fun lastLang2(): String = ""
         override fun setLang2(v: String) {}
         override val capabilities: ToolsCapabilities = ToolsCapabilities(
@@ -158,6 +257,113 @@ class ToolsTabStickersRenderTest {
             panel.draw(canvas)
 
             File(outDir, "tab_sticker.png").outputStream().use { out ->
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        } finally {
+            NativeToolsPanel.unregisterTab(ToolsTabStickers.ID)
+        }
+    }
+
+    /**
+     * item4-g (asset-level guard): the tab-rendering test above never decodes
+     * real sticker artwork (every cell falls back to a placeholder, by
+     * design — see the class doc), so an asset-level defect like item4-a's
+     * neighbour fragments or item4-b's scale mismatch is invisible to CI.
+     * This test decodes every real PNG bundled under `default_stickers/`
+     * (the merged `stickers/android-assets/` sourceSet — see
+     * build.gradle.kts:70) via the real [android.content.res.AssetManager]
+     * and asserts, per file: (a) it's 512x512, (b) its alpha>8 content bbox's
+     * longer side sits within `[TARGET-24, TARGET+2]` of the unified
+     * TARGET=480 scale (item4-b), and (c) it has no connected component of
+     * alpha>16 pixels that is both >=300px and disjoint from the largest
+     * component (item4-a's stray-fragment guard) — found with a plain
+     * iterative 4-connected flood fill over a [BooleanArray] (no scipy on
+     * the JVM; at 512x512 x ~115 files this runs in well under a second).
+     *
+     * Deliberately NOT gated on `-Dskinparity`: unlike the pixel-diff render
+     * tests, this is a correctness assertion — the whole point is that a
+     * future re-cut that reintroduces either defect fails the *normal* unit
+     * test run, not just an opt-in visual-parity pass.
+     */
+    @Test
+    fun `every bundled sticker PNG is 512x512, unified-scale, and free of neighbour fragments`() {
+        val context = RuntimeEnvironment.getApplication()
+        val assetPaths = listPngsRecursively(context.assets, "default_stickers")
+        assertTrue("expected the bundled default_stickers pack to contain PNGs", assetPaths.isNotEmpty())
+
+        for (path in assetPaths) {
+            val bmp = context.assets.open("default_stickers/$path").use { BitmapFactory.decodeStream(it) }
+            requireNotNull(bmp) { "failed to decode default_stickers/$path" }
+
+            assertEquals("$path: width", 512, bmp.width)
+            assertEquals("$path: height", 512, bmp.height)
+
+            val pixels = IntArray(bmp.width * bmp.height)
+            bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+
+            val extent = maxAlphaContentExtent(pixels, bmp.width, bmp.height, threshold = 8)
+            assertTrue(
+                "$path: content extent $extent px is outside [456,482] (TARGET=480)",
+                extent in 456..482,
+            )
+
+            val strayPx = biggestDisjointComponentPx(pixels, bmp.width, bmp.height, threshold = 16)
+            assertTrue(
+                "$path: has a $strayPx px fragment disjoint from the main artwork (item4-a regression)",
+                strayPx < 300,
+            )
+        }
+    }
+
+    /**
+     * item4-g (visual guard): the placeholder-only render above can't show a
+     * PNG-level defect either. This copies [REAL_SAMPLE_RESOURCES] — real
+     * shipped PNGs bundled as test resources under
+     * `src/test/resources/stickers_real/`, deliberately mixing Bao and
+     * Fauna — into `context.filesDir/stickers/` under their real
+     * [DefaultStickers.destName] names, then renders the same tab through
+     * [NativeToolsPanel] (this time with real bitmaps decoding, not
+     * placeholders) to `tab_sticker_real.png` next to `tab_sticker.png`, so
+     * both packs' cells can be eyeballed side by side at their true scale.
+     */
+    @Test
+    fun `render the sticker tab grid with real bundled artwork`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+
+        val outDir = File(OUTPUT_DIR)
+        outDir.mkdirs()
+
+        val context = RuntimeEnvironment.getApplication()
+        val stickersDir = File(context.filesDir, "stickers").apply { mkdirs() }
+        for (name in REAL_SAMPLE_RESOURCES) {
+            val resource = javaClass.classLoader?.getResourceAsStream("stickers_real/$name")
+            requireNotNull(resource) { "missing test resource stickers_real/$name" }
+            resource.use { input -> File(stickersDir, name).outputStream().use { out -> input.copyTo(out) } }
+        }
+
+        NativeToolsPanel.unregisterTab(ToolsTabStickers.ID)
+        ToolsTabStickers.register()
+        try {
+            val g = PortraitLayout.compute(PortraitGeometryInput())
+
+            val panel = NativeToolsPanel(context, fakeHost(REAL_SAMPLE_RESOURCES))
+            panel.setGeometry(kbw = g.kbw, kbh = g.kbh, scale = 1f)
+            panel.setNav("hfixed", "both", NativeToolsPanel.DEFAULT_FIXED_TABS)
+            panel.setTheme(SkinTheme())
+            panel.open(ToolsTabStickers.ID)
+
+            panel.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(g.kbw, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(g.kbh, android.view.View.MeasureSpec.EXACTLY),
+            )
+            panel.layout(0, 0, g.kbw, g.kbh)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            val bmp = Bitmap.createBitmap(g.kbw, g.kbh, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            panel.draw(canvas)
+
+            File(outDir, "tab_sticker_real.png").outputStream().use { out ->
                 bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
         } finally {

@@ -53,7 +53,39 @@ Studio (`web-config/studio.html`) is a left-preview / right-controls page:
   or imports from the real app's Settings screen. Studio does not talk to a
   device directly — it's a config *author*, not a config *pusher*.
 
-## Deployment requirement: GitHub Pages must serve the repo root
+## Publishing: GitHub Pages via `scripts/build_studio.mjs` (item10-l)
+
+The repo has a `.github/workflows/deploy-studio.yml` workflow that builds
+`scripts/build_studio.mjs`'s `dist/` output (see that script's own header
+comment for exactly what it copies and why) and publishes it as a GitHub
+Pages PROJECT page for this repo — `https://<owner>.github.io/Clackpad/studio/studio.html`
+at minimum. Pushing to `main` under `web-config/**` or the production
+`keyboard.html` re-triggers it; it can also be run on demand
+(`workflow_dispatch`).
+
+Whether it ALSO answers at a custom apex domain (`asystemofcells.com/Clackpad`,
+`asystemofcells.dev/Clackpad`, or similar) is a fact about the *owner's other*
+repo — the one hosting `<owner>.github.io` — not something this workflow
+configures: a project Pages site inherits its owning account's user-site
+custom domain automatically once that account's user site has one, but nothing
+here can read or write that other repo's settings. Before adding a `CNAME`
+file to this repo's published artifact, three things need a human's
+confirmation, not a guess (they've never all appeared consistently in this
+codebase's own strings — `asystemofcells.dev` and `asystemofcells.com` both
+show up across `SettingsActivity.kt`/README, so the live TLD is genuinely
+ambiguous from the code alone):
+
+1. Which TLD is actually live and DNS-configured — `.com` or `.dev`.
+2. Which repo owns that domain's user-Pages site.
+3. That the owning account really is the personal user `mbaliga` (confirmed
+   as this repo's own remote owner) and not a separate org — a project page
+   only inherits a domain from a user site owned by the SAME account.
+
+Until that's answered, the workflow publishes to the plain `github.io` URL
+only — functional and share-able on its own, just not yet at the
+`asystemofcells.*` vanity domain.
+
+## Local dev: serving `web-config/` WITHOUT the build script
 
 `studio.html` fetches the real keyboard source with a **relative path**:
 
@@ -110,13 +142,16 @@ first place — this is device- or WebView-local state, not a Studio gap:
     from **Snippets**, which *is* a portable pref (`snippets`).
 - **Clip history**, held on the Android side via `AndroidBridge.clipHistory()`
   and tied to that device's actual clipboard — nothing to export.
-- **App Profiles** (per-installed-app glow color, native Settings only —
-  see "Device/WebView-local-only UI" below): backed by a real
-  `app_profiles` SharedPreferences string, but **not currently wired into
-  `field-map.js`'s `PAIRS`** — a real gap in the schema's coverage today,
-  not a fundamental impossibility, and worth closing in a future phase since
-  the underlying data is pref-backed like everything else. Until then it's
-  configured only in-device via Settings → App Profiles.
+- **App Profiles** (per-installed-app glow color): backed by a real
+  `app_profiles` SharedPreferences string, and IS wired into
+  `field-map.js`'s `PAIRS` (`{pref:'app_profiles', cfg:null, kind:'raw'}` —
+  `cfg:null` because there is no CFG/keyboard.html twin, only a device-side
+  effect; it round-trips through export/import as an opaque string of
+  `pkgsubstring=#RRGGBB` lines, same as the native Settings screen writes).
+  There is still no dedicated Studio TAB for authoring it visually (see
+  "Device/WebView-local-only UI" below) — that part of the original gap
+  remains — but the claim that it was entirely unreachable from the
+  portable schema is now stale.
 - **One explicitly-declared non-portable pref**: `pro_unlocked` (billing
   entitlement state — `NON_PORTABLE_PREFS` in `studio.html`). Deliberately
   excluded from export/import; it's an account/purchase fact, not a
@@ -134,15 +169,17 @@ first place — this is device- or WebView-local state, not a Studio gap:
   `gif_online_enabled` *preference toggle*, which is the user's "I want to
   search GIFs online" choice and does export normally).
 
-### Device/WebView-local-only UI (not reachable from Studio at all)
+### Device/WebView-local-only UI
 
-**App Profiles** — the per-app glow-color tile grid — lives only in the
-native Android Settings screen (`SettingsActivity.kt`); it has no
-`keyboard.html`/iframe presence and no Studio tab. This is unrelated to and
-unaffected by any of the four phases in this epic — confirmed via
-`git diff origin/main..HEAD` on `SettingsActivity.kt`, whose only change in
-this branch is the new, unrelated "Grid Geometry" / "Custom Grid (JSON)"
-fields for Phase 3/4.
+**App Profiles** — the per-app glow-color tile grid — is authorable from
+Studio (`buildAppProfilesPanel()`, "Gap-3 fix" in `studio.html`): a package-
+substring + colour-picker list editor over the same `app_profiles` pref the
+native Settings screen's tile grid writes. It has no LIVE-PREVIEW effect in
+the browser, though — the real device resolves the override per FOCUSED app
+before building the config JSON, and there is no "focused app" concept in
+this static preview — so editing it here only ever travels via
+export/import, never updates the iframe on the left. That is a real,
+by-design limitation of the browser context, not a missing Studio tab.
 
 ## Known limitations, phase by phase
 

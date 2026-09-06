@@ -73,6 +73,7 @@ class ToolsTabAiTest {
         override fun setFloatPreset(i: Int) {}
         override fun setOneHand(mult: Int, side: String) {}
         override fun setDictLang(v: String) {}
+        override fun dictLang(): String = "en"
         override fun lastLang2(): String = ""
         override fun setLang2(v: String) {}
         override fun deleteBack() { calls += "deleteBack()" }
@@ -147,7 +148,38 @@ class ToolsTabAiTest {
         val cx = AiCardMath.ROW_PAD_SIDE + r.x + r.width / 2f
         val cy = content.translateRowH / 2f
         tap(view, cx, cy)
-        assertEquals(listOf("textBeforeCursor(500)", "translateText(The quick brown fox jumps over the lazy dog.)"), host.calls)
+        // item6-x4 — a "action" vibrate now fires right before the request,
+        // matching keyboard.html's own Translate-card listener.
+        assertEquals(listOf("textBeforeCursor(500)", "vibrate(action)", "translateText(The quick brown fox jumps over the lazy dog.)"), host.calls)
+    }
+
+    @Test
+    fun `item6-x5 tapping the Translate card's change affordance opens Settings, not a translation`() {
+        val host = FakeHost()
+        val view = newView(host)
+        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        val availW = W - 2 * AiCardMath.ROW_PAD_SIDE
+        val r = AiCardMath.cardRects(1, availW)[0]
+        val box = android.graphics.RectF(
+            AiCardMath.ROW_PAD_SIDE + r.x, AiCardMath.ROW_PAD_TOP,
+            AiCardMath.ROW_PAD_SIDE + r.x + r.width, content.translateRowH - AiCardMath.ROW_PAD_BOTTOM,
+        )
+        tap(view, box.right - 50f, box.top + 40f)
+        assertEquals(listOf("openSettingsSection(ai)"), host.calls)
+    }
+
+    @Test
+    fun `item6-x5 tapping the Translate card body (away from the affordance) still translates`() {
+        val host = FakeHost()
+        val view = newView(host)
+        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        val availW = W - 2 * AiCardMath.ROW_PAD_SIDE
+        val r = AiCardMath.cardRects(1, availW)[0]
+        val cx = AiCardMath.ROW_PAD_SIDE + r.x + r.width / 2f
+        val cy = content.translateRowH / 2f
+        tap(view, cx, cy)
+        assertTrue(host.calls.contains("translateText(The quick brown fox jumps over the lazy dog.)"))
+        assertFalse(host.calls.contains("openSettingsSection(ai)"))
     }
 
     @Test
@@ -156,7 +188,9 @@ class ToolsTabAiTest {
         val view = newView(host)
         val (cx, cy) = toneCardCenterFor(view, host, "grammar")
         tap(view, cx, cy)
-        assertEquals(listOf("textBeforeCursor(500)", "aiRewrite(The quick brown fox jumps over the lazy dog.,grammar)"), host.calls)
+        // item6-x4 — a "action" vibrate now fires right before the request,
+        // matching keyboard.html's own AI_TONES loop.
+        assertEquals(listOf("textBeforeCursor(500)", "vibrate(action)", "aiRewrite(The quick brown fox jumps over the lazy dog.,grammar)"), host.calls)
     }
 
     /** Finds a tone card's centre by tone key, independent of [ToolsTabAi]'s
@@ -205,6 +239,55 @@ class ToolsTabAiTest {
         val sheet = view.computeSheetLayout(W.toFloat(), H.toFloat())
         tap(view, sheet.cxlBox.centerX(), sheet.cxlBox.centerY())
         assertTrue(host.calls.isEmpty())
+    }
+
+    @Test
+    fun `item6-i Redo re-fires the same tone request after a successful rewrite`() {
+        val host = FakeHost(contextText = "hello")
+        val view = newView(host)
+        val (cx, cy) = toneCardCenterFor(view, host, "rephrase")
+        tap(view, cx, cy)
+        view.onAiRewrite("hi there")
+        host.calls.clear()
+
+        val sheet = view.computeSheetLayout(W.toFloat(), H.toFloat())
+        tap(view, sheet.redoBox.centerX(), sheet.redoBox.centerY())
+        // Same tone as the original tap ("rephrase"), NOT a translate — even
+        // though onAiRewrite already nulled pendingTone for the (unrelated)
+        // vernacular-guard check by this point.
+        assertEquals(listOf("vibrate(action)", "aiRewrite(hello,rephrase)"), host.calls)
+    }
+
+    @Test
+    fun `item6-i Redo after an error re-fires the same request (Try again)`() {
+        val host = FakeHost(contextText = "hello")
+        val view = newView(host)
+        val (cx, cy) = toneCardCenterFor(view, host, "casual")
+        tap(view, cx, cy)
+        view.onAiError("unavailable")
+        host.calls.clear()
+
+        val sheet = view.computeSheetLayout(W.toFloat(), H.toFloat())
+        tap(view, sheet.redoBox.centerX(), sheet.redoBox.centerY())
+        assertEquals(listOf("vibrate(action)", "aiRewrite(hello,casual)"), host.calls)
+    }
+
+    @Test
+    fun `item6-i Redo after Translate re-fires translateText, not aiRewrite`() {
+        val host = FakeHost()
+        val view = newView(host)
+        val content = view.resolveContent(H.toFloat()) as AiTabView.Content.Cards
+        val availW = W - 2 * AiCardMath.ROW_PAD_SIDE
+        val r = AiCardMath.cardRects(1, availW)[0]
+        val cx = AiCardMath.ROW_PAD_SIDE + r.x + r.width / 2f
+        val cy = content.translateRowH / 2f
+        tap(view, cx, cy)
+        view.onAiRewrite("El zorro...")
+        host.calls.clear()
+
+        val sheet = view.computeSheetLayout(W.toFloat(), H.toFloat())
+        tap(view, sheet.redoBox.centerX(), sheet.redoBox.centerY())
+        assertEquals(listOf("vibrate(action)", "translateText(The quick brown fox jumps over the lazy dog.)"), host.calls)
     }
 
     @Test

@@ -72,14 +72,6 @@ object ToolsTabDefine {
  *  - No stroke-order diagram (`renderStrokes`/[MultiLangDict.strokes]) for
  *    CJK single-character lookups — [StrokeOrderView] exists for a future
  *    wave to wire in; this tab shows the gloss/reading/senses without it.
- *  - [ToolsHost] has no getter for the CURRENT `dictLang` (`setDictLang` is
- *    write-only, mirroring `AndroidBridge.setDictLang`) — the JS reads its
- *    live value back from `CFG.dictLang`, which this native host never
- *    pushes anywhere a tab can read. This view therefore always OPENS on
- *    English regardless of a previous session's choice, persisting a
- *    change via [ToolsHost.setDictLang] but never reading one back. A
- *    future [ToolsHost] revision adding a `dictLang(): String` getter would
- *    close this gap with a one-line change here.
  */
 class DefineTabView(
     context: Context,
@@ -95,10 +87,40 @@ class DefineTabView(
     // the lookup is asynchronous, so this default is what's actually on
     // screen until that callback lands — no flash of the drift field behind
     // a result that's about to replace it.
-    private val driftView = WordDriftView(context).apply { visibility = GONE }
+    // item1-x3: Private Mode gets NO word field at all -- same predicate
+    // NativeToolsPanel uses to drop the AI tab outright. The view is still
+    // built (so measure/layout stay simple) but never shown or resumed.
+    private val driftAllowed = !host.capabilities.privateMode
+
+    private val driftView = WordDriftView(context).apply {
+        visibility = GONE
+        // item1-a: MATRIX is an explicit opt-in, never the class default.
+        mode = WordDriftView.Mode.MATRIX
+        // item1-d: this host is design-unit scaled, not dp -- so every
+        // size/speed constant below is expressed in the SAME unit system
+        // as the rest of DefineContentView (env.scale), not device density.
+        unitScale = env.scale
+        // Column pitch is sized to the HEAD word, not the base trail size --
+        // these are whole words, not single Matrix glyphs, so a narrow
+        // pitch (item1-d's first attempt at 96du) makes adjacent columns'
+        // head words collide. 66du head / 25du trail matches the DRIFT
+        // sizeMin/sizeMax band (25-66du) and keyboard.html's 'requires'
+        // reference (roughly 2x GLOSS_FONT's 33du body copy).
+        matrixTextSize = 25f
+        matrixHeadSizeMult = 2.6f
+        matrixColW = 300f
+        matrixSpeedMin = 16f
+        matrixSpeedMax = 42f
+        matrixTrailLen = 6
+        // wordSource is left at WORD_POOL (item1-x3): the keyboard's Define
+        // tab must never rain the user's saved Wordbook lookups over
+        // whatever app they're typing in -- only DictionaryActivity may do
+        // that, and only outside Private Mode.
+    }
     private val content = DefineContentView(context, host, env, onDriftVisibilityChanged = { visible ->
-        driftView.visibility = if (visible) VISIBLE else GONE
-        if (visible) driftView.resume() else driftView.pause()
+        val show = visible && driftAllowed
+        driftView.visibility = if (show) VISIBLE else GONE
+        if (show) driftView.resume() else driftView.pause()
     })
 
     init {
@@ -129,6 +151,11 @@ class DefineTabView(
         content.layout(0, 0, measuredWidth, measuredHeight)
         val top = (content.driftTopPx()).roundToInt().coerceIn(0, measuredHeight)
         driftView.layout(0, top, measuredWidth, measuredHeight)
+        // item1-e: the copy band is in DefineContentView's coordinate space,
+        // which sits `top` px below driftView's own origin -- offset before
+        // handing it over, or the reserved strip sits too low by that much.
+        val copy = content.landingCopyRectPx()
+        driftView.avoidRect = copy?.let { RectF(it.left, it.top - top, it.right, it.bottom - top) }
     }
 
     override fun onAttachedToWindow() {
@@ -239,6 +266,11 @@ internal class DefineContentView(
         const val COL_DRIFTCOPY = 0xE6E8D5B7.toInt() // rgba(232,213,183,.90)
 
         const val DEBOUNCE_MS = 180L
+
+        // item9-x1: no finite Latin-accent set covers these scripts, and
+        // Arabic additionally needs RTL-correct shaping the left-aligned
+        // per-key drawText grid can't give it.
+        val NO_KEYBOARD_LANGS = setOf("ja", "ko", "zh", "ar")
     }
 
     private val d = resources.displayMetrics.density
@@ -252,7 +284,13 @@ internal class DefineContentView(
 
     // ── state ──
     private var query: String = DefineMath.lastWordToken(runCatching { host.textBeforeCursor(64) }.getOrDefault(""))
-    private var lang: String = MultiLangDict.ENGLISH
+    // item9-d: the ORIGINAL seed, captured once and never mutated -- used to
+    // decide whether a synonym tap may safely delete-and-replace the word
+    // still sitting in the text field, vs. falling back to a plain insert.
+    private val seedWord = query
+    // item9-c: reopen on whatever language the user left the tab on last
+    // time, instead of always defaulting to English.
+    private var lang: String = host.dictLang()
     private var searchKbOpen = false
     private var result: DefineLookup.Query? = null
     private var epoch = 0
@@ -287,8 +325,28 @@ internal class DefineContentView(
     }
 
     private fun keyboardHeight(): Float {
-        val rows = (ClipFlowMath.CLIP_SEARCH_KEYS.size + SEARCHKB_COLS - 1) / SEARCHKB_COLS
+        if (noOnCanvasKeyboard(lang)) return SEARCHKB_ROW_H * 2 + SEARCHKB_GAP
+        val rows = (searchKeysFor(lang).size + SEARCHKB_COLS - 1) / SEARCHKB_COLS
         return rows * SEARCHKB_ROW_H + (rows - 1) * SEARCHKB_GAP + SEARCHKB_GAP + SEARCHKB_ROW_H
+    }
+
+    /** item9-x1: the a-z0-9 grid has no accented letters and, for these
+     *  scripts, no coverage at all -- explained instead of silently absent. */
+    private fun noOnCanvasKeyboard(lang: String): Boolean = lang in NO_KEYBOARD_LANGS
+
+    /** The base a-z0-9 grid plus this language's accented letters, where the
+     *  set is finite. CJK/Arabic get no grid at all (see [noOnCanvasKeyboard]) --
+     *  a legible seeded-word lookup beats a column of tofu or an
+     *  unshapeable RTL row. */
+    private fun searchKeysFor(lang: String): List<Char> {
+        val extra = when (lang) {
+            "de" -> "äöüß"
+            "fr" -> "àâçéèêëîïôùûü"
+            "es" -> "áéíóúüñ"
+            "it" -> "àèéìòù"
+            else -> ""
+        }
+        return if (extra.isEmpty()) ClipFlowMath.CLIP_SEARCH_KEYS else ClipFlowMath.CLIP_SEARCH_KEYS + extra.toList()
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -313,6 +371,10 @@ internal class DefineContentView(
         scrollY = 0f
         val landing = query.isBlank()
         onDriftVisibilityChanged(landing)
+        // item9-f: a keyboard-side lookup joins the same Wordbook / FSRS
+        // review queue a Dictionary-app lookup does -- but never in Private
+        // Mode, where textBeforeCursor itself already goes silent.
+        r.entry?.let { entry -> if (!host.capabilities.privateMode) DefineLookup.recordAsync(context, entry.word) }
         requestLayout()
         invalidate()
     }
@@ -344,11 +406,15 @@ internal class DefineContentView(
         val searchRect = RectF(SEARCH_MARGIN_H, y, duW - SEARCH_MARGIN_H, y + SEARCH_PAD_V * 2 + SEARCH_FONT * 1.15f)
         y = searchRect.bottom + SEARCH_MARGIN_B
         val keys = ArrayList<KeyRect>()
-        if (searchKbOpen) {
+        if (searchKbOpen && noOnCanvasKeyboard(lang)) {
+            // item9-x1: no grid for this script -- just the explanatory
+            // strip drawSearchBox paints, sized the same as keyboardHeight().
+            y += keyboardHeight() + SEARCH_MARGIN_B
+        } else if (searchKbOpen) {
             val colW = (duW - (SEARCHKB_COLS - 1) * SEARCHKB_GAP) / SEARCHKB_COLS
             var col = 0
             var row = 0
-            for (ch in ClipFlowMath.CLIP_SEARCH_KEYS) {
+            for (ch in searchKeysFor(lang)) {
                 val x = col * (colW + SEARCHKB_GAP)
                 val ky = y + row * (SEARCHKB_ROW_H + SEARCHKB_GAP)
                 keys += KeyRect(ch, false, RectF(x, ky, x + colW, ky + SEARCHKB_ROW_H))
@@ -418,6 +484,19 @@ internal class DefineContentView(
             textPaint.textSize = if (key.wide) SEARCHKB_WIDE_FONT else SEARCHKB_KEY_FONT
             drawBaselineCentered(canvas, label2, key.rect.centerX(), key.rect.centerY(), textPaint, Paint.Align.CENTER)
         }
+        // item9-x1: this script has no on-canvas grid at all -- say so
+        // rather than leaving a silent gap where the keys would be.
+        if (searchKbOpen && noOnCanvasKeyboard(lang)) {
+            val top = r.searchRect.bottom + SEARCH_MARGIN_B
+            val noKbRect = RectF(SEARCH_MARGIN_H, top, r.duW - SEARCH_MARGIN_H, top + keyboardHeight())
+            textPaint.color = COL_SEARCHKEY_WIDE
+            textPaint.textSize = SEARCHKB_WIDE_FONT
+            val tp = TextPaint(textPaint)
+            val text = "No on-canvas keyboard for this script yet — type the word in the field first, then reopen this tab."
+            val layout = StaticLayout.Builder.obtain(text, 0, text.length, tp, noKbRect.width().roundToInt())
+                .setAlignment(Layout.Alignment.ALIGN_CENTER).setLineSpacing(0f, 1.3f).build()
+            canvas.save(); canvas.translate(noKbRect.left, noKbRect.centerY() - layout.height / 2f); layout.draw(canvas); canvas.restore()
+        }
     }
 
     private fun drawLangChips(canvas: Canvas, r: Regions) {
@@ -484,6 +563,18 @@ internal class DefineContentView(
             if (sense.ant.isNotEmpty()) y = drawChipRow(canvas, left, y + ROW_MARGIN_T, contentW, "opposite", sense.ant, isSyn = false)
             y += SENSE_MARGIN_B
         }
+        if (!MultiLangDict.hasThesaurus(lang)) {
+            // item9-g: the language chips imply a thesaurus for every
+            // language; there isn't one outside English. Drawn INSIDE the
+            // scrolled body (before `y` is returned) so it participates in
+            // the content-height clamp like every other line here.
+            val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = COL_ATTRIB; textSize = ATTRIB_FONT }
+            val text = "No thesaurus for this language yet — synonyms and opposites are English-only."
+            val layout = StaticLayout.Builder.obtain(text, 0, text.length, tp, contentW.roundToInt())
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(0f, ATTRIB_LINE_MULT).build()
+            canvas.save(); canvas.translate(left, y + ATTRIB_PAD_TOP); layout.draw(canvas); canvas.restore()
+            y += ATTRIB_PAD_TOP + layout.height
+        }
         run {
             val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = COL_ATTRIB; textSize = ATTRIB_FONT }
             val text = MultiLangDict.sourceLine(lang)
@@ -532,16 +623,47 @@ internal class DefineContentView(
      *  sense), consumed by [handleTap] for synonym-tap-to-insert. */
     private val synHitRects = ArrayList<Triple<RectF, String, Boolean>>()
 
-    private fun drawLandingCopy(canvas: Canvas, outRect: RectF) {
+    private fun landingCopyLayout(outRect: RectF): StaticLayout {
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COL_DRIFTCOPY; textSize = DRIFTCOPY_FONT; textAlign = Paint.Align.CENTER
+            color = COL_DRIFTCOPY; textSize = DRIFTCOPY_FONT
+            // item1-e: a dark halo so a matrix column word crossing behind
+            // the copy stays legible -- applied in THIS (already-scaled)
+            // canvas space, so 30f is the correct design-unit figure here.
+            setShadowLayer(30f, 0f, 0f, Color.BLACK)
         }
-        val text = "Type a word to see what it means,\nand what you could say instead."
+        // item9-g: "what you could say instead" promises a thesaurus this
+        // language doesn't have.
+        val text = if (MultiLangDict.hasThesaurus(lang)) "Type a word to see what it means,\nand what you could say instead."
+            else "Type a word to see what it means."
         val availW = (outRect.width() - 2 * DRIFTCOPY_PAD_H).coerceAtLeast(1f).roundToInt()
-        val layout = StaticLayout.Builder.obtain(text, 0, text.length, tp, availW)
+        return StaticLayout.Builder.obtain(text, 0, text.length, tp, availW)
             .setAlignment(Layout.Alignment.ALIGN_CENTER).setLineSpacing(0f, DRIFTCOPY_LINE_MULT).build()
+    }
+
+    private fun drawLandingCopy(canvas: Canvas, outRect: RectF) {
+        // item1-f: NOT also Paint.Align.CENTER here -- StaticLayout.getWidth()
+        // already returns the specified width, so the translate below
+        // already centres the block; adding paint-level centring on top of
+        // it was the double-centring bug (drew everything half a line-width
+        // further left than it should).
+        val layout = landingCopyLayout(outRect)
         val top = outRect.top + (outRect.height() - layout.height) / 2f
         canvas.save(); canvas.translate(outRect.left + outRect.width() / 2f - layout.width / 2f, top); layout.draw(canvas); canvas.restore()
+    }
+
+    /** item1-e: the landing invitation copy's bounding box, in THIS view's
+     *  own PIXEL space (i.e. after `env.scale`, matching [driftTopPx] and
+     *  [DefineTabView.onLayout]'s coordinate space) -- null unless the
+     *  landing state is actually showing. [DefineTabView] subtracts its own
+     *  top offset before handing this to [WordDriftView.avoidRect], since
+     *  that view is laid out starting below the search box + language chips. */
+    fun landingCopyRectPx(): RectF? {
+        if (query.isNotBlank()) return null
+        val r = computeRegions()
+        val layout = landingCopyLayout(r.outRect)
+        val top = r.outRect.top + (r.outRect.height() - layout.height) / 2f
+        val left = r.outRect.left + r.outRect.width() / 2f - layout.width / 2f
+        return RectF(left * env.scale, top * env.scale, (left + layout.width) * env.scale, (top + layout.height) * env.scale)
     }
 
     // ── small drawing helpers (same shape as ClipTabView's) ──
@@ -594,6 +716,24 @@ internal class DefineContentView(
 
     private fun dp(v: Float): Float = v * d
 
+    /** item9-d: swap the still-typed seed word for a tapped synonym ONLY
+     *  when that's unambiguous -- otherwise fall back to a plain insert
+     *  (today's behaviour, and JS parity for the cases below). */
+    private fun applySynonym(text: String) {
+        if (seedWord.isEmpty() || text.contains(' ') || query != seedWord) {
+            host.commitText(text)
+            return
+        }
+        val before = runCatching { host.textBeforeCursor(64) }.getOrDefault("")
+        val plan = DefineMath.swapPlan(before, seedWord, text)
+        if (plan == null) {
+            host.commitText(text)
+            return
+        }
+        repeat(plan.first) { host.deleteBack() }
+        host.commitText(plan.second)
+    }
+
     private fun handleTap(duX: Float, duY: Float) {
         val r = computeRegions()
         if (r.searchRect.contains(duX, duY)) {
@@ -623,7 +763,7 @@ internal class DefineContentView(
             val localY = duY + scrollY
             for ((rect, text, isSyn) in synHitRects) {
                 if (isSyn && rect.contains(duX, localY)) {
-                    host.commitText(text)
+                    applySynonym(text)
                     host.vibrate("suggest")
                     env.closePanel()
                     return

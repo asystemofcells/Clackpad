@@ -157,12 +157,28 @@ class NativeToolsPanel(
         private val RECOVER_TAB = NavTabSpec("recover", "Recovery", textIcon = "Rec")
         private val FLOAT_TAB = NavTabSpec("float", "Float", textIcon = "Flt")
         private val HAND_TAB = NavTabSpec("hand", "One-handed", iconRes = R.drawable.ic_fn_hand)
+        /** item5-x4 — the ONE deliberate departure from this catalogue's
+         *  "mirrors buildClipboard()'s NAV_TABS exactly" rule: keyboard.html
+         *  has no vernacular-viewer tab at all to mirror (see that gap's own
+         *  spec — "keyboard.html has the same hole"), so there is nothing to
+         *  stay pixel-parity with here. A text glyph (✱, the same mark the
+         *  etched spacebar status glyph uses — item5-e) rather than a new
+         *  icon asset. */
+        private val VERNACULAR_TAB = NavTabSpec("vernacular", "Vernacular", textIcon = "✱")
 
         /** `CFG.navFixedTabs`'s own fallback list (HorizKeebService.kt-
          *  adjacent JS ~11622-11623) — used for the `hfixed` layout when the
-         *  host hasn't pushed an explicit user pick via [setNav]. */
+         *  host hasn't pushed an explicit user pick via [setNav].
+         *
+         *  item9-b: unified with SettingsActivity's navTabsPicker default,
+         *  KbConfig/HorizKeebService's CFG.navFixedTabs fallback, and the JS
+         *  literal at keyboard.html:11623 -- all four had drifted to
+         *  different 7-tab sets, and KbConfig/HorizKeebService's version
+         *  (the one actually pushed into CFG) never included 'define' at
+         *  all, making the Dictionary tab unreachable from a default
+         *  install's bottom bar. */
         val DEFAULT_FIXED_TABS: List<String> =
-            listOf("clip", "gif", "sym", "ai", "sticker", "voice", "sign")
+            listOf("clip", "gif", "sym", "ai", "sticker", "voice", "define")
 
         /** Android's accessibility minimum / this task's own "≥48dp hit
          *  targets" floor — used only to WARN-never-shrink the drawn nav
@@ -354,6 +370,7 @@ class NativeToolsPanel(
         if (caps.canRecover) out += RECOVER_TAB
         if (caps.canFloat) out += FLOAT_TAB
         out += HAND_TAB
+        out += VERNACULAR_TAB
         return out
     }
 

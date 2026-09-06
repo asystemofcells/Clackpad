@@ -162,7 +162,10 @@ object MultiLangDict {
         if (lang == ENGLISH) return Dict.lookup(context, raw)
         val q = raw.trim()
         if (q.isEmpty()) return null
-        for (cand in listOf(q, q.lowercase())) {
+        // item9-x1: a third candidate, titlecased -- German nouns are stored
+        // capitalised ("Haus"), so a lowercase query typed on the on-canvas
+        // a-z grid (which has no shift key) could otherwise never resolve.
+        for (cand in listOf(q, q.lowercase(), q.replaceFirstChar { it.uppercase() })) {
             var payload = rawPayload(context, lang, cand) ?: continue
             var head = cand
             if (payload.startsWith("=")) {
@@ -252,4 +255,18 @@ object MultiLangDict {
     }
 
     const val STROKE_SOURCE = "Stroke order: KanjiVG · Ulrich Apel · CC BY-SA 3.0"
+
+    /**
+     * item9-g: the thesaurus (synonym/antonym chips) is English-only.
+     * Measured directly against the bundled shards built by
+     * scripts/build_multilang_dict.sh: every non-English corpus comes from
+     * Wiktextract's `synonyms`/`antonyms` fields, and for every one of the
+     * eight bundled languages those fields are empty or near-empty in the
+     * upstream extract -- there is no synonym data to show, not merely data
+     * we chose not to wire up. [ToolsTabDefine] shows a one-line notice
+     * instead of a silently-empty "also"/"opposite" row for these languages.
+     * Deliberately NOT attempting to build multilingual synonym data here —
+     * that was researched separately and is out of scope for this pass.
+     */
+    fun hasThesaurus(lang: String): Boolean = lang == ENGLISH
 }

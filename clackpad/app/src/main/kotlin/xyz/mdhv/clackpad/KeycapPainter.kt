@@ -246,9 +246,69 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         // shape bitmap above included — so everything from here on draws shifted.
         if (pressed) canvas.translate(0f, pressDropFor(style))
 
+        // item3-b: the legend/icon sit on the HOST `.cpk` element, which gets the
+        // ELEMENT-level `filter:brightness()` when pressed — a *different* number
+        // than the cap-ART dim `capBitmap` already baked into `bmp` above (see
+        // [elementDim]'s doc for the several styles where the two diverge). A
+        // second saveLayer here reproduces "filter the finished glyph" the same
+        // way capBitmap's own `dim` layer reproduces it for the cap art.
+        val glyphLayer = if (pressed) {
+            canvas.saveLayer(-p, -p, w + p, h + p, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                colorFilter = brightnessFilter(elementDim(style, kind))
+            })
+        } else -1
         drawGlyphOrIcon(canvas, style, kind, w, h, right, col, legend, alt, iconRes, pressed, shiftLegendOn)
+        if (glyphLayer >= 0) canvas.restoreToCount(glyphLayer)
         if (layer >= 0) canvas.restoreToCount(layer)
         canvas.restore()
+    }
+
+    /**
+     * `filter:brightness()` value each style's `.pressed`/`:active` rule declares on the
+     * HOST `.cpk` ELEMENT — distinct from [PRESSED_DIM] (the cap-ART dim baked into the
+     * shape bitmap by [capBitmap]) because several styles' pressed rule is later replaced,
+     * scoped, or left un-redeclared at the element level: generic `.72` (618) is overridden
+     * on the element by sharp `.70` (663), angled `.72` (690), jellybean `.76` (704), blocky
+     * `.74` (718), stone `.85` (1175), jelly LETTER/BKSP/ENTER `.86` (865-866). candy NEVER
+     * redeclares `filter` on the element (its `.pressed` rule at 778-779 and the black
+     * override at 796 both scope `filter` to `::before` only, i.e. the cap-art layer) — so
+     * candy's legend/icon dim is the un-overridden generic `.72`, not candy's own `.90`.
+     * jelly's SPACE is the same story (886 is `::before`-scoped) — its legend dim is `.72`,
+     * not jelly's `.86`.
+     */
+    private fun elementDim(style: String, kind: CapKind): Float = when {
+        style == "sharp" -> .70f
+        style == "angled" -> .72f
+        style == "jellybean" -> .76f
+        style == "blocky" -> .74f
+        style == "stone" -> .85f
+        style == "holo" -> 1.35f
+        style == "jelly" && (kind == CapKind.LETTER || kind == CapKind.BKSP || kind == CapKind.ENTER) -> .86f
+        else -> .72f // generic (618) — includes candy (all kinds) and jelly SPACE.
+    }
+
+    /**
+     * Standard English Grade-1 braille alphabet, `BRAILLE_MAP` (keyboard.html:9584-9589),
+     * copied verbatim — the U+2800-block code point drawn in place of the literal a-z
+     * legend under `theme.legendStyle=="braille"`. Punctuation/symbols/alt-corner glyphs
+     * are left printed as-is (matching `brailleFor`'s own callers, keyboard.html:8721 —
+     * `!reg.isPunc && !reg.isSym` — and `brailleFor`'s own `||letter` fallback for anything
+     * not in the map, which every non-a-z character hits here too).
+     */
+    private val BRAILLE_MAP: Map<Char, Char> = mapOf(
+        'a' to '⠁', 'b' to '⠃', 'c' to '⠉', 'd' to '⠙', 'e' to '⠑',
+        'f' to '⠋', 'g' to '⠛', 'h' to '⠓', 'i' to '⠊', 'j' to '⠚',
+        'k' to '⠅', 'l' to '⠇', 'm' to '⠍', 'n' to '⠝', 'o' to '⠕',
+        'p' to '⠏', 'q' to '⠟', 'r' to '⠗', 's' to '⠎', 't' to '⠞',
+        'u' to '⠥', 'v' to '⠧', 'w' to '⠺', 'x' to '⠭', 'y' to '⠽',
+        'z' to '⠵',
+    )
+
+    /** `brailleFor(letter)` (keyboard.html:9588): braille cells are caseless, so the lookup
+     *  always normalises to lowercase first — this also bypasses whatever shift/caps casing
+     *  the caller applied to [legend] for free, matching the relabel at keyboard.html:10171. */
+    private fun brailleFor(text: String): String = buildString {
+        for (ch in text) append(BRAILLE_MAP[ch.lowercaseChar()] ?: ch)
     }
 
     fun drawCapsTab(canvas: Canvas, r: RectF, on: Boolean, capsColor: Int) {
@@ -394,7 +454,19 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
 
         when (ks) {
             "candy" -> {
+                // item3-x2: `.cpkb.candy .cpk-popup` carries a full box-shadow stack — an
+                // outer drop shadow plus inset top-highlight/bottom-shade — that this branch
+                // drew NONE of, and stroked the 6px border centred on the full w×h oval
+                // (half its ring bleeding outside the popup's own bounds) instead of inset
+                // to a border-box like CSS `border` — the exact sibling bug [renderJelly]'s
+                // own popup branch already documents and fixes above. Mirror it one-for-one:
+                // same halved-thickness/blur convention for the near-identical inset values,
+                // same halved-blur convention for the outer shadow, same border-box inset
+                // for the ring (computed per-axis here since candy's corners are elliptical
+                // — `border-radius:46%/40%` — not jelly's single circular radius).
                 canvas.save(); canvas.translate(w / 2f, h / 2f); canvas.rotate(11f); canvas.translate(-w / 2f, -h / 2f)
+                val ovalPath = Path().apply { addRoundRect(rect, w * .46f, h * .40f, Path.Direction.CW) }
+                outerShadow(canvas, ovalPath, 0f, 8f, 8f, if (black) SkinTokens.rgba(0, 0, 0, .65f) else SkinTokens.rgba(0, 0, 0, .45f))
                 val fill = if (black) Fill.Linear(158f, listOf(
                     GradientStop(0f, SkinTokens.hex("#3c3c40")), GradientStop(.45f, SkinTokens.hex("#2b2b2f")), GradientStop(1f, SkinTokens.hex("#1e1e21")),
                 )) else Fill.Linear(158f, listOf(
@@ -402,9 +474,21 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
                 ))
                 SkinShaders.paintFor(rect, fill, fillPaint)
                 canvas.drawRoundRect(rect, w * .46f, h * .40f, fillPaint)
+                if (black) {
+                    // `inset 0 4px 4px rgba(255,255,255,.14)` / `inset 0 -8px 10px rgba(0,0,0,.5)`.
+                    insetEdge(canvas, ovalPath, rect, 0, 0f, 2f, 2f, SkinTokens.rgba(255, 255, 255, .14f))
+                    insetEdge(canvas, ovalPath, rect, 2, 0f, 4f, 5f, SkinTokens.rgba(0, 0, 0, .5f))
+                } else {
+                    // `inset 0 6px 5px rgba(255,255,255,.85)` / `inset 0 -9px 10px rgba(0,0,0,.16)`.
+                    insetEdge(canvas, ovalPath, rect, 0, 0f, 3f, 2.5f, SkinTokens.rgba(255, 255, 255, .85f))
+                    insetEdge(canvas, ovalPath, rect, 2, 0f, 4.5f, 5f, SkinTokens.rgba(0, 0, 0, .16f))
+                }
                 strokePaint.color = if (black) SkinTokens.hex("#0c0c0e") else SkinTokens.hex("#2c2d2f")
                 strokePaint.strokeWidth = 6f
-                canvas.drawRoundRect(rect, w * .46f, h * .40f, strokePaint)
+                strokePaint.maskFilter = null
+                val half = strokePaint.strokeWidth / 2f
+                val borderRect = RectF(half, half, w - half, h - half)
+                canvas.drawRoundRect(borderRect, (w * .46f - half).coerceAtLeast(0f), (h * .40f - half).coerceAtLeast(0f), strokePaint)
                 legendPaint.color = if (black) SkinTokens.hex("#ececf0") else SkinTokens.hex("#202224")
                 legendPaint.alpha = 255
                 legendPaint.textSize = 80f
@@ -537,7 +621,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         // per-style render call reproduces that "filter the finished element" order;
         // style-specific pressed shadow VALUES are still drawn inside each render
         // function (they differ from the resting-state shadows, not just dimmed).
-        val dim = if (pressed) PRESSED_DIM[style] else null
+        val dim = if (pressed) pressedDim(style, kind) else null
         val dimLayer = if (dim != null) {
             c.saveLayer(-p, -p, w + p, h + p, Paint(Paint.ANTI_ALIAS_FLAG).apply { colorFilter = brightnessFilter(dim) })
         } else -1
@@ -585,11 +669,36 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
     /** `filter:brightness()` value each style's `.pressed`/`:active` rule declares
      *  (soft 618, sharp 663, angled 690, jellybean 704, blocky 718, candy 779,
      *  jelly 865, stone 1175, `.cpnk:active` 1455). Holo (1.35, brightens) has no
-     *  cap bitmap at all — its own live redraw path handles pressed separately. */
+     *  cap bitmap at all — its own live redraw path handles pressed separately.
+     *  candy/jelly's OWN entries here are the naive single-multiplier reading —
+     *  see [pressedDim], which is what [capBitmap] actually calls, for why candy
+     *  and jelly's SPACE need a different, ::before-STACKED number instead. */
     private val PRESSED_DIM: Map<String, Float> = mapOf(
         "soft" to .72f, "sharp" to .70f, "angled" to .72f, "jellybean" to .76f, "blocky" to .74f,
         "space-generic" to .72f, "numpad" to .72f, "candy" to .90f, "jelly" to .86f, "stone" to .85f,
     )
+
+    /**
+     * The cap-ART `filter:brightness()` actually applied to a pressed cap, per
+     * `(style, kind)` — what [capBitmap] calls instead of indexing [PRESSED_DIM]
+     * directly. item3-c: candy's cap art (`::before`, 778-779) and jelly's SPACE
+     * art (`::before`, 886-893) are painted by a PSEUDO-ELEMENT that is a CHILD of
+     * the `.cpk` element, which separately carries the shared generic
+     * `.pressed{filter:brightness(.72)}` rule (618) — CSS filters on an ancestor
+     * and on the element itself both apply, so the pseudo-element's paint is
+     * dimmed by the two multiplied together, not by the `::before` rule's own
+     * dim alone: candy `.72 (element) * .90 (::before, PRESSED_DIM["candy"]) =
+     * .648`; jelly SPACE `.72 (element) * .86 (::before, PRESSED_DIM["jelly"]) =
+     * .6192`. Every other (style, kind) has only one filter in its chain, so
+     * [PRESSED_DIM] alone is correct — including jelly's LETTER/BKSP/ENTER, whose
+     * `.pressed` rule (865-866) is declared directly on the ELEMENT (out-specifying
+     * the generic ancestor rule rather than stacking with it).
+     */
+    private fun pressedDim(style: String, kind: CapKind): Float = when {
+        style == "candy" -> 0.648f
+        style == "jelly" && kind == CapKind.SPACE -> 0.6192f
+        else -> PRESSED_DIM[style] ?: 1f
+    }
 
     // ── shared drawing primitives ───────────────────────────────────────────
 
@@ -611,12 +720,27 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         return RectF(half, half, w - half, h - half) to (outerRadius - half).coerceAtLeast(0f)
     }
 
-    /** An outer `box-shadow` layer: draw the shape, offset+blurred, BEHIND the shape itself. */
-    private fun outerShadow(c: Canvas, path: Path, dx: Float, dy: Float, blurPx: Float, color: Int) {
+    /**
+     * An outer `box-shadow` layer: draw the shape, offset+blurred, BEHIND the shape itself.
+     *
+     * [clipOut]: CSS's box-shadow never paints INSIDE the element's own border box — only
+     * the halo that spills past its edges is visible, because the element itself (opaque)
+     * paints over the rest. This file instead draws the whole blurred shape and relies on
+     * `paintTabBody()`/the style's own fill call — issued AFTER this one — to cover the
+     * interior back up. That's correct when the fill is fully opaque, but item3-a's six
+     * pressed-state calls sit INSIDE the `dim` saveLayer opened by [capBitmap]: the shadow's
+     * interior portion gets dimmed once as part of this layer and AGAIN when the enclosing
+     * `PRESSED_DIM` brightness filter composites over it, double-darkening the cap. Pass
+     * `clipOut=true` there to clip the shadow to the shape's OUTSIDE before drawing it, so
+     * only the true CSS-visible halo (here, a 1-3px hairline under the offset edge) remains.
+     */
+    private fun outerShadow(c: Canvas, path: Path, dx: Float, dy: Float, blurPx: Float, color: Int, clipOut: Boolean = false) {
         fillPaint.shader = null
         fillPaint.color = color
         fillPaint.maskFilter = if (blurPx > 0f) blur(blurPx) else null
+        if (clipOut) { c.save(); c.clipOutPath(path) }
         c.save(); c.translate(dx, dy); c.drawPath(path, fillPaint); c.restore()
+        if (clipOut) c.restore()
         fillPaint.maskFilter = null
     }
 
@@ -687,7 +811,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         if (pressed) {
             insetEdge(c, path, bounds, 0, 0f, 4.5f, 9f, SkinTokens.rgba(0, 0, 0, .85f))
             insetEdge(c, path, bounds, 0, 0f, 1.5f, 0f, SkinTokens.rgba(255, 255, 255, .18f))
-            outerShadow(c, path, 0f, 1f, 2f, SkinTokens.rgba(0, 0, 0, .5f))
+            outerShadow(c, path, 0f, 1f, 2f, SkinTokens.rgba(0, 0, 0, .5f), clipOut = true)
         } else {
             insetEdge(c, path, bounds, 2, 0f, 4.5f, 9f, SkinTokens.rgba(0, 0, 0, .46f))
             insetEdge(c, path, bounds, 2, 0f, 2f, 0f, SkinTokens.rgba(170, 170, 170, .20f))
@@ -737,7 +861,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         if (pressed) {
             insetEdge(c, path, bounds, 0, 0f, 4.5f, 9f, SkinTokens.rgba(0, 0, 0, .88f))
             insetEdge(c, path, bounds, 0, 0f, 1.5f, 0f, SkinTokens.rgba(255, 255, 255, .16f))
-            outerShadow(c, path, 0f, 1f, 2f, SkinTokens.rgba(0, 0, 0, .5f))
+            outerShadow(c, path, 0f, 1f, 2f, SkinTokens.rgba(0, 0, 0, .5f), clipOut = true)
         } else {
             insetEdge(c, path, bounds, 2, 0f, 5f, 5f, SkinTokens.rgba(0, 0, 0, .72f))
             insetEdge(c, path, bounds, 3, 0f, 1f, 0f, SkinTokens.rgba(255, 255, 255, .14f))
@@ -765,7 +889,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         if (pressed) {
             insetEdge(c, path, bounds, 0, 0f, 4.5f, 9f, SkinTokens.rgba(0, 0, 0, .88f))
             insetEdge(c, path, bounds, 0, 0f, 1.5f, 0f, SkinTokens.rgba(255, 255, 255, .16f))
-            outerShadow(c, path, 0f, 1f, 2f, SkinTokens.rgba(0, 0, 0, .5f))
+            outerShadow(c, path, 0f, 1f, 2f, SkinTokens.rgba(0, 0, 0, .5f), clipOut = true)
         } else {
             insetEdge(c, path, bounds, 2, 0f, 6f, 6f, SkinTokens.rgba(0, 0, 0, .72f))
             insetEdge(c, path, bounds, if (right) 1 else 3, 0f, 3f, 0f, SkinTokens.rgba(255, 255, 255, .14f))
@@ -790,7 +914,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         if (pressed) {
             insetEdge(c, path, bounds, 2, 0f, 5f, 10f, SkinTokens.rgba(0, 0, 0, .7f))
             insetEdge(c, path, bounds, 0, 0f, 2f, 0f, SkinTokens.rgba(255, 255, 255, .22f))
-            outerShadow(c, path, 0f, 1f, 2f, SkinTokens.rgba(0, 0, 0, .5f))
+            outerShadow(c, path, 0f, 1f, 2f, SkinTokens.rgba(0, 0, 0, .5f), clipOut = true)
         } else {
             insetEdge(c, path, bounds, 2, 0f, 4.5f, 9f, SkinTokens.rgba(0, 0, 0, .42f))
             insetEdge(c, path, bounds, 0, 0f, 1.5f, 1f, SkinTokens.rgba(255, 255, 255, .72f))
@@ -812,7 +936,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         if (pressed) {
             insetEdge(c, path, bounds, 2, 0f, 3.5f, 7f, SkinTokens.rgba(0, 0, 0, .78f))
             insetEdge(c, path, bounds, 0, 0f, 1f, 0f, SkinTokens.rgba(255, 255, 255, .14f))
-            outerShadow(c, path, 0f, 1f, 2f, SkinTokens.rgba(0, 0, 0, .5f))
+            outerShadow(c, path, 0f, 1f, 2f, SkinTokens.rgba(0, 0, 0, .5f), clipOut = true)
         } else {
             insetEdge(c, path, bounds, 2, 0f, 2f, 4f, SkinTokens.rgba(0, 0, 0, .5f))
             insetEdge(c, path, bounds, 0, 0f, 1f, 0f, SkinTokens.rgba(255, 255, 255, .30f))
@@ -901,7 +1025,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         fillPaint.maskFilter = null
         fillPaint.color = strokePaint.color
         c.drawPath(ringPath, fillPaint)
-        if (pressed) outerShadow(c, path, 0f, 1f, 2f, SkinTokens.rgba(0, 0, 0, .4f))
+        if (pressed) outerShadow(c, path, 0f, 1f, 2f, SkinTokens.rgba(0, 0, 0, .4f), clipOut = true)
         c.restore()
     }
 
@@ -1165,18 +1289,17 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         val blank = theme.legendStyle == "blank"
         val braille = theme.legendStyle == "braille"
         val stealth = theme.legendStyle == "stealth"
-        val filter = if (pressed) pressedIconFilter(style) else null
 
         // BKSP/ENTER: icon, not text — except candy/jelly which still show their own icon,
         // just recoloured (776-777 / 863-864).
         if (kind == CapKind.BKSP || kind == CapKind.ENTER) {
             val d = if (kind == CapKind.BKSP) bkspDrawable() else enterDrawable()
-            if (iconRes != null) drawIconRes(canvas, iconRes, w, h, style, right, filter)
-            else if (d != null) drawIconDrawable(canvas, d, w, h, style, right, filter)
+            if (iconRes != null) drawIconRes(canvas, iconRes, w, h, style, right)
+            else if (d != null) drawIconDrawable(canvas, d, w, h, style, right)
             return
         }
         if (iconRes != null && kind != CapKind.SPACE) {
-            drawIconRes(canvas, iconRes, w, h, style, right, filter)
+            drawIconRes(canvas, iconRes, w, h, style, right)
             return
         }
 
@@ -1187,23 +1310,20 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
 
         if (legend.isNullOrEmpty() || blank) return
 
-        when (style) {
-            "candy" -> drawCandyLegend(canvas, w, h, legend, alt, kind)
-            "jelly" -> drawJellyLegend(canvas, w, h, legend, alt, col, kind)
-            "stone" -> drawStoneLegend(canvas, w, h, legend, alt, right, pressed)
-            else -> drawStandardLegend(canvas, style, kind, w, h, right, legend, alt, braille, stealth)
-        }
-    }
+        // item3-g: the textCONTENT substitution — `brailleFor`'s job — happens here,
+        // ONCE, before any style branch, so every style (including candy/jelly below)
+        // draws the substituted glyph. This is a rendering-only swap: the KEY MODEL's
+        // own `legend` (what accessibility/TalkBack reads) is never touched — see
+        // SettingsActivity.kt:3155's promise that TalkBack always announces the real
+        // character under braille/blank.
+        val displayLegend = if (braille) brailleFor(legend) else legend
 
-    private fun pressedIconFilter(style: String): ColorMatrixColorFilter = when (style) {
-        "holo" -> brightnessFilter(1.35f)
-        "candy" -> brightnessFilter(.9f)
-        "jelly" -> brightnessFilter(.86f)
-        "stone" -> brightnessFilter(.85f)
-        "jellybean" -> brightnessFilter(.76f)
-        "blocky" -> brightnessFilter(.74f)
-        "sharp" -> brightnessFilter(.7f)
-        else -> brightnessFilter(.72f)
+        when (style) {
+            "candy" -> drawCandyLegend(canvas, w, h, displayLegend, alt, kind, braille, stealth)
+            "jelly" -> drawJellyLegend(canvas, w, h, displayLegend, alt, col, kind, braille, stealth)
+            "stone" -> drawStoneLegend(canvas, w, h, displayLegend, alt, right, pressed)
+            else -> drawStandardLegend(canvas, style, kind, w, h, right, displayLegend, alt, braille, stealth)
+        }
     }
 
     private fun drawStandardLegend(
@@ -1244,7 +1364,10 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         legendPaint.setShadowLayer(0f, 0f, 0f, 0)
 
         if (!alt.isNullOrEmpty() && kind == CapKind.LETTER) {
-            altPaint.textSize = 30f
+            // item3-g(2): `[data-legend=braille] .cpk span{font-size:42px}` (specificity
+            // 0,2,1) beats `.cpk .cpka{font-size:30px}` (0,2,0) — the ALT-corner glyph is
+            // ALSO 42px under braille, not the generic 30px.
+            altPaint.textSize = if (braille) 42f else 30f
             altPaint.color = theme.altColor ?: theme.glowColor
             altPaint.alpha = (255 * .82f).roundToInt()
             altPaint.setShadowLayer(2f * scale, 0f, 1f, SkinTokens.rgba(0, 0, 0, .8f))
@@ -1255,11 +1378,22 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         }
     }
 
-    private fun drawCandyLegend(canvas: Canvas, w: Float, h: Float, legend: String, alt: String?, kind: CapKind) {
+    private fun drawCandyLegend(canvas: Canvas, w: Float, h: Float, legend: String, alt: String?, kind: CapKind, braille: Boolean, stealth: Boolean) {
         val black = theme.colorway == "black"
         legendPaint.typeface = CANDY_TYPEFACE
-        legendPaint.textSize = 54f
-        legendPaint.color = if (black) SkinTokens.hex("#e9e9ed") else SkinTokens.hex("#202224")
+        // item3-h: `[data-legend=braille] .cpkb.candy .cpk.letterkey span:not(.cpka){
+        // font-size:36px}` (keyboard.html) out-specifies the generic 42px braille rule for
+        // candy's OWN main-letter span (its `:not(.cpka)` excludes the alt corner, which
+        // still falls through to the generic 42px below) — 36px, not 54px, not 42px.
+        legendPaint.textSize = if (braille) 36f else 54f
+        legendPaint.color = when {
+            // `[data-legend=stealth] .cpkb.candy .cpk.letterkey span:not(.cpka)` — light
+            // #c9ccd2, black-colourway override #333338.
+            stealth && black -> SkinTokens.hex("#333338")
+            stealth -> SkinTokens.hex("#c9ccd2")
+            black -> SkinTokens.hex("#e9e9ed")
+            else -> SkinTokens.hex("#202224")
+        }
         legendPaint.alpha = 255
         legendPaint.setShadowLayer(0f, 0f, 0f, 0)
         // `span:not(.cpka){...bottom:16px;...font-size:54px}` (767-770), line-height:1
@@ -1268,7 +1402,9 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         canvas.drawText(legend, w / 2f, bottomBaselineY(h - 16f, legendPaint.textSize, legendPaint), legendPaint)
         if (!alt.isNullOrEmpty() && kind == CapKind.LETTER) {
             altPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            altPaint.textSize = 26f
+            // item3-h: the `:not(.cpka)` exclusion above means `.cpka` itself still falls
+            // through to the GENERIC `[data-legend=braille] .cpk span{font-size:42px}` rule.
+            altPaint.textSize = if (braille) 42f else 26f
             altPaint.color = if (black) SkinTokens.hex("#8fb8e8") else SkinTokens.hex("#2f63a6")
             altPaint.alpha = 255
             altPaint.setShadowLayer(0f, 0f, 0f, 0)
@@ -1277,9 +1413,20 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         }
     }
 
-    private fun drawJellyLegend(canvas: Canvas, w: Float, h: Float, legend: String, alt: String?, col: Int?, kind: CapKind) {
+    private fun drawJellyLegend(canvas: Canvas, w: Float, h: Float, legend: String, alt: String?, col: Int?, kind: CapKind, braille: Boolean, stealth: Boolean) {
         val black = theme.colorway == "black"
         val skew = CapGeometry.jellySkew(col)
+        // item3-i: `.cpk{transform:scale(var(--cap-size))}` (CSS) scales the WHOLE key
+        // element — cap art AND its child legend spans together, about the element's
+        // own centre (`transform-origin` default) — but [renderJelly] (912-917) only
+        // ever applied `capSize` to the CAP ART bitmap, never to this live legend draw,
+        // so at any capSize != 1 the letter stayed put while the cap grew/shrank under
+        // it. One outer centre-scale wraps BOTH the main legend and the alt-corner
+        // blocks below, same origin renderJelly's own cap scale uses.
+        canvas.save()
+        canvas.translate(w / 2f, h / 2f)
+        canvas.scale(theme.capSize, theme.capSize)
+        canvas.translate(-w / 2f, -h / 2f)
         canvas.save()
         canvas.translate(w / 2f, h - 12f)
         canvas.skew(0f, -kotlin.math.tan(Math.toRadians(skew.skewDeg.toDouble())).toFloat())
@@ -1288,6 +1435,8 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         // read visibly thinner than the reference; 600 maps to Typeface.BOLD per
         // the project's CSS-weight convention (400->regular,500->medium,600/700->bold).
         legendPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        // item3-h: `[data-legend=braille] .cpkb.jelly .cpk.letterkey span:not(.cpka){
+        // font-size:32px}` out-specifies the generic 42px rule for jelly's own main span.
         // Round 5/A: J3's "48->53" bump above was compensating for headless
         // Chromium's font-substitution fallback (DejaVu/Liberation, whose
         // x-height/cap-height at a given px size reads visibly larger than
@@ -1295,8 +1444,15 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         // @font-face rules, the reference renders Roboto at the SAME nominal
         // 48px the CSS asks for (keyboard.html 858), so the size ported
         // literally is correct again; the bump would now overshoot.
-        legendPaint.textSize = 48f
-        legendPaint.color = if (black) SkinTokens.hex("#e7e7eb") else SkinTokens.hex("#3a3a3c")
+        legendPaint.textSize = if (braille) 32f else 48f
+        legendPaint.color = when {
+            // `[data-legend=stealth] .cpkb.jelly .cpk.letterkey span:not(.cpka)` — light
+            // #dedede, black-colourway override #2a2a2e.
+            stealth && black -> SkinTokens.hex("#2a2a2e")
+            stealth -> SkinTokens.hex("#dedede")
+            black -> SkinTokens.hex("#e7e7eb")
+            else -> SkinTokens.hex("#3a3a3c")
+        }
         legendPaint.alpha = 255
         legendPaint.setShadowLayer(0f, 0f, 0f, 0)
         // `span:not(.cpka){...bottom:12px;...font-size:48px}` (859-860), line-height:1.
@@ -1345,7 +1501,9 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             canvas.translate(0f, skew.offsetY)
             // P9/P6b: `.cpka` under jelly is also `font-weight:600` (keyboard.html 861).
             altPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            altPaint.textSize = 25f
+            // item3-h: jelly's `:not(.cpka)` braille override (above) also leaves `.cpka`
+            // itself on the generic `[data-legend=braille] .cpk span{font-size:42px}` rule.
+            altPaint.textSize = if (braille) 42f else 25f
             altPaint.textAlign = Paint.Align.LEFT
             altPaint.color = if (black) SkinTokens.hex("#a2a2ab") else SkinTokens.hex("#5a5a5c")
             altPaint.alpha = 255
@@ -1355,6 +1513,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             altPaint.textAlign = Paint.Align.CENTER
             canvas.restore()
         }
+        canvas.restore() // closes the outer capSize scale opened at the top of this function
     }
 
     private fun drawStoneLegend(canvas: Canvas, w: Float, h: Float, legend: String, alt: String?, right: Boolean, pressed: Boolean) {
@@ -1439,15 +1598,30 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         strokePaint.alpha = 255
     }
 
-    private fun drawIconRes(canvas: Canvas, iconRes: Int, w: Float, h: Float, style: String, right: Boolean, filter: ColorMatrixColorFilter?) {
+    private fun drawIconRes(canvas: Canvas, iconRes: Int, w: Float, h: Float, style: String, right: Boolean) {
         val d = ContextCompat.getDrawable(context, iconRes) ?: return
-        drawIconDrawable(canvas, d, w, h, style, right, filter)
+        drawIconDrawable(canvas, d, w, h, style, right)
     }
 
-    private fun drawIconDrawable(canvas: Canvas, d: Drawable, w: Float, h: Float, style: String, right: Boolean, filter: ColorMatrixColorFilter?) {
+    // item3-b: pressed dimming for icons is now applied by the `glyphLayer` saveLayer in
+    // [draw] (via [elementDim]) around the ENTIRE drawGlyphOrIcon call, not per-drawable
+    // here — a per-drawable ColorFilter threaded through this function on top of that
+    // outer saveLayer would double-dim (this function's icons draw inside the layer).
+    private fun drawIconDrawable(canvas: Canvas, d: Drawable, w: Float, h: Float, style: String, right: Boolean) {
         val size = 62f
-        // `.cpk.r svg{transform:translateX(6%)}` (583) — jelly's right-hand icon nudge only.
-        val dx = if (style == "jelly" && right) w * .06f else 0f
+        // item3-x1: `.cpk.r svg{transform:translateX(6%)}` (583) is a TOP-LEVEL rule
+        // scoped only by `.cpk.r` (any right-hand key, e.g. BKSP/ENTER's own `right:true`
+        // — see mkCPkey call sites) — NOT jelly-specific, and every one of this file's
+        // percentage-transform reads resolves against the TRANSFORMED ELEMENT'S OWN
+        // border-box (here the `svg`'s own 62px CSS box, per `.cpk svg{width:62px;
+        // height:62px}`), not the parent cap's `w` (see drawStandardLegend's identical
+        // note for the legend span's own `translateX` reads). The previous `style ==
+        // "jelly" && right` gate (limiting the nudge to jelly) combined with scaling by
+        // the CAP's width instead of the icon's own 62px box was the actual source of
+        // bksp/enter's icon-only mismatch on EVERY style, not just jelly — measured
+        // against the reference, the icon is offset ~3.7px right of the cap's own
+        // centre on every right-hand key (62 * .06 = 3.72), never 6% of the ~151px cap.
+        val dx = if (right) size * .06f else 0f
         val cx = w / 2f + dx; val cy = h / 2f
         // `.cpk svg{stroke:#dcdcde;...}` (582) is the shared default (soft/sharp/
         // angled/jellybean/blocky/holo — holo's `.cpk{background:none}` rule never
@@ -1498,26 +1672,38 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
                 d.draw(sc)
                 val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                     alpha = (255 * .55f).roundToInt()
-                    colorFilter = filter
                     maskFilter = blur(10f)
                 }
                 canvas.drawBitmap(silhouette, left.toFloat(), top.toFloat(), glowPaint)
             }
             else -> {
-                // `drop-shadow(0 2px 2px rgba(0,0,0,.85))` (582) — a plain offset dark
-                // copy underneath, approximating the shadow without a per-drawable blur pass.
-                d.colorFilter = filter
-                d.setTint(SkinTokens.rgba(0, 0, 0, .85f))
-                d.setBounds(left, top + 2, right2, bottom + 2)
-                d.draw(canvas)
+                // item3-x1: `drop-shadow(0 2px 2px rgba(0,0,0,.85))` (582) BLURS the icon's
+                // own alpha silhouette (a real CSS `filter:drop-shadow`, not a `box-shadow`)
+                // — the previous "plain offset dark copy" drew a crisp, unblurred duplicate
+                // of the stroke outline, which reads as a harder double-outline where the
+                // reference shows a soft dark halo. This was the actual source of the
+                // bksp/enter "legend" (icon-only) sub-score's outsized, style-independent
+                // miss on every board — the cap SHAPE/geometry underneath was already right
+                // (legend_masked passed everywhere). Rasterise-then-blur, same approach as
+                // stone's own drop-shadow branch just above.
+                val gw = size.roundToInt().coerceAtLeast(1)
+                val gh = size.roundToInt().coerceAtLeast(1)
+                val silhouette = Bitmap.createBitmap(gw, gh, Bitmap.Config.ARGB_8888)
+                val sc = Canvas(silhouette)
+                d.setTint(SkinTokens.rgba(0, 0, 0, 1f))
+                d.setBounds(0, 0, gw, gh)
+                d.draw(sc)
+                val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    alpha = (255 * .85f).roundToInt()
+                    maskFilter = blur(2f)
+                }
+                canvas.drawBitmap(silhouette, left.toFloat(), top + 2f, shadowPaint)
             }
         }
 
         d.setTint(stroke)
-        d.colorFilter = filter
         d.setBounds(left, top, right2, bottom)
         d.draw(canvas)
-        d.colorFilter = null
     }
 
     companion object {

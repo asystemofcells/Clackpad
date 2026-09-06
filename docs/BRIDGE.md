@@ -334,10 +334,11 @@ table above.
   JS side: a new editing-mode overlay in `keyboard.html`
   (`showEditMode`/`hideEditMode`/`buildEditPanel`), entered by long-pressing
   the trackpad/cursor pad (550ms, gated off while `SCREEN_READER` is true —
-  same reasoning as P4.1's key long-press gating) or tapping a small "✎"
-  badge on the pad (`CFG.editIcon`, on by default, toggleable in Settings →
-  Trackpad → "Edit-mode badge" — the long-press entry point is always live
-  regardless of the badge setting). The panel: arrow/word/line/doc cursor
+  same reasoning as P4.1's key long-press gating). UPDATE (item7-b): the
+  small "✎" corner badge that used to be a second, tappable entry point
+  (`CFG.editIcon`, toggleable in Settings → Trackpad → "Edit-mode badge")
+  has been removed on both engines — long-press is now the SOLE entry
+  point, with no on/off toggle for it. The panel: arrow/word/line/doc cursor
   jumps and Home/End/Page Up/Page Down (`moveCursorBy`/`moveCursorLine`/
   `pageScroll`), select word/line/paragraph/all (`extendSelection`/
   `selectLine`/`selectParagraph`/the existing `selectAll`), delete
@@ -429,28 +430,26 @@ table above.
   gets device feel-testing.
 
 - **Phase 5 — P5.3 (code/terminal profile wiring)**: **no bridge changes**
-  — pure JS + existing Kotlin→JS config wiring. The P5.1 "✎" edit-mode
-  badge (`CFG.editIcon`, on `orbEl` in `buildPortrait`) now also renders
-  when `CFG.codeMode` is true, even if `CFG.editIcon` is explicitly
-  `false` — condition changed from `CFG.editIcon!==false` to
-  `CFG.editIcon!==false || CFG.codeMode`. `CFG.codeMode` is not a new
-  signal: it's the pre-Phase-5 `currentCodeMode` flag Kotlin already
-  computes every field focus (`onStartInputView`'s `CODE_PACKAGES.any {
-  pkg.contains(it) }` substring match) and already pushes through the
-  existing `applyConfig`/`onFieldStart` JS calls — P5.3 only changed how
-  JS *reacts* to a value it already had. Rejected alternative: making code
-  mode change `editIcon`'s stored *default* — that would require
-  distinguishing "user never touched editIcon" from "user explicitly
-  turned it off" (the plain boolean pref + `getBoolean(key, default)` read
-  can't, without a `contains()`-style presence check that doesn't exist
-  today), and risks silently overwriting an explicit off choice outside
-  code apps too. The narrow render-condition override affects only this
-  one badge, only while the field is code-aware, never touches the stored
-  preference, and reverts the instant the field isn't code-aware anymore
-  — see the `if(CFG.editIcon!==false || CFG.codeMode)` comment block in
-  `buildPortrait` for the full reasoning, including why this is a small
-  extension of an existing precedent (long-press-to-open-edit-mode was
-  already "always on, independent of this flag" before P5.3).
+  — pure JS + existing Kotlin→JS config wiring. Originally: the P5.1 "✎"
+  edit-mode badge (`CFG.editIcon`, on `orbEl` in `buildPortrait`) also
+  rendered when `CFG.codeMode` was true, even if `CFG.editIcon` was
+  explicitly `false` — condition `CFG.editIcon!==false || CFG.codeMode`.
+  `CFG.codeMode` was not a new signal: it's the pre-Phase-5
+  `currentCodeMode` flag Kotlin already computes every field focus
+  (`onStartInputView`'s `CODE_PACKAGES.any { pkg.contains(it) }` substring
+  match) and already pushes through the existing `applyConfig`/
+  `onFieldStart` JS calls.
+
+  RETIRED (item7-b): the badge itself — and with it this whole
+  badge-in-code-apps override — is gone. `CFG.codeMode` stays and still
+  drives every OTHER code-aware behaviour in this file (see the
+  `ADP_CODE`/word-boundary branches); only the "force the edit badge on
+  in code-aware apps" special case went away, because there is no longer
+  an edit badge for it to force on. Long-press-to-open-edit-mode remains
+  "always on, independent of any flag", now the ONLY entry point on
+  either engine. Flagging this explicitly so it is not later rediscovered
+  and re-"fixed" as a regression — it is an intentional retirement, not a
+  dropped feature.
 
   Word-jump/selection/delete "code convention" boundaries (camelCase/
   snake_case-aware `Ctrl+Arrow`) were evaluated and **deliberately

@@ -2718,21 +2718,13 @@ html.reduce-motion .cpstroke-ink{stroke-dashoffset:0;}
   font-size:24px;color:var(--dim);opacity:.45;white-space:nowrap;pointer-events:none;
 }
 /* ── P5.1 — trackpad editing-mode overlay ──────────────────────────────
-   Badge: a small corner button ON the cursor pad (child of orbEl, so it
-   tracks the pad's own position/one-handed offset for free). Scrim + sheet:
-   a dimmed backdrop over the WHOLE keyboard with a bottom-anchored panel —
-   deliberately not a full-bleed solid panel like .cpclip (the tools panel):
-   this is meant to read as a temporary, dismissible overlay, and tapping the
-   dimmed backdrop (anywhere the panel itself doesn't cover) closes it. */
-/* Docked fully inside the pad's own corner (not straddling the edge) — .cporbpad
-   sets overflow:hidden for its inset shadow/dot-grid bloom, which was clipping
-   the old top:-14px/right:-14px placement down to a sliver whenever the badge
-   tried to sit half outside that box. */
-.bbedit-badge{position:absolute;top:6px;right:6px;width:36px;height:36px;
-  border-radius:50%;display:flex;align-items:center;justify-content:center;
-  background:linear-gradient(180deg,#6f5fd6,#4a3fae);border:2px solid rgba(255,255,255,.2);
-  color:#fff;font-size:20px;line-height:1;box-shadow:0 3px 10px rgba(0,0,0,.55);z-index:2;}
-.bbedit-badge:active{filter:brightness(.8);}
+   Entry point is a stationary long-press on the pad/orb itself (wired inside
+   attachOrb/attachJoystick) — the corner badge this comment used to describe
+   is gone. Scrim + sheet: a dimmed backdrop over the WHOLE keyboard with a
+   bottom-anchored panel — deliberately not a full-bleed solid panel like
+   .cpclip (the tools panel): this is meant to read as a temporary,
+   dismissible overlay, and tapping the dimmed backdrop (anywhere the panel
+   itself doesn't cover) closes it. */
 .bbedit-scrim{position:absolute;left:0;top:0;z-index:32;background:rgba(6,5,10,.6);display:none;}
 .bbedit-scrim.show{display:block;}
 .bbedit-panel{position:absolute;left:0;bottom:0;z-index:33;background:#0b0b0d;
@@ -3628,10 +3620,10 @@ const EMOJI_CATS=[
   {ic:'👍',list:("👍 👎 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 👋 🤚 🖐️ ✋ 🖖 👏 🙌 🙏 🤝 💪 🦾 👀 🫶 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 💯 ✨").split(' ')},
   {ic:'🐱',list:("🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦄 🐴 🦋 🐌 🐝 🐢 🐙 🐬 🐳 🐟 🌵 🌲 🌴 🌸 🌺 🌻 🌹 🍀 🍁").split(' ')},
   {ic:'🍔',list:("🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥑 🍔 🍟 🍕 🌭 🥪 🌮 🌯 🍜 🍝 🍣 🍦 🍩 🍪 🎂 🍰 🍫 🍬 🍭 ☕ 🍺").split(' ')},
-  {ic:'⚽',list:("⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏸 🥅 🏒 🏑 🏏 ⛳ 🏹 🎣 🥊 🥋 🎽 ⛸️ 🛹 🎿 🏂 🏋️ 🤸 ⛹️ 🚴 🏆 🥇 🥈 🥉 🎮 🎲 🎯 🎸 🎺 🎮").split(' ')},
+  {ic:'⚽',list:("⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏸 🥅 🏒 🏑 🏏 ⛳ 🏹 🎣 🥊 🥋 🎽 ⛸️ 🛹 🎿 🏂 🏋️ 🤸 ⛹️ 🚴 🏆 🥇 🥈 🥉 🎮 🎲 🎯 🎸 🎺 🎳").split(' ')},
   {ic:'✈️',list:("🚗 🚕 🚙 🚌 🚓 🚑 🚒 🚜 🏍️ 🚲 ✈️ 🚀 🛸 🚁 ⛵ 🚤 🛳️ ⚓ 🚦 🗺️ 🗽 🗼 🏰 🎡 🎢 🎠 🏖️ 🏝️ 🏔️ 🌋 🗻 🏕️ 🌅 🌄 🌇 🌃 🌉 🌌").split(' ')},
   {ic:'💡',list:("⌚ 📱 💻 ⌨️ 🖥️ 🖨️ 🖱️ 💽 💾 📷 📸 🎥 📺 📻 🎙️ ⏰ 💡 🔦 🔋 🔌 💵 💰 🛒 🔧 🔨 🧰 🔑 🔒 📌 📎 ✂️ 📝 📚 📖 ✏️ 🖊️ 📅 📦").split(' ')},
-  {ic:'❤️',list:("❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 ✅ ❌ ⭐ 🌟 🔥 💥 💫 ⚡ ☀️ 🌙 ⭐ ♻️ ✔️ ➕ ➖ ❓ ❗ 💲 🔔 🎵").split(' ')},
+  {ic:'❤️',list:("❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 ✅ ❌ ⭐ 🌟 🔥 💥 💫 ⚡ ☀️ 🌙 🌠 ♻️ ✔️ ➕ ➖ ❓ ❗ 💲 🔔 🎵").split(' ')},
   {ic:'🚩',list:("🚩 🏁 🏳️ 🏴 🏳️‍🌈 🇺🇸 🇬🇧 🇨🇦 🇮🇳 🇯🇵 🇰🇷 🇨🇳 🇫🇷 🇩🇪 🇮🇹 🇪🇸 🇧🇷 🇲🇽 🇦🇺 🇷🇺 🇿🇦 🇳🇬 🇪🇬 🇸🇦 🇦🇪 🇸🇬 🇮🇩 🇹🇭").split(' ')}
 ];
 /* P4.1 — human-readable names for the EMOJI_CATS above, same order, used only
@@ -3749,7 +3741,8 @@ const EMOJI_KW_RAW=(
 "🇮🇹 italy|🇪🇸 spain|🇧🇷 brazil|🇲🇽 mexico|"+
 "🇦🇺 australia|🇷🇺 russia|🇿🇦 south africa|🇳🇬 nigeria|"+
 "🇪🇬 egypt|🇸🇦 saudi arabia|🇦🇪 uae emirates|🇸🇬 singapore|"+
-"🇮🇩 indonesia|🇹🇭 thailand").split("|");
+"🇮🇩 indonesia|🇹🇭 thailand|"+
+"🎳 bowling|🌠 shooting star wish").split("|");
 /* emoji → keyword string, built once from the table above. */
 const EMOJI_KW=(function(){
   const m=Object.create(null);
@@ -4405,7 +4398,6 @@ const CFG={
      none|volume|wordjump|undo|redo|copy|paste|selectall|hidekb|emoji|tools|onehand */
   gest2up:'volume', gest2down:'volume', gest2left:'wordjump', gest2right:'wordjump',
   gestPinchIn:'none', gestPinchOut:'none', gest3up:'none', gest3down:'none',        // two-finger swipe: vertical = volume, horizontal = jump caret by word
-  editIcon:true,             // P5.1 — small badge on the cursor pad that opens the editing-mode overlay (long-press the pad always works, badge on or off)
   ambientGlyph:false,        // ambient-light-reactive glyph brightness (sensor-driven)
   modSymbols:false,          // ctrl/alt labels: false = text, true = Mac glyphs ⌃/⌥
   keySound:'off',            // key click sound: 'off'|'clack'|'thock'|'tick'|'system'|'custom'
@@ -8458,8 +8450,8 @@ function attachJoystick(el){
 }
 
 /* ── P5.1 — trackpad editing-mode overlay ───────────────────────────────
-   Entry points: long-press the pad (attachOrb/attachJoystick above) or tap
-   the pad's corner badge (buildPortrait, gated on CFG.editIcon). A bottom
+   Entry point: long-press the pad (attachOrb/attachJoystick above) — the
+   corner badge this comment used to also mention has been removed. A bottom
    sheet + dimmed scrim over the whole keyboard, NOT the same mechanism as
    the tools/clipboard panel (.cpclip) — kept fully separate so this can be
    opened/closed independent of panelTab/showClipboard's own state machine.
@@ -10540,51 +10532,11 @@ function buildPortrait(){
       : CFG.portCursor==='orb' ? 'cursor trackball, drag to move the text cursor'
       : 'cursor trackpad, drag to move the text cursor');
 
-    // P5.1 — editing-mode overlay, entry point #2: a small badge docked to the
-    // pad's own corner (entry point #1 is long-pressing the pad itself, wired
-    // inside attachOrb/attachJoystick — always on, independent of this flag).
-    // Deliberately NOT a 7th slot in the movable CFG.stripOrder strip: that
-    // strip is a fixed 10-column pixel grid (COL_X_CUR) with exactly 6 hard-
-    // coded movable positions and a Settings editor (stripOrderEditor) that's
-    // itself hard-locked to exactly those 6 names — extending either without a
-    // device to visually verify the result was a worse risk/reward trade than
-    // a badge anchored to the pad's own already-known box. See the P5.1 build
-    // report for the full reasoning. A child of orbEl (not a fstrip sibling)
-    // so it never needs its own COL_X_CUR math and automatically follows the
-    // pad wherever one-handed mode/key-height settings move it.
-    // P5.3 — code-aware apps (CFG.codeMode, pushed by the Kotlin side from
-    // CODE_PACKAGES on every field focus — see onStartInputView/onFieldStart)
-    // force this badge ON even when the user's general editIcon preference is
-    // off. This is a deliberate, narrow override, not editIcon's default
-    // being silently rewritten: nothing here persists or mutates the stored
-    // editIcon setting (it stays exactly what Settings has, and reverts to
-    // hidden the instant the field is no longer code-aware) — only THIS
-    // badge's render condition is widened for THIS context. Chosen over
-    // "code mode changes editIcon's default" because that would either (a)
-    // require distinguishing "user never touched editIcon" from "user
-    // explicitly turned it off", which CFG's plain boolean + the existing
-    // prefs read (getBoolean(key, default)) cannot do, or (b) silently
-    // stomp an explicit off choice everywhere, including apps the user
-    // never meant it to affect. It also matches the existing precedent one
-    // block up: entry point #1 (long-press the pad) is ALREADY always on
-    // "independent of this flag" — editIcon has only ever gated the badge's
-    // visual prominence, never the underlying editing-mode feature itself,
-    // so bumping that same prominence specifically in the one context
-    // (IDE/terminal) this whole phase exists for is a narrow extension of
-    // that existing rule, not a new kind of override.
-    if(CFG.editIcon!==false || CFG.codeMode){
-      const badge=mkFicon('✎',null,'open text editing mode');
-      badge.className='bbedit-badge';
-      // Independent gesture target: stop the pointer event from ALSO reaching
-      // orbEl's own pointerdown (which would engage a drag/tap-select) — the
-      // badge is a plain tap target, not part of the pad's own gesture surface.
-      badge.addEventListener('pointerdown',e=>{ e.stopPropagation(); },{passive:true});
-      badge.addEventListener('click',e=>{ e.stopPropagation();
-        if(CFG.vibrate&&bridge&&bridge.vibrate) bridge.vibrate('action');
-        if(typeof showEditMode==='function') showEditMode();
-      });
-      orbEl.appendChild(badge);
-    }
+    // P5.1 — editing-mode overlay: long-pressing the pad itself (wired inside
+    // attachOrb/attachJoystick) is the sole entry point. The corner badge
+    // that used to be entry point #1 (and P5.3's code-aware "always on"
+    // override of it) has been removed; CFG.codeMode itself stays and still
+    // drives other code-aware behaviour elsewhere in this file.
   }
 
   // ctrl + alt, styled like keys and placed on the two rightmost key columns so
@@ -11620,7 +11572,7 @@ function buildClipboard(){
           // Exactly 7 tabs, user-picked (Settings > Tools Panel Nav); falls
           // back to the first 7 if the picker was never touched.
           const chosen=(Array.isArray(CFG.navFixedTabs)&&CFG.navFixedTabs.length)
-            ? CFG.navFixedTabs : ['clip','gif','sym','ai','sticker','voice','sign'];
+            ? CFG.navFixedTabs : ['clip','gif','sym','ai','sticker','voice','define'];
           const byId={}; NAV_TABS.forEach(t=>{byId[t[0]]=t;});
           return chosen.map(id=>byId[id]).filter(Boolean);
         })()

@@ -47,7 +47,9 @@ class ToolsTabAiRenderTest {
         privateMode: Boolean = false,
         proUnlockedVal: Boolean = true,
         aiAvailable: Boolean = true,
+        aiModelsJson: String = "",
     ): ToolsHost = object : ToolsHost {
+        override fun aiModels(): String = aiModelsJson
         override fun commitText(text: String) {}
         override fun commitPastedText(text: String) {}
         override fun vibrate(type: String) {}
@@ -89,6 +91,7 @@ class ToolsTabAiRenderTest {
         override fun setFloatPreset(i: Int) {}
         override fun setOneHand(mult: Int, side: String) {}
         override fun setDictLang(v: String) {}
+        override fun dictLang(): String = "en"
         override fun lastLang2(): String = ""
         override fun setLang2(v: String) {}
         override fun deleteBack() {}
@@ -192,6 +195,48 @@ class ToolsTabAiRenderTest {
 
             panel.onAiRewrite("El zorro marrón rápido salta sobre el perro perezoso.")
             save(panel, g.kbw, g.kbh, "tab_ai-sheet.png", outDir)
+        }
+
+        // ai-empty-models — item6-b: one downloaded-but-off, one downloading,
+        // one needs-key model, via the real ToolsHost.aiModels() JSON path
+        // (not the literal FALLBACK_MODELS list the plain "ai-empty" case
+        // above renders).
+        run {
+            val fixture = """
+                [
+                  {"mono":"Ge","name":"Gemini Nano","tag":"On-device"},
+                  {"mono":"Gm","name":"Gemma","tag":"Download","state":"downloaded_off"},
+                  {"mono":"Ph","name":"Phi","tag":"Download","state":"downloading","pct":43},
+                  {"mono":"Ll","name":"Llama","tag":"Download"},
+                  {"mono":"Ai","name":"OpenAI","tag":"API key","state":"needs_key"}
+                ]
+            """.trimIndent()
+            val panel = newPanel(context, fakeHost(aiAvailable = false, aiModelsJson = fixture), g.kbw, g.kbh)
+            panel.open("ai")
+            layoutPanel(panel, g.kbw, g.kbh)
+            save(panel, g.kbw, g.kbh, "tab_ai-empty-models.png", outDir)
+        }
+
+        // ai-sheet-error — item6-i: same tap-then-callback path as ai-sheet,
+        // but the async result is onAiError instead of onAiRewrite.
+        run {
+            val host = fakeHost()
+            val panel = newPanel(context, host, g.kbw, g.kbh)
+            panel.open("ai")
+            layoutPanel(panel, g.kbw, g.kbh)
+
+            val body = ToolsNavLayout.bodyBounds(g.kbw, g.kbh, "hfixed")
+            val tabView = panel.getChildAt(0) as AiTabView
+            val downX = body.w / 2f
+            val downY = 40f
+            val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, downX, downY, 0)
+            val up = MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, downX, downY, 0)
+            tabView.onTouchEvent(down)
+            tabView.onTouchEvent(up)
+            down.recycle(); up.recycle()
+
+            panel.onAiError("quota exceeded")
+            save(panel, g.kbw, g.kbh, "tab_ai-sheet-error.png", outDir)
         }
     }
 }

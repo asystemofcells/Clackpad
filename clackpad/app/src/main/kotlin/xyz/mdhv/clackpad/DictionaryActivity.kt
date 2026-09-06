@@ -8,11 +8,14 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.speech.tts.TextToSpeech
 import android.text.Editable
 import android.text.InputType
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.KeyEvent
@@ -29,6 +32,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.util.Locale
 import org.json.JSONArray
 
 /** One WordNet sense: part of speech, gloss, and its synonym/antonym lists
@@ -153,14 +157,18 @@ object Dict {
  */
 class DictionaryActivity : Activity() {
 
+    // item2-c: a shade warmer/lighter than Config's identical boxes, so the
+    // two screens' cards read as different surfaces even at a glance.
     private val BG     = Color.parseColor("#000000")
-    private val CARD   = Color.parseColor("#101018")
+    private val CARD   = Color.parseColor("#14131E")
     private val SEG    = Color.parseColor("#15131D")
+    private val SEGSEL = Color.parseColor("#241F37")
     private val FG     = Color.parseColor("#F2F2F2")
     private val SUB    = Color.parseColor("#8b8ba0")
     private val ACCENT = Color.parseColor("#8E7BFF")
     private val RED    = Color.parseColor("#E5484D")
-    private val BORDER = Color.parseColor("#23202F")
+    private val BORDER = Color.parseColor("#2A2740")
+    private val SERIF  = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
 
     private val TRAIL_MAX = 20
 
@@ -169,10 +177,10 @@ class DictionaryActivity : Activity() {
     private lateinit var reviewCountBadge: TextView
     private var density = 1f
 
-    // The ambient parallax word-drift backdrop behind the empty Wordbook state
-    // (see WordDriftView) -- tracked so onPause/onResume can stop and restart
-    // it without hunting the view tree, and null whenever the empty state
-    // isn't the thing currently on screen.
+    // item1-c: a screen-level backdrop, not merely an empty-state one --
+    // assigned EXACTLY ONCE in onCreate. onPause/onResume stop and restart
+    // it without hunting the view tree; the various renderX() methods only
+    // ever adjust its mode/alpha, never null it out or recreate it.
     private var wordDriftView: WordDriftView? = null
 
     private val main = Handler(Looper.getMainLooper())
@@ -190,6 +198,21 @@ class DictionaryActivity : Activity() {
     // a synonym or a Wordbook entry) — plain typing in the search field just
     // replaces what's on screen, same as any search box.
     private val trail = ArrayDeque<String>()
+
+    // item2-x1: the platform predictive-back callback (API 33+); registered
+    // in onCreate, unregistered in onDestroy. The deprecated onBackPressed
+    // override below stays for API <33.
+    private var backInvokedCallback: android.window.OnBackInvokedCallback? = null
+
+    // item2-d: cached so a Wordbook edit elsewhere doesn't blank-and-refill
+    // the card on every renderHistory() call.
+    private var wotd: DictEntry? = null
+    private var wotdLoading = false
+
+    // item2-f: built lazily on first tap; released in onDestroy, not onPause
+    // (see that method's own note).
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -210,10 +233,23 @@ class DictionaryActivity : Activity() {
             setPadding(0, 0, (16*d).toInt(), 0); isClickable = true
             setOnClickListener { handleBack() }
         })
-        header.addView(TextView(this).apply {
-            text = "Dictionary & Thesaurus"; textSize = 19f; setTextColor(FG)
+        // item2-a/item2-c: a title column (short "Dictionary" + a serif
+        // corpus-attribution subtitle) built together since both hang off
+        // these same four lines.
+        val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleCol.addView(TextView(this).apply {
+            text = "Dictionary"; textSize = 17f; setTextColor(FG)
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL); letterSpacing = 0.02f
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+        })
+        titleCol.addView(TextView(this).apply {
+            text = if (dictLang() == MultiLangDict.ENGLISH) "WordNet 3.0 · offline"
+                else MultiLangDict.sourceLine(dictLang()).substringBefore(" ·")
+            textSize = 12f; setTextColor(SUB); typeface = SERIF
+            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+        })
+        header.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(placePill(d))
         header.addView(reviewEntryPoint(d))
         root.addView(header)
 
@@ -228,7 +264,18 @@ class DictionaryActivity : Activity() {
 
         val scroll = ScrollView(this).apply { isFillViewport = true }
         scroll.addView(body, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // item1-c: the ambient word field is a backdrop for the whole
+        // scrolling body, not merely the empty-Wordbook band -- root's own
+        // black (set above) still paints behind it, so no background is set
+        // on this wrapper. Scoped to below the header so it never renders
+        // behind the fixed title bar.
+        val stage = FrameLayout(this)
+        wordDriftView = WordDriftView(this).apply { visibility = View.GONE }
+        stage.addView(wordDriftView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        stage.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        configureDriftView()
+        root.addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         // targetSdk 35 draws edge-to-edge by default; pad for the nav bar / gesture
         // inset so the last history row (or the search field, in landscape) never
@@ -241,13 +288,46 @@ class DictionaryActivity : Activity() {
 
         setContentView(root)
 
-        val prefill = intent?.getStringExtra("word")
-        if (!prefill.isNullOrBlank()) {
-            setSearchText(prefill)
-            navigateTo(prefill, pushTrailEntry = false)
-        } else {
-            renderHistory()
+        // item2-x1: predictive-back is the default at this app's targetSdk;
+        // onBackPressed() is never called on API 33+ without registering
+        // the platform callback (mirrors SettingsActivity's own fix).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            backInvokedCallback = android.window.OnBackInvokedCallback { handleBack() }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, backInvokedCallback!!
+            )
         }
+
+        // item2-x3: restore across a rotation before falling back to the
+        // launch Intent's "word" extra (which survives rotation on its own,
+        // since the Intent is retained -- but a mid-trail position isn't).
+        val restoredCur = savedInstanceState?.getString("cur")
+        if (savedInstanceState != null) {
+            trail.clear()
+            savedInstanceState.getStringArray("trail")?.forEach { trail.addLast(it) }
+        }
+        when {
+            savedInstanceState != null && !restoredCur.isNullOrBlank() -> {
+                setSearchText(restoredCur)
+                navigateTo(restoredCur, pushTrailEntry = false)
+            }
+            savedInstanceState != null -> renderHistory()
+            else -> {
+                val prefill = intent?.getStringExtra("word")
+                if (!prefill.isNullOrBlank()) {
+                    setSearchText(prefill)
+                    navigateTo(prefill, pushTrailEntry = false)
+                } else {
+                    renderHistory()
+                }
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("cur", currentDisplayed)
+        outState.putStringArray("trail", trail.toTypedArray())
     }
 
     // Due count changes underneath this screen whenever Review is visited (or
@@ -256,7 +336,7 @@ class DictionaryActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshReviewBadge()
-        wordDriftView?.resume()
+        wordDriftView?.takeIf { it.visibility == View.VISIBLE }?.resume()
     }
 
     // Belt-and-braces alongside WordDriftView's own window-visibility hook:
@@ -266,6 +346,15 @@ class DictionaryActivity : Activity() {
     override fun onPause() {
         super.onPause()
         wordDriftView?.pause()
+        tts?.stop()
+    }
+
+    override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            backInvokedCallback?.let { runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) } }
+        }
+        tts?.stop(); tts?.shutdown(); tts = null; ttsReady = false
+        super.onDestroy()
     }
 
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
@@ -280,9 +369,49 @@ class DictionaryActivity : Activity() {
             setSearchText(prev)
             currentDisplayed = prev
             performLookup(prev)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // item2-x1: re-entering super.onBackPressed() from inside a
+            // registered OnBackInvokedCallback is the one thing the
+            // predictive-back migration guide forbids.
+            finishAfterTransition()
         } else {
             super.onBackPressed()
         }
+    }
+
+    // ── Config | Dictionary pill (item2-a) ──────────────────────────────────
+    /** Two-segment pill mirrored (not shared -- see the note at the bottom of
+     *  this file) in SettingsActivity.showHome(). "Word" is selected and
+     *  inert here; "Config" hands off to Settings with SINGLE_TOP so an
+     *  already-running Settings instance (with its scroll position and live
+     *  preview WebView intact) is resumed rather than recreated. */
+    private fun placePill(d: Float): View {
+        val track = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = GradientDrawable().apply { cornerRadius = 16*d; setColor(SEG); setStroke((1*d).toInt(), BORDER) }
+            setPadding((2*d).toInt(), (2*d).toInt(), (2*d).toInt(), (2*d).toInt())
+        }
+        fun seg(label: String, selected: Boolean, onClick: () -> Unit): TextView = TextView(this).apply {
+            text = label; textSize = 12.5f
+            setPadding((11*d).toInt(), (5*d).toInt(), (11*d).toInt(), (5*d).toInt())
+            isClickable = true
+            if (selected) {
+                background = GradientDrawable().apply { cornerRadius = 13*d; setColor(SEGSEL) }
+                setTextColor(FG); setTypeface(null, Typeface.BOLD)
+            } else {
+                background = null; setTextColor(Color.parseColor("#8E8E9A"))
+            }
+            setOnClickListener { onClick() }
+        }
+        track.addView(seg("Config", selected = false) {
+            startActivity(Intent(this, SettingsActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            finish()
+        })
+        track.addView(seg("Word", selected = true) {})
+        track.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { marginEnd = (10*d).toInt() }
+        return track
     }
 
     // ── search field ─────────────────────────────────────────────────────────
@@ -291,6 +420,9 @@ class DictionaryActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams((18*d).toInt(), (18*d).toInt()).apply { rightMargin = (10*d).toInt() }
         }
         searchBox = EditText(this).apply {
+            // item2-x3: a fixed id so the platform's automatic view-state
+            // save/restore (selection, IME state) survives a rotation.
+            id = R.id.dict_search
             hint = "Look up a word…"; setHintTextColor(SUB); setTextColor(FG); textSize = 16f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             maxLines = 1; background = null
@@ -438,17 +570,19 @@ class DictionaryActivity : Activity() {
     }
 
     // ── rendering ────────────────────────────────────────────────────────────
+    // item1-c: wordDriftView is assigned exactly once (in onCreate) and lives
+    // for the Activity's whole lifetime -- these renderX() methods only ever
+    // adjust its dim state via updateDriftDim(), never null it out.
     private fun renderLoading() {
-        wordDriftView = null   // its view is about to be removed from resultsHolder
         resultsHolder.removeAllViews()
         resultsHolder.addView(TextView(this).apply {
             text = "Looking up…"; textSize = 14f; setTextColor(SUB)
             setPadding(0, (20*d()).toInt(), 0, 0)
         })
+        updateDriftDim(landing = false)
     }
 
     private fun renderNotFound(query: String) {
-        wordDriftView = null
         resultsHolder.removeAllViews()
         val d = density
         val wrap = LinearLayout(this).apply {
@@ -470,10 +604,10 @@ class DictionaryActivity : Activity() {
             setPadding((8*d).toInt(), (6*d).toInt(), (8*d).toInt(), 0)
         })
         resultsHolder.addView(wrap)
+        updateDriftDim(landing = false)
     }
 
     private fun renderEntry(entry: DictEntry, typedQuery: String) {
-        wordDriftView = null
         resultsHolder.removeAllViews()
         val d = density
         resultsHolder.addView(headwordHeader(entry, typedQuery, d))
@@ -481,6 +615,7 @@ class DictionaryActivity : Activity() {
         if (entry.senses.isEmpty()) resultsHolder.addView(TextView(this).apply {
             text = "No definitions on file for this entry."; textSize = 13f; setTextColor(SUB)
         })
+        updateDriftDim(landing = false)
     }
 
     private fun headwordHeader(entry: DictEntry, typedQuery: String, d: Float): View {
@@ -491,8 +626,11 @@ class DictionaryActivity : Activity() {
             // The word as typed/tapped leads; the resolved headword (when it
             // differs — an inflection peeled or an alias followed) trails it,
             // e.g. "wrangled · wrangle" — same order as the keyboard's own sheet.
-            text = typedQuery; textSize = 24f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
-            isClickable = true
+            // item2-c: serif, larger -- definitional prose reads as a
+            // dictionary, not a settings list.
+            text = typedQuery; textSize = 30f; setTextColor(FG)
+            typeface = SERIF; setTypeface(SERIF, Typeface.BOLD)
+            isClickable = true; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             setOnLongClickListener { copyToClipboard(typedQuery); true }
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(TextView(this).apply {
@@ -500,10 +638,29 @@ class DictionaryActivity : Activity() {
             setPadding((14*d).toInt(), 0, 0, 0); isClickable = true
             setOnClickListener { openGraph(entry.word) }
         })
+        // item2-f: pronounce. Hidden if TTS has no data for the current
+        // dictionary language rather than mispronouncing it in English.
+        val speakBtn = TextView(this).apply {
+            text = "🔈"; textSize = 17f; setTextColor(ACCENT)
+            setPadding((14*d).toInt(), 0, 0, 0); isClickable = true
+            contentDescription = "Pronounce"
+            visibility = View.GONE
+            setOnClickListener { speak(entry.word) }
+        }
+        row.addView(speakBtn)
+        ensureTts(entry.word) { available -> speakBtn.visibility = if (available) View.VISIBLE else View.GONE }
         row.addView(TextView(this).apply {
             text = "⧉"; textSize = 17f; setTextColor(ACCENT)
             setPadding((14*d).toInt(), 0, 0, 0); isClickable = true
             setOnClickListener { copyToClipboard(entry.word) }
+        })
+        // item2-g: share -- a plain second glyph next to copy; nothing on
+        // this screen advertises long-press, so it isn't hidden behind one.
+        row.addView(TextView(this).apply {
+            text = "↗"; textSize = 17f; setTextColor(ACCENT)
+            setPadding((14*d).toInt(), 0, 0, 0); isClickable = true
+            contentDescription = "Share"
+            setOnClickListener { shareEntry(entry) }
         })
         col.addView(row)
         if (differs) col.addView(TextView(this).apply {
@@ -528,7 +685,10 @@ class DictionaryActivity : Activity() {
             setPadding(0, 0, 0, (4*d).toInt())
         })
         box.addView(TextView(this).apply {
-            text = sn.gloss; textSize = 15.5f; setTextColor(FG); setLineSpacing(0f, 1.15f)
+            // item2-c: serif, more generous line height -- definitional
+            // prose, unlike the label above it.
+            text = sn.gloss; textSize = 16.5f; setTextColor(FG); typeface = SERIF
+            setLineSpacing(0f, 1.30f)
             isClickable = true
             setOnLongClickListener { copyToClipboard(sn.gloss); true }
         })
@@ -572,10 +732,11 @@ class DictionaryActivity : Activity() {
 
     // ── Wordbook list ────────────────────────────────────────────────────────
     private fun renderHistory() {
-        wordDriftView = null   // reset; emptyWordbookState() below re-sets it if the list is empty
         resultsHolder.removeAllViews()
         val d = density
         val arr = Wordbook.rows(this)
+        wordOfDayCard(d)?.let { resultsHolder.addView(it) }
+        resultsHolder.addView(statsStrip(d))
         val headerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         headerRow.addView(TextView(this).apply {
             text = "WORDBOOK"; textSize = 13f; setTextColor(FG)
@@ -591,6 +752,7 @@ class DictionaryActivity : Activity() {
 
         if (arr.length() == 0) {
             resultsHolder.addView(emptyWordbookState(d))
+            updateDriftDim(landing = true)
             return
         }
         for (i in 0 until arr.length()) {
@@ -599,25 +761,16 @@ class DictionaryActivity : Activity() {
             if (w.isBlank()) continue
             resultsHolder.addView(historyRow(w, o.optLong("t"), d))
         }
+        updateDriftDim(landing = false)
     }
 
-    /** Empty Wordbook: the bowl icon + invitation copy, over an ambient
-     *  parallax word-drift backdrop (see WordDriftView) — the same landing
-     *  effect keyboard.html runs behind the in-keyboard Define tab's empty
-     *  state, ported natively here so this standalone screen isn't a flatter
-     *  experience than the one inside the keyboard. */
+    /** item1-c: the invitation copy alone -- the ambient word field is now a
+     *  screen-level backdrop (see [configureDriftView]/[updateDriftDim]),
+     *  not something this empty state creates or owns. */
     private fun emptyWordbookState(d: Float): View {
-        val stageHeight = (240 * d).toInt()
-        val stage = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stageHeight)
-        }
-        val drift = WordDriftView(this)
-        wordDriftView = drift
-        stage.addView(drift, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-
         val wrap = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, (18*d).toInt(), 0, (8*d).toInt())
+            setPadding(0, (48*d).toInt(), 0, (8*d).toInt())
         }
         val imgId = resources.getIdentifier("empty_bowl", "drawable", packageName)
         if (imgId != 0) wrap.addView(ImageView(this).apply {
@@ -628,10 +781,60 @@ class DictionaryActivity : Activity() {
             text = "Nothing looked up yet — search any English word above."
             textSize = 14f; setTextColor(SUB); gravity = Gravity.CENTER
         })
-        stage.addView(wrap, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
-        ))
-        return stage
+        return wrap
+    }
+
+    // ── ambient word-field backdrop (item1-a/b/c/x1) ────────────────────────
+
+    /** Latin-script dictionary languages -- the same set the language picker
+     *  already enumerates (item1-x1). Anything outside this set gets the
+     *  English word pool and the default (non-monospace) typeface instead
+     *  of tofu. */
+    private val LATIN_LANGS = setOf(MultiLangDict.ENGLISH, "de", "fr", "it", "es")
+
+    /** (Re)configures [wordDriftView] for the current `dict_landing_fx` pref
+     *  and dictionary language. Called once from onCreate and again whenever
+     *  the language picker changes, since the word source and typeface both
+     *  depend on it (item1-x1). */
+    private fun configureDriftView() {
+        val view = wordDriftView ?: return
+        val fx = KbConfig.dictLandingFx(getSharedPreferences("clackpad", MODE_PRIVATE))
+        if (fx == "off") {
+            view.visibility = View.GONE
+            view.pause()
+            return
+        }
+        val lang = dictLang()
+        val latin = lang in LATIN_LANGS
+        view.typeface = if (latin) Typeface.MONOSPACE else Typeface.DEFAULT
+        // item1-x3: only THIS screen may source the field from the user's
+        // own saved lookups, and only when there's enough of a pool to
+        // avoid an awkward one/two-word repeat; never in the keyboard's
+        // Define tab (see ToolsTabDefine, which never touches wordSource).
+        val wordbookWords = if (latin) {
+            val arr = Wordbook.rows(this)
+            (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("w") }.filter { it.isNotBlank() }
+        } else emptyList()
+        view.wordSource = if (wordbookWords.size >= 8) wordbookWords else WordDriftView.WORD_POOL
+        when (fx) {
+            "drift" -> view.mode = WordDriftView.Mode.DRIFT
+            else -> {
+                view.mode = WordDriftView.Mode.MATRIX
+                view.matrixAccent = if (fx == "matrix_green") WordDriftView.MATRIX_ACCENT_GREEN else Color.parseColor("#8E7BFF")
+            }
+        }
+        view.visibility = View.VISIBLE
+        view.resume()
+    }
+
+    /** item1-c: the field dims behind actual content (a result or a
+     *  non-empty Wordbook list) and returns to full strength on the
+     *  landing state -- driven from the same render entry points that used
+     *  to null the view out entirely. A no-op when the field is off. */
+    private fun updateDriftDim(landing: Boolean) {
+        val view = wordDriftView ?: return
+        if (view.visibility != View.VISIBLE) return
+        view.animate().alpha(if (landing) 1f else 0.35f).setDuration(180L).start()
     }
 
     private fun historyRow(word: String, ts: Long, d: Float): View {
@@ -685,6 +888,136 @@ class DictionaryActivity : Activity() {
         Toast.makeText(this, "Copied “$text”", Toast.LENGTH_SHORT).show()
     }
 
+    // ── item2-g: share ───────────────────────────────────────────────────────
+    private fun shareEntry(entry: DictEntry) = runCatching {
+        val body = buildString {
+            appendLine(entry.word)
+            entry.senses.forEach { s -> appendLine("${posLabel(s.pos)}. ${s.gloss}") }
+            appendLine()
+            append(MultiLangDict.sourceLine(dictLang()))
+        }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, entry.word)
+            putExtra(Intent.EXTRA_TEXT, body)
+        }
+        startActivity(Intent.createChooser(send, "Share word"))
+    }.onFailure { Toast.makeText(this, "No app available to share.", Toast.LENGTH_SHORT).show() }
+
+    // ── item2-f: pronunciation ───────────────────────────────────────────────
+    /** Builds the engine lazily on first tap (construction can throw outright
+     *  on a device with no TTS engine installed) and reports back via
+     *  [onAvailable] whether the current dictionary language is actually
+     *  speakable, so the caller can hide the button rather than mispronounce. */
+    private fun ensureTts(word: String, onAvailable: (Boolean) -> Unit) {
+        val locale = Locale.forLanguageTag(dictLang())
+        val existing = tts
+        if (existing != null) {
+            val avail = ttsReady && existing.isLanguageAvailable(locale) >= TextToSpeech.LANG_AVAILABLE
+            onAvailable(avail)
+            return
+        }
+        runCatching {
+            tts = TextToSpeech(applicationContext) { status ->
+                ttsReady = status == TextToSpeech.SUCCESS
+                val avail = ttsReady && tts?.isLanguageAvailable(locale)?.let { it >= TextToSpeech.LANG_AVAILABLE } == true
+                onAvailable(avail)
+            }
+        }.onFailure { onAvailable(false) }
+    }
+
+    private fun speak(word: String) {
+        val engine = tts ?: return
+        if (!ttsReady) return
+        val locale = Locale.forLanguageTag(dictLang())
+        if (engine.isLanguageAvailable(locale) < TextToSpeech.LANG_AVAILABLE) return
+        engine.language = locale
+        engine.speak(word, TextToSpeech.QUEUE_FLUSH, null, "cp_dict")
+    }
+
+    // ── item2-d: word of the day ─────────────────────────────────────────────
+    private fun wordOfDayCard(d: Float): View? {
+        val cached = wotd
+        if (cached == null && !wotdLoading) {
+            wotdLoading = true
+            val ctx = applicationContext
+            Thread {
+                val picked = runCatching { WordOfDay.pick(ctx) }.getOrNull()
+                main.post {
+                    wotd = picked
+                    wotdLoading = false
+                    if (currentDisplayed == null) renderHistory()
+                }
+            }.start()
+        }
+        if (cached == null) return null   // nothing to show yet, and no card at all if pick() ever resolves null
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { setColor(CARD); cornerRadius = 14*d; setStroke((1*d).toInt(), BORDER) }
+            setPadding((14*d).toInt(), (12*d).toInt(), (14*d).toInt(), (12*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = (14*d).toInt() }
+            isClickable = true
+            setOnClickListener { navigateTo(cached.word, pushTrailEntry = false) }
+        }
+        card.addView(TextView(this).apply {
+            text = "WORD OF THE DAY"; textSize = 11f; setTextColor(ACCENT)
+            setTypeface(null, Typeface.BOLD); letterSpacing = 0.08f
+        })
+        card.addView(TextView(this).apply {
+            text = cached.word; textSize = 21f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+            setPadding(0, (6*d).toInt(), 0, 0)
+        })
+        card.addView(TextView(this).apply {
+            text = cached.senses.firstOrNull()?.gloss.orEmpty()
+            textSize = 12.5f; setTextColor(SUB); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, (4*d).toInt(), 0, 0)
+        })
+        return card
+    }
+
+    // ── item2-e: stats strip ─────────────────────────────────────────────────
+    private fun statsStrip(d: Float): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, (16*d).toInt())
+        }
+        fun col(value: String, caption: String, onClick: (() -> Unit)? = null): View =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                if (onClick != null) { isClickable = true; setOnClickListener { onClick() } }
+                addView(TextView(this@DictionaryActivity).apply {
+                    text = value; textSize = 20f; setTextColor(FG); setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                })
+                addView(TextView(this@DictionaryActivity).apply {
+                    text = caption; textSize = 10.5f; setTextColor(SUB); letterSpacing = 0.06f
+                    gravity = Gravity.CENTER
+                })
+            }
+        // Placeholder zeros immediately (plain on BG, no card chrome, reads
+        // as a masthead statistic) -- filled in off the main thread below.
+        val learnedCol = col("0", "LEARNED")
+        val wordbookCol = col("0", "IN WORDBOOK")
+        val dueCol = col("0", "DUE") { startActivity(Intent(this, ReviewActivity::class.java)) }
+        row.addView(learnedCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(wordbookCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(dueCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        val ctx = applicationContext
+        Thread {
+            val learned = Wordbook.learnedCount(ctx)
+            val size = Wordbook.size(ctx)
+            val due = Wordbook.dueIgnoringLimits(ctx)
+            main.post {
+                (learnedCol as? LinearLayout)?.getChildAt(0)?.let { (it as? TextView)?.text = learned.toString() }
+                (wordbookCol as? LinearLayout)?.getChildAt(0)?.let { (it as? TextView)?.text = size.toString() }
+                (dueCol as? LinearLayout)?.getChildAt(0)?.let { (it as? TextView)?.text = due.toString() }
+            }
+        }.start()
+        return row
+    }
+
     /** An ImageView showing a (Streamline) vector drawable, tinted [color] — same
      *  helper as SettingsActivity.iconView, duplicated rather than shared since
      *  this screen has no dependency on SettingsActivity otherwise. */
@@ -734,6 +1067,9 @@ class DictionaryActivity : Activity() {
                     if (dictLang() == lang.code) return@setOnClickListener
                     setDictLang(lang.code)
                     paint(lang.code)
+                    // item1-x1: the word source and typeface both depend on
+                    // the dictionary language.
+                    configureDriftView()
                     val q = searchBox?.text?.toString().orEmpty()
                     if (q.isNotBlank()) performLookup(q.trim())
                 }

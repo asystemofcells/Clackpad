@@ -19,6 +19,18 @@ The Android IME app lives in [`clackpad/`](clackpad/), see its
 - [`docs/MANUAL_TEST_CHECKLIST.md`](docs/MANUAL_TEST_CHECKLIST.md) — every
   device-only verification step, with exact `adb` commands.
 
+## Web configurator (Studio)
+
+[`web-config/`](web-config/) is a browser-based, WYSIWYG configurator
+(`studio.html`) plus a classic flat settings-form builder (`index.html`) for
+authoring a Clackpad profile outside the app — both produce the same
+`.clackpad.json` a device's Settings → Backup & Restore (or the manifest's
+file-open filter) imports directly. See
+[`web-config/STUDIO.md`](web-config/STUDIO.md) for what it is, what travels
+with an exported profile, and how it's published
+(`.github/workflows/deploy-studio.yml` + `scripts/build_studio.mjs`) —
+including the still-open question of which public domain serves it.
+
 ## Store flavors: `play` + `foss`
 
 The app builds as two product flavors, same `applicationId`

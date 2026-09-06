@@ -16,6 +16,17 @@ object KbConfig {
      *  helper so the default lives in exactly one place. */
     fun nativeKeyboardWanted(p: SharedPreferences): Boolean = p.getBoolean("native_keyboard", true)
 
+    /** item1-a: the Dictionary landing's ambient word field. "matrix" (violet
+     *  MATRIX-mode, the default), "matrix_green" (the canonical green-on-black
+     *  referent for "matrix style"), "drift" (the original horizontal
+     *  parallax field), or "off" (no field at all -- required for battery/
+     *  taste on a resident screen with a full-bleed animated backdrop, and
+     *  the honest degraded state for someone who dislikes motion but leaves
+     *  system animations on). Any other stored value clamps to the default. */
+    val DICT_LANDING_FX = setOf("matrix", "matrix_green", "drift", "off")
+    fun dictLandingFx(p: SharedPreferences): String =
+        (p.getString("dict_landing_fx", "matrix") ?: "matrix").let { if (it in DICT_LANDING_FX) it else "matrix" }
+
     /** The letter keys' hold-for-alt-symbol threshold ("longpress_ms",
      *  SettingsActivity's "Long-press hold (ms)" slider, clamped 150-1200ms) —
      *  the SAME timing [NativeKeyboardView] uses for its own long-press
@@ -325,10 +336,6 @@ object KbConfig {
         val padAccel     = p.getFloat("pad_accel", 0.5f).coerceIn(0.0f, 1.0f)
         val padSelGest   = p.getBoolean("pad_select_gestures", true)
         val multiGest    = p.getBoolean("multi_gestures", true)
-        // P5.1 — small badge on the cursor pad that opens the trackpad editing-mode
-        // overlay (the pad's own long-press is the other, always-on entry point).
-        // On by default; see HorizKeebService.buildConfigJson()'s matching comment.
-        val editIcon     = p.getBoolean("edit_icon", true)
         val acStrength   = (p.getString("ac_strength", "balanced") ?: "balanced")
         val userWords    = (p.getString("user_words", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
         val noCorrect    = (p.getString("no_correct", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
@@ -431,7 +438,12 @@ object KbConfig {
         val navLabelMode = (p.getString("nav_label_mode", "both") ?: "both")
         val navBarLayout = (p.getString("nav_bar_layout", "hfixed") ?: "hfixed")
         val navFixedTabsCsv = (p.getString("nav_fixed_tabs", "") ?: "")
-        val navFixedTabs = (if (navFixedTabsCsv.isBlank()) listOf("clip","gif","sym","ai","xform","macro","sticker")
+        // item9-b: unified with NativeToolsPanel.DEFAULT_FIXED_TABS,
+        // SettingsActivity's navTabsPicker default, and keyboard.html:11623
+        // -- this was the list actually pushed into CFG (a non-empty array
+        // always wins over the JS's own fallback), so its old value made
+        // the JS literal effectively dead code for every app install.
+        val navFixedTabs = (if (navFixedTabsCsv.isBlank()) listOf("clip","gif","sym","ai","sticker","voice","define")
             else navFixedTabsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() })
             .joinToString(",", "[", "]") { "\"$it\"" }
         val speechEcho   = (p.getString("speech_echo", "off") ?: "off")
@@ -461,7 +473,7 @@ object KbConfig {
             """"puncRow":$puncRow,"symRow":$symRow,"adaptiveRow":$adaptiveRow,"popup":$popup,"vibrate":$vibrate,""" +
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome","altGlyphs":$altGlyphs,""" +
-            """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems","portCursor":"$portCursor","joyStyle":"$joyStyle","quickPullFx":"$quickPullFx","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","oneHandGesture":$oneHandGesture,"padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"editIcon":$editIcon,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","holoTpadDiscreet":$holoTpadDiscreet,"legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"reducedMotion":$reducedMotion,"smartPaste":$smartPaste,"inlineCalc":$inlineCalc,"autoIndent":$autoIndent,"smartChips":$smartChips,"colorBlindSim":"$colorBlindSim","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":$chinEdit,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems","portCursor":"$portCursor","joyStyle":"$joyStyle","quickPullFx":"$quickPullFx","oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","oneHandGesture":$oneHandGesture,"padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","holoTpadDiscreet":$holoTpadDiscreet,"legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"reducedMotion":$reducedMotion,"smartPaste":$smartPaste,"inlineCalc":$inlineCalc,"autoIndent":$autoIndent,"smartChips":$smartChips,"colorBlindSim":"$colorBlindSim","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":$chinEdit,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,""" +
             """"lang2":"$lang2","vernacular":$vernacular,"vernPairs":$vernPairs,"stateGlyphs":$stateGlyphs,"tpClickMode":"$tpClickMode","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","voiceHoldMode":$voiceHold,"navLabelMode":"$navLabelMode","navBarLayout":"$navBarLayout","navFixedTabs":$navFixedTabs,"speechEcho":"$speechEcho","translateLang":"$translateLang","autoTranslate":"$autoTranslate","snippets":$snippets,"clipExpiry":"$clipExpiry",""" +
             """"localProofread":$localProof,"touchCal":$touchCal,"recoveryWindow":"$recoveryWin",""" +

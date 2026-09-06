@@ -343,6 +343,9 @@ class HorizKeebService : InputMethodService() {
      * clipboard-capture listener.
      */
     private var currentPrivateMode = false
+    /** item5-x1's learning gate for the FOCUSED field, refreshed once per
+     *  field start alongside [currentPrivateMode] — see [isNeverLearnField]. */
+    private var currentNeverLearnField = false
 
     /**
      * P4.1 — true while a screen reader / touch-exploration service (TalkBack or
@@ -384,6 +387,11 @@ class HorizKeebService : InputMethodService() {
     private fun pushScreenReader() {
         currentScreenReader = computeScreenReaderActive()
         jsCall("setScreenReader", currentScreenReader.toString())
+        // item7-c(3): native mirror of the JS push above — see
+        // NativeTrackpad.screenReaderOn's own doc for why the native engine
+        // needs this pushed rather than read from prefs.
+        nativeView?.setScreenReader(currentScreenReader)
+        nativeLandscapeView?.setScreenReader(currentScreenReader)
     }
 
     /**
@@ -558,6 +566,19 @@ class HorizKeebService : InputMethodService() {
         if (pkg.isEmpty()) return null
         return appProfilesList().firstOrNull { pkg.contains(it.first) }?.second
     }
+
+    /**
+     * item10-b: the SINGLE place the native engine resolves an App Profiles
+     * override for the currently focused app ([currentPkg]) into a parsed
+     * Int, for [NativeKeyboardView.applyPrefs]/[NativeLandscapeKeyboardView.applyPrefs]'s
+     * `glowOverride` parameter. `null` means "no override" — the view then
+     * falls back to the plain `glow_color` pref itself, same as before this
+     * item. Mirrors [buildConfigJson]'s own `appProfileColorFor(currentPkg)`
+     * read (the WebView engine's equivalent), so both engines agree on which
+     * profile wins for a given focused app.
+     */
+    private fun resolveGlowOverride(): Int? =
+        appProfileColorFor(currentPkg)?.let { runCatching { android.graphics.Color.parseColor(it) }.getOrNull() }
 
     // Trackpad → text-cursor accumulators (CSS px).
     private var tpAccX = 0f
@@ -993,15 +1014,38 @@ class HorizKeebService : InputMethodService() {
             "undo", "redo", "copy", "paste", "cut", "selectall" -> performCtrlAction(action)
             "hidekb" -> hostHideKeyboard()
             "emoji", "tools" -> nativeComingSoon()
-            // Space-pull's two non-punctuation outcomes (toggle 2nd suggestion
-            // language / pause vernacular) route through this same "named
-            // action" channel — see NativeKeyboardListener.onGesture's doc.
-            // Neither is wired to a real effect yet: the ported NativeSuggest
-            // engine is English-only prefix completion with no second-language
-            // or vernacular-layer concept (those live in keyboard.html's own
-            // JS dictionary code, out of Wave C's scope) — an honest "coming
-            // soon" beats a toggle that visibly does nothing.
-            "toggle_second_lang", "pause_vernacular" -> nativeComingSoon()
+            // Space-pull's two non-punctuation outcomes route through this
+            // same "named action" channel — see NativeKeyboardListener.onGesture's
+            // doc. "toggle_second_lang" is still an honest "coming soon" (item5-f):
+            // the ported NativeSuggest engine has no second-language concept yet.
+            "toggle_second_lang" -> nativeComingSoon()
+            // item5-c — pause/resume vernacular LEARNING in the app currently
+            // focused. Real toggle over VernacularStore's shared `_offApps`
+            // list (the same store item5-b's "What Clackpad learned" screen
+            // and the item5-x4 tools-panel tab read/write), so pausing here
+            // is immediately visible on both other surfaces. Deliberately
+            // does NOT touch spaceWellGlyph (the pull-preview glyph is always
+            // solid white in the JS too, regardless of vernacular state — see
+            // NativeKeyboardListener.onGesture's doc); the dim target for
+            // "paused" is the etched STATUS glyph (item5-e), refreshed below.
+            "pause_vernacular" -> {
+                val pkg = currentInputEditorInfo?.packageName ?: ""
+                val msg = if (pkg.isEmpty()) {
+                    "Vernacular: no app in focus"
+                } else {
+                    val nowPaused = VernacularStore.togglePause(prefs(), pkg)
+                    doVibrate("action")
+                    refreshSpaceStatusGlyphs()
+                    if (nowPaused) "Vernacular paused in this app" else "Vernacular ON in this app"
+                }
+                // item5-d's flash() only exists on the portrait board so far;
+                // landscape and the pre-flash fallback both get a Toast — see
+                // item5-c/item5-d's own spec note that a paused/resumed toggle
+                // with NO feedback at all is worse than a Toast.
+                val portrait = nativeView
+                if (!isLandscape() && portrait != null) portrait.flash(msg)
+                else Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            }
             else -> {}
         }
     }
@@ -1011,6 +1055,142 @@ class HorizKeebService : InputMethodService() {
      *  native keyboard's function row lands here instead of a silent no-op. */
     private fun nativeComingSoon() {
         Toast.makeText(this, "Coming to the native keyboard soon", Toast.LENGTH_SHORT).show()
+    }
+
+    /** item5-e — pushes the FOCUSED app's current pause state into the
+     *  portrait board's etched ✱ ([NativeKeyboardView.setVernacularPaused]).
+     *  Called on every field start (so the glyph is right from the first
+     *  keystroke in a field) and after every item5-c pause/resume gesture.
+     *  Landscape has no status-glyph rendering yet (out of this pass's
+     *  scope — see docs/ARCHITECTURE_NOTES.md §13.7). */
+    private fun refreshSpaceStatusGlyphs() {
+        val pkg = currentInputEditorInfo?.packageName ?: ""
+        nativeView?.setVernacularPaused(pkg.isNotEmpty() && VernacularStore.isPaused(prefs(), pkg))
+    }
+
+    /**
+     * item5-x2 — recomputes whether the native suggestion strip's ✓
+     * "Local proofreading" chip should show: `proofread_on` is on, the
+     * field actually HAS TEXT, and it is not gated private/sensitive.
+     * Mirrors keyboard.html's own chip, which additionally hides once ML
+     * Kit GenAI grammar is available for the field ([doAiSupported] — the
+     * same predicate [refreshToolsCapabilities] uses for `aiAvailable`) —
+     * once a real AI rewrite exists there is no reason to also offer the
+     * deterministic, punctuation-only pass.
+     */
+    /**
+     * item5-x2 — the native ✓ chip's actual effect: reads the text BEFORE
+     * the cursor, runs [VernacularGuard.deterministicProofread] (repeated-
+     * word collapse, double-space/space-before-punct tightening, sentence
+     * capitalisation), and — only if it actually changed anything — swaps
+     * it in with one delete + one insert inside a single batch edit.
+     *
+     * [isAttestedPair] is [VernacularStore.isAttestedReduplication] against
+     * the CURRENT on-device store: layer 2's protection for the deterministic
+     * path (a user's own attested "different different" survives; a plain
+     * "the the" still collapses). Until item5-a's native learning engine
+     * lands, this store is exactly whatever the WebView engine already
+     * wrote — see [VernacularStore]'s own header note — never an
+     * always-false stub, since the read-only predicate needs no write path
+     * to be correct.
+     */
+    private fun doProofread() {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(4000, 0)?.toString() ?: return
+        if (before.isEmpty()) return
+        val store = VernacularStore.load(prefs())
+        val fixed = VernacularGuard.deterministicProofread(
+            before,
+            isAttestedPair = { w -> VernacularStore.isAttestedReduplication(store, w) },
+            codeMode = currentCodeMode,
+        )
+        if (fixed == before) return
+        lastSelfEditMs = System.currentTimeMillis()
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(before.length, 0)
+        ic.commitText(fixed, 1)
+        ic.endBatchEdit()
+        clearAuthored()
+    }
+
+    private fun refreshProofreadChip() {
+        val on = prefBool(prefs(), "proofread_on", true)
+        val hasText = !currentPrivateMode &&
+            (currentInputConnection?.getTextBeforeCursor(1, 0)?.isNotEmpty() == true)
+        // item6-h — never offer both trailing-strip chips at once (they'd
+        // physically overlap: the Complete chip fills the whole strip,
+        // [drawProofreadChip] draws unconditionally over whatever's there).
+        nativeView?.setProofreadAvailable(on && hasText && !doAiSupported() && nativeView?.hasPrimaryChip() != true)
+    }
+
+    /**
+     * item6-h — the native port of keyboard.html's `maybeCompleteChip()`
+     * gate (~7755-7761): opt-in (`ai_complete`), off for Private Mode/a
+     * sensitive field (the native equivalent of the JS's own `PRIVATE_MODE`
+     * guard — see [isSensitiveField]'s doc), and only right after a
+     * sentence boundary or emoji, exactly where JS's own regex fires:
+     * `/[.!?]$|[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]$/u` against
+     * `typedBuffer.replace(/\s+$/,'')`. Ported via code-point inspection of
+     * the trimmed text's LAST character rather than that literal regex — a
+     * UTF-16-based regex character class does not correctly match an
+     * astral-plane emoji (everything in `\u{1F300}-\u{1FAFF}` is outside the
+     * BMP, i.e. a surrogate PAIR in a Kotlin/Java `String`), so the regex
+     * itself would silently fail on exactly the emoji case it names. Called
+     * from [onPrefixChanged]'s empty-prefix branch (a '.'/'!'/'?' or emoji
+     * literally clears [NativeKeyboardView]'s own `prefix` the same instant
+     * — see that override's own doc) and once on field focus (mirroring
+     * [refreshProofreadChip]'s "already has text when focus lands" note).
+     */
+    private fun refreshCompleteChip() {
+        val on = prefs().getBoolean("ai_complete", false)
+        if (!on || currentPrivateMode || isSensitiveField(currentInputEditorInfo)) {
+            nativeView?.setPrimaryChip(null)
+            return
+        }
+        val text = (currentInputConnection?.getTextBeforeCursor(500, 0)?.toString() ?: "").trimEnd()
+        nativeView?.setPrimaryChip(if (text.isNotEmpty() && endsSentenceOrEmoji(text)) "Complete" else null)
+    }
+
+    /** See [refreshCompleteChip]'s own doc for why this is a code-point
+     *  check, not the JS's literal (BMP-only-correct) regex. */
+    private fun endsSentenceOrEmoji(text: String): Boolean {
+        if (text.isEmpty()) return false
+        val cp = text.codePointBefore(text.length)
+        return cp == '.'.code || cp == '!'.code || cp == '?'.code ||
+            cp in 0x1F300..0x1FAFF || cp in 0x2600..0x27BF
+    }
+
+    /**
+     * item6-h — [NativeKeyboardListener.onPrimaryChipTap]'s body: the native
+     * equivalent of `requestComplete()`/`window.onAiComplete` (keyboard.html
+     * ~7769-7783), reusing [doAiComplete]'s EXACT Pro-gate + engine
+     * precedence but ending in a direct commit instead of `pushAiComplete`
+     * (which only a WebView JS bridge consumer — there is none here —
+     * could ever receive). `commitText`, not `commitPastedText`: this
+     * continues the sentence the user is credited with authoring, same
+     * reasoning as [AiTabView]'s own rewrite-insert exception (see that
+     * class's doc) — mirrors `window.onAiComplete`'s own `bridge.commitText`
+     * call exactly, not `commitPastedText`.
+     */
+    private fun doAiCompleteChipTap() {
+        nativeView?.setPrimaryChip(null)
+        if (currentPrivateMode) return
+        val p = prefs()
+        if (!p.getBoolean("pro_unlocked", false)) return
+        val context = currentInputConnection?.getTextBeforeCursor(500, 0)?.toString() ?: return
+        if (context.isEmpty()) return
+        val onOk: (String) -> Unit = { text ->
+            post("nativeAiComplete") {
+                if (text.isNotBlank()) {
+                    val needsLead = currentInputConnection?.getTextBeforeCursor(1, 0)?.toString()?.endsWith(" ") != true
+                    doCommitText((if (needsLead) " " else "") + text, measureLatency = false)
+                }
+                doVibrate("suggest")
+            }
+        }
+        if (RemoteAi.enabled(p)) { RemoteAi.complete(this, RemoteAi.configFrom(p), context, onOk) {}; return }
+        if (localModelEnabled(p)) { localModelComplete(context, onOk) {}; return }
+        AiEngine.get(this).smartReply(context) { list -> list.firstOrNull()?.let(onOk) }
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -1204,6 +1384,14 @@ class HorizKeebService : InputMethodService() {
         prefs().edit().putString("dict_lang", v).apply()
     }
 
+    /** Shared body of [ToolsHost.dictLang] -- the read side of
+     *  [doSetDictLang], validated the same way so a stale/foreign pref
+     *  value can never leak into a tab as a "language" it doesn't know. */
+    private fun doDictLang(): String {
+        val saved = prefs().getString("dict_lang", MultiLangDict.ENGLISH) ?: MultiLangDict.ENGLISH
+        return if (saved in MultiLangDict.LANGS.map { it.code }.toSet()) saved else MultiLangDict.ENGLISH
+    }
+
     /** Shared body of `AndroidBridge.lastLang2`/[ToolsHost.lastLang2]. */
     private fun doLastLang2(): String = prefs().getString("lang2_last", "") ?: ""
 
@@ -1393,7 +1581,17 @@ class HorizKeebService : InputMethodService() {
             LocalModelAi.translate(this, text, targetName, { pushAiRewrite(it) }, { pushAiError(it) })
             return
         }
-        TranslateEngine.translate(text, target, { pushAiRewrite(it) }, { pushAiError(it) })
+        // item6-x1 — the target language pack is ensured (downloaded if
+        // missing) as its own explicit step BEFORE the actual translate
+        // request, rather than letting TranslateEngine.translate's own
+        // inline downloadModelIfNeeded silently stall the caller. A pack
+        // fetch failure surfaces through the SAME onError channel a
+        // translate failure would — the AI sheet already renders that as an
+        // error state (item6-i) — while a successful fetch simply proceeds
+        // straight into the real translate call.
+        TranslateEngine.ensureModel(target,
+            onReady = { TranslateEngine.translate(text, target, { pushAiRewrite(it) }, { pushAiError(it) }) },
+            onError = { pushAiError(it) })
     }
 
     /** Shared body of `AndroidBridge.autoTranslate`/[ToolsHost.autoTranslate]. */
@@ -3447,6 +3645,7 @@ class HorizKeebService : InputMethodService() {
         override fun addNeverCorrectWord(w: String) { doAddNeverCorrectWord(w) }
         override fun learnedWords(): String = doLearnedWords()
         override fun saveLearnedWords(json: String) { doSaveLearnedWords(json) }
+        override fun currentAppPackage(): String = currentInputEditorInfo?.packageName ?: ""
 
         override fun startVoice() {
             if (currentPrivateMode) return
@@ -3465,6 +3664,7 @@ class HorizKeebService : InputMethodService() {
         override fun setOneHand(mult: Int, side: String) = hostSetOneHand(mult, side)
 
         override fun setDictLang(v: String) { doSetDictLang(v) }
+        override fun dictLang(): String = doDictLang()
         override fun lastLang2(): String = doLastLang2()
         override fun setLang2(v: String) { doSetLang2(v) }
 
@@ -3499,6 +3699,29 @@ class HorizKeebService : InputMethodService() {
             val target = prefs().getString("translate_lang", "es") ?: "es"
             return TRANSLATE_LANG_NAMES[target] ?: target
         }
+
+        // item6-b — same "cached, not recomputed per call" discipline as
+        // [capabilities] just above (and for the identical reason: this is
+        // read from a tab's `onDraw`/hit-testing path, potentially once a
+        // drag frame). See [cachedAiModels]'s own doc for what populates it.
+        override fun aiModels(): String = cachedAiModels
+
+        // item6-i/item6-x3 — EXACT precedence of doAiRewrite (above), so the
+        // sheet's attribution line and its "which engine" off-device check
+        // never drift from the engine actually used.
+        override fun aiEngineLabel(): String {
+            val p = prefs()
+            return when {
+                RemoteAi.enabled(p) -> "Your endpoint"
+                localModelEnabled(p) -> "Local model"
+                else -> "Gemini Nano"
+            }
+        }
+
+        // item6-x1 — cached, not queried live (ML Kit's own check is async
+        // and this is read from a tab's tap-handling path) — see
+        // [cachedTranslatePackReady]'s own doc for the refresh cadence.
+        override fun translateTargetPackReady(): Boolean = cachedTranslatePackReady
     }
 
     /**
@@ -4160,6 +4383,12 @@ class HorizKeebService : InputMethodService() {
             clearAuthored()
         }
         override fun onPrefixChanged(prefix: String) {
+            // item6-h — re-derived from live cursor text on every call (not
+            // keyed off [prefix] itself), so this both shows the chip right
+            // after a '.'/'!'/'?'/emoji clears the prefix AND hides it again
+            // the moment the user starts a new word (prefix goes non-empty).
+            refreshCompleteChip()
+            refreshProofreadChip()
             val gen = ++nativeSuggestGen
             // P2.1 — no completions in password / no-personalized-learning /
             // force-incognito fields, the same gate the WebView strip honours.
@@ -4168,16 +4397,30 @@ class HorizKeebService : InputMethodService() {
                 return
             }
             val extras = NativeSuggest.userWords(prefs())
+            // item8-d: WordPrefixRules.append always lowercases [prefix]
+            // (load-bearing — see its own kdoc), so the capital the user
+            // actually typed ("Lond") would otherwise be silently dropped
+            // when a completion is accepted ("london" instead of "London").
+            // Captured on the MAIN thread, before handing off to the
+            // background executor — never read view state off it.
+            val leadCap = nativeView?.prefixLeadCap() == true
             runCatching {
                 nativeSuggestExecutor().execute {
                     val out = runCatching {
                         NativeSuggest.suggest(this@HorizKeebService, prefix, 3, extras)
                     }.getOrDefault(emptyList())
-                    handler.post { if (gen == nativeSuggestGen) nativeView?.setSuggestions(out) }
+                    handler.post {
+                        if (gen == nativeSuggestGen) {
+                            val cased = if (leadCap) out.map { it.replaceFirstChar { c -> c.uppercaseChar() } } else out
+                            nativeView?.setSuggestions(cased)
+                        }
+                    }
                 }
             }
         }
         override fun onFeedback(type: String) = doVibrate(type)
+        override fun onProofread() { doProofread() }
+        override fun onPrimaryChipTap() { doAiCompleteChipTap() }
 
         // ── Wave C — trackpad / edit overlay / gestures / tokens / one-hand ──
         // Every one of these routes onto the SAME shared host operations the
@@ -4336,6 +4579,129 @@ class HorizKeebService : InputMethodService() {
             aiAvailable = doAiSupported(),
             onlineGifAllowed = RemoteGif.enabled(prefs()),
         )
+        cachedAiModels = runCatching { buildAiModelsJson() }.getOrDefault("")
+        refreshTranslatePackReady()
+    }
+
+    /** Backing store for [toolsHost.translateTargetPackReady] — starts
+     *  `true` (never blocks the FIRST translate on a stale "not ready" read
+     *  before any refresh has run). */
+    @Volatile private var cachedTranslatePackReady: Boolean = true
+
+    /**
+     * item6-x1 — kicks off [TranslateEngine.isTargetDownloaded] for the
+     * CURRENT `translate_lang` and caches the result into
+     * [cachedTranslatePackReady] when it resolves. Fire-and-forget by
+     * necessity: ML Kit's `RemoteModelManager` query is itself async (a
+     * `Task`, not a synchronous call), and [ToolsHost.translateTargetPackReady]
+     * — read from a tab's `onDraw`/tap-handling path — can never block on
+     * one. Called at the same cadence as [cachedAiModels] ([refreshToolsCapabilities]),
+     * so the value is at worst one refresh cycle stale (a field
+     * focus/keyboard rebuild away) — acceptable for a copy-only decision
+     * ("Downloading… " vs "Translating…"), never for the actual translate
+     * request itself (that path always calls [TranslateEngine.ensureModel]
+     * fresh — see `doTranslateText`).
+     */
+    private fun refreshTranslatePackReady() {
+        val target = prefs().getString("translate_lang", "es") ?: "es"
+        runCatching {
+            TranslateEngine.isTargetDownloaded(target) { ready -> cachedTranslatePackReady = ready }
+        }
+    }
+
+    /** Backing store for [toolsHost.aiModels] — see that override's own
+     *  comment for why it must never be recomputed from a tab's `onDraw`.
+     *  Populated by [buildAiModelsJson] at the same cadence as
+     *  [cachedToolsCapabilities] (see [refreshToolsCapabilities]). Empty
+     *  string until the first refresh — [AiTabView] treats that as "render
+     *  the literal fallback list", same as a parse failure. */
+    @Volatile private var cachedAiModels: String = ""
+
+    /**
+     * item6-b — the JSON [ToolsHost.aiModels] hands the AI tab's no-model
+     * carousel, built from every source this app already tracks real model
+     * state in (nothing new is invented here):
+     *  - `Gemini Nano` — always listed, `state` left `"locked"` (this
+     *    method only ever runs while [ToolsCapabilities.aiAvailable] is
+     *    false, so Nano is by definition unsupported/unset here too).
+     *  - The five downloadable families [ModelCatalogue.loadTiles] can
+     *    resolve on THIS device — matched by a case-insensitive substring
+     *    of the catalogue entry's own name/id against each family's own
+     *    name (`"gemma"`, `"phi"`, `"llama"`, `"qwen"`, `"mistral"`) since
+     *    the catalogue's ids aren't a stable enum this file can switch on.
+     *    A family whose matched entry is BOTH the active local model
+     *    (`localmodel_catalogue_id`) AND actually on disk
+     *    ([LocalGgufAi.isDownloaded]/[LocalModelAi.isDownloaded]) gets
+     *    `state="downloaded_off"` when `localmodel_enabled` is off (the
+     *    file is right there, just switched off) — a `state` is deliberately
+     *    NOT set when it's already on, per this wave's own "a ready model
+     *    is nearly unreachable here" finding (see item6-b's spec
+     *    correction): the carousel only renders while AI is unavailable, so
+     *    an enabled-and-working local model would never actually reach this
+     *    code path.
+     *  - Nooz's own live rows ([NoozModelCatalog.query], best-effort —
+     *    absent/uninstalled fails closed to nothing, same as that object's
+     *    own doc) override a matching family to `state="downloading"` +
+     *    `pct` when Nooz itself reports `state=="downloading"` — the ONE
+     *    state this file has no other way to learn (a download Nooz is
+     *    running, not Clackpad).
+     *  - The five remote-API chips share Clackpad's ONE generic BYO
+     *    endpoint/key (there is no per-provider key today — seeing 5 brand
+     *    chips is a display convenience for "connect your own"), so a
+     *    single check against `byo_key`/`byo_enabled` is applied to all
+     *    five identically: blank key -> `"needs_key"`; key present but
+     *    `byo_enabled` off -> `"key_off"`; both true -> no override
+     *    (`"locked"`'s default rendering) — a fully-working BYO key means
+     *    remote AI is available, which (same reasoning as Nano above) means
+     *    this carousel wouldn't be showing in the first place.
+     * Never throws (the caller wraps this in [runCatching] regardless, as
+     * defense in depth against a future edit here breaking the keyboard's
+     * hot path) and never touches the network — every source above is
+     * either a local pref, a bundled asset, a `File.length()` stat, or a
+     * ContentProvider query against a sibling app's already-local catalogue
+     * metadata.
+     */
+    private fun buildAiModelsJson(): String {
+        val p = prefs()
+        val out = org.json.JSONArray()
+        out.put(org.json.JSONObject().put("mono", "Ge").put("name", "Gemini Nano").put("tag", "On-device"))
+
+        data class Family(val mono: String, val name: String, val needle: String)
+        val families = listOf(
+            Family("Gm", "Gemma", "gemma"), Family("Ph", "Phi", "phi"),
+            Family("Ll", "Llama", "llama"), Family("Qw", "Qwen", "qwen"),
+            Family("Mi", "Mistral", "mistral"),
+        )
+        val catalogue = runCatching { ModelCatalogue.loadTiles(this) }.getOrDefault(emptyList())
+        val activeCatalogueId = p.getString("localmodel_catalogue_id", "") ?: ""
+        val localOnDisk = LocalGgufAi.isDownloaded(this) || LocalModelAi.isDownloaded(this)
+        val localEnabled = p.getBoolean("localmodel_enabled", false)
+        val nooz = (runCatching { NoozModelCatalog.query(this) }.getOrNull() as? NoozModelCatalog.Result.Available)?.models.orEmpty()
+
+        val familyObjs = HashMap<String, org.json.JSONObject>()
+        for (fam in families) {
+            val entry = catalogue.firstOrNull { it.name.contains(fam.needle, ignoreCase = true) || it.id.contains(fam.needle, ignoreCase = true) }
+            val o = org.json.JSONObject().put("mono", fam.mono).put("name", fam.name).put("tag", "Download")
+            if (entry != null && entry.id == activeCatalogueId && localOnDisk && !localEnabled) {
+                o.put("state", "downloaded_off")
+            }
+            val noozRow = nooz.firstOrNull { it.name.contains(fam.needle, ignoreCase = true) }
+            if (noozRow != null && noozRow.state == "downloading") {
+                o.put("state", "downloading").put("pct", noozRow.progressPct.coerceIn(0, 100))
+            }
+            familyObjs[fam.needle] = o
+            out.put(o)
+        }
+
+        val byoKey = (p.getString("byo_key", "") ?: "").trim()
+        val byoEnabled = p.getBoolean("byo_enabled", false)
+        val remoteState = when { byoKey.isEmpty() -> "needs_key"; !byoEnabled -> "key_off"; else -> null }
+        for ((mono, name) in listOf("Ai" to "OpenAI", "An" to "Anthropic", "GA" to "Google AI", "Gr" to "Groq", "OR" to "OpenRouter")) {
+            val o = org.json.JSONObject().put("mono", mono).put("name", name).put("tag", "API key")
+            if (remoteState != null) o.put("state", remoteState)
+            out.put(o)
+        }
+        return out.toString()
     }
 
     /** Create (once) or reparent the tools panel into container [c], sized to
@@ -4463,7 +4829,7 @@ class HorizKeebService : InputMethodService() {
                 nativeLandscapeView = it
             }).also {
                 (it.parent as? ViewGroup)?.removeView(it)
-                it.applyPrefs(prefs())
+                it.applyPrefs(prefs(), resolveGlowOverride())
                 it.enterLabel = fieldActionName(currentInputEditorInfo)
                 it.onFieldStart()
                 c.addView(it, FrameLayout.LayoutParams(
@@ -4500,13 +4866,20 @@ class HorizKeebService : InputMethodService() {
                 nativeView = it
             }).also {
                 (it.parent as? ViewGroup)?.removeView(it)
-                it.applyPrefs(prefs())
+                it.applyPrefs(prefs(), resolveGlowOverride())
                 it.enterLabel = fieldActionName(currentInputEditorInfo)
                 it.onFieldStart()
                 c.addView(it, FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
         }
+        // item7-c(3): a freshly-created (or reused-but-just-rebuilt) board
+        // view has no way to know the screen-reader state pushScreenReader()
+        // last computed — push it explicitly rather than waiting for the
+        // next accessibility state change to happen to fire.
+        currentScreenReader = computeScreenReaderActive()
+        nativeView?.setScreenReader(currentScreenReader)
+        nativeLandscapeView?.setScreenReader(currentScreenReader)
         // Inline autofill chips render INSIDE the ribbon, not as the platform's
         // own floating dropdown (see the Inline autofill section below) — the
         // strip has to be a sibling ON TOP of the native view, added after it,
@@ -5891,7 +6264,15 @@ class HorizKeebService : InputMethodService() {
      *  worse than parsing here. */
     private fun loadFloatPrefs() {
         val p = prefs()
-        floatPreset = (p.getString("float_preset", "2")?.toIntOrNull() ?: 2).coerceIn(0, 2)
+        // item10-x3: MUST go through prefStr(), not a raw p.getString() — a
+        // Studio-exported profile that (pre-fix) declared float_preset as an
+        // Int writes an Int into this key on import (SettingsActivity's F4b
+        // guard only fires when the device already has a value; a fresh
+        // install has none), and a raw getString() throws ClassCastException
+        // on every entry into float mode thereafter. prefStr() swallows that
+        // exact exception and falls back to the default like every other
+        // string read in this file.
+        floatPreset = (prefStr(p, "float_preset", "2").toIntOrNull() ?: 2).coerceIn(0, 2)
         // Position is persisted PER ORIENTATION: a spot that's comfortable in
         // portrait is not the same spot in landscape.
         val land = isLandscape()
@@ -6609,6 +6990,29 @@ class HorizKeebService : InputMethodService() {
         return noSugg || computePrivateMode(ei)
     }
 
+    /**
+     * item5-x1 — the ACTUAL learning gate: private (see [isSensitiveField])
+     * OR the user explicitly said "Never learn from this app" for this
+     * field's package (Settings ▸ Privacy ▸ per-app rules,
+     * `AppPrivacyRule.neverLearn`). [AppPrivacyRules.isNeverLearnApp] has
+     * existed since P2.4 but, before this, had ZERO callers anywhere in main
+     * sources — Settings' own hint ("never learn from what you type there")
+     * and a comment on [buildPrivacy] both asserted this wiring already
+     * existed; neither was true.
+     *
+     * Deliberately NOT folded into [computePrivateMode]: that would also
+     * disable clipboard capture, AI context and voice dictation for an app
+     * the user only asked to stop LEARNING from — a behaviour change nobody
+     * requested. [isSensitiveField] itself is intentionally left unchanged
+     * so the "one source of truth for private" invariant documented on it
+     * still holds for every `currentPrivateMode` consumer; this is a widened
+     * predicate used ONLY at vernacular's two learning-gate call sites
+     * (`setFieldSensitive` below, and the native vernacular store's `bind`
+     * once that lands — see docs/ARCHITECTURE_NOTES.md §13.7).
+     */
+    private fun isNeverLearnField(ei: EditorInfo?): Boolean =
+        isSensitiveField(ei) || AppPrivacyRules.isNeverLearnApp(this, ei?.packageName ?: "")
+
     /** Push the focused field's action to JS so the Enter key shows the right glyph. */
     private fun pushFieldAction(info: EditorInfo?) {
         val fa = fieldActionName(info)
@@ -6917,6 +7321,22 @@ class HorizKeebService : InputMethodService() {
         currentPkg = pkg.lowercase()
         // P2.1 — recompute the privacy gate on every field focus change.
         currentPrivateMode = computePrivateMode(info)
+        // item5-x1 — recompute the (broader) learning gate once per field
+        // start too, rather than calling AppPrivacyRules.isNeverLearnApp
+        // (which re-parses JSON from prefs on every call — see its own
+        // kdoc) per word. See isNeverLearnField's doc for why this is a
+        // separate predicate from currentPrivateMode.
+        currentNeverLearnField = isNeverLearnField(info)
+        // item5-e — the etched ✱ must reflect THIS field's app from the very
+        // first keystroke, same re-push discipline as everything else here.
+        refreshSpaceStatusGlyphs()
+        // item5-x2 — likewise the ✓ proofread chip: a field that already has
+        // text when focus lands on it (autofilled, previously typed) should
+        // show the chip immediately, not only after the next keystroke.
+        // item6-h — same reasoning for the Complete chip; must run FIRST so
+        // refreshProofreadChip's own mutual-exclusion check sees it.
+        refreshCompleteChip()
+        refreshProofreadChip()
         // WAVE E — the native tools panel's own capabilities cache (canRecover/
         // privateMode in particular) must track this per-field, not only per
         // native-keyboard rebuild — see [refreshToolsCapabilities]'s own doc.
@@ -6997,9 +7417,10 @@ class HorizKeebService : InputMethodService() {
                 }
             } else {
                 runCatching {
+                    val glowOverride = resolveGlowOverride()
                     when (nv) {
-                        is NativeKeyboardView -> { nv.applyPrefs(prefs()); nv.enterLabel = fieldActionName(info); nv.onFieldStart() }
-                        is NativeLandscapeKeyboardView -> { nv.applyPrefs(prefs()); nv.enterLabel = fieldActionName(info); nv.onFieldStart() }
+                        is NativeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.enterLabel = fieldActionName(info); nv.onFieldStart() }
+                        is NativeLandscapeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.enterLabel = fieldActionName(info); nv.onFieldStart() }
                     }
                 }.onFailure {
                     android.util.Log.e("Clackpad", "native keyboard re-apply failed", it)
@@ -7058,9 +7479,11 @@ class HorizKeebService : InputMethodService() {
         pushScreenReader()
         // P4.2 — same re-push, same rationale, for the reduced-motion flag.
         pushReducedMotion()
-        // 6e — vernacular learning must stay off in password/no-suggestion fields,
-        // and the lexicon is scoped per app: tell JS whose field this is.
-        jsCall("setFieldSensitive", isSensitiveField(info).toString())
+        // 6e — vernacular learning must stay off in password/no-suggestion fields
+        // AND in an app the user marked "Never learn from this app" (item5-x1's
+        // isNeverLearnField, cached above as currentNeverLearnField), and the
+        // lexicon is scoped per app: tell JS whose field this is.
+        jsCall("setFieldSensitive", currentNeverLearnField.toString())
         jsCall("setFieldApp", jsStr(info?.packageName ?: ""))
         // Pointer service may have become available / authorised since onCreate.
         // Deliberately still DisplayMetrics (not availableWidthPx/laid-out width):
@@ -7405,6 +7828,7 @@ class HorizKeebService : InputMethodService() {
         nativeView = null
         nativeLandscapeView = null
         NativeSuggest.release()
+        DictAssets.release()   // item8-f
         super.onDestroy()
     }
 
@@ -7596,11 +8020,14 @@ class HorizKeebService : InputMethodService() {
                     view.evaluateJavascript(
                         "typeof setReducedMotion==='function'&&setReducedMotion($currentReducedMotion)", null)
                     // Per-field flags are pushed in onStartInputView, which may have
-                    // run before the page existed — re-deliver them here so password
-                    // gating and per-app vernacular hold from the very first field.
+                    // run before the page existed — re-deliver them here so password/
+                    // never-learn-app gating and per-app vernacular hold from the very
+                    // first field. Reuses currentNeverLearnField (item5-x1) rather than
+                    // recomputing isSensitiveField alone, so this stays in sync with
+                    // the onStartInputView push above.
                     val ei = currentInputEditorInfo
                     view.evaluateJavascript(
-                        "typeof setFieldSensitive==='function'&&setFieldSensitive(${isSensitiveField(ei)})", null)
+                        "typeof setFieldSensitive==='function'&&setFieldSensitive($currentNeverLearnField)", null)
                     view.evaluateJavascript(
                         "typeof setFieldApp==='function'&&setFieldApp(${jsStr(ei?.packageName ?: "")})", null)
                   }.onFailure { android.util.Log.e("Clackpad", "onPageFinished push failed", it) }
@@ -8107,7 +8534,6 @@ class HorizKeebService : InputMethodService() {
         // overlay (see docs/BRIDGE.md's P5.1 entry). The pad's own long-press is
         // the other, always-on entry point and isn't gated by this flag — this one
         // only controls the badge's DISCOVERABILITY. On by default.
-        val editIcon     = prefBool(p, "edit_icon", true)
         val acStrength   = (prefStr(p, "ac_strength", "balanced") ?: "balanced")
         val userWords    = (prefStr(p, "user_words", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
         val noCorrect    = (prefStr(p, "no_correct", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
@@ -8206,7 +8632,8 @@ class HorizKeebService : InputMethodService() {
         val navLabelMode = (prefStr(p, "nav_label_mode", "both") ?: "both")
         val navBarLayout = (prefStr(p, "nav_bar_layout", "hfixed") ?: "hfixed")
         val navFixedTabsCsv = (prefStr(p, "nav_fixed_tabs", "") ?: "")
-        val navFixedTabs = (if (navFixedTabsCsv.isBlank()) listOf("clip","gif","sym","ai","xform","macro","sticker")
+        // item9-b: unified default -- see KbConfig.buildConfigJson's own note.
+        val navFixedTabs = (if (navFixedTabsCsv.isBlank()) listOf("clip","gif","sym","ai","sticker","voice","define")
             else navFixedTabsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() })
             .joinToString(",", "[", "]") { "\"$it\"" }
         val speechEcho   = (prefStr(p, "speech_echo", "off") ?: "off")
@@ -8251,7 +8678,7 @@ class HorizKeebService : InputMethodService() {
             """"trackpadMode":"$trackpadMode","trackballColor":"$tbColor",""" +
             """"trackpadColorway":"$tpadCw","trackballChrome":"$tbChrome",""" +
             """"oneHandMult":$oneHandMult,"oneHandSide":"$oneHandSide","oneHandGesture":$oneHandGesture,"altGlyphs":$altGlyphs,"suggSize":$suggSize,"suggRow":$suggRow,"stripOrder":"$stripOrder","rowItems":"$rowItems",""" +
-            """"portCursor":"$portCursor","joyStyle":"$joyStyle","quickPullFx":"$quickPullFx","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"editIcon":$editIcon,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","holoTpadDiscreet":$holoTpadDiscreet,"legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"reducedMotion":$reducedMotion,"smartPaste":$smartPaste,"inlineCalc":$inlineCalc,"autoIndent":$autoIndent,"smartChips":$smartChips,"colorBlindSim":"none","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
+            """"portCursor":"$portCursor","joyStyle":"$joyStyle","quickPullFx":"$quickPullFx","padBloom":"$padBloom","padGapTop":$padGapTop,"padGapBottom":$padGapBottom,"padSens":$padSens,"padAccel":$padAccel,"padSelectGestures":$padSelGest,"multiGestures":$multiGest,"ambientGlyph":$ambientGlyph,"modSymbols":$modSymbols,"ctrlCombos":$ctrlCombos,"ctrlShiftCombos":$ctrlShiftCombos,"keySound":"$keySound","keyStyle":"$keyStyle","holoTpadDiscreet":$holoTpadDiscreet,"legendStyle":"$legendStyle","spaceAnim":"$spaceAnim","keyLightEffect":"$keyLightEffect","keyLightColor":"$keyLightColor","modTint":$modTint,"reducedMotion":$reducedMotion,"smartPaste":$smartPaste,"inlineCalc":$inlineCalc,"autoIndent":$autoIndent,"smartChips":$smartChips,"colorBlindSim":"none","capSize":$capSize,"rowGap":$rowGap,"gest2up":"$g2u","gest2down":"$g2d","gest2left":"$g2l","gest2right":"$g2r","gestPinchIn":"$gpi","gestPinchOut":"$gpo","gest3up":"$g3u","gest3down":"$g3d","glideColor":"$glideColor","glideLen":$glideLen,"swipeAcross":"$swipeAcross","autoPair":$autoPair,"listContinue":$listContinue,"altGesture":"$altGesture","primaryColor":"$primaryColor","primaryEffect":"$primaryEffect","altColor":"$altColor","altEffect":"$altEffect","glowColor":"$glowColor","glyphBright":$glyphBright,"capsOnKeys":$capsOnKeys,"capsBar":$capsBar,"capsMode":"$capsMode","capsColor":"$capsColor","battHighColor":"$battHiCol","battMidColor":"$battMidCol","battLowColor":"$battLoCol","battHigh":$battHigh,"battLow":$battLow,"chinBg":"$chinBg","chinStickers":"$chinStickers","chinEdit":false,"padTint":"$padTint","cursorColor":"$cursorColor","cursorRing":"$cursorRing","proUnlocked":$proUnlocked,""" +
             """"aiAvailable":$aiAvailable,"aiPredict":$aiPredict,"aiComplete":$aiComplete,"gifOnlineEnabled":$gifOnline,""" +
             """"codeMode":$currentCodeMode,"lang2":"$lang2","dictLang":"$dictLang","vernacular":$vernacular,"vernPairs":$vernPairs,"stateGlyphs":$stateGlyphs,"tpClickMode":"$tpClickMode","acStrength":"$acStrength","dictPacks":"$dictPacks","userWords":"$userWords","noCorrect":"$noCorrect","snippets":$snippets,"clipExpiry":"$clipExpiry",""" +
             """"localProofread":$localProof,"touchCal":$touchCal,"recoveryWindow":"$recoveryWin",""" +

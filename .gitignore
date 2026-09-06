@@ -84,3 +84,8 @@ web-config/verification-dict-multi/
 # Upstream download cache for scripts/build_multilang_dict.sh — gigabytes of
 # third-party source archives, re-fetchable at any time, never committed.
 build/mldict-cache/
+
+# item10-l — scripts/build_studio.mjs's output, the GitHub Pages deploy
+# artifact for the web configurator. Rebuilt by CI on every deploy; never
+# committed.
+/dist/

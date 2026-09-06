@@ -148,15 +148,18 @@ class NativeFunctionRow(
          *  smaller so multi-character labels fit the tile. Only consulted for
          *  tokens with no [ICON_RES] entry and not 'sym'/'ctrl'/'alt' (which
          *  have their own dedicated text styling below). */
-        private val WORDLIKE = setOf("gif", "xform", "sticker", "voice", "sign", "pwgen", "define")
+        private val WORDLIKE = setOf("gif", "xform", "sticker", "voice", "sign", "pwgen")
 
         /**
          * keyboard.html's `IC` icon set (~9987-10021) for every token this
          * row actually renders as a bare icon rather than text — 'clip' uses
          * [R.drawable.ic_fn_clip], never the text "CLIP" [GLYPH] falls back
          * to for API callers that bypass this table. Tokens absent here
-         * ('gif','xform','macro','pwgen','define','punct','sym','blank') keep
-         * their [GLYPH] text label, exactly per the task brief.
+         * ('gif','xform','macro','pwgen','punct','sym','blank') keep
+         * their [GLYPH] text label, exactly per the task brief. 'define'
+         * (item9-e) is NOT absent: it renders the same book outline
+         * keyboard.html draws, not the text "DEF" [GLYPH] still falls back
+         * to for API callers.
          */
         val ICON_RES: Map<String, Int> = mapOf(
             "shift" to R.drawable.ic_fn_shift,
@@ -169,6 +172,7 @@ class NativeFunctionRow(
             "sticker" to R.drawable.ic_fn_sticker,
             "voice" to R.drawable.ic_fn_mic,
             "sign" to R.drawable.ic_fn_pen,
+            "define" to R.drawable.ic_fn_book,
         )
 
         /** `.cpfstrip .fkey{width:110px}` (357). */

@@ -45,4 +45,43 @@ class DefineMathTest {
     fun `single trailing letter still counts`() {
         assertEquals("a", DefineMath.lastWordToken("I am a"))
     }
+
+    // ── item9-x1: Unicode letters, not just ASCII ───────────────────────────
+
+    @Test
+    fun `accented German word is seeded whole`() {
+        assertEquals("Häuser", DefineMath.lastWordToken("Wir kaufen Häuser"))
+    }
+
+    @Test
+    fun `Japanese word is seeded whole`() {
+        assertEquals("日本語", DefineMath.lastWordToken("これは日本語"))
+    }
+
+    @Test
+    fun `accented French word is seeded whole`() {
+        assertEquals("déjà", DefineMath.lastWordToken("c'est déjà"))
+    }
+
+    @Test
+    fun `trailing space still seeds blank for a Unicode-aware regex`() {
+        assertEquals("", DefineMath.lastWordToken("milk "))
+    }
+
+    // ── item9-a / item9-d: swapPlan ──────────────────────────────────────────
+
+    @Test
+    fun `swapPlan deletes and replaces when the seed word is still at the cursor`() {
+        assertEquals(5 to "glad", DefineMath.swapPlan("I am happy", "happy", "glad"))
+    }
+
+    @Test
+    fun `swapPlan titlecases the synonym when the seed word was capitalised`() {
+        assertEquals(5 to "Glad", DefineMath.swapPlan("I am Happy", "Happy", "glad"))
+    }
+
+    @Test
+    fun `swapPlan is null when the seed word no longer sits at the cursor`() {
+        assertEquals(null, DefineMath.swapPlan("I am sad", "happy", "glad"))
+    }
 }

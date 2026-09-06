@@ -127,6 +127,19 @@ or one-handed widths. Taps keep each icon's normal action. Three reveal styles:
 
 ### Your Vernacular
 
+> **Engine status:** the learning pipeline described below (word-boundary
+> counting, 3-sighting promotion, per-app buckets) lives in `keyboard.html`
+> and runs on the **WebView fallback engine only**. The native engine (the
+> shipping default as of Wave F) does not yet observe or promote new words —
+> see `docs/ARCHITECTURE_NOTES.md` §13.7 for the exact gap. What IS real on
+> native today: the "What Clackpad learned" screen and Settings chip strip
+> read/write the same on-device `learned_words` store, so anything the
+> WebView engine has ever learned stays visible and manageable even while
+> the native engine is active; the spacebar's pause-vernacular flick (pull
+> **up**) is wired for real on native (it just has nothing new to pause
+> learning of yet); the pull-**down** second-language toggle is still a
+> native "coming soon" (see item5-f).
+
 The keyboard learns how *you* write. Words the stock dictionary doesn't know are
 counted at word boundaries; after three sightings they join your suggestions and
 autocorrect stops "fixing" them — vernacular, community spellings, names and
@@ -135,9 +148,12 @@ in-jokes are treated as your language rather than typos to stamp out.
 - The lexicon is kept **per language**, and each app builds its own voice: what
   you type most in an app leads that app's suggestions
 - Reverting a correction is itself a signal — the word you put back is learned
-- Nothing is ever learned in password or no-suggestion fields
+- Nothing is ever learned in password or no-suggestion fields, NOR in an app
+  the user has marked "Never learn from this app" in Settings → Privacy
 - Quick toggles live on the spacebar (see below); learned words are listed in
-  Settings and can be forgotten individually or all at once
+  Settings ("What Clackpad learned") and can be forgotten individually,
+  per-phrase, or all at once; a vernacular-only export/merge-import backs the
+  store up separately from a full Settings config
 - Entirely on-device
 
 ### Glide typing
@@ -318,6 +334,8 @@ select-all, hide keyboard, emoji, tools panel, or one-handed mode.
   Pulling slides the keycap physically aside to reveal an accent-coloured well
   with the glyph for what the pull will do, brightening once past the trigger
   point. Optional etched status glyphs (`EN·HI`, `✱`) can be left on the cap.
+  On the native engine, pull **up** (pause vernacular) is real; pull **down**
+  (second language) is still a "coming soon" placeholder — see item5-f.
 - Swipe across keys → glide type, or wipe to delete
 - Swipe up/down on a clipboard card → paste / forget
 - Long-press the one-handed icon → flip side

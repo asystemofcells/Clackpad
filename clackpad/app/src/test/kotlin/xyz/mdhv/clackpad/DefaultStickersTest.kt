@@ -149,4 +149,55 @@ class DefaultStickersTest {
         assertTrue(result.deletes.isEmpty())
         assertTrue(result.copies.none { existing.contains(it.destName) })
     }
+
+    // ── plan: v2 -> v3 artwork refresh (item4-x-seed) ───────────────────
+    // The bundled pack artwork was corrected in place (item4-a/b/f) with every
+    // file name unchanged, so a v2 install must have every pack file deleted
+    // and re-copied, not skipped as "already present".
+
+    private val allDestNames: Set<String> = samplePaths
+        .filter { it.endsWith(".png") }
+        .map { DefaultStickers.destName(it) }
+        .toSet()
+
+    @Test
+    fun `plan at version 2 with every v2 destName present deletes and recopies all of them`() {
+        val result = DefaultStickers.plan(samplePaths, allDestNames, 2)
+
+        assertEquals(allDestNames.size, result.deletes.size)
+        assertEquals(allDestNames.size, result.copies.size)
+        assertTrue(result.deletes.all { it.startsWith("default_bao_") || it.startsWith("default_fauna_") })
+        assertEquals(allDestNames, result.copies.map { it.destName }.toSet())
+    }
+
+    @Test
+    fun `plan at version 2 never deletes or skips a user file even if it sits alongside the pack`() {
+        val userFiles = setOf("sticker_1738000300000.png", "my_cat_meme.png")
+        val result = DefaultStickers.plan(samplePaths, allDestNames + userFiles, 2)
+
+        assertTrue(userFiles.none { it in result.deletes })
+        // the user files are never copy targets either (copies only ever land under
+        // this pack's own destNames)
+        assertTrue(result.copies.none { it.destName in userFiles })
+    }
+
+    @Test
+    fun `plan at version 3 (current SEED_VERSION) is a no-op even with v2 destNames present`() {
+        val result = DefaultStickers.plan(samplePaths, allDestNames, 3)
+        assertTrue(result.deletes.isEmpty())
+        assertTrue(result.copies.isEmpty())
+    }
+
+    @Test
+    fun `plan at version 1 also deletes the v2-shaped pack names alongside the 25 legacy names`() {
+        val existing = DefaultStickers.LEGACY_NAMES + allDestNames + setOf("my_own_sticker.png")
+        val result = DefaultStickers.plan(samplePaths, existing, 1)
+
+        assertEquals(DefaultStickers.LEGACY_NAMES.sorted(), result.deletes.filter { it in DefaultStickers.LEGACY_NAMES }.sorted())
+        assertTrue(allDestNames.all { it in result.deletes })
+        assertEquals(DefaultStickers.LEGACY_NAMES.size + allDestNames.size, result.deletes.size)
+        assertTrue("my_own_sticker.png" !in result.deletes)
+        // everything just deleted gets recopied
+        assertEquals(allDestNames, result.copies.map { it.destName }.toSet())
+    }
 }

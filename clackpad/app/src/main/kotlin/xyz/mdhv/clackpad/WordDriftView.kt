@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.View
 import android.view.animation.LinearInterpolator
@@ -13,30 +15,44 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Ambient parallax word-drift backdrop for the Wordbook's empty state — a
- * native Canvas port of keyboard.html's Define-tab landing animation (see
- * that file's "Dictionary landing: ambient parallax word field" comment
- * near its drift CSS, and "Dictionary landing: parallax word drift" above
- * startDefineDrift()/renderDefineLanding()).
+ * Ambient word backdrop shared by the Dictionary landing and the keyboard's
+ * Define tab landing -- a native Canvas port of keyboard.html's Define-tab
+ * landing animation. Two distinct compositions live behind one [Mode]:
  *
- * THE DEPTH MODEL, carried over unchanged: every word carries one hidden
- * number `d` (0 = far, 1 = right up against the glass), and size, drift
- * speed and opacity are all linear interpolations of that SAME `d`. They are
- * deliberately never rolled independently — a word that's merely bigger
- * reads as "large text", not "closer". Coupling all three is what makes a
- * flat field of animated words resolve into things sitting at different
- * distances, with nearer (bigger, more opaque) words visibly drifting past
- * farther ones.
+ *  - [Mode.DRIFT] (the class default, unchanged from the original port): a
+ *    horizontal parallax field where every word carries one hidden depth
+ *    number `d` (0 = far, 1 = right up against the glass) and size/speed/
+ *    opacity are all linear interpolations of that SAME `d` -- deliberately
+ *    never rolled independently, so the field reads as things at different
+ *    distances rather than merely differently-sized text.
+ *  - [Mode.MATRIX]: vertical falling word columns (see [WordRainMath] for
+ *    the pure column/fade/wrap arithmetic) -- a bright near-white head word
+ *    per column, fading down through [matrixAccent] to transparent.
  *
- * Kept intentionally light for a resident-app screen: a small fixed word
- * pool, physics/redraw throttled to ~30fps regardless of the underlying
- * ValueAnimator's frame rate, and pause()/resume() wired to both window
- * visibility and view attachment so nothing keeps ticking once this screen
- * (or the whole Activity) is off screen.
+ * MODE DEFAULTS TO DRIFT. Both production hosts ([DictionaryActivity] and
+ * the keyboard's `ToolsTabDefine`) opt into MATRIX explicitly; a silent
+ * class-wide MATRIX default would change any future caller and the gated
+ * parity render tests without their say-so.
+ *
+ * SIZING is entirely host-set (item1-d): [unitScale] plus the size/speed/
+ * opacity/pool fields below default to the ORIGINAL sp/dp numbers so
+ * [DictionaryActivity] is unchanged; [ToolsTabDefine] overrides them to the
+ * keyboard.html design-unit set and sets `unitScale = env.scale`.
+ *
+ * WORD SOURCE is likewise an explicit per-host decision (item1-x3): never a
+ * mode-wide default. Only [DictionaryActivity] may point [wordSource] at
+ * the user's Wordbook; every other host leaves it at [WORD_POOL].
+ *
+ * Kept intentionally light for a resident screen: physics/redraw throttled
+ * to ~30fps regardless of the underlying ValueAnimator's frame rate, and
+ * pause()/resume() wired to window visibility and view attachment so
+ * nothing keeps ticking once the screen is off screen.
  */
 class WordDriftView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
 ) : View(context, attrs) {
+
+    enum class Mode { DRIFT, MATRIX }
 
     private class Item(
         var word: String,
@@ -47,9 +63,15 @@ class WordDriftView @JvmOverloads constructor(
         var w: Float, var h: Float
     )
 
+    /** One matrix column: a fixed centre-x, a falling head Y, its own
+     *  speed (already baked into unitScale), and a pre-allocated word
+     *  trail (index 0 = head, higher indices = further up / older). Words
+     *  are re-rolled only on wrap, never per frame. */
+    private class Column(var x: Float, var headY: Float, var speed: Float, val words: Array<String>)
+
     companion object {
         private const val POOL = 9              // reused nodes; nothing allocated per frame
-        private const val SZ_MIN = 13f; private const val SZ_MAX = 30f     // sp, scaled by density below
+        private const val SZ_MIN = 13f; private const val SZ_MAX = 30f     // sp, scaled by unitScale below
         private const val SPD_MIN = 9f; private const val SPD_MAX = 24f    // dp/sec
         private const val OP_MIN = 0.16f; private const val OP_MAX = 0.55f
         // Every Nth pool slot is a plain speck rather than a word -- pinned to
@@ -58,10 +80,18 @@ class WordDriftView @JvmOverloads constructor(
         private const val DOT_EVERY = 5
         private const val FRAME_NANOS = 33_000_000L   // ~30fps redraw/physics cap
 
+        private const val MATRIX_TRAIL_LEN = 7
+        private const val MATRIX_COL_W = 90f            // dp; ToolsTabDefine overrides to design units
+        private const val MATRIX_TEXT_SIZE = 13.5f      // sp/du
+        private const val MATRIX_SPD_MIN = 40f          // dp/sec
+        private const val MATRIX_SPD_MAX = 110f
+        private const val MATRIX_ACCENT_VIOLET = 0xFF8E7BFF.toInt()
+        const val MATRIX_ACCENT_GREEN = 0xFF39FF6A.toInt()
+
         // A small, hand-picked, dictionary-flavoured pool. This backdrop is
         // decorative, not a corpus sample, so it doesn't need to open the real
         // WordNet shards (Dict.kt) just to grab a handful of drifting words.
-        private val WORD_POOL = listOf(
+        val WORD_POOL = listOf(
             "language", "meaning", "define", "synonym", "origin", "sense", "phrase", "lexicon",
             "wander", "gather", "hollow", "murmur", "kindle", "linger", "drift", "echo",
             "quiet", "gentle", "distant", "glimmer", "wonder", "thicket", "amber", "tide",
@@ -71,14 +101,77 @@ class WordDriftView @JvmOverloads constructor(
         )
     }
 
+    // ── host-set sizing (item1-d) ───────────────────────────────────────
+    /** The unit each size/speed constant below is expressed in. Defaults to
+     *  display density (dp/sp) so [DictionaryActivity] is unchanged; a
+     *  design-unit host (e.g. the keyboard's Define tab) sets this to its
+     *  own `env.scale` instead. */
+    var unitScale: Float = context.resources.displayMetrics.density
+    var sizeMin: Float = SZ_MIN
+    var sizeMax: Float = SZ_MAX
+    var spdMin: Float = SPD_MIN
+    var spdMax: Float = SPD_MAX
+    var opMin: Float = OP_MIN
+    var opMax: Float = OP_MAX
+    var pool: Int = POOL
+    var fadeXFallback: Float = 40f
+    var fadeXFrac: Float = 0.10f
+    var fadeYFallback: Float = 24f
+    var fadeYFrac: Float = 0.16f
+
+    // ── host-set MATRIX sizing ───────────────────────────────────────────
+    var matrixTextSize: Float = MATRIX_TEXT_SIZE
+    var matrixColW: Float = MATRIX_COL_W
+    var matrixSpeedMin: Float = MATRIX_SPD_MIN
+    var matrixSpeedMax: Float = MATRIX_SPD_MAX
+    var matrixTrailLen: Int = MATRIX_TRAIL_LEN
+    var matrixAccent: Int = MATRIX_ACCENT_VIOLET
+    /** The head glyph draws this many times [matrixTextSize] -- depth-by-
+     *  brightness AND depth-by-size together are what read as "the head is
+     *  closest", same coupling principle as DRIFT's `d`. */
+    var matrixHeadSizeMult: Float = 1f
+
+    /** Explicit opt-in only (item1-a step 1) -- both production hosts set
+     *  this themselves; the class default stays DRIFT. */
+    var mode: Mode = Mode.DRIFT
+        set(value) {
+            if (field == value) return
+            field = value
+            seeded = false
+            if (width > 0 && height > 0) { seedItems(width.toFloat(), height.toFloat()); seeded = true }
+            invalidate()
+        }
+
+    /** item1-x3: never a mode-wide default. Only [DictionaryActivity] may
+     *  point this at the user's Wordbook; every other host leaves it here. */
+    var wordSource: List<String> = WORD_POOL
+        set(value) { field = if (value.isEmpty()) WORD_POOL else value }
+
+    /** item1-x1: monospace suits the matrix aesthetic for Latin script, but
+     *  has no CJK/Arabic coverage -- a non-Latin host must swap this to
+     *  Typeface.DEFAULT or its words render as tofu. */
+    var typeface: Typeface = Typeface.MONOSPACE
+        set(value) { field = value; textPaint.typeface = value; invalidate() }
+
+    /** item1-e: a caller-set rectangle, in THIS view's own coordinate
+     *  space, that words must not be centred under -- e.g. the landing
+     *  invitation copy's band. Null = no restriction. */
+    var avoidRect: RectF? = null
+
     private val density = context.resources.displayMetrics.density
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#E8D5B7")   // warm cream, same as keyboard.html's --cpdrift
         textAlign = Paint.Align.LEFT
+        typeface = this@WordDriftView.typeface
     }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = textPaint.color }
 
-    private var items: List<Item> = emptyList()
+    // Single pre-allocated list: physics tick and draw both walk it, and it
+    // is re-sorted BY DEPTH in place (at most a couple of times per second,
+    // from inside respawn()) rather than re-derived with a fresh sorted
+    // copy every single onDraw call (item1-g).
+    private var items: MutableList<Item> = mutableListOf()
+    private var columns: List<Column> = emptyList()
     private var seeded = false
     private var fadeX = 40f
     private var fadeY = 24f
@@ -86,34 +179,89 @@ class WordDriftView @JvmOverloads constructor(
     private var animator: ValueAnimator? = null
     private var lastFrameNanos = 0L
     private var lastTickNanos = 0L
+    private var wantRunning = false
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
-        fadeX = maxOf(40f * density, w * 0.10f)
-        fadeY = maxOf(24f * density, h * 0.16f)
-        seedItems(w.toFloat(), h.toFloat())
-        seeded = true
+        fadeX = maxOf(fadeXFallback * unitScale, w * fadeXFrac)
+        fadeY = maxOf(fadeYFallback * unitScale, h * fadeYFrac)
+        if (!seeded) {
+            seedItems(w.toFloat(), h.toFloat())
+            seeded = true
+        } else {
+            // item1-x2: a re-layout (rotation, IME opening, a host relayout)
+            // must not restart the whole composition -- re-fit what's
+            // already there into the new box instead.
+            refit(w.toFloat(), h.toFloat(), oldw.toFloat(), oldh.toFloat())
+        }
         lastTickNanos = 0L
+        if (isShown && wantRunning) resume()
         invalidate()
     }
 
     private fun seedItems(w: Float, h: Float) {
-        val list = (0 until POOL).map { i -> Item("", i % DOT_EVERY == DOT_EVERY - 1, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f) }
-        list.forEach { respawn(it, seed = true, w = w, h = h) }
-        items = list
+        when (mode) {
+            Mode.DRIFT -> {
+                val list = (0 until pool).map { i -> Item("", i % DOT_EVERY == DOT_EVERY - 1, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f) }
+                    .toMutableList()
+                list.forEach { respawnDrift(it, seed = true, w = w, h = h) }
+                items = list
+            }
+            Mode.MATRIX -> seedColumns(w, h)
+        }
     }
 
-    /** Give one pooled item a fresh identity at a fresh depth. `seed` scatters
-     *  it anywhere on screen (used only for the initial fill, so the view
-     *  opens mid-scene); a respawn during the loop always re-enters from the
-     *  right edge, invisible, and fades in as it drifts across. */
-    private fun respawn(it: Item, seed: Boolean, w: Float, h: Float) {
+    private fun seedColumns(w: Float, h: Float) {
+        val n = WordRainMath.columnCount(w, matrixColW)
+        columns = (0 until n).map { i -> freshColumn(i, w, h, seed = true) }
+    }
+
+    private fun freshColumn(index: Int, w: Float, h: Float, seed: Boolean): Column {
+        val speed = (matrixSpeedMin + Random.nextFloat() * (matrixSpeedMax - matrixSpeedMin)) * unitScale
+        val headY = if (seed) Random.nextFloat() * h else -Random.nextFloat() * h * 0.5f
+        return Column(index * matrixColW + matrixColW / 2f, headY, speed, Array(matrixTrailLen) { rollWord() })
+    }
+
+    private fun rollWord(): String = wordSource[Random.nextInt(wordSource.size)]
+
+    /** Re-fit an already-seeded scene into a resized box WITHOUT restarting
+     *  it (item1-x2): scale positions proportionally, leave depth/word/
+     *  velocity/trail alone; for MATRIX, keep each column's headY/speed/
+     *  trail and only redistribute x, adding or dropping columns at the
+     *  right edge as the column count changes. */
+    private fun refit(w: Float, h: Float, oldw: Float, oldh: Float) {
+        when (mode) {
+            Mode.DRIFT -> {
+                if (oldw > 0f && oldh > 0f) {
+                    val sx = w / oldw; val sy = h / oldh
+                    for (it in items) {
+                        it.x = it.x * sx
+                        it.y = (it.y * sy).coerceIn(0f, maxOf(0f, h - it.h))
+                    }
+                }
+            }
+            Mode.MATRIX -> {
+                val n = WordRainMath.columnCount(w, matrixColW)
+                val cur = columns.toMutableList()
+                while (cur.size < n) cur.add(freshColumn(cur.size, w, h, seed = true))
+                while (cur.size > n) cur.removeAt(cur.size - 1)
+                for ((i, c) in cur.withIndex()) c.x = i * matrixColW + matrixColW / 2f
+                columns = cur
+            }
+        }
+    }
+
+    /** Give one pooled DRIFT item a fresh identity at a fresh depth. `seed`
+     *  scatters it anywhere on screen (used only for the initial fill, so
+     *  the view opens mid-scene); a respawn during the loop always re-enters
+     *  from the right edge, invisible, and fades in as it drifts across. */
+    private fun respawnDrift(it: Item, seed: Boolean, w: Float, h: Float) {
         val d = Random.nextFloat()
         it.d = d
-        it.size = (SZ_MIN + (SZ_MAX - SZ_MIN) * d) * density
-        it.op = OP_MIN + (OP_MAX - OP_MIN) * d
-        val spd = (SPD_MIN + (SPD_MAX - SPD_MIN) * d) * density
+        it.size = (sizeMin + (sizeMax - sizeMin) * d) * unitScale
+        it.op = opMin + (opMax - opMin) * d
+        val spd = (spdMin + (spdMax - spdMin) * d) * unitScale
         // Everything drifts the same way (right -> left) with only a few
         // degrees of per-word wander -- a shared heading is what lets the
         // speed spread read as depth instead of as scattering confetti.
@@ -121,16 +269,32 @@ class WordDriftView @JvmOverloads constructor(
         it.vx = cos(ang) * spd
         it.vy = sin(ang) * spd
         if (it.isDot) {
-            val r = maxOf(3f * density, it.size * 0.09f)
+            val r = maxOf(3f * unitScale, it.size * 0.09f)
             it.w = r * 2f; it.h = r * 2f
         } else {
-            it.word = WORD_POOL[Random.nextInt(WORD_POOL.size)]
+            it.word = rollWord()
             textPaint.textSize = it.size
             it.w = textPaint.measureText(it.word)
             it.h = it.size * 1.2f
         }
         it.x = if (seed) Random.nextFloat() * maxOf(1f, w - it.w) else w + it.w
-        it.y = Random.nextFloat() * maxOf(1f, h - it.h)
+        it.y = pickY(w, h, it.h)
+    }
+
+    /** item1-e: avoid seeding/respawning a word so it overlaps [avoidRect]
+     *  (the landing invitation copy's band, in this view's own coordinate
+     *  space) -- retried a bounded number of times, then accepted as-is so
+     *  this never loops forever on a pathologically small view. */
+    private fun pickY(w: Float, h: Float, itemH: Float): Float {
+        val avoid = avoidRect
+        var y = Random.nextFloat() * maxOf(1f, h - itemH)
+        if (avoid == null) return y
+        repeat(6) {
+            val clearOfBand = y + itemH < avoid.top || y > avoid.bottom
+            if (clearOfBand) return y
+            y = Random.nextFloat() * maxOf(1f, h - itemH)
+        }
+        return y
     }
 
     private fun tick() {
@@ -142,22 +306,54 @@ class WordDriftView @JvmOverloads constructor(
         // the view in one frame.
         val dt = if (lastTickNanos == 0L) 0f else minOf(0.05f, (now - lastTickNanos) / 1_000_000_000f)
         lastTickNanos = now
+        when (mode) {
+            Mode.DRIFT -> tickDrift(dt, w, h)
+            Mode.MATRIX -> tickMatrix(dt, h)
+        }
+        invalidate()
+    }
+
+    private fun tickDrift(dt: Float, w: Float, h: Float) {
+        var needsResort = false
         for (it in items) {
             it.x += it.vx * dt
             it.y += it.vy * dt
-            if (it.x < -it.w - 8f * density || it.y < -it.h * 2f || it.y > h + it.h * 2f) respawn(it, seed = false, w = w, h = h)
+            if (it.x < -it.w - 8f * unitScale || it.y < -it.h * 2f || it.y > h + it.h * 2f) {
+                respawnDrift(it, seed = false, w = w, h = h)
+                needsResort = true
+            }
         }
-        invalidate()
+        // Paint order is the fourth thing depth controls: draw far words
+        // first so a near word crossing its path is never drawn underneath
+        // it. Re-sorted IN PLACE only when something actually respawned
+        // (item1-g), not on every single frame.
+        if (needsResort) items.sortBy { it.d }
+    }
+
+    private fun tickMatrix(dt: Float, h: Float) {
+        val lineH = matrixTextSize * unitScale * 1.3f
+        for (c in columns) {
+            c.headY += c.speed * dt
+            if (WordRainMath.wrapped(c.headY, matrixTrailLen, lineH, h)) {
+                c.headY = -Random.nextFloat() * h * 0.5f
+                c.speed = (matrixSpeedMin + Random.nextFloat() * (matrixSpeedMax - matrixSpeedMin)) * unitScale
+                for (i in c.words.indices) c.words[i] = rollWord()
+            }
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (!seeded) return
+        when (mode) {
+            Mode.DRIFT -> drawDrift(canvas)
+            Mode.MATRIX -> drawMatrix(canvas)
+        }
+    }
+
+    private fun drawDrift(canvas: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
-        // Paint order is the fourth thing depth controls: draw far words
-        // first so a near word crossing its path is never drawn underneath
-        // it -- the pool is tiny, so sorting per frame costs nothing.
-        for (it in items.sortedBy { i -> i.d }) {
+        for (it in items) {
             val ax = minOf(it.x / fadeX, (w - it.x - it.w) / fadeX, 1f)
             val ay = minOf(it.y / fadeY, (h - it.y - it.h) / fadeY, 1f)
             val a = maxOf(0f, minOf(ax, ay))
@@ -169,9 +365,38 @@ class WordDriftView @JvmOverloads constructor(
             } else {
                 textPaint.alpha = alpha
                 textPaint.textSize = it.size
+                textPaint.textAlign = Paint.Align.LEFT
                 canvas.drawText(it.word, it.x, it.y + it.h * 0.8f, textPaint)
             }
         }
+    }
+
+    private fun drawMatrix(canvas: Canvas) {
+        val h = height.toFloat()
+        val lineH = matrixTextSize * unitScale * 1.3f
+        val baseSize = matrixTextSize * unitScale
+        // item1-e: unlike DRIFT (which merely avoids SEEDING a word into the
+        // band), a falling column continuously passes through any fixed Y
+        // band, so MATRIX instead skips drawing whichever glyphs would land
+        // inside it -- only for columns whose X actually overlaps the band.
+        val avoid = avoidRect
+        textPaint.textAlign = Paint.Align.CENTER
+        for (c in columns) {
+            val columnHitsBand = avoid != null &&
+                c.x + matrixColW / 2f > avoid.left && c.x - matrixColW / 2f < avoid.right
+            for (i in 0 until matrixTrailLen) {
+                val y = c.headY - i * lineH
+                if (y < -lineH || y > h + lineH) continue
+                if (columnHitsBand && avoid != null && y > avoid.top - lineH * 0.5f && y < avoid.bottom + lineH * 0.5f) continue
+                val a = WordRainMath.trailAlpha(i, matrixTrailLen)
+                if (a <= 0f) continue
+                textPaint.textSize = if (i == 0) baseSize * matrixHeadSizeMult else baseSize
+                textPaint.color = if (i == 0) Color.WHITE else matrixAccent
+                textPaint.alpha = (a * 255f).toInt().coerceIn(0, 255)
+                canvas.drawText(c.words[i], c.x, y, textPaint)
+            }
+        }
+        textPaint.textAlign = Paint.Align.LEFT
     }
 
     private fun startAnimator() {
@@ -183,6 +408,12 @@ class WordDriftView @JvmOverloads constructor(
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
             addUpdateListener {
+                // Reduced-motion can flip on mid-session; leave the
+                // composition standing exactly as seeded (item1-g) rather
+                // than tearing the animator down -- a later resume() call
+                // (from the next window-visibility event, or the host) can
+                // pick it back up.
+                if (!ValueAnimator.areAnimatorsEnabled()) { pause(); return@addUpdateListener }
                 val now = System.nanoTime()
                 // Throttle to ~30fps independent of the animator's own (often
                 // 60fps+) tick rate -- a modest, battery-friendly cadence for
@@ -199,6 +430,7 @@ class WordDriftView @JvmOverloads constructor(
      *  running. Called from every path that can take this view off screen —
      *  a leaked animator behind a closed screen would burn battery all day. */
     fun pause() {
+        wantRunning = false
         animator?.let { if (it.isRunning) it.pause() }
     }
 
@@ -207,6 +439,7 @@ class WordDriftView @JvmOverloads constructor(
      *  field stays exactly as seeded — a still composition, not a blank view,
      *  same contract as keyboard.html's own motionReduced() branch. */
     fun resume() {
+        wantRunning = true
         if (!seeded) return
         if (!ValueAnimator.areAnimatorsEnabled()) return
         val a = animator
@@ -231,5 +464,13 @@ class WordDriftView @JvmOverloads constructor(
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
         if (visibility == VISIBLE) resume() else pause()
+    }
+
+    // ── test-only seams ──────────────────────────────────────────────────
+    internal fun isAnimatingForTest(): Boolean = animator?.isRunning == true && !(animator?.isPaused ?: false)
+    internal fun itemCountForTest(): Int = if (mode == Mode.DRIFT) items.size else columns.size
+    internal fun itemsSnapshotForTest(): List<Pair<String, Float>> = when (mode) {
+        Mode.DRIFT -> items.map { it.word to it.d }
+        Mode.MATRIX -> columns.map { it.words.firstOrNull().orEmpty() to it.headY }
     }
 }

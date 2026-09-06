@@ -78,9 +78,10 @@ interface NativeTrackpadListener {
      *  HorizKeebService.doVibrate() — "trackpad" | "trackball" | "action" | "key". */
     fun onFeedback(type: String)
 
-    /** The corner edit badge (edit_icon pref) was tapped, or a long-press on
-     *  the pad/orb fired (keyboard.html's showEditMode entry points #1 and
-     *  #2) — the host should present [NativeEditOverlay]. */
+    /** A stationary long-press on the pad/orb fired (keyboard.html's
+     *  showEditMode entry point #2 — the tappable corner icon that was
+     *  entry point #1 has been removed; long-press is now the sole entry
+     *  point) — the host should present [NativeEditOverlay]. */
     fun onEditRequested()
 }
 
@@ -121,9 +122,9 @@ interface NativeEditOverlayListener {
  * Which surface [NativeTrackpad] paints under the shared bloom/engage-glow
  * logic (see [NativeTrackpad.padChrome]): [PORTRAIT] is `.cporbpad`'s own
  * look (the default, unchanged — dark gradient card, optional pad_tint/
- * cursor_color wash, faint scan-lines, an edit badge); [LANDPORT] is
+ * cursor_color wash, faint scan-lines); [LANDPORT] is
  * `assets/keyboard.html`'s `.lport-tpad` (near-black `#1e1e28`→`#0c0c14`
- * card, a faint radial highlight, NO scan-lines, NO edit badge, plus the
+ * card, a faint radial highlight, NO scan-lines, plus the
  * dim "TRACKPAD" caption `mkLPKey`'s own square-pad branch adds) — see
  * [NativeLandscapeKeyboardView], the only caller that ever sets it.
  */
@@ -132,7 +133,7 @@ enum class PadChrome { PORTRAIT, LANDPORT }
 /**
  * Stage C's cursor control: a Canvas-drawn, WebView-free twin of
  * keyboard.html's `.cporbpad` (the optical trackpad, `attachOrb` +
- * `.cporbpad`/`.bbedit-badge` CSS ~2683-2731) and `.cporb` (the trackball
+ * `.cporbpad` CSS ~2683-2731) and `.cporb` (the trackball
  * orb, same `attachOrb` function, `.cporb` CSS ~2512-2524) — one View that
  * renders whichever the user picked (`port_cursor`) and reports every
  * gesture through [NativeTrackpadListener]. Never touches an
@@ -170,6 +171,17 @@ class NativeTrackpad @JvmOverloads constructor(
     var padChrome: PadChrome = PadChrome.PORTRAIT
         set(value) { field = value; invalidate() }
 
+    /** item7-c(3): mirrors keyboard.html's `SCREEN_READER` gate
+     *  (keyboard.html:8311/8438) — while true, a stationary long-press does
+     *  NOT arm [openEditRunnable], because TalkBack's own explore-by-touch/
+     *  lift-to-type model treats a held finger differently than this view's
+     *  gesture surface does. Never read from prefs; the host pushes it from
+     *  [android.view.accessibility.AccessibilityManager] the same way
+     *  HorizKeebService.pushScreenReader() pushes to JS — see
+     *  NativeKeyboardView.setScreenReader(). Does NOT gate the select-drag
+     *  long-press (LONGPRESS_SELECT_MS) — only edit-mode's. */
+    var screenReaderOn: Boolean = false
+
     /** The "TRACKPAD" caption's font size in PX, for [PadChrome.LANDPORT]
      *  only — `.lport-tplabel{font-size:24px}` is a DESIGN-CANVAS px value
      *  (24 of the landport board's 3200), not a device-dp one, and this View
@@ -191,6 +203,11 @@ class NativeTrackpad @JvmOverloads constructor(
         const val TAP_MS = 320L
         const val TAP_DIST_DP = 30f
         const val LONGPRESS_SELECT_MS = 430L   // JS LONGPRESS_MS (armSelect)
+        // item7-c(1): kept as the plain JS constant (LP_MS in keyboard.html)
+        // rather than wired to the "longpress_ms" alt-symbol pref — that pref
+        // times a completely different gesture (letter-key hold-for-symbol)
+        // and coupling the two would make the edit-mode delay silently follow
+        // an unrelated setting the user never associated with the trackpad.
         const val LONGPRESS_EDIT_MS = 550L     // JS LP_MS (showEditMode)
         const val MOVE_THRESHOLD_DP = 10f      // JS's `>10` pixel-moved test
 
@@ -209,13 +226,6 @@ class NativeTrackpad @JvmOverloads constructor(
     private var padSens: Float = 1.0f
     private var padAccel: Float = 0.5f
     private var padSelectGestures = true
-    private var editIconOn = true
-    /** `mkLPKey`'s landport pad never carries the portrait pad's edit-mode
-     *  badge at all (that paperclip icon is a PORTRAIT-only concept — see
-     *  `attachOrb`'s own `.bbedit-badge`, never `attachLandPad`) — gate the
-     *  pref on the chrome too, rather than making every caller override
-     *  "edit_icon" itself just to embed this View in landport. */
-    private val badgeShown: Boolean get() = editIconOn && padChrome == PadChrome.PORTRAIT
     private var glowColor: Int = Color.parseColor("#8E7BFF")   // glow_color, keyboard.html's --v/--vs
     private var keyStyle: String = "soft"                      // key_style, gates discreet holo below
     private var holoTpadDiscreet = false
@@ -223,8 +233,20 @@ class NativeTrackpad @JvmOverloads constructor(
      *  (SettingsActivity's Marble trackball finishes), keyboard.html's own
      *  applyTbFinish()/`.cporb.onyx`/`.cporb.pearl` (~2683-2688). */
     private var trackballFinish: String? = null
+    /** `trackball_chrome` — "silver" (default) | "gold" | "rose" | "blue" — the
+     *  `[data-tb-chrome=…]{--tb-chrome-shadow:…}` ring colour on `.cporb`
+     *  (keyboard.html:2246,2264-2266). Overridden outright by a custom
+     *  cursor_ring/pad_tint colour (applyColors, ~9673-9676) — see [ringColor]. */
+    private var trackballChrome: String = "silver"
 
-    fun applyPrefs(p: SharedPreferences) {
+    /** [glowOverride] — item10-b: the resolved App Profiles accent colour,
+     *  parsed ONCE by [NativeKeyboardView]/[NativeLandscapeKeyboardView] and
+     *  passed down here instead of this view re-reading `glow_color` itself
+     *  — a pad that disagreed with its own board about which app is focused
+     *  was exactly the bug this parameter exists to close. `null` means no
+     *  per-app override applies (falls back to the plain `glow_color` pref
+     *  below, same as before). */
+    fun applyPrefs(p: SharedPreferences, glowOverride: Int? = null) {
         portCursor = (p.getString("port_cursor", "pad") ?: "pad").let { if (it == "orb") "orb" else "pad" }
         padTint = parseColorOrNull(p.getString("pad_tint", null))
         val rawCursorColor = p.getString("cursor_color", null)
@@ -239,18 +261,21 @@ class NativeTrackpad @JvmOverloads constructor(
         // being explicit here keeps this in step with trackballFinish above.
         cursorColor = if (trackballFinish == null) parseColorOrNull(rawCursorColor) else null
         cursorRing = parseColorOrNull(p.getString("cursor_ring", null))
+        trackballChrome = p.getString("trackball_chrome", "silver") ?: "silver"
         trackballLively = p.getBoolean("trackball_lively", false)
         padSens = p.getFloat("pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
         padAccel = p.getFloat("pad_accel", 0.5f).coerceIn(0f, 1f)
         padSelectGestures = p.getBoolean("pad_select_gestures", true)
-        editIconOn = p.getBoolean("edit_icon", true)
-        glowColor = parseColorOrNull(p.getString("glow_color", null)) ?: Color.parseColor("#8E7BFF")
+        glowColor = glowOverride ?: (parseColorOrNull(p.getString("glow_color", null)) ?: Color.parseColor("#8E7BFF"))
         keyStyle = p.getString("key_style", "soft") ?: "soft"
         holoTpadDiscreet = p.getBoolean("holo_tpad_discreet", false)
-        computeBadgeRect()
         startOrStopHueLoop()
         invalidate()
     }
+
+    /** Test seam only — item10-b's App Profiles override must be visible to
+     *  a test without duplicating [glowColor]'s own resolution logic. */
+    internal val glowColorForTest: Int get() = glowColor
 
     private fun parseColorOrNull(s: String?): Int? =
         if (s.isNullOrBlank()) null else runCatching { Color.parseColor(s) }.getOrNull()
@@ -260,7 +285,6 @@ class NativeTrackpad @JvmOverloads constructor(
     private var orbCx = 0f
     private var orbCy = 0f
     private var orbR = 0f
-    private val badgeRect = RectF()
     private val clipPath = Path()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -285,30 +309,6 @@ class NativeTrackpad @JvmOverloads constructor(
         orbCx = w / 2f
         orbCy = h / 2f
         orbR = (min(w, h) / 2f) - dp(1.5f)
-        computeBadgeRect()
-    }
-
-    /** Docked fully INSIDE the shape's own bounds — the bug keyboard.html's
-     *  own comment on `.bbedit-badge` documents (a `top:-14px/right:-14px`
-     *  placement straddling the edge got clipped by the pad's own
-     *  `overflow:hidden`). Kept inset from both edges by a real margin on
-     *  every side, not just clamped after the fact. */
-    private fun computeBadgeRect() {
-        if (width <= 0 || height <= 0) return
-        val margin = dp(6f)
-        val size = minOf(dp(30f), min(padRect.width(), padRect.height()) * 0.30f)
-        if (portCursor == "orb") {
-            val rB = size / 2f
-            val dist = (orbR - rB - margin).coerceAtLeast(0f)
-            val bx = orbCx + dist * 0.70711f
-            val by = orbCy - dist * 0.70711f
-            badgeRect.set(bx - rB, by - rB, bx + rB, by + rB)
-        } else {
-            badgeRect.set(
-                padRect.right - margin - size, padRect.top + margin,
-                padRect.right - margin, padRect.top + margin + size
-            )
-        }
     }
 
     // ── live gesture state ───────────────────────────────────────────────
@@ -324,7 +324,6 @@ class NativeTrackpad @JvmOverloads constructor(
     private var selecting = false
     private var selGranularity = "char"
     private var lpFired = false          // the edit-overlay long-press already opened it
-    private var badgeDown = false
     private var secondDown = false
     private var secondDownTimeMs = 0L
     private var suppressNextTap = false
@@ -344,6 +343,21 @@ class NativeTrackpad @JvmOverloads constructor(
     }
     private val openEditRunnable = Runnable {
         if (down && !moved) {
+            // item7-c(2): LONGPRESS_SELECT_MS (430ms) fires before
+            // LONGPRESS_EDIT_MS (550ms), so armSelectRunnable may already have
+            // armed a select-drag by the time this runs. DIVERGENCE from
+            // keyboard.html:8338-8345, which has this same leak (its
+            // showEditMode long-press timer doesn't clear `selecting` either)
+            // — not claimed as parity, just not left worse here: cancel the
+            // still-pending select-arm timer and, if it already fired, close
+            // out the select gesture so the host's syncContext()/onDragEnd
+            // path resolves the stale selAnchor/selMoving instead of leaving
+            // it dangling under the edit overlay.
+            handler.removeCallbacks(armSelectRunnable)
+            if (selecting) {
+                selecting = false
+                listener?.onDragEnd()
+            }
             lpFired = true
             listener?.onFeedback("action")
             listener?.onEditRequested()
@@ -378,12 +392,6 @@ class NativeTrackpad @JvmOverloads constructor(
 
     private fun handleDown(e: MotionEvent) {
         val x = e.x; val y = e.y
-        if (badgeShown && badgeRect.contains(x, y)) {
-            badgeDown = true
-            invalidate()
-            return
-        }
-        badgeDown = false
         down = true
         engaged = true
         bloomVisible = true
@@ -409,7 +417,14 @@ class NativeTrackpad @JvmOverloads constructor(
         handler.removeCallbacks(armSelectRunnable)
         if (padSelectGestures && !selecting) handler.postDelayed(armSelectRunnable, LONGPRESS_SELECT_MS)
         handler.removeCallbacks(openEditRunnable)
-        handler.postDelayed(openEditRunnable, LONGPRESS_EDIT_MS)
+        // item7-c(3)/(4): edit-mode's long-press only arms in portrait (the
+        // sole surface [NativeEditOverlay] mounts on today — landport has no
+        // overlay to open, see NativeLandscapeKeyboardView) and only while no
+        // screen reader is active (mirrors keyboard.html:8311/8438's
+        // SCREEN_READER gate on showEditMode's own long-press).
+        if (padChrome == PadChrome.PORTRAIT && !screenReaderOn) {
+            handler.postDelayed(openEditRunnable, LONGPRESS_EDIT_MS)
+        }
 
         listener?.onFeedback(if (portCursor == "orb") "trackball" else "trackpad")
         invalidate()
@@ -436,7 +451,7 @@ class NativeTrackpad @JvmOverloads constructor(
     }
 
     private fun handleMove(e: MotionEvent) {
-        if (badgeDown || !down || lpFired) return
+        if (!down || lpFired) return
         val x = e.x; val y = e.y
         val ddx = x - lastX
         val ddy = y - lastY
@@ -484,15 +499,6 @@ class NativeTrackpad @JvmOverloads constructor(
         handler.removeCallbacks(armSelectRunnable)
         handler.removeCallbacks(openEditRunnable)
 
-        if (badgeDown) {
-            badgeDown = false
-            if (badgeRect.contains(e.x, e.y)) {
-                listener?.onFeedback("action")
-                listener?.onEditRequested()
-            }
-            invalidate()
-            return
-        }
         if (!down) return
         down = false
         engaged = false
@@ -537,7 +543,7 @@ class NativeTrackpad @JvmOverloads constructor(
         handler.removeCallbacks(armSelectRunnable)
         handler.removeCallbacks(openEditRunnable)
         down = false; engaged = false; selecting = false
-        lpFired = false; badgeDown = false; secondDown = false; suppressNextTap = false
+        lpFired = false; secondDown = false; suppressNextTap = false
         bloomVisible = false
         invalidate()
     }
@@ -629,7 +635,6 @@ class NativeTrackpad @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         if (width <= 0 || height <= 0) return
         if (portCursor == "orb") drawOrb(canvas) else drawPad(canvas)
-        if (badgeShown) drawBadge(canvas)
     }
 
     /** `--tpad-ring`: `rgba(pr,.85)` when a custom cursor_ring/pad_tint colour
@@ -642,6 +647,21 @@ class NativeTrackpad @JvmOverloads constructor(
         return if (custom != null) withAlpha(custom, 0.85f) else DEFAULT_RING
     }
     private fun surfaceTint(): Int? = cursorColor ?: padTint
+
+    /**
+     * item3-f: `--tb-chrome-shadow` (`:root` default 2246, per-token overrides
+     * 2264-2266) — a crisp, UNBLURRED `box-shadow` spread ring (0 blur radius) on
+     * `.cporb`, 7 design units wide, in [trackballChrome]'s own colour. A custom
+     * cursor_ring/pad_tint colour REPLACES this token outright (applyColors,
+     * ~9673-9676) with its own 8px/.62-alpha ring — [ringColor] already carries
+     * that override, so callers should prefer it over this when either is set.
+     */
+    private fun trackballChromeColor(): Int = when (trackballChrome) {
+        "gold" -> Color.argb(102, 200, 155, 30)   // rgba(200,155,30,.40)
+        "rose" -> Color.argb(92, 220, 130, 160)   // rgba(220,130,160,.36)
+        "blue" -> Color.argb(102, 80, 140, 220)   // rgba(80,140,220,.40)
+        else -> Color.argb(77, 210, 210, 220)     // silver default: rgba(210,210,220,.30)
+    }
 
     /** True for keyboard.html's `.cpkb.holo.tpad-discreet` (Trackpad > Cursor
      *  Control's "discreet holo trackpad" toggle) — key_style=="holo" AND
@@ -854,6 +874,21 @@ class NativeTrackpad @JvmOverloads constructor(
             strokePaint.color = withAlpha(glow, baseAlpha * (1f - i.toFloat() / (glowRings + 1)))
             canvas.drawCircle(orbCx, orbCy, orbR + glowSpread * i, strokePaint)
         }
+
+        // item3-f: `--tb-chrome-shadow`'s crisp, unblurred ring is CSS's first-listed
+        // (i.e. topmost) box-shadow layer on `.cporb` — drawn last here so it paints
+        // over the soft glow loop above, same stacking order. A custom cursor_ring/
+        // pad_tint colour already overrides this token outright in the reference
+        // (applyColors, ~9673-9676), so skip this pass in that case — [ringColor]'s
+        // own 8px/.85-alpha ring (baked into the glow loop above via `glow`) stands
+        // in for it, matching the precedence the square pad's border already follows.
+        if (cursorRing == null && padTint == null) {
+            val chromeWidth = dp(7f)
+            strokePaint.shader = null
+            strokePaint.strokeWidth = chromeWidth
+            strokePaint.color = trackballChromeColor()
+            canvas.drawCircle(orbCx, orbCy, orbR + chromeWidth / 2f, strokePaint)
+        }
     }
 
     /** Farthest-corner distance (as a fraction of the box side) from a point
@@ -984,29 +1019,6 @@ class NativeTrackpad @JvmOverloads constructor(
         maskPaint.shader = null
 
         canvas.restoreToCount(layerId)
-    }
-
-    private fun drawBadge(canvas: Canvas) {
-        val r = badgeRect
-        if (r.width() <= 0f) return
-        fillPaint.shader = LinearGradient(
-            r.left, r.top, r.left, r.bottom,
-            Color.parseColor("#6f5fd6"), Color.parseColor("#4a3fae"), Shader.TileMode.CLAMP
-        )
-        canvas.drawOval(r, fillPaint)
-        fillPaint.shader = null
-        if (badgeDown) {
-            fillPaint.color = withAlpha(Color.BLACK, 0.25f)
-            canvas.drawOval(r, fillPaint)
-        }
-        strokePaint.shader = null
-        strokePaint.strokeWidth = dp(1.4f)
-        strokePaint.color = withAlpha(Color.WHITE, 0.5f)
-        canvas.drawOval(r, strokePaint)
-        glyphPaint.color = Color.WHITE
-        glyphPaint.textSize = r.height() * 0.52f
-        val fm = glyphPaint.fontMetrics
-        canvas.drawText("✎", r.centerX(), r.centerY() - (fm.ascent + fm.descent) / 2f, glyphPaint)
     }
 
     private fun withAlpha(c: Int, a: Float): Int =

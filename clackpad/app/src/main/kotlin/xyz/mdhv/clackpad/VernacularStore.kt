@@ -1,0 +1,202 @@
+package xyz.mdhv.clackpad
+
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Shared CRUD over the `"learned_words"` SharedPreferences blob — the ONE
+ * store behind Settings' "Your Vernacular" chip strip, the item5-b "What
+ * Clackpad learned" screen, and the item5-x4 tools-panel Vernacular tab.
+ * Factored out here so all callers read/write the exact same shape and share
+ * the exact same purge logic — forgetting a word from one surface must be
+ * indistinguishable from forgetting it on another (see item5-x4's own spec
+ * note asking for [purgeWordFromPairs] to stop being re-derived per-caller).
+ *
+ * Shape (unchanged from the original, `SettingsActivity`-only
+ * `vernacularStore()`'s own kdoc): `{"_offApps":[pkg,…],
+ * "_pairs":{"<lang>"|"<lang>@<pkg>":{"word1 word2":count}},
+ * "<lang>":{"word":count}, "<lang>@<pkg>":{"word":count}}`.
+ *
+ * IMPORTANT SCOPE NOTE: this is CRUD over the store, not the learning engine
+ * itself — it does not observe typed words or promote new ones into the
+ * store. That write path ("item5-a" in the vernacular-cluster gap list) has
+ * not landed on the native engine as of this file: `HorizKeebService`'s
+ * `performGestureAction`/`NativeKeyboardView` still route
+ * `"toggle_second_lang"` through `nativeComingSoon()`, and no native code
+ * calls `NativeSuggest`-style word learning. Until that lands, every bucket
+ * this object reads was written by keyboard.html's WebView-side learner
+ * (still the only current writer of `learned_words`) — which is exactly why
+ * a fresh native-only install has nothing to show here yet, and why
+ * everything downstream (the item5-b screen, the item5-x4 tab, item5-x2's
+ * [isAttestedReduplication]) is real functionality over real data on any
+ * device that has ever used the WebView engine, not a demo over fixtures.
+ */
+object VernacularStore {
+    private const val PREF_KEY = "learned_words"
+    private const val OFF_APPS = "_offApps"
+    private const val PAIRS = "_pairs"
+
+    fun load(prefs: SharedPreferences): JSONObject =
+        runCatching { JSONObject(prefs.getString(PREF_KEY, "{}") ?: "{}") }.getOrDefault(JSONObject())
+
+    fun save(prefs: SharedPreferences, store: JSONObject) {
+        prefs.edit().putString(PREF_KEY, store.toString()).apply()
+    }
+
+    /** Distinct learned words across every LANGUAGE-WIDE bucket (keys
+     *  without an `@`), summed counts. Deliberately excludes the `"<lang>@
+     *  <pkg>"` per-app buckets — those track the same words a second time
+     *  for per-app-led suggestions, so folding them in here would double
+     *  count (matches the original `SettingsActivity.vernacularWords`
+     *  behaviour this was factored out of). Use [wordsForApp] for a single
+     *  app's own bucket. */
+    fun words(store: JSONObject): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        val names = store.keys()
+        while (names.hasNext()) {
+            val key = names.next()
+            if (key.startsWith("_") || key.contains("@")) continue
+            val bucket = store.optJSONObject(key) ?: continue
+            val ws = bucket.keys()
+            while (ws.hasNext()) { val w = ws.next(); out[w] = (out[w] ?: 0) + bucket.optInt(w, 0) }
+        }
+        return out
+    }
+
+    /** Words learned specifically from [pkg] (its `"<lang>@<pkg>"` buckets), summed across languages. */
+    fun wordsForApp(store: JSONObject, pkg: String): Map<String, Int> {
+        if (pkg.isEmpty()) return emptyMap()
+        val out = HashMap<String, Int>()
+        val suffix = "@$pkg"
+        val names = store.keys()
+        while (names.hasNext()) {
+            val key = names.next()
+            if (!key.endsWith(suffix)) continue
+            val bucket = store.optJSONObject(key) ?: continue
+            val ws = bucket.keys()
+            while (ws.hasNext()) { val w = ws.next(); out[w] = (out[w] ?: 0) + bucket.optInt(w, 0) }
+        }
+        return out
+    }
+
+    /** Removes [w] from every language/app word bucket AND from every
+     *  layer-2 pair it appears in ([purgeWordFromPairs]) — the two are
+     *  separate stores (see that function's doc) and forgetting only one
+     *  would leave the word still suggested/protected via the other.
+     *  Mutates [store] in place; caller persists via [save]. */
+    fun purgeWord(store: JSONObject, w: String) {
+        val names = store.keys().asSequence().toList()
+        for (key in names) {
+            if (key.startsWith("_")) continue
+            store.optJSONObject(key)?.remove(w)
+        }
+        purgeWordFromPairs(store, w)
+    }
+
+    /** Layer 2's `_pairs` bucket (`{"<lang>"|"<lang>@<pkg>": {"prev word":
+     *  count}}`, mirrors keyboard.html's vernFlush/pairBucket) is a SEPARATE
+     *  store from the flat word buckets [words]/[purgeWord] purge — so
+     *  forgetting "ex" out of the word buckets alone would leave "my ex"
+     *  alive here, still leading suggestions and still protected from
+     *  proofread rewrite. Removes every pair key where either half equals
+     *  [w] from every language/app pair bucket. Mutates [store] in place;
+     *  caller persists via [save]. */
+    fun purgeWordFromPairs(store: JSONObject, w: String) {
+        val pairs = store.optJSONObject(PAIRS) ?: return
+        for (key in pairs.keys().asSequence().toList()) {
+            val bucket = pairs.optJSONObject(key) ?: continue
+            for (pairKey in bucket.keys().asSequence().toList()) {
+                val sp = pairKey.indexOf(' ')
+                if (sp < 1 || sp != pairKey.lastIndexOf(' ')) continue   // not a well-formed "a b" key
+                val a = pairKey.substring(0, sp)
+                val b = pairKey.substring(sp + 1)
+                if (a == w || b == w) bucket.remove(pairKey)
+            }
+        }
+    }
+
+    /** Removes one exact `"a b"` phrase from every pair bucket — item5-b's
+     *  per-phrase forget, narrower than [purgeWordFromPairs] (which drops
+     *  every pair touching either single word). Mutates [store] in place;
+     *  caller persists via [save]. */
+    fun purgePair(store: JSONObject, pairKey: String) {
+        val pairsObj = store.optJSONObject(PAIRS) ?: return
+        for (key in pairsObj.keys().asSequence().toList()) {
+            pairsObj.optJSONObject(key)?.remove(pairKey)
+        }
+    }
+
+    /** Removes every learned phrasing pair from every bucket, leaving the
+     *  flat word buckets untouched (item5-b's "forget all phrasing"). */
+    fun clearAllPairs(store: JSONObject) {
+        store.put(PAIRS, JSONObject())
+    }
+
+    /** Every attested pair across every bucket, strongest first: `"a b"` -> summed count. */
+    fun pairs(store: JSONObject): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        val pairsObj = store.optJSONObject(PAIRS) ?: return out
+        val bucketNames = pairsObj.keys()
+        while (bucketNames.hasNext()) {
+            val bucket = pairsObj.optJSONObject(bucketNames.next()) ?: continue
+            val keys = bucket.keys()
+            while (keys.hasNext()) { val k = keys.next(); out[k] = (out[k] ?: 0) + bucket.optInt(k, 0) }
+        }
+        return out
+    }
+
+    fun offApps(store: JSONObject): List<String> {
+        val arr = store.optJSONArray(OFF_APPS) ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotEmpty() } }
+    }
+
+    fun isPaused(store: JSONObject, pkg: String): Boolean = pkg.isNotEmpty() && pkg in offApps(store)
+
+    /** Toggles [pkg]'s membership in `_offApps`; returns the NEW paused
+     *  state. Mutates [store] in place; caller persists via [save]. This is
+     *  the single write path behind the spacebar up-flick (item5-c), the
+     *  item5-x4 tools-tab toggle row, and item5-b's "Resume" button — all
+     *  three must observe each other's changes, which sharing this one
+     *  function (rather than three ad-hoc array edits) guarantees. */
+    fun togglePause(store: JSONObject, pkg: String): Boolean {
+        val cur = offApps(store).toMutableList()
+        val nowPaused: Boolean
+        if (pkg in cur) { cur.remove(pkg); nowPaused = false } else { cur.add(pkg); nowPaused = true }
+        store.put(OFF_APPS, JSONArray(cur))
+        return nowPaused
+    }
+
+    /** Convenience: load, toggle [pkg]'s pause state, save, return the new state. */
+    fun togglePause(prefs: SharedPreferences, pkg: String): Boolean {
+        val store = load(prefs)
+        val now = togglePause(store, pkg)
+        save(prefs, store)
+        return now
+    }
+
+    fun isPaused(prefs: SharedPreferences, pkg: String): Boolean = isPaused(load(prefs), pkg)
+
+    fun resumeApp(store: JSONObject, pkg: String) {
+        val cur = offApps(store).toMutableList()
+        if (cur.remove(pkg)) store.put(OFF_APPS, JSONArray(cur))
+    }
+
+    /**
+     * Whether the "word word" reduplication for [word] is attested in the
+     * pair layer, across every language/app bucket. A DOCUMENTED
+     * SIMPLIFICATION in the same spirit as [ToolsTabAi]'s
+     * `isVernAttestedLite` (checks presence across every bucket rather than
+     * only the field's actual active language/app, since this store alone
+     * has no notion of "the active language") — used as
+     * [VernacularGuard.deterministicProofread]'s `isAttestedPair` predicate
+     * (item5-x2), so "different different" survives the doubled-word
+     * collapse while an accidental "the the" still gets fixed. Threshold
+     * matches the JS's `PAIR_PROMOTE=3`.
+     */
+    fun isAttestedReduplication(store: JSONObject, word: String, threshold: Int = 3): Boolean {
+        if (word.isEmpty()) return false
+        val key = "$word $word"
+        return (pairs(store)[key] ?: 0) >= threshold
+    }
+}

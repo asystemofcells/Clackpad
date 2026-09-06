@@ -5,17 +5,23 @@ import android.content.SharedPreferences
 import java.io.File
 
 /**
- * v2 default-sticker seeding — the bundled "Bao" and "Fauna" die-cut sticker
- * packs (stickers/android-assets/default_stickers/, wired in via the
+ * Versioned default-sticker seeding — the bundled "Bao" and "Fauna" die-cut
+ * sticker packs (stickers/android-assets/default_stickers/, wired in via the
  * assets.srcDir line in build.gradle.kts) replace the old flat 25-file
  * default_stickers/ pack that v1's seedDefaultStickersIfNeeded() copied.
  *
  * This is a versioned migration, not a fresh one-time seed: an install that
  * already ran v1 gets its 25 old, badly-cropped files removed and every new
  * pack file added; an install that never seeded anything just gets the new
- * pack. A user's own imported/created stickers are never touched — deletes
- * only ever target the known v1 file names, and copies only ever land under
- * names this pack would produce, skipping any that already exist.
+ * pack. v2 -> v3 is a refresh, not a shape change: the pack ARTWORK was
+ * corrected in place (stray sticker fragments, the Bao/Fauna scale mismatch,
+ * the Fauna die-cut border) with every file name unchanged, so every
+ * v2-seeded pack file is deleted and re-copied to pick up the fix — sticker
+ * favourites are keyed by file name (see StickerFavorites), so they survive
+ * this untouched. A user's own imported/created stickers are never touched —
+ * deletes only ever target the known v1 file names or a `"default_bao_"` /
+ * `"default_fauna_"` prefix, and copies only ever land under names this pack
+ * would produce, skipping any that already exist.
  *
  * [plan] is the pure, Android-free planning half (fully unit-testable);
  * [seedIfNeeded] is the thin Android-facing shell that walks `assets`, does
@@ -24,7 +30,7 @@ import java.io.File
 object DefaultStickers {
 
     /** Bump this whenever the bundled default-sticker pack changes shape. */
-    const val SEED_VERSION = 2
+    const val SEED_VERSION = 3
 
     /** Int pref: the seed version last completed. 0/absent = never seeded, or only [LEGACY_PREF] is set. */
     const val PREF_VERSION = "default_stickers_seed_version"
@@ -68,26 +74,42 @@ object DefaultStickers {
      * the seed version last recorded in prefs, decide what to delete and what
      * to copy.
      *
-     * `storedVersion >= SEED_VERSION` is a no-op. Otherwise: deletes are every
-     * [LEGACY_NAMES] entry actually present in [existingNames] — never
-     * anything else, so the user's own stickers are never at risk. Copies are
+     * `storedVersion >= SEED_VERSION` is a no-op. Otherwise: deletes start with
+     * every [LEGACY_NAMES] entry actually present in [existingNames] — never
+     * anything else from that set, so the user's own stickers are never at
+     * risk. When [storedVersion] is 1 or 2 (a v1 or v2 install stepping up to
+     * v3), the pack artwork itself was corrected in place (stray sticker
+     * fragments, the Bao/Fauna scale mismatch, the Fauna die-cut border) —
+     * every v2-seeded pack file needs replacing, not just newly-added ones —
+     * so every name in [existingNames] that starts with `"default_bao_"` or
+     * `"default_fauna_"` is deleted too. That prefix check is deliberately
+     * narrower than a bare `"default_"`: it never matches the v1 flat names
+     * (already covered by [LEGACY_NAMES] above) and never matches a user's
+     * own `"sticker_<nanoTime>.png"` import or another app's file. Copies are
      * every ".png" entry of [assetPaths] (manifest.json and any other
-     * non-png entry is skipped) whose [destName] isn't already in
-     * [existingNames]; each copy's `index` is its position in [assetPaths],
-     * not its position among the copies — an already-present file is skipped
-     * without renumbering anything after it, so index always reflects true
-     * manifest order.
+     * non-png entry is skipped) whose [destName] isn't already present after
+     * the deletes above are applied; each copy's `index` is its position in
+     * [assetPaths], not its position among the copies — an already-present
+     * file is skipped without renumbering anything after it, so index always
+     * reflects true manifest order.
      */
     fun plan(assetPaths: List<String>, existingNames: Set<String>, storedVersion: Int): SeedPlan {
         if (storedVersion >= SEED_VERSION) return SeedPlan(emptyList(), emptyList())
 
-        val deletes = LEGACY_NAMES.filter { it in existingNames }
+        val legacyDeletes = LEGACY_NAMES.filter { it in existingNames }
+        val refreshDeletes = if (storedVersion in 1..2) {
+            existingNames.filter { it.startsWith("default_bao_") || it.startsWith("default_fauna_") }
+        } else {
+            emptyList()
+        }
+        val deletes = legacyDeletes + refreshDeletes
+        val namesAfterDeletes = existingNames - deletes.toSet()
 
         val copies = mutableListOf<Copy>()
         assetPaths.forEachIndexed { index, path ->
             if (!path.endsWith(".png")) return@forEachIndexed
             val dest = destName(path)
-            if (dest in existingNames) return@forEachIndexed
+            if (dest in namesAfterDeletes) return@forEachIndexed
             copies += Copy(path, dest, index)
         }
 

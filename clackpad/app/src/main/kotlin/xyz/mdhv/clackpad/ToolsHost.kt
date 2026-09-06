@@ -365,6 +365,16 @@ interface ToolsHost {
      *  oversized payload is silently dropped, same as the bridge. */
     fun saveLearnedWords(json: String)
 
+    /** item5-x4 — the package name of the app the FOCUSED field belongs to,
+     *  or "" when nothing is focused. Mirrors `AndroidBridge.setFieldApp`'s
+     *  own source (`EditorInfo.packageName`) rather than adding a second
+     *  concept of "current app" — the same string [VernacularStore]'s
+     *  `"<lang>@<pkg>"` bucket keys and item5-c's `_offApps` list use.
+     *  Default-bodied (like [onTokenLongPress]/`onProofread` on
+     *  [NativeKeyboardListener]) so the many existing test fakes
+     *  implementing [ToolsHost] keep compiling unchanged. */
+    fun currentAppPackage(): String = ""
+
     // ── Voice dictation ─────────────────────────────────────────────────────
 
     /** Toggle voice dictation on/off (tap-to-talk mode). Mirrors
@@ -447,6 +457,13 @@ interface ToolsHost {
      *  (typing language vs. "the language of the word I'm looking up").
      *  Mirrors `AndroidBridge.setDictLang(v)` (HorizKeebService.kt ~2561). */
     fun setDictLang(v: String)
+
+    /** The Dictionary tab's CURRENTLY saved lookup language (a code from
+     *  `MultiLangDict.LANGS`, default `MultiLangDict.ENGLISH`) -- the read
+     *  side of [setDictLang]. Lets a tab reopen on whatever language the
+     *  user left it on last time, instead of always defaulting to English
+     *  (item9-c). */
+    fun dictLang(): String
 
     /** The last non-"off" second-language code, for a toggle-back control.
      *  Mirrors `AndroidBridge.lastLang2()` (HorizKeebService.kt ~2576);
@@ -572,6 +589,55 @@ interface ToolsHost {
      * when the implementation doesn't recognise it. Default: `""`.
      */
     fun translateTargetLabel(): String = ""
+
+    /**
+     * item6-b — the no-model empty state's carousel, as a JSON array of
+     * chip descriptors (see `AiModelChip`/`AiModelsJson` in `ToolsTabAi.kt`
+     * for the exact shape and how it's parsed). Mirrors
+     * [ToolsCapabilities.aiAvailable]'s own "resolved once, cheap to read"
+     * discipline for the SAME reason: a real implementation
+     * (`HorizKeebService.cachedAiModels`) populates this alongside
+     * [capabilities] in `refreshToolsCapabilities()` — an IPC (Nooz's
+     * ContentProvider) plus an assets read plus `File.length()` stats, none
+     * of which may EVER run from inside a tab's `onDraw` (the carousel
+     * redraws on every drag frame). Default `""` — [AiTabView] treats a
+     * blank/unparseable value as "render the literal fallback list", so
+     * every OTHER wave's `ToolsHost` fake (none of which override this)
+     * keeps working unchanged.
+     */
+    fun aiModels(): String = ""
+
+    /**
+     * item6-i/item6-x3 — a short, human-readable label for WHICH engine
+     * would actually process an AI rewrite/translate request right now,
+     * using the EXACT precedence `HorizKeebService.doAiRewrite` applies
+     * (HorizKeebService.kt: `RemoteAi.enabled(p)` first, then
+     * `localModelEnabled(p)`, else the on-device engine): `"Your endpoint"`
+     * / `"Local model"` / `"Gemini Nano"`. `doTranslateText` checks
+     * `RemoteAi.enabled(p)` FIRST too — the one fact that matters for
+     * [AiTabView]'s off-device warning (item6-x3) — so this same method
+     * doubles as that check: `aiEngineLabel() == "Your endpoint"` is exactly
+     * "this request is about to leave the device," true for both the
+     * rewrite and the translate path. Default `""` (attribution line
+     * hidden, waiting copy defaults to "on-device" wording) so every other
+     * wave's [ToolsHost] fake keeps compiling and rendering unchanged.
+     */
+    fun aiEngineLabel(): String = ""
+
+    /**
+     * item6-x1 — is the on-device translator's TARGET language pack already
+     * downloaded? Read ONLY when [aiEngineLabel] says the translate would
+     * run on-device (a BYO endpoint or a downloaded local model has no pack
+     * to wait for) — [AiTabView]'s waiting copy uses this to say "Downloading
+     * <Language> language pack…" instead of a "Thinking…" that would
+     * silently stall for however long a ~30MB pair model takes. Default
+     * `true` (assume ready) so every other wave's [ToolsHost] fake keeps
+     * rendering "Translating on-device…" unchanged. A real implementation
+     * resolves this from ML Kit's `RemoteModelManager` asynchronously and
+     * caches the result — see `HorizKeebService.refreshTranslatePackReady`'s
+     * own doc for why it can never be queried synchronously from here.
+     */
+    fun translateTargetPackReady(): Boolean = true
 }
 
 /**

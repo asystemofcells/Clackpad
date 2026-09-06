@@ -44,6 +44,7 @@ object ToolsTabs {
         ToolsTabDefine.register()
         ToolsTabAi.register()
         ToolsTabMacro.register()
+        ToolsTabVernacular.register()
         registered = true
     }
 
