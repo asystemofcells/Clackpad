@@ -5,17 +5,23 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.SparseIntArray
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
  * Output contract for [NativeKeyboardView] — the same shape, and the same rule,
@@ -416,6 +422,28 @@ class NativeKeyboardView @JvmOverloads constructor(
     private val casePainter = CasePainter(context, theme)
     private val keycapPainter = KeycapPainter(context, theme)
 
+    // ── chin dot-matrix / key-light / space-bar fx + their shared ticker ──
+    // (BoardClock/ChinDotMatrix/KeyLightFx/SpaceBarFx — see each class's own doc)
+    private val boardClock = BoardClock()
+    private val chinDotMatrix = ChinDotMatrix()
+    private val keyLightFx = KeyLightFx()
+    private val spaceBarFx = SpaceBarFx()
+    private var chinMode = "off"
+    private var capsMode = "battery"
+    /** `reduced_motion` pref OR'd with the live OS signal — same two inputs, same
+     *  order, as [StrokeOrderView]'s own `still` and keyboard.html's `motionReduced()`. */
+    private var reducedMotion = false
+    /** The dot-matrix chin's `word` mode source — keyboard.html's `chinLastWord`,
+     *  the most recent non-empty [prefix] (see [noteWordChanged]'s doc). There is
+     *  no service-side word tracking to read here; this view already keeps
+     *  [prefix] for suggestions, so `word` mode reuses that same state. */
+    private var lastWord = ""
+    // ── space-bar slide-reveal touch tracking (visual only — SpacebarPullDetector
+    //    above still owns the actual gesture OUTCOME at release) ──────────────
+    private var spacePointerId = -1
+    private var spaceStartX = 0.0
+    private var spaceStartY = 0.0
+
     /** view px per design unit — see the class doc's COORDINATE SYSTEM note. */
     private var scale = 1f
     /** Horizontal centring offset (px) when the ~58%-of-screen height guard
@@ -478,6 +506,20 @@ class NativeKeyboardView @JvmOverloads constructor(
         val glowColor = parseColorOr(p.getString("glow_color", "#8E7BFF"), Color.parseColor("#8E7BFF"))
         val modTint = p.getBoolean("mod_tint", false)
         val iconGlow = p.getBoolean("icon_glow", true)
+        // P4.2-equivalent reduced-motion signal: the manual pref ORed with the live
+        // OS one — same contract as HorizKeebService's own reducedMotion() and
+        // StrokeOrderView's `still` (see that class's doc for why these two, in
+        // this order).
+        reducedMotion = p.getBoolean("reduced_motion", false) || runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
+        val keyLightEffect = KbConfig.keyLightEffect(p)
+        val keyLightColorStr = (p.getString("key_light_color", "") ?: "")
+        val keyLightColor = if (keyLightColorStr.isBlank()) glowColor else parseColorOr(keyLightColorStr, glowColor)
+        val spaceAnim = KbConfig.spaceAnim(p)
+        capsMode = p.getString("caps_mode", "battery") ?: "battery"
+        keyLightFx.configure(keyLightEffect, keyLightColor, modTint, reducedMotion)
+        spaceBarFx.configure(spaceAnim, glowColor, reducedMotion)
         val railsOn = p.getBoolean("rails_on", false)
         val railShape = p.getString("rail_shape", "round") ?: "round"
         capsColor = parseColorOr(p.getString("caps_color", "#3DA5FF"), Color.parseColor("#3DA5FF"))
@@ -507,6 +549,9 @@ class NativeKeyboardView @JvmOverloads constructor(
         chinText = (p.getString("chin_text", "") ?: "").takeIf { it.isNotBlank() }
 
         val chinOn = p.getBoolean("chin_on", false)
+        val chinHVal = p.getInt("chin_h", 64)
+        chinMode = KbConfig.chinMode(p)
+        chinDotMatrix.configure(chinMode, chinText ?: "", glowColor, chinHVal, reducedMotion)
         val oneHandMultPref = p.getInt("one_hand_mult", 0).let { if (it == 2 || it == 3 || it == 4) it else 0 }
         val oneHandSidePref = if (p.getString("one_hand_side", "right") == "left") "left" else "right"
 
@@ -528,9 +573,9 @@ class NativeKeyboardView @JvmOverloads constructor(
             puncRow = p.getBoolean("punc_row", false),
             layoutGeometry = layoutGeometryName,
             chinShown = chinOn || !proUnlocked,
-            chinH = p.getInt("chin_h", 64),
+            chinH = chinHVal,
             capsBar = p.getBoolean("caps_bar", true),
-            chinMode = KbConfig.chinMode(p),
+            chinMode = chinMode,
         )
         oneHandMult = oneHandMultPref
         oneHandSide = oneHandSidePref
@@ -627,6 +672,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      */
     fun onFieldStart() {
         prefix = ""
+        lastWord = ""
         tail = ""
         suggestions = emptyList()
         symLayer = false
@@ -639,6 +685,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         multiTouchActive = false
         gestureAdapter.reset()
         spacePull.onCancel()
+        if (spacePointerId >= 0) { spaceBarFx.onRelease(); spacePointerId = -1 }
         hideEditOverlay()
         listener?.onPrefixChanged("")
         relayout()
@@ -681,6 +728,64 @@ class NativeKeyboardView @JvmOverloads constructor(
         symLayer = on
         if (shiftState != SHIFT_LOCKED) shiftState = SHIFT_OFF
         relayout()
+    }
+
+    /** TEST-ONLY: overrides the fx animation clock ([BoardClock.nowMs]) [onDraw]
+     *  reads, so [BoardFxRenderTest] can capture a deterministic mid-animation
+     *  frame (e.g. "200ms after a key press") without waiting on a real
+     *  Choreographer frame. `null` (the default) reads the live [boardClock]. */
+    private var nowMsOverrideForTest: Long? = null
+    fun setNowMsForTest(ms: Long?) { nowMsOverrideForTest = ms }
+
+    /** TEST-ONLY: the chin dot-matrix `word` mode's source, set directly rather
+     *  than driving real typing through [commit] — see [prefix]/[lastWord]. */
+    fun setWordForTest(current: String, last: String) {
+        prefix = current
+        lastWord = last
+    }
+
+    /** TEST-ONLY: pings [chinDotMatrix]'s `meter` mode and [keyLightFx]'s
+     *  `splash` effect exactly like [onKeyDown] does for a real press at [rect]
+     *  (DESIGN units), without driving a real [MotionEvent] through
+     *  [onTouchEvent]. */
+    fun simulateKeyPressForTest(rect: RectF) {
+        chinDotMatrix.keyPing()
+        keyLightFx.onKeyDown("test", rect)
+    }
+
+    /** TEST-ONLY: starts [spaceBarFx]'s one-shot `burst`/`scene` timer exactly
+     *  like a real space-bar `touchstart` does ([onKeyDown]'s `SPACE` branch),
+     *  without needing real key geometry/pointer plumbing. */
+    fun simulateSpacePressForTest(rect: RectF) { spaceBarFx.onPress(rect) }
+
+    /** TEST-ONLY: the live space key's DESIGN-unit rect, once [applyPrefs] has
+     *  run — for driving [simulateSpacePressForTest] against the real geometry
+     *  (which, like every fx entry point here, takes DESIGN units — see
+     *  [drawKey]'s own SPACE branch). */
+    fun spaceKeyRectForTest(): RectF? =
+        keys.firstOrNull { it.kind == PortraitKeyPlan.Kind.SPACE }?.let { RectF(it.x, it.y, it.x + it.w, it.y + it.h) }
+
+    /** TEST-ONLY: the live space key's rect in VIEW PX (scale + xOffset already
+     *  applied) — for cropping a full-board render down to just the cap, the
+     *  same region [scripts/fx_ref.mjs] screenshots (`.cpspace`) on the
+     *  reference side. */
+    fun spaceKeyRectPxForTest(): RectF? = spaceKeyRectForTest()?.let {
+        RectF(it.left * scale + xOffset, it.top * scale, it.right * scale + xOffset, it.bottom * scale)
+    }
+
+    /** TEST-ONLY: a live letter key's DESIGN-unit rect (case-insensitive), once
+     *  [applyPrefs] has run — for driving [simulateKeyPressForTest] against the
+     *  real geometry. */
+    fun letterKeyRectForTest(letter: Char): RectF? = keys.firstOrNull {
+        it.kind == PortraitKeyPlan.Kind.LETTER && baseChar(it).equals(letter.toString(), ignoreCase = true)
+    }?.let { RectF(it.x, it.y, it.x + it.w, it.y + it.h) }
+
+    /** TEST-ONLY: the chin band's rect in VIEW PX (scale + xOffset already
+     *  applied) — for cropping a full-board render down to just the chin, the
+     *  same region [scripts/fx_ref.mjs] screenshots (`.cpchin`) on the reference
+     *  side. `null` when the chin isn't shown at all. */
+    fun chinRectPxForTest(): RectF? = casePainter.chinRectDesign(geometry)?.let {
+        RectF(it.left * scale + xOffset, it.top * scale, it.right * scale + xOffset, it.bottom * scale)
     }
 
     /**
@@ -875,25 +980,62 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         val g = geometry
+        val nowMs = nowMsOverrideForTest ?: boardClock.nowMs
         canvas.save()
         canvas.translate(xOffset, 0f)
+
+        // `html.kl-breathing .cpkb{animation:klBreathe ...}` (keyboard.html
+        // 626-627) is a `filter:brightness()` on the WHOLE `.cpkb` element —
+        // everything inside it, keys/overlay/chin/caps-tab alike, brightens and
+        // dims together — so this wraps the board's entire draw in one layer
+        // rather than trying to brighten each piece separately.
+        val deckBrightness = keyLightFx.deckBrightness(nowMs)
+        val deckLayer = if (deckBrightness != 1f) {
+            canvas.saveLayer(0f, 0f, g.kbw.toFloat(), g.kbh.toFloat(), brightnessLayerPaint(deckBrightness))
+        } else {
+            -1
+        }
 
         casePainter.drawBoard(canvas, g)
         if (!symLayer && suggestions.isNotEmpty() && g.suggH > 0) drawSuggestionRibbonBg(canvas, g) else casePainter.drawRibbonBg(canvas, g)
         casePainter.drawFunctionStripBg(canvas, g)
         casePainter.drawFrets(canvas, g)
-        casePainter.drawBezelAndChin(canvas, g, chinText, chinIsTip = false)
+        // A dot-matrix chin mode replaces the engraved-text chin outright (and,
+        // per its own doc, there is never a tip-ticker string to show alongside
+        // it either) — CasePainter still paints the chin BACKGROUND either way.
+        casePainter.drawBezelAndChin(canvas, g, chinText, chinIsTip = false, skipChinText = chinMode != "off")
+        if (chinMode != "off") {
+            casePainter.chinRectDesign(g)?.let { chinRect ->
+                chinDotMatrix.setWord(prefix, lastWord)
+                chinDotMatrix.draw(canvas, chinRect, scale, nowMs)
+            }
+        }
 
         if (g.suggH > 0) {
             if (symLayer) drawNumberStrip(canvas, g) else drawSuggestionStrip(canvas, g)
         }
 
-        for ((i, k) in keys.withIndex()) drawKey(canvas, k, isKeyPressed(i))
+        for ((i, k) in keys.withIndex()) drawKey(canvas, k, isKeyPressed(i), nowMs)
         popupKey?.let { drawPopup(canvas, it) }
+
+        // Whole-deck key-light overlay (gradient/swirl) + per-key splash rings —
+        // painted over the board/keys, same z-order as keyboard.html's shared
+        // `.kloverlay`/per-key `.klsplash` children (see [KeyLightFx]'s own doc).
+        keyLightFx.drawDeckOverlay(canvas, RectF(0f, 0f, g.kbw.toFloat(), g.kbh.toFloat()), scale, nowMs)
+        keyLightFx.drawSplashes(canvas, scale, nowMs)
 
         g.capsTab?.let {
             val r = RectF(it[0].toFloat(), it[1].toFloat(), (it[0] + it[2]).toFloat(), (it[1] + it[3]).toFloat())
-            keycapPainter.drawCapsTab(canvas, r, shiftState == SHIFT_LOCKED, capsColor)
+            // `cpcapspulse` (CFG.capsMode=="battery", charging, motion not reduced) —
+            // a brightness multiplier over the whole tab; see [KeyLightFx.capsPulseBrightness].
+            val pulse = if (capsMode == "battery") keyLightFx.capsPulseBrightness(nowMs) else 1f
+            if (pulse != 1f) {
+                val layer = canvas.saveLayer(r, brightnessLayerPaint(pulse))
+                keycapPainter.drawCapsTab(canvas, r, shiftState == SHIFT_LOCKED, capsColor)
+                canvas.restoreToCount(layer)
+            } else {
+                keycapPainter.drawCapsTab(canvas, r, shiftState == SHIFT_LOCKED, capsColor)
+            }
         }
 
         if (oneHandMult > 0 && g.ohW > 0) {
@@ -902,7 +1044,28 @@ class NativeKeyboardView @JvmOverloads constructor(
             casePainter.drawOneHandRail(canvas, r, oneHandMult, oneHandSide, railPointerId >= 0)
         }
 
+        if (deckLayer >= 0) canvas.restoreToCount(deckLayer)
         canvas.restore()
+
+        // Keep the shared ticker running for exactly as long as some fx here
+        // still needs live frames — see [BoardClock]'s own doc. Checked once per
+        // frame rather than at every individual state-changing call site.
+        if (nowMsOverrideForTest == null) {
+            if (chinDotMatrix.animating || keyLightFx.animating || spaceBarFx.animating) boardClock.start(this) else boardClock.stop()
+        }
+    }
+
+    private val brightnessLayerPaintCache = Paint()
+    private fun brightnessLayerPaint(mul: Float): Paint {
+        brightnessLayerPaintCache.colorFilter = ColorMatrixColorFilter(
+            ColorMatrix(floatArrayOf(
+                mul, 0f, 0f, 0f, 0f,
+                0f, mul, 0f, 0f, 0f,
+                0f, 0f, mul, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            ))
+        )
+        return brightnessLayerPaintCache
     }
 
     private fun isKeyPressed(index: Int): Boolean {
@@ -910,7 +1073,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         return false
     }
 
-    private fun drawKey(canvas: Canvas, k: PortraitKeyPlan.KeySlot, pressed: Boolean) {
+    private fun drawKey(canvas: Canvas, k: PortraitKeyPlan.KeySlot, pressed: Boolean, nowMs: Long) {
         val r = RectF(k.x, k.y, k.x + k.w, k.y + k.h)
         val kind = capKindOf(k.kind)
         val legend = when (k.kind) {
@@ -920,7 +1083,27 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
         val alt = if (showAltGlyphs) altFor(k) else null
         val iconRes = if (k.kind == PortraitKeyPlan.Kind.ENTER) ENTER_ICONS[enterLabel] else null
-        keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF)
+        // `html.kl-modtint .cpk:not(.letterkey):not(.cpspace)` — every key except
+        // letters and the space bar.
+        val modTintFilter = if (kind != CapKind.LETTER && kind != CapKind.SPACE) keyLightFx.modTintFilter else null
+
+        if (k.kind == PortraitKeyPlan.Kind.SPACE) {
+            val offset = spaceBarFx.capOffset(nowMs)
+            // The well is a SIBLING at the cap's REST position (never moves); the
+            // cap body + its over-effects (glow/fire/burst/scene) are children of
+            // the cap and slide with it — see [SpaceBarFx]'s own class doc. `r` is
+            // DESIGN units but `canvas` here is raw view px (this view only
+            // translates by `xOffset`, never scales — see the class's COORDINATE
+            // SYSTEM note), so the offset has to be scaled to match.
+            spaceBarFx.drawBehind(canvas, r, scale, nowMs)
+            canvas.save()
+            canvas.translate(offset.x * scale, offset.y * scale)
+            keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, modTintFilter)
+            spaceBarFx.drawOver(canvas, r, scale, nowMs)
+            canvas.restore()
+            return
+        }
+        keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, modTintFilter)
     }
 
     /** The press preview bubble above a key (popup_on) — keyboard.html's
@@ -1231,6 +1414,17 @@ class NativeKeyboardView @JvmOverloads constructor(
                         else pointerKeys.delete(id)
                         changed = true
                     }
+                    // The space cap's visual slide-reveal tracks every move of ITS
+                    // OWN pointer regardless of which key the coordinates now hit —
+                    // attachSpaceSlide's `move()` does the same (see [SpaceBarFx]'s
+                    // class doc): the gesture's OUTCOME is still decided at release
+                    // by [SpacebarPullDetector] against the original down-point,
+                    // this only drives the live visual.
+                    if (id == spacePointerId) {
+                        val dx = xd - spaceStartX; val dy = yd - spaceStartY
+                        spaceBarFx.onDrag(dx, dy, spaceWellGlyph(dx, dy), SpaceBarFxMath.isArmed(dx, dy))
+                        changed = true
+                    }
                 }
                 if (pressedSugg >= 0 && event.pointerCount > 0) {
                     val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
@@ -1247,6 +1441,12 @@ class NativeKeyboardView @JvmOverloads constructor(
                 if (pressedSugg >= 0 && event.actionMasked == MotionEvent.ACTION_UP) {
                     onStripUp(uxd, uyd)
                 }
+                // Decoupled from pointerKeys/fireKey below on purpose: a big enough
+                // pull can hit-test onto a NEIGHBOURING key mid-drag (the space
+                // bar's touch target is narrower than a thumb), which would
+                // otherwise leave the cap's fx state (well/slide) stuck open —
+                // see [spacePointerId]'s own field doc.
+                if (id == spacePointerId) { spaceBarFx.onRelease(); spacePointerId = -1 }
                 val ki = pointerKeys.get(id, -1)
                 if (ki >= 0 && ki < keys.size) {
                     val k = keys[ki]
@@ -1275,6 +1475,18 @@ class NativeKeyboardView @JvmOverloads constructor(
         return true
     }
 
+    /** `attachSpaceSlide`'s `wellGlyph()` (keyboard.html ~6961-6968), simplified:
+     *  this view has no second-language/vernacular state to read (that's Wave
+     *  6d/6e territory, not yet ported natively — see the class doc's "still does
+     *  NOT do" list), so the downward pull always previews the fixed "EN" the JS
+     *  falls back to when no live second-language is configured, rather than a
+     *  real `EN·<code>` pair. `null` below the same 10px dead zone
+     *  [SpaceBarFxMath.capOffset] itself uses (nothing to preview yet). */
+    private fun spaceWellGlyph(dx: Double, dy: Double): String? {
+        if (hypot(dx, dy) < SpaceBarFxMath.DEAD_ZONE) return null
+        return if (abs(dx) > abs(dy)) (if (dx > 0) "," else ".") else (if (dy > 0) "EN" else "✱")
+    }
+
     private fun onStripDown(xd: Float, yd: Float) {
         if (symLayer) {
             val ni = numAt(xd, yd)
@@ -1292,6 +1504,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         if (word != null) {
             listener?.onFeedback("suggest")
             listener?.onSuggestionPicked(word, prefix)
+            if (prefix.isNotEmpty()) lastWord = prefix
             prefix = ""
             tail = " "
             if (shiftState != SHIFT_LOCKED) shiftState = SHIFT_OFF
@@ -1303,10 +1516,20 @@ class NativeKeyboardView @JvmOverloads constructor(
     private fun onKeyDown(k: PortraitKeyPlan.KeySlot, pointerId: Int, x: Float, y: Float) {
         when (k.kind) {
             PortraitKeyPlan.Kind.BKSP -> listener?.onFeedback("del")
-            PortraitKeyPlan.Kind.SPACE -> { listener?.onFeedback("space"); spacePull.onDown(x.toDouble(), y.toDouble()) }
+            PortraitKeyPlan.Kind.SPACE -> {
+                listener?.onFeedback("space")
+                spacePull.onDown(x.toDouble(), y.toDouble())
+                spacePointerId = pointerId
+                spaceStartX = x.toDouble(); spaceStartY = y.toDouble()
+                spaceBarFx.onPress(RectF(k.x, k.y, k.x + k.w, k.y + k.h))
+            }
             PortraitKeyPlan.Kind.ENTER -> listener?.onFeedback("enter")
             else -> listener?.onFeedback("key")
         }
+        // `chinKeyActivityPing`/`setPress(true)`'s splash — fired for EVERY key,
+        // space/bksp/enter included, exactly like the JS (keyboard.html ~10199-10201).
+        chinDotMatrix.keyPing()
+        keyLightFx.onKeyDown(k.kind.name, RectF(k.x, k.y, k.x + k.w, k.y + k.h))
         armHolds(k, pointerId)
     }
 
@@ -1346,6 +1569,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         consumedPointers.clear()
         stopDelRepeat()
         spacePull.onCancel()
+        if (spacePointerId >= 0) { spaceBarFx.onRelease(); spacePointerId = -1 }
     }
 
     private val longPressRunnable = Runnable {
@@ -1418,6 +1642,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // other word-close site (see [fixLoneI]).
                 fixLoneI()
                 listener?.onEnter()
+                if (prefix.isNotEmpty()) lastWord = prefix
                 prefix = ""; tail = "\n"
                 autoCapFromTail()
                 listener?.onPrefixChanged("")
@@ -1497,10 +1722,14 @@ class NativeKeyboardView @JvmOverloads constructor(
         if (shiftState == SHIFT_ON) { shiftState = SHIFT_OFF; syncFunctionRowState() }
         tail = (tail + ch).takeLast(TAIL_MAX)
         if (breaksWord || digit) {
-            if (prefix.isNotEmpty()) { prefix = ""; listener?.onPrefixChanged("") }
+            // Keep the just-finished word as the chin's "word" mode fallback
+            // (keyboard.html's `chinLastWord` — see [lastWord]'s own doc) BEFORE
+            // it's cleared below.
+            if (prefix.isNotEmpty()) { lastWord = prefix; prefix = ""; listener?.onPrefixChanged("") }
             autoCapFromTail()
         } else {
             prefix = WordPrefixRules.append(prefix, ch)
+            lastWord = prefix
             listener?.onPrefixChanged(prefix)
         }
         invalidate()
@@ -1509,6 +1738,7 @@ class NativeKeyboardView @JvmOverloads constructor(
     private fun noteBackspace() {
         if (prefix.isNotEmpty()) {
             prefix = prefix.dropLast(1)
+            if (prefix.isNotEmpty()) lastWord = prefix
             listener?.onPrefixChanged(prefix)
         }
         if (tail.isNotEmpty()) tail = tail.dropLast(1)
@@ -1700,6 +1930,11 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     private val functionRowListener = NativeFunctionRowListener { token -> handleFunctionToken(token) }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        keyLightFx.attach(context)
+    }
+
     override fun onDetachedFromWindow() {
         // MANDATORY: an orphaned repeat outliving the view is exactly the runaway
         // keyboard.html's DEL_MAX backstop exists to bound. Stop it at the source.
@@ -1707,6 +1942,8 @@ class NativeKeyboardView @JvmOverloads constructor(
         pointerKeys.clear()
         handler.removeCallbacks(railLongPressRunnable)
         railPointerId = -1
+        boardClock.stop()
+        keyLightFx.detach(context)
         super.onDetachedFromWindow()
     }
 

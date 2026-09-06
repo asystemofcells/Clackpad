@@ -528,8 +528,15 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
      * `.cpbezel` (412, transparent for one-board styles) + `.cpchin` background (440-447,
      * 811-823/906-915 for candy/jelly, 936-937 for their black-pitch override) + the chin
      * TEXT, drawn live every call so a dot-matrix/tip string can change frame to frame.
+     *
+     * [skipChinText] is set by the caller when `CFG.chinMode != 'off'` — a dot-matrix mode
+     * paints its own live canvas content over the SAME chin band ([ChinDotMatrix.draw],
+     * called by the view right after this) — so the engraved-label text must not also be
+     * drawn underneath it (CasePainter has no dot-matrix awareness of its own, per this
+     * method's own long-standing doc: "out of CasePainter's scope"). The chin BACKGROUND
+     * still paints either way — the dot-matrix draws only its dots, not a backdrop.
      */
-    fun drawBezelAndChin(canvas: Canvas, g: PortraitGeometry, chinText: String?, chinIsTip: Boolean = false) {
+    fun drawBezelAndChin(canvas: Canvas, g: PortraitGeometry, chinText: String?, chinIsTip: Boolean = false, skipChinText: Boolean = false) {
         val oneBoard = theme.keyStyle in ONE_BOARD_STYLES
         if (!oneBoard) {
             val bezelRect = RectF(0f, g.bezelY * scale, g.kbw * scale, (g.bezelY + g.bezel) * scale)
@@ -540,7 +547,19 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
         if (chinH <= 0) return // chinShown() was false when the geometry was computed
         val chinRect = RectF(0f, chinTop * scale, g.kbw * scale, g.kbh * scale)
         renderChinBg(canvas, chinRect)
-        drawChinText(canvas, chinRect, chinText, chinIsTip)
+        if (!skipChinText) drawChinText(canvas, chinRect, chinText, chinIsTip)
+    }
+
+    /** The chin band's rect in DESIGN units (unscaled by [scale]) — [ChinDotMatrix]
+     *  draws into this same region when a dot-matrix mode is active, so the view
+     *  needs it without duplicating [drawBezelAndChin]'s own `bezelY+bezel` math.
+     *  `null` when the chin isn't shown at all (`chinShown()` was false when the
+     *  geometry was computed). */
+    fun chinRectDesign(g: PortraitGeometry): RectF? {
+        val chinTop = g.bezelY + g.bezel
+        val chinH = g.kbh - chinTop
+        if (chinH <= 0) return null
+        return RectF(0f, chinTop.toFloat(), g.kbw.toFloat(), g.kbh.toFloat())
     }
 
     /** `.cpchin` per-style background: candy/jelly get their own metal/plastic; everyone else `var(--chin-bg)`. */

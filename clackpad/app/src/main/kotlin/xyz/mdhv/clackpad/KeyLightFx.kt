@@ -112,14 +112,16 @@ class KeyLightFx {
             "swirl" -> {
                 val hueDeg = if (reducedMotion) 0.0 else KeyLightFxMath.swirlHueDeg(nowMs.toDouble())
                 val swirlColor = rotateHue(color, hueDeg)
-                // linear-gradient(115deg, color, transparent 40%, color 70%, transparent), opacity .55
-                val (ux, uy) = CasePainterMath.angleUnitVector(115f)
-                val halfDiag = (rect.width() + rect.height()) / 2f
-                overlayPaint.shader = LinearGradient(
-                    rect.centerX() - ux * halfDiag, rect.centerY() - uy * halfDiag,
-                    rect.centerX() + ux * halfDiag, rect.centerY() + uy * halfDiag,
-                    intArrayOf(swirlColor, Color.TRANSPARENT, swirlColor, Color.TRANSPARENT),
-                    floatArrayOf(0f, .4f, .7f, 1f), Shader.TileMode.CLAMP,
+                // linear-gradient(115deg, color, transparent 40%, color 70%, transparent), opacity .55 —
+                // same CSS corner-to-corner line geometry every other linear gradient in this codebase
+                // uses ([SkinShaders.linear]/[SkinTokens.cssGradientLine]), not an ad hoc half-diagonal
+                // (which under-ran the box and read as one hard-edged stripe instead of two soft bands).
+                overlayPaint.shader = SkinShaders.linear(
+                    rect, 115f,
+                    listOf(
+                        GradientStop(0f, swirlColor), GradientStop(.4f, Color.TRANSPARENT),
+                        GradientStop(.7f, swirlColor), GradientStop(1f, Color.TRANSPARENT),
+                    ),
                 )
                 overlayPaint.alpha = (0.55f * 255).toInt()
                 overlayPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.OVERLAY)

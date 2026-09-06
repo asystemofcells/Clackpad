@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
@@ -198,6 +199,8 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
 
     // ── public API ──────────────────────────────────────────────────────────
 
+    private val layerPaint = Paint()
+
     fun draw(
         canvas: Canvas,
         r: RectF,
@@ -209,6 +212,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         alt: String?,
         iconRes: Int? = null,
         shiftLegendOn: Boolean = false,
+        extraColorFilter: ColorFilter? = null,
     ) {
         val style = effectiveStyle(kind)
         val w = r.width()
@@ -221,6 +225,17 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         canvas.scale(scale, scale)
         canvas.translate(r.left, r.top)
         val p = pad
+        // `html.kl-modtint .cpk:not(.letterkey):not(.cpspace){filter:brightness(1.1)
+        // contrast(1.08)}` (keyboard.html 645-646) applies to the WHOLE key —
+        // background bitmap and glyph/icon alike — so it's a `saveLayer` around
+        // everything below rather than a per-paint tweak (which would need
+        // threading a filter into every one of [drawGlyphOrIcon]'s own paints).
+        val layer = if (extraColorFilter != null) {
+            layerPaint.colorFilter = extraColorFilter
+            canvas.saveLayer(-p, -p, w + p, h + p, layerPaint)
+        } else {
+            -1
+        }
         if (bmp != null) {
             scratchRect.set(-p, -p, w + p, h + p)
             canvas.drawBitmap(bmp, null, scratchRect, bitmapPaint)
@@ -232,6 +247,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         if (pressed) canvas.translate(0f, pressDropFor(style))
 
         drawGlyphOrIcon(canvas, style, kind, w, h, right, col, legend, alt, iconRes, pressed, shiftLegendOn)
+        if (layer >= 0) canvas.restoreToCount(layer)
         canvas.restore()
     }
 

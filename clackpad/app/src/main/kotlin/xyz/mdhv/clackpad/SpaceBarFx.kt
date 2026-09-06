@@ -270,8 +270,13 @@ class SpaceBarFx {
             canvas.rotate(rotDeg.toFloat())
             canvas.scale(scaleX.toFloat(), scaleY.toFloat())
             val rect = RectF(-flameW / 2f, -flameH, flameW / 2f, 0f)
+            // CSS `linear-gradient(0deg, #ff3d00 0%, ..., #fff59d 100%)`: 0deg
+            // means "to top", so the 0% stop sits at the BOTTOM of the box (the
+            // flame's anchor here, `rect.bottom`) and 100% at the TOP (the
+            // flame's tip, `rect.top`) — the gradient line runs bottom-to-top,
+            // not top-to-bottom.
             fxPaint.shader = LinearGradient(
-                0f, rect.top, 0f, rect.bottom,
+                0f, rect.bottom, 0f, rect.top,
                 intArrayOf(
                     SkinTokens.hex("#ff3d00"), SkinTokens.hex("#ff8f00"),
                     SkinTokens.hex("#ffd54f"), SkinTokens.hex("#fff59d"),
