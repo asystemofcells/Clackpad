@@ -1,0 +1,904 @@
+package xyz.mdhv.clackpad
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.LruCache
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import java.io.File
+import java.util.concurrent.Executors
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import org.json.JSONArray
+
+/**
+ * WAVE D — STICKERS TAB. Native port of `assets/keyboard.html`'s
+ * `renderStickersTab()` (~12722-12816) and its `.cpstk-*` CSS (~1786-1810):
+ * the left rail (search + favourites toggle), the search box, the category
+ * chip row, and the 2-row horizontally-scrolling sticker grid (the user's
+ * own imported/created stickers, then the `LAND_STICKERS` built-in emoji
+ * fallback under "All"). GRID ONLY — the sticker EDITOR tab (`stickeredit`)
+ * is a later wave; the "create a sticker" tile and each imported sticker's
+ * pencil badge both call [ToolsTabEnv.switchTab]`("stickeredit")`, which
+ * shows [NativeToolsPanel]'s "coming soon" placeholder until that tab is
+ * registered.
+ *
+ * FAVOURITES: `keyboard.html` keeps these as a per-kind JSON name list in
+ * the WebView's own `localStorage` (`favKey(kind)` = `"clackpad_favs_"+kind`
+ * — see keyboard.html ~1649-1660). This native port has no WebView/
+ * localStorage at all, so [StickerFavorites] keeps the SAME key and the SAME
+ * JSON-array-of-names shape, backed by the app's shared `"clackpad_prefs"`
+ * [SharedPreferences] file instead (the same file every other native
+ * surface — [NativeKeyboardView], [NativeTrackpad], [NativeFunctionRow] —
+ * already reads/writes) — so a fresh port, but not a fresh convention.
+ *
+ * THUMBNAILS: [ToolsHost.stickerList] only returns file NAMES — there is no
+ * "give me the bytes" method on that interface (see its own doc: `saveStickerPng`/
+ * `insertSticker` are the only sticker I/O it exposes). This tab is native
+ * code running in the SAME PROCESS as `HorizKeebService`, so it resolves a
+ * name to a file exactly the way `HorizKeebService.stickersDir()` does —
+ * `File(context.filesDir, "stickers")` — and decodes it itself
+ * ([StickerThumbnailLoader]), off the UI thread, downsampled to the cell
+ * size via `inSampleSize` (same recipe as `SettingsActivity.decodeBounded`),
+ * cached in a small [LruCache]. A missing/corrupt file draws the plain
+ * placeholder tile instead of failing.
+ */
+object ToolsTabStickers {
+    const val ID = "sticker"
+
+    /** Installs this tab into [NativeToolsPanel]'s registry. Idempotent —
+     *  call once from wherever the app wires up its native tabs. */
+    fun register() {
+        NativeToolsPanel.registerTab(ID) { context, host, env -> StickerTabView(context, host, env) }
+    }
+}
+
+/**
+ * Favourites store — see [ToolsTabStickers]'s class doc for why this exists
+ * instead of reading `keyboard.html`'s own `localStorage`. `kind` is always
+ * `"sticker"` here (the one caller this file has), but the key format keeps
+ * the JS's per-kind shape so a future GIFs tab can reuse the same pattern
+ * with `kind="gif"` without colliding.
+ */
+private object StickerFavorites {
+    private const val PREFS_NAME = "clackpad_prefs"
+    private const val KIND = "sticker"
+    private fun key() = "clackpad_favs_$KIND" // mirrors keyboard.html's favKey('sticker')
+
+    private fun prefs(context: Context): SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private fun read(context: Context): MutableList<String> {
+        val raw = prefs(context).getString(key(), null) ?: return mutableListOf()
+        return runCatching {
+            val arr = JSONArray(raw)
+            MutableList(arr.length()) { arr.getString(it) }
+        }.getOrDefault(mutableListOf())
+    }
+
+    private fun write(context: Context, favs: List<String>) {
+        val arr = JSONArray()
+        favs.forEach { arr.put(it) }
+        prefs(context).edit().putString(key(), arr.toString()).apply()
+    }
+
+    fun isFav(context: Context, name: String): Boolean = read(context).contains(name)
+
+    /** Toggles [name]; returns `true` if it just became a favourite —
+     *  mirrors keyboard.html's `toggleFav()` return value exactly. */
+    fun toggle(context: Context, name: String): Boolean {
+        val favs = read(context)
+        val becameFav = !favs.remove(name)
+        if (becameFav) favs.add(name)
+        write(context, favs)
+        return becameFav
+    }
+}
+
+/**
+ * Remembered UI selection, kept across tab switches — [NativeToolsPanel]
+ * builds a brand-new [StickerTabView] every time this tab is opened (see
+ * [ToolsTabFactory]'s own doc: "this class does not cache tab views across a
+ * switch away and back"), so this process-lifetime object is this tab's
+ * equivalent of keyboard.html's module-level `stkSearchQ`/`stkFavOnly`/
+ * `stkCat` globals (keyboard.html ~12719).
+ */
+private object StickerTabState {
+    var chip: String = StickerCatalog.ALL_ID
+    var query: String = ""
+    var searchOpen: Boolean = false
+    var favOnly: Boolean = false
+}
+
+/** Built-in emoji fallback shown under "All" — verbatim port of
+ *  `LAND_STICKERS` (keyboard.html ~14039). */
+private val LAND_STICKERS: List<String> =
+    "🦄 🐶 🐱 🐼 🦊 🐸 🐵 🐙 🦋 🌈 ⭐ 🔥 💧 🍀 🌸 🎉 🎈 🎁 💎 👑 🚀 ⚡ ❤️ 💜 💙 💚 ✨ 🌟".split(' ')
+
+/**
+ * Decodes sticker thumbnails off the main thread and caches the result.
+ * `reqPx` is the cell's on-screen size — the decode never produces a bitmap
+ * smaller than that on either axis, but also never bigger than it needs to
+ * be (same `inSampleSize` power-of-two loop as `SettingsActivity.decodeBounded`).
+ * A file that doesn't exist resolves synchronously with `null` (a stat, not
+ * a decode, so this stays cheap enough to call from the UI thread) — only an
+ * EXISTING file's actual pixel decode is pushed to the background thread.
+ */
+private class StickerThumbnailLoader(private val context: Context) {
+    private val cache = LruCache<String, Bitmap>(64)
+    private val executor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "sticker-thumb").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+    }
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var shutdown = false
+
+    private fun cacheKey(name: String, reqPx: Int) = "$name@$reqPx"
+
+    private fun stickersDir(): File = File(context.filesDir, "stickers")
+
+    /** Serves [name] from cache / disk. Fires [onReady] on the MAIN thread
+     *  exactly once; `null` means "draw the placeholder tile" (missing file
+     *  or a failed decode) — never throws. */
+    fun load(name: String, reqPx: Int, onReady: (Bitmap?) -> Unit) {
+        val k = cacheKey(name, reqPx)
+        cache.get(k)?.let { onReady(it); return }
+        val file = File(stickersDir(), name)
+        if (!file.exists()) {
+            onReady(null)
+            return
+        }
+        executor.execute {
+            val bmp = runCatching { decodeBounded(file, reqPx) }.getOrNull()
+            main.post {
+                if (shutdown) return@post
+                if (bmp != null) cache.put(k, bmp)
+                onReady(bmp)
+            }
+        }
+    }
+
+    fun shutdown() {
+        shutdown = true
+        executor.shutdownNow()
+    }
+
+    private fun decodeBounded(file: File, reqPx: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val w = bounds.outWidth
+        val h = bounds.outHeight
+        if (w <= 0 || h <= 0) return null
+        var sample = 1
+        while (w / (sample * 2) >= reqPx && h / (sample * 2) >= reqPx) sample *= 2
+        return BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+}
+
+/**
+ * Small hold-vs-tap gesture, shared by every grid cell: mirrors
+ * `attachFavHold()` (keyboard.html ~11406-11423) — a ~480ms press-and-hold
+ * fires [onLongPress] (and swallows the eventual tap), any release before
+ * that (or a move past the slop) is a plain [onTap]. Kept as its own class
+ * so [StickerCellView] doesn't duplicate the timer/slop bookkeeping for its
+ * two independently-tappable regions (the cell itself and, for an imported
+ * sticker, the edit badge — see [StickerCellView.onTouchEvent]).
+ */
+private class HoldTapGesture(
+    private val slopPx: Float,
+    private val holdMs: Long = 480L,
+    private val onTap: () -> Unit,
+    private val onLongPress: (() -> Unit)? = null,
+    /** Checked at press-down time — lets a caller whose "does this cell
+     *  support long-press at all" answer can change after construction
+     *  (e.g. [StickerCellView], whose `mode` is set by a `bind*()` call
+     *  AFTER it constructs its gestures) opt out per-press instead of only
+     *  at construction time. */
+    private val holdEnabled: () -> Boolean = { true },
+) {
+    private val handler = Handler(Looper.getMainLooper())
+    private var downX = 0f
+    private var downY = 0f
+    private var fired = false
+    private var down = false
+    private val holdRunnable = Runnable {
+        if (down) {
+            fired = true
+            onLongPress?.invoke()
+        }
+    }
+
+    /** Returns `true` if this event was consumed as part of the gesture. */
+    fun onTouch(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                down = true
+                fired = false
+                downX = event.x
+                downY = event.y
+                if (onLongPress != null && holdEnabled()) handler.postDelayed(holdRunnable, holdMs)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (abs(event.x - downX) > slopPx || abs(event.y - downY) > slopPx) cancel()
+            }
+            MotionEvent.ACTION_UP -> {
+                val wasFired = fired
+                val wasDown = down
+                cancel()
+                if (wasDown && !wasFired) onTap()
+            }
+            MotionEvent.ACTION_CANCEL -> cancel()
+        }
+        return true
+    }
+
+    private fun cancel() {
+        down = false
+        handler.removeCallbacks(holdRunnable)
+    }
+}
+
+/**
+ * One grid cell — the "create a sticker" tile, an imported/created sticker
+ * (image or placeholder), or a `LAND_STICKERS` emoji glyph. Mirrors
+ * `.cpstk-cell`/`.cpstk-create`/`.cpstk-editbtn`/`.cpmedia-favbadge` (CSS
+ * ~1790-1803, 1655-1658) as one self-drawn 252-design-unit square.
+ */
+private class StickerCellView(context: Context, private val scale: Float, private val glow: Int) : View(context) {
+
+    enum class Mode { CREATE, STICKER, EMOJI }
+
+    var mode: Mode = Mode.CREATE
+        private set
+    private var bitmap: Bitmap? = null
+    private var emoji: String = ""
+    private var editable = false
+    var favourited: Boolean = false
+        set(v) {
+            field = v
+            invalidate()
+        }
+
+    var onTap: (() -> Unit)? = null
+    var onLongPress: (() -> Unit)? = null
+    var onEditTap: (() -> Unit)? = null
+
+    private val cellPx get() = (252f * scale).roundToInt()
+
+    fun bindCreate() {
+        mode = Mode.CREATE
+        bitmap = null
+        invalidate()
+    }
+
+    fun bindSticker(editable: Boolean) {
+        mode = Mode.STICKER
+        this.editable = editable
+        bitmap = null
+        invalidate()
+    }
+
+    fun bindEmoji(glyph: String) {
+        mode = Mode.EMOJI
+        emoji = glyph
+        editable = false
+        invalidate()
+    }
+
+    fun setBitmap(bmp: Bitmap?) {
+        bitmap = bmp
+        invalidate()
+    }
+
+    private val slopPx = 16f * (context.resources.displayMetrics.density)
+    private var pressed = false
+
+    // NOTE: mode is set by bindCreate()/bindSticker()/bindEmoji() AFTER this
+    // view is constructed, so `holdEnabled` re-checks it live at each
+    // press-down rather than baking in the default Mode.CREATE this view
+    // starts in. The create tile has no long-press behaviour at all
+    // (mirrors keyboard.html: attachFavHold() is only ever wired onto real
+    // stickers/emoji, never the create tile), so a held-then-released tap
+    // there must still count as a plain tap, not get swallowed.
+    private val cellGesture = HoldTapGesture(
+        slopPx = slopPx,
+        onTap = { onTap?.invoke() },
+        onLongPress = { onLongPress?.invoke() },
+        holdEnabled = { mode != Mode.CREATE },
+    )
+    private val editGesture = HoldTapGesture(slopPx = slopPx, onTap = { onEditTap?.invoke() })
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(cellPx, cellPx)
+    }
+
+    private fun editBadgeRect(): RectF {
+        val size = 44f * scale
+        val left = 8f * scale
+        val top = height - 8f * scale - size
+        return RectF(left, top, left + size, top + size)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (mode == Mode.STICKER && editable) {
+            val badge = editBadgeRect()
+            val insideBadge = event.actionMasked == MotionEvent.ACTION_DOWN &&
+                badge.contains(event.x, event.y)
+            if (insideBadge || (routingToEdit)) {
+                routingToEdit = event.actionMasked != MotionEvent.ACTION_UP && event.actionMasked != MotionEvent.ACTION_CANCEL
+                return editGesture.onTouch(event).also {
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) { pressed = false; invalidate() }
+                }
+            }
+        }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { pressed = true; invalidate() }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { pressed = false; invalidate() }
+        }
+        return cellGesture.onTouch(event)
+    }
+
+    private var routingToEdit = false
+
+    // ── drawing ──────────────────────────────────────────────────────────
+
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val badgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val badgeIconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = Color.WHITE
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val radius = 30f * scale
+
+        if (pressed) {
+            fillPaint.color = Color.argb(15, 255, 255, 255) // rgba(255,255,255,.06) :active
+            canvas.drawRoundRect(RectF(0f, 0f, w, h), radius, radius, fillPaint)
+        }
+
+        when (mode) {
+            Mode.CREATE -> drawCreateTile(canvas, w, h, radius)
+            Mode.STICKER -> {
+                drawSticker(canvas, w, h)
+                if (editable) drawEditBadge(canvas)
+            }
+            Mode.EMOJI -> drawEmoji(canvas, w, h)
+        }
+
+        if (mode != Mode.CREATE && favourited) drawFavBadge(canvas, w)
+    }
+
+    private fun drawCreateTile(canvas: Canvas, w: Float, h: Float, radius: Float) {
+        strokePaint.color = Color.argb(56, 255, 255, 255) // rgba(255,255,255,.22)
+        strokePaint.strokeWidth = 3f * scale
+        strokePaint.pathEffect = DashPathEffect(floatArrayOf(10f * scale, 8f * scale), 0f)
+        val inset = strokePaint.strokeWidth / 2f
+        canvas.drawRoundRect(RectF(inset, inset, w - inset, h - inset), radius, radius, strokePaint)
+        strokePaint.pathEffect = null
+
+        // "+" glyph — mirrors the create tile's plus-icon svg path.
+        strokePaint.color = Color.argb(255, 139, 139, 147) // #8b8b93
+        strokePaint.strokeWidth = 5f * scale
+        strokePaint.pathEffect = null
+        val cx = w / 2f
+        val cy = h / 2f
+        val arm = 32f * scale
+        canvas.drawLine(cx, cy - arm, cx, cy + arm, strokePaint)
+        canvas.drawLine(cx - arm, cy, cx + arm, cy, strokePaint)
+    }
+
+    private fun drawSticker(canvas: Canvas, w: Float, h: Float) {
+        val bmp = bitmap
+        if (bmp == null) {
+            // Placeholder — no image decoded (missing file, still loading, or a
+            // bad decode). A plain dim tile rather than leaving it blank/crashing.
+            fillPaint.color = Color.argb(13, 255, 255, 255) // rgba(255,255,255,.05)
+            canvas.drawRoundRect(RectF(0f, 0f, w, h), 30f * scale, 30f * scale, fillPaint)
+            return
+        }
+        // object-fit:contain within the cell box.
+        val bw = bmp.width.toFloat()
+        val bh = bmp.height.toFloat()
+        if (bw <= 0f || bh <= 0f) return
+        val s = minOf(w / bw, h / bh)
+        val dw = bw * s
+        val dh = bh * s
+        val left = (w - dw) / 2f
+        val top = (h - dh) / 2f
+        canvas.drawBitmap(bmp, null, RectF(left, top, left + dw, top + dh), bitmapPaint)
+    }
+
+    private fun drawEmoji(canvas: Canvas, w: Float, h: Float) {
+        emojiPaint.textSize = 150f * scale
+        val fm = emojiPaint.fontMetrics
+        val cy = h / 2f - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(emoji, w / 2f, cy, emojiPaint)
+    }
+
+    private fun drawEditBadge(canvas: Canvas) {
+        val r = editBadgeRect()
+        badgeBgPaint.color = Color.argb(140, 0, 0, 0) // rgba(0,0,0,.55)
+        canvas.drawCircle(r.centerX(), r.centerY(), r.width() / 2f, badgeBgPaint)
+        // Pencil glyph, approximating .cpstk-editbtn's svg path.
+        badgeIconPaint.strokeWidth = 2.2f * scale
+        val s = r.width() * 0.32f
+        val cx = r.centerX()
+        val cy = r.centerY()
+        val p = Path()
+        p.moveTo(cx - s, cy + s * 0.8f)
+        p.lineTo(cx - s * 0.35f, cy + s * 0.15f)
+        p.lineTo(cx + s * 0.55f, cy - s * 0.65f)
+        p.lineTo(cx + s * 0.95f, cy - s * 0.25f)
+        p.lineTo(cx + s * -0.05f, cy + s * 0.55f)
+        p.close()
+        canvas.drawPath(p, badgeIconPaint)
+    }
+
+    private fun drawFavBadge(canvas: Canvas, w: Float) {
+        val size = 34f * scale
+        val cx = w - 8f * scale - size / 2f
+        val cy = 8f * scale + size / 2f
+        drawStar(canvas, cx, cy, size / 2f, Color.parseColor("#FFD24A"), Color.parseColor("#8A6A10"))
+    }
+
+    private fun drawStar(canvas: Canvas, cx: Float, cy: Float, outerR: Float, fill: Int, stroke: Int) {
+        val innerR = outerR * 0.42f
+        val path = Path()
+        for (i in 0 until 10) {
+            val r = if (i % 2 == 0) outerR else innerR
+            val angle = Math.PI / 5.0 * i - Math.PI / 2.0
+            val x = cx + (r * Math.cos(angle)).toFloat()
+            val y = cy + (r * Math.sin(angle)).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        fillPaint.style = Paint.Style.FILL
+        fillPaint.color = fill
+        canvas.drawPath(path, fillPaint)
+        strokePaint.pathEffect = null
+        strokePaint.style = Paint.Style.STROKE
+        strokePaint.strokeWidth = 1f
+        strokePaint.color = stroke
+        canvas.drawPath(path, strokePaint)
+    }
+}
+
+/**
+ * Lays out its children (always [StickerCellView]s, all the same size) into
+ * exactly 2 ROWS, filling COLUMN-major — mirrors `.cpstk-grid{grid-template-
+ * rows:1fr 1fr;grid-auto-flow:column;gap:18px;padding:22px 22px 22px 0}`
+ * (CSS ~1789). Meant to be the single child of a [HorizontalScrollView] —
+ * it always reports its natural (potentially very wide) content width so
+ * the scroll view has something to scroll to, and fills whatever exact
+ * height it's given (the CSS's own `height:100%`).
+ */
+private class StickerGridView(context: Context, private val scale: Float) : ViewGroup(context) {
+
+    private val gap get() = 18f * scale
+    private val padTop get() = 22f * scale
+    private val padRight get() = 22f * scale
+    private val padBottom get() = 22f * scale
+
+    private var cellW = 0
+    private var cellH = 0
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val n = childCount
+        var maxW = 0
+        var maxH = 0
+        for (i in 0 until n) {
+            val child = getChildAt(i)
+            child.measure(
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+            )
+            maxW = maxOf(maxW, child.measuredWidth)
+            maxH = maxOf(maxH, child.measuredHeight)
+        }
+        cellW = maxW
+        cellH = maxH
+        val cols = if (n == 0) 0 else (n + 1) / 2
+        val contentW = if (cols > 0) cols * cellW + (cols - 1) * gap.roundToInt() else 0
+        val totalW = contentW + padRight.roundToInt() // padding-left is 0
+        val contentH = 2 * cellH + gap.roundToInt()
+        val naturalH = contentH + padTop.roundToInt() + padBottom.roundToInt()
+        val heightMode = MeasureSpec.getMode(heightMeasureSpec)
+        val finalH = if (heightMode == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else naturalH
+        setMeasuredDimension(totalW, finalH)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val n = childCount
+        if (n == 0) return
+        val rowsAreaH = (height - padTop - padBottom).coerceAtLeast(0f)
+        val rowH = ((rowsAreaH - gap) / 2f).coerceAtLeast(0f)
+        val gapI = gap.roundToInt()
+        for (i in 0 until n) {
+            val col = i / 2
+            val row = i % 2
+            val x = col * (cellW + gapI)
+            val rowTop = padTop + row * (rowH + gap)
+            val yOffset = ((rowH - cellH) / 2f).coerceAtLeast(0f)
+            val y = (rowTop + yOffset).roundToInt()
+            getChildAt(i).layout(x, y, x + cellW, y + cellH)
+        }
+    }
+}
+
+/**
+ * The Stickers tab body: `.cpstk-wrap` — the left rail then the search/
+ * chips/grid column. Rebuilt (chips + grid, never the rail) whenever the
+ * chip, search text, or favourites filter changes, exactly like
+ * `renderStickersTab()`'s own `buildGrid()` re-invocation (keyboard.html
+ * ~12789).
+ */
+class StickerTabView(context: Context, private val host: ToolsHost, private val env: ToolsTabEnv) :
+    LinearLayout(context) {
+
+    private val scale get() = env.scale
+    private val glow get() = env.theme.glowColor
+    private val loader = StickerThumbnailLoader(context)
+
+    private val searchBox: EditText
+    private val chipsRow: LinearLayout
+    private val gridView: StickerGridView
+
+    init {
+        orientation = HORIZONTAL
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+
+        addView(buildRail(), LinearLayout.LayoutParams((152f * scale).roundToInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+
+        val body = LinearLayout(context).apply { orientation = VERTICAL }
+
+        searchBox = buildSearchBox()
+        body.addView(searchBox)
+
+        chipsRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+        val chipsScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chipsRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        body.addView(
+            chipsScroll,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = (18f * scale).roundToInt() // .cpstk-chips{padding-bottom:18px}
+            },
+        )
+
+        gridView = StickerGridView(context, scale)
+        val gridScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(gridView, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        body.addView(gridScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        addView(body, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+
+        rebuild()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        loader.shutdown()
+    }
+
+    // ── data ─────────────────────────────────────────────────────────────
+
+    private fun names(): List<String> = runCatching {
+        val arr = JSONArray(host.stickerList())
+        List(arr.length()) { arr.getString(it) }
+    }.getOrDefault(emptyList())
+
+    // ── rail: search + favourites toggle (.cpmediarail, keyboard.html's makeRail) ──
+
+    private fun buildRail(): View {
+        val rail = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, (46f * scale).roundToInt(), 0, 0)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.argb(255, 12, 12, 16), Color.argb(128, 12, 12, 16), Color.argb(0, 12, 12, 16)),
+            )
+            contentDescription = "Stickers rail"
+        }
+
+        val searchIcon = RailIconView(context, scale, RailIconView.Kind.SEARCH, glow).apply {
+            on = StickerTabState.searchOpen
+            contentDescription = "Search stickers"
+            onToggle = { isOn ->
+                StickerTabState.searchOpen = isOn
+                searchBox.visibility = if (isOn) VISIBLE else GONE
+                if (isOn) {
+                    searchBox.requestFocus()
+                } else {
+                    StickerTabState.query = ""
+                    searchBox.setText("")
+                    rebuildGrid()
+                }
+            }
+        }
+        val favIcon = RailIconView(context, scale, RailIconView.Kind.FAV, glow).apply {
+            on = StickerTabState.favOnly
+            contentDescription = "Show favourite stickers"
+            onToggle = { isOn ->
+                StickerTabState.favOnly = isOn
+                rebuildGrid()
+            }
+        }
+        rail.addView(searchIcon, LinearLayout.LayoutParams((66f * scale).roundToInt(), (66f * scale).roundToInt()))
+        rail.addView(
+            favIcon,
+            LinearLayout.LayoutParams((66f * scale).roundToInt(), (66f * scale).roundToInt()).apply {
+                topMargin = (44f * scale).roundToInt()
+            },
+        )
+        return rail
+    }
+
+    // ── search box (.cpmedia-search) ────────────────────────────────────
+
+    private fun buildSearchBox(): EditText = EditText(context).apply {
+        hint = "Search stickers"
+        setHintTextColor(Color.parseColor("#7A7A82"))
+        setTextColor(Color.parseColor("#F2F2F4"))
+        setSingleLine(true)
+        inputType = InputType.TYPE_CLASS_TEXT
+        includeFontPadding = false
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 34f * scale)
+        val padH = (26f * scale).roundToInt()
+        val padV = (22f * scale).roundToInt()
+        setPadding(padH, padV, padH, padV)
+        background = GradientDrawable().apply {
+            cornerRadius = 20f * scale
+            setColor(Color.argb(18, 255, 255, 255)) // rgba(255,255,255,.07)
+        }
+        visibility = if (StickerTabState.searchOpen) VISIBLE else GONE
+        setText(StickerTabState.query)
+        val m = (24f * scale).roundToInt()
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            setMargins(m, 0, m, m)
+        }
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                StickerTabState.query = s?.toString() ?: ""
+                rebuildGrid()
+            }
+        })
+    }
+
+    // ── chips (.cpstk-chips / .cpstk-chip) ──────────────────────────────
+
+    private fun rebuildChips() {
+        chipsRow.removeAllViews()
+        val list = names()
+        val chips = StickerCatalog.visibleChips(list)
+        StickerTabState.chip = StickerCatalog.resolveChip(list, StickerTabState.chip)
+        for ((i, chip) in chips.withIndex()) {
+            val on = chip.id == StickerTabState.chip
+            val view = buildChipView(chip.label, on)
+            view.setOnClickListener {
+                if (StickerTabState.chip == chip.id) return@setOnClickListener
+                StickerTabState.chip = chip.id
+                rebuildChips()
+                rebuildGrid()
+            }
+            chipsRow.addView(
+                view,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    if (i > 0) leftMargin = (10f * scale).roundToInt() // .cpstk-chips{gap:10px}
+                },
+            )
+        }
+    }
+
+    private fun buildChipView(label: String, on: Boolean) = android.widget.TextView(context).apply {
+        text = label
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) // font-weight:600
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 26f * scale)
+        setTextColor(if (on) Color.parseColor("#E6E6EE") else Color.parseColor("#8A84A8"))
+        val padH = (26f * scale).roundToInt()
+        val padV = (12f * scale).roundToInt()
+        setPadding(padH, padV, padH, padV)
+        background = GradientDrawable().apply {
+            cornerRadius = 16f * scale
+            if (on) {
+                setColor(Color.argb(51, 142, 123, 255)) // rgba(142,123,255,.20)
+                setStroke((1.5f * scale).roundToInt().coerceAtLeast(1), glow)
+            } else {
+                setColor(Color.parseColor("#15151C"))
+                setStroke((1f * scale).roundToInt().coerceAtLeast(1), Color.argb(18, 255, 255, 255))
+            }
+        }
+        isClickable = true
+        isFocusable = true
+        contentDescription = label
+    }
+
+    // ── grid (.cpstk-grid / .cpstk-cell) ────────────────────────────────
+
+    private fun rebuild() {
+        rebuildChips()
+        rebuildGrid()
+    }
+
+    private fun rebuildGrid() {
+        gridView.removeAllViews()
+        val list = names()
+        val chip = StickerCatalog.resolveChip(list, StickerTabState.chip)
+        val query = StickerTabState.query
+        val favOnly = StickerTabState.favOnly
+        val isFav: (String) -> Boolean = { StickerFavorites.isFav(context, it) }
+
+        if (StickerCatalog.showCreateTile(chip, query, favOnly)) {
+            val cell = StickerCellView(context, scale, glow).apply {
+                bindCreate()
+                onTap = {
+                    host.vibrate("key")
+                    env.switchTab("stickeredit")
+                }
+            }
+            gridView.addView(cell)
+        }
+
+        val reqPx = (252f * scale).roundToInt().coerceAtLeast(1)
+        for (name in StickerCatalog.filterStickers(list, chip, query, favOnly, isFav)) {
+            val cell = StickerCellView(context, scale, glow).apply {
+                bindSticker(editable = true)
+                favourited = isFav(name)
+                onTap = {
+                    host.insertSticker(name)
+                    host.vibrate("suggest")
+                }
+                onLongPress = {
+                    val becameFav = StickerFavorites.toggle(context, name)
+                    favourited = becameFav
+                    host.vibrate("action")
+                    if (StickerTabState.favOnly) rebuildGrid()
+                }
+                onEditTap = { env.switchTab("stickeredit") }
+            }
+            loader.load(name, reqPx) { bmp -> cell.setBitmap(bmp) }
+            gridView.addView(cell)
+        }
+
+        for (glyph in StickerCatalog.filterFallbackEmoji(LAND_STICKERS, chip, query, favOnly, isFav)) {
+            val cell = StickerCellView(context, scale, glow).apply {
+                bindEmoji(glyph)
+                favourited = isFav(glyph)
+                onTap = {
+                    host.commitText(glyph)
+                    host.vibrate("key")
+                }
+                onLongPress = {
+                    val becameFav = StickerFavorites.toggle(context, glyph)
+                    favourited = becameFav
+                    host.vibrate("action")
+                    if (StickerTabState.favOnly) rebuildGrid()
+                }
+            }
+            gridView.addView(cell)
+        }
+
+        gridView.requestLayout()
+    }
+}
+
+/** One rail icon button — `.cpmediarail .ric` (CSS ~1638-1645): a 66-unit
+ *  tap target, dim by default, tinted to the accent while "on". Handles its
+ *  own tap-to-toggle (search/favourites are simple on/off rail buttons in
+ *  `makeRail()`, keyboard.html ~11426-11439 — no long-press involved). */
+private class RailIconView(
+    context: Context,
+    private val scale: Float,
+    private val kind: Kind,
+    private val accent: Int = Color.parseColor("#8E7BFF"),
+) : View(context) {
+
+    enum class Kind { SEARCH, FAV }
+
+    var on: Boolean = false
+        set(v) {
+            field = v
+            invalidate()
+        }
+    var onToggle: ((Boolean) -> Unit)? = null
+
+    init {
+        isClickable = true
+        isFocusable = true
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val s = (66f * scale).roundToInt()
+        setMeasuredDimension(s, s)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            on = !on
+            onToggle?.invoke(on)
+            performClick()
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(canvas: Canvas) {
+        val color = if (on) accent else Color.parseColor("#8B8B93")
+        val cx = width / 2f
+        val cy = height / 2f
+        when (kind) {
+            Kind.SEARCH -> {
+                paint.color = color
+                paint.strokeWidth = 1.6f * scale
+                val r = width * 0.22f
+                val hx = cx + r * 0.62f
+                val hy = cy + r * 0.62f
+                canvas.drawCircle(cx - r * 0.2f, cy - r * 0.2f, r, paint)
+                canvas.drawLine(cx - r * 0.2f + r * 0.7f, cy - r * 0.2f + r * 0.7f, hx + r * 0.25f, hy + r * 0.25f, paint)
+            }
+            Kind.FAV -> {
+                val outerR = width * 0.30f
+                val innerR = outerR * 0.42f
+                val path = Path()
+                for (i in 0 until 10) {
+                    val r = if (i % 2 == 0) outerR else innerR
+                    val angle = Math.PI / 5.0 * i - Math.PI / 2.0
+                    val x = cx + (r * Math.cos(angle)).toFloat()
+                    val y = cy + (r * Math.sin(angle)).toFloat()
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close()
+                if (on) {
+                    fillPaint.style = Paint.Style.FILL
+                    fillPaint.color = color
+                    canvas.drawPath(path, fillPaint)
+                } else {
+                    paint.color = color
+                    paint.strokeWidth = 1.6f * scale
+                    canvas.drawPath(path, paint)
+                }
+            }
+        }
+    }
+}
