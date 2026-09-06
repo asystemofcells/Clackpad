@@ -1,0 +1,620 @@
+package xyz.mdhv.clackpad
+
+/**
+ * WAVE D — THE TOOLS-PANEL HOST CONTRACT.
+ *
+ * [ToolsHost] is the native replacement for `HorizKeebService.AndroidBridge`
+ * (the `@JavascriptInterface` surface `keyboard.html`'s tools-panel tabs call
+ * today — see that class, ~992-3200) as seen from the panel side: a plain
+ * Kotlin interface a tab can call directly, no WebView / JSON-over-a-
+ * JavaBridge-thread round trip involved. It exists so the Wave D tab authors
+ * (working AFTER this file, against this file) have one exact, documented
+ * surface to code to, instead of each re-deriving it from `HorizKeebService`
+ * (which they must not edit — see the wave's house rules) or from
+ * `keyboard.html` (which speaks JSON strings, not Kotlin types).
+ *
+ * NAMING RULE: every method below has the SAME NAME as its
+ * `AndroidBridge`/`keyboard.html` counterpart wherever one exists, and (where
+ * the method exchanges structured data as a JSON string rather than a Kotlin
+ * type) the SAME JSON SHAPE that side already parses/produces — so a tab
+ * built against this interface behaves exactly like its WebView predecessor
+ * for anyone diffing the two. The two exceptions ([saveStickerPng] and
+ * [insertSignaturePng]) are called out individually below: native has no
+ * `<canvas>` to base64-encode a `data:` URL from, so those two take raw
+ * [ByteArray]s instead — everything else keeps the string/JSON shape as-is.
+ *
+ * WHO IMPLEMENTS THIS. Not this file. A later wave wires a concrete
+ * `HorizKeebToolsHost` (or similar) that delegates to the same private
+ * methods `HorizKeebService.AndroidBridge` already calls — this wave only
+ * defines the contract and the panel frame that calls it (see
+ * [NativeToolsPanel]). Tests in this wave use a fake.
+ *
+ * THREADING. Exactly like `AndroidBridge`: assume every method may be called
+ * from the panel's own (main/UI) thread, and implementations are responsible
+ * for hopping to whatever thread the real work needs (InputConnection calls
+ * must run on the IME's main thread) — same discipline as `AndroidBridge`'s
+ * `post {}` wrapper. This interface makes no promise about which thread a
+ * call lands on; it only promises the call is safe to make from the tab's
+ * own View code (i.e. the UI thread), matching how `keyboard.html` calls the
+ * WebView bridge from its own single JS thread today.
+ */
+interface ToolsHost {
+
+    // ── Text editing (mirrors AndroidBridge.commitText/commitPastedText/speak,
+    //    getSelectionInfo, textBeforeCursor/textAfterCursor) ──────────────────
+
+    /**
+     * Commit authored, printable text into the focused field — same call as
+     * a keystroke. Mirrors `AndroidBridge.commitText(text)`
+     * (HorizKeebService.kt ~996): the text is added to the P8.1 authorship
+     * ledger ([noteAuthored]) so a later backspace over it can land in the
+     * Recovery buffer. Use this ONLY for text the user is being credited with
+     * having typed (e.g. a Macro's expansion, a Transform tab's rewritten
+     * text going back in as "what the user typed").
+     */
+    fun commitText(text: String)
+
+    /**
+     * Commit text the keyboard did NOT author — a pasted clip, a recovered
+     * fragment, a password-generator result, an AI rewrite the user chose to
+     * insert. Mirrors `AndroidBridge.commitPastedText(text)`
+     * (HorizKeebService.kt ~1056-1075): identical InputConnection call to
+     * [commitText], but it clears the authorship ledger instead of extending
+     * it, so this text can never later be "recovered" as if the keyboard had
+     * typed it (P8.1's structural privacy guarantee). This is the method the
+     * Clipboard/Recovery/pwgen/AI/Transform tabs should call for anything
+     * that came FROM stored data rather than a live keystroke.
+     */
+    fun commitPastedText(text: String)
+
+    /** Rich haptic + key-sound feedback. Mirrors `AndroidBridge.vibrate(type)`
+     *  (HorizKeebService.kt ~2659); `type` is the same vocabulary
+     *  `HorizKeebService.doVibrate()` accepts ("key" default, "action",
+     *  "suggest", …). Fire-and-forget. */
+    fun vibrate(type: String = "key")
+
+    /** Launch Clackpad's Settings activity at its top level. Mirrors
+     *  `AndroidBridge.openSettings()` (= `openSettingsSection("")`). */
+    fun openSettings()
+
+    /** Launch Settings deep-linked to a section id (e.g. "ai"). Mirrors
+     *  `AndroidBridge.openSettingsSection(section)` (HorizKeebService.kt
+     *  ~2600) — an empty [section] behaves like [openSettings]. */
+    fun openSettingsSection(section: String)
+
+    /**
+     * The current selection, as JSON. Mirrors
+     * `AndroidBridge.getSelectionInfo()` (HorizKeebService.kt ~1956) exactly,
+     * field for field:
+     * ```
+     * {"start":Int,"end":Int,"hasSelection":Boolean,"lineStart":Int,"lineEnd":Int}
+     * ```
+     * `start`/`end` are absolute character offsets in the field; `lineStart`/
+     * `lineEnd` are the offsets of the start/end of the line the selection
+     * sits on (both -1 when unknown). When nothing can be read (no
+     * InputConnection, or the extraction failed) every field is `-1`/`false`:
+     * `{"start":-1,"end":-1,"hasSelection":false,"lineStart":-1,"lineEnd":-1}`.
+     * NOTE: no `keyboard.html` tab currently reads this (there is no JS
+     * consumer to cite) — it exists on the bridge for a native-only caller;
+     * a Wave D tab needing raw selection bounds (e.g. a smarter Transform or
+     * Macro tab) is the first real consumer.
+     */
+    fun getSelectionInfo(): String
+
+    /** Up to [n] characters immediately before the cursor (AI/context use).
+     *  Mirrors `AndroidBridge.textBeforeCursor(n)` (HorizKeebService.kt
+     *  ~2696); returns `""` while the field is in Private Mode
+     *  ([ToolsCapabilities.privateMode]), same as the bridge. [n] is clamped
+     *  to 1..2000 by the implementation, same as the bridge. */
+    fun textBeforeCursor(n: Int): String
+
+    /** Up to [n] characters immediately after the cursor. Mirrors
+     *  `AndroidBridge.textAfterCursor(n)` (HorizKeebService.kt ~2704); same
+     *  Private Mode / clamp behaviour as [textBeforeCursor]. */
+    fun textAfterCursor(n: Int): String
+
+    /** Speak [text] via on-device TTS (the Voice tab's optional echo).
+     *  Mirrors `AndroidBridge.speak(text)` (HorizKeebService.kt ~1133);
+     *  no-ops on blank text. */
+    fun speak(text: String)
+
+    // ── Clipboard (mirrors AndroidBridge.clipHistory/clipPin/clipDelete/clipClear) ──
+
+    /**
+     * On-device clipboard history, newest first, as a JSON array. Mirrors
+     * `AndroidBridge.clipHistory()` (HorizKeebService.kt ~2358), which
+     * purges expired entries (per the `clip_expiry` setting) before
+     * returning — pinned items are exempt from that purge. Exact shape,
+     * per item (`clipHistoryJson()`, HorizKeebService.kt ~4260):
+     * ```
+     * {"id":String,"text":String,"at":Long,"sensitive":Boolean,"pinned":Boolean}
+     * ```
+     * `id` is a locally-minted, opaque id (NOT derived from the text) — use
+     * it, never the text, as the key for [clipPin]/[clipDelete]. `at` is the
+     * capture time in epoch ms. `sensitive` means the text matched a
+     * card-number/OTP/high-entropy heuristic and must be rendered masked
+     * with an explicit reveal tap (same UI rule `keyboard.html`'s
+     * `buildClipboard()` / `revealedClipIds` follow) before it may be pinned
+     * unmasked — see [clipPin]'s `revealed` parameter.
+     */
+    fun clipHistory(): String
+
+    /**
+     * Pin or unpin a clip by [id]. Mirrors `AndroidBridge.clipPin(id,
+     * pinned, revealed)` (HorizKeebService.kt ~2483): pinning a
+     * `sensitive` clip is refused unless [revealed] is `true` (the caller's
+     * honest report that the panel has already unmasked it this session —
+     * Kotlin independently re-checks this rather than trusting the caller,
+     * a defense-in-depth backstop, not a guarantee). Unpinning is always
+     * allowed regardless of [revealed].
+     */
+    fun clipPin(id: String, pinned: Boolean, revealed: Boolean)
+
+    /** Remove one clip by its [id] (never its text). Mirrors
+     *  `AndroidBridge.clipDelete(id)` (HorizKeebService.kt ~2431). */
+    fun clipDelete(id: String)
+
+    /** Wipe the whole clipboard history, including pinned items — a
+     *  deliberate, explicit, user-initiated "clear everything" action.
+     *  Mirrors `AndroidBridge.clipClear()` (HorizKeebService.kt ~2452). */
+    fun clipClear()
+
+    // ── My GIFs (local, import-your-own) + online search (BYO key, opt-in) ──
+
+    /** Imported GIF file names, newest first, as a JSON array of strings —
+     *  e.g. `["party.gif","wave.gif"]`. Mirrors `AndroidBridge.gifList()`
+     *  (HorizKeebService.kt ~2863). Pass one of these names to [insertGif]. */
+    fun gifList(): String
+
+    /** Insert the named local GIF via `commitContent` (rich media). Mirrors
+     *  `AndroidBridge.insertGif(name)` (HorizKeebService.kt ~2873); silently
+     *  no-ops if the field doesn't accept `image/gif` or the file is gone
+     *  (a Toast is shown by the implementation in the field-rejects case,
+     *  same as the bridge). */
+    fun insertGif(name: String)
+
+    /**
+     * Search Tenor with the user's own BYO API key for [query]. Mirrors
+     * `AndroidBridge.gifSearchOnline(query)` (HorizKeebService.kt ~2915).
+     * ASYNC: results arrive via [ToolsHostCallbacks.onGifSearchResults] /
+     * [ToolsHostCallbacks.onGifSearchError] — there is no return value. A
+     * no-op call (feature off, or no key configured — see
+     * [ToolsCapabilities.onlineGifAllowed]) still resolves via
+     * [ToolsHostCallbacks.onGifSearchResults] with `"[]"`, mirroring the
+     * bridge exactly.
+     */
+    fun gifSearchOnline(query: String)
+
+    /** Download the online GIF at [url], cache it alongside local GIFs (so
+     *  it plays offline afterward too) and insert it exactly like a local
+     *  GIF. Mirrors `AndroidBridge.insertGifOnline(url)`
+     *  (HorizKeebService.kt ~2940). Fire-and-forget; no callback on
+     *  failure (mirrors the bridge, which silently drops a failed fetch). */
+    fun insertGifOnline(url: String)
+
+    // ── My Stickers (local, import-your-own) ──────────────────────────────
+
+    /** Imported sticker file names, newest first, as a JSON array of
+     *  strings (`.png`/`.webp`/`.jpg`/`.jpeg`) — e.g. `["sticker_123.png"]`.
+     *  Mirrors `AndroidBridge.stickerList()` (HorizKeebService.kt ~2967). */
+    fun stickerList(): String
+
+    /** Insert the named sticker via `commitContent`. Mirrors
+     *  `AndroidBridge.insertSticker(name)` (HorizKeebService.kt ~2978); MIME
+     *  type is inferred from the file extension, same as the bridge. */
+    fun insertSticker(name: String)
+
+    /**
+     * NATIVE REPLACEMENT for `AndroidBridge.saveSticker(dataUrl: String)`
+     * (HorizKeebService.kt ~3064). `keyboard.html`'s Sticker Editor
+     * flattens a `<canvas>` (base + text + emoji + ink) to a `data:` URL and
+     * hands Kotlin the base64 payload after the comma; a native sticker
+     * editor has no canvas/data-URL step at all, so this takes the already-
+     * encoded PNG [bytes] directly.
+     *
+     * SYNCHRONOUS, unlike the old bridge call: the write is a plain file
+     * write with nothing to await, so rather than invent a
+     * `ToolsHostCallbacks.onStickerSaved(name)` push for a result that is
+     * available immediately, this returns the new file's name (as it will
+     * appear in a future [stickerList]) directly, or `""` if the write
+     * failed. A tab should refresh its grid from [stickerList] after a
+     * non-empty return, same effect as the old "saved, please re-list"
+     * dance would have had.
+     */
+    fun saveStickerPng(bytes: ByteArray): String
+
+    // ── Sign mode (draw a signature, insert as an image) ──────────────────
+
+    /**
+     * NATIVE REPLACEMENT for `AndroidBridge.insertSignature(dataUrl:
+     * String)` (HorizKeebService.kt ~3019) — same reasoning as
+     * [saveStickerPng]: a native Sign tab renders its own canvas and can
+     * encode straight to PNG [bytes], no `data:` URL needed. Inserts via
+     * `commitContent` exactly like the old bridge call (mime `image/png`);
+     * clears the P8.1 authorship ledger afterward (a commitContent media
+     * span has no known character length — see `AndroidBridge.insertGif`'s
+     * doc for why that forces a ledger drop).
+     */
+    fun insertSignaturePng(bytes: ByteArray)
+
+    // ── Draw mode (on-device handwriting → text, ML Kit Digital Ink) ───────
+
+    /**
+     * Recognise [payload] as handwritten ink. Mirrors
+     * `AndroidBridge.recognizeInk(payload)` (HorizKeebService.kt ~3085) and
+     * [InkRecognizer.recognize]'s documented shape, unchanged:
+     * ```
+     * {"w":Int,"h":Int,"strokes":[[[x,y,t],...],...]}
+     * ```
+     * `w`/`h` are the drawing canvas size the stroke coordinates are in;
+     * each stroke is an array of `[x,y,t]` points (`t` is ignored by the
+     * current recognizer — only x/y are read). ASYNC: the result arrives
+     * via exactly one of [ToolsHostCallbacks.onInkResult] (recognised text)
+     * or [ToolsHostCallbacks.onInkError] (`reason` one of `"parse"` —
+     * `payload` didn't parse — `"download"` — the language model isn't
+     * available (offline / no Play Services) — `"recognize"` — the ML Kit
+     * call itself failed — or `"blank"` — recognition succeeded with empty
+     * text). NOTE: no `keyboard.html` tab currently calls this (there is no
+     * live "Draw" tab wired into the WebView UI today — the bridge method
+     * exists but is unused there); a native Draw/Sign tab is free to be its
+     * first real caller.
+     */
+    fun recognizeInk(payload: String)
+
+    // ── AI (on-device GenAI, BYO-remote, or a bundled local model) ─────────
+
+    /** Whether AI rewrite/tone/complete/translate is available right now
+     *  (on-device GenAI, a configured BYO remote LLM, or a bundled local
+     *  model). Mirrors `AndroidBridge.aiSupported()` (HorizKeebService.kt
+     *  ~2674); also mirrored, for the value at panel-open time, by
+     *  [ToolsCapabilities.aiAvailable]. */
+    fun aiSupported(): Boolean
+
+    /**
+     * Rewrite [text] in tone [tone] (`"rephrase"|"shorten"|"formal"|
+     * "casual"|"grammar"`, the same vocabulary `keyboard.html`'s
+     * `AI_ICONS`/tone buttons use). Mirrors `AndroidBridge.aiRewrite(text,
+     * tone)` (HorizKeebService.kt ~2713). ASYNC, and — like
+     * [translateText] below — the result always arrives on the SAME shared
+     * channel: [ToolsHostCallbacks.onAiRewrite] (success) or
+     * [ToolsHostCallbacks.onAiError] (failure, human-readable message).
+     * There is no tone/request id in the callback; a tab that has more than
+     * one AI request in flight must track "which one is this" itself
+     * (`keyboard.html`'s own `aiPendingTone`/`aiPending` globals do exactly
+     * this on the WebView side — see `showAiSheet`/`onAiRewrite` there).
+     */
+    fun aiRewrite(text: String, tone: String)
+
+    /**
+     * Sentence-completion suggestions for [context] (the text so far).
+     * Mirrors `AndroidBridge.aiComplete(context)` (HorizKeebService.kt
+     * ~2816). ASYNC: result arrives via
+     * [ToolsHostCallbacks.onAiComplete] as a JSON array of strings, e.g.
+     * `["and see you there!"]` — empty (`"[]"`) when nothing was generated,
+     * the perk isn't unlocked, or Private Mode is active (never an error
+     * callback for this one, mirroring the bridge).
+     */
+    fun aiComplete(context: String)
+
+    /**
+     * Translate [text] into the user's configured target language
+     * (Settings' `translate_lang`). Mirrors `AndroidBridge.translateText
+     * (text)` (HorizKeebService.kt ~2751) — routes through BYO-remote, a
+     * bundled local model, or on-device ML Kit Translate, in that
+     * preference order, exactly like the bridge.
+     *
+     * IMPORTANT — SHARED RESULT CHANNEL: this is NOT a separate
+     * "translate result" callback. Exactly like the bridge (whose own doc
+     * says "reusing the exact same preview+insert flow as AI rewrite"),
+     * the result arrives via the SAME [ToolsHostCallbacks.onAiRewrite] /
+     * [ToolsHostCallbacks.onAiError] pair [aiRewrite] uses. There is no
+     * `onTranslated` — a tab distinguishes "this was a translate, not a
+     * rewrite" the same way `keyboard.html` does: by tracking, on its own
+     * side, which request it most recently issued.
+     */
+    fun translateText(text: String)
+
+    /**
+     * Fire-and-forget auto-translate-as-you-type (Pro). Mirrors
+     * `AndroidBridge.autoTranslate(source)` (HorizKeebService.kt ~2790).
+     * UNLIKE [translateText], this has NO callback at all, on success or
+     * failure: a successful translation is swapped into the field in place
+     * by the host itself (`applyAutoTranslation`), and a failure is
+     * silently dropped (an unsupported pair or a still-downloading model
+     * must not interrupt typing with an error nobody asked for) — same as
+     * the bridge. Not part of any Wave D tab's UI; included here only
+     * because it is one of the bridge methods this interface mirrors.
+     */
+    fun autoTranslate(source: String)
+
+    // ── Your Vernacular — on-device learned lexicon ────────────────────────
+
+    /** Mark [w] as "never autocorrect this" (the always-on typed-vs-fixed
+     *  revert). Mirrors `AndroidBridge.addNeverCorrectWord(w)`
+     *  (HorizKeebService.kt ~2219); silently ignored unless [w] is
+     *  1-32 lowercase letters/apostrophes. */
+    fun addNeverCorrectWord(w: String)
+
+    /**
+     * The learned personal lexicon (Your Vernacular), as JSON. Mirrors
+     * `AndroidBridge.learnedWords()` (HorizKeebService.kt ~2500) — Kotlin
+     * only validates "is this a JSON object", never the shape below; the
+     * shape is entirely `keyboard.html`'s own contract
+     * (`VERN_STORE`/`vernLoad()`/`vernFlush()`, ~6706-6787):
+     * ```
+     * {
+     *   "_offApps": [pkg, ...],              // apps where learning is paused
+     *   "_pairs": {                          // layer 2 — learned two-word phrasing
+     *     "<lang>":       {"prev word": count, ...},
+     *     "<lang>@<pkg>": {"prev word": count, ...}
+     *   },
+     *   "<lang>":       {word: count, ...},  // language-wide counts (promotion)
+     *   "<lang>@<pkg>": {word: count, ...}   // this app's own usage (ranking)
+     * }
+     * ```
+     * A legacy flat `{word: count}` store (no language keys at all) is
+     * migrated by the READER (`vernLoad()`) into `{"en": <that object>}` —
+     * this method itself returns whatever was last saved, unmigrated.
+     */
+    fun learnedWords(): String
+
+    /** Persist the learned lexicon — see [learnedWords] for the shape.
+     *  Mirrors `AndroidBridge.saveLearnedWords(json)`
+     *  (HorizKeebService.kt ~2516): validated as parseable JSON and
+     *  size-capped (131072 chars) by the implementation; an invalid or
+     *  oversized payload is silently dropped, same as the bridge. */
+    fun saveLearnedWords(json: String)
+
+    // ── Voice dictation ─────────────────────────────────────────────────────
+
+    /** Toggle voice dictation on/off (tap-to-talk mode). Mirrors
+     *  `AndroidBridge.startVoice()` (HorizKeebService.kt ~2619); no-ops in
+     *  Private Mode. State changes arrive via
+     *  [ToolsHostCallbacks.onVoiceState]. */
+    fun startVoice()
+
+    /** Press-and-hold mode: pointer-down. Mirrors
+     *  `AndroidBridge.holdVoiceStart()` (HorizKeebService.kt ~2635). Use
+     *  this + [holdVoiceStop] instead of [startVoice] when the tab's mic
+     *  button is a hold-to-talk control, not a tap-to-toggle one. */
+    fun holdVoiceStart()
+
+    /** Press-and-hold mode: pointer-up. Mirrors
+     *  `AndroidBridge.holdVoiceStop()` (HorizKeebService.kt ~2645);
+     *  idempotent if not currently listening. */
+    fun holdVoiceStop()
+
+    /** Persist the tap-to-talk vs press-and-hold preference. Mirrors
+     *  `AndroidBridge.setVoiceHoldMode(on)` (HorizKeebService.kt ~2251). */
+    fun setVoiceHoldMode(on: Boolean)
+
+    // ── P8.1 typed-content recovery buffer ─────────────────────────────────
+
+    /**
+     * Recoverable text fragments lost to backspace in the CURRENTLY
+     * FOCUSED app, newest first, as a JSON array. Mirrors
+     * `AndroidBridge.recoveryHistory()` (HorizKeebService.kt ~2394), which
+     * returns `"[]"` outright while Private Mode is on or the feature's TTL
+     * is 0 (off). Exact shape, per item (`recoveryHistoryJson()`,
+     * HorizKeebService.kt ~4736):
+     * ```
+     * {"id":String,"text":String,"at":Long,"kind":String}
+     * ```
+     * `id` is a locally-minted opaque id (use it, never the text, for
+     * [recoveryDelete]). Already scoped server-side to the focused app's
+     * package — entries from other apps are filtered out before this
+     * returns, not merely hidden.
+     */
+    fun recoveryHistory(): String
+
+    /** Forget one recovery entry by [id]. Mirrors
+     *  `AndroidBridge.recoveryDelete(id)` (HorizKeebService.kt ~2408). */
+    fun recoveryDelete(id: String)
+
+    /** Wipe the whole recovery buffer (including the open coalescing
+     *  window). Mirrors `AndroidBridge.recoveryClear()`
+     *  (HorizKeebService.kt ~2425). */
+    fun recoveryClear()
+
+    // ── Floating keyboard mode / one-handed ─────────────────────────────────
+
+    /**
+     * Request floating keyboard mode on/off. Mirrors
+     * `AndroidBridge.setFloatMode(on)` (HorizKeebService.kt ~2281) exactly,
+     * INCLUDING its return value — a status token, not a plain boolean, so
+     * a refusal can be explained in one call: `"ok"` (applied), or a
+     * refusal reason such as `"screen_reader"` or `"fallback"` (see
+     * `floatBlockReason()` for the full set). Only meaningful to call when
+     * [ToolsCapabilities.canFloat] is true.
+     */
+    fun setFloatMode(on: Boolean): String
+
+    /** Floating size preset: `0` small · `1` medium · `2` large. No-op
+     *  unless currently floating. Mirrors `AndroidBridge.setFloatPreset(i)`
+     *  (HorizKeebService.kt ~2298); [i] is clamped to 0..2 by the
+     *  implementation. */
+    fun setFloatPreset(i: Int)
+
+    /** Persist the one-handed rail: [mult] is a width multiplier (`0`
+     *  = off), [side] is `"left"|"right"`. Mirrors
+     *  `AndroidBridge.setOneHand(mult, side)` (HorizKeebService.kt ~2238). */
+    fun setOneHand(mult: Int, side: String)
+
+    // ── Languages (Dictionary tab lookup language / spacebar second language) ──
+
+    /** Persist the Dictionary tab's lookup language (a code from
+     *  `MultiLangDict.LANGS`) — deliberately independent of [setLang2]
+     *  (typing language vs. "the language of the word I'm looking up").
+     *  Mirrors `AndroidBridge.setDictLang(v)` (HorizKeebService.kt ~2561). */
+    fun setDictLang(v: String)
+
+    /** The last non-"off" second-language code, for a toggle-back control.
+     *  Mirrors `AndroidBridge.lastLang2()` (HorizKeebService.kt ~2576);
+     *  `""` if never set. */
+    fun lastLang2(): String
+
+    /** Persist the spacebar-pulldown second typing language. [v] is one of
+     *  `"off"|"hi"|"es"|"fr"|"de"|"it"|"pt"|"nl"|"pl"|"tr"|"id"|"ro"`; any
+     *  other value is silently ignored. Mirrors
+     *  `AndroidBridge.setLang2(v)` (HorizKeebService.kt ~2533). */
+    fun setLang2(v: String)
+
+    /**
+     * The gating flags a tab needs to decide what to show, resolved ONCE
+     * per panel geometry/theme push (same cadence as
+     * [NativeToolsPanel.setTheme]/[NativeToolsPanel.setNav]) rather than
+     * re-derived per tab. See [ToolsCapabilities] for field docs.
+     */
+    val capabilities: ToolsCapabilities
+}
+
+/**
+ * Gating flags [ToolsHost] resolves once so tabs (and [NativeToolsPanel]'s
+ * own nav-tab visibility) don't each re-derive them. Mirrors the exact
+ * gates `keyboard.html`'s `buildClipboard()` applies (HorizKeebService.kt
+ * ~11549-11553):
+ *
+ * - `ai` is dropped entirely (not merely disabled) while [privateMode] is on.
+ * - `recover` only appears when [canRecover] — mirrors JS's
+ *   `!!(bridge && bridge.recoveryHistory) && !PRIVATE_MODE`; on this native
+ *   host `canRecover` should be false only when Private Mode is on (there is
+ *   no "does the method exist" question for a Kotlin interface the way
+ *   there was for `PreviewBridge`'s omitted method — a fixed `ToolsHost`
+ *   implementation either always offers recovery or never does).
+ * - `float` only appears when [canFloat] — mirrors JS's
+ *   `!!(bridge && bridge.setFloatMode)`.
+ */
+data class ToolsCapabilities(
+    /** Recovery tab may be shown (recovery history is available and Private
+     *  Mode is off). */
+    val canRecover: Boolean,
+    /** Float tab may be shown (floating keyboard mode is supported on this
+     *  host — e.g. not the Settings live-preview embedding). */
+    val canFloat: Boolean,
+    /** Private Mode (an incognito/password field) is currently focused —
+     *  the AI tab is hidden outright, Recovery returns nothing, voice
+     *  dictation and textBefore/AfterCursor go silent. */
+    val privateMode: Boolean,
+    /** [ToolsHost.aiSupported]'s value as of the last resolve — a cached
+     *  read so a tab (or the panel's own AI-nav-tab enable state) doesn't
+     *  need to call the (possibly not-instant) `aiSupported()` check
+     *  itself just to decide what to draw. */
+    val aiAvailable: Boolean,
+    /** Whether online GIF search ([ToolsHost.gifSearchOnline]) is allowed
+     *  right now — the user has both switched it on AND supplied their own
+     *  Tenor key in Settings (mirrors `RemoteGif.enabled(prefs)`). When
+     *  false, [ToolsHost.gifSearchOnline] still "succeeds" with an empty
+     *  result, same as the bridge — this flag is for a tab to decide
+     *  whether to show the online-search affordance at all. */
+    val onlineGifAllowed: Boolean,
+)
+
+/**
+ * THE PUSH DIRECTION — Kotlin → panel. Mirrors every `evaluateJavascript`
+ * callback `HorizKeebService` fires that a tools-panel tab actually consumes
+ * (grep `jsCall(` in HorizKeebService.kt and the matching `window.onXxx=`
+ * in keyboard.html — see each method's doc for the exact pair). Excluded
+ * deliberately: callbacks that exist but drive ambient/global keyboard chrome
+ * rather than a tools-panel tab (`setScreenReader`, `setReducedMotion`,
+ * `setNetworkActive`, `setGlyphBright`, `setPrivateMode`, `setFieldSensitive`,
+ * `setFieldApp`, `onBattery`, `onCursorContext`) and `onAutoTranslated`
+ * (drives [ToolsHost.autoTranslate]'s silent in-place field edit, not a tab —
+ * see that method's own doc for why it has no panel-facing callback at all).
+ *
+ * WIRING: [NativeToolsPanel] itself implements this interface and forwards
+ * every call to the CURRENT tab's [View][android.view.View] if (and only if)
+ * that view itself implements [ToolsHostCallbacks] — a tab that doesn't care
+ * about a given push (e.g. a tab with no AI feature) simply doesn't implement
+ * the corresponding method's effect, or doesn't implement this interface at
+ * all. A tab is NEVER called while it isn't the current tab — the panel drops
+ * (does not queue) a push that arrives for a tab that has since been
+ * switched away from, exactly matching `keyboard.html`'s own behaviour
+ * (`onVoiceState` etc. only rebuild the panel `if(panelTab==='voice' &&
+ * ...)`).
+ */
+interface ToolsHostCallbacks {
+
+    /** Online GIF search results for the most recent [ToolsHost.gifSearchOnline]
+     *  call. Mirrors `jsCall("onGifSearchResults", ...)` →
+     *  `window.onGifSearchResults` (keyboard.html ~12212). [json] is a JSON
+     *  array of `{"id":String,"thumb":String,"full":String}` (thumb/full are
+     *  URLs); `"[]"` when nothing matched or search is unavailable. */
+    fun onGifSearchResults(json: String) {}
+
+    /** An online GIF search failed. Mirrors `jsCall("onGifSearchError", ...)`
+     *  → `window.onGifSearchError` (keyboard.html ~12216). [message] is a
+     *  human-readable string; the JS consumer ignores it and just clears the
+     *  online results, which is a reasonable default for a tab that doesn't
+     *  want to show it either. */
+    fun onGifSearchError(message: String) {}
+
+    /** [ToolsHost.aiSupported]'s async re-check completed. Mirrors
+     *  `jsCall("onAiSupport", ok.toString())` → `window.onAiSupport`
+     *  (keyboard.html ~8168). Only fired in response to
+     *  `AndroidBridge.aiRequestSupport()` — a method deliberately NOT
+     *  mirrored on [ToolsHost] because [ToolsCapabilities.aiAvailable]
+     *  already gives a tab this value up front; kept here only because a
+     *  future host implementation may still fire it. */
+    fun onAiSupport(available: Boolean) {}
+
+    /**
+     * An AI rewrite OR a translation completed successfully. Mirrors
+     * `jsCall("onAiRewrite", jsStr(it))` → `window.onAiRewrite`
+     * (keyboard.html ~8176). SHARED CHANNEL: this fires for BOTH
+     * [ToolsHost.aiRewrite] and [ToolsHost.translateText] — see
+     * [ToolsHost.translateText]'s doc for why there is no separate
+     * "translated" callback. [text] is the finished rewrite/translation,
+     * ready to preview and let the user choose to insert (via
+     * [ToolsHost.commitPastedText] — the text did not come from the user
+     * typing it).
+     */
+    fun onAiRewrite(text: String) {}
+
+    /** An AI rewrite OR translation failed. Mirrors
+     *  `jsCall("onAiError", jsStr(it))` → `window.onAiError` (keyboard.html
+     *  ~8181). Same shared-channel note as [onAiRewrite]: this is the
+     *  failure half for both [ToolsHost.aiRewrite] and
+     *  [ToolsHost.translateText]. [message] is human-readable (e.g.
+     *  "Clackpad Pro perk", "unavailable", or an engine-specific error). */
+    fun onAiError(message: String) {}
+
+    /** Sentence-completion suggestions from [ToolsHost.aiComplete]. Mirrors
+     *  `jsCall("onAiComplete", jsonStringArray(list))` →
+     *  `window.onAiComplete` (keyboard.html ~8182). [json] is a JSON array
+     *  of candidate strings, most-preferred first; `"[]"` means nothing was
+     *  generated. */
+    fun onAiComplete(json: String) {}
+
+    /** Handwriting recognised successfully. Mirrors
+     *  `jsCall("onInkResult", jsStr(text))` → `window.onInkResult`
+     *  (keyboard.html ~13393, currently a no-op stub since no live tab
+     *  calls [ToolsHost.recognizeInk] yet). [text] is the recognised
+     *  string. */
+    fun onInkResult(text: String) {}
+
+    /** Handwriting recognition failed. Mirrors `jsCall("onInkError",
+     *  jsStr(reason))` → `window.onInkError` (keyboard.html ~13393). Same
+     *  `reason` vocabulary as [ToolsHost.recognizeInk]'s doc: `"parse"` |
+     *  `"download"` | `"recognize"` | `"blank"`. */
+    fun onInkError(reason: String) {}
+
+    /** Voice dictation's on/off/error state changed (from [ToolsHost.startVoice]
+     *  / [ToolsHost.holdVoiceStart] / [ToolsHost.holdVoiceStop] or the
+     *  recognizer itself ending the session). Mirrors `jsCall("onVoiceState",
+     *  "'…'")` → `window.onVoiceState` (keyboard.html ~13081). [state] is
+     *  one of `"on"` | `"off"` | `"error"`. */
+    fun onVoiceState(state: String) {}
+
+    /** A live partial transcript while listening. Mirrors
+     *  `jsCall("onVoicePartial", jsStr(t))` → `window.onVoicePartial`
+     *  (keyboard.html ~13086). [text] replaces (not appends to) whatever
+     *  partial text is currently shown. */
+    fun onVoicePartial(text: String) {}
+
+    /** A live microphone amplitude sample while listening, for a level
+     *  meter / pulsing mic icon. Mirrors `jsCall("onVoiceRms",
+     *  rms.toString())` → `window.onVoiceRms` (keyboard.html ~13087).
+     *  [value] is unbounded but `keyboard.html`'s own consumer clamps it to
+     *  0..10 before using it — a tab should do the same. */
+    fun onVoiceRms(value: Float) {}
+}

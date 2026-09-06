@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- keyboard.html IC.back, ~line 9996: the tools-panel Back pill's chevron.
+         24-unit viewBox, no fill, 1.5 stroke — same style as the other ic_fn_*
+         glyphs, but not itself named ic_fn_back since the function row never
+         shows a Back token (only NativeToolsPanel's own Back pill does). -->
+    <path
+        android:pathData="M15,4l-8,8l8,8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+</vector>

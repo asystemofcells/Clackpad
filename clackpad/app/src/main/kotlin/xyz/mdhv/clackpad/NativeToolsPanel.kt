@@ -1,0 +1,771 @@
+package xyz.mdhv.clackpad
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.os.Bundle
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
+import androidx.core.content.ContextCompat
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Everything a tab's [View] needs from [NativeToolsPanel] besides the
+ * [ToolsHost] itself: the active [SkinTheme], the current design-unit →
+ * px [scale] (same convention as every other native surface —
+ * `scale = viewWidthPx / kbw`), and two ways to talk back to the panel
+ * that hosts it — [closePanel] (equivalent to tapping Back) and
+ * [switchTab] (jump to another tab programmatically, e.g. the Sticker
+ * Editor tab returning to the Stickers grid the way `keyboard.html`'s own
+ * editor's X button does: `panelTab='sticker'; buildClipboard();`).
+ *
+ * RECEIVING PUSHES ([ToolsHostCallbacks]): there is no `setCallbacks`
+ * method here — a tab that wants Kotlin→panel pushes (gif results, AI
+ * results, voice state, ink recognition, ...) simply implements
+ * [ToolsHostCallbacks] on the [View] its [ToolsTabFactory] returns.
+ * [NativeToolsPanel] itself implements [ToolsHostCallbacks] and forwards
+ * every call to `currentTabView as? ToolsHostCallbacks` — see that class's
+ * "ToolsHostCallbacks — forward to the current tab" section. A tab that
+ * doesn't implement the interface simply never receives pushes, which is
+ * the correct behaviour for, say, a Symbols or Dictionary tab that has no
+ * async result to receive.
+ */
+interface ToolsTabEnv {
+    val host: ToolsHost
+    val theme: SkinTheme
+    val scale: Float
+    /** Equivalent to the user tapping the panel's own Back pill. */
+    fun closePanel()
+    /** Jump straight to another tab id (still going through
+     *  [NativeToolsPanel.open], so an id with no registered factory still
+     *  degrades to the "coming soon" placeholder). */
+    fun switchTab(id: String)
+}
+
+/**
+ * A tab's installer: given the Android [Context], the [ToolsHost] to call
+ * for behaviour, and this tab's own [ToolsTabEnv], return the [View] this
+ * tab shows in the panel's body rect. Register one via
+ * [NativeToolsPanel.registerTab] — e.g.
+ * `NativeToolsPanel.registerTab("clip") { ctx, host, env -> ClipTabView(ctx, host, env) }`.
+ * Called exactly once per [NativeToolsPanel.open]/nav-tap that lands on
+ * this tab's id — a factory that wants to preserve state across tab
+ * switches (e.g. the GIF tab's search query) is responsible for its own
+ * persistence (a `ViewModel`-shaped holder, a static/companion cache, ...);
+ * this class does not cache tab views across a switch away and back.
+ */
+fun interface ToolsTabFactory {
+    fun create(context: Context, host: ToolsHost, env: ToolsTabEnv): View
+}
+
+/**
+ * WAVE D — THE TOOLS PANEL FRAME. Native port of `assets/keyboard.html`'s
+ * `.cpclip` overlay: `showClipboard`/`hideClipboard`/`buildClipboard`
+ * (HorizKeebService.kt-adjacent JS, ~11441-11650) and the CSS at
+ * ~1461-1577. Covers the ENTIRE key area at `(0,0,kbw,kbh)` in DESIGN UNITS
+ * (never dp — same convention as [PortraitLayout]/[NativeFunctionRow]),
+ * paints the black background and the bottom/side nav bar itself (Back pill
+ * + tab icons, per [ToolsNavLayout]'s geometry for whichever of the three
+ * `CFG.navBarLayout` shapes is active), and hosts exactly ONE child
+ * [View] — the current tab's own content — in the body rect.
+ *
+ * THIS CLASS DOES NOT KNOW WHAT ANY TAB DOES. Tabs are pluggable: a later
+ * wave calls [registerTab] once per tab id with a [ToolsTabFactory], and
+ * this panel instantiates + swaps the current tab's view on [open] / a nav
+ * tap. An id with no registered factory renders the exact `.cpclip-empty`
+ * placeholder text `keyboard.html` shows for a not-yet-built tab: "Coming
+ * to the native keyboard soon" — i.e. this class is *also* the thing that
+ * makes `HorizKeebService.nativeComingSoon()` obsolete, one tab at a time,
+ * as later waves call [registerTab].
+ *
+ * GEOMETRY: [setGeometry] pushes the same `kbw`/`kbh`/`scale` triple every
+ * other native surface uses ([PortraitLayout.KBW]=1637 design-unit width,
+ * `scale = viewWidthPx / kbw`). [setNav] pushes the user's
+ * `navBarLayout`/`navLabelMode`/`navFixedTabs` prefs (see
+ * `SettingsActivity`'s "Tools Panel Nav" screen / `KbConfig`). [setTheme]
+ * pushes the active [SkinTheme] — only [SkinTheme.glowColor] is used here
+ * (the panel's own accent), matching `--v` in the CSS.
+ */
+class NativeToolsPanel(
+    context: Context,
+    private val host: ToolsHost,
+) : ViewGroup(context), ToolsHostCallbacks {
+
+    /** One entry in the fixed tab catalogue this panel knows how to draw a
+     *  nav icon for — id/label/glyph only; BEHAVIOUR lives entirely in the
+     *  [ToolsTabFactory] a later wave registers under the same [id]. */
+    private data class NavTabSpec(
+        val id: String,
+        val label: String,
+        val iconRes: Int? = null,
+        val textIcon: String? = null,
+        val symGrid: Boolean = false,
+    )
+
+    companion object {
+        // ── tab registry ─────────────────────────────────────────────────
+        private val registry = LinkedHashMap<String, ToolsTabFactory>()
+
+        /** Register (or replace) the [ToolsTabFactory] for tab [id]. Call
+         *  once per tab, typically from that tab module's own init/install
+         *  function. An id with no registered factory falls back to the
+         *  "Coming to the native keyboard soon" placeholder — see the class
+         *  doc — so tabs may be registered incrementally, wave by wave,
+         *  with no coordination required between them. */
+        fun registerTab(id: String, factory: ToolsTabFactory) {
+            registry[id] = factory
+        }
+
+        /** Undo [registerTab] — mainly for tests that want a clean registry
+         *  between cases; a real tab is never expected to unregister itself
+         *  once installed. */
+        fun unregisterTab(id: String) {
+            registry.remove(id)
+        }
+
+        // ── the fixed NAV_TABS catalogue — mirrors keyboard.html's
+        // buildClipboard() NAV_TABS construction EXACTLY, including the
+        // splice points for 'ai'/'recover'/'float' (HorizKeebService.kt-
+        // adjacent JS ~11560-11575) — see [allTabs]. ──────────────────────
+        private val BASE_TABS = listOf(
+            NavTabSpec("clip", "Clipboard", iconRes = R.drawable.ic_fn_clip),
+            NavTabSpec("gif", "GIFs", textIcon = "GIF"),
+            NavTabSpec("sym", "Symbols", symGrid = true),
+        )
+        private val AI_TAB = NavTabSpec("ai", "AI", iconRes = R.drawable.ic_fn_ai)
+        private val MID_TABS = listOf(
+            NavTabSpec("xform", "Transform", textIcon = "Tt"),
+            NavTabSpec("macro", "Macros", textIcon = "●"), // ●
+            NavTabSpec("sticker", "Stickers", iconRes = R.drawable.ic_fn_sticker),
+            NavTabSpec("voice", "Voice", iconRes = R.drawable.ic_fn_mic),
+            NavTabSpec("sign", "Sign", iconRes = R.drawable.ic_fn_pen),
+            NavTabSpec("pwgen", "Generator", textIcon = "ID"),
+            NavTabSpec("define", "Dictionary", iconRes = R.drawable.ic_fn_book),
+        )
+        private val RECOVER_TAB = NavTabSpec("recover", "Recovery", textIcon = "Rec")
+        private val FLOAT_TAB = NavTabSpec("float", "Float", textIcon = "Flt")
+        private val HAND_TAB = NavTabSpec("hand", "One-handed", iconRes = R.drawable.ic_fn_hand)
+
+        /** `CFG.navFixedTabs`'s own fallback list (HorizKeebService.kt-
+         *  adjacent JS ~11622-11623) — used for the `hfixed` layout when the
+         *  host hasn't pushed an explicit user pick via [setNav]. */
+        val DEFAULT_FIXED_TABS: List<String> =
+            listOf("clip", "gif", "sym", "ai", "sticker", "voice", "sign")
+
+        /** Android's accessibility minimum / this task's own "≥48dp hit
+         *  targets" floor — used only to WARN-never-shrink the drawn nav
+         *  bar below it in [onMeasure]; the CSS-derived sizes
+         *  ([ToolsNavLayout.BAR_H] etc.) are already comfortably above this
+         *  on every phone width the keyboard ships on, same footnote as
+         *  [NativeFunctionRow.MIN_ROW_H_DP]. */
+        private const val MIN_TARGET_DP = 48f
+
+        // ── colours (from keyboard.html's CSS custom properties + literal
+        // rgba()s in the .cpclip-nav block, ~1461-1577) ────────────────────
+        private const val COLOR_TAB_DEFAULT = 0xFFF3F3F5.toInt() // .cpclip-navtab{color:#f3f3f5}
+        private val COLOR_DIM = Color.parseColor("#8E89A8")       // --dim
+        private val COLOR_SEAM = Color.argb(41, 255, 255, 255)    // rgba(255,255,255,.16) — .cpclip-navtab::before
+        private val COLOR_BORDER = Color.argb(26, 255, 255, 255)  // rgba(255,255,255,.10) — .cpclip-nav border
+        private val COLOR_REC_DOT = Color.parseColor("#FF6B6B")   // .rec-live dot
+    }
+
+    // ── geometry (design units + scale, pushed by the host) ──────────────
+    private var kbw = PortraitLayout.KBW
+    private var kbh = 0
+    private var scale = 1f
+
+    // ── nav prefs (pushed by the host) ────────────────────────────────────
+    private var navLayout = "hfixed"
+    private var navLabelMode = "both"
+    private var fixedTabsPref: List<String> = DEFAULT_FIXED_TABS
+
+    // ── theme (pushed by the host) ────────────────────────────────────────
+    private var theme = SkinTheme()
+
+    /** Ambient "still recording" signal on the Macros nav tab — mirrors
+     *  `.cpclip-navtab.rec-live` (CSS ~1494-1501). Purely cosmetic; the
+     *  actual recording state lives wherever a later wave's Macros tab
+     *  keeps it — this is just told to draw the dot. */
+    var macroRecording: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    /** Fired after [close] runs (nav Back tap or a direct call) — mirrors
+     *  `hideClipboard()`'s callers expecting the panel to then actually
+     *  disappear from the host's own view tree / restore focus. */
+    var onClosed: (() -> Unit)? = null
+
+    private var currentTabId: String = "clip"
+    private var currentTabView: View? = null
+
+    /** `true` exactly while this panel is the visible surface — mirrors
+     *  `.cpclip.show` (`clipPanelEl.classList.contains('show')`). */
+    val isOpen: Boolean get() = visibility == VISIBLE
+
+    private val d = resources.displayMetrics.density
+    private fun dp(v: Float): Float = v * d
+
+    // ── paints ─────────────────────────────────────────────────────────
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val seamPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+    private val textIconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+    }
+    private val iconCache = HashMap<Int, android.graphics.drawable.Drawable?>()
+
+    // ── touch ──────────────────────────────────────────────────────────
+    private var trackingPointerId = -1
+    private var downX = 0f
+    private var downY = 0f
+    private var downHit: Hit? = null
+
+    private sealed class Hit {
+        object Back : Hit()
+        data class Tab(val id: String) : Hit()
+    }
+
+    init {
+        isClickable = true
+        isFocusable = false
+        contentDescription = "Clackpad tools panel"
+        setWillNotDraw(false)
+        visibility = GONE
+        switchTabInternal(currentTabId)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Host API
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** Open the panel on tab [tab] (any id — one with no registered
+     *  [ToolsTabFactory] shows the "coming soon" placeholder). Mirrors
+     *  `panelTab=<tab>; showClipboard();` — every one of `keyboard.html`'s
+     *  `showXxx()` entry points (`showSymbols`, `showStickers`, `showSign`,
+     *  ...) is exactly that pattern. */
+    fun open(tab: String) {
+        switchTabInternal(tab)
+        if (visibility != VISIBLE) visibility = VISIBLE
+        requestLayout()
+        invalidate()
+    }
+
+    /** Hide the panel and fire [onClosed]. Mirrors `hideClipboard()` (the
+     *  Back-pill tap target) — this class doesn't reset per-tab ephemeral
+     *  state itself (that's each tab View's own `onDetachedFromWindow`
+     *  concern), matching how `hideClipboard()`'s own state resets
+     *  (`revealedClipIds`, `clipSearchQuery`, ...) live beside it rather
+     *  than inside a shared "panel closed" primitive. */
+    fun close() {
+        if (visibility == GONE) return
+        visibility = GONE
+        onClosed?.invoke()
+    }
+
+    /**
+     * Push this frame's geometry: [kbw] design-unit width (default
+     * [PortraitLayout.KBW]=1637, same canvas as everything else — a
+     * landscape/landport host would pass its own `LAND_KBW` here exactly
+     * like `sizeClipPanel()`'s `landPortActive?LAND_KBW:KBW` branch),
+     * [kbh] design-unit height (the live keyboard height — mirrors
+     * `sizeClipPanel()` re-validating against the REAL current host height
+     * on every open/rebuild, never a stale cached value), and [scale]
+     * (`= view width px / kbw`).
+     */
+    fun setGeometry(kbw: Int = PortraitLayout.KBW, kbh: Int, scale: Float) {
+        this.kbw = kbw
+        this.kbh = kbh
+        this.scale = scale
+        requestLayout()
+        invalidate()
+    }
+
+    /** Push the nav bar's shape: [layout] one of `"hfixed"|"hscroll"|
+     *  "vscroll"` (`CFG.navBarLayout`), [labelMode] one of `"both"|"icon"|
+     *  "text"` (`CFG.navLabelMode`), and [fixedTabs] the user's chosen 7
+     *  tabs for `hfixed` (`CFG.navFixedTabs`) — ignored for the other two
+     *  layouts, which always show every available tab (mirrors
+     *  `buildClipboard()`'s own `navLayout==='hfixed' ? chosen : NAV_TABS`
+     *  branch). An empty [fixedTabs] falls back to [DEFAULT_FIXED_TABS],
+     *  same as the JS. */
+    fun setNav(layout: String, labelMode: String, fixedTabs: List<String>) {
+        navLayout = layout
+        navLabelMode = labelMode
+        fixedTabsPref = fixedTabs
+        requestLayout()
+        invalidate()
+    }
+
+    /** Push the active skin — only [SkinTheme.glowColor] (`--v`) is
+     *  consulted here, for the Back pill fill and the active tab's tint. */
+    fun setTheme(theme: SkinTheme) {
+        this.theme = theme
+        invalidate()
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Tab catalogue (mirrors buildClipboard()'s NAV_TABS gating exactly)
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** Every tab currently ELIGIBLE to appear, in `keyboard.html`'s own
+     *  construction order — before `hfixed`'s user-picked subsetting.
+     *  Mirrors HorizKeebService.kt-adjacent JS ~11560-11575. */
+    private fun allTabs(caps: ToolsCapabilities): List<NavTabSpec> {
+        val out = ArrayList<NavTabSpec>(BASE_TABS.size + MID_TABS.size + 4)
+        out += BASE_TABS
+        if (!caps.privateMode) out += AI_TAB   // P2.1 — AI dropped entirely in Private Mode
+        out += MID_TABS
+        if (caps.canRecover) out += RECOVER_TAB
+        if (caps.canFloat) out += FLOAT_TAB
+        out += HAND_TAB
+        return out
+    }
+
+    /** The tabs actually drawn in the nav bar right now, in draw order —
+     *  `hfixed` subsets to [fixedTabsPref] (falling back to
+     *  [DEFAULT_FIXED_TABS] when empty, exactly like the JS), `hscroll`/
+     *  `vscroll` show [allTabs] in full. */
+    private fun visibleTabs(): List<NavTabSpec> {
+        val caps = host.capabilities
+        val eligible = allTabs(caps)
+        if (navLayout != "hfixed") return eligible
+        val byId = eligible.associateBy { it.id }
+        val chosen = fixedTabsPref.ifEmpty { DEFAULT_FIXED_TABS }
+        return chosen.mapNotNull { byId[it] }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Current tab lifecycle
+    // ─────────────────────────────────────────────────────────────────────
+
+    private fun switchTabInternal(id: String) {
+        currentTabId = id
+        currentTabView?.let { removeView(it) }
+        val factory = registry[id]
+        val view = factory?.create(context, host, TabEnv())
+            ?: emptyMessageView("Coming to the native keyboard soon")
+        currentTabView = view
+        addView(view)
+    }
+
+    private fun emptyMessageView(message: String): View = object : View(context) {
+        init { contentDescription = message }
+        override fun onDraw(canvas: Canvas) {
+            // .cpclip-empty (CSS ~1576-1577): centred, dim, 36-unit text,
+            // 40/70-unit vertical/horizontal padding, wraps.
+            val padH = 70f * scale
+            val padV = 40f * scale
+            val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_DIM
+                textSize = 36f * scale
+                textAlign = Paint.Align.CENTER
+            }
+            val availW = (width - 2 * padH).coerceAtLeast(1f).roundToInt()
+            val layout = StaticLayout.Builder
+                .obtain(message, 0, message.length, tp, availW)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setLineSpacing(0f, 1.42f) // line-height:1.42 (CSS ~1577)
+                .build()
+            val top = ((height - 2 * padV - layout.height) / 2f).coerceAtLeast(padV)
+            canvas.save()
+            canvas.translate(padH, top)
+            layout.draw(canvas)
+            canvas.restore()
+        }
+    }
+
+    private inner class TabEnv : ToolsTabEnv {
+        override val host: ToolsHost get() = this@NativeToolsPanel.host
+        override val theme: SkinTheme get() = this@NativeToolsPanel.theme
+        override val scale: Float get() = this@NativeToolsPanel.scale
+        override fun closePanel() = close()
+        override fun switchTab(id: String) = open(id)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // ToolsHostCallbacks — forward to the current tab if it implements it
+    // (class doc's "the panel implements ToolsHostCallbacks and forwards to
+    // the current tab" contract). A push for a tab that isn't current is
+    // dropped, never queued — see [ToolsHostCallbacks]'s own WIRING note.
+    // ─────────────────────────────────────────────────────────────────────
+
+    private inline fun forward(body: ToolsHostCallbacks.() -> Unit) {
+        (currentTabView as? ToolsHostCallbacks)?.body()
+    }
+
+    override fun onGifSearchResults(json: String) = forward { onGifSearchResults(json) }
+    override fun onGifSearchError(message: String) = forward { onGifSearchError(message) }
+    override fun onAiSupport(available: Boolean) = forward { onAiSupport(available) }
+    override fun onAiRewrite(text: String) = forward { onAiRewrite(text) }
+    override fun onAiError(message: String) = forward { onAiError(message) }
+    override fun onAiComplete(json: String) = forward { onAiComplete(json) }
+    override fun onInkResult(text: String) = forward { onInkResult(text) }
+    override fun onInkError(reason: String) = forward { onInkError(reason) }
+    override fun onVoiceState(state: String) = forward { onVoiceState(state) }
+    override fun onVoicePartial(text: String) = forward { onVoicePartial(text) }
+    override fun onVoiceRms(value: Float) = forward { onVoiceRms(value) }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Measurement + layout
+    // ─────────────────────────────────────────────────────────────────────
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = maxOf((kbh * scale).roundToInt(), dp(MIN_TARGET_DP).roundToInt())
+        setMeasuredDimension(w, h)
+        currentTabView?.let { child ->
+            val body = ToolsNavLayout.bodyBounds(kbw, kbh, navLayout)
+            child.measure(
+                MeasureSpec.makeMeasureSpec((body.w * scale).roundToInt().coerceAtLeast(0), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec((body.h * scale).roundToInt().coerceAtLeast(0), MeasureSpec.EXACTLY),
+            )
+        }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        currentTabView?.let { child ->
+            val body = ToolsNavLayout.bodyBounds(kbw, kbh, navLayout)
+            val x = (body.x * scale).roundToInt()
+            val y = (body.y * scale).roundToInt()
+            child.layout(x, y, x + (body.w * scale).roundToInt(), y + (body.h * scale).roundToInt())
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Drawing
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** Design-unit [ToolsNavLayout.NavRect] → already-scaled px [RectF]. */
+    private fun ToolsNavLayout.NavRect.px(): RectF =
+        RectF(x * scale, y * scale, right * scale, bottom * scale)
+
+    override fun onDraw(canvas: Canvas) {
+        // Whole panel: pure black (.cpclip{background:#000}).
+        canvas.drawColor(Color.BLACK)
+        drawNav(canvas)
+    }
+
+    private fun drawNav(canvas: Canvas) {
+        val tabs = visibleTabs()
+        val tabIds = tabs.map { it.id }
+        val navPx = ToolsNavLayout.navBounds(kbw, kbh, navLayout).px()
+        val backPx = ToolsNavLayout.backRect(kbw, kbh, navLayout).px()
+        val tabRectsPx = ToolsNavLayout.tabRects(kbw, kbh, navLayout, tabIds).map { it.px() }
+
+        // Nav border: top hairline (bottom-bar layouts) or right hairline (vscroll).
+        borderPaint.color = COLOR_BORDER
+        if (navLayout == "vscroll") {
+            canvas.drawRect(navPx.right - 1f * scale, navPx.top, navPx.right, navPx.bottom, borderPaint)
+        } else {
+            canvas.drawRect(navPx.left, navPx.top, navPx.right, navPx.top + 1f * scale, borderPaint)
+        }
+
+        // Seams: before every tab in the bottom-bar layouts (Back is a
+        // separate sibling, so even tab index 0 is not :first-child — see
+        // the CSS comment cited in ToolsNavLayout's own doc); before every
+        // tab EXCEPT the first in vscroll (there, Back lives outside the
+        // scrollable list, so tab 0 genuinely is :first-child).
+        val suppressFirstSeam = navLayout == "vscroll"
+
+        // vscroll's tab list is `.cpclip-navlist{flex:1;overflow-y:auto}` —
+        // a SCROLLABLE column that stops above the pinned Back pill, so a
+        // tab list too long to fit is clipped there in the real CSS rather
+        // than drawn straight through/behind Back. Mirror that clip here
+        // (rather than just drawing Back on top last, which would leave a
+        // tab's tail visible in the gap above it) — bottom-bar layouts have
+        // no such list/pill overlap to begin with, so they draw unclipped.
+        if (navLayout == "vscroll") {
+            // `.cpclip-navlist{flex:1}` stops above Back's OWN top margin,
+            // not at Back's box edge — i.e. the clip boundary is
+            // `backPx.top - VSCROLL_BACK_MARGIN_V`, leaving a plain black
+            // gap between a clipped tab and the pinned pill, exactly like
+            // the CSS (verified against the Playwright reference render:
+            // the real `.cpclip-navlist` shows no sliver of a clipped
+            // label's text in that gap).
+            canvas.save()
+            canvas.clipRect(navPx.left, navPx.top, navPx.right, backPx.top - ToolsNavLayout.VSCROLL_BACK_MARGIN_V * scale)
+        }
+        for ((i, r) in tabRectsPx.withIndex()) {
+            if (i == 0 && suppressFirstSeam) continue
+            drawSeam(canvas, r)
+        }
+        for ((i, spec) in tabs.withIndex()) {
+            drawTab(canvas, spec, tabRectsPx.getOrNull(i) ?: continue)
+        }
+        if (navLayout == "vscroll") canvas.restore()
+
+        drawBack(canvas, backPx)
+    }
+
+    private fun drawSeam(canvas: Canvas, r: RectF) {
+        seamPaint.color = COLOR_SEAM
+        if (navLayout == "vscroll") {
+            // Horizontal hairline at the tab's TOP edge, inset 24 units each side
+            // (.cpclip-nav.vscroll .cpclip-navtab::before, CSS ~1567-1568).
+            val inset = 24f * scale
+            canvas.drawRect(r.left + inset, r.top - 1f * scale / 2f, r.right - inset, r.top + 1f * scale / 2f, seamPaint)
+        } else {
+            // Vertical hairline at the tab's LEFT edge, 63 units tall, centred (CSS ~1489-1490).
+            val w = 3f * scale
+            val h = 63f * scale
+            val cy = r.centerY()
+            canvas.drawRect(r.left - w / 2f, cy - h / 2f, r.left + w / 2f, cy + h / 2f, seamPaint)
+        }
+    }
+
+    private fun drawTab(canvas: Canvas, spec: NavTabSpec, r: RectF) {
+        val active = spec.id == currentTabId
+        val color = if (active) theme.glowColor else COLOR_TAB_DEFAULT
+
+        // .cpnav-ic is a fixed 92-unit-tall box, vertically centred with the
+        // label below it (gap 20 units) — CSS ~1481-1511.
+        val iconBoxH = 92f * scale
+        val gap = 20f * scale
+        val labelH = if (navLabelMode == "icon") 0f else 40f * scale // ~34px text + a little leading
+        val showIcon = navLabelMode != "text"
+        val showLabel = navLabelMode != "icon"
+        val contentH = (if (showIcon) iconBoxH else 0f) + (if (showIcon && showLabel) gap else 0f) + (if (showLabel) labelH else 0f)
+        var cy = r.centerY() - contentH / 2f
+
+        if (showIcon) {
+            val iconCenterY = cy + iconBoxH / 2f
+            when {
+                spec.iconRes != null -> drawIconRes(canvas, spec.iconRes, r.centerX(), iconCenterY, 90f * scale, color)
+                spec.symGrid -> drawSymGrid(canvas, r.centerX(), iconCenterY, color)
+                spec.textIcon != null -> {
+                    textIconPaint.color = color
+                    textIconPaint.textSize = 38f * scale
+                    drawCenteredBaseline(canvas, spec.textIcon, r.centerX(), iconCenterY, textIconPaint)
+                }
+            }
+            if (spec.id == "macro" && macroRecording) drawRecDot(canvas, r.centerX() + 45f * scale, iconCenterY - 46f * scale)
+            cy = iconCenterY + iconBoxH / 2f + gap
+        }
+        if (showLabel) {
+            labelPaint.color = color
+            labelPaint.textSize = 34f * scale
+            drawCenteredBaseline(canvas, spec.label, r.centerX(), cy + labelH / 2f, labelPaint)
+        }
+    }
+
+    /** `.cpnav-sym` (CSS ~1512-1513): a 2×2 grid of small glyphs standing
+     *  in for the Symbols tab's HTML grid (`⊤ ♪ & %`, keyboard.html
+     *  ~10016). */
+    private fun drawSymGrid(canvas: Canvas, cx: Float, cy: Float, color: Int) {
+        textIconPaint.color = color
+        textIconPaint.textSize = 40f * scale
+        val gx = 22f * scale
+        val gy = 20f * scale
+        val glyphs = arrayOf("⊤" to (-gx to -gy), "♪" to (gx to -gy), "&" to (-gx to gy), "%" to (gx to gy))
+        for ((g, off) in glyphs) drawCenteredBaseline(canvas, g, cx + off.first, cy + off.second, textIconPaint)
+    }
+
+    private fun drawRecDot(canvas: Canvas, cx: Float, cy: Float) {
+        fillPaint.color = COLOR_REC_DOT
+        canvas.drawCircle(cx, cy, 8f * scale, fillPaint)
+    }
+
+    private fun drawBack(canvas: Canvas, r: RectF) {
+        // .cpclip-done (CSS ~1526-1531): filled accent rounded rect, white
+        // icon + label, 10-unit gap between them.
+        fillPaint.color = theme.glowColor
+        val radius = 24f * scale
+        canvas.drawRoundRect(r, radius, radius, fillPaint)
+
+        val showIcon = navLabelMode != "text"
+        val showLabel = navLabelMode != "icon"
+        val iconSize = 62f * scale
+        val gap = 10f * scale
+        val labelH = if (showLabel) 41f * scale else 0f
+        val contentH = (if (showIcon) iconSize else 0f) + (if (showIcon && showLabel) gap else 0f) + labelH
+        var y = r.centerY() - contentH / 2f
+        if (showIcon) {
+            drawIconRes(canvas, R.drawable.ic_tools_back, r.centerX(), y + iconSize / 2f, iconSize, Color.WHITE)
+            y += iconSize + gap
+        }
+        if (showLabel) {
+            labelPaint.color = Color.WHITE
+            labelPaint.textSize = 34f * scale
+            labelPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            drawCenteredBaseline(canvas, "Back", r.centerX(), y + labelH / 2f, labelPaint)
+            labelPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        }
+    }
+
+    private fun drawIconRes(canvas: Canvas, resId: Int, cx: Float, cy: Float, sizePx: Float, color: Int) {
+        val dw = iconCache.getOrPut(resId) { ContextCompat.getDrawable(context, resId) } ?: return
+        val half = sizePx / 2f
+        dw.setTint(color)
+        dw.setBounds((cx - half).toInt(), (cy - half).toInt(), (cx + half).toInt(), (cy + half).toInt())
+        dw.draw(canvas)
+    }
+
+    private fun drawCenteredBaseline(canvas: Canvas, text: String, cx: Float, cy: Float, p: Paint) {
+        val fm = p.fontMetrics
+        val y = cy - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(text, cx, y, p)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Touch — tap Back to close, tap a tab to switch. One tracked pointer,
+    // same discipline as NativeFunctionRow: a move past the slop cancels
+    // the press without firing anything.
+    // ─────────────────────────────────────────────────────────────────────
+
+    private fun hitTest(x: Float, y: Float): Hit? {
+        val tabs = visibleTabs()
+        val tabIds = tabs.map { it.id }
+        val backPx = ToolsNavLayout.backRect(kbw, kbh, navLayout).px()
+        if (backPx.contains(x, y)) return Hit.Back
+        val tabRectsPx = ToolsNavLayout.tabRects(kbw, kbh, navLayout, tabIds).map { it.px() }
+        for ((i, r) in tabRectsPx.withIndex()) {
+            if (r.contains(x, y)) return Hit.Tab(tabIds[i])
+        }
+        return null
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                trackingPointerId = event.getPointerId(0)
+                downX = event.x
+                downY = event.y
+                downHit = hitTest(downX, downY)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (trackingPointerId < 0) return true
+                val idx = event.findPointerIndex(trackingPointerId)
+                if (idx < 0) return true
+                val x = event.getX(idx)
+                val y = event.getY(idx)
+                if (abs(x - downX) > dp(16f) || abs(y - downY) > dp(16f)) downHit = null
+            }
+            MotionEvent.ACTION_UP -> {
+                if (trackingPointerId < 0) { reset(); return true }
+                val idx = event.findPointerIndex(trackingPointerId)
+                if (idx < 0) { reset(); return true }
+                val x = event.getX(idx)
+                val y = event.getY(idx)
+                val hit = downHit
+                if (hit != null && hit == hitTest(x, y)) {
+                    when (hit) {
+                        Hit.Back -> close()
+                        is Hit.Tab -> if (hit.id != currentTabId) open(hit.id) else Unit
+                    }
+                }
+                reset()
+            }
+            MotionEvent.ACTION_CANCEL -> reset()
+        }
+        return true
+    }
+
+    private fun reset() {
+        trackingPointerId = -1
+        downHit = null
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Accessibility — one virtual node per nav tab + Back, each carrying
+    // the tab's own label as its contentDescription (task requirement:
+    // "a11y contentDescription per tab"). The panel draws its nav bar
+    // straight onto a Canvas with no per-tab child Views to hang a real
+    // contentDescription off, so — same technique any custom-drawn tab bar
+    // uses — this exposes virtual nodes through an AccessibilityNodeProvider
+    // instead of adding invisible child Views.
+    // ─────────────────────────────────────────────────────────────────────
+
+    private var nodeProvider: ToolsPanelNodeProvider? = null
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider {
+        return nodeProvider ?: ToolsPanelNodeProvider().also { nodeProvider = it }
+    }
+
+    private inner class ToolsPanelNodeProvider : AccessibilityNodeProvider() {
+        private val hostId = View.NO_ID // the ROOT virtual id is this view itself
+
+        /** Virtual ids: 0 = Back, 1..N = the currently visible tabs, in order. */
+        private fun virtualIds(): List<Pair<Int, String>> {
+            val out = ArrayList<Pair<Int, String>>()
+            out += 0 to "Back"
+            visibleTabs().forEachIndexed { i, spec -> out += (i + 1) to spec.label }
+            return out
+        }
+
+        private fun rectFor(virtualId: Int): RectF? {
+            if (virtualId == 0) return ToolsNavLayout.backRect(kbw, kbh, navLayout).px()
+            val tabs = visibleTabs()
+            val idx = virtualId - 1
+            if (idx !in tabs.indices) return null
+            val ids = tabs.map { it.id }
+            return ToolsNavLayout.tabRects(kbw, kbh, navLayout, ids).getOrNull(idx)?.px()
+        }
+
+        override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
+            if (virtualViewId == View.NO_ID) {
+                // The root node: this View itself, with every tab + Back as children.
+                val info = AccessibilityNodeInfo.obtain(this@NativeToolsPanel)
+                for ((id, _) in virtualIds()) info.addChild(this@NativeToolsPanel, id)
+                return info
+            }
+            val (_, label) = virtualIds().find { it.first == virtualViewId } ?: return null
+            val rectPx = rectFor(virtualViewId) ?: return null
+            val info = AccessibilityNodeInfo.obtain(this@NativeToolsPanel, virtualViewId)
+            info.contentDescription = label
+            info.className = View::class.java.name
+            info.isClickable = true
+            info.isEnabled = true
+            val boundsInParent = Rect(
+                rectPx.left.roundToInt(), rectPx.top.roundToInt(),
+                rectPx.right.roundToInt(), rectPx.bottom.roundToInt(),
+            )
+            info.setBoundsInParent(boundsInParent)
+            val loc = IntArray(2)
+            this@NativeToolsPanel.getLocationOnScreen(loc)
+            info.setBoundsInScreen(
+                Rect(
+                    loc[0] + boundsInParent.left, loc[1] + boundsInParent.top,
+                    loc[0] + boundsInParent.right, loc[1] + boundsInParent.bottom,
+                ),
+            )
+            info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
+            return info
+        }
+
+        override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
+            if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
+            if (virtualViewId == 0) { close(); return true }
+            val idx = virtualViewId - 1
+            val tabs = visibleTabs()
+            if (idx !in tabs.indices) return false
+            val id = tabs[idx].id
+            if (id != currentTabId) open(id)
+            sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
+            return true
+        }
+    }
+}
