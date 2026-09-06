@@ -4,8 +4,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
@@ -123,6 +126,21 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val CLICKBOX_BORDER = Color.argb(20, 255, 255, 255)
         val CLICKBTN_TEXT = Color.argb(128, 255, 255, 255)
         val DIVIDER_COLOR = Color.argb(15, 255, 255, 255)
+
+        /** `.lport-cv.candy/.jelly/.holo .lport-lip,.lport-fret,.lport-bezel
+         *  {background:none;box-shadow:none}` — same "one flat backplate,
+         *  no dividing bars" set as [PortraitLayout]'s own (private)
+         *  `fretsOn()`/`NO_FRET_STYLES`; duplicated here rather than exposed
+         *  there, per the house rule against editing that file. jellybean/
+         *  blocky/stone carry the identical override in the CSS even though
+         *  this task never renders them. */
+        val NO_FRET_STYLES = setOf("candy", "jelly", "jellybean", "blocky", "holo", "stone")
+
+        /** `.lport-tpad{background:...,linear-gradient(175deg,#1e1e28,#0c0c14);
+         *  border:1.5px solid rgba(255,255,255,.16)}` — see [drawTrackpadArt]. */
+        val TPAD_TOP = 0xFF1E1E28.toInt()
+        val TPAD_BOTTOM = 0xFF0C0C14.toInt()
+        val TPAD_BORDER = Color.argb(41, 255, 255, 255)
     }
 
     // ── live state ──────────────────────────────────────────────────────
@@ -487,12 +505,29 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      * pipeline, so painting it there would leave the pad's own background
      * covering the label every frame.
      */
+    /**
+     * Repaints the SQUARE pad's own background+border on top of the mounted
+     * [trackpad] child, then the "TRACKPAD" caption — both AFTER
+     * `super.dispatchDraw` (children draw after [onDraw] in View's own
+     * pipeline, so painting either in [onDraw] would sit UNDER the pad and
+     * never be seen). [NativeTrackpad]'s own idle-state art (portrait's
+     * `#1c1c26`→`#0a0a12` card plus visible ~2.5%-white scan-lines, no
+     * accompanying border) reads noticeably lighter/streakier than
+     * `.lport-tpad`'s own near-black `#1e1e28`→`#0c0c14` card with its own
+     * border — see [drawTrackpadArt]. TRADE-OFF, noted honestly: this opaque
+     * repaint also covers [NativeTrackpad]'s live drag-bloom dot-grid
+     * feedback once a finger is down, since there is no API to reshape that
+     * View's own chrome from outside it (house rules forbid editing
+     * NativeTrackpad.kt) — the round trackball ([tp.isBall]) is untouched,
+     * since it already matches the reference closely.
+     */
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
         val tp = geometry.trackpad ?: return
         if (tp.isBall) return
         canvas.save()
         canvas.scale(scale, scale)
+        drawTrackpadArt(canvas, tp.rest)
         trackpadLabelPaint.textSize = 24f
         val r = tp.rest
         val fm = trackpadLabelPaint.fontMetrics
@@ -501,19 +536,61 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         canvas.restore()
     }
 
+    /**
+     * `.lport-tpad{border-radius:26px;background:linear-gradient(var(--key-
+     * tint),var(--key-tint)),radial-gradient(ellipse 88% 56% at 50% 38%,
+     * rgba(255,255,255,.08),transparent 65%),repeating-linear-gradient(0deg,
+     * rgba(255,255,255,.018) 0 1px,transparent 1px 4px),repeating-linear-
+     * gradient(90deg,rgba(255,255,255,.013) 0 1px,transparent 1px 4px),
+     * linear-gradient(175deg,#1e1e28,#0c0c14);border:1.5px solid
+     * rgba(255,255,255,.16)}` — the near-black card + very faint texture the
+     * reference shows, painted flat (the two `repeating-linear-gradient`
+     * hairline layers are ≤1.8%/1.3% white alpha — invisible at screenshot
+     * fidelity, so they're skipped rather than drawn as noise) plus a soft
+     * radial highlight for the one texture layer that IS visible.
+     */
+    private fun drawTrackpadArt(canvas: Canvas, r: LRect) {
+        val radius = 26f
+        val rect = RectF(r.x, r.y, r.right, r.bottom)
+        fillPaint.shader = LinearGradient(r.x, r.y, r.x, r.bottom, TPAD_TOP, TPAD_BOTTOM, Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(rect, radius, radius, fillPaint)
+        fillPaint.shader = RadialGradient(
+            r.x + r.w * 0.5f, r.y + r.h * 0.38f, r.w * 0.5f,
+            intArrayOf(Color.argb(20, 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP,
+        )
+        canvas.drawRoundRect(rect, radius, radius, fillPaint)
+        fillPaint.shader = null
+        val tint = SkinTokens.case(theme.colorway).keyTint
+        if ((tint ushr 24) != 0) { fillPaint.color = tint; canvas.drawRoundRect(rect, radius, radius, fillPaint) }
+        strokePaint.shader = null
+        strokePaint.color = TPAD_BORDER
+        strokePaint.strokeWidth = 1.5f
+        canvas.drawRoundRect(rect, radius, radius, strokePaint)
+        strokePaint.strokeWidth = 2f // restore — every other border drawn with [strokePaint] wants the default.
+    }
+
     private fun drawChrome(canvas: Canvas, g: LandportGeometry, caseTokens: CaseTokens) {
-        val fretTokens = SkinTokens.fret(theme.fretColorway)
-        for (r in g.lipRects) {
-            val rect = RectF(r.x, r.y, r.right, r.bottom)
-            canvas.drawRect(rect, SkinShaders.paintFor(rect, caseTokens.lip, fillPaint))
-        }
-        for (r in g.bezelRects) {
-            val rect = RectF(r.x, r.y, r.right, r.bottom)
-            canvas.drawRect(rect, SkinShaders.paintFor(rect, caseTokens.bezel, fillPaint))
-        }
-        for (r in g.fretRects) {
-            val rect = RectF(r.x, r.y, r.right, r.bottom)
-            canvas.drawRect(rect, SkinShaders.paintFor(rect, fretTokens.fretBg, fillPaint))
+        // `.lport-cv.candy/.jelly/.jellybean/.blocky/.holo/.stone
+        // .lport-lip,.lport-fret,.lport-bezel{background:none;box-shadow:none}`
+        // — these key styles read as one flat backplate with NO dividing
+        // bars at all (see [NO_FRET_STYLES]); every other style (soft/sharp/
+        // angled) keeps the real lip/fret/bezel bars, unconditionally
+        // (unlike portrait, landport always BUILDS these elements — see
+        // LandportGeometry's own doc — only their CSS visibility differs).
+        if (theme.keyStyle !in NO_FRET_STYLES) {
+            val fretTokens = SkinTokens.fret(theme.fretColorway)
+            for (r in g.lipRects) {
+                val rect = RectF(r.x, r.y, r.right, r.bottom)
+                canvas.drawRect(rect, SkinShaders.paintFor(rect, caseTokens.lip, fillPaint))
+            }
+            for (r in g.bezelRects) {
+                val rect = RectF(r.x, r.y, r.right, r.bottom)
+                canvas.drawRect(rect, SkinShaders.paintFor(rect, caseTokens.bezel, fillPaint))
+            }
+            for (r in g.fretRects) {
+                val rect = RectF(r.x, r.y, r.right, r.bottom)
+                canvas.drawRect(rect, SkinShaders.paintFor(rect, fretTokens.fretBg, fillPaint))
+            }
         }
         g.centerPanelRect?.let {
             fillPaint.shader = null
