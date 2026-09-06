@@ -4,11 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.RadialGradient
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
@@ -135,12 +132,6 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
          *  blocky/stone carry the identical override in the CSS even though
          *  this task never renders them. */
         val NO_FRET_STYLES = setOf("candy", "jelly", "jellybean", "blocky", "holo", "stone")
-
-        /** `.lport-tpad{background:...,linear-gradient(175deg,#1e1e28,#0c0c14);
-         *  border:1.5px solid rgba(255,255,255,.16)}` — see [drawTrackpadArt]. */
-        val TPAD_TOP = 0xFF1E1E28.toInt()
-        val TPAD_BOTTOM = 0xFF0C0C14.toInt()
-        val TPAD_BORDER = Color.argb(41, 255, 255, 255)
     }
 
     // ── live state ──────────────────────────────────────────────────────
@@ -198,14 +189,6 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
     }
-    /** `.lport-tplabel` — the dim "TRACKPAD" caption under the square pad
-     *  (never shown under the round trackball). See [dispatchDraw]. */
-    private val trackpadLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        color = Color.argb(87, 255, 255, 255) // rgba(255,255,255,.34)
-        letterSpacing = 0.22f
-    }
-
     // ── mounted child: the pad/orb (see the class doc's KNOWN GAPS) ───────
     private val trackpad = NativeTrackpad(context)
 
@@ -254,14 +237,13 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         )
 
         // `mkLPKey`'s landport pad never carries the portrait pad's edit-mode
-        // badge (that paperclip icon is `bbedit-badge`-only, a PORTRAIT
-        // concept — see keyboard.html's own attachOrb, never attachLandPad).
-        // NativeTrackpad reads its own "edit_icon" pref to decide whether to
-        // draw/hit-test that badge at all — override just that one key
-        // through the SAME real prefs object (never touching the persisted
-        // value: portrait still gets its own honest pref) so this shared
-        // widget renders true to landport's own look.
-        trackpad.applyPrefs(NoEditBadgePrefs(p))
+        // badge, and paints `.lport-tpad`'s own near-black card/border
+        // instead of the portrait one — [PadChrome.LANDPORT] tells the
+        // shared [NativeTrackpad] to draw itself that way (its own doc has
+        // the full CSS mapping); [updateGeometry] pushes the matching
+        // `24*scale` caption size once [scale] is known.
+        trackpad.padChrome = PadChrome.LANDPORT
+        trackpad.applyPrefs(p)
         relayout()
     }
 
@@ -281,6 +263,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // scaleLandPort() never clamps either, it only fits the width.
         scale = if (cw > 0) cw / LandportLayout.LW.toFloat() else 1f
         keycapPainter.setScale(scale)
+        // `.lport-tplabel{font-size:24px}` is a design-canvas px value — see
+        // NativeTrackpad.landportCaptionSizePx's own doc for why this view
+        // (the one that actually knows [scale]) computes it, not the pad.
+        trackpad.landportCaptionSizePx = 24f * scale
     }
 
     fun onFieldStart() {
@@ -491,82 +477,6 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         drawModetogAndClusters(canvas, g)
         drawSuggestionStrip(canvas, g)
         canvas.restore()
-    }
-
-    /**
-     * `.lport-tplabel{position:absolute;left:0;bottom:14px;width:100%;
-     * text-align:center;font-size:24px;letter-spacing:.22em;
-     * color:rgba(255,255,255,.34);text-transform:uppercase}` — only the
-     * SQUARE pad gets this (`lpTpad.innerHTML='<div class="lport-tpad-
-     * glow"></div><div class="lport-tplabel">Trackpad</div>'` — the
-     * `isTrackball` branch never adds one). Must be painted in
-     * [dispatchDraw], AFTER `super.dispatchDraw` draws the mounted
-     * [trackpad] child — [onDraw] runs BEFORE children in View's own draw
-     * pipeline, so painting it there would leave the pad's own background
-     * covering the label every frame.
-     */
-    /**
-     * Repaints the SQUARE pad's own background+border on top of the mounted
-     * [trackpad] child, then the "TRACKPAD" caption — both AFTER
-     * `super.dispatchDraw` (children draw after [onDraw] in View's own
-     * pipeline, so painting either in [onDraw] would sit UNDER the pad and
-     * never be seen). [NativeTrackpad]'s own idle-state art (portrait's
-     * `#1c1c26`→`#0a0a12` card plus visible ~2.5%-white scan-lines, no
-     * accompanying border) reads noticeably lighter/streakier than
-     * `.lport-tpad`'s own near-black `#1e1e28`→`#0c0c14` card with its own
-     * border — see [drawTrackpadArt]. TRADE-OFF, noted honestly: this opaque
-     * repaint also covers [NativeTrackpad]'s live drag-bloom dot-grid
-     * feedback once a finger is down, since there is no API to reshape that
-     * View's own chrome from outside it (house rules forbid editing
-     * NativeTrackpad.kt) — the round trackball ([tp.isBall]) is untouched,
-     * since it already matches the reference closely.
-     */
-    override fun dispatchDraw(canvas: Canvas) {
-        super.dispatchDraw(canvas)
-        val tp = geometry.trackpad ?: return
-        if (tp.isBall) return
-        canvas.save()
-        canvas.scale(scale, scale)
-        drawTrackpadArt(canvas, tp.rest)
-        trackpadLabelPaint.textSize = 24f
-        val r = tp.rest
-        val fm = trackpadLabelPaint.fontMetrics
-        val y = r.bottom - 14f - fm.descent
-        canvas.drawText("TRACKPAD", (r.x + r.right) / 2f, y, trackpadLabelPaint)
-        canvas.restore()
-    }
-
-    /**
-     * `.lport-tpad{border-radius:26px;background:linear-gradient(var(--key-
-     * tint),var(--key-tint)),radial-gradient(ellipse 88% 56% at 50% 38%,
-     * rgba(255,255,255,.08),transparent 65%),repeating-linear-gradient(0deg,
-     * rgba(255,255,255,.018) 0 1px,transparent 1px 4px),repeating-linear-
-     * gradient(90deg,rgba(255,255,255,.013) 0 1px,transparent 1px 4px),
-     * linear-gradient(175deg,#1e1e28,#0c0c14);border:1.5px solid
-     * rgba(255,255,255,.16)}` — the near-black card + very faint texture the
-     * reference shows, painted flat (the two `repeating-linear-gradient`
-     * hairline layers are ≤1.8%/1.3% white alpha — invisible at screenshot
-     * fidelity, so they're skipped rather than drawn as noise) plus a soft
-     * radial highlight for the one texture layer that IS visible.
-     */
-    private fun drawTrackpadArt(canvas: Canvas, r: LRect) {
-        val radius = 26f
-        val rect = RectF(r.x, r.y, r.right, r.bottom)
-        fillPaint.shader = LinearGradient(r.x, r.y, r.x, r.bottom, TPAD_TOP, TPAD_BOTTOM, Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(rect, radius, radius, fillPaint)
-        fillPaint.shader = RadialGradient(
-            r.x + r.w * 0.5f, r.y + r.h * 0.38f, r.w * 0.5f,
-            intArrayOf(Color.argb(20, 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP,
-        )
-        canvas.drawRoundRect(rect, radius, radius, fillPaint)
-        fillPaint.shader = null
-        val tint = SkinTokens.case(theme.colorway).keyTint
-        if ((tint ushr 24) != 0) { fillPaint.color = tint; canvas.drawRoundRect(rect, radius, radius, fillPaint) }
-        strokePaint.shader = null
-        strokePaint.color = TPAD_BORDER
-        strokePaint.strokeWidth = 1.5f
-        canvas.drawRoundRect(rect, radius, radius, strokePaint)
-        strokePaint.strokeWidth = 2f // restore — every other border drawn with [strokePaint] wants the default.
     }
 
     private fun drawChrome(canvas: Canvas, g: LandportGeometry, caseTokens: CaseTokens) {
@@ -1087,16 +997,4 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
         applyPrefs(context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE))
     }
-}
-
-/**
- * Delegates every read to [base] except `"edit_icon"`, which always answers
- * `false` — see [NativeLandscapeKeyboardView.applyPrefs]'s own doc for why.
- * A read-through view, never written back: [edit] simply forwards to
- * [base]'s own editor, so nothing this view does can ever persist the
- * override into the user's real prefs.
- */
-private class NoEditBadgePrefs(private val base: SharedPreferences) : SharedPreferences by base {
-    override fun getBoolean(key: String?, defValue: Boolean): Boolean =
-        if (key == "edit_icon") false else base.getBoolean(key, defValue)
 }

@@ -118,6 +118,18 @@ interface NativeEditOverlayListener {
 }
 
 /**
+ * Which surface [NativeTrackpad] paints under the shared bloom/engage-glow
+ * logic (see [NativeTrackpad.padChrome]): [PORTRAIT] is `.cporbpad`'s own
+ * look (the default, unchanged — dark gradient card, optional pad_tint/
+ * cursor_color wash, faint scan-lines, an edit badge); [LANDPORT] is
+ * `assets/keyboard.html`'s `.lport-tpad` (near-black `#1e1e28`→`#0c0c14`
+ * card, a faint radial highlight, NO scan-lines, NO edit badge, plus the
+ * dim "TRACKPAD" caption `mkLPKey`'s own square-pad branch adds) — see
+ * [NativeLandscapeKeyboardView], the only caller that ever sets it.
+ */
+enum class PadChrome { PORTRAIT, LANDPORT }
+
+/**
  * Stage C's cursor control: a Canvas-drawn, WebView-free twin of
  * keyboard.html's `.cporbpad` (the optical trackpad, `attachOrb` +
  * `.cporbpad`/`.bbedit-badge` CSS ~2683-2731) and `.cporb` (the trackball
@@ -151,6 +163,24 @@ class NativeTrackpad @JvmOverloads constructor(
 
     var listener: NativeTrackpadListener? = null
 
+    /** [PadChrome.PORTRAIT] (default — unchanged) or [PadChrome.LANDPORT] —
+     *  see that enum's own doc. Never read from prefs; the embedding view
+     *  sets it explicitly (this is presentation the HOST chose, not a user
+     *  setting of the pad's own). */
+    var padChrome: PadChrome = PadChrome.PORTRAIT
+        set(value) { field = value; invalidate() }
+
+    /** The "TRACKPAD" caption's font size in PX, for [PadChrome.LANDPORT]
+     *  only — `.lport-tplabel{font-size:24px}` is a DESIGN-CANVAS px value
+     *  (24 of the landport board's 3200), not a device-dp one, and this View
+     *  has no notion of that canvas's own `scale` itself (everything else it
+     *  draws is sized off [dp], real device density) — so the embedding view
+     *  computes `24f * scale` and pushes it in, the same way it pushes any
+     *  other geometry into a mounted child. Meaningless under
+     *  [PadChrome.PORTRAIT]. */
+    var landportCaptionSizePx: Float = 24f
+        set(value) { field = value; invalidate() }
+
     private val d = resources.displayMetrics.density
     private fun dp(v: Float): Float = v * d
 
@@ -180,6 +210,12 @@ class NativeTrackpad @JvmOverloads constructor(
     private var padAccel: Float = 0.5f
     private var padSelectGestures = true
     private var editIconOn = true
+    /** `mkLPKey`'s landport pad never carries the portrait pad's edit-mode
+     *  badge at all (that paperclip icon is a PORTRAIT-only concept — see
+     *  `attachOrb`'s own `.bbedit-badge`, never `attachLandPad`) — gate the
+     *  pref on the chrome too, rather than making every caller override
+     *  "edit_icon" itself just to embed this View in landport. */
+    private val badgeShown: Boolean get() = editIconOn && padChrome == PadChrome.PORTRAIT
     private var glowColor: Int = Color.parseColor("#8E7BFF")   // glow_color, keyboard.html's --v/--vs
     private var keyStyle: String = "soft"                      // key_style, gates discreet holo below
     private var holoTpadDiscreet = false
@@ -342,7 +378,7 @@ class NativeTrackpad @JvmOverloads constructor(
 
     private fun handleDown(e: MotionEvent) {
         val x = e.x; val y = e.y
-        if (editIconOn && badgeRect.contains(x, y)) {
+        if (badgeShown && badgeRect.contains(x, y)) {
             badgeDown = true
             invalidate()
             return
@@ -593,7 +629,7 @@ class NativeTrackpad @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         if (width <= 0 || height <= 0) return
         if (portCursor == "orb") drawOrb(canvas) else drawPad(canvas)
-        if (editIconOn) drawBadge(canvas)
+        if (badgeShown) drawBadge(canvas)
     }
 
     /** `--tpad-ring`: `rgba(pr,.85)` when a custom cursor_ring/pad_tint colour
@@ -615,46 +651,51 @@ class NativeTrackpad @JvmOverloads constructor(
     private fun drawPad(canvas: Canvas) {
         val r = padRect
         val radius = dp(14f)
-        val discreet = discreetHolo()
+        val landport = padChrome == PadChrome.LANDPORT
+        val discreet = !landport && discreetHolo()
         canvas.save()
         clipPath.reset()
         clipPath.addRoundRect(r, radius, radius, Path.Direction.CW)
         canvas.clipPath(clipPath)
 
-        if (discreet) {
-            // keyboard.html:296-320 — the pad fades into the case entirely: an
-            // 8px-pitch hairline grid on BOTH axes, no dark base fill, no tint,
-            // no inset shadow (this rule is a full `background`/`box-shadow`
-            // override, not a `--tpad-tint` tweak — see that comment block for
-            // why `.cptpad` was the wrong, dead selector this bug hid behind).
-            linePaint.color = withAlpha(Color.WHITE, 0.05f)
-            val step = dp(8f)
-            var y = r.top; var lines = 0
-            while (y < r.bottom && lines < 80) { canvas.drawLine(r.left, y, r.right, y, linePaint); y += step; lines++ }
-            var x = r.left; lines = 0
-            while (x < r.right && lines < 80) { canvas.drawLine(x, r.top, x, r.bottom, linePaint); x += step; lines++ }
-        } else {
-            // keyboard.html's `linear-gradient(175deg,#1c1c26,#0a0a12)` base.
-            fillPaint.shader = LinearGradient(
-                r.left, r.top, r.left, r.bottom,
-                Color.parseColor("#1c1c26"), Color.parseColor("#0a0a12"), Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(r, fillPaint)
-            fillPaint.shader = null
-
-            // Optional tint overlay (`--tpad-tint`, from cursor_color/pad_tint).
-            surfaceTint()?.let { tint ->
-                fillPaint.color = withAlpha(tint, 0.30f)
-                canvas.drawRect(r, fillPaint)
+        when {
+            landport -> drawLandportSurface(canvas, r)
+            discreet -> {
+                // keyboard.html:296-320 — the pad fades into the case entirely: an
+                // 8px-pitch hairline grid on BOTH axes, no dark base fill, no tint,
+                // no inset shadow (this rule is a full `background`/`box-shadow`
+                // override, not a `--tpad-tint` tweak — see that comment block for
+                // why `.cptpad` was the wrong, dead selector this bug hid behind).
+                linePaint.color = withAlpha(Color.WHITE, 0.05f)
+                val step = dp(8f)
+                var y = r.top; var lines = 0
+                while (y < r.bottom && lines < 80) { canvas.drawLine(r.left, y, r.right, y, linePaint); y += step; lines++ }
+                var x = r.left; lines = 0
+                while (x < r.right && lines < 80) { canvas.drawLine(x, r.top, x, r.bottom, linePaint); x += step; lines++ }
             }
+            else -> {
+                // keyboard.html's `linear-gradient(175deg,#1c1c26,#0a0a12)` base.
+                fillPaint.shader = LinearGradient(
+                    r.left, r.top, r.left, r.bottom,
+                    Color.parseColor("#1c1c26"), Color.parseColor("#0a0a12"), Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(r, fillPaint)
+                fillPaint.shader = null
 
-            // A few faint horizontal scan-lines for the `repeating-linear-gradient`
-            // texture, capped so a large pad never draws hundreds of hairlines.
-            linePaint.color = withAlpha(Color.WHITE, 0.025f)
-            val step = dp(5f)
-            var y = r.top
-            var lines = 0
-            while (y < r.bottom && lines < 60) { canvas.drawLine(r.left, y, r.right, y, linePaint); y += step; lines++ }
+                // Optional tint overlay (`--tpad-tint`, from cursor_color/pad_tint).
+                surfaceTint()?.let { tint ->
+                    fillPaint.color = withAlpha(tint, 0.30f)
+                    canvas.drawRect(r, fillPaint)
+                }
+
+                // A few faint horizontal scan-lines for the `repeating-linear-gradient`
+                // texture, capped so a large pad never draws hundreds of hairlines.
+                linePaint.color = withAlpha(Color.WHITE, 0.025f)
+                val step = dp(5f)
+                var y = r.top
+                var lines = 0
+                while (y < r.bottom && lines < 60) { canvas.drawLine(r.left, y, r.right, y, linePaint); y += step; lines++ }
+            }
         }
 
         if (bloomVisible) drawBloomDots(canvas, r.left, r.top, r.width(), r.height())
@@ -663,6 +704,9 @@ class NativeTrackpad @JvmOverloads constructor(
         // same-bounds View approximates that with a brighter fill + glow ring
         // instead (see the class doc for why). Discreet holo has no such
         // brighten in the CSS — engaged there ONLY adds the hairline ring below.
+        // Landport shares this generic brighten (`.lport-tpad.engaged`'s own
+        // box-shadow is a different curve, but the owner asked for "the
+        // engaged glow ... as before", i.e. this same treatment, not a new one).
         if (engaged && !discreet) {
             fillPaint.color = withAlpha(Color.WHITE, 0.06f)
             canvas.drawRect(r, fillPaint)
@@ -682,22 +726,74 @@ class NativeTrackpad @JvmOverloads constructor(
                 canvas.drawRoundRect(r, radius, radius, strokePaint)
             }
         } else {
-            // `border:2px solid var(--tpad-ring,...)` — a static border colour
-            // the CSS never changes on `.engaged` (only box-shadow does, right
-            // below); ringColor() already carries its own correct alpha.
+            // Flat border colour/width is the one thing that differs between
+            // chromes — `.lport-tpad{border:1.5px solid rgba(255,255,255,.16)}`
+            // vs `.cporbpad{border:2px solid var(--tpad-ring,...)}`. The
+            // engaged glow ring below is shared: `0 0 0 2px var(--vs)` is the
+            // SAME glow_color-based ring in both CSS files.
             strokePaint.shader = null
-            strokePaint.strokeWidth = dp(2f)
-            strokePaint.color = ringColor()
+            if (landport) {
+                strokePaint.strokeWidth = dp(1.5f)
+                strokePaint.color = withAlpha(Color.WHITE, 0.16f)
+            } else {
+                strokePaint.strokeWidth = dp(2f)
+                strokePaint.color = ringColor()
+            }
             canvas.drawRoundRect(r, radius, radius, strokePaint)
             if (engaged) {
-                // `0 0 0 2px var(--vs)` — glow_color-based, not the border's own
-                // cursor_ring/pad_tint colour (--tpad-ring is a separate var).
                 strokePaint.strokeWidth = dp(1f)
                 strokePaint.color = withAlpha(glowColor, 0.35f)
                 val glow = RectF(r.left - dp(3f), r.top - dp(3f), r.right + dp(3f), r.bottom + dp(3f))
                 canvas.drawRoundRect(glow, radius, radius, strokePaint)
             }
         }
+
+        if (landport) drawLandportCaption(canvas, r)
+    }
+
+    /** `.lport-tpad{background:...,radial-gradient(ellipse 88% 56% at 50%
+     *  38%,rgba(255,255,255,.08),transparent 65%),...,linear-gradient(175deg,
+     *  #1e1e28,#0c0c14)}` — the near-black card the reference shows, plus its
+     *  one visible texture layer (the two `repeating-linear-gradient`
+     *  hairline layers are ≤1.8%/1.3% white alpha, invisible at any real
+     *  screen density, so they're skipped rather than drawn as noise).
+     *  Landport's CSS has no `--tpad-tint`/pad_tint override of its own —
+     *  unlike the portrait card, [surfaceTint] is never applied here. */
+    private fun drawLandportSurface(canvas: Canvas, r: RectF) {
+        fillPaint.shader = LinearGradient(
+            r.left, r.top, r.left, r.bottom,
+            Color.parseColor("#1e1e28"), Color.parseColor("#0c0c14"), Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(r, fillPaint)
+        fillPaint.shader = RadialGradient(
+            r.left + r.width() * 0.5f, r.top + r.height() * 0.38f, r.width() * 0.5f,
+            withAlpha(Color.WHITE, 0.08f), Color.TRANSPARENT, Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(r, fillPaint)
+        fillPaint.shader = null
+    }
+
+    /** `.lport-tplabel{bottom:14px;font-size:24px;letter-spacing:.22em;
+     *  color:rgba(255,255,255,.34);text-transform:uppercase}` — only the
+     *  square pad ever gets one (`mkLPKey`'s `isTrackball` branch never adds
+     *  it); [landportCaptionSizePx] is the embedding view's own `24 * scale`
+     *  push (see that field's doc for why this View can't derive it itself). */
+    private val landportCaptionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = Color.argb(87, 255, 255, 255) // rgba(255,255,255,.34)
+        letterSpacing = 0.22f
+    }
+
+    private fun drawLandportCaption(canvas: Canvas, r: RectF) {
+        landportCaptionPaint.textSize = landportCaptionSizePx
+        // `bottom:14px` is the SAME design-canvas px unit as the `font-size:
+        // 24px` [landportCaptionSizePx] is already `24*scale` of — derive the
+        // matching `14*scale` from that same ratio rather than adding a
+        // second scale-carrying field for one offset.
+        val bottomInset = landportCaptionSizePx * (14f / 24f)
+        val fm = landportCaptionPaint.fontMetrics
+        val y = r.bottom - bottomInset - fm.descent
+        canvas.drawText("TRACKPAD", r.centerX(), y, landportCaptionPaint)
     }
 
     private fun drawOrb(canvas: Canvas) {
