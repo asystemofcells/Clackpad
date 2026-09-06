@@ -100,6 +100,11 @@ class SkinParityRenderTest {
         /** `function altFor(letter,def){ const m=STYLE_ALTS[CFG.keyStyle]; return (m&&m[letter.toUpperCase()])||def; }` (4173-4176). */
         private fun styledAlt(keyStyle: String, letter: Char, default: String?): String? =
             STYLE_ALTS[keyStyle]?.get(letter.uppercaseChar()) ?: default
+
+        /** keyboard.html `const LIP=20` (~4494) / [NativeKeyboardView.LIP] — kept as a
+         *  literal here rather than a cross-file reference since this test targets
+         *  the painters directly, not the View that owns that constant. */
+        private const val POPUP_LIP = 20f
     }
 
     private fun rectJson(x: Number, y: Number, w: Number, h: Number): JSONObject =
@@ -214,5 +219,75 @@ class SkinParityRenderTest {
 
         File(outDir, "$stem.png").outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
         File(outDir, "$stem.json").writeText(json.toString(2))
+
+        renderPressed(keyStyle, stem, outDir, theme, g, casePainter, keycapPainter, slots)
+    }
+
+    /**
+     * P2 — pressed variant: same board chrome, but the 'F' letter key and the
+     * space bar drawn `pressed=true`, plus 'F's press-popup via
+     * [KeycapPainter.popupSize] + [KeycapPainter.drawPopup] placed by the exact
+     * same rule `showKeyPopup`/[NativeKeyboardView.drawPopup] use — `top =
+     * max(caseTop+LIP, y-ph+16)`, x centred on the key (LIP=20f, keyboard.html
+     * `const LIP=20` ~4494 / NativeKeyboardView.LIP) — so the ref (P1) and
+     * native renders of the pressed state are directly diffable.
+     */
+    private fun renderPressed(
+        keyStyle: String, stem: String, outDir: File, theme: SkinTheme, g: PortraitGeometry,
+        casePainter: CasePainter, keycapPainter: KeycapPainter, slots: List<PortraitKeyPlan.KeySlot>,
+    ) {
+        val bmp = Bitmap.createBitmap(g.kbw, g.kbh, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+
+        casePainter.drawBoard(canvas, g)
+        casePainter.drawRibbonBg(canvas, g)
+        casePainter.drawFunctionStripBg(canvas, g)
+        casePainter.drawFrets(canvas, g)
+        casePainter.drawBezelAndChin(canvas, g, chinText = null)
+
+        var fSlot: PortraitKeyPlan.KeySlot? = null
+        var spaceSlot: PortraitKeyPlan.KeySlot? = null
+        for (slot in slots) {
+            val rect = RectF(slot.x, slot.y, slot.x + slot.w, slot.y + slot.h)
+            val isF = slot.kind == PortraitKeyPlan.Kind.LETTER && slot.label.equals("F", ignoreCase = true)
+            val isSpace = slot.kind == PortraitKeyPlan.Kind.SPACE
+            val pressed = isF || isSpace
+            when (slot.kind) {
+                PortraitKeyPlan.Kind.LETTER -> {
+                    val ch = slot.label
+                    val alt = styledAlt(keyStyle, ch[0], KeyLayouts.altFor(slot.row, slot.idxInRow))
+                    keycapPainter.draw(canvas, rect, CapKind.LETTER, col = slot.col, right = slot.right, pressed = pressed, legend = ch, alt = alt)
+                }
+                PortraitKeyPlan.Kind.BKSP ->
+                    keycapPainter.draw(canvas, rect, CapKind.BKSP, col = slot.col, right = slot.right, pressed = false, legend = null, alt = null)
+                PortraitKeyPlan.Kind.ENTER ->
+                    keycapPainter.draw(canvas, rect, CapKind.ENTER, col = slot.col, right = slot.right, pressed = false, legend = null, alt = null)
+                PortraitKeyPlan.Kind.SPACE ->
+                    keycapPainter.draw(canvas, rect, CapKind.SPACE, col = 0, right = false, pressed = pressed, legend = null, alt = null)
+                else -> {}
+            }
+            if (isF) fSlot = slot
+            if (isSpace) spaceSlot = slot
+        }
+
+        g.capsTab?.let {
+            val capsRect = RectF(it[0].toFloat(), it[1].toFloat(), (it[0] + it[2]).toFloat(), (it[1] + it[3]).toFloat())
+            keycapPainter.drawCapsTab(canvas, capsRect, on = false, capsColor = theme.capsColor)
+        }
+
+        val json = JSONObject()
+        fSlot?.let { f ->
+            json.put("pressedF", rectJson(f.x, f.y, f.w, f.h))
+            val (pw, ph) = keycapPainter.popupSize(CapKind.LETTER, f.w, f.h)
+            val cx = (f.x + f.w / 2f).coerceIn(pw / 2f, g.kbw - pw / 2f)
+            val top = maxOf(g.caseTop + POPUP_LIP, f.y - ph + 16f)
+            val popupRect = RectF(cx - pw / 2f, top, cx + pw / 2f, top + ph)
+            keycapPainter.drawPopup(canvas, popupRect, "F")
+            json.put("popup", rectJson(popupRect.left, popupRect.top, popupRect.width(), popupRect.height()))
+        }
+        spaceSlot?.let { sp -> json.put("pressedSpace", rectJson(sp.x, sp.y, sp.w, sp.h)) }
+
+        File(outDir, "${stem}__pressed.png").outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        File(outDir, "${stem}__pressed.json").writeText(json.toString(2))
     }
 }

@@ -258,6 +258,68 @@ async function main() {
       results.push({ stem, ok: true, width: Math.round(box.width), height: Math.round(box.height), kbh: data.kbh, letters: data.letters.length });
       console.log(`  ok  ${stem}  ${Math.round(box.width)}x${Math.round(box.height)}  letters=${data.letters.length}`);
 
+      // P1 — pressed variant: press the 'F' letter key and the space bar exactly
+      // as setPress() does (the '.pressed' class — see keyboard.html ~10199-10213)
+      // and call showKeyPopup for 'F' with the SAME (x,y,w,h,ch) it would use
+      // (setPress reads reg.p off the key's own opt.x/y/w/h closure — those are
+      // literally the numbers mkCPkey wrote into the key's own style.left/top/
+      // width/height, so re-reading them off the live element reproduces that
+      // call exactly without needing setPress's own private closures).
+      const pressedInfo = await page.evaluate(() => {
+        const fEl = Array.from(document.querySelectorAll('.cpk.letterkey')).find(
+          (el) => el.querySelector('span:not(.cpka)')?.textContent === 'F'
+        );
+        const spaceEl = document.querySelector('.cpk.cpspace');
+        if (!fEl || !spaceEl || typeof window.showKeyPopup !== 'function') {
+          return { ok: false };
+        }
+        fEl.classList.add('pressed');
+        spaceEl.classList.add('pressed');
+        const x = parseFloat(fEl.style.left);
+        const y = parseFloat(fEl.style.top);
+        const w = parseFloat(fEl.style.width);
+        const h = parseFloat(fEl.style.height);
+        window.showKeyPopup(x, y, w, h, 'F');
+        return { ok: true };
+      });
+      if (pressedInfo.ok) {
+        // One more settle frame so the added class/popup are fully painted
+        // before the screenshot (same double-rAF discipline as the normal capture).
+        await page.evaluate(
+          () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        );
+        const kbElP = await page.$('.cpkb');
+        await kbElP.screenshot({ path: join(OUT_DIR, `${stem}__pressed.png`), omitBackground: false });
+        const pressedRects = await page.evaluate(() => {
+          const kb = document.querySelector('.cpkb');
+          const kbRect = kb.getBoundingClientRect();
+          const rel = (r) => ({
+            x: Math.round(r.left - kbRect.left),
+            y: Math.round(r.top - kbRect.top),
+            w: Math.round(r.width),
+            h: Math.round(r.height),
+          });
+          const fEl = Array.from(document.querySelectorAll('.cpk.letterkey')).find(
+            (el) => el.querySelector('span:not(.cpka)')?.textContent === 'F'
+          );
+          const spaceEl = document.querySelector('.cpk.cpspace');
+          const popupEl = document.querySelector('.cpk-popup');
+          const popupVisible = popupEl && getComputedStyle(popupEl).display !== 'none';
+          return {
+            pressedF: fEl ? rel(fEl.getBoundingClientRect()) : null,
+            pressedSpace: spaceEl ? rel(spaceEl.getBoundingClientRect()) : null,
+            popup: popupVisible ? rel(popupEl.getBoundingClientRect()) : null,
+          };
+        });
+        writeFileSync(
+          join(OUT_DIR, `${stem}__pressed.json`),
+          JSON.stringify({ stem: `${stem}__pressed`, combo, ...pressedRects }, null, 2)
+        );
+        console.log(`  ok  ${stem}__pressed`);
+      } else {
+        console.warn(`  ! ${stem}__pressed: F key / space bar / showKeyPopup not found`);
+      }
+
       // Geometry dump — soft_black_silver only, derived from element rects
       // (window.KBH/SUGG_H/etc. are bare `let` module globals, NOT properties
       // of window in a classic <script> — only window.CFG/window.keyReg are

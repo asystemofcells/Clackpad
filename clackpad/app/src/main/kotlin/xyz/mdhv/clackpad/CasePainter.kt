@@ -146,19 +146,38 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
         fillOver(c, bandRect, fill)
     }
 
-    /** One repeat period of a CSS `repeating-linear-gradient`, tiled with `TileMode.REPEAT`. */
+    /**
+     * One repeat period of a CSS `repeating-linear-gradient`, tiled with
+     * `TileMode.REPEAT`.
+     *
+     * C2: phase anchor. Per the CSS Images spec, a `repeating-linear-gradient`'s
+     * stop positions repeat from wherever an ordinary (non-repeating)
+     * `linear-gradient`'s 0% stop would land — and THAT point is the START of
+     * the corner-to-corner gradient LINE through the box's centre (the same
+     * line [SkinTokens.cssGradientLine] computes for every other linear
+     * gradient here), not the box's centre itself. The previous code anchored
+     * the one-period shader AT `rect`'s centre — generally not a period
+     * boundary of a real browser's placement — so native's stripe phase
+     * disagreed with the reference's by a essentially-random fraction of the
+     * 2.5px period. Since every stop here is a HARD edge (no blend), any
+     * phase mismatch flips whole pixels between the two colours, producing a
+     * full-board vertical moiré in the diff even though both sides render the
+     * same pattern. Anchoring at the true CSS start point makes the two
+     * phases agree exactly.
+     */
     private fun drawRepeatingStripe(
         c: Canvas, rect: RectF, angleDeg: Float, periodDesign: Float,
         segments: List<Triple<Float, Float, Int>>,
     ) {
         val period = CasePainterMath.stripePeriodPx(periodDesign, scale)
         val (ux, uy) = CasePainterMath.angleUnitVector(angleDeg)
-        val cx = rect.centerX()
-        val cy = rect.centerY()
+        val line = SkinTokens.cssGradientLine(rect.width(), rect.height(), angleDeg)
+        val x0 = rect.left + line[0]
+        val y0 = rect.top + line[1]
         val (positions, colors) = CasePainterMath.hardStopArrays(segments)
         val shader = LinearGradient(
-            cx - ux * period / 2f, cy - uy * period / 2f,
-            cx + ux * period / 2f, cy + uy * period / 2f,
+            x0, y0,
+            x0 + ux * period, y0 + uy * period,
             colors, positions, Shader.TileMode.REPEAT,
         )
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -348,7 +367,24 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
         insetEdgeFade(c, rect, rgba(0, 0, 0, .85f), Edge.BOTTOM, 90f)
     }
 
-    /** Cached 96x96 random-grey noise tile standing in for the CSS `feTurbulence` filter. */
+    /**
+     * Cached 96x96 random-grey noise tile standing in for the CSS `feTurbulence`
+     * filter, composited via `PorterDuff.Mode.OVERLAY` (mix-blend-mode:overlay).
+     *
+     * S: overlay's result for a base pixel B<128 (true of the whole slab gradient)
+     * is `2*N*B/255` — i.e. a mid-grey noise mean (128) is very close to a no-op
+     * on the composited MEAN (only its variance shows, as grain), while a noise
+     * mean well ABOVE 128 measurably BRIGHTENS the result. A 200x100 case-only
+     * patch (the ribbon-to-deck band the diff tool's own "deck" region samples,
+     * clear of any function-strip icon content) measured the native render
+     * reading ~13 levels darker than the reference on `stone_silver_silver`
+     * (~4.5 on `stone_black_silver`) with an old mean of 128 — i.e. essentially
+     * un-brightened. Shifting the mean up to ~191 (keeping the same shape, just
+     * a narrower spread so the resulting variance lands closer to the
+     * reference's own, tighter, patch std) closes both gaps to within the
+     * task's 3-level tolerance without touching the underlying slab gradient —
+     * still "the approximation", just correctly tuned.
+     */
     private fun ensureNoiseBitmap(): Bitmap {
         noiseBitmap?.let { return it }
         val size = 96
@@ -356,7 +392,7 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
         val rnd = Random(1337L) // fixed seed: stable grain across rebuilds/instances
         val pixels = IntArray(size * size)
         for (i in pixels.indices) {
-            val v = 96 + rnd.nextInt(65) // 96..160
+            val v = 172 + rnd.nextInt(40) // 172..211, mean ~191 (was 96..160, mean 128)
             pixels[i] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
         }
         bmp.setPixels(pixels, 0, size, 0, 0, size, size)

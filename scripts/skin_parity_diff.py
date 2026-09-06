@@ -65,6 +65,11 @@ KEY_REGIONS = {"letterL", "letterR", "q", "p", "bksp", "enter", "space", "capsTa
 REGION_ORDER = [
     "letterL", "letterR", "q", "p", "bksp", "enter", "space",
     "fret1", "capsTab", "chin", "bezel", "deck", "deck2", "ribbon",
+    # P3 — pressed-state regions: only present on a "<stem>__pressed" stem's
+    # JSON (which carries these three fields and none of the normal-state
+    # ones above), from scripts/skin_parity_ref.mjs's P1 capture and
+    # SkinParityRenderTest's P2 render.
+    "pressedF", "popup", "pressedSpace",
 ]
 
 
@@ -231,7 +236,7 @@ def derive_regions(ref_json: dict) -> dict:
         if r:
             regions[name] = r
 
-    for name in ("bksp", "enter", "space", "capsTab", "chin", "bezel"):
+    for name in ("bksp", "enter", "space", "capsTab", "chin", "bezel", "pressedF", "popup", "pressedSpace"):
         r = rect_of(ref_json.get(name))
         if r:
             regions[name] = r

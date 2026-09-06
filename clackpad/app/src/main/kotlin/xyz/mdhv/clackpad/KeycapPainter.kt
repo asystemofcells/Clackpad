@@ -242,8 +242,52 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             canvas.drawPath(path, fillPaint)
             fillPaint.maskFilter = null
         }
+        // J4: the `.cpcaps` box-shadow's OUTER component (498-501/831-836/923-928)
+        // was missing entirely — draw it BEHIND the tab body, same z-order as the
+        // halo above (identical across on/off: only the halo differs there).
+        val (dropDy, dropBlur, dropColor) = when {
+            ks == "candy" && theme.colorway == "black" -> Triple(1f, 2f, SkinTokens.rgba(0, 0, 0, .6f))
+            ks == "candy" -> Triple(1f, 2f, SkinTokens.rgba(0, 0, 0, .22f))
+            ks == "jelly" -> Triple(1f, 2f, SkinTokens.rgba(0, 0, 0, .2f)) // no black override (972 only touches background)
+            else -> Triple(2f, 4f, SkinTokens.rgba(0, 0, 0, .6f))
+        }
+        outerShadow(canvas, path, 0f, dropDy, dropBlur, dropColor)
         paintTabBody()
         canvas.drawPath(path, fillPaint)
+        // J4: `.cpkb.candy/.jelly .cpcaps` list `linear-gradient(var(--key-tint),
+        // var(--key-tint))` TWICE before the base metal/plastic gradient (831-836/
+        // 923-928) — since --key-tint is a translucent wash, compositing it twice
+        // (source-over) is visibly more opaque than once; draw it twice to match.
+        // Black colourway paints its own dedicated dark art instead (954-956/972),
+        // same reasoning as [keyTintOverlay] on the caps themselves.
+        if ((ks == "candy" || ks == "jelly") && theme.colorway != "black") {
+            val tint = SkinTokens.case(theme.colorway).keyTint
+            if ((tint ushr 24) != 0) {
+                fillPaint.shader = null
+                fillPaint.maskFilter = null
+                fillPaint.color = tint
+                canvas.drawPath(path, fillPaint)
+                canvas.drawPath(path, fillPaint)
+            }
+        }
+        // J4: the `.cpcaps` box-shadow's two INSET components (top highlight +
+        // bottom shade), also missing entirely — candy/jelly keep the shared
+        // default's values unless their own selector overrides them.
+        val bounds = RectF(0f, 0f, w, h)
+        val (hiThick, hiColor) = when {
+            ks == "candy" && theme.colorway == "black" -> 1f to SkinTokens.rgba(255, 255, 255, .10f)
+            ks == "candy" -> 1f to SkinTokens.rgba(255, 255, 255, .55f)
+            ks == "jelly" -> 1f to SkinTokens.rgba(255, 255, 255, .6f)
+            else -> 1f to SkinTokens.rgba(255, 255, 255, .10f)
+        }
+        insetEdge(canvas, path, bounds, 0, 0f, hiThick, 0f, hiColor)
+        val (loThick, loBlur, loColor) = when {
+            ks == "candy" && theme.colorway == "black" -> Triple(2f, 4f, SkinTokens.rgba(0, 0, 0, .5f))
+            ks == "candy" -> Triple(2f, 4f, SkinTokens.rgba(0, 0, 0, .16f))
+            ks == "jelly" -> Triple(2f, 4f, SkinTokens.rgba(0, 0, 0, .13f))
+            else -> Triple(3f, 6f, SkinTokens.rgba(0, 0, 0, .55f))
+        }
+        insetEdge(canvas, path, bounds, 2, 0f, loThick, loBlur, loColor)
 
         // ::after LED, inset 18% 16% 26% 16% (502) — off: faint white; on: capsColor + glow (506-507).
         canvas.save()
@@ -342,12 +386,33 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
                 legendPaint.setShadowLayer(0f, 0f, 0f, 0)
             }
             else -> {
-                // .cpk-popup default 1373-1379 (soft/sharp/angled/jellybean/blocky/holo).
+                // .cpk-popup default 1373-1379 (soft/sharp/angled/jellybean/blocky/holo):
+                // box-shadow's two OUTER components first (behind the bubble) — one
+                // upward (the popup sits above its key) and one downward.
+                val popupPath = Path().apply { addRoundRect(rect, 12f, 12f, Path.Direction.CW) }
+                outerShadow(canvas, popupPath, 0f, -4f, 14f, SkinTokens.rgba(0, 0, 0, .55f))
+                outerShadow(canvas, popupPath, 0f, 3f, 8f, SkinTokens.rgba(0, 0, 0, .5f))
                 fillPaint.shader = null
                 fillPaint.color = SkinTokens.hex("#383838")
                 val fill = Fill.Linear(180f, listOf(GradientStop(0f, SkinTokens.hex("#5a5a5a")), GradientStop(.20f, SkinTokens.hex("#383838")), GradientStop(1f, SkinTokens.hex("#252525"))))
                 SkinShaders.paintFor(rect, fill, fillPaint)
                 canvas.drawRoundRect(rect, 12f, 12f, fillPaint)
+                // P4: the CSS background's FIRST-listed (i.e. topmost) layer is a
+                // radial highlight bloom — `radial-gradient(98% 84% at 30% 6%,
+                // rgba(255,255,255,.52),rgba(200,200,200,.13) 34%,transparent 60%)`
+                // — entirely missing before: the popup rendered as a flat linear
+                // slab with none of the reference's bright upper-left sheen, the
+                // single biggest visible mismatch on every non-candy/jelly/stone
+                // pressed-key popup (soft_black_silver FLAGged at mean~14.6).
+                val radial = Fill.Radial(.30f, .06f, .98f, .84f, listOf(
+                    GradientStop(0f, SkinTokens.rgba(255, 255, 255, .52f)),
+                    GradientStop(.34f, SkinTokens.rgba(200, 200, 200, .13f)),
+                    GradientStop(.60f, SkinTokens.rgba(200, 200, 200, 0f)),
+                ))
+                SkinShaders.paintFor(rect, radial, fillPaint)
+                canvas.drawRoundRect(rect, 12f, 12f, fillPaint)
+                // inset 0 1.5px 0 rgba(255,255,255,.72) — thin top highlight line.
+                insetEdge(canvas, popupPath, RectF(0f, 0f, w, h), 0, 0f, 1.5f, 0f, SkinTokens.rgba(255, 255, 255, .72f))
                 legendPaint.color = Color.WHITE
                 legendPaint.alpha = 255
                 legendPaint.textSize = 80f
@@ -701,8 +766,19 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             insetEdge(c, path, rect, 0, 0f, 1f, 0f, SkinTokens.rgba(255, 255, 255, .4f))
             outerShadow(c, path, 0f, 1f, 2f, SkinTokens.rgba(0, 0, 0, .4f))
         } else {
-            insetEdge(c, path, rect, 2, 0f, 4.5f, 10f, if (black) SkinTokens.rgba(0, 0, 0, .5f) else SkinTokens.rgba(0, 0, 0, .16f))
-            insetEdge(c, path, rect, 0, 0f, 3f, 2.5f, if (black) SkinTokens.rgba(255, 255, 255, .14f) else SkinTokens.rgba(255, 255, 255, .85f))
+            // C1: `inset 0 -9px 10px rgba(0,0,0,.16)` (bottom inner shade) — the raw
+            // CSS blur radius (10) fed straight into [insetEdge]'s blur (same
+            // convention as elsewhere in this file) read too dark/thick here: the
+            // low-alpha (.16) silver shadow's spread stacked with a `thickness`
+            // (4.5) close to the CSS offset (9) into a band far heavier than the
+            // reference's soft hot ring. Tighten both toward the true sigma-scale
+            // spread (same halving as jelly's J1 outer shadow).
+            insetEdge(c, path, rect, 2, 0f, 3f, 6f, if (black) SkinTokens.rgba(0, 0, 0, .5f) else SkinTokens.rgba(0, 0, 0, .16f))
+            // C1: `inset 0 6px 5px rgba(255,255,255,.85)` (top bloom) — thickness(3)/
+            // blur(2.5) undershot the CSS offset(6)/blur(5) enough that the highlight
+            // barely registered against the reference's clearly-visible soft white
+            // bloom inside the ring's top. Bring both up to the CSS values.
+            insetEdge(c, path, rect, 0, 0f, 6f, 5f, if (black) SkinTokens.rgba(255, 255, 255, .14f) else SkinTokens.rgba(255, 255, 255, .85f))
         }
         c.restore()
     }
@@ -730,7 +806,18 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         // black override): outer shadow goes darker/heavier, the inset top highlight
         // goes from a strong white sheen to barely-there, and the inset bottom shadow
         // goes from a faint hint to a deep, wider one.
-        if (!pressed) outerShadow(c, path, 0f, 5f, 6f, if (black) SkinTokens.rgba(0, 0, 0, .5f) else SkinTokens.rgba(0, 0, 0, .16f))
+        // J1: CSS `box-shadow` blur-radius is a full-width Gaussian blur radius
+        // whose STANDARD DEVIATION is half that (CSS Backgrounds spec) — i.e. the
+        // real on-screen blur here is sigma~=3, not 6. Passing the raw CSS blur
+        // value straight into [blur] (as the OTHER styles' much-larger-blur
+        // shadows do, where the discrepancy is invisible) way overstates the
+        // spread for this small offset(5)/blur(6) pair: Android's BlurMaskFilter
+        // then bled a visible pale line ABOVE the cap's own top edge on jelly's
+        // near-white deck (nothing else paints over that sliver within this
+        // key's own shape bitmap) even though the shadow is drawn — correctly —
+        // BEFORE the cap fill below. Passing the true sigma keeps the falloff
+        // tight enough that it fully hides under the opaque cap face again.
+        if (!pressed) outerShadow(c, path, 0f, 5f, 3f, if (black) SkinTokens.rgba(0, 0, 0, .5f) else SkinTokens.rgba(0, 0, 0, .16f))
         val fillSpec = if (black) Fill.Linear(168f, listOf(stop(0f, "#232327"), stop(1f, "#17171a")))
         else Fill.Linear(168f, listOf(stop(0f, "#fbfbfb"), stop(1f, "#e9e9e9")))
         fill(c, path, fillSpec, rect)
@@ -1028,7 +1115,13 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         // read visibly thinner than the reference; 600 maps to Typeface.BOLD per
         // the project's CSS-weight convention (400->regular,500->medium,600/700->bold).
         legendPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        legendPaint.textSize = 48f
+        // J3: `font-size:48px` (keyboard.html 858) ported literally, but the
+        // browser's actual body font (Chromium's default sans-serif, not
+        // Android's Roboto-derived "sans-serif") sets that nominal size with a
+        // visibly larger x-height/cap-height — the reference crop's letters read
+        // ~10% larger than the native ones at the same 48px. Bump to compensate
+        // rather than chase an exact cross-platform font-metrics match.
+        legendPaint.textSize = 53f
         legendPaint.color = if (black) SkinTokens.hex("#e7e7eb") else SkinTokens.hex("#3a3a3c")
         legendPaint.alpha = 255
         legendPaint.setShadowLayer(0f, 0f, 0f, 0)
@@ -1038,6 +1131,16 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             canvas.save()
             canvas.translate(20f, 10f)
             canvas.skew(0f, -kotlin.math.tan(Math.toRadians(skew.skewDeg.toDouble())).toFloat())
+            // J2: the cap's own transform chain drops by `skew.offsetY` (up to 39
+            // design units — see [CapGeometry.jellySkew]) AFTER the translate-to-
+            // center/skew/translate-back that the main legend's anchor above
+            // already re-derives — this branch was missing that same offsetY
+            // drop entirely, so the alt glyph stayed put while the cap (and the
+            // main letter, which does apply it) dropped out from under it,
+            // leaving the alt sitting at/above the cap's own top edge instead of
+            // safely inside it. Zero x-component, so — same reasoning as the cap's
+            // own skewY — this stays a pure vertical shift regardless of skew.
+            canvas.translate(0f, skew.offsetY)
             // P9/P6b: `.cpka` under jelly is also `font-weight:600` (keyboard.html 861).
             altPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
             altPaint.textSize = 25f
