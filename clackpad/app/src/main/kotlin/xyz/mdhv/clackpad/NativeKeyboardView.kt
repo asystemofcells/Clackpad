@@ -99,6 +99,12 @@ interface NativeKeyboardListener {
      *  [handleFunctionToken]). Everything else here is a Wave D tools-panel
      *  tab; the host shows a "coming soon" toast. */
     fun onToken(token: String)
+    /** A function-row token was HELD past the long-press threshold (Wave F —
+     *  keyboard.html's `addLongPress(clipBtn, showFloatTab)`: holding the
+     *  'tools' token opens the Float tab directly instead of the default
+     *  tab). Default-bodied so existing hosts/tests compiled before this
+     *  method existed keep working unchanged. */
+    fun onTokenLongPress(token: String) {}
     /** The function row's 'ctrl' modifier was armed and the next character key
      *  was tapped: [letter] is that key's lowercase letter. The host resolves
      *  it through the SAME ctrl_combos pref / built-in default table
@@ -541,7 +547,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         capsOnKeys = p.getBoolean("caps_on_keys", true)
         autocap = p.getBoolean("autocap_on", true)
         popupOn = p.getBoolean("popup_on", true)
-        longPressMs = p.getInt("longpress_ms", 400).coerceIn(150, 1200)
+        longPressMs = KbConfig.longPressMs(p)
         dblTapMs = p.getInt("dbltap_ms", 300).coerceIn(120, 900)
         showAltGlyphs = p.getBoolean("os7_sym", true)
         suggSizeVal = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
@@ -1811,6 +1817,17 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /** Held past the long-press threshold: [NativeFunctionRow] fires this
+     *  INSTEAD OF [handleFunctionToken]'s own onToken for the same hold — see
+     *  [NativeFunctionRow]'s touch handling. Modifier tokens (shift/sym/ctrl/
+     *  alt/collapse) have no held behaviour of their own here, so a hold on
+     *  one of those still just forwards to the host like a tap would; the
+     *  only host-visible case today is 'tools' → the Float tab directly
+     *  (keyboard.html's `addLongPress(clipBtn, showFloatTab)`). */
+    private fun handleFunctionTokenLongPress(token: String) {
+        listener?.onTokenLongPress(token)
+    }
+
     // ─────────────────────────────────────────────────────────────────────
     // One-handed mode — a PortraitGeometryInput field, never View padding
     // ─────────────────────────────────────────────────────────────────────
@@ -1928,7 +1945,10 @@ class NativeKeyboardView @JvmOverloads constructor(
         override fun onFeedback(type: String) { listener?.onFeedback(type) }
     }
 
-    private val functionRowListener = NativeFunctionRowListener { token -> handleFunctionToken(token) }
+    private val functionRowListener = object : NativeFunctionRowListener {
+        override fun onToken(token: String) = handleFunctionToken(token)
+        override fun onTokenLongPress(token: String) = handleFunctionTokenLongPress(token)
+    }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()

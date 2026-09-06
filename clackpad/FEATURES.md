@@ -4,11 +4,17 @@
 **minSdk** 28 (Android 9) · **compileSdk / targetSdk** 35 (Android 15)
 
 Clackpad is an Android input method (IME) that recreates a split-QWERTY mechanical
-keyboard with an optical trackpad built into the middle of the board. The visible
-keyboard is a single WebView rendering `assets/keyboard.html` onto a fixed
-**1637-unit-wide design canvas** that is scaled to whatever width the window gives
-it; the Kotlin service owns the Android side (InputConnection, sensors, ML, audio,
-haptics, billing) and hands the WebView a JSON config blob.
+keyboard with an optical trackpad built into the middle of the board. Since Wave F
+the default typing surface is a pure Kotlin/Canvas engine (`NativeKeyboardView` /
+`NativeLandscapeKeyboardView`) with no WebView anywhere in the loop, drawing onto
+the same fixed **1637-unit-wide design canvas** (`PortraitGeometry`/`LandportGeometry`
+for the layout maths, `KeycapPainter`/`CasePainter` for the drawing) that is scaled
+to whatever width the window gives it. The original engine — a single WebView
+rendering `assets/keyboard.html` onto that same canvas — stays selectable for one
+release via Settings ▸ Advanced ▸ "Native keyboard" as a fallback. Either way the
+Kotlin service owns the Android side (InputConnection, sensors, ML, audio, haptics,
+billing); with the native engine it drives the board directly, and with the
+WebView engine it hands the WebView a JSON config blob instead.
 
 Everything below is what the app actually does today, taken from the shipping
 source rather than from a roadmap.
@@ -40,11 +46,12 @@ source rather than from a roadmap.
 
 | Piece | File | Role |
 |---|---|---|
-| Keyboard UI | `assets/keyboard.html` (~700 KB) | Every pixel of the keyboard, all layout maths, autocorrect, glide decoding, the tools panel |
-| IME service | `HorizKeebService.kt` | InputConnection, WebView hosting, config push, sensors, speech, ML, clipboard |
-| Settings | `SettingsActivity.kt` | Full configuration UI with a live keyboard preview |
-| Config bridge | `KbConfig.kt` | Builds the same config JSON for the Settings preview |
-| Preview bridge | `PreviewBridge.kt` | No-op JS bridge so the preview renders without a live input field |
+| Keyboard UI (native, default) | `NativeKeyboardView.kt` / `NativeLandscapeKeyboardView.kt` + `PortraitGeometry`/`LandportGeometry`, `KeycapPainter`/`CasePainter`, `NativeToolsPanel` + `ToolsTab*`, `ToolsHost`, `NativeTrackpad`, `ChinDotMatrix`/`KeyLightFx`/`SpaceBarFx` | Every pixel of the keyboard, all layout maths, autocorrect, the tools panel, board lighting — pure Kotlin/Canvas, no WebView |
+| Keyboard UI (legacy fallback) | `assets/keyboard.html` (~700 KB) | The original WebView engine — same feature set, kept for one release behind Settings ▸ Advanced ▸ "Native keyboard" |
+| IME service | `HorizKeebService.kt` | InputConnection, native board hosting (default) or WebView hosting (fallback), config push, sensors, speech, ML, clipboard |
+| Settings | `SettingsActivity.kt` | Full configuration UI with a live keyboard preview (native or WebView, matching the pref) |
+| Config bridge | `KbConfig.kt` | Builds the same config JSON for the Settings preview, and the shared `native_keyboard`/long-press-timing pref helpers both engines read |
+| Preview bridge | `PreviewBridge.kt` | No-op JS bridge so the WebView preview renders without a live input field |
 
 **Rendering model.** The keyboard draws on a 1637-unit canvas and applies a single
 CSS `scale()` to fit the window width. One consequence worth knowing when editing:

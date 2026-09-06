@@ -8,6 +8,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -25,6 +27,12 @@ import kotlin.math.abs
  */
 fun interface NativeFunctionRowListener {
     fun onToken(token: String)
+    /** A token was HELD past the long-press threshold instead of tapped —
+     *  see [NativeFunctionRow]'s touch-handling doc. Default-bodied so the
+     *  interface stays SAM-convertible (lambda) for callers that only care
+     *  about taps, and so this addition can't break any host or test that
+     *  already implements the interface. */
+    fun onTokenLongPress(token: String) {}
 }
 
 /**
@@ -70,7 +78,8 @@ data class FunctionRowState(
  * side, centred on the whole key area) — not something this class draws
  * itself once [padView] is set. Every other token is drawn straight to the
  * Canvas, exactly like NativeKeyboardView draws its keys, and reported
- * through [NativeFunctionRowListener] on tap. A swipe across the whole row
+ * through [NativeFunctionRowListener] on tap — or [NativeFunctionRowListener.onTokenLongPress]
+ * if the same tile is held past [KbConfig.longPressMs] instead. A swipe across the whole row
  * (not one tile) comes out through [onRowSwipe] so the host can drive the
  * one_hand_gesture toggle keyboard.html implements with attachOneHandGesture.
  *
@@ -251,6 +260,21 @@ class NativeFunctionRow(
     private var downTile = -1
     private var pressedTile = -1
 
+    // ── long press (Wave F — e.g. holding 'tools' opens the Float tab
+    //    directly, mirroring keyboard.html's addLongPress(clipBtn,
+    //    showFloatTab)) — same timing pref/handler pattern NativeKeyboardView
+    //    uses for its own per-key long presses (see [KbConfig.longPressMs]). ──
+    private val handler = Handler(Looper.getMainLooper())
+    private var longPressMs = 400
+    private var longPressFired = false
+    private val longPressRunnable = Runnable {
+        val idx = downTile
+        if (idx in tiles.indices) {
+            longPressFired = true
+            listener?.onTokenLongPress(tiles[idx].token)
+        }
+    }
+
     // ─────────────────────────────────────────────────────────────────────
     // Host API
     // ─────────────────────────────────────────────────────────────────────
@@ -268,6 +292,7 @@ class NativeFunctionRow(
         tokens = parseTokens(KbConfig.rowItems(p))
         val portCursor = p.getString("port_cursor", "pad") ?: "pad"
         if (portCursor == "off") tokens = tokens.filter { it != "pad" }
+        longPressMs = KbConfig.longPressMs(p)
         requestLayout()
         invalidate()
     }
@@ -543,6 +568,9 @@ class NativeFunctionRow(
                 downX = event.x; downY = event.y
                 downTile = tileAt(downX, downY)
                 pressedTile = downTile
+                longPressFired = false
+                handler.removeCallbacks(longPressRunnable)
+                if (downTile >= 0) handler.postDelayed(longPressRunnable, longPressMs.toLong())
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
@@ -551,17 +579,23 @@ class NativeFunctionRow(
                 if (idx < 0) return true
                 val x = event.getX(idx); val y = event.getY(idx)
                 val moved = abs(x - downX) > dp(16f) || abs(y - downY) > dp(16f)
+                if (moved) handler.removeCallbacks(longPressRunnable)
                 val newPressed = if (moved) -1 else downTile
                 if (newPressed != pressedTile) { pressedTile = newPressed; invalidate() }
             }
             MotionEvent.ACTION_UP -> {
+                handler.removeCallbacks(longPressRunnable)
                 if (trackingPointerId < 0) { reset(); return true }
                 val idx = event.findPointerIndex(trackingPointerId)
                 if (idx < 0) { reset(); return true }
                 val x = event.getX(idx); val y = event.getY(idx)
                 val dx = x - downX; val dy = y - downY
                 val slop = dp(16f)
-                if (abs(dx) > dp(40f) && abs(dx) > abs(dy) * 1.5f) {
+                if (longPressFired) {
+                    // The hold already reported onTokenLongPress — the matching
+                    // tap must not ALSO fire, exactly like a letter key's own
+                    // long-press-vs-tap split (NativeKeyboardView.consumedPointers).
+                } else if (abs(dx) > dp(40f) && abs(dx) > abs(dy) * 1.5f) {
                     onRowSwipe?.invoke(if (dx > 0) "right" else "left")
                 } else if (abs(dx) < slop && abs(dy) < slop) {
                     val ti = tileAt(x, y)
@@ -575,9 +609,11 @@ class NativeFunctionRow(
     }
 
     private fun reset() {
+        handler.removeCallbacks(longPressRunnable)
         trackingPointerId = -1
         downTile = -1
         pressedTile = -1
+        longPressFired = false
         invalidate()
     }
 

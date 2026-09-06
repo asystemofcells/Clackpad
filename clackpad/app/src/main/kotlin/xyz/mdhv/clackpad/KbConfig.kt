@@ -10,6 +10,20 @@ import android.content.SharedPreferences
  * live inputMode and AI-availability flags.
  */
 object KbConfig {
+    /** WAVE F — the native Kotlin/Canvas engine is now the default typing surface;
+     *  the WebView engine (keyboard.html) stays selectable for one release as a
+     *  fallback. Every read of the "native_keyboard" pref should go through this
+     *  helper so the default lives in exactly one place. */
+    fun nativeKeyboardWanted(p: SharedPreferences): Boolean = p.getBoolean("native_keyboard", true)
+
+    /** The letter keys' hold-for-alt-symbol threshold ("longpress_ms",
+     *  SettingsActivity's "Long-press hold (ms)" slider, clamped 150-1200ms) —
+     *  the SAME timing [NativeKeyboardView] uses for its own long-press
+     *  Runnables, reused by [NativeFunctionRow] (Wave F) so holding a
+     *  function-row token like 'tools' fires on the same schedule a letter
+     *  key's alt-symbol would. */
+    fun longPressMs(p: SharedPreferences): Int = p.getInt("longpress_ms", 400).coerceIn(150, 1200)
+
     /** Keycap shapes the picker offers and the keyboard actually renders. Any other
      *  stored value (legacy jellybean/blocky) clamps to soft. Shared by the preview
      *  and the real IME so both honour the same set. */

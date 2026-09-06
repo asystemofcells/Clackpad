@@ -726,7 +726,7 @@ class SettingsActivity : Activity() {
         SearchEntry("ai", "Bring your own AI", "Bring Your Own AI", "llm api remote model gpt claude custom rewrite"),
         SearchEntry("ai", "On-device model", "Downloadable On-device Model", "local llm download gemma offline private"),
         SearchEntry("advanced", "Keep keyboard open", "Keep Keyboard Open", "perpetual always show stay dismiss collapse hide never auto-hide"),
-        SearchEntry("advanced", "Native keyboard (beta)", "Native Keyboard (Beta)", "no webview native kotlin canvas crash stability beta experimental reliable"),
+        SearchEntry("advanced", "Native keyboard", "Keyboard Engine", "no webview native kotlin canvas crash stability engine default reliable"),
         SearchEntry("advanced", "Wordbook Review", "Wordbook Review", "review flashcards spaced repetition srs fsrs wordbook vocabulary daily limit new cards leitner study"),
         SearchEntry("advanced", "Backup and restore", "Backup & Restore", "export import settings save transfer config json"),
         SearchEntry("advanced", "Clackpad Pro", "Clackpad Pro", "purchase unlock premium buy upgrade billing"),
@@ -5007,17 +5007,11 @@ class SettingsActivity : Activity() {
             startActivity(Intent(this, TypingGameActivity::class.java))
         })
 
-        add(sectionHeader("Native Keyboard (Beta)", d))
-        add(boolCar("Native keyboard (beta)", "native_keyboard", false, d,
-            "Types on a keyboard drawn by Android itself, with no web view anywhere in the loop — " +
-            "the part of Clackpad that has been crashing. You get QWERTY with the little corner " +
-            "symbols, a symbols and numbers layer, shift and caps lock, hold-to-repeat backspace, " +
-            "an action key that matches the field, word suggestions from the bundled dictionary, " +
-            "hold a letter for its corner symbol, plus your colour, keycap shape, legend, key " +
-            "height, cap size and spacing settings.\n\nNot there yet: glide typing, autocorrect, " +
-            "the trackpad, the tools panel (clipboard, emoji, AI, macros…), the landscape split " +
-            "layout, the chin, the extra punctuation/symbol/adaptive rows, board lighting and " +
-            "space-bar animations. Takes effect the next time you tap into a text field."))
+        add(sectionHeader("Keyboard Engine", d))
+        add(boolCar("Native keyboard", "native_keyboard", KbConfig.nativeKeyboardWanted(prefs), d,
+            "On: the native Kotlin engine (default) — a keyboard drawn by Android itself, with " +
+            "no web view anywhere in the loop. Off: the legacy WebView engine, kept for one " +
+            "release as a fallback. Takes effect the next time you tap into a text field."))
         add(latencyStatsRow(d))
         add(hint("Timed on this device — nothing here is ever sent anywhere. Reset clears it.", d))
 
@@ -7581,9 +7575,9 @@ class SettingsActivity : Activity() {
             latencyLine("WebView", root?.optJSONObject("webview.commit"))
     }
 
-    /** Advanced → next to "Native keyboard (beta)": a read-only look at which
-     *  path is actually faster on THIS device, so the beta toggle above isn't
-     *  a guess. Purely local — [latencyBody] only ever reads prefs a keyboard
+    /** Advanced → next to "Native keyboard": a read-only look at which path is
+     *  actually faster on THIS device, so the engine toggle above isn't a
+     *  guess. Purely local — [latencyBody] only ever reads prefs a keyboard
      *  process on this device already wrote; nothing here calls out anywhere. */
     private fun latencyStatsRow(d: Float): View {
         val wrap = LinearLayout(this).apply {
@@ -8549,12 +8543,13 @@ class SettingsActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).also { it.bottomMargin = gap8 })
 
-        // "Native keyboard (beta)" (Advanced) is read once here, same as
+        // "Native keyboard" (Advanced) is read once here, same as
         // preview_enabled above — toggling it takes effect the next time this
         // dock is (re)built, matching that row's own "takes effect the next
         // time you tap into a text field" copy for the real IME. Exactly one
-        // of [nativePreview]/[preview] ends up non-null.
-        if (prefs.getBoolean("native_keyboard", false)) {
+        // of [nativePreview]/[preview] ends up non-null. Defaults to on
+        // (Wave F) via the shared KbConfig.nativeKeyboardWanted() helper.
+        if (KbConfig.nativeKeyboardWanted(prefs)) {
             val nv = NativeKeyboardView(this).apply {
                 listener = PreviewNativeListener(testField)
             }

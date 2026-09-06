@@ -4043,7 +4043,8 @@ class HorizKeebService : InputMethodService() {
 
     // ──────────────────────────────────────────────
     // Stage 1 — native (WebView-free) keyboard, behind the "native_keyboard"
-    // pref (Settings ▸ Advanced ▸ "Native keyboard (beta)"), default OFF.
+    // pref (Settings ▸ Advanced ▸ "Native keyboard"). Wave F made this the
+    // DEFAULT engine; the WebView path below stays selectable for one release.
     //
     // This is the FallbackKeyboardView contract grown into a real typing
     // surface: [NativeKeyboardView] draws itself on one Canvas and reports
@@ -4216,6 +4217,7 @@ class HorizKeebService : InputMethodService() {
         override fun onEditPageDown(selecting: Boolean) = hostPageScroll(1)
         override fun onEditSelectAll() = hostSelectAll()
         override fun onToken(token: String) = handleNativeToolsToken(token)
+        override fun onTokenLongPress(token: String) = handleNativeToolsTokenLongPress(token)
         override fun onCtrlCombo(letter: String) {
             val c = letter.lowercase().firstOrNull() ?: return
             val action = runCatching {
@@ -4410,6 +4412,21 @@ class HorizKeebService : InputMethodService() {
         if (token == "tools") { panel.open(lastToolsTab); return }
         val tab = ToolsTabs.tabForToken(token)
         if (tab != null) panel.open(tab) else nativeComingSoon()
+    }
+
+    /**
+     * Wave F — [NativeFunctionRow]'s long-press on a function-row token,
+     * forwarded here as [NativeKeyboardListener.onTokenLongPress]. Mirrors
+     * `keyboard.html`'s `addLongPress(clipBtn, showFloatTab)`: holding the
+     * 'tools' token opens the Float tab directly instead of the panel's
+     * usual "reopen whichever tab was last open" tap behaviour
+     * ([handleNativeToolsToken]). Every other token has no held behaviour of
+     * its own yet, so it's ignored here — a plain tap already opens its tab.
+     */
+    private fun handleNativeToolsTokenLongPress(token: String) {
+        if (token != "tools") return
+        val panel = toolsPanel ?: return
+        panel.open(ToolsTabFloat.ID)
     }
 
     /**
@@ -6333,12 +6350,12 @@ class HorizKeebService : InputMethodService() {
             activateFallbackKeyboard("manual_setting")
             return
         }
-        // Settings → Advanced → "Native keyboard (beta)": the pure-Kotlin/Canvas
-        // typing surface. Checked AFTER the two lifeboat gates above (a crashed
-        // renderer or an explicit "use simple keyboard" must still land on the
-        // simplest possible surface) and BEFORE any WebView is built, so with the
-        // pref on nothing here ever creates one.
-        if (prefs().getBoolean("native_keyboard", false)) {
+        // Settings → Advanced → "Native keyboard": the pure-Kotlin/Canvas typing
+        // surface, on by default since Wave F. Checked AFTER the two lifeboat
+        // gates above (a crashed renderer or an explicit "use simple keyboard"
+        // must still land on the simplest possible surface) and BEFORE any
+        // WebView is built, so with the pref on nothing here ever creates one.
+        if (KbConfig.nativeKeyboardWanted(prefs())) {
             activateNativeKeyboard()
             return
         }
@@ -6951,8 +6968,8 @@ class HorizKeebService : InputMethodService() {
         // still goes through the full rebuild. Read through the same runCatching
         // discipline as the rest of this gate: a wrong-typed pref must not throw
         // out of the hottest entry point in the service.
-        val nativeWanted = runCatching { prefs().getBoolean("native_keyboard", false) }
-            .getOrElse { false }
+        val nativeWanted = runCatching { KbConfig.nativeKeyboardWanted(prefs()) }
+            .getOrElse { true }
         val needsRebuild = runCatching {
             usingFallback || mainView == null ||
                 builtLandscape != isLandscape() || builtFloat != floatWanted() ||
