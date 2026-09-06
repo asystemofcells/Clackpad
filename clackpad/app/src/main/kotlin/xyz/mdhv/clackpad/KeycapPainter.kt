@@ -7,9 +7,11 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.util.LruCache
@@ -352,13 +354,39 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
                 canvas.restore()
             }
             "jelly" -> {
+                // `.cpkb.jelly .cpk-popup` (1390-1395, black override 1405-1408) carries
+                // a full box-shadow stack — an outer drop shadow plus inset top-bloom/
+                // bottom-shade — that this branch drew none of, and drew the border
+                // centred on the FULL w×h box rather than inset by half its width (the
+                // CSS `border` is box-sizing:border-box, its outer edge landing exactly
+                // on the box, not straddling it). With no inset applied, half the 8px
+                // ring fell outside the popup's own bounds and only half read inside —
+                // the reported "thinner and lighter" ring. Numbers below mirror
+                // [renderJelly]'s own cap treatment one-for-one: same halved
+                // thickness/blur convention for the near-identical inset CSS values,
+                // same halved-blur convention for the outer shadow, and the same
+                // [borderStrokeRect] border-box inset for the ring.
+                val popupPath = Path().apply { addRoundRect(rect, 64f, 64f, Path.Direction.CW) }
+                outerShadow(canvas, popupPath, 0f, 8f, if (black) 8f else 7f, if (black) SkinTokens.rgba(0, 0, 0, .65f) else SkinTokens.rgba(0, 0, 0, .35f))
                 val fill = if (black) Fill.Linear(168f, listOf(GradientStop(0f, SkinTokens.hex("#26262a")), GradientStop(1f, SkinTokens.hex("#191a1d"))))
                 else Fill.Linear(168f, listOf(GradientStop(0f, SkinTokens.hex("#fbfbfb")), GradientStop(1f, SkinTokens.hex("#e9e9e9"))))
                 SkinShaders.paintFor(rect, fill, fillPaint)
-                canvas.drawRoundRect(rect, 64f, 64f, fillPaint)
+                canvas.drawPath(popupPath, fillPaint)
+                // Inset shadows drawn BEFORE the border (see [renderCandy]'s C2 note) so
+                // the ring itself always stays crisp on top, matching CSS's own
+                // background-then-border-then-inset-shadow-is-really-below-border order.
+                if (black) {
+                    insetEdge(canvas, popupPath, rect, 0, 0f, 2f, 2f, SkinTokens.rgba(255, 255, 255, .08f))
+                    insetEdge(canvas, popupPath, rect, 2, 0f, 4f, 5f, SkinTokens.rgba(0, 0, 0, .5f))
+                } else {
+                    insetEdge(canvas, popupPath, rect, 0, 0f, 2.5f, 2f, SkinTokens.rgba(255, 255, 255, .9f))
+                    insetEdge(canvas, popupPath, rect, 2, 0f, 3.5f, 4f, SkinTokens.rgba(0, 0, 0, .05f))
+                }
                 strokePaint.color = SkinTokens.hex("#4a4a4c")
                 strokePaint.strokeWidth = 8f
-                canvas.drawRoundRect(rect, 64f, 64f, strokePaint)
+                strokePaint.maskFilter = null
+                val (jpr, jpRad) = borderStrokeRect(w, h, 64f, 8f)
+                canvas.drawRoundRect(jpr, jpRad, jpRad, strokePaint)
                 legendPaint.color = if (black) SkinTokens.hex("#ececf0") else SkinTokens.hex("#202224")
                 legendPaint.alpha = 255
                 legendPaint.textSize = 80f
@@ -751,20 +779,19 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         else Fill.Linear(158f, listOf(stop(0f, "#f4f5f7"), stop(.42f, "#e2e4e8"), stop(.78f, "#cfd2d7"), stop(1f, "#c4c7cd")))
         fill(c, path, faceFill, rect)
         keyTintOverlay(c, path)
-        // `border:6px solid …` (764) is box-sizing:border-box — inset the (centered)
-        // stroke rect/radii by half the width so its outer edge lands on `rect`,
-        // same reasoning as jelly's [borderStrokeRect] (which this elliptical case
-        // can't reuse directly since rx != ry here).
-        strokePaint.color = if (black) SkinTokens.hex("#0c0c0e") else SkinTokens.hex("#2c2d2f")
-        strokePaint.strokeWidth = 6f
-        strokePaint.maskFilter = null
-        val chalf = 3f
-        val cStrokeRect = RectF(rect.left + chalf, rect.top + chalf, rect.right - chalf, rect.bottom - chalf)
-        c.drawRoundRect(cStrokeRect, (rx - chalf).coerceAtLeast(0f), (ry - chalf).coerceAtLeast(0f), strokePaint)
+        // C2: CSS paints inset box-shadows ABOVE the background but BELOW the
+        // border (CSS Backgrounds §7.2's shadow-layer ordering) — the border is
+        // always the topmost of the three. The inset shadows below MUST land
+        // before the `border:6px solid …` stroke draws, not after: this box's
+        // rx/ry round nearly the whole short edge (rx=92% of half-width),
+        // leaving so little flat run that the previous after-the-stroke
+        // ordering let the 6px-thick/5px-blur white top bloom (full CSS alpha
+        // .85) paint clean OVER the ring along the top arc, erasing the dark
+        // border there entirely (visible as a bright gap in
+        // candy_silver_silver's letter regions — the "uniform ring" mismatch).
         if (pressed) {
             insetEdge(c, path, rect, 2, 0f, 4.5f, 9f, SkinTokens.rgba(0, 0, 0, .3f))
             insetEdge(c, path, rect, 0, 0f, 1f, 0f, SkinTokens.rgba(255, 255, 255, .4f))
-            outerShadow(c, path, 0f, 1f, 2f, SkinTokens.rgba(0, 0, 0, .4f))
         } else {
             // C1: `inset 0 -9px 10px rgba(0,0,0,.16)` (bottom inner shade) — the raw
             // CSS blur radius (10) fed straight into [insetEdge]'s blur (same
@@ -780,6 +807,19 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             // bloom inside the ring's top. Bring both up to the CSS values.
             insetEdge(c, path, rect, 0, 0f, 6f, 5f, if (black) SkinTokens.rgba(255, 255, 255, .14f) else SkinTokens.rgba(255, 255, 255, .85f))
         }
+        // `border:6px solid …` (764) is box-sizing:border-box — inset the (centered)
+        // stroke rect/radii by half the width so its outer edge lands on `rect`,
+        // same reasoning as jelly's [borderStrokeRect] (which this elliptical case
+        // can't reuse directly since rx != ry here). Drawn AFTER the inset shadows
+        // above (see C2) so the ring itself always reads crisp and unobscured,
+        // matching the CSS painting order.
+        strokePaint.color = if (black) SkinTokens.hex("#0c0c0e") else SkinTokens.hex("#2c2d2f")
+        strokePaint.strokeWidth = 6f
+        strokePaint.maskFilter = null
+        val chalf = 3f
+        val cStrokeRect = RectF(rect.left + chalf, rect.top + chalf, rect.right - chalf, rect.bottom - chalf)
+        c.drawRoundRect(cStrokeRect, (rx - chalf).coerceAtLeast(0f), (ry - chalf).coerceAtLeast(0f), strokePaint)
+        if (pressed) outerShadow(c, path, 0f, 1f, 2f, SkinTokens.rgba(0, 0, 0, .4f))
         c.restore()
     }
 
@@ -941,6 +981,42 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             fill(c, nubPath, Fill.Radial(.5f, .45f, .90f, .80f, listOf(
                 stop(0f, "#dcb0aa"), stop(.40f, "#bd8788"), stop(.68f, "#9c6a64"), stop(.88f, "#5f3c36"), stop(1f, "#452c27"),
             )), nub)
+            // S1: two `repeating-linear-gradient` layers listed ABOVE the coral
+            // radial base in the nub's `background` (1187-1195) — a dark-grout
+            // grid texture over the glossy fill — were entirely missing: the
+            // native nub rendered as a smooth radial disc while the reference
+            // shows a visible dark hash. `90deg` repeats along the LOCAL x-axis
+            // (CSS 90deg = "to right"), painting 2px-dark/6px-clear vertical
+            // bars every 8px; `0deg` repeats along y ("to top"), painting
+            // 1.6px-dark/3.9px-clear horizontal bars every 5.5px. Built as two
+            // hard-edged `LinearGradient`s tiled with `TileMode.REPEAT` — a
+            // gradient's value is constant along its perpendicular axis, so a
+            // single period tiled in one direction is already an exact seam-
+            // less repeat in the other, same as the CSS pattern — then drawn
+            // clipped to the nub's own rounded rect, on top of the fill above.
+            val gridDark = SkinTokens.rgba(52, 22, 18, .35f)
+            val gridDarkClear = SkinTokens.rgba(52, 22, 18, 0f)
+            val gridDark2 = SkinTokens.rgba(52, 22, 18, .22f)
+            val gridDark2Clear = SkinTokens.rgba(52, 22, 18, 0f)
+            c.save()
+            c.clipPath(nubPath)
+            fillPaint.shader = LinearGradient(
+                nub.left, nub.top, nub.left + 8f, nub.top,
+                intArrayOf(gridDark, gridDark, gridDarkClear, gridDarkClear),
+                floatArrayOf(0f, 2f / 8f, 2f / 8f, 1f),
+                Shader.TileMode.REPEAT,
+            )
+            fillPaint.alpha = 255
+            c.drawRect(nub, fillPaint)
+            fillPaint.shader = LinearGradient(
+                nub.left, nub.top, nub.left, nub.top + 5.5f,
+                intArrayOf(gridDark2, gridDark2, gridDark2Clear, gridDark2Clear),
+                floatArrayOf(0f, 1.6f / 5.5f, 1.6f / 5.5f, 1f),
+                Shader.TileMode.REPEAT,
+            )
+            c.drawRect(nub, fillPaint)
+            fillPaint.shader = null
+            c.restore()
         }
     }
 
@@ -1205,12 +1281,22 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         strokePaint.alpha = (255 * .75f).roundToInt()
         val bw = 190f; val bh = 34f
         val cx = w / 2f; val cy = h / 2f - bh * .08f
+        // H1: `arcTo(oval, startAngle, +90)` sweeps CLOCKWISE in Android's angle
+        // convention (angle increases clockwise: 0=east,90=south,180=west,270=
+        // north). The bottom-left corner enters at the WEST point (180°) and
+        // must leave at the SOUTH point (90°) to meet the next `lineTo`'s start
+        // — that's a sweep from 180 down to 90, i.e. -90, not +90 (which instead
+        // swept 180->270, landing at the NORTH point, 14px above where the
+        // following lineTo began: a straight diagonal jump masquerading as a
+        // rounded corner). Same fix mirrored for the bottom-right corner
+        // (south 90° -> east 0°, also -90). This was the actual "diagonal line"
+        // bug — the position math above was already correct.
         val path = Path().apply {
             moveTo(cx - bw / 2f, cy - bh / 2f)
             lineTo(cx - bw / 2f, cy + bh / 2f - 14f)
-            arcTo(RectF(cx - bw / 2f, cy + bh / 2f - 28f, cx - bw / 2f + 28f, cy + bh / 2f), 180f, 90f)
+            arcTo(RectF(cx - bw / 2f, cy + bh / 2f - 28f, cx - bw / 2f + 28f, cy + bh / 2f), 180f, -90f)
             lineTo(cx + bw / 2f - 14f, cy + bh / 2f)
-            arcTo(RectF(cx + bw / 2f - 28f, cy + bh / 2f - 28f, cx + bw / 2f, cy + bh / 2f), 90f, 90f)
+            arcTo(RectF(cx + bw / 2f - 28f, cy + bh / 2f - 28f, cx + bw / 2f, cy + bh / 2f), 90f, -90f)
             lineTo(cx + bw / 2f, cy - bh / 2f)
         }
         canvas.drawPath(path, strokePaint)
