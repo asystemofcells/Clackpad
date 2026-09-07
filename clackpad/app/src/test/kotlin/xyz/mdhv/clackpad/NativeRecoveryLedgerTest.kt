@@ -4,6 +4,7 @@ import android.content.Context
 import android.inputmethodservice.InputMethodService
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -12,6 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 /**
  * RECOVERY-NATIVE — end-to-end regression test for the fix that makes the
@@ -107,6 +109,16 @@ class NativeRecoveryLedgerTest {
         return field.get(service) as NativeKeyboardListener
     }
 
+    /** The real, private `engine()` accessor — the SAME [NativeTypingEngine]
+     *  instance `nativeListener`/the real boards drive, wired to the real
+     *  [HorizKeebService.engineHost] (→ [HorizKeebService.applyEngineOps]),
+     *  not a fake — glide-wipes-recovery-ledger is a bug in THAT wiring. */
+    private fun engineOf(service: HorizKeebService): NativeTypingEngine {
+        val method = HorizKeebService::class.java.getDeclaredMethod("engine")
+        method.isAccessible = true
+        return method.invoke(service) as NativeTypingEngine
+    }
+
     /** [HorizKeebService.doRecoveryHistory] — the sole reader of the ledger,
      *  and (per tests/recovery-source.test.js) the method that re-reads
      *  `recovery_window` on every call, so no separate "refresh the TTL"
@@ -176,5 +188,64 @@ class NativeRecoveryLedgerTest {
 
         assertTrue("a pasted-then-deleted run must never appear in recovery",
             recoveryEntries(service).length() == 0)
+    }
+
+    // ── glide-wipes-recovery-ledger ─────────────────────────────────────────
+    // Before this fix, [HorizKeebService.applyEngineOps] (EngineHost.apply's
+    // real body, reached by [NativeTypingEngine.commitGlide]/
+    // [NativeTypingEngine.onGlideAlternativeTap]/[NativeTypingEngine.
+    // applyCorrection]) called clearAuthored() UNCONDITIONALLY, so a glide
+    // stroke wiped whatever the ledger held INSTEAD of adding to it — the
+    // glide-typed word itself could never be recovered, and typing it then
+    // deleting it produced no entry at all.
+
+    @Test
+    fun `a glide-typed word then a 14-char delete seals a recovery entry containing it`() {
+        val service = newArmedService()
+        val editText = attachRealField(service)
+        val listener = nativeListenerOf(service)
+        val engine = engineOf(service)
+
+        // Same o->k stroke idiom NativeTypingEngineTest's own glide-commit
+        // tests use — decoded against the engine's REAL shared corpus (not a
+        // fake), so the exact word isn't pinned; what matters is that it
+        // lands as one committed, keyboard-authored word.
+        val centers = LinkedHashMap<Char, GlidePoint>().apply {
+            for (i in 0 until 26) put('a' + i, GlidePoint(i * 100.0, 0.0))
+        }
+        val ox = centers['o']!!.x; val kx = centers['k']!!.x
+        val path = (0..8).map { s -> GlidePoint(ox + (kx - ox) * (s / 8.0), 0.0) }
+        engine.onGlide(listOf("o", "k"), path, centers, 100.0)
+
+        // onGlide decodes on the real background executor, then commits via
+        // handler.post — pump the main looper the same way DefineLookupTest
+        // does for its own real background executor while waiting for both.
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (editText.text.isEmpty() && System.nanoTime() < deadline) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(10)
+        }
+        val glided = editText.text.toString()
+        assertTrue("expected the glide stroke to commit a real word, got '$glided'", glided.isNotEmpty())
+
+        // Pad the glide-authored text out to RECOVERY_MIN_DELETE (12) plus
+        // margin — 14 chars total, the same "well past the threshold" framing
+        // [longRun] uses above — with ordinary typed characters, all of it
+        // still keyboard-authored either way. Then delete every one of those
+        // 14 characters in one hold, same as [typeThenDeleteAll].
+        val extra = StringBuilder()
+        while (glided.length + extra.length < 14) { listener.onChar("x"); extra.append('x') }
+        val fullText = glided + extra.toString()
+        assertEquals(14, fullText.length)
+
+        repeat(fullText.length) { listener.onBackspace() }
+
+        val entries = recoveryEntries(service)
+        assertEquals("expected exactly one sealed entry for a ${fullText.length}-char delete",
+            1, entries.length())
+        val entry = entries.getJSONObject(0)
+        assertEquals(fullText, entry.getString("text"))
+        assertTrue("the sealed entry must contain the glide-typed word — the fix this test pins",
+            entry.getString("text").contains(glided))
     }
 }

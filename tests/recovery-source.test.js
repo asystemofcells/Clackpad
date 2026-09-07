@@ -178,7 +178,18 @@ test('P8.1: every noteAuthored() call site is an AUTHORSHIP site, enumerated her
   // instead (P8.1's original design predates the native keyboard); adding
   // these two call sites is what makes native recovery entries possible at
   // all, not a leak to guard against.
+  //
+  // glide-wipes-recovery-ledger — applyEngineOps is EngineHost.apply's own
+  // body: an autocorrect fix, a glide commit, or a glide-alternative swap
+  // used to run clearAuthored() UNCONDITIONALLY here (RECOVERY-NATIVE never
+  // touched this path), wiping any in-progress ledger every time the user
+  // glide-typed a word. EditOp.Replace/Commit now carry the corrected/
+  // glide-typed text as `authored` for exactly those three call sites (see
+  // their own docs), and applyEngineOps calls noteAuthored(op.authored) —
+  // the corrected/glide-typed word is keyboard-authored, same reasoning as
+  // onSuggestionPicked's picked word above.
   assert.deepEqual(callSitesOf('noteAuthored'), [
+    'applyEngineOps',       // native keyboard, autocorrect fix / glide commit / glide-alt swap — see the note above
     'commitVoiceText',      // dictation THROUGH this keyboard is authored by it
     'doCommitText',         // the ordinary typing path (bridge + native panel)
     'doTypeKey',            // digits/letters sent as real KeyEvents (bridge + native panel)

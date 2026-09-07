@@ -199,17 +199,24 @@ class ToolsTabStickersTest {
 
     @Test
     fun `a matching tile stays fully inside the panel bounds with search open`() {
-        // sticker-search-pushes-results-off-screen — opening search used to
-        // stack a 392-design-unit mini keyboard above the weight-1 grid
-        // with no vertical scroll anywhere, squeezing the grid down to
-        // almost nothing — the matching sticker existed but rendered
-        // almost entirely off the visible panel. The fix overlays the
-        // search UI instead of stacking it, so the grid keeps its full,
-        // unsquashed height underneath. Measured/laid out at a REAL panel
-        // size (matching NativeToolsPanel's own PortraitLayout geometry —
-        // the render test's exact "render the sticker tab grid with
-        // search open" scenario, minus rendering a PNG) so this actually
-        // exercises the same squeeze the bug lived in.
+        // sticker-search-pushes-results-off-screen — SECOND iteration. The
+        // FIRST fix (stacking search above the weight-1 grid with no
+        // vertical scroll) squeezed the grid down to almost nothing. That
+        // fix was replaced with a top-aligned overlay, which kept the grid's
+        // own height/tile size intact but then simply COVERED the top of
+        // that full-height grid instead — a tile can be fully "inside the
+        // panel bounds" (this test's ORIGINAL assertion, which the overlay
+        // version also passed) while still sitting directly underneath, and
+        // therefore hidden by, the search block drawn on top of it in
+        // z-order. The actual fix lays the search block IN-FLOW so it pushes
+        // the grid down instead of covering it (see [StickerTabView]'s own
+        // init doc) — this test now additionally asserts the tile sits
+        // BELOW the search block, which the overlay version would fail.
+        // Measured/laid out at a REAL panel size (matching NativeToolsPanel's
+        // own PortraitLayout geometry — the render test's exact "render the
+        // sticker tab grid with search open" scenario, minus rendering a
+        // PNG) so this actually exercises the same squeeze/cover the bug
+        // lived in.
         val g = PortraitLayout.compute(PortraitGeometryInput())
         view.measure(
             android.view.View.MeasureSpec.makeMeasureSpec(g.kbw, android.view.View.MeasureSpec.EXACTLY),
@@ -233,6 +240,15 @@ class ToolsTabStickersTest {
         assertTrue(
             "expected the first matching tile's rect ($tileRect) to be fully inside the panel bounds ($panelBounds)",
             panelBounds.contains(tileRect!!),
+        )
+
+        val searchRect = view.searchBlockRectForTest()
+        assertTrue("expected a measured search block rect while search is open", searchRect != null)
+        assertTrue(
+            "expected the tile row ($tileRect) to sit fully BELOW the search block ($searchRect), " +
+                "not merely somewhere inside the panel — an overlaid search block can cover a tile " +
+                "that is still technically 'inside the panel bounds'",
+            tileRect!!.top >= searchRect!!.bottom,
         )
     }
 

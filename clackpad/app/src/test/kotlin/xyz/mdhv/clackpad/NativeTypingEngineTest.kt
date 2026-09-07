@@ -618,6 +618,28 @@ class NativeTypingEngineTest {
         assertEquals("zephyr", posted[1].first())
     }
 
+    @Test
+    fun `an AI prediction never drops a base-list item that was already shown`() {
+        // NativeSuggest.REST has exactly 8 entries, so the first post's
+        // `cased` here is always 8 long. Prepending the AI lead makes 9 —
+        // review finding #1: a `take(8)` cap used to re-truncate that back
+        // down to 8, silently dropping the base list's last entry ("this")
+        // between the two posts even though the strip already showed it.
+        val base = NativeSuggest.REST
+        assertEquals(8, base.size)
+        host.aiPredictHook = { _, cb -> cb("zephyr") }
+        val posted = mutableListOf<List<String>>()
+        engine.candidates("", leadCap = false) { posted.add(it) }
+        assertEquals(2, posted.size)
+        val augmented = posted[1]
+        assertEquals("zephyr", augmented.first())
+        for (word in base) {
+            assertTrue("expected '$word' from the base list to survive the AI augmentation, got $augmented",
+                augmented.contains(word))
+        }
+        assertEquals(9, augmented.size)
+    }
+
     // ── stage3/item A — auto-pair (AutoPair.autoPairHandle over the engine) ──
 
     @Test

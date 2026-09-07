@@ -375,6 +375,40 @@ interface ToolsHost {
      *  implementing [ToolsHost] keep compiling unchanged. */
     fun currentAppPackage(): String = ""
 
+    /**
+     * vern-pause-second-writer — pause/resume the vernacular layer for
+     * [pkg], the way the Tools tab's own Pause/Resume button
+     * ([VernacularTabView]) should do it. That button used to call
+     * [VernacularStore.togglePause]/[saveLearnedWords] straight against
+     * prefs itself, bypassing [NativeTypingEngine.toggleVernPauseHere]'s
+     * synchronous read-modify-write entirely — a SECOND writer to the exact
+     * flag [NativeVernacular.togglePauseHere]'s own "vern-pause-not-
+     * persisted" doc already explains cannot tolerate one: the live engine
+     * only re-reads `_offApps` from prefs on process start
+     * ([NativeTypingEngine]'s `baseWordsLoaded` guard), so it never sees
+     * this tab's direct write, and a later debounced [NativeVernacular.
+     * flushAndSave] of learned words can overwrite this tab's write right
+     * back with the engine's own stale in-memory copy.
+     *
+     * The real [HorizKeebService] implementation routes through
+     * [NativeTypingEngine.toggleVernPauseHere] so the SAME instance whose
+     * `flushAndSave` will eventually run is the one that just toggled —
+     * see that method's own doc. This default body is the fallback for
+     * every [ToolsHost] test fake with no live engine to route through: the
+     * old direct-prefs toggle, kept so those fakes keep compiling and
+     * behaving exactly as before. Returns the NEW paused state, same as
+     * [VernacularStore.togglePause]; a blank [pkg] is a no-op returning
+     * false, matching [NativeVernacular.togglePauseHere]'s own "no app in
+     * focus" early return.
+     */
+    fun toggleVernPause(pkg: String): Boolean {
+        if (pkg.isEmpty()) return false
+        val s = runCatching { org.json.JSONObject(learnedWords()) }.getOrDefault(org.json.JSONObject())
+        val now = VernacularStore.togglePause(s, pkg)
+        saveLearnedWords(s.toString())
+        return now
+    }
+
     // ── Voice dictation ─────────────────────────────────────────────────────
 
     /** Toggle voice dictation on/off (tap-to-talk mode). Mirrors

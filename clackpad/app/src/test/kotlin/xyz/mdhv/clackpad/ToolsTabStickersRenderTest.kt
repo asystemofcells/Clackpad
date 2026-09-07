@@ -319,6 +319,28 @@ class ToolsTabStickersRenderTest {
             File(outDir, "tab_sticker_search_open.png").outputStream().use { out ->
                 bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
+
+            // sticker-search-pushes-results-off-screen — SECOND iteration
+            // (see [StickerTabView]'s own init doc for the full history: a
+            // stack-above squeeze, then a cover-from-above overlay, neither
+            // of which left a full tile row visible while searching). The
+            // fix lays the search block IN-FLOW so it pushes the grid down
+            // instead of covering it — asserted here geometrically (a tile
+            // row rect sits fully below the search block AND fully inside
+            // the tab's own body), not just by eyeballing the PNG above.
+            assertTrue("expected the search block to be open/measured", stickerView.searchBlockRectForTest() != null)
+            val searchRect = stickerView.searchBlockRectForTest()!!
+            val tileRect = stickerView.firstStickerTileRectForTest()
+            assertTrue("expected a visible sticker tile while searching \"cat\"", tileRect != null)
+            val bodyBounds = android.graphics.RectF(0f, 0f, stickerView.width.toFloat(), stickerView.height.toFloat())
+            assertTrue(
+                "expected the tile row ($tileRect) to sit fully below the search block ($searchRect)",
+                tileRect!!.top >= searchRect.bottom,
+            )
+            assertTrue(
+                "expected the tile row ($tileRect) to lie fully inside the tab body ($bodyBounds)",
+                bodyBounds.contains(tileRect),
+            )
         } finally {
             NativeToolsPanel.unregisterTab(ToolsTabStickers.ID)
             resetStickerTabStateForTest()

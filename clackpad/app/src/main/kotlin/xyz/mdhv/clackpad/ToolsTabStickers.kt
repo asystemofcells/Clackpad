@@ -21,7 +21,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -651,29 +650,44 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
 
         addView(buildRail(), LinearLayout.LayoutParams((152f * scale).roundToInt(), ViewGroup.LayoutParams.MATCH_PARENT))
 
-        // sticker-search-pushes-results-off-screen — [searchContainer]'s own
-        // 5-row mini keyboard (~392 design units, see [StickerMiniKeysView]
-        // .onMeasure) used to be STACKED above [chipsScroll]/[gridScroll] in
-        // one vertical LinearLayout with no vertical scroll anywhere, so
-        // opening search shrank the weight-1 [gridScroll] down to almost
-        // nothing — the filtered results existed but were rendered almost
-        // entirely off the visible panel (confirmed in a real render: only a
-        // ~40px sliver of one tile survived above the tab bar). [gridScroll]
-        // is a HorizontalScrollView around a fixed-2-ROW [StickerGridView]
-        // that deliberately STRETCHES those 2 rows to fill whatever height
-        // it's given (see that class's own onMeasure/onLayout) — that
-        // stretch-to-fill behaviour is the normal, search-CLOSED look this
-        // fix must not disturb, which rules out simply giving the grid a
-        // WRAP_CONTENT/natural height instead. So [column] (chips + grid)
-        // keeps its ORIGINAL vertical LinearLayout shape and always fills
-        // the FULL body height, unaffected by whether search is open, and
-        // [searchContainer] is instead laid over it as a top-aligned
-        // FrameLayout overlay — covering the chip row while open (still
-        // toggled the same GONE/VISIBLE way as before) rather than pushing
-        // the grid down, so the tile row underneath keeps its full,
-        // unsquashed height and stays visible.
-        val body = FrameLayout(context)
-
+        // sticker-search-pushes-results-off-screen — SECOND iteration.
+        // [searchContainer]'s mini keyboard used to be STACKED above
+        // [chipsScroll]/[gridScroll] in one vertical LinearLayout with no
+        // vertical scroll anywhere, so opening search shrank the weight-1
+        // [gridScroll] down to almost nothing (only a ~40px sliver of one
+        // tile survived). The first fix traded that bug for an equally bad
+        // one: laying [searchContainer] over [column] as a top-aligned
+        // FrameLayout overlay kept the grid's own height/tile size intact,
+        // but the overlay (readout + full 5-row keys, ~524px tall) then
+        // simply COVERED the top of that full-height grid instead — with
+        // [StickerGridView] stretching its 2 rows across the WHOLE body
+        // height (see that class's own onMeasure/onLayout), an overlay that
+        // tall hid all of row 1 and most of row 2, so still no full row was
+        // ever visible while searching (confirmed in a real render at the
+        // default portrait geometry: row 1 spans y=97-349, row 2 spans
+        // y=373-625, and a 524px overlay from y=0 covers all of the first
+        // and most of the second).
+        //
+        // The actual fix does what [ToolsTabEmoji]'s own search does: lay
+        // [searchContainer] IN-FLOW, between [chipsScroll] and [gridScroll],
+        // so opening it pushes the grid down rather than covering it — but
+        // unlike emoji's own vertically-SCROLLABLE grid (which just shows
+        // less at once when squeezed, nothing lost), [StickerGridView] has
+        // no vertical scroll and STRETCHES to whatever height [gridScroll]
+        // ends up with, so simply pushing it down would reintroduce the
+        // ORIGINAL squash-to-a-sliver bug the overlay was built to avoid —
+        // UNLESS the search block is kept small enough that [gridScroll]
+        // still gets at least one full cell's worth of room. [gridScroll]
+        // stretches its rows to fill whatever height it is given, but each
+        // CELL is always laid out at its natural size (see
+        // [StickerGridView.onLayout] — `cellH` never shrinks, only the row
+        // spacing does), so row 0 is fully visible whenever [gridScroll]'s
+        // own height is at least its top padding plus one natural cell
+        // height; anything beyond that is simply clipped by the view's own
+        // bounds, same as any other Android ViewGroup. [StickerMiniKeysView]
+        // is shrunk from 5 rows to 3 (see that class's own doc) specifically
+        // so the in-flow search block leaves that much room, at the default
+        // portrait geometry [ToolsTabStickersRenderTest] renders at.
         val column = LinearLayout(context).apply { orientation = VERTICAL }
 
         chipsRow = LinearLayout(context).apply { orientation = HORIZONTAL }
@@ -688,6 +702,9 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
             },
         )
 
+        searchContainer = buildSearchArea()
+        column.addView(searchContainer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
         gridView = StickerGridView(context, scale)
         val gridScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
@@ -695,20 +712,7 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
         }
         column.addView(gridScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        body.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-
-        searchContainer = buildSearchArea()
-        // A solid backdrop so the overlaid mini keyboard reads as its own
-        // floating sheet rather than the grid's tiles showing through
-        // beneath its keys — matches this file's own dark chrome (e.g.
-        // NativeLandscapeKeyboardView.CHIP_BG's identical #13131c).
-        searchContainer.setBackgroundColor(Color.parseColor("#13131C"))
-        body.addView(
-            searchContainer,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP),
-        )
-
-        addView(body, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
 
         rebuild()
     }
@@ -779,6 +783,12 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
 
     private fun buildSearchArea(): LinearLayout {
         val m = (24f * scale).roundToInt()
+        // sticker-search-pushes-results-off-screen — trimmed from [m] (24) to
+        // leave more of the body height for [StickerGridView] below, now
+        // that this whole block sits IN-FLOW rather than as an overlay (see
+        // this view's own init doc). Horizontal margins stay [m] — only the
+        // vertical footprint needs to shrink.
+        val keysVMargin = (10f * scale).roundToInt()
         searchDisplay = TextView(context).apply {
             setHintTextColor(Color.parseColor("#7A7A82"))
             setTextColor(Color.parseColor("#F2F2F4"))
@@ -786,7 +796,9 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
             includeFontPadding = false
             setTextSize(TypedValue.COMPLEX_UNIT_PX, 34f * scale)
             val padH = (26f * scale).roundToInt()
-            val padV = (22f * scale).roundToInt()
+            // sticker-search-pushes-results-off-screen — trimmed from 22 to
+            // 12, same reason as [keysVMargin] above.
+            val padV = (12f * scale).roundToInt()
             setPadding(padH, padV, padH, padV)
             background = GradientDrawable().apply {
                 cornerRadius = 20f * scale
@@ -809,7 +821,7 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
             addView(
                 searchKeysView,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    setMargins(m, m, m, m)
+                    setMargins(m, keysVMargin, m, keysVMargin)
                 },
             )
         }
@@ -969,13 +981,33 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
     /** sticker-search-pushes-results-off-screen regression seam — the first
      *  visible sticker tile's rect in THIS view's own coordinate space,
      *  computed by walking the real layout tree (tile -> [gridView] ->
-     *  its [HorizontalScrollView] -> [column] -> [body] -> this) and
-     *  summing each ancestor's `left`/`top` relative to ITS OWN parent —
-     *  the standard way to get an ancestor-relative rect without a real
-     *  window attach, which a plain Robolectric-built view here has none
-     *  of. `null` when nothing matched (nothing to check). */
+     *  its [HorizontalScrollView] -> [column] -> this) and summing each
+     *  ancestor's `left`/`top` relative to ITS OWN parent — the standard way
+     *  to get an ancestor-relative rect without a real window attach, which
+     *  a plain Robolectric-built view here has none of. `null` when nothing
+     *  matched (nothing to check). */
     internal fun firstStickerTileRectForTest(): RectF? {
-        var v: View = gridView.getChildAt(0) ?: return null
+        val v0 = gridView.getChildAt(0) ?: return null
+        return rectInThisViewForTest(v0)
+    }
+
+    /** sticker-search-pushes-results-off-screen regression seam — the whole
+     *  search block's ([searchContainer]'s) rect in THIS view's own
+     *  coordinate space, same ancestor-walk as [firstStickerTileRectForTest].
+     *  A test compares this against that tile rect to assert the tile sits
+     *  BELOW the search block, not merely somewhere inside the panel — the
+     *  check the earlier overlay-based fix was missing (a tile can be fully
+     *  "inside the panel bounds" while still sitting directly underneath,
+     *  and therefore hidden by, the search block drawn on top of it in
+     *  z-order — see this view's own init doc for that history). `null`
+     *  while search is closed ([searchContainer] has zero size then). */
+    internal fun searchBlockRectForTest(): RectF? {
+        if (searchContainer.visibility != VISIBLE) return null
+        return rectInThisViewForTest(searchContainer)
+    }
+
+    private fun rectInThisViewForTest(view: View): RectF {
+        var v: View = view
         var left = v.left.toFloat()
         var top = v.top.toFloat()
         val w = v.width.toFloat()
@@ -1095,6 +1127,20 @@ private class RailIconView(
  * `ToolsTabClip`'s twin) already follows, each a small self-contained
  * `private` copy rather than a shared cross-tab dependency. [onKey] receives
  * the literal character, `' '` for space, or `'\b'` for backspace.
+ *
+ * sticker-search-pushes-results-off-screen — [COLS] is 18 here, not the 9
+ * every other mini-keys copy (emoji, clip, gif) uses, specifically so [KEYS]
+ * packs into 2 letter/digit rows instead of 4 — 3 total rows with the wide
+ * space/backspace row, not 5 — since [StickerTabView] now lays this view
+ * IN-FLOW above a grid that cannot itself scroll vertically (see that view's
+ * own init doc): the shorter this is, the more of the body height is left
+ * for [StickerGridView] to show a full row in. [ROW_H] is trimmed from 72 to
+ * 64 for the same reason. `keyboard.html`'s own compact in-panel search
+ * (`buildClipSearchKeys()`, :12205) stays at the 9-col/5-row shape because
+ * its own grid sits in a plain scrolling flex column (`.cpclip-list{overflow
+ * -y:auto}`) with the exact same "nothing lost, just scroll" slack
+ * [ToolsTabEmoji]'s grid has — the row math referenced here is this file's
+ * own COLS/ROW_H shape, not a value copied from that function.
  */
 private class StickerMiniKeysView(
     context: Context,
@@ -1103,9 +1149,9 @@ private class StickerMiniKeysView(
 ) : View(context) {
 
     private companion object {
-        const val ROW_H = 72f
+        const val ROW_H = 64f
         const val GAP = 8f
-        const val COLS = 9
+        const val COLS = 18
         const val KEY_RADIUS = 10f
         const val KEY_FONT = 24f
         const val WIDE_FONT = 20f
@@ -1153,8 +1199,14 @@ private class StickerMiniKeysView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val wPx = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(1)
         layoutKeysDu(toDu(wPx.toFloat()))
-        // 4 rows of letters/digits (36 keys / 9 cols) + 1 wide row (space/backspace).
-        val heightDu = 5 * ROW_H + 4 * GAP
+        // letterRows rows of letters/digits (KEYS.size / COLS, rounded up) +
+        // 1 wide row (space/backspace) — computed from [COLS] rather than a
+        // hardcoded row count so [COLS] stays the one place row count is
+        // decided (see this class's own "sticker-search-pushes-results-off-
+        // screen" doc for why it's 18, not the usual 9).
+        val letterRows = (KEYS.size + COLS - 1) / COLS
+        val totalRows = letterRows + 1
+        val heightDu = totalRows * ROW_H + (totalRows - 1) * GAP
         setMeasuredDimension(wPx, (heightDu * scale).roundToInt())
     }
 

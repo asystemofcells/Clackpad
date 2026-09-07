@@ -112,9 +112,15 @@ class VernacularTabView(
                     setStroke(u(1.5f).roundToInt().coerceAtLeast(1), glow)
                 }
                 setOnClickListener {
-                    val s = store()
-                    VernacularStore.togglePause(s, pkg)
-                    persist(s)
+                    // vern-pause-second-writer — routed through the host
+                    // (real HorizKeebService: NativeTypingEngine.
+                    // toggleVernPauseHere's synchronous prefs read-modify-
+                    // write) instead of this tab writing straight to prefs
+                    // itself, which a live engine's later debounced
+                    // flushAndSave of learned words could silently clobber
+                    // back to the pre-toggle state. See ToolsHost.
+                    // toggleVernPause's own doc.
+                    host.toggleVernPause(pkg)
                     host.vibrate("action")
                     rebuild()
                 }

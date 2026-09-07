@@ -423,6 +423,14 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      * the flag left to fall out of sync, and therefore no window where a
      * correction running on this same thread could read a stale one).
      *
+     * vern-pause-second-writer — [ToolsHost.toggleVernPause] (the real
+     * [HorizKeebService] implementation, behind the Tools tab's own
+     * Pause/Resume button) is the SECOND caller of this exact method, for the
+     * exact same reason: that button used to write [VernacularStore.
+     * togglePause]/persist straight to prefs itself, a second writer this
+     * method's whole existence was meant to make unnecessary. See that
+     * override's own doc for the call-site side of the fix.
+     *
      * [ensureEngine] runs first to guarantee [vern] has actually loaded its
      * store from prefs at least once this session — toggling before that
      * would mutate the fresh, empty [NativeVernacular] built at construction,
@@ -712,7 +720,10 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
             leadCap -> fix.replaceFirstChar { it.uppercase() }
             else -> fix
         }
-        host.apply(listOf(EditOp.Replace(expectSuffix.length, out + breaker)))
+        // glide-wipes-recovery-ledger — expectSuffix (typo+breaker) is a
+        // loss, out+breaker is the corrected keyboard-authored text; see
+        // EditOp.Replace's own doc.
+        host.apply(listOf(EditOp.Replace(expectSuffix.length, out + breaker, authored = out + breaker, lossBefore = expectSuffix.length)))
         host.feedback("autocorrect")
         host.setWordState("", out + breaker)
         // item B — a space-breaker correction rewrites the tail the view had
@@ -1169,7 +1180,17 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
                         ?: return@aiPredict
                     if (cased.any { it.equals(word, ignoreCase = true) }) return@aiPredict
                     val lead = if (leadCap) word.replaceFirstChar { c -> c.uppercaseChar() } else word
-                    val augmented = (listOf(lead) + cased).distinct().take(8)
+                    // Prepend only — never re-shrink a list the strip already
+                    // showed. The base `cased` list here is always the
+                    // REST-branch one (aiOn only fires when prefix.isEmpty(),
+                    // above), capped at 8 by NativeSuggest.REST, so 1+8=9
+                    // items can never need truncating below the 12-cap
+                    // [candidates]' own doc promises; take(12) is just the
+                    // ceiling, matching keyboard.html:5089's own
+                    // prepend-then-recap-to-12 shape for the fat-finger lead
+                    // (`cands=[ff].concat(cands).slice(0,12)`) rather than the
+                    // 8-cap this used to (wrongly) reuse from the REST branch.
+                    val augmented = (listOf(lead) + cased).distinct().take(12)
                     host.main { onResult(augmented) }
                 }
             }
@@ -1274,7 +1295,9 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         val before = host.textBeforeCursor(POST_EDIT_TAIL_READ)
         val cap = capsOn || WordPrefixRules.sentenceStartArmed(before)
         val out = if (cap) word.replaceFirstChar { it.uppercase() } else word
-        host.apply(listOf(EditOp.Commit("$out ")))
+        // glide-wipes-recovery-ledger — a glide-typed word is
+        // keyboard-authored; see EditOp.Commit's own doc.
+        host.apply(listOf(EditOp.Commit("$out ", authored = "$out ")))
         // keyboard.html's own distinct 'swipe' haptic (commitGlideWord,
         // :14647) — this used to fire 'suggest', which feels like a
         // suggestion-strip tap rather than a completed glide.
@@ -1337,7 +1360,10 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         val probe = host.textBeforeCursor(out.length + 1)
         if (probe != "$out ") return   // text moved on since — no-op past closing the row
         val newOut = if (alts.cap) word.replaceFirstChar { it.uppercase() } else word
-        host.apply(listOf(EditOp.Replace(out.length + 1, "$newOut ")))
+        // glide-wipes-recovery-ledger — the previously-committed glide word
+        // ("$out ") is a loss, the swapped-in candidate is the newly
+        // keyboard-authored text; see EditOp.Replace's own doc.
+        host.apply(listOf(EditOp.Replace(out.length + 1, "$newOut ", authored = "$newOut ", lossBefore = out.length + 1)))
         host.feedback("swipe")
         host.setWordState("", "$newOut ")
         dblSpaceMark = null
@@ -1364,9 +1390,33 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
  *  the host to do, so the engine holds no InputConnection and stays drivable
  *  from a plain Robolectric test with a fake [EngineHost]. */
 sealed interface EditOp {
-    /** ONE beginBatchEdit: deleteSurroundingText(before,0) then commitText(text,1). */
-    data class Replace(val before: Int, val text: String) : EditOp
-    data class Commit(val text: String) : EditOp
+    /** ONE beginBatchEdit: deleteSurroundingText(before,0) then commitText(text,1).
+     *
+     *  glide-wipes-recovery-ledger — [lossBefore] and [authored] are P8.1
+     *  recovery-ledger provenance, opted into per call site: when set,
+     *  [HorizKeebService.applyEngineOps] calls `noteBackwardLoss(lossBefore)`
+     *  then `noteAuthored(authored)` (same delete-then-commit order the edit
+     *  itself just applied) INSTEAD of wiping the ledger with
+     *  `clearAuthored()`. [NativeTypingEngine.applyCorrection] is the one
+     *  `Replace` user today: [lossBefore] is the typo-plus-breaker text this
+     *  op deletes (itself keyboard-authored a moment ago), [authored] is the
+     *  corrected word the op commits in its place — mirrors
+     *  [HorizKeebService.nativeListener]'s own `onSuggestionPicked` doc
+     *  ("the replaced prefix is a loss, the picked word is authored").
+     *  Defaulting both to "no provenance" keeps every OTHER `Replace` caller
+     *  (auto-pair-both-halves-delete via [DeleteAround], chip-revert via
+     *  [onPendingChoiceTap]/[onBackspaceIntercept]) on the old clearAuthored()
+     *  behaviour unchanged — those ops still don't carry lengths this funnel
+     *  needs; see [HorizKeebService.applyEngineOps]'s own doc header. */
+    data class Replace(val before: Int, val text: String, val authored: String? = null, val lossBefore: Int = 0) : EditOp
+    /** glide-wipes-recovery-ledger — [authored], when set, is this commit's
+     *  own text, fed to `noteAuthored` instead of `clearAuthored()`. A pure
+     *  Commit never deletes anything, so there is no matching loss field.
+     *  [NativeTypingEngine.commitGlide] is the one caller that sets it (a
+     *  glide-typed word is keyboard-authored, same as [HorizKeebService.
+     *  nativeListener]'s own `onSuggestionPicked` committed word); every
+     *  other `Commit` caller defaults to null and keeps clearing. */
+    data class Commit(val text: String, val authored: String? = null) : EditOp
     data class DeleteAround(val before: Int, val after: Int) : EditOp
     data class MoveCursor(val by: Int) : EditOp
 }

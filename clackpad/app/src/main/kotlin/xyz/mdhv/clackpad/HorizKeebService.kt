@@ -620,6 +620,21 @@ class HorizKeebService : InputMethodService() {
         internal fun smartChipEligible(codeMode: Boolean, pendingChoiceActive: Boolean, glideAlternativesActive: Boolean): Boolean =
             !codeMode && !pendingChoiceActive && !glideAlternativesActive
 
+        /** per-keystroke-ipc-smart-chip-probe — pure decision extracted out of
+         *  [nativeListener]'s `onPrefixChanged`: whether it's even worth
+         *  making the `getTextBeforeCursor` IPC round trip to look for a
+         *  smart-action match. keyboard.html's own `detectSmartAction()`
+         *  checks `CFG.smartChips===false` and returns null BEFORE it ever
+         *  calls `realBefore(200)` (:5183 `if(CFG.smartChips===false) return
+         *  null;` precedes :5184's `text=realBefore(200)`) — so a user with
+         *  smart chips turned off never pays for that read, on the JS side.
+         *  The native port used to call [android.view.inputmethod.
+         *  InputConnection.getTextBeforeCursor] unconditionally whenever
+         *  [smartChipEligible] held, regardless of the pref, paying a real
+         *  cross-process IPC cost on every single prefix change. */
+        internal fun shouldProbeSmartChips(smartChipsOn: Boolean, eligible: Boolean): Boolean =
+            smartChipsOn && eligible
+
         /** HEALTH-RECOVERY H1 — how long each rung of the readiness ladder waits.
          *  Chosen against the measured payload: a 935 KB document with a 721 KB
          *  single <script> and a 199 KB <style>, loaded with cacheMode =
@@ -3807,6 +3822,40 @@ class HorizKeebService : InputMethodService() {
         override fun learnedWords(): String = doLearnedWords()
         override fun saveLearnedWords(json: String) { doSaveLearnedWords(json) }
         override fun currentAppPackage(): String = currentInputEditorInfo?.packageName ?: ""
+        /**
+         * vern-pause-second-writer — route through the live engine instead
+         * of [ToolsHost.toggleVernPause]'s default direct-prefs body, so the
+         * Tools tab's Pause/Resume button stops being a second writer to
+         * `_offApps` (see that method's own doc, and [NativeTypingEngine.
+         * toggleVernPauseHere]'s "vern-pause-second-writer" note).
+         *
+         * [NativeTypingEngine.toggleVernPauseHere] is background-thread-only
+         * (same contract the spacebar gesture's own call site honours, a few
+         * hundred lines up) — [engine()] itself is called on THIS thread
+         * (lazy construction only, never touches [vern]) before hopping to
+         * [nativeSuggestExecutor], same convention. Unlike the spacebar
+         * gesture, [ToolsHost.toggleVernPause] must return the new state
+         * SYNCHRONOUSLY (the tab redraws immediately after this call
+         * returns), so this bridges the thread hop with the same bounded
+         * [java.util.concurrent.CountDownLatch] pattern `clearField()` uses
+         * above for its own bridge-thread-to-main hop — a rare, deliberate
+         * tap, not a hot path, so a short bounded wait here is the same
+         * trade, not a new one.
+         */
+        override fun toggleVernPause(pkg: String): Boolean {
+            if (pkg.isEmpty()) return false
+            val eng = engine()
+            var result = false
+            val latch = java.util.concurrent.CountDownLatch(1)
+            runCatching {
+                nativeSuggestExecutor().execute {
+                    result = eng.toggleVernPauseHere()
+                    latch.countDown()
+                }
+            }.onFailure { latch.countDown() }
+            runCatching { latch.await(250, java.util.concurrent.TimeUnit.MILLISECONDS) }
+            return result
+        }
 
         override fun startVoice() {
             if (currentPrivateMode) return
@@ -4615,19 +4664,26 @@ class HorizKeebService : InputMethodService() {
 
     /**
      * typing-1/item F/H/I — applies engine [ops] through the CURRENT
-     * InputConnection DIRECTLY, never `doCommitText`/`doCommitPastedText`
-     * (RISK 1 — this method's own ledger handling is still `clearAuthored()`
-     * only, UNLIKE the rest of [nativeListener] since RECOVERY-NATIVE: an
-     * autocorrect fix, an auto-pair both-halves backspace, or a chip revert
-     * arrives here as a batch of [EditOp]s with no per-op "this many chars
-     * were keyboard-authored / this many just died" split for the ledger to
-     * consume, so — for now — the whole batch just drops provenance rather
-     * than risk mis-attributing it. See [nativeListener]'s own header comment
-     * for what DOES feed the ledger on this surface). One begin/endBatchEdit
-     * for the whole list, exactly like [nativeListener]'s own
-     * `onSuggestionPicked`; `lastSelfEditMs` is set FIRST (before any edit
-     * reaches the field) and `clearAuthored()` runs after, same ordering as
-     * every other native-path edit.
+     * InputConnection DIRECTLY, never `doCommitText`/`doCommitPastedText`.
+     *
+     * glide-wipes-recovery-ledger — RISK 1 used to read "this method's own
+     * ledger handling is still `clearAuthored()` only": an autocorrect fix,
+     * a glide commit, or a glide-alternative swap arrived here as a batch of
+     * [EditOp]s with no per-op "this many chars were keyboard-authored /
+     * this many just died" split, so the whole batch just dropped provenance
+     * — wiping any in-progress recovery ledger on every glide the user typed.
+     * [EditOp.Replace]/[EditOp.Commit] now carry that split optionally
+     * (`lossBefore`/`authored`, see their own docs); this method calls
+     * `noteBackwardLoss`/`noteAuthored` per op that sets them, in the same
+     * delete-then-commit order the edit itself applied, and falls back to
+     * `clearAuthored()` only when NO op in the batch opted in — auto-pair's
+     * both-halves backspace ([EditOp.DeleteAround]) and a chip revert
+     * ([revertChoice]/[onBackspaceIntercept]'s lastAc fallback, both plain
+     * `Replace`s with the new fields left at their defaults) still clear,
+     * unchanged; see [nativeListener]'s own header comment for what else
+     * feeds the ledger on this surface. One begin/endBatchEdit for the whole
+     * list, exactly like [nativeListener]'s own `onSuggestionPicked`;
+     * `lastSelfEditMs` is set FIRST (before any edit reaches the field).
      *
      * RISK 2 — a macro recorded across an autocorrect/revert must replay the
      * NET effect, not the raw keystrokes a naive per-onChar recording would
@@ -4643,6 +4699,12 @@ class HorizKeebService : InputMethodService() {
         val ic = currentInputConnection ?: return
         lastSelfEditMs = System.currentTimeMillis()
         ic.beginBatchEdit()
+        // glide-wipes-recovery-ledger — true the moment any op in this batch
+        // opts into ledger provenance (see EditOp.Replace/Commit's own
+        // docs); only then is the unconditional clearAuthored() below
+        // skipped in favour of the per-op noteBackwardLoss/noteAuthored
+        // calls already made inside the loop.
+        var ledgerFed = false
         for (op in ops) {
             when (op) {
                 is EditOp.Replace -> {
@@ -4652,10 +4714,17 @@ class HorizKeebService : InputMethodService() {
                     }
                     ic.commitText(op.text, 1)
                     if (op.text.isNotEmpty()) MacroRecorder.record("commitText", op.text)
+                    // Same delete-then-commit order as the edit just applied
+                    // — mirrors nativeListener's own onSuggestionPicked doc
+                    // ("the replaced prefix is a loss, the picked word is
+                    // authored").
+                    if (op.lossBefore > 0) { noteBackwardLoss(op.lossBefore); ledgerFed = true }
+                    if (op.authored != null) { noteAuthored(op.authored); ledgerFed = true }
                 }
                 is EditOp.Commit -> {
                     ic.commitText(op.text, 1)
                     if (op.text.isNotEmpty()) MacroRecorder.record("commitText", op.text)
+                    if (op.authored != null) { noteAuthored(op.authored); ledgerFed = true }
                 }
                 is EditOp.DeleteAround -> {
                     ic.deleteSurroundingText(op.before, op.after)
@@ -4680,7 +4749,10 @@ class HorizKeebService : InputMethodService() {
             }
         }
         ic.endBatchEdit()
-        clearAuthored()
+        // RISK 1 — every op that did NOT opt into provenance above (auto-pair
+        // both-halves-delete, a chip revert) still falls back to wiping the
+        // ledger outright; see this method's own doc header.
+        if (!ledgerFed) clearAuthored()
     }
 
     /** Commit one character the way [AndroidBridge.typeKey] does: digits and
@@ -4728,15 +4800,17 @@ class HorizKeebService : InputMethodService() {
     // never authors — clearAuthored() there is correct, not a bug); do not
     // "fix" this block to match that one's shape.
     //
-    // What still does NOT feed the ledger, unchanged: [applyEngineOps] (the
-    // autocorrect-fix / auto-pair-both-halves-delete / chip-revert paths,
-    // which apply an EditOp batch straight to the InputConnection) still
-    // clears — those ops don't currently carry the before/after lengths this
-    // funnel needs, and reworking that is a separate follow-up, not part of
-    // this fix. [onEditPasteClip] is unchanged too: it already routes through
-    // doCommitPastedText(), which is the P8.1-correct "foreign text" body
-    // (clearAuthored(), never noteAuthored) — a clip is not keyboard-authored
-    // regardless of which board pastes it.
+    // glide-wipes-recovery-ledger — [applyEngineOps] (the EditOp-batch path:
+    // autocorrect fix, glide commit, glide-alternative swap, auto-pair
+    // both-halves-delete, chip revert) now feeds the ledger too for the ops
+    // that carry provenance (autocorrect fix / glide commit / glide-
+    // alternative swap — see EditOp.Replace/Commit's own docs and
+    // [applyEngineOps]'s own header for exactly which); auto-pair's
+    // both-halves backspace and a chip revert still clear, unchanged, since
+    // those ops don't opt in. [onEditPasteClip] is unchanged too: it already
+    // routes through doCommitPastedText(), which is the P8.1-correct
+    // "foreign text" body (clearAuthored(), never noteAuthored) — a clip is
+    // not keyboard-authored regardless of which board pastes it.
     private val nativeListener = object : NativeKeyboardListener {
         override fun onChar(ch: String) {
             lastSelfEditMs = System.currentTimeMillis()
@@ -4903,8 +4977,13 @@ class HorizKeebService : InputMethodService() {
             // app (an IP+port, a path) hijacks the strip with a Call/Maps
             // chip the JS never shows there. [currentCodeMode] is already
             // computed per field (see `isCodeApp(pkg)` at onFieldStart).
-            if (smartChipEligible(currentCodeMode, engine().pendingChoice != null, engine().glideAlternatives != null)) {
-                val smartChipsOn = prefBool(prefs(), "smart_chips", true)
+            val smartChipsOn = prefBool(prefs(), "smart_chips", true)
+            val eligible = smartChipEligible(currentCodeMode, engine().pendingChoice != null, engine().glideAlternatives != null)
+            // per-keystroke-ipc-smart-chip-probe — only pay for the
+            // getTextBeforeCursor IPC round trip when the pref is actually
+            // on, matching detectSmartAction()'s own smartChips===false
+            // short-circuit ahead of its realBefore(200) read (:5183-5184).
+            if (shouldProbeSmartChips(smartChipsOn, eligible)) {
                 val before = if (currentPrivateMode) "" else currentInputConnection?.getTextBeforeCursor(200, 0)?.toString() ?: ""
                 val smartMatch = SmartActionDetector.detect(before, smartChipsOn, smartChipDismissedText)
                 if (smartMatch != null) {

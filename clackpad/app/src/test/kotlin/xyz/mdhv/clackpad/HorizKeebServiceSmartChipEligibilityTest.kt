@@ -36,4 +36,30 @@ class HorizKeebServiceSmartChipEligibilityTest {
     fun `an ordinary non-code field with nothing else showing is eligible`() {
         assertTrue(HorizKeebService.smartChipEligible(codeMode = false, pendingChoiceActive = false, glideAlternativesActive = false))
     }
+
+    // ── per-keystroke-ipc-smart-chip-probe ──────────────────────────────────
+    // detectSmartAction() (keyboard.html:5182-5192) checks
+    // `CFG.smartChips===false` and bails out BEFORE ever reading
+    // `realBefore(200)` — the native port must skip its own
+    // getTextBeforeCursor IPC call the same way, regardless of eligibility.
+
+    @Test
+    fun `the smart-chip pref being off skips the probe even when otherwise eligible`() {
+        assertFalse(HorizKeebService.shouldProbeSmartChips(smartChipsOn = false, eligible = true))
+    }
+
+    @Test
+    fun `ineligibility skips the probe even when the pref is on`() {
+        assertFalse(HorizKeebService.shouldProbeSmartChips(smartChipsOn = true, eligible = false))
+    }
+
+    @Test
+    fun `the probe only runs when the pref is on AND the field is eligible`() {
+        assertTrue(HorizKeebService.shouldProbeSmartChips(smartChipsOn = true, eligible = true))
+    }
+
+    @Test
+    fun `pref off and ineligible both fail still skips the probe`() {
+        assertFalse(HorizKeebService.shouldProbeSmartChips(smartChipsOn = false, eligible = false))
+    }
 }
