@@ -1,0 +1,1316 @@
+package xyz.mdhv.clackpad
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+
+/**
+ * typing-1 (item8-b/8-c/5-g) — the ONE native typing pipeline coordinator, per
+ * the architect's plan's "ONE NATIVE TYPING PIPELINE" section. Owned by
+ * [HorizKeebService] (see its own `engine()`/`typingEngine` fields), holding
+ * the single [Autocorrect] instance for the IME's lifetime, the pending
+ * typed-vs-fixed choice, the [lastAc] revert record, and the [epoch] counter
+ * every background result is guarded by.
+ *
+ * NEVER touches an `InputConnection` directly — every edit comes back as
+ * [EditOp]s through [EngineHost.apply], which [HorizKeebService.applyEngineOps]
+ * implements using `currentInputConnection` DIRECTLY (never `doCommitText`/
+ * `doCommitPastedText` — see the P8.1 ledger risk in the stage brief: those
+ * two feed a ledger the native surface deliberately never maintains).
+ *
+ * THREADING CONTRACT (see the plan's own section): every dictionary-touching
+ * call — [ensureEngine], [Autocorrect.correctionFor] — runs on [EngineHost.background]
+ * (HorizKeebService's `nativeSuggestExecutor()`, the existing single
+ * `clackpad-suggest` daemon thread). The only thing this class ever does on
+ * the CALLING thread of [onWordFinalised]/[onCharTyped]/[onBackspaceIntercept]/
+ * [onPendingChoiceTap] is cheap bookkeeping (`epoch++`, clearing/setting
+ * [pendingChoice]) — no `getTextBeforeCursor`, no dictionary lookups. The one
+ * exception, load-bearing and deliberate, is the STALENESS RE-READ: applying a
+ * correction, or reverting one, always re-reads `textBeforeCursor` on the MAIN
+ * thread immediately before editing — an IPC call, but at WORD-BOUNDARY rate,
+ * not keystroke rate (see [applyCorrection]/[revertChoice]'s own docs).
+ *
+ * STALENESS GUARD (RISK 6): a correction computed on the background thread
+ * must never land over text the user has since moved past. Two independent
+ * guards, both required: [epoch] (bumped by every edit that isn't itself the
+ * fresh word boundary being decided — see [invalidateInFlight]) and the
+ * `textBeforeCursor` re-read immediately before the batch. Either failing
+ * silently drops the correction — the word is treated as unchanged, which is
+ * correct (see the plan's own note: it DID survive untouched).
+ */
+class NativeTypingEngine(private val ctx: Context, private val host: EngineHost) {
+
+    companion object {
+        /** keyboard.html autocorrectWord's own gate (~7159):
+         *  `w.length<2||!/^[a-z]+$/.test(w)`. */
+        private val SIMPLE_LOWER = Regex("^[a-z]+$")
+        /** item H/I — every real breaker this codebase ever commits (space,
+         *  one punctuation mark, or "\n" for Enter) is exactly one character;
+         *  the revert paths below deliberately hard-code "+1" rather than a
+         *  tracked breaker length, matching keyboard.html's own acceptAcChoice/
+         *  vernMaybeRevert, which make the same one-character assumption. */
+        private const val REVERT_WINDOW_MS = 4000L
+        private const val NOTED_CLEAR_MS = 900L
+        /** keyboard.html `DBLSP_TAIL` (:4244) — the watermark length compared
+         *  between the first and second space press (item B). */
+        private const val DBLSP_TAIL = 12
+        /** How much of the field this engine re-reads to re-seed the view's
+         *  tail mirror after a host-driven edit whose exact resulting tail
+         *  isn't already known in full (auto-pair-empty-pair backspace, list
+         *  continue, auto indent) — a little more than NativeKeyboardView's
+         *  own TAIL_MAX(16) so its own `takeLast` still has real context to
+         *  work with after this engine's own trim. Boundary/Enter/backspace
+         *  rate, not keystroke rate — one extra IPC read is cheap here. */
+        private const val POST_EDIT_TAIL_READ = 24
+        /** keyboard.html's own double-space regex (:9392): the field must end
+         *  in one non-space/non-terminal char then exactly the whitespace this
+         *  second space press is about to duplicate. */
+        private val DOUBLE_SPACE_RE = Regex("[^\\s.!?]\\s$")
+        /** handleListContinue's two line shapes (:9047/9056). */
+        private val LIST_BULLET_RE = Regex("^(\\s*)([-*•])(\\s+)(.*)$")
+        private val LIST_NUM_RE = Regex("^(\\s*)(\\d+)([.)])(\\s+)(.*)$")
+        /** handleAutoIndent's leading-whitespace capture (:9077). */
+        private val LEADING_WS_RE = Regex("^(\\s*)")
+        /** maybeEvalCalc's own raw-expression window (:8921) and whitelist (:8911). */
+        private val CALC_RAW_RE = Regex("([^\\n]{1,40})$")
+        private val CALC_WHITELIST_RE = Regex("^[\\d+\\-*/().\\s]+$")
+        private val CALC_HAS_DIGIT_RE = Regex("\\d")
+        private val UNIT_CONVERT_RE = Regex("^(-?[\\d.]+)\\s*([a-zA-Z]+)\\s+to\\s+([a-zA-Z]+)$", RegexOption.IGNORE_CASE)
+        private val CALC_UNITS: Map<String, Pair<String, Double>> = mapOf(
+            "km" to ("mi" to 0.621371), "mi" to ("km" to 1.609344),
+            "kg" to ("lb" to 2.20462), "lb" to ("kg" to 0.453592),
+            "m" to ("ft" to 3.28084), "ft" to ("m" to 0.3048),
+            "cm" to ("in" to 0.393701), "in" to ("cm" to 2.54),
+            "l" to ("gal" to 0.264172), "gal" to ("l" to 3.78541),
+        )
+
+        // ── typing-4/item A — second-language (code-mixing) dictionaries ────
+        /** keyboard.html's `LANG2_CODES` (:3814) — every code `doSetLang2`
+         *  (HorizKeebService.kt:~1483) also accepts, minus "off". */
+        val LANG2_CODES: List<String> = listOf("hi", "es", "fr", "de", "it", "pt", "nl", "pl", "tr", "id", "ro")
+        /** keyboard.html's `LANG_NAMES` (:7015) — but the JS map only names 6
+         *  of the 12 codes `doSetLang2` accepts ("nl"/"pl"/"tr"/"id"/"ro" are
+         *  missing there, a JS-side gap this port does not reproduce: an
+         *  un-named code there falls through langSwitch's own
+         *  "!LANG_NAMES[next]" guard and the whole switch silently no-ops,
+         *  i.e. those 5 languages can be SET in Settings but the spacebar
+         *  gesture can never switch TO them on the WebView engine). Every
+         *  code is named here so the native flash can never read "English +
+         *  undefined" for a language Settings actually lets you pick. */
+        val LANG_NAMES: Map<String, String> = mapOf(
+            "hi" to "Hindi", "es" to "Español", "fr" to "Français", "de" to "Deutsch",
+            "it" to "Italiano", "pt" to "Português",
+            "nl" to "Nederlands", "pl" to "Polski", "tr" to "Türkçe",
+            "id" to "Bahasa Indonesia", "ro" to "Română",
+        )
+
+        /**
+         * Port of langSwitch's pure decision step (keyboard.html:7016-7037,
+         * up to but not including `vernFlush()`) — given the CURRENT `lang2`
+         * pref and the remembered `lang2_last`, decide what the spacebar
+         * pull-down gesture does. Deliberately holds no prefs/dictionary I/O
+         * of its own so it is trivially unit-testable; [HorizKeebService]
+         * writes the pref (`doSetLang2`, which already does the JS's own
+         * `CFG._lastLang2=cur` bookkeeping on the way OUT of a language) and
+         * dispatches [NativeTypingEngine.applyLangSwitch] for the dictionary
+         * side once [LangSwitchDecision.newLang2] is non-null.
+         */
+        fun decideLangSwitch(currentLang2: String, lastLang2: String): LangSwitchDecision {
+            val cur = currentLang2.ifEmpty { "off" }
+            if (cur != "off") {
+                // 7018 — leaving a language: CFG._lastLang2 is remembered by
+                // doSetLang2's own `cur!='off'&&v=='off'` branch, not here.
+                return LangSwitchDecision("off", "Suggestions: English only")
+            }
+            val next = lastLang2
+            val name = LANG_NAMES[next]
+            if (next.isEmpty() || name == null) {
+                // 7022 — nothing remembered, or it names a language this map
+                // (deliberately wider than the JS's own) still doesn't know.
+                return LangSwitchDecision(null, "Pick a second language in Clackpad Config")
+            }
+            return LangSwitchDecision(next, "Suggestions: English + $name")
+        }
+    }
+
+    /** [decideLangSwitch]'s result: [newLang2] is the pref value to write and
+     *  switch the dictionary to, or null when the gesture is a no-op (only
+     *  [flashMessage] happens — keyboard.html:7022's early return). */
+    data class LangSwitchDecision(val newLang2: String?, val flashMessage: String)
+
+    /** keyboard.html's `{k,v}` snippet entry (matchSnippet, :9320). */
+    private data class Snippet(val k: String, val v: String)
+
+    /** Port of the "shortcut=expansion" line parser both KbConfig.snippetsJson
+     *  and (now-deleted) HorizKeebService's own private copy shared (RISK 10) —
+     *  read straight from the raw pref here rather than round-tripping through
+     *  that JSON string, since this side never needs the JS-facing encoding. */
+    private fun parseSnippets(raw: String): List<Snippet> {
+        if (raw.isBlank()) return emptyList()
+        return raw.lines().mapNotNull { line ->
+            val i = line.indexOf('=')
+            if (i <= 0) return@mapNotNull null
+            val k = line.substring(0, i).trim()
+            val v = line.substring(i + 1).trim()
+            if (k.isEmpty() || v.isEmpty()) null else Snippet(k, v)
+        }
+    }
+
+    /** Port of `matchSnippet(buf)` (keyboard.html:9320-9329). */
+    private fun matchSnippet(buf: String): Snippet? {
+        for (s in snippets) {
+            if (buf.endsWith(s.k)) {
+                val beforeIdx = buf.length - s.k.length - 1
+                val before = buf.getOrNull(beforeIdx)
+                val ok = before == null || before.toString().matches(Regex("[\\s.,;:!?(]")) ||
+                    s.k.firstOrNull() == '/' || s.k.firstOrNull() == '@'
+                if (ok) return s
+            }
+        }
+        return null
+    }
+
+    /** Port of `expandSnippetValue(v)` (keyboard.html:9334-9345). {clipboard}
+     *  pulls the top clip-history entry through [EngineHost.clipboardTop];
+     *  {date}/{time} use the device's short locale format, matching the JS's
+     *  own `toLocaleDateString()`/`toLocaleTimeString()` defaults closely
+     *  enough for a value-add convenience feature (exact locale-format parity
+     *  with a browser's Intl implementation is not attempted). */
+    private fun expandSnippetValue(v: String): String {
+        var out = v
+        if (out.contains("{date}")) {
+            out = out.replace("{date}", java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(java.util.Date()))
+        }
+        if (out.contains("{time}")) {
+            out = out.replace("{time}", java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date()))
+        }
+        if (out.contains("{clipboard}")) {
+            out = out.replace("{clipboard}", host.clipboardTop() ?: "")
+        }
+        return out
+    }
+
+    // ── config mirror (KbConfig-backed prefs read by [applyPrefs]) ─────────
+    var autocorrectOn: Boolean = true; private set
+    var acStrength: String = "balanced"; private set
+    var dictPacks: String = ""; private set
+    var userWords: String = ""; private set
+    var noCorrect: String = ""; private set
+    var autocap: Boolean = true; private set
+    var dblSpaceOn: Boolean = true; private set
+    var autoPairOn: Boolean = true; private set
+    var speechEcho: String = "off"; private set
+    var swipeAcross: String = "glide"; private set
+    var lang2: String = "off"; private set
+    var privateMode: Boolean = false; private set
+    var neverLearnField: Boolean = false; private set
+    // stage3 — text-services prefs (item E/F).
+    var inlineCalcOn: Boolean = true; private set
+    var listContinueOn: Boolean = true; private set
+    var autoIndentOn: Boolean = true; private set
+    private var snippets: List<Snippet> = emptyList()
+
+    private var currentPkg: String = ""
+    /** Last [SharedPreferences] handed to [applyPrefs] — retained only so
+     *  [candidates] can read `user_words` the same way [onWordFinalised]
+     *  onward always has (item F: `NativeSuggest.userWords(prefs)`), without
+     *  every caller having to thread a `SharedPreferences` through. */
+    private var prefsRef: SharedPreferences? = null
+
+    /** The one [Autocorrect] instance for the IME's lifetime — see the class doc. */
+    val autocorrect: Autocorrect = Autocorrect()
+
+    /** typing-2 — the one [NativeVernacular] instance for the IME's lifetime,
+     *  bound to the SAME `clackpad_prefs` file [doLearnedWords]/
+     *  [doSaveLearnedWords] read/write (HorizKeebService.kt:1468-1475), so
+     *  whichever surface last wrote `learned_words` is always the one both
+     *  paths see next. */
+    val vern: NativeVernacular = NativeVernacular(
+        ctx.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE),
+        // vern-save-on-main-thread-race — the debounced save must mutate
+        // [learned]/[store] on the SAME thread [observe] does (see
+        // NativeVernacular's own doc); [EngineHost.background] IS that
+        // thread (`nativeSuggestExecutor()`), same as every other dictionary
+        // touch this engine makes.
+        exec = host::background
+    )
+
+    /** Bumped by every edit that is not itself the fresh boundary a background
+     *  result is being checked against; a result computed at epoch E is
+     *  discarded unless the epoch is still E when it comes back. */
+    var epoch: Int = 0
+        private set
+
+    /** keyboard.html's `lastAc` (~6853): `{orig, out, at}` of the most recent
+     *  autocorrect, for the 4-second backspace-revert window.
+     *
+     *  [atEpoch] is the position pin keyboard.html gets for free from
+     *  `typedBuffer.length===lastAc.bufLen` (vernMaybeRevert, :6861) — "has
+     *  ANYTHING edited the field since this correction landed?" — which this
+     *  port dropped (lastac-revert-no-position-pin). Without it, case 2 of
+     *  [onBackspaceIntercept] (the punctuation-breaker fallback) matches any
+     *  LATER, unrelated occurrence of [to] typed after the correction and
+     *  reverts THAT one instead — e.g. correct "hte"->"the", type "and the ",
+     *  backspace once, and the SECOND "the" gets rewritten back to "hte" and
+     *  permanently blacklisted. [epoch] already bumps on every edit that
+     *  isn't the fresh boundary itself, so requiring `atEpoch == epoch`
+     *  reproduces bufLen's meaning exactly while leaving case 1 (the
+     *  pendingChoice fast path, which already covers "nothing typed since")
+     *  untouched. */
+    data class LastAc(val from: String, val to: String, val atMs: Long, val atEpoch: Int)
+    private var lastAc: LastAc? = null
+    /** Test-only seam. */
+    internal fun lastAcForTest(): LastAc? = lastAc
+
+    /** keyboard.html's `acChoice` (~4197). See [NativeKeyboardView.PendingChoice]. */
+    var pendingChoice: NativeKeyboardView.PendingChoice? = null
+        private set
+
+    /** keyboard.html's `dblSpaceMark` (:4243) — item B. Armed by [onSpaceKey]
+     *  right after an ordinary (non-double, non-snippet) space commit; cleared
+     *  by [onBackspaceIntercept]/[bumpEpoch]-adjacent edit sites per the class
+     *  doc's own note on why an explicit clear is only needed for a delete
+     *  (everything else naturally changes the watermarked tail anyway). */
+    private var dblSpaceMark: String? = null
+    /** Test-only seam. */
+    internal fun dblSpaceMarkForTest(): String? = dblSpaceMark
+    /** Test-only seam — applydict-rebuild-every-field regression. */
+    internal fun dictDirtyForTest(): Boolean = dictDirty
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Volatile private var baseWordsLoaded = false
+    @Volatile private var dictDirty = true
+    /** applydict-rebuild-every-field — the exact set of values
+     *  [Autocorrect.applyDict] (via [ensureEngine]) actually consumes;
+     *  [applyPrefs] only sets [dictDirty] when this changes, rather than on
+     *  every field focus regardless. `null` until the first [applyPrefs]
+     *  call, so that one always dirties (matching [dictDirty]'s own initial
+     *  `true`). */
+    private data class DictInputsSignature(
+        val acStrength: String,
+        val dictPacks: String,
+        val userWords: String,
+        val noCorrect: String,
+        val lang2: String,
+        val vernacularOn: Boolean,
+        val vernacularPairsOn: Boolean,
+    )
+    private var lastDictInputs: DictInputsSignature? = null
+    private val dictLock = Any()
+    private val packCache = HashMap<String, List<String>>()
+    // ── typing-4/item A — second-language (code-mixing) word lists ─────────
+    /** keyboard.html's `_lang2Cache` (:3815) — code -> word array, fetched
+     *  once and kept for the engine's lifetime (same reasoning as
+     *  [packCache]: bundled, static assets that nothing ever invalidates). */
+    private val lang2Cache = HashMap<String, List<String>>()
+    /** The code [lang2Words]/[Autocorrect.secondLanguageWords] are currently
+     *  built from, so [syncLang2] only re-reads the asset when [lang2]
+     *  actually changed — not on every dirty-dictionary rebuild. Distinct
+     *  from [lang2] itself: that field mirrors the PREF (or, mid-gesture,
+     *  the value [applyLangSwitch] is switching TO); this one is "what the
+     *  loader has actually applied so far". */
+    private var lang2Loaded: String? = null
+    /** WORDS2 (:3818) — the SAME list fed to [NativeSuggest.Inputs.lang2]
+     *  and (as a set, via [Autocorrect.secondLanguageWords]) the
+     *  correction/fat-finger shield, so the two can never drift apart again
+     *  (item B; this is the "ONE place" [loadLang2Dict] is). */
+    private var lang2Words: List<String> = emptyList()
+
+    /**
+     * Re-read every pref this engine honours. Called from `onFieldStart` (via
+     * [HorizKeebService]) — the same "there is no SharedPreferences listener,
+     * settings land at the next field focus" discipline every other native
+     * surface here already follows. Marks the dictionary dirty; [applyDict]
+     * itself only ever runs later, lazily, on the background thread, at the
+     * next word boundary (item J) — never inline here.
+     */
+    fun applyPrefs(p: SharedPreferences) {
+        autocorrectOn = p.getBoolean("autocorrect_on", true)
+        acStrength = p.getString("ac_strength", "balanced") ?: "balanced"
+        userWords = p.getString("user_words", "") ?: ""
+        noCorrect = p.getString("no_correct", "") ?: ""
+        dictPacks = KbConfig.dictPacks(p)
+        autocap = p.getBoolean("autocap_on", true)
+        dblSpaceOn = p.getBoolean("dblspace_on", true)
+        autoPairOn = p.getBoolean("auto_pair", true)
+        speechEcho = p.getString("speech_echo", "off") ?: "off"
+        swipeAcross = p.getString("swipe_across", "glide") ?: "glide"
+        lang2 = p.getString("lang2", "off") ?: "off"
+        // typing-2/item D — CFG.vernacular/CFG.vernPairs (KbConfig.kt:426,430).
+        vern.enabled = p.getBoolean("vernacular_on", true)
+        vern.pairsEnabled = p.getBoolean("vernacular_pairs_on", true)
+        // stage3/item E/F — keyboard.html:8918/9044/9074's own CFG reads.
+        inlineCalcOn = p.getBoolean("inline_calc", true)
+        listContinueOn = p.getBoolean("list_continue", true)
+        autoIndentOn = p.getBoolean("auto_indent", true)
+        snippets = parseSnippets(p.getString("snippets", "") ?: "")
+        prefsRef = p
+        // applydict-rebuild-every-field — applyPrefs runs on EVERY field
+        // focus (onFieldStart), but [Autocorrect.applyDict] only ever
+        // actually consumes these seven values; unconditionally dirtying the
+        // dictionary here rebuilt three fresh 119k-entry collections at the
+        // first keystroke of every single field, even across fields in the
+        // SAME app with byte-identical prefs. Only dirty when one of
+        // applyDict's real inputs actually changed since the last call.
+        val dictInputs = DictInputsSignature(acStrength, dictPacks, userWords, noCorrect, lang2, vern.enabled, vern.pairsEnabled)
+        if (dictInputs != lastDictInputs) {
+            dictDirty = true
+            lastDictInputs = dictInputs
+        }
+    }
+
+    /** A new field (or a restart of the same one) got focus. */
+    fun onFieldStart(pkg: String, neverLearn: Boolean, priv: Boolean) {
+        currentPkg = pkg
+        neverLearnField = neverLearn
+        privateMode = priv
+        lastAc = null
+        dblSpaceMark = null   // keyboard.html:9828's own field-reset
+        invalidateInFlight()
+        // typing-2/item D — vernLang()/setFieldApp/setFieldSensitive
+        // (:6733/6739/6941): scoped to NEVER-LEARN, not private mode alone
+        // (RISK 7). [NativeVernacular.rebind] is a cheap in-memory rebuild,
+        // but only once [ensureEngine]'s one-time [NativeVernacular.load]
+        // has actually parsed the persisted store; before that, everything
+        // below is a no-op field assignment that [onWordFinalised]'s own
+        // first [ensureEngine] call picks up when it loads.
+        //
+        // vern-rebind-without-flush — [rebind] REPLACES the live maps from
+        // [store], so a field/app switch inside the still-pending
+        // [NativeVernacular.SAVE_DEBOUNCE_MS] window would silently discard
+        // whatever this field just taught vernObserve, exactly like
+        // keyboard.html's setFieldApp (:6941) flushes FIRST for. Route the
+        // whole flush-then-rebind (plus the field assignments, so they land
+        // on the same thread in the same order setFieldApp uses) through
+        // [EngineHost.background] — [applyLangSwitch] already gets this
+        // right for the lang-switch case; this is the field/app-switch twin.
+        val newLang = if (lang2 != "off") lang2 else "en"
+        if (baseWordsLoaded) {
+            host.background {
+                vern.flushAndSave()
+                vern.lang = newLang
+                vern.app = pkg
+                vern.sensitive = neverLearn
+                vern.rebind()
+            }
+        } else {
+            vern.lang = newLang
+            vern.app = pkg
+            vern.sensitive = neverLearn
+        }
+    }
+
+    /** typing-2 — the spacebar pause/resume gesture writes straight to
+     *  [prefs] via [VernacularStore.togglePause] (HorizKeebService's own
+     *  `performGestureAction("pause_vernacular")`), bypassing this engine
+     *  entirely; call this right after so the live [vern] binding — and
+     *  therefore the very next [onWordFinalised]/[candidates] call — sees
+     *  the new pause state immediately instead of only at the next field
+     *  focus. No-op (and safe) if the dictionary was never built this
+     *  session (nothing has been loaded to go stale). */
+    fun refreshVernPause() {
+        if (baseWordsLoaded) vern.load()
+    }
+
+    /** A printable character reached the field. keyboard.html:9266 — "typing
+     *  on closes the pending-choice window" — plus the generic staleness bump
+     *  every edit that isn't the boundary itself needs (RISK 6). */
+    fun onCharTyped(ch: String) = invalidateInFlight()
+
+    /** The generic epoch bump for every OTHER host-side edit that isn't a
+     *  fresh word boundary and isn't itself routed through this engine yet
+     *  this stage (the ordinary, non-intercepted backspace; Enter; a picked
+     *  suggestion) — mirrors keyboard.html's own acChoice=null at
+     *  onCursorContext (9240) and the unconditional acChoice=null at the top
+     *  of doDeleteBack (9284) once its own fast path doesn't apply. */
+    fun bumpEpoch() = invalidateInFlight()
+
+    /** item B — keyboard.html:9305's own `dblSpaceMark=null` ("a delete is
+     *  not the user just pressed space"), reached ONLY on the genuine,
+     *  non-intercepted backspace path (never from [onBackspaceIntercept]'s
+     *  own two fast paths, which the JS's doDeleteBack never reaches this
+     *  line from either — see [onBackspaceIntercept]'s own note). Called
+     *  from the host's `onBackspace()`, alongside [bumpEpoch]. */
+    fun onOrdinaryBackspace() { dblSpaceMark = null }
+
+    private fun invalidateInFlight() {
+        epoch++
+        clearPendingChoice(notify = true)
+    }
+
+    private fun clearPendingChoice(notify: Boolean) {
+        if (pendingChoice == null) return
+        pendingChoice = null
+        if (notify) host.setPendingChoice(null)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Lazy dictionary build (item B/C) — background thread only, idempotent.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /**
+     * First-use build of [NativeSuggest.words] + [Autocorrect.applyDict].
+     * NEVER call from the main thread and never from a field-start hook —
+     * only from the first word boundary of a session (item B). Re-applies
+     * the dictionary (still on THIS thread) whenever [applyPrefs] has marked
+     * it dirty, but never rebuilds [Autocorrect.baseWords] itself twice — the
+     * ~6MB word list is the one shared, immutable copy for the process
+     * lifetime (RISK 5).
+     */
+    private fun ensureEngine() {
+        if (baseWordsLoaded && !dictDirty) return
+        synchronized(dictLock) {
+            if (!baseWordsLoaded) {
+                autocorrect.baseWords = NativeSuggest.words(ctx)
+                // typing-2/item A — vernLoad(): once per process lifetime,
+                // same split as the JS's own vernLoad (once)/vernRebind
+                // (every field). [onFieldStart] already set lang/app/
+                // sensitive before this ever runs (RISK 7).
+                vern.load()
+                baseWordsLoaded = true
+            }
+            if (dictDirty) {
+                autocorrect.acStrength = acStrength
+                autocorrect.dictPacks = dictPacks
+                autocorrect.userWords = userWords
+                autocorrect.noCorrect = noCorrect
+                autocorrect.packSource = loadPacks(dictPacks)
+                // typing-4/item B — WORDS2/WORDS2_SET, kept in lockstep by
+                // going through the ONE loader (syncLang2/loadLang2Dict)
+                // rather than setting [Autocorrect.secondLanguageWords]
+                // directly here — see that method's own header on the JS
+                // bug (setWords2) this mirrors the fix for.
+                syncLang2()
+                // typing-2/item F — vernPromoted() joins the suggestion pool
+                // AND shields autocorrect from touching it (Autocorrect.
+                // applyDict's own NO_CORRECT union, matching keyboard.html's
+                // applyDict, ~7148).
+                autocorrect.vernacularWords = vern.promoted()
+                autocorrect.vernacularActive = !vern.appOff()
+                autocorrect.applyDict()
+                vern.wordSet = autocorrect.wordSet()   // item B — one shared index, never a second
+                dictDirty = false
+            }
+        }
+    }
+
+    /**
+     * typing-4/item A/B — loads `dicts/lang_$code.json` (a bundled JSON
+     * array of high-frequency function words — hi has 80, es 64, fr 86, de
+     * 78; these are NOT full lexicons, just enough that a code-mixed word is
+     * recognised as real rather than flagged a typo, matching keyboard.html's
+     * own comment at :3790-3800) the first time [lang2] names a code this
+     * process hasn't fetched yet, caching per-code like [loadPacks]; "off" or
+     * an unrecognised code degrades to an empty list, same as
+     * `fetchDictJson`'s own catch-everything contract (:3808-3811) — never
+     * throws, never leaves the previous language's words stuck in place.
+     * Background thread only (called from inside [ensureEngine]'s lock, or
+     * from [applyLangSwitch] which shares that same contract).
+     */
+    private fun syncLang2() {
+        if (lang2 == lang2Loaded) return
+        val code = lang2
+        val words = if (code == "off" || code !in LANG2_CODES) {
+            emptyList()
+        } else {
+            lang2Cache.getOrPut(code) {
+                runCatching {
+                    val text = ctx.assets.open("dicts/lang_$code.json").use { it.readBytes().toString(Charsets.UTF_8) }
+                    val arr = org.json.JSONArray(text)
+                    (0 until arr.length()).map { arr.optString(it, "") }.filter { it.isNotEmpty() }
+                }.getOrDefault(emptyList())
+            }
+        }
+        lang2Words = words
+        // item B's second consumer, fed from the SAME list right here so the
+        // two can never disagree again (this is precisely the drift the JS's
+        // own setWords2 doc — keyboard.html:3820-3827 — was written to stop).
+        autocorrect.secondLanguageWords = words.toHashSet()
+        lang2Loaded = code
+    }
+
+    /**
+     * typing-4/item E — langSwitch's dictionary-side effects, everything
+     * AFTER the pref write (keyboard.html:7027-7036): flush the OLD
+     * language's vernacular buckets BEFORE the key changes (7027 — otherwise
+     * the very next word's count lands in the NEW language's bucket), point
+     * every lang2-aware field at [newLang2], (re)load its dictionary, rebind
+     * the vernacular layer onto the new bucket, then rebuild the active
+     * dictionary so both the correction shield and the suggestion pool pick
+     * up the switch immediately rather than at the next word boundary.
+     * Background thread only — call via [EngineHost.background], same
+     * contract as [ensureEngine]. [HorizKeebService] calls this AFTER it has
+     * already written the `lang2` pref (`doSetLang2`), so a process death
+     * mid-switch leaves the persisted pref and the in-memory engine
+     * disagreeing for at most one field focus, never the reverse (a pref
+     * that names a language whose buckets were never flushed).
+     */
+    fun applyLangSwitch(newLang2: String) {
+        ensureEngine()
+        vern.flushAndSave()
+        lang2 = newLang2
+        vern.lang = if (newLang2 != "off") newLang2 else "en"
+        vern.rebind()
+        syncLang2()
+        autocorrect.vernacularWords = vern.promoted()
+        autocorrect.vernacularActive = !vern.appOff()
+        autocorrect.applyDict()
+        vern.wordSet = autocorrect.wordSet()
+    }
+
+    /** typing-2/item A — keyboard.html's promotion side effect inside
+     *  vernObserve (n===VERN_PROMOTE, ~6925): re-run applyDict() so the word
+     *  joins BOTH the suggestion pool and the correction shield, then flash
+     *  once. Background thread only (mutates [Autocorrect]'s derived state);
+     *  the flash itself is posted to the main thread. */
+    private fun applyVernPromotion(obs: NativeVernacular.Observation) {
+        if (!obs.learned || obs.promotedNow == null) return
+        autocorrect.vernacularWords = vern.promoted()
+        autocorrect.vernacularActive = !vern.appOff()
+        autocorrect.applyDict()
+        vern.wordSet = autocorrect.wordSet()
+        val w = obs.promotedNow
+        host.main { host.flash("Learned “$w”") }
+    }
+
+    /** item C — assets/dicts/pack_$name.json, a plain JSON array of words,
+     *  loaded once per pack name and cached for the engine's lifetime (packs
+     *  are static bundled assets — nothing ever invalidates a cached one). */
+    private fun loadPacks(csv: String): Map<String, List<String>> {
+        val names = Autocorrect.splitCsv(csv)
+        for (n in names) {
+            if (packCache.containsKey(n)) continue
+            packCache[n] = runCatching {
+                val text = ctx.assets.open("dicts/pack_$n.json").use { it.readBytes().toString(Charsets.UTF_8) }
+                val arr = org.json.JSONArray(text)
+                (0 until arr.length()).map { arr.optString(it, "") }.filter { it.isNotEmpty() }
+            }.getOrDefault(emptyList())
+        }
+        return packCache
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // The boundary (item D/E/F) — keyboard.html:9381-9383's own order:
+    // `const vw=curWord; autocorrectWord(); speakWordEcho(); acObserveBoundary(vw); fixLoneI();`
+    // ─────────────────────────────────────────────────────────────────────
+
+    /**
+     * A word just closed. [word] is always lowercase (WordPrefixRules.append
+     * — see its own kdoc); [breaker] is the single character/string that
+     * closed it (a space, one punctuation mark, or "\n" for Enter).
+     *
+     * RISK 12 — the previous pending choice is cleared FIRST, unconditionally,
+     * before anything else about this boundary is decided (keyboard.html:7157;
+     * this is exactly the ordering bug acObserveBoundary's own kdoc at 6847
+     * documents: run the correction exactly once per boundary and never wipe a
+     * choice AFTER computing a new one).
+     */
+    fun onWordFinalised(word: String, breaker: String) {
+        clearPendingChoice(notify = true)
+        // speakWordEcho (5263) — gated on speech_echo=="word".
+        if (speechEcho == "word") host.speak(word)
+        // vernObserve's own gates (6897) map onto neverLearnField (fieldSensitive),
+        // not privateMode alone (RISK 7) — but this method also blocks the
+        // CORRECTION path on privateMode, which is at least as strict as the
+        // JS ever requires (never LESS strict), so both flags gating entry
+        // here together is deliberate, not a privacy shortcut.
+        if (privateMode || neverLearnField) return
+        // item E's gate is for the CORRECTION attempt only — unlike stage 1,
+        // vernObserve must still run when the word survives for ANY reason,
+        // including autocorrect being off entirely (autocorrectWord's own
+        // `!CFG.autocorrect` early return leaves curWord unchanged, so
+        // acObserveBoundary(vw) still calls vernObserve(vw) — keyboard.html
+        // ~7156-7157/9381-9383). Only the ATTEMPT is gated below.
+        val eligibleForCorrection = autocorrectOn && word.length >= 2 && SIMPLE_LOWER.matches(word)
+        val myEpoch = epoch
+        val expectSuffix = word + breaker
+        host.background {
+            ensureEngine()
+            var fix: String? = null
+            if (eligibleForCorrection) {
+                fix = runCatching { autocorrect.correctionFor(word) }.getOrNull()
+                if (fix == word) fix = null
+            }
+            if (fix.isNullOrEmpty()) {
+                // acObserveBoundary(vw) (~6847): the word survived untouched
+                // — a confirmed non-typo, the ONLY case vernObserve ever runs.
+                applyVernPromotion(vern.observe(word))
+                return@background
+            }
+            host.main { applyCorrection(myEpoch, word, breaker, expectSuffix, fix) }
+        }
+    }
+
+    /**
+     * Main thread, item F. Guarded by BOTH [epoch] and a re-read of
+     * `textBeforeCursor` — the case-insensitive comparison is deliberate: the
+     * field carries the REAL typed case ("Teh "/"TEH ") while [word] is always
+     * lowercase, so an exact-case compare would reject the very common
+     * "sentence-start" and ALL-CAPS cases this correction is supposed to
+     * handle. [orig], recovered from that same re-read, carries the real case
+     * — [item E]'s allCap/leadCap rule reads it from there, not from a second
+     * `prefixLeadCap()` round trip, because this read already has to happen
+     * for the staleness guard and reflects the WHOLE word's case, not just
+     * its first character.
+     */
+    private fun applyCorrection(myEpoch: Int, word: String, breaker: String, expectSuffix: String, fix: String) {
+        if (myEpoch != epoch) return
+        val probe = host.textBeforeCursor(expectSuffix.length)
+        if (!probe.equals(expectSuffix, ignoreCase = true)) return
+        val orig = probe.substring(0, probe.length - breaker.length)
+        val allCap = orig.length > 1 && orig == orig.uppercase()
+        val leadCap = orig.isNotEmpty() && orig[0].isUpperCase()
+        val out = when {
+            allCap -> fix.uppercase()
+            leadCap -> fix.replaceFirstChar { it.uppercase() }
+            else -> fix
+        }
+        host.apply(listOf(EditOp.Replace(expectSuffix.length, out + breaker)))
+        host.feedback("autocorrect")
+        host.setWordState("", out + breaker)
+        // item B — a space-breaker correction rewrites the tail the view had
+        // already armed [dblSpaceMark] against (keyboard.html never needs this
+        // because typedBuffer IS the single mutable mirror; this port keeps a
+        // separate watermark, so it must be re-armed to the CORRECTED tail or
+        // a race between "type word, space, space-again fast" and the
+        // background correction lands would silently drop a legitimate
+        // double-space).
+        if (breaker == " ") dblSpaceMark = (out + breaker).takeLast(DBLSP_TAIL)
+        lastAc = LastAc(orig, out, System.currentTimeMillis(), epoch)
+        val choice = NativeKeyboardView.PendingChoice(orig, out)
+        pendingChoice = choice
+        host.setPendingChoice(choice)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // The chip pair (item G/H) + the backspace fast path (item I).
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** Port of acceptAcChoice(which) — keyboard.html:7190-7213. [keepTyped]
+     *  true == 'orig' (grey chip — revert), false == 'fix' (violet chip —
+     *  already committed, just close the choice). */
+    fun onPendingChoiceTap(keepTyped: Boolean) {
+        val pc = pendingChoice ?: return
+        if (!keepTyped) {
+            clearPendingChoice(notify = true)
+            host.feedback("suggest")
+            return
+        }
+        revertChoice(pc)
+    }
+
+    /**
+     * keyboard.html:7198-7213 exactly: a re-read decides whether the field
+     * still carries `to+' '` (hadSpace) or is exactly `to` (a field that was
+     * only ever this one word); anything else means "text moved on since"
+     * (7199) and this is a no-op past clearing the choice. On a real revert:
+     * one batch edit, learn the word into both [Autocorrect.sessionNoCorrect]
+     * (this session only) and the persistent `no_correct` pref
+     * ([EngineHost.addNeverCorrectWord]), then the brief "noted" (green) flash
+     * for [NOTED_CLEAR_MS] before the choice clears itself.
+     */
+    private fun revertChoice(pc: NativeKeyboardView.PendingChoice) {
+        val probe = host.textBeforeCursor(pc.to.length + 1)
+        val hadSpace = probe.endsWith(pc.to + " ")
+        if (!hadSpace && probe != pc.to) {
+            clearPendingChoice(notify = true)
+            return
+        }
+        val removeLen = if (hadSpace) pc.to.length + 1 else pc.to.length
+        val restore = if (hadSpace) pc.from + " " else pc.from
+        host.apply(listOf(EditOp.Replace(removeLen, restore)))
+        val w = pc.from.lowercase()
+        autocorrect.sessionNoCorrect.add(w)
+        host.addNeverCorrectWord(w)
+        host.feedback("del")
+        host.setWordState(if (hadSpace) "" else w, restore)
+        epoch++
+        val noted = pc.copy(picked = true)
+        pendingChoice = noted
+        host.setPendingChoice(noted)
+        mainHandler.postDelayed({
+            val cur = pendingChoice
+            if (cur != null && cur.picked && cur.to == noted.to && cur.from == noted.from) {
+                pendingChoice = null
+                host.setPendingChoice(null)
+            }
+        }, NOTED_CLEAR_MS)
+        observeRevertedWordHard(w)
+    }
+
+    /**
+     * typing-2/item A — vernMaybeRevert's "learn it hard" double call
+     * (keyboard.html:6876-6877): the user just told us this exact fix was
+     * wrong, so the word AS TYPED is recorded TWICE — once as the real word
+     * boundary (pairs with whatever preceded it), once as a pure count bump
+     * (`trackPair=false`, so a self-pair is never fabricated). Both calls —
+     * and the promotion side effect either one may trigger — run on the
+     * background executor, same as every other [NativeVernacular] touch;
+     * the text edit itself has already landed synchronously on the caller's
+     * thread by the time this is scheduled.
+     */
+    private fun observeRevertedWordHard(word: String) {
+        host.background {
+            ensureEngine()
+            val obs1 = vern.observe(word, trackPair = true)
+            val obs2 = vern.observe(word, trackPair = false)
+            applyVernPromotion(if (obs2.promotedNow != null) obs2 else obs1)
+        }
+    }
+
+    /**
+     * keyboard.html's doDeleteBack acChoice fast path (~9281-9284) PLUS
+     * vernMaybeRevert (~6860-6879), folded into one host-called intercept
+     * since native calls this BEFORE the backspace it may replace (unlike the
+     * JS, which runs vernMaybeRevert AFTER an ordinary single-char delete —
+     * see this method's own inline notes for how the two orderings reach the
+     * same external behaviour). Returns true iff it fully handled the press —
+     * the caller must then skip BOTH `onBackspace()` and `noteBackspace()`.
+     */
+    fun onBackspaceIntercept(): Boolean {
+        val pc = pendingChoice
+        if (pc != null) {
+            val probe = host.textBeforeCursor(pc.to.length + 1)
+            val hadSpace = probe.endsWith(pc.to + " ")
+            if (hadSpace || probe == pc.to) {
+                revertChoice(pc)
+                return true
+            }
+            // 7199's own "text moved on since" — the choice is stale the
+            // instant this read disagrees with it, whether or not the plain
+            // backspace goes on to do anything else.
+            clearPendingChoice(notify = true)
+        }
+        // item A — keyboard.html:9291-9301: an auto-paired bracket/quote with
+        // nothing typed between its two halves backspaces as ONE unit. Checked
+        // SECOND (after the acChoice fast path, before the lastAc/vernMaybeRevert
+        // fallback below), matching doDeleteBack's own order; this path does
+        // NOT touch [dblSpaceMark] (the JS's own `dblSpaceMark=null` at 9305
+        // sits further down, only on the ORDINARY delete fallthrough neither of
+        // these two fast paths ever reaches).
+        if (autoPairOn) {
+            val before = host.textBeforeCursor(1)
+            // enginehost-reads-private-field — [EngineHost.textAfterCursor]
+            // itself returns "" for a private field now; see
+            // [handleAutoPairKey]'s doc for why this used to be a second,
+            // redundant `if (privateMode)` copy here.
+            val after = host.textAfterCursor(1)
+            if (AutoPair.shouldBackspaceRemoveEmptyPair(true, before, after)) {
+                host.apply(listOf(EditOp.DeleteAround(1, 1)))
+                host.feedback("del")
+                host.setWordState("", host.textBeforeCursor(POST_EDIT_TAIL_READ))
+                epoch++
+                return true
+            }
+        }
+        val la = lastAc ?: return false
+        if (System.currentTimeMillis() - la.atMs > REVERT_WINDOW_MS) { lastAc = null; return false }
+        // lastac-revert-no-position-pin — the position pin keyboard.html
+        // gets for free from `typedBuffer.length===lastAc.bufLen`
+        // (vernMaybeRevert, :6861): nothing may have edited the field since
+        // THIS correction landed. Without it, a LATER, unrelated occurrence
+        // of `la.to` (typed after the correction, e.g. a re-typed "the")
+        // matches the probe below just as well and gets reverted instead —
+        // see [LastAc.atEpoch]'s own doc. [epoch] already bumps on every
+        // such edit, so this reproduces bufLen's check exactly.
+        if (la.atEpoch != epoch) { lastAc = null; return false }
+        // The JS reaches vernMaybeRevert AFTER an ordinary backspace has
+        // already deleted exactly one character (the trailing breaker) — by
+        // the time it runs, the buffer ends bare in `lastAc.out`. This method
+        // runs BEFORE any deletion, so it reads one character further back:
+        // either the breaker still sits right before the caret (consumesBreaker)
+        // or the field is short enough that `to` alone is everything before it
+        // (exact, e.g. nothing was ever typed after the correction at all).
+        val probe = host.textBeforeCursor(la.to.length + 1)
+        val consumesBreaker = probe.length == la.to.length + 1 && probe.startsWith(la.to)
+        val exact = probe == la.to
+        if (!consumesBreaker && !exact) return false
+        val removeLen = if (consumesBreaker) la.to.length + 1 else la.to.length
+        host.apply(listOf(EditOp.Replace(removeLen, la.from)))
+        val w = la.from.lowercase()
+        autocorrect.sessionNoCorrect.add(w)
+        host.addNeverCorrectWord(w)
+        host.feedback("del")
+        host.flash("Restored “${la.from}”")
+        host.setWordState(w, la.from)
+        lastAc = null
+        epoch++
+        observeRevertedWordHard(w)
+        return true
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // stage3/item A — auto-pair veto point for a bracket/quote/closer key.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** item A — AutoPair.autoPairHandle, run by the host BEFORE the char
+     *  would otherwise commit via onChar (keyboard.html pressKey's isPunc/
+     *  isSym/alt branches, ~8955-8971/9021-9027/9034, all of which call
+     *  autoPairHandle before ever calling bridge.commitText for the SAME
+     *  character). [textBefore] is the view's own tail mirror — no IPC on
+     *  that side; this triggers the ONE new field read the stage brief
+     *  calls for, a single getTextAfterCursor(1,0) via [EngineHost.
+     *  textAfterCursor] — which returns "" for a private field ON ITS OWN
+     *  now (enginehost-reads-private-field: [EngineHost.textBeforeCursor]/
+     *  [textAfterCursor] carry the P2.1 gate directly, mirroring
+     *  AndroidBridge's identical guard, so this is the ONE gate rather than
+     *  a second copy re-checking [privateMode] here) — per AutoPair.kt's own
+     *  header note. Returns true iff [host] fully applied the result — the
+     *  caller must then skip its own onChar commit for this key (the view's
+     *  OWN tail bookkeeping is unaffected either way — see
+     *  NativeKeyboardView.commit's own note on why every consumed outcome
+     *  still ends with `tail+ch`). */
+    fun handleAutoPairKey(ch: Char, textBefore: String): Boolean {
+        if (!autoPairOn) return false
+        val after = host.textAfterCursor(1)
+        val result = AutoPair.autoPairHandle(ch, true, textBefore, after)
+        if (!result.consumed) return false
+        val ops = buildList<EditOp> {
+            result.commitText?.let { add(EditOp.Commit(it)) }
+            result.moveCursorBy?.let { add(EditOp.MoveCursor(it)) }
+        }
+        host.apply(ops)
+        invalidateInFlight()   // 9266 — "typing on closes the pending-choice window"
+        return true
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // stage3/item B/E — the SPACE key (snippet expansion, then double-space)
+    // and the ENTER key (list-continue, then auto-indent).
+    // ─────────────────────────────────────────────────────────────────────
+
+    /**
+     * keyboard.html's onFn 'space' branch (9355-9403). Checks snippet
+     * expansion FIRST (matchSnippet/expandSnippetValue, 9320-9345), then the
+     * double-space→period transform (item B) — in that order, matching the
+     * JS exactly. [prefix]/[tail] are the view's own mirrors (no IPC on the
+     * view's side); this reads [EngineHost.textBeforeCursor] itself, ONCE,
+     * ONLY when the double-space watermark already matches (word-boundary
+     * rate). Returns true iff [host] fully handled the SPACE press — the
+     * caller must then skip its OWN ordinary space commit (and, for the
+     * snippet branch, its own fixLoneI/onWordFinalised entirely — matches
+     * the JS, which never reaches autocorrectWord for a shortcut; see
+     * [applySnippet]'s own doc).
+     */
+    fun onSpaceKey(prefix: String, tail: String): Boolean {
+        clearPendingChoice(notify = true)   // 9266 — typing on closes the window
+        val snip = matchSnippet(tail)
+        if (snip != null) { applySnippet(snip, tail); return true }
+        if (prefix.isNotEmpty()) return false   // a genuine word boundary — caller finalises it normally
+        if (!dblSpaceOn || dblSpaceMark == null || dblSpaceMark != tail.takeLast(DBLSP_TAIL)) return false
+        val dsSrc = host.textBeforeCursor(2).ifEmpty { tail.takeLast(2) }
+        if (!DOUBLE_SPACE_RE.containsMatchIn(dsSrc)) return false
+        host.apply(listOf(EditOp.Replace(1, ". ")))
+        host.feedback("action")
+        // Re-seed from whichever source was actually tested — keyboard.html's
+        // own note (9394-9397): if the mirror had drifted (no trailing space
+        // of its own) re-seed from dsSrc instead of mangling it further.
+        val base = if (tail.isNotEmpty() && tail.last().isWhitespace()) tail else dsSrc
+        host.setWordState("", (base.trimEnd() + ". ").takeLast(POST_EDIT_TAIL_READ))
+        dblSpaceMark = null
+        epoch++
+        return true
+    }
+
+    /** Arms [dblSpaceMark] right after an ORDINARY (non-double, non-snippet)
+     *  space commit — keyboard.html:9402. [tail] is the view's OWN mirror,
+     *  already including the space just committed (see the SPACE key's own
+     *  fireKey branch, called only when [onSpaceKey] returned false). */
+    fun onPlainSpaceCommitted(tail: String) {
+        if (dblSpaceOn) dblSpaceMark = tail.takeLast(DBLSP_TAIL)
+    }
+
+    /** Port of the onFn 'space' snippet branch (keyboard.html:9356-9372).
+     *  Deletes the shortcut [snip].k and commits its (possibly {date}/
+     *  {time}/{clipboard}/{cursor}-expanded) value plus a trailing space,
+     *  moving the caret back to a single {cursor} marker if present. */
+    private fun applySnippet(snip: Snippet, tail: String) {
+        val expanded = expandSnippetValue(snip.v)
+        val cursorAt = expanded.indexOf("{cursor}")
+        val finalText = if (cursorAt >= 0) expanded.replace("{cursor}", "") else expanded
+        val ops = buildList<EditOp> {
+            add(EditOp.Replace(snip.k.length, "$finalText "))
+            if (cursorAt >= 0) {
+                val afterLen = (finalText.length - cursorAt) + 1
+                if (afterLen != 0) add(EditOp.MoveCursor(-afterLen))
+            }
+        }
+        host.apply(ops)
+        host.feedback("action")
+        // The caret may now sit INSIDE finalText (a {cursor} marker moved it
+        // back) — the tail mirror must only carry what precedes it, not the
+        // whole expansion.
+        val newTailSuffix = if (cursorAt >= 0) finalText.substring(0, cursorAt) else "$finalText "
+        host.setWordState("", (tail.dropLast(snip.k.length) + newTailSuffix).takeLast(POST_EDIT_TAIL_READ))
+        dblSpaceMark = null   // a snippet commit must not leave a stale arm
+        epoch++
+    }
+
+    /**
+     * keyboard.html's onFn ENTER branch, list/indent portion (9427-9428):
+     * handleListContinue (9043-9066) then handleAutoIndent (9073-9086), in
+     * that order, BEFORE the ordinary word-boundary/pressEnter path. Reads
+     * `textBeforeCursor(220)` once (Enter-boundary rate). Returns true iff
+     * one of them fully handled the press — the caller must then skip its
+     * OWN fixLoneI/onEnter/onWordFinalised/reset entirely (matches the JS:
+     * neither helper ever runs autocorrectWord for the word mid-flight when
+     * Enter was pressed — each JS function returns before ever reaching
+     * that code).
+     */
+    fun onEnterKey(): Boolean {
+        if (!listContinueOn && !autoIndentOn) return false
+        clearPendingChoice(notify = true)
+        val before = host.textBeforeCursor(220)
+        val line = before.substringAfterLast('\n')
+        if (listContinueOn) {
+            LIST_BULLET_RE.find(line)?.let { m ->
+                val g = m.groupValues   // [1]=indent [2]=bullet [3]=sp [4]=rest
+                applyListContinue(g[1].length + g[2].length + g[3].length, g[4], "${g[1]}${g[2]} ")
+                return true
+            }
+            LIST_NUM_RE.find(line)?.let { m ->
+                val g = m.groupValues   // [1]=indent [2]=num [3]=delim [4]=sp [5]=rest
+                val next = (g[2].toIntOrNull() ?: 0) + 1
+                applyListContinue(g[1].length + g[2].length + g[3].length + g[4].length, g[5], "${g[1]}$next${g[3]} ")
+                return true
+            }
+        }
+        if (autoIndentOn) {
+            var indent = LEADING_WS_RE.find(line)?.groupValues?.get(1) ?: ""
+            val lastCh = line.trimEnd().lastOrNull()
+            if (lastCh == '{' || lastCh == '[' || lastCh == '(') indent += "  "
+            if (indent.isNotEmpty()) {
+                host.apply(listOf(EditOp.Commit("\n$indent")))
+                host.setWordState("", indent)
+                epoch++
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun applyListContinue(markerLen: Int, rest: String, marker: String) {
+        if (rest.isBlank()) {
+            host.apply(listOf(EditOp.DeleteAround(markerLen, 0)))
+            host.setWordState("", host.textBeforeCursor(POST_EDIT_TAIL_READ))
+        } else {
+            host.apply(listOf(EditOp.Commit("\n$marker")))
+            host.setWordState("", marker)
+        }
+        epoch++
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // stage3/item F — inline calculator, keyboard.html:8890-8935.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /**
+     * Port of `maybeEvalCalc` (8918-8935), fired by the host right after a
+     * "=" commits via ANY punctuation/symbol/alt-glyph path (the JS gate is
+     * only `typedBuffer.endsWith('=')`, not which key produced it — see
+     * NativeKeyboardView.commit's own call site). Reads
+     * `textBeforeCursor(41)` itself (the JS's own 40-char expression window
+     * plus the "=" already committed) rather than the view's own 16-char
+     * tail mirror, which is too short for this window.
+     */
+    fun onCalcTrigger(): Boolean {
+        if (!inlineCalcOn) return false
+        val before = host.textBeforeCursor(41)
+        if (!before.endsWith("=")) return false
+        val withoutEq = before.dropLast(1)
+        val m = CALC_RAW_RE.find(withoutEq) ?: return false
+        val raw = m.groupValues[1]
+        val expr = raw.trim()
+        if (expr.isEmpty()) return false
+        val result = tryUnitConvert(expr) ?: tryMathEval(expr) ?: return false
+        val delLen = raw.length + 1
+        host.apply(listOf(EditOp.Replace(delLen, "$result ")))
+        host.feedback("action")
+        host.setWordState("", "$result ".takeLast(POST_EDIT_TAIL_READ))
+        epoch++
+        return true
+    }
+
+    /** Port of `tryUnitConvert(expr)` (8897-8907). */
+    private fun tryUnitConvert(expr: String): String? {
+        val m = UNIT_CONVERT_RE.find(expr) ?: return null
+        val v = m.groupValues[1].toDoubleOrNull() ?: return null
+        val from = m.groupValues[2].lowercase()
+        val to = m.groupValues[3].lowercase()
+        if (from == "c" && to == "f") return String.format(java.util.Locale.US, "%.1f°F", v * 9 / 5 + 32)
+        if (from == "f" && to == "c") return String.format(java.util.Locale.US, "%.1f°C", (v - 32) * 5 / 9)
+        val u = CALC_UNITS[from] ?: return null
+        if (u.first != to) return null
+        val out = Math.round(v * u.second * 100) / 100.0
+        return jsNumberToString(out) + " " + to
+    }
+
+    /** Port of `tryMathEval(expr)` (8908-8917) — a real recursive-descent
+     *  evaluator over the SAME whitelist the JS pre-checks before it ever
+     *  reaches `Function()`, never an eval-by-string. */
+    private fun tryMathEval(expr: String): String? {
+        if (!CALC_WHITELIST_RE.matches(expr) || !CALC_HAS_DIGIT_RE.containsMatchIn(expr)) return null
+        val result = SafeMathEval.eval(expr) ?: return null
+        if (result.isNaN() || result.isInfinite()) return null
+        val rounded = Math.round(result * 1e6) / 1e6
+        return jsNumberToString(rounded)
+    }
+
+    /** `String(number)` for the plain doubles this calculator ever produces:
+     *  Kotlin's `Double.toString()` always keeps a decimal point ("4.0")
+     *  where JS's `String(4)` does not ("4") — everything else about both
+     *  languages' shortest-round-trip decimal formatting already agrees for
+     *  values already rounded to 6 (unit-convert: 2) decimal places. */
+    private fun jsNumberToString(d: Double): String {
+        val s = d.toString()
+        return if (s.endsWith(".0")) s.dropLast(2) else s
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // typing-2/item F — the real candidate pipeline: refreshSugg
+    // (:5006-5100)/suggestWords (:5306-5344), assembled onto
+    // NativeSuggest.suggest's Inputs layering. Background thread only.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /**
+     * Up to 12 candidates for [prefix] (empty means the REST-state branch —
+     * item F step 2), best first; [leadCap] re-cases the WHOLE list the same
+     * way [HorizKeebService.onPrefixChanged] always has (item8-d). Dispatches
+     * to the background executor and posts the result back via [onResult] on
+     * the main thread — callers do not need their own generation guard for
+     * dictionary work, only for which prefix the reply still matches (see
+     * that call site's own `nativeSuggestGen`).
+     */
+    fun candidates(prefix: String, leadCap: Boolean, onResult: (List<String>) -> Unit) {
+        val p = prefsRef
+        host.background {
+            ensureEngine()
+            val out = runCatching { buildCandidates(prefix.lowercase(), p) }.getOrDefault(emptyList())
+            val cased = if (leadCap) out.map { it.replaceFirstChar { c -> c.uppercaseChar() } } else out
+            host.main { onResult(cased) }
+        }
+    }
+
+    private fun buildCandidates(w: String, p: SharedPreferences?): List<String> {
+        if (w.isEmpty()) {
+            // refreshSugg's REST branch (:5081-5086) — the user's own top-2
+            // promoted words lead the fixed starter list, own private/
+            // sensitive gate already applied by the caller before this is
+            // even dispatched (item F's own note).
+            val own = if (vern.appOff()) emptyList() else vern.promoted().take(2)
+            return NativeSuggest.suggest(ctx, "", 8, NativeSuggest.Inputs(promoted = own, rest = true))
+        }
+        val userWordsList = p?.let { NativeSuggest.userWords(it) } ?: emptyList()
+        // Layer 2 (:5327-5338) — continuations of the word the PREVIOUS
+        // boundary observed (vern.lastWord), top 2, ahead of everything.
+        val pairLeads = vern.pairContinuations(vern.lastWord, w, 2)
+        // vernPromoted() prefix matches (:5311-5317), top 3, next.
+        val promotedMatches = if (vern.appOff()) emptyList() else
+            vern.promoted().asSequence().filter { it != w && it.startsWith(w) }.take(3).toList()
+        // Fat-finger (:5087-5090) — non-destructive, only offered for an
+        // UNKNOWN word of some length, never displacing a real completion.
+        var closest: String? = null
+        if (w.length >= 3 && !autocorrect.wordSet().contains(w) && !autocorrect.secondLanguageWords.contains(w)) {
+            closest = autocorrect.fatFingerFix(w)
+        }
+        val inputs = NativeSuggest.Inputs(
+            userWords = userWordsList,
+            pairLeads = pairLeads,
+            promoted = promotedMatches,
+            lang2 = lang2Words,   // typing-4/item B — the second consumer [syncLang2] feeds
+            closest = closest,
+            rest = false,
+        )
+        return NativeSuggest.suggest(ctx, w, 12, inputs)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // stage3/item C — glide typing, keyboard.html:14638-14865 (decode itself
+    // already ported byte-for-byte as GlideDecoder.kt).
+    // ─────────────────────────────────────────────────────────────────────
+
+    /**
+     * A glide stroke finished (the view has already applied its own
+     * deliberateness gate — visited.size>=2 and length/key-width checks —
+     * keyboard.html:14843). Decodes on [EngineHost.background] with
+     * [Autocorrect.activeWords] (the SAME shared, frequency-ordered list
+     * [candidates]/[onWordFinalised] already use — never a second copy) and
+     * commits the best candidate on [EngineHost.main], epoch-guarded exactly
+     * like [applyCorrection].
+     *
+     * NOT ported: the JS's up-to-4-candidate `glideChoice` alternatives
+     * ribbon (renderPendingChoice's separate glide branch, 7237-7262) — that
+     * is a genuinely different UI shape from this engine's existing 2-item
+     * [NativeKeyboardView.PendingChoice] (autocorrect's typed-vs-fixed pair,
+     * whose revert path deliberately blacklists the reverted word via
+     * [EngineHost.addNeverCorrectWord] — repurposing it for "swap to a glide
+     * alternative" would incorrectly poison the dictionary shield for a word
+     * that was never wrong). Only the single best candidate auto-types; see
+     * the stage report for the follow-up this leaves.
+     */
+    fun onGlide(visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean = false) {
+        val myEpoch = epoch
+        host.background {
+            ensureEngine()
+            val active = autocorrect.activeWords()
+            val decoder = GlideDecoder(GlideKeyCenters { centers })
+            decoder.keyWidth = keyWidth
+            decoder.activeWords = active
+            decoder.baseWords = active
+            decoder.wordIndex = GlideGeometry.buildEndFirstLastIndex(active)
+            val cands = runCatching { decoder.decode(visited, path) }.getOrDefault(emptyList())
+            val best = cands.firstOrNull() ?: return@background
+            host.main { commitGlide(myEpoch, best, capsOn) }
+        }
+    }
+
+    /** Main thread. keyboard.html:14856/14638-14647's own cap+commit rule,
+     *  re-derived from one fresh read (this engine has no `typedBuffer` of
+     *  its own) — reuses [WordPrefixRules.sentenceStartArmed] rather than a
+     *  second hand-rolled regex, since it is exactly the same rule (empty,
+     *  or ends in "\n", or ends in terminal punctuation + whitespace).
+     *  [capsOn] ORs in keyboard.html's `shiftOn||capsLock` half of the SAME
+     *  `cap` expression (glide-commit-cap-and-feedback) — this engine only
+     *  ever derives cap from the FIELD text otherwise, so tapping SHIFT then
+     *  gliding a word mid-sentence used to commit it lowercase. */
+    private fun commitGlide(myEpoch: Int, word: String, capsOn: Boolean) {
+        if (myEpoch != epoch) return
+        val before = host.textBeforeCursor(POST_EDIT_TAIL_READ)
+        val cap = capsOn || WordPrefixRules.sentenceStartArmed(before)
+        val out = if (cap) word.replaceFirstChar { it.uppercase() } else word
+        host.apply(listOf(EditOp.Commit("$out ")))
+        // keyboard.html's own distinct 'swipe' haptic (commitGlideWord,
+        // :14647) — this used to fire 'suggest', which feels like a
+        // suggestion-strip tap rather than a completed glide.
+        host.feedback("swipe")
+        host.setWordState("", "$out ")
+        dblSpaceMark = null
+        epoch++
+    }
+
+    /** typing-2/item C — onFinishInputView flushes the debounced vernacular
+     *  write immediately rather than letting it lapse mid-teardown. No-op
+     *  (and safe) if nothing was ever learned this session — see
+     *  [NativeVernacular.flushAndSave]'s own doc on why an un-loaded [vern]
+     *  must never write. */
+    fun flushAndSave() {
+        if (baseWordsLoaded) vern.flushAndSave()
+    }
+
+    /** onDestroy, beside the existing NativeSuggest.release(). */
+    fun release() {
+        packCache.clear()
+    }
+}
+
+/** EditOp — see the interfaces section: everything the engine needs to ask
+ *  the host to do, so the engine holds no InputConnection and stays drivable
+ *  from a plain Robolectric test with a fake [EngineHost]. */
+sealed interface EditOp {
+    /** ONE beginBatchEdit: deleteSurroundingText(before,0) then commitText(text,1). */
+    data class Replace(val before: Int, val text: String) : EditOp
+    data class Commit(val text: String) : EditOp
+    data class DeleteAround(val before: Int, val after: Int) : EditOp
+    data class MoveCursor(val by: Int) : EditOp
+}
+
+/** Everything the engine needs from the host. See [NativeTypingEngine]'s own
+ *  threading-contract doc for which of these run on which thread. */
+interface EngineHost {
+    /** Main thread only — an IPC call to the real InputConnection. */
+    fun textBeforeCursor(n: Int): String
+    fun textAfterCursor(n: Int): String
+    /** One batch (`beginBatchEdit`/`endBatchEdit`), applied through
+     *  `currentInputConnection` DIRECTLY — never `doCommitText`/
+     *  `doCommitPastedText` (P8.1 ledger risk) — then `clearAuthored()`. */
+    fun apply(ops: List<EditOp>)
+    fun setPendingChoice(c: NativeKeyboardView.PendingChoice?)
+    fun setWordState(prefix: String, tail: String)
+    fun setSuggestions(words: List<String>)
+    fun flash(msg: String)
+    /** "autocorrect" | "del" | "suggest" | "action" — the same vocabulary
+     *  `HorizKeebService.doVibrate` already understands. */
+    fun feedback(type: String)
+    fun speak(text: String)
+    fun addNeverCorrectWord(w: String)
+    /** stage3/item E — the top clip-history entry's text, for a snippet's
+     *  `{clipboard}` marker (expandSnippetValue, keyboard.html:9337-9342).
+     *  Default null: a host with no clipboard history need not implement
+     *  this to keep compiling. */
+    fun clipboardTop(): String? = null
+    /** Runs [block] on the engine's background executor
+     *  (`nativeSuggestExecutor()`). */
+    fun background(block: () -> Unit)
+    /** Runs [block] on the main thread (`handler.post`). */
+    fun main(block: () -> Unit)
+}
+
+/**
+ * A minimal recursive-descent arithmetic evaluator over `+ - * / ( )` and
+ * decimal literals — the Kotlin replacement for `Function('"use strict";
+ * return ('+expr+')')()` (keyboard.html:8913). Standard JS operator
+ * precedence (unary +/-, then * and / left-to-right, then + and - left-to-
+ * right, parens innermost); arithmetic itself runs on [Double], so division
+ * semantics (x/0.0 == Infinity, 0.0/0.0 == NaN) already match JS's IEEE-754
+ * doubles without any special-casing. Never touches an interpreter/eval —
+ * malformed input simply fails to parse and returns null, exactly like a
+ * `Function()` SyntaxError would be caught and turned into `null` by
+ * `tryMathEval`'s own try/catch.
+ */
+private object SafeMathEval {
+    fun eval(expr: String): Double? = runCatching {
+        val p = Parser(expr)
+        val v = p.parseExpr()
+        p.skipWs()
+        if (p.pos != expr.length) null else v
+    }.getOrNull()
+
+    private class Parser(val s: String) {
+        var pos = 0
+        fun skipWs() { while (pos < s.length && s[pos].isWhitespace()) pos++ }
+        fun peek(): Char? { skipWs(); return s.getOrNull(pos) }
+        fun parseExpr(): Double {
+            var v = parseTerm()
+            while (true) {
+                when (peek()) {
+                    '+' -> { pos++; v += parseTerm() }
+                    '-' -> { pos++; v -= parseTerm() }
+                    else -> return v
+                }
+            }
+        }
+        fun parseTerm(): Double {
+            var v = parseUnary()
+            while (true) {
+                when (peek()) {
+                    '*' -> { pos++; v *= parseUnary() }
+                    '/' -> { pos++; v /= parseUnary() }
+                    else -> return v
+                }
+            }
+        }
+        fun parseUnary(): Double {
+            when (peek()) {
+                '-' -> { pos++; return -parseUnary() }
+                '+' -> { pos++; return parseUnary() }
+                else -> return parseAtom()
+            }
+        }
+        fun parseAtom(): Double {
+            if (peek() == '(') {
+                pos++
+                val v = parseExpr()
+                skipWs()
+                require(peek() == ')') { "expected )" }
+                pos++
+                return v
+            }
+            val start = pos
+            while (pos < s.length && (s[pos].isDigit() || s[pos] == '.')) pos++
+            require(pos > start) { "expected number" }
+            return s.substring(start, pos).toDouble()
+        }
+    }
+}

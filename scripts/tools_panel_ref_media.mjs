@@ -10,10 +10,11 @@
 // Run with (from the repo root):
 //   PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers \
 //   NODE_PATH=/tmp/claude-0/-home-user/2335ba79-a1f6-5c73-8c1f-721ab9d6f587/scratchpad/pw/node_modules \
-//   node scripts/tools_panel_ref_media.mjs --tab gif|voice|sign
+//   node scripts/tools_panel_ref_media.mjs --tab gif|voice|sign|emoji
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { loadRobotoFaces, injectRobotoFonts } from './ref_fonts.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, '..');
@@ -38,6 +39,11 @@ const OUT_DIR = join(
   'ref'
 );
 mkdirSync(OUT_DIR, { recursive: true });
+
+// Same Roboto @font-face injection scripts/tools_panel_ref.mjs uses (see
+// scripts/ref_fonts.mjs) — loaded once here rather than per-tab-function,
+// matching that file's own convention.
+const ROBOTO_FACES = loadRobotoFaces();
 
 // Same defaults tools_panel_ref.mjs/skin_parity_ref.mjs pin, so `.cpkb`'s
 // height (864px) matches every other reference render + NativeToolsPanel's
@@ -333,6 +339,87 @@ async function dumpSignRects(page) {
   });
 }
 
+// ── --tab emoji ── item4-c parity REFERENCE. UNLIKE every tab above, there
+// is no `.cpclip-*` DOM to screenshot: keyboard.html has no tools-panel
+// emoji tab at all (`NAV_TABS` never lists one — see
+// ToolsTabEmoji.kt's own class doc for the full accounting). The real JS
+// emoji picker is a whole KEYBOARD MODE (`portEmoji`/`paintEmojiMode`,
+// entered via the top-level `setMode('emoji')` function `emojiBtn`'s click
+// handler calls) that swaps the key grid itself into a category picker with
+// the matching glyphs painted into the suggestion strip above. This
+// reference therefore captures THAT — the real, honest JS emoji experience
+// — as the parity anchor, not a fabricated tools-tab DOM; see
+// ToolsTabEmojiRenderTest's own doc for how the NATIVE side (a tools-panel
+// tab, this item's deliberate divergence) is rendered for the other half of
+// the comparison. The two are expected to look different in overall shape —
+// this pair is an "does the DATA look sane / are glyphs legible at a
+// comparable size" eyeball check, not a pixel diff.
+async function runEmojiTab() {
+  const browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage({ viewport: { width: 1637, height: 1400 }, deviceScaleFactor: 1 });
+
+  await page.addInitScript(() => {
+    window.AndroidBridge = { vibrate() {} };
+  });
+  page.on('pageerror', (err) => console.error('[pageerror]', err.message));
+
+  // Inject BEFORE goto (addInitScript only takes effect on the navigation
+  // that follows it) — see scripts/ref_fonts.mjs's own doc for why this has
+  // to happen this early.
+  await injectRobotoFonts(page, ROBOTO_FACES);
+
+  console.log('Navigating to', PREVIEW_URL);
+  await page.goto(PREVIEW_URL, { waitUntil: 'load' });
+  await page.waitForFunction(() => document.querySelectorAll('.cpk.letterkey').length > 0, { timeout: 15000 });
+  await page.evaluate((c) => window.applyConfig(c), FIXED_CFG);
+  await page.waitForFunction(() => document.querySelectorAll('.cpk.letterkey').length > 0, { timeout: 10000 });
+
+  // `setMode`/`portEmoji` are top-level `let`/`function` inside keyboard.html's
+  // own classic <script> — `function` declarations DO hoist onto `window`
+  // (unlike the `let panelTab` tools_panel_ref_media.mjs's own GIF-tab
+  // comment calls out), so `window.setMode('emoji')` reaches it directly —
+  // the exact call `emojiBtn`'s click handler makes (keyboard.html ~10441).
+  await page.evaluate(() => window.setMode('emoji'));
+  await page.waitForFunction(() => document.querySelectorAll('.cpk.letterkey.ecatactive, .cpk.letterkey').length > 0, { timeout: 5000 });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.evaluate(() => document.fonts.ready);
+
+  const panelEl = await page.$('.cpkb');
+  if (!panelEl) throw new Error('.cpkb not found after entering emoji mode');
+  await panelEl.screenshot({ path: join(OUT_DIR, 'tab_emoji.png'), omitBackground: false });
+
+  const data = await dumpEmojiRects(page);
+  writeFileSync(join(OUT_DIR, 'tab_emoji.json'), JSON.stringify(data, null, 2));
+  console.log('ok  tab_emoji  ' + join(OUT_DIR, 'tab_emoji.png'));
+  console.log(JSON.stringify(data, null, 2));
+
+  await browser.close();
+}
+
+async function dumpEmojiRects(page) {
+  return page.evaluate(() => {
+    const kb = document.querySelector('.cpkb');
+    const kbRect = kb.getBoundingClientRect();
+    const rel = (r) => ({ x: Math.round(r.left - kbRect.left), y: Math.round(r.top - kbRect.top), w: Math.round(r.width), h: Math.round(r.height) });
+    const rectOf = (el) => (el ? rel(el.getBoundingClientRect()) : null);
+    return {
+      board: rel(kbRect),
+      // Category tabs are row-1 letterkeys re-painted (see paintEmojiMode) —
+      // the active one carries .ecatactive.
+      categoryTabs: Array.from(document.querySelectorAll('.cpk.letterkey')).slice(0, 10).map((el) => ({
+        active: el.classList.contains('ecatactive'),
+        label: el.getAttribute('aria-label'),
+        rect: rectOf(el),
+      })),
+      emojiCells: Array.from(document.querySelectorAll('.cpk.letterkey')).slice(10).map((el) => ({
+        glyph: el.textContent,
+        rect: rectOf(el),
+      })),
+      suggStrip: rectOf(document.querySelector('.cpsugg')),
+    };
+  });
+}
+
 const tabArgIdx = process.argv.indexOf('--tab');
 const tabArg = tabArgIdx >= 0 ? process.argv[tabArgIdx + 1] : null;
 
@@ -340,10 +427,11 @@ const entry =
   tabArg === 'gif' ? runGifTab :
   tabArg === 'voice' ? runVoiceTab :
   tabArg === 'sign' ? runSignTab :
+  tabArg === 'emoji' ? runEmojiTab :
   null;
 
 if (!entry) {
-  console.error('Usage: node scripts/tools_panel_ref_media.mjs --tab gif|voice|sign');
+  console.error('Usage: node scripts/tools_panel_ref_media.mjs --tab gif|voice|sign|emoji');
   process.exitCode = 1;
 } else {
   entry().catch((err) => {

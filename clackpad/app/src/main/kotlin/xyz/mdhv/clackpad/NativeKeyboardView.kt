@@ -23,6 +23,16 @@ import android.view.ViewGroup
 import kotlin.math.abs
 import kotlin.math.hypot
 
+/** stage3/item A — AutoPair.PAIRS keys+values plus AutoPair.QUOTES: the ONLY
+ *  characters [NativeKeyboardView.commit]/[NativeLandscapeKeyboardView]'s own
+ *  twin ever ask the host's [NativeKeyboardListener.onAutoPairKey] about —
+ *  every other punctuation/symbol/letter never triggers the extra
+ *  `getTextAfterCursor(1,0)` read at all (stage brief's own "ONE new field
+ *  read... per bracket/quote/closer press"). File-level (not a class member)
+ *  so both boards can share the exact same set without either importing the
+ *  other's private companion object. */
+val PAIR_TRIGGER_CHARS: Set<Char> = setOf('(', ')', '[', ']', '{', '}', '"')
+
 /**
  * Output contract for [NativeKeyboardView] — the same shape, and the same rule,
  * as [FallbackKeyboardListener]: the view NEVER touches an InputConnection, an
@@ -94,6 +104,36 @@ interface NativeKeyboardListener {
     fun onEditPageUp(selecting: Boolean)
     fun onEditPageDown(selecting: Boolean)
     fun onEditSelectAll()
+    // ── item7-e — edit overlay's Select/Delete/Clipboard/Recent-clips rows,
+    // all routing onto the SAME shared host operations as everything else in
+    // this "Wave C" section (see HorizKeebService's hostSelectLine/
+    // hostSelectParagraph/hostDeleteWord/hostDeleteLine/hostKeyCombo/
+    // hostClipHistory). Default-bodied like [onTokenLongPress]/[onProofread]
+    // below: existing hosts/tests compiled before these existed keep working
+    // unchanged. ────────────────────────────────────────────────────────
+    fun onEditSelectWord() {}
+    fun onEditSelectLine() {}
+    fun onEditSelectParagraph() {}
+    /** [direction]<0 deletes the word before the cursor, >=0 the word after —
+     *  same convention as [NativeEditOverlayListener]'s deleteWord row. */
+    fun onEditDeleteWord(direction: Int) {}
+    fun onEditDeleteLine() {}
+    /** Copy/Cut/Paste/Undo/Redo, BY LETTER ('c'/'x'/'v'/'z'/'y') — matches
+     *  keyboard.html's own edit-panel actRow, which routes all five through
+     *  `bridge.keyCombo(ch)` rather than reimplementing them, so a user's
+     *  Ctrl Key Combos remap applies here exactly like it does on the Ctrl
+     *  key (see HorizKeebService.hostKeyCombo's own doc). */
+    fun onEditClipboardAction(ch: String) {}
+    /** The overlay's Recent-clips row asking for data to render — up to 8
+     *  clips, NEWEST FIRST, not re-sorted pinned-first (matches keyboard.html's
+     *  own `clips.slice(0,8)` in buildEditPanel — the Clipboard tab's own
+     *  pinned-first sort is a Clipboard-tab-only convention). */
+    fun onEditClips(): List<ClipFlowMath.ClipItem> = emptyList()
+    /** A Recent-clips item was tapped (already past the mask/reveal step —
+     *  see [NativeEditOverlayListener.onClipPaste]'s own doc). Mirrors
+     *  keyboard.html's `commitForeign(item.text)`: P8.1 foreign text, never
+     *  [onChar]/authored. */
+    fun onEditPasteClip(text: String) {}
     /** A function-row token this view doesn't already handle itself (shift/
      *  sym/punct/ctrl/alt/collapse/blank/pad are all handled locally — see
      *  [handleFunctionToken]). Everything else here is a Wave D tools-panel
@@ -160,6 +200,74 @@ interface NativeKeyboardListener {
      * preview) compiled before this method existed keep working unchanged.
      */
     fun onWordFinalised(word: String, breaker: String) {}
+
+    /** typing-1/item I — the host consumed this backspace (keyboard.html
+     *  doDeleteBack's acChoice fast path, ~9281-9284, and vernMaybeRevert,
+     *  6860). Called BEFORE [onBackspace]; true means the view must skip BOTH
+     *  [onBackspace] and its own prefix/tail bookkeeping for this press — the
+     *  host has already edited the field and will re-seed this view with
+     *  [NativeKeyboardView.setWordState]. Default-bodied for the same reason
+     *  as [onWordFinalised]: existing implementors compiled before this
+     *  method existed keep working unchanged. */
+    fun onBackspaceIntercept(): Boolean = false
+
+    /** typing-1/item G/H — a chip of the pending typed-vs-fixed pair was
+     *  tapped. Port of acceptAcChoice(which) (keyboard.html:7190): [keepTyped]
+     *  true == 'orig' (grey verbatim chip), false == 'fix' (violet chip,
+     *  already in the text). */
+    fun onPendingChoiceTap(keepTyped: Boolean) {}
+
+    /** stage3/item A — AutoPair.autoPairHandle veto point for a bracket/
+     *  quote/closer key, run BEFORE the character would otherwise commit via
+     *  [onChar] (see [NativeKeyboardView.commit]'s own PAIR_TRIGGER_CHARS
+     *  gate — only ever called for '(',')','[',']','{','}','"', never for a
+     *  letter). [textBefore] is this view's OWN tail mirror (no IPC on the
+     *  view's side); the host fetches `textAfterCursor(1)` itself (private-
+     *  mode-aware) and applies the result through the engine's EditOp batch.
+     *  Returns true iff the host fully handled the press through the
+     *  InputConnection already — the view must then skip its own [onChar]
+     *  commit for this key (its tail bookkeeping is unaffected either way:
+     *  every consumed AutoPair outcome still ends with `tail+ch`, see the
+     *  call site's own note). Default-bodied for the same reason as
+     *  [onWordFinalised]/[onBackspaceIntercept]: existing implementors
+     *  compiled before this method existed keep working unchanged. */
+    fun onAutoPairKey(ch: Char, textBefore: String): Boolean = false
+
+    /** stage3/item B/E — the SPACE key was tapped (a plain tap, never a
+     *  spacebar-pull gesture). Checks snippet expansion then the double-
+     *  space→period transform; [prefix]/[tail] are this view's own mirrors.
+     *  Returns true iff the host fully handled the press — the caller must
+     *  then skip its own ordinary space [commit] entirely. */
+    fun onSpaceKey(prefix: String, tail: String): Boolean = false
+
+    /** stage3/item B — called right after an ORDINARY (non-double, non-
+     *  snippet) space [commit] completes, so the host can arm the
+     *  double-space watermark against the freshly-committed tail. */
+    fun onPlainSpaceCommitted(tail: String) {}
+
+    /** stage3/item E — the ENTER key was tapped, checked BEFORE this view's
+     *  own [onEnter]/[onWordFinalised]/reset. Returns true iff list-continue
+     *  or auto-indent fully handled the press (matches keyboard.html: neither
+     *  ever runs autocorrect for the word mid-flight when Enter was
+     *  pressed) — the caller must then skip its own Enter handling entirely. */
+    fun onEnterKey(): Boolean = false
+
+    /** stage3/item F — a "=" character just committed via [commit] (any
+     *  path — punctuation, sym-mode, or an alt glyph). Returns true iff the
+     *  host recognised and evaluated an inline calculator expression and
+     *  replaced it — the caller needs to do nothing further either way. */
+    fun onCalcTrigger(): Boolean = false
+
+    /** stage3/item C — a glide stroke finished (keyboard.html's touchend
+     *  decode block, ~14838-14860). [visited] key labels in stroke order,
+     *  [path] raw samples and [centers] key centres BOTH in DESIGN units,
+     *  [keyWidth] = the current key width. [capsOn] is the board's live
+     *  shift/caps-lock state AT RELEASE (keyboard.html:14856's own
+     *  `shiftOn||capsLock` half of the cap decision — glide-commit-cap-
+     *  and-feedback: the engine has no shift state of its own to read). The
+     *  host decodes off the main thread and commits; the view has already
+     *  cleared its own trail. */
+    fun onGlide(visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean = false) {}
 }
 
 /**
@@ -336,9 +444,28 @@ class NativeKeyboardView @JvmOverloads constructor(
         const val SUGG_PAD_BOTTOM = 26f
         /** `.cprbn-sep{width:1px}`. */
         const val SUGG_SEP_W = 1f
+        /** typing-2/item G — how far (design units) a strip touch must move
+         *  horizontally before it's a drag/scroll rather than a tap; small
+         *  enough that an intentional flick through 12 candidates never
+         *  fights the gesture, big enough that an ordinary tap's finger
+         *  wobble never cancels the press. */
+        const val STRIP_DRAG_SLOP = 16f
+        /** keyboard.html:5085 — `suggestWords(w).slice(0,12)`. */
+        const val MAX_CANDIDATES = 12
         /** item5-x2 — the ✓ proofread glyph's own drawn width (design units),
          *  used only to size [NativeKeyboardView.proofreadRect]'s hit/draw box. */
         const val PROOFREAD_GLYPH_W = 40f
+        /** typing-1/item G — `.cprbn.nomag.punctrow{padding:0 18px}`, read off
+         *  the live `renderPendingChoice()` DOM via acchoice_ref.mjs (see the
+         *  stage's own verify step) rather than guessed from the brief's CSS
+         *  line reference. */
+        const val PENDING_CHOICE_PAD = 18f
+        /** `.cprbn-sc.fixed.ac-choice{margin:0 10px}` — same source as above. */
+        const val PENDING_CHOICE_MARGIN = 10f
+        /** `.cprbn-sc{font-size:calc(44px*var(--sugg,1))}` for the pending
+         *  choice pair specifically (NOT [SUGG_FONT_PX] — the ordinary
+         *  suggestion items are 50px; the acchoice pair measured 44px). */
+        const val PENDING_CHOICE_FONT_PX = 44f
         /** `applyMag`'s falloff radius floor (~4928): `Math.max(160, ...)`. */
         const val SUGG_MAG_R_FLOOR = 160f
         /** `applyMag`'s falloff radius (~4928): `strip.clientWidth*0.46`. */
@@ -409,6 +536,16 @@ class NativeKeyboardView @JvmOverloads constructor(
     private var flashText: String? = null
     private var flashRunnable: Runnable? = null
     private val flashHandler = Handler(Looper.getMainLooper())
+    /** typing-1/item G — keyboard.html's `acChoice` (:4197) as far as this
+     *  view is concerned: [from] the word as typed (grey pill), [to] the
+     *  correction (violet pill, `.pri` — the one that IS in the text),
+     *  [picked] the brief green "noted" state after the user tapped the
+     *  verbatim chip (`.ac-noted`, CSS 2510). */
+    data class PendingChoice(val from: String, val to: String, val picked: Boolean = false)
+    private var pendingChoice: PendingChoice? = null
+    /** [0] = the grey "as typed" chip, [1] = the violet "fix" chip — same
+     *  index convention [onStripUp] uses to decide `keepTyped`. */
+    private val pendingChoiceRects = arrayOfNulls<RectF>(2)
     private var prefix = ""
     /** item8-d: [WordPrefixRules.append] always lowercases (load-bearing for
      *  item8-a — see its own kdoc), so a word typed with an initial capital
@@ -457,6 +594,24 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  multi-finger gesture never also "ghost types" whatever key(s) the
      *  extra fingers happened to land on. */
     private var multiTouchActive = false
+
+    // ── stage3/item C — glide typing (keyboard.html's touchstart/touchmove/
+    // touchend block, ~14780-14865). Gated on [glideEnabled] (swipe_across
+    // == "glide"); only ever armed from a LETTER key's own ACTION_DOWN. ────
+    private var glideEnabled = false
+    private var glideColor = Color.parseColor("#8E7BFF")
+    private var glidePointerId = -1
+    private val glideVisited = mutableListOf<String>()
+    private val glidePath = mutableListOf<GlidePoint>()
+    /** The live comet trail, DESIGN units — null clears it. Public per the
+     *  interfaces spec so a render test can drive it directly without
+     *  simulating real touch events. */
+    private var glideTrail: List<PointF>? = null
+    private val glideTrailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
 
     // ── one-handed mode — a geometry input, never View padding ───────────
     private var oneHandMult = 0            // 0 (off) | 2 | 3 | 4
@@ -526,7 +681,12 @@ class NativeKeyboardView @JvmOverloads constructor(
     }
     private var geomInput = PortraitGeometryInput()
     private var geometry: PortraitGeometry = PortraitLayout.compute(geomInput)
-    private val casePainter = CasePainter(context, theme)
+    private val casePainter = CasePainter(context, theme).apply {
+        // Perf: a user-imported custom chin photo decodes its base64 payload
+        // off the main thread now (see [CasePainter.onCustomChinImageReady]'s
+        // own doc) — this is the redraw that decode's result needs once it lands.
+        onCustomChinImageReady = { invalidate() }
+    }
     private val keycapPainter = KeycapPainter(context, theme)
 
     // ── chin dot-matrix / key-light / space-bar fx + their shared ticker ──
@@ -599,6 +759,30 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  never go `>= 0` and the ACTION_UP branch below would never even call
      *  [onStripUp] for a chip tap. */
     private var pressedPrimaryChip = false
+    /** typing-1/item G — mirrors [pressedSugg]'s own "was DOWN over this
+     *  target" bookkeeping for the pending-choice pair: -1 none, 0 the grey
+     *  "as typed" chip, 1 the violet "fix" chip. */
+    private var pressedPendingChoice = -1
+
+    // ── typing-2/item G — the scrolling 12-candidate strip ─────────────────
+    /** How far [suggRects] (laid out UNSHIFTED — see [updateSuggestionLayout])
+     *  are shifted right before drawing/hit-testing; DESIGN units, always
+     *  <= 0. Initialised to `centerStripOn`'s own primary-centring shift on
+     *  every [setSuggestions] call, then free to move within
+     *  `[kbw-totalWidth, 0]` via a horizontal drag once the content overflows. */
+    private var stripScrollX = 0f
+    /** Total laid-out width of [suggRects] (design units) — set by
+     *  [updateSuggestionLayout]; dragging is only possible once this exceeds
+     *  `geometry.kbw` (matching the CSS `overflow-x:auto` strip, which simply
+     *  cannot scroll when its content already fits). */
+    private var stripTotalWidth = 0f
+    private var stripDragStartX = 0f
+    private var stripDragStartScrollX = 0f
+    /** True once an in-progress strip touch has moved past [STRIP_DRAG_SLOP]
+     *  — mirrors the existing `si != pressedSugg` press-cancel just below,
+     *  but for "this is a scroll, not a tap" instead of "slid onto another
+     *  chip". Reset on every ACTION_DOWN/UP/CANCEL. */
+    private var stripDragging = false
 
     // ── ribbon background "lens" bitmap cache — see [ribbonLensBitmap];
     //    keyed by (widthPx, suggHPx, mag) exactly, since the bulge is always
@@ -614,6 +798,12 @@ class NativeKeyboardView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
     }
     private val ribbonFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** typing-1/item G — the pending typed-vs-fixed chip pair's text paint;
+     *  see [drawPendingChoice]. */
+    private val pendingChoicePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    }
     /** item5-d's flash line — `.cprbn-swipe-hint{font-size:24px;color:var(--dim);
      *  opacity:.45}` as overridden inline by `flashMsg()` itself
      *  (`font-size:28px`, left-aligned instead of centred) — see [flash]. */
@@ -736,6 +926,11 @@ class NativeKeyboardView @JvmOverloads constructor(
         capsOnKeys = p.getBoolean("caps_on_keys", true)
         autocap = p.getBoolean("autocap_on", true)
         popupOn = p.getBoolean("popup_on", true)
+        // stage3/item C — KbConfig.kt:384/382. This view has no swipe-to-delete
+        // (that variant is landscape-only, see attachLandSwipeDelete) — "glide"
+        // is the only [swipe_across] value this board's key grid ever captures.
+        glideEnabled = (p.getString("swipe_across", "glide") ?: "glide") == "glide"
+        glideColor = parseColorOr(p.getString("glide_color", "#8E7BFF"), Color.parseColor("#8E7BFF"))
         longPressMs = KbConfig.longPressMs(p)
         dblTapMs = p.getInt("dbltap_ms", 300).coerceIn(120, 900)
         showAltGlyphs = p.getBoolean("os7_sym", true)
@@ -912,14 +1107,17 @@ class NativeKeyboardView @JvmOverloads constructor(
         gestureAdapter.reset()
         spacePull.onCancel()
         if (spacePointerId >= 0) { spaceBarFx.onRelease(); spacePointerId = -1 }
+        glidePointerId = -1
+        glideVisited.clear(); glidePath.clear(); setGlideTrail(null)
         hideEditOverlay()
         listener?.onPrefixChanged("")
         relayout()
     }
 
-    /** Push completions into the strip. Main thread. */
+    /** Push completions into the strip. Main thread. typing-2/item G — was
+     *  take(3); the JS takes suggestWords(w).slice(0,12) (:5085). */
     fun setSuggestions(words: List<String>) {
-        suggestions = words.take(3)
+        suggestions = words.take(MAX_CANDIDATES)
         updateSuggestionLayout()
         invalidate()
     }
@@ -971,6 +1169,57 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  proofread chip from ever being offered at once (see
      *  `HorizKeebService.refreshProofreadChip`'s own doc). */
     fun hasPrimaryChip(): Boolean = primaryChip != null
+
+    /** typing-1/item G — non-null takes over the whole strip
+     *  (renderPendingChoice, keyboard.html:7217; priority set at :5026 —
+     *  above smart chips, the punct strip, normal suggestions and the
+     *  Complete chip; below the password chip and emoji mode, which this
+     *  view has no notion of and are gated by the host never calling this at
+     *  all in those states). `null` restores whatever [setSuggestions] last
+     *  held. The host is responsible for calling `clearInlineSuggestions()`
+     *  before this when showing a choice (RISK 3) — this view has no
+     *  InlineSuggestionStrip concept of its own. */
+    fun setPendingChoice(c: PendingChoice?) {
+        if (pendingChoice == c) return
+        pendingChoice = c
+        updatePendingChoiceLayout()
+        invalidate()
+    }
+
+    fun pendingChoice(): PendingChoice? = pendingChoice
+
+    /** typing-1/item A — re-seed the word/tail mirror after the HOST edited
+     *  the field (autocorrect apply, revert, and — stage3 — double-space,
+     *  a snippet, list-continue/auto-indent, inline calc, or a glide commit).
+     *  Unlike [onFieldStart] this does NOT reset the symbol layer, pointers
+     *  or the strip — it only replaces what this view believes precedes the
+     *  caret, THEN re-derives auto-cap from that fresh tail exactly like an
+     *  ordinary [commit] would (stage3: several of the host-driven rewrites
+     *  above change whether the field now ends in a sentence boundary — a
+     *  double-space's "word " -> "word. " is the clearest example — so this
+     *  can no longer skip that step the way stage 1/2's own two callers,
+     *  whose trailing breaker is never rewritten, happened not to need).
+     *  Fires [NativeKeyboardListener.onPrefixChanged] exactly once, with
+     *  [prefix]. */
+    fun setWordState(prefix: String, tail: String) {
+        this.prefix = prefix
+        this.prefixLeadCap = false
+        this.tail = tail.takeLast(TAIL_MAX)
+        if (prefix.isNotEmpty()) lastWord = prefix
+        autoCapFromTail()
+        listener?.onPrefixChanged(prefix)
+        invalidate()
+    }
+
+    /** stage3/item C — the live glide comet (keyboard.html's drawGlideTrail);
+     *  null clears it. [points] are DESIGN units. Public so a render test can
+     *  drive it directly without simulating real touch events; in normal use
+     *  only this view's own touch handling calls it. Skipped when motion is
+     *  reduced — decoding itself is untouched either way (14803's own note). */
+    fun setGlideTrail(points: List<PointF>?) {
+        glideTrail = points
+        invalidate()
+    }
 
     /** The ✓ chip's hit/draw box — a fixed-width zone at the trailing
      *  (right) end of the suggestion band, deliberately NOT part of
@@ -1041,6 +1290,11 @@ class NativeKeyboardView @JvmOverloads constructor(
         prefix = current
         lastWord = last
     }
+
+    /** TEST-ONLY: same seam-by-convention as
+     *  [NativeLandscapeKeyboardView.commitForTest] — drives the REAL
+     *  [commit] path without simulating a full touch sequence. */
+    internal fun commitForTest(ch: String, breaksWord: Boolean, digit: Boolean = false) = commit(ch, breaksWord, digit)
 
     /** TEST-ONLY: pings [chinDotMatrix]'s `meter` mode and [keyLightFx]'s
      *  `splash` effect exactly like [onKeyDown] does for a real press at [rect]
@@ -1163,6 +1417,8 @@ class NativeKeyboardView @JvmOverloads constructor(
         cancelAllHolds()
         pointerKeys.clear()
         pressedSugg = -1
+        pressedPendingChoice = -1
+        stripDragging = false
         popupKey = null
 
         val rows: Array<List<String>> = if (symLayer) SYM_ROWS else KeyLayouts.forName(layoutName).rows()
@@ -1175,6 +1431,7 @@ class NativeKeyboardView @JvmOverloads constructor(
             }
         }
         updateSuggestionLayout()
+        updatePendingChoiceLayout()
     }
 
     /**
@@ -1198,7 +1455,8 @@ class NativeKeyboardView @JvmOverloads constructor(
      */
     private fun updateSuggestionLayout() {
         suggRects.clear()
-        if (geometry.suggH <= 0 || symLayer || suggestions.isEmpty()) return
+        stripTotalWidth = 0f
+        if (geometry.suggH <= 0 || symLayer || suggestions.isEmpty()) { stripScrollX = 0f; return }
         ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
         ribbonPaint.textSize = SUGG_FONT_PX * suggSizeVal
         val n = suggestions.size
@@ -1210,11 +1468,54 @@ class NativeKeyboardView @JvmOverloads constructor(
             pen += widths[i]
             if (i < n - 1) pen += SUGG_SEP_W
         }
+        // typing-2/item G — rects are laid out UNSHIFTED here; [stripScrollX]
+        // (initialised below to the same centring shift `centerStripOn`
+        // always produced) is applied uniformly at draw/hit-test time
+        // instead, so a drag can move it without re-laying-out every rect.
+        for (i in 0 until n) {
+            suggRects.add(RectF(lefts[i], 0f, lefts[i] + widths[i], geometry.suggH.toFloat()))
+        }
+        stripTotalWidth = pen
         val primaryCenter = lefts[0] + widths[0] / 2f
         val shift = geometry.kbw / 2f - primaryCenter
-        for (i in 0 until n) {
-            suggRects.add(RectF(lefts[i] + shift, 0f, lefts[i] + widths[i] + shift, geometry.suggH.toFloat()))
-        }
+        stripScrollX = if (pen > geometry.kbw) shift.coerceIn(geometry.kbw - pen, 0f) else shift
+    }
+
+    /** [pen > kbw] ? `[kbw-pen, 0]` : a single-point range pinned at the
+     *  current (centred) [stripScrollX] — i.e. nothing to drag when the
+     *  strip's content already fits, exactly like a CSS `overflow-x:auto`
+     *  container with no overflow. */
+    private fun stripDragRange(): ClosedFloatingPointRange<Float> =
+        if (stripTotalWidth > geometry.kbw) (geometry.kbw - stripTotalWidth)..0f else stripScrollX..stripScrollX
+
+    /**
+     * typing-1/item G — lays out the two pending-choice pills exactly like
+     * `.cprbn.nomag.punctrow{padding:0 18px;justify-content:space-evenly}`
+     * (measured live via acchoice_ref.mjs — see [PENDING_CHOICE_PAD]/
+     * [PENDING_CHOICE_MARGIN]'s own docs): each chip is a flex item whose
+     * margin box (content + [PENDING_CHOICE_MARGIN] each side) participates
+     * in the 3-way even split of the space the container's own padding
+     * leaves. Verified against the harness's own measured rects
+     * (x=491/w=82 "teh", x=1055/w=91 "The" at kbw=1637) to within a few px.
+     */
+    private fun updatePendingChoiceLayout() {
+        pendingChoiceRects[0] = null
+        pendingChoiceRects[1] = null
+        val c = pendingChoice ?: return
+        if (geometry.suggH <= 0) return
+        ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        ribbonPaint.textSize = PENDING_CHOICE_FONT_PX * suggSizeVal
+        val w1 = ribbonPaint.measureText(c.from)
+        val w2 = ribbonPaint.measureText(c.to)
+        val m = PENDING_CHOICE_MARGIN
+        val pad = PENDING_CHOICE_PAD
+        val contentW = geometry.kbw - 2 * pad
+        val gap = ((contentW - (w1 + w2 + 4 * m)) / 3f).coerceAtLeast(0f)
+        val x1 = pad + gap + m
+        val x2 = pad + 2 * gap + w1 + 3 * m
+        val h = geometry.suggH.toFloat()
+        pendingChoiceRects[0] = RectF(x1, 0f, x1 + w1, h)
+        pendingChoiceRects[1] = RectF(x2, 0f, x2 + w2, h)
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -1326,6 +1627,7 @@ class NativeKeyboardView @JvmOverloads constructor(
 
         for ((i, k) in keys.withIndex()) drawKey(canvas, k, isKeyPressed(i), nowMs)
         popupKey?.let { drawPopup(canvas, it) }
+        drawGlideTrail(canvas)
 
         // Whole-deck key-light overlay (gradient/swirl) + per-key splash rings —
         // painted over the board/keys, same z-order as keyboard.html's shared
@@ -1428,6 +1730,27 @@ class NativeKeyboardView @JvmOverloads constructor(
         keycapPainter.drawPopup(canvas, RectF(cx - pw / 2f, top, cx + pw / 2f, top + ph), popupText)
     }
 
+    /** stage3/item C — the live glide comet (keyboard.html's drawGlideTrail).
+     *  Same `canvas.scale(scale, scale)` convention every other design-unit
+     *  drawing here uses (canvas is only translated in [onDraw]). Reduced-
+     *  motion is enforced at the CAPTURE side ([setGlideTrail] is simply
+     *  never called then, per 14803's own note) — this only ever draws
+     *  whatever trail is currently set. */
+    private fun drawGlideTrail(canvas: Canvas) {
+        val pts = glideTrail ?: return
+        if (pts.size < 2) return
+        canvas.save()
+        canvas.scale(scale, scale)
+        glideTrailPaint.color = glideColor
+        glideTrailPaint.alpha = 190
+        glideTrailPaint.strokeWidth = 10f
+        val path = android.graphics.Path()
+        path.moveTo(pts[0].x, pts[0].y)
+        for (i in 1 until pts.size) path.lineTo(pts[i].x, pts[i].y)
+        canvas.drawPath(path, glideTrailPaint)
+        canvas.restore()
+    }
+
     /**
      * `.cprbn-sc`/`.cprbn-sep` (keyboard.html ~2474-2491, ~2438): the real
      * word-suggestion ribbon — see [updateSuggestionLayout]'s doc for why
@@ -1447,10 +1770,16 @@ class NativeKeyboardView @JvmOverloads constructor(
      */
     private fun drawSuggestionStrip(canvas: Canvas, g: PortraitGeometry) {
         flashText?.let { msg -> drawFlashLine(canvas, g, msg); return }
+        pendingChoice?.let { c -> drawPendingChoice(canvas, c); return }
         primaryChip?.let { text -> drawPrimaryChip(canvas, g, text); return }
         if (suggestions.isEmpty() || suggRects.isEmpty()) return
         canvas.save()
         canvas.scale(scale, scale)
+        // typing-2/item G — [suggRects] are laid out UNSHIFTED; translating
+        // here (in DESIGN units, applied BEFORE the scale above takes
+        // effect) shifts every subsequent draw call by the live scroll
+        // offset without needing to re-lay-out a single rect.
+        canvas.translate(stripScrollX, 0f)
 
         val stripCenterX = g.kbw / 2f
         val r = maxOf(SUGG_MAG_R_FLOOR, SUGG_MAG_R_FRAC * g.kbw)
@@ -1471,7 +1800,11 @@ class NativeKeyboardView @JvmOverloads constructor(
             val primary = i == 0
             val cx = box.centerX()
             val cy = g.suggH / 2f
-            val d = kotlin.math.abs(cx - stripCenterX)
+            // The magnify focal point is the STRIP's centre on real screen —
+            // box.centerX() is in the pre-translate layout space, so the
+            // live scroll offset has to be added back in for this distance
+            // to mean anything once the strip has been dragged off-centre.
+            val d = kotlin.math.abs((cx + stripScrollX) - stripCenterX)
             val f = (1f - d / r).coerceAtLeast(0f)
             val sc = magScale(f)
             val opacity = magOpacity(f)
@@ -1541,6 +1874,66 @@ class NativeKeyboardView @JvmOverloads constructor(
     private fun primaryChipRect(): RectF? {
         if (primaryChip == null || geometry.suggH <= 0) return null
         return RectF(0f, 0f, geometry.kbw.toFloat(), geometry.suggH.toFloat())
+    }
+
+    /**
+     * typing-1/item G — `.cprbn-sc.fixed.ac-choice`/`.cprbn-sc.fixed.pri.ac-choice`
+     * (keyboard.html:7217-7238, exact computed style measured live by
+     * acchoice_ref.mjs). [pendingChoiceRects] are already positioned/sized by
+     * [updatePendingChoiceLayout]; this only paints the two pills and their
+     * text. Android's `Paint.setShadowLayer` carries a single shadow, so
+     * where the CSS spec has two (a dark drop-shadow plus a colour glow) this
+     * keeps the more visually distinctive one — the colour glow on the
+     * violet/noted chips, the plain drop-shadow on the ungassed grey chip.
+     */
+    private fun drawPendingChoice(canvas: Canvas, c: PendingChoice) {
+        val r0 = pendingChoiceRects[0] ?: return
+        val r1 = pendingChoiceRects[1] ?: return
+        canvas.save()
+        canvas.scale(scale, scale)
+        pendingChoicePaint.textSize = PENDING_CHOICE_FONT_PX * suggSizeVal
+
+        ribbonFillPaint.shader = null
+        if (c.picked) {
+            // .ac-choice.ac-noted — bg rgba(84,224,176,.16), color #54E0B0,
+            // shadow 0 0 14px rgba(84,224,176,.5).
+            ribbonFillPaint.color = Color.argb(41, 84, 224, 176)
+            pendingChoicePaint.color = Color.rgb(84, 224, 176)
+            pendingChoicePaint.setShadowLayer(14f, 0f, 0f, Color.argb(128, 84, 224, 176))
+        } else {
+            // .ac-choice (grey) — bg rgba(255,255,255,.06), color #d8d6e0,
+            // shadow 0 2px 6px rgba(0,0,0,.7).
+            ribbonFillPaint.color = Color.argb(15, 255, 255, 255)
+            pendingChoicePaint.color = Color.rgb(216, 214, 224)
+            pendingChoicePaint.setShadowLayer(6f, 0f, 2f, Color.argb(179, 0, 0, 0))
+        }
+        canvas.drawRoundRect(r0, r0.height() / 2f, r0.height() / 2f, ribbonFillPaint)
+        drawCenteredDesign(canvas, c.from, r0, pendingChoicePaint)
+
+        // .pri.ac-choice (violet) — bg rgba(142,123,255,.14), color #d8d6e0,
+        // glow 0 0 14px rgba(142,123,255,.22). Always this style — the "fix"
+        // chip never carries the noted state (only the typed/orig one does).
+        // Uses [theme.glowColor] (the `--v` accent), same as
+        // [drawSuggestionStrip]'s own primary-item accent, rather than a
+        // hardcoded rgb(142,123,255) — the measured spec's default just
+        // happens to equal the default glow_color, but a user-customised
+        // accent must recolour this chip too.
+        val v = theme.glowColor
+        val vr = (v shr 16) and 0xFF; val vg = (v shr 8) and 0xFF; val vb = v and 0xFF
+        ribbonFillPaint.color = Color.argb(36, vr, vg, vb)
+        canvas.drawRoundRect(r1, r1.height() / 2f, r1.height() / 2f, ribbonFillPaint)
+        pendingChoicePaint.color = Color.rgb(216, 214, 224)
+        pendingChoicePaint.setShadowLayer(14f, 0f, 0f, Color.argb(56, vr, vg, vb))
+        drawCenteredDesign(canvas, c.to, r1, pendingChoicePaint)
+
+        pendingChoicePaint.clearShadowLayer()
+        canvas.restore()
+    }
+
+    /** [pendingChoiceRects]' hit-test — same convention as [suggAt]/[numAt]. */
+    private fun pendingChoiceAt(xd: Float, yd: Float): Int {
+        for (i in pendingChoiceRects.indices) if (pendingChoiceRects[i]?.contains(xd, yd) == true) return i
+        return -1
     }
 
     /**
@@ -1751,8 +2144,12 @@ class NativeKeyboardView @JvmOverloads constructor(
         return -1
     }
 
+    /** typing-2/item G — [suggRects] are stored UNSHIFTED (see
+     *  [updateSuggestionLayout]); subtract [stripScrollX] to translate a
+     *  real touch point back into that same layout space before hit-testing. */
     private fun suggAt(xd: Float, yd: Float): Int {
-        for (i in suggRects.indices) if (suggRects[i].contains(xd, yd)) return i
+        val txd = xd - stripScrollX
+        for (i in suggRects.indices) if (suggRects[i].contains(txd, yd)) return i
         return -1
     }
 
@@ -1850,11 +2247,49 @@ class NativeKeyboardView @JvmOverloads constructor(
                         spaceBarFx.onDrag(dx, dy, spaceWellGlyph(dx, dy), SpaceBarFxMath.isArmed(dx, dy))
                         changed = true
                     }
+                    // stage3/item C — accumulate the stroke while it stays on
+                    // this pointer, matching keyboard.html's own touchmove
+                    // (push a raw sample every move; append a NEW visited key
+                    // only when the crossed key's label differs from the last
+                    // one recorded, ~14793-14799).
+                    if (id == glidePointerId) {
+                        glidePath.add(GlidePoint(xd.toDouble(), yd.toDouble()))
+                        if (ki >= 0 && keys[ki].kind == PortraitKeyPlan.Kind.LETTER) {
+                            val label = baseChar(keys[ki])
+                            if (glideVisited.isEmpty() || glideVisited.last() != label) glideVisited.add(label)
+                        }
+                        if (!reducedMotion) setGlideTrail(glidePath.map { PointF(it.x.toFloat(), it.y.toFloat()) })
+                    }
                 }
                 if (pressedSugg >= 0 && event.pointerCount > 0) {
                     val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
                     val si = suggAt(xd, yd)
                     if (si != pressedSugg) { pressedSugg = -1; changed = true }
+                }
+                // typing-2/item G — the scrolling strip: once past
+                // STRIP_DRAG_SLOP this becomes a scroll, cancelling any
+                // pending tap exactly like sliding onto another chip does
+                // just above, then tracks the finger 1:1 within the clamped
+                // drag range for as long as the gesture continues.
+                if (stripTotalWidth > 0f && !symLayer && pendingChoice == null && event.pointerCount > 0) {
+                    val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
+                    if (yd < geometry.suggH) {
+                        val dx = xd - stripDragStartX
+                        if (!stripDragging && kotlin.math.abs(dx) > STRIP_DRAG_SLOP) {
+                            stripDragging = true
+                            pressedSugg = -1
+                            changed = true
+                        }
+                        if (stripDragging) {
+                            val range = stripDragRange()
+                            val newScroll = (stripDragStartScrollX + dx).coerceIn(range.start, range.endInclusive)
+                            if (newScroll != stripScrollX) { stripScrollX = newScroll; changed = true }
+                        }
+                    }
+                }
+                if (pressedPendingChoice >= 0 && event.pointerCount > 0) {
+                    val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
+                    if (pendingChoiceAt(xd, yd) != pressedPendingChoice) { pressedPendingChoice = -1; changed = true }
                 }
                 if (changed) invalidate()
             }
@@ -1863,7 +2298,9 @@ class NativeKeyboardView @JvmOverloads constructor(
                 val id = event.getPointerId(pi)
                 val uxd = toDesignX(event.getX(pi)); val uyd = toDesignY(event.getY(pi))
                 if (id == railPointerId) { onRailUp(); return true }
-                if ((pressedSugg >= 0 || pressedPrimaryChip) && event.actionMasked == MotionEvent.ACTION_UP) {
+                if ((pressedSugg >= 0 || pressedPrimaryChip || pressedPendingChoice >= 0) &&
+                    event.actionMasked == MotionEvent.ACTION_UP
+                ) {
                     onStripUp(uxd, uyd)
                 }
                 // Decoupled from pointerKeys/fireKey below on purpose: a big enough
@@ -1872,6 +2309,12 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // otherwise leave the cap's fx state (well/slide) stuck open —
                 // see [spacePointerId]'s own field doc.
                 if (id == spacePointerId) { spaceBarFx.onRelease(); spacePointerId = -1 }
+                stripDragging = false
+                // stage3/item C — deliberateness gate + decode dispatch
+                // (keyboard.html:14839-14862); resets ALL glide state either
+                // way, so a short/failed swipe can't leak into the next
+                // stroke or fire a duplicate decode later.
+                val glideFired = id == glidePointerId && tryFireGlide()
                 val ki = pointerKeys.get(id, -1)
                 if (ki >= 0 && ki < keys.size) {
                     val k = keys[ki]
@@ -1879,7 +2322,7 @@ class NativeKeyboardView @JvmOverloads constructor(
                     // cancelHolds(): a long press already typed the alt
                     // character, and a held backspace already ran its repeat, so
                     // neither may fire once more on release.
-                    val consumed = consumedPointers.get(id, false) ||
+                    val consumed = glideFired || consumedPointers.get(id, false) ||
                         (k.kind == PortraitKeyPlan.Kind.BKSP && delRepeated)
                     cancelHolds(id)
                     pointerKeys.delete(id)
@@ -1891,8 +2334,18 @@ class NativeKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_CANCEL -> {
                 cancelAllHolds()
                 pointerKeys.clear()
+                // stage3/item C — keyboard.html's own hard-won touchcancel
+                // note (~14866-14874): a cancelled touch must drop the
+                // path/visited-keys/trail outright, or they silently prefix
+                // the NEXT glide's data.
+                glidePointerId = -1
+                glideVisited.clear()
+                glidePath.clear()
+                setGlideTrail(null)
                 pressedSugg = -1
                 pressedPrimaryChip = false
+                pressedPendingChoice = -1
+                stripDragging = false
                 popupKey = null
                 if (railPointerId >= 0) { handler.removeCallbacks(railLongPressRunnable); railPointerId = -1 }
                 invalidate()
@@ -1919,12 +2372,40 @@ class NativeKeyboardView @JvmOverloads constructor(
             if (ni >= 0) { listener?.onFeedback("key"); commit(NUM_STRIP[ni], breaksWord = false, digit = true) }
             return
         }
+        // typing-1/item G — checked FIRST, same "owns the whole strip while
+        // showing" priority as the Complete chip below: renderPendingChoice
+        // returns before smart chips/punct/candidates in the JS (:5026).
+        if (pendingChoice != null) {
+            val pi = pendingChoiceAt(xd, yd)
+            if (pi >= 0) { pressedPendingChoice = pi; invalidate() }
+            return
+        }
         if (primaryChipRect()?.contains(xd, yd) == true) { pressedPrimaryChip = true; return }
         val si = suggAt(xd, yd)
-        if (si >= 0 && suggestions.getOrNull(si) != null) { pressedSugg = si; invalidate() }
+        if (si >= 0 && suggestions.getOrNull(si) != null) { pressedSugg = si }
+        // typing-2/item G — arm drag tracking whenever the strip has
+        // anything in it, whether or not the DOWN landed exactly on a chip
+        // (a press between two chips, or in the padding at either end, must
+        // still be able to start a scroll).
+        if (suggestions.isNotEmpty()) {
+            stripDragStartX = xd
+            stripDragStartScrollX = stripScrollX
+            stripDragging = false
+        }
+        invalidate()
     }
 
     private fun onStripUp(xd: Float, yd: Float) {
+        // typing-1/item G/H — checked FIRST, same reasoning as item6-h's
+        // Complete chip below: [keepTyped] true == the grey 'orig' chip
+        // (index 0), false == the violet 'fix' chip (index 1).
+        if (pressedPendingChoice >= 0) {
+            val idx = pressedPendingChoice
+            pressedPendingChoice = -1
+            if (pendingChoiceAt(xd, yd) == idx) listener?.onPendingChoiceTap(keepTyped = idx == 0)
+            invalidate()
+            return
+        }
         // item6-h — checked FIRST: the Complete chip fills the whole strip,
         // so any tap that lands here (while it's showing) is the chip, never
         // a suggestion/proofread tap. It does NOT route through
@@ -1974,6 +2455,17 @@ class NativeKeyboardView @JvmOverloads constructor(
         chinDotMatrix.keyPing()
         keyLightFx.onKeyDown(k.kind.name, RectF(k.x, k.y, k.x + k.w, k.y + k.h))
         armHolds(k, pointerId)
+        // stage3/item C — only ever armed from a LETTER key's own touch-down,
+        // one stroke at a time (a second finger landing mid-glide is exactly
+        // the ACTION_POINTER_DOWN path that already cancels holds/clears
+        // pointerKeys above it in onTouchEvent — this stroke is abandoned the
+        // same way, via ACTION_CANCEL's own reset below).
+        if (glideEnabled && k.kind == PortraitKeyPlan.Kind.LETTER && !multiTouchActive) {
+            glidePointerId = pointerId
+            glideVisited.clear(); glideVisited.add(baseChar(k))
+            glidePath.clear(); glidePath.add(GlidePoint(x.toDouble(), y.toDouble()))
+            if (!reducedMotion) setGlideTrail(listOf(PointF(x, y)))
+        }
     }
 
     /** Arm the per-key hold behaviours: the alt-character long press on
@@ -2035,8 +2527,13 @@ class NativeKeyboardView @JvmOverloads constructor(
     private val delRunnable = object : Runnable {
         override fun run() {
             if (!delActive) return
-            listener?.onBackspace()
-            noteBackspace()
+            // typing-1/item I — a fresh autocorrect/revert window intercepts
+            // exactly the FIRST backspace it applies to; once consumed, the
+            // hold's later ticks fall through to ordinary deletion again.
+            if (listener?.onBackspaceIntercept() != true) {
+                listener?.onBackspace()
+                noteBackspace()
+            }
             delRepeated = true
             delCount++
             if (delCount >= DEL_MAX) { stopDelRepeat(); return }
@@ -2075,11 +2572,23 @@ class NativeKeyboardView @JvmOverloads constructor(
             PortraitKeyPlan.Kind.BKSP -> {
                 // Only reached for a TAP — a hold that already auto-repeated is
                 // filtered out as "consumed" by the ACTION_UP handler.
-                listener?.onBackspace()
-                noteBackspace()
+                // typing-1/item I — see delRunnable's own note.
+                if (listener?.onBackspaceIntercept() != true) {
+                    listener?.onBackspace()
+                    noteBackspace()
+                }
                 stopDelRepeat()
             }
             PortraitKeyPlan.Kind.ENTER -> {
+                // stage3/item E — list-continue/auto-indent are checked
+                // FIRST, entirely replacing the newline this key would
+                // otherwise send (keyboard.html's onFn ENTER branch,
+                // 9427-9428): neither one ever runs autocorrect for the word
+                // mid-flight, so this view's own fixLoneI/onEnter/
+                // onWordFinalised/reset are skipped outright when handled —
+                // the host has already edited the field and will re-seed
+                // this view with setWordState().
+                if (listener?.onEnterKey() == true) return
                 // Enter closes whatever word was mid-flight too — fix a lone
                 // "i" BEFORE the newline goes out, same ordering as every
                 // other word-close site (see [fixLoneI]).
@@ -2097,7 +2606,18 @@ class NativeKeyboardView @JvmOverloads constructor(
                 when (val outcome = spacePull.onUp(ux.toDouble(), uy.toDouble())) {
                     is PullOutcome.Pull -> handleSpacePull(outcome.action)
                     PullOutcome.Cancelled -> {}
-                    PullOutcome.Tap -> commit(" ", breaksWord = true)
+                    PullOutcome.Tap -> {
+                        // stage3/item B/E — snippet expansion, then double-
+                        // space→period, checked BEFORE this view's own
+                        // ordinary space commit (keyboard.html's onFn 'space'
+                        // branch, 9355-9403); when handled, the host has
+                        // already edited the field and re-seeds this view via
+                        // setWordState(), so nothing here runs at all.
+                        if (listener?.onSpaceKey(prefix, tail) != true) {
+                            commit(" ", breaksWord = true)
+                            listener?.onPlainSpaceCommitted(tail)
+                        }
+                    }
                 }
             }
             PortraitKeyPlan.Kind.LETTER, PortraitKeyPlan.Kind.PUNC -> {
@@ -2140,6 +2660,58 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * stage3/item C — the deliberateness gate (keyboard.html:14839-14843:
+     * `glideVisited.length>=2 && (glideLen>=KEY_W_CUR*0.9||glideVisited.length>=3)`)
+     * plus the decode dispatch. ALWAYS clears the trail and resets the glide
+     * capture fields (matches touchend's own unconditional `clearGlideTrail()`
+     * whenever a stroke started — see the else-branch at 14860-14862) so a
+     * short/failed swipe never leaks into the next one. Returns true iff it
+     * fired [NativeKeyboardListener.onGlide] — the caller must then treat
+     * this pointer's release as fully consumed (no ordinary key tap).
+     */
+    private fun tryFireGlide(): Boolean {
+        val visited = glideVisited.toList()
+        val path = glidePath.toList()
+        setGlideTrail(null)
+        glidePointerId = -1
+        glideVisited.clear()
+        glidePath.clear()
+        if (visited.size < 2 || path.size < 2) return false
+        var len = 0.0
+        for (i in 1 until path.size) len += hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y)
+        val keyW = geometry.keyW.toDouble()
+        if (!(len >= keyW * 0.9 || visited.size >= 3)) return false
+        // glide-commit-cap-and-feedback — keyboard.html:14856's cap decision
+        // is `shiftOn||capsLock||...`; SHIFT_ON and SHIFT_LOCKED are this
+        // view's equivalents of those two, so this is the live half of that
+        // OR the engine has no shift state of its own to read.
+        val capsOn = shiftState != SHIFT_OFF
+        listener?.onGlide(visited, path, letterKeyCenters(), keyW, capsOn)
+        // A one-shot shift is spent by a glide commit exactly like any other
+        // character commit (see [commit]'s own "A one-shot shift is spent by
+        // ANY character this produces" note, just above its own identical
+        // line) — a glide bypasses [commit] entirely, so without this the
+        // NEXT typed letter would come out capitalised.
+        if (shiftState == SHIFT_ON) { shiftState = SHIFT_OFF; syncFunctionRowState() }
+        return true
+    }
+
+    /** GlideDecoder's own `keyCenters` — LETTER-kind keys only, DESIGN units,
+     *  keyed by lower-case label. A [LinkedHashMap] built in [keys]' own
+     *  (left-to-right, top-to-bottom) order — GlideDecoder.kt's own kdoc on
+     *  [GlideKeyCenters] makes that iteration order load-bearing for how
+     *  equal-scoring candidates tie-break. */
+    private fun letterKeyCenters(): Map<Char, GlidePoint> {
+        val m = LinkedHashMap<Char, GlidePoint>()
+        for (k in keys) {
+            if (k.kind != PortraitKeyPlan.Kind.LETTER) continue
+            val c = baseChar(k).firstOrNull() ?: continue
+            if (!m.containsKey(c)) m[c] = GlidePoint((k.x + k.w / 2).toDouble(), (k.y + k.h / 2).toDouble())
+        }
+        return m
+    }
+
     private fun tapShift() {
         val now = System.currentTimeMillis()
         shiftState = when {
@@ -2161,12 +2733,44 @@ class NativeKeyboardView @JvmOverloads constructor(
         // backspace+recommit correct instead of eating the char we're about to
         // send.
         if (breaksWord || digit) fixLoneI()
-        listener?.onChar(ch)
+        // stage3/item A — AutoPair veto point: only ever asked about the 7
+        // bracket/quote/closer characters (PAIR_TRIGGER_CHARS), so letters,
+        // digits and every OTHER punctuation mark skip this entirely — no
+        // extra field read on the hot per-key path. When the host reports it
+        // fully handled the press (a new pair inserted, a closer stepped
+        // over, or a quote paired), [onChar] is skipped — the actual
+        // InputConnection edit already happened through the engine's own
+        // EditOp batch — but the rest of this function's bookkeeping below
+        // (tail/prefix/autocap) still runs exactly as if [ch] had committed
+        // normally: every AutoPair outcome leaves the text-before-cursor
+        // ending in [ch] itself (a step-over lands on an already-existing
+        // [ch]; a new pair's opener IS [ch], with its closer sitting AFTER
+        // the cursor autoPairHandle just moved back before) — see AutoPair.kt's
+        // own [AutoPair.AutoPairResult] doc.
+        val autoPaired = ch.length == 1 && ch[0] in PAIR_TRIGGER_CHARS &&
+            listener?.onAutoPairKey(ch[0], tail) == true
+        if (!autoPaired) listener?.onChar(ch)
         // A one-shot shift is spent by ANY character this produces — including
         // one a long press produced, which is why this lives here and not in
         // fireKey's tap path.
         if (shiftState == SHIFT_ON) { shiftState = SHIFT_OFF; syncFunctionRowState() }
         tail = (tail + ch).takeLast(TAIL_MAX)
+        // autospacecomma-not-ported — keyboard.html's autoSpaceComma
+        // (:9088-9092), called right after the comma itself commits (the
+        // isPunc branch, :9964, and typePunct — the spacebar-pull COMMA
+        // gesture — :9101, both of which this ONE commit() path now
+        // serves): auto-insert a trailing space so "one,two" becomes
+        // "one, two" without reaching for the spacebar. A raw [onChar], not
+        // a recursive [commit] call — the space itself is not a fresh key
+        // press and must not re-run autocorrect/autopair/word-boundary
+        // bookkeeping for it, same as the JS's own bare `bridge.commitText(' ')`.
+        // Never reached when AutoPair already consumed the press (comma
+        // isn't a PAIR_TRIGGER_CHARS member, so [autoPaired] is always false
+        // here anyway — same non-effect the JS's own "=" comment notes).
+        if (!autoPaired && ch == "," && !tail.endsWith(", ")) {
+            listener?.onChar(" ")
+            tail = (tail + " ").takeLast(TAIL_MAX)
+        }
         if (breaksWord || digit) {
             // Keep the just-finished word as the chin's "word" mode fallback
             // (keyboard.html's `chinLastWord` — see [lastWord]'s own doc) BEFORE
@@ -2185,6 +2789,13 @@ class NativeKeyboardView @JvmOverloads constructor(
             lastWord = prefix
             listener?.onPrefixChanged(prefix)
         }
+        // stage3/item F — maybeEvalCalc (keyboard.html:8965/8975/9038) runs
+        // right after checkAutoCap(), unconditionally on "=" from ANY commit
+        // path (punctuation, sym-mode, alt glyph) — never reached when
+        // AutoPair already consumed the press (matches the JS's own early
+        // `return` inside `if(autoPairHandle(...))`, though "=" is not itself
+        // a PAIR_TRIGGER_CHARS member so [autoPaired] is always false here).
+        if (!autoPaired && ch == "=") listener?.onCalcTrigger()
         invalidate()
     }
 
@@ -2397,6 +3008,19 @@ class NativeKeyboardView @JvmOverloads constructor(
         override fun onPageUp(selecting: Boolean) { listener?.onEditPageUp(selecting) }
         override fun onPageDown(selecting: Boolean) { listener?.onEditPageDown(selecting) }
         override fun onSelectAll() { listener?.onEditSelectAll() }
+        override fun onSelectWord() { listener?.onEditSelectWord() }
+        override fun onSelectLine() { listener?.onEditSelectLine() }
+        override fun onSelectParagraph() { listener?.onEditSelectParagraph() }
+        override fun onDeleteWord(direction: Int) { listener?.onEditDeleteWord(direction) }
+        override fun onDeleteLine() { listener?.onEditDeleteLine() }
+        override fun onClipboardAction(ch: String) { listener?.onEditClipboardAction(ch) }
+        override fun onClipsRequested(): List<ClipFlowMath.ClipItem> = listener?.onEditClips() ?: emptyList()
+        override fun onClipPaste(text: String) {
+            // Mirrors keyboard.html's own `commitForeign(item.text); ...
+            // hideEditMode();` sequence (buildEditPanel ~8619-8623).
+            listener?.onEditPasteClip(text)
+            hideEditOverlay()
+        }
         override fun onDone() = hideEditOverlay()
         override fun onFeedback(type: String) { listener?.onFeedback(type) }
     }

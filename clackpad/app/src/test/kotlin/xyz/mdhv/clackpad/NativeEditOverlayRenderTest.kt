@@ -3,6 +3,7 @@ package xyz.mdhv.clackpad
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.RectF
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -51,6 +52,13 @@ class NativeEditOverlayRenderTest {
         private const val KBW = 1637
         private const val KBH = 864
         private const val REAL_SCALE = 0.6597f
+        /** item7-e — tall enough that the Select/Delete/Clipboard/Recent-clips
+         *  rows all fit with zero scroll, so behaviour tests can convert a
+         *  content-space rect to a view-space tap with a plain `+debugSheetTop()`. */
+        private const val TALL_KBH = 1600
+        /** Short enough to force real scrolling in the golden-PNG pair below
+         *  (content is ~700dp tall with the full item7-e row set). */
+        private const val SHORT_KBH = 500
     }
 
     private fun buildAndMeasure(wPx: Int, hPx: Int): NativeEditOverlay {
@@ -164,14 +172,181 @@ class NativeEditOverlayRenderTest {
         assertTrue("onFeedback('action') should fire alongside onDone", feedbackFired)
     }
 
+    /** Same 5-clip fixture scripts/edit_ref.mjs's own CLIP_SAMPLES uses (and
+     *  ToolsTabClipRenderTest's fakeHost before it) — one pinned (irrelevant
+     *  here, this strip doesn't sort pinned-first), one sensitive/masked,
+     *  three plain — so the golden render actually shows the strip doing
+     *  something instead of the "No clips yet." empty state. */
+    private fun clipSampleListener() = RecordingEditListener().apply {
+        clipsToServe = listOf(
+            ClipFlowMath.ClipItem("c1", "https://example.com/reset-password?token=abc123", 5000L, sensitive = false, pinned = true),
+            ClipFlowMath.ClipItem("c2", "4111 1111 1111 1111", 4000L, sensitive = true, pinned = false),
+            ClipFlowMath.ClipItem("c3", "jane.doe@example.com", 3000L, sensitive = false, pinned = false),
+            ClipFlowMath.ClipItem("c4", "Remember to pick up milk on the way home from work today.", 2000L, sensitive = false, pinned = false),
+            ClipFlowMath.ClipItem("c5", "555-123-4567", 1000L, sensitive = false, pinned = false),
+        )
+    }
+
     @Test
     fun `render golden PNGs for manual comparison`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
         val outDir = File(OUTPUT_DIR)
         outDir.mkdirs()
-        renderToFile(buildAndMeasure(KBW, KBH), "edit_design_1x", outDir)
+        val design = buildAndMeasure(KBW, KBH)
+        design.listener = clipSampleListener(); design.reset()
+        renderToFile(design, "edit_design_1x", outDir)
         val w = Math.round(KBW * REAL_SCALE)
         val h = Math.round(KBH * REAL_SCALE)
-        renderToFile(buildAndMeasure(w, h), "edit_real_phone_scale", outDir)
+        val real = buildAndMeasure(w, h)
+        real.listener = clipSampleListener(); real.reset()
+        renderToFile(real, "edit_real_phone_scale", outDir)
+        // item7-e — scrolled-to-top/scrolled-to-bottom pair, for side-by-side
+        // comparison against scripts/edit_ref.mjs's own top/bottom states
+        // (the JS panel's body scrolls too, once its content overflows the
+        // 80%-of-board cap — see that script's own doc for the states it
+        // emits). A deliberately SHORT board (well under the content's own
+        // ~700dp height) so this pair actually exercises the scroll, unlike
+        // [KBH]/[TALL_KBH] which both fit everything with zero scroll.
+        val short = buildAndMeasure(KBW, SHORT_KBH)
+        short.listener = clipSampleListener(); short.reset()
+        renderToFile(short, "edit_scrolled_top", outDir)
+        short.debugScrollTo(short.debugMaxScroll())
+        renderToFile(short, "edit_scrolled_bottom", outDir)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // item7-e — Select / Delete / Clipboard / Recent-clips rows: behaviour.
+    // A generously tall board (content fits with zero scroll) keeps the tap
+    // math trivial — content-space Y converts to view-space via a plain
+    // `debugSheetTop() + rect.centerY()` with no scrollY term needed.
+    // ─────────────────────────────────────────────────────────────────────
+
+    private class RecordingEditListener : NativeEditOverlayListener {
+        val selects = mutableListOf<String>()
+        val deletes = mutableListOf<Int>()
+        var deletedLine = false
+        val clipboardActions = mutableListOf<String>()
+        val pastedClips = mutableListOf<String>()
+        val feedback = mutableListOf<String>()
+        var doneFired = false
+        var clipsToServe: List<ClipFlowMath.ClipItem> = emptyList()
+
+        override fun onCursor(dx: Int, dy: Int, selecting: Boolean, unit: String) {}
+        override fun onHome(selecting: Boolean) {}
+        override fun onEnd(selecting: Boolean) {}
+        override fun onPageUp(selecting: Boolean) {}
+        override fun onPageDown(selecting: Boolean) {}
+        override fun onSelectAll() { selects.add("all") }
+        override fun onSelectWord() { selects.add("word") }
+        override fun onSelectLine() { selects.add("line") }
+        override fun onSelectParagraph() { selects.add("paragraph") }
+        override fun onDeleteWord(direction: Int) { deletes.add(direction) }
+        override fun onDeleteLine() { deletedLine = true }
+        override fun onClipboardAction(ch: String) { clipboardActions.add(ch) }
+        override fun onClipsRequested(): List<ClipFlowMath.ClipItem> = clipsToServe
+        override fun onClipPaste(text: String) { pastedClips.add(text) }
+        override fun onDone() { doneFired = true }
+        override fun onFeedback(type: String) { feedback.add(type) }
+    }
+
+    private fun noopListener() = RecordingEditListener()
+
+    /** Dispatches a tap (DOWN+UP) at a content-space rect's centre — valid
+     *  ONLY while [NativeEditOverlay.debugScrollY] is 0 (guaranteed by using
+     *  [TALL_KBH] below), since content-space Y needs a `+ scrollY` term
+     *  otherwise (see [NativeEditOverlay]'s own `contentY`). */
+    private fun tapContentRect(view: NativeEditOverlay, rect: RectF) {
+        val vx = rect.centerX()
+        val vy = view.debugSheetTop() + rect.centerY()
+        val now = SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, vx, vy, 0)
+        val up = MotionEvent.obtain(now, now, MotionEvent.ACTION_UP, vx, vy, 0)
+        try {
+            view.dispatchTouchEvent(down)
+            view.dispatchTouchEvent(up)
+        } finally {
+            down.recycle(); up.recycle()
+        }
+    }
+
+    private fun buildTallOverlay(listener: RecordingEditListener): NativeEditOverlay {
+        val view = buildAndMeasure(KBW, TALL_KBH)
+        view.listener = listener
+        view.reset()   // fetches clips + re-lays-out, matching a real showEditOverlay()
+        assertEquals("test assumes zero scroll so content-space == view-space math holds",
+            0f, view.debugScrollY(), 0f)
+        return view
+    }
+
+    @Test
+    fun `Select row taps drive onSelectWord, onSelectLine, onSelectParagraph, onSelectAll`() {
+        val listener = RecordingEditListener()
+        val view = buildTallOverlay(listener)
+        for ((_, rect) in view.debugSelectBtns()) tapContentRect(view, rect)
+        assertEquals(listOf("word", "line", "paragraph", "all"), listener.selects)
+    }
+
+    @Test
+    fun `Delete row taps drive onDeleteWord(-1), onDeleteWord(1), onDeleteLine`() {
+        val listener = RecordingEditListener()
+        val view = buildTallOverlay(listener)
+        val rows = view.debugDeleteBtns()
+        tapContentRect(view, rows.first { it.first == "Word ←" }.second)
+        tapContentRect(view, rows.first { it.first == "Word →" }.second)
+        tapContentRect(view, rows.first { it.first == "Line" }.second)
+        assertEquals(listOf(-1, 1), listener.deletes)
+        assertTrue("Line delete should have fired onDeleteLine", listener.deletedLine)
+    }
+
+    @Test
+    fun `Clipboard row taps drive onClipboardAction by letter, matching keyboard-html's actRow`() {
+        val listener = RecordingEditListener()
+        val view = buildTallOverlay(listener)
+        val expected = listOf("Copy" to "c", "Cut" to "x", "Paste" to "v", "Undo" to "z", "Redo" to "y")
+        val rows = view.debugClipboardBtns()
+        for ((label, _) in expected) tapContentRect(view, rows.first { it.first == label }.second)
+        assertEquals(expected.map { it.second }, listener.clipboardActions)
+    }
+
+    @Test
+    fun `tapping a non-sensitive clip pastes it immediately and closes via onClipPaste`() {
+        val listener = RecordingEditListener().apply {
+            clipsToServe = listOf(ClipFlowMath.ClipItem("c1", "hello there", 0L, sensitive = false, pinned = false))
+        }
+        val view = buildTallOverlay(listener)
+        val (rect, _) = view.debugClipItemRects().single()
+        tapContentRect(view, rect)
+        assertEquals(listOf("hello there"), listener.pastedClips)
+        assertTrue("a clip paste should use the 'suggest' feedback, matching keyboard.html's vibrate('suggest')",
+            listener.feedback.contains("suggest"))
+    }
+
+    @Test
+    fun `tapping a sensitive clip reveals first, then pastes on the second tap`() {
+        val listener = RecordingEditListener().apply {
+            clipsToServe = listOf(ClipFlowMath.ClipItem("c-otp", "123456", 0L, sensitive = true, pinned = false))
+        }
+        val view = buildTallOverlay(listener)
+        val firstRect = view.debugClipItemRects().single().first
+        tapContentRect(view, firstRect)
+        assertTrue("the first tap on a masked clip must only reveal it, never paste",
+            listener.pastedClips.isEmpty())
+        // Re-layout on reveal may resize the item (mask vs real text width) —
+        // re-read its rect before the second tap.
+        val secondRect = view.debugClipItemRects().single().first
+        tapContentRect(view, secondRect)
+        assertEquals(listOf("123456"), listener.pastedClips)
+    }
+
+    @Test
+    fun `Recent clips are refetched fresh on every reset()`() {
+        val listener = RecordingEditListener().apply {
+            clipsToServe = listOf(ClipFlowMath.ClipItem("c1", "first", 0L, sensitive = false, pinned = false))
+        }
+        val view = buildTallOverlay(listener)
+        assertEquals(1, view.debugClipItemRects().size)
+        listener.clipsToServe = emptyList()
+        view.reset()
+        assertTrue("a fresh reset() with no clips should clear the strip", view.debugClipItemRects().isEmpty())
     }
 }

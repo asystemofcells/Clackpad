@@ -264,6 +264,96 @@ class NativeKeyboardViewRenderTest {
         renderToFile(view, NARROW_WIDTH_PX, "soft_black_silver__primary_chip.png")
     }
 
+    /** typing-1/item G/K(ii) — the pending typed-vs-fixed choice pair, at
+     *  [BOARD_WIDTH_PX] (scale==1, matching the keyboard.html capture's own
+     *  1637px viewport in acchoice_ref.mjs) so the chip rects can be compared
+     *  directly against that harness's measured x=491/w=82 ("teh") and
+     *  x=1055/w=91 ("The") without any scale conversion. */
+    @Test
+    fun `render the pending typed-vs-fixed choice`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear()
+            .putString("colorway", "black").putString("fret_colorway", "silver").putString("key_style", "soft")
+            .apply()
+        val view = NativeKeyboardView(context)
+        view.applyPrefs(prefs)
+        view.setPendingChoice(NativeKeyboardView.PendingChoice("teh", "The"))
+        renderToFile(view, BOARD_WIDTH_PX, "soft_black_silver__acchoice.png")
+    }
+
+    /** typing-1/item G/K(ii) — the "noted" (green) state after the typed chip
+     *  is tapped: `.ac-choice.ac-noted`, see [drawPendingChoice]'s own doc. */
+    @Test
+    fun `render the pending choice noted state`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear()
+            .putString("colorway", "black").putString("fret_colorway", "silver").putString("key_style", "soft")
+            .apply()
+        val view = NativeKeyboardView(context)
+        view.applyPrefs(prefs)
+        view.setPendingChoice(NativeKeyboardView.PendingChoice("teh", "The", picked = true))
+        renderToFile(view, BOARD_WIDTH_PX, "soft_black_silver__acchoice_noted.png")
+    }
+
+    /** typing-2/item G — the scrolling 12-candidate strip: same starter
+     *  words as [renderRibbon] up front so the dock-magnify/centring around
+     *  the primary ("the") is directly comparable to the 3-candidate
+     *  capture, with 9 more candidates now trailing off past the right edge
+     *  (nothing to compare pixel-for-pixel against keyboard.html here — the
+     *  JS's own scrolling strip has no fixed reference frame — this is a
+     *  by-eye check that 12 real chips lay out, magnify, and don't overlap). */
+    @Test
+    fun `render the suggestion ribbon with twelve candidates`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear()
+            .putString("colorway", "black").putString("fret_colorway", "silver").putString("key_style", "soft")
+            .apply()
+        val view = NativeKeyboardView(context)
+        view.applyPrefs(prefs)
+        view.setSuggestions(
+            listOf("the", "there", "then", "these", "those", "them", "their", "they", "think", "thing", "things", "though")
+        )
+        renderToFile(view, BOARD_WIDTH_PX, "soft_black_silver__ribbon12.png")
+    }
+
+    /** typing-2/item G — the same 12 candidates after a leftward drag past
+     *  [NativeKeyboardView.STRIP_DRAG_SLOP]: candidates that were off-strip
+     *  in the capture above should now be visible, with the strip's own
+     *  drag-clamped range keeping it from scrolling past its own content. */
+    @Test
+    fun `render the suggestion ribbon with twelve candidates scrolled`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear()
+            .putString("colorway", "black").putString("fret_colorway", "silver").putString("key_style", "soft")
+            .apply()
+        val view = NativeKeyboardView(context)
+        view.applyPrefs(prefs)
+        view.setSuggestions(
+            listOf("the", "there", "then", "these", "those", "them", "their", "they", "think", "thing", "things", "though")
+        )
+        // Drive a real drag through onTouchEvent rather than poking private
+        // state — down at the strip's centre, move 400 design units left.
+        val widthSpec = View.MeasureSpec.makeMeasureSpec(BOARD_WIDTH_PX, View.MeasureSpec.EXACTLY)
+        val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        view.measure(widthSpec, heightSpec)
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val downT = android.os.SystemClock.uptimeMillis()
+        val down = android.view.MotionEvent.obtain(downT, downT, android.view.MotionEvent.ACTION_DOWN, 800f, 20f, 0)
+        view.dispatchTouchEvent(down)
+        val move = android.view.MotionEvent.obtain(downT, downT + 50, android.view.MotionEvent.ACTION_MOVE, 400f, 20f, 0)
+        view.dispatchTouchEvent(move)
+        down.recycle(); move.recycle()
+        renderToFile(view, BOARD_WIDTH_PX, "soft_black_silver__ribbon12_scrolled.png")
+    }
+
     private fun renderToFile(view: NativeKeyboardView, widthPx: Int, fileName: String) {
         val widthSpec = View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY)
         val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)

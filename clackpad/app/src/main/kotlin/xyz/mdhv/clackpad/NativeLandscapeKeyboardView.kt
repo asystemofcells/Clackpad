@@ -74,7 +74,13 @@ import android.view.ViewGroup
  * [NativeKeyboardListener.onCursorClick] with `secondary=true` — the JS's own
  * "open the quick-settings menu when there's no real pointer" fallback
  * (`openLandOptions`) has no matching listener method, so that branch simply
- * isn't reachable from here.
+ * isn't reachable from here; ENTER *does* run the plain word-boundary hook
+ * ([NativeKeyboardListener.onWordFinalised], same as portrait — see
+ * `fireKey`'s ENTER branch) but does NOT yet call
+ * [NativeKeyboardListener.onEnterKey]/`onSpaceKey`/`onCalcTrigger` the way
+ * portrait's ENTER/SPACE branches do (list-continue, auto-indent, inline
+ * calc) — those need the 3-char `tail` mirror portrait keeps and landport's
+ * `tail` doesn't, and are left as a follow-up rather than a silent gap.
  */
 class NativeLandscapeKeyboardView @JvmOverloads constructor(
     context: Context,
@@ -133,6 +139,35 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
          *  blocky/stone carry the identical override in the CSS even though
          *  this task never renders them. */
         val NO_FRET_STYLES = setOf("candy", "jelly", "jellybean", "blocky", "holo", "stone")
+
+        /** `.lport-cv.candy{background:...,linear-gradient(177deg,#dfe1e5 0%,#cccfd4 42%,
+         *  #b9bcc2 100%)}` (1023-1027) — the SAME 3-stop brushed-aluminium gradient
+         *  `.lport-center`/`.lport-tpad`/`.lport-alt`/`.lport-modetog`/`.lport-clickbox`
+         *  all reuse verbatim for candy (1039-1044), mirroring portrait's own
+         *  [CasePainter.renderCaseBgCandy]. The fine `repeating-linear-gradient(91deg,...)`
+         *  brushed-grain texture that CSS layers under this gradient is a sub-pixel detail
+         *  this port skips (this whole class draws chrome as flat rects, not `::before`
+         *  layered elements) — see [candyJellyDeckFill]'s own doc for where this is used.
+         */
+        val DECK_FILL_CANDY = Fill.Linear(
+            177f,
+            listOf(
+                GradientStop(0f, 0xFFDFE1E5.toInt()),
+                GradientStop(.42f, 0xFFCCCFD4.toInt()),
+                GradientStop(1f, 0xFFB9BCC2.toInt()),
+            ),
+        )
+        /** `.lport-cv.jelly{background:...,linear-gradient(178deg,#f4f4f4 0%,#e9e9e9 45%,
+         *  #dbdbdb 100%)}` (1091-1094), reused by `.lport-center`/`.lport-tpad`/`.lport-alt`/
+         *  `.lport-modetog`/`.lport-clickbox` (1101-1105) exactly like candy's above. */
+        val DECK_FILL_JELLY = Fill.Linear(
+            178f,
+            listOf(
+                GradientStop(0f, 0xFFF4F4F4.toInt()),
+                GradientStop(.45f, 0xFFE9E9E9.toInt()),
+                GradientStop(1f, 0xFFDBDBDB.toInt()),
+            ),
+        )
     }
 
     // ── live state ──────────────────────────────────────────────────────
@@ -141,6 +176,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private var suggestions: List<String> = emptyList()
     private var prefix = ""
     private var tail = ""
+    /** typing-1/RISK 9 — landport has no `flash()`/pending-choice surface of
+     *  its own yet; this mirrors [NativeKeyboardView.flash]/`.PendingChoice`
+     *  exactly so the engine (which knows nothing about which board is
+     *  active) can treat both boards identically through the same
+     *  [EngineHost]. Reuses [NativeKeyboardView.PendingChoice] rather than a
+     *  second data class — one shape, one host-side type. */
+    private var flashText: String? = null
+    private var flashRunnable: Runnable? = null
+    private val flashHandler = Handler(Looper.getMainLooper())
+    private var pendingChoice: NativeKeyboardView.PendingChoice? = null
+    private val pendingChoiceRects = arrayOfNulls<RectF>(2)
+    private var pressedPendingChoice = -1
 
     private val pointerKeys = SparseIntArray()
     private var longPressPointer = -1
@@ -205,6 +252,27 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  the same seam-by-convention as [scaleForTest]/[modeTogRectPxForTest]
      *  above, rather than simulating real key taps this test doesn't need. */
     internal fun commitForTest(ch: String, breaksWord: Boolean) { commit(ch, breaksWord) }
+
+    /** item3-k: same seam-by-convention as [commitForTest] above — drives
+     *  [isKeyPressed] (via [pointerKeys]) directly so
+     *  NativeLandscapeKeyboardViewRenderTest can render the FIRST letter key
+     *  in its pressed state (matching landport_ref.mjs's own pressed-variant
+     *  capture) without simulating a real touch sequence this test doesn't
+     *  need. `9999` is an arbitrary pointer id no real gesture will ever use
+     *  at the same time this call is made (tests run single-threaded, one
+     *  render per call). */
+    internal fun pressFirstLetterForTest() {
+        val idx = keys.indexOfFirst { it.kind == LandportKey.Kind.LETTER }
+        if (idx >= 0) { pointerKeys.put(9999, idx); invalidate() }
+    }
+    internal fun clearPressForTest() { pointerKeys.clear(); invalidate() }
+
+    /** landport-enter-no-boundary regression seam — same convention as
+     *  [pressFirstLetterForTest]/[commitForTest]: drives the REAL ENTER key
+     *  through [fireKey] rather than re-implementing its branch in the test. */
+    internal fun fireEnterForTest() {
+        keys.firstOrNull { it.kind == LandportKey.Kind.ENTER }?.let { fireKey(it) }
+    }
 
     // ── suggestion strip (design units) ────────────────────────────────
     private val suggRects = ArrayList<RectF>(3)
@@ -367,6 +435,42 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     fun currentPrefix(): String = prefix
 
+    /** typing-1/item G — see [NativeKeyboardView.setPendingChoice]'s own doc;
+     *  landport lays the pair out inside [LandportGeometry.stripRect] (see
+     *  [updatePendingChoiceLayout]) rather than the portrait ribbon's own
+     *  centred pill row, since landport's suggestion surface is already a
+     *  bespoke rounded box with no keyboard.html landscape reference to
+     *  match pixel-for-pixel (see the class doc's KNOWN GAPS). */
+    fun setPendingChoice(c: NativeKeyboardView.PendingChoice?) {
+        if (pendingChoice == c) return
+        pendingChoice = c
+        updatePendingChoiceLayout()
+        invalidate()
+    }
+
+    fun pendingChoice(): NativeKeyboardView.PendingChoice? = pendingChoice
+
+    /** typing-1/item A — see [NativeKeyboardView.setWordState]'s own doc. */
+    fun setWordState(prefix: String, tail: String) {
+        this.prefix = prefix
+        this.tail = tail.takeLast(3)
+        listener?.onPrefixChanged(prefix)
+        invalidate()
+    }
+
+    /** typing-1/RISK 9 — see [NativeKeyboardView.flash]'s own doc; same
+     *  1800ms default, same "restores whatever setSuggestions last held"
+     *  contract. Drawn over [LandportGeometry.stripRect] by
+     *  [drawSuggestionStrip]. */
+    fun flash(text: String, ms: Long = 1800) {
+        flashText = text
+        flashRunnable?.let { flashHandler.removeCallbacks(it) }
+        val r = Runnable { flashText = null; invalidate() }
+        flashRunnable = r
+        flashHandler.postDelayed(r, ms)
+        invalidate()
+    }
+
     // ─────────────────────────────────────────────────────────────────────
 
     private fun parseColorOr(s: String?, def: Int): Int =
@@ -415,9 +519,40 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         cancelAllHolds()
         pointerKeys.clear()
         pressedSugg = -1
+        pressedPendingChoice = -1
         keys = geometry.keys
         updateSuggestionLayout()
+        updatePendingChoiceLayout()
         if (trackpad.parent == null) addView(trackpad)
+    }
+
+    /** typing-1/item G — two pill chips centred, side by side, inside
+     *  [LandportGeometry.stripRect] — the landport analogue of
+     *  [NativeKeyboardView.updatePendingChoiceLayout] (no keyboard.html
+     *  landscape reference exists to match pixel-for-pixel; see this view's
+     *  class doc). */
+    private fun updatePendingChoiceLayout() {
+        pendingChoiceRects[0] = null
+        pendingChoiceRects[1] = null
+        val c = pendingChoice ?: return
+        val strip = geometry.stripRect
+        suggPriPaint.textSize = 48f * suggSizeVal
+        val w1 = suggPriPaint.measureText(c.from)
+        val w2 = suggPriPaint.measureText(c.to)
+        val padX = 24f
+        val gap = 30f
+        val h = 64f * suggSizeVal
+        val totalW = w1 + w2 + gap + 4 * padX
+        var x = strip.x + (strip.w - totalW) / 2f
+        val y = strip.y + (strip.h - h) / 2f
+        pendingChoiceRects[0] = RectF(x, y, x + w1 + 2 * padX, y + h)
+        x += w1 + 2 * padX + gap
+        pendingChoiceRects[1] = RectF(x, y, x + w2 + 2 * padX, y + h)
+    }
+
+    private fun pendingChoiceAt(xd: Float, yd: Float): Int {
+        for (i in pendingChoiceRects.indices) if (pendingChoiceRects[i]?.contains(xd, yd) == true) return i
+        return -1
     }
 
     /** Lays [suggestions] out centred, left-to-right, inside [LandportGeometry.stripRect]
@@ -517,6 +652,80 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         LandportKey.Kind.SPACE -> CapKind.SPACE
     }
 
+    // ── candy/jelly deck-fill + widget-colour tokens ────────────────────────
+    // item-landport1: `.lport-cv.candy/.jelly` restyle the WHOLE console — the
+    // canvas base, `.lport-center`, `.lport-tpad`, `.lport-alt`, `.lport-modetog`
+    // and `.lport-clickbox` all take on the style's own light aluminium/plastic
+    // material instead of the generic dark console (see [DECK_FILL_CANDY]/
+    // [DECK_FILL_JELLY]'s own docs), while their black-colourway override drops
+    // to flat `#000` (`[data-cw=black] .lport-cv.candy{...background:#000}` etc,
+    // 1028/1095) instead of the generic `#0d0d14`/`#070707` + translucent tint
+    // layering every OTHER style keeps. Returns null for every other key style
+    // so each call site falls back to its own pre-existing literal default.
+
+    /** `.lport-cv.candy/.jelly{background:...}` + `.lport-center`/`.lport-tpad`/
+     *  `.lport-alt`/`.lport-modetog`/`.lport-clickbox`'s own copy of the same rule —
+     *  null for every style that keeps the generic dark console. */
+    private fun candyJellyDeckFill(): Fill? = when (theme.keyStyle) {
+        "candy" -> if (theme.colorway == "black") Fill.Solid(Color.BLACK) else DECK_FILL_CANDY
+        "jelly" -> if (theme.colorway == "black") Fill.Solid(Color.BLACK) else DECK_FILL_JELLY
+        else -> null
+    }
+
+    /** `.lport-cv.candy/.jelly .lport-tpad/.lport-alt/.lport-modetog{border-color:
+     *  rgba(0,0,0,.22/.18)}` (1046/1106) — no `[data-cw=black]` override exists for
+     *  border-color (checked: only background/text-colour get one), so this applies
+     *  even under the black colourway. [defaultColor] is returned unchanged for
+     *  every other key style so this never touches an already-correct default. */
+    private fun styledWidgetBorder(defaultColor: Int): Int = when (theme.keyStyle) {
+        "candy" -> Color.argb(56, 0, 0, 0) // .22 * 255
+        "jelly" -> Color.argb(46, 0, 0, 0) // .18 * 255
+        else -> defaultColor
+    }
+
+    /** `.lport-cv.candy/.jelly .lport-clickbox{border-color:rgba(0,0,0,.16/.14)}`
+     *  (1047/1108) — [CLICKBOX_BORDER]'s own style-specific twin, see [styledWidgetBorder]. */
+    private fun styledClickboxBorder(): Int = when (theme.keyStyle) {
+        "candy" -> Color.argb(41, 0, 0, 0) // .16 * 255
+        "jelly" -> Color.argb(36, 0, 0, 0) // .14 * 255
+        else -> CLICKBOX_BORDER
+    }
+
+    /** `.lport-cv.candy/.jelly .lport-tplabel,.lport-modetog .mt-ico,.lport-alt,
+     *  .lport-clickbtn{color:#33383f/#3a3a3c}` (1048-1049/1109-1110) + black-colourway
+     *  override `#e9e9ed`/`#e7e7eb` (1054-1055/1115-1116). [defaultColor] (the literal
+     *  this call site already used) covers every other style unchanged. */
+    private fun styledWidgetText(defaultColor: Int): Int = when (theme.keyStyle) {
+        "candy" -> if (theme.colorway == "black") SkinTokens.hex("#e9e9ed") else SkinTokens.hex("#33383f")
+        "jelly" -> if (theme.colorway == "black") SkinTokens.hex("#e7e7eb") else SkinTokens.hex("#3a3a3c")
+        else -> defaultColor
+    }
+
+    /**
+     * landport-candy-jelly-missing-keytint — keyboard.html:1039-1044 (candy)
+     * and :1101-1105 (jelly) both start `background:
+     * linear-gradient(var(--key-tint),var(--key-tint)), …` — key-tint FIRST,
+     * the candy/jelly material gradient UNDERNEATH. The canvas-base branch in
+     * [onDraw] honours that (base fill, then this tint layered on top for
+     * every non-black colourway), but the four candy/jelly WIDGET branches —
+     * [drawChrome]'s centre panel, [chipRect]'s ctrl/alt chips,
+     * [drawModetogAndClusters]'s mode toggle, and its clickbox — each painted
+     * [candyJellyDeckFill] and stopped, leaving untinted light-aluminium
+     * islands sitting on an otherwise-tinted deck for violet/forest/red/grey
+     * (silver's keyTint is transparent and black takes the flat-#000 path,
+     * which is why a black-only render never shows this). Factored into one
+     * call so the five [candyJellyDeckFill] call sites can't drift again.
+     * [radius]=0 draws a plain rect (the centre panel has no rounded corners).
+     */
+    private fun tintOverDeck(canvas: Canvas, rect: RectF, radius: Float = 16f) {
+        if (theme.colorway == "black") return
+        val tint = SkinTokens.case(theme.colorway).keyTint
+        if ((tint ushr 24) == 0) return
+        fillPaint.shader = null
+        fillPaint.color = tint
+        if (radius > 0f) canvas.drawRoundRect(rect, radius, radius, fillPaint) else canvas.drawRect(rect, fillPaint)
+    }
+
     // ─────────────────────────────────────────────────────────────────────
     // Drawing
     // ─────────────────────────────────────────────────────────────────────
@@ -527,12 +736,27 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // `.lport-cv{background:linear-gradient(var(--key-tint),var(--key-tint)),#070707}`
         // — a flat tint layered over the base fill; base first, tint on top
         // (Canvas composites src-over automatically across two drawRect calls).
-        canvas.drawColor(CANVAS_BG)
+        // candy/jelly override the WHOLE stack with their own material (see
+        // [candyJellyDeckFill]'s own doc) — black colourway drops the tint layer
+        // entirely there (`--key-tint:transparent`, 1028/1095) rather than layering
+        // CASE_BLACK's own ~.74-alpha tint on top of a flat `#000` base.
         val caseTokens = SkinTokens.case(theme.colorway)
-        if ((caseTokens.keyTint ushr 24) != 0) {
-            fillPaint.shader = null
-            fillPaint.color = caseTokens.keyTint
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fillPaint)
+        val deckFill = candyJellyDeckFill()
+        val fullRect = RectF(0f, 0f, width.toFloat(), height.toFloat())
+        if (deckFill != null) {
+            canvas.drawRect(fullRect, SkinShaders.paintFor(fullRect, deckFill, fillPaint))
+            if (theme.colorway != "black" && (caseTokens.keyTint ushr 24) != 0) {
+                fillPaint.shader = null
+                fillPaint.color = caseTokens.keyTint
+                canvas.drawRect(fullRect, fillPaint)
+            }
+        } else {
+            canvas.drawColor(CANVAS_BG)
+            if ((caseTokens.keyTint ushr 24) != 0) {
+                fillPaint.shader = null
+                fillPaint.color = caseTokens.keyTint
+                canvas.drawRect(fullRect, fillPaint)
+            }
         }
 
         canvas.save()
@@ -578,9 +802,16 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             }
         }
         g.centerPanelRect?.let {
-            fillPaint.shader = null
-            fillPaint.color = CENTER_BG
-            canvas.drawRect(it.x, it.y, it.right, it.bottom, fillPaint)
+            val rect = RectF(it.x, it.y, it.right, it.bottom)
+            val deck = candyJellyDeckFill()
+            if (deck != null) {
+                canvas.drawRect(rect, SkinShaders.paintFor(rect, deck, fillPaint))
+                tintOverDeck(canvas, rect, radius = 0f)
+            } else {
+                fillPaint.shader = null
+                fillPaint.color = CENTER_BG
+                canvas.drawRect(rect, fillPaint)
+            }
         }
         fillPaint.shader = null
         fillPaint.color = DIVIDER_COLOR
@@ -621,6 +852,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         if (legend.isEmpty()) return
         canvas.save()
         canvas.scale(scale, scale)
+        when (theme.keyStyle) {
+            "candy" -> drawCandyLandportGlyph(canvas, k, legend)
+            "jelly" -> drawJellyLandportGlyph(canvas, k, legend)
+            else -> drawDefaultLandportGlyph(canvas, k, legend)
+        }
+        canvas.restore()
+    }
+
+    /** `.lport-key span{color:var(--glyph);font-size:46px;font-weight:500;
+     *  text-shadow:0 2px 3px rgba(0,0,0,.92)}` (2297) — every style except
+     *  candy/jelly's own bottom-anchored spans below. */
+    private fun drawDefaultLandportGlyph(canvas: Canvas, k: LandportKey, legend: String) {
         glyphPaint.typeface = keycapPainter.glyphTypeface()
         glyphPaint.textSize = 46f
         glyphPaint.color = theme.glyphColor
@@ -628,6 +871,45 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         glyphPaint.setShadowLayer(3f, 0f, 2f, Color.argb(235, 0, 0, 0))
         drawCentered(canvas, legend, RectF(k.x, k.y, k.x + k.w, k.y + k.h), glyphPaint)
         glyphPaint.clearShadowLayer()
+    }
+
+    /** `.lport-cv.candy .lport-key span{transform:none;position:absolute;left:0;right:0;
+     *  bottom:10px;text-align:center;z-index:1;color:#202224;opacity:1;text-shadow:none;
+     *  letter-spacing:0;font-family:Arial,Helvetica,sans-serif;font-weight:800;
+     *  font-size:40px}` (1010-1013) + `[data-cw=black] ... span{color:#e9e9ed}` (1031).
+     *  No text-shadow (candy's own rule sets `none`, unlike the generic span above). */
+    private fun drawCandyLandportGlyph(canvas: Canvas, k: LandportKey, legend: String) {
+        glyphPaint.typeface = KeycapPainter.CANDY_TYPEFACE
+        glyphPaint.textSize = 40f
+        glyphPaint.color = if (theme.colorway == "black") SkinTokens.hex("#e9e9ed") else SkinTokens.hex("#202224")
+        glyphPaint.alpha = 255
+        glyphPaint.clearShadowLayer()
+        drawBottomAligned(canvas, legend, RectF(k.x, k.y, k.x + k.w, k.y + k.h), 10f, glyphPaint)
+    }
+
+    /** `.lport-cv.jelly .lport-key span{transform:skewY(calc(-1 * var(--cpk-sk,0)));
+     *  position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#3a3a3c;
+     *  opacity:1;text-shadow:none;font-weight:600;font-size:38px}` (1071-1074) +
+     *  `[data-cw=black] ... span{color:#e7e7eb}` (1098) + the per-column skew/drop
+     *  table (1077-1087). [CapGeometry.jellySkew] carries the identical table
+     *  landport's own CSS uses (same skew degrees AND offsetY drops as portrait's —
+     *  verified against both style blocks). Mirrors [KeycapPainter]'s own
+     *  `drawJellyLegend` transform chain (translate to the bottom-centre anchor, skew,
+     *  drop by the column's offsetY so the counter-skew above cancels the parent
+     *  key's own visual slant) minus that function's `capSize` scale, which landport
+     *  has no equivalent knob for. */
+    private fun drawJellyLandportGlyph(canvas: Canvas, k: LandportKey, legend: String) {
+        val skew = CapGeometry.jellySkew(k.col)
+        canvas.save()
+        canvas.translate(k.x + k.w / 2f, k.y + k.h - 10f)
+        canvas.skew(0f, -kotlin.math.tan(Math.toRadians(skew.skewDeg.toDouble())).toFloat())
+        canvas.translate(0f, skew.offsetY)
+        glyphPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        glyphPaint.textSize = 38f
+        glyphPaint.color = if (theme.colorway == "black") SkinTokens.hex("#e7e7eb") else SkinTokens.hex("#3a3a3c")
+        glyphPaint.alpha = 255
+        glyphPaint.clearShadowLayer()
+        canvas.drawText(legend, 0f, -glyphPaint.fontMetrics.descent, glyphPaint)
         canvas.restore()
     }
 
@@ -641,18 +923,26 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         fillPaint.shader = null
         if (active) {
             fillPaint.color = theme.glowColor or (0xFF shl 24)
-        } else {
-            fillPaint.color = CHIP_BG
             canvas.drawRoundRect(rect, 16f, 16f, fillPaint)
-            val tint = SkinTokens.case(theme.colorway).keyTint
-            if ((tint ushr 24) != 0) {
-                fillPaint.color = tint
+        } else {
+            val deck = candyJellyDeckFill()
+            if (deck != null) {
+                canvas.drawRoundRect(rect, 16f, 16f, SkinShaders.paintFor(rect, deck, fillPaint))
+                tintOverDeck(canvas, rect)
+            } else {
+                fillPaint.color = CHIP_BG
+                canvas.drawRoundRect(rect, 16f, 16f, fillPaint)
+                val tint = SkinTokens.case(theme.colorway).keyTint
+                if ((tint ushr 24) != 0) {
+                    fillPaint.shader = null
+                    fillPaint.color = tint
+                    canvas.drawRoundRect(rect, 16f, 16f, fillPaint)
+                }
             }
         }
-        canvas.drawRoundRect(rect, 16f, 16f, fillPaint)
-        strokePaint.color = if (active) (theme.glowColor or (0xFF shl 24)) else ALT_BORDER
+        strokePaint.color = if (active) (theme.glowColor or (0xFF shl 24)) else styledWidgetBorder(ALT_BORDER)
         canvas.drawRoundRect(rect, 16f, 16f, strokePaint)
-        chipTextPaint.color = if (active) Color.WHITE else SkinTokens.case(theme.colorway).toolIc
+        chipTextPaint.color = if (active) Color.WHITE else styledWidgetText(SkinTokens.case(theme.colorway).toolIc)
         chipTextPaint.textSize = 32f
         drawCentered(canvas, label, rect, chipTextPaint)
     }
@@ -662,12 +952,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // (suggestion) panel icon; the arrows report onToken for the host.
         val tog = g.modeTogRect
         val togRect = RectF(tog.x, tog.y, tog.right, tog.bottom)
-        fillPaint.shader = null
-        fillPaint.color = CHIP_BG
-        canvas.drawRoundRect(togRect, 16f, 16f, fillPaint)
-        val tint = SkinTokens.case(theme.colorway).keyTint
-        if ((tint ushr 24) != 0) { fillPaint.color = tint; canvas.drawRoundRect(togRect, 16f, 16f, fillPaint) }
-        strokePaint.color = MODETOG_BORDER
+        val togDeck = candyJellyDeckFill()
+        if (togDeck != null) {
+            canvas.drawRoundRect(togRect, 16f, 16f, SkinShaders.paintFor(togRect, togDeck, fillPaint))
+            tintOverDeck(canvas, togRect)
+        } else {
+            fillPaint.shader = null
+            fillPaint.color = CHIP_BG
+            canvas.drawRoundRect(togRect, 16f, 16f, fillPaint)
+            val tint = SkinTokens.case(theme.colorway).keyTint
+            if ((tint ushr 24) != 0) { fillPaint.color = tint; canvas.drawRoundRect(togRect, 16f, 16f, fillPaint) }
+        }
+        strokePaint.color = styledWidgetBorder(MODETOG_BORDER)
         canvas.drawRoundRect(togRect, 16f, 16f, strokePaint)
         // `.lport-modetog{padding:0 14px}` with `.mt-ar{font-size:34px}` —
         // the arrows are INLINE-sized glyphs at the box's own edges (CSS
@@ -682,7 +978,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         chipTextPaint.textSize = 34f
         drawCentered(canvas, "‹", RectF(tog.x + padIn, tog.y, tog.x + padIn + arrowBoxW, tog.bottom), chipTextPaint)
         drawCentered(canvas, "›", RectF(tog.right - padIn - arrowBoxW, tog.y, tog.right - padIn, tog.bottom), chipTextPaint)
-        chipTextPaint.color = 0xFFF2F2F5.toInt()
+        chipTextPaint.color = styledWidgetText(0xFFF2F2F5.toInt())
         chipTextPaint.textSize = 40f
         drawCentered(canvas, "T", togRect, chipTextPaint)
 
@@ -691,14 +987,21 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
         val cb = g.clickboxRect
         val cbRect = RectF(cb.x, cb.y, cb.right, cb.bottom)
-        fillPaint.shader = null
-        fillPaint.color = STRIP_BG
-        canvas.drawRoundRect(cbRect, 16f, 16f, fillPaint)
-        strokePaint.color = CLICKBOX_BORDER
+        val cbDeck = candyJellyDeckFill()
+        if (cbDeck != null) {
+            canvas.drawRoundRect(cbRect, 16f, 16f, SkinShaders.paintFor(cbRect, cbDeck, fillPaint))
+            tintOverDeck(canvas, cbRect)
+        } else {
+            fillPaint.shader = null
+            fillPaint.color = STRIP_BG
+            canvas.drawRoundRect(cbRect, 16f, 16f, fillPaint)
+        }
+        strokePaint.color = styledClickboxBorder()
         canvas.drawRoundRect(cbRect, 16f, 16f, strokePaint)
+        fillPaint.shader = null
         fillPaint.color = DIVIDER_COLOR
         canvas.drawRect(g.clickLeftRect.right - 1f, cb.y, g.clickLeftRect.right + 1f, cb.bottom, fillPaint)
-        textPaint.color = CLICKBTN_TEXT
+        textPaint.color = styledWidgetText(CLICKBTN_TEXT)
         textPaint.textSize = 22f
         val padBottom = 14f
         drawBottomAligned(canvas, "Left Click", RectF(g.clickLeftRect.x, g.clickLeftRect.y, g.clickLeftRect.right, g.clickLeftRect.bottom), padBottom, textPaint)
@@ -713,6 +1016,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         canvas.drawRoundRect(rect, 16f, 16f, stripBgPaint)
         strokePaint.color = STRIP_BORDER
         canvas.drawRoundRect(rect, 16f, 16f, strokePaint)
+        // typing-1 — flash (RISK 9) then the pending typed-vs-fixed choice
+        // (item G) take over the WHOLE strip, same priority order as portrait's.
+        flashText?.let { msg -> drawCentered(canvas, msg, rect, suggPaint.apply { textSize = 28f; color = SkinTokens.DIM; alpha = 115 }); return }
+        pendingChoice?.let { c -> drawPendingChoice(canvas, c); return }
         if (suggestions.isEmpty() || suggRects.isEmpty()) return
         for (i in suggRects.indices) {
             val word = suggestions.getOrNull(i) ?: continue
@@ -733,6 +1040,30 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val fm = p.fontMetrics
         val y = r.centerY() - (fm.ascent + fm.descent) / 2f
         canvas.drawText(text, r.centerX(), y, p)
+    }
+
+    /** typing-1/item G — landport's own rendering of the pending typed-vs-
+     *  fixed pair; see [updatePendingChoiceLayout]'s own doc for why this is
+     *  not a pixel-for-pixel port of [NativeKeyboardView.drawPendingChoice]. */
+    private fun drawPendingChoice(canvas: Canvas, c: NativeKeyboardView.PendingChoice) {
+        val r0 = pendingChoiceRects[0] ?: return
+        val r1 = pendingChoiceRects[1] ?: return
+        suggPriPaint.textSize = 48f * suggSizeVal
+        fillPaint.shader = null
+        if (c.picked) {
+            fillPaint.color = Color.argb(41, 84, 224, 176)
+            suggPriPaint.color = Color.rgb(84, 224, 176)
+        } else {
+            fillPaint.color = CHIP_BG
+            suggPriPaint.color = 0xFFD8D6E0.toInt()
+        }
+        canvas.drawRoundRect(r0, r0.height() / 2f, r0.height() / 2f, fillPaint)
+        drawCentered(canvas, c.from, r0, suggPriPaint)
+
+        fillPaint.color = theme.glowColor and 0x00FFFFFF or (0x24 shl 24)
+        canvas.drawRoundRect(r1, r1.height() / 2f, r1.height() / 2f, fillPaint)
+        suggPriPaint.color = 0xFFD8D6E0.toInt()
+        drawCentered(canvas, c.to, r1, suggPriPaint)
     }
 
     private fun drawBottomAligned(canvas: Canvas, text: String, r: RectF, padBottom: Float, p: Paint) {
@@ -822,6 +1153,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
                     if (suggAt(xd, yd) != pressedSugg) { pressedSugg = -1; changed = true }
                 }
+                if (pressedPendingChoice >= 0 && event.pointerCount > 0) {
+                    val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
+                    if (pendingChoiceAt(xd, yd) != pressedPendingChoice) { pressedPendingChoice = -1; changed = true }
+                }
                 if (changed) invalidate()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
@@ -840,7 +1175,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     modeTogPendingDir = null
                     return true
                 }
-                if (pressedSugg >= 0 && event.actionMasked == MotionEvent.ACTION_UP) onStripUp(uxd, uyd)
+                if ((pressedSugg >= 0 || pressedPendingChoice >= 0) && event.actionMasked == MotionEvent.ACTION_UP) onStripUp(uxd, uyd)
                 val ki = pointerKeys.get(id, -1)
                 if (ki >= 0 && ki < keys.size) {
                     val k = keys[ki]
@@ -859,6 +1194,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 modeTogPendingDir = null
                 pointerKeys.clear()
                 pressedSugg = -1
+                pressedPendingChoice = -1
                 invalidate()
             }
         }
@@ -866,11 +1202,23 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     }
 
     private fun onStripDown(xd: Float, yd: Float) {
+        if (pendingChoice != null) {
+            val pi = pendingChoiceAt(xd, yd)
+            if (pi >= 0) { pressedPendingChoice = pi; invalidate() }
+            return
+        }
         val si = suggAt(xd, yd)
         if (si >= 0 && suggestions.getOrNull(si) != null) { pressedSugg = si; invalidate() }
     }
 
     private fun onStripUp(xd: Float, yd: Float) {
+        if (pressedPendingChoice >= 0) {
+            val idx = pressedPendingChoice
+            pressedPendingChoice = -1
+            if (pendingChoiceAt(xd, yd) == idx) listener?.onPendingChoiceTap(keepTyped = idx == 0)
+            invalidate()
+            return
+        }
         val si = suggAt(xd, yd)
         val word = if (si >= 0 && si == pressedSugg) suggestions.getOrNull(si) else null
         pressedSugg = -1
@@ -957,8 +1305,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private val delRunnable = object : Runnable {
         override fun run() {
             if (!delActive) return
-            listener?.onBackspace()
-            noteBackspace()
+            // typing-1/item I — see NativeKeyboardView's own delRunnable note.
+            if (listener?.onBackspaceIntercept() != true) {
+                listener?.onBackspace()
+                noteBackspace()
+            }
             delRepeated = true
             delCount++
             if (delCount >= DEL_MAX) { stopDelRepeat(); return }
@@ -997,13 +1348,26 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun fireKey(k: LandportKey) {
         when (k.kind) {
             LandportKey.Kind.BKSP -> {
-                listener?.onBackspace()
-                noteBackspace()
+                if (listener?.onBackspaceIntercept() != true) {
+                    listener?.onBackspace()
+                    noteBackspace()
+                }
                 stopDelRepeat()
             }
             LandportKey.Kind.ENTER -> {
                 fixLoneI()
                 listener?.onEnter()
+                // landport-enter-no-boundary — mirrors NativeKeyboardView's
+                // own ENTER branch (item8-e): a word closed by Enter must
+                // still hit the autocorrect/vernObserve boundary, exactly
+                // like keyboard.html's onFn ENTER branch (9430-9431: `const
+                // vw=curWord; autocorrectWord(); acObserveBoundary(vw);`
+                // BEFORE pressEnter). Without this, landscape never
+                // autocorrects or learns the word Enter just closed — see
+                // the class doc's own KNOWN GAPS for the (deliberately
+                // separate) question of onEnterKey()/onSpaceKey()/
+                // onCalcTrigger(), which this boundary hook does not need.
+                if (prefix.isNotEmpty()) listener?.onWordFinalised(prefix, "\n")
                 prefix = ""; tail = "\n"
                 autoCapFromTail()
                 listener?.onPrefixChanged("")
@@ -1030,8 +1394,27 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     }
 
     private fun commit(ch: String, breaksWord: Boolean, digit: Boolean = false) {
-        listener?.onChar(ch)
+        // stage3/item A (RISK 9 — landscape must not silently miss a stage's
+        // correction) — same veto point as NativeKeyboardView.commit's own,
+        // reusing its PAIR_TRIGGER_CHARS set so the two boards can never
+        // disagree on which characters even ask. Double-space/inline-calc/
+        // list-continue are NOT ported to this board yet — landport's own
+        // [tail] mirror is bounded to 3 chars (see its own field, far shorter
+        // than those features' lookback windows) and widening it is a
+        // separate, riskier change this stage did not make; see the stage
+        // report's own notDone.
+        val autoPaired = ch.length == 1 && ch[0] in PAIR_TRIGGER_CHARS &&
+            listener?.onAutoPairKey(ch[0], tail) == true
+        if (!autoPaired) listener?.onChar(ch)
         tail = (tail + ch).takeLast(3)
+        // autospacecomma-not-ported — mirrors NativeKeyboardView.commit's own
+        // twin (see its doc for the keyboard.html citations): a comma
+        // auto-inserts a trailing space. A raw [onChar], not a recursive
+        // [commit] call, same reasoning as portrait's.
+        if (!autoPaired && ch == "," && !tail.endsWith(", ")) {
+            listener?.onChar(" ")
+            tail = (tail + " ").takeLast(3)
+        }
         if (breaksWord || digit) {
             // item8-e: raised here too — this view duplicates the commit path
             // rather than sharing NativeKeyboardView's (see that hook's own

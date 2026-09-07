@@ -94,6 +94,12 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
     private val bandPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val legendPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = GLYPH_TYPEFACE }
     private val altPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.create("sans-serif", Typeface.BOLD) }
+    /** Perf: [draw]'s pressed-glyph `saveLayer` used to `Paint(Paint.ANTI_ALIAS_FLAG).apply{...}`
+     *  a NEW [Paint] every call — i.e. every pressed key, every frame, allocating and
+     *  immediately discarding a `Paint` + the `brightnessFilter` [ColorMatrixColorFilter] it
+     *  wraps. Hoisted here alongside this class's other "never allocated in the hot path"
+     *  paints; [draw] only mutates its `colorFilter` now. */
+    private val glyphLayerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scratchRect = RectF()
 
     private var iconBksp: Drawable? = null
@@ -253,9 +259,8 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         // second saveLayer here reproduces "filter the finished glyph" the same
         // way capBitmap's own `dim` layer reproduces it for the cap art.
         val glyphLayer = if (pressed) {
-            canvas.saveLayer(-p, -p, w + p, h + p, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                colorFilter = brightnessFilter(elementDim(style, kind))
-            })
+            glyphLayerPaint.colorFilter = brightnessFilter(elementDim(style, kind))
+            canvas.saveLayer(-p, -p, w + p, h + p, glyphLayerPaint)
         } else -1
         drawGlyphOrIcon(canvas, style, kind, w, h, right, col, legend, alt, iconRes, pressed, shiftLegendOn)
         if (glyphLayer >= 0) canvas.restoreToCount(glyphLayer)
@@ -1576,6 +1581,28 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         strokePaint.alpha = (255 * .75f).roundToInt()
         val bw = 190f; val bh = 34f
         val cx = w / 2f; val cy = h / 2f - bh * .08f
+        // H2 (holo space.legend residual): CSS `width:190px;height:34px` is this
+        // border-box element's OWN outer bound — a border-box `border:6px solid`
+        // draws entirely INSIDE that bound (outer edge exactly on it), same rule
+        // [borderStrokeRect]'s own doc spells out for the candy/jelly popup rings.
+        // The path below used to run straight along that 190x34 outer bound and
+        // stroke it CENTERED (Android `Paint.Style.STROKE`'s only mode), which
+        // bleeds half of `strokeWidth` (3 of the 6px) OUTWARD past every edge the
+        // border-top-less shape actually HAS a border on (left/right verticals,
+        // the bottom bar, the bottom corners) — measured against the reference,
+        // the native glyph read ~6px wider and ~3-4px taller than it should.
+        // Insetting the centerline by half the stroke width on every edge that
+        // carries a border (X on both verticals, Y on the bottom bar/corners —
+        // the OPEN top ends carry no border at all, so their own Y is left
+        // un-inset, same reasoning [borderStrokeRect] never touches an edge with
+        // no border on it) puts the stroke's outer edge back on the true 190x34
+        // box, exactly like a border-box border would render.
+        val half = strokePaint.strokeWidth / 2f
+        val leftX = cx - bw / 2f + half
+        val rightX = cx + bw / 2f - half
+        val bottomY = cy + bh / 2f - half
+        val topY = cy - bh / 2f
+        val radius = (14f - half).coerceAtLeast(0f)
         // H1: `arcTo(oval, startAngle, +90)` sweeps CLOCKWISE in Android's angle
         // convention (angle increases clockwise: 0=east,90=south,180=west,270=
         // north). The bottom-left corner enters at the WEST point (180°) and
@@ -1587,12 +1614,12 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         // (south 90° -> east 0°, also -90). This was the actual "diagonal line"
         // bug — the position math above was already correct.
         val path = Path().apply {
-            moveTo(cx - bw / 2f, cy - bh / 2f)
-            lineTo(cx - bw / 2f, cy + bh / 2f - 14f)
-            arcTo(RectF(cx - bw / 2f, cy + bh / 2f - 28f, cx - bw / 2f + 28f, cy + bh / 2f), 180f, -90f)
-            lineTo(cx + bw / 2f - 14f, cy + bh / 2f)
-            arcTo(RectF(cx + bw / 2f - 28f, cy + bh / 2f - 28f, cx + bw / 2f, cy + bh / 2f), 90f, -90f)
-            lineTo(cx + bw / 2f, cy - bh / 2f)
+            moveTo(leftX, topY)
+            lineTo(leftX, bottomY - radius)
+            arcTo(RectF(leftX, bottomY - 2f * radius, leftX + 2f * radius, bottomY), 180f, -90f)
+            lineTo(rightX - radius, bottomY)
+            arcTo(RectF(rightX - 2f * radius, bottomY - 2f * radius, rightX, bottomY), 90f, -90f)
+            lineTo(rightX, topY)
         }
         canvas.drawPath(path, strokePaint)
         strokePaint.alpha = 255
@@ -1639,8 +1666,16 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             style == "stone" -> SkinTokens.hex("#dcae9c")
             else -> SkinTokens.hex("#dcdcde")
         }
-        val left = (cx - size / 2f).toInt(); val top = (cy - size / 2f).toInt()
-        val right2 = (cx + size / 2f).toInt(); val bottom = (cy + size / 2f).toInt()
+        // C4 (jelly bksp legend residual): `.toInt()` truncates toward zero rather than
+        // rounding to the nearest pixel — on a cap whose centre lands on a half-integer
+        // design unit (e.g. `cx=79.22`) that silently shifted BOTH edges down by the same
+        // fractional amount instead of rounding each to its nearest pixel independently,
+        // reading as a sub-pixel offset of the whole icon against the reference's own
+        // (correctly-rounded) SVG layout. `Math.round()` matches how every other
+        // pixel-snapping rect in this file already rounds (see [CapGeometry]/[fill]'s own
+        // callers) rather than floors.
+        val left = Math.round(cx - size / 2f); val top = Math.round(cy - size / 2f)
+        val right2 = Math.round(cx + size / 2f); val bottom = Math.round(cy + size / 2f)
 
         // The base rule's `filter:drop-shadow(0 2px 2px rgba(0,0,0,.85))` (582) is
         // NOT inherited as-is by every style — candy/jelly's own `.cpk...svg` rules

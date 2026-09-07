@@ -28,12 +28,15 @@ import kotlin.math.roundToInt
  * [NativeKeyboardView]'s mounting of it) so the strip/function row/rest of
  * the keyboard sit inertly underneath a dimmed backdrop while it's open.
  *
- * Deliberately narrower than the JS panel: this ports only the Move/Select ·
- * granularity · arrow-pad · Home/End/Pg Up/Pg Dn · Select All · Done surface
- * — the JS panel's Delete Word/Line and Copy/Cut/Paste/Undo/Redo/recent-clips
- * rows all reuse EXISTING bridge calls the JS itself never reimplements
- * (deleteWord/deleteLine/keyCombo/clipHistory) and belong with whichever
- * native surface owns clipboard/word-editing generally, not duplicated here.
+ * item7-e: ports the FULL JS surface now — Move/Select · granularity ·
+ * arrow-pad · Home/End/Pg Up/Pg Dn · Done, PLUS the Select (Word/Line/
+ * Paragraph/All) · Delete (Word ←/Word →/Line) · Clipboard (Copy/Cut/Paste/
+ * Undo/Redo) rows and the Recent-clips strip. Every one of those five rows
+ * still routes onto an EXISTING host operation the JS itself never
+ * reimplements either (hostSelectLine/hostSelectParagraph/hostDeleteWord/
+ * hostDeleteLine/hostKeyCombo/hostClipHistory on HorizKeebService) — this
+ * file only draws + hit-tests; see [NativeEditOverlayListener] for the exact
+ * one-call-per-action mapping.
  *
  * item7-x-density: this does NOT copy the JS panel's own design-unit metrics
  * pixel-for-pixel (see that item's report for the arithmetic) — at a real
@@ -83,16 +86,41 @@ class NativeEditOverlay @JvmOverloads constructor(
         /** How far a touch must slide before it's treated as a scroll-drag
          *  rather than a tap on whatever was under the finger at ACTION_DOWN. */
         const val SCROLL_SLOP_DP = 8f
+
+        /** keyboard.html:8615 `'••••••••••'` — the masked-clip placeholder. */
+        const val CLIP_MASK = "••••••••••"
+        val CLIP_BG = Color.parseColor("#1c1a22")
+        val CLIP_TEXT = Color.parseColor("#c9c5db")
+        val CLIP_MASKED_TEXT = Color.parseColor("#ffd27a")
+        val CLIP_EMPTY_TEXT = Color.parseColor("#6f6a86")
     }
 
     // ── state ────────────────────────────────────────────────────────────
     private var selectMode = false                 // false=Move, true=Select
     private var unit = "char"                      // "char" | "word" | "line" | "doc"
 
+    /** item7-e — Recent-clips data, refetched fresh on every [reset] (mirrors
+     *  keyboard.html's buildEditPanel() calling `bridge.clipHistory()` on
+     *  every rebuild, never cached across a panel session). */
+    private var clips: List<ClipFlowMath.ClipItem> = emptyList()
+    /** Which sensitive clips have been tapped-to-reveal this panel session —
+     *  keyboard.html's own `revealedClipIds` (keyboard.html:4301) is a
+     *  MODULE-level set shared with the tools-panel Clipboard tab and only
+     *  re-masks on `hideClipboard()` (that tab's own close), NOT on this
+     *  panel's open/close. This overlay has no reference to that tab's
+     *  state, so as a documented, deliberately narrower stand-in it keeps
+     *  its OWN set instead — never cleared by [reset], so a clip revealed
+     *  earlier in this panel visit stays revealed if the panel is dismissed
+     *  and reopened without the keyboard itself being torn down. */
+    private val revealedClipIds = HashSet<String>()
+
     fun reset() {
         selectMode = false
         unit = "char"
         scrollY = 0f
+        clipScrollX = 0f
+        clips = listener?.onClipsRequested() ?: emptyList()
+        if (width > 0 && height > 0) layoutContent(width.toFloat(), height.toFloat())
         invalidate()
     }
 
@@ -101,16 +129,98 @@ class NativeEditOverlay @JvmOverloads constructor(
     internal fun debugSheetHeight(): Float = sheetHeight
     internal fun debugInteractiveRectsPx(): List<RectF> =
         listOf(doneRect) + modeChips.map { it.first } + unitChips.map { it.first } +
-            arrowRects.values + jumpBtns.map { it.rect }
+            arrowRects.values + jumpBtns.map { it.rect } + selectBtns.map { it.rect } +
+            deleteBtns.map { it.rect } + clipboardBtns.map { it.rect } + clipItemRects.map { it.first }
+    /** item7-e — sheet-local (content-space) rects by label, for behaviour
+     *  tests that need to tap a SPECIFIC row's cell rather than just count
+     *  interactive rects. Content-space, not view-space: a caller converts
+     *  with [debugSheetTop] + [debugScrollY] the same way [contentY] does. */
+    internal fun debugSelectBtns(): List<Pair<String, RectF>> = selectBtns.map { it.label to it.rect }
+    internal fun debugDeleteBtns(): List<Pair<String, RectF>> = deleteBtns.map { it.label to it.rect }
+    internal fun debugClipboardBtns(): List<Pair<String, RectF>> = clipboardBtns.map { it.label to it.rect }
+    internal fun debugClipItemRects(): List<Pair<RectF, ClipFlowMath.ClipItem>> = clipItemRects.toList()
+    internal fun debugScrollY(): Float = scrollY
+    internal fun debugMaxScroll(): Float = maxScroll
+    internal fun debugScrollTo(y: Float) { scrollY = y.coerceIn(0f, maxScroll); invalidate() }
+    // edit-delete-row-aria-arrows / edit-clipstrip-swallows-vscroll /
+    // edit-clip-strip-no-ellipsis — regression test seams.
+    internal fun debugSelectBtnsAria(): List<Pair<String, String>> = selectBtns.map { it.label to it.aria }
+    internal fun debugDeleteBtnsAria(): List<Pair<String, String>> = deleteBtns.map { it.label to it.aria }
+    internal fun debugMeasureText(s: String): Float { textPaint.textSize = sp(12f); return textPaint.measureText(s) }
+    /** The EXACT `avail` [drawClipStrip] computes before calling
+     *  `TextUtils.ellipsize` for `clipItemRects[index]` — see that call
+     *  site's own doc. Robolectric's Paint shadow does not implement
+     *  `TextUtils.ellipsize`'s own truncation math (confirmed: real
+     *  [debugMeasureText] values feed it correctly, but its RESULT comes
+     *  back unshortened regardless of `avail`), so a JVM test can verify
+     *  this fix wires a genuinely bounded width into that call — the actual
+     *  truncation behaviour is Android's own well-tested implementation,
+     *  verified visually by [NativeEditOverlayRenderTest] like every other
+     *  `TextUtils.ellipsize` call site in this codebase (ToolsTabGif/
+     *  ToolsTabClip/ToolsTabMacro/ToolsTabDefine/ToolsTabAi) already is. */
+    internal fun debugClipLabelAvailWidth(index: Int): Float =
+        (clipItemRects[index].first.width() - dp(40f)).coerceAtLeast(0f)
+    internal fun debugClipStripRect(): RectF = RectF(clipStripRect)
+    internal fun debugBodyStartY(): Float = bodyStartY
+    internal fun debugClipScrollX(): Float = clipScrollX
+    /** The EXACT string [drawClipStrip] would draw for `clipItemRects[index]`
+     *  — same style/measure calls, so this can never drift from the real
+     *  draw path. */
+    internal fun debugEllipsizedClipLabel(index: Int): String {
+        val (rect, item) = clipItemRects[index]
+        val masked = item.sensitive && !revealedClipIds.contains(item.id)
+        textPaint.textSize = sp(12f)
+        if (masked) applyMaskedClipStyle()
+        val avail = (rect.width() - dp(40f)).coerceAtLeast(0f)
+        val out = android.text.TextUtils.ellipsize(
+            if (masked) CLIP_MASK else item.text, textPaint, avail, android.text.TextUtils.TruncateAt.END,
+        ).toString()
+        if (masked) clearMaskedClipStyle()
+        return out
+    }
 
     // ── layout, recomputed on size change ───────────────────────────────
-    private class Btn(val rect: RectF, val label: String, val action: () -> Unit?, val danger: Boolean = false)
+    /** [aria] (edit-delete-row-aria-arrows) is what TalkBack ANNOUNCES —
+     *  defaults to [label] (the jump/clipboard rows' visible text is already
+     *  fine spoken aloud), but the Select/Delete rows override it: their
+     *  VISIBLE [label] carries an arrow glyph ("Word ←") or a bare noun
+     *  ("Word") the JS deliberately keeps out of the spoken string (see
+     *  [buttonRow]'s own doc, mkEditBtn keyboard.html:8575-8585). */
+    private class Btn(val rect: RectF, val label: String, val action: () -> Unit?, val danger: Boolean = false, val aria: String = label)
 
     private val doneRect = RectF()
     private val modeChips = ArrayList<Pair<RectF, String>>(2)   // ("move"/"select") label rects
     private val unitChips = ArrayList<Pair<RectF, String>>(4)   // "char"/"word"/"line"/"doc"
     private val arrowRects = HashMap<String, RectF>(4)          // "up","down","left","right"
-    private val jumpBtns = ArrayList<Btn>(4)
+    private val jumpBtns = ArrayList<Btn>(4)                    // Home/End/Pg Up/Pg Dn
+
+    // item7-e — Select / Delete / Clipboard rows (each a row of [Btn], same
+    // shape as [jumpBtns]) + the Recent-clips strip.
+    private val selectBtns = ArrayList<Btn>(4)      // Word/Line/Paragraph/All
+    private val deleteBtns = ArrayList<Btn>(3)      // Word ←/Word →/Line (danger)
+    private val clipboardBtns = ArrayList<Btn>(5)   // Copy/Cut/Paste/Undo/Redo
+    private var selectLabelY = 0f
+    private var deleteLabelY = 0f
+    private var clipboardLabelY = 0f
+    private var clipsLabelY = 0f
+    private var sublabelLineH = 0f
+    /** Content-space (unscrolled-vertically, but see [clipScrollX] for its
+     *  OWN horizontal scroll) rect of each visible clip item + the data it
+     *  represents, rebuilt every [layoutContent]/reveal. */
+    private val clipItemRects = ArrayList<Pair<RectF, ClipFlowMath.ClipItem>>()
+    /** Sheet-local (post-vertical-scroll) band the strip occupies — used to
+     *  route touches into the strip's own horizontal scroll/tap handling. */
+    private var clipStripRect = RectF()
+    private var clipContentWidth = 0f
+    private var clipMaxScrollX = 0f
+    private var clipScrollX = 0f
+
+    /** Every row/button in the scrollable body whose tap just fires a plain
+     *  action (as opposed to the mode/unit chips' toggle behaviour, or the
+     *  clip strip's own mask/reveal/paste branching) — one flat list so
+     *  touch hit-testing and the "which Btn is currently pressed" state stay
+     *  a single mechanism for Home/End/Pg Up/Pg Dn AND the three new rows. */
+    private fun allButtons(): List<Btn> = jumpBtns + selectBtns + deleteBtns + clipboardBtns
 
     /** Sheet-local (unscrolled) Y where the scrollable body begins — the
      *  title/Done row above it never scrolls. */
@@ -148,7 +258,24 @@ class NativeEditOverlay @JvmOverloads constructor(
     private fun minTarget(): Float = dp(40f)
 
     private fun layoutContent(w: Float, boardH: Float) {
-        val padH = dp(20f)
+        // item7-e: takes the NUMBER from keyboard.html:2737's
+        // `.bbedit-body{padding:0 26px 28px}` and reads it as a dp() target
+        // (was an unrelated dp(20f) guess before) — kept as ONE margin for
+        // the WHOLE body, old rows included, so the new Select/Delete/
+        // Clipboard/clips rows line up with everything above them instead of
+        // sitting on a different left/right edge.
+        //
+        // edit-padh-false-css-parity: this is NOT pixel-parity with the CSS.
+        // `dp()` scales by DEVICE DENSITY (`v * displayMetrics.density`); the
+        // JS's 26px lives in the 1637-wide DESIGN-unit space every other
+        // native surface here converts through a `width/1637` scale factor
+        // instead (see item7-x-density's own note on this class already
+        // diverging from that convention on purpose). The two agree only at
+        // density 1.0 — i.e. only inside the Robolectric render harness —
+        // and diverge roughly 4x on a real ~1080px/density-2.75 phone. This
+        // is a deliberate, density-derived target, not a claim of exact
+        // parity with the CSS pixel value.
+        val padH = dp(26f)
         val padV = dp(16f)
         var y = dp(18f)
 
@@ -211,10 +338,114 @@ class NativeEditOverlay @JvmOverloads constructor(
         }
         y += jumpH + dp(18f)
 
-        // Select All — the one JS "Select" row action kept in this file's scope.
-        val allH = minTarget()
-        jumpBtns.add(Btn(RectF(padH, y, w - padH, y + allH), "Select All", { listener?.onSelectAll() }))
-        y += allH + padV
+        // ── item7-e: Select / Delete / Clipboard / Recent clips ────────────
+        // Mirrors keyboard.html's buildEditPanel() selRow/delRow/actRow/strip
+        // (JS ~8570-8628). Cell WIDTHS/gaps below are the JS's own design
+        // units (padH above + dp(12f), matching `.bbedit-row{gap:12px}`,
+        // keyboard.html:2738) — item7-e's horizontal metrics stay in design
+        // units even though row HEIGHT is still floored at [minTarget] like
+        // every other row here (item7-x-density).
+        val rowGap = dp(12f)
+        val sectionGap = dp(18f)   // between one section's row and the next sublabel
+        val toRowGap = dp(8f)      // between a sublabel and its own row
+        sublabelLineH = dp(22f)
+
+        // edit-delete-row-aria-arrows — [aria], when given, is what
+        // NativeEditOverlayAccessibilityDelegate speaks for each button
+        // instead of deriving it from the VISIBLE [labels] (which is where
+        // "Delete " + "Word ←" got its raw arrow glyph from). Matches
+        // keyboard.html's own mkEditBtn calls (8575-8585): the visible label
+        // and the spoken aria string are two DIFFERENT arguments there too.
+        fun buttonRow(
+            labels: List<String>, rowY: Float, actions: List<() -> Unit>, danger: Boolean = false,
+            aria: List<String>? = null,
+        ): List<Btn> {
+            val n = labels.size
+            val cellW = (w - padH * 2f - rowGap * (n - 1)) / n
+            val h = minTarget()
+            return labels.indices.map { i ->
+                val l = padH + i * (cellW + rowGap)
+                Btn(RectF(l, rowY, l + cellW, rowY + h), labels[i], actions[i], danger, aria?.get(i) ?: labels[i])
+            }
+        }
+
+        selectLabelY = y
+        y += sublabelLineH + toRowGap
+        selectBtns.clear()
+        selectBtns += buttonRow(
+            listOf("Word", "Line", "Paragraph", "All"), y,
+            listOf(
+                { listener?.onSelectWord() }, { listener?.onSelectLine() },
+                { listener?.onSelectParagraph() }, { listener?.onSelectAll() }
+            ),
+            // keyboard.html:8575-8578's own aria strings.
+            aria = listOf("select word", "select line", "select paragraph", "select all"),
+        )
+        y += minTarget() + sectionGap
+
+        deleteLabelY = y
+        y += sublabelLineH + toRowGap
+        deleteBtns.clear()
+        deleteBtns += buttonRow(
+            listOf("Word ←", "Word →", "Line"), y,
+            listOf({ listener?.onDeleteWord(-1) }, { listener?.onDeleteWord(1) }, { listener?.onDeleteLine() }),
+            danger = true,
+            // keyboard.html:8583-8585's own aria strings — the direction is
+            // SPELLED OUT for TalkBack rather than left as a raw arrow glyph
+            // (U+2190/U+2192), which reads inconsistently across verbosity
+            // settings and, worst case, leaves both buttons announcing as
+            // the identical "Delete Word".
+            aria = listOf("delete word before cursor", "delete word after cursor", "delete line"),
+        )
+        y += minTarget() + sectionGap
+
+        clipboardLabelY = y
+        y += sublabelLineH + toRowGap
+        clipboardBtns.clear()
+        clipboardBtns += buttonRow(
+            listOf("Copy", "Cut", "Paste", "Undo", "Redo"), y,
+            listOf("c", "x", "v", "z", "y").map { ch -> { listener?.onClipboardAction(ch) } }
+        )
+        y += minTarget() + sectionGap
+
+        // Recent clips — keyboard.html's `.bbedit-clipstrip` (JS ~8605-8628):
+        // a horizontally-scrolling row of up to 8 clips, item widths sized to
+        // content (capped at dp(260f), matching CSS max-width:260px), masked
+        // + reveal-then-paste for anything [ClipFlowMath.ClipItem.sensitive]
+        // flagged (keyboard.html:8610-8628).
+        clipsLabelY = y
+        y += sublabelLineH + toRowGap
+        run {
+            val stripH = minTarget()
+            clipStripRect = RectF(padH, y, w - padH, y + stripH)
+            val itemGap = dp(10f)
+            val itemPadH = dp(20f)
+            val maxItemW = dp(260f)
+            val minItemW = dp(60f)
+            clipItemRects.clear()
+            textPaint.textSize = sp(12f)
+            var cx = padH
+            for (item in clips) {
+                val masked = item.sensitive && !revealedClipIds.contains(item.id)
+                val label = if (masked) CLIP_MASK else item.text
+                // edit-padh-false-css-parity companion (edit-clip-strip-no-
+                // ellipsis) — the masked pill's own `.bbedit-clipitem.masked`
+                // rule (keyboard.html:2761-2764) sets letterSpacing/bold,
+                // which widens the glyphs; measuring with the PLAIN paint
+                // here (as this used to) undersizes the pill the masked
+                // label is then drawn wider than in [drawClipStrip].
+                if (masked) applyMaskedClipStyle()
+                val textW = textPaint.measureText(label)
+                if (masked) clearMaskedClipStyle()
+                val itemW = (textW + itemPadH * 2f).coerceIn(minItemW, maxItemW)
+                clipItemRects += RectF(cx, y, cx + itemW, y + stripH) to item
+                cx += itemW + itemGap
+            }
+            clipContentWidth = if (clips.isEmpty()) 0f else (cx - itemGap - padH)
+            clipMaxScrollX = (clipContentWidth - (w - padH * 2f)).coerceAtLeast(0f)
+            clipScrollX = clipScrollX.coerceIn(0f, clipMaxScrollX)
+        }
+        y += minTarget() + padV
 
         contentHeight = y
         sheetHeight = minOf(contentHeight, boardH)
@@ -238,6 +469,20 @@ class NativeEditOverlay @JvmOverloads constructor(
     private var scrollDragging = false
     private var scrollTouchStartY = 0f
     private var scrollStartOffset = 0f
+
+    // item7-e — the Recent-clips strip's OWN horizontal scroll, independent
+    // of the body's vertical [scrollY]/[scrollDragging] above: a touch that
+    // lands in [clipStripRect] is a drag CANDIDATE (might still turn out to
+    // be a tap on one clip item) until it slides past [SCROLL_SLOP_DP].
+    private var pressedClip: ClipFlowMath.ClipItem? = null
+    private var clipDragging = false
+    private var clipTouchStartX = 0f
+    private var clipScrollStartX = 0f
+    /** edit-clipstrip-swallows-vscroll — the Y the strip touch started at, so
+     *  ACTION_MOVE can tell a predominantly-VERTICAL drag (hand off to the
+     *  body's own [scrollDragging]) from the predominantly-horizontal one
+     *  this strip actually handles. */
+    private var clipTouchStartY = 0f
 
     /** Sheet-local (post-scroll) Y for hit-testing content laid out by
      *  [layoutContent]: the header (above [bodyStartY]) never scrolls; the
@@ -269,7 +514,7 @@ class NativeEditOverlay @JvmOverloads constructor(
                 val cx = rawX; val cy = contentY(sy)
 
                 doneDown = doneRect.contains(cx, cy) && sy < bodyStartY
-                pressedJump = jumpBtns.firstOrNull { it.rect.contains(cx, cy) }
+                pressedJump = allButtons().firstOrNull { it.rect.contains(cx, cy) }
                 var hitSomething = doneDown || pressedJump != null
                 arrowRects.entries.firstOrNull { it.value.contains(cx, cy) }?.let { (dir, _) ->
                     pressedArrow = dir
@@ -282,6 +527,28 @@ class NativeEditOverlay @JvmOverloads constructor(
                 }
                 unitChips.firstOrNull { it.first.contains(cx, cy) }?.let {
                     pressedChipRegion = "unit"; pressedChipValue = it.second; hitSomething = true
+                }
+                if (!hitSomething && clipStripRect.contains(cx, cy)) {
+                    // Content-space X = screen X + the strip's current scroll
+                    // offset (scrolling right by N shifts content left by N).
+                    val contentX = cx + clipScrollX
+                    val candidate = clipItemRects.firstOrNull { it.first.left <= contentX && contentX <= it.first.right }?.second
+                    // edit-clipstrip-swallows-vscroll — only claim the
+                    // gesture here when it can actually be used for
+                    // something: a real pill under the finger, or horizontal
+                    // content to drag. Otherwise a vertical drag started on
+                    // the "No clips yet." empty state, or the gap past the
+                    // last pill, used to be swallowed here with nothing to
+                    // show for it — the body's own vertical scroll (below)
+                    // never got a chance to see the gesture at all.
+                    if (candidate != null || clipMaxScrollX > 0f) {
+                        pressedClip = candidate
+                        clipDragging = false
+                        clipTouchStartX = rawX
+                        clipTouchStartY = rawY
+                        clipScrollStartX = clipScrollX
+                        hitSomething = true
+                    }
                 }
                 if (!hitSomething && sy >= bodyStartY && maxScroll > 0f) {
                     scrollDragging = true
@@ -296,6 +563,44 @@ class NativeEditOverlay @JvmOverloads constructor(
                     val newScroll = (scrollStartOffset - delta).coerceIn(0f, maxScroll)
                     if (newScroll != scrollY) { scrollY = newScroll; invalidate() }
                     return true
+                }
+                if (pressedClip != null || clipDragging) {
+                    val dx = rawX - clipTouchStartX
+                    val dy = rawY - clipTouchStartY
+                    if (!clipDragging && kotlin.math.abs(dy) > dp(SCROLL_SLOP_DP) &&
+                        kotlin.math.abs(dy) > kotlin.math.abs(dx)
+                    ) {
+                        // edit-clipstrip-swallows-vscroll — the gesture that
+                        // started on the strip is predominantly VERTICAL:
+                        // hand it off to the body's own vertical scroll
+                        // instead of continuing to treat it as a horizontal
+                        // clip-strip drag (which is what "clipDragging=true"
+                        // below would otherwise never even offer a chance
+                        // to, since dx's own slop check runs first).
+                        pressedClip = null
+                        clipDragging = false
+                        if (maxScroll > 0f) {
+                            scrollDragging = true
+                            scrollTouchStartY = rawY
+                            scrollStartOffset = scrollY
+                            // Apply THIS event's own delta immediately (zero,
+                            // right at the handoff) rather than waiting for
+                            // the next MOVE to notice scrollDragging.
+                            val delta = rawY - scrollTouchStartY
+                            val newScroll = (scrollStartOffset - delta).coerceIn(0f, maxScroll)
+                            if (newScroll != scrollY) { scrollY = newScroll; invalidate() }
+                        }
+                        return true
+                    }
+                    if (!clipDragging && kotlin.math.abs(dx) > dp(SCROLL_SLOP_DP)) {
+                        clipDragging = true
+                        pressedClip = null   // past the slop — this is a scroll, not a tap
+                    }
+                    if (clipDragging) {
+                        val newScrollX = (clipScrollStartX - dx).coerceIn(0f, clipMaxScrollX)
+                        if (newScrollX != clipScrollX) { clipScrollX = newScrollX; invalidate() }
+                        return true
+                    }
                 }
                 // Sliding off an armed arrow cancels its repeat (matches the
                 // keyboard's own key-hold cancel-on-slide-off convention).
@@ -316,6 +621,11 @@ class NativeEditOverlay @JvmOverloads constructor(
                     invalidate()
                     return true
                 }
+                if (clipDragging) {
+                    clipDragging = false; pressedClip = null
+                    invalidate()
+                    return true
+                }
                 if (downOutside) {
                     downOutside = false
                     if (rawY < sheetTop) { listener?.onFeedback("action"); listener?.onDone() }
@@ -330,6 +640,7 @@ class NativeEditOverlay @JvmOverloads constructor(
                     listener?.onDone()
                 }
                 pressedJump?.let { if (it.rect.contains(cx, cy)) { listener?.onFeedback("action"); it.action() } }
+                pressedClip?.let { item -> if (clipStripRect.contains(cx, cy)) fireClipTap(item) }
                 if (pressedChipRegion == "mode" && modeChips.any { it.first.contains(cx, cy) && it.second == pressedChipValue }) {
                     selectMode = (pressedChipValue == "select")
                     listener?.onFeedback("key")
@@ -339,15 +650,15 @@ class NativeEditOverlay @JvmOverloads constructor(
                     unit = pressedChipValue ?: unit
                     listener?.onFeedback("key")
                 }
-                pressedArrow = null; doneDown = false; pressedJump = null
+                pressedArrow = null; doneDown = false; pressedJump = null; pressedClip = null
                 pressedChipRegion = ""; pressedChipValue = null
                 invalidate()
             }
             MotionEvent.ACTION_CANCEL -> {
                 handler.removeCallbacks(repeatRunnable)
-                pressedArrow = null; doneDown = false; pressedJump = null
+                pressedArrow = null; doneDown = false; pressedJump = null; pressedClip = null
                 pressedChipRegion = ""; pressedChipValue = null
-                downOutside = false; scrollDragging = false
+                downOutside = false; scrollDragging = false; clipDragging = false
                 invalidate()
             }
         }
@@ -370,6 +681,22 @@ class NativeEditOverlay @JvmOverloads constructor(
         invalidate()
     }
 
+    /** keyboard.html:8619-8623's own branch: a masked (sensitive, not yet
+     *  revealed) clip just reveals on tap and re-lays-out (its displayed
+     *  text — and so its width — just changed); anything else pastes and
+     *  closes the panel, via [NativeEditOverlayListener.onClipPaste]. */
+    private fun fireClipTap(item: ClipFlowMath.ClipItem) {
+        if (item.sensitive && !revealedClipIds.contains(item.id)) {
+            revealedClipIds.add(item.id)
+            listener?.onFeedback("action")
+            layoutContent(width.toFloat(), height.toFloat())
+            invalidate()
+        } else {
+            listener?.onFeedback("suggest")
+            listener?.onClipPaste(item.text)
+        }
+    }
+
     override fun onDetachedFromWindow() {
         handler.removeCallbacks(repeatRunnable)
         pressedArrow = null
@@ -383,7 +710,11 @@ class NativeEditOverlay @JvmOverloads constructor(
     private val bgPaint = Paint()
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    // TextPaint (not plain Paint) so drawClipStrip can ellipsize a clip
+    // label via android.text.TextUtils.ellipsize, which requires one — see
+    // that call site's own doc (edit-clip-strip-no-ellipsis). TextPaint IS-A
+    // Paint, so every other existing use of this field is unaffected.
+    private val textPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
@@ -435,11 +766,104 @@ class NativeEditOverlay @JvmOverloads constructor(
         arrowRects["left"]?.let { drawArrowBtn(canvas, it, "◀", pressedArrow == "left") }
         arrowRects["right"]?.let { drawArrowBtn(canvas, it, "▶", pressedArrow == "right") }
 
-        // Home/End/PgUp/PgDn + Select All.
+        // Home/End/Pg Up/Pg Dn.
         for (btn in jumpBtns) drawFlatBtn(canvas, btn.rect, btn.label, pressedJump === btn, btn.danger)
+
+        // item7-e: Select / Delete / Clipboard / Recent clips.
+        drawSublabel(canvas, "Select", selectLabelY)
+        for (btn in selectBtns) drawFlatBtn(canvas, btn.rect, btn.label, pressedJump === btn, btn.danger)
+
+        drawSublabel(canvas, "Delete", deleteLabelY)
+        for (btn in deleteBtns) drawFlatBtn(canvas, btn.rect, btn.label, pressedJump === btn, btn.danger)
+
+        drawSublabel(canvas, "Clipboard", clipboardLabelY)
+        for (btn in clipboardBtns) drawFlatBtn(canvas, btn.rect, btn.label, pressedJump === btn, btn.danger)
+
+        drawSublabel(canvas, "Recent clips", clipsLabelY)
+        drawClipStrip(canvas)
 
         canvas.restore()   // body clip/scroll
         canvas.restore()   // sheetTop translate
+    }
+
+    /** keyboard.html:2759 `.bbedit-sublabel{font-size:26px;color:#8a84a8;
+     *  margin-top:22px;font-weight:600}` — left-aligned at the body's own
+     *  [padH]-equivalent margin (kept in sync with [layoutContent] via the
+     *  shared `dp(26f)` there; both read from the same CSS value). */
+    private fun drawSublabel(canvas: Canvas, label: String, top: Float) {
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.color = CHIP_OFF_TEXT
+        textPaint.textSize = sp(12f)
+        val fm = textPaint.fontMetrics
+        val baseline = top + sublabelLineH / 2f - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(label, dp(26f), baseline, textPaint)
+        textPaint.textAlign = Paint.Align.CENTER
+    }
+
+    /** `.bbedit-clipitem.masked{letter-spacing:.2em;font-weight:700}`
+     *  (keyboard.html:2761-2764) — applied to the SHARED [textPaint] around
+     *  both the width measurement ([layoutContent]) and the draw
+     *  ([drawClipStrip]) of a masked pill's label, so the two can never
+     *  disagree on how wide the styled text actually is (edit-clip-strip-
+     *  no-ellipsis). Always paired with [clearMaskedClipStyle]. */
+    private fun applyMaskedClipStyle() {
+        textPaint.letterSpacing = 0.2f
+        textPaint.typeface = Typeface.DEFAULT_BOLD
+    }
+
+    /** Restores [textPaint] to its own default (see its own declaration) —
+     *  the shared paint every OTHER label on this overlay draws with. */
+    private fun clearMaskedClipStyle() {
+        textPaint.letterSpacing = 0f
+        textPaint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+
+    /** keyboard.html:2760-2765 `.bbedit-clipstrip`/`.bbedit-clipitem`/
+     *  `.bbedit-empty` — a horizontally-scrolling row of clip pills, or the
+     *  "No clips yet." empty state. */
+    private fun drawClipStrip(canvas: Canvas) {
+        if (clips.isEmpty()) {
+            textPaint.textAlign = Paint.Align.LEFT
+            textPaint.color = CLIP_EMPTY_TEXT
+            textPaint.textSize = sp(12f)
+            val fm = textPaint.fontMetrics
+            canvas.drawText("No clips yet.", clipStripRect.left, clipStripRect.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
+            textPaint.textAlign = Paint.Align.CENTER
+            return
+        }
+        canvas.save()
+        canvas.clipRect(clipStripRect)
+        canvas.translate(-clipScrollX, 0f)
+        val radius = dp(12f)
+        for ((rect, item) in clipItemRects) {
+            val masked = item.sensitive && !revealedClipIds.contains(item.id)
+            fillPaint.shader = null
+            fillPaint.color = CLIP_BG
+            canvas.drawRoundRect(rect, radius, radius, fillPaint)
+            strokePaint.color = BTN_BORDER
+            strokePaint.strokeWidth = dp(1f)
+            canvas.drawRoundRect(rect, radius, radius, strokePaint)
+            textPaint.textAlign = Paint.Align.LEFT
+            textPaint.textSize = sp(12f)
+            textPaint.color = if (masked) CLIP_MASKED_TEXT else CLIP_TEXT
+            if (masked) applyMaskedClipStyle()
+            // edit-clip-strip-no-ellipsis — this used to draw the label in
+            // FULL under a clipRect, hard-clipping mid-character ("…exampl"
+            // with no ellipsis) instead of ellipsising, unlike keyboard.html's
+            // own `.bbedit-clipitem{max-width:260px}` + `text-overflow`.
+            val avail = (rect.width() - dp(40f)).coerceAtLeast(0f)
+            val label = android.text.TextUtils.ellipsize(
+                if (masked) CLIP_MASK else item.text, textPaint, avail, android.text.TextUtils.TruncateAt.END,
+            ).toString()
+            val fm = textPaint.fontMetrics
+            canvas.save()
+            canvas.clipRect(rect)
+            canvas.drawText(label, rect.left + dp(20f), rect.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
+            canvas.restore()
+            if (masked) clearMaskedClipStyle()
+        }
+        textPaint.textAlign = Paint.Align.CENTER
+        canvas.restore()
     }
 
     private fun segBoundsOf(chips: List<Pair<RectF, String>>): RectF {
@@ -535,6 +959,10 @@ class NativeEditOverlay @JvmOverloads constructor(
     private class VirtualControl(
         val id: Int, val rect: RectF, val label: String,
         val header: Boolean, val checkable: Boolean, val checked: Boolean,
+        /** True only for Recent-clips items — the ONE control whose screen
+         *  position depends on a scroll offset other than the body's own
+         *  [scrollY] (see [controlBoundsInView]). */
+        val scrollsHorizontally: Boolean = false,
         val action: () -> Unit,
     )
 
@@ -570,17 +998,45 @@ class NativeEditOverlay @JvmOverloads constructor(
                 listener?.onFeedback("action"); btn.action()
             }
         }
+        // item7-e: Select / Delete / Clipboard rows — plain action buttons,
+        // same shape as the Home/End/Pg Up/Pg Dn ones above.
+        for (btn in selectBtns) {
+            out += VirtualControl(id++, btn.rect, btn.aria, header = false, checkable = false, checked = false) {
+                listener?.onFeedback("action"); btn.action()
+            }
+        }
+        for (btn in deleteBtns) {
+            out += VirtualControl(id++, btn.rect, btn.aria, header = false, checkable = false, checked = false) {
+                listener?.onFeedback("action"); btn.action()
+            }
+        }
+        for (btn in clipboardBtns) {
+            out += VirtualControl(id++, btn.rect, btn.label, header = false, checkable = false, checked = false) {
+                listener?.onFeedback("action"); btn.action()
+            }
+        }
+        // Recent clips — same masked/reveal-then-paste branch as [fireClipTap],
+        // duplicated here (rather than calling it) because performAction has
+        // no touch coordinate to re-check against [clipStripRect] with.
+        for ((rect, item) in clipItemRects) {
+            val masked = item.sensitive && !revealedClipIds.contains(item.id)
+            val label = if (masked) "masked clip, tap to reveal" else "paste clip: " + item.text.take(60)
+            out += VirtualControl(id++, rect, label, header = false, checkable = false, checked = false,
+                scrollsHorizontally = true) { fireClipTap(item) }
+        }
         return out
     }
 
     /** Maps a control's sheet-local (unscrolled) [VirtualControl.rect] to
      *  this View's own coordinate space, honouring the same fixed-header/
-     *  scrolled-body split touch handling uses. */
+     *  scrolled-body split touch handling uses — plus the Recent-clips
+     *  strip's OWN horizontal [clipScrollX], for controls that scroll with it. */
     private fun controlBoundsInView(c: VirtualControl): Rect {
         val yOffset = sheetTop - (if (c.header) 0f else scrollY)
+        val xOffset = if (c.scrollsHorizontally) -clipScrollX else 0f
         return Rect(
-            c.rect.left.roundToInt(), (c.rect.top + yOffset).roundToInt(),
-            c.rect.right.roundToInt(), (c.rect.bottom + yOffset).roundToInt(),
+            (c.rect.left + xOffset).roundToInt(), (c.rect.top + yOffset).roundToInt(),
+            (c.rect.right + xOffset).roundToInt(), (c.rect.bottom + yOffset).roundToInt(),
         )
     }
 

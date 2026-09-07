@@ -15,6 +15,8 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
 import android.util.Base64
 import java.util.Random
 
@@ -65,6 +67,18 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
     // stall the keyboard; this is invalidated only when the string itself changes.
     private var customChinImageKey: String? = null
     private var customChinImageBitmap: Bitmap? = null
+    /** Perf: the key currently being decoded on a background [Thread] (or `null` when
+     *  idle) — guards [chinCustomImageBitmap] against firing a second decode for the
+     *  same still-in-flight `bg` string on every intervening onDraw. */
+    private var customChinDecodeKey: String? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    /** Set by the owning View right after construction (see [NativeKeyboardView]'s own
+     *  `casePainter` init) — [chinCustomImageBitmap]'s background decode calls this,
+     *  posted to the main thread, once the bitmap lands, so the chin repaints with the
+     *  photo instead of staying on its solid-colour fallback until the NEXT unrelated
+     *  invalidate happens to come along. `null` (e.g. in a test harness with no live
+     *  View) just means that one repaint doesn't happen automatically. */
+    var onCustomChinImageReady: (() -> Unit)? = null
 
     // stone's feTurbulence-alike grain (keyboard.html ~1151-1153); theme/scale-independent,
     // tiled at native pixel size, so it's built at most once for the process lifetime.
@@ -682,18 +696,35 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
     }
 
     /** The user-imported custom chin photo, decoded once and cached by the exact pref
-     *  STRING (see [customChinImageBitmap]'s doc — decoding per frame would stall onDraw). */
+     *  STRING (see [customChinImageBitmap]'s doc). Perf: the base64 decode + JPEG
+     *  decode (can run to hundreds of KB) used to run INLINE on whatever thread calls
+     *  this — i.e. the render thread, on the very first `onDraw` that ever sees this
+     *  `chin_bg` value, stalling that frame. Now kicked off on a background [Thread]
+     *  instead: this call returns `null` immediately (the existing call site already
+     *  falls back to the solid colourway chin fill for a `null` result — see
+     *  [renderChinSkin]'s own `bg.startsWith("url(data:image")` branch), and once the
+     *  decode lands [onCustomChinImageReady] fires (posted to the main thread) so the
+     *  next real frame repaints with the photo instead of waiting for an unrelated
+     *  invalidate to happen to come along. */
     private fun chinCustomImageBitmap(bg: String): Bitmap? {
         if (customChinImageKey == bg) return customChinImageBitmap
-        val marker = "base64,"
-        val idx = bg.indexOf(marker)
-        val bmp = if (idx < 0) null else runCatching {
-            val bytes = Base64.decode(bg.substring(idx + marker.length).trimEnd(')'), Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        }.getOrNull()
-        customChinImageKey = bg
-        customChinImageBitmap = bmp
-        return bmp
+        if (customChinDecodeKey == bg) return null // already decoding this exact value
+        customChinDecodeKey = bg
+        Thread({
+            val marker = "base64,"
+            val idx = bg.indexOf(marker)
+            val bmp = if (idx < 0) null else runCatching {
+                val bytes = Base64.decode(bg.substring(idx + marker.length).trimEnd(')'), Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            }.getOrNull()
+            mainHandler.post {
+                customChinImageKey = bg
+                customChinImageBitmap = bmp
+                customChinDecodeKey = null
+                onCustomChinImageReady?.invoke()
+            }
+        }, "clackpad-chin-photo-decode").start()
+        return null
     }
 
     /** `background:<scrim>,url(...) center bottom / cover no-repeat` — CSS `cover`

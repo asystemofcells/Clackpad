@@ -23,14 +23,32 @@ Studio (`web-config/studio.html`) is a left-preview / right-controls page:
 
 - **Left**: the real `keyboard.html` — the exact file Clackpad ships in the
   app's assets — running live inside an `<iframe>`. It is not a mockup or a
-  static rendering; it's the production keyboard, booted the same way the
-  Android host boots it (a stubbed `AndroidBridge`, `window.FORCE_PORT`, a
-  `document.write()` of the fetched source — see the "live iframe preview"
-  comment block in `studio.html` for why a plain `<iframe src="keyboard.html">`
-  doesn't work). Every control change on the right calls the iframe's own
-  `applyConfig()`, the same entry point the real Android app uses to push a
-  config to the keyboard, so what you see updating live is exactly what a
-  user would see on their device.
+  static rendering; it's booted the same way the Android host boots it (a
+  stubbed `AndroidBridge`, `window.FORCE_PORT`, a `document.write()` of the
+  fetched source — see the "live iframe preview" comment block in
+  `studio.html` for why a plain `<iframe src="keyboard.html">` doesn't
+  work). Every control change on the right calls the iframe's own
+  `applyConfig()`, the same entry point the WebView-engine Android build
+  used to push a config to the keyboard.
+  **item10-k — this is no longer "exactly what a user would see on their
+  device", and both `studio.html` and `index.html` now say so in a banner
+  of their own**: since Wave F, the installed app renders with a separate
+  *native* (WebView-free) engine by default (`native_keyboard` defaults to
+  `true`, `KbConfig.kt:17`) — `keyboard.html` is kept only as a one-release
+  fallback. This iframe cannot preview the native engine at all (it has no
+  DOM/CSS for the preview to drive); see "Native-engine parity" below for
+  the real fix and why it's deferred. What IS still true and load-bearing:
+  every layout/skin/effects preference Studio edits is read by both
+  engines from the same SharedPreferences key, so the *value* you set here
+  is correct for either engine even when the *rendering* you're looking at
+  is the legacy one — Studio's banner names the one remaining gap: on
+  `swipe_across`, the native engine only ever captures the `glide` value
+  ("Glide-type"); `delete` ("Wipe to delete") has no effect there. `auto_pair`
+  used to be listed here too, before it was actually wired into the native
+  engine (`NativeTypingEngine`/`AutoPair`) — **this list must be
+  re-derived by grepping the current tree before every edit**, not
+  restated from memory, or the banner ends up lying in the opposite
+  direction (telling users a working toggle is dead).
 - **Right**: tabbed visual controls — Colors, Keys & Legends, Lighting, Chin
   & Stickers, Tool Layers, Ctrl Maps, Snippets, Profiles — that write into a
   shared profile store (`web-config/shared/profiles.js`, backed by
@@ -84,6 +102,50 @@ ambiguous from the code alone):
 Until that's answered, the workflow publishes to the plain `github.io` URL
 only — functional and share-able on its own, just not yet at the
 `asystemofcells.*` vanity domain.
+
+**Once a human confirms all three of the above**, the one-line change to
+make is: add a file named `CNAME` (no extension) containing just the
+confirmed domain (e.g. `asystemofcells.com`) to `scripts/build_studio.mjs`'s
+output — a single `cpSync`/`writeFileSync` call writing it into `OUT` (the
+`dist/` root, alongside `studio/`) is enough; GitHub Pages reads that file
+from the published artifact and configures the domain from it automatically
+on the next deploy. Do not commit a `CNAME` (or hardcode a domain string
+anywhere in this workflow) before that confirmation — see the three open
+questions above.
+
+## Native-engine parity: the real fix, deferred (item10-k)
+
+The honesty banner Studio's preview pane and `index.html`'s hero now show
+(see "What it is" above) is the SHORT-TERM fix for the preview/reality gap
+Wave F opened — it tells the truth about what's being previewed instead of
+silently going stale. It is not the fix that makes the preview pixel-match
+what most users actually run.
+
+The proper fix is a genuine native-engine preview, and it's a real
+engineering project, not a tweak:
+
+1. **Port the pure-math pieces already proven Android-free** —
+   `PortraitGeometry`, `PortraitKeyPlan`, `SkinTokens`, `CasePainterMath`,
+   and `CapGeometry` (all in `clackpad/app/src/main/kotlin/xyz/mdhv/clackpad/`)
+   carry the SAME "no Android types, no I/O" discipline `GlideDecoder`/
+   `Autocorrect` do (see each file's own class doc) specifically so they
+   *can* be ported to plain JS without dragging in `android.*` — that
+   discipline is what makes this project tractable instead of a rewrite.
+2. Reimplement them (by hand or via a mechanical transpile) as
+   `web-config/shared/native-geom.js`, mirroring `field-map.js`'s own
+   "verified against the Kotlin source" convention — a parity test file
+   analogous to the existing `tests/*.test.js` suite, asserting the JS
+   output against captured Kotlin values, is what keeps this from drifting
+   the way a hand-copied port always eventually does.
+3. Draw the result on a `<canvas>` in Studio's preview pane (replacing, or
+   sitting alongside, the `keyboard.html` iframe), driven by the exact same
+   profile-store values `pushConfigToPreview()` already computes — no new
+   settings surface, just a second renderer for the values that already
+   exist.
+
+This is deliberately out of scope for the item10-k honesty fix: it's a
+multi-file, cross-language port with its own parity-testing burden, not a
+copy edit. The banner exists so users aren't misled in the meantime.
 
 ## Local dev: serving `web-config/` WITHOUT the build script
 

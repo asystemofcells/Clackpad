@@ -5,4 +5,11 @@
          works across a rotation - a dynamically generated id would not
          survive being recreated in a new Activity instance. -->
     <item name="dict_search" type="id" />
+
+    <!-- a11y-1: NativeTrackpad's custom AccessibilityNodeInfo action id for
+         "Edit trackpad row" — a fixed resource id (not View.generateViewId(),
+         which can collide with the framework's own bit-flag ACTION_* values
+         like ACTION_CLICK=16) is what AccessibilityNodeInfo.AccessibilityAction
+         needs for a stable, collision-free custom action id. -->
+    <item name="action_edit_trackpad_row" type="id" />
 </resources>

@@ -17,9 +17,11 @@ import org.robolectric.annotation.GraphicsMode
  * LANDPORT SKIN/GEOMETRY PARITY — the landscape twin of
  * [NativeKeyboardViewRenderTest]: inflates the actual
  * [NativeLandscapeKeyboardView] end to end (geometry, keys, chrome, the
- * mounted [NativeTrackpad]) at `scale = width/3200`, for the SAME 8 combos
- * `scripts/landport_ref.mjs` screenshots from the real `keyboard.html`, so
- * the two can be eyeballed side by side.
+ * mounted [NativeTrackpad]) at `scale = width/3200`, for the SAME combos
+ * `scripts/landport_ref.mjs` screenshots from the real `keyboard.html` (10 as
+ * of item3-k's jelly add, each also rendered in its `__pressed` variant — see
+ * [render]/[pressFirstLetterForTest]), so `scripts/landport_diff.py` can
+ * score the two numerically instead of only eyeballing them side by side.
  *
  * SKIPPED BY DEFAULT: gated on `-Dskinparity=<anything>`, same reasoning as
  * every other render test in this suite (Robolectric's NATIVE graphics mode
@@ -45,13 +47,14 @@ class NativeLandscapeKeyboardViewRenderTest {
 
     private fun render(
         landLayout: String, landSplit: Float, keyStyle: String, portCursor: String, fileName: String,
+        colorway: String = "black",
     ) {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
 
         val context = RuntimeEnvironment.getApplication()
         val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
         prefs.edit().clear()
-            .putString("colorway", "black")
+            .putString("colorway", colorway)
             .putString("fret_colorway", "silver")
             .putString("key_style", keyStyle)
             .putString("land_layout", landLayout)
@@ -76,12 +79,24 @@ class NativeLandscapeKeyboardViewRenderTest {
         view.measure(widthSpec, heightSpec)
         view.layout(0, 0, view.measuredWidth, view.measuredHeight)
 
-        val bmp = Bitmap.createBitmap(view.measuredWidth, view.measuredHeight, Bitmap.Config.ARGB_8888)
-        view.draw(Canvas(bmp))
-
         val outDir = File(OUTPUT_DIR)
         outDir.mkdirs()
-        File(outDir, fileName).outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
+
+        fun snapshot(name: String) {
+            val bmp = Bitmap.createBitmap(view.measuredWidth, view.measuredHeight, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bmp))
+            File(outDir, name).outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        }
+
+        snapshot(fileName)
+
+        // item3-k: "extend the covered matrix at least to pressed states" —
+        // the landport twin of landport_ref.mjs's own `__pressed` capture
+        // (same `${stem}__pressed.png` naming), via [pressFirstLetterForTest]
+        // rather than a simulated touch sequence this render doesn't need.
+        view.pressFirstLetterForTest()
+        snapshot(fileName.removeSuffix(".png") + "__pressed.png")
+        view.clearPressForTest()
     }
 
     @Test
@@ -89,6 +104,9 @@ class NativeLandscapeKeyboardViewRenderTest {
 
     @Test
     fun `console default candy pad`() = render("console", 1.0f, "candy", "pad", "console_candy_pad.png")
+
+    @Test
+    fun `console default jelly pad`() = render("console", 1.0f, "jelly", "pad", "console_jelly_pad.png")
 
     @Test
     fun `console default holo pad`() = render("console", 1.0f, "holo", "pad", "console_holo_pad.png")
@@ -107,4 +125,22 @@ class NativeLandscapeKeyboardViewRenderTest {
 
     @Test
     fun `linear candy pad`() = render("linear", 1.0f, "candy", "pad", "linear_candy_pad.png")
+
+    @Test
+    fun `linear jelly pad`() = render("linear", 1.0f, "jelly", "pad", "linear_jelly_pad.png")
+
+    // landport-harness-black-only — every combo above hardcodes colorway
+    // "black", under which candyJellyDeckFill() returns Fill.Solid(BLACK)
+    // and skips the whole non-black `--key-tint` layering path entirely (see
+    // [tintOverDeck]'s own doc on NativeLandscapeKeyboardView) — a clean diff
+    // score under black only proves #000 equals #000. These two mirror
+    // landport_ref.mjs's own new violet combos so that path actually gets
+    // rendered and diffed on both sides.
+    @Test
+    fun `console candy pad violet`() =
+        render("console", 1.0f, "candy", "pad", "console_candy_pad_violet.png", colorway = "violet")
+
+    @Test
+    fun `console jelly pad violet`() =
+        render("console", 1.0f, "jelly", "pad", "console_jelly_pad_violet.png", colorway = "violet")
 }

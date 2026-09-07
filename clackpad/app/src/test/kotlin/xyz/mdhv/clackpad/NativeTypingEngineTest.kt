@@ -1,0 +1,924 @@
+package xyz.mdhv.clackpad
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+/**
+ * typing-1 (item 8-b/8-c/5-g) — [NativeTypingEngine] driven entirely through
+ * a fake [EngineHost] (see the class's own doc: it never touches an
+ * InputConnection, which is exactly what makes this a plain Robolectric test
+ * rather than an instrumented one). Robolectric only for [android.os.Handler]
+ * (the "noted" chip's 900ms auto-clear) and [android.content.Context] (the
+ * engine's own lazy dictionary build reads a real asset off it, though every
+ * case below resolves through the [Autocorrect.TYPO] map, which is checked
+ * BEFORE dictionary membership — see that class's own doc — so these tests
+ * do not depend on the bundled corpus actually loading in this harness).
+ *
+ * [FakeHost.background]/[FakeHost.main] run synchronously by default so each
+ * test can assert immediately after calling the engine; the staleness tests
+ * override [FakeHost.backgroundHook] to inject an edit BETWEEN dispatch and
+ * resolution, exactly the race RISK 6 exists to guard against.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class NativeTypingEngineTest {
+
+    /** A tiny fake "field" — a StringBuilder InputConnection stands in for.
+     *  [apply] mirrors HorizKeebService.applyEngineOps's own EditOp handling
+     *  (deleteSurroundingText(before,0) then commitText(text,1)). */
+    private class FakeHost : EngineHost {
+        val field = StringBuilder()
+        val appliedOps = mutableListOf<List<EditOp>>()
+        var pendingChoiceState: NativeKeyboardView.PendingChoice? = null
+        var wordState: Pair<String, String>? = null
+        val feedbacks = mutableListOf<String>()
+        val neverCorrect = mutableListOf<String>()
+        val flashes = mutableListOf<String>()
+        val speaks = mutableListOf<String>()
+        var backgroundHook: (() -> Unit) -> Unit = { it() }
+        /** stage3/item A — the ONE thing this fake can't derive from [field]
+         *  alone (a real field has real text AFTER the caret too); tests set
+         *  this directly to model "what's already there". */
+        var afterCursor: String = ""
+        var clipboard: String? = null
+
+        override fun textBeforeCursor(n: Int): String = field.toString().takeLast(n)
+        override fun textAfterCursor(n: Int): String = afterCursor.take(n)
+        override fun apply(ops: List<EditOp>) {
+            appliedOps.add(ops)
+            for (op in ops) when (op) {
+                is EditOp.Replace -> {
+                    if (op.before > 0) field.setLength((field.length - op.before).coerceAtLeast(0))
+                    field.append(op.text)
+                }
+                is EditOp.Commit -> field.append(op.text)
+                is EditOp.DeleteAround -> field.setLength((field.length - op.before).coerceAtLeast(0))
+                is EditOp.MoveCursor -> {}
+            }
+        }
+        override fun setPendingChoice(c: NativeKeyboardView.PendingChoice?) { pendingChoiceState = c }
+        override fun setWordState(prefix: String, tail: String) { wordState = prefix to tail }
+        override fun setSuggestions(words: List<String>) {}
+        override fun flash(msg: String) { flashes.add(msg) }
+        override fun feedback(type: String) { feedbacks.add(type) }
+        override fun speak(text: String) { speaks.add(text) }
+        override fun addNeverCorrectWord(w: String) { neverCorrect.add(w) }
+        override fun clipboardTop(): String? = clipboard
+        override fun background(block: () -> Unit) = backgroundHook(block)
+        override fun main(block: () -> Unit) = block()
+    }
+
+    private lateinit var host: FakeHost
+    private lateinit var engine: NativeTypingEngine
+
+    @Before
+    fun setUp() {
+        host = FakeHost()
+        engine = NativeTypingEngine(RuntimeEnvironment.getApplication(), host)
+    }
+
+    // ── item E/F — the correction itself ────────────────────────────────
+
+    @Test
+    fun `plain lowercase correction replaces word plus breaker in one batch`() {
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+
+        assertEquals(1, host.appliedOps.size)
+        val ops = host.appliedOps[0]
+        assertEquals(1, ops.size)
+        val op = ops[0] as EditOp.Replace
+        assertEquals(4, op.before)          // "teh ".length
+        assertEquals("the ", op.text)
+        assertEquals("the ", host.field.toString())
+        assertEquals(NativeKeyboardView.PendingChoice("teh", "the"), engine.pendingChoice)
+        assertEquals("autocorrect", host.feedbacks.last())
+        assertEquals("" to "the ", host.wordState)
+        assertTrue(host.appliedOps.none { it.any { op2 -> op2 is EditOp.MoveCursor } })
+    }
+
+    @Test
+    fun `lead-capitalised typed word keeps the capital on the fix`() {
+        host.field.append("Teh ")
+        engine.onWordFinalised("teh", " ")
+        assertEquals("The ", host.field.toString())
+        assertEquals("Teh", engine.pendingChoice?.from)
+        assertEquals("The", engine.pendingChoice?.to)
+    }
+
+    @Test
+    fun `all-caps typed word stays all-caps on the fix`() {
+        host.field.append("TEH ")
+        engine.onWordFinalised("teh", " ")
+        assertEquals("THE ", host.field.toString())
+        assertEquals("TEH", engine.pendingChoice?.from)
+        assertEquals("THE", engine.pendingChoice?.to)
+    }
+
+    @Test
+    fun `punctuation breaker is preserved verbatim`() {
+        host.field.append("teh,")
+        engine.onWordFinalised("teh", ",")
+        assertEquals("the,", host.field.toString())
+    }
+
+    @Test
+    fun `no correction leaves the field untouched and sets no pending choice`() {
+        host.field.append("hello ")
+        engine.onWordFinalised("hello", " ")
+        assertTrue(host.appliedOps.isEmpty())
+        assertNull(engine.pendingChoice)
+    }
+
+    @Test
+    fun `word too short is never corrected`() {
+        host.field.append("i ")
+        engine.onWordFinalised("i", " ")
+        assertTrue(host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `autocorrect_on false disables correction entirely`() {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs", 0)
+        p.edit().putBoolean("autocorrect_on", false).apply()
+        engine.applyPrefs(p)
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        assertTrue(host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `no_correct pref blocks a word the TYPO map would otherwise fix`() {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_nc", 0)
+        p.edit().putString("no_correct", "teh").apply()
+        engine.applyPrefs(p)
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        assertTrue(host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `never-learn field skips correction`() {
+        engine.onFieldStart("com.example", /* neverLearn = */ true, false)
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        assertTrue(host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `private mode skips correction`() {
+        engine.onFieldStart("com.example", false, /* priv = */ true)
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        assertTrue(host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `speech echo speaks the word as typed regardless of correction`() {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_echo", 0)
+        p.edit().putString("speech_echo", "word").apply()
+        engine.applyPrefs(p)
+        host.field.append("hello ")
+        engine.onWordFinalised("hello", " ")
+        assertEquals(listOf("hello"), host.speaks)
+    }
+
+    // ── RISK 6 — staleness guards ────────────────────────────────────────
+
+    @Test
+    fun `a char typed before the background result returns drops the correction`() {
+        host.field.append("teh ")
+        host.backgroundHook = { block -> engine.onCharTyped("x"); block() }
+        engine.onWordFinalised("teh", " ")
+        assertTrue("a stale correction must never land", host.appliedOps.isEmpty())
+        assertEquals("teh ", host.field.toString())
+    }
+
+    @Test
+    fun `text that moved on before the re-read drops the correction even with epoch unchanged`() {
+        host.field.append("teh ")
+        // The field changed WITHOUT going through the engine (e.g. some other
+        // edit) — epoch alone would miss this; the textBeforeCursor re-read
+        // is the second, independent guard RISK 6 requires.
+        host.backgroundHook = { block -> host.field.append("more"); block() }
+        engine.onWordFinalised("teh", " ")
+        assertTrue(host.appliedOps.isEmpty())
+        assertEquals("teh more", host.field.toString())
+    }
+
+    // ── item G/H — the chip pair + revert ────────────────────────────────
+
+    @Test
+    fun `fix chip tap just closes the choice with no edit`() {
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        engine.onPendingChoiceTap(keepTyped = false)
+        assertNull(engine.pendingChoice)
+        assertEquals("the ", host.field.toString())
+        assertEquals("suggest", host.feedbacks.last())
+        assertTrue(host.appliedOps.size == 1) // only the original correction
+    }
+
+    @Test
+    fun `orig chip tap reverts, learns the word, and shows the noted state`() {
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        engine.onPendingChoiceTap(keepTyped = true)
+
+        assertEquals("teh ", host.field.toString())
+        assertTrue(engine.autocorrect.sessionNoCorrect.contains("teh"))
+        assertEquals(listOf("teh"), host.neverCorrect)
+        assertEquals("del", host.feedbacks.last())
+        // hadSpace==true -> setWordState(prefix="", ...) per item H's own spec.
+        assertEquals("" to "teh ", host.wordState)
+        assertEquals(NativeKeyboardView.PendingChoice("teh", "the", picked = true), engine.pendingChoice)
+
+        ShadowLooper.idleMainLooper(1000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertNull("the noted chip must clear itself after ~900ms", engine.pendingChoice)
+        assertNull(host.pendingChoiceState)
+    }
+
+    @Test
+    fun `revert on a field with no trailing breaker restores without one`() {
+        host.field.append("teh")
+        engine.onWordFinalised("teh", "")
+        // correctionFor requires the plain a-z gate; breaker="" degenerates
+        // to expectSuffix==word, still exercised the same way.
+        engine.onPendingChoiceTap(keepTyped = true)
+        assertEquals("teh", host.field.toString())
+    }
+
+    @Test
+    fun `revert bails with no edit once the text has moved on`() {
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        host.field.append("more") // "the more" — no longer "the " nor exactly "the"
+        val opsBefore = host.appliedOps.size
+        engine.onPendingChoiceTap(keepTyped = true)
+        assertEquals(opsBefore, host.appliedOps.size)
+        assertNull(engine.pendingChoice)
+        assertEquals("the more", host.field.toString())
+    }
+
+    // ── item I — the backspace fast path ────────────────────────────────
+
+    @Test
+    fun `backspace right after a correction reverts via the fast path`() {
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        val handled = engine.onBackspaceIntercept()
+        assertTrue(handled)
+        assertEquals("teh ", host.field.toString())
+    }
+
+    @Test
+    fun `backspace fast path falls through to lastAc when the breaker was punctuation`() {
+        host.field.append("teh,")
+        engine.onWordFinalised("teh", ",")
+        assertEquals("the,", host.field.toString())
+        // acChoice's own fast path only recognises a trailing SPACE or an
+        // exact match (matching keyboard.html's own acceptAcChoice check) —
+        // a comma breaker falls through to the lastAc/vernMaybeRevert path,
+        // which has no such assumption.
+        val handled = engine.onBackspaceIntercept()
+        assertTrue(handled)
+        assertEquals("teh", host.field.toString())
+        assertEquals(listOf("teh"), host.neverCorrect)
+    }
+
+    @Test
+    fun `backspace does nothing once too much has been typed since`() {
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        // Simulate a whole further word closing without a correction —
+        // clears the pending choice (top of onWordFinalised) but leaves
+        // lastAc alone; by now the field no longer ends in "The"/"The ".
+        host.field.append("dog ")
+        engine.onWordFinalised("dog", " ")
+        val handled = engine.onBackspaceIntercept()
+        assertFalse(handled)
+        assertEquals("the dog ", host.field.toString())
+    }
+
+    @Test
+    fun `backspace after retyping the corrected word elsewhere reverts nothing`() {
+        // Regression for lastac-revert-no-position-pin: keyboard.html's
+        // vernMaybeRevert requires `typedBuffer.length===lastAc.bufLen` —
+        // nothing may have edited the field since the correction — before
+        // its case-2 (punctuation-breaker) fallback ever runs. This port had
+        // dropped that pin, so a LATER, unrelated occurrence of the
+        // corrected word (the common case for TYPO's short high-frequency
+        // targets: the/and/that/with) matched the same probe and got
+        // reverted instead — permanently blacklisting a perfectly good word.
+        host.field.append("hte ")
+        engine.onWordFinalised("hte", " ")
+        assertEquals("the ", host.field.toString())
+
+        // Type "and the " one character at a time, exactly like real key
+        // presses — each printable char bumps [epoch] via onCharTyped,
+        // which is the signal the position pin is keyed off.
+        for (ch in "and") { host.field.append(ch); engine.onCharTyped(ch.toString()) }
+        host.field.append(" ")
+        engine.onWordFinalised("and", " ")
+        for (ch in "the") { host.field.append(ch); engine.onCharTyped(ch.toString()) }
+        host.field.append(" ")
+        engine.onWordFinalised("the", " ")
+        assertEquals("the and the ", host.field.toString())
+
+        val handled = engine.onBackspaceIntercept()
+        assertFalse("a plain backspace long after the correction must not revert " +
+            "an unrelated later occurrence of the corrected word", handled)
+        assertEquals("the and the ", host.field.toString())
+        assertTrue(host.neverCorrect.isEmpty())
+    }
+
+    @Test
+    fun `revert window expired does not restore or learn`() {
+        // pendingChoice's own fast path (case 1) has no time limit at all —
+        // only the FALLBACK lastAc path (case 2) is time-boxed to 4000ms
+        // (RISK 6's "same guard shape" note). Isolate it: clear the pending
+        // choice via a bookkeeping-only onCharTyped (no field mutation) so
+        // the field is left in EXACTLY the shape the "falls through to
+        // lastAc" test proves case 2 would otherwise accept, then let the
+        // window lapse before asking.
+        host.field.append("teh,")
+        engine.onWordFinalised("teh", ",")
+        engine.onCharTyped(" ")
+        assertNull(engine.pendingChoice)
+        Thread.sleep(4100)
+        val handled = engine.onBackspaceIntercept()
+        assertFalse(handled)
+        assertEquals("the,", host.field.toString())
+        assertTrue(host.neverCorrect.isEmpty())
+    }
+
+    @Test
+    fun `a corrected word that is never reverted is never added to sessionNoCorrect`() {
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        assertTrue(engine.autocorrect.sessionNoCorrect.isEmpty())
+    }
+
+    @Test
+    fun `retyping a reverted word is not corrected again this session`() {
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        engine.onPendingChoiceTap(keepTyped = true)
+        host.appliedOps.clear()
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        assertTrue("sessionNoCorrect must block the same fix again", host.appliedOps.isEmpty())
+    }
+
+    // ── typing-2/item A — vernObserve wiring ─────────────────────────────
+
+    @Test
+    fun `a word that survives untouched is learned even with autocorrect off`() {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("clackpad_prefs_vern_off", 0)
+        p.edit().putBoolean("autocorrect_on", false).apply()
+        engine.applyPrefs(p)
+        host.field.append("zibblequonk ")
+        repeat(3) { engine.onWordFinalised("zibblequonk", " ") }
+        assertTrue(host.appliedOps.isEmpty())   // never touched the field — autocorrect really is off
+        assertTrue("the word must still be LEARNED regardless of autocorrect_on",
+            host.flashes.any { it.contains("Learned") && it.contains("zibblequonk") })
+    }
+
+    @Test
+    fun `reverting a correction learns the word hard, promoting after one more untouched sighting`() {
+        // "wnat" (TYPO -> "want") rather than "teh": "teh" is itself present
+        // in the bundled dict_full_en.txt corpus (a handful of TYPO-map keys
+        // are, "teh" among them), so wordSet.contains("teh") is TRUE and
+        // observe() never starts a count for it at all (matches keyboard.
+        // html's own gate exactly — a dictionary word is never learned via
+        // the count/promotion mechanism, revert or not). "wnat" is absent
+        // from the corpus, so this exercises the promotable case.
+        host.field.append("wnat ")
+        engine.onWordFinalised("wnat", " ")
+        engine.onPendingChoiceTap(keepTyped = true)   // revert: two sightings recorded (trackPair true, then false)
+        assertTrue("two sightings alone must not yet promote", host.flashes.none { it.contains("Learned") })
+        host.field.append("wnat ")
+        engine.onWordFinalised("wnat", " ")           // sessionNoCorrect blocks re-correction; third sighting
+        assertTrue("the third untouched sighting must promote",
+            host.flashes.any { it.contains("Learned") && it.contains("wnat") })
+    }
+
+    @Test
+    fun `a never-learn field never learns even a word autocorrect leaves untouched`() {
+        engine.onFieldStart("com.example", /* neverLearn = */ true, false)
+        host.field.append("zibblequonk ")
+        repeat(3) { engine.onWordFinalised("zibblequonk", " ") }
+        assertTrue(host.flashes.none { it.contains("Learned") })
+    }
+
+    @Test
+    fun `switching fields mid-debounce flushes the just-learned word instead of discarding it`() {
+        // Regression for vern-rebind-without-flush: onFieldStart used to
+        // call vern.rebind() (which REPLACES the live maps from the on-disk
+        // store) with no flush first, so a field/app switch landing inside
+        // the still-pending 1.2s save debounce silently discarded whatever
+        // the session just taught vernObserve — exactly the setFieldApp
+        // (keyboard.html:6941) flush-then-rebind order this class must
+        // mirror (see onFieldStart's own updated doc).
+        host.field.append("zibblequonk ")
+        repeat(NativeVernacular.VERN_PROMOTE) { engine.onWordFinalised("zibblequonk", " ") }
+        assertTrue(engine.vern.promoted().contains("zibblequonk"))
+
+        // A field/app switch BEFORE the debounce timer would ever fire on
+        // its own — the exact race the finding describes.
+        engine.onFieldStart("com.example.other", /* neverLearn = */ false, false)
+
+        assertTrue("the word learned just before the field switch must survive rebind()",
+            engine.vern.promoted().contains("zibblequonk"))
+    }
+
+    // ── typing-2/item F — the candidate pipeline ──────────────────────────
+
+    @Test
+    fun `candidates for a common prefix come back off the background hook`() {
+        var result: List<String>? = null
+        engine.candidates("th", leadCap = false) { result = it }
+        assertEquals(12, result?.size)
+    }
+
+    @Test
+    fun `candidates re-case the whole list when leadCap is set`() {
+        var result: List<String>? = null
+        engine.candidates("th", leadCap = true) { result = it }
+        assertTrue(result!!.all { it.isEmpty() || it[0].isUpperCase() })
+    }
+
+    @Test
+    fun `an empty prefix returns the REST-state starter list`() {
+        var result: List<String>? = null
+        engine.candidates("", leadCap = false) { result = it }
+        assertTrue(result!!.isNotEmpty())
+        assertTrue(result!!.contains("the"))
+    }
+
+    @Test
+    fun `a promoted word leads the REST-state list once it clears VERN_PROMOTE`() {
+        host.field.append("zibblequonk ")
+        repeat(NativeVernacular.VERN_PROMOTE) { engine.onWordFinalised("zibblequonk", " ") }
+        var result: List<String>? = null
+        engine.candidates("", leadCap = false) { result = it }
+        assertEquals("zibblequonk", result?.first())
+    }
+
+    // ── stage3/item A — auto-pair (AutoPair.autoPairHandle over the engine) ──
+
+    @Test
+    fun `auto-pair inserts a bracket pair and steps the cursor back one`() {
+        host.field.append("foo")
+        val handled = engine.handleAutoPairKey('(', host.field.toString())
+        assertTrue(handled)
+        assertEquals("foo()", host.field.toString())
+        val ops = host.appliedOps.last()
+        assertTrue(ops.any { it is EditOp.Commit && it.text == "()" })
+        assertTrue(ops.any { it is EditOp.MoveCursor && it.by == -1 })
+    }
+
+    @Test
+    fun `auto-pair steps over an existing closer instead of inserting a second one`() {
+        host.field.append("foo(")
+        host.afterCursor = ")"
+        val handled = engine.handleAutoPairKey(')', host.field.toString())
+        assertTrue(handled)
+        assertTrue(host.appliedOps.last().none { it is EditOp.Commit })
+        assertTrue(host.appliedOps.last().any { it is EditOp.MoveCursor && it.by == 1 })
+    }
+
+    @Test
+    fun `auto-pair does not staple a stray pair in front of a live word`() {
+        host.field.append("foo")
+        host.afterCursor = "bar"
+        assertFalse(engine.handleAutoPairKey('(', host.field.toString()))
+        assertTrue(host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `auto-pair is a no-op entirely once auto_pair is off`() {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("t", 0)
+        p.edit().putBoolean("auto_pair", false).apply()
+        engine.applyPrefs(p)
+        assertFalse(engine.handleAutoPairKey('(', ""))
+        assertTrue(host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `auto-pair on a bracket press closes the pending-choice window`() {
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        assertNotNull(engine.pendingChoice)
+        engine.handleAutoPairKey('(', host.field.toString())
+        assertNull(engine.pendingChoice)
+    }
+
+    @Test
+    fun `backspace on an empty auto-paired bracket removes both halves in one batch`() {
+        host.field.append("foo(")
+        host.afterCursor = ")"
+        val handled = engine.onBackspaceIntercept()
+        assertTrue(handled)
+        assertEquals("foo", host.field.toString())
+        val ops = host.appliedOps.last()
+        assertEquals(1, ops.size)
+        val op = ops[0] as EditOp.DeleteAround
+        assertEquals(1, op.before)
+        assertEquals(1, op.after)
+    }
+
+    @Test
+    fun `backspace does nothing special when the pair is not empty`() {
+        host.field.append("foo(bar")
+        host.afterCursor = ")"
+        assertFalse(engine.onBackspaceIntercept())
+    }
+
+    // ── stage3/item B — double-space to period ──────────────────────────
+
+    @Test
+    fun `a  becomes a period after a genuine second space`() {
+        host.field.append("a ")
+        // First press: closing the actual word "a" (a live, non-empty
+        // prefix) -> never eligible for the transform itself; the caller
+        // does the ordinary commit, then tells the engine it happened.
+        assertFalse(engine.onSpaceKey(prefix = "a", tail = ""))
+        engine.onPlainSpaceCommitted("a ")
+        assertEquals("a ", engine.dblSpaceMarkForTest())
+        // Second press, nothing typed since: prefix is still empty, tail
+        // unchanged.
+        val handled = engine.onSpaceKey(prefix = "", tail = "a ")
+        assertTrue(handled)
+        assertEquals("a. ", host.field.toString())
+        assertNull(engine.dblSpaceMarkForTest())
+    }
+
+    @Test
+    fun `a space right after a picked suggestion does not punctuate`() {
+        // The mark was never armed by THIS space press's predecessor (a
+        // suggestion pick never arms it) — a lone space ending in "word "
+        // must not satisfy dsArmed on its own.
+        host.field.append("word ")
+        val handled = engine.onSpaceKey(prefix = "", tail = "word ")
+        assertFalse(handled)
+    }
+
+    @Test
+    fun `a genuine word boundary space never double-spaces even if armed`() {
+        host.field.append("a b ")
+        engine.onPlainSpaceCommitted("a ")
+        // A live prefix means this space is closing an actual word, not a
+        // repeat of the same press.
+        assertFalse(engine.onSpaceKey(prefix = "b", tail = "a "))
+    }
+
+    @Test
+    fun `an intervening backspace disarms the double-space watermark`() {
+        host.field.append("a ")
+        engine.onPlainSpaceCommitted("a ")
+        engine.onOrdinaryBackspace()
+        assertNull(engine.dblSpaceMarkForTest())
+        assertFalse(engine.onSpaceKey(prefix = "", tail = "a "))
+    }
+
+    @Test
+    fun `double-space is off entirely when dblspace_on is false`() {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("t2", 0)
+        p.edit().putBoolean("dblspace_on", false).apply()
+        engine.applyPrefs(p)
+        host.field.append("a ")
+        engine.onPlainSpaceCommitted("a ")
+        assertNull(engine.dblSpaceMarkForTest())
+        assertFalse(engine.onSpaceKey(prefix = "", tail = "a "))
+    }
+
+    // ── stage3/item E — snippets ─────────────────────────────────────────
+
+    @Test
+    fun `applyPrefs with byte-identical dictionary inputs does not re-dirty the dictionary`() {
+        // Regression for applydict-rebuild-every-field: applyPrefs used to
+        // set dictDirty=true unconditionally on EVERY call (i.e. every field
+        // focus), forcing a full Autocorrect.applyDict() rebuild at the next
+        // keystroke of every field, even for prefs byte-identical to the
+        // last read. Only the 7 values applyDict actually consumes should
+        // matter.
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("t_dictdirty", 0)
+        engine.applyPrefs(p)
+        // Consume the initial dirty flag via a real word boundary, exactly
+        // like the first keystroke of a session would.
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        assertFalse("the first applyDict build must have cleared dictDirty",
+            engine.dictDirtyForTest())
+
+        // A second field focus with a pref applyDict does NOT read changed.
+        p.edit().putBoolean("autocorrect_on", false).apply()
+        engine.applyPrefs(p)
+        assertFalse("an unrelated pref change must not re-dirty the dictionary",
+            engine.dictDirtyForTest())
+
+        // A field focus with a pref applyDict DOES read changed must dirty it.
+        p.edit().putBoolean("autocorrect_on", true).putString("no_correct", "teh").apply()
+        engine.applyPrefs(p)
+        assertTrue("a no_correct change must re-dirty the dictionary",
+            engine.dictDirtyForTest())
+    }
+
+    @Test
+    fun `a snippet shortcut expands on space`() {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("t3", 0)
+        p.edit().putString("snippets", "/addr=123 Main St").apply()
+        engine.applyPrefs(p)
+        host.field.append("/addr")
+        val handled = engine.onSpaceKey(prefix = "addr", tail = "/addr")
+        assertTrue(handled)
+        assertEquals("123 Main St ", host.field.toString())
+        assertEquals("action", host.feedbacks.last())
+    }
+
+    @Test
+    fun `a snippet's cursor marker parks the caret mid-expansion`() {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("t4", 0)
+        p.edit().putString("snippets", "/sig=Best,{cursor} Jane").apply()
+        engine.applyPrefs(p)
+        host.field.append("/sig")
+        engine.onSpaceKey(prefix = "sig", tail = "/sig")
+        assertEquals("Best, Jane ", host.field.toString())
+        val ops = host.appliedOps.last()
+        val move = ops.filterIsInstance<EditOp.MoveCursor>().single()
+        assertEquals(-6, move.by)   // " Jane" (5) + the trailing space (1)
+        // The caret now sits INSIDE the expansion — the tail mirror must only
+        // carry what precedes it ("Best,"), not the whole committed string.
+        assertEquals("" to "Best,", host.wordState)
+    }
+
+    // ── stage3/item E — Enter: list-continue / auto-indent ────────────────
+
+    @Test
+    fun `enter continues a bullet list item`() {
+        host.field.append("- item one")
+        assertTrue(engine.onEnterKey())
+        assertEquals("- item one\n- ", host.field.toString())
+    }
+
+    @Test
+    fun `enter on an empty bullet removes the marker instead of continuing`() {
+        host.field.append("- ")
+        assertTrue(engine.onEnterKey())
+        assertEquals("", host.field.toString())
+    }
+
+    @Test
+    fun `enter increments a numbered list marker`() {
+        host.field.append("2. second item")
+        assertTrue(engine.onEnterKey())
+        assertEquals("2. second item\n3. ", host.field.toString())
+    }
+
+    @Test
+    fun `enter carries indentation and adds a level after an opening brace`() {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("t5", 0)
+        p.edit().putBoolean("list_continue", false).apply()   // isolate auto-indent
+        engine.applyPrefs(p)
+        host.field.append("  if (x) {")
+        assertTrue(engine.onEnterKey())
+        assertEquals("  if (x) {\n    ", host.field.toString())
+    }
+
+    @Test
+    fun `enter is a plain no-op for a flush-left line with no list marker`() {
+        host.field.append("hello world")
+        assertFalse(engine.onEnterKey())
+        assertTrue(host.appliedOps.isEmpty())
+    }
+
+    // ── stage3/item F — inline calculator ─────────────────────────────────
+
+    @Test
+    fun `2+2= evaluates to 4`() {
+        host.field.append("2+2=")
+        val handled = engine.onCalcTrigger()
+        assertTrue(handled)
+        assertEquals("4 ", host.field.toString())
+    }
+
+    @Test
+    fun `a longer arithmetic expression respects operator precedence`() {
+        host.field.append("2+3*4=")
+        assertTrue(engine.onCalcTrigger())
+        assertEquals("14 ", host.field.toString())
+    }
+
+    @Test
+    fun `a unit conversion evaluates through tryUnitConvert`() {
+        host.field.append("10 km to mi=")
+        assertTrue(engine.onCalcTrigger())
+        assertTrue(host.field.toString().startsWith("6.21"))
+        assertTrue(host.field.toString().endsWith(" mi "))
+    }
+
+    @Test
+    fun `a non-numeric tail never reaches the evaluator`() {
+        host.field.append("hello world=")
+        assertFalse(engine.onCalcTrigger())
+        assertEquals("hello world=", host.field.toString())
+    }
+
+    @Test
+    fun `inline calc is off entirely when inline_calc is false`() {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("t6", 0)
+        p.edit().putBoolean("inline_calc", false).apply()
+        engine.applyPrefs(p)
+        host.field.append("2+2=")
+        assertFalse(engine.onCalcTrigger())
+    }
+
+    // ── stage3/item C — glide typing ──────────────────────────────────────
+
+    @Test
+    fun `a deliberate glide stroke commits a real word`() {
+        // Single-row a..z fixture, 100 units apart (same idiom GlideDecoderTest
+        // uses) — a straight o->k stroke, both ends real key positions, decoded
+        // against the ENGINE's real shared corpus (not a test fixture list).
+        val centers = LinkedHashMap<Char, GlidePoint>().apply {
+            for (i in 0 until 26) put('a' + i, GlidePoint(i * 100.0, 0.0))
+        }
+        val ox = centers['o']!!.x; val kx = centers['k']!!.x
+        val path = (0..8).map { s -> GlidePoint(ox + (kx - ox) * (s / 8.0), 0.0) }
+        engine.onGlide(listOf("o", "k"), path, centers, 100.0)
+        val committed = host.field.toString()
+        assertTrue("expected a committed word, got '$committed'", committed.isNotEmpty())
+        assertTrue(committed.endsWith(" "))
+        // glide-commit-cap-and-feedback — keyboard.html's own distinct
+        // 'swipe' haptic (commitGlideWord, :14647), not 'suggest' (which
+        // reads as a suggestion-strip tap, not a completed glide).
+        assertEquals("swipe", host.feedbacks.last())
+    }
+
+    @Test
+    fun `a too-short glide stroke is dropped by the view's own gate, never reaching the engine`() {
+        // The engine itself trusts the caller's deliberateness gate (the VIEW
+        // applies it before ever calling onGlide) — this pins that a
+        // single-point/empty stroke handed to the engine anyway degrades to
+        // a safe no-op rather than crashing.
+        engine.onGlide(emptyList(), emptyList(), emptyMap(), 100.0)
+        assertTrue(host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `a glide with shift held capitalises the word even mid-sentence`() {
+        // Regression for glide-commit-cap-and-feedback: keyboard.html:14856
+        // computes `cap` as `shiftOn||capsLock||...` — this engine only had
+        // the field-text half of that OR (WordPrefixRules.sentenceStartArmed),
+        // so tapping SHIFT then gliding mid-sentence used to commit lowercase.
+        host.field.append("hello ")   // mid-sentence: sentenceStartArmed is false here
+        val centers = LinkedHashMap<Char, GlidePoint>().apply {
+            for (i in 0 until 26) put('a' + i, GlidePoint(i * 100.0, 0.0))
+        }
+        val ox = centers['o']!!.x; val kx = centers['k']!!.x
+        val path = (0..8).map { s -> GlidePoint(ox + (kx - ox) * (s / 8.0), 0.0) }
+        engine.onGlide(listOf("o", "k"), path, centers, 100.0, capsOn = true)
+        val committedWord = host.field.toString().removePrefix("hello ").trim()
+        assertTrue("expected a capitalised committed word, got '$committedWord'",
+            committedWord.isNotEmpty() && committedWord[0].isUpperCase())
+    }
+
+    // ── typing-4 — second-language (code-mixing) ────────────────────────────
+    // item E's pure decision step (keyboard.html:7016-7022) — no prefs, no
+    // dictionary I/O, so these run against the companion function directly.
+
+    @Test
+    fun `decideLangSwitch with nothing remembered asks the user to pick a language`() {
+        val d = NativeTypingEngine.decideLangSwitch("off", "")
+        assertNull(d.newLang2)
+        assertEquals("Pick a second language in Clackpad Config", d.flashMessage)
+    }
+
+    @Test
+    fun `decideLangSwitch with a remembered but unnamed code also asks to pick`() {
+        // Defends against a future LANG2_CODES entry with no LANG_NAMES
+        // counterpart — the flash must never read "English + undefined".
+        val d = NativeTypingEngine.decideLangSwitch("off", "xx")
+        assertNull(d.newLang2)
+    }
+
+    @Test
+    fun `decideLangSwitch off with a remembered language switches back on`() {
+        val d = NativeTypingEngine.decideLangSwitch("off", "hi")
+        assertEquals("hi", d.newLang2)
+        assertEquals("Suggestions: English + Hindi", d.flashMessage)
+    }
+
+    @Test
+    fun `decideLangSwitch with a language already live switches it off`() {
+        val d = NativeTypingEngine.decideLangSwitch("es", "hi")
+        assertEquals("off", d.newLang2)
+        assertEquals("Suggestions: English only", d.flashMessage)
+    }
+
+    @Test
+    fun `every LANG2_CODES entry has a LANG_NAMES entry`() {
+        for (code in NativeTypingEngine.LANG2_CODES) {
+            assertNotNull("no LANG_NAMES entry for '$code'", NativeTypingEngine.LANG_NAMES[code])
+            val d = NativeTypingEngine.decideLangSwitch("off", code)
+            assertEquals(code, d.newLang2)
+            assertTrue(d.flashMessage, d.flashMessage.startsWith("Suggestions: English + "))
+        }
+    }
+
+    // item A/B — the dictionary/shield side effects, driven through the real
+    // engine (real bundled `dicts/lang_hi.json`, real Autocorrect instance).
+
+    @Test
+    fun `applyLangSwitch feeds the real hi dictionary into the correction shield and candidates`() {
+        engine.candidates("th", leadCap = false) {}   // force the lazy dict build
+        engine.applyLangSwitch("hi")
+        assertTrue(engine.autocorrect.secondLanguageWords.contains("nahi"))
+        var result: List<String>? = null
+        engine.candidates("na", leadCap = false) { result = it }
+        assertTrue("expected a hi word interleaved for prefix 'na', got $result",
+            result!!.any { it.equals("nahi", ignoreCase = true) || it.equals("nahin", ignoreCase = true) })
+    }
+
+    @Test
+    fun `applyLangSwitch to off clears the shield and the interleave`() {
+        engine.candidates("th", leadCap = false) {}
+        engine.applyLangSwitch("hi")
+        engine.applyLangSwitch("off")
+        assertTrue(engine.autocorrect.secondLanguageWords.isEmpty())
+        var result: List<String>? = null
+        engine.candidates("na", leadCap = false) { result = it }
+        assertTrue(result!!.none { it.equals("nahi", ignoreCase = true) })
+    }
+
+    @Test
+    fun `applyLangSwitch flushes the OLD language's vernacular buckets before the key changes`() {
+        // Learn a word under "en" (the default), THEN switch to "hi" — the
+        // word must survive the round trip back to "en", proving vernFlush()
+        // ran BEFORE vern.lang was reassigned (item E, keyboard.html:7027)
+        // rather than after (which would silently flush it into "hi"'s own
+        // bucket instead).
+        host.field.append("zibblequonk ")
+        repeat(NativeVernacular.VERN_PROMOTE) { engine.onWordFinalised("zibblequonk", " ") }
+        assertTrue(engine.vern.promoted().contains("zibblequonk"))
+
+        engine.applyLangSwitch("hi")
+        assertEquals("hi", engine.vern.lang)
+        // Scoped to the NOW-BOUND "hi" bucket (mirrors vernPromoted()/
+        // vernRebind() exactly) — the "en" word is not expected to show up
+        // here; VernacularStore.promotedWords' read-both union (item D) is
+        // what the Settings screen relies on for cross-language visibility,
+        // not this per-language in-memory view.
+        assertFalse(engine.vern.promoted().contains("zibblequonk"))
+
+        engine.applyLangSwitch("off")
+        assertEquals("en", engine.vern.lang)
+        assertTrue("the word learned under \"en\" must survive the round trip through \"hi\"",
+            engine.vern.promoted().contains("zibblequonk"))
+    }
+
+    // item B's fat-finger gate (keyboard.html:5087) — a word valid in the
+    // active second language must never get a "closest" chip either.
+
+    @Test
+    fun `a lang2 word gets no fat-finger chip even though it would otherwise match one`() {
+        var result: List<String>? = null
+        // Control: "wprd" is a documented AutocorrectTest fixture whose
+        // single adjacent-key slip is "word" — prove the chip fires normally
+        // first, so the assertion below is known to be testing the GATE and
+        // not an accident of the corpus.
+        engine.candidates("wprd", leadCap = false) { result = it }
+        assertTrue("control: fatFingerFix should offer 'word'", result!!.contains("word"))
+
+        engine.autocorrect.secondLanguageWords = setOf("wprd")
+        result = null
+        engine.candidates("wprd", leadCap = false) { result = it }
+        assertFalse("a lang2 word must get no fat-finger chip", result!!.contains("word"))
+    }
+
+    // item B's correction shield (Autocorrect.correctionFor, checked before
+    // this stage's own tests but re-verified here through the ENGINE's own
+    // shared [Autocorrect] instance — proving [onWordFinalised]'s background
+    // dispatch reads the SAME object [applyLangSwitch]/[syncLang2] write to).
+
+    @Test
+    fun `onWordFinalised never corrects a word marked as a lang2 word`() {
+        engine.candidates("th", leadCap = false) {}   // force the lazy dict build once
+        engine.autocorrect.secondLanguageWords = setOf("teh")   // "teh" would otherwise hit TYPO
+        host.field.append("teh ")
+        engine.onWordFinalised("teh", " ")
+        assertEquals("teh ", host.field.toString())
+        assertTrue(host.appliedOps.isEmpty())
+    }
+}

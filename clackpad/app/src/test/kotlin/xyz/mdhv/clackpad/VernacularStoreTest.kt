@@ -132,6 +132,59 @@ class VernacularStoreTest {
         assertEquals("I said different different things", out)
     }
 
+    // ── typing-2/item E — bucket/putBucket/pairBucket/putPairBucket/promotedWords ──
+
+    @Test
+    fun `bucket admits only VERN_RE-valid keys with a positive count, clamped to 999`() {
+        val s = store("""{"en":{"different":5,"BAD":2,"x1":3,"a":1,"way too long a word to be a real one wwwwwwwwwwwwww":1,"huge":5000,"zero":0}}""")
+        val m = VernacularStore.bucket(s, "en")
+        assertEquals(mapOf("different" to 5, "huge" to 999), m)
+    }
+
+    @Test
+    fun `putBucket writes a map back and deletes the key when empty`() {
+        val s = store("{}")
+        VernacularStore.putBucket(s, "en", mapOf("foo" to 2))
+        assertEquals(2, s.getJSONObject("en").getInt("foo"))
+        VernacularStore.putBucket(s, "en", emptyMap())
+        assertFalse(s.has("en"))
+    }
+
+    @Test
+    fun `pairBucket only admits well-formed two-word keys, both halves VERN_RE-valid`() {
+        val s = store(
+            """{"_pairs":{"en":{"different different":5,"a b c":3,"BAD! word":2,"x":1,"ok pair":0}}}"""
+        )
+        assertEquals(mapOf("different different" to 5), VernacularStore.pairBucket(s, "en"))
+    }
+
+    @Test
+    fun `putPairBucket writes into _pairs and deletes the key when empty, creating _pairs if absent`() {
+        val s = store("{}")
+        VernacularStore.putPairBucket(s, "en", mapOf("a b" to 4))
+        assertEquals(4, s.getJSONObject("_pairs").getJSONObject("en").getInt("a b"))
+        VernacularStore.putPairBucket(s, "en", emptyMap())
+        assertFalse(s.getJSONObject("_pairs").has("en"))
+    }
+
+    @Test
+    fun `promotedWords unions every language-wide bucket so toggling lang2 never drops a word`() {
+        // "hola" was learned under "es" (say, while lang2 was on); switching
+        // lang2 off makes vernLang() "en" again — promotedWords must still
+        // surface it rather than making it vanish from suggestions/shield.
+        val s = store("""{"en":{"clackpad":5},"es":{"hola":4}}""")
+        val out = VernacularStore.promotedWords(s, "en", "")
+        assertTrue(out.contains("clackpad"))
+        assertTrue(out.contains("hola"))
+    }
+
+    @Test
+    fun `promotedWords weights this app's own usage x3 and drops anything below threshold`() {
+        val s = store("""{"en":{"foo":3,"bar":2},"en@com.app":{"foo":1}}""")
+        val out = VernacularStore.promotedWords(s, "en", "com.app", threshold = 3)
+        assertEquals(listOf("foo"), out)   // "bar" below threshold(3), excluded entirely
+    }
+
     @Test
     fun `save then load round-trips through real SharedPreferences`() {
         val ctx = RuntimeEnvironment.getApplication()

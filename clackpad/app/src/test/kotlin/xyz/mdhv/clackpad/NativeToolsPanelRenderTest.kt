@@ -97,7 +97,6 @@ class NativeToolsPanelRenderTest {
         override fun setFloatPreset(i: Int) {}
         override fun setOneHand(mult: Int, side: String) {}
         override fun setDictLang(v: String) {}
-        override fun dictLang(): String = "en"
         override fun lastLang2(): String = ""
         override fun setLang2(v: String) {}
         override val capabilities: ToolsCapabilities = caps

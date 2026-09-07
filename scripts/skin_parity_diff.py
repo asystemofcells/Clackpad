@@ -474,12 +474,32 @@ def process_stem(root: Path, stem: str, pass_thr: float, flag_thr: float, out_di
             worst_mean = r["mean"]
             worst_region = name
 
+    # item3-k: "zero FLAG regions at threshold 14.0" let a stem with a dozen
+    # regions scoring 10-13 (real, visible residuals — NEAR, not PASS) call
+    # itself clean. Tally every region AND its legend/legend_masked sub-score
+    # (dotted names, e.g. "bksp.legend") that misses the PASS threshold, so
+    # the acceptance bar downstream (see run()'s own doc) is "zero regions
+    # above PASS, or an explicit exception" — not "zero regions above FLAG".
+    near_regions: list[str] = []
+    flag_regions: list[str] = []
+    for name, r in region_report.items():
+        for sub_name, sub in ((name, r), (f"{name}.legend_masked", r.get("legend_masked")), (f"{name}.legend", r.get("legend"))):
+            if sub is None:
+                continue
+            v = sub.get("verdict") if isinstance(sub, dict) else None
+            if v == "NEAR":
+                near_regions.append(sub_name)
+            elif v == "FLAG":
+                flag_regions.append(sub_name)
+
     return {
         "stem": stem,
         "global": global_stats,
         "regions": region_report,
         "worst_region": worst_region,
         "worst_mean": worst_mean,
+        "near_regions": near_regions,
+        "flag_regions": flag_regions,
     }
 
 
@@ -573,8 +593,18 @@ def run(root: Path, only: "list[str] | None", pass_thr: float, flag_thr: float, 
         if result is None:
             continue
         per_stem_results.append(result)
+        # item3-k: print the NEAR/FLAG region TALLY per stem, not a blended
+        # global mean — a stem can average PASS while still carrying a real,
+        # visible per-region residual a global number would hide (see this
+        # function's own doc for the exact "10-13 mean, 20/26 boards" case
+        # that motivated this).
         print(f"  global mean={result['global']['mean']:.2f} verdict={result['global']['verdict']} "
-              f"worst_region={result['worst_region']} ({result['worst_mean']:.2f})")
+              f"worst_region={result['worst_region']} ({result['worst_mean']:.2f}) "
+              f"near={len(result['near_regions'])} flag={len(result['flag_regions'])}")
+        if result["flag_regions"]:
+            print(f"    FLAG: {', '.join(result['flag_regions'])}")
+        if result["near_regions"]:
+            print(f"    NEAR: {', '.join(result['near_regions'])}")
 
     build_index(root, compare_dir, per_stem_results, native_dir)
 
@@ -582,18 +612,29 @@ def run(root: Path, only: "list[str] | None", pass_thr: float, flag_thr: float, 
         sum(r["global"]["mean"] for r in per_stem_results) / len(per_stem_results)
         if per_stem_results else 0.0
     )
+    total_near = sum(len(r["near_regions"]) for r in per_stem_results)
+    total_flag = sum(len(r["flag_regions"]) for r in per_stem_results)
     report = {
         "root": str(root),
         "native_dir": nat_label,
         "pass_threshold": pass_thr,
         "flag_threshold": flag_thr,
         "global_mean": global_mean_all,
+        # item3-k: the acceptance bar is "zero regions above pass_threshold
+        # (6.0), or an explicit, justified exception list" — NOT "zero
+        # regions above flag_threshold". These two counts are what that bar
+        # actually checks; global_mean above is kept only for trend-watching,
+        # never as the pass/fail signal.
+        "total_near_regions": total_near,
+        "total_flag_regions": total_flag,
         "stems": {
             r["stem"]: {
                 "global": r["global"],
                 "regions": r["regions"],
                 "worst_region": r["worst_region"],
                 "worst_mean": r["worst_mean"],
+                "near_regions": r["near_regions"],
+                "flag_regions": r["flag_regions"],
             }
             for r in per_stem_results
         },
@@ -602,10 +643,21 @@ def run(root: Path, only: "list[str] | None", pass_thr: float, flag_thr: float, 
     print(f"\nwrote {report_path}")
     print(f"wrote {compare_dir / 'INDEX.png'} and INDEX.md")
 
-    flagged = [r["stem"] for r in per_stem_results if r["global"]["verdict"] == "FLAG"]
-    if flagged:
-        print(f"\nFLAGGED stems ({len(flagged)}): {', '.join(flagged)}")
-    return 0
+    # item3-k acceptance bar: zero regions above pass_threshold, full stop —
+    # a stem whose GLOBAL mean is PASS can still carry FLAG/NEAR regions (see
+    # this file's own note on the old "flagged stems" line only checking the
+    # blended global verdict, which is exactly the gap that let 20/26 boards'
+    # bksp region sit at 9-11 unnoticed). List every stem carrying a FLAG or
+    # NEAR region explicitly, per the task's own verify step.
+    flag_stems = sorted({r["stem"] for r in per_stem_results if r["flag_regions"]})
+    near_stems = sorted({r["stem"] for r in per_stem_results if r["near_regions"]})
+    print(f"\ntotal FLAG regions: {total_flag}  (stems: {len(flag_stems)})")
+    if flag_stems:
+        print(f"  FLAG stems: {', '.join(flag_stems)}")
+    print(f"total NEAR regions: {total_near}  (stems: {len(near_stems)})")
+    if near_stems:
+        print(f"  NEAR stems: {', '.join(near_stems)}")
+    return 1 if total_flag else 0
 
 
 # ── self-test ────────────────────────────────────────────────────────────────

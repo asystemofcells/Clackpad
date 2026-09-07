@@ -58,6 +58,23 @@ input[type=file]{display:none}
 .hero{padding:22px 0 6px}
 .hero h1{font-size:22px;margin:0 0 6px;font-weight:800}
 .hero p{color:var(--sub);margin:0;font-size:14px;line-height:1.55;max-width:760px}
+
+/* item10-k — same honesty banner as studio.html's preview pane, reworded:
+   this page has no live preview to mislabel, but it shares Studio's export
+   schema and the same "which engine actually reads this" question, so the
+   same disclosure belongs here too. */
+.engine-banner{
+  max-width:760px; box-sizing:border-box; font-size:12px; line-height:1.55; margin:14px 0 0;
+  background:rgba(255,164,61,.10); border:1px solid rgba(255,164,61,.38); border-radius:11px;
+  padding:10px 14px; color:var(--text);
+}
+.engine-banner strong.eb-head{ color:#ffb35e; }
+.engine-banner .eb-gaps{ margin-top:6px; color:var(--sub); }
+.badge-native-gap{
+  display:inline-block; font-size:10px; font-weight:700; letter-spacing:.2px;
+  background:rgba(255,107,122,.16); color:#ff8b96; border:1px solid rgba(255,107,122,.4);
+  border-radius:5px; padding:1px 5px; margin:0 2px; white-space:nowrap;
+}
 .status{
   margin-top:12px;font-size:12.5px;color:var(--sub);display:flex;align-items:center;gap:8px;min-height:18px;
 }
@@ -195,6 +212,26 @@ footer code{background:var(--panel2);padding:1px 6px;border-radius:5px;font-size
       Clackpad&rsquo;s Settings&nbsp;&rarr;&nbsp;Backup&nbsp;&amp;&nbsp;Restore&nbsp;&rarr;&nbsp;<em>Load configuration from file</em> to apply it.
       Profiles are saved privately in this browser only &mdash; nothing is uploaded anywhere.
     </p>
+    <!-- item10-k — see studio.html's matching banner for the full context
+         (native_keyboard defaults true, KbConfig.kt:17). This page has no
+         live preview to mislabel, but the same "which engine reads this"
+         question applies to every setting below, so the disclosure belongs
+         here too, not just on Studio's WYSIWYG twin. -->
+    <div class="engine-banner" role="note">
+      <strong class="eb-head">Which keyboard engine does this actually drive?</strong>
+      Since Wave&nbsp;F, Clackpad renders with a native (WebView-free) engine by default
+      (<code>native_keyboard</code> defaults to <code>true</code>); <code>keyboard.html</code>, the WebView renderer Studio's
+      live preview boots, is kept only as a one-release fallback. This page has no visual preview either way &mdash; but
+      every layout, skin, keycap/legend, lighting, chin and cursor setting below applies to the native engine too, from
+      the same saved preference.
+      <div class="eb-gaps">
+        One exception: on <span class="badge-native-gap">Horizontal Swipe</span>, the native engine only ever
+        captures the Glide-type option &mdash; setting it to Wipe to delete has no effect while the native engine is
+        active (Glide-type itself works, and Off works by simply not gliding). This list must be re-verified by grep
+        whenever the native engine gains behavior &mdash; "Auto-close brackets" used to be listed here too and was
+        removed once auto_pair was actually wired up.
+      </div>
+    </div>
     <div class="status" id="status"></div>
   </div>
 

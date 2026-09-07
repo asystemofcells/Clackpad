@@ -31,6 +31,7 @@ object ToolsTabs {
         if (registered) return
         ToolsTabClip.register()
         ToolsTabSymbols.register()
+        ToolsTabEmoji.register()
         ToolsTabTransform.register()
         ToolsTabPwGen.register()
         ToolsTabStickers.register()
@@ -70,9 +71,18 @@ object ToolsTabs {
      *  `hand`) plus the two tokens the panel's own NAV_TABS gate in rather
      *  than the function row (`recover`, `float`) — both reachable via the
      *  nav bar once the panel is already open, and worth mapping here too so
-     *  a caller has one lookup table for every such token, not two. */
+     *  a caller has one lookup table for every such token, not two.
+     *
+     *  item4-c — "emoji" is added here even though it names no `NAV_TABS`
+     *  entry in keyboard.html at all (see [ToolsTabEmoji]'s own class doc for
+     *  why): the function-row emoji key's `onToken("emoji")` used to have no
+     *  match in this map and fell through to
+     *  `HorizKeebService.nativeComingSoon()` on every tap — this entry is the
+     *  fix, opening [ToolsTabEmoji] exactly like every other token here
+     *  already opens its own tab. */
     private val TOKEN_TO_TAB: Map<String, String> = mapOf(
         "clip" to ToolsTabClip.ID,
+        "emoji" to ToolsTabEmoji.ID,
         "gif" to ToolsTabGif.ID,
         "ai" to ToolsTabAi.ID,
         "xform" to ToolsTabTransform.ID,

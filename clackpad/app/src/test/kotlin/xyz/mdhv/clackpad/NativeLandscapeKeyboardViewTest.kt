@@ -120,4 +120,27 @@ class NativeLandscapeKeyboardViewTest {
 
         assertEquals(listOf("teh" to " "), listener.finalisedWords)
     }
+
+    /** landport-enter-no-boundary: a word closed by ENTER must hit the same
+     *  onWordFinalised boundary a space/punctuation breaker does — portrait's
+     *  own ENTER branch already does this (NativeKeyboardView.kt:2590); this
+     *  pins landport's twin, which previously dropped the call entirely. */
+    @Test
+    fun `ENTER fires onWordFinalised for the word it closes`() {
+        val (view, listener) = buildView()
+        "teh".forEach { view.commitForTest(it.toString(), false) }
+        view.fireEnterForTest()
+
+        assertEquals(listOf("teh" to "\n"), listener.finalisedWords)
+    }
+
+    /** ENTER with no word mid-flight (prefix already empty) must not fire a
+     *  spurious empty-word boundary. */
+    @Test
+    fun `ENTER with nothing typed does not fire onWordFinalised`() {
+        val (view, listener) = buildView()
+        view.fireEnterForTest()
+
+        assertTrue(listener.finalisedWords.isEmpty())
+    }
 }

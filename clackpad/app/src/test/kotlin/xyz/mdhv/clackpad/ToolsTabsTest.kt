@@ -26,6 +26,9 @@ class ToolsTabsTest {
         assertEquals(ToolsTabPwGen.ID, ToolsTabs.tabForToken("pwgen"))
         assertEquals(ToolsTabDefine.ID, ToolsTabs.tabForToken("define"))
         assertEquals(ToolsTabHand.ID, ToolsTabs.tabForToken("hand"))
+        // item4-c — the function-row emoji key's onToken("emoji") now opens
+        // ToolsTabEmoji directly (see ToolsTabs.kt's own doc on this entry).
+        assertEquals(ToolsTabEmoji.ID, ToolsTabs.tabForToken("emoji"))
     }
 
     @Test
@@ -44,7 +47,6 @@ class ToolsTabsTest {
 
     @Test
     fun `an unrecognised token resolves to null`() {
-        assertNull(ToolsTabs.tabForToken("emoji"))
         assertNull(ToolsTabs.tabForToken(""))
         assertNull(ToolsTabs.tabForToken("sym"))       // reachable only via panel nav, not a function-row token
         assertNull(ToolsTabs.tabForToken("stickeredit")) // reachable only via ToolsTabEnv.switchTab, not a token

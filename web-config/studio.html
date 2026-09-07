@@ -146,6 +146,21 @@ input[type=range]::-moz-range-thumb{
 }
 #kbPreview{ width:100%; height:100%; border:0; display:block; background:#000; }
 .preview-hint{font-size:11.5px;color:var(--sub);text-align:center;line-height:1.5}
+
+/* item10-k — the honesty banner. Amber, not red/error-colored: this is a
+   documented fact about what's being previewed, not something broken. */
+.engine-banner{
+  width:100%; box-sizing:border-box; text-align:left; font-size:11.5px; line-height:1.55;
+  background:rgba(255,164,61,.10); border:1px solid rgba(255,164,61,.38); border-radius:11px;
+  padding:10px 12px; color:var(--text);
+}
+.engine-banner strong.eb-head{ color:#ffb35e; font-size:12px; }
+.engine-banner .eb-gaps{ margin-top:6px; color:var(--sub); }
+.badge-native-gap{
+  display:inline-block; font-size:10px; font-weight:700; letter-spacing:.2px;
+  background:rgba(255,107,122,.16); color:#ff8b96; border:1px solid rgba(255,107,122,.4);
+  border-radius:5px; padding:1px 5px; margin:0 2px; white-space:nowrap;
+}
 .preview-loading{
   position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
   color:var(--sub); font-size:12.5px; background:#000; transition:opacity .2s;
@@ -293,7 +308,43 @@ input[type=range]::-moz-range-thumb{
         <iframe id="kbPreview" title="Live Clackpad preview"></iframe>
         <div class="preview-loading" id="previewLoading">Loading live keyboard&hellip;</div>
       </div>
-      <p class="preview-hint">This is the real Clackpad keyboard (<code>keyboard.html</code>), rendered live and driven by <code>applyConfig()</code> &mdash; every change on the right updates it instantly.</p>
+      <p class="preview-hint">Left pane driven live by <code>applyConfig()</code> &mdash; every change on the right updates it instantly.</p>
+      <!-- item10-k — Studio's honesty banner. keyboard.html is Clackpad's
+           LEGACY WebView renderer, kept only as a one-release fallback
+           (native_keyboard defaults to true, KbConfig.kt:17) — since Wave F
+           the installed app renders with a SEPARATE native (WebView-free)
+           engine by default, and this preview cannot show that engine (it
+           has no DOM/CSS to drive; see STUDIO.md's "Native-engine parity"
+           section for the real fix, a shared Kotlin/JS geometry module
+           drawn on a <canvas>). Every layout/skin/effects pref on the right
+           DOES drive both engines identically (same SharedPreferences keys,
+           read by the same Kotlin code that resolves the native painters) —
+           except the ONE exception named below.
+
+           studio-banner-stale-exceptions — this list must be RE-DERIVED
+           against the current tree, not restated from memory: grep the
+           native engine's call sites for the pref key before claiming it
+           has no effect. "Auto-close brackets" (auto_pair) used to be
+           listed here too; it is fully wired now (NativeTypingEngine.kt
+           reads auto_pair, calls AutoPair.autoPairHandle, reached from
+           NativeKeyboardView's onAutoPairKey via HorizKeebService) and was
+           removed from this banner as soon as that landed — an unverified
+           restatement of this list is worse than no banner at all, since
+           its whole purpose is honesty. -->
+      <div class="engine-banner" role="note">
+        <strong class="eb-head">Heads up &mdash; this previews the legacy engine, not the one most users run.</strong>
+        This live pane boots <code>keyboard.html</code>, Clackpad's WebView-based renderer. Since Wave&nbsp;F the installed
+        app draws with a separate <strong>native</strong> (WebView-free) engine by default
+        (<code>native_keyboard</code> defaults to <code>true</code>) &mdash; this iframe can't show that engine, because it
+        has no DOM for the preview to drive.
+        <div class="eb-gaps">
+          Every layout, skin, keycap/legend, lighting, chin and cursor setting on the right applies to the native engine
+          too, from the same saved preference. One value is not yet applied there: on
+          <span class="badge-native-gap">Horizontal Swipe</span>, the native engine only ever captures the
+          <strong>Glide-type</strong> option &mdash; setting it to <strong>Wipe to delete</strong> has no effect on a
+          device running the native engine (Glide-type itself works, and Off works by simply not gliding).
+        </div>
+      </div>
       <div id="activeProfileLabel" style="font-size:12.5px;font-weight:700;color:var(--sub)"></div>
     </div>
 

@@ -50,16 +50,33 @@ const FIXED_CFG = {
   colorway: 'black',
 };
 
-// ── the 8 combos the task asked for ─────────────────────────────────────
+// ── the 8 combos the task asked for, PLUS item3-k's "extend the covered
+// matrix at least to pressed states and landscape": jelly was ported (see
+// NativeLandscapeKeyboardView's own candy/jelly deck-fill work) but never
+// added to this reference matrix — every candy/jelly/holo key-style variant
+// this task's owner asked landport_ref.mjs to cover for verification now has
+// its own combo (console_jelly_pad alongside the existing candy/holo ones,
+// plus a jelly linear combo mirroring linear_candy_pad's own coverage). ──
 const combos = [
   { name: 'console_soft_pad', cfg: { landLayout: 'console', landSplit: 1.0, keyStyle: 'soft', portCursor: 'pad' } },
   { name: 'console_candy_pad', cfg: { landLayout: 'console', landSplit: 1.0, keyStyle: 'candy', portCursor: 'pad' } },
+  { name: 'console_jelly_pad', cfg: { landLayout: 'console', landSplit: 1.0, keyStyle: 'jelly', portCursor: 'pad' } },
   { name: 'console_holo_pad', cfg: { landLayout: 'console', landSplit: 1.0, keyStyle: 'holo', portCursor: 'pad' } },
   { name: 'console_soft_orb', cfg: { landLayout: 'console', landSplit: 1.0, keyStyle: 'soft', portCursor: 'orb' } },
   { name: 'console_split07_soft_pad', cfg: { landLayout: 'console', landSplit: 0.7, keyStyle: 'soft', portCursor: 'pad' } },
   { name: 'console_split13_soft_pad', cfg: { landLayout: 'console', landSplit: 1.3, keyStyle: 'soft', portCursor: 'pad' } },
   { name: 'linear_soft_pad', cfg: { landLayout: 'linear', landSplit: 1.0, keyStyle: 'soft', portCursor: 'pad' } },
   { name: 'linear_candy_pad', cfg: { landLayout: 'linear', landSplit: 1.0, keyStyle: 'candy', portCursor: 'pad' } },
+  { name: 'linear_jelly_pad', cfg: { landLayout: 'linear', landSplit: 1.0, keyStyle: 'jelly', portCursor: 'pad' } },
+  // landport-harness-black-only — every combo above hardcodes (via
+  // FIXED_CFG) `colorway: 'black'`, under which candyJellyDeckFill()
+  // collapses to a flat #000 fill and NativeTrackpad's own black early-return
+  // short-circuits too — so the non-black `--key-tint` layering candy/jelly's
+  // OWN CSS rules apply (1039-1044/1101-1105) was never exercised by this
+  // harness at all, and a clean diff score under black is evidence only that
+  // #000 equals #000. These two add a non-black colourway for both styles.
+  { name: 'console_candy_pad_violet', cfg: { landLayout: 'console', landSplit: 1.0, keyStyle: 'candy', portCursor: 'pad', colorway: 'violet' } },
+  { name: 'console_jelly_pad_violet', cfg: { landLayout: 'console', landSplit: 1.0, keyStyle: 'jelly', portCursor: 'pad', colorway: 'violet' } },
 ];
 
 async function main() {
@@ -121,6 +138,13 @@ async function main() {
         const el = document.querySelector(sel);
         return el ? rel(el.getBoundingClientRect()) : null;
       };
+      // item3-k: a plain LETTER key (no `.fn`/`.spc`/`.cpenter` suffix — see
+      // mkLPKey's own className build) plus the space bar, so the diff side
+      // can score candy/jelly's own per-key deck-fill/legend work region by
+      // region instead of only the whole-board mean this manifest used to
+      // carry alone.
+      const letterEl = document.querySelector('.lport-key:not(.fn):not(.spc):not(.cpenter)');
+      const spaceEl = document.querySelector('.lport-key.spc');
       return {
         cvPx: { w: Math.round(cvRect.width), h: Math.round(cvRect.height) },
         tpad: rectOf('.lport-tpad') || rectOf('.lport-tball'),
@@ -129,6 +153,8 @@ async function main() {
         ctrl: rectOf('.lport-alt'),
         clickbox: rectOf('.lport-clickbox'),
         center: rectOf('.lport-center'),
+        letter: letterEl ? rel(letterEl.getBoundingClientRect()) : null,
+        space: spaceEl ? rel(spaceEl.getBoundingClientRect()) : null,
         keyCount: document.querySelectorAll('.lport-key').length,
       };
     });
@@ -138,11 +164,39 @@ async function main() {
     await cv.screenshot({ path });
     console.log(`[${combo.name}] ${JSON.stringify(rects)}`);
     results.push({ name: combo.name, ok: true, rects, png: path });
+
+    // item3-k: "extend the covered matrix at least to pressed states" — press
+    // the same LETTER key `rects.letter` just measured (`.pressed`, the same
+    // class setPress()/fire() add — see keyboard.html's own mkLPKey `pressed`
+    // handling) and re-screenshot, mirroring skin_parity_ref.mjs's own P1
+    // pressed-variant capture (see that script's own comment for why this is
+    // the load-bearing state candy/jelly's pressed-dim math needs verified
+    // against, not just the resting frame every combo above already covers).
+    const pressedOk = await page.evaluate(() => {
+      const letterEl = document.querySelector('.lport-key:not(.fn):not(.spc):not(.cpenter)');
+      if (!letterEl) return false;
+      letterEl.classList.add('pressed');
+      return true;
+    });
+    if (pressedOk) {
+      await page.waitForTimeout(60);
+      const pressedPath = join(OUT_DIR, `${combo.name}__pressed.png`);
+      await cv.screenshot({ path: pressedPath });
+      results.push({ name: `${combo.name}__pressed`, ok: true, rects, png: pressedPath });
+      await page.evaluate(() => {
+        const el = document.querySelector('.lport-key.pressed');
+        if (el) el.classList.remove('pressed');
+      });
+    }
   }
 
   writeFileSync(join(OUT_DIR, '_manifest.json'), JSON.stringify(results, null, 2));
   await browser.close();
-  console.log(`\nWrote ${results.filter((r) => r.ok).length}/${combos.length} boards to ${OUT_DIR}`);
+  // `results` now holds each combo's resting board PLUS (when a letter key
+  // was found) its own `__pressed` entry — report against `results.length`
+  // itself, not `combos.length`, so this line stays accurate now that it's
+  // no longer a strict 1:1 combo:board mapping (item3-k pressed-state add).
+  console.log(`\nWrote ${results.filter((r) => r.ok).length}/${results.length} boards to ${OUT_DIR}`);
 }
 
 await main();

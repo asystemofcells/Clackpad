@@ -938,6 +938,107 @@ class HorizKeebService : InputMethodService() {
         sendKey(ic, if (direction >= 0) KeyEvent.KEYCODE_PAGE_DOWN else KeyEvent.KEYCODE_PAGE_UP)
     }
 
+    // ── item7-e — extracted out of AndroidBridge.selectLine/selectParagraph/
+    // deleteWord/deleteLine/keyCombo(letter-resolution)/clipHistory so the
+    // native edit overlay's Select/Delete/Clipboard/Recent-clips rows drive
+    // the SAME code the WebView path's bridge methods wrap, one implementation
+    // each — see those AndroidBridge methods' own (unchanged) docs for the
+    // full "why" behind each algorithm. ──────────────────────────────────
+
+    /** Shared body of `AndroidBridge.selectLine` — see that method's doc. */
+    private fun hostSelectLine() {
+        val ic = currentInputConnection ?: return
+        val b = lineBounds(ic) ?: return
+        if (!b.foundStart && !b.foundEnd && b.sawStart && b.sawEnd) {
+            ic.performContextMenuAction(android.R.id.selectAll)
+            return
+        }
+        val ls = clampNav(b.toStart); val le = clampNav(b.toEnd)
+        if (ls == 0 && le == 0) return
+        repeat(ls) { sendKey(ic, KeyEvent.KEYCODE_DPAD_LEFT) }
+        val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+        repeat(ls + le) { sendKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT, shift) }
+    }
+
+    /** Shared body of `AndroidBridge.selectParagraph` — see that method's doc. */
+    private fun hostSelectParagraph() {
+        val ic = currentInputConnection ?: return
+        val b = paragraphBounds(ic) ?: return
+        if (!b.foundStart && !b.foundEnd && b.sawStart && b.sawEnd) {
+            ic.performContextMenuAction(android.R.id.selectAll)
+            return
+        }
+        val ls = clampNav(b.toStart); val le = clampNav(b.toEnd)
+        if (ls == 0 && le == 0) return
+        repeat(ls) { sendKey(ic, KeyEvent.KEYCODE_DPAD_LEFT) }
+        val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+        repeat(ls + le) { sendKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT, shift) }
+    }
+
+    /** Shared body of `AndroidBridge.deleteWord` — see that method's doc. */
+    private fun hostDeleteWord(direction: Int) {
+        val ic = currentInputConnection ?: return
+        if (direction < 0) {
+            val before = ic.getTextBeforeCursor(300, 0)?.toString() ?: return
+            var i = before.length
+            while (i > 0 && before[i - 1].isWhitespace()) i--
+            while (i > 0 && isWordChar(before[i - 1])) i--
+            val delLen = before.length - i
+            if (delLen > 0) ic.deleteSurroundingText(delLen, 0)
+            else if (before.isNotEmpty()) ic.deleteSurroundingText(1, 0)
+            noteBackwardLoss(if (delLen > 0) delLen else if (before.isNotEmpty()) 1 else 0)
+        } else {
+            val after = ic.getTextAfterCursor(300, 0)?.toString() ?: return
+            var i = 0
+            while (i < after.length && after[i].isWhitespace()) i++
+            while (i < after.length && isWordChar(after[i])) i++
+            if (i > 0) ic.deleteSurroundingText(0, i)
+            else if (after.isNotEmpty()) ic.deleteSurroundingText(0, 1)
+        }
+    }
+
+    /** Shared body of `AndroidBridge.deleteLine` — see that method's doc. */
+    private fun hostDeleteLine() {
+        val ic = currentInputConnection ?: return
+        val b = lineBounds(ic) ?: return
+        if (b.toStart == 0 && b.toEnd == 0) return
+        ic.deleteSurroundingText(b.toStart, b.toEnd)
+        noteBackwardLoss(b.toStart)
+    }
+
+    /**
+     * Resolve+perform a Ctrl+<letter> command (copy/paste/cut/select-all/undo/
+     * redo) BY LETTER, honouring the user's Ctrl Key Combos remap exactly like
+     * `AndroidBridge.keyCombo` does — but executed via [performCtrlAction]
+     * (no cut-undo pill, no smart-paste preview: both are WebView-only JS-side
+     * UI that `AndroidBridge.keyCombo` remains the sole owner of, per
+     * [performCtrlAction]'s own doc). Used by the native gesture dispatcher's
+     * Ctrl-combo token (nativeListener.onCtrlCombo) and the edit overlay's
+     * Clipboard row (Copy/Cut/Paste/Undo/Redo — keyboard.html's own actRow
+     * routes those five buttons through `bridge.keyCombo(ch)` too, so a
+     * user's letter remap applies here exactly like it does on the Ctrl key).
+     */
+    private fun hostKeyCombo(ch: String) {
+        val c = ch.lowercase().firstOrNull() ?: return
+        val action = runCatching {
+            org.json.JSONObject(prefs().getString("ctrl_combos", "") ?: "")
+                .optString(c.toString(), "")
+        }.getOrDefault("").ifEmpty {
+            when (c) {
+                'a' -> "selectall"; 'c' -> "copy"; 'v' -> "paste"
+                'x' -> "cut"; 'z' -> "undo"; 'y' -> "redo"
+                else -> return
+            }
+        }
+        performCtrlAction(action)
+    }
+
+    /** Shared body of `AndroidBridge.clipHistory`/[ToolsHost.clipHistory],
+     *  under the `host*` name so the edit overlay's Recent-clips row sits
+     *  beside [hostSelectWord]/[hostSelectAll]/[hostMoveCursorLine]/
+     *  [hostPageScroll] rather than reaching past them for [doClipHistory]. */
+    private fun hostClipHistory(): String = doClipHistory()
+
     private fun hostPadClick(secondary: Boolean) {
         ShizukuMouseController.click(secondary)
     }
@@ -1013,12 +1114,62 @@ class HorizKeebService : InputMethodService() {
         when (action) {
             "undo", "redo", "copy", "paste", "cut", "selectall" -> performCtrlAction(action)
             "hidekb" -> hostHideKeyboard()
-            "emoji", "tools" -> nativeComingSoon()
+            // item4-c — a gesture bound to "Open emoji" used to toast
+            // "coming soon" unconditionally; it now opens the same native
+            // Emoji tab a plain tap on the function-row emoji key opens
+            // (handleNativeToolsToken already knows that token).
+            "emoji" -> handleNativeToolsToken("emoji")
+            "tools" -> nativeComingSoon()
             // Space-pull's two non-punctuation outcomes route through this
             // same "named action" channel — see NativeKeyboardListener.onGesture's
-            // doc. "toggle_second_lang" is still an honest "coming soon" (item5-f):
-            // the ported NativeSuggest engine has no second-language concept yet.
-            "toggle_second_lang" -> nativeComingSoon()
+            // doc. typing-4/item E — real port of langSwitch (keyboard.html:
+            // 7016-7037): the decision itself is pure (NativeTypingEngine.
+            // decideLangSwitch), so it runs right here on the main thread;
+            // everything past "yes, switch" — flushing the OLD language's
+            // vernacular buckets, loading the new dictionary, rebinding,
+            // applyDict() — is dictionary work and goes to the background
+            // executor, same discipline as every other engine mutation.
+            "toggle_second_lang" -> {
+                val p = prefs()
+                val decision = NativeTypingEngine.decideLangSwitch(
+                    p.getString("lang2", "off") ?: "off",
+                    p.getString("lang2_last", "") ?: "",
+                )
+                val target = decision.newLang2
+                if (target == null) {
+                    // 7022 — nothing to switch to; no pref write, no vibrate,
+                    // no dictionary work, matching the JS's own early return.
+                    flashOrToastOnActiveBoard(decision.flashMessage)
+                } else {
+                    // doSetLang2 does the JS's own `CFG._lastLang2=cur`
+                    // bookkeeping on the way OUT of a language (its own
+                    // `cur!='off'&&v=='off'` branch) — no need to duplicate
+                    // that here.
+                    doSetLang2(target)
+                    runCatching {
+                        nativeSuggestExecutor().execute {
+                            engine().applyLangSwitch(target)
+                            handler.post {
+                                // Re-seed BOTH boards' theme/config mirror —
+                                // the only public seam that recomputes
+                                // spaceLangPillText (item5-e's "EN·<CODE>"
+                                // glyph) — without touching onFieldStart(),
+                                // which would reset the in-progress word.
+                                val glowOverride = resolveGlowOverride()
+                                nativeView?.applyPrefs(p, glowOverride)
+                                nativeLandscapeView?.applyPrefs(p, glowOverride)
+                                doVibrate("action")
+                                flashOrToastOnActiveBoard(decision.flashMessage)
+                                // refreshSugg() (7037) — re-run candidates for
+                                // whatever prefix is live right now so a
+                                // mid-word switch shows lang2 interleave
+                                // immediately, not only on the next keystroke.
+                                nativeListener.onPrefixChanged(activeBoardCurrentPrefix())
+                            }
+                        }
+                    }
+                }
+            }
             // item5-c — pause/resume vernacular LEARNING in the app currently
             // focused. Real toggle over VernacularStore's shared `_offApps`
             // list (the same store item5-b's "What Clackpad learned" screen
@@ -1034,6 +1185,12 @@ class HorizKeebService : InputMethodService() {
                     "Vernacular: no app in focus"
                 } else {
                     val nowPaused = VernacularStore.togglePause(prefs(), pkg)
+                    // typing-2 — this legacy toggle writes straight to prefs,
+                    // bypassing the engine's own live NativeVernacular
+                    // binding entirely; refresh it now so the very next word
+                    // typed in this field sees the new pause state instead
+                    // of only picking it up at the next field focus.
+                    runCatching { nativeSuggestExecutor().execute { typingEngine?.refreshVernPause() } }
                     doVibrate("action")
                     refreshSpaceStatusGlyphs()
                     if (nowPaused) "Vernacular paused in this app" else "Vernacular ON in this app"
@@ -1055,6 +1212,29 @@ class HorizKeebService : InputMethodService() {
      *  native keyboard's function row lands here instead of a silent no-op. */
     private fun nativeComingSoon() {
         Toast.makeText(this, "Coming to the native keyboard soon", Toast.LENGTH_SHORT).show()
+    }
+
+    /** typing-4/item E — the same portrait-flash/landscape-Toast split
+     *  "pause_vernacular" already uses (item5-d's flash() only exists on the
+     *  portrait board so far), factored out since the language-switch
+     *  gesture needs it from two branches (the "needs pick" no-op and the
+     *  real switch). */
+    private fun flashOrToastOnActiveBoard(msg: String) {
+        val portrait = nativeView
+        if (!isLandscape() && portrait != null) portrait.flash(msg)
+        else Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    /** The live board's own typing-state mirror ([NativeKeyboardView.
+     *  currentPrefix]/[NativeLandscapeKeyboardView.currentPrefix]) — used to
+     *  re-run candidates right after a mid-word language switch (item E's
+     *  own `refreshSugg()`, keyboard.html:7037) without either board having
+     *  a shared supertype to call this through directly (see
+     *  [nativeLandscapeView]'s own doc on why). */
+    private fun activeBoardCurrentPrefix(): String = when (val v = activeBoardView()) {
+        is NativeKeyboardView -> v.currentPrefix()
+        is NativeLandscapeKeyboardView -> v.currentPrefix()
+        else -> ""
     }
 
     /** item5-e — pushes the FOCUSED app's current pause state into the
@@ -2263,20 +2443,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("selectLine") {
-                val ic = currentInputConnection ?: return@post
-                val b = lineBounds(ic) ?: return@post
-                if (!b.foundStart && !b.foundEnd && b.sawStart && b.sawEnd) {
-                    ic.performContextMenuAction(android.R.id.selectAll)
-                    return@post
-                }
-                val ls = clampNav(b.toStart); val le = clampNav(b.toEnd)
-                if (ls == 0 && le == 0) return@post
-                repeat(ls) { sendKey(ic, KeyEvent.KEYCODE_DPAD_LEFT) }
-                val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
-                repeat(ls + le) { sendKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT, shift) }
-            }
-        
+            post("selectLine") { hostSelectLine() }
           }.onFailure { android.util.Log.e("Clackpad", "bridge selectLine() failed", it) }
         }
 
@@ -2294,20 +2461,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("selectParagraph") {
-                val ic = currentInputConnection ?: return@post
-                val b = paragraphBounds(ic) ?: return@post
-                if (!b.foundStart && !b.foundEnd && b.sawStart && b.sawEnd) {
-                    ic.performContextMenuAction(android.R.id.selectAll)
-                    return@post
-                }
-                val ls = clampNav(b.toStart); val le = clampNav(b.toEnd)
-                if (ls == 0 && le == 0) return@post
-                repeat(ls) { sendKey(ic, KeyEvent.KEYCODE_DPAD_LEFT) }
-                val shift = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
-                repeat(ls + le) { sendKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT, shift) }
-            }
-        
+            post("selectParagraph") { hostSelectParagraph() }
           }.onFailure { android.util.Log.e("Clackpad", "bridge selectParagraph() failed", it) }
         }
 
@@ -2392,34 +2546,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("deleteWord") {
-                val ic = currentInputConnection ?: return@post
-                if (direction < 0) {
-                    val before = ic.getTextBeforeCursor(300, 0)?.toString() ?: return@post
-                    var i = before.length
-                    while (i > 0 && before[i - 1].isWhitespace()) i--
-                    while (i > 0 && isWordChar(before[i - 1])) i--
-                    val delLen = before.length - i
-                    if (delLen > 0) ic.deleteSurroundingText(delLen, 0)
-                    else if (before.isNotEmpty()) ic.deleteSurroundingText(1, 0)
-                    // P8.1 — only the LENGTH is needed; the characters come from the
-                    // ledger. `before` is already fetched here, but it is deliberately
-                    // not used as the capture source: it is field content, and reading
-                    // field content is the exact thing §11.5's objection 3 was about.
-                    noteBackwardLoss(if (delLen > 0) delLen else if (before.isNotEmpty()) 1 else 0)
-                } else {
-                    val after = ic.getTextAfterCursor(300, 0)?.toString() ?: return@post
-                    var i = 0
-                    while (i < after.length && after[i].isWhitespace()) i++
-                    while (i < after.length && isWordChar(after[i])) i++
-                    if (i > 0) ic.deleteSurroundingText(0, i)
-                    else if (after.isNotEmpty()) ic.deleteSurroundingText(0, 1)
-                    // P8.1 — forward deletions capture NOTHING. The ledger is a tail
-                    // ending at the caret, so text AFTER the caret is never
-                    // ledger-backed; there is nothing here we can prove we authored.
-                }
-            }
-        
+            post("deleteWord") { hostDeleteWord(direction) }
           }.onFailure { android.util.Log.e("Clackpad", "bridge deleteWord() failed", it) }
         }
 
@@ -2440,19 +2567,7 @@ class HorizKeebService : InputMethodService() {
           // ONLY what runs here on the JavaBridge thread; work handed to the
           // main looper is guarded inside the post — see [post].
           runCatching {
-            post("deleteLine") {
-                val ic = currentInputConnection ?: return@post
-                val b = lineBounds(ic) ?: return@post
-                if (b.toStart == 0 && b.toEnd == 0) return@post
-                ic.deleteSurroundingText(b.toStart, b.toEnd)
-                // P8.1 — `b.toStart` is a LENGTH, which is all the ledger needs, so
-                // BoundScan does NOT have to be widened to carry the scanned strings
-                // (an earlier sketch of this feature proposed exactly that). Only the
-                // backward half is ledger-backed; b.toEnd is forward of the caret and
-                // is deliberately ignored — see the deleteWord forward branch.
-                noteBackwardLoss(b.toStart)
-            }
-        
+            post("deleteLine") { hostDeleteLine() }
           }.onFailure { android.util.Log.e("Clackpad", "bridge deleteLine() failed", it) }
         }
 
@@ -4313,6 +4428,142 @@ class HorizKeebService : InputMethodService() {
             Thread(r, "clackpad-suggest").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 }
         }.also { nativeSuggestExec = it }
 
+    // ─────────────────────────────────────────────────────────────────────
+    // typing-1 — the ONE native typing pipeline (NativeTypingEngine). See
+    // that class's own doc for the shape/threading contract; this section is
+    // ONLY the host-side wiring: lazy build, the [EngineHost] the engine is
+    // driven through, and the batch applier every engine edit funnels
+    // through (RISK 1 — the P8.1 ledger).
+    // ─────────────────────────────────────────────────────────────────────
+
+    private var typingEngine: NativeTypingEngine? = null
+
+    private fun engine(): NativeTypingEngine =
+        typingEngine ?: NativeTypingEngine(this, engineHost).also { typingEngine = it }
+
+    private val engineHost = object : EngineHost {
+        // enginehost-reads-private-field — P2.1's guarantee (see
+        // AndroidBridge.textBeforeCursor's own gate/kdoc just above) applies
+        // to EVERY surface that can read the focused field, not just the
+        // WebView bridge. Every one of [NativeTypingEngine]'s host-reading
+        // callers (onEnterKey/onCalcTrigger/onSpaceKey/onBackspaceIntercept)
+        // must degrade to an empty probe in a private field, exactly like
+        // AndroidBridge's own callers do.
+        override fun textBeforeCursor(n: Int): String {
+            if (currentPrivateMode) return ""
+            return currentInputConnection?.getTextBeforeCursor(n, 0)?.toString() ?: ""
+        }
+        override fun textAfterCursor(n: Int): String {
+            if (currentPrivateMode) return ""
+            return currentInputConnection?.getTextAfterCursor(n, 0)?.toString() ?: ""
+        }
+        override fun apply(ops: List<EditOp>) = applyEngineOps(ops)
+        override fun setPendingChoice(c: NativeKeyboardView.PendingChoice?) {
+            // RISK 3 — a shown choice must not sit under a stale inline-
+            // autofill offer; a hidden one restores nothing on its own (the
+            // next real onPrefixChanged/suggestion push does that).
+            if (c != null) clearInlineSuggestions()
+            nativeView?.setPendingChoice(c)
+            nativeLandscapeView?.setPendingChoice(c)
+        }
+        override fun setWordState(prefix: String, tail: String) {
+            nativeView?.setWordState(prefix, tail)
+            nativeLandscapeView?.setWordState(prefix, tail)
+        }
+        override fun setSuggestions(words: List<String>) {
+            nativeView?.setSuggestions(words)
+            nativeLandscapeView?.setSuggestions(words)
+        }
+        override fun flash(msg: String) {
+            nativeView?.flash(msg)
+            nativeLandscapeView?.flash(msg)
+        }
+        override fun feedback(type: String) = doVibrate(type)
+        override fun speak(text: String) {
+            // Same body as AndroidBridge.speak's own post{} block — see that
+            // method's doc; fire-and-forget, lazily-created TTS engine.
+            if (text.isBlank()) return
+            runCatching {
+                ensureTts()
+                if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "cp_echo_native")
+            }
+        }
+        override fun addNeverCorrectWord(w: String) = doAddNeverCorrectWord(w)
+        // stage3/item E — {clipboard} snippet marker; same source as the
+        // AndroidBridge/nativeListener clipHistory() JSON, just read here
+        // straight from the Kotlin side instead of round-tripping a string.
+        override fun clipboardTop(): String? = runCatching {
+            val arr = org.json.JSONArray(doClipHistory())
+            if (arr.length() == 0) null else arr.getJSONObject(0).optString("text", "").ifEmpty { null }
+        }.getOrNull()
+        override fun background(block: () -> Unit) { runCatching { nativeSuggestExecutor().execute(block) } }
+        override fun main(block: () -> Unit) { handler.post(block) }
+    }
+
+    /**
+     * typing-1/item F/H/I — applies engine [ops] through the CURRENT
+     * InputConnection DIRECTLY, never `doCommitText`/`doCommitPastedText`
+     * (RISK 1: those feed the P8.1 authorship ledger, which the native
+     * surface deliberately never maintains — see [nativeListener]'s own
+     * header comment). One begin/endBatchEdit for the whole list, exactly
+     * like [nativeListener]'s own `onSuggestionPicked`; `lastSelfEditMs` is
+     * set FIRST (before any edit reaches the field) and `clearAuthored()`
+     * runs after, same ordering as every other native-path edit.
+     *
+     * RISK 2 — a macro recorded across an autocorrect/revert must replay the
+     * NET effect, not the raw keystrokes a naive per-onChar recording would
+     * (those already went out as `"typeKey"` steps for the word AS TYPED;
+     * replaying them again here would duplicate it). So each op is ALSO
+     * recorded here, once, as the `deleteBack`×n / `commitText` pair
+     * [MacroMath.HOOK_METHODS] already knows how to play back — a macro that
+     * captured a correction reproduces the CORRECTED field, exactly like one
+     * that captured a manual edit would.
+     */
+    private fun applyEngineOps(ops: List<EditOp>) {
+        if (ops.isEmpty()) return
+        val ic = currentInputConnection ?: return
+        lastSelfEditMs = System.currentTimeMillis()
+        ic.beginBatchEdit()
+        for (op in ops) {
+            when (op) {
+                is EditOp.Replace -> {
+                    if (op.before > 0) {
+                        ic.deleteSurroundingText(op.before, 0)
+                        repeat(op.before) { MacroRecorder.record("deleteBack") }
+                    }
+                    ic.commitText(op.text, 1)
+                    if (op.text.isNotEmpty()) MacroRecorder.record("commitText", op.text)
+                }
+                is EditOp.Commit -> {
+                    ic.commitText(op.text, 1)
+                    if (op.text.isNotEmpty()) MacroRecorder.record("commitText", op.text)
+                }
+                is EditOp.DeleteAround -> {
+                    ic.deleteSurroundingText(op.before, op.after)
+                    repeat(op.before) { MacroRecorder.record("deleteBack") }
+                    repeat(op.after) { MacroRecorder.record("deleteForward") }
+                }
+                is EditOp.MoveCursor -> {
+                    // stage3 — AutoPair's "step inside the new pair"/"step
+                    // over an existing closer" and a snippet's {cursor}
+                    // marker (item A/E). Same DPAD idiom as hostMoveCursor's
+                    // own body, kept IN this batch (no separate begin/end)
+                    // so the whole edit — text + caret — lands atomically.
+                    if (op.by != 0) {
+                        val code = if (op.by >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                        repeat(kotlin.math.min(kotlin.math.abs(op.by), 50)) {
+                            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                        }
+                        MacroRecorder.record("moveCursor", op.by)
+                    }
+                }
+            }
+        }
+        ic.endBatchEdit()
+        clearAuthored()
+    }
+
     /** Commit one character the way [AndroidBridge.typeKey] does: digits and
      *  letters go out as a real KeyEvent so OTP / PIN boxes that auto-advance on
      *  keydown actually move on, everything else is a plain commit. Shared with
@@ -4348,6 +4599,10 @@ class HorizKeebService : InputMethodService() {
             InputLatencyProbe.onCommit("native")
             clearInlineSuggestions()   // the user typed past whatever autofill offered
             clearAuthored()
+            // typing-1/item D/RISK 6 — keyboard.html:9266's "typing on closes
+            // the pending-choice window", plus the generic epoch bump every
+            // edit that isn't the fresh boundary itself needs.
+            engine().onCharTyped(ch)
             // WAVE E / MACROS — emitCharToField() is functionally typeKey()'s own
             // key-vs-commit logic (see that method's shared doTypeKey doc), so this
             // is recorded under the SAME "typeKey" hook name. Deliberately NOT a
@@ -4364,12 +4619,18 @@ class HorizKeebService : InputMethodService() {
             if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
             else ic.deleteSurroundingText(1, 0)
             clearAuthored()
+            // typing-1/RISK 6 — only reached when onBackspaceIntercept() did
+            // NOT already handle this press (see that override below); still
+            // an edit that must invalidate any in-flight background correction.
+            engine().bumpEpoch()
+            engine().onOrdinaryBackspace()   // stage3/item B — 9305's own dblSpaceMark=null
             MacroRecorder.record("deleteBack")   // see onChar's own note
         }
         override fun onEnter() {
             lastSelfEditMs = System.currentTimeMillis()
             performEnter()
             clearAuthored()
+            engine().bumpEpoch()
         }
         override fun onSuggestionPicked(word: String, replacing: String) {
             lastSelfEditMs = System.currentTimeMillis()
@@ -4381,6 +4642,34 @@ class HorizKeebService : InputMethodService() {
             InputLatencyProbe.onCommit("native")
             clearInlineSuggestions()
             clearAuthored()
+            engine().bumpEpoch()
+        }
+        // typing-1/item D — the boundary. The interface already declares
+        // onWordFinalised (fired by both boards' commit paths); this is its
+        // first real implementor.
+        override fun onWordFinalised(word: String, breaker: String) {
+            engine().onWordFinalised(word, breaker)
+        }
+        // typing-1/item I.
+        override fun onBackspaceIntercept(): Boolean = engine().onBackspaceIntercept()
+        // typing-1/item H.
+        override fun onPendingChoiceTap(keepTyped: Boolean) {
+            engine().onPendingChoiceTap(keepTyped)
+        }
+        // stage3/item A — every field read this needs (the ONE new
+        // getTextAfterCursor(1,0)) happens INSIDE the engine call itself.
+        override fun onAutoPairKey(ch: Char, textBefore: String): Boolean =
+            engine().handleAutoPairKey(ch, textBefore)
+        // stage3/item B/E.
+        override fun onSpaceKey(prefix: String, tail: String): Boolean =
+            engine().onSpaceKey(prefix, tail)
+        override fun onPlainSpaceCommitted(tail: String) = engine().onPlainSpaceCommitted(tail)
+        override fun onEnterKey(): Boolean = engine().onEnterKey()
+        // stage3/item F.
+        override fun onCalcTrigger(): Boolean = engine().onCalcTrigger()
+        // stage3/item C.
+        override fun onGlide(visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean) {
+            engine().onGlide(visited, path, centers, keyWidth, capsOn)
         }
         override fun onPrefixChanged(prefix: String) {
             // item6-h — re-derived from live cursor text on every call (not
@@ -4391,12 +4680,16 @@ class HorizKeebService : InputMethodService() {
             refreshProofreadChip()
             val gen = ++nativeSuggestGen
             // P2.1 — no completions in password / no-personalized-learning /
-            // force-incognito fields, the same gate the WebView strip honours.
-            if (prefix.isEmpty() || currentPrivateMode || isSensitiveField(currentInputEditorInfo)) {
+            // force-incognito fields, the same gate the WebView strip
+            // honours. typing-2/item F: an EMPTY prefix no longer short-
+            // circuits here — it now falls through to engine.candidates'
+            // own REST-state branch (keyboard.html's own "at rest" starter
+            // list, :5081-5086), still behind this exact privacy gate.
+            if (currentPrivateMode || isSensitiveField(currentInputEditorInfo)) {
                 nativeView?.setSuggestions(emptyList())
+                nativeLandscapeView?.setSuggestions(emptyList())
                 return
             }
-            val extras = NativeSuggest.userWords(prefs())
             // item8-d: WordPrefixRules.append always lowercases [prefix]
             // (load-bearing — see its own kdoc), so the capital the user
             // actually typed ("Lond") would otherwise be silently dropped
@@ -4404,17 +4697,10 @@ class HorizKeebService : InputMethodService() {
             // Captured on the MAIN thread, before handing off to the
             // background executor — never read view state off it.
             val leadCap = nativeView?.prefixLeadCap() == true
-            runCatching {
-                nativeSuggestExecutor().execute {
-                    val out = runCatching {
-                        NativeSuggest.suggest(this@HorizKeebService, prefix, 3, extras)
-                    }.getOrDefault(emptyList())
-                    handler.post {
-                        if (gen == nativeSuggestGen) {
-                            val cased = if (leadCap) out.map { it.replaceFirstChar { c -> c.uppercaseChar() } } else out
-                            nativeView?.setSuggestions(cased)
-                        }
-                    }
+            engine().candidates(prefix, leadCap) { out ->
+                if (gen == nativeSuggestGen) {
+                    nativeView?.setSuggestions(out)
+                    nativeLandscapeView?.setSuggestions(out)
                 }
             }
         }
@@ -4459,22 +4745,25 @@ class HorizKeebService : InputMethodService() {
         override fun onEditPageUp(selecting: Boolean) = hostPageScroll(-1)
         override fun onEditPageDown(selecting: Boolean) = hostPageScroll(1)
         override fun onEditSelectAll() = hostSelectAll()
+        override fun onEditSelectWord() = hostSelectWord()
+        override fun onEditSelectLine() = hostSelectLine()
+        override fun onEditSelectParagraph() = hostSelectParagraph()
+        override fun onEditDeleteWord(direction: Int) = hostDeleteWord(direction)
+        override fun onEditDeleteLine() = hostDeleteLine()
+        override fun onEditClipboardAction(ch: String) = hostKeyCombo(ch)
+        override fun onEditClips(): List<ClipFlowMath.ClipItem> =
+            ClipFlowMath.parseClipHistory(hostClipHistory()).take(8)
+        override fun onEditPasteClip(text: String) {
+            // Mirrors AndroidBridge.commitPastedText's own lastSelfEditMs stamp
+            // (set by the JavaBridge-thread wrapper there; this path already
+            // runs on the main thread, so it's set directly here) — see
+            // doCommitPastedText's own doc for why this is NOT doCommitText.
+            lastSelfEditMs = System.currentTimeMillis()
+            doCommitPastedText(text)
+        }
         override fun onToken(token: String) = handleNativeToolsToken(token)
         override fun onTokenLongPress(token: String) = handleNativeToolsTokenLongPress(token)
-        override fun onCtrlCombo(letter: String) {
-            val c = letter.lowercase().firstOrNull() ?: return
-            val action = runCatching {
-                org.json.JSONObject(prefs().getString("ctrl_combos", "") ?: "")
-                    .optString(c.toString(), "")
-            }.getOrDefault("").ifEmpty {
-                when (c) {
-                    'a' -> "selectall"; 'c' -> "copy"; 'v' -> "paste"
-                    'x' -> "cut"; 'z' -> "undo"; 'y' -> "redo"
-                    else -> return
-                }
-            }
-            performCtrlAction(action)
-        }
+        override fun onCtrlCombo(letter: String) = hostKeyCombo(letter)
         override fun onGesture(action: String) = performGestureAction(action)
         override fun onGestureContinuous(action: String, dir: Int) {
             when (action) { "volume" -> hostVolumeAdjust(dir); "wordjump" -> hostWordJump(dir) }
@@ -4771,11 +5060,35 @@ class HorizKeebService : InputMethodService() {
      * default) — every other recognised token opens that specific tab. A
      * token this mapping doesn't recognise as a tools-panel tab at all keeps
      * the pre-Wave-E "coming soon" toast, unchanged.
+     *
+     * item4-c — `"landport_mode_prev"`/`"landport_mode_next"` are the two
+     * orphan tokens [NativeLandscapeKeyboardView]'s "‹ mode ›" switcher emits
+     * (see that view's own class doc, "KNOWN GAPS") for a multi-mode
+     * suggestion strip (text/emoji/stickers/GIF) this native landscape view
+     * never implemented.
+     *
+     * landport-mode-arrows-both-emoji — routing BOTH arrows to Emoji made a
+     * tap on either arrow open the same tab: a user tapping ‹ to go BACK to
+     * the text/suggestion mode got the emoji picker instead, with no arrow
+     * that ever returns them (the panel's own Back button is the only way
+     * out), which reads as a BROKEN switcher rather than an unimplemented
+     * one — worse than the old "coming soon" toast, which at least was
+     * honest about the gap. Only `next` (forward) opens Emoji now; `prev`
+     * (back) stays an honest "not built yet" rather than a false forward.
      */
     private fun handleNativeToolsToken(token: String) {
         val panel = toolsPanel
         if (panel == null) { nativeComingSoon(); return }
+        // typing-2/item C — the Vernacular tab and the Settings "Your
+        // Vernacular" screen read the SAME `learned_words` blob this
+        // session's own typing debounces writes to (SAVE_DEBOUNCE_MS); flush
+        // now so opening either never shows a stale count. Fire-and-forget
+        // (a bounded background write, not worth blocking a panel open on) —
+        // no-op if nothing was ever learned this session.
+        runCatching { nativeSuggestExecutor().execute { typingEngine?.flushAndSave() } }
         if (token == "tools") { panel.open(lastToolsTab); return }
+        if (token == "landport_mode_prev") { nativeComingSoon(); return }
+        if (token == "landport_mode_next") { panel.open(ToolsTabEmoji.ID); return }
         val tab = ToolsTabs.tabForToken(token)
         if (tab != null) panel.open(tab) else nativeComingSoon()
     }
@@ -7327,6 +7640,13 @@ class HorizKeebService : InputMethodService() {
         // kdoc) per word. See isNeverLearnField's doc for why this is a
         // separate predicate from currentPrivateMode.
         currentNeverLearnField = isNeverLearnField(info)
+        // typing-1/item J — config lands at field focus, same discipline as
+        // every other native-path setting here; applyDict() itself never
+        // runs inline, only lazily at the next word boundary (RISK 5).
+        runCatching {
+            engine().applyPrefs(prefs())
+            engine().onFieldStart(pkg, currentNeverLearnField, currentPrivateMode)
+        }
         // item5-e — the etched ✱ must reflect THIS field's app from the very
         // first keystroke, same re-push discipline as everything else here.
         refreshSpaceStatusGlyphs()
@@ -7738,6 +8058,10 @@ class HorizKeebService : InputMethodService() {
         maybeReassertPerpetual()
         clearInlineSuggestions()
         runCatching { InputLatencyProbe.persist(prefs()) }
+        // typing-2/item C — flush the debounced vernacular write now rather
+        // than let up to SAVE_DEBOUNCE_MS of learning sit unpersisted while
+        // the field is left. No-op if nothing was ever learned this session.
+        runCatching { nativeSuggestExecutor().execute { typingEngine?.flushAndSave() } }
     }
 
     override fun onWindowHidden() {
@@ -7827,6 +8151,11 @@ class HorizKeebService : InputMethodService() {
         nativeSuggestExec = null
         nativeView = null
         nativeLandscapeView = null
+        // typing-1 — beside the existing NativeSuggest.release(): the engine
+        // holds the Autocorrect instance (and its own baseWords reference),
+        // nothing here should outlive the IME either.
+        typingEngine?.release()
+        typingEngine = null
         NativeSuggest.release()
         DictAssets.release()   // item8-f
         super.onDestroy()
@@ -8537,11 +8866,7 @@ class HorizKeebService : InputMethodService() {
         val acStrength   = (prefStr(p, "ac_strength", "balanced") ?: "balanced")
         val userWords    = (prefStr(p, "user_words", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
         val noCorrect    = (prefStr(p, "no_correct", "") ?: "").replace("\\", "").replace("\\", "").replace("\"", "")
-        val dictPacks    = listOfNotNull(
-            if (prefBool(p, "dict_tech",  false)) "tech"  else null,
-            if (prefBool(p, "dict_slang", false)) "slang" else null,
-            if (prefBool(p, "dict_names", false)) "names" else null
-        ).joinToString(",")
+        val dictPacks    = KbConfig.dictPacks(p)
         val ambientGlyph = prefBool(p, "ambient_glyph", false)
         val modSymbols   = prefBool(p, "mod_symbols", false)
         val ctrlCombos   = KbConfig.ctrlCombosJson(p)
@@ -8627,7 +8952,7 @@ class HorizKeebService : InputMethodService() {
         val stateGlyphs  = prefBool(p, "state_glyphs", false)
         val tpClickMode  = (prefStr(p, "tp_click_mode", "") ?: "")
             .let { if (it == "mouse" || it == "shortcuts") it else "" }
-        val snippets     = snippetsJson(prefStr(p, "snippets", "") ?: "")
+        val snippets     = KbConfig.snippetsJson(prefStr(p, "snippets", "") ?: "")
         val voiceHold    = prefBool(p, "voice_hold_mode", false)
         val navLabelMode = (prefStr(p, "nav_label_mode", "both") ?: "both")
         val navBarLayout = (prefStr(p, "nav_bar_layout", "hfixed") ?: "hfixed")
@@ -8703,18 +9028,10 @@ class HorizKeebService : InputMethodService() {
             """"inputMode":"$currentInputMode"}"""
     }
 
-    /** Parse the "shortcut=expansion" lines pref into a JSON array for keyboard.html (6b). */
-    private fun snippetsJson(raw: String): String {
-        if (raw.isBlank()) return "[]"
-        val items = raw.lines().mapNotNull { line ->
-            val i = line.indexOf('=')
-            if (i <= 0) return@mapNotNull null
-            val k = line.substring(0, i).trim(); val v = line.substring(i + 1).trim()
-            if (k.isEmpty() || v.isEmpty()) null
-            else """{"k":${jsStr(k)},"v":${jsStr(v)}}"""
-        }
-        return items.joinToString(",", "[", "]")
-    }
+    // stage3/RISK 10 — the private duplicate of KbConfig.snippetsJson that used
+    // to live here was byte-for-byte identical to the shared one (diffed before
+    // deleting); the config-string builder above now calls KbConfig.snippetsJson
+    // directly so the two can never drift apart again.
 
     private fun sendArrow(direction: String) {
         val ic = currentInputConnection ?: return

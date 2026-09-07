@@ -93,6 +93,21 @@ object KbConfig {
         (p.getString("layout_geometry", "staggered") ?: "staggered").let { if (it in LAYOUT_GEOMETRIES) it else "staggered" }
 
     /**
+     * item8-c/typing-1 — the comma-joined dictionary pack list (`dict_tech`,
+     * `dict_slang`, `dict_names` bools -> "tech,slang,names"), extracted so
+     * both HorizKeebService's WebView config-string builder (originally
+     * HorizKeebService.kt:8540-8544) and NativeTypingEngine's background
+     * dictionary build read the SAME join and can never disagree about which
+     * packs are enabled (RISK 10's sibling problem, for packs instead of
+     * snippets — see NativeTypingEngine.kt's own doc).
+     */
+    fun dictPacks(p: SharedPreferences): String = listOfNotNull(
+        if (p.getBoolean("dict_tech", false)) "tech" else null,
+        if (p.getBoolean("dict_slang", false)) "slang" else null,
+        if (p.getBoolean("dict_names", false)) "names" else null
+    ).joinToString(",")
+
+    /**
      * Validates a candidate custom grid: an array of row-strings, each
      * character either an uppercase A-Z letter or a blank space (' '), with
      * every one of the 26 letters required to appear EXACTLY once across the

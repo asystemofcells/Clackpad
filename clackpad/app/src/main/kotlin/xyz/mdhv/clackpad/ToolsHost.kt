@@ -462,8 +462,12 @@ interface ToolsHost {
      *  `MultiLangDict.LANGS`, default `MultiLangDict.ENGLISH`) -- the read
      *  side of [setDictLang]. Lets a tab reopen on whatever language the
      *  user left it on last time, instead of always defaulting to English
-     *  (item9-c). */
-    fun dictLang(): String
+     *  (item9-c). Default-bodied at `"en"` (`MultiLangDict.ENGLISH`) like
+     *  its siblings above ([translateTargetLabel], [aiModels], …) — most
+     *  test fakes and any real host that never touched a non-English
+     *  Dictionary tab want exactly this value; only a host with a real
+     *  saved-language store needs to override it. */
+    fun dictLang(): String = "en"
 
     /** The last non-"off" second-language code, for a toggle-back control.
      *  Mirrors `AndroidBridge.lastLang2()` (HorizKeebService.kt ~2576);

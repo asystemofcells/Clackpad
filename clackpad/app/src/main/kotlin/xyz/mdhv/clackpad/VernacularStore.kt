@@ -37,6 +37,89 @@ object VernacularStore {
     private const val OFF_APPS = "_offApps"
     private const val PAIRS = "_pairs"
 
+    /** keyboard.html's VERN_RE (~6716): a bare bucket key must be this shape
+     *  to be admitted — mirrored (not shared) from [NativeVernacular.VERN_RE]
+     *  since this object is CRUD-only and must not depend on the engine. */
+    private val VERN_RE = Regex("^[a-z][a-z']{1,23}$")
+
+    /** typing-2/item E — vernBucket(key) (keyboard.html:6736): every entry in
+     *  `store[key]` whose key matches [VERN_RE] and whose count is positive,
+     *  clamped to 999. Order matches the JSON object's own key iteration
+     *  order (org.json preserves insertion order). */
+    fun bucket(store: JSONObject, key: String): MutableMap<String, Int> {
+        val out = LinkedHashMap<String, Int>()
+        val o = store.optJSONObject(key) ?: return out
+        val ks = o.keys()
+        while (ks.hasNext()) {
+            val k = ks.next()
+            val n = o.optInt(k, 0)
+            if (n > 0 && VERN_RE.matches(k)) out[k] = minOf(n, 999)
+        }
+        return out
+    }
+
+    /** vernFlush()'s put() (:6753): writes [m] back into `store[key]`, or
+     *  deletes the key entirely when [m] is empty (an emptied bucket must not
+     *  linger as `{}` — same reasoning [purgeWord] already documents). */
+    fun putBucket(store: JSONObject, key: String, m: Map<String, Int>) {
+        if (m.isEmpty()) { store.remove(key); return }
+        val o = JSONObject()
+        for ((w, n) in m) o.put(w, n)
+        store.put(key, o)
+    }
+
+    /** pairBucket(key) (:6743): same shape one level deeper
+     *  (`store._pairs[key]`) — the key itself is `"prevWord word"`, exactly
+     *  one space, BOTH halves individually [VERN_RE]-valid. */
+    fun pairBucket(store: JSONObject, key: String): MutableMap<String, Int> {
+        val out = LinkedHashMap<String, Int>()
+        val pairsObj = store.optJSONObject(PAIRS) ?: return out
+        val o = pairsObj.optJSONObject(key) ?: return out
+        val ks = o.keys()
+        while (ks.hasNext()) {
+            val k = ks.next()
+            val n = o.optInt(k, 0)
+            val sp = k.indexOf(' ')
+            if (sp < 1 || sp != k.lastIndexOf(' ')) continue   // exactly one space, two words
+            val a = k.substring(0, sp)
+            val b = k.substring(sp + 1)
+            if (n > 0 && VERN_RE.matches(a) && VERN_RE.matches(b)) out[k] = minOf(n, 999)
+        }
+        return out
+    }
+
+    /** putPair(key,map) inside vernFlush() (:6755): writes [m] into
+     *  `store._pairs[key]`, deleting the key when [m] is empty. Creates
+     *  `store._pairs` itself if it isn't there yet. */
+    fun putPairBucket(store: JSONObject, key: String, m: Map<String, Int>) {
+        val pairsObj = store.optJSONObject(PAIRS) ?: JSONObject().also { store.put(PAIRS, it) }
+        if (m.isEmpty()) { pairsObj.remove(key); return }
+        val o = JSONObject()
+        for ((k, n) in m) o.put(k, n)
+        pairsObj.put(key, o)
+    }
+
+    /**
+     * typing-2/item E — promoted words for [lang]/[pkg], strongest first
+     * (vernPromoted(), :6786: this app's own usage counts x3). READ-BOTH: the
+     * candidate pool is the union of EVERY language-wide bucket ([words],
+     * not just `store[lang]`) — exactly the fallback
+     * `SettingsActivity.vernacularWords()`/the item5-x4 tools tab already use
+     * (see [words]'s own doc) — so switching [CFG.lang2] never makes a word
+     * the user already earned vanish from suggestions or the autocorrect
+     * shield just because it was learned under a different active language.
+     */
+    fun promotedWords(store: JSONObject, lang: String, pkg: String, threshold: Int = 3): List<String> {
+        val wide = words(store)
+        val app = if (pkg.isNotEmpty()) wordsForApp(store, pkg) else emptyMap()
+        return wide.entries.asSequence()
+            .filter { it.value >= threshold }
+            .map { (w, n) -> w to (n + (app[w] ?: 0) * 3) }
+            .sortedByDescending { it.second }
+            .map { it.first }
+            .toList()
+    }
+
     fun load(prefs: SharedPreferences): JSONObject =
         runCatching { JSONObject(prefs.getString(PREF_KEY, "{}") ?: "{}") }.getOrDefault(JSONObject())
 

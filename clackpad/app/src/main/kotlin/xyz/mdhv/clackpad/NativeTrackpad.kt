@@ -13,10 +13,12 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.math.hypot
 import kotlin.math.min
 
@@ -112,6 +114,34 @@ interface NativeEditOverlayListener {
     fun onPageUp(selecting: Boolean)
     fun onPageDown(selecting: Boolean)
     fun onSelectAll()
+    // ── item7-e — Select / Delete / Clipboard / Recent-clips rows. Each maps
+    // onto an EXISTING bridge call the JS itself never reimplements (see
+    // keyboard.html's buildEditPanel ~8570-8628) — same "one implementation"
+    // rule as [onCursor]/[onHome]/etc above. Default-bodied so a caller
+    // written before these existed still compiles. ─────────────────────────
+    fun onSelectWord() {}
+    fun onSelectLine() {}
+    fun onSelectParagraph() {}
+    /** [direction]<0 = "Word ←" (delete the word before the cursor), >=0 =
+     *  "Word →" (delete the word after). */
+    fun onDeleteWord(direction: Int) {}
+    fun onDeleteLine() {}
+    /** Copy/Cut/Paste/Undo/Redo, BY LETTER ('c'/'x'/'v'/'z'/'y') — see
+     *  [NativeKeyboardListener.onEditClipboardAction]'s own doc for why this
+     *  is letter-keyed rather than an action-name enum. */
+    fun onClipboardAction(ch: String) {}
+    /** Fetch up to 8 recent clips to render the strip, freshly, each time the
+     *  panel is (re)built — mirrors keyboard.html's buildEditPanel() calling
+     *  `bridge.clipHistory()` on every rebuild rather than caching it. */
+    fun onClipsRequested(): List<ClipFlowMath.ClipItem> = emptyList()
+    /** A recent-clip item was tapped and is ready to paste (masking/reveal —
+     *  keyboard.html:8610-8628's `revealedClipIds` convention — is handled
+     *  entirely inside [NativeEditOverlay] itself before this fires, exactly
+     *  like the JS decides masked-vs-paste before ever calling `commitForeign`).
+     *  The host should commit [text] as FOREIGN text (never [onChar]/authored)
+     *  and then close the overlay, mirroring `commitForeign(item.text);
+     *  hideEditMode();`. */
+    fun onClipPaste(text: String) {}
     /** The "Done" button was tapped — dismiss the overlay. */
     fun onDone()
     /** Same vocabulary as [NativeTrackpadListener.onFeedback]. */
@@ -228,6 +258,10 @@ class NativeTrackpad @JvmOverloads constructor(
     private var padSelectGestures = true
     private var glowColor: Int = Color.parseColor("#8E7BFF")   // glow_color, keyboard.html's --v/--vs
     private var keyStyle: String = "soft"                      // key_style, gates discreet holo below
+    /** `colorway` — item-landport1: candy/jelly's `.lport-tpad` background
+     *  drops to flat `#000` under the black colourway (see [drawLandportSurface]'s
+     *  own doc); every other pad chrome/colourway combination is unaffected. */
+    private var colorway: String = "black"
     private var holoTpadDiscreet = false
     /** "onyx" | "pearl" | null — cursor_color's `marble:<kind>` special value
      *  (SettingsActivity's Marble trackball finishes), keyboard.html's own
@@ -268,6 +302,7 @@ class NativeTrackpad @JvmOverloads constructor(
         padSelectGestures = p.getBoolean("pad_select_gestures", true)
         glowColor = glowOverride ?: (parseColorOrNull(p.getString("glow_color", null)) ?: Color.parseColor("#8E7BFF"))
         keyStyle = p.getString("key_style", "soft") ?: "soft"
+        colorway = p.getString("colorway", "black") ?: "black"
         holoTpadDiscreet = p.getBoolean("holo_tpad_discreet", false)
         startOrStopHueLoop()
         invalidate()
@@ -341,6 +376,28 @@ class NativeTrackpad @JvmOverloads constructor(
     private val armSelectRunnable = Runnable {
         if (down && !moved && !selecting) armSelect()
     }
+    /**
+     * The shared body of "open edit mode now" — extracted so the a11y-1
+     * AccessibilityNodeInfo custom action below ([performAccessibilityAction])
+     * can reach the exact same [NativeEditOverlayListener] entry point the
+     * long-press timer uses, rather than duplicating it. Cancelling the
+     * still-pending select-arm timer / closing out an in-flight select-drag
+     * is the same DIVERGENCE noted below for the touch path; a TalkBack
+     * invocation never has a real touch down, so `selecting` will normally
+     * be false here, but the guard is harmless either way.
+     */
+    private fun openEditModeNow() {
+        handler.removeCallbacks(armSelectRunnable)
+        if (selecting) {
+            selecting = false
+            listener?.onDragEnd()
+        }
+        lpFired = true
+        listener?.onFeedback("action")
+        listener?.onEditRequested()
+        invalidate()
+    }
+
     private val openEditRunnable = Runnable {
         if (down && !moved) {
             // item7-c(2): LONGPRESS_SELECT_MS (430ms) fires before
@@ -353,15 +410,7 @@ class NativeTrackpad @JvmOverloads constructor(
             // out the select gesture so the host's syncContext()/onDragEnd
             // path resolves the stale selAnchor/selMoving instead of leaving
             // it dangling under the edit overlay.
-            handler.removeCallbacks(armSelectRunnable)
-            if (selecting) {
-                selecting = false
-                listener?.onDragEnd()
-            }
-            lpFired = true
-            listener?.onFeedback("action")
-            listener?.onEditRequested()
-            invalidate()
+            openEditModeNow()
         }
     }
 
@@ -754,7 +803,13 @@ class NativeTrackpad @JvmOverloads constructor(
             strokePaint.shader = null
             if (landport) {
                 strokePaint.strokeWidth = dp(1.5f)
-                strokePaint.color = withAlpha(Color.WHITE, 0.16f)
+                // `.lport-cv.candy/.jelly .lport-tpad{border-color:rgba(0,0,0,.22/.18)}`
+                // (1046/1106) — no `[data-cw=black]` override exists for border-color.
+                strokePaint.color = when (keyStyle) {
+                    "candy" -> Color.argb(56, 0, 0, 0)
+                    "jelly" -> Color.argb(46, 0, 0, 0)
+                    else -> withAlpha(Color.WHITE, 0.16f)
+                }
             } else {
                 strokePaint.strokeWidth = dp(2f)
                 strokePaint.color = ringColor()
@@ -778,8 +833,56 @@ class NativeTrackpad @JvmOverloads constructor(
      *  hairline layers are ≤1.8%/1.3% white alpha, invisible at any real
      *  screen density, so they're skipped rather than drawn as noise).
      *  Landport's CSS has no `--tpad-tint`/pad_tint override of its own —
-     *  unlike the portrait card, [surfaceTint] is never applied here. */
+     *  unlike the portrait card, [surfaceTint] is never applied here.
+     *
+     *  item-landport1: candy/jelly restyle `.lport-tpad` to their own light
+     *  aluminium/plastic material — `.lport-cv.candy .lport-tpad{background:
+     *  linear-gradient(177deg,#dfe1e5 0%,#cccfd4 42%,#b9bcc2 100%)}` (1039-1044)
+     *  / `.lport-cv.jelly .lport-tpad{background:linear-gradient(178deg,
+     *  #f4f4f4 0%,#e9e9e9 45%,#dbdbdb 100%)}` (1101-1105), each with a flat
+     *  `#000` override under the black colourway (1051-1053/1112-1114) instead
+     *  of this generic near-black gradient + white radial sheen. */
     private fun drawLandportSurface(canvas: Canvas, r: RectF) {
+        val black = colorway == "black"
+        when (keyStyle) {
+            "candy" -> {
+                if (black) {
+                    fillPaint.shader = null
+                    fillPaint.color = Color.BLACK
+                    canvas.drawRect(r, fillPaint)
+                    return
+                }
+                // 177deg is near-enough vertical (180deg) that a plain top-to-bottom
+                // gradient reads identically at this element's small size — the ~3deg
+                // of horizontal skew CSS's own angle math would add is sub-pixel here.
+                fillPaint.shader = LinearGradient(
+                    r.left, r.top, r.left, r.bottom,
+                    intArrayOf(Color.parseColor("#dfe1e5"), Color.parseColor("#cccfd4"), Color.parseColor("#b9bcc2")),
+                    floatArrayOf(0f, .42f, 1f), Shader.TileMode.CLAMP,
+                )
+                canvas.drawRect(r, fillPaint)
+                fillPaint.shader = null
+                return
+            }
+            "jelly" -> {
+                if (black) {
+                    fillPaint.shader = null
+                    fillPaint.color = Color.BLACK
+                    canvas.drawRect(r, fillPaint)
+                    return
+                }
+                // 178deg — see the candy branch's own comment on why plain top-to-bottom
+                // is an indistinguishable stand-in at this element's size.
+                fillPaint.shader = LinearGradient(
+                    r.left, r.top, r.left, r.bottom,
+                    intArrayOf(Color.parseColor("#f4f4f4"), Color.parseColor("#e9e9e9"), Color.parseColor("#dbdbdb")),
+                    floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP,
+                )
+                canvas.drawRect(r, fillPaint)
+                fillPaint.shader = null
+                return
+            }
+        }
         fillPaint.shader = LinearGradient(
             r.left, r.top, r.left, r.bottom,
             Color.parseColor("#1e1e28"), Color.parseColor("#0c0c14"), Shader.TileMode.CLAMP
@@ -805,6 +908,14 @@ class NativeTrackpad @JvmOverloads constructor(
     }
 
     private fun drawLandportCaption(canvas: Canvas, r: RectF) {
+        // `.lport-cv.candy/.jelly .lport-tplabel{color:#33383f/#3a3a3c}` (1048/1109) +
+        // black-colourway override `#e9e9ed`/`#e7e7eb` (1054/1115) — every other style
+        // keeps the generic `rgba(255,255,255,.34)` this paint is already set to.
+        landportCaptionPaint.color = when (keyStyle) {
+            "candy" -> if (colorway == "black") Color.parseColor("#e9e9ed") else Color.parseColor("#33383f")
+            "jelly" -> if (colorway == "black") Color.parseColor("#e7e7eb") else Color.parseColor("#3a3a3c")
+            else -> Color.argb(87, 255, 255, 255)
+        }
         landportCaptionPaint.textSize = landportCaptionSizePx
         // `bottom:14px` is the SAME design-canvas px unit as the `font-size:
         // 24px` [landportCaptionSizePx] is already `24*scale` of — derive the
@@ -1023,6 +1134,50 @@ class NativeTrackpad @JvmOverloads constructor(
 
     private fun withAlpha(c: Int, a: Float): Int =
         Color.argb((255 * a.coerceIn(0f, 1f)).toInt(), Color.red(c), Color.green(c), Color.blue(c))
+
+    /**
+     * a11y-1: with the tappable edit-mode corner icon removed (long-press is
+     * now the sole touch entry point — see [NativeTrackpadListener.onEditRequested]'s
+     * own doc) AND [screenReaderOn] gating that very long-press off
+     * ([handleDown] below never arms [openEditRunnable] while it's true),
+     * TalkBack users were left with literally no way to reach edit mode: a
+     * held finger under TalkBack is consumed by explore-by-touch, never
+     * reaching this view's own gesture timers. A custom
+     * AccessibilityNodeInfo action is the standard TalkBack-reachable
+     * substitute for a gesture that a screen reader itself intercepts — it
+     * shows up in TalkBack's local context menu ("Edit trackpad row") and
+     * dispatches through [performAccessibilityAction] below, calling the
+     * SAME [openEditModeNow] the long-press timer calls, so behaviour is
+     * identical to the sighted long-press path once triggered. The
+     * long-press gate itself is untouched: [screenReaderOn] still blocks
+     * [openEditRunnable] from arming for a real touch-and-hold.
+     */
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        // a11y-action-noop-in-landscape — this action opens [NativeEditOverlay],
+        // which only ever mounts in portrait (see [handleDown]'s own
+        // `padChrome == PadChrome.PORTRAIT` gate on the sighted long-press
+        // above); landport's listener implements onEditRequested() as an
+        // empty body. Without this gate, TalkBack advertised and "handled"
+        // the action in landscape too — a felt buzz (onFeedback("action") in
+        // [openEditModeNow]) with no visible or announced effect at all.
+        if (padChrome == PadChrome.PORTRAIT) {
+            info.addAction(
+                AccessibilityNodeInfo.AccessibilityAction(
+                    R.id.action_edit_trackpad_row,
+                    "Edit trackpad row"
+                )
+            )
+        }
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+        if (action == R.id.action_edit_trackpad_row && padChrome == PadChrome.PORTRAIT) {
+            openEditModeNow()
+            return true
+        }
+        return super.performAccessibilityAction(action, arguments)
+    }
 
     init {
         isHapticFeedbackEnabled = false   // the host owns haptics (Haptics.kt)

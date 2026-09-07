@@ -139,8 +139,17 @@ class NativeToolsPanel(
         // buildClipboard() NAV_TABS construction EXACTLY, including the
         // splice points for 'ai'/'recover'/'float' (HorizKeebService.kt-
         // adjacent JS ~11560-11575) — see [allTabs]. ──────────────────────
+        //
+        // item4-c — 'emoji' is the ONE entry below with NO matching NAV_TABS
+        // row in keyboard.html at all (see [ToolsTabEmoji]'s own class doc):
+        // it is added to BASE_TABS (always eligible, on every nav layout),
+        // deliberately NOT to [DEFAULT_FIXED_TABS] — that list is the
+        // `hfixed` layout's default 7-tab pick for EXISTING users, and this
+        // item's own spec is explicit that adding a new tab there would
+        // silently change that default for everyone already on `hfixed`.
         private val BASE_TABS = listOf(
             NavTabSpec("clip", "Clipboard", iconRes = R.drawable.ic_fn_clip),
+            NavTabSpec("emoji", "Emoji", iconRes = R.drawable.ic_fn_emoji),
             NavTabSpec("gif", "GIFs", textIcon = "GIF"),
             NavTabSpec("sym", "Symbols", symGrid = true),
         )
