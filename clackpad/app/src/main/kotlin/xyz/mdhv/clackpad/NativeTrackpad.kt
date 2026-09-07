@@ -826,22 +826,30 @@ class NativeTrackpad @JvmOverloads constructor(
         if (landport) drawLandportCaption(canvas, r)
     }
 
-    /** `.lport-tpad{background:...,radial-gradient(ellipse 88% 56% at 50%
-     *  38%,rgba(255,255,255,.08),transparent 65%),...,linear-gradient(175deg,
-     *  #1e1e28,#0c0c14)}` — the near-black card the reference shows, plus its
-     *  one visible texture layer (the two `repeating-linear-gradient`
-     *  hairline layers are ≤1.8%/1.3% white alpha, invisible at any real
-     *  screen density, so they're skipped rather than drawn as noise).
-     *  Landport's CSS has no `--tpad-tint`/pad_tint override of its own —
-     *  unlike the portrait card, [surfaceTint] is never applied here.
+    /** `.lport-tpad{background:linear-gradient(var(--key-tint),var(--key-tint)),
+     *  radial-gradient(ellipse 88% 56% at 50% 38%,rgba(255,255,255,.08),
+     *  transparent 65%),...,linear-gradient(175deg,#1e1e28,#0c0c14)}` (2313-2322)
+     *  — the near-black card the reference shows, plus its one visible texture
+     *  layer (the two `repeating-linear-gradient` hairline layers are
+     *  ≤1.8%/1.3% white alpha, invisible at any real screen density, so
+     *  they're skipped rather than drawn as noise). Landport's CSS has no
+     *  `--tpad-tint`/pad_tint override of its own — unlike the portrait card,
+     *  [surfaceTint] is never applied here — but `--key-tint` (the SAME
+     *  colourway wash [NativeLandscapeKeyboardView]'s own `tintOverDeck`
+     *  applies to its four widget branches) IS the rule's FIRST layer,
+     *  unconditionally, in every branch below (see [tintOverKeyTint]'s own
+     *  doc for why this call was missing here even after that view's own
+     *  four branches got it).
      *
      *  item-landport1: candy/jelly restyle `.lport-tpad` to their own light
      *  aluminium/plastic material — `.lport-cv.candy .lport-tpad{background:
-     *  linear-gradient(177deg,#dfe1e5 0%,#cccfd4 42%,#b9bcc2 100%)}` (1039-1044)
-     *  / `.lport-cv.jelly .lport-tpad{background:linear-gradient(178deg,
-     *  #f4f4f4 0%,#e9e9e9 45%,#dbdbdb 100%)}` (1101-1105), each with a flat
-     *  `#000` override under the black colourway (1051-1053/1112-1114) instead
-     *  of this generic near-black gradient + white radial sheen. */
+     *  linear-gradient(var(--key-tint),var(--key-tint)),linear-gradient(177deg,
+     *  #dfe1e5 0%,#cccfd4 42%,#b9bcc2 100%)}` (1039-1044) / `.lport-cv.jelly
+     *  .lport-tpad{background:linear-gradient(var(--key-tint),var(--key-tint)),
+     *  linear-gradient(178deg,#f4f4f4 0%,#e9e9e9 45%,#dbdbdb 100%)}` (1101-1105),
+     *  each with a flat `#000` override AND `--key-tint:transparent` under the
+     *  black colourway (1028/1051-1053, 1095/1112-1114) instead of this
+     *  generic near-black gradient + white radial sheen. */
     private fun drawLandportSurface(canvas: Canvas, r: RectF) {
         val black = colorway == "black"
         when (keyStyle) {
@@ -862,6 +870,7 @@ class NativeTrackpad @JvmOverloads constructor(
                 )
                 canvas.drawRect(r, fillPaint)
                 fillPaint.shader = null
+                tintOverKeyTint(canvas, r)
                 return
             }
             "jelly" -> {
@@ -880,6 +889,7 @@ class NativeTrackpad @JvmOverloads constructor(
                 )
                 canvas.drawRect(r, fillPaint)
                 fillPaint.shader = null
+                tintOverKeyTint(canvas, r)
                 return
             }
         }
@@ -894,6 +904,35 @@ class NativeTrackpad @JvmOverloads constructor(
         )
         canvas.drawRect(r, fillPaint)
         fillPaint.shader = null
+        // Every non-candy/jelly style (including black — its own `--key-tint`
+        // is a near-opaque rgba(0,0,0,.74) wash, NOT transparent, so this
+        // branch must apply it too, unlike the candy/jelly early-returns
+        // above which already have their own black short-circuit) gets the
+        // SAME `--key-tint` layer the CSS rule's first background stop is.
+        tintOverKeyTint(canvas, r)
+    }
+
+    /**
+     * landport-tpad-missing-keytint — the trackpad twin of
+     * [NativeLandscapeKeyboardView.tintOverDeck]/its own onDraw canvas-base
+     * branch: `.lport-tpad`'s CSS background stack starts with
+     * `linear-gradient(var(--key-tint),var(--key-tint))` (2313-2322,
+     * 1039-1044, 1101-1105) — key-tint FIRST, the card's own gradient/sheen
+     * UNDERNEATH — but [drawLandportSurface] never layered it on, leaving a
+     * flat near-black (default) or light-aluminium (candy/jelly) trackpad
+     * card sitting untinted on an otherwise-tinted deck for every non-black,
+     * non-silver colourway (silver's `keyTint` is transparent, so a
+     * black/silver-only render never shows this — see [CaseTokens.keyTint]'s
+     * own field doc). Applied for EVERY key style except the flat-`#000`
+     * black-colourway branches above (which already match the CSS's own
+     * `--key-tint:transparent` override for that combination).
+     */
+    private fun tintOverKeyTint(canvas: Canvas, r: RectF) {
+        val tint = SkinTokens.case(colorway).keyTint
+        if ((tint ushr 24) == 0) return
+        fillPaint.shader = null
+        fillPaint.color = tint
+        canvas.drawRect(r, fillPaint)
     }
 
     /** `.lport-tplabel{bottom:14px;font-size:24px;letter-spacing:.22em;
@@ -924,8 +963,25 @@ class NativeTrackpad @JvmOverloads constructor(
         val bottomInset = landportCaptionSizePx * (14f / 24f)
         val fm = landportCaptionPaint.fontMetrics
         val y = r.bottom - bottomInset - fm.descent
-        canvas.drawText("TRACKPAD", r.centerX(), y, landportCaptionPaint)
+        canvas.drawText("TRACKPAD", centeredTextX(r.centerX(), landportCaptionPaint), y, landportCaptionPaint)
     }
+
+    /**
+     * trackpad-caption-letterspacing-not-compensated — same defect
+     * [CasePainter.centeredTextX] documents and fixes for the chin label:
+     * Android's Minikin text shaper pads a CENTER-aligned, letter-spaced
+     * [Canvas.drawText] run with HALF a `letterSpacing` unit on BOTH the
+     * leading and trailing edge of the run, so [Paint.Align.CENTER] centres
+     * an advance box that is one full letter-spacing unit wider than the
+     * glyph ink — landing the ink `letterSpacing/2` PAST the intended centre.
+     * CSS `letter-spacing` (this caption's own `.lport-tplabel{letter-
+     * spacing:.22em}`) inserts gaps only BETWEEN characters, with no such
+     * border, so the ink must be pulled back by that same half-unit to land
+     * where the CSS engine would put it. A local copy rather than calling
+     * [CasePainter]'s (private, house-rule-protected) version — same simple
+     * one-line formula, not worth exposing a whole file's API for.
+     */
+    private fun centeredTextX(cx: Float, paint: Paint): Float = cx - (paint.letterSpacing * paint.textSize) / 2f
 
     private fun drawOrb(canvas: Canvas) {
         val hue = currentHueDeg()

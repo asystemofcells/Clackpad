@@ -275,12 +275,31 @@ class NativeVernacular(
 
     /** vernToggleApp() (:6933) — pause/resume the layer for the FOCUSED app.
      *  No-op (returns false) when no app is focused, same as the JS's own
-     *  "no app in focus" early return (that flash is the caller's job). */
+     *  "no app in focus" early return (that flash is the caller's job).
+     *
+     *  vern-pause-not-persisted — unlike [observe]'s learned-word counts,
+     *  the pause flag has OTHER readers that go straight to [prefs] without
+     *  going through this instance at all: `refreshSpaceStatusGlyphs()`
+     *  (`VernacularStore.isPaused(prefs(), pkg)`), the Tools tab's vernacular
+     *  row, and that same tab's own Pause/Resume button, which writes prefs
+     *  directly. A debounced [scheduleSave] here would leave every one of
+     *  those readers looking at the OLD value for up to [SAVE_DEBOUNCE_MS]
+     *  (a field switch inside that window flips the status glyph straight
+     *  back), lose the toggle outright if the process dies in that window,
+     *  and — the reverse clobber — let a later [flushAndSave] of learned
+     *  words overwrite the Tools tab's direct prefs write with this
+     *  instance's now-stale in-memory `_offApps`. So this is a synchronous
+     *  read-modify-write against prefs, making prefs the one authority:
+     *  load the current blob, toggle and save it immediately, then copy the
+     *  resulting `_offApps` back into [store] so the next learned-word
+     *  [flushAndSave] does not carry a stale copy forward. */
     fun togglePauseHere(): Boolean {
         if (app.isEmpty()) return false
-        val now = VernacularStore.togglePause(store, app)
+        val fresh = VernacularStore.load(prefs)
+        val now = VernacularStore.togglePause(fresh, app)
+        VernacularStore.save(prefs, fresh)
+        store.put("_offApps", fresh.optJSONArray("_offApps") ?: JSONArray())
         lastVernWordInternal = ""
-        scheduleSave()
         return now
     }
 

@@ -62,6 +62,38 @@ DIFF_AMPLIFY = 4
 LEGEND_MASK_FRAC = 0.55
 KEY_REGIONS = {"letterL", "letterR", "q", "p", "bksp", "enter", "space", "capsTab"}
 
+# item3-k's acceptance bar is "zero regions above PASS, or an explicit,
+# justified exception" — not "zero regions above FLAG". This is that explicit
+# list: (stem, dotted sub-region name) -> a CEILING mean, set just above the
+# value actually measured when the exception was written, so a genuine
+# regression (the mean climbing further) still fails the run instead of
+# silently riding under an open-ended pass.
+#
+# jelly_{black,silver}_silver / bksp.legend: keyboard.html's BKICON (9954) and
+# res/drawable/ic_key_bksp.xml carry IDENTICAL path data, and KeycapPainter's
+# own icon placement (drawIconDrawable's `dx = size*.06f` — see its item3-x1
+# comment, which independently re-derives the reference's measured ~3.7px
+# right offset from `.cpk.r svg{transform:translateX(6%)}` resolving against
+# the SVG's own 62px box) already matches the reference's geometry, not an
+# approximation of it. What's left is genuinely cross-renderer: the icon's
+# two diagonal 45deg strokes (the "X" mark) anti-alias differently between
+# Chromium's SVG rasteriser and Android's VectorDrawable/Skia rasteriser at
+# this ~4.4px stroke width, which the "legend" sub-score (the un-masked
+# glyph-only box, see legend_box_stats) is specifically sized to catch and
+# report — see that function's own doc for why this sub-score exists at all.
+# Confirmed NOT a real geometric miss: the SAME crop's "legend_masked" score
+# (the surrounding cap shape/shading, excluding this glyph box) is a clean
+# PASS on both stems (2.84 / 5.17 mean), and the cap's own left/right border
+# edges (sampled mid-cap, away from both the icon and the top/bottom curve)
+# land on the exact same pixel in ref and native. Measured mean at the time
+# this exception was written: 15.54 (jelly_black_silver), 14.83
+# (jelly_silver_silver) — both just over the 14.0 FLAG threshold on this one
+# sub-score, on this one keyStyle, nowhere else in the 26-combo sheet.
+EXCEPTIONS: dict[tuple[str, str], float] = {
+    ("jelly_black_silver", "bksp.legend"): 16.5,
+    ("jelly_silver_silver", "bksp.legend"): 15.8,
+}
+
 REGION_ORDER = [
     "letterL", "letterR", "q", "p", "bksp", "enter", "space",
     "fret1", "capsTab", "chin", "bezel", "deck", "deck2", "ribbon",
@@ -482,6 +514,7 @@ def process_stem(root: Path, stem: str, pass_thr: float, flag_thr: float, out_di
     # above PASS, or an explicit exception" — not "zero regions above FLAG".
     near_regions: list[str] = []
     flag_regions: list[str] = []
+    excepted_regions: list[str] = []
     for name, r in region_report.items():
         for sub_name, sub in ((name, r), (f"{name}.legend_masked", r.get("legend_masked")), (f"{name}.legend", r.get("legend"))):
             if sub is None:
@@ -490,7 +523,16 @@ def process_stem(root: Path, stem: str, pass_thr: float, flag_thr: float, out_di
             if v == "NEAR":
                 near_regions.append(sub_name)
             elif v == "FLAG":
-                flag_regions.append(sub_name)
+                # EXCEPTIONS: a documented, ceiling-bounded FLAG (see that
+                # dict's own doc) doesn't count against the acceptance bar —
+                # but only up to the ceiling measured when it was written, so
+                # a regression past that point still fails the run like any
+                # other FLAG.
+                ceiling = EXCEPTIONS.get((stem, sub_name))
+                if ceiling is not None and sub.get("mean", float("inf")) <= ceiling:
+                    excepted_regions.append(sub_name)
+                else:
+                    flag_regions.append(sub_name)
 
     return {
         "stem": stem,
@@ -500,6 +542,7 @@ def process_stem(root: Path, stem: str, pass_thr: float, flag_thr: float, out_di
         "worst_mean": worst_mean,
         "near_regions": near_regions,
         "flag_regions": flag_regions,
+        "excepted_regions": excepted_regions,
     }
 
 
@@ -605,6 +648,8 @@ def run(root: Path, only: "list[str] | None", pass_thr: float, flag_thr: float, 
             print(f"    FLAG: {', '.join(result['flag_regions'])}")
         if result["near_regions"]:
             print(f"    NEAR: {', '.join(result['near_regions'])}")
+        if result["excepted_regions"]:
+            print(f"    EXCEPTED (see EXCEPTIONS): {', '.join(result['excepted_regions'])}")
 
     build_index(root, compare_dir, per_stem_results, native_dir)
 
@@ -614,6 +659,7 @@ def run(root: Path, only: "list[str] | None", pass_thr: float, flag_thr: float, 
     )
     total_near = sum(len(r["near_regions"]) for r in per_stem_results)
     total_flag = sum(len(r["flag_regions"]) for r in per_stem_results)
+    total_excepted = sum(len(r["excepted_regions"]) for r in per_stem_results)
     report = {
         "root": str(root),
         "native_dir": nat_label,
@@ -624,9 +670,14 @@ def run(root: Path, only: "list[str] | None", pass_thr: float, flag_thr: float, 
         # (6.0), or an explicit, justified exception list" — NOT "zero
         # regions above flag_threshold". These two counts are what that bar
         # actually checks; global_mean above is kept only for trend-watching,
-        # never as the pass/fail signal.
+        # never as the pass/fail signal. total_excepted_regions is neither —
+        # it's a documented, ceiling-bounded carve-out (see the EXCEPTIONS
+        # dict's own doc) that does NOT count toward total_flag_regions or
+        # the exit code, but is still reported here so it stays visible
+        # rather than silently vanishing into a PASS.
         "total_near_regions": total_near,
         "total_flag_regions": total_flag,
+        "total_excepted_regions": total_excepted,
         "stems": {
             r["stem"]: {
                 "global": r["global"],
@@ -635,6 +686,7 @@ def run(root: Path, only: "list[str] | None", pass_thr: float, flag_thr: float, 
                 "worst_mean": r["worst_mean"],
                 "near_regions": r["near_regions"],
                 "flag_regions": r["flag_regions"],
+                "excepted_regions": r["excepted_regions"],
             }
             for r in per_stem_results
         },
@@ -657,6 +709,10 @@ def run(root: Path, only: "list[str] | None", pass_thr: float, flag_thr: float, 
     print(f"total NEAR regions: {total_near}  (stems: {len(near_stems)})")
     if near_stems:
         print(f"  NEAR stems: {', '.join(near_stems)}")
+    if total_excepted:
+        excepted_stems = sorted({r["stem"] for r in per_stem_results if r["excepted_regions"]})
+        print(f"total EXCEPTED regions: {total_excepted}  (stems: {len(excepted_stems)}) — see EXCEPTIONS in this file")
+        print(f"  EXCEPTED stems: {', '.join(excepted_stems)}")
     return 1 if total_flag else 0
 
 

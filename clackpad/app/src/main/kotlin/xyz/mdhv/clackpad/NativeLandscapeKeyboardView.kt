@@ -4,8 +4,15 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.PointF
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
@@ -14,6 +21,7 @@ import android.util.SparseIntArray
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import kotlin.math.hypot
 
 /**
  * THE CLACKPAD LANDSCAPE ("landport") KEYBOARD — a pure Kotlin/Canvas port of
@@ -74,13 +82,29 @@ import android.view.ViewGroup
  * [NativeKeyboardListener.onCursorClick] with `secondary=true` — the JS's own
  * "open the quick-settings menu when there's no real pointer" fallback
  * (`openLandOptions`) has no matching listener method, so that branch simply
- * isn't reachable from here; ENTER *does* run the plain word-boundary hook
- * ([NativeKeyboardListener.onWordFinalised], same as portrait — see
- * `fireKey`'s ENTER branch) but does NOT yet call
- * [NativeKeyboardListener.onEnterKey]/`onSpaceKey`/`onCalcTrigger` the way
- * portrait's ENTER/SPACE branches do (list-continue, auto-indent, inline
- * calc) — those need the 3-char `tail` mirror portrait keeps and landport's
- * `tail` doesn't, and are left as a follow-up rather than a silent gap.
+ * isn't reachable from here.
+ *
+ * TYPING PARITY (landscape typing parity task): [tail] is now bounded to the
+ * SAME [TAIL_MAX] portrait's own `NativeKeyboardView.TAIL_MAX` uses (16, not
+ * the old 3-char mirror), and ENTER/SPACE/"=" now run the same stage3 hooks
+ * portrait's own `fireKey`/`commit` do —
+ * [NativeKeyboardListener.onEnterKey] (list-continue/auto-indent, checked
+ * BEFORE this view's own ENTER handling, exactly like portrait's ENTER
+ * branch), [NativeKeyboardListener.onSpaceKey]/`onPlainSpaceCommitted`
+ * (snippets, double-space→period, same order/priority as portrait's SPACE
+ * branch), and [NativeKeyboardListener.onCalcTrigger] (right after a "="
+ * commits via [commit], matching portrait's own call site). Glide typing is
+ * also ported: [glideEnabled]/[glideColor] mirror portrait's own prefs, the
+ * stroke is captured the same way (armed from a LETTER key's own touch-down,
+ * accumulated in [glideVisited]/[glidePath] while the pointer stays down,
+ * decoded via [tryFireGlide]'s own deliberateness gate on release) and drawn
+ * with the same comet-trail treatment ([drawGlideTrail]); [letterKeyCenters]
+ * is landport's own "centres builder" off [LandportGeometry]'s `keys`, the
+ * landscape twin of portrait's own `letterKeyCenters()`. The space-bar
+ * pull-to-punctuation gesture (`fire2`'s comma/period drag) is still not
+ * implemented (a plain tap always types a space) and the "‹ mode ›" switcher
+ * still only ever shows the text/suggestion panel — both remain out of this
+ * task's scope, same as before.
  */
 class NativeLandscapeKeyboardView @JvmOverloads constructor(
     context: Context,
@@ -94,7 +118,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     private val handler = Handler(Looper.getMainLooper())
 
-    private companion object {
+    companion object {
         /** Minimal local copy of [NativeKeyboardView]'s own `ENTER_ICONS` —
          *  house rules forbid editing that file to make the map shared, and
          *  it is six map entries, so a duplicate is the pragmatic call. */
@@ -114,6 +138,35 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         const val DEL_FLOOR_MS = 26L
         const val DEL_STEP_MS = 9L
         const val DEL_MAX = 300
+
+        /** Minimal local copy of [NativeKeyboardView]'s own `TAIL_MAX` (house
+         *  rules forbid editing that file to share the constant) — SAME value
+         *  (16), so the double-space watermark ([NativeTypingEngine]'s own
+         *  `DBLSP_TAIL`) and snippet matching see the same lookback window on
+         *  both boards instead of landport's own [tail] silently starving
+         *  them at the old 3-char bound. */
+        const val TAIL_MAX = 16
+
+        // landport-wrap-fudge-tuned-to-harness-font — a WRAP_WIDTH_FUDGE
+        // constant used to live here, added to every suggestion's measured
+        // WRAP-DECISION width to compensate for headless Chromium's fallback
+        // sans-serif (no Inter webfont bundled) being wider per glyph than
+        // Android's own `sans-serif`. That reasoning was backwards: on a
+        // REAL device the WebView reference resolves to Roboto — exactly
+        // what `Typeface.create("sans-serif", …)` uses below — since
+        // keyboard.html:106's font stack is `"Inter",ui-sans-serif,
+        // system-ui,-apple-system,sans-serif` and no font asset is bundled
+        // (`ls clackpad/app/src/main/assets` has none). Only the Linux CI
+        // harness differs (fontconfig resolves to a visibly wider DejaVu-
+        // class face). The fudge therefore made every on-device suggestion
+        // pill 20 design units wider than keyboard.html actually renders —
+        // shrinking the visible word gap from the CSS's `gap:6px 30px` down
+        // toward 10, growing tap targets, and wrapping a line one word
+        // earlier than the real app ever would — purely to flatter a score
+        // against a harness quirk. See scripts/landport_ref.mjs's own
+        // `page.addStyleTag` Roboto override (added alongside this fix) for
+        // the actual correction: fix the harness's font, not the shipped
+        // wrap math.
 
         /** `.lport-center{background:#0d0d14}`. */
         const val CENTER_BG = 0xFF0D0D14.toInt()
@@ -168,6 +221,81 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 GradientStop(1f, 0xFFDBDBDB.toInt()),
             ),
         )
+
+        // landport-candy-keycap-not-an-oval — `.lport-cv.candy .lport-key::before`
+        // (assets/keyboard.html ~996-1008) is a LANDPORT-ONLY per-KEYCAP rule
+        // with no `.cpk` counterpart at all — a tilted, inset oval, entirely
+        // separate from [DECK_FILL_CANDY]/[DECK_FILL_JELLY] above (which are
+        // the CONSOLE/chrome material, a different gradient angle and stop
+        // set). [KeycapPainter] only knows portrait's own candy/jelly cap
+        // shapes (a rounded rect), so landport draws these itself in
+        // [drawCandyOvalCap]/[drawJellyPillCap] rather than going through it
+        // for LETTER/SPACE keys under these two styles.
+        /** `.lport-cv.candy .lport-key::before{background:linear-gradient(
+         *  var(--key-tint),var(--key-tint)),linear-gradient(158deg,#f4f5f7 0%,
+         *  #e2e4e8 42%,#cfd2d7 78%,#c4c7cd 100%)}` (999-1002) — the key-tint
+         *  layer is applied separately in [drawCandyOvalCap] (see
+         *  [tintOverDeck]'s own doc for why key-tint is always a second,
+         *  translucent pass rather than baked into one shader). */
+        val CANDY_KEYCAP_FILL = Fill.Linear(
+            158f,
+            listOf(
+                GradientStop(0f, 0xFFF4F5F7.toInt()),
+                GradientStop(.42f, 0xFFE2E4E8.toInt()),
+                GradientStop(.78f, 0xFFCFD2D7.toInt()),
+                GradientStop(1f, 0xFFC4C7CD.toInt()),
+            ),
+        )
+        /** `[data-cw=black] .lport-cv.candy .lport-key::before{background:
+         *  linear-gradient(158deg,#3a3a3e 0%,#29292d 45%,#1d1d20 100%);
+         *  border-color:#0c0c0e}` (1029-1030) — candy's own black-colourway
+         *  override for the keycap gradient (distinct from the console's
+         *  flat-#000 override candy's console background takes). */
+        val CANDY_KEYCAP_FILL_BLACK = Fill.Linear(
+            158f,
+            listOf(
+                GradientStop(0f, 0xFF3A3A3E.toInt()),
+                GradientStop(.45f, 0xFF29292D.toInt()),
+                GradientStop(1f, 0xFF1D1D20.toInt()),
+            ),
+        )
+        const val CANDY_KEYCAP_BORDER = 0xFF2C2D2F.toInt()
+        const val CANDY_KEYCAP_BORDER_BLACK = 0xFF0C0C0E.toInt()
+
+        /** `.lport-cv.jelly .lport-key{background:linear-gradient(
+         *  var(--key-tint),var(--key-tint)),linear-gradient(168deg,#fbfbfb 0%,
+         *  #e9e9e9 100%);border:7px solid #4a4a4c}` (1063-1067). */
+        val JELLY_KEYCAP_FILL = Fill.Linear(
+            168f,
+            listOf(GradientStop(0f, 0xFFFBFBFB.toInt()), GradientStop(1f, 0xFFE9E9E9.toInt())),
+        )
+        /** `[data-cw=black] .lport-cv.jelly .lport-key{background:
+         *  linear-gradient(168deg,#232327 0%,#17171a 100%)}` (1096-1097) — no
+         *  border-color override exists for black (checked), so the border
+         *  stays [JELLY_KEYCAP_BORDER] under every colourway. */
+        val JELLY_KEYCAP_FILL_BLACK = Fill.Linear(
+            168f,
+            listOf(GradientStop(0f, 0xFF232327.toInt()), GradientStop(1f, 0xFF17171A.toInt())),
+        )
+        const val JELLY_KEYCAP_BORDER = 0xFF4A4A4C.toInt()
+
+        /** `.lport-cv.jelly .lport-key[data-col="N"]{--cpk-sk:…deg;--cpk-oy:…px}`
+         *  (1077-1087), col 0..9 in order — [LandportKey.col] indexes straight
+         *  into this (space keys are wired to col 3/6, matching V/B, exactly
+         *  like the CSS comment above these rules describes). */
+        val JELLY_SKEW_DEG = floatArrayOf(10.5f, 8.2f, 5.8f, 3.5f, 1.2f, -1.2f, -3.5f, -5.8f, -8.2f, -10.5f)
+        val JELLY_OY_PX = floatArrayOf(0f, 15f, 27f, 35f, 39f, 39f, 35f, 27f, 15f, 0f)
+
+        /** [drawKey]'s routing decision, extracted as a pure predicate so it
+         *  is unit-testable without rendering: candy/jelly draw their own
+         *  landport-only cap art (oval/skewed-pill) for LETTER and SPACE —
+         *  the two kinds the skin-parity report actually scored FLAG
+         *  against — and fall back to [KeycapPainter] for every other
+         *  combination (including BKSP/ENTER under candy/jelly, and every
+         *  kind under every other key style). */
+        internal fun usesCustomLandportCap(keyStyle: String, kind: LandportKey.Kind): Boolean =
+            (keyStyle == "candy" || keyStyle == "jelly") &&
+                (kind == LandportKey.Kind.LETTER || kind == LandportKey.Kind.SPACE)
     }
 
     // ── live state ──────────────────────────────────────────────────────
@@ -188,6 +316,43 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private var pendingChoice: NativeKeyboardView.PendingChoice? = null
     private val pendingChoiceRects = arrayOfNulls<RectF>(2)
     private var pressedPendingChoice = -1
+
+    /** typing-1/item G glide twin of [pendingChoice] — reuses
+     *  [NativeKeyboardView.GlideAlternatives] rather than a second data
+     *  class, same "one shape, one host-side type" reasoning as
+     *  [pendingChoice] reusing [NativeKeyboardView.PendingChoice]. */
+    private var glideAlternatives: NativeKeyboardView.GlideAlternatives? = null
+    private val glideAltRects = ArrayList<RectF>(3)
+    /** [NativeKeyboardView.glideAltOrder]'s own doc explains why only up to
+     *  3 candidates ever get a rect. */
+    private var glideAltOrder: List<String> = emptyList()
+    private var pressedGlideAlt = -1
+
+    /** typing-6/item — reuses [SmartActionDetector.Match] directly. */
+    private var smartChip: SmartActionDetector.Match? = null
+    private val smartChipRects = arrayOfNulls<RectF>(3)
+    private var pressedSmartChip = -1
+
+    // ── glide typing — the landport twin of NativeKeyboardView's own
+    // stage3/item C block (keyboard.html's touchstart/touchmove/touchend,
+    // ~14780-14865). Gated on [glideEnabled] (swipe_across=="glide"); only
+    // ever armed from a LETTER key's own touch-down, one stroke at a time —
+    // landport has no multi-finger gesture recognizer to guard against (see
+    // the class doc), so [onKeyDown] itself only arms a glide when THIS
+    // pointer is the sole pointer currently down (see its own call site). ──
+    private var glideEnabled = false
+    private var glideColor = Color.parseColor("#8E7BFF")
+    private var glidePointerId = -1
+    private val glideVisited = mutableListOf<String>()
+    private val glidePath = mutableListOf<GlidePoint>()
+    /** The live comet trail, DESIGN units — null clears it. Mirrors
+     *  [NativeKeyboardView.glideTrail]'s own field doc. */
+    private var glideTrail: List<PointF>? = null
+    private val glideTrailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
 
     private val pointerKeys = SparseIntArray()
     private var longPressPointer = -1
@@ -248,6 +413,15 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val g = geometry.modeTogRect
         return RectF(g.x * scale, g.y * scale, g.right * scale, g.bottom * scale)
     }
+    /** landport-glide-dies-on-first-off-key-sample regression seam — the
+     *  pixel-space suggestion strip rect, same convention as
+     *  [modeTogRectPxForTest]: lets a glide test drive a real touch sample
+     *  over the centre console (which has no keys at all) without hand-
+     *  computing [LandportGeometry]'s own layout math. */
+    internal fun stripRectPxForTest(): RectF {
+        val g = geometry.stripRect
+        return RectF(g.x * scale, g.y * scale, g.right * scale, g.bottom * scale)
+    }
     /** item8-e: drives the private word-tracking [commit] path directly —
      *  the same seam-by-convention as [scaleForTest]/[modeTogRectPxForTest]
      *  above, rather than simulating real key taps this test doesn't need. */
@@ -272,6 +446,25 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  through [fireKey] rather than re-implementing its branch in the test. */
     internal fun fireEnterForTest() {
         keys.firstOrNull { it.kind == LandportKey.Kind.ENTER }?.let { fireKey(it) }
+    }
+
+    /** Landscape typing parity regression seam — same convention as
+     *  [fireEnterForTest]: drives the REAL SPACE key through [fireKey], so a
+     *  test can pin the [NativeKeyboardListener.onSpaceKey]/
+     *  `onPlainSpaceCommitted` wiring without simulating a real touch. */
+    internal fun fireSpaceForTest() {
+        keys.firstOrNull { it.kind == LandportKey.Kind.SPACE }?.let { fireKey(it) }
+    }
+
+    /** Landscape typing parity regression seam — the pixel-space centre of a
+     *  given LETTER key (case-insensitive), the same convention as
+     *  [modeTogRectPxForTest]: lets a glide test drive a real touch stroke
+     *  across real key positions without hand-computing
+     *  [LandportGeometry]'s own layout math. */
+    internal fun letterKeyCenterPxForTest(label: Char): PointF? {
+        val k = keys.firstOrNull { it.kind == LandportKey.Kind.LETTER && it.label.equals(label.toString(), ignoreCase = true) }
+            ?: return null
+        return PointF((k.x + k.w / 2) * scale, (k.y + k.h / 2) * scale)
     }
 
     // ── suggestion strip (design units) ────────────────────────────────
@@ -355,6 +548,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         autocap = p.getBoolean("autocap_on", true)
         longPressMs = p.getInt("longpress_ms", 400).coerceIn(150, 1200)
         suggSizeVal = p.getFloat("sugg_size", 1.0f).coerceIn(1.0f, 1.7f)
+        // Landscape typing parity — same KbConfig.kt:399 pref, same default,
+        // as [NativeKeyboardView.applyPrefs]'s own glideEnabled/glideColor read.
+        glideEnabled = (p.getString("swipe_across", "glide") ?: "glide") == "glide"
+        glideColor = parseColorOr(p.getString("glide_color", "#8E7BFF"), Color.parseColor("#8E7BFF"))
 
         val landLayout = (p.getString("land_layout", "console") ?: "console").let { if (it == "linear") "linear" else "console" }
         val landSplit = p.getFloat("land_split", 1.0f).coerceIn(0.7f, 1.3f)
@@ -416,6 +613,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         pointerKeys.clear()
         ctrlArmed = false
         altArmed = false
+        glidePointerId = -1
+        glideVisited.clear(); glidePath.clear(); setGlideTrail(null)
         listener?.onPrefixChanged("")
         relayout()
     }
@@ -450,10 +649,33 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     fun pendingChoice(): NativeKeyboardView.PendingChoice? = pendingChoice
 
+    /** typing-1/item G glide twin of [setPendingChoice] — see that method's
+     *  own doc on why landport's layout is centred-in-[LandportGeometry.
+     *  stripRect] rather than a pixel-for-pixel port. */
+    fun setGlideAlternatives(g: NativeKeyboardView.GlideAlternatives?) {
+        if (glideAlternatives == g) return
+        glideAlternatives = g
+        updateGlideAltLayout()
+        invalidate()
+    }
+
+    fun glideAlternatives(): NativeKeyboardView.GlideAlternatives? = glideAlternatives
+
+    /** typing-6/item — see [NativeKeyboardView.setSmartChip]'s own doc. */
+    fun setSmartChip(m: SmartActionDetector.Match?) {
+        if (smartChip == m) return
+        smartChip = m
+        updateSmartChipLayout()
+        invalidate()
+    }
+
+    fun smartChip(): SmartActionDetector.Match? = smartChip
+
     /** typing-1/item A — see [NativeKeyboardView.setWordState]'s own doc. */
     fun setWordState(prefix: String, tail: String) {
         this.prefix = prefix
-        this.tail = tail.takeLast(3)
+        this.tail = tail.takeLast(TAIL_MAX)
+        autoCapFromTail()
         listener?.onPrefixChanged(prefix)
         invalidate()
     }
@@ -520,9 +742,13 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         pointerKeys.clear()
         pressedSugg = -1
         pressedPendingChoice = -1
+        pressedGlideAlt = -1
+        pressedSmartChip = -1
         keys = geometry.keys
         updateSuggestionLayout()
         updatePendingChoiceLayout()
+        updateGlideAltLayout()
+        updateSmartChipLayout()
         if (trackpad.parent == null) addView(trackpad)
     }
 
@@ -552,6 +778,69 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     private fun pendingChoiceAt(xd: Float, yd: Float): Int {
         for (i in pendingChoiceRects.indices) if (pendingChoiceRects[i]?.contains(xd, yd) == true) return i
+        return -1
+    }
+
+    /** Shared centred-row layout for [updateGlideAltLayout]/
+     *  [updateSmartChipLayout] — N pills of their own measured width, fixed
+     *  [gap] between them, all vertically centred in [LandportGeometry.
+     *  stripRect], same shape as [updatePendingChoiceLayout]'s fixed 2-item
+     *  version generalized to N. */
+    private fun layoutCenteredRow(labels: List<String>, paint: Paint, padX: Float, gap: Float, minW: Float, h: Float): List<RectF> {
+        if (labels.isEmpty()) return emptyList()
+        val strip = geometry.stripRect
+        val widths = labels.map { (paint.measureText(it) + 2 * padX).coerceAtLeast(minW) }
+        val totalW = widths.sum() + gap * (labels.size - 1)
+        var x = strip.x + (strip.w - totalW) / 2f
+        val y = strip.y + (strip.h - h) / 2f
+        val rects = ArrayList<RectF>(labels.size)
+        for (w in widths) {
+            rects.add(RectF(x, y, x + w, y + h))
+            x += w + gap
+        }
+        return rects
+    }
+
+    /** typing-1/item G glide twin of [updatePendingChoiceLayout]; see
+     *  [NativeKeyboardView.glideAltOrder]'s own doc for the up-to-3-of-4
+     *  quirk this reproduces too. */
+    private fun updateGlideAltLayout() {
+        glideAltRects.clear()
+        val alts = glideAlternatives
+        if (alts == null) { glideAltOrder = emptyList(); return }
+        val cands = alts.cands
+        glideAltOrder = when {
+            cands.size >= 3 -> listOf(cands[1], cands[0], cands[2])
+            cands.size == 2 -> listOf(cands[1], cands[0])
+            cands.size == 1 -> listOf(cands[0])
+            else -> emptyList()
+        }
+        suggPriPaint.textSize = 48f * suggSizeVal
+        val disp = glideAltOrder.map { w -> if (alts.cap) w.replaceFirstChar { c -> c.uppercase() } else w }
+        glideAltRects.addAll(layoutCenteredRow(disp, suggPriPaint, 24f, 20f, 0f, 64f * suggSizeVal))
+    }
+
+    private fun glideAltAt(xd: Float, yd: Float): Int {
+        for (i in glideAltRects.indices) if (glideAltRects[i].contains(xd, yd)) return i
+        return -1
+    }
+
+    /** typing-6/item — landport's own layout of [smartChipLabels]. */
+    private fun updateSmartChipLayout() {
+        for (i in smartChipRects.indices) smartChipRects[i] = null
+        val m = smartChip ?: return
+        suggPaint.textSize = 40f * suggSizeVal
+        val rects = layoutCenteredRow(smartChipLabels(m), suggPaint, 16f, 20f, 0f, 56f * suggSizeVal)
+        for (i in rects.indices) smartChipRects[i] = rects[i]
+    }
+
+    private fun smartChipLabels(m: SmartActionDetector.Match): List<String> {
+        val shown = if (m.text.length > 22) m.text.take(22) + "…" else m.text
+        return listOf("${m.label}: $shown", "Copy", "✕")
+    }
+
+    private fun smartChipAt(xd: Float, yd: Float): Int {
+        for (i in smartChipRects.indices) if (smartChipRects[i]?.contains(xd, yd) == true) return i
         return -1
     }
 
@@ -765,6 +1054,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         canvas.restore()
 
         for (k in keys) drawKey(canvas, k, isKeyPressed(k))
+        // Landscape typing parity — same z-order as NativeKeyboardView's own:
+        // over the keys, under the board-lighting overlay drawn next.
+        drawGlideTrail(canvas)
 
         // item10-x2 — whole-deck board lighting (breathing/gradient/swirl),
         // same z-order as NativeKeyboardView's own: over the keys, under the
@@ -779,6 +1071,39 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     }
 
     private fun drawChrome(canvas: Canvas, g: LandportGeometry, caseTokens: CaseTokens) {
+        // landport-console-chrome-frame-painted-under-panel — z-order now
+        // matches keyboard.html's own DOM append order (assets/keyboard.html
+        // ~13787-13932): div1/div2 append BEFORE cPanel, and cPanel appends
+        // BEFORE the console's own chrome-frame frets (the two horizontal
+        // bars + two vertical pillars LandportGeometry appends onto
+        // [LandportGeometry.fretRects] alongside the per-half row frets —
+        // see that class's own doc). Painting the centre panel LAST used to
+        // erase all four of those console-chrome rects outright (they sit
+        // INSIDE the panel's own bounds), which was the actual cause of the
+        // ctrl/center skin-parity FLAGs — not glyph anti-aliasing. Dividers
+        // and the centre panel therefore paint FIRST, and the (still
+        // NO_FRET_STYLES-guarded) lip/bezel/fret block — which is what
+        // actually paints the console-chrome frets on top of the panel —
+        // paints LAST. The half-width lip/bezel/row frets in that same
+        // block never overlap the centre panel's x-range, so moving them
+        // earlier/later relative to the panel changes nothing for them.
+        fillPaint.shader = null
+        fillPaint.color = DIVIDER_COLOR
+        for (r in g.dividerRects) canvas.drawRect(r.x, r.y, r.right, r.bottom, fillPaint)
+
+        g.centerPanelRect?.let {
+            val rect = RectF(it.x, it.y, it.right, it.bottom)
+            val deck = candyJellyDeckFill()
+            if (deck != null) {
+                canvas.drawRect(rect, SkinShaders.paintFor(rect, deck, fillPaint))
+                tintOverDeck(canvas, rect, radius = 0f)
+            } else {
+                fillPaint.shader = null
+                fillPaint.color = CENTER_BG
+                canvas.drawRect(rect, fillPaint)
+            }
+        }
+
         // `.lport-cv.candy/.jelly/.jellybean/.blocky/.holo/.stone
         // .lport-lip,.lport-fret,.lport-bezel{background:none;box-shadow:none}`
         // — these key styles read as one flat backplate with NO dividing
@@ -801,21 +1126,6 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 canvas.drawRect(rect, SkinShaders.paintFor(rect, fretTokens.fretBg, fillPaint))
             }
         }
-        g.centerPanelRect?.let {
-            val rect = RectF(it.x, it.y, it.right, it.bottom)
-            val deck = candyJellyDeckFill()
-            if (deck != null) {
-                canvas.drawRect(rect, SkinShaders.paintFor(rect, deck, fillPaint))
-                tintOverDeck(canvas, rect, radius = 0f)
-            } else {
-                fillPaint.shader = null
-                fillPaint.color = CENTER_BG
-                canvas.drawRect(rect, fillPaint)
-            }
-        }
-        fillPaint.shader = null
-        fillPaint.color = DIVIDER_COLOR
-        for (r in g.dividerRects) canvas.drawRect(r.x, r.y, r.right, r.bottom, fillPaint)
     }
 
     private fun drawKey(canvas: Canvas, k: LandportKey, pressed: Boolean) {
@@ -834,9 +1144,121 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // long-press-to-alt gesture, never painted — so no alt glyph is drawn
         // here either, even though [k.alt] itself stays available to
         // [armHolds]/[fireKey].
-        val iconRes = if (k.kind == LandportKey.Kind.ENTER) ENTER_ICONS[enterLabel] else null
-        keycapPainter.draw(canvas, r, kind, k.col ?: 9, k.right, pressed, null, null, iconRes, shiftOn)
+        // landport-candy-keycap-not-an-oval — candy's tilted oval and jelly's
+        // skewed pill (`.lport-key::before`/`.lport-key` — see the CANDY_*/
+        // JELLY_* constants' own doc) are LANDPORT-ONLY per-keycap art
+        // [KeycapPainter] has no knowledge of (it only knows PORTRAIT's own
+        // candy/jelly cap, an axis-aligned rounded rect); LETTER and SPACE
+        // are the two kinds the skin-parity report actually scored FLAG
+        // against, so those two draw their own shape here instead of
+        // routing through [keycapPainter.draw] at all. BKSP/ENTER keep the
+        // existing (imperfect, but unflagged and out of this fix's scope)
+        // KeycapPainter shape.
+        if (usesCustomLandportCap(theme.keyStyle, k.kind)) {
+            when (theme.keyStyle) {
+                "candy" -> drawCandyOvalCap(canvas, r, pressed)
+                "jelly" -> drawJellyPillCap(canvas, r, k.col ?: 9, pressed)
+            }
+        } else {
+            val iconRes = if (k.kind == LandportKey.Kind.ENTER) ENTER_ICONS[enterLabel] else null
+            keycapPainter.draw(canvas, r, kind, k.col ?: 9, k.right, pressed, null, null, iconRes, shiftOn)
+        }
         if (k.kind == LandportKey.Kind.LETTER) drawLetterGlyph(canvas, k)
+    }
+
+    /** `.lport-cv.candy .lport-key::before{content:"";position:absolute;
+     *  inset:2% 10%;transform:rotate(11deg);border-radius:46%/40%;
+     *  background:…;border:6px solid #2c2d2f;box-shadow:…}` (996-1008) —
+     *  approximated as a rotated ELLIPSE (an explicitly acceptable
+     *  approximation for `border-radius:46%/40%` on a box already inset to
+     *  near-oval proportions — see the fix note this regression carries).
+     *  Box-shadow (inner sheen/outer drop) is skipped, same "flat rects, no
+     *  layered shadow" scope [DECK_FILL_CANDY]'s own doc already accepts for
+     *  this file's chrome. `.pressed::before{filter:brightness(.9)}`. */
+    private fun drawCandyOvalCap(canvas: Canvas, r: RectF, pressed: Boolean) {
+        val insetX = r.width() * 0.10f
+        val insetY = r.height() * 0.02f
+        val oval = RectF(r.left + insetX, r.top + insetY, r.right - insetX, r.bottom - insetY)
+        val black = theme.colorway == "black"
+        // [drawKey]'s caller (unlike [drawChrome]'s own explicit block) never
+        // wraps this in `canvas.scale(scale,scale)` itself — [r] arrives in
+        // raw design units, same as [KeycapPainter.draw]'s own internal
+        // `canvas.scale` does for the path this replaces.
+        canvas.save()
+        canvas.scale(scale, scale)
+        canvas.rotate(11f, oval.centerX(), oval.centerY())
+        val layer = if (pressed) canvas.saveLayer(oval, dimLayerPaint(0.9f)) else -1
+        fillPaint.shader = null
+        canvas.drawOval(oval, SkinShaders.paintFor(oval, if (black) CANDY_KEYCAP_FILL_BLACK else CANDY_KEYCAP_FILL, fillPaint))
+        fillPaint.shader = null
+        if (!black) {
+            val tint = SkinTokens.case(theme.colorway).keyTint
+            if ((tint ushr 24) != 0) { fillPaint.color = tint; canvas.drawOval(oval, fillPaint) }
+        }
+        strokePaint.style = Paint.Style.STROKE
+        strokePaint.strokeWidth = 6f
+        strokePaint.color = if (black) CANDY_KEYCAP_BORDER_BLACK else CANDY_KEYCAP_BORDER
+        canvas.drawOval(oval, strokePaint)
+        if (layer >= 0) canvas.restoreToCount(layer)
+        canvas.restore()
+    }
+
+    /** `.lport-cv.jelly .lport-key{border-radius:50px;background:…;
+     *  border:7px solid #4a4a4c;transform:translateY(var(--cpk-oy,0))
+     *  skewY(var(--cpk-sk,0));transform-origin:center center}`
+     *  (1060-1069) — [col] indexes [JELLY_SKEW_DEG]/[JELLY_OY_PX] (see
+     *  their own doc). CSS's `translateY(oy) skewY(sk)` order is exactly
+     *  reproduced by shifting the target rect down by [oy] FIRST, then
+     *  applying the skew about THAT shifted rect's own centre — a Y-only
+     *  translate commutes with a Y-based skew either way, so this is not an
+     *  approximation. Android's `Canvas.skew(sx,sy)` shears `y' = y + sy*x`,
+     *  the same shear CSS's `skewY(angle)` describes. `.pressed{filter:
+     *  brightness(.86)}` — the WHOLE element, cap included, unlike candy's
+     *  `::before`-scoped dim. */
+    private fun drawJellyPillCap(canvas: Canvas, r: RectF, col: Int, pressed: Boolean) {
+        val idx = col.coerceIn(0, JELLY_SKEW_DEG.size - 1)
+        val oy = JELLY_OY_PX[idx]
+        val skewDeg = JELLY_SKEW_DEG[idx]
+        val target = RectF(r.left, r.top + oy, r.right, r.bottom + oy)
+        val black = theme.colorway == "black"
+        // See [drawCandyOvalCap]'s own note on why this scales itself.
+        canvas.save()
+        canvas.scale(scale, scale)
+        canvas.translate(target.centerX(), target.centerY())
+        canvas.skew(0f, Math.tan(Math.toRadians(skewDeg.toDouble())).toFloat())
+        canvas.translate(-target.centerX(), -target.centerY())
+        val layer = if (pressed) canvas.saveLayer(target, dimLayerPaint(0.86f)) else -1
+        val radius = 50f
+        fillPaint.shader = null
+        canvas.drawRoundRect(target, radius, radius, SkinShaders.paintFor(target, if (black) JELLY_KEYCAP_FILL_BLACK else JELLY_KEYCAP_FILL, fillPaint))
+        fillPaint.shader = null
+        if (!black) {
+            val tint = SkinTokens.case(theme.colorway).keyTint
+            if ((tint ushr 24) != 0) { fillPaint.color = tint; canvas.drawRoundRect(target, radius, radius, fillPaint) }
+        }
+        strokePaint.style = Paint.Style.STROKE
+        strokePaint.strokeWidth = 7f
+        strokePaint.color = JELLY_KEYCAP_BORDER
+        canvas.drawRoundRect(target, radius, radius, strokePaint)
+        if (layer >= 0) canvas.restoreToCount(layer)
+        canvas.restore()
+    }
+
+    /** Shared `filter:brightness(f)` reproduction for [drawCandyOvalCap]/
+     *  [drawJellyPillCap]'s own `.pressed` rules — a local copy of the same
+     *  simple diagonal [ColorMatrixColorFilter] shape [KeycapPainter]'s own
+     *  (private, house-rule-protected) `brightnessFilter` uses, since this
+     *  file may not edit that one to expose it. */
+    private fun dimLayerPaint(factor: Float): Paint {
+        val cm = ColorMatrix(
+            floatArrayOf(
+                factor, 0f, 0f, 0f, 0f,
+                0f, factor, 0f, 0f, 0f,
+                0f, 0f, factor, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        )
+        return Paint(Paint.ANTI_ALIAS_FLAG).apply { colorFilter = ColorMatrixColorFilter(cm) }
     }
 
     /**
@@ -944,7 +1366,14 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         canvas.drawRoundRect(rect, 16f, 16f, strokePaint)
         chipTextPaint.color = if (active) Color.WHITE else styledWidgetText(SkinTokens.case(theme.colorway).toolIc)
         chipTextPaint.textSize = 32f
+        // `.lport-alt{font-size:32px;font-weight:700;letter-spacing:.03em}`
+        // (2394-2398) — the one metric this label draw was missing; reset
+        // right after so it never leaks into [chipTextPaint]'s OTHER callers
+        // (the mode-toggle's "T"/chevrons, which carry no letter-spacing of
+        // their own in the CSS).
+        chipTextPaint.letterSpacing = 0.03f
         drawCentered(canvas, label, rect, chipTextPaint)
+        chipTextPaint.letterSpacing = 0f
     }
 
     private fun drawModetogAndClusters(canvas: Canvas, g: LandportGeometry) {
@@ -995,6 +1424,17 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             fillPaint.shader = null
             fillPaint.color = STRIP_BG
             canvas.drawRoundRect(cbRect, 16f, 16f, fillPaint)
+            // landport-clickbox-missing-keytint — `.lport-clickbox{background:
+            // linear-gradient(var(--key-tint),var(--key-tint)),#0d0d15}`
+            // (2403-2405) layers the SAME colourway wash the modetog/ctrl/alt
+            // chips' own else-branches already apply just above/below this one
+            // — this branch alone was missing it (see [tintOverDeck]'s own doc
+            // for the sibling bug this mirrors).
+            val tint = SkinTokens.case(theme.colorway).keyTint
+            if ((tint ushr 24) != 0) {
+                fillPaint.color = tint
+                canvas.drawRoundRect(cbRect, 16f, 16f, fillPaint)
+            }
         }
         strokePaint.color = styledClickboxBorder()
         canvas.drawRoundRect(cbRect, 16f, 16f, strokePaint)
@@ -1011,15 +1451,60 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun drawSuggestionStrip(canvas: Canvas, g: LandportGeometry) {
         val strip = g.stripRect
         val rect = RectF(strip.x, strip.y, strip.right, strip.bottom)
+        // landport-strip-mask-image-missing — `.lport-strip{mask-image:
+        // linear-gradient(180deg,transparent,#000 12%,#000 88%,transparent)}`
+        // (assets/keyboard.html :2365-2366) fades the strip's OWN background
+        // to fully transparent over its top/bottom 12%, letting the centre
+        // panel show through at the edges. A hard-edged rounded rect misses
+        // this — invisible on the near-black default colourways but a crisp
+        // dark rectangle under a light one (FLAG in every rendered board,
+        // 27-29 under the violet combos). Reproduced the same way
+        // ToolsTabGif.drawScrollEdgeFadeMask does: paint the background into
+        // an offscreen layer, then multiply its alpha by a matching
+        // [LinearGradient] via [PorterDuff.Mode.DST_IN] (the Canvas
+        // equivalent of a CSS alpha mask) — so the ROUNDED-RECT shape fades,
+        // not just a bounding-box alpha ramp. The border is stroked
+        // afterward, outside the layer, unmasked (CSS mask-image applies to
+        // the whole element including its border, but the border is a thin
+        // 1px line the fade's own 12%/88% stops barely touch at this strip's
+        // height — not worth a second masked layer for).
+        val layerId = canvas.saveLayer(rect, null)
         stripBgPaint.shader = null
         stripBgPaint.color = STRIP_BG
         canvas.drawRoundRect(rect, 16f, 16f, stripBgPaint)
+        val maskPaint = fillPaint
+        maskPaint.shader = LinearGradient(
+            0f, rect.top, 0f, rect.bottom,
+            intArrayOf(Color.TRANSPARENT, Color.BLACK, Color.BLACK, Color.TRANSPARENT),
+            floatArrayOf(0f, 0.12f, 0.88f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        // SkinShaders.paintFor's own "P1 ROOT CAUSE" doc, exactly reproduced
+        // here: [fillPaint] is the SAME shared Paint drawModetogAndClusters
+        // (called immediately before this, in the SAME canvas.scale block)
+        // just used for a candy/jelly key-tint wash via `fillPaint.color =
+        // tint` — and Paint.setColor(Int) sets BOTH that color's RGB AND its
+        // own ALPHA BYTE onto the paint, which then multiplies over ANY
+        // shader drawn with this paint afterward. Without resetting it back
+        // to fully opaque, the mask's "fully opaque here" gradient stops got
+        // scaled down by the tint's own ~22% alpha, so DST_IN only ever
+        // preserved ~22% of the strip's own background everywhere — not
+        // just at the edges — which is exactly the washed-out, uniformly
+        // light strip this fix is for.
+        maskPaint.alpha = 255
+        maskPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        canvas.drawRect(rect, maskPaint)
+        maskPaint.xfermode = null
+        maskPaint.shader = null
+        canvas.restoreToCount(layerId)
         strokePaint.color = STRIP_BORDER
         canvas.drawRoundRect(rect, 16f, 16f, strokePaint)
         // typing-1 — flash (RISK 9) then the pending typed-vs-fixed choice
         // (item G) take over the WHOLE strip, same priority order as portrait's.
         flashText?.let { msg -> drawCentered(canvas, msg, rect, suggPaint.apply { textSize = 28f; color = SkinTokens.DIM; alpha = 115 }); return }
         pendingChoice?.let { c -> drawPendingChoice(canvas, c); return }
+        glideAlternatives?.let { drawGlideAlternatives(canvas); return }
+        smartChip?.let { drawSmartChip(canvas); return }
         if (suggestions.isEmpty() || suggRects.isEmpty()) return
         for (i in suggRects.indices) {
             val word = suggestions.getOrNull(i) ?: continue
@@ -1036,11 +1521,27 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /** trackpad-caption-letterspacing-not-compensated — same one-line fix as
+     *  [NativeTrackpad]'s own local `centeredTextX` (see that function's own
+     *  doc, itself mirroring [CasePainter.centeredTextX]): Android's Minikin
+     *  shaper pads a CENTER-aligned, letter-spaced [Canvas.drawText] run with
+     *  HALF a `letterSpacing` unit on both the leading and trailing edge, so
+     *  [Paint.Align.CENTER] centres an advance box one full unit wider than
+     *  the glyph ink, landing the ink `letterSpacing/2` past the intended
+     *  centre — CSS letter-spacing has no such border. Baked in here, once,
+     *  rather than at each of [chipTextPaint]'s individual call sites: the
+     *  correction is `p.letterSpacing * p.textSize / 2f`, which is exactly
+     *  0 — a no-op — for every OTHER caller of this shared helper, since
+     *  none of them ever set a non-zero [Paint.letterSpacing]. */
     private fun drawCentered(canvas: Canvas, text: String, r: RectF, p: Paint) {
         val fm = p.fontMetrics
         val y = r.centerY() - (fm.ascent + fm.descent) / 2f
-        canvas.drawText(text, r.centerX(), y, p)
+        canvas.drawText(text, centeredTextX(r.centerX(), p), y, p)
     }
+
+    /** See this function's own call site doc on [drawCentered] — same
+     *  formula as [NativeTrackpad]'s identically-named local helper. */
+    private fun centeredTextX(cx: Float, p: Paint): Float = cx - (p.letterSpacing * p.textSize) / 2f
 
     /** typing-1/item G — landport's own rendering of the pending typed-vs-
      *  fixed pair; see [updatePendingChoiceLayout]'s own doc for why this is
@@ -1064,6 +1565,45 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         canvas.drawRoundRect(r1, r1.height() / 2f, r1.height() / 2f, fillPaint)
         suggPriPaint.color = 0xFFD8D6E0.toInt()
         drawCentered(canvas, c.to, r1, suggPriPaint)
+    }
+
+    /** typing-1/item G glide twin of [drawPendingChoice] — same pill
+     *  styling, generalized to N rects/words via [glideAltOrder]. */
+    private fun drawGlideAlternatives(canvas: Canvas) {
+        val alts = glideAlternatives ?: return
+        if (glideAltRects.isEmpty()) return
+        suggPriPaint.textSize = 48f * suggSizeVal
+        fillPaint.shader = null
+        val primaryIdx = if (alts.cands.size >= 2) 1 else 0
+        for (i in glideAltRects.indices) {
+            val r = glideAltRects[i]
+            val w = glideAltOrder.getOrNull(i) ?: continue
+            val text = if (alts.cap) w.replaceFirstChar { c -> c.uppercase() } else w
+            if (i == primaryIdx) {
+                fillPaint.color = theme.glowColor and 0x00FFFFFF or (0x24 shl 24)
+                suggPriPaint.color = 0xFFD8D6E0.toInt()
+            } else {
+                fillPaint.color = CHIP_BG
+                suggPriPaint.color = 0xFFD8D6E0.toInt()
+            }
+            canvas.drawRoundRect(r, r.height() / 2f, r.height() / 2f, fillPaint)
+            drawCentered(canvas, text, r, suggPriPaint)
+        }
+    }
+
+    /** typing-6/item — landport's own rendering of [SmartActionDetector.Match]. */
+    private fun drawSmartChip(canvas: Canvas) {
+        val m = smartChip ?: return
+        val labels = smartChipLabels(m)
+        suggPaint.textSize = 40f * suggSizeVal
+        for (i in smartChipRects.indices) {
+            val r = smartChipRects[i] ?: continue
+            val label = labels.getOrNull(i) ?: continue
+            val primary = i == 0
+            suggPaint.color = if (primary) (theme.glowColor or (0xFF shl 24)) else SkinTokens.DIM
+            suggPaint.alpha = if (primary) 255 else 204
+            drawCentered(canvas, label, r, suggPaint)
+        }
     }
 
     private fun drawBottomAligned(canvas: Canvas, text: String, r: RectF, padBottom: Float, p: Paint) {
@@ -1138,10 +1678,39 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 }
                 for (pi in 0 until event.pointerCount) {
                     val id = event.getPointerId(pi)
-                    val cur = pointerKeys.get(id, -1)
-                    if (cur < 0) continue
                     val xd = toDesignX(event.getX(pi)); val yd = toDesignY(event.getY(pi))
                     val ki = keyAt(xd, yd)
+                    // landport-glide-dies-on-first-off-key-sample — accumulate
+                    // the glide stroke BEFORE the `cur < 0` guard below, and
+                    // independently of [pointerKeys] entirely: [keyAt] is an
+                    // exact-rect hit-test with no tolerance, and
+                    // LandportGeometry's own kgap/row gaps — plus the ~1560-
+                    // unit centre console between the two halves, which has
+                    // no keys at all — mean an ordinary glide stroke crosses
+                    // key-less territory constantly. The OLD code below this
+                    // comment deletes [id] from [pointerKeys] the moment a
+                    // sample lands off a key (`ki != cur` -> `pointerKeys
+                    // .delete(id)`), and the very next move's `cur < 0`
+                    // continues past this block entirely — permanently
+                    // dropping every later sample for the same stroke, even
+                    // ones back on a letter key, so a glide crossing a gap or
+                    // the centre console fired NOTHING and even left the
+                    // pointer's own key untyped on release (consumedPointers
+                    // never got a chance either). Matches NativeKeyboardView's
+                    // own ACTION_MOVE glide capture (and keyboard.html's
+                    // touchmove, ~14793-14799): push a raw sample every move;
+                    // append a NEW visited key only when the crossed key's
+                    // label differs from the last one.
+                    if (id == glidePointerId) {
+                        glidePath.add(GlidePoint(xd.toDouble(), yd.toDouble()))
+                        if (ki >= 0 && keys[ki].kind == LandportKey.Kind.LETTER) {
+                            val label = keys[ki].label.lowercase()
+                            if (glideVisited.isEmpty() || glideVisited.last() != label) glideVisited.add(label)
+                        }
+                        if (!reducedMotion) setGlideTrail(glidePath.map { PointF(it.x.toFloat(), it.y.toFloat()) })
+                    }
+                    val cur = pointerKeys.get(id, -1)
+                    if (cur < 0) continue
                     if (ki != cur) {
                         cancelHolds(id)
                         if (ki >= 0) { pointerKeys.put(id, ki); armHolds(keys[ki], id) }
@@ -1156,6 +1725,14 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 if (pressedPendingChoice >= 0 && event.pointerCount > 0) {
                     val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
                     if (pendingChoiceAt(xd, yd) != pressedPendingChoice) { pressedPendingChoice = -1; changed = true }
+                }
+                if (pressedGlideAlt >= 0 && event.pointerCount > 0) {
+                    val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
+                    if (glideAltAt(xd, yd) != pressedGlideAlt) { pressedGlideAlt = -1; changed = true }
+                }
+                if (pressedSmartChip >= 0 && event.pointerCount > 0) {
+                    val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
+                    if (smartChipAt(xd, yd) != pressedSmartChip) { pressedSmartChip = -1; changed = true }
                 }
                 if (changed) invalidate()
             }
@@ -1175,11 +1752,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     modeTogPendingDir = null
                     return true
                 }
-                if ((pressedSugg >= 0 || pressedPendingChoice >= 0) && event.actionMasked == MotionEvent.ACTION_UP) onStripUp(uxd, uyd)
+                if ((pressedSugg >= 0 || pressedPendingChoice >= 0 || pressedGlideAlt >= 0 || pressedSmartChip >= 0) &&
+                    event.actionMasked == MotionEvent.ACTION_UP
+                ) onStripUp(uxd, uyd)
+                // Landscape typing parity — deliberateness gate + decode
+                // dispatch (mirrors NativeKeyboardView's own ACTION_UP glide
+                // handling): ALWAYS resets glide state either way, so a
+                // short/failed swipe can't leak into the next stroke.
+                val glideFired = id == glidePointerId && tryFireGlide()
                 val ki = pointerKeys.get(id, -1)
                 if (ki >= 0 && ki < keys.size) {
                     val k = keys[ki]
-                    val consumed = consumedPointers.get(id, false) ||
+                    val consumed = glideFired || consumedPointers.get(id, false) ||
                         (k.kind == LandportKey.Kind.BKSP && delRepeated)
                     cancelHolds(id)
                     pointerKeys.delete(id)
@@ -1195,6 +1779,15 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 pointerKeys.clear()
                 pressedSugg = -1
                 pressedPendingChoice = -1
+                pressedGlideAlt = -1
+                pressedSmartChip = -1
+                // Landscape typing parity — a cancelled touch must drop the
+                // path/visited-keys/trail outright, matching
+                // NativeKeyboardView's own ACTION_CANCEL glide reset.
+                glidePointerId = -1
+                glideVisited.clear()
+                glidePath.clear()
+                setGlideTrail(null)
                 invalidate()
             }
         }
@@ -1207,6 +1800,16 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             if (pi >= 0) { pressedPendingChoice = pi; invalidate() }
             return
         }
+        if (glideAlternatives != null) {
+            val gi = glideAltAt(xd, yd)
+            if (gi >= 0) { pressedGlideAlt = gi; invalidate() }
+            return
+        }
+        if (smartChip != null) {
+            val ci = smartChipAt(xd, yd)
+            if (ci >= 0) { pressedSmartChip = ci; invalidate() }
+            return
+        }
         val si = suggAt(xd, yd)
         if (si >= 0 && suggestions.getOrNull(si) != null) { pressedSugg = si; invalidate() }
     }
@@ -1216,6 +1819,34 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             val idx = pressedPendingChoice
             pressedPendingChoice = -1
             if (pendingChoiceAt(xd, yd) == idx) listener?.onPendingChoiceTap(keepTyped = idx == 0)
+            invalidate()
+            return
+        }
+        // Landport has no manual shift key of its own (tryFireGlide's own
+        // doc) so, unlike portrait, there is no one-shot shift to spend here.
+        if (pressedGlideAlt >= 0) {
+            val idx = pressedGlideAlt
+            pressedGlideAlt = -1
+            if (glideAltAt(xd, yd) == idx) glideAltOrder.getOrNull(idx)?.let { listener?.onGlideAlternativeTap(it) }
+            invalidate()
+            return
+        }
+        if (pressedSmartChip >= 0) {
+            val idx = pressedSmartChip
+            pressedSmartChip = -1
+            if (smartChipAt(xd, yd) == idx) {
+                smartChip?.let { m ->
+                    // smartchip-dismiss-haptic-parity — see the portrait
+                    // twin's identical fix (NativeKeyboardView.onStripUp):
+                    // keyboard.html vibrates only from the primary/Copy
+                    // handlers, never on dismiss.
+                    when (idx) {
+                        0 -> { SmartActionDetector.uri(m)?.let { listener?.onSmartChipOpen(it) }; listener?.onFeedback("action") }
+                        1 -> { listener?.onSmartChipCopy(m.text); listener?.onFeedback("action") }
+                        2 -> listener?.onSmartChipDismiss(m.text)
+                    }
+                }
+            }
             invalidate()
             return
         }
@@ -1253,6 +1884,96 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             else -> listener?.onFeedback("key")
         }
         armHolds(k, pointerId)
+        // Landscape typing parity — only ever armed from a LETTER key's own
+        // touch-down, one stroke at a time: [pointerKeys] already holds this
+        // pointer by the time onKeyDown runs (see the ACTION_DOWN call site),
+        // so `size()==1` is "no OTHER pointer is currently down on a key" —
+        // the landport twin of NativeKeyboardView's own `!multiTouchActive`
+        // guard (this board has no multi-finger gesture recognizer to ask
+        // instead — see the class doc).
+        if (glideEnabled && k.kind == LandportKey.Kind.LETTER && pointerKeys.size() == 1) {
+            glidePointerId = pointerId
+            val label = k.label.lowercase()
+            glideVisited.clear(); glideVisited.add(label)
+            val gx = (k.x + k.w / 2).toDouble(); val gy = (k.y + k.h / 2).toDouble()
+            glidePath.clear(); glidePath.add(GlidePoint(gx, gy))
+            if (!reducedMotion) setGlideTrail(listOf(PointF(gx.toFloat(), gy.toFloat())))
+        }
+    }
+
+    /** Landscape typing parity — the live glide comet (keyboard.html's
+     *  drawGlideTrail); null clears it. Mirrors
+     *  [NativeKeyboardView.setGlideTrail]'s own doc — reduced-motion is
+     *  enforced at the capture side, this only ever draws whatever trail is
+     *  currently set. */
+    private fun setGlideTrail(points: List<PointF>?) {
+        glideTrail = points
+        invalidate()
+    }
+
+    /**
+     * Landscape typing parity — the deliberateness gate (keyboard.html:
+     * 14839-14843: `glideVisited.length>=2 && (glideLen>=KEY_W_CUR*0.9||
+     * glideVisited.length>=3)`) plus the decode dispatch, the landport twin
+     * of [NativeKeyboardView.tryFireGlide]. ALWAYS clears the trail and
+     * resets the glide capture fields so a short/failed swipe never leaks
+     * into the next one. Returns true iff it fired
+     * [NativeKeyboardListener.onGlide] — the caller must then treat this
+     * pointer's release as fully consumed (no ordinary key tap).
+     */
+    private fun tryFireGlide(): Boolean {
+        val visited = glideVisited.toList()
+        val path = glidePath.toList()
+        setGlideTrail(null)
+        glidePointerId = -1
+        glideVisited.clear()
+        glidePath.clear()
+        if (visited.size < 2 || path.size < 2) return false
+        var len = 0.0
+        for (i in 1 until path.size) len += hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y)
+        val keyW = (keys.firstOrNull()?.w ?: 1f).toDouble()
+        if (!(len >= keyW * 0.9 || visited.size >= 3)) return false
+        // glide-commit-cap-and-feedback — landport has no manual shift key
+        // (see the class doc), so [shiftOn] IS its own live cap state; unlike
+        // portrait there is no one-shot shift to spend after a glide commit.
+        listener?.onGlide(visited, path, letterKeyCenters(), keyW, shiftOn)
+        return true
+    }
+
+    /** Landscape typing parity — the "centres builder" off
+     *  [LandportGeometry]'s own `keys`: LETTER-kind keys only, DESIGN units,
+     *  keyed by lower-case label, in [keys]' own (left-to-right,
+     *  top-to-bottom) order. The landport twin of
+     *  [NativeKeyboardView.letterKeyCenters] — see that function's own kdoc
+     *  on why the iteration order is load-bearing for equal-scoring
+     *  candidates' tie-breaks. */
+    private fun letterKeyCenters(): Map<Char, GlidePoint> {
+        val m = LinkedHashMap<Char, GlidePoint>()
+        for (k in keys) {
+            if (k.kind != LandportKey.Kind.LETTER) continue
+            val c = k.label.lowercase().firstOrNull() ?: continue
+            if (!m.containsKey(c)) m[c] = GlidePoint((k.x + k.w / 2).toDouble(), (k.y + k.h / 2).toDouble())
+        }
+        return m
+    }
+
+    /** Landscape typing parity — the live glide comet (keyboard.html's
+     *  drawGlideTrail), the landport twin of
+     *  [NativeKeyboardView.drawGlideTrail]. Same `canvas.scale(scale,scale)`
+     *  convention every other design-unit drawing in this class uses. */
+    private fun drawGlideTrail(canvas: Canvas) {
+        val pts = glideTrail ?: return
+        if (pts.size < 2) return
+        canvas.save()
+        canvas.scale(scale, scale)
+        glideTrailPaint.color = glideColor
+        glideTrailPaint.alpha = 190
+        glideTrailPaint.strokeWidth = 10f
+        val path = android.graphics.Path()
+        path.moveTo(pts[0].x, pts[0].y)
+        for (i in 1 until pts.size) path.lineTo(pts[i].x, pts[i].y)
+        canvas.drawPath(path, glideTrailPaint)
+        canvas.restore()
     }
 
     /** The alt-character long press (row1 digit / row2 symbol / row3
@@ -1355,6 +2076,15 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 stopDelRepeat()
             }
             LandportKey.Kind.ENTER -> {
+                // Landscape typing parity — mirrors NativeKeyboardView.fireKey's
+                // own ENTER branch: list-continue/auto-indent are checked
+                // FIRST, entirely replacing the newline this key would
+                // otherwise send (keyboard.html's onFn ENTER branch,
+                // 9427-9428). When handled, the host has already edited the
+                // field and will re-seed this view via setWordState(), so
+                // this view's own fixLoneI/onEnter/onWordFinalised/reset are
+                // skipped outright, same as portrait.
+                if (listener?.onEnterKey() == true) return
                 fixLoneI()
                 listener?.onEnter()
                 // landport-enter-no-boundary — mirrors NativeKeyboardView's
@@ -1363,16 +2093,26 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 // like keyboard.html's onFn ENTER branch (9430-9431: `const
                 // vw=curWord; autocorrectWord(); acObserveBoundary(vw);`
                 // BEFORE pressEnter). Without this, landscape never
-                // autocorrects or learns the word Enter just closed — see
-                // the class doc's own KNOWN GAPS for the (deliberately
-                // separate) question of onEnterKey()/onSpaceKey()/
-                // onCalcTrigger(), which this boundary hook does not need.
+                // autocorrects or learns the word Enter just closed.
                 if (prefix.isNotEmpty()) listener?.onWordFinalised(prefix, "\n")
                 prefix = ""; tail = "\n"
                 autoCapFromTail()
                 listener?.onPrefixChanged("")
             }
-            LandportKey.Kind.SPACE -> commit(" ", breaksWord = true)
+            LandportKey.Kind.SPACE -> {
+                // Landscape typing parity — mirrors NativeKeyboardView.fireKey's
+                // own SPACE tap branch: snippet expansion, then double-space
+                // →period, checked BEFORE this view's own ordinary space
+                // commit (keyboard.html's onFn 'space' branch, 9355-9403).
+                // When handled, the host has already edited the field and
+                // re-seeds this view via setWordState(), so nothing below
+                // runs at all. There is no spacebar-pull gesture here (see
+                // the class doc) — every SPACE press is a plain tap.
+                if (listener?.onSpaceKey(prefix, tail) != true) {
+                    commit(" ", breaksWord = true)
+                    listener?.onPlainSpaceCommitted(tail)
+                }
+            }
             LandportKey.Kind.LETTER -> {
                 val base = k.label.lowercase()
                 val ch0 = base.firstOrNull()
@@ -1397,23 +2137,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // stage3/item A (RISK 9 — landscape must not silently miss a stage's
         // correction) — same veto point as NativeKeyboardView.commit's own,
         // reusing its PAIR_TRIGGER_CHARS set so the two boards can never
-        // disagree on which characters even ask. Double-space/inline-calc/
-        // list-continue are NOT ported to this board yet — landport's own
-        // [tail] mirror is bounded to 3 chars (see its own field, far shorter
-        // than those features' lookback windows) and widening it is a
-        // separate, riskier change this stage did not make; see the stage
-        // report's own notDone.
+        // disagree on which characters even ask.
         val autoPaired = ch.length == 1 && ch[0] in PAIR_TRIGGER_CHARS &&
             listener?.onAutoPairKey(ch[0], tail) == true
         if (!autoPaired) listener?.onChar(ch)
-        tail = (tail + ch).takeLast(3)
+        tail = (tail + ch).takeLast(TAIL_MAX)
         // autospacecomma-not-ported — mirrors NativeKeyboardView.commit's own
         // twin (see its doc for the keyboard.html citations): a comma
         // auto-inserts a trailing space. A raw [onChar], not a recursive
         // [commit] call, same reasoning as portrait's.
         if (!autoPaired && ch == "," && !tail.endsWith(", ")) {
             listener?.onChar(" ")
-            tail = (tail + " ").takeLast(3)
+            tail = (tail + " ").takeLast(TAIL_MAX)
         }
         if (breaksWord || digit) {
             // item8-e: raised here too — this view duplicates the commit path
@@ -1427,6 +2162,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             prefix = WordPrefixRules.append(prefix, ch)
             listener?.onPrefixChanged(prefix)
         }
+        // landscape typing parity — mirrors NativeKeyboardView.commit's own
+        // maybeEvalCalc call site (keyboard.html:8965/8975/9038): unconditional
+        // on "=" from ANY commit path, never reached when AutoPair already
+        // consumed the press (see portrait's own identical comment).
+        if (!autoPaired && ch == "=") listener?.onCalcTrigger()
         invalidate()
     }
 

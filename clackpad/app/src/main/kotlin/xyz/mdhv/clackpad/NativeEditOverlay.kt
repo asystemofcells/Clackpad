@@ -62,6 +62,21 @@ class NativeEditOverlay @JvmOverloads constructor(
     private fun dp(v: Float): Float = v * d
     private fun sp(v: Float): Float = v * resources.displayMetrics.scaledDensity
 
+    /** edit-density-u — `scale = width / [PortraitLayout.KBW]`, the SAME
+     *  convention every other native surface (NativeKeyboardView,
+     *  NativeToolsPanel, …) uses to turn a keyboard.html CSS design-px value
+     *  into a device px one: multiply by `boardWidthPx / 1637`, NOT by
+     *  display density. Recomputed every [layoutContent] from the view's own
+     *  (always board-width-equal — see NativeKeyboardView's measure/layout of
+     *  this overlay) measured width, so it tracks whatever width this
+     *  overlay is actually given. [u] is this class's own name for that
+     *  conversion, kept distinct from [dp] (device-density-based, still the
+     *  right unit for the ACCESSIBILITY floor [minTarget] uses — see its own
+     *  doc for why row/touch-target HEIGHT deliberately does NOT follow this
+     *  conversion). */
+    private var scale = 1f
+    private fun u(v: Float): Float = v * scale
+
     private val handler = Handler(Looper.getMainLooper())
 
     private companion object {
@@ -159,7 +174,7 @@ class NativeEditOverlay @JvmOverloads constructor(
      *  `TextUtils.ellipsize` call site in this codebase (ToolsTabGif/
      *  ToolsTabClip/ToolsTabMacro/ToolsTabDefine/ToolsTabAi) already is. */
     internal fun debugClipLabelAvailWidth(index: Int): Float =
-        (clipItemRects[index].first.width() - dp(40f)).coerceAtLeast(0f)
+        (clipItemRects[index].first.width() - clipItemPadH * 2f).coerceAtLeast(0f)
     internal fun debugClipStripRect(): RectF = RectF(clipStripRect)
     internal fun debugBodyStartY(): Float = bodyStartY
     internal fun debugClipScrollX(): Float = clipScrollX
@@ -171,7 +186,7 @@ class NativeEditOverlay @JvmOverloads constructor(
         val masked = item.sensitive && !revealedClipIds.contains(item.id)
         textPaint.textSize = sp(12f)
         if (masked) applyMaskedClipStyle()
-        val avail = (rect.width() - dp(40f)).coerceAtLeast(0f)
+        val avail = (rect.width() - clipItemPadH * 2f).coerceAtLeast(0f)
         val out = android.text.TextUtils.ellipsize(
             if (masked) CLIP_MASK else item.text, textPaint, avail, android.text.TextUtils.TruncateAt.END,
         ).toString()
@@ -204,6 +219,22 @@ class NativeEditOverlay @JvmOverloads constructor(
     private var clipboardLabelY = 0f
     private var clipsLabelY = 0f
     private var sublabelLineH = 0f
+    /** edit-density-u — the body's own left/right margin (keyboard.html:2737
+     *  `.bbedit-body{padding:0 26px 28px}`), promoted to a field so
+     *  [drawSublabel] and the "Edit" title draw in [onDraw] can share the
+     *  EXACT same (now [u]-converted) value [layoutContent] lays every row
+     *  out against, instead of each redeclaring their own dp()-based copy —
+     *  which is exactly how this margin used to go out of sync with the
+     *  rows below it at any non-1.0 scale. */
+    private var padH = 0f
+    /** edit-density-u — half of a clip pill's own horizontal padding
+     *  (keyboard.html:2761-2763 `.bbedit-clipitem{padding:16px 20px}`),
+     *  shared the same way [padH] is: [layoutContent] sizes each pill with
+     *  it, [drawClipStrip]/[debugClipLabelAvailWidth]/[debugEllipsizedClipLabel]
+     *  all subtract `clipItemPadH*2` for the ellipsis-available width and
+     *  inset the label text by it — one [u]-converted source instead of
+     *  three independent dp(20f) copies. */
+    private var clipItemPadH = 0f
     /** Content-space (unscrolled-vertically, but see [clipScrollX] for its
      *  OWN horizontal scroll) rect of each visible clip item + the data it
      *  represents, rebuilt every [layoutContent]/reveal. */
@@ -258,47 +289,50 @@ class NativeEditOverlay @JvmOverloads constructor(
     private fun minTarget(): Float = dp(40f)
 
     private fun layoutContent(w: Float, boardH: Float) {
-        // item7-e: takes the NUMBER from keyboard.html:2737's
-        // `.bbedit-body{padding:0 26px 28px}` and reads it as a dp() target
-        // (was an unrelated dp(20f) guess before) — kept as ONE margin for
-        // the WHOLE body, old rows included, so the new Select/Delete/
-        // Clipboard/clips rows line up with everything above them instead of
-        // sitting on a different left/right edge.
-        //
-        // edit-padh-false-css-parity: this is NOT pixel-parity with the CSS.
-        // `dp()` scales by DEVICE DENSITY (`v * displayMetrics.density`); the
-        // JS's 26px lives in the 1637-wide DESIGN-unit space every other
-        // native surface here converts through a `width/1637` scale factor
-        // instead (see item7-x-density's own note on this class already
-        // diverging from that convention on purpose). The two agree only at
-        // density 1.0 — i.e. only inside the Robolectric render harness —
-        // and diverge roughly 4x on a real ~1080px/density-2.75 phone. This
-        // is a deliberate, density-derived target, not a claim of exact
-        // parity with the CSS pixel value.
-        val padH = dp(26f)
+        // edit-density-u: [scale] = this view's own width / KBW(1637), the
+        // SAME design-canvas conversion every other native surface uses
+        // (NativeKeyboardView/NativeToolsPanel — `boardWidthPx / 1637`).
+        // Superseded here what used to be edit-padh-false-css-parity's
+        // documented divergence: every HORIZONTAL metric below (margins,
+        // gaps, cell widths) now goes through [u] instead of the
+        // device-DENSITY-based [dp], so it matches keyboard.html's own
+        // design-px values at ANY board width, not only at density 1.0. Row
+        // (and arrow-cell) HEIGHT stays on [minTarget]/[dp] — the
+        // item7-x-density accessibility floor this class deliberately keeps
+        // — since that rule is about touch-target size, not CSS parity.
+        scale = if (w > 0f) w / PortraitLayout.KBW.toFloat() else 1f
+
+        // item7-e: keyboard.html:2737 `.bbedit-body{padding:0 26px 28px}` —
+        // ONE left/right margin for the whole body, so every row (old and
+        // the Select/Delete/Clipboard/clips rows below) lines up on the same
+        // edge. [padH] is a field (not a local) so [drawSublabel] and the
+        // "Edit" title draw in [onDraw] can share this exact value.
+        padH = u(26f)
         val padV = dp(16f)
         var y = dp(18f)
 
         // Head: title + Done. Fixed — never part of the scrollable body.
-        val doneW = dp(84f)
+        val doneW = u(84f)
         val doneH = minTarget()
         doneRect.set(w - padH - doneW, y, w - padH, y + doneH)
         y += doneH + dp(14f)
         bodyStartY = y
 
-        // Move | Select segmented row.
+        // Move | Select segmented row. keyboard.html:2739 `.bbedit-seg{gap:8px}`.
         val segH = minTarget()
-        val segGap = dp(8f)
+        val segGap = u(8f)
         val segW = (w - padH * 2f - segGap) / 2f
         modeChips.clear()
         modeChips.add(RectF(padH, y, padH + segW, y + segH) to "move")
         modeChips.add(RectF(padH + segW + segGap, y, padH + segW * 2f + segGap, y + segH) to "select")
         y += segH + dp(14f)
 
-        // Char | Word | Line | (Doc, move-mode only) segmented row.
+        // Char | Word | Line | (Doc, move-mode only) segmented row — same
+        // nested `.bbedit-seg{gap:8px}` as the mode row above (was a
+        // mismatched dp(6f) here before).
         val units = if (selectMode) listOf("char", "word", "line") else listOf("char", "word", "line", "doc")
         val n = units.size
-        val chipGap = dp(6f)
+        val chipGap = u(8f)
         val chipW = (w - padH * 2f - chipGap * (n - 1)) / n
         unitChips.clear()
         for (i in units.indices) {
@@ -308,7 +342,14 @@ class NativeEditOverlay @JvmOverloads constructor(
         if (selectMode && unit == "doc") unit = "line"   // extendSelection has no 'doc' granularity (doEditMove parity)
         y += segH + dp(18f)
 
-        // Arrow cluster: 3-column grid, up centred over left/right, down beside right.
+        // Arrow cluster: 3-column grid, up centred over left/right, down
+        // beside right. Deliberately kept OFF the [u]/design-unit conversion
+        // (unlike everything else in this function) — keyboard.html:2754's
+        // own `76px` grid cells are a fixed TOUCH-TARGET size the JS never
+        // needed to defend against high device density, whereas this native
+        // surface does (item7-x-density); [dp(58f)] is that already-chosen,
+        // always-comfortable target, independent of board scale, same as
+        // [minTarget] itself.
         val arrowSize = maxOf(minTarget(), dp(58f))
         val arrowGap = dp(8f)
         val clusterW = arrowSize * 3f + arrowGap * 2f
@@ -321,31 +362,13 @@ class NativeEditOverlay @JvmOverloads constructor(
         arrowRects["right"] = RectF(left + arrowSize * 2f + arrowGap * 2f, row2, left + arrowSize * 3f + arrowGap * 2f, row2 + arrowSize)
         y = row2 + arrowSize + dp(18f)
 
-        // Home / End / Pg Up / Pg Dn row.
-        val jumpH = minTarget()
-        val jumpGap = dp(8f)
-        val jumpW = (w - padH * 2f - jumpGap * 3f) / 4f
-        jumpBtns.clear()
-        val jumpDefs = listOf(
-            "Home" to { listener?.onHome(selectMode) },
-            "End" to { listener?.onEnd(selectMode) },
-            "Pg Up" to { listener?.onPageUp(selectMode) },
-            "Pg Dn" to { listener?.onPageDown(selectMode) }
-        )
-        for (i in jumpDefs.indices) {
-            val l = padH + i * (jumpW + jumpGap)
-            jumpBtns.add(Btn(RectF(l, y, l + jumpW, y + jumpH), jumpDefs[i].first, jumpDefs[i].second))
-        }
-        y += jumpH + dp(18f)
-
         // ── item7-e: Select / Delete / Clipboard / Recent clips ────────────
         // Mirrors keyboard.html's buildEditPanel() selRow/delRow/actRow/strip
-        // (JS ~8570-8628). Cell WIDTHS/gaps below are the JS's own design
-        // units (padH above + dp(12f), matching `.bbedit-row{gap:12px}`,
-        // keyboard.html:2738) — item7-e's horizontal metrics stay in design
-        // units even though row HEIGHT is still floored at [minTarget] like
-        // every other row here (item7-x-density).
-        val rowGap = dp(12f)
+        // (JS ~8570-8628). [rowGap] is `.bbedit-row{gap:12px}`
+        // (keyboard.html:2738) — the SAME row class the Home/End/Pg Up/Pg Dn
+        // row below also uses, so [buttonRow] (moved above the jump row so
+        // it can build that row too) is the one place this gap is spent.
+        val rowGap = u(12f)
         val sectionGap = dp(18f)   // between one section's row and the next sublabel
         val toRowGap = dp(8f)      // between a sublabel and its own row
         sublabelLineH = dp(22f)
@@ -368,6 +391,20 @@ class NativeEditOverlay @JvmOverloads constructor(
                 Btn(RectF(l, rowY, l + cellW, rowY + h), labels[i], actions[i], danger, aria?.get(i) ?: labels[i])
             }
         }
+
+        // Home / End / Pg Up / Pg Dn row — a `.bbedit-row` like Select/
+        // Delete/Clipboard below, so it goes through the SAME [buttonRow]
+        // (was its own hand-rolled dp(8f)-gapped copy before, off both the
+        // correct 12px gap AND the design-unit conversion).
+        jumpBtns.clear()
+        jumpBtns += buttonRow(
+            listOf("Home", "End", "Pg Up", "Pg Dn"), y,
+            listOf(
+                { listener?.onHome(selectMode) }, { listener?.onEnd(selectMode) },
+                { listener?.onPageUp(selectMode) }, { listener?.onPageDown(selectMode) },
+            ),
+        )
+        y += minTarget() + dp(18f)
 
         selectLabelY = y
         y += sublabelLineH + toRowGap
@@ -410,7 +447,7 @@ class NativeEditOverlay @JvmOverloads constructor(
 
         // Recent clips — keyboard.html's `.bbedit-clipstrip` (JS ~8605-8628):
         // a horizontally-scrolling row of up to 8 clips, item widths sized to
-        // content (capped at dp(260f), matching CSS max-width:260px), masked
+        // content (capped at u(260f), matching CSS max-width:260px), masked
         // + reveal-then-paste for anything [ClipFlowMath.ClipItem.sensitive]
         // flagged (keyboard.html:8610-8628).
         clipsLabelY = y
@@ -418,10 +455,16 @@ class NativeEditOverlay @JvmOverloads constructor(
         run {
             val stripH = minTarget()
             clipStripRect = RectF(padH, y, w - padH, y + stripH)
-            val itemGap = dp(10f)
-            val itemPadH = dp(20f)
-            val maxItemW = dp(260f)
-            val minItemW = dp(60f)
+            // keyboard.html:2760 `.bbedit-clipstrip{gap:10px}`,
+            // :2761-2763 `.bbedit-clipitem{max-width:260px;padding:16px 20px}`
+            // — all design-px, so all through [u] like every other horizontal
+            // metric here. [minItemW] has no CSS counterpart (a native-only
+            // lower bound so a one-character clip's pill isn't a sliver) but
+            // is kept in the same unit so it composes sanely with the rest.
+            val itemGap = u(10f)
+            clipItemPadH = u(20f)
+            val maxItemW = u(260f)
+            val minItemW = u(60f)
             clipItemRects.clear()
             textPaint.textSize = sp(12f)
             var cx = padH
@@ -437,7 +480,7 @@ class NativeEditOverlay @JvmOverloads constructor(
                 if (masked) applyMaskedClipStyle()
                 val textW = textPaint.measureText(label)
                 if (masked) clearMaskedClipStyle()
-                val itemW = (textW + itemPadH * 2f).coerceIn(minItemW, maxItemW)
+                val itemW = (textW + clipItemPadH * 2f).coerceIn(minItemW, maxItemW)
                 clipItemRects += RectF(cx, y, cx + itemW, y + stripH) to item
                 cx += itemW + itemGap
             }
@@ -736,7 +779,11 @@ class NativeEditOverlay @JvmOverloads constructor(
         textPaint.color = TITLE_COLOR
         textPaint.textAlign = Paint.Align.LEFT
         textPaint.textSize = sp(18f)
-        canvas.drawText("Edit", dp(20f), doneRect.centerY() + textPaint.textSize * 0.34f, textPaint)
+        // edit-density-u: reuses [padH] (the same body margin every row
+        // below lines up against) rather than an independent dp(20f) —
+        // keeps the title glued to the SAME left edge across scale, exactly
+        // as [drawSublabel] already does for its own text.
+        canvas.drawText("Edit", padH, doneRect.centerY() + textPaint.textSize * 0.34f, textPaint)
         textPaint.textAlign = Paint.Align.CENTER
         drawPrimaryBtn(canvas, doneRect, "Done", doneDown)
 
@@ -788,15 +835,15 @@ class NativeEditOverlay @JvmOverloads constructor(
 
     /** keyboard.html:2759 `.bbedit-sublabel{font-size:26px;color:#8a84a8;
      *  margin-top:22px;font-weight:600}` — left-aligned at the body's own
-     *  [padH]-equivalent margin (kept in sync with [layoutContent] via the
-     *  shared `dp(26f)` there; both read from the same CSS value). */
+     *  [padH] margin (the SAME field [layoutContent] lays every row out
+     *  against, so this can never drift out of sync with them at any scale). */
     private fun drawSublabel(canvas: Canvas, label: String, top: Float) {
         textPaint.textAlign = Paint.Align.LEFT
         textPaint.color = CHIP_OFF_TEXT
         textPaint.textSize = sp(12f)
         val fm = textPaint.fontMetrics
         val baseline = top + sublabelLineH / 2f - (fm.ascent + fm.descent) / 2f
-        canvas.drawText(label, dp(26f), baseline, textPaint)
+        canvas.drawText(label, padH, baseline, textPaint)
         textPaint.textAlign = Paint.Align.CENTER
     }
 
@@ -851,14 +898,14 @@ class NativeEditOverlay @JvmOverloads constructor(
             // FULL under a clipRect, hard-clipping mid-character ("…exampl"
             // with no ellipsis) instead of ellipsising, unlike keyboard.html's
             // own `.bbedit-clipitem{max-width:260px}` + `text-overflow`.
-            val avail = (rect.width() - dp(40f)).coerceAtLeast(0f)
+            val avail = (rect.width() - clipItemPadH * 2f).coerceAtLeast(0f)
             val label = android.text.TextUtils.ellipsize(
                 if (masked) CLIP_MASK else item.text, textPaint, avail, android.text.TextUtils.TruncateAt.END,
             ).toString()
             val fm = textPaint.fontMetrics
             canvas.save()
             canvas.clipRect(rect)
-            canvas.drawText(label, rect.left + dp(20f), rect.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
+            canvas.drawText(label, rect.left + clipItemPadH, rect.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
             canvas.restore()
             if (masked) clearMaskedClipStyle()
         }

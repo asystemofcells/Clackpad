@@ -268,6 +268,34 @@ interface NativeKeyboardListener {
      *  host decodes off the main thread and commits; the view has already
      *  cleared its own trail. */
     fun onGlide(visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean = false) {}
+
+    /** typing-1/item G glide twin of [onPendingChoiceTap] — a chip in the
+     *  up-to-4-candidate glide-alternatives row was tapped; [word] is the
+     *  candidate the view showed on that chip (already resolved through
+     *  [NativeKeyboardView.GlideAlternatives]'s own display order — see
+     *  that class's doc for why it is NOT always index-0-of-cands). The host
+     *  decides whether tapping the already-committed top pick vs. a genuine
+     *  alternative (keyboard.html:7237-7262's own `word===cands[0]` branch).
+     *  Default-bodied for the same reason as [onPendingChoiceTap]/
+     *  [onWordFinalised]: existing implementors compiled before this method
+     *  existed keep working unchanged. */
+    fun onGlideAlternativeTap(word: String) {}
+
+    /** typing-6/item — the smart-action row's primary chip was tapped
+     *  (`renderSmartActionChips`'s own click handler, keyboard.html:5199-
+     *  5222): [uri] is [SmartActionDetector.uri]'s already-resolved
+     *  `tel:`/`mailto:`/`geo:`/calendar URI for the detected match. Default-
+     *  bodied for the same reason as [onGlideAlternativeTap]. */
+    fun onSmartChipOpen(uri: String) {}
+    /** The smart-action row's "Copy" chip was tapped; [text] is the raw
+     *  matched text (the phone number/email/date/address itself, never the
+     *  chip's own truncated label). */
+    fun onSmartChipCopy(text: String) {}
+    /** The smart-action row's "✕" chip was tapped; [matchText] is the raw
+     *  matched text the host should remember (mirrors keyboard.html's
+     *  `smartChipDismissed=match.text`, :5220) so the SAME match doesn't
+     *  reappear at the very next keystroke. */
+    fun onSmartChipDismiss(matchText: String) {}
 }
 
 /**
@@ -466,6 +494,17 @@ class NativeKeyboardView @JvmOverloads constructor(
          *  choice pair specifically (NOT [SUGG_FONT_PX] — the ordinary
          *  suggestion items are 50px; the acchoice pair measured 44px). */
         const val PENDING_CHOICE_FONT_PX = 44f
+        /** `.cprbn-sc.fixed{min-width:calc(60px*var(--sugg,1))}` — the smart-
+         *  action row's items (`renderSmartActionChips`, keyboard.html
+         *  ~5199-5222) reuse this exact class, unlike the ac-choice pills. */
+        const val FIXED_CHIP_MIN_W = 60f
+        /** `.cprbn-sc.fixed{padding:0 6px}`. */
+        const val FIXED_CHIP_PAD_X = 6f
+        /** `.cprbn-sc.fixed{font-size:calc(44px*var(--sugg,1))}` — happens to
+         *  equal [PENDING_CHOICE_FONT_PX] (both measured 44px live), kept as
+         *  its own named constant since the two rows are visually distinct
+         *  CSS classes (`.fixed` vs `.ac-choice`) that could diverge later. */
+        const val FIXED_CHIP_FONT_PX = 44f
         /** `applyMag`'s falloff radius floor (~4928): `Math.max(160, ...)`. */
         const val SUGG_MAG_R_FLOOR = 160f
         /** `applyMag`'s falloff radius (~4928): `strip.clientWidth*0.46`. */
@@ -546,6 +585,38 @@ class NativeKeyboardView @JvmOverloads constructor(
     /** [0] = the grey "as typed" chip, [1] = the violet "fix" chip — same
      *  index convention [onStripUp] uses to decide `keepTyped`. */
     private val pendingChoiceRects = arrayOfNulls<RectF>(2)
+
+    /** typing-1/item G's glide twin — keyboard.html's `glideChoice` (:4198):
+     *  [cands] are the decoder's best-first candidates (up to 4, matching
+     *  [NativeTypingEngine.onGlide]'s own `decode(...).take(4)`), [cap]
+     *  the SAME casing decision the auto-typed word itself used (see
+     *  [NativeKeyboardListener.onGlide]'s own capsOn doc) — reused verbatim
+     *  for whichever alternative is tapped, never re-derived from live text
+     *  (keyboard.html:7256-7257's `commitGlideWord(word,cap)` reuses the
+     *  closure's own `cap`, not a fresh read). */
+    data class GlideAlternatives(val cands: List<String>, val cap: Boolean)
+    private var glideAlternatives: GlideAlternatives? = null
+    private val glideAltRects = ArrayList<RectF>(3)
+    /** keyboard.html's `ordered` array (renderPendingChoice ~7259): for 3+
+     *  candidates only [cands[1],cands[0],cands[2]] are ever actually laid
+     *  out/shown — a 4th decoded candidate is computed but never rendered.
+     *  This is a genuine upstream quirk (see [updateGlideAltLayout]'s own
+     *  doc), reproduced deliberately rather than "fixed" into a 4-item row —
+     *  parity with keyboard.html is the mandate here, not a nicer UI. Index
+     *  into THIS list, not [GlideAlternatives.cands], is what [glideAltRects]
+     *  and [onStripUp]'s tap resolution both use. */
+    private var glideAltOrder: List<String> = emptyList()
+    private var pressedGlideAlt = -1
+
+    /** typing-6/item — keyboard.html's `renderSmartActionChips` state
+     *  (~5199-5222): a detected phone/email/date/address match takes over
+     *  the strip with a 3-chip row (open / Copy / ✕). Rects: [0] the
+     *  label+match primary chip, [1] "Copy", [2] "✕" dismiss — same
+     *  left-to-right order the JS appends them in. */
+    private var smartChip: SmartActionDetector.Match? = null
+    private val smartChipRects = arrayOfNulls<RectF>(3)
+    private var pressedSmartChip = -1
+
     private var prefix = ""
     /** item8-d: [WordPrefixRules.append] always lowercases (load-bearing for
      *  item8-a — see its own kdoc), so a word typed with an initial capital
@@ -1188,6 +1259,35 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     fun pendingChoice(): PendingChoice? = pendingChoice
 
+    /** typing-1/item G glide twin of [setPendingChoice] — same "owns the
+     *  whole strip while showing" priority (checked right after
+     *  [pendingChoice] in [drawSuggestionStrip]/[onStripDown]/[onStripUp],
+     *  matching keyboard.html's shared `(acChoice||glideChoice)` gate at
+     *  refreshSugg's own :5026). `null` restores whatever [suggestions]
+     *  last held, same as [setPendingChoice]. */
+    fun setGlideAlternatives(g: GlideAlternatives?) {
+        if (glideAlternatives == g) return
+        glideAlternatives = g
+        updateGlideAltLayout()
+        invalidate()
+    }
+
+    fun glideAlternatives(): GlideAlternatives? = glideAlternatives
+
+    /** typing-6/item — non-null takes over the strip at the SAME priority
+     *  keyboard.html's `detectSmartAction()` call site does (refreshSugg
+     *  :5074-5075): below [pendingChoice]/[glideAlternatives], above the
+     *  ordinary candidate strip and the Complete chip. `null` restores
+     *  whatever [suggestions] last held. */
+    fun setSmartChip(m: SmartActionDetector.Match?) {
+        if (smartChip == m) return
+        smartChip = m
+        updateSmartChipLayout()
+        invalidate()
+    }
+
+    fun smartChip(): SmartActionDetector.Match? = smartChip
+
     /** typing-1/item A — re-seed the word/tail mirror after the HOST edited
      *  the field (autocorrect apply, revert, and — stage3 — double-space,
      *  a snippet, list-continue/auto-indent, inline calc, or a glide commit).
@@ -1418,6 +1518,8 @@ class NativeKeyboardView @JvmOverloads constructor(
         pointerKeys.clear()
         pressedSugg = -1
         pressedPendingChoice = -1
+        pressedGlideAlt = -1
+        pressedSmartChip = -1
         stripDragging = false
         popupKey = null
 
@@ -1516,6 +1618,75 @@ class NativeKeyboardView @JvmOverloads constructor(
         val h = geometry.suggH.toFloat()
         pendingChoiceRects[0] = RectF(x1, 0f, x1 + w1, h)
         pendingChoiceRects[1] = RectF(x2, 0f, x2 + w2, h)
+    }
+
+    /**
+     * Shared `justify-content:space-evenly` row math, generalized from
+     * [updatePendingChoiceLayout]'s own verified 2-item case (`.cprbn.nomag.
+     * punctrow` — every one of these three rows, pendingChoice/glide-
+     * alternatives/smart-chip, renders through that exact CSS class in
+     * keyboard.html) to N items whose own widths vary: each item's margin
+     * box (content + [marginEach] each side, content floored at [minW] then
+     * padded [padX] each side) participates in the (n+1)-way even split of
+     * the space [PENDING_CHOICE_PAD] on either edge leaves.
+     */
+    private fun layoutEvenRow(labels: List<String>, marginEach: Float, minW: Float, padX: Float, fontPx: Float): List<RectF> {
+        if (geometry.suggH <= 0 || labels.isEmpty()) return emptyList()
+        ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        ribbonPaint.textSize = fontPx * suggSizeVal
+        val n = labels.size
+        val widths = labels.map { (ribbonPaint.measureText(it) + 2 * padX).coerceAtLeast(minW) }
+        val pad = PENDING_CHOICE_PAD
+        val contentW = geometry.kbw - 2 * pad
+        val totalW = widths.sum() + 2f * marginEach * n
+        val gap = ((contentW - totalW) / (n + 1)).coerceAtLeast(0f)
+        val h = geometry.suggH.toFloat()
+        val rects = ArrayList<RectF>(n)
+        var x = pad + gap
+        for (i in 0 until n) {
+            x += marginEach
+            rects.add(RectF(x, 0f, x + widths[i], h))
+            x += widths[i] + marginEach + gap
+        }
+        return rects
+    }
+
+    /** typing-1/item G glide twin of [updatePendingChoiceLayout] — see
+     *  [glideAltOrder]'s own doc for why only ever up to 3 of
+     *  [GlideAlternatives.cands] actually get a rect, and [drawGlideAlternatives]
+     *  for the pill styling (`.ac-choice`/`.ac-choice.pri`, the SAME classes
+     *  [drawPendingChoice] already paints — the top pick is always ordered
+     *  index 1 for 2+ candidates, index 0 for exactly 1). */
+    private fun updateGlideAltLayout() {
+        glideAltRects.clear()
+        val alts = glideAlternatives
+        if (alts == null) { glideAltOrder = emptyList(); return }
+        val cands = alts.cands
+        glideAltOrder = when {
+            cands.size >= 3 -> listOf(cands[1], cands[0], cands[2])
+            cands.size == 2 -> listOf(cands[1], cands[0])
+            cands.size == 1 -> listOf(cands[0])
+            else -> emptyList()
+        }
+        val disp = glideAltOrder.map { w -> if (alts.cap) w.replaceFirstChar { c -> c.uppercase() } else w }
+        glideAltRects.addAll(layoutEvenRow(disp, PENDING_CHOICE_MARGIN, 0f, 0f, PENDING_CHOICE_FONT_PX))
+    }
+
+    /** typing-6/item — `renderSmartActionChips` (~5199-5222): primary label
+     *  (truncated past 22 chars, `match.label+': '+shown`), "Copy", "✕" —
+     *  same three labels [drawSmartChip] paints. */
+    private fun updateSmartChipLayout() {
+        for (i in smartChipRects.indices) smartChipRects[i] = null
+        val m = smartChip ?: return
+        val rects = layoutEvenRow(smartChipLabels(m), 0f, FIXED_CHIP_MIN_W, FIXED_CHIP_PAD_X, FIXED_CHIP_FONT_PX)
+        for (i in rects.indices) smartChipRects[i] = rects[i]
+    }
+
+    /** keyboard.html:5203's own truncation: `match.text.length>22 ?
+     *  slice(0,22)+'…' : match.text`. */
+    private fun smartChipLabels(m: SmartActionDetector.Match): List<String> {
+        val shown = if (m.text.length > 22) m.text.take(22) + "…" else m.text
+        return listOf("${m.label}: $shown", "Copy", "✕")
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -1771,6 +1942,13 @@ class NativeKeyboardView @JvmOverloads constructor(
     private fun drawSuggestionStrip(canvas: Canvas, g: PortraitGeometry) {
         flashText?.let { msg -> drawFlashLine(canvas, g, msg); return }
         pendingChoice?.let { c -> drawPendingChoice(canvas, c); return }
+        // typing-1/item G glide twin — same priority slot as [pendingChoice]
+        // just above (keyboard.html's shared `acChoice||glideChoice` gate).
+        glideAlternatives?.let { drawGlideAlternatives(canvas); return }
+        // typing-6/item — below pendingChoice/glideAlternatives, above the
+        // Complete chip/ordinary candidates (keyboard.html's own
+        // detectSmartAction() call site, refreshSugg :5074-5075).
+        smartChip?.let { drawSmartChip(canvas); return }
         primaryChip?.let { text -> drawPrimaryChip(canvas, g, text); return }
         if (suggestions.isEmpty() || suggRects.isEmpty()) return
         canvas.save()
@@ -1933,6 +2111,86 @@ class NativeKeyboardView @JvmOverloads constructor(
     /** [pendingChoiceRects]' hit-test — same convention as [suggAt]/[numAt]. */
     private fun pendingChoiceAt(xd: Float, yd: Float): Int {
         for (i in pendingChoiceRects.indices) if (pendingChoiceRects[i]?.contains(xd, yd) == true) return i
+        return -1
+    }
+
+    /** typing-1/item G glide twin of [drawPendingChoice] — the SAME
+     *  `.ac-choice`/`.ac-choice.pri` pill styling (keyboard.html:2505-2513),
+     *  since both rows render through that one CSS class; only the "which
+     *  index is the primary pill" rule differs ([glideAltOrder]'s top pick
+     *  sits at index 1 for 2+ candidates, not always index 1 like
+     *  pendingChoice's fixed 2-item pair). */
+    private fun drawGlideAlternatives(canvas: Canvas) {
+        val alts = glideAlternatives ?: return
+        if (glideAltRects.isEmpty()) return
+        canvas.save()
+        canvas.scale(scale, scale)
+        pendingChoicePaint.textSize = PENDING_CHOICE_FONT_PX * suggSizeVal
+        ribbonFillPaint.shader = null
+        val primaryIdx = if (alts.cands.size >= 2) 1 else 0
+        val v = theme.glowColor
+        val vr = (v shr 16) and 0xFF; val vg = (v shr 8) and 0xFF; val vb = v and 0xFF
+        for (i in glideAltRects.indices) {
+            val r = glideAltRects[i]
+            val w = glideAltOrder.getOrNull(i) ?: continue
+            val text = if (alts.cap) w.replaceFirstChar { c -> c.uppercase() } else w
+            if (i == primaryIdx) {
+                // .ac-choice.pri — bg rgba(142,123,255,.14), glow via --v.
+                ribbonFillPaint.color = Color.argb(36, vr, vg, vb)
+                canvas.drawRoundRect(r, r.height() / 2f, r.height() / 2f, ribbonFillPaint)
+                pendingChoicePaint.color = Color.rgb(216, 214, 224)
+                pendingChoicePaint.setShadowLayer(14f, 0f, 0f, Color.argb(56, vr, vg, vb))
+            } else {
+                // .ac-choice (grey) — bg rgba(255,255,255,.06).
+                ribbonFillPaint.color = Color.argb(15, 255, 255, 255)
+                canvas.drawRoundRect(r, r.height() / 2f, r.height() / 2f, ribbonFillPaint)
+                pendingChoicePaint.color = Color.rgb(216, 214, 224)
+                pendingChoicePaint.setShadowLayer(6f, 0f, 2f, Color.argb(179, 0, 0, 0))
+            }
+            drawCenteredDesign(canvas, text, r, pendingChoicePaint)
+        }
+        pendingChoicePaint.clearShadowLayer()
+        canvas.restore()
+    }
+
+    /** [glideAltRects]' hit-test — same convention as [pendingChoiceAt]. */
+    private fun glideAltAt(xd: Float, yd: Float): Int {
+        for (i in glideAltRects.indices) if (glideAltRects[i].contains(xd, yd)) return i
+        return -1
+    }
+
+    /** typing-6/item — `.cprbn-sc.fixed`/`.cprbn-sc.fixed.smartchip`
+     *  (keyboard.html:2497-2501): plain colour `#cfcdda` for "Copy"/"✕",
+     *  the theme accent + glow for the primary label chip — same accent
+     *  [drawSuggestionStrip]'s own primary item and [drawPendingChoice]'s
+     *  "fix" chip already use, not a hardcoded violet. */
+    private fun drawSmartChip(canvas: Canvas) {
+        val m = smartChip ?: return
+        canvas.save()
+        canvas.scale(scale, scale)
+        ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        ribbonPaint.textSize = FIXED_CHIP_FONT_PX * suggSizeVal
+        val labels = smartChipLabels(m)
+        for (i in smartChipRects.indices) {
+            val r = smartChipRects[i] ?: continue
+            val label = labels.getOrNull(i) ?: continue
+            val primary = i == 0
+            ribbonPaint.color = if (primary) (theme.glowColor or (0xFF shl 24)) else Color.parseColor("#cfcdda")
+            ribbonPaint.alpha = 255
+            if (primary) {
+                ribbonPaint.setShadowLayer(14f, 0f, 0f, theme.glowColor and 0x00FFFFFF or (0x38 shl 24))
+            } else {
+                ribbonPaint.clearShadowLayer()
+            }
+            drawCenteredDesign(canvas, ellipsize(label, r.width(), ribbonPaint), r, ribbonPaint)
+        }
+        ribbonPaint.clearShadowLayer()
+        canvas.restore()
+    }
+
+    /** [smartChipRects]' hit-test — same convention as [pendingChoiceAt]. */
+    private fun smartChipAt(xd: Float, yd: Float): Int {
+        for (i in smartChipRects.indices) if (smartChipRects[i]?.contains(xd, yd) == true) return i
         return -1
     }
 
@@ -2291,6 +2549,14 @@ class NativeKeyboardView @JvmOverloads constructor(
                     val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
                     if (pendingChoiceAt(xd, yd) != pressedPendingChoice) { pressedPendingChoice = -1; changed = true }
                 }
+                if (pressedGlideAlt >= 0 && event.pointerCount > 0) {
+                    val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
+                    if (glideAltAt(xd, yd) != pressedGlideAlt) { pressedGlideAlt = -1; changed = true }
+                }
+                if (pressedSmartChip >= 0 && event.pointerCount > 0) {
+                    val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
+                    if (smartChipAt(xd, yd) != pressedSmartChip) { pressedSmartChip = -1; changed = true }
+                }
                 if (changed) invalidate()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
@@ -2298,7 +2564,8 @@ class NativeKeyboardView @JvmOverloads constructor(
                 val id = event.getPointerId(pi)
                 val uxd = toDesignX(event.getX(pi)); val uyd = toDesignY(event.getY(pi))
                 if (id == railPointerId) { onRailUp(); return true }
-                if ((pressedSugg >= 0 || pressedPrimaryChip || pressedPendingChoice >= 0) &&
+                if ((pressedSugg >= 0 || pressedPrimaryChip || pressedPendingChoice >= 0 ||
+                        pressedGlideAlt >= 0 || pressedSmartChip >= 0) &&
                     event.actionMasked == MotionEvent.ACTION_UP
                 ) {
                     onStripUp(uxd, uyd)
@@ -2345,6 +2612,8 @@ class NativeKeyboardView @JvmOverloads constructor(
                 pressedSugg = -1
                 pressedPrimaryChip = false
                 pressedPendingChoice = -1
+                pressedGlideAlt = -1
+                pressedSmartChip = -1
                 stripDragging = false
                 popupKey = null
                 if (railPointerId >= 0) { handler.removeCallbacks(railLongPressRunnable); railPointerId = -1 }
@@ -2380,6 +2649,20 @@ class NativeKeyboardView @JvmOverloads constructor(
             if (pi >= 0) { pressedPendingChoice = pi; invalidate() }
             return
         }
+        // typing-1/item G glide twin — same priority as [pendingChoice] above.
+        if (glideAlternatives != null) {
+            val gi = glideAltAt(xd, yd)
+            if (gi >= 0) { pressedGlideAlt = gi; invalidate() }
+            return
+        }
+        // typing-6/item — below pendingChoice/glideAlternatives, ahead of
+        // the Complete chip/ordinary suggestions (matches [drawSuggestionStrip]'s
+        // own priority order above).
+        if (smartChip != null) {
+            val ci = smartChipAt(xd, yd)
+            if (ci >= 0) { pressedSmartChip = ci; invalidate() }
+            return
+        }
         if (primaryChipRect()?.contains(xd, yd) == true) { pressedPrimaryChip = true; return }
         val si = suggAt(xd, yd)
         if (si >= 0 && suggestions.getOrNull(si) != null) { pressedSugg = si }
@@ -2403,6 +2686,50 @@ class NativeKeyboardView @JvmOverloads constructor(
             val idx = pressedPendingChoice
             pressedPendingChoice = -1
             if (pendingChoiceAt(xd, yd) == idx) listener?.onPendingChoiceTap(keepTyped = idx == 0)
+            invalidate()
+            return
+        }
+        // typing-1/item G glide twin — port of renderPendingChoice's glide
+        // branch onClick (keyboard.html:7237-7262): [glideAltOrder] is the
+        // SAME reordered/index-limited list [drawGlideAlternatives] painted,
+        // so the tapped rect's index maps straight onto the word the user
+        // actually saw. The one-shot-shift spend mirrors [tryFireGlide]'s own
+        // identical line — commitGlideWord (both call sites, auto-typed AND
+        // alternative-swap) always spends it, keyboard.html:14644.
+        if (pressedGlideAlt >= 0) {
+            val idx = pressedGlideAlt
+            pressedGlideAlt = -1
+            if (glideAltAt(xd, yd) == idx) {
+                glideAltOrder.getOrNull(idx)?.let { word ->
+                    listener?.onGlideAlternativeTap(word)
+                    if (shiftState == SHIFT_ON) { shiftState = SHIFT_OFF; syncFunctionRowState() }
+                }
+            }
+            invalidate()
+            return
+        }
+        // typing-6/item — port of renderSmartActionChips's three onClick
+        // handlers (keyboard.html:5199-5222): index 0 opens [smartActionUri],
+        // 1 copies the raw matched text, 2 dismisses (remembered by the host
+        // so the SAME match doesn't reappear next keystroke).
+        if (pressedSmartChip >= 0) {
+            val idx = pressedSmartChip
+            pressedSmartChip = -1
+            if (smartChipAt(xd, yd) == idx) {
+                smartChip?.let { m ->
+                    // smartchip-dismiss-haptic-parity — keyboard.html
+                    // (:5206-5218/:5220) only calls bridge.vibrate('action')
+                    // from the primary and Copy handlers; the dismiss (✕)
+                    // handler is a bare `smartChipDismissed=...; refreshSugg()`
+                    // with no vibrate — dismissing a chip should feel like
+                    // cancelling one, not performing an action.
+                    when (idx) {
+                        0 -> { SmartActionDetector.uri(m)?.let { listener?.onSmartChipOpen(it) }; listener?.onFeedback("action") }
+                        1 -> { listener?.onSmartChipCopy(m.text); listener?.onFeedback("action") }
+                        2 -> listener?.onSmartChipDismiss(m.text)
+                    }
+                }
+            }
             invalidate()
             return
         }

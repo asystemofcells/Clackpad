@@ -59,6 +59,22 @@ class NativeEditOverlayRenderTest {
         /** Short enough to force real scrolling in the golden-PNG pair below
          *  (content is ~700dp tall with the full item7-e row set). */
         private const val SHORT_KBH = 500
+
+        /** edit-density-u — the Select/Delete/Clipboard rows' own per-cell
+         *  DESIGN-UNIT width, read straight off `scripts/edit_ref.mjs`'s
+         *  `ref.json` (a 1637-wide, `deviceScaleFactor:1` Playwright capture
+         *  of keyboard.html's real `buildEditPanel()`, so its rects ARE
+         *  design px 1:1 — see that script's own doc for why it is still NOT
+         *  a pixel-match oracle for the rest of this view's geometry, only
+         *  for this one closed-form `(kbw - padH*2 - rowGap*(n-1))/n`
+         *  computation). Regenerate by running that script if `.bbedit-row`'s
+         *  own CSS (keyboard.html:2737-2738) ever changes. */
+        private val REF_SELECT_WIDTHS =
+            mapOf("Word" to 387.25f, "Line" to 387.25f, "Paragraph" to 387.25f, "All" to 387.25f)
+        private val REF_DELETE_WIDTHS =
+            mapOf("Word ←" to 520.33f, "Word →" to 520.33f, "Line" to 520.33f)
+        private val REF_CLIPBOARD_WIDTHS =
+            mapOf("Copy" to 307.41f, "Cut" to 307.41f, "Paste" to 307.41f, "Undo" to 307.41f, "Redo" to 307.41f)
     }
 
     private fun buildAndMeasure(wPx: Int, hPx: Int): NativeEditOverlay {
@@ -113,6 +129,44 @@ class NativeEditOverlayRenderTest {
                 r.height() >= minPx - 0.5f
             )
         }
+    }
+
+    /** edit-density-u — a cell's own device-px [RectF.width] divided back by
+     *  the view's own `width/KBW` scale must land on the SAME design-unit
+     *  width `scripts/edit_ref.mjs` measured off the real CSS, regardless of
+     *  what device scale the overlay itself was built at: [u] makes that
+     *  division an exact identity (`cellPx = designWidth * scale` by
+     *  construction — see [NativeEditOverlay.layoutContent]'s own doc), so
+     *  this is the test the task's "±2 units at both scales" calls for, not
+     *  a looser one. */
+    private fun assertCellWidthsMatchRef(view: NativeEditOverlay) {
+        val scale = view.measuredWidth.toFloat() / KBW.toFloat()
+        fun assertWidths(rowName: String, rows: List<Pair<String, RectF>>, ref: Map<String, Float>) {
+            for ((label, rect) in rows) {
+                val refW = ref[label] ?: error("no ref width recorded for $rowName cell '$label'")
+                val designWidth = rect.width() / scale
+                assertTrue(
+                    "$rowName cell '$label' is %.2f design units wide, want %.2f ± 2 (scale=%.4f)"
+                        .format(designWidth, refW, scale),
+                    Math.abs(designWidth - refW) <= 2f
+                )
+            }
+        }
+        assertWidths("Select", view.debugSelectBtns(), REF_SELECT_WIDTHS)
+        assertWidths("Delete", view.debugDeleteBtns(), REF_DELETE_WIDTHS)
+        assertWidths("Clipboard", view.debugClipboardBtns(), REF_CLIPBOARD_WIDTHS)
+    }
+
+    @Test
+    fun `Select, Delete and Clipboard cell widths match edit_ref-mjs design units at design scale (1x)`() {
+        assertCellWidthsMatchRef(buildAndMeasure(KBW, KBH))
+    }
+
+    @Test
+    fun `Select, Delete and Clipboard cell widths match edit_ref-mjs design units at phone scale (0_66x)`() {
+        val w = Math.round(KBW * REAL_SCALE)
+        val h = Math.round(KBH * REAL_SCALE)
+        assertCellWidthsMatchRef(buildAndMeasure(w, h))
     }
 
     @Test

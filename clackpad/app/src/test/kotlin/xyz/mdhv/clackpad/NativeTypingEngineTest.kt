@@ -67,6 +67,8 @@ class NativeTypingEngineTest {
             }
         }
         override fun setPendingChoice(c: NativeKeyboardView.PendingChoice?) { pendingChoiceState = c }
+        var glideAlternativesState: NativeKeyboardView.GlideAlternatives? = null
+        override fun setGlideAlternatives(g: NativeKeyboardView.GlideAlternatives?) { glideAlternativesState = g }
         override fun setWordState(prefix: String, tail: String) { wordState = prefix to tail }
         override fun setSuggestions(words: List<String>) {}
         override fun flash(msg: String) { flashes.add(msg) }
@@ -74,6 +76,10 @@ class NativeTypingEngineTest {
         override fun speak(text: String) { speaks.add(text) }
         override fun addNeverCorrectWord(w: String) { neverCorrect.add(w) }
         override fun clipboardTop(): String? = clipboard
+        /** 5a — tests set this to a plain lambda; defaults to "never predicts"
+         *  (same default the interface itself has). */
+        var aiPredictHook: (String, (String?) -> Unit) -> Unit = { _, cb -> cb(null) }
+        override fun aiPredict(prefix: String, onResult: (String?) -> Unit) = aiPredictHook(prefix, onResult)
         override fun background(block: () -> Unit) = backgroundHook(block)
         override fun main(block: () -> Unit) = block()
     }
@@ -209,11 +215,66 @@ class NativeTypingEngineTest {
         host.field.append("teh ")
         // The field changed WITHOUT going through the engine (e.g. some other
         // edit) — epoch alone would miss this; the textBeforeCursor re-read
-        // is the second, independent guard RISK 6 requires.
-        host.backgroundHook = { block -> host.field.append("more"); block() }
+        // is the second, independent guard RISK 6 requires. Fires ONCE.
+        host.backgroundHook = { block ->
+            host.field.append("more")
+            host.backgroundHook = { it() }
+            block()
+        }
         engine.onWordFinalised("teh", " ")
         assertTrue(host.appliedOps.isEmpty())
         assertEquals("teh more", host.field.toString())
+    }
+
+    @Test
+    fun `a correction dropped by either staleness guard must never teach the vernacular`() {
+        // keyboard.html's acObserveBoundary(vw) (:6850-6852) only calls
+        // vernObserve when autocorrectWord() left curWord UNCHANGED — i.e.
+        // the word was never a typo needing a fix in the first place. A word
+        // that HAD a correction and got dropped mid-flight (stale epoch, or
+        // the field moved on before the re-read) is a native-only failure
+        // mode with no JS equivalent; it must NOT be treated as "the word
+        // survived", because the word in question is, by construction, a
+        // typo the correction was trying to fix. Observing it here would
+        // teach the personal vernacular the typo and — after
+        // VERN_PROMOTE(3) such boundaries — permanently shield it from
+        // autocorrect via NO_CORRECT. Proven by repetition: three drops of
+        // the same typo must promote nothing, on EITHER guard.
+        //
+        // "hte" (Autocorrect.TYPO's "hte" -> "the") — chosen for the same
+        // reason the retired vernobserve-on-drop-race test used it: it is
+        // NOT a literal line in the bundled dict_full_en.txt corpus, so if
+        // this regressed and vern.observe were (wrongly) called, promotion
+        // would actually be observable rather than being masked by the
+        // "dictionary already knows it" skip.
+        repeat(3) {
+            host.field.append("hte ")
+            // Epoch guard: a char typed before the background lookup posts
+            // back invalidates the in-flight correction (onCharTyped bumps
+            // [epoch]), fired fresh each iteration.
+            host.backgroundHook = { block -> engine.onCharTyped("x"); block() }
+            engine.onWordFinalised("hte", " ")
+        }
+        assertTrue("a correction that never landed must never be applied",
+            host.appliedOps.isEmpty())
+        assertTrue("dropping a correction attempt must never promote the typo it tried to fix",
+            engine.vern.promoted().none { it.equals("hte", ignoreCase = true) })
+
+        // Same guarantee via the OTHER guard: the field moves on underneath
+        // the pending correction (textBeforeCursor re-read mismatch) rather
+        // than the epoch changing.
+        repeat(3) {
+            host.field.append("hte ")
+            host.backgroundHook = { block ->
+                host.field.append("more")
+                host.backgroundHook = { b -> b() }
+                block()
+            }
+            engine.onWordFinalised("hte", " ")
+        }
+        assertTrue(host.appliedOps.isEmpty())
+        assertTrue("dropping via the probe-mismatch guard must never promote the typo either",
+            engine.vern.promoted().none { it.equals("hte", ignoreCase = true) })
     }
 
     // ── item G/H — the chip pair + revert ────────────────────────────────
@@ -473,6 +534,88 @@ class NativeTypingEngineTest {
         var result: List<String>? = null
         engine.candidates("", leadCap = false) { result = it }
         assertEquals("zibblequonk", result?.first())
+    }
+
+    // ── 5a — AI next-word augmentation (EngineHost.aiPredict) ───────────────
+    // CFG.aiPredict is defined in keyboard.html (:4457) but never actually
+    // consumed anywhere in the JS — see [NativeTypingEngine.candidates]'s
+    // own doc for why there's no byte-for-byte JS call site to port here.
+    // These tests pin the native-only contract this port settled on instead.
+
+    @Test
+    fun `an AI prediction is prepended ahead of the base REST list`() {
+        host.aiPredictHook = { _, cb -> cb("zephyr") }
+        var result: List<String>? = null
+        engine.candidates("", leadCap = false) { result = it }
+        assertEquals("zephyr", result?.first())
+        assertTrue(result!!.contains("the"))   // the base REST list is still there, just pushed back
+    }
+
+    @Test
+    fun `an AI prediction already present in the base list is never duplicated`() {
+        host.aiPredictHook = { _, cb -> cb("the") }   // "the" is already in REST's own starter list
+        var result: List<String>? = null
+        engine.candidates("", leadCap = false) { result = it }
+        assertEquals(1, result!!.count { it.equals("the", ignoreCase = true) })
+    }
+
+    @Test
+    fun `a null or blank AI prediction leaves the base list untouched`() {
+        host.aiPredictHook = { _, cb -> cb(null) }
+        var result: List<String>? = null
+        engine.candidates("", leadCap = false) { result = it }
+        assertFalse(result!!.contains("zephyr"))
+    }
+
+    @Test
+    fun `AI prediction is re-cased to match leadCap, same as the base list`() {
+        host.aiPredictHook = { _, cb -> cb("zephyr") }
+        var result: List<String>? = null
+        engine.candidates("", leadCap = true) { result = it }
+        assertEquals("Zephyr", result?.first())
+    }
+
+    @Test
+    fun `AI prediction never fires mid-word — only the empty REST prefix asks`() {
+        var asked = false
+        host.aiPredictHook = { _, cb -> asked = true; cb("zephyr") }
+        var result: List<String>? = null
+        engine.candidates("th", leadCap = false) { result = it }
+        assertFalse(asked)
+        assertFalse(result!!.contains("zephyr"))
+    }
+
+    @Test
+    fun `AI prediction never fires when ai_predict is turned off`() {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences("t7", 0)
+        p.edit().putBoolean("ai_predict", false).apply()
+        engine.applyPrefs(p)
+        var asked = false
+        host.aiPredictHook = { _, cb -> asked = true; cb("zephyr") }
+        engine.candidates("", leadCap = false) {}
+        assertFalse(asked)
+    }
+
+    @Test
+    fun `AI prediction never fires in a private field`() {
+        engine.onFieldStart("com.example", neverLearn = false, priv = true)
+        var asked = false
+        host.aiPredictHook = { _, cb -> asked = true; cb("zephyr") }
+        engine.candidates("", leadCap = false) {}
+        assertFalse(asked)
+    }
+
+    @Test
+    fun `the base candidate list is always posted before the AI-augmented one, never blocking on it`() {
+        val posted = mutableListOf<List<String>>()
+        host.aiPredictHook = { _, cb -> cb("zephyr") }
+        engine.candidates("", leadCap = false) { posted.add(it) }
+        // Two posts: the plain base list first, THEN the AI-augmented one —
+        // even though this fake's hooks all resolve synchronously, the
+        // ORDER the engine posts in must still be base-first.
+        assertEquals(2, posted.size)
+        assertFalse(posted[0].contains("zephyr"))
+        assertEquals("zephyr", posted[1].first())
     }
 
     // ── stage3/item A — auto-pair (AutoPair.autoPairHandle over the engine) ──
@@ -792,6 +935,95 @@ class NativeTypingEngineTest {
         val committedWord = host.field.toString().removePrefix("hello ").trim()
         assertTrue("expected a capitalised committed word, got '$committedWord'",
             committedWord.isNotEmpty() && committedWord[0].isUpperCase())
+    }
+
+    // ── typing-1/item G glide twin — glide-decode alternatives row ──────────
+    // (renderPendingChoice's glide branch, keyboard.html:7237-7262). Primed
+    // via [NativeTypingEngine.primeGlideAlternativesForTest] rather than a
+    // real multi-candidate decode (the bundled corpus can't be relied on to
+    // produce an exact, stable candidate SET for a given stroke across
+    // dictionary updates) — see the class doc's own note on why the earlier
+    // "deliberate glide stroke" tests only assert shape, not exact words.
+
+    @Test
+    fun `a real glide decode arms glideAlternatives with the committed word first, when more than one candidate exists`() {
+        val centers = LinkedHashMap<Char, GlidePoint>().apply {
+            for (i in 0 until 26) put('a' + i, GlidePoint(i * 100.0, 0.0))
+        }
+        val ox = centers['o']!!.x; val kx = centers['k']!!.x
+        val path = (0..8).map { s -> GlidePoint(ox + (kx - ox) * (s / 8.0), 0.0) }
+        engine.onGlide(listOf("o", "k"), path, centers, 100.0)
+        val committed = host.field.toString().trim().lowercase()
+        val alts = engine.glideAlternatives
+        // Whatever the corpus decided: IF it found more than one candidate,
+        // the row must be armed with the SAME word that was actually typed
+        // sitting first, and the host must have been pushed the same value.
+        if (alts != null) {
+            assertEquals(committed, alts.cands.first().lowercase())
+            assertTrue(alts.cands.size in 2..4)
+            assertEquals(alts, host.glideAlternativesState)
+        }
+    }
+
+    @Test
+    fun `tapping the already-committed candidate in the glide row just dismisses it`() {
+        host.field.append("cook ")
+        engine.primeGlideAlternativesForTest(NativeKeyboardView.GlideAlternatives(listOf("cook", "book", "look"), cap = false), "cook")
+
+        engine.onGlideAlternativeTap("cook")
+
+        assertEquals("cook ", host.field.toString())   // untouched
+        assertNull(engine.glideAlternatives)
+        assertNull(host.glideAlternativesState)
+        assertEquals("suggest", host.feedbacks.last())
+    }
+
+    @Test
+    fun `tapping a different glide alternative swaps the committed word in one batch`() {
+        host.field.append("cook ")
+        engine.primeGlideAlternativesForTest(NativeKeyboardView.GlideAlternatives(listOf("cook", "book", "look"), cap = false), "cook")
+
+        engine.onGlideAlternativeTap("book")
+
+        assertEquals("book ", host.field.toString())
+        assertEquals(1, host.appliedOps.size)
+        assertEquals("swipe", host.feedbacks.last())
+        assertNull(engine.glideAlternatives)
+        // A glide alternative was never "wrong" — swapping it in must NOT
+        // poison the dictionary shield the way reverting an autocorrect chip
+        // deliberately does (see onGlideAlternativeTap's own doc).
+        assertTrue(host.neverCorrect.isEmpty())
+        assertTrue(engine.autocorrect.sessionNoCorrect.isEmpty())
+    }
+
+    @Test
+    fun `tapping a glide alternative honours the stored cap decision, not the field's live case`() {
+        host.field.append("Cook ")
+        engine.primeGlideAlternativesForTest(NativeKeyboardView.GlideAlternatives(listOf("cook", "book"), cap = true), "Cook")
+
+        engine.onGlideAlternativeTap("book")
+
+        assertEquals("Book ", host.field.toString())
+    }
+
+    @Test
+    fun `a glide alternative tap is a no-op past closing the row when the text moved on`() {
+        host.field.append("something else ")   // NOT "cook " — text moved on
+        engine.primeGlideAlternativesForTest(NativeKeyboardView.GlideAlternatives(listOf("cook", "book"), cap = false), "cook")
+
+        engine.onGlideAlternativeTap("book")
+
+        assertEquals("something else ", host.field.toString())
+        assertNull(engine.glideAlternatives)
+        assertTrue(host.appliedOps.isEmpty())
+    }
+
+    @Test
+    fun `typing on closes a showing glide-alternatives row`() {
+        engine.primeGlideAlternativesForTest(NativeKeyboardView.GlideAlternatives(listOf("cook", "book"), cap = false), "cook")
+        engine.onCharTyped("x")
+        assertNull(engine.glideAlternatives)
+        assertNull(host.glideAlternativesState)
     }
 
     // ── typing-4 — second-language (code-mixing) ────────────────────────────

@@ -15,6 +15,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { loadRobotoFaces, injectRobotoFonts } from './ref_fonts.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, '..');
@@ -102,6 +103,24 @@ async function main() {
       pointerReady: () => false,
     };
   });
+
+  // landport-wrap-fudge-tuned-to-harness-font — headless Chromium here has
+  // no bundled `Inter` webfont (none is shipped in clackpad/app/src/main/
+  // assets), so keyboard.html:106's `font-family:"Inter",ui-sans-serif,
+  // system-ui,-apple-system,sans-serif` used to fall back to whatever
+  // sans-serif fontconfig resolves on THIS machine (a DejaVu-class face,
+  // visibly wider per glyph than Android's Roboto) instead of the Roboto a
+  // real on-device WebView actually resolves to. NativeLandscapeKeyboardView
+  // used to compensate for this MACHINE-SPECIFIC quirk with a shipped
+  // `WRAP_WIDTH_FUDGE` constant, which made on-device wrapping/spacing
+  // diverge from keyboard.html on every real device just to flatter a diff
+  // score against this harness — removed there; fixed here instead, the
+  // same way every other *_ref*.mjs renderer already does (see
+  // scripts/ref_fonts.mjs's own doc): register the @font-face rules BEFORE
+  // navigation (`addInitScript` only takes effect on the page load that
+  // follows it), so keyboard.html's own font-family resolution lands on
+  // Roboto from the very first paint.
+  await injectRobotoFonts(page, loadRobotoFaces());
 
   await page.goto(PREVIEW_URL, { waitUntil: 'load' });
   await page.waitForTimeout(400);

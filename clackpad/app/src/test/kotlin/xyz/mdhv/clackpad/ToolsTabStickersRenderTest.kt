@@ -264,6 +264,68 @@ class ToolsTabStickersRenderTest {
     }
 
     /**
+     * sticker-search-edittext-unusable — renders the tab with search OPENED
+     * and a query already typed through [StickerTabView.tapSearchKeyForTest]
+     * (the real [StickerMiniKeysView] tap path, not a shortcut into
+     * [StickerTabState] directly), so the fix (a non-editable readout plus a
+     * canvas-drawn mini keyboard, replacing the old unreachable `EditText`)
+     * is visible in a rendered frame, not just asserted by
+     * [ToolsTabStickersTest]. Same `panel.measure/layout` — mutate via
+     * `getChildAt(0)` — `panel.measure/layout` again shape
+     * [ToolsTabGifRenderTest]'s own search-state renders already use, since
+     * opening search changes which children are `VISIBLE`.
+     */
+    @Test
+    fun `render the sticker tab grid with search open`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+
+        val outDir = File(OUTPUT_DIR)
+        outDir.mkdirs()
+
+        resetStickerTabStateForTest()
+        NativeToolsPanel.unregisterTab(ToolsTabStickers.ID)
+        ToolsTabStickers.register()
+        try {
+            val g = PortraitLayout.compute(PortraitGeometryInput())
+            val context = RuntimeEnvironment.getApplication()
+
+            val panel = NativeToolsPanel(context, fakeHost())
+            panel.setGeometry(kbw = g.kbw, kbh = g.kbh, scale = 1f)
+            panel.setNav("hfixed", "both", NativeToolsPanel.DEFAULT_FIXED_TABS)
+            panel.setTheme(SkinTheme())
+            panel.open(ToolsTabStickers.ID)
+
+            panel.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(g.kbw, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(g.kbh, android.view.View.MeasureSpec.EXACTLY),
+            )
+            panel.layout(0, 0, g.kbw, g.kbh)
+
+            val stickerView = panel.getChildAt(0) as StickerTabView
+            stickerView.tapSearchToggleForTest()
+            for (ch in "cat") stickerView.tapSearchKeyForTest(ch)
+
+            panel.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(g.kbw, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(g.kbh, android.view.View.MeasureSpec.EXACTLY),
+            )
+            panel.layout(0, 0, g.kbw, g.kbh)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            val bmp = Bitmap.createBitmap(g.kbw, g.kbh, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            panel.draw(canvas)
+
+            File(outDir, "tab_sticker_search_open.png").outputStream().use { out ->
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        } finally {
+            NativeToolsPanel.unregisterTab(ToolsTabStickers.ID)
+            resetStickerTabStateForTest()
+        }
+    }
+
+    /**
      * item4-g (asset-level guard): the tab-rendering test above never decodes
      * real sticker artwork (every cell falls back to a placeholder, by
      * design — see the class doc), so an asset-level defect like item4-a's

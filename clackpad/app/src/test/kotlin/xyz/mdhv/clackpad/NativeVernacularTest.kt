@@ -166,6 +166,63 @@ class NativeVernacularTest {
     }
 
     @Test
+    fun `togglePauseHere persists synchronously — no debounce window where other prefs readers disagree`() {
+        // vern-pause-not-persisted — refreshSpaceStatusGlyphs, the Tools tab,
+        // and every other reader of the pause flag go straight to prefs via
+        // VernacularStore, never through this NativeVernacular instance. If
+        // the toggle were only an in-memory mutation plus a debounced save,
+        // those readers would see the OLD value until the debounce fired (or
+        // never, if the process died first). Assert the prefs blob reflects
+        // the toggle IMMEDIATELY, with no [ShadowLooper] flush required.
+        val prefs = RuntimeEnvironment.getApplication()
+            .getSharedPreferences("vern_pause_sync_${System.nanoTime()}", 0)
+        val v = NativeVernacular(prefs).also { it.load() }
+        v.app = "com.example.formal"
+
+        assertFalse(VernacularStore.isPaused(prefs, "com.example.formal"))
+        val now = v.togglePauseHere()
+        assertTrue(now)
+        // A completely independent reader, reloading the blob from prefs
+        // fresh, must see the pause immediately — not after a 1200ms debounce.
+        assertTrue(VernacularStore.isPaused(prefs, "com.example.formal"))
+
+        val resumedNow = v.togglePauseHere()
+        assertFalse(resumedNow)
+        assertFalse(VernacularStore.isPaused(prefs, "com.example.formal"))
+    }
+
+    @Test
+    fun `togglePauseHere does not get clobbered by a later learned-word flush`() {
+        // The reverse clobber the finding describes: flushAndSave() writes
+        // store.toString() with no re-read, so if togglePauseHere() only
+        // updated prefs and left the in-memory `store`'s own `_offApps`
+        // stale, the NEXT learned-word autosave would silently undo the
+        // pause. Assert the pause survives a flushAndSave() triggered after
+        // it by ordinary word learning.
+        val prefs = RuntimeEnvironment.getApplication()
+            .getSharedPreferences("vern_pause_no_clobber_${System.nanoTime()}", 0)
+        val v = NativeVernacular(prefs).also { it.load() }
+        v.app = "com.example.formal"
+        v.togglePauseHere()
+        assertTrue(VernacularStore.isPaused(prefs, "com.example.formal"))
+
+        // appOff() blocks observe() while paused, so resume first to prove
+        // the flush itself (not a no-op learn) is what's under test, then
+        // re-pause and flush via a DIFFERENT, unrelated app's learning.
+        v.togglePauseHere()   // resume
+        v.app = "com.example.other"
+        v.observe("hello")
+        v.app = "com.example.formal"
+        v.togglePauseHere()   // pause again
+        assertTrue(VernacularStore.isPaused(prefs, "com.example.formal"))
+
+        v.app = "com.example.other"
+        v.flushAndSave()
+        assertTrue("a learned-word flush must not clobber a pause set via togglePauseHere",
+            VernacularStore.isPaused(prefs, "com.example.formal"))
+    }
+
+    @Test
     fun `switching apps resets the chain — no pairing across a field boundary`() {
         vern.app = "com.example.a"
         vern.observe("different")

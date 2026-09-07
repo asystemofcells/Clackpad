@@ -812,6 +812,26 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
         }
     }
 
+    /**
+     * P-caps: Android's Minikin text shaper pads a centre-aligned, letter-spaced
+     * [Canvas.drawText] run with HALF a `letterSpacing` unit on BOTH the leading
+     * and trailing edge of the whole run (so the total advance box — which
+     * [Paint.Align.CENTER] centres at `cx` — is wider than the glyph ink by one
+     * full unit, split evenly front and back). CSS `letter-spacing` inserts the
+     * gap only BETWEEN characters — no leading pad before the first glyph, no
+     * trailing pad after the last — so keyboard.html's `.cpchin` text (flex
+     * `justify-content:center`) centres the ink itself with no such border.
+     * Net effect measured against the reference render (skin_parity_diff.py's
+     * capsTab crop, which catches the chin label's top few px): the native
+     * glyphs land `letterSpacing/2` PAST `cx` — 4-5 design px for the chin's
+     * `.28em`@30px label — because Android's box, not CSS's, includes that
+     * leading half-unit inside the "before cx" half it centres. Pull the draw
+     * origin back by that same half-unit so the ink itself — not Android's
+     * padded advance box — lands on `cx`, matching the CSS engine.
+     */
+    private fun centeredTextX(cx: Float, letterSpacingEm: Float, tp: Paint): Float =
+        cx - (letterSpacingEm * tp.textSize) / 2f
+
     /** `.cpchin` engraved text: an optional ±1px shadow pair either side of the glyph
      *  colour — `shadowTop`/`shadowBottom` null (candy/jelly's black-colorway override,
      *  which declares `text-shadow:none`) skips that pass entirely. */
@@ -825,17 +845,18 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
         tp.letterSpacing = letterSpacingEm
         val fm = tp.fontMetrics
         val baseline = cy - (fm.ascent + fm.descent) / 2f
+        val drawX = centeredTextX(cx, letterSpacingEm, tp) // see [centeredTextX]
         val dy = 1f * scale
         if (shadowTop != null) {
             tp.color = shadowTop // text-shadow 0 1px 0
-            c.drawText(text, cx, baseline + dy, tp)
+            c.drawText(text, drawX, baseline + dy, tp)
         }
         if (shadowBottom != null) {
             tp.color = shadowBottom // text-shadow 0 -1px 0
-            c.drawText(text, cx, baseline - dy, tp)
+            c.drawText(text, drawX, baseline - dy, tp)
         }
         tp.color = color
-        c.drawText(text, cx, baseline, tp)
+        c.drawText(text, drawX, baseline, tp)
     }
 
     /** item3-d: a matched chin skin's `text-shadow:0 1px 2px rgba(0,0,0,.45)` (applyChinSkin) —
@@ -849,7 +870,7 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
         val baseline = cy - (fm.ascent + fm.descent) / 2f
         tp.setShadowLayer(2f * scale, 0f, 1f * scale, rgba(0, 0, 0, .45f))
         tp.color = color
-        c.drawText(text, cx, baseline, tp)
+        c.drawText(text, centeredTextX(cx, letterSpacingEm, tp), baseline, tp) // see [centeredTextX]
         tp.setShadowLayer(0f, 0f, 0f, 0)
     }
 
@@ -861,12 +882,13 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
         tp.letterSpacing = letterSpacingEm
         val fm = tp.fontMetrics
         val baseline = cy - (fm.ascent + fm.descent) / 2f
+        val cx2 = centeredTextX(cx, letterSpacingEm, tp) // see [centeredTextX]
         tp.maskFilter = BlurMaskFilter(10f * scale, BlurMaskFilter.Blur.NORMAL)
         tp.color = withAlpha(theme.glowColor, .55f)
-        c.drawText(text, cx, baseline, tp)
+        c.drawText(text, cx2, baseline, tp)
         tp.maskFilter = null
         tp.color = theme.glowColor
-        c.drawText(text, cx, baseline, tp)
+        c.drawText(text, cx2, baseline, tp)
     }
 
     // ── public: chin decorations (live; emoji stickers dragged onto the chin) ──

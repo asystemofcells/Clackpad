@@ -148,6 +148,51 @@ class NativeKeyboardViewRenderTest {
         renderRibbon(1.6f, "soft_black_silver__ribbon_mag16.png")
     }
 
+    /** typing-6/item — the smart-action chip row (`renderSmartActionChips`,
+     *  keyboard.html:5199-5222): a phone-number match, label chip glowing
+     *  violet, "Copy"/"✕" plain — compared against scripts/ribbon_ref.mjs's
+     *  own `smart_phone_full.png`. */
+    @Test
+    fun `render the smart-action chip row for a phone match`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear()
+            .putString("colorway", "black")
+            .putString("fret_colorway", "silver")
+            .putString("key_style", "soft")
+            .apply()
+
+        val view = NativeKeyboardView(context)
+        view.applyPrefs(prefs)
+        view.setSuggestions(listOf("the", "and", "you"))   // must be superseded, not shown alongside
+        view.setSmartChip(SmartActionDetector.Match("phone", "Call", "(555) 123-4567"))
+
+        renderToFile(view, NARROW_WIDTH_PX, "soft_black_silver__smartchip_phone.png")
+    }
+
+    /** typing-1/item G — the glide-decode alternatives row (renderPendingChoice's
+     *  glide branch, keyboard.html:7237-7262): 3 candidates, "cook" (the
+     *  auto-typed pick) centred/violet, "book"/"look" flanking — compared
+     *  against scripts/ribbon_ref.mjs's own `glide_alt_3_full.png`. */
+    @Test
+    fun `render the glide-alternatives row with three candidates`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear()
+            .putString("colorway", "black")
+            .putString("fret_colorway", "silver")
+            .putString("key_style", "soft")
+            .apply()
+
+        val view = NativeKeyboardView(context)
+        view.applyPrefs(prefs)
+        view.setGlideAlternatives(NativeKeyboardView.GlideAlternatives(listOf("cook", "book", "look"), cap = false))
+
+        renderToFile(view, NARROW_WIDTH_PX, "soft_black_silver__glidealt_3.png")
+    }
+
     private fun renderRibbon(suggMag: Float, fileName: String) {
         val context = RuntimeEnvironment.getApplication()
         val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)

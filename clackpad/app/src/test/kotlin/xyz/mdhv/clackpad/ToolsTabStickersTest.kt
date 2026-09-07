@@ -1,0 +1,249 @@
+package xyz.mdhv.clackpad
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * Interaction coverage for [StickerTabView]'s search — regression for
+ * sticker-search-edittext-unusable: the search box used to be a real
+ * `EditText` inside the IME's own non-focusable input-view window, which had
+ * nothing to type into it with on a real device (the exact same defect
+ * [ToolsTabEmojiTest] already pins for [EmojiTabView] — see that class's own
+ * doc, and [StickerMiniKeysView]'s class doc for this tab's fix). This drives
+ * the REAL toggle-click and mini-key-tap code paths through the `internal`
+ * seams [StickerTabView] exposes for exactly this purpose (same convention
+ * as [ToolsTabEmojiTest]).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ToolsTabStickersTest {
+
+    /** One name per [StickerCatalog] bucket, so a chip/category-scoped
+     *  search has more than one candidate to narrow from. */
+    private val sampleNames = listOf(
+        "my_cat_meme.png", // Mine
+        "default_bao_00-originals_01-wave-hello.png",
+        "default_bao_01-core-emotions_01-happy.png",
+        "default_fauna_01-owl.png",
+        "default_flora_01-fern.png",
+    )
+
+    private class FakeHost(private val names: List<String>) : ToolsHost {
+        override fun commitText(text: String) {}
+        override fun commitPastedText(text: String) {}
+        override fun vibrate(type: String) {}
+        override fun openSettings() {}
+        override fun openSettingsSection(section: String) {}
+        override fun getSelectionInfo(): String = "{}"
+        override fun textBeforeCursor(n: Int): String = ""
+        override fun textAfterCursor(n: Int): String = ""
+        override fun speak(text: String) {}
+        override fun clipHistory(): String = "[]"
+        override fun clipPin(id: String, pinned: Boolean, revealed: Boolean) {}
+        override fun clipDelete(id: String) {}
+        override fun clipClear() {}
+        override fun gifList(): String = "[]"
+        override fun insertGif(name: String) {}
+        override fun gifSearchOnline(query: String) {}
+        override fun insertGifOnline(url: String) {}
+        override fun stickerList(): String = org.json.JSONArray(names).toString()
+        override fun insertSticker(name: String) {}
+        override fun saveStickerPng(bytes: ByteArray): String = ""
+        override fun insertSignaturePng(bytes: ByteArray) {}
+        override fun recognizeInk(payload: String) {}
+        override fun aiSupported(): Boolean = true
+        override fun aiRewrite(text: String, tone: String) {}
+        override fun aiComplete(context: String) {}
+        override fun translateText(text: String) {}
+        override fun autoTranslate(source: String) {}
+        override fun addNeverCorrectWord(w: String) {}
+        override fun learnedWords(): String = "{}"
+        override fun saveLearnedWords(json: String) {}
+        override fun startVoice() {}
+        override fun holdVoiceStart() {}
+        override fun holdVoiceStop() {}
+        override fun setVoiceHoldMode(on: Boolean) {}
+        override fun recoveryHistory(): String = "[]"
+        override fun recoveryDelete(id: String) {}
+        override fun recoveryClear() {}
+        override fun setFloatMode(on: Boolean): String = "ok"
+        override fun setFloatPreset(i: Int) {}
+        override fun setOneHand(mult: Int, side: String) {}
+        override fun setDictLang(v: String) {}
+        override fun lastLang2(): String = ""
+        override fun setLang2(v: String) {}
+        override val capabilities: ToolsCapabilities = ToolsCapabilities(
+            canRecover = true, canFloat = true, privateMode = false,
+            aiAvailable = true, onlineGifAllowed = true,
+        )
+    }
+
+    private class FakeEnv(override val host: ToolsHost) : ToolsTabEnv {
+        override val theme: SkinTheme = SkinTheme()
+        override val scale: Float = 1f
+        override fun closePanel() {}
+        override fun switchTab(id: String) {}
+    }
+
+    private lateinit var view: StickerTabView
+
+    @Before
+    fun setUp() {
+        // StickerTabState is a module-level object (mirrors keyboard.html's
+        // own stkSearchQ/stkFavOnly/stkCat globals — see its class doc) so a
+        // fresh StickerTabView otherwise inherits whatever a PRIOR test (or
+        // real tab visit) last left it at.
+        resetStickerTabStateForTest()
+        val host = FakeHost(sampleNames)
+        val context = RuntimeEnvironment.getApplication()
+        view = StickerTabView(context, host, FakeEnv(host))
+    }
+
+    @After
+    fun tearDown() {
+        resetStickerTabStateForTest()
+    }
+
+    @Test
+    fun `search starts closed`() {
+        assertFalse(view.searchOpenForTest())
+    }
+
+    @Test
+    fun `tapping the search toggle opens search with an empty query`() {
+        view.tapSearchToggleForTest()
+        assertTrue(view.searchOpenForTest())
+        assertEquals("", view.queryForTest())
+    }
+
+    @Test
+    fun `mini keys build up the query and update the on-screen display`() {
+        // The whole point of the fix: there is no EditText/soft-keyboard
+        // route into this search at all — every character MUST arrive
+        // through StickerMiniKeysView's own tap handler.
+        view.tapSearchToggleForTest()
+        for (ch in "cat") view.tapSearchKeyForTest(ch)
+
+        assertEquals("cat", view.queryForTest())
+        assertEquals("cat", view.searchDisplayTextForTest().toString())
+    }
+
+    @Test
+    fun `the mini keyboard's backspace key removes the last character`() {
+        view.tapSearchToggleForTest()
+        for (ch in "owl") view.tapSearchKeyForTest(ch)
+        view.tapSearchKeyForTest('\b')
+
+        assertEquals("ow", view.queryForTest())
+    }
+
+    @Test
+    fun `the space and backspace pills are fully inside the mini keyboard's own measured bounds`() {
+        // sticker-mini-key-test-seams-bypass-hit-testing — [tapSearchKeyForTest]
+        // used to invoke the onKey callback directly, so no test here ever
+        // exercised StickerMiniKeysView's real onMeasure/layoutKeysDu/
+        // onTouchEvent hit-testing at all; a broken layout (a mispositioned
+        // wide pill, a zero-sized rect) would have shipped with every test
+        // in this file still green. Now that the seam drives a real
+        // measure/layout + a real MotionEvent, this checks the layout math
+        // itself: the wide space/backspace pills must land INSIDE the
+        // view's own measured width/height, not off either edge.
+        view.tapSearchToggleForTest()
+        val (w, h) = view.searchKeysSizeForTest()
+        val bounds = android.graphics.RectF(0f, 0f, w.toFloat(), h.toFloat())
+
+        val spaceRect = view.searchKeyRectForTest(' ')
+        val bkspRect = view.searchKeyRectForTest('\b')
+        assertTrue("expected a space key rect", spaceRect != null)
+        assertTrue("expected a backspace key rect", bkspRect != null)
+        assertTrue("space pill ($spaceRect) must be fully inside the measured bounds ($bounds)", bounds.contains(spaceRect!!))
+        assertTrue("backspace pill ($bkspRect) must be fully inside the measured bounds ($bounds)", bounds.contains(bkspRect!!))
+    }
+
+    @Test
+    fun `the mini keyboard's space key types a literal space`() {
+        view.tapSearchToggleForTest()
+        for (ch in "cat") view.tapSearchKeyForTest(ch)
+        view.tapSearchKeyForTest(' ')
+        for (ch in "meme") view.tapSearchKeyForTest(ch)
+
+        assertEquals("cat meme", view.queryForTest())
+    }
+
+    @Test
+    fun `a query that matches something narrows the visible grid`() {
+        view.tapSearchToggleForTest()
+        val beforeCount = view.visibleStickerCountForTest()
+        for (ch in "cat") view.tapSearchKeyForTest(ch)
+        val afterCount = view.visibleStickerCountForTest()
+        // The regression this pins is "nothing ever reaches the query at
+        // all" (an unreachable EditText), which would leave the grid
+        // unchanged (still every sticker, or whatever chip was showing) no
+        // matter what's tapped — so the grid MUST actually shrink to the
+        // one name containing "cat".
+        assertTrue(
+            "expected the grid to narrow once a query actually reaches it",
+            afterCount < beforeCount,
+        )
+        assertEquals(1, afterCount)
+        assertEquals("cat", view.queryForTest())
+    }
+
+    @Test
+    fun `a matching tile stays fully inside the panel bounds with search open`() {
+        // sticker-search-pushes-results-off-screen — opening search used to
+        // stack a 392-design-unit mini keyboard above the weight-1 grid
+        // with no vertical scroll anywhere, squeezing the grid down to
+        // almost nothing — the matching sticker existed but rendered
+        // almost entirely off the visible panel. The fix overlays the
+        // search UI instead of stacking it, so the grid keeps its full,
+        // unsquashed height underneath. Measured/laid out at a REAL panel
+        // size (matching NativeToolsPanel's own PortraitLayout geometry —
+        // the render test's exact "render the sticker tab grid with
+        // search open" scenario, minus rendering a PNG) so this actually
+        // exercises the same squeeze the bug lived in.
+        val g = PortraitLayout.compute(PortraitGeometryInput())
+        view.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(g.kbw, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(g.kbh, android.view.View.MeasureSpec.EXACTLY),
+        )
+        view.layout(0, 0, g.kbw, g.kbh)
+
+        view.tapSearchToggleForTest()
+        for (ch in "cat") view.tapSearchKeyForTest(ch)
+
+        view.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(g.kbw, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(g.kbh, android.view.View.MeasureSpec.EXACTLY),
+        )
+        view.layout(0, 0, g.kbw, g.kbh)
+
+        assertTrue("expected the narrowed grid to still show a match", view.visibleStickerCountForTest() > 0)
+        val tileRect = view.firstStickerTileRectForTest()
+        assertTrue("expected a visible sticker tile rect", tileRect != null)
+        val panelBounds = android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
+        assertTrue(
+            "expected the first matching tile's rect ($tileRect) to be fully inside the panel bounds ($panelBounds)",
+            panelBounds.contains(tileRect!!),
+        )
+    }
+
+    @Test
+    fun `closing search clears the query and restores the display placeholder`() {
+        view.tapSearchToggleForTest()
+        for (ch in "owl") view.tapSearchKeyForTest(ch)
+        view.tapSearchToggleForTest()
+
+        assertFalse(view.searchOpenForTest())
+        assertEquals("", view.queryForTest())
+        assertEquals("Search stickers", view.searchDisplayTextForTest().toString())
+    }
+}

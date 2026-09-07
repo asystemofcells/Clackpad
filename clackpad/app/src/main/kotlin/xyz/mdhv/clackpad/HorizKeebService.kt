@@ -603,6 +603,23 @@ class HorizKeebService : InputMethodService() {
          *  other count toward the 3-strike cap; an isolated crash ages out. */
         private const val RENDERER_CRASH_WINDOW_MS = 10 * 60 * 1000L
 
+        /** aipredict-leaks-smartreply-client — pure decision extracted out of
+         *  [engineHost]'s `aiPredict` override so it is unit-testable without
+         *  standing up a full IME service: skip a new SmartReply ask while
+         *  one is still outstanding (no cancel on that callback), or when
+         *  [before] is identical to the last text actually asked about. */
+        internal fun shouldSkipAiPredict(inFlight: Boolean, before: String, lastBefore: String?): Boolean =
+            inFlight || before == lastBefore
+
+        /** smartchip-missing-codemode-gate — pure decision extracted out of
+         *  [nativeListener]'s `onPrefixChanged` for unit testability: smart
+         *  action chips (Call/Email/Calendar/Maps) must never take over the
+         *  strip in a code-mode field (keyboard.html's own
+         *  `if(!CFG.codeMode)` wrapper, :5073-5076), nor while a
+         *  pendingChoice/glide-alternatives row already owns it. */
+        internal fun smartChipEligible(codeMode: Boolean, pendingChoiceActive: Boolean, glideAlternativesActive: Boolean): Boolean =
+            !codeMode && !pendingChoiceActive && !glideAlternativesActive
+
         /** HEALTH-RECOVERY H1 — how long each rung of the readiness ladder waits.
          *  Chosen against the measured payload: a 935 KB document with a 721 KB
          *  single <script> and a 199 KB <style>, loaded with cacheMode =
@@ -1181,27 +1198,56 @@ class HorizKeebService : InputMethodService() {
             // "paused" is the etched STATUS glyph (item5-e), refreshed below.
             "pause_vernacular" -> {
                 val pkg = currentInputEditorInfo?.packageName ?: ""
-                val msg = if (pkg.isEmpty()) {
-                    "Vernacular: no app in focus"
+                if (pkg.isEmpty()) {
+                    val msg = "Vernacular: no app in focus"
+                    val portrait = nativeView
+                    if (!isLandscape() && portrait != null) portrait.flash(msg)
+                    else Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
                 } else {
-                    val nowPaused = VernacularStore.togglePause(prefs(), pkg)
-                    // typing-2 — this legacy toggle writes straight to prefs,
-                    // bypassing the engine's own live NativeVernacular
-                    // binding entirely; refresh it now so the very next word
-                    // typed in this field sees the new pause state instead
-                    // of only picking it up at the next field focus.
-                    runCatching { nativeSuggestExecutor().execute { typingEngine?.refreshVernPause() } }
-                    doVibrate("action")
-                    refreshSpaceStatusGlyphs()
-                    if (nowPaused) "Vernacular paused in this app" else "Vernacular ON in this app"
+                    // typing-2/vern-ownership — route the ENTIRE toggle through
+                    // NativeTypingEngine.toggleVernPauseHere() (->
+                    // NativeVernacular.togglePauseHere()), the SAME live [vern]
+                    // binding onWordFinalised/candidates/applyDict already read
+                    // pause state from — never VernacularStore.togglePause(prefs(),
+                    // pkg) directly. The old shape wrote SharedPreferences here
+                    // and then separately told the engine to reload
+                    // (refreshVernPause(), now deleted): two writers of the same
+                    // fact taking turns, with a real window between the pref
+                    // write and the reload where a correction running on the
+                    // suggest thread could read the engine's still-stale copy of
+                    // the pause flag. One owner, one write, no window — see
+                    // [NativeTypingEngine.toggleVernPauseHere]'s own doc.
+                    // [engine()] is called on THIS (main) thread — it only
+                    // lazily constructs the engine object, never touches [vern]
+                    // — before hopping to the suggest thread, same convention
+                    // every other vern-touching call site in this file uses.
+                    val eng = engine()
+                    runCatching {
+                        nativeSuggestExecutor().execute {
+                            val nowPaused = eng.toggleVernPauseHere()
+                            handler.post {
+                                doVibrate("action")
+                                // Set the etched glyph directly from the value
+                                // just returned — re-reading prefs here (as
+                                // refreshSpaceStatusGlyphs() does for the
+                                // field-focus case) would race the debounced
+                                // save [togglePauseHere] just scheduled and
+                                // could show the state ONE toggle behind.
+                                nativeView?.setVernacularPaused(nowPaused)
+                                val msg = if (nowPaused) "Vernacular paused in this app" else "Vernacular ON in this app"
+                                // item5-d's flash() only exists on the portrait
+                                // board so far; landscape and the pre-flash
+                                // fallback both get a Toast — see item5-c/
+                                // item5-d's own spec note that a paused/resumed
+                                // toggle with NO feedback at all is worse than
+                                // a Toast.
+                                val portrait = nativeView
+                                if (!isLandscape() && portrait != null) portrait.flash(msg)
+                                else Toast.makeText(this@HorizKeebService, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
                 }
-                // item5-d's flash() only exists on the portrait board so far;
-                // landscape and the pre-flash fallback both get a Toast — see
-                // item5-c/item5-d's own spec note that a paused/resumed toggle
-                // with NO feedback at all is worse than a Toast.
-                val portrait = nativeView
-                if (!isLandscape() && portrait != null) portrait.flash(msg)
-                else Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             }
             else -> {}
         }
@@ -4421,6 +4467,23 @@ class HorizKeebService : InputMethodService() {
     /** Bumped per suggestion request so a slow lookup can never overwrite the
      *  strip with results for a prefix the user has already typed past. */
     private var nativeSuggestGen = 0
+    /** aipredict-leaks-smartreply-client — self-limiting for the automatic
+     *  REST-state [EngineHost.aiPredict] call, which `NativeTypingEngine
+     *  .candidates()` reaches after every committed word: [aiPredictInFlight]
+     *  drops a new ask while one is still outstanding (SmartReply's callback
+     *  is async and has no cancel), and [lastAiPredictBefore] drops a repeat
+     *  ask for the SAME preceding text (e.g. the field re-focusing with no
+     *  new word typed) rather than re-running inference for an answer
+     *  already known. Both main-thread only, same as the call site itself. */
+    private var aiPredictInFlight = false
+    private var lastAiPredictBefore: String? = null
+    /** typing-6/item — keyboard.html's module-level `smartChipDismissed`
+     *  (:5181): the raw matched text of the last smart-action chip the user
+     *  dismissed, so [SmartActionDetector.detect] doesn't re-offer the SAME
+     *  match at the very next keystroke. Per-session, per-field-focus (reset
+     *  on [onFieldStart] — see that method's own note) — a genuinely NEW
+     *  match (a different phone number, a later date) is never suppressed. */
+    private var smartChipDismissedText: String = ""
     private var nativeSuggestExec: java.util.concurrent.ExecutorService? = null
 
     private fun nativeSuggestExecutor(): java.util.concurrent.ExecutorService =
@@ -4466,6 +4529,12 @@ class HorizKeebService : InputMethodService() {
             nativeView?.setPendingChoice(c)
             nativeLandscapeView?.setPendingChoice(c)
         }
+        override fun setGlideAlternatives(g: NativeKeyboardView.GlideAlternatives?) {
+            // RISK 3 twin — same reasoning as [setPendingChoice] just above.
+            if (g != null) clearInlineSuggestions()
+            nativeView?.setGlideAlternatives(g)
+            nativeLandscapeView?.setGlideAlternatives(g)
+        }
         override fun setWordState(prefix: String, tail: String) {
             nativeView?.setWordState(prefix, tail)
             nativeLandscapeView?.setWordState(prefix, tail)
@@ -4496,6 +4565,50 @@ class HorizKeebService : InputMethodService() {
             val arr = org.json.JSONArray(doClipHistory())
             if (arr.length() == 0) null else arr.getJSONObject(0).optString("text", "").ifEmpty { null }
         }.getOrNull()
+        // 5a — see NativeTypingEngine.candidates()' own doc for why this has
+        // no JS call site to mirror. Reuses the existing AiEngine/smartReply
+        // plumbing (item6-h's own AI-complete chip) rather than a second AI
+        // backend: [prefix] is ignored past the emptiness the engine already
+        // checked (an on-device "next word" ask needs the PRECEDING text,
+        // not the — by construction, for this call — empty word-so-far), so
+        // this reads the field itself, private-mode/sensitive-field-gated
+        // exactly like [textBeforeCursor] above.
+        //
+        // aipredict-wrong-capability-gate — deliberately NOT gated on
+        // `AiEngine.isSupported()`: that flag is the cached Gemini Nano
+        // *Rewriter* checkFeatureStatus() result (plus a chipset allowlist),
+        // a wholly different, far narrower capability than what this call
+        // actually performs (ML Kit SmartReply, which needs no Gemini Nano
+        // and runs on nearly every device). Gating on it made the feature
+        // dead on every non-flagship device even though SmartReply itself
+        // would have worked. No capability gate is needed here at all:
+        // AiEngine.smartReply's own runCatching/addOnFailureListener already
+        // degrades to an empty result on any device where SmartReply is
+        // genuinely unavailable — see that method.
+        override fun aiPredict(prefix: String, onResult: (String?) -> Unit) {
+            if (currentPrivateMode || isSensitiveField(currentInputEditorInfo)) {
+                onResult(null); return
+            }
+            val before = currentInputConnection?.getTextBeforeCursor(200, 0)?.toString() ?: ""
+            if (before.isBlank()) { onResult(null); return }
+            // aipredict-leaks-smartreply-client — self-limiting: never stack
+            // a second SmartReply ask on top of one still in flight (its
+            // callback is async with no cancel), and never re-run inference
+            // for preceding text identical to the last ask (a field refocus
+            // or a repeated REST-state request with nothing new typed).
+            if (shouldSkipAiPredict(aiPredictInFlight, before, lastAiPredictBefore)) { onResult(null); return }
+            aiPredictInFlight = true
+            lastAiPredictBefore = before
+            runCatching {
+                AiEngine.get(this@HorizKeebService).smartReply(before) { list ->
+                    aiPredictInFlight = false
+                    val word = list.firstOrNull()?.trim()
+                        ?.split(Regex("\\s+"))?.firstOrNull()
+                        ?.trim(',', '.', '!', '?', ';', ':', '"', '\'')
+                    onResult(word)
+                }
+            }.onFailure { aiPredictInFlight = false; onResult(null) }
+        }
         override fun background(block: () -> Unit) { runCatching { nativeSuggestExecutor().execute(block) } }
         override fun main(block: () -> Unit) { handler.post(block) }
     }
@@ -4503,12 +4616,18 @@ class HorizKeebService : InputMethodService() {
     /**
      * typing-1/item F/H/I — applies engine [ops] through the CURRENT
      * InputConnection DIRECTLY, never `doCommitText`/`doCommitPastedText`
-     * (RISK 1: those feed the P8.1 authorship ledger, which the native
-     * surface deliberately never maintains — see [nativeListener]'s own
-     * header comment). One begin/endBatchEdit for the whole list, exactly
-     * like [nativeListener]'s own `onSuggestionPicked`; `lastSelfEditMs` is
-     * set FIRST (before any edit reaches the field) and `clearAuthored()`
-     * runs after, same ordering as every other native-path edit.
+     * (RISK 1 — this method's own ledger handling is still `clearAuthored()`
+     * only, UNLIKE the rest of [nativeListener] since RECOVERY-NATIVE: an
+     * autocorrect fix, an auto-pair both-halves backspace, or a chip revert
+     * arrives here as a batch of [EditOp]s with no per-op "this many chars
+     * were keyboard-authored / this many just died" split for the ledger to
+     * consume, so — for now — the whole batch just drops provenance rather
+     * than risk mis-attributing it. See [nativeListener]'s own header comment
+     * for what DOES feed the ledger on this surface). One begin/endBatchEdit
+     * for the whole list, exactly like [nativeListener]'s own
+     * `onSuggestionPicked`; `lastSelfEditMs` is set FIRST (before any edit
+     * reaches the field) and `clearAuthored()` runs after, same ordering as
+     * every other native-path edit.
      *
      * RISK 2 — a macro recorded across an autocorrect/revert must replay the
      * NET effect, not the raw keystrokes a naive per-onChar recording would
@@ -4587,18 +4706,47 @@ class HorizKeebService : InputMethodService() {
         }
     }
 
-    // P8.1 — like the fallback listener above, the native keyboard deliberately
-    // does NOT feed the recovery buffer: the viewing UI for it lives in the very
-    // WebView tools panel this surface exists to avoid. Every path here calls
-    // clearAuthored() for the same reason the lifeboat does — a ledger nobody
-    // updates would keep describing a caret that native typing has since moved.
+    // P8.1/RECOVERY-NATIVE — the native keyboard IS keyboard-authored typing,
+    // exactly like the WebView/AndroidBridge path, so its ordinary edits now
+    // feed the SAME authorship ledger doCommitText/doTypeKey/doDeleteBack do:
+    // onChar authors what it commits (noteAuthored, mirroring doTypeKey — see
+    // that method's own doc), onBackspace reports the loss it just caused
+    // (noteSelectionLoss/noteBackwardLoss, the exact body of the shared
+    // doDeleteBack), and onSuggestionPicked does both — the replaced prefix is
+    // a loss, the picked word is authored — matching what acceptWord() does in
+    // keyboard.html (a per-char bridge.deleteBack() loop then one
+    // bridge.commitText(), :8630-8640) one call each instead of per character,
+    // which lands the same net effect since recordLossLocked coalesces losses
+    // that land in the same instant regardless of how many calls produced
+    // them. onEnter is UNCHANGED here on purpose: it already delegates to the
+    // shared performEnter(), which carries its own correct P8.1 handling
+    // (author a literal newline, clear on an action that sends/submits — see
+    // that method's own P8.1 comments) — the same body the WebView's
+    // bridge.pressEnter() calls with no ledger call of its own around it. This
+    // is a DIFFERENT surface from [fallbackListener] just above (that one is
+    // the emergency lifeboat for a broken WebView and deliberately, permanently
+    // never authors — clearAuthored() there is correct, not a bug); do not
+    // "fix" this block to match that one's shape.
+    //
+    // What still does NOT feed the ledger, unchanged: [applyEngineOps] (the
+    // autocorrect-fix / auto-pair-both-halves-delete / chip-revert paths,
+    // which apply an EditOp batch straight to the InputConnection) still
+    // clears — those ops don't currently carry the before/after lengths this
+    // funnel needs, and reworking that is a separate follow-up, not part of
+    // this fix. [onEditPasteClip] is unchanged too: it already routes through
+    // doCommitPastedText(), which is the P8.1-correct "foreign text" body
+    // (clearAuthored(), never noteAuthored) — a clip is not keyboard-authored
+    // regardless of which board pastes it.
     private val nativeListener = object : NativeKeyboardListener {
         override fun onChar(ch: String) {
             lastSelfEditMs = System.currentTimeMillis()
             emitCharToField(ch)
             InputLatencyProbe.onCommit("native")
             clearInlineSuggestions()   // the user typed past whatever autofill offered
-            clearAuthored()
+            // P8.1 — see this block's own header comment: emitCharToField()
+            // just committed [ch] into the field, exactly like doTypeKey()'s
+            // own commit, so it is authored the same way.
+            noteAuthored(ch)
             // typing-1/item D/RISK 6 — keyboard.html:9266's "typing on closes
             // the pending-choice window", plus the generic epoch bump every
             // edit that isn't the fresh boundary itself needs.
@@ -4606,19 +4754,30 @@ class HorizKeebService : InputMethodService() {
             // WAVE E / MACROS — emitCharToField() is functionally typeKey()'s own
             // key-vs-commit logic (see that method's shared doTypeKey doc), so this
             // is recorded under the SAME "typeKey" hook name. Deliberately NOT a
-            // call to doTypeKey() itself: that function also drives the P8.1
-            // authorship ledger, which this surface intentionally never feeds (see
-            // this block's own header comment) — recording a macro step and
-            // feeding the recovery buffer are independent concerns.
+            // call to doTypeKey() itself: that function also sends a real
+            // KeyEvent for digits/letters via a slightly different code path,
+            // and macro recording + ledger feeding are independent concerns —
+            // this override records the macro step itself, [noteAuthored]
+            // above feeds the ledger, and neither needs the other's call site.
             MacroRecorder.record("typeKey", ch)
         }
         override fun onBackspace() {
             lastSelfEditMs = System.currentTimeMillis()
             val ic = currentInputConnection ?: return
             val sel = ic.getSelectedText(0)
-            if (!sel.isNullOrEmpty()) ic.commitText("", 1)   // clear the selection
-            else ic.deleteSurroundingText(1, 0)
-            clearAuthored()
+            // P8.1 — the exact body of the shared doDeleteBack() (see that
+            // method's own doc): a selection-clear reports the selection text
+            // as a loss (verified against the ledger's own tail before it is
+            // trusted, inside noteSelectionLoss itself — this call site never
+            // reads the field for content, only for its LENGTH/identity), an
+            // ordinary single-char delete reports one character lost.
+            if (!sel.isNullOrEmpty()) {
+                ic.commitText("", 1)   // clear the selection
+                noteSelectionLoss(sel.toString())
+            } else {
+                ic.deleteSurroundingText(1, 0)
+                noteBackwardLoss(1)
+            }
             // typing-1/RISK 6 — only reached when onBackspaceIntercept() did
             // NOT already handle this press (see that override below); still
             // an edit that must invalidate any in-flight background correction.
@@ -4628,20 +4787,33 @@ class HorizKeebService : InputMethodService() {
         }
         override fun onEnter() {
             lastSelfEditMs = System.currentTimeMillis()
+            // P8.1 — performEnter() already carries its own correct ledger
+            // handling (author a literal newline, clear on send/submit); do
+            // NOT clearAuthored() again here — that used to unconditionally
+            // wipe out the newline performEnter() had just authored, which is
+            // exactly backwards now that this surface feeds the ledger. See
+            // this block's own header comment.
             performEnter()
-            clearAuthored()
             engine().bumpEpoch()
         }
         override fun onSuggestionPicked(word: String, replacing: String) {
             lastSelfEditMs = System.currentTimeMillis()
             val ic = currentInputConnection ?: return
             ic.beginBatchEdit()
-            if (replacing.isNotEmpty()) ic.deleteSurroundingText(replacing.length, 0)
+            // P8.1 — mirrors acceptWord() in keyboard.html (:8630-8640): the
+            // replaced prefix is a loss (deleted BEFORE the new word lands,
+            // same order as the JS's per-char bridge.deleteBack() loop), the
+            // picked word — committed keyboard text, exactly like accepting a
+            // suggestion in the WebView is — is authored.
+            if (replacing.isNotEmpty()) {
+                ic.deleteSurroundingText(replacing.length, 0)
+                noteBackwardLoss(replacing.length)
+            }
             ic.commitText("$word ", 1)
+            noteAuthored("$word ")
             ic.endBatchEdit()
             InputLatencyProbe.onCommit("native")
             clearInlineSuggestions()
-            clearAuthored()
             engine().bumpEpoch()
         }
         // typing-1/item D — the boundary. The interface already declares
@@ -4671,6 +4843,33 @@ class HorizKeebService : InputMethodService() {
         override fun onGlide(visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean) {
             engine().onGlide(visited, path, centers, keyWidth, capsOn)
         }
+        // typing-1/item G glide twin of onPendingChoiceTap.
+        override fun onGlideAlternativeTap(word: String) {
+            engine().onGlideAlternativeTap(word)
+        }
+        // typing-6/item — renderSmartActionChips's three onClick handlers.
+        override fun onSmartChipOpen(uri: String) {
+            runCatching {
+                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri))
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+            }
+        }
+        override fun onSmartChipCopy(text: String) {
+            runCatching {
+                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("clackpad", text))
+            }
+        }
+        override fun onSmartChipDismiss(matchText: String) {
+            smartChipDismissedText = matchText
+            nativeView?.setSmartChip(null)
+            nativeLandscapeView?.setSmartChip(null)
+            // keyboard.html:5220-5221 — dismissing immediately re-runs
+            // refreshSugg() so ordinary suggestions/REST show right away,
+            // rather than waiting for the next keystroke to notice.
+            onPrefixChanged(activeBoardCurrentPrefix())
+        }
         override fun onPrefixChanged(prefix: String) {
             // item6-h — re-derived from live cursor text on every call (not
             // keyed off [prefix] itself), so this both shows the chip right
@@ -4688,8 +4887,34 @@ class HorizKeebService : InputMethodService() {
             if (currentPrivateMode || isSensitiveField(currentInputEditorInfo)) {
                 nativeView?.setSuggestions(emptyList())
                 nativeLandscapeView?.setSuggestions(emptyList())
+                nativeView?.setSmartChip(null)
+                nativeLandscapeView?.setSmartChip(null)
                 return
             }
+            // typing-6/item — detectSmartAction() (refreshSugg :5074-5075):
+            // takes over the strip ahead of ordinary suggestions, but never
+            // while a pendingChoice/glide-alternatives row already owns it
+            // (that already-showing row is a higher-priority, time-boxed
+            // "did we get this right?" — see [NativeKeyboardView.
+            // drawSuggestionStrip]'s own priority chain doc). smartchip-
+            // missing-codemode-gate — keyboard.html additionally wraps the
+            // whole block in `if(!CFG.codeMode)` (:5073-5076); without it a
+            // phone/address-shaped run of digits or words in a terminal/IDE
+            // app (an IP+port, a path) hijacks the strip with a Call/Maps
+            // chip the JS never shows there. [currentCodeMode] is already
+            // computed per field (see `isCodeApp(pkg)` at onFieldStart).
+            if (smartChipEligible(currentCodeMode, engine().pendingChoice != null, engine().glideAlternatives != null)) {
+                val smartChipsOn = prefBool(prefs(), "smart_chips", true)
+                val before = if (currentPrivateMode) "" else currentInputConnection?.getTextBeforeCursor(200, 0)?.toString() ?: ""
+                val smartMatch = SmartActionDetector.detect(before, smartChipsOn, smartChipDismissedText)
+                if (smartMatch != null) {
+                    nativeView?.setSmartChip(smartMatch)
+                    nativeLandscapeView?.setSmartChip(smartMatch)
+                    return
+                }
+            }
+            nativeView?.setSmartChip(null)
+            nativeLandscapeView?.setSmartChip(null)
             // item8-d: WordPrefixRules.append always lowercases [prefix]
             // (load-bearing — see its own kdoc), so the capital the user
             // actually typed ("Lond") would otherwise be silently dropped
@@ -7647,6 +7872,11 @@ class HorizKeebService : InputMethodService() {
             engine().applyPrefs(prefs())
             engine().onFieldStart(pkg, currentNeverLearnField, currentPrivateMode)
         }
+        // typing-6/item — a dismissal is scoped to the field/app it happened
+        // in, same as [smartChipDismissed]'s own JS reset points never
+        // outlive a fresh field (nothing in keyboard.html persists it past a
+        // reload either — it's a plain module-level `let`).
+        smartChipDismissedText = ""
         // item5-e — the etched ✱ must reflect THIS field's app from the very
         // first keystroke, same re-push discipline as everything else here.
         refreshSpaceStatusGlyphs()
@@ -8121,6 +8351,10 @@ class HorizKeebService : InputMethodService() {
         runCatching { InputLatencyProbe.persist(prefs()) }
         // P2.5b — stop pushing into a WebView that's about to be gone.
         NetworkIndicator.detach()
+        // aipredict-leaks-smartreply-client — release the shared ML Kit
+        // SmartReplyGenerator (Closeable, native/model resources) rather
+        // than letting the process teardown just drop the reference.
+        runCatching { AiEngine.get(this).closeSmartReply() }
         // P4.1 — unregister the live screen-reader listeners.
         runCatching { accessibilityManager.removeAccessibilityStateChangeListener(accessibilityStateListener) }
         runCatching { accessibilityManager.removeTouchExplorationStateChangeListener(touchExplorationStateListener) }

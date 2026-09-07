@@ -14,17 +14,17 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
-import android.text.Editable
-import android.text.InputType
-import android.text.TextWatcher
+import android.os.SystemClock
 import android.util.LruCache
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.TextView
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -178,6 +178,20 @@ private object StickerTabState {
     var query: String = ""
     var searchOpen: Boolean = false
     var favOnly: Boolean = false
+}
+
+/** Test-only: resets the module-level [StickerTabState] a fresh
+ *  [StickerTabView] otherwise inherits from whatever a PRIOR instance (this
+ *  test, an earlier one, or a real tab visit) last left it at — see that
+ *  object's own class doc for why this state deliberately outlives any one
+ *  [StickerTabView]. `internal` (not the state object's own `private`) so a
+ *  test file in this module can call it without needing `StickerTabState`
+ *  itself exposed. */
+internal fun resetStickerTabStateForTest() {
+    StickerTabState.chip = StickerCatalog.ALL_ID
+    StickerTabState.query = ""
+    StickerTabState.searchOpen = false
+    StickerTabState.favOnly = false
 }
 
 /** Built-in emoji fallback shown under "All" — verbatim port of
@@ -616,7 +630,18 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
     private val glow get() = env.theme.glowColor
     private val loader = StickerThumbnailLoader(context)
 
-    private val searchBox: EditText
+    // sticker-search-edittext-unusable — a real EditText inside the IME's
+    // own non-focusable input-view window gets a caret at best and no key
+    // events ever (the input-view window is not focusable, and Clackpad IS
+    // the keyboard, so there is no OTHER keyboard to summon over this
+    // panel) — the SAME defect [ToolsTabEmoji]'s own `EmojiMiniKeysView`
+    // doc already documents, fixed here the identical way: [searchDisplay]
+    // (a plain, non-editable readout of [StickerTabState.query]) plus
+    // [StickerMiniKeysView], a canvas-drawn mini key strip.
+    private val searchContainer: LinearLayout
+    private lateinit var searchDisplay: TextView
+    private lateinit var searchKeysView: StickerMiniKeysView
+    private lateinit var searchIcon: RailIconView
     private val chipsRow: LinearLayout
     private val gridView: StickerGridView
 
@@ -626,17 +651,37 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
 
         addView(buildRail(), LinearLayout.LayoutParams((152f * scale).roundToInt(), ViewGroup.LayoutParams.MATCH_PARENT))
 
-        val body = LinearLayout(context).apply { orientation = VERTICAL }
+        // sticker-search-pushes-results-off-screen — [searchContainer]'s own
+        // 5-row mini keyboard (~392 design units, see [StickerMiniKeysView]
+        // .onMeasure) used to be STACKED above [chipsScroll]/[gridScroll] in
+        // one vertical LinearLayout with no vertical scroll anywhere, so
+        // opening search shrank the weight-1 [gridScroll] down to almost
+        // nothing — the filtered results existed but were rendered almost
+        // entirely off the visible panel (confirmed in a real render: only a
+        // ~40px sliver of one tile survived above the tab bar). [gridScroll]
+        // is a HorizontalScrollView around a fixed-2-ROW [StickerGridView]
+        // that deliberately STRETCHES those 2 rows to fill whatever height
+        // it's given (see that class's own onMeasure/onLayout) — that
+        // stretch-to-fill behaviour is the normal, search-CLOSED look this
+        // fix must not disturb, which rules out simply giving the grid a
+        // WRAP_CONTENT/natural height instead. So [column] (chips + grid)
+        // keeps its ORIGINAL vertical LinearLayout shape and always fills
+        // the FULL body height, unaffected by whether search is open, and
+        // [searchContainer] is instead laid over it as a top-aligned
+        // FrameLayout overlay — covering the chip row while open (still
+        // toggled the same GONE/VISIBLE way as before) rather than pushing
+        // the grid down, so the tile row underneath keeps its full,
+        // unsquashed height and stays visible.
+        val body = FrameLayout(context)
 
-        searchBox = buildSearchBox()
-        body.addView(searchBox)
+        val column = LinearLayout(context).apply { orientation = VERTICAL }
 
         chipsRow = LinearLayout(context).apply { orientation = HORIZONTAL }
         val chipsScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             addView(chipsRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        body.addView(
+        column.addView(
             chipsScroll,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = (18f * scale).roundToInt() // .cpstk-chips{padding-bottom:18px}
@@ -648,7 +693,20 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
             isHorizontalScrollBarEnabled = false
             addView(gridView, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        body.addView(gridScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        column.addView(gridScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        body.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        searchContainer = buildSearchArea()
+        // A solid backdrop so the overlaid mini keyboard reads as its own
+        // floating sheet rather than the grid's tiles showing through
+        // beneath its keys — matches this file's own dark chrome (e.g.
+        // NativeLandscapeKeyboardView.CHIP_BG's identical #13131c).
+        searchContainer.setBackgroundColor(Color.parseColor("#13131C"))
+        body.addView(
+            searchContainer,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP),
+        )
 
         addView(body, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
 
@@ -681,17 +739,15 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
             contentDescription = "Stickers rail"
         }
 
-        val searchIcon = RailIconView(context, scale, RailIconView.Kind.SEARCH, glow).apply {
+        searchIcon = RailIconView(context, scale, RailIconView.Kind.SEARCH, glow).apply {
             on = StickerTabState.searchOpen
             contentDescription = "Search stickers"
             onToggle = { isOn ->
                 StickerTabState.searchOpen = isOn
-                searchBox.visibility = if (isOn) VISIBLE else GONE
-                if (isOn) {
-                    searchBox.requestFocus()
-                } else {
+                searchContainer.visibility = if (isOn) VISIBLE else GONE
+                if (!isOn) {
                     StickerTabState.query = ""
-                    searchBox.setText("")
+                    updateSearchDisplay()
                     rebuildGrid()
                 }
             }
@@ -714,37 +770,54 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
         return rail
     }
 
-    // ── search box (.cpmedia-search) ────────────────────────────────────
+    // ── search (.cpmedia-search) ────────────────────────────────────────
+    // sticker-search-edittext-unusable — see the field-level doc above:
+    // [searchDisplay] is a read-only readout (never focusable, never an
+    // input target) and [searchKeysView] is the only way [StickerTabState
+    // .query] ever changes, exactly the shape [ToolsTabEmoji]'s own
+    // `buildSearchArea()` already established.
 
-    private fun buildSearchBox(): EditText = EditText(context).apply {
-        hint = "Search stickers"
-        setHintTextColor(Color.parseColor("#7A7A82"))
-        setTextColor(Color.parseColor("#F2F2F4"))
-        setSingleLine(true)
-        inputType = InputType.TYPE_CLASS_TEXT
-        includeFontPadding = false
-        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 34f * scale)
-        val padH = (26f * scale).roundToInt()
-        val padV = (22f * scale).roundToInt()
-        setPadding(padH, padV, padH, padV)
-        background = GradientDrawable().apply {
-            cornerRadius = 20f * scale
-            setColor(Color.argb(18, 255, 255, 255)) // rgba(255,255,255,.07)
-        }
-        visibility = if (StickerTabState.searchOpen) VISIBLE else GONE
-        setText(StickerTabState.query)
+    private fun buildSearchArea(): LinearLayout {
         val m = (24f * scale).roundToInt()
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            setMargins(m, 0, m, m)
-        }
-        addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                StickerTabState.query = s?.toString() ?: ""
-                rebuildGrid()
+        searchDisplay = TextView(context).apply {
+            setHintTextColor(Color.parseColor("#7A7A82"))
+            setTextColor(Color.parseColor("#F2F2F4"))
+            setSingleLine(true)
+            includeFontPadding = false
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, 34f * scale)
+            val padH = (26f * scale).roundToInt()
+            val padV = (22f * scale).roundToInt()
+            setPadding(padH, padV, padH, padV)
+            background = GradientDrawable().apply {
+                cornerRadius = 20f * scale
+                setColor(Color.argb(18, 255, 255, 255)) // rgba(255,255,255,.07)
             }
-        })
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(m, 0, m, 0)
+            }
+        }
+        updateSearchDisplay()
+        searchKeysView = StickerMiniKeysView(context, scale) { ch ->
+            StickerTabState.query = if (ch == '\b') StickerTabState.query.dropLast(1) else StickerTabState.query + ch
+            updateSearchDisplay()
+            rebuildGrid()
+        }
+        return LinearLayout(context).apply {
+            orientation = VERTICAL
+            visibility = if (StickerTabState.searchOpen) VISIBLE else GONE
+            addView(searchDisplay)
+            addView(
+                searchKeysView,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    setMargins(m, m, m, m)
+                },
+            )
+        }
+    }
+
+    private fun updateSearchDisplay() {
+        searchDisplay.text = StickerTabState.query.ifEmpty { "Search stickers" }
+        searchDisplay.setTextColor(Color.parseColor(if (StickerTabState.query.isEmpty()) "#7A7A82" else "#F2F2F4"))
     }
 
     // ── chips (.cpstk-chips / .cpstk-chip) ──────────────────────────────
@@ -865,6 +938,57 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
 
         gridView.requestLayout()
     }
+
+    // ── sticker-search-edittext-unusable — test-only seams ──────────────
+    // Drive the REAL code paths (the rail icon's own toggle, the mini
+    // keyboard's own onKey callback) rather than poking private state
+    // directly, so these seams can't drift from what a real tap does —
+    // same convention as [EmojiTabView]'s own test seams.
+    internal fun searchOpenForTest(): Boolean = StickerTabState.searchOpen
+    internal fun queryForTest(): String = StickerTabState.query
+    internal fun searchDisplayTextForTest(): CharSequence = searchDisplay.text
+    internal fun tapSearchToggleForTest() = searchIcon.toggleForTest()
+    internal fun tapSearchKeyForTest(ch: Char) = searchKeysView.tapKeyForTest(ch)
+    /** sticker-mini-key-test-seams-bypass-hit-testing — the mini keyboard's
+     *  own measured pixel rect for [ch] (see [StickerMiniKeysView
+     *  .keyRectPxForTest]'s own doc), so a test can assert layout sanity
+     *  (space/backspace fully inside the search keyboard's own bounds)
+     *  without reaching for the private view directly. */
+    internal fun searchKeyRectForTest(ch: Char): RectF? = searchKeysView.keyRectPxForTest(ch)
+    /** The mini keyboard's own measured (width, height) in px, for bounds
+     *  checks against [searchKeyRectForTest]'s rects. Forces the same
+     *  measure/layout [searchKeyRectForTest] would via a throwaway lookup —
+     *  [StickerMiniKeysView.keyRectPxForTest] never calls [StickerMiniKeysView
+     *  .onKey], so this has no side effect on [StickerTabState]. */
+    internal fun searchKeysSizeForTest(): Pair<Int, Int> {
+        searchKeysView.keyRectPxForTest('a')
+        return searchKeysView.width to searchKeysView.height
+    }
+    internal fun visibleStickerCountForTest(): Int = gridView.childCount
+
+    /** sticker-search-pushes-results-off-screen regression seam — the first
+     *  visible sticker tile's rect in THIS view's own coordinate space,
+     *  computed by walking the real layout tree (tile -> [gridView] ->
+     *  its [HorizontalScrollView] -> [column] -> [body] -> this) and
+     *  summing each ancestor's `left`/`top` relative to ITS OWN parent —
+     *  the standard way to get an ancestor-relative rect without a real
+     *  window attach, which a plain Robolectric-built view here has none
+     *  of. `null` when nothing matched (nothing to check). */
+    internal fun firstStickerTileRectForTest(): RectF? {
+        var v: View = gridView.getChildAt(0) ?: return null
+        var left = v.left.toFloat()
+        var top = v.top.toFloat()
+        val w = v.width.toFloat()
+        val h = v.height.toFloat()
+        while (true) {
+            val parent = v.parent as? View ?: break
+            if (parent === this) break
+            v = parent
+            left += v.left
+            top += v.top
+        }
+        return RectF(left, top, left + w, top + h)
+    }
 }
 
 /** One rail icon button — `.cpmediarail .ric` (CSS ~1638-1645): a 66-unit
@@ -898,18 +1022,26 @@ private class RailIconView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_UP) {
-            on = !on
-            onToggle?.invoke(on)
-            performClick()
-        }
+        if (event.actionMasked == MotionEvent.ACTION_UP) toggle()
         return true
+    }
+
+    private fun toggle() {
+        on = !on
+        onToggle?.invoke(on)
+        performClick()
     }
 
     override fun performClick(): Boolean {
         super.performClick()
         return true
     }
+
+    /** sticker-search-edittext-unusable — test-only seam: drives the SAME
+     *  [toggle] a real tap's `ACTION_UP` fires, so [StickerTabView]'s own
+     *  `tapSearchToggleForTest` can flip [StickerTabView]'s search rail icon
+     *  without needing to synthesize a [MotionEvent]. */
+    internal fun toggleForTest() = toggle()
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -951,5 +1083,159 @@ private class RailIconView(
                 }
             }
         }
+    }
+}
+
+/**
+ * sticker-search-edittext-unusable — a canvas-drawn mini QWERTY-ish search
+ * keyboard (a-z0-9 + space + backspace), the SAME shape as
+ * [ToolsTabEmoji]'s own `EmojiMiniKeysView` (see that class's doc), duplicated
+ * here rather than shared — the established convention every tab with its
+ * own in-panel search (`ToolsTabGif.kt`'s `searchKeys`/`SEARCHKB_ROW_H`,
+ * `ToolsTabClip`'s twin) already follows, each a small self-contained
+ * `private` copy rather than a shared cross-tab dependency. [onKey] receives
+ * the literal character, `' '` for space, or `'\b'` for backspace.
+ */
+private class StickerMiniKeysView(
+    context: Context,
+    private val scale: Float,
+    private val onKey: (Char) -> Unit,
+) : View(context) {
+
+    private companion object {
+        const val ROW_H = 72f
+        const val GAP = 8f
+        const val COLS = 9
+        const val KEY_RADIUS = 10f
+        const val KEY_FONT = 24f
+        const val WIDE_FONT = 20f
+        val KEYS = "abcdefghijklmnopqrstuvwxyz0123456789".toCharArray()
+        /** [ensureLaidOutForTest]'s stand-in width when this view has never
+         *  been given a real one (see that function's own doc — the exact
+         *  value doesn't matter, only that hit-testing runs against a real
+         *  measure/layout pass). */
+        const val TEST_WIDTH_PX = 900
+    }
+
+    private data class KeyRect(val ch: Char, val wide: Boolean, val rect: RectF)
+
+    private var keys: List<KeyRect> = emptyList()
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+
+    init {
+        isClickable = true
+        contentDescription = "sticker search keyboard"
+    }
+
+    private fun toDu(px: Float): Float = px / scale
+
+    private fun layoutKeysDu(duW: Float) {
+        val colW = (duW - (COLS - 1) * GAP) / COLS
+        val list = ArrayList<KeyRect>(KEYS.size + 2)
+        var col = 0
+        var row = 0
+        for (ch in KEYS) {
+            val x = col * (colW + GAP)
+            val y = row * (ROW_H + GAP)
+            list += KeyRect(ch, false, RectF(x, y, x + colW, y + ROW_H))
+            col++
+            if (col >= COLS) { col = 0; row++ }
+        }
+        val wideW = colW * 4 + GAP * 3
+        val wy = row * (ROW_H + GAP)
+        list += KeyRect(' ', true, RectF(0f, wy, wideW, wy + ROW_H))
+        list += KeyRect('\b', true, RectF(duW - wideW, wy, duW, wy + ROW_H))
+        keys = list
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val wPx = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(1)
+        layoutKeysDu(toDu(wPx.toFloat()))
+        // 4 rows of letters/digits (36 keys / 9 cols) + 1 wide row (space/backspace).
+        val heightDu = 5 * ROW_H + 4 * GAP
+        setMeasuredDimension(wPx, (heightDu * scale).roundToInt())
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.save()
+        canvas.scale(scale, scale)
+        for (k in keys) {
+            fillPaint.color = Color.parseColor("#1C1C24")
+            canvas.drawRoundRect(k.rect, KEY_RADIUS, KEY_RADIUS, fillPaint)
+            strokePaint.strokeWidth = 1f
+            strokePaint.color = Color.argb(18, 255, 255, 255)
+            canvas.drawRoundRect(k.rect, KEY_RADIUS, KEY_RADIUS, strokePaint)
+            val label = when (k.ch) { ' ' -> "space"; '\b' -> "⌫"; else -> k.ch.toString() }
+            textPaint.color = if (k.wide) Color.parseColor("#B7B3CC") else Color.parseColor("#E6E6EE")
+            textPaint.textSize = if (k.wide) WIDE_FONT else KEY_FONT
+            val fm = textPaint.fontMetrics
+            canvas.drawText(label, k.rect.centerX(), k.rect.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
+        }
+        canvas.restore()
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_DOWN) {
+            val duX = toDu(event.x)
+            val duY = toDu(event.y)
+            for (k in keys) {
+                if (k.rect.contains(duX, duY)) {
+                    onKey(k.ch)
+                    performClick()
+                    return true
+                }
+            }
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
+
+    /** sticker-mini-key-test-seams-bypass-hit-testing — a real, standalone
+     *  measure/layout pass (this view needs no parent for that — Robolectric
+     *  measures/lays out a detached [View] just fine given explicit specs),
+     *  so [keys] reflects the REAL [onMeasure]/[layoutKeysDu] math, then a
+     *  genuine [MotionEvent] dispatched through [onTouchEvent] itself — the
+     *  SAME hit-test (`k.rect.contains(duX, duY)`) and [toDu] px->design-unit
+     *  conversion a real tap drives. Previously this just called [onKey]
+     *  directly, so a broken [layoutKeysDu] (zero rects, an out-of-bounds
+     *  space/backspace pill, a wrong [toDu] scale) could ship with every
+     *  test here still green. [TEST_WIDTH_PX] stands in for whatever real
+     *  width the embedding [StickerTabView] would give this at panel width —
+     *  the exact value doesn't matter to the fix (9 columns fit at any
+     *  reasonable panel width), only that hit-testing runs for real. */
+    internal fun tapKeyForTest(ch: Char) {
+        ensureLaidOutForTest()
+        val key = keys.firstOrNull { it.ch == ch } ?: return
+        val px = key.rect.centerX() * scale
+        val py = key.rect.centerY() * scale
+        val t = SystemClock.uptimeMillis()
+        dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, px, py, 0))
+    }
+
+    /** The measured pixel-space rect for [ch]'s key, for a test to assert
+     *  against this view's own measured bounds (e.g. "space/backspace are
+     *  fully inside the panel"). `null` if [ch] has no key (measures first,
+     *  same as [tapKeyForTest]). */
+    internal fun keyRectPxForTest(ch: Char): RectF? {
+        ensureLaidOutForTest()
+        val key = keys.firstOrNull { it.ch == ch } ?: return null
+        val r = key.rect
+        return RectF(r.left * scale, r.top * scale, r.right * scale, r.bottom * scale)
+    }
+
+    private fun ensureLaidOutForTest() {
+        if (keys.isNotEmpty() && width > 0) return
+        val w = if (width > 0) width else TEST_WIDTH_PX
+        measure(
+            MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+        )
+        layout(0, 0, measuredWidth, measuredHeight)
     }
 }

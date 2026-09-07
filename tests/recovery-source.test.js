@@ -164,11 +164,27 @@ test('P8.1: every noteAuthored() call site is an AUTHORSHIP site, enumerated her
   // implementation share one private body each (doCommitText / doTypeKey), so
   // the authorship boundary is those shared bodies, not the @JavascriptInterface
   // wrappers.
+  //
+  // RECOVERY-NATIVE — onChar/onSuggestionPicked are HorizKeebService's own
+  // NativeKeyboardListener overrides, the default (WebView-free) keyboard's
+  // equivalent of the bridge's doTypeKey/doCommitText: a character or a picked
+  // suggestion typed on the native boards is text THIS KEYBOARD produced,
+  // exactly as much as one typed through the WebView, so it belongs in the
+  // same authorship ledger — a user who enables Settings → Recovery (or opens
+  // the native Recovery tools tab) gets a working feature regardless of which
+  // engine is running, not a silently-inert one on the engine that ships by
+  // default. This was a deliberate correction to an earlier version of this
+  // list that had the native listener call clearAuthored() unconditionally
+  // instead (P8.1's original design predates the native keyboard); adding
+  // these two call sites is what makes native recovery entries possible at
+  // all, not a leak to guard against.
   assert.deepEqual(callSitesOf('noteAuthored'), [
-    'commitVoiceText',  // dictation THROUGH this keyboard is authored by it
-    'doCommitText',     // the ordinary typing path (bridge + native panel)
-    'doTypeKey',        // digits/letters sent as real KeyEvents (bridge + native panel)
-    'performEnter',     // a newline is an ordinary authored character (×2 branches)
+    'commitVoiceText',      // dictation THROUGH this keyboard is authored by it
+    'doCommitText',         // the ordinary typing path (bridge + native panel)
+    'doTypeKey',            // digits/letters sent as real KeyEvents (bridge + native panel)
+    'onChar',               // native keyboard, per-character commit — see the note above
+    'onSuggestionPicked',   // native keyboard, suggestion accept — see the note above
+    'performEnter',         // a newline is an ordinary authored character (×2 branches)
   ]);
   // The un-record path is reachable ONLY from the explicit swipe-restore bridge
   // method. If it ever becomes reachable from the generic commit path, the

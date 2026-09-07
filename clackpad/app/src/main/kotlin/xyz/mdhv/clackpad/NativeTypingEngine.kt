@@ -277,6 +277,14 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     internal fun dblSpaceMarkForTest(): String? = dblSpaceMark
     /** Test-only seam — applydict-rebuild-every-field regression. */
     internal fun dictDirtyForTest(): Boolean = dictDirty
+    /** Test-only seam — typing-1/item G glide twin: primes [glideAlternatives]
+     *  and [lastGlideOut] directly so [onGlideAlternativeTap] can be tested
+     *  deterministically, without depending on the real bundled dictionary
+     *  producing a particular multi-candidate glide decode. */
+    internal fun primeGlideAlternativesForTest(alts: NativeKeyboardView.GlideAlternatives, committedOut: String) {
+        glideAlternatives = alts
+        lastGlideOut = committedOut
+    }
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -402,16 +410,37 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         }
     }
 
-    /** typing-2 — the spacebar pause/resume gesture writes straight to
-     *  [prefs] via [VernacularStore.togglePause] (HorizKeebService's own
-     *  `performGestureAction("pause_vernacular")`), bypassing this engine
-     *  entirely; call this right after so the live [vern] binding — and
-     *  therefore the very next [onWordFinalised]/[candidates] call — sees
-     *  the new pause state immediately instead of only at the next field
-     *  focus. No-op (and safe) if the dictionary was never built this
-     *  session (nothing has been loaded to go stale). */
-    fun refreshVernPause() {
-        if (baseWordsLoaded) vern.load()
+    /**
+     * typing-2/vern-ownership — the spacebar pause/resume gesture
+     * (HorizKeebService's own `performGestureAction("pause_vernacular")`)
+     * toggles pause through THIS engine's live [vern] binding, the single
+     * place [onWordFinalised]/[candidates]/[applyDict] all read pause state
+     * from, rather than writing [prefs] straight via
+     * [VernacularStore.togglePause] and separately telling this engine to
+     * reload afterwards (that used to be this method's whole job, under the
+     * name `refreshVernPause` — deleted, since routing the write itself
+     * through [vern] makes the reload unnecessary: there is no second copy of
+     * the flag left to fall out of sync, and therefore no window where a
+     * correction running on this same thread could read a stale one).
+     *
+     * [ensureEngine] runs first to guarantee [vern] has actually loaded its
+     * store from prefs at least once this session — toggling before that
+     * would mutate the fresh, empty [NativeVernacular] built at construction,
+     * and the debounced save [NativeVernacular.togglePauseHere] schedules
+     * would then persist that near-empty bucket over whatever the user
+     * learned in earlier sessions. [ensureEngine] is idempotent and cheap
+     * after its first real call, so paying for it here — a rare, deliberate
+     * gesture, not a hot path — is the same trade every other engine entry
+     * point ([onWordFinalised], [candidates], [onGlide]…) already makes.
+     *
+     * Background thread only, same contract as every other [vern] touch (see
+     * that class's own threading doc) — the caller hops onto
+     * `nativeSuggestExecutor()` itself before calling this, exactly as it
+     * used to for the deleted `refreshVernPause`.
+     */
+    fun toggleVernPauseHere(): Boolean {
+        ensureEngine()
+        return vern.togglePauseHere()
     }
 
     /** A printable character reached the field. keyboard.html:9266 — "typing
@@ -438,6 +467,11 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     private fun invalidateInFlight() {
         epoch++
         clearPendingChoice(notify = true)
+        // typing-1/item G — keyboard.html pairs `acChoice=null;glideChoice=
+        // null;` at every one of these call sites (typing on: 8865/9266,
+        // cursor moved: 9240); [glideAlternatives] gets the same treatment
+        // [pendingChoice] does just above.
+        clearGlideAlternatives(notify = true)
     }
 
     private fun clearPendingChoice(notify: Boolean) {
@@ -609,6 +643,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      */
     fun onWordFinalised(word: String, breaker: String) {
         clearPendingChoice(notify = true)
+        clearGlideAlternatives(notify = true)   // keyboard.html:7157's own paired clear
         // speakWordEcho (5263) — gated on speech_echo=="word".
         if (speechEcho == "word") host.speak(word)
         // vernObserve's own gates (6897) map onto neverLearnField (fieldSensitive),
@@ -656,6 +691,16 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      * its first character.
      */
     private fun applyCorrection(myEpoch: Int, word: String, breaker: String, expectSuffix: String, fix: String) {
+        // Either guard below can decide the correction must NOT be applied
+        // (a stale epoch, or the field no longer holding the expected
+        // suffix — the user backspaced or the host edited underneath us).
+        // Both are native-only failure modes with no JS equivalent (the
+        // synchronous JS never has this async gap), and neither is the
+        // "word survived untouched" case onWordFinalised's vernObserve rule
+        // covers — the caret probe below existing at all proves the field
+        // is no longer in the state we typed [word] into, so vernObserve
+        // must NOT fire here: doing so would teach the personal vernacular
+        // the very typo the correction was trying to fix. Just bail.
         if (myEpoch != epoch) return
         val probe = host.textBeforeCursor(expectSuffix.length)
         if (!probe.equals(expectSuffix, ignoreCase = true)) return
@@ -682,6 +727,12 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         val choice = NativeKeyboardView.PendingChoice(orig, out)
         pendingChoice = choice
         host.setPendingChoice(choice)
+        // typing-1/item G — defensive twin of [commitGlide]'s own clear:
+        // these two ribbon states are meant to be mutually exclusive (see
+        // [GlideAlternatives]' own doc), and this correction landed
+        // asynchronously — a glide the user fired in the meantime could
+        // still be showing its own alternatives row.
+        clearGlideAlternatives(notify = true)
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -1085,13 +1136,48 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      */
     fun candidates(prefix: String, leadCap: Boolean, onResult: (List<String>) -> Unit) {
         val p = prefsRef
+        // 5a — CFG.aiPredict (keyboard.html:4457) is defined in the JS but
+        // never actually consumed anywhere in keyboard.html (grepped: the
+        // flag exists, `suggestWords`/refreshSugg never read it) — there is
+        // no JS augmentation logic to port byte-for-byte here. This is a
+        // genuinely native-only addition, scoped deliberately narrow to what
+        // the flag's own comment promises ("AI next-word augmentation"): the
+        // REST state only (nothing typed yet — a true "what comes next"
+        // prediction, not a mid-word completion, which suggestWords already
+        // owns), gated behind the exact same privacy checks [onWordFinalised]
+        // already applies to a correction attempt.
+        val aiOn = (p?.getBoolean("ai_predict", true) ?: true) &&
+            prefix.isEmpty() && !privateMode && !neverLearnField
         host.background {
             ensureEngine()
             val out = runCatching { buildCandidates(prefix.lowercase(), p) }.getOrDefault(emptyList())
-            val cased = if (leadCap) out.map { it.replaceFirstChar { c -> c.uppercaseChar() } } else out
+            val cased = recase(out, leadCap)
+            // The base list is ALWAYS posted first and immediately — an AI
+            // lookup (on-device inference, or a network round trip through
+            // RemoteAi) must never hold up or replace the strip the user is
+            // already looking at; see EngineHost.aiPredict's own doc.
             host.main { onResult(cased) }
+            if (!aiOn) return@background
+            // EngineHost.textBeforeCursor's own "main thread only" IPC
+            // contract applies here too — [EngineHost.aiPredict] typically
+            // needs the live field text, so the CALL itself (not just
+            // [onResult]'s own eventual arrival, which may be a genuinely
+            // async AI callback on any thread) is made from [host.main].
+            host.main {
+                host.aiPredict(prefix) { predicted ->
+                    val word = predicted?.trim()?.lowercase()?.takeIf { w -> w.isNotEmpty() && w.all { it.isLetter() } }
+                        ?: return@aiPredict
+                    if (cased.any { it.equals(word, ignoreCase = true) }) return@aiPredict
+                    val lead = if (leadCap) word.replaceFirstChar { c -> c.uppercaseChar() } else word
+                    val augmented = (listOf(lead) + cased).distinct().take(8)
+                    host.main { onResult(augmented) }
+                }
+            }
         }
     }
+
+    private fun recase(out: List<String>, leadCap: Boolean): List<String> =
+        if (leadCap) out.map { it.replaceFirstChar { c -> c.uppercaseChar() } } else out
 
     private fun buildCandidates(w: String, p: SharedPreferences?): List<String> {
         if (w.isEmpty()) {
@@ -1131,6 +1217,12 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     // already ported byte-for-byte as GlideDecoder.kt).
     // ─────────────────────────────────────────────────────────────────────
 
+    /** keyboard.html's `lastGlideOut` (:14636) — the last word this engine
+     *  actually committed via a glide (auto-typed OR a later alternative
+     *  swap), so [onGlideAlternativeTap] knows exactly what to delete before
+     *  swapping in a different candidate. */
+    private var lastGlideOut: String = ""
+
     /**
      * A glide stroke finished (the view has already applied its own
      * deliberateness gate — visited.size>=2 and length/key-width checks —
@@ -1138,17 +1230,13 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      * [Autocorrect.activeWords] (the SAME shared, frequency-ordered list
      * [candidates]/[onWordFinalised] already use — never a second copy) and
      * commits the best candidate on [EngineHost.main], epoch-guarded exactly
-     * like [applyCorrection].
-     *
-     * NOT ported: the JS's up-to-4-candidate `glideChoice` alternatives
-     * ribbon (renderPendingChoice's separate glide branch, 7237-7262) — that
-     * is a genuinely different UI shape from this engine's existing 2-item
-     * [NativeKeyboardView.PendingChoice] (autocorrect's typed-vs-fixed pair,
-     * whose revert path deliberately blacklists the reverted word via
-     * [EngineHost.addNeverCorrectWord] — repurposing it for "swap to a glide
-     * alternative" would incorrectly poison the dictionary shield for a word
-     * that was never wrong). Only the single best candidate auto-types; see
-     * the stage report for the follow-up this leaves.
+     * like [applyCorrection]. When the decoder found more than one
+     * candidate, [commitGlide] also arms [glideAlternatives] — the ported
+     * `glideChoice` ribbon (renderPendingChoice's glide branch, 7237-7262) —
+     * so the user can tap a different word in without it ever touching
+     * [Autocorrect.sessionNoCorrect]/[EngineHost.addNeverCorrectWord] (a
+     * glide alternative was never "wrong" the way a reverted autocorrect
+     * chip was, so it must never poison the dictionary shield).
      */
     fun onGlide(visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean = false) {
         val myEpoch = epoch
@@ -1162,7 +1250,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
             decoder.wordIndex = GlideGeometry.buildEndFirstLastIndex(active)
             val cands = runCatching { decoder.decode(visited, path) }.getOrDefault(emptyList())
             val best = cands.firstOrNull() ?: return@background
-            host.main { commitGlide(myEpoch, best, capsOn) }
+            host.main { commitGlide(myEpoch, best, capsOn, cands) }
         }
     }
 
@@ -1174,8 +1262,14 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      *  [capsOn] ORs in keyboard.html's `shiftOn||capsLock` half of the SAME
      *  `cap` expression (glide-commit-cap-and-feedback) — this engine only
      *  ever derives cap from the FIELD text otherwise, so tapping SHIFT then
-     *  gliding a word mid-sentence used to commit it lowercase. */
-    private fun commitGlide(myEpoch: Int, word: String, capsOn: Boolean) {
+     *  gliding a word mid-sentence used to commit it lowercase. [allCands]
+     *  is the decoder's own best-first list; when it holds more than one
+     *  candidate this also arms [glideAlternatives] with the SAME [cap]
+     *  decision, reused verbatim (never re-derived) by
+     *  [onGlideAlternativeTap] later — matches keyboard.html storing `cap`
+     *  once into `glideChoice` and commitGlideWord reusing that same closure
+     *  value on either call site. */
+    private fun commitGlide(myEpoch: Int, word: String, capsOn: Boolean, allCands: List<String> = listOf(word)) {
         if (myEpoch != epoch) return
         val before = host.textBeforeCursor(POST_EDIT_TAIL_READ)
         val cap = capsOn || WordPrefixRules.sentenceStartArmed(before)
@@ -1187,6 +1281,67 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         host.feedback("swipe")
         host.setWordState("", "$out ")
         dblSpaceMark = null
+        lastGlideOut = out
+        epoch++
+        // typing-1/item G glide twin — a fresh glide always replaces
+        // whatever alternatives row a PRIOR glide (or nothing) left showing;
+        // an autocorrect pendingChoice, if one was somehow still up, is
+        // cleared the same way (defensive — these two ribbon states are
+        // meant to be mutually exclusive, see [GlideAlternatives]' own doc).
+        clearPendingChoice(notify = true)
+        val alts = if (allCands.size > 1) {
+            NativeKeyboardView.GlideAlternatives(allCands.take(4), cap)
+        } else {
+            null
+        }
+        glideAlternatives = alts
+        host.setGlideAlternatives(alts)
+    }
+
+    /** keyboard.html's `glideChoice` (:4198), as far as this engine is
+     *  concerned. */
+    var glideAlternatives: NativeKeyboardView.GlideAlternatives? = null
+        private set
+
+    private fun clearGlideAlternatives(notify: Boolean) {
+        if (glideAlternatives == null) return
+        glideAlternatives = null
+        if (notify) host.setGlideAlternatives(null)
+    }
+
+    /**
+     * Port of renderPendingChoice's glide-alternative tap handler
+     * (keyboard.html:7237-7262's onClick body). [word] is the candidate the
+     * VIEW showed on the tapped chip — already resolved through its own
+     * display order (see [NativeKeyboardView.GlideAlternatives]'s own doc
+     * for why a rendered chip's word isn't always `cands[0]`/`cands[1]`/etc
+     * by plain index). Tapping the candidate that's ALREADY committed
+     * (`alts.cands[0]`) just dismisses the row — no field edit, no
+     * dictionary side effect. Tapping any OTHER candidate re-reads the
+     * field (the JS's own `typedBuffer.endsWith(lastGlideOut+' ')` guard,
+     * reproduced here as a fresh [EngineHost.textBeforeCursor] probe) and,
+     * only if the text hasn't moved on since, swaps the committed word for
+     * [word] in ONE batch edit (this port's `Replace`, rather than the JS's
+     * own per-char `deleteBack` loop followed by a separate commit — same
+     * net effect, one InputConnection round trip instead of several).
+     */
+    fun onGlideAlternativeTap(word: String) {
+        val alts = glideAlternatives ?: return
+        clearGlideAlternatives(notify = true)
+        if (word == alts.cands.firstOrNull()) {
+            host.feedback("suggest")
+            return
+        }
+        val out = lastGlideOut
+        if (out.isEmpty()) return
+        val probe = host.textBeforeCursor(out.length + 1)
+        if (probe != "$out ") return   // text moved on since — no-op past closing the row
+        val newOut = if (alts.cap) word.replaceFirstChar { it.uppercase() } else word
+        host.apply(listOf(EditOp.Replace(out.length + 1, "$newOut ")))
+        host.feedback("swipe")
+        host.setWordState("", "$newOut ")
+        dblSpaceMark = null
+        lastGlideOut = newOut
         epoch++
     }
 
@@ -1227,6 +1382,11 @@ interface EngineHost {
      *  `doCommitPastedText` (P8.1 ledger risk) — then `clearAuthored()`. */
     fun apply(ops: List<EditOp>)
     fun setPendingChoice(c: NativeKeyboardView.PendingChoice?)
+    /** typing-1/item G glide twin of [setPendingChoice] — see
+     *  [NativeTypingEngine.glideAlternatives]'s own doc. Default no-op so a
+     *  host/fake compiled before this method existed keeps working
+     *  unchanged (same convention as [clipboardTop]). */
+    fun setGlideAlternatives(g: NativeKeyboardView.GlideAlternatives?) {}
     fun setWordState(prefix: String, tail: String)
     fun setSuggestions(words: List<String>)
     fun flash(msg: String)
@@ -1240,6 +1400,21 @@ interface EngineHost {
      *  Default null: a host with no clipboard history need not implement
      *  this to keep compiling. */
     fun clipboardTop(): String? = null
+    /**
+     * 5a — CFG.aiPredict's own "AI next-word augmentation (when available)"
+     * (keyboard.html:4457's own comment; see [NativeTypingEngine.candidates]'
+     * doc for why there's no JS call site to port byte-for-byte). [prefix]
+     * is the same lowercase word-so-far [NativeTypingEngine.candidates]
+     * received (empty for the REST/next-word state this is scoped to);
+     * [onResult] is called with the predicted word (or null/blank for "no
+     * prediction") from WHATEVER thread the host's AI backend calls back
+     * on — [NativeTypingEngine] hops back onto [main] itself before touching
+     * the suggestion list, so a host may call this synchronously, from a
+     * background thread, or asynchronously from its own callback with no
+     * extra ceremony. Default no-op (never predicts) so a host/fake
+     * compiled before this method existed keeps working unchanged.
+     */
+    fun aiPredict(prefix: String, onResult: (String?) -> Unit) { onResult(null) }
     /** Runs [block] on the engine's background executor
      *  (`nativeSuggestExecutor()`). */
     fun background(block: () -> Unit)
