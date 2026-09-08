@@ -261,8 +261,16 @@ class GlideDecoderTest {
         dec.activeWords = listOf("abc")
         dec.words2 = listOf("abc", "aac", "abb")   // "abc" is in BOTH dictionaries
         val scored = dec.scoreCandidates(visited('a', 'b', 'c'), strokeThrough(listOf('a', 'b', 'c')))
+        // glide-double-letter-coverage — "aac"/"abb" each carry a consecutive
+        // repeated letter. Coverage is now walked against each word's own
+        // repeats COLLAPSED (see [GlideDecoder.scoreWord]'s own doc): "aac"
+        // collapses to "ac" and now fully matches (2-of-2, was 1-of-3 and
+        // gated out before the fix — a real glide through a-b-c legitimately
+        // supports "aac" reducing to "ac"), and "abb" collapses to "ab",
+        // raising its coverage from 2/3 to 2/2 and changing its score
+        // (still gated in either way, just a different exact number).
         assertScores(
-            listOf("abc" to -0.25000000000000006, "abb" to 1.5741978702595691),
+            listOf("abc" to -0.25000000000000006, "aac" to -0.25000000000000006, "abb" to 1.3908645369262356),
             scored,
         )
     }

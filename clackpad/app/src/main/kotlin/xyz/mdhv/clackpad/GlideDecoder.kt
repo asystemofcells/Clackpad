@@ -300,14 +300,43 @@ class GlideDecoder(private val keyCenters: GlideKeyCenters) {
 
             // letter coverage: fraction of the word found, in order, among the
             // crossed keys. Code-UNIT indexing, matching `w[k]` / `seq[vi]`.
+            //
+            // glide-double-letter-coverage — `seq` (built from [visited], just
+            // above) already collapses a run of the SAME key into one entry:
+            // the finger crossing a key BOUNDARY is what gets recorded, not
+            // how many times a letter repeats — see [NativeKeyboardView]'s own
+            // `glideVisited` append condition, itself a byte-for-byte port of
+            // keyboard.html's `glideVisited[glideVisited.length-1].p!==kk.p`
+            // (:14795-14796). A word with a directly-repeated letter —
+            // "screenshots"' "ee", "coffee"' "ff"/"ee", "book"'s "oo",
+            // "sorry"'s "rr" — was walked against `seq` using ITS OWN full
+            // spelling, so the second occurrence of a repeated letter could
+            // never be matched (nothing is left in `seq` to consume for it):
+            // "screenshots" scored a 5-of-11 in-order match, well under
+            // MIN_COVERAGE, and lost to an unrelated shorter word on every
+            // real glide. Deliberately collapsing the WORD's own consecutive
+            // repeats the same way before the coverage walk fixes this. This
+            // is a deliberate divergence from keyboard.html, which has the
+            // identical limitation (`decodeGlide`'s own coverage walk against
+            // the same collapsed `seq`) — justified because fixing real-word
+            // glide accuracy was explicitly asked for, and a large fraction
+            // of common English words carry a consecutive double letter. Only
+            // the coverage gate is affected: the ideal polyline below is
+            // still built from the word's full, un-deduped spelling (a
+            // repeated point there is harmless — it just makes the ideal path
+            // linger at that key slightly longer, which is the correct shape
+            // for however long the finger actually paused there).
+            val wCoverage = StringBuilder(w.length).apply {
+                for (c in w) if (isEmpty() || last() != c) append(c)
+            }.toString()
             var vi = 0
             var m = 0
-            for (k in 0 until w.length) {
-                val c = w[k]
+            for (k in 0 until wCoverage.length) {
+                val c = wCoverage[k]
                 while (vi < seq.length && seq[vi] != c) vi++
                 if (vi < seq.length) { m++; vi++ }
             }
-            val cover = m.toDouble() / w.length
+            val cover = m.toDouble() / wCoverage.length
             if (cover < MIN_COVERAGE) return
 
             // Ideal polyline through the word's key centres. Code-POINT
