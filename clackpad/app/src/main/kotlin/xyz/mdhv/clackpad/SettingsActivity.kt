@@ -7477,7 +7477,6 @@ class SettingsActivity : Activity() {
     )
 
     private val ROW_DEFAULT = "shift,sym,emoji,tools,pad,clip,punct,ctrl,alt"
-    private val ROW_PAD_ONLY = "shift,sym,emoji,tools,pad,punct,ctrl,alt"
 
     private fun quickThemePresets(): List<QuickTheme> {
         // A preset writes the FULL set of look-defining prefs so it's deterministic
@@ -7518,12 +7517,12 @@ class SettingsActivity : Activity() {
             // Silver frets, black keys, soft caps, optical trackpad.
             QuickTheme("classic", "Classic", "Silver frets, black keys, trackpad",
                 0xFF1A1A1A.toInt(), "soft",
-                { bundle("black", "soft", "silver", ROW_PAD_ONLY, "none") },
+                { bundle("black", "soft", "silver", ROW_DEFAULT, "none") },
                 { matches("black", "soft", "silver", "none") }),
             // Palm-style (candy) caps, TRACKBALL instead of the pad, all-white, shifting hue.
             QuickTheme("playful", "Playful", "Palm keys, trackball, shifting colours",
                 0xFFE8E8EC.toInt(), "candy",
-                { bundle("silver", "candy", "silver", ROW_PAD_ONLY, "shift", cursor = "orb", tbLively = true) },
+                { bundle("silver", "candy", "silver", ROW_DEFAULT, "shift", cursor = "orb", tbLively = true) },
                 { matches("silver", "candy", "silver", "shift", cursor = "orb", tbLively = true) }),
             // Red keys, black frets, red chin, black (default) trackpad, angled caps.
             QuickTheme("fast", "Fast", "Red keys, black frets, red chin, angled",

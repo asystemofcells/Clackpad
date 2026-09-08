@@ -71,6 +71,17 @@ const STATES = [
   { stem: 'orb_default', selector: '.cporb', engage: false, cfg: { portCursor: 'orb' } },
   { stem: 'orb_onyx', selector: '.cporb', engage: false, cfg: { portCursor: 'orb', cursorColor: 'marble:onyx' } },
   { stem: 'orb_pearl', selector: '.cporb', engage: false, cfg: { portCursor: 'orb', cursorColor: 'marble:pearl' } },
+  // item9 — the six selectable joy_style skins (SettingsActivity's
+  // joyStyleScroller), idle/centred (no simulated drag) — matches
+  // NativeTrackpadRenderTest's own renderJoystick, which likewise never
+  // dispatches a touch for these. This is what the investigation flagged as
+  // entirely missing from this harness (no joystick row at all).
+  { stem: 'joystick_analog', selector: '.cpjoy', engage: false, cfg: { portCursor: 'joystick', joyStyle: 'analog' } },
+  { stem: 'joystick_metal_amber', selector: '.cpjoy', engage: false, cfg: { portCursor: 'joystick', joyStyle: 'metal_amber' } },
+  { stem: 'joystick_metal_green', selector: '.cpjoy', engage: false, cfg: { portCursor: 'joystick', joyStyle: 'metal_green' } },
+  { stem: 'joystick_reactor', selector: '.cpjoy', engage: false, cfg: { portCursor: 'joystick', joyStyle: 'reactor' } },
+  { stem: 'joystick_halo', selector: '.cpjoy', engage: false, cfg: { portCursor: 'joystick', joyStyle: 'halo' } },
+  { stem: 'joystick_chrome', selector: '.cpjoy', engage: false, cfg: { portCursor: 'joystick', joyStyle: 'chrome' } },
 ];
 
 async function main() {

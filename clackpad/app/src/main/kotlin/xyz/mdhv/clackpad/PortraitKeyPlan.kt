@@ -78,27 +78,73 @@ object PortraitKeyPlan {
      * 10/9/7 string rows lay onto exactly the same slots the letters do.
      * [ortho] must be the same `layoutGeometry=="ortho"` flag [g] was built
      * with (see the class doc's ROW 3 note) — row 1/2 never vary by it.
+     *
+     * [customRows], when non-null and non-empty, is a VALIDATED
+     * `layoutGeometry=="custom"` grid (see [KbConfig.validateCustomGrid]/
+     * [KbConfig.customGridRows]) and takes over the ENTIRE letter block
+     * instead — [rows]/[ortho] are then ignored for the letters (mirrors
+     * keyboard.html's `activeGeometry()`: 'custom' is a qualitatively
+     * different geometry, not a variant of staggered/ortho). Ported from
+     * `buildPortrait()`'s `isCustomLetters` branch (~keyboard.html:10780-
+     * 10800): the grid's row strings are the letters themselves (no
+     * activeLayout() pull), evenly divided across the SAME on-screen area
+     * row 1-3 occupy (`g.colX[0]` to `g.colX[9]+g.keyW` horizontally,
+     * `g.r1Y` to `g.r3Y+g.r3H` vertically) into `rowCount x colCount` cells
+     * — `colCount` is the longest row, ragged/short rows just leave their
+     * trailing cells blank exactly like the JS. BKSP/ENTER/SPACE/PUNC are
+     * placed exactly as before either way — the JS anchors those to the
+     * fixed physical grid (`COL_X_CUR[9]`/`SP_X` etc.) regardless of
+     * `layoutGeometry`, custom included.
      */
-    fun plan(g: PortraitGeometry, rows: Array<List<String>>, ortho: Boolean = false): List<KeySlot> {
+    fun plan(
+        g: PortraitGeometry,
+        rows: Array<List<String>>,
+        ortho: Boolean = false,
+        customRows: List<String>? = null,
+    ): List<KeySlot> {
         val out = ArrayList<KeySlot>(32)
 
-        val r1 = rows.getOrNull(0) ?: emptyList()
-        for (i in 0 until minOf(10, r1.size)) {
-            out += KeySlot(Kind.LETTER, 0, i, i, i >= 5, g.colX[i].toFloat(), g.r1Y.toFloat(), g.keyW.toFloat(), g.r1H.toFloat(), r1[i])
+        if (customRows != null && customRows.isNotEmpty()) {
+            val colCount = customRows.maxOf { it.length }
+            if (colCount > 0) {
+                val rowCount = customRows.size
+                val areaX0 = g.colX[0].toFloat()
+                val areaX1 = (g.colX[9] + g.keyW).toFloat()
+                val areaY0 = g.r1Y.toFloat()
+                val areaY1 = (g.r3Y + g.r3H).toFloat()
+                val colW = (areaX1 - areaX0) / colCount
+                val rowH = (areaY1 - areaY0) / rowCount
+                customRows.forEachIndexed { ri, rowStr ->
+                    for (col in rowStr.indices) {
+                        val ch = rowStr[col]
+                        if (ch == ' ') continue
+                        out += KeySlot(
+                            Kind.LETTER, ri, col, col, col >= colCount / 2.0,
+                            areaX0 + col * colW, areaY0 + ri * rowH, colW, rowH, ch.toString(),
+                        )
+                    }
+                }
+            }
+        } else {
+            val r1 = rows.getOrNull(0) ?: emptyList()
+            for (i in 0 until minOf(10, r1.size)) {
+                out += KeySlot(Kind.LETTER, 0, i, i, i >= 5, g.colX[i].toFloat(), g.r1Y.toFloat(), g.keyW.toFloat(), g.r1H.toFloat(), r1[i])
+            }
+
+            val r2 = rows.getOrNull(1) ?: emptyList()
+            for (i in 0 until minOf(9, r2.size)) {
+                out += KeySlot(Kind.LETTER, 1, i, i, i >= 5, g.colX[i].toFloat(), g.r2Y.toFloat(), g.keyW.toFloat(), g.r2H.toFloat(), r2[i])
+            }
+
+            val r3 = rows.getOrNull(2) ?: emptyList()
+            val row3Cols = if (ortho) ROW3_COLS_ORTHO else ROW3_COLS_STAGGERED
+            for (idx in 0 until minOf(row3Cols.size, r3.size)) {
+                val col = row3Cols[idx]
+                out += KeySlot(Kind.LETTER, 2, col, idx, col >= 5, g.colX[col].toFloat(), g.r3Y.toFloat(), g.keyW.toFloat(), g.r3H.toFloat(), r3[idx])
+            }
         }
 
-        val r2 = rows.getOrNull(1) ?: emptyList()
-        for (i in 0 until minOf(9, r2.size)) {
-            out += KeySlot(Kind.LETTER, 1, i, i, i >= 5, g.colX[i].toFloat(), g.r2Y.toFloat(), g.keyW.toFloat(), g.r2H.toFloat(), r2[i])
-        }
         out += KeySlot(Kind.BKSP, 1, 9, 9, true, g.colX[9].toFloat(), g.r2Y.toFloat(), g.keyW.toFloat(), g.r2H.toFloat(), "")
-
-        val r3 = rows.getOrNull(2) ?: emptyList()
-        val row3Cols = if (ortho) ROW3_COLS_ORTHO else ROW3_COLS_STAGGERED
-        for (idx in 0 until minOf(row3Cols.size, r3.size)) {
-            val col = row3Cols[idx]
-            out += KeySlot(Kind.LETTER, 2, col, idx, col >= 5, g.colX[col].toFloat(), g.r3Y.toFloat(), g.keyW.toFloat(), g.r3H.toFloat(), r3[idx])
-        }
         out += KeySlot(Kind.SPACE, 2, -1, -1, false, g.spX.toFloat(), g.spY.toFloat(), g.spW.toFloat(), g.spH.toFloat(), "")
         out += KeySlot(Kind.ENTER, 2, 9, 9, true, g.colX[9].toFloat(), g.r3Y.toFloat(), g.keyW.toFloat(), g.r3H.toFloat(), "")
 

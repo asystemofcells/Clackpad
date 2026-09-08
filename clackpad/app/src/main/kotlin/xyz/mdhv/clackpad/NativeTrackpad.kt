@@ -267,6 +267,18 @@ class NativeTrackpad @JvmOverloads constructor(
      *  (SettingsActivity's Marble trackball finishes), keyboard.html's own
      *  applyTbFinish()/`.cporb.onyx`/`.cporb.pearl` (~2683-2688). */
     private var trackballFinish: String? = null
+    /** item16-g7 — `trackball_color`: the orb's own tint fallback, ranked
+     *  between [cursorColor]/[padTint] ([surfaceTint]) and [glowColor] —
+     *  keyboard.html's `applyTbFinish` own chain, `CFG.cursorColor||
+     *  CFG.trackballColor||CFG.glowColor||'#8E7BFF'` (keyboard.html:9615).
+     *  Not currently settings-reachable (no SettingsActivity picker writes
+     *  `trackball_color` — see web-config/shared/field-map.js's own
+     *  item10-d/item10-m(6) comment marking it a legacy, Studio-inert
+     *  field), so this is a no-op today; reading it keeps native from
+     *  silently dropping the value if a future picker, or a hand-edited
+     *  imported config, ever sets it — same reasoning [trackballChrome]
+     *  above already applies to its own sibling field in that list. */
+    private var trackballColor: Int? = null
     /** `trackball_chrome` — "silver" (default) | "gold" | "rose" | "blue" — the
      *  `[data-tb-chrome=…]{--tb-chrome-shadow:…}` ring colour on `.cporb`
      *  (keyboard.html:2246,2264-2266). Overridden outright by a custom
@@ -295,6 +307,7 @@ class NativeTrackpad @JvmOverloads constructor(
         // being explicit here keeps this in step with trackballFinish above.
         cursorColor = if (trackballFinish == null) parseColorOrNull(rawCursorColor) else null
         cursorRing = parseColorOrNull(p.getString("cursor_ring", null))
+        trackballColor = parseColorOrNull(p.getString("trackball_color", null))
         trackballChrome = p.getString("trackball_chrome", "silver") ?: "silver"
         trackballLively = p.getBoolean("trackball_lively", false)
         padSens = p.getFloat("pad_sens", 1.0f).coerceIn(0.4f, 2.2f)
@@ -311,6 +324,12 @@ class NativeTrackpad @JvmOverloads constructor(
     /** Test seam only — item10-b's App Profiles override must be visible to
      *  a test without duplicating [glowColor]'s own resolution logic. */
     internal val glowColorForTest: Int get() = glowColor
+
+    /** Test seam only — item16-g7: the orb's resolved base tint, the same
+     *  `cursorColor-or-padTint || trackballColor || glowColor` chain
+     *  [drawOrb] uses (see that method's own comment), exposed without a
+     *  render+pixel-sample round trip. */
+    internal val orbTintForTest: Int get() = surfaceTint() ?: trackballColor ?: glowColor
 
     private fun parseColorOrNull(s: String?): Int? =
         if (s.isNullOrBlank()) null else runCatching { Color.parseColor(s) }.getOrNull()
@@ -995,23 +1014,45 @@ class NativeTrackpad @JvmOverloads constructor(
         if (finish != null) {
             drawFinishOrb(canvas, finish, hue)
         } else {
-            val base = rotateHue(surfaceTint() ?: DEFAULT_TB_C, hue)
+            // item16-g7 — keyboard.html:9615's own fallback chain
+            // (CFG.cursorColor||CFG.trackballColor||CFG.glowColor||'#8E7BFF')
+            // — [surfaceTint] is cursorColor-or-padTint, [glowColor] already
+            // resolves to '#8E7BFF' when unset, so [DEFAULT_TB_C] (the same
+            // hex) is only EVER reached here if all three are somehow null,
+            // which glowColor's own applyPrefs default rules out.
+            val base = rotateHue(surfaceTint() ?: trackballColor ?: glowColor, hue)
             val mid = rotateHue(DEFAULT_TB_C2, hue)
             val dark = rotateHue(DEFAULT_TB_C3, hue)
 
+            // orb_default FLAG fix: `.cporb`'s own BASE layer is
+            // `radial-gradient(circle at 50% 55%, tb-c 0%, tb-c2 60%, tb-c3
+            // 100%)` — centred just BELOW dead-centre, not up-left. The
+            // previous code centred this layer at (orbR*-0.14, orbR*-0.20) —
+            // half of the SEPARATE specular highlight's own (36%,30%) offset
+            // below, a copy/paste mistake — which put a whole quadrant of
+            // the gradient in the wrong place (the diff harness's "swirl"
+            // artifact), not just a minor highlight/base seam. No explicit
+            // gradient size in the CSS means `farthest-corner` (shared
+            // [farthestCornerFrac], also used by [drawFinishOrb]).
+            val baseCy = orbCy + (0.55f - 0.50f) * orbR * 2f
+            val baseRadius = farthestCornerFrac(0.50f, 0.55f) * orbR * 2f
             fillPaint.shader = RadialGradient(
-                orbCx - orbR * 0.14f, orbCy - orbR * 0.20f, orbR * 1.6f,
+                orbCx, baseCy, baseRadius,
                 intArrayOf(base, mid, dark),
-                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+                floatArrayOf(0f, 0.60f, 1f), Shader.TileMode.CLAMP
             )
             canvas.drawCircle(orbCx, orbCy, orbR, fillPaint)
             fillPaint.shader = null
 
-            // Specular highlight, top-left, like the CSS's `radial-gradient(circle
-            // at 36% 30%, rgba(255,255,255,.85), transparent 42%)`.
+            // Specular highlight, top-left: `radial-gradient(circle at 36%
+            // 30%, rgba(255,255,255,.85), transparent 42%)` — also no
+            // explicit size (farthest-corner), so the radius here now
+            // matches the CSS's actual falloff shape, not just its offset.
+            val hiRadius = farthestCornerFrac(0.36f, 0.30f) * orbR * 2f
             fillPaint.shader = RadialGradient(
-                orbCx - orbR * 0.28f, orbCy - orbR * 0.40f, orbR * 0.9f,
-                withAlpha(Color.WHITE, 0.75f), Color.TRANSPARENT, Shader.TileMode.CLAMP
+                orbCx - orbR * 0.28f, orbCy - orbR * 0.40f, hiRadius,
+                intArrayOf(withAlpha(Color.WHITE, 0.85f), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.42f), Shader.TileMode.CLAMP
             )
             canvas.drawCircle(orbCx, orbCy, orbR, fillPaint)
             fillPaint.shader = null
@@ -1030,7 +1071,8 @@ class NativeTrackpad @JvmOverloads constructor(
         // Glow shadow, hardware-canvas-safe (no BlurMaskFilter): a few
         // concentric fading rings instead of a real blur, approximating the
         // CSS's `0 0 14px 3px var(--vs)` / `0 0 40px 14px var(--v)` glow.
-        val fallbackGlow = rotateHue(surfaceTint() ?: DEFAULT_TB_C, hue)
+        // item16-g7 — same chain as [base] above, see that line's own comment.
+        val fallbackGlow = rotateHue(surfaceTint() ?: trackballColor ?: glowColor, hue)
         val glow = if (cursorRing != null || padTint != null) ringColor() else fallbackGlow
         val glowRings = if (engaged) 5 else 3
         val glowSpread = dp(if (engaged) 5f else 2.5f)

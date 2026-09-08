@@ -33,6 +33,35 @@ fun interface NativeFunctionRowListener {
      *  about taps, and so this addition can't break any host or test that
      *  already implements the interface. */
     fun onTokenLongPress(token: String) {}
+
+    // ── item4 — Quick-pull (keyboard.html's attachQuickPull, ~11189-11297):
+    // hold a token in [NativeFunctionRow.QUICK_PULL_TOKENS] and pull DOWN
+    // over the keys to reveal/step through its items, sliding back up
+    // cancels, lifting commits. All four default-bodied for the same reason
+    // as [onTokenLongPress]: existing hosts/tests compiled before these
+    // existed keep working, and the interface stays SAM-convertible. ──────
+
+    /** The pull just engaged (past [QuickPullMath.engagePx]). The host
+     *  answers with the item labels to reveal — mirrors QP_SPECS.<id>.items()
+     *  — queried ONCE, right as the gesture engages; [NativeFunctionRow]
+     *  keeps only the count, for its own index math. */
+    fun onTokenPullEngaged(token: String): List<String> = emptyList()
+
+    /** The pending selection changed: [index] is 0-based into the SAME list
+     *  [onTokenPullEngaged] returned, [QuickPullMath.IDX_CANCEL] ("release to
+     *  cancel" — slid back near the icon) or [QuickPullMath.IDX_EMPTY] (the
+     *  list was empty). Pushed on every change so the host's own reveal
+     *  overlay can repaint, mirroring the JS's `setIdx`+`paint()`. */
+    fun onTokenPullStep(token: String, index: Int) {}
+
+    /** Released far enough down (and held long enough — the JS's own
+     *  accidental-flick guard, [QuickPullMath.canCommit]) to commit item
+     *  [index] of the list [onTokenPullEngaged] returned. */
+    fun onTokenPullCommit(token: String, index: Int) {}
+
+    /** The pull ended with nothing committed — slid into the cancel zone,
+     *  released before reaching an item, or a pointercancel. */
+    fun onTokenPullCancel(token: String) {}
 }
 
 /**
@@ -82,6 +111,11 @@ data class FunctionRowState(
  * if the same tile is held past [KbConfig.longPressMs] instead. A swipe across the whole row
  * (not one tile) comes out through [onRowSwipe] so the host can drive the
  * one_hand_gesture toggle keyboard.html implements with attachOneHandGesture.
+ * item4 — a HOLD-then-PULL-DOWN past [QuickPullMath.engagePx] on a token in
+ * [QUICK_PULL_TOKENS] instead reports through [NativeFunctionRowListener]'s
+ * `onTokenPull*` methods (keyboard.html's `attachQuickPull`); every other
+ * token's tap/long-press is unaffected, and a pull that never engages still
+ * falls through to the ordinary tap check on release.
  *
  * Reads the SAME "row_items" pref (via [KbConfig.rowItems], which already
  * carries the ROW_DEFAULT fallback and the legacy strip_order migration
@@ -125,6 +159,22 @@ class NativeFunctionRow(
          *  same string [KbConfig.rowItems] already produces when both
          *  "row_items" and the legacy "strip_order" are unset. */
         const val ROW_DEFAULT = "shift,sym,emoji,tools,pad,clip,punct,ctrl,alt"
+
+        /** item4 — tokens that answer to a hold-and-pull-down gesture instead
+         *  of (or in addition to) a plain tap; see [NativeFunctionRowListener]'s
+         *  `onTokenPull*` methods and [QuickPullMath]. keyboard.html wires FIVE
+         *  icons to `attachQuickPull` (clips/emoji/sym/punct/hand — shift keeps
+         *  its own press logic and gets no pull, per that file's own comment at
+         *  ~11299) — all five now have a real spec wired natively (see
+         *  [NativeKeyboardView]'s `functionRowListener`). Every other token's
+         *  plain tap/long-press is completely unaffected. */
+        val QUICK_PULL_TOKENS = setOf("clip", "emoji", "sym", "punct", "hand")
+
+        /** item4 — the subset of [QUICK_PULL_TOKENS] whose spec is `wide:true`
+         *  in keyboard.html's own QP_SPECS (~11306-11308: emoji/sym/punct step
+         *  ~2.5x finer than clips/hand so a full pull covers many items — see
+         *  [QuickPullMath.stepPx]'s own `wide` parameter). */
+        val QUICK_PULL_WIDE_TOKENS = setOf("emoji", "sym", "punct")
 
         /** Android's own accessibility minimum, and this task's own "hit
          *  targets ≥48dp tall" requirement — the floor [onMeasure] falls back
@@ -264,6 +314,20 @@ class NativeFunctionRow(
     private var downTile = -1
     private var pressedTile = -1
 
+    // ── item4 — quick-pull (see [QuickPullMath] and [QUICK_PULL_TOKENS]) ───
+    /** The full keyboard's OWN on-screen height (already `design·scale`px,
+     *  same convention as [setGeometry]'s other params) — [QuickPullMath]
+     *  measures its thresholds against the WHOLE board, not just this row's
+     *  own height, exactly like keyboard.html's `attachQuickPull` measures
+     *  against `kbEl.getBoundingClientRect().height`. Pushed by the host via
+     *  [setKeyboardHeight] on every relayout. */
+    private var kbhPx = 0f
+    private var pullToken: String? = null
+    private var pullEngaged = false
+    private var pullItemCount = 0
+    private var pullIdx = QuickPullMath.IDX_EMPTY
+    private var pullEngagedAtMs = 0L
+
     // ── long press (Wave F — e.g. holding 'tools' opens the Float tab
     //    directly, mirroring keyboard.html's addLongPress(clipBtn,
     //    showFloatTab)) — same timing pref/handler pattern NativeKeyboardView
@@ -333,6 +397,13 @@ class NativeFunctionRow(
         requestLayout()
         invalidate()
     }
+
+    /** item4 — see [kbhPx]'s own doc. Called by the host alongside
+     *  [setGeometry] on every relayout; a fresh view (or one whose host never
+     *  calls this) still behaves sanely — [QuickPullMath.engagePx]/[stepPx]
+     *  both floor at a fixed px minimum for `kbhPx==0`, so the gesture is
+     *  merely un-scaled rather than broken or crashing. */
+    fun setKeyboardHeight(px: Float) { kbhPx = px }
 
     /** Pushes shift/sym/ctrl/alt/one-hand state so this row's tokens can
      *  colour themselves per the CSS active/caps/lock rules — see
@@ -573,6 +644,9 @@ class NativeFunctionRow(
                 downTile = tileAt(downX, downY)
                 pressedTile = downTile
                 longPressFired = false
+                pullToken = null
+                pullEngaged = false
+                pullIdx = QuickPullMath.IDX_EMPTY
                 handler.removeCallbacks(longPressRunnable)
                 if (downTile >= 0) handler.postDelayed(longPressRunnable, longPressMs.toLong())
                 invalidate()
@@ -582,13 +656,62 @@ class NativeFunctionRow(
                 val idx = event.findPointerIndex(trackingPointerId)
                 if (idx < 0) return true
                 val x = event.getX(idx); val y = event.getY(idx)
-                val moved = abs(x - downX) > dp(16f) || abs(y - downY) > dp(16f)
+                val dx = x - downX; val dy = y - downY
+                val moved = abs(dx) > dp(16f) || abs(dy) > dp(16f)
                 if (moved) handler.removeCallbacks(longPressRunnable)
-                val newPressed = if (moved) -1 else downTile
+                val newPressed = if (moved || pullEngaged) -1 else downTile
                 if (newPressed != pressedTile) { pressedTile = newPressed; invalidate() }
+
+                if (pullEngaged) {
+                    // item4 — already revealing: step the pending selection by
+                    // the CURRENT pull distance, exactly like the JS's own
+                    // pointermove handler recomputes `idx` fresh from `dy` on
+                    // every move rather than accumulating a delta.
+                    val engagePx = QuickPullMath.engagePx(kbhPx)
+                    val stepPx = QuickPullMath.stepPx(kbhPx, wide = pullToken in QUICK_PULL_WIDE_TOKENS)
+                    val next = QuickPullMath.stepIndex(dy, engagePx, stepPx, pullItemCount)
+                    if (next != pullIdx) {
+                        pullIdx = next
+                        pullToken?.let { listener?.onTokenPullStep(it, pullIdx) }
+                    }
+                    return true
+                }
+                // Not engaged yet: only a token in QUICK_PULL_TOKENS can start
+                // one, and only if the hold hasn't ALREADY fired as a plain
+                // long-press (the JS's own `if(el._lpFired) return` guard — a
+                // pull must never retroactively override an already-open
+                // long-press action).
+                val tile = downTile.takeIf { it in tiles.indices }?.let { tiles[it] }
+                if (tile != null && tile.token in QUICK_PULL_TOKENS && !longPressFired &&
+                    QuickPullMath.shouldEngage(dy, dx, QuickPullMath.engagePx(kbhPx))
+                ) {
+                    pullToken = tile.token
+                    pullEngaged = true
+                    // The MotionEvent's own timestamp (SystemClock.uptimeMillis()
+                    // timebase), not wall-clock System.currentTimeMillis() — the
+                    // accidental-flick guard only cares about elapsed GESTURE
+                    // time, and this is what every other timed gesture check in
+                    // this codebase (and Android generally) measures against.
+                    pullEngagedAtMs = event.eventTime
+                    val items = listener?.onTokenPullEngaged(tile.token) ?: emptyList()
+                    pullItemCount = items.size
+                    pullIdx = if (items.isEmpty()) QuickPullMath.IDX_EMPTY else 0
+                    listener?.onTokenPullStep(tile.token, pullIdx)
+                }
             }
             MotionEvent.ACTION_UP -> {
                 handler.removeCallbacks(longPressRunnable)
+                if (pullEngaged) {
+                    val token = pullToken
+                    val committable = pullIdx >= 0 &&
+                        QuickPullMath.canCommit(pullEngagedAtMs, event.eventTime)
+                    if (token != null) {
+                        if (committable) listener?.onTokenPullCommit(token, pullIdx)
+                        else listener?.onTokenPullCancel(token)
+                    }
+                    reset()
+                    return true
+                }
                 if (trackingPointerId < 0) { reset(); return true }
                 val idx = event.findPointerIndex(trackingPointerId)
                 if (idx < 0) { reset(); return true }
@@ -607,7 +730,10 @@ class NativeFunctionRow(
                 }
                 reset()
             }
-            MotionEvent.ACTION_CANCEL -> reset()
+            MotionEvent.ACTION_CANCEL -> {
+                if (pullEngaged) pullToken?.let { listener?.onTokenPullCancel(it) }
+                reset()
+            }
         }
         return true
     }
@@ -618,6 +744,9 @@ class NativeFunctionRow(
         downTile = -1
         pressedTile = -1
         longPressFired = false
+        pullToken = null
+        pullEngaged = false
+        pullIdx = QuickPullMath.IDX_EMPTY
         invalidate()
     }
 

@@ -72,7 +72,12 @@ class WordDriftView @JvmOverloads constructor(
     companion object {
         private const val POOL = 9              // reused nodes; nothing allocated per frame
         private const val SZ_MIN = 13f; private const val SZ_MAX = 30f     // sp, scaled by unitScale below
-        private const val SPD_MIN = 9f; private const val SPD_MAX = 24f    // dp/sec
+        // item13: halved from the original 9f/24f -- DictionaryActivity's own
+        // ToolsTabDefine sibling already tunes MATRIX noticeably slower than
+        // these class defaults (see MATRIX_SPD_MIN/MAX below), and the
+        // investigation confirmed the raw defaults read as too fast for a
+        // resident "just sitting there" screen.
+        private const val SPD_MIN = 4.5f; private const val SPD_MAX = 12f    // dp/sec
         private const val OP_MIN = 0.16f; private const val OP_MAX = 0.55f
         // Every Nth pool slot is a plain speck rather than a word -- pinned to
         // the slot (not rolled per respawn) so the composition stays fixed:
@@ -83,10 +88,22 @@ class WordDriftView @JvmOverloads constructor(
         private const val MATRIX_TRAIL_LEN = 7
         private const val MATRIX_COL_W = 90f            // dp; ToolsTabDefine overrides to design units
         private const val MATRIX_TEXT_SIZE = 13.5f      // sp/du
-        private const val MATRIX_SPD_MIN = 40f          // dp/sec
-        private const val MATRIX_SPD_MAX = 110f
+        // item13: halved from the original 40f/110f. MATRIX is Dictionary's
+        // own default fx (KbConfig.dictLandingFx()), so this is the constant
+        // that mattered most -- ToolsTabDefine already overrides its own
+        // instance to 16f/42f (in its own design units), roughly 2.5x slower
+        // than these raw defaults, confirming slower is the established,
+        // accepted choice for this same visual effect elsewhere.
+        private const val MATRIX_SPD_MIN = 20f          // dp/sec
+        private const val MATRIX_SPD_MAX = 55f
         private const val MATRIX_ACCENT_VIOLET = 0xFF8E7BFF.toInt()
         const val MATRIX_ACCENT_GREEN = 0xFF39FF6A.toInt()
+
+        // item13: speedMultiplier's clamp band -- a swipe can slow the field
+        // to a quarter speed or speed it up to 3x, but never stop it dead or
+        // send it into an unreadable blur.
+        const val SPEED_MULT_MIN = 0.25f
+        const val SPEED_MULT_MAX = 3f
 
         // A small, hand-picked, dictionary-flavoured pool. This backdrop is
         // decorative, not a corpus sample, so it doesn't need to open the real
@@ -157,6 +174,16 @@ class WordDriftView @JvmOverloads constructor(
      *  space, that words must not be centred under -- e.g. the landing
      *  invitation copy's band. Null = no restriction. */
     var avoidRect: RectF? = null
+
+    /** item13: an instance-scoped, non-persisted speed knob a host can nudge
+     *  in response to a fast swipe on the drift surface -- multiplied
+     *  straight into dt in [tick] so both DRIFT and MATRIX scale uniformly
+     *  without touching any per-item vx/vy math. Clamped to
+     *  [SPEED_MULT_MIN]/[SPEED_MULT_MAX] so a runaway gesture can't stop the
+     *  field dead or send it into an unreadable blur. Resets to 1f on a
+     *  fresh instance -- "for the duration of that screen visit" only. */
+    var speedMultiplier: Float = 1f
+        set(value) { field = value.coerceIn(SPEED_MULT_MIN, SPEED_MULT_MAX) }
 
     private val density = context.resources.displayMetrics.density
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -303,8 +330,10 @@ class WordDriftView @JvmOverloads constructor(
         val now = System.nanoTime()
         // Clamped delta: a resumed/backgrounded screen can resume with a
         // multi-second gap, which would otherwise teleport every word across
-        // the view in one frame.
-        val dt = if (lastTickNanos == 0L) 0f else minOf(0.05f, (now - lastTickNanos) / 1_000_000_000f)
+        // the view in one frame. item13: speedMultiplier is applied AFTER
+        // that clamp, uniformly for both modes, so a swipe-adjusted field
+        // still can't teleport on a resume -- it just ticks faster/slower.
+        val dt = (if (lastTickNanos == 0L) 0f else minOf(0.05f, (now - lastTickNanos) / 1_000_000_000f)) * speedMultiplier
         lastTickNanos = now
         when (mode) {
             Mode.DRIFT -> tickDrift(dt, w, h)

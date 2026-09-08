@@ -86,6 +86,25 @@ class NativeTrackpadRenderTest {
         File(outDir, "$stem.png").outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
     }
 
+    /** item9 — [NativeJoystick] has no gesture/prefs plumbing of its own to
+     *  drive through [NativeTrackpad.applyPrefs]; it's a bare View configured
+     *  directly via [NativeJoystick.setStyle]. Idle/centred state only (no
+     *  deflection) — matches [trackpad_ref.mjs]'s own joystick states, which
+     *  are likewise captured with no simulated drag. */
+    private fun renderJoystick(stem: String, joyStyle: String, outDir: File) {
+        val context = RuntimeEnvironment.getApplication()
+        val view = NativeJoystick(context)
+        view.setStyle(joyStyle)
+
+        val spec = View.MeasureSpec.makeMeasureSpec(SIDE_PX, View.MeasureSpec.EXACTLY)
+        view.measure(spec, spec)
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+
+        val bmp = Bitmap.createBitmap(view.measuredWidth, view.measuredHeight, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bmp))
+        File(outDir, "$stem.png").outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
+    }
+
     @Test
     fun `render trackpad states for skin parity`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
@@ -120,5 +139,14 @@ class NativeTrackpadRenderTest {
         render("orb_pearl", engage = false, outDir) { p ->
             p.edit().putString("port_cursor", "orb").putString("cursor_color", "marble:pearl").apply()
         }
+
+        // item9 — the six selectable joy_style skins (SettingsActivity's
+        // joyStyleScroller / JoystickSkins), idle/centred.
+        renderJoystick("joystick_analog", "analog", outDir)
+        renderJoystick("joystick_metal_amber", "metal_amber", outDir)
+        renderJoystick("joystick_metal_green", "metal_green", outDir)
+        renderJoystick("joystick_reactor", "reactor", outDir)
+        renderJoystick("joystick_halo", "halo", outDir)
+        renderJoystick("joystick_chrome", "chrome", outDir)
     }
 }

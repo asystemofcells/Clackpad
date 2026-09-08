@@ -188,12 +188,22 @@ test('P8.1: every noteAuthored() call site is an AUTHORSHIP site, enumerated her
   // their own docs), and applyEngineOps calls noteAuthored(op.authored) —
   // the corrected/glide-typed word is keyboard-authored, same reasoning as
   // onSuggestionPicked's picked word above.
+  //
+  // item2/item15 — onFixLoneI is HorizKeebService's atomic replacement for
+  // the old, unsafe onBackspace()+onChar("I") pair (see NativeKeyboardView.
+  // fixLoneI's own doc): a lone "i" the user just typed is auto-capitalized
+  // to "I" as a single beginBatchEdit/deleteSurroundingText/commitText/
+  // endBatchEdit. Ledger discipline mirrors onSuggestionPicked: the "i" is
+  // a loss (noteBackwardLoss), and the "I" that replaces it is keyboard-
+  // authored (noteAuthored) — same reasoning as every other programmatic
+  // correction on this list, not a new kind of exposure.
   assert.deepEqual(callSitesOf('noteAuthored'), [
     'applyEngineOps',       // native keyboard, autocorrect fix / glide commit / glide-alt swap — see the note above
     'commitVoiceText',      // dictation THROUGH this keyboard is authored by it
     'doCommitText',         // the ordinary typing path (bridge + native panel)
     'doTypeKey',            // digits/letters sent as real KeyEvents (bridge + native panel)
     'onChar',               // native keyboard, per-character commit — see the note above
+    'onFixLoneI',           // native keyboard, lone-i auto-cap correction — see the note above
     'onSuggestionPicked',   // native keyboard, suggestion accept — see the note above
     'performEnter',         // a newline is an ordinary authored character (×2 branches)
   ]);

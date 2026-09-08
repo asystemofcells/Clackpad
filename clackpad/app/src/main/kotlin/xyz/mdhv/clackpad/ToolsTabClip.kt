@@ -672,7 +672,17 @@ class ClipTabView(
         if (total <= 0) return
         val scrollLeft = ClipFlowMath.scrollLeftForCenteredIndex(centerIndex, r.flowRect.width()) + dragAccumDu
         val frames = ClipFlowMath.computeCardFrames(total, r.flowRect.width(), r.flowRect.height(), scrollLeft)
-        centerIndex = frames.indexOfFirst { it.isCenter }.let { if (it < 0) centerIndex else it }
+        val newCenterIndex = frames.indexOfFirst { it.isCenter }
+        if (newCenterIndex >= 0 && newCenterIndex != centerIndex) {
+            // scrollLeftForCenteredIndex is linear in the index with slope
+            // PITCH, so re-basing (centerIndex, dragAccumDu) onto the newly
+            // centred slot must subtract exactly that many pitches from the
+            // accumulator — otherwise the NEXT frame's `scrollLeft` above
+            // double-counts the shift baked into scrollLeftForCenteredIndex's
+            // own new base, and the drag runs away from the finger.
+            dragAccumDu -= (newCenterIndex - centerIndex) * ClipFlowMath.PITCH
+            centerIndex = newCenterIndex
+        }
         invalidate()
     }
 
@@ -850,4 +860,10 @@ class ClipTabView(
         armedId = null
         refresh(resetScroll = false)
     }
+
+    /** Test-only seam onto the coverflow's current centred flat index —
+     *  mirrors [ToolsTabEmoji]'s own `visibleEmojiCountForTest()`-style
+     *  accessors. Lets a test drive a real multi-event drag via
+     *  [onTouchEvent] and assert where the coverflow actually lands. */
+    internal fun centerIndexForTest(): Int = centerIndex
 }

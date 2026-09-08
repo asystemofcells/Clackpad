@@ -73,4 +73,103 @@ class KbConfigTest {
         p.edit().putInt("longpress_ms", 5000).commit()
         assertEquals(1200, KbConfig.longPressMs(p))
     }
+
+    // ── quickPullFx — item4's NativeQuickPullOverlay reads the SAME default/
+    // clamp buildPreviewJson's own inline copy already used ─────────────
+
+    @Test
+    fun `quickPullFx defaults to smoke on black, fog on silver, glow otherwise`() {
+        val black = newPrefs().apply { edit().putString("colorway", "black").commit() }
+        assertEquals("smoke", KbConfig.quickPullFx(black))
+        val silver = newPrefs().apply { edit().putString("colorway", "silver").commit() }
+        assertEquals("fog", KbConfig.quickPullFx(silver))
+        val violet = newPrefs().apply { edit().putString("colorway", "violet").commit() }
+        assertEquals("glow", KbConfig.quickPullFx(violet))
+    }
+
+    @Test
+    fun `quickPullFx honours an explicit choice over the colourway default`() {
+        val p = newPrefs()
+        p.edit().putString("colorway", "black").putString("quick_pull_fx", "material").commit()
+        assertEquals("material", KbConfig.quickPullFx(p))
+    }
+
+    @Test
+    fun `quickPullFx clamps an unknown stored value to fog`() {
+        val p = newPrefs()
+        p.edit().putString("colorway", "black").putString("quick_pull_fx", "nonsense").commit()
+        assertEquals("fog", KbConfig.quickPullFx(p))
+    }
+
+    // ── customGridRows / flattenCustomGridForLandscape — migration-gap 3/8:
+    // "Custom Grid Geometry" was a complete no-op on the native renderer.
+    // customGridJson()'s own defensive-parse behaviour is already pinned
+    // elsewhere; these pin the Kotlin-native List<String> twin the actual
+    // Canvas renderer reads, plus its landscape flattening. ─────────────
+
+    @Test
+    fun `customGridRows returns empty for a blank pref`() {
+        assertEquals(emptyList<String>(), KbConfig.customGridRows(newPrefs()))
+    }
+
+    @Test
+    fun `customGridRows returns empty for invalid JSON or a grid missing letters`() {
+        val notJson = newPrefs().apply { edit().putString("custom_grid", "not json").commit() }
+        assertEquals(emptyList<String>(), KbConfig.customGridRows(notJson))
+
+        val missingLetters = newPrefs().apply {
+            edit().putString("custom_grid", """["ABC","DEF"]""").commit()
+        }
+        assertEquals(emptyList<String>(), KbConfig.customGridRows(missingLetters))
+    }
+
+    @Test
+    fun `customGridRows returns the parsed rows for a valid 26-letter grid`() {
+        val p = newPrefs().apply {
+            edit().putString("custom_grid", """["ABCDEFGHIJKLM","NOPQRSTUVWXYZ"]""").commit()
+        }
+        assertEquals(listOf("ABCDEFGHIJKLM", "NOPQRSTUVWXYZ"), KbConfig.customGridRows(p))
+    }
+
+    @Test
+    fun `customGridJson stays in sync with customGridRows`() {
+        val p = newPrefs().apply {
+            edit().putString("custom_grid", """["ABCDEFGHIJKLM","NOPQRSTUVWXYZ"]""").commit()
+        }
+        val roundTripped = org.json.JSONArray(KbConfig.customGridJson(p))
+        assertEquals(listOf("ABCDEFGHIJKLM", "NOPQRSTUVWXYZ"), (0 until roundTripped.length()).map { roundTripped.getString(it) })
+
+        val invalid = newPrefs().apply { edit().putString("custom_grid", "garbage").commit() }
+        assertEquals("[]", KbConfig.customGridJson(invalid))
+    }
+
+    @Test
+    fun `flattenCustomGridForLandscape returns null for empty or invalid rows`() {
+        assertEquals(null, KbConfig.flattenCustomGridForLandscape(emptyList()))
+        assertEquals(null, KbConfig.flattenCustomGridForLandscape(listOf("ABC", "DEF")))
+    }
+
+    @Test
+    fun `flattenCustomGridForLandscape flattens a valid grid into 10+9+7 reading order`() {
+        // Row-major reading order, blanks dropped, exactly like keyboard.html's
+        // landscapeLetterRows(): flat=grid.join('').split('').filter(c=>c!==' ').
+        val rows = listOf("ABCDEFGHIJKLM", "NOPQRSTUVWXYZ")
+        val flattened = KbConfig.flattenCustomGridForLandscape(rows)
+        assertEquals(
+            listOf(
+                listOf("A", "B", "C", "D", "E", "F", "G", "H", "I", "J"),
+                listOf("K", "L", "M", "N", "O", "P", "Q", "R", "S"),
+                listOf("T", "U", "V", "W", "X", "Y", "Z"),
+            ),
+            flattened,
+        )
+    }
+
+    @Test
+    fun `flattenCustomGridForLandscape drops blanks before flattening`() {
+        val rows = listOf("AB CDEFGHIJKLMN", "OPQRSTUVWXYZ")
+        val flattened = KbConfig.flattenCustomGridForLandscape(rows)
+        assertEquals(26, flattened?.sumOf { it.size })
+        assertEquals(listOf("A", "B"), flattened?.get(0)?.take(2))
+    }
 }

@@ -127,4 +127,101 @@ class PortraitKeyPlanTest {
     }
 
     private fun assertFalse_(b: Boolean) = assertTrue(!b)
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Migration-completeness gap 3/8 — "Custom Grid Geometry" was a complete
+    // no-op on the native renderer (PortraitKeyPlan had no third mode at
+    // all). These mirror buildPortrait()'s `isCustomLetters` branch
+    // (keyboard.html ~10780-10800): a validated user-authored grid replaces
+    // the letters layer entirely, evenly divided over the SAME on-screen
+    // area row1-3 occupy; BKSP/ENTER/SPACE/PUNC are unaffected either way.
+    // ─────────────────────────────────────────────────────────────────────
+
+    private val customGrid = listOf("ABCDEFGHIJKLM", "NOPQRSTUVWXYZ")   // 2 rows x 13 cols, all 26 letters
+
+    @Test
+    fun `custom grid produces exactly the 26 grid letters, no others`() {
+        val g = PortraitLayout.compute(PortraitGeometryInput(layoutGeometry = "custom"))
+        val slots = PortraitKeyPlan.plan(g, qwerty, customRows = customGrid)
+
+        val letters = slots.filter { it.kind == PortraitKeyPlan.Kind.LETTER }
+        assertEquals(26, letters.size)
+        assertEquals(('A'..'Z').map { it.toString() }.toSet(), letters.map { it.label }.toSet())
+        // BKSP/ENTER/SPACE are still exactly one each, custom or not.
+        assertEquals(1, slots.count { it.kind == PortraitKeyPlan.Kind.BKSP })
+        assertEquals(1, slots.count { it.kind == PortraitKeyPlan.Kind.ENTER })
+        assertEquals(1, slots.count { it.kind == PortraitKeyPlan.Kind.SPACE })
+    }
+
+    @Test
+    fun `custom grid divides the row1-3 area evenly into rowCount x colCount cells`() {
+        val g = PortraitLayout.compute(PortraitGeometryInput(layoutGeometry = "custom"))
+        val slots = PortraitKeyPlan.plan(g, qwerty, customRows = customGrid)
+        val letters = slots.filter { it.kind == PortraitKeyPlan.Kind.LETTER }
+
+        val areaX0 = g.colX[0].toFloat()
+        val areaX1 = (g.colX[9] + g.keyW).toFloat()
+        val areaY0 = g.r1Y.toFloat()
+        val areaY1 = (g.r3Y + g.r3H).toFloat()
+        val colW = (areaX1 - areaX0) / 13
+        val rowH = (areaY1 - areaY0) / 2
+
+        val a = letters.single { it.label == "A" }   // row 0, col 0
+        assertEquals(areaX0, a.x); assertEquals(areaY0, a.y)
+        assertEquals(colW, a.w); assertEquals(rowH, a.h)
+        assertFalse_(a.right)
+
+        val n = letters.single { it.label == "N" }   // row 1, col 0
+        assertEquals(areaX0, n.x); assertEquals(areaY0 + rowH, n.y)
+
+        val m = letters.single { it.label == "M" }   // row 0, col 12 (last)
+        assertEquals(areaX0 + 12 * colW, m.x); assertEquals(areaY0, m.y)
+
+        // right = col >= colCount/2 = 6.5 -> col 6 ('G') is left-hand, col 7 ('H') is right-hand.
+        assertFalse_(letters.single { it.label == "G" }.right)
+        assertTrue(letters.single { it.label == "H" }.right)
+    }
+
+    @Test
+    fun `custom grid's BKSP-ENTER-SPACE positions match the staggered geometry, unaffected by the grid`() {
+        val staggeredG = PortraitLayout.compute(PortraitGeometryInput(layoutGeometry = "staggered"))
+        val staggeredSlots = PortraitKeyPlan.plan(staggeredG, qwerty)
+        val customG = PortraitLayout.compute(PortraitGeometryInput(layoutGeometry = "custom"))
+        val customSlots = PortraitKeyPlan.plan(customG, qwerty, customRows = customGrid)
+
+        val sBksp = staggeredSlots.single { it.kind == PortraitKeyPlan.Kind.BKSP }
+        val cBksp = customSlots.single { it.kind == PortraitKeyPlan.Kind.BKSP }
+        assertEquals(sBksp.x, cBksp.x); assertEquals(sBksp.y, cBksp.y)
+
+        val sSpace = staggeredSlots.single { it.kind == PortraitKeyPlan.Kind.SPACE }
+        val cSpace = customSlots.single { it.kind == PortraitKeyPlan.Kind.SPACE }
+        assertEquals(sSpace.x, cSpace.x); assertEquals(sSpace.w, cSpace.w)
+
+        val sEnter = staggeredSlots.single { it.kind == PortraitKeyPlan.Kind.ENTER }
+        val cEnter = customSlots.single { it.kind == PortraitKeyPlan.Kind.ENTER }
+        assertEquals(sEnter.x, cEnter.x); assertEquals(sEnter.y, cEnter.y)
+    }
+
+    @Test
+    fun `custom grid leaves a ragged short row's trailing cells blank`() {
+        // row0 has 14 cols (colCount), row1 only 12 -- its last 2 cells are blank,
+        // exactly like the JS's own "ragged/short rows just leave their trailing
+        // cells blank" rule.
+        val ragged = listOf("ABCDEFGHIJKLMN", "OPQRSTUVWXYZ")
+        val g = PortraitLayout.compute(PortraitGeometryInput(layoutGeometry = "custom"))
+        val slots = PortraitKeyPlan.plan(g, qwerty, customRows = ragged)
+        val letters = slots.filter { it.kind == PortraitKeyPlan.Kind.LETTER }
+
+        assertEquals(26, letters.size)
+        assertTrue(letters.none { it.row == 1 && it.col >= 12 })
+    }
+
+    @Test
+    fun `an empty customRows list falls back to the ordinary staggered letters`() {
+        val g = PortraitLayout.compute(PortraitGeometryInput(layoutGeometry = "custom"))
+        val slots = PortraitKeyPlan.plan(g, qwerty, customRows = emptyList())
+        val letters = slots.filter { it.kind == PortraitKeyPlan.Kind.LETTER }
+        assertEquals(10 + 9 + 7, letters.size)
+        assertEquals("Q", letters.single { it.row == 0 && it.col == 0 }.label)
+    }
 }

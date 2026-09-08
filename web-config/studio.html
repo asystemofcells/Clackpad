@@ -167,6 +167,21 @@ input[type=range]::-moz-range-thumb{
 }
 .preview-loading.hide{opacity:0; pointer-events:none}
 
+/* item16-gap8 — a badge burned directly onto the preview frame itself, not
+   just the paragraph banner below it (which a user can easily scroll past
+   without reading). Placed LAST in preview-frame-shell's markup so it always
+   sits above both #kbPreview and #previewLoading regardless of the loading
+   fade — the caveat is visible from the very first rendered frame, not only
+   once the legacy engine finishes booting. aria-hidden because the same
+   disclosure already reaches assistive tech via #kbPreview's own title
+   attribute below; this tag is a purely visual reinforcement of it. */
+.engine-tag{
+  position:absolute; top:8px; right:8px; z-index:2; pointer-events:none;
+  background:rgba(255,164,61,.94); color:#241800; font-weight:800; font-size:9.5px;
+  letter-spacing:.4px; padding:3px 7px; border-radius:999px;
+  box-shadow:0 1px 3px rgba(0,0,0,.4);
+}
+
 .tabbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px}
 .tabbtn{
   border:1px solid var(--line); background:var(--panel2); color:var(--sub);
@@ -305,8 +320,9 @@ input[type=range]::-moz-range-thumb{
   <div class="studio-wrap">
     <div class="preview-pane">
       <div class="preview-frame-shell">
-        <iframe id="kbPreview" title="Live Clackpad preview"></iframe>
+        <iframe id="kbPreview" title="Live Clackpad preview — runs keyboard.html, Clackpad's legacy WebView engine. Most installs run a separate native Canvas engine instead, which this preview cannot show."></iframe>
         <div class="preview-loading" id="previewLoading">Loading live keyboard&hellip;</div>
+        <div class="engine-tag" aria-hidden="true">LEGACY ENGINE</div>
       </div>
       <p class="preview-hint">Left pane driven live by <code>applyConfig()</code> &mdash; every change on the right updates it instantly.</p>
       <!-- item10-k — Studio's honesty banner. keyboard.html is Clackpad's
@@ -330,7 +346,34 @@ input[type=range]::-moz-range-thumb{
            NativeKeyboardView's onAutoPairKey via HorizKeebService) and was
            removed from this banner as soon as that landed — an unverified
            restatement of this list is worse than no banner at all, since
-           its whole purpose is honesty. -->
+           its whole purpose is honesty.
+
+           item16-gap8 re-verification (this round): a migration-completeness
+           audit flagged this banner as possibly stale, naming "Custom Grid
+           Geometry" and "glyph effects" as examples of WYSIWYG features that
+           preview as working but might be silent native no-ops. Re-derived
+           against the current tree per the rule above — BOTH are fully wired
+           natively as of this pass:
+             - layout_geometry=="custom": NativeKeyboardView.kt sets
+               customGridRows from KbConfig.customGridRows(p) whenever
+               layoutGeometryName=="custom", and PortraitKeyPlan.plan()'s
+               customRows branch lays the saved grid out for real.
+             - primary_effect/alt_effect/key_light_effect: NativeKeyboardView.kt
+               reads all three via KbConfig and feeds them into KeycapPainter /
+               KeyLightFx (see NativeKeyboardView.kt's own item16-g6 comment).
+           Neither belongs in the exceptions list below — added here instead of
+           there, since that's what actually happened (nothing to add) — and
+           the same swipe_across/"Wipe to delete" case that was ALREADY the
+           sole listed exception was re-checked too: NativeKeyboardView.kt's
+           `glideEnabled = (...swipe_across...) == "glide"` is still the only
+           branch the portrait board's touch path reads, so it's still real.
+           Also added since this round: an always-on `.engine-tag` badge burned
+           directly onto the preview frame (not just this paragraph, which is
+           easy to scroll past) plus the same disclosure in #kbPreview's own
+           `title` for assistive tech. See tests/studio-preview-honesty.test.js
+           for the regression guard tying this comment's claims to the actual
+           Kotlin source, so a future silent fix/regression on either side
+           gets caught instead of this banner quietly going stale again. -->
       <div class="engine-banner" role="note">
         <strong class="eb-head">Heads up &mdash; this previews the legacy engine, not the one most users run.</strong>
         This live pane boots <code>keyboard.html</code>, Clackpad's WebView-based renderer. Since Wave&nbsp;F the installed

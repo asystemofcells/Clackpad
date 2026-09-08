@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,15 +36,24 @@ class NativeLandscapeKeyboardViewTest {
         var onEnterKeyReturns = false
         var onCalcTriggerReturns = false
         val glides = mutableListOf<List<String>>()
+        var fixLoneICalls = 0
+        val suggestionsPicked = mutableListOf<Pair<String, String>>()
+        val cursorClicks = mutableListOf<Boolean>()
+        val cursorClickShortcuts = mutableListOf<Boolean>()
         override fun onWordFinalised(word: String, breaker: String) { finalisedWords.add(word to breaker) }
         override fun onChar(ch: String) { chars.add(ch) }
         override fun onBackspace() {}
+        // item2/item15 — see NativeKeyboardViewTest's own RecordingListener
+        // doc: overridden so a test can tell the correction went through
+        // this ONE atomic call, never through onChar/onBackspace.
+        override fun onFixLoneI() { fixLoneICalls++ }
         override fun onEnter() { enters++ }
-        override fun onSuggestionPicked(word: String, replacing: String) {}
+        override fun onSuggestionPicked(word: String, replacing: String) { suggestionsPicked.add(word to replacing) }
         override fun onPrefixChanged(prefix: String) {}
         override fun onFeedback(type: String) {}
         override fun onCursorMove(dx: Int, dy: Int) {}
-        override fun onCursorClick(secondary: Boolean) {}
+        override fun onCursorClick(secondary: Boolean) { cursorClicks.add(secondary) }
+        override fun onCursorClickShortcut(secondary: Boolean) { cursorClickShortcuts.add(secondary) }
         override fun onSelectWordTap() {}
         override fun onSelectStart() {}
         override fun onSelectDrag(granularity: String, direction: Int) {}
@@ -381,5 +391,222 @@ class NativeLandscapeKeyboardViewTest {
         up(view, e.x, e.y, t0 + 60)
 
         assertTrue(listener.glides.isEmpty())
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // item2/item15 — landport's own copy of fixLoneI, same atomic-call fix
+    // as portrait's (NativeKeyboardViewTest). NOTE: landport only wires
+    // fixLoneI() into the ENTER branch (fireKey's own ENTER case) — unlike
+    // portrait, its SPACE-driven commit() never calls it at all, a pre-
+    // existing gap outside this fix's scope (see the report handed back with
+    // this change for the full note); this test therefore closes the lone
+    // "i" with ENTER, not space, to exercise the path that actually exists.
+    // ─────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `a lone i closed by ENTER is fixed via one atomic onFixLoneI call`() {
+        val (view, listener) = buildView()
+        view.commitForTest("i", breaksWord = false)
+        view.fireEnterForTest()
+
+        assertEquals(1, listener.fixLoneICalls)
+        assertEquals(listOf("i"), listener.chars)
+        assertEquals(listOf("I" to "\n"), listener.finalisedWords)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // item5 — field-focus auto-cap resync + suggestion-accept tail/shift
+    // rebuild, landport twins of NativeKeyboardViewTest's own coverage.
+    // ─────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `field start with real content mid-sentence leaves shift off`() {
+        val (view, _) = buildView()
+        view.onFieldStart("Hello wor")
+
+        assertFalse(view.shiftOnForTest)
+    }
+
+    @Test
+    fun `field start with real content ending a sentence arms shift on`() {
+        val (view, _) = buildView()
+        view.onFieldStart("Hello there. ")
+
+        assertTrue(view.shiftOnForTest)
+    }
+
+    @Test
+    fun `accepting a suggestion mid-sentence reports the real word, not a bare space`() {
+        val (view, listener) = buildView()
+        "wor".forEach { view.commitForTest(it.toString(), false) }
+        view.acceptSuggestionForTest("world")
+
+        assertEquals(listOf("world" to "wor"), listener.suggestionsPicked)
+        assertFalse(view.shiftOnForTest)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // item85 — "Key Height" must resize the landport board, not just
+    // portrait's. LandportGeometryTest covers the formula itself; these
+    // confirm the wiring end-to-end: applyPrefs reads `key_h` and onMeasure
+    // reports a height derived from it (was a fixed `LandportLayout.LKH`
+    // regardless of the pref before this fix).
+    // ─────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `key_h pref scales the measured board height`() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().putString("colorway", "black").putString("fret_colorway", "silver")
+            .putString("key_style", "soft").putString("land_layout", "console")
+            .putInt("longpress_ms", 400).putFloat("key_h", 1.8f).apply()
+        val view = NativeLandscapeKeyboardView(context)
+        view.applyPrefs(prefs)
+        val widthSpec = View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY)
+        val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        view.measure(widthSpec, heightSpec)
+
+        // scale = contentWidth/LW = 1600/3200 = 0.5.
+        val expectedKbh = LandportLayout.compute(LandportInput(landLayout = "console", keyH = 1.8f)).kbh
+        assertEquals(Math.round(expectedKbh * 0.5f), view.measuredHeight)
+        // Before item85 this always measured round(LandportLayout.LKH*0.5)=195
+        // no matter what key_h was — assert the fixed board is now taller.
+        assertTrue(
+            "key_h=1.8 must measure taller than the pre-fix fixed 390-design-unit canvas",
+            view.measuredHeight > Math.round(LandportLayout.LKH * 0.5f)
+        )
+    }
+
+    @Test
+    fun `key_h pref defaults to 1_2 (same default as portrait), not the neutral 1_0 baseline`() {
+        val (view, _) = buildView()   // buildView() never sets key_h — exercises applyPrefs' own fallback
+        val expectedKbh = LandportLayout.compute(LandportInput(landLayout = "console", keyH = 1.2f)).kbh
+        assertEquals(Math.round(expectedKbh * 0.5f), view.measuredHeight)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Migration-completeness gap 3/8 — before this fix, this view had ZERO
+    // references to layoutGeometry/custom_grid at all, so selecting "Custom
+    // Grid" in Settings was a silent no-op in landscape too. These pin the
+    // real applyPrefs()->rebuildKeys() wiring, not just KbConfig's/
+    // LandportLayout's own pure helpers (already covered in KbConfigTest/
+    // LandportGeometryTest).
+    // ─────────────────────────────────────────────────────────────────────
+
+    private fun buildLandscapeView(configurePrefs: (android.content.SharedPreferences.Editor) -> Unit = {}): NativeLandscapeKeyboardView {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        val editor = prefs.edit().clear().putString("colorway", "black").putString("fret_colorway", "silver")
+            .putString("key_style", "soft").putString("land_layout", "console")
+            .putInt("longpress_ms", 400)
+        configurePrefs(editor)
+        editor.apply()
+        val view = NativeLandscapeKeyboardView(context)
+        view.applyPrefs(prefs)
+        val widthSpec = View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY)
+        val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        view.measure(widthSpec, heightSpec)
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        return view
+    }
+
+    @Test
+    fun `layout_geometry=custom actually replaces landport's letters too, not a silent no-op`() {
+        val staggered = buildLandscapeView()
+        val staggeredQ = staggered.letterKeyCenterPxForTest('Q')!!
+
+        // 2 rows x 13 cols, all 26 letters -- flat reading order is A..Z, so
+        // 'A' (the grid's own first letter) now occupies the exact physical
+        // slot QWERTY's 'Q' used to (row1, leftmost column), while 'Q' itself
+        // (flat index 16) moves down into row2's cluster.
+        val custom = buildLandscapeView {
+            it.putString("layout_geometry", "custom")
+                .putString("custom_grid", """["ABCDEFGHIJKLM","NOPQRSTUVWXYZ"]""")
+        }
+        val customA = custom.letterKeyCenterPxForTest('A')!!
+        val customQ = custom.letterKeyCenterPxForTest('Q')!!
+
+        assertEquals(staggeredQ.x, customA.x, 0.5f)
+        assertEquals(staggeredQ.y, customA.y, 0.5f)
+        assertTrue(
+            "'Q' must have moved off its staggered row once a custom grid is active",
+            kotlin.math.abs(staggeredQ.y - customQ.y) > 1f,
+        )
+    }
+
+    @Test
+    fun `layout_geometry=ortho leaves landport's letters exactly where staggered puts them`() {
+        // Landport's split-canvas clusters are a fixed 10/9/7 hardware shape
+        // that 'ortho' never flexes (only 'custom' does, via
+        // KbConfig.flattenCustomGridForLandscape) -- see that class's own doc
+        // and keyboard.html's landscapeLetterRows(), which returns the exact
+        // same activeLayout() rows for 'staggered' and 'ortho' alike.
+        val staggered = buildLandscapeView()
+        val ortho = buildLandscapeView { it.putString("layout_geometry", "ortho") }
+
+        val staggeredQ = staggered.letterKeyCenterPxForTest('Q')!!
+        val orthoQ = ortho.letterKeyCenterPxForTest('Q')!!
+        assertEquals(staggeredQ.x, orthoQ.x, 0.5f)
+        assertEquals(staggeredQ.y, orthoQ.y, 0.5f)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Migration-completeness gap 7/8 — tp_click_mode was read nowhere on
+    // native: the landscape trackpad's Left/Right Click buttons always fired
+    // a plain [NativeKeyboardListener.onCursorClick], never the copy/paste
+    // shortcut keyboard.html's own fireTp (keyboard.html:14936) sends when
+    // the user picked "Copy / Paste" in Settings' "Click Buttons" section.
+    // These pin the actual tap→listener-call wiring (RecordingListener
+    // records WHICH method fired), not just that [tpClickMode] got read.
+    // ─────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `default click-buttons behaviour is unchanged - a plain onCursorClick, not the shortcut`() {
+        val view = buildLandscapeView()
+        val listener = RecordingListener()
+        view.listener = listener
+        val left = view.clickLeftRectPxForTest()
+        val right = view.clickRightRectPxForTest()
+        val t0 = SystemClock.uptimeMillis()
+        down(view, left.centerX(), left.centerY(), t0)
+        up(view, left.centerX(), left.centerY(), t0)
+        down(view, right.centerX(), right.centerY(), t0 + 10)
+        up(view, right.centerX(), right.centerY(), t0 + 10)
+
+        assertEquals(listOf(false, true), listener.cursorClicks)
+        assertTrue(listener.cursorClickShortcuts.isEmpty())
+    }
+
+    @Test
+    fun `tp_click_mode=shortcuts sends copy on Left Click and paste on Right Click, never a plain click`() {
+        val view = buildLandscapeView { it.putString("tp_click_mode", "shortcuts") }
+        val listener = RecordingListener()
+        view.listener = listener
+        val left = view.clickLeftRectPxForTest()
+        val right = view.clickRightRectPxForTest()
+        val t0 = SystemClock.uptimeMillis()
+        down(view, left.centerX(), left.centerY(), t0)
+        up(view, left.centerX(), left.centerY(), t0)
+        down(view, right.centerX(), right.centerY(), t0 + 10)
+        up(view, right.centerX(), right.centerY(), t0 + 10)
+
+        // false (Left Click) -> copy, true (Right Click) -> paste, matching
+        // keyboard.html's fireTp(secondary) => keyCombo(secondary?'v':'c').
+        assertEquals(listOf(false, true), listener.cursorClickShortcuts)
+        assertTrue(listener.cursorClicks.isEmpty())
+    }
+
+    @Test
+    fun `tp_click_mode=mouse behaves exactly like the unset default`() {
+        val view = buildLandscapeView { it.putString("tp_click_mode", "mouse") }
+        val listener = RecordingListener()
+        view.listener = listener
+        val left = view.clickLeftRectPxForTest()
+        val t0 = SystemClock.uptimeMillis()
+        down(view, left.centerX(), left.centerY(), t0)
+        up(view, left.centerX(), left.centerY(), t0)
+
+        assertEquals(listOf(false), listener.cursorClicks)
+        assertTrue(listener.cursorClickShortcuts.isEmpty())
     }
 }

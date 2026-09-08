@@ -173,4 +173,27 @@ class WordDriftTest {
         view.typeface = android.graphics.Typeface.DEFAULT
         assertEquals(android.graphics.Typeface.DEFAULT, view.typeface)
     }
+
+    // ── item13: speedMultiplier ───────────────────────────────────────────
+
+    @Test
+    fun `speedMultiplier defaults to 1x`() {
+        val ctx = RuntimeEnvironment.getApplication()
+        assertEquals(1f, WordDriftView(ctx).speedMultiplier)
+    }
+
+    @Test
+    fun `speedMultiplier clamps to the documented band regardless of what's assigned`() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val view = WordDriftView(ctx)
+
+        view.speedMultiplier = 999f
+        assertEquals(WordDriftView.SPEED_MULT_MAX, view.speedMultiplier)
+
+        view.speedMultiplier = -999f
+        assertEquals(WordDriftView.SPEED_MULT_MIN, view.speedMultiplier)
+
+        view.speedMultiplier = 1.5f
+        assertEquals(1.5f, view.speedMultiplier)
+    }
 }

@@ -31,6 +31,61 @@ class LandportGeometryTest {
     }
 
     // ─────────────────────────────────────────────────────────────────────
+    // item85 — "Key Height" (CFG.keyH / pref key_h) must scale landport row
+    // heights, exactly like PortraitLayout.compute()'s own
+    // `R1H_CUR=Math.round(112*kh)` etc — see LandportInput.keyH's own doc.
+    // Numbers below are hand-worked from the same formula the port uses
+    // (Math.round(BASE*keyH)), not copied from the implementation.
+    // ─────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `keyH scales row heights and total kbh in console layout`() {
+        val g = LandportLayout.compute(LandportInput(landLayout = "console", keyH = 1.5f, rows = qwertyRows))
+
+        // R1HL=round(108*1.5)=162, R2HL=round(104*1.5)=156, R3HL=round(108*1.5)=162
+        val r1 = g.keys.first { it.kind == LandportKey.Kind.LETTER && it.row == 1 && it.col == 0 }
+        val r2 = g.keys.first { it.kind == LandportKey.Kind.LETTER && it.row == 2 && it.col == 0 }
+        val r3 = g.keys.first { it.kind == LandportKey.Kind.LETTER && it.row == 3 && it.col == 0 }
+        assertEquals(162f, r1.h, 0f)
+        assertEquals(156f, r2.h, 0f)
+        assertEquals(162f, r3.h, 0f)
+
+        // FR1Y=10, R1Y=24 (unaffected — LIPL/FRL don't scale); FR2Y=R1Y+R1HL=186,
+        // R2Y=FR2Y+FRL=200; FR3Y=R2Y+R2HL=356, R3Y=FR3Y+FRL=370;
+        // BEZELY=R3Y+R3HL=532; LKH=BEZELY+BEZELL=550.
+        assertEquals(24f, r1.y, 0f)
+        assertEquals(200f, r2.y, 0f)
+        assertEquals(370f, r3.y, 0f)
+        assertEquals(550, g.kbh)
+        // Canvas width is untouched by keyH — only height/row-thickness scale.
+        assertEquals(3200, g.kbw)
+    }
+
+    @Test
+    fun `keyH scales row heights and total kbh in linear layout`() {
+        val g = LandportLayout.compute(LandportInput(landLayout = "linear", keyH = 0.8f, rows = qwertyRows))
+
+        // R1HL=round(108*0.8)=86, R2HL=round(104*0.8)=83, R3HL=round(108*0.8)=86
+        val r1 = g.keys.first { it.kind == LandportKey.Kind.LETTER && it.row == 1 && it.col == 0 }
+        val r2 = g.keys.first { it.kind == LandportKey.Kind.LETTER && it.row == 2 && it.col == 0 }
+        val r3 = g.keys.first { it.kind == LandportKey.Kind.LETTER && it.row == 3 && it.col == 0 }
+        assertEquals(86f, r1.h, 0f)
+        assertEquals(83f, r2.h, 0f)
+        assertEquals(86f, r3.h, 0f)
+
+        // FR2Y=24+86=110, R2Y=124; FR3Y=124+83=207, R3Y=221; BEZELY=221+86=307; LKH=307+18=325.
+        assertEquals(325, g.kbh)
+    }
+
+    @Test
+    fun `keyH of 1_0 reproduces the unscaled defaults exactly`() {
+        val scaled = LandportLayout.compute(LandportInput(landLayout = "console", keyH = 1.0f, rows = qwertyRows))
+        val default = LandportLayout.compute(LandportInput(landLayout = "console", rows = qwertyRows))
+        assertEquals(default.kbh, scaled.kbh)
+        assertEquals(390, scaled.kbh)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
     // CONSOLE — default landSplit=1.0
     // ─────────────────────────────────────────────────────────────────────
 
@@ -262,5 +317,36 @@ class LandportGeometryTest {
         // any key, matching mkLPKey's own `r2.slice(5)` (4 items) call site.
         val row2 = g.keys.filter { it.kind == LandportKey.Kind.LETTER && it.row == 2 }.sortedBy { it.col }
         assertEquals(listOf("@", "#", "$", "_", "&", "-", "+", "(", ")"), row2.map { it.alt })
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Migration-completeness gap 3/8 — landscape's own mirror of keyboard.
+    // html's landscapeLetterRows() for layoutGeometry=="custom": the split-
+    // canvas shape stays fixed 10/9/7 (buildKeys' own `require`), but its 26
+    // letters now come from KbConfig.flattenCustomGridForLandscape's row-
+    // major flattening of a user-authored grid instead of activeLayout().
+    // ─────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `a flattened custom grid's letters land in row-major reading order, same fixed alt table`() {
+        val customGrid = listOf("ABCDEFGHIJKLM", "NOPQRSTUVWXYZ")   // 2x13, all 26 letters
+        val flattened = KbConfig.flattenCustomGridForLandscape(customGrid)!!
+        val g = LandportLayout.compute(LandportInput(rows = flattened))
+
+        val letters = g.keys.filter { it.kind == LandportKey.Kind.LETTER }
+        assertEquals(26, letters.size)
+        assertEquals(('A'..'Z').map { it.toString() }.toSet(), letters.map { it.label }.toSet())
+
+        // flat = A..Z in order; row1 gets flat[0..9] = A..J, at the SAME physical
+        // columns (and therefore the SAME digit alt table) qwerty's row1 uses.
+        val row1 = letters.filter { it.row == 1 }.sortedBy { it.col }
+        assertEquals("ABCDEFGHIJ".map { it.toString() }, row1.map { it.label })
+        assertEquals(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"), row1.map { it.alt })
+
+        val row2 = letters.filter { it.row == 2 }.sortedBy { it.col }
+        assertEquals("KLMNOPQRS".map { it.toString() }, row2.map { it.label })
+
+        val row3 = letters.filter { it.row == 3 }.sortedBy { it.col }
+        assertEquals("TUVWXYZ".map { it.toString() }, row3.map { it.label })
     }
 }

@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -19,7 +20,9 @@ import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import androidx.core.view.ViewCompat
@@ -33,6 +36,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Locale
+import kotlin.math.hypot
 import org.json.JSONArray
 
 /** One WordNet sense: part of speech, gloss, and its synonym/antonym lists
@@ -183,6 +187,19 @@ class DictionaryActivity : Activity() {
     // ever adjust its mode/alpha, never null it out or recreate it.
     private var wordDriftView: WordDriftView? = null
 
+    // item11: whichever view is currently standing in for the "real content"
+    // band the ambient field must not be seeded/drawn under -- set whenever
+    // that band changes (a fresh renderX() call, or the ScrollView moving
+    // under it) and read back by assignAvoidRect(). Null outside the landing
+    // state, which also clears wordDriftView.avoidRect.
+    private var landingContentView: View? = null
+
+    // item12: true only once configureDriftView() has actually pointed the
+    // ambient field at the user's own Wordbook rather than WORD_POOL -- the
+    // single source of truth renderHistory() reads to caption the field
+    // honestly instead of claiming a personalization that isn't happening.
+    private var driftIsPersonalized = false
+
     private val main = Handler(Looper.getMainLooper())
     private var searchEpoch = 0
     private var suppressWatcher = false
@@ -270,12 +287,26 @@ class DictionaryActivity : Activity() {
         // black (set above) still paints behind it, so no background is set
         // on this wrapper. Scoped to below the header so it never renders
         // behind the fixed title bar.
-        val stage = FrameLayout(this)
-        wordDriftView = WordDriftView(this).apply { visibility = View.GONE }
-        stage.addView(wordDriftView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val driftView = WordDriftView(this).apply { visibility = View.GONE }
+        wordDriftView = driftView
+        // item13: DriftGestureStage (not a plain FrameLayout) so a fast,
+        // deliberate swipe on this surface can adjust driftView's speed
+        // without stealing `scroll`'s own drag-to-scroll gesture -- see that
+        // class's kdoc. Z-order is UNCHANGED from before (driftView added
+        // first/background, scroll second/foreground): this only affects
+        // touch interception, never paint order.
+        val stage = DriftGestureStage(this, driftView)
+        stage.addView(driftView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         stage.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         configureDriftView()
         root.addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // item11: the empty-state band (or whatever real content stands in
+        // for it) can move under the field as the ScrollView is dragged --
+        // keep wordDriftView.avoidRect current rather than only computing it
+        // once at render time.
+        scroll.viewTreeObserver.addOnScrollChangedListener {
+            landingContentView?.let { assignAvoidRect(it) }
+        }
 
         // targetSdk 35 draws edge-to-edge by default; pad for the nav bar / gesture
         // inset so the last history row (or the search field, in landscape) never
@@ -737,24 +768,44 @@ class DictionaryActivity : Activity() {
         val arr = Wordbook.rows(this)
         wordOfDayCard(d)?.let { resultsHolder.addView(it) }
         resultsHolder.addView(statsStrip(d))
-        val headerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        // item11: an opaque card, same as every other real-content row on
+        // this screen -- previously unbacked, so the ambient backdrop could
+        // show straight through the gap around "WORDBOOK"/"Clear all".
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply { setColor(CARD); cornerRadius = 14*d; setStroke((1*d).toInt(), BORDER) }
+            setPadding((14*d).toInt(), (8*d).toInt(), (14*d).toInt(), (8*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = (10*d).toInt() }
+        }
         headerRow.addView(TextView(this).apply {
             text = "WORDBOOK"; textSize = 13f; setTextColor(FG)
             setTypeface(null, Typeface.BOLD); letterSpacing = 0.10f
-            setPadding(0, (12*d).toInt(), 0, (2*d).toInt())
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (arr.length() > 0) headerRow.addView(TextView(this).apply {
             text = "Clear all"; textSize = 13f; setTextColor(RED); isClickable = true
-            setPadding(0, (12*d).toInt(), 0, (2*d).toInt())
             setOnClickListener { confirmClearWordbook() }
         })
         resultsHolder.addView(headerRow)
 
         if (arr.length() == 0) {
-            resultsHolder.addView(emptyWordbookState(d))
-            updateDriftDim(landing = true)
+            val empty = emptyWordbookState(d)
+            resultsHolder.addView(empty)
+            updateDriftDim(landing = true, avoidTarget = empty)
             return
         }
+        // item12: the field is replaying the user's OWN saved lookups only
+        // once configureDriftView() actually turned that on -- said plainly,
+        // right above the list it's drawn from (in its own opaque card, same
+        // item11 treatment as every other row here), rather than left silent.
+        if (driftIsPersonalized) resultsHolder.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { setColor(CARD); cornerRadius = 14*d; setStroke((1*d).toInt(), BORDER) }
+            setPadding((14*d).toInt(), (10*d).toInt(), (14*d).toInt(), (10*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = (10*d).toInt() }
+            addView(driftSourceNote(personalized = true))
+        })
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val w = o.optString("w")
@@ -764,13 +815,25 @@ class DictionaryActivity : Activity() {
         updateDriftDim(landing = false)
     }
 
-    /** item1-c: the invitation copy alone -- the ambient word field is now a
+    /** item1-c: the invitation copy -- the ambient word field is now a
      *  screen-level backdrop (see [configureDriftView]/[updateDriftDim]),
-     *  not something this empty state creates or owns. */
+     *  not something this empty state creates or owns. item11: wrapped in
+     *  the same opaque card treatment as every other real-content block on
+     *  this screen (senseCard/historyRow/statsStrip/headerRow), so the
+     *  backdrop can never bleed through the gap around the illustration.
+     *  item12: also carries the honest one-line caption for whichever pool
+     *  the field is actually drawing from (see [driftSourceNote]) -- this is
+     *  the one state the ticket's own screenshots show, and (per
+     *  [configureDriftView]'s >=8-entry threshold) the ONLY state where the
+     *  field can still be sourced from WORD_POOL, since a personalized
+     *  Wordbook-backed field requires >=8 saved entries, which this empty
+     *  state by definition never has. */
     private fun emptyWordbookState(d: Float): View {
         val wrap = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, (48*d).toInt(), 0, (8*d).toInt())
+            background = GradientDrawable().apply { setColor(CARD); cornerRadius = 14*d; setStroke((1*d).toInt(), BORDER) }
+            setPadding((14*d).toInt(), (32*d).toInt(), (14*d).toInt(), (22*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         val imgId = resources.getIdentifier("empty_bowl", "drawable", packageName)
         if (imgId != 0) wrap.addView(ImageView(this).apply {
@@ -781,7 +844,24 @@ class DictionaryActivity : Activity() {
             text = "Nothing looked up yet — search any English word above."
             textSize = 14f; setTextColor(SUB); gravity = Gravity.CENTER
         })
+        if (wordDriftView?.visibility == View.VISIBLE) {
+            wrap.addView(driftSourceNote(personalized = driftIsPersonalized).apply {
+                setPadding(0, (10*d).toInt(), 0, 0)
+            })
+        }
         return wrap
+    }
+
+    /** item12: an honest one-line caption for the ambient word backdrop,
+     *  worded for whichever pool [configureDriftView] actually sourced it
+     *  from -- never implying a live dictionary sample (WORD_POOL is a
+     *  fixed, hand-picked list, not a WordNet sample) or a curriculum
+     *  (there's no learning logic behind it either way). Callers own their
+     *  own padding/background -- this just returns the bare label. */
+    private fun driftSourceNote(personalized: Boolean): TextView = TextView(this).apply {
+        text = if (personalized) "The words drifting behind this screen include some you've looked up."
+            else "The words drifting behind this screen are just decorative, not a dictionary sample."
+        textSize = 11.5f; setTextColor(SUB); gravity = Gravity.CENTER
     }
 
     // ── ambient word-field backdrop (item1-a/b/c/x1) ────────────────────────
@@ -802,6 +882,7 @@ class DictionaryActivity : Activity() {
         if (fx == "off") {
             view.visibility = View.GONE
             view.pause()
+            driftIsPersonalized = false
             return
         }
         val lang = dictLang()
@@ -815,7 +896,11 @@ class DictionaryActivity : Activity() {
             val arr = Wordbook.rows(this)
             (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("w") }.filter { it.isNotBlank() }
         } else emptyList()
-        view.wordSource = if (wordbookWords.size >= 8) wordbookWords else WordDriftView.WORD_POOL
+        // item12: the single source of truth renderHistory()/emptyWordbookState()
+        // read to caption the field -- must stay in lockstep with the wordSource
+        // assignment right below it, not a second copy of the >=8 threshold.
+        driftIsPersonalized = wordbookWords.size >= 8
+        view.wordSource = if (driftIsPersonalized) wordbookWords else WordDriftView.WORD_POOL
         when (fx) {
             "drift" -> view.mode = WordDriftView.Mode.DRIFT
             else -> {
@@ -830,11 +915,45 @@ class DictionaryActivity : Activity() {
     /** item1-c: the field dims behind actual content (a result or a
      *  non-empty Wordbook list) and returns to full strength on the
      *  landing state -- driven from the same render entry points that used
-     *  to null the view out entirely. A no-op when the field is off. */
-    private fun updateDriftDim(landing: Boolean) {
+     *  to null the view out entirely. A no-op when the field is off.
+     *
+     *  item11: [avoidTarget] (non-null only for the landing state) is the
+     *  view standing in for "real content" that [WordDriftView.avoidRect]
+     *  must not be seeded/drawn under -- recorded in [landingContentView] so
+     *  a later scroll can keep the rect current, and measured via
+     *  [assignAvoidRect] once `avoidTarget` has actually been laid out
+     *  (immediately after `addView`, a fresh view's width/height are still
+     *  0). Passing null (every non-landing call site) clears the rect. */
+    private fun updateDriftDim(landing: Boolean, avoidTarget: View? = null) {
         val view = wordDriftView ?: return
+        landingContentView = avoidTarget
+        if (avoidTarget == null) view.avoidRect = null
         if (view.visibility != View.VISIBLE) return
-        view.animate().alpha(if (landing) 1f else 0.35f).setDuration(180L).start()
+        // item11: was 1f -- the landing state is now the MOST content-dense
+        // state on the whole screen (word-of-day card + stats + WORDBOOK
+        // header + illustration), so it should read as a calm backdrop, not
+        // the loudest state anywhere on screen.
+        view.animate().alpha(if (landing) 0.55f else 0.35f).setDuration(180L).start()
+        avoidTarget?.post { assignAvoidRect(avoidTarget) }
+    }
+
+    /** item11: measures [target]'s bounds in [wordDriftView]'s own
+     *  coordinate space (both are attached to the same window, so a plain
+     *  getLocationInWindow delta is all that's needed -- unlike
+     *  ToolsTabDefine's driftView, this one shares its origin with `stage`)
+     *  and assigns them to [WordDriftView.avoidRect], so neither DRIFT
+     *  (seed-avoidance) nor MATRIX (skip-draw) ever puts a word on top of
+     *  [target]. Safe to call before either view is laid out -- a
+     *  zero-sized target just yields an empty (harmless) rect, and the
+     *  caller re-invokes this on the next layout/scroll anyway. */
+    private fun assignAvoidRect(target: View) {
+        val view = wordDriftView ?: return
+        if (view.visibility != View.VISIBLE || landingContentView !== target) return
+        val targetLoc = IntArray(2); target.getLocationInWindow(targetLoc)
+        val viewLoc = IntArray(2); view.getLocationInWindow(viewLoc)
+        val left = (targetLoc[0] - viewLoc[0]).toFloat()
+        val top = (targetLoc[1] - viewLoc[1]).toFloat()
+        view.avoidRect = RectF(left, top, left + target.width, top + target.height)
     }
 
     private fun historyRow(word: String, ts: Long, d: Float): View {
@@ -978,9 +1097,15 @@ class DictionaryActivity : Activity() {
 
     // ── item2-e: stats strip ─────────────────────────────────────────────────
     private fun statsStrip(d: Float): View {
+        // item11: an opaque card, same treatment as senseCard/historyRow --
+        // previously plain-on-BG, so the ambient backdrop showed straight
+        // through this row (and everything below it) on the landing state.
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 0, 0, (16*d).toInt())
+            background = GradientDrawable().apply { setColor(CARD); cornerRadius = 14*d; setStroke((1*d).toInt(), BORDER) }
+            setPadding((10*d).toInt(), (12*d).toInt(), (10*d).toInt(), (12*d).toInt())
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = (14*d).toInt() }
         }
         fun col(value: String, caption: String, onClick: (() -> Unit)? = null): View =
             LinearLayout(this).apply {
@@ -995,8 +1120,8 @@ class DictionaryActivity : Activity() {
                     gravity = Gravity.CENTER
                 })
             }
-        // Placeholder zeros immediately (plain on BG, no card chrome, reads
-        // as a masthead statistic) -- filled in off the main thread below.
+        // Placeholder zeros immediately (now on the card set up above,
+        // rather than plain-on-BG) -- filled in off the main thread below.
         val learnedCol = col("0", "LEARNED")
         val wordbookCol = col("0", "IN WORDBOOK")
         val dueCol = col("0", "DUE") { startActivity(Intent(this, ReviewActivity::class.java)) }
@@ -1142,5 +1267,106 @@ class DictionaryActivity : Activity() {
             setColorFilter(color)
             layoutParams = LinearLayout.LayoutParams((sizeDp*d).toInt(), (sizeDp*d).toInt())
         }
+    }
+
+    // ── test-only seams ──────────────────────────────────────────────────
+    internal fun wordDriftViewForTest(): WordDriftView? = wordDriftView
+}
+
+/**
+ * item13: hosts [WordDriftView] and [DictionaryActivity]'s own `scroll` as
+ * its two children and decides which one a touch belongs to. A plain
+ * FrameLayout would let `scroll` (added on top, per z-order) claim every
+ * touch outright, so [driftView] -- which has no touch handling of its own
+ * -- would never see a gesture regardless of Z-order; this class is what
+ * lets a swipe on the SAME surface adjust [WordDriftView.speedMultiplier]
+ * without stealing `scroll`'s own drag-to-scroll gesture.
+ *
+ * Interception is DELIBERATELY LATE and THRESHOLD-GATED: only once a touch's
+ * total travel exceeds [MIN_TRAVEL_DP] (well past a ScrollView's own touch
+ * slop) within [MAX_GESTURE_MS] of ACTION_DOWN, AND its effective velocity
+ * clears [MIN_VELOCITY_MULT] times the platform's own minimum fling
+ * velocity (so an ordinary drag-to-scroll doesn't qualify), does
+ * [onInterceptTouchEvent] return true -- at which point Android itself
+ * cancels whatever `scroll` had already started consuming and hands the rest
+ * of the gesture to [onTouchEvent] below. Anything slower/shorter returns
+ * false and falls through to `scroll` untouched, which is the concrete
+ * answer to conflicting with ordinary Wordbook-list scrolling.
+ *
+ * The swipe axis is picked from [driftView]'s CURRENTLY ACTIVE mode at
+ * gesture-end: vertical (dy) for MATRIX (matches its top-to-bottom fall,
+ * and is Dictionary's default fx), horizontal (dx, sign-flipped so swiping
+ * WITH the field's own right-to-left travel reads as "speed up") for DRIFT.
+ *
+ * NOT ported from keyboard.html: grepping assets/keyboard.html turns up no
+ * swipe-to-adjust-speed gesture on the JS drift/matrix field at all -- this
+ * is new behaviour the task explicitly asked for, not a parity port.
+ *
+ * TUNING CAVEAT: [MIN_TRAVEL_DP]/[MAX_GESTURE_MS]/[MIN_VELOCITY_MULT] are a
+ * starting point, not a validated result -- distinguishing "a deliberate
+ * speed-adjust swipe" from "an unusually fast scroll fling" is a hand-feel
+ * judgment call a JVM/Robolectric test cannot make; see
+ * DictionaryDriftGestureTest for what IS covered (the logic paths as
+ * written) and its own note on what on-device verification would still need
+ * to confirm.
+ */
+private class DriftGestureStage(
+    context: Context,
+    private val driftView: WordDriftView,
+) : FrameLayout(context) {
+
+    private companion object {
+        const val MIN_TRAVEL_DP = 24f
+        const val MAX_GESTURE_MS = 300L
+        // A multiple of the platform's own "this counts as a fling" floor,
+        // so an ordinary scroll drag/fling is unlikely to clear this bar.
+        const val MIN_VELOCITY_MULT = 3f
+        // One full step of speedMultiplier per this much travel (item13's
+        // WordRainMath.clampSpeedMultiplier "unitPx" -- a comfortable, most-
+        // of-the-screen-height swipe fully speeds up or slows down the field).
+        const val UNIT_DP = 240f
+    }
+
+    private val density = context.resources.displayMetrics.density
+    private val minTravelPx = MIN_TRAVEL_DP * density
+    private val unitPx = UNIT_DP * density
+    private val minVelocityPxPerS =
+        ViewConfiguration.get(context).scaledMinimumFlingVelocity * MIN_VELOCITY_MULT
+
+    private var downX = 0f
+    private var downY = 0f
+    private var downTimeMs = 0L
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x; downY = ev.y; downTimeMs = ev.eventTime
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val elapsed = ev.eventTime - downTimeMs
+                if (elapsed <= 0L || elapsed > MAX_GESTURE_MS) return false
+                val dist = hypot(ev.x - downX, ev.y - downY)
+                if (dist < minTravelPx) return false
+                val velocity = dist / elapsed * 1000f
+                if (velocity >= minVelocityPxPerS) return true
+            }
+        }
+        return false
+    }
+
+    /** Reached only once [onInterceptTouchEvent] has claimed the gesture --
+     *  every event from here to ACTION_UP/CANCEL belongs to this view, never
+     *  `scroll`. Nothing needs doing mid-gesture; the net swipe is measured
+     *  once, on release. */
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            val dx = event.x - downX
+            val dy = event.y - downY
+            // See class kdoc: the axis and its sign both follow whichever
+            // direction the field is actually travelling in right now.
+            val delta = if (driftView.mode == WordDriftView.Mode.MATRIX) dy else -dx
+            driftView.speedMultiplier = WordRainMath.clampSpeedMultiplier(driftView.speedMultiplier, delta, unitPx)
+        }
+        return true
     }
 }

@@ -53,6 +53,23 @@ interface NativeKeyboardListener {
     fun onChar(ch: String)
     /** Backspace. Called once per delete, including once per auto-repeat tick. */
     fun onBackspace()
+    /**
+     * item2/item15 — [NativeKeyboardView.fixLoneI]'s own correction: replace
+     * the just-typed lone "i" with "I" as ONE atomic host edit. Deliberately
+     * NOT a plain [onBackspace] + [onChar]("I") pair: those are two separate,
+     * unbatched calls, and on the real host (see [HorizKeebService]'s own
+     * override) the very next keystroke's edit — the space/punctuation/digit
+     * closing this word — can land in between them, reordering or dropping
+     * the "I" relative to that following character. Default-bodied as the
+     * legacy two-call sequence so implementors compiled before this method
+     * existed (previews/tests with no InputConnection race to worry about)
+     * keep working unchanged; the real keyboard service overrides this with
+     * a single beginBatchEdit/endBatchEdit pair.
+     */
+    fun onFixLoneI() {
+        onBackspace()
+        onChar("I")
+    }
     /** The action/Enter key was tapped. */
     fun onEnter()
     /**
@@ -86,6 +103,23 @@ interface NativeKeyboardListener {
     /** The trackpad was tapped/clicked. [secondary] mirrors a triple-tap or a
      *  real secondary click. */
     fun onCursorClick(secondary: Boolean)
+    /**
+     * item16-g7 — the landscape trackpad's Left/Right Click buttons
+     * (`NativeLandscapeKeyboardView`'s `clickLeftRect`/`clickRightRect`) when
+     * `tp_click_mode`=="shortcuts" (Settings' "Copy / Paste" option): the
+     * host should run the SAME copy/paste [onEditClipboardAction] already
+     * implements, by letter — 'c' for Left Click, 'v' for Right Click —
+     * exactly like keyboard.html's own `fireTp`'s
+     * `bridge.keyCombo(secondary?'v':'c')` (keyboard.html:14936). Fired
+     * INSTEAD OF [onCursorClick] for that one tap, never alongside it. Never
+     * called for the pad/orb's OWN tap-click ([NativeTrackpad]'s
+     * [NativeTrackpadListener.onClick] → [onCursorClick]) — keyboard.html's
+     * attachOrb click paths (portrait and the landport-embedded pad alike)
+     * never consult `tp_click_mode` either; only the separate Click-button
+     * pair does. Default-bodied so existing hosts/tests compiled before this
+     * existed keep working unchanged.
+     */
+    fun onCursorClickShortcut(secondary: Boolean) {}
     /** Trackpad double-tap word-select. */
     fun onSelectWordTap()
     /** A trackpad select-drag just armed — call once before the first [onSelectDrag]. */
@@ -200,6 +234,37 @@ interface NativeKeyboardListener {
      * preview) compiled before this method existed keep working unchanged.
      */
     fun onWordFinalised(word: String, breaker: String) {}
+
+    /**
+     * migration/auto-translate — keyboard.html's `checkAutoCap()` fires
+     * `maybeAutoTranslate()` FIRST and UNCONDITIONALLY (:9219), ahead of its
+     * own `if(!CFG.autocap...) return` autocap gate (:9221): a translate-
+     * boundary check has to run independent of whether auto-capitalisation
+     * itself is on. This is that other half, fired at the exact same points
+     * this view's own private `autoCapFromTail` already is — every breaking/
+     * digit/Enter [commit], a suggestion accept, and every host-driven
+     * re-seed via [setWordState] — but deliberately NOT from [onFieldStart]
+     * (mirrors keyboard.html's `resetForNewField()` → `onCursorContext()`,
+     * which re-derives shift inline and never calls `checkAutoCap()` at all,
+     * :9238-9250 — a field merely gaining focus must not itself count as a
+     * typed boundary).
+     *
+     * Unlike [onWordFinalised] (only fires when a word had been mid-flight),
+     * this fires even when [prefix] was already empty — the space right
+     * after a "." is what actually arms the sentence-boundary regex, and by
+     * then the word it closed was finalised on the PRIOR commit, with
+     * [prefix] reset to "" already.
+     *
+     * [tail] is this view's own short mirror (bounded — nowhere near long
+     * enough to hold a whole sentence or paragraph); the host re-reads the
+     * real field for the segment text a translate actually needs (see
+     * [HorizKeebService.computeAutoTranslateSegment]'s own doc for why that
+     * field read is safe here, unlike keyboard.html's own unbounded,
+     * synchronous `typedBuffer`). Default-bodied for the same reason as
+     * [onWordFinalised]: existing implementors compiled before this method
+     * existed keep working unchanged.
+     */
+    fun onTypingBoundary(tail: String) {}
 
     /** typing-1/item I — the host consumed this backspace (keyboard.html
      *  doDeleteBack's acChoice fast path, ~9281-9284, and vernMaybeRevert,
@@ -567,6 +632,13 @@ class NativeKeyboardView @JvmOverloads constructor(
     private var shiftState = SHIFT_OFF
     private var lastShiftTapMs = 0L
     private var suggestions: List<String> = emptyList()
+    /** item14 — index into [suggestions] of "the best suggestion": the item
+     *  [updateSuggestionLayout] centres and [drawSuggestionStrip] paints in
+     *  the accent colour. Usually 0 (also 0 in the REST/empty-prefix state,
+     *  which has no typed word to show), but 1 whenever [setSuggestions] has
+     *  prepended the user's own as-typed word ahead of the real candidates —
+     *  see that method's own doc. */
+    private var primarySuggIndex = 0
     /** item5-d — the currently-displayed [flash] message, if any; drawn by
      *  [drawSuggestionStrip] IN PLACE of the suggestions, mirroring
      *  keyboard.html's `flashMsg()` (assets/keyboard.html ~14458-14466),
@@ -643,6 +715,26 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  type its letter a second time on top of the alt character it already got. */
     private var longPressPointer = -1
     private val consumedPointers = android.util.SparseBooleanArray()
+    // item16-g6 — CFG.altGesture=="swipe"/"doubletap" release-time state; see
+    // [tryFireAltGesture]'s own doc. Captured once per LETTER-key touch-down
+    // in [onKeyDown] (never re-armed by an ACTION_MOVE re-target, unlike
+    // [longPressPointer]) so it survives the finger drifting onto a
+    // neighbouring key's hit-rect mid-gesture, matching keyboard.html's own
+    // per-element `sx,sy` closures.
+    private var altGesturePointerId = -1
+    private var altGestureDownX = 0f
+    private var altGestureDownY = 0f
+    private var altGestureRow = -1
+    private var altGestureIdxInRow = -1
+    private var altGestureAlt: String? = null
+    /** The last "doubletap"-eligible tap's own key identity + timestamp
+     *  (keyboard.html stores this per-key as `reg._lt`; one shared pair of
+     *  fields does the same job since only one key can be mid-tap at a
+     *  time — a second finger already cancels all holds, see
+     *  [multiTouchActive]). */
+    private var lastTapRow = -1
+    private var lastTapIdxInRow = -1
+    private var lastTapAtMs = 0L
     private var delCount = 0
     private var delActive = false
     /** True once a held backspace has auto-repeated at least once during THIS
@@ -695,12 +787,35 @@ class NativeKeyboardView @JvmOverloads constructor(
     //    [geomInput]/[theme]) ────────────────────────────────────────────
     private var layoutName = "qwerty"
     private var ortho = false
+    /** Phase 4 gap fix — the validated `custom_grid` pref rows when
+     *  `layoutGeometry=="custom"` (see [KbConfig.customGridRows]), else
+     *  empty. Read fresh in [applyPrefs]; [rebuildKeys] is the only
+     *  consumer, and only for the letters layer (see [usingCustomGrid]). */
+    private var customGridRows: List<String> = emptyList()
+    /** True for exactly the [rebuildKeys] calls that actually laid the key
+     *  grid out from [customGridRows] (i.e. not while [symLayer] is on — see
+     *  [rebuildKeys]'s own comment) — [altFor] reads this so a hand-authored
+     *  grid's keys never pick up the classic per-column digit/symbol alt
+     *  table, matching keyboard.html's `isCustomLetters` branch ("a
+     *  hand-authored grid has no natural row position -> digit/punct
+     *  mapping ... custom-grid keys simply carry no alt glyph"). */
+    private var usingCustomGrid = false
     private var capsOnKeys = true
     private var autocap = true
     private var popupOn = true
     private var longPressMs = 400
     private var dblTapMs = 300
     private var showAltGlyphs = true
+    // item16-g6 — CFG.altGesture (KbConfig.ALT_GESTURES): which release-time
+    // gesture types the alt corner symbol on a LETTER key, ported from
+    // keyboard.html's altGestureFire() (assets/keyboard.html :9142). See
+    // [armHolds]/[altHoldMs]/[fireKey]'s LETTER branch.
+    private var altGesture = "hold"
+    // item16-g6 — CFG.primaryEffect/altEffect (KbConfig.GLYPH_EFFECTS), read
+    // here and handed to [KeycapPainter] via [theme]; see [SkinTheme]'s own
+    // doc for why only [theme]'s default/generic style path shows them.
+    private var primaryEffect = "none"
+    private var altEffect = "none"
     private var suggSizeVal = 1f
     /** `sugg_mag` pref — interpolates the suggestion ribbon's dock-magnify
      *  curve. 0 = every candidate the same size/opacity (flat), 1.0 = exactly
@@ -731,6 +846,36 @@ class NativeKeyboardView @JvmOverloads constructor(
     /** Test seam only — the actual colour [currentCapsTabColor] resolves,
      *  without a test needing to rasterise the caps tab and sample a pixel. */
     internal val capsTabColorForTest: Int get() = currentCapsTabColor()
+    /** Test seam only — item5: whether [shiftState] is armed ([SHIFT_ON] or
+     *  [SHIFT_LOCKED], same as every other on-screen-visible "shift is up"
+     *  check in this class — see e.g. [tryFireGlide]'s own `capsOn`), so a
+     *  test can assert auto-cap armed/disarmed correctly without simulating
+     *  a real key press whose case resolution would only reveal it
+     *  indirectly. A plain [Boolean] rather than leaking [shiftState]'s own
+     *  [SHIFT_OFF]/[SHIFT_ON]/[SHIFT_LOCKED] ints, which live on this
+     *  class's PRIVATE companion and stay that way. */
+    internal val shiftArmedForTest: Boolean get() = shiftState != SHIFT_OFF
+
+    /** Test seam only — item6/item14: the live suggestion list in DISPLAY
+     *  order (verbatim-typed-word prepend already applied, if any — see
+     *  [setSuggestions]'s own doc), without a test needing to reach into
+     *  private state. */
+    internal val suggestionsForTest: List<String> get() = suggestions
+    /** Test seam only — item14: which index of [suggestionsForTest] is "the
+     *  primary" ([updateSuggestionLayout] centres it, [drawSuggestionStrip]
+     *  accents it). */
+    internal val primarySuggIndexForTest: Int get() = primarySuggIndex
+    /** Test seam only — item6: the strip's live scroll offset, so a test can
+     *  tell "centred at rest" apart from "pinned at [stripDragRangeForTest]'s
+     *  own boundary" without rasterising a frame and sampling pixels. */
+    internal val stripScrollXForTest: Float get() = stripScrollX
+    /** Test seam only — item6: [stripDragRange]'s own clamp bounds. */
+    internal val stripDragRangeForTest: ClosedFloatingPointRange<Float> get() = stripDragRange()
+    /** Test seam only — item6/item14: index [i]'s laid-out box centre in the
+     *  same real, on-screen coordinate space [suggAt]'s own hit-testing uses
+     *  (i.e. [stripScrollX] already folded in) — DESIGN units. `null` when
+     *  [i] is out of range. */
+    internal fun suggestionCenterXForTest(i: Int): Float? = suggRects.getOrNull(i)?.let { it.centerX() + stripScrollX }
 
     /**
      * item10-f — keyboard.html:4265-4272's colour pick: in battery mode the
@@ -760,10 +905,11 @@ class NativeKeyboardView @JvmOverloads constructor(
     }
     private val keycapPainter = KeycapPainter(context, theme)
 
-    // ── chin dot-matrix / key-light / space-bar fx + their shared ticker ──
-    // (BoardClock/ChinDotMatrix/KeyLightFx/SpaceBarFx — see each class's own doc)
+    // ── chin dot-matrix / chin tips / key-light / space-bar fx + their shared ticker ──
+    // (BoardClock/ChinDotMatrix/ChinTipTicker/KeyLightFx/SpaceBarFx — see each class's own doc)
     private val boardClock = BoardClock()
     private val chinDotMatrix = ChinDotMatrix()
+    private val chinTipTicker = ChinTipTicker()
     private val keyLightFx = KeyLightFx()
     private val spaceBarFx = SpaceBarFx()
     private var chinMode = "off"
@@ -914,8 +1060,39 @@ class NativeKeyboardView @JvmOverloads constructor(
     // ── mounted children ────────────────────────────────────────────────
     private val functionRow = NativeFunctionRow(context)
     private val trackpad = NativeTrackpad(context)
+    // item9 — the joystick cursor mode; occupies the SAME 'pad' slot as
+    // [trackpad] (see [applyPrefs]'s port_cursor branch), never both at once.
+    private val joystick = NativeJoystick(context)
     private val editOverlay = NativeEditOverlay(context)
     private var editOverlayVisible = false
+    // item4 — quick-pull reveal (see [NativeQuickPullOverlay]'s own doc).
+    private val quickPullOverlay = NativeQuickPullOverlay(context)
+    private var quickPullVisible = false
+    /** The item labels the CURRENTLY engaged pull is stepping through — cached
+     *  here (not just inside [NativeQuickPullOverlay]) because
+     *  [functionRowListener]'s `onTokenPullCommit` needs to resolve an index
+     *  back to a committable string, and `onTokenPullStep` needs the full
+     *  list on every step (not just the one at the new index) to paint the
+     *  dot indicators. */
+    private var quickPullItems: List<String> = emptyList()
+    /** Only populated for the "hand" pull — the raw `oneHandMult` values
+     *  behind [quickPullItems]' display labels (QP_SPECS.hand's own
+     *  `items:()=>[0,2,3,4]` vs. its `label` function, keyboard.html
+     *  ~11309-11311) — [applyOneHand] needs the number, not the label text. */
+    private var quickPullHandValues: List<Int> = emptyList()
+    /** The empty-state text/hint and in-progress hint for the CURRENTLY
+     *  engaged pull — one spec's worth of QP_SPECS.<id>'s own
+     *  `emptyText`/`emptyHint`/`hint` (falling back to the same defaults
+     *  `paint()` does, ~11230-11235), set once in `onTokenPullEngaged` and
+     *  reused by `onTokenPullStep` so every repaint matches the spec that's
+     *  actually active. */
+    private var quickPullEmptyText = ""
+    private var quickPullEmptyHint = ""
+    private var quickPullHint = ""
+    /** QP_SPECS's own `wide`/`big` (keyboard.html ~11306-11309: emoji/sym/
+     *  punct set both, clip/hand set neither) — passed straight through to
+     *  [NativeQuickPullOverlay.setState]'s own same-named params. */
+    private var quickPullWide = false
 
     private fun contentWidth(w: Int): Int = (w - paddingLeft - paddingRight).coerceAtLeast(0)
 
@@ -951,6 +1128,13 @@ class NativeKeyboardView @JvmOverloads constructor(
         val glyphAlpha = p.getFloat("glyph_bright", 1.0f).coerceIn(0.3f, 1.0f)
         val altColorStr = p.getString("alt_color", "") ?: ""
         val altColor = if (altColorStr.isBlank()) null else parseColorOrNull(altColorStr)
+        // item16-g6 — primary/alt "Glyph effect" pickers (SettingsActivity's
+        // primary_effect/alt_effect) were settings-exposed but never read
+        // anywhere on the native path; see [SkinTheme]/[KeycapPainter] for
+        // where these actually paint.
+        primaryEffect = KbConfig.primaryEffect(p)
+        altEffect = KbConfig.altEffect(p)
+        altGesture = KbConfig.altGesture(p)
         val glowColor = glowOverride
             ?: parseColorOr(p.getString("glow_color", "#8E7BFF"), Color.parseColor("#8E7BFF"))
         val modTint = p.getBoolean("mod_tint", false)
@@ -982,6 +1166,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         theme = SkinTheme(
             colorway = colorway, fretColorway = fretColorway, keyStyle = keyStyle, legendStyle = legendStyle,
             capSize = capSize, glyphColor = glyphColor, glyphAlpha = glyphAlpha, altColor = altColor,
+            primaryEffect = primaryEffect, altEffect = altEffect,
             glowColor = glowColor, modTint = modTint, iconGlow = iconGlow, rails = railsOn,
             railShape = railShape, capsColor = capsColor,
             chinBg = p.getString("chin_bg", "") ?: "",
@@ -989,11 +1174,20 @@ class NativeKeyboardView @JvmOverloads constructor(
         )
         casePainter.setTheme(theme)
         keycapPainter.setTheme(theme)
+        // item4 — quick-pull's veil colour (fog follows the colourway; glow/
+        // smoke/material are resolved inside setSkin itself).
+        quickPullOverlay.setSkin(SkinTokens.case(colorway), KbConfig.quickPullFx(p))
 
         layoutName = (p.getString(KeyLayouts.PREF_KEY, KeyLayouts.DEFAULT_LAYOUT) ?: KeyLayouts.DEFAULT_LAYOUT)
             .let { if (KeyLayouts.LAYOUTS.containsKey(it)) it else KeyLayouts.DEFAULT_LAYOUT }
         val layoutGeometryName = KbConfig.layoutGeometry(p)
         ortho = layoutGeometryName == "ortho"
+        // Phase 4 gap fix — mirrors keyboard.html's activeCustomGrid(): only
+        // resolved when layoutGeometry=="custom", and KbConfig.customGridRows
+        // already returns empty for a blank/invalid/unvalidated grid, so an
+        // empty list here always means "fall back to staggered" exactly like
+        // activeGeometry() falling through to GEOMETRY_STAGGERED.
+        customGridRows = if (layoutGeometryName == "custom") KbConfig.customGridRows(p) else emptyList()
         capsOnKeys = p.getBoolean("caps_on_keys", true)
         autocap = p.getBoolean("autocap_on", true)
         popupOn = p.getBoolean("popup_on", true)
@@ -1027,6 +1221,11 @@ class NativeKeyboardView @JvmOverloads constructor(
         val chinHVal = p.getInt("chin_h", 64)
         chinMode = KbConfig.chinMode(p)
         chinDotMatrix.configure(chinMode, chinText ?: "", glowColor, chinHVal, reducedMotion)
+        // item16-g5 — "Chin discovery tips" (SettingsActivity's `chin_hints` toggle,
+        // default on) only applies while a dot-matrix mode isn't already owning the
+        // whole chin band, same restriction the Settings copy for it already states.
+        val chinHints = p.getBoolean("chin_hints", true)
+        chinTipTicker.configure(chinHints && chinMode == "off", reducedMotion)
         val oneHandMultPref = p.getInt("one_hand_mult", 0).let { if (it == 2 || it == 3 || it == 4) it else 0 }
         val oneHandSidePref = if (p.getString("one_hand_side", "right") == "left") "left" else "right"
         // item10-x1: this was declared and checked (handleOneHandSwipe's first
@@ -1074,6 +1273,16 @@ class NativeKeyboardView @JvmOverloads constructor(
 
         functionRow.applyPrefs(p)
         trackpad.applyPrefs(p, glowOverride)
+        // item9 — port_cursor=="joystick" swaps the function row's 'pad' slot
+        // to the analog stick instead of the optical pad/trackball; "off"/
+        // "orb"/"pad" (and any unrecognised value) keep using [trackpad] —
+        // NativeTrackpad.applyPrefs's own portCursor coercion already treats
+        // "joystick" as a no-op "pad" internally, so it stays harmlessly
+        // ready to be swapped straight back if the pref changes again.
+        val portCursor = p.getString("port_cursor", "pad") ?: "pad"
+        joystick.setStyle(p.getString("joy_style", "analog"))
+        joystick.setSensitivity(p.getFloat("pad_sens", 1.0f))
+        functionRow.padView = if (portCursor == "joystick") joystick else trackpad
 
         relayout()
     }
@@ -1129,6 +1338,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  [applyPrefs]. */
     fun setScreenReader(on: Boolean) {
         trackpad.screenReaderOn = on
+        joystick.screenReaderOn = on
     }
 
     private fun pushFunctionRowSkin() {
@@ -1137,6 +1347,10 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     private fun pushFunctionRowGeometry() {
         functionRow.setGeometry(geometry.colX, geometry.keyW, geometry.funcH, scale)
+        // item4 — quick-pull's engagePx/stepPx are measured against the WHOLE
+        // board (keyboard.html's `kbEl.getBoundingClientRect().height`), not
+        // just the function row's own height.
+        functionRow.setKeyboardHeight(geometry.kbh * scale)
     }
 
     private fun syncFunctionRowState() {
@@ -1158,17 +1372,28 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /**
      * A new field (or a restart of the same one) got focus: forget the word we
-     * thought was being typed, and re-arm auto-capitalisation. Nothing here
-     * inspects the field — the host decides what a field start means.
+     * thought was being typed, and re-arm auto-capitalisation.
+     *
+     * item5 — [realBefore] is the REAL text before the cursor (the host's own
+     * `getTextBeforeCursor(80, 0)` read, "" in a private/unreadable field —
+     * see [HorizKeebService]'s call site), mirroring keyboard.html's
+     * `resetForNewField()` resyncing from `realBefore(80)` (:9844-9847) rather
+     * than blindly assuming a blank, sentence-start field. A field reused with
+     * existing text and the cursor mid-sentence (resuming a draft, tapping
+     * back into an existing comment) must not arm shift ON just because this
+     * is a fresh field-start call; an actually-blank field (or one this read
+     * can't see into) falls back to today's SHIFT_ON-when-blank default,
+     * since [WordPrefixRules.sentenceStartArmed] answers true for "".
      */
-    fun onFieldStart() {
+    fun onFieldStart(realBefore: String = "") {
         prefix = ""
         prefixLeadCap = false
         lastWord = ""
-        tail = ""
+        tail = realBefore.takeLast(TAIL_MAX)
         suggestions = emptyList()
+        primarySuggIndex = 0
         symLayer = false
-        shiftState = if (autocap) SHIFT_ON else SHIFT_OFF
+        shiftState = if (autocap && WordPrefixRules.sentenceStartArmed(tail)) SHIFT_ON else SHIFT_OFF
         stopDelRepeat()
         pointerKeys.clear()
         popupKey = null
@@ -1186,9 +1411,30 @@ class NativeKeyboardView @JvmOverloads constructor(
     }
 
     /** Push completions into the strip. Main thread. typing-2/item G — was
-     *  take(3); the JS takes suggestWords(w).slice(0,12) (:5085). */
+     *  take(3); the JS takes suggestWords(w).slice(0,12) (:5085).
+     *
+     *  item14 — [words] never includes the user's own as-typed word verbatim
+     *  (NativeTypingEngine.buildCandidates/NativeSuggest.suggest only ever
+     *  return dictionary hits STRICTLY LONGER than what was typed): this
+     *  prepends it — re-cased with [prefixLeadCap] exactly like the host
+     *  already re-cased every entry in [words] (see HorizKeebService.
+     *  onPrefixChanged's own leadCap capture, the SAME flag) — so the strip
+     *  reads [typed-word-verbatim, best-suggestion, ...other candidates],
+     *  with [primarySuggIndex] pointing at whichever of those
+     *  [updateSuggestionLayout]/[drawSuggestionStrip] must treat as "the
+     *  primary" (centred, accent-coloured): the verbatim entry itself when
+     *  there is nothing else to show, otherwise the real best suggestion
+     *  right after it. Skipped when [prefix] is empty (the REST state has no
+     *  typed word) or when the top suggestion already IS the typed word
+     *  (case-insensitively) — showing the same word twice, adjacent, would
+     *  be redundant. */
     fun setSuggestions(words: List<String>) {
-        suggestions = words.take(MAX_CANDIDATES)
+        val capped = words.take(MAX_CANDIDATES)
+        val verbatim = if (prefix.isEmpty()) null
+            else if (prefixLeadCap) prefix.replaceFirstChar { it.uppercaseChar() } else prefix
+        val prepend = verbatim != null && capped.firstOrNull()?.equals(verbatim, ignoreCase = true) != true
+        suggestions = if (prepend) (listOf(verbatim!!) + capped).take(MAX_CANDIDATES) else capped
+        primarySuggIndex = if (prepend && suggestions.size > 1) 1 else 0
         updateSuggestionLayout()
         invalidate()
     }
@@ -1306,6 +1552,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         this.prefixLeadCap = false
         this.tail = tail.takeLast(TAIL_MAX)
         if (prefix.isNotEmpty()) lastWord = prefix
+        listener?.onTypingBoundary(this.tail)
         autoCapFromTail()
         listener?.onPrefixChanged(prefix)
         invalidate()
@@ -1390,6 +1637,14 @@ class NativeKeyboardView @JvmOverloads constructor(
         prefix = current
         lastWord = last
     }
+
+    /** TEST-ONLY: the [ChinTipTicker] tip text [onDraw] last drew over the plain
+     *  chin label — `null` when the label showed instead (chin_hints off,
+     *  chinMode != "off", reduced motion, or simply between tips). Stored rather
+     *  than recomputed so a test observes exactly what the real draw call used,
+     *  not a second, independently-timed call into the stateful ticker. */
+    private var chinTipForTest: String? = null
+    internal val chinTipTextForTest: String? get() = chinTipForTest
 
     /** TEST-ONLY: same seam-by-convention as
      *  [NativeLandscapeKeyboardView.commitForTest] — drives the REAL
@@ -1489,6 +1744,18 @@ class NativeKeyboardView @JvmOverloads constructor(
                 MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
             )
         }
+        if (quickPullVisible) {
+            // item4 — covers everything BELOW the suggestion row, INCLUDING
+            // the function row itself (keyboard.html's own
+            // `ovEl.style.top=TH+'px'` where TH===SUGG_H) — the finger is
+            // already down on the held icon, so it doesn't need to stay
+            // visible under the veil, exactly like the JS.
+            val topPx = Math.round(geometry.suggH * scale)
+            quickPullOverlay.measure(
+                MeasureSpec.makeMeasureSpec(boardW, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec((h - topPx).coerceAtLeast(0), MeasureSpec.EXACTLY)
+            )
+        }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -1507,6 +1774,10 @@ class NativeKeyboardView @JvmOverloads constructor(
             // strip/function row, with only the bottom-sheet portion opaque.
             editOverlay.layout(left, 0, left + boardW, editOverlay.measuredHeight)
         }
+        if (quickPullVisible) {
+            val topPx = Math.round(geometry.suggH * scale)
+            quickPullOverlay.layout(left, topPx, left + boardW, topPx + quickPullOverlay.measuredHeight)
+        }
     }
 
     private fun rebuildKeys() {
@@ -1524,7 +1795,16 @@ class NativeKeyboardView @JvmOverloads constructor(
         popupKey = null
 
         val rows: Array<List<String>> = if (symLayer) SYM_ROWS else KeyLayouts.forName(layoutName).rows()
-        keys = PortraitKeyPlan.plan(geometry, rows, ortho)
+        // Phase 4 gap fix — a custom grid only ever replaces the LETTERS
+        // layer, never the ?123 symbols layer: SYM_ROWS is a fixed 26-symbol
+        // set with no natural placement on an arbitrarily-shaped user grid
+        // (colCount/rowCount aren't 10/9/7), so the symbols layer keeps using
+        // the classic staggered/ortho position table here — a documented
+        // simplification, same spirit as keyboard.html's own landscape one
+        // (see KbConfig.flattenCustomGridForLandscape's doc).
+        val activeCustomRows = if (!symLayer) customGridRows.takeIf { it.isNotEmpty() } else null
+        usingCustomGrid = activeCustomRows != null
+        keys = PortraitKeyPlan.plan(geometry, rows, ortho, activeCustomRows)
 
         numRects.clear()
         if (geometry.suggH > 0 && symLayer) {
@@ -1544,7 +1824,7 @@ class NativeKeyboardView @JvmOverloads constructor(
      * their OWN text (`.cprbn-sc{padding:0 22px 26px}` — 22px each side),
      * separated by 1px dividers (`.cprbn-sep`), laid out left-to-right in
      * candidate order, then the WHOLE row is shifted so the primary
-     * candidate ([suggestions][0] — always the single best match, see the
+     * candidate ([primarySuggIndex] — always the single best match, see the
      * comment at ~5117 for why NOT "whatever lands in the visual middle")
      * lands centred in the strip — exactly what
      * `strip.scrollLeft = primary.offsetLeft + primary.offsetWidth/2 -
@@ -1554,6 +1834,18 @@ class NativeKeyboardView @JvmOverloads constructor(
      * `canvas.scale` on top for the dock-magnify effect, but hit-testing
      * ([suggAt]) deliberately stays on these laid-out rects, exactly as
      * asked (a CSS `transform:scale` doesn't move a click target here).
+     *
+     * item6 — ports keyboard.html's `padStripEnds()` (:4976-4982): a leading
+     * AND trailing spacer, each roughly half the strip's own width, wrap the
+     * real items before centring. Without this, centring an item near the
+     * START of the content (index 0, or [primarySuggIndex]==0) demands a
+     * POSITIVE scroll shift once the content overflows [geometry.kbw] — but
+     * the drag range's own upper bound is 0 (nothing to the left of the
+     * first pixel of real content ever needs to scroll INTO view), so that
+     * shift always got clamped to 0, pinning the primary item at the strip's
+     * extreme left edge instead of true centre, and leaving no room to drag
+     * rightward from rest. The spacers reserve exactly the "phantom" room a
+     * true centre-anchor needs on either side, exactly like the JS.
      */
     private fun updateSuggestionLayout() {
         suggRects.clear()
@@ -1570,17 +1862,25 @@ class NativeKeyboardView @JvmOverloads constructor(
             pen += widths[i]
             if (i < n - 1) pen += SUGG_SEP_W
         }
-        // typing-2/item G — rects are laid out UNSHIFTED here; [stripScrollX]
+        // item6 — keyboard.html's own `Math.max(0,Math.round(strip.
+        // clientWidth/2)-40)` (:4977), same units (this codebase's DESIGN
+        // units already equal the JS's CSS px — see SUGG_PAD_X's own doc).
+        val padHalf = maxOf(0f, geometry.kbw / 2f - 40f)
+        // typing-2/item G — rects are laid out UNSHIFTED here (padded by
+        // [padHalf] so their coordinates already account for the leading
+        // spacer, matching `strip.insertBefore(spacer,strip.firstChild)`
+        // shifting every real child's own offsetLeft); [stripScrollX]
         // (initialised below to the same centring shift `centerStripOn`
         // always produced) is applied uniformly at draw/hit-test time
         // instead, so a drag can move it without re-laying-out every rect.
         for (i in 0 until n) {
-            suggRects.add(RectF(lefts[i], 0f, lefts[i] + widths[i], geometry.suggH.toFloat()))
+            suggRects.add(RectF(lefts[i] + padHalf, 0f, lefts[i] + widths[i] + padHalf, geometry.suggH.toFloat()))
         }
-        stripTotalWidth = pen
-        val primaryCenter = lefts[0] + widths[0] / 2f
+        stripTotalWidth = pen + 2 * padHalf
+        val pIdx = primarySuggIndex.coerceIn(0, n - 1)
+        val primaryCenter = lefts[pIdx] + widths[pIdx] / 2f + padHalf
         val shift = geometry.kbw / 2f - primaryCenter
-        stripScrollX = if (pen > geometry.kbw) shift.coerceIn(geometry.kbw - pen, 0f) else shift
+        stripScrollX = if (stripTotalWidth > geometry.kbw) shift.coerceIn(geometry.kbw - stripTotalWidth, 0f) else shift
     }
 
     /** [pen > kbw] ? `[kbw-pen, 0]` : a single-point range pinned at the
@@ -1733,6 +2033,10 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  ENTER/SPACE carry none. */
     private fun altFor(k: PortraitKeyPlan.KeySlot): String? {
         if (k.kind != PortraitKeyPlan.Kind.LETTER) return null
+        // Phase 4 gap fix — see [usingCustomGrid]'s own doc: a hand-authored
+        // grid has no row-position -> digit/punct mapping the way QWERTY's
+        // row1/2/3 do, so its keys carry no alt glyph at all.
+        if (usingCustomGrid) return null
         if (symLayer) return SYM_VAR[baseChar(k)]
         return KeyLayouts.altFor(k.row, k.idxInRow)
     }
@@ -1777,7 +2081,13 @@ class NativeKeyboardView @JvmOverloads constructor(
         // A dot-matrix chin mode replaces the engraved-text chin outright (and,
         // per its own doc, there is never a tip-ticker string to show alongside
         // it either) — CasePainter still paints the chin BACKGROUND either way.
-        casePainter.drawBezelAndChin(canvas, g, chinText, chinIsTip = false, skipChinText = chinMode != "off")
+        // item16-g5 — [chinTipTicker] is already configured (in applyPrefs) to
+        // return null whenever chin_hints is off or chinMode != "off", so no extra
+        // gating is needed here: a live tip simply substitutes for [chinText] and
+        // flips CasePainter onto its glow-text draw path for the duration.
+        val chinTip = chinTipTicker.currentTip(nowMs)
+        chinTipForTest = chinTip
+        casePainter.drawBezelAndChin(canvas, g, chinTip ?: chinText, chinIsTip = chinTip != null, skipChinText = chinMode != "off")
         if (chinMode != "off") {
             casePainter.chinRectDesign(g)?.let { chinRect ->
                 chinDotMatrix.setWord(prefix, lastWord)
@@ -1834,7 +2144,18 @@ class NativeKeyboardView @JvmOverloads constructor(
         // still needs live frames — see [BoardClock]'s own doc. Checked once per
         // frame rather than at every individual state-changing call site.
         if (nowMsOverrideForTest == null) {
-            if (chinDotMatrix.animating || keyLightFx.animating || spaceBarFx.animating) boardClock.start(this) else boardClock.stop()
+            // `html.reduce-motion.pe-shimmer/.pe-shift/.ae-shimmer/.ae-shift{
+            // animation:none!important}` (keyboard.html ~2894-2896) — under
+            // reduced motion these two effects render their static t=0 frame
+            // instead of sweeping/rotating, so they must NOT keep the ticker
+            // alive either.
+            val glyphEffectAnimating = !reducedMotion &&
+                (primaryEffect == "shimmer" || primaryEffect == "shift" || altEffect == "shimmer" || altEffect == "shift")
+            if (chinDotMatrix.animating || chinTipTicker.animating || keyLightFx.animating || spaceBarFx.animating || glyphEffectAnimating) {
+                boardClock.start(this)
+            } else {
+                boardClock.stop()
+            }
         }
     }
 
@@ -1881,13 +2202,13 @@ class NativeKeyboardView @JvmOverloads constructor(
             spaceBarFx.drawBehind(canvas, r, scale, nowMs)
             canvas.save()
             canvas.translate(offset.x * scale, offset.y * scale)
-            keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, modTintFilter)
+            keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, modTintFilter, nowMs)
             spaceBarFx.drawOver(canvas, r, scale, nowMs)
             if (stateGlyphsOn) drawSpaceStatusGlyphs(canvas, r)
             canvas.restore()
             return
         }
-        keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, modTintFilter)
+        keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, modTintFilter, nowMs)
     }
 
     /** The press preview bubble above a key (popup_on) — keyboard.html's
@@ -1975,7 +2296,11 @@ class NativeKeyboardView @JvmOverloads constructor(
         for (i in suggRects.indices) {
             val word = suggestions.getOrNull(i) ?: continue
             val box = suggRects[i]
-            val primary = i == 0
+            // item14 — the accent-coloured/heavier-shadow "primary" item is
+            // whichever index [setSuggestions] flagged as the best
+            // suggestion, not always index 0 (index 0 is now often the
+            // user's own verbatim typed word instead — see its own doc).
+            val primary = i == primarySuggIndex
             val cx = box.centerX()
             val cy = g.suggH / 2f
             // The magnify focal point is the STRIP's centre on real screen —
@@ -2577,11 +2902,34 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // see [spacePointerId]'s own field doc.
                 if (id == spacePointerId) { spaceBarFx.onRelease(); spacePointerId = -1 }
                 stripDragging = false
+                // item3c — captured BEFORE tryFireGlide() (which unconditionally
+                // clears [glideVisited]): whether this pointer's stroke ever
+                // became a "real" glide attempt (2+ distinct letter keys
+                // visited), matching keyboard.html's own `glideActive` flag
+                // (:14797). A real attempt that fails tryFireGlide's OWN
+                // stricter deliberateness gate (short travel, exactly 2 keys —
+                // keyboard.html:14839-14843) must still type NOTHING on
+                // release, not whatever key the finger happens to be
+                // released over — see fire()'s touchend, which only ever
+                // reaches the ordinary tap path when glideActive is false
+                // (:10237), and the glideStartKey!=null branch (:14860-14862)
+                // that clears the trail without typing on a failed glide.
+                val hadRealGlide = id == glidePointerId && glideVisited.size >= 2
                 // stage3/item C — deliberateness gate + decode dispatch
                 // (keyboard.html:14839-14862); resets ALL glide state either
                 // way, so a short/failed swipe can't leak into the next
                 // stroke or fire a duplicate decode later.
                 val glideFired = id == glidePointerId && tryFireGlide()
+                // item16-g6 — CFG.altGesture=="swipe"/"doubletap" resolve HERE,
+                // at release, same priority slot keyboard.html's own
+                // altGestureFire() call sits at (right after the glide-active
+                // bail-out, before the ordinary tap path). Checked whether or
+                // not the release point still hits a key at all — a genuine
+                // ~24 design-unit swipe easily carries the finger off a small
+                // keycap's own hit-rect, and keyboard.html's per-element touch
+                // CAPTURE keeps receiving that touch's events regardless (see
+                // [tryFireAltGesture]'s own doc).
+                val altGestureFired = !hadRealGlide && !glideFired && tryFireAltGesture(id, uxd, uyd)
                 val ki = pointerKeys.get(id, -1)
                 if (ki >= 0 && ki < keys.size) {
                     val k = keys[ki]
@@ -2589,11 +2937,13 @@ class NativeKeyboardView @JvmOverloads constructor(
                     // cancelHolds(): a long press already typed the alt
                     // character, and a held backspace already ran its repeat, so
                     // neither may fire once more on release.
-                    val consumed = glideFired || consumedPointers.get(id, false) ||
+                    val consumed = glideFired || hadRealGlide || altGestureFired || consumedPointers.get(id, false) ||
                         (k.kind == PortraitKeyPlan.Kind.BKSP && delRepeated)
                     cancelHolds(id)
                     pointerKeys.delete(id)
                     if (!consumed) fireKey(k, uxd, uyd)
+                } else if (altGestureFired) {
+                    cancelHolds(id)
                 }
                 popupKey = null
                 invalidate()
@@ -2751,18 +3101,46 @@ class NativeKeyboardView @JvmOverloads constructor(
         val si = suggAt(xd, yd)
         val word = if (si >= 0 && si == pressedSugg) suggestions.getOrNull(si) else null
         pressedSugg = -1
-        if (word != null) {
-            listener?.onFeedback("suggest")
-            listener?.onSuggestionPicked(word, prefix)
-            if (prefix.isNotEmpty()) lastWord = prefix
-            prefix = ""
-            prefixLeadCap = false
-            tail = " "
-            if (shiftState != SHIFT_LOCKED) shiftState = SHIFT_OFF
-            listener?.onPrefixChanged("")
-        }
+        if (word != null) acceptSuggestion(word)
         invalidate()
     }
+
+    /** The suggestion-strip tap outcome — pulled out of [onStripUp] so
+     *  [acceptSuggestionForTest] can drive the exact same path a real tap
+     *  does without simulating touch coordinates over a real suggestion
+     *  rect. */
+    private fun acceptSuggestion(word: String) {
+        listener?.onFeedback("suggest")
+        listener?.onSuggestionPicked(word, prefix)
+        if (prefix.isNotEmpty()) lastWord = prefix
+        // item5 — rebuild [tail] to end in the word actually accepted +
+        // committed (mirrors keyboard.html's acceptWord(), :8637:
+        // `typedBuffer=typedBuffer.slice(0,-(curWord.length))+out+' '`),
+        // not a hardcoded bare " " that discards it. [word] already
+        // carries whatever case NativeTypingEngine.candidates()'s recase()
+        // gave it (NativeTypingEngine.kt:1200-1201), the SAME value
+        // [onSuggestionPicked] commits verbatim as "$word " — see
+        // HorizKeebService.nativeListener.onSuggestionPicked's own commit.
+        tail = (tail.dropLast(prefix.length) + word + " ").takeLast(TAIL_MAX)
+        prefix = ""
+        prefixLeadCap = false
+        // migration/auto-translate — checkAutoCap()'s OTHER half (see
+        // onTypingBoundary's own doc); acceptWord() runs it too, :8639.
+        listener?.onTypingBoundary(tail)
+        // item5 — re-derive shift from the corrected tail (mirrors
+        // acceptWord()'s trailing checkAutoCap(), :8639) instead of always
+        // forcing SHIFT_OFF: a picked word that itself ends a sentence
+        // ("etc." completing "Buy milk, eggs, etc") must arm the NEXT
+        // word's capital just like typing it out by hand would.
+        // autoCapFromTail() already no-ops under SHIFT_LOCKED.
+        autoCapFromTail()
+        listener?.onPrefixChanged("")
+    }
+
+    /** TEST-ONLY: same seam-by-convention as [commitForTest] — drives the
+     *  real suggestion-accept path ([acceptSuggestion]) without simulating a
+     *  full touch sequence over a real suggestion-strip rect. */
+    internal fun acceptSuggestionForTest(word: String) = acceptSuggestion(word)
 
     private fun onKeyDown(k: PortraitKeyPlan.KeySlot, pointerId: Int, x: Float, y: Float) {
         when (k.kind) {
@@ -2782,12 +3160,37 @@ class NativeKeyboardView @JvmOverloads constructor(
         chinDotMatrix.keyPing()
         keyLightFx.onKeyDown(k.kind.name, RectF(k.x, k.y, k.x + k.w, k.y + k.h))
         armHolds(k, pointerId)
+        // item16-g6 — capture THIS key's true touch-down point/identity for
+        // the "swipe"/"doubletap" alt-gesture release check
+        // ([tryFireAltGesture]): must be set here, ONCE per real touch-down,
+        // never re-armed by [armHolds]'s own ACTION_MOVE re-target call
+        // (keyboard.html's per-element `sx,sy` closures never move either,
+        // even once the touch drifts onto a neighbouring key's hit-rect —
+        // see that function's own doc). Letters mode only, matching
+        // keyboard.html's altGestureFire() `keyMode==='letters'` gate.
+        if (!symLayer && k.kind == PortraitKeyPlan.Kind.LETTER) {
+            val alt = altFor(k)
+            if (alt != null) {
+                altGesturePointerId = pointerId
+                altGestureDownX = x; altGestureDownY = y
+                altGestureRow = k.row; altGestureIdxInRow = k.idxInRow
+                altGestureAlt = alt
+            }
+        }
         // stage3/item C — only ever armed from a LETTER key's own touch-down,
         // one stroke at a time (a second finger landing mid-glide is exactly
         // the ACTION_POINTER_DOWN path that already cancels holds/clears
         // pointerKeys above it in onTouchEvent — this stroke is abandoned the
         // same way, via ACTION_CANCEL's own reset below).
-        if (glideEnabled && k.kind == PortraitKeyPlan.Kind.LETTER && !multiTouchActive) {
+        // item3b — `!symLayer` matches keyboard.html's own gate on glide
+        // capture (`keyMode==='letters'`, :14784, with its own "gliding over
+        // symbols/emoji faces must never spell words" comment). The symbol
+        // layer reuses the SAME key slots (still [PortraitKeyPlan.Kind.
+        // LETTER] — only the glyph repaints, see [rebuildKeys]'s own SYM_ROWS
+        // branch), so without this a drag across the number/symbol row would
+        // still arm the glide off each key's underlying letter identity and
+        // could silently decode/commit an English word.
+        if (glideEnabled && k.kind == PortraitKeyPlan.Kind.LETTER && !multiTouchActive && !symLayer) {
             glidePointerId = pointerId
             glideVisited.clear(); glideVisited.add(baseChar(k))
             glidePath.clear(); glidePath.add(GlidePoint(x.toDouble(), y.toDouble()))
@@ -2810,9 +3213,102 @@ class NativeKeyboardView @JvmOverloads constructor(
         if (k.kind == PortraitKeyPlan.Kind.BKSP && !delActive) startDelRepeat()
         val alt = altFor(k)
         if (k.kind == PortraitKeyPlan.Kind.LETTER && alt != null) {
+            // item16-g6 — [altFor] returns TWO different things depending on
+            // mode: the letters-mode alt CORNER glyph (governed by
+            // CFG.altGesture), or the ?123 layer's own SYM_VAR long-press
+            // variant (e.g. "-" held -> "_", always on, never gated by
+            // altGesture — keyboard.html's `held`/`holdT` timer, entirely
+            // separate from its letters-only `altArm`, see altHoldEligible()).
+            // Sym mode keeps this timer unconditionally armed exactly as
+            // before; letters mode is the ONLY branch [altGesture] controls,
+            // and "hold" is the only mode that arms a dwell timer at all —
+            // "swipe"/"doubletap" resolve at release instead ([onKeyDown]
+            // captures the touch-down state for them; see
+            // [tryFireAltGesture]) and "off" never fires the corner glyph.
+            // Deliberately still [longPressMs], not keyboard.html's own
+            // separate (longer) altHoldMs() dwell — retuning "hold"'s own
+            // timing is a narrower, distinct residual gap, not this one (see
+            // the fix's own report); changing it here risked no more than a
+            // duration tweak while widening this change's blast radius across
+            // every existing longPressMs-timed alt-hold test.
+            if (!symLayer && altGesture != "hold") return
             longPressPointer = pointerId
             handler.postDelayed(longPressRunnable, longPressMs.toLong())
         }
+    }
+
+    /**
+     * keyboard.html's altGestureFire() (assets/keyboard.html :9142) — the
+     * release-time half of CFG.altGesture. "hold" is entirely [armHolds]/
+     * [longPressRunnable]'s own dwell timer; "off" never fires; this covers
+     * "swipe" and "doubletap", both resolved at THIS pointer's own release.
+     *
+     * [ux]/[uy] are this release's design-unit coordinates; travel is
+     * measured against [altGestureDownX]/[altGestureDownY] — this key's TRUE
+     * touch-down point, captured once in [onKeyDown] — rather than whatever
+     * key [pointerKeys] has since been reassigned to by an intervening
+     * ACTION_MOVE. keyboard.html's own per-element `sx,sy`/`lx,ly` closures
+     * work the same way: a key's touchstart/touchmove/touchend listeners
+     * keep firing for THAT element regardless of where the finger physically
+     * ends up, so its gesture math never rebases onto a neighbour the finger
+     * happened to drift over.
+     *
+     * Returns true iff it committed the alt glyph OR the release fell in the
+     * dead zone between "clean tap" and "confirmed swipe" — either way the
+     * caller's own ordinary tap-commit for whatever key is now under the
+     * finger must be skipped entirely.
+     */
+    private fun tryFireAltGesture(id: Int, ux: Float, uy: Float): Boolean {
+        if (id != altGesturePointerId) return false
+        val alt = altGestureAlt
+        val row = altGestureRow
+        val idx = altGestureIdxInRow
+        val downX = altGestureDownX
+        val downY = altGestureDownY
+        altGesturePointerId = -1
+        if (alt == null || altGesture == "off" || altGesture == "hold") return false
+        val dist = kotlin.math.hypot((ux - downX).toDouble(), (uy - downY).toDouble())
+        return when (altGesture) {
+            "swipe" -> when {
+                // keyboard.html :9147 — dist>=24 commits the alt glyph outright.
+                dist >= 24.0 -> { commitAltGesture(alt); true }
+                // :10268's own generic dist<20 tap threshold sits AFTER
+                // altGestureFire in keyboard.html's fire() — so 20..24 is a
+                // genuine dead zone (too far for a plain tap, not quite far
+                // enough to confirm a swipe): consumed, nothing typed.
+                dist >= 20.0 -> true
+                else -> false
+            }
+            "doubletap" -> {
+                if (dist >= 14.0) return false
+                val now = System.currentTimeMillis()
+                if (lastTapRow == row && lastTapIdxInRow == idx && (now - lastTapAtMs) < dblTapMs) {
+                    // 2nd quick clean tap on the SAME key -> replace the
+                    // letter tap #1 already committed with the alt glyph.
+                    // Undoing that commit reuses the EXACT sequence a real
+                    // backspace tap uses ([fireKey]'s own BKSP branch) so
+                    // prefix/tail/autocorrect bookkeeping unwind consistently
+                    // instead of this function reaching into that state by hand.
+                    lastTapRow = -1; lastTapIdxInRow = -1
+                    if (listener?.onBackspaceIntercept() != true) {
+                        listener?.onBackspace()
+                        noteBackspace()
+                    }
+                    commitAltGesture(alt)
+                    true
+                } else {
+                    lastTapRow = row; lastTapIdxInRow = idx; lastTapAtMs = now
+                    false
+                }
+            }
+            else -> false
+        }
+    }
+
+    private fun commitAltGesture(alt: String) {
+        listener?.onFeedback("key")
+        popupText = alt
+        commit(alt, breaksWord = !alt[0].isLetterOrDigit(), digit = alt[0].isDigit())
     }
 
     private fun cancelHolds(pointerId: Int) {
@@ -2837,6 +3333,20 @@ class NativeKeyboardView @JvmOverloads constructor(
     private val longPressRunnable = Runnable {
         val id = longPressPointer
         if (id < 0) return@Runnable
+        // item3 — glide-in-progress guard, matching keyboard.html's fire()
+        // bailing out unconditionally once `glideActive` is true (:10237,
+        // set the same way this class treats a glide as "real": 2+ distinct
+        // letter keys visited on this same pointer, keyboard.html:14797).
+        // Without this, a slow/deliberate glide start whose finger hasn't
+        // yet crossed into a second key's bounds within [longPressMs] lets
+        // this timer fire and commit the held key's alt character (a digit/
+        // symbol/punctuation mark) into the live text field mid-gesture,
+        // ahead of (and in addition to) whatever [tryFireGlide] eventually
+        // commits at ACTION_UP. Deferring entirely to that release-time
+        // decision, like the JS does, is the fix — ordinary (non-glide)
+        // long presses are untouched since [glidePointerId] is -1 whenever
+        // glide is disabled or this pointer isn't the glide pointer.
+        if (id == glidePointerId && glideVisited.size >= 2) return@Runnable
         val ki = pointerKeys.get(id, -1)
         if (ki < 0 || ki >= keys.size) return@Runnable
         val k = keys[ki]
@@ -2926,6 +3436,10 @@ class NativeKeyboardView @JvmOverloads constructor(
                     listener?.onWordFinalised(prefix, "\n")   // item8-e
                 }
                 prefix = ""; prefixLeadCap = false; tail = "\n"
+                // migration/auto-translate — checkAutoCap()'s OTHER half,
+                // see onTypingBoundary's own doc; JS's own ENTER branch
+                // calls checkAutoCap() too, :9431.
+                listener?.onTypingBoundary(tail)
                 autoCapFromTail()
                 listener?.onPrefixChanged("")
             }
@@ -3108,6 +3622,10 @@ class NativeKeyboardView @JvmOverloads constructor(
                 prefix = ""; prefixLeadCap = false
                 listener?.onPrefixChanged("")
             }
+            // migration/auto-translate — checkAutoCap()'s OTHER half, fired
+            // unconditionally like the JS's own maybeAutoTranslate() call
+            // ahead of the autocap gate; see onTypingBoundary's own doc.
+            listener?.onTypingBoundary(tail)
             autoCapFromTail()
         } else {
             // item8-d: capture BEFORE WordPrefixRules.append lowercases ch.
@@ -3149,7 +3667,11 @@ class NativeKeyboardView @JvmOverloads constructor(
      * `curWord` equivalent and is ALWAYS lowercase (see [WordPrefixRules]), so
      * this can't tell a plain "i" from a shift-typed "I" any more than the JS
      * can — recommitting "I" over an already-correct "I" is a harmless no-op,
-     * exactly like upstream.
+     * exactly like upstream. keyboard.html's own body is `bridge.deleteBack();
+     * bridge.commitText('I')` (:9257) — commitText, never the sendKeyEvent-
+     * based `bridge.typeKey()` — so [NativeKeyboardListener.onFixLoneI] must
+     * likewise commit, not send a key event (item2/item15's shared root cause;
+     * see that method's own doc).
      *
      * Deliberately NOT wired into suggestion-accept ([onStripUp]): a picked
      * suggestion already deletes the whole prefix and commits its own
@@ -3160,11 +3682,18 @@ class NativeKeyboardView @JvmOverloads constructor(
      */
     private fun fixLoneI() {
         if (!autocap || prefix != "i") return
-        listener?.onBackspace()
-        listener?.onChar("I")
-        // Keep this view's own mirror in sync with what the field now has —
-        // no round trip needed, we know exactly what we just told the host to do.
+        // item2 — ONE call, so the host can apply the delete+insert as a
+        // single atomic edit (see [NativeKeyboardListener.onFixLoneI]'s own
+        // doc for why the old onBackspace()+onChar("I") pair was unsafe).
+        listener?.onFixLoneI()
+        // Keep this view's own mirrors in sync with what the field now has —
+        // no round trip needed, we know exactly what we just told the host to
+        // do. [prefix] also needs updating (not just [tail]): left as "i" it
+        // would report the lowercase word to NativeVernacular.observe() via
+        // the very next [commit]'s onWordFinalised(prefix, ch) call, a few
+        // lines below this one's own call site.
         if (tail.isNotEmpty()) tail = tail.dropLast(1) + "I"
+        prefix = "I"
     }
 
     /**
@@ -3310,6 +3839,26 @@ class NativeKeyboardView @JvmOverloads constructor(
         invalidate()
     }
 
+    // item4 — quick-pull reveal open/close, same shape as show/hideEditOverlay.
+    private fun showQuickPull() {
+        quickPullVisible = true
+        quickPullOverlay.visibility = View.VISIBLE
+        quickPullOverlay.show()
+        requestLayout()
+        invalidate()
+    }
+
+    private fun hideQuickPull() {
+        if (!quickPullVisible) return
+        quickPullVisible = false
+        quickPullOverlay.visibility = View.GONE
+        quickPullOverlay.hide()
+        quickPullItems = emptyList()
+        quickPullHandValues = emptyList()
+        requestLayout()
+        invalidate()
+    }
+
     private val trackpadListener = object : NativeTrackpadListener {
         override fun onPointerDelta(dx: Int, dy: Int) {
             if (dx != 0 || dy != 0) listener?.onCursorMove(dx, dy)
@@ -3352,9 +3901,130 @@ class NativeKeyboardView @JvmOverloads constructor(
         override fun onFeedback(type: String) { listener?.onFeedback(type) }
     }
 
+    // item4 — QP_SPECS.clips' own copy (keyboard.html ~11304-11305/~11235),
+    // and the DEFAULT empty-state/hint `paint()` falls back to when a spec
+    // supplies none (~11230-11235) — emoji/sym/punct don't define their own
+    // emptyText/emptyHint (their item lists are static and never empty), so
+    // they fall back to these same two exactly like the JS does.
+    private val QP_CLIP_EMPTY_TEXT = "Nothing copied yet"
+    private val QP_CLIP_EMPTY_HINT = "Copy text in any app and pull down here to paste it"
+    private val QP_DEFAULT_EMPTY_TEXT = "Nothing here yet"
+    private val QP_DEFAULT_EMPTY_HINT = ""
+    private val QP_DEFAULT_HINT = "Lift to insert · slide back up to cancel"
+    // QP_SPECS.hand's own `hint` override (keyboard.html ~11310) — "insert"
+    // isn't right for a mode change.
+    private val QP_HAND_HINT = "Lift to apply · slide back up to cancel"
+    // QP_SPECS.punct: verbatim PUNC_STRIP (keyboard.html:4230) — the one item
+    // source with no existing native equivalent to reuse (native's "punct"
+    // token still just toggles the sym/number layer, see handleFunctionToken).
+    private val QP_PUNCT_ITEMS =
+        listOf(",", ".", "?", "!", "'", "\"", ":", ";", "-", "—", "/", "@", "#", "&", "*", "(", ")", "+", "=", "%")
+    // QP_SPECS.hand: verbatim `items:()=>[0,2,3,4]` (keyboard.html:11309).
+    private val QP_HAND_VALUES = listOf(0, 2, 3, 4)
+    private fun qpHandLabel(mult: Int): String =
+        if (mult != 0) "One-handed ${mult}× · $oneHandSide" else "One-handed off"
+
     private val functionRowListener = object : NativeFunctionRowListener {
         override fun onToken(token: String) = handleFunctionToken(token)
         override fun onTokenLongPress(token: String) = handleFunctionTokenLongPress(token)
+
+        override fun onTokenPullEngaged(token: String): List<String> {
+            when (token) {
+                "clip" -> {
+                    // QP_SPECS.clips: `max:3` — [NativeKeyboardListener.onEditClips]
+                    // already returns newest-first (the edit-overlay's own Recent-clips
+                    // row caps at 8 instead; this spec caps tighter, to match the JS).
+                    quickPullItems = (listener?.onEditClips() ?: emptyList()).take(3).map { it.text }
+                    quickPullEmptyText = QP_CLIP_EMPTY_TEXT; quickPullEmptyHint = QP_CLIP_EMPTY_HINT
+                    quickPullHint = QP_DEFAULT_HINT
+                }
+                // QP_SPECS.emoji: `items:()=>EMOJI` — the native emoji picker
+                // ported EMOJI as per-category lists (item4-c's own divergence,
+                // see EmojiCatalog's class doc) rather than one flat array;
+                // flattening every literal category back into one list is the
+                // same "many emoji, no category structure" shape the JS pulls
+                // through here.
+                "emoji" -> {
+                    quickPullItems = EmojiCatalog.LITERAL_CATEGORIES.flatten()
+                    quickPullEmptyText = QP_DEFAULT_EMPTY_TEXT; quickPullEmptyHint = QP_DEFAULT_EMPTY_HINT
+                    quickPullHint = QP_DEFAULT_HINT
+                }
+                // QP_SPECS.sym: `items:()=>SYMS,max:30` — reuses the Symbols
+                // tools-tab's own (richer, category-organised) data instead of
+                // a second copy of the JS's legacy 44-glyph SYMS array; `max`
+                // doesn't carry over; it existed only to bound that array.
+                "sym" -> {
+                    quickPullItems = SymbolsData.CATEGORIES.flatMap { it.chars }
+                    quickPullEmptyText = QP_DEFAULT_EMPTY_TEXT; quickPullEmptyHint = QP_DEFAULT_EMPTY_HINT
+                    quickPullHint = QP_DEFAULT_HINT
+                }
+                "punct" -> {
+                    quickPullItems = QP_PUNCT_ITEMS
+                    quickPullEmptyText = QP_DEFAULT_EMPTY_TEXT; quickPullEmptyHint = QP_DEFAULT_EMPTY_HINT
+                    quickPullHint = QP_DEFAULT_HINT
+                }
+                // QP_SPECS.hand: items are strengths, not text — [quickPullItems]
+                // carries the DISPLAY labels (what the overlay paints, and what
+                // NativeFunctionRow counts for its own index math), while
+                // [quickPullHandValues] carries the matching raw multipliers
+                // [onTokenPullCommit] actually applies.
+                "hand" -> {
+                    quickPullHandValues = QP_HAND_VALUES
+                    quickPullItems = QP_HAND_VALUES.map { qpHandLabel(it) }
+                    quickPullEmptyText = QP_DEFAULT_EMPTY_TEXT; quickPullEmptyHint = QP_DEFAULT_EMPTY_HINT
+                    quickPullHint = QP_HAND_HINT
+                }
+                else -> return emptyList()
+            }
+            quickPullWide = token in NativeFunctionRow.QUICK_PULL_WIDE_TOKENS
+            showQuickPull()
+            quickPullOverlay.setState(
+                if (quickPullItems.isEmpty()) QuickPullMath.IDX_EMPTY else 0,
+                quickPullItems, quickPullEmptyText, quickPullEmptyHint, quickPullHint,
+                wide = quickPullWide, big = quickPullWide
+            )
+            return quickPullItems
+        }
+
+        override fun onTokenPullStep(token: String, index: Int) {
+            if (token !in NativeFunctionRow.QUICK_PULL_TOKENS) return
+            quickPullOverlay.setState(
+                index, quickPullItems, quickPullEmptyText, quickPullEmptyHint, quickPullHint,
+                wide = quickPullWide, big = quickPullWide
+            )
+            listener?.onFeedback("suggest")
+        }
+
+        override fun onTokenPullCommit(token: String, index: Int) {
+            when (token) {
+                // Mirrors keyboard.html's `qpInsert`→`bridge.commitText` via the
+                // SAME foreign-text-commit path NativeEditOverlay's own
+                // Recent-clips row already uses (onClipPaste→onEditPasteClip) —
+                // P8.1 foreign text, never onChar/authored. keyboard.html routes
+                // clips/emoji/sym/punct through this ONE shared `qpInsert`, so
+                // all four share this one branch here too.
+                "clip", "emoji", "sym", "punct" -> {
+                    quickPullItems.getOrNull(index)?.let {
+                        listener?.onEditPasteClip(it)
+                        listener?.onFeedback("action")
+                    }
+                }
+                // QP_SPECS.hand's own commit: `v=>setOneHand(v,CFG.oneHandSide)`
+                // — [applyOneHand] is that same call natively (persists via
+                // [NativeKeyboardListener.onOneHandChanged] and relayouts).
+                "hand" -> {
+                    quickPullHandValues.getOrNull(index)?.let { mult ->
+                        listener?.onFeedback("action")
+                        applyOneHand(mult, oneHandSide)
+                    }
+                }
+            }
+            hideQuickPull()
+        }
+
+        override fun onTokenPullCancel(token: String) {
+            hideQuickPull()
+        }
     }
 
     override fun onAttachedToWindow() {
@@ -3391,11 +4061,16 @@ class NativeKeyboardView @JvmOverloads constructor(
         functionRow.listener = functionRowListener
         functionRow.onRowSwipe = { dir -> handleOneHandSwipe(dir) }
         trackpad.listener = trackpadListener
+        // item9 — same listener object as [trackpad]; see [NativeJoystick]'s
+        // own class doc for why it needs no bespoke interface.
+        joystick.listener = trackpadListener
         functionRow.padView = trackpad
         editOverlay.listener = editOverlayListener
         editOverlay.visibility = View.GONE
+        quickPullOverlay.visibility = View.GONE
         addView(functionRow)
         addView(editOverlay)
+        addView(quickPullOverlay)
 
         // Sane defaults even if a caller never pushes prefs; the host re-applies
         // them on every build and every field focus.

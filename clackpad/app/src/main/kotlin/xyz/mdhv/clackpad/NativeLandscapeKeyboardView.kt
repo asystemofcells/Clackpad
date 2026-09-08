@@ -177,6 +177,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val STRIP_BORDER = Color.argb(20, 255, 255, 255)
         /** `.lport-modetog`/`.lport-alt{background:...,#13131c}`. */
         const val CHIP_BG = 0xFF13131C.toInt()
+        /** item5-x2 twin of [NativeKeyboardView.PROOFREAD_GLYPH_W] — local
+         *  copy, house rules forbid editing that file to share it. */
+        const val PROOFREAD_GLYPH_W = 40f
+        /** item5-x2 twin of [NativeKeyboardView.SUGG_PAD_X] as used to pad
+         *  [proofreadRect] — same reasoning as [PROOFREAD_GLYPH_W] above. */
+        const val PROOFREAD_PAD_X = 22f
         val MODETOG_BORDER = Color.argb(26, 255, 255, 255)
         val ALT_BORDER = Color.argb(31, 255, 255, 255)
         /** `.lport-clickbox{background:...,#0d0d15;border:1px solid rgba(255,255,255,.08)}`. */
@@ -333,6 +339,38 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private val smartChipRects = arrayOfNulls<RectF>(3)
     private var pressedSmartChip = -1
 
+    /** item5-x2 twin — see [NativeKeyboardView.showProofreadChip]'s own doc
+     *  for what decides this on the host side; landport tracks none of it
+     *  itself either. Ported so rotating to landscape doesn't silently drop
+     *  the "Local proofreading" ✓ chip [HorizKeebService.refreshProofreadChip]
+     *  already drives on the portrait board. */
+    private var showProofreadChip = false
+    /** typing-6/item's twin — same DOWN-side "was this box the one actually
+     *  pressed" tracking [pressedSmartChip]/[pressedSugg] already use, added
+     *  here (portrait's own [NativeKeyboardView] has NO such tracking for
+     *  its proofread chip — that view's `onStripDown` never checks
+     *  `proofreadRect()` at all, so its outer `onTouchEvent`'s ACTION_UP
+     *  gate — which only calls `onStripUp` when one of ITS OWN pressed
+     *  flags is truthy — can never be satisfied by a tap landing SOLELY on
+     *  that chip, e.g. proofread available with an otherwise-empty strip).
+     *  keyboard.html's own chip is a plain DOM element with its own click
+     *  handler — always tappable regardless of what else is on the ribbon —
+     *  so this field exists to give landport's port the CORRECT behaviour
+     *  per the house rule (grep keyboard.html when in doubt), rather than
+     *  reproducing portrait's narrower one. See [onStripDown]/[onStripUp]. */
+    private var pressedProofread = false
+    /** item6-h twin — see [NativeKeyboardView.primaryChip]'s own doc: same
+     *  full-width "Complete" chip, same host wiring
+     *  ([HorizKeebService.refreshCompleteChip]) driving both boards now. */
+    private var primaryChip: String? = null
+    /** item6-h twin — see [NativeKeyboardView.pressedPrimaryChip]'s own doc.
+     *  Unlike [pressedProofread] above, portrait's own tracking here is
+     *  already correct to copy: [primaryChipRect] spans the WHOLE strip
+     *  whenever [primaryChip] is set, so any DOWN landing anywhere in
+     *  [LandportGeometry.stripRect] always arms it — there is no "missed"
+     *  sub-region the way the proofread chip's narrow trailing box has. */
+    private var pressedPrimaryChip = false
+
     // ── glide typing — the landport twin of NativeKeyboardView's own
     // stage3/item C block (keyboard.html's touchstart/touchmove/touchend,
     // ~14780-14865). Gated on [glideEnabled] (swipe_across=="glide"); only
@@ -382,6 +420,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private var autocap = true
     private var longPressMs = 400
     private var suggSizeVal = 1f
+    /** item16-g7 — `tp_click_mode`: ""|"mouse" (default, plain click via
+     *  [onCursorClick]) | "shortcuts" (Left/Right Click buttons send
+     *  copy/paste via [onCursorClickShortcut] instead) — see that listener
+     *  method's own doc. */
+    private var tpClickMode = ""
 
     // ── skin + geometry ─────────────────────────────────────────────────
     private var theme = SkinTheme()
@@ -413,6 +456,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val g = geometry.modeTogRect
         return RectF(g.x * scale, g.y * scale, g.right * scale, g.bottom * scale)
     }
+    /** item16-g7 regression seam — same convention as [modeTogRectPxForTest]:
+     *  the Left/Right Click buttons' pixel-space rects, for driving a real
+     *  touch at their centre rather than hand-computing [LandportGeometry]'s
+     *  own layout math. */
+    internal fun clickLeftRectPxForTest(): RectF {
+        val g = geometry.clickLeftRect
+        return RectF(g.x * scale, g.y * scale, g.right * scale, g.bottom * scale)
+    }
+    internal fun clickRightRectPxForTest(): RectF {
+        val g = geometry.clickRightRect
+        return RectF(g.x * scale, g.y * scale, g.right * scale, g.bottom * scale)
+    }
     /** landport-glide-dies-on-first-off-key-sample regression seam — the
      *  pixel-space suggestion strip rect, same convention as
      *  [modeTogRectPxForTest]: lets a glide test drive a real touch sample
@@ -426,6 +481,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  the same seam-by-convention as [scaleForTest]/[modeTogRectPxForTest]
      *  above, rather than simulating real key taps this test doesn't need. */
     internal fun commitForTest(ch: String, breaksWord: Boolean) { commit(ch, breaksWord) }
+    /** item5 — same seam-by-convention as [NativeKeyboardView.shiftStateForTest]:
+     *  [shiftOn] itself, so a test can assert auto-cap armed/disarmed
+     *  correctly without simulating a real key press. */
+    internal val shiftOnForTest: Boolean get() = shiftOn
 
     /** item3-k: same seam-by-convention as [commitForTest] above — drives
      *  [isKeyPressed] (via [pointerKeys]) directly so
@@ -487,6 +546,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private val suggPriPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    }
+    /** item5-x2 twin of [NativeKeyboardView.proofreadPaint] — same glyph
+     *  weight/size as the ✓ chip's portrait twin; coloured with this board's
+     *  own [SkinTokens.DIM] token (matching [suggPaint]/[drawSmartChip]'s
+     *  non-primary text here) rather than portrait's own hard-coded hex,
+     *  same "local skin token, not a copied literal" convention every other
+     *  landport colour in this file already follows. */
+    private val proofreadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = 34f
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        color = SkinTokens.DIM
     }
     // ── mounted child: the pad/orb (see the class doc's KNOWN GAPS) ───────
     private val trackpad = NativeTrackpad(context)
@@ -556,10 +627,25 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val landLayout = (p.getString("land_layout", "console") ?: "console").let { if (it == "linear") "linear" else "console" }
         val landSplit = p.getFloat("land_split", 1.0f).coerceIn(0.7f, 1.3f)
         val portCursor = (p.getString("port_cursor", "pad") ?: "pad")
+        // item16-g7 — see [tpClickMode]'s own field doc.
+        tpClickMode = p.getString("tp_click_mode", "") ?: ""
+        // item85 — same pref, same default/fallback rule as
+        // [NativeKeyboardView.applyPrefs]'s own `keyH` read (PortraitGeometryInput.keyH);
+        // this is the fix for "Key Height silently does nothing in landscape"
+        // (docs/REMAINING.md's P4.2 follow-up) — see [LandportInput.keyH]'s own doc.
+        val keyH = p.getFloat("key_h", 1.2f).let { if (it > 0f) it else 1.2f }
 
+        // Phase 4 gap fix — mirrors keyboard.html's landscapeLetterRows():
+        // 'staggered' and 'ortho' are both unaffected (landport's split-canvas
+        // clusters are a fixed 10/9/7 hardware shape regardless of geometry —
+        // see KbConfig.flattenCustomGridForLandscape's own doc), so only
+        // 'custom' ever swaps this out, and only when the grid validates.
+        val landscapeRows = if (KbConfig.layoutGeometry(p) == "custom") {
+            KbConfig.flattenCustomGridForLandscape(KbConfig.customGridRows(p))
+        } else null
         input = LandportInput(
             landLayout = landLayout, landSplit = landSplit, portCursor = portCursor,
-            rows = KeyLayouts.forName(layoutName).rows().toList(),
+            rows = landscapeRows ?: KeyLayouts.forName(layoutName).rows().toList(), keyH = keyH,
         )
 
         // `mkLPKey`'s landport pad never carries the portrait pad's edit-mode
@@ -604,11 +690,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         trackpad.landportCaptionSizePx = 24f * scale
     }
 
-    fun onFieldStart() {
+    /** item5 — [realBefore] is the REAL text before the cursor (host-supplied,
+     *  "" in a private/unreadable field); see [NativeKeyboardView.onFieldStart]'s
+     *  own doc for why blindly assuming a blank field is wrong for a reused
+     *  field with existing text. [tail] seeds from it and [shiftOn] is then
+     *  derived by [autoCapFromTail] exactly as if that text had just been
+     *  typed, instead of always arming on (or leaving stale) at field start. */
+    fun onFieldStart(realBefore: String = "") {
         prefix = ""
-        tail = ""
+        tail = realBefore.takeLast(TAIL_MAX)
         suggestions = emptyList()
-        shiftOn = autocap
+        shiftOn = false
+        autoCapFromTail()
         stopDelRepeat()
         pointerKeys.clear()
         ctrlArmed = false
@@ -671,10 +764,32 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     fun smartChip(): SmartActionDetector.Match? = smartChip
 
+    /** item5-x2 twin — see [NativeKeyboardView.setProofreadAvailable]'s own
+     *  doc for what decides this on the host side. */
+    fun setProofreadAvailable(show: Boolean) {
+        if (showProofreadChip == show) return
+        showProofreadChip = show
+        invalidate()
+    }
+
+    /** item6-h twin — see [NativeKeyboardView.setPrimaryChip]'s own doc. */
+    fun setPrimaryChip(text: String?) {
+        if (primaryChip == text) return
+        primaryChip = text
+        invalidate()
+    }
+
+    /** item6-h twin — see [NativeKeyboardView.hasPrimaryChip]'s own doc: the
+     *  host reads this to keep the Complete chip and the ✓ proofread chip
+     *  from ever being offered at once, on THIS board too. */
+    fun hasPrimaryChip(): Boolean = primaryChip != null
+
     /** typing-1/item A — see [NativeKeyboardView.setWordState]'s own doc. */
     fun setWordState(prefix: String, tail: String) {
         this.prefix = prefix
         this.tail = tail.takeLast(TAIL_MAX)
+        // migration/auto-translate — see [NativeKeyboardListener.onTypingBoundary]'s own doc.
+        listener?.onTypingBoundary(this.tail)
         autoCapFromTail()
         listener?.onPrefixChanged(prefix)
         invalidate()
@@ -709,7 +824,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val w = MeasureSpec.getSize(widthMeasureSpec)
         if (w <= 0) { setMeasuredDimension(w, 0); return }
         updateGeometry(w)
-        val h = Math.round(LandportLayout.LKH * scale)
+        // item85 — was `LandportLayout.LKH` (a fixed 390), which ignored
+        // [LandportInput.keyH] entirely; `geometry.kbh` is the real,
+        // keyH-scaled height `updateGeometry` just computed above.
+        val h = Math.round(geometry.kbh * scale)
         setMeasuredDimension(w, h)
         geometry.trackpad?.let { tp ->
             val side = Math.round(tp.rest.w * scale).coerceAtLeast(1)
@@ -842,6 +960,30 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun smartChipAt(xd: Float, yd: Float): Int {
         for (i in smartChipRects.indices) if (smartChipRects[i]?.contains(xd, yd) == true) return i
         return -1
+    }
+
+    /** item5-x2 twin of [NativeKeyboardView.proofreadRect] — the ✓ chip's
+     *  hit/draw box, a fixed-width zone at the trailing (right) end of
+     *  [LandportGeometry.stripRect] (landport has no `suggH`/`kbw` of its
+     *  own to key off — see that geometry's class doc), deliberately not
+     *  folded into [updateSuggestionLayout]'s centred flex-wrap for the same
+     *  reason as portrait's own doc gives: a 4th, always-present item would
+     *  shift every suggestion's position whenever the chip toggles on/off. */
+    private fun proofreadRect(): RectF? {
+        if (!showProofreadChip) return null
+        val strip = geometry.stripRect
+        val w = 2 * PROOFREAD_PAD_X + PROOFREAD_GLYPH_W
+        return RectF(strip.right - w, strip.y, strip.right, strip.bottom)
+    }
+
+    /** item6-h twin of [NativeKeyboardView.primaryChipRect] — the Complete
+     *  chip's hit/draw box, the WHOLE strip (unlike [proofreadRect]'s small
+     *  trailing zone) since [drawPrimaryChip] fills it entirely. `null` when
+     *  [primaryChip] isn't set. */
+    private fun primaryChipRect(): RectF? {
+        if (primaryChip == null) return null
+        val strip = geometry.stripRect
+        return RectF(strip.x, strip.y, strip.right, strip.bottom)
     }
 
     /** Lays [suggestions] out centred, left-to-right, inside [LandportGeometry.stripRect]
@@ -1067,6 +1209,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         canvas.scale(scale, scale)
         drawModetogAndClusters(canvas, g)
         drawSuggestionStrip(canvas, g)
+        // item5-x2 — unconditional, same "draws over whatever the strip just
+        // painted" z-order as portrait's own onDraw call site; [proofreadRect]
+        // itself returns null whenever there is nothing to show.
+        drawProofreadChip(canvas)
         canvas.restore()
     }
 
@@ -1505,6 +1651,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         pendingChoice?.let { c -> drawPendingChoice(canvas, c); return }
         glideAlternatives?.let { drawGlideAlternatives(canvas); return }
         smartChip?.let { drawSmartChip(canvas); return }
+        // item6-h — below pendingChoice/glideAlternatives/smartChip, ahead
+        // of ordinary suggestions, same priority order as portrait's own
+        // [NativeKeyboardView.drawSuggestionStrip].
+        primaryChip?.let { text -> drawPrimaryChip(canvas, rect, text); return }
         if (suggestions.isEmpty() || suggRects.isEmpty()) return
         for (i in suggRects.indices) {
             val word = suggestions.getOrNull(i) ?: continue
@@ -1537,6 +1687,34 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val fm = p.fontMetrics
         val y = r.centerY() - (fm.ascent + fm.descent) / 2f
         canvas.drawText(text, centeredTextX(r.centerX(), p), y, p)
+    }
+
+    /** item6-h twin of [NativeKeyboardView.drawPrimaryChip] — a full-strip
+     *  accent chip that REPLACES every ordinary suggestion, same theme
+     *  colour the primary suggestion item itself takes
+     *  ([drawSuggestionStrip]'s own `theme.glowColor` use). [rect] is the
+     *  SAME rounded rect [drawSuggestionStrip] already painted as the
+     *  strip's own background/fade-mask just above this call — re-filling
+     *  it (rather than drawing a second shape) keeps this chip's tap target
+     *  ([primaryChipRect]) and its drawn box identical. */
+    private fun drawPrimaryChip(canvas: Canvas, rect: RectF, text: String) {
+        fillPaint.shader = null
+        fillPaint.color = theme.glowColor or (0xFF shl 24)
+        canvas.drawRoundRect(rect, 16f, 16f, fillPaint)
+        suggPriPaint.textSize = 48f * suggSizeVal
+        suggPriPaint.color = Color.WHITE
+        suggPriPaint.alpha = 255
+        drawCentered(canvas, text, rect, suggPriPaint)
+    }
+
+    /** item5-x2 twin of [NativeKeyboardView.drawProofreadChip] — draws the ✓
+     *  into [proofreadRect]'s box, unconditionally (that rect itself returns
+     *  null when there is nothing to show). Called from [onDraw] right after
+     *  [drawSuggestionStrip], same "always on top of whatever the strip drew"
+     *  z-order as portrait's own call site. */
+    private fun drawProofreadChip(canvas: Canvas) {
+        val box = proofreadRect() ?: return
+        drawCentered(canvas, "✓", box, proofreadPaint)
     }
 
     /** See this function's own call site doc on [drawCentered] — same
@@ -1643,8 +1821,19 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 val g = geometry
                 if (inRect(g.ctrlRect, xd, yd)) { onCtrlTap(); return true }
                 if (inRect(g.altRect, xd, yd)) { onAltTap(); return true }
-                if (inRect(g.clickLeftRect, xd, yd)) { listener?.onFeedback("key"); listener?.onCursorClick(false); return true }
-                if (inRect(g.clickRightRect, xd, yd)) { listener?.onFeedback("key"); listener?.onCursorClick(true); return true }
+                if (inRect(g.clickLeftRect, xd, yd)) {
+                    listener?.onFeedback("key")
+                    // item16-g7 — see [NativeKeyboardListener.onCursorClickShortcut]'s
+                    // own doc: "shortcuts" replaces the plain click with copy/paste,
+                    // never both.
+                    if (tpClickMode == "shortcuts") listener?.onCursorClickShortcut(false) else listener?.onCursorClick(false)
+                    return true
+                }
+                if (inRect(g.clickRightRect, xd, yd)) {
+                    listener?.onFeedback("key")
+                    if (tpClickMode == "shortcuts") listener?.onCursorClickShortcut(true) else listener?.onCursorClick(true)
+                    return true
+                }
                 if (inRect(g.modeTogRect, xd, yd)) {
                     // item9-x2: don't fire prev/next on DOWN any more -- a
                     // HOLD opens the tools panel instead; a plain tap (UP
@@ -1734,6 +1923,15 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
                     if (smartChipAt(xd, yd) != pressedSmartChip) { pressedSmartChip = -1; changed = true }
                 }
+                // item5-x2 — [pressedProofread]'s own field doc: unlike
+                // [pressedPrimaryChip] below (which covers the WHOLE strip
+                // and so can never drift off it), the ✓ chip's box is a
+                // small trailing zone, so a drag-off-then-release must
+                // cancel it the same way pressedSmartChip/pressedSugg do.
+                if (pressedProofread && event.pointerCount > 0) {
+                    val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
+                    if (proofreadRect()?.contains(xd, yd) != true) { pressedProofread = false; changed = true }
+                }
                 if (changed) invalidate()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
@@ -1752,7 +1950,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                     modeTogPendingDir = null
                     return true
                 }
-                if ((pressedSugg >= 0 || pressedPendingChoice >= 0 || pressedGlideAlt >= 0 || pressedSmartChip >= 0) &&
+                if ((pressedSugg >= 0 || pressedPendingChoice >= 0 || pressedGlideAlt >= 0 || pressedSmartChip >= 0 ||
+                        pressedPrimaryChip || pressedProofread) &&
                     event.actionMasked == MotionEvent.ACTION_UP
                 ) onStripUp(uxd, uyd)
                 // Landscape typing parity — deliberateness gate + decode
@@ -1781,6 +1980,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 pressedPendingChoice = -1
                 pressedGlideAlt = -1
                 pressedSmartChip = -1
+                pressedPrimaryChip = false
+                pressedProofread = false
                 // Landscape typing parity — a cancelled touch must drop the
                 // path/visited-keys/trail outright, matching
                 // NativeKeyboardView's own ACTION_CANCEL glide reset.
@@ -1810,6 +2011,14 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             if (ci >= 0) { pressedSmartChip = ci; invalidate() }
             return
         }
+        // item6-h — checked next, same priority as portrait's own
+        // [NativeKeyboardView.onStripDown]: [primaryChipRect] spans the
+        // whole strip whenever [primaryChip] is set.
+        if (primaryChipRect()?.contains(xd, yd) == true) { pressedPrimaryChip = true; invalidate(); return }
+        // item5-x2 — see [pressedProofread]'s own field doc for why this
+        // DOWN-side check exists here at all (portrait's own onStripDown has
+        // no equivalent).
+        if (proofreadRect()?.contains(xd, yd) == true) { pressedProofread = true; invalidate(); return }
         val si = suggAt(xd, yd)
         if (si >= 0 && suggestions.getOrNull(si) != null) { pressedSugg = si; invalidate() }
     }
@@ -1850,19 +2059,48 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             invalidate()
             return
         }
+        // item6-h — checked first, same reasoning as portrait's own
+        // [NativeKeyboardView.onStripUp]: the Complete chip fills the whole
+        // strip, so any tap landing here while it shows is the chip, never
+        // a suggestion/proofread tap.
+        if (pressedPrimaryChip) {
+            pressedPrimaryChip = false
+            primaryChipRect()?.let { box ->
+                if (box.contains(xd, yd)) { listener?.onFeedback("suggest"); listener?.onPrimaryChipTap(); return }
+            }
+        }
+        if (pressedProofread) {
+            pressedProofread = false
+            proofreadRect()?.let { box ->
+                if (box.contains(xd, yd)) { listener?.onFeedback("suggest"); listener?.onProofread(); return }
+            }
+        }
         val si = suggAt(xd, yd)
         val word = if (si >= 0 && si == pressedSugg) suggestions.getOrNull(si) else null
         pressedSugg = -1
-        if (word != null) {
-            listener?.onFeedback("suggest")
-            listener?.onSuggestionPicked(word, prefix)
-            prefix = ""
-            tail = " "
-            shiftOn = false
-            listener?.onPrefixChanged("")
-        }
+        if (word != null) acceptSuggestion(word)
         invalidate()
     }
+
+    /** item5 — see [NativeKeyboardView.acceptSuggestion]'s own doc: rebuild
+     *  [tail] to end in the word actually committed, then re-derive
+     *  [shiftOn] from it, instead of a hardcoded " "/false that discarded
+     *  the accepted word and always cleared shift. Pulled out of
+     *  [onStripUp] so [acceptSuggestionForTest] can drive the exact same
+     *  path a real tap does. */
+    private fun acceptSuggestion(word: String) {
+        listener?.onFeedback("suggest")
+        listener?.onSuggestionPicked(word, prefix)
+        tail = (tail.dropLast(prefix.length) + word + " ").takeLast(TAIL_MAX)
+        prefix = ""
+        // migration/auto-translate — see [NativeKeyboardListener.onTypingBoundary]'s own doc.
+        listener?.onTypingBoundary(tail)
+        autoCapFromTail()
+        listener?.onPrefixChanged("")
+    }
+
+    /** TEST-ONLY: same seam-by-convention as [commitForTest]. */
+    internal fun acceptSuggestionForTest(word: String) = acceptSuggestion(word)
 
     private fun onCtrlTap() {
         ctrlArmed = !ctrlArmed; altArmed = false
@@ -2096,6 +2334,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 // autocorrects or learns the word Enter just closed.
                 if (prefix.isNotEmpty()) listener?.onWordFinalised(prefix, "\n")
                 prefix = ""; tail = "\n"
+                // migration/auto-translate — see [NativeKeyboardListener.onTypingBoundary]'s own doc.
+                listener?.onTypingBoundary(tail)
                 autoCapFromTail()
                 listener?.onPrefixChanged("")
             }
@@ -2157,6 +2397,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             // any future autocorrect-on-word-boundary feature silently
             // portrait-only with no error anywhere.
             if (prefix.isNotEmpty()) { listener?.onWordFinalised(prefix, ch); prefix = ""; listener?.onPrefixChanged("") }
+            // migration/auto-translate — see [NativeKeyboardListener.onTypingBoundary]'s own doc.
+            listener?.onTypingBoundary(tail)
             autoCapFromTail()
         } else {
             prefix = WordPrefixRules.append(prefix, ch)
@@ -2178,12 +2420,15 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         if (tail.isNotEmpty()) tail = tail.dropLast(1)
     }
 
-    /** keyboard.html's lone-"i" fix (NativeKeyboardView.fixLoneI, copied). */
+    /** keyboard.html's lone-"i" fix (NativeKeyboardView.fixLoneI, copied).
+     *  item2 — ONE atomic host call via [NativeKeyboardListener.onFixLoneI],
+     *  not a separate onBackspace()+onChar("I") pair; see that method's own
+     *  doc for why. */
     private fun fixLoneI() {
         if (!autocap || prefix != "i") return
-        listener?.onBackspace()
-        listener?.onChar("I")
+        listener?.onFixLoneI()
         if (tail.isNotEmpty()) tail = tail.dropLast(1) + "I"
+        prefix = "I"
     }
 
     /** [WordPrefixRules.sentenceStartArmed]'s tail rule — same as

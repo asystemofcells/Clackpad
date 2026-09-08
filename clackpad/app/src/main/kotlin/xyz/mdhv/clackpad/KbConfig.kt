@@ -27,6 +27,20 @@ object KbConfig {
     fun dictLandingFx(p: SharedPreferences): String =
         (p.getString("dict_landing_fx", "matrix") ?: "matrix").let { if (it in DICT_LANDING_FX) it else "matrix" }
 
+    /** The four quick-pull reveal styles that actually have CSS/paint code
+     *  (`.cpqg.fx-*` in keyboard.html, [NativeQuickPullOverlay] on native) —
+     *  any other/unknown stored value degrades to the colourway-aware default
+     *  rather than an invisible reveal. Extracted here (was previously only
+     *  inlined per-call-site in [buildPreviewJson]/HorizKeebService's own
+     *  buildConfigJson) so [NativeQuickPullOverlay] reads the SAME default/
+     *  clamp instead of a third copy of this rule. */
+    fun quickPullFx(p: SharedPreferences): String {
+        val cw = (p.getString("colorway", "black") ?: "black")
+        val default = when (cw) { "black" -> "smoke"; "silver" -> "fog"; else -> "glow" }
+        return (p.getString("quick_pull_fx", default) ?: default)
+            .let { if (it == "fog" || it == "glow" || it == "smoke" || it == "material") it else "fog" }
+    }
+
     /** The letter keys' hold-for-alt-symbol threshold ("longpress_ms",
      *  SettingsActivity's "Long-press hold (ms)" slider, clamped 150-1200ms) —
      *  the SAME timing [NativeKeyboardView] uses for its own long-press
@@ -34,6 +48,30 @@ object KbConfig {
      *  function-row token like 'tools' fires on the same schedule a letter
      *  key's alt-symbol would. */
     fun longPressMs(p: SharedPreferences): Int = p.getInt("longpress_ms", 400).coerceIn(150, 1200)
+
+    /** Glyph colour effects (SettingsActivity's "Glyph effect"/"Alt glyph effect"
+     *  pickers, primary_effect/alt_effect) — keyboard.html's html.pe-* / ae-*
+     *  classes (assets/keyboard.html ~588-617, CFG.primaryEffect/altEffect).
+     *  Any other stored value clamps to "none" (no effect), same convention
+     *  as every other picker in this file. */
+    val GLYPH_EFFECTS = setOf("none", "glow", "gradient", "shimmer", "shift")
+
+    fun primaryEffect(p: SharedPreferences): String =
+        (p.getString("primary_effect", "none") ?: "none").let { if (it in GLYPH_EFFECTS) it else "none" }
+
+    fun altEffect(p: SharedPreferences): String =
+        (p.getString("alt_effect", "none") ?: "none").let { if (it in GLYPH_EFFECTS) it else "none" }
+
+    /** Quick alt-glyph gesture (SettingsActivity's "Alt glyph gesture" picker,
+     *  alt_gesture) — keyboard.html's CFG.altGesture (assets/keyboard.html
+     *  :4431, consumed by altGestureFire() at :9142). "hold" (default) is a
+     *  long dwell; "doubletap"/"swipe" are release-time gestures; "off" never
+     *  fires the corner symbol at all (typing it requires the tools-panel/
+     *  symbol layer instead). Any other stored value clamps to "hold". */
+    val ALT_GESTURES = setOf("hold", "doubletap", "swipe", "off")
+
+    fun altGesture(p: SharedPreferences): String =
+        (p.getString("alt_gesture", "hold") ?: "hold").let { if (it in ALT_GESTURES) it else "hold" }
 
     /** Keycap shapes the picker offers and the keyboard actually renders. Any other
      *  stored value (legacy jellybean/blocky) clamps to soft. Shared by the preview
@@ -155,14 +193,52 @@ object KbConfig {
      * validation itself is delegated to validateCustomGrid() above.
      */
     fun customGridJson(p: SharedPreferences): String {
+        val rows = customGridRows(p)
+        return org.json.JSONArray(rows as List<Any>).toString()
+    }
+
+    /**
+     * The Kotlin-native twin of [customGridJson] — the SAME validated rows,
+     * as a plain List<String> instead of a JSON string, for
+     * [NativeKeyboardView]/[NativeLandscapeKeyboardView] to build the actual
+     * on-screen "custom" geometry from (keyboard.html's activeCustomGrid()
+     * equivalent — see that function's own comment). Returns an empty list
+     * on a blank pref, invalid JSON, or a grid validateCustomGrid() rejects,
+     * so a caller can treat "empty" as "fall back to staggered" uniformly,
+     * exactly like activeGeometry() falling through to GEOMETRY_STAGGERED.
+     */
+    fun customGridRows(p: SharedPreferences): List<String> {
         val raw = p.getString("custom_grid", "") ?: ""
-        if (raw.isBlank()) return "[]"
+        if (raw.isBlank()) return emptyList()
         return runCatching {
             val arr = org.json.JSONArray(raw)
             val rows = (0 until arr.length()).map { arr.optString(it, "") }
             val (ok, _) = validateCustomGrid(rows)
-            if (!ok) "[]" else org.json.JSONArray(rows as List<Any>).toString()
-        }.getOrDefault("[]")
+            if (!ok) emptyList() else rows
+        }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Landscape's own mirror of keyboard.html's landscapeLetterRows() for the
+     * 'custom' geometry (~keyboard.html:4041-4049): landport's split-canvas
+     * letter clusters are a FIXED 10/9/7 hardware shape that never flexes to
+     * a custom grid's own row/column shape (see that JS function's own
+     * comment) — all it guarantees is that the grid's 26 letters, in the
+     * grid's own row-major reading order, land on that same fixed shape.
+     * [rows] must already be a VALID custom grid (see [validateCustomGrid]) —
+     * pass the result of [customGridRows] here, which only ever returns a
+     * validated grid or an empty list. Returns null when [rows] is empty or
+     * fails validation, so the caller can fall back to the active character
+     * layout exactly like [customGridRows] returning empty already means
+     * "no custom grid in effect".
+     */
+    fun flattenCustomGridForLandscape(rows: List<String>): List<List<String>>? {
+        if (rows.isEmpty()) return null
+        val (ok, _) = validateCustomGrid(rows)
+        if (!ok) return null
+        val flat = rows.joinToString("").filter { it != ' ' }.map { it.toString() }
+        if (flat.size != 26) return null
+        return listOf(flat.subList(0, 10), flat.subList(10, 19), flat.subList(19, 26))
     }
 
     /**

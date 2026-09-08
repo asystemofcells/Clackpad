@@ -219,6 +219,12 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         iconRes: Int? = null,
         shiftLegendOn: Boolean = false,
         extraColorFilter: ColorFilter? = null,
+        // item16-g6 — the fx animation clock ([BoardClock.nowMs]/the test
+        // override), needed only by the "shimmer"/"shift" glyph effects
+        // (drawStandardLegend). Defaulted so every pre-existing call site
+        // (landscape, tests) keeps compiling untouched; those effects simply
+        // render at their t=0 frame wherever nowMs is never threaded through.
+        nowMs: Long = 0L,
     ) {
         val style = effectiveStyle(kind)
         val w = r.width()
@@ -262,7 +268,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             glyphLayerPaint.colorFilter = brightnessFilter(elementDim(style, kind))
             canvas.saveLayer(-p, -p, w + p, h + p, glyphLayerPaint)
         } else -1
-        drawGlyphOrIcon(canvas, style, kind, w, h, right, col, legend, alt, iconRes, pressed, shiftLegendOn)
+        drawGlyphOrIcon(canvas, style, kind, w, h, right, col, legend, alt, iconRes, pressed, shiftLegendOn, nowMs)
         if (glyphLayer >= 0) canvas.restoreToCount(glyphLayer)
         if (layer >= 0) canvas.restoreToCount(layer)
         canvas.restore()
@@ -1290,6 +1296,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
     private fun drawGlyphOrIcon(
         canvas: Canvas, style: String, kind: CapKind, w: Float, h: Float, right: Boolean, col: Int?,
         legend: String?, alt: String?, iconRes: Int?, pressed: Boolean, @Suppress("UNUSED_PARAMETER") shiftLegendOn: Boolean,
+        nowMs: Long,
     ) {
         val blank = theme.legendStyle == "blank"
         val braille = theme.legendStyle == "braille"
@@ -1324,16 +1331,22 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         val displayLegend = if (braille) brailleFor(legend) else legend
 
         when (style) {
+            // candy/jelly/stone each declare their OWN legend-colour CSS rule
+            // (`.cpkb.candy .cpk.letterkey span:not(.cpka)` etc.) at HIGHER
+            // specificity than `html.pe-*/.ae-* .cpk span`/`.cpk .cpka` — see
+            // [paintGlyphWithEffect]'s own doc — so in the real WebView engine
+            // primaryEffect/altEffect are ALREADY inert for these three
+            // styles; not wiring them here matches keyboard.html exactly.
             "candy" -> drawCandyLegend(canvas, w, h, displayLegend, alt, kind, braille, stealth)
             "jelly" -> drawJellyLegend(canvas, w, h, displayLegend, alt, col, kind, braille, stealth)
             "stone" -> drawStoneLegend(canvas, w, h, displayLegend, alt, right, pressed)
-            else -> drawStandardLegend(canvas, style, kind, w, h, right, displayLegend, alt, braille, stealth)
+            else -> drawStandardLegend(canvas, style, kind, w, h, right, displayLegend, alt, braille, stealth, nowMs)
         }
     }
 
     private fun drawStandardLegend(
         canvas: Canvas, style: String, kind: CapKind, w: Float, h: Float, right: Boolean,
-        legend: String, alt: String?, braille: Boolean, stealth: Boolean,
+        legend: String, alt: String?, braille: Boolean, stealth: Boolean, nowMs: Long,
     ) {
         // .cpk span (576) base metrics; sharp/angled/jellybean/blocky override transform
         // only for LETTER keys (see effectiveStyle — non-letter kinds never reach those
@@ -1349,11 +1362,14 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
 
         legendPaint.textSize = if (braille) 42f else if (kind == CapKind.NUMBER) 80f else if (kind == CapKind.PUNC) 58f else 63f
         legendPaint.typeface = GLYPH_TYPEFACE
-        val (color, a) = if (stealth && kind == CapKind.LETTER) SkinTokens.hex("#5c5c5c") to .9f
+        // [data-legend=stealth] .cpk.letterkey span:not(.cpka) is (0,0,4,1) —
+        // higher than html.pe-* .cpk span's (0,0,2,2) — so stealth's flat
+        // grey wins the cascade over any primaryEffect for LETTER keys; "none"
+        // here reproduces that (see [paintGlyphWithEffect]'s own doc).
+        val stealthLetter = stealth && kind == CapKind.LETTER
+        val (color, a) = if (stealthLetter) SkinTokens.hex("#5c5c5c") to .9f
         else theme.glyphColor to (Color.alpha(theme.glyphColor) / 255f * theme.glyphAlpha)
-        legendPaint.color = color
-        legendPaint.alpha = (255 * a).roundToInt().coerceIn(0, 255)
-        legendPaint.setShadowLayer(3f * scale, 0f, 2f, SkinTokens.rgba(0, 0, 0, .92f))
+        val alphaByte = (255 * a).roundToInt().coerceIn(0, 255)
 
         // Round 5/B: a CSS `transform: translateX(N%)` percentage resolves against
         // the TRANSFORMED ELEMENT'S OWN border-box width (its `transform-box`
@@ -1365,22 +1381,142 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         // (font mismatch dwarfed it), but now the single biggest legend-score miss
         // on every offsetPct!=0 style (soft/angled/holo).
         val textW = legendPaint.measureText(legend)
-        canvas.drawText(legend, w / 2f + textW * offsetPct, centeredBaselineY(h, legendPaint), legendPaint)
-        legendPaint.setShadowLayer(0f, 0f, 0f, 0)
+        val tx = w / 2f + textW * offsetPct
+        val ty = centeredBaselineY(h, legendPaint)
+        paintGlyphWithEffect(
+            canvas, tx, ty, legend, legendPaint,
+            flatColor = color, accentColor = theme.glowColor, gradientFrom = color, gradientSpan = 1.15f,
+            alphaByte = alphaByte, effect = if (stealthLetter) "none" else theme.primaryEffect, nowMs = nowMs,
+            shadowRadius = 3f * scale, shadowDy = 2f, shadowColor = SkinTokens.rgba(0, 0, 0, .92f),
+        )
 
         if (!alt.isNullOrEmpty() && kind == CapKind.LETTER) {
             // item3-g(2): `[data-legend=braille] .cpk span{font-size:42px}` (specificity
             // 0,2,1) beats `.cpk .cpka{font-size:30px}` (0,2,0) — the ALT-corner glyph is
             // ALSO 42px under braille, not the generic 30px.
             altPaint.textSize = if (braille) 42f else 30f
-            altPaint.color = theme.altColor ?: theme.glowColor
-            altPaint.alpha = (255 * .82f).roundToInt()
-            altPaint.setShadowLayer(2f * scale, 0f, 1f, SkinTokens.rgba(0, 0, 0, .8f))
+            val altAccent = theme.altColor ?: theme.glowColor
             val ax = if (right) 13f + altPaint.measureText(alt) / 2f else w - 13f - altPaint.measureText(alt) / 2f
             // `.cpk .cpka{top:9px;...font-size:30px;line-height:1}` (582-583).
-            canvas.drawText(alt, ax, topBaselineY(9f, altPaint.textSize, altPaint), altPaint)
-            altPaint.setShadowLayer(0f, 0f, 0f, 0)
+            val ay = topBaselineY(9f, altPaint.textSize, altPaint)
+            paintGlyphWithEffect(
+                canvas, ax, ay, alt, altPaint,
+                flatColor = altAccent, accentColor = altAccent, gradientFrom = Color.WHITE, gradientSpan = 1.20f,
+                alphaByte = (255 * .82f).roundToInt(), effect = theme.altEffect, nowMs = nowMs,
+                shadowRadius = 2f * scale, shadowDy = 1f, shadowColor = SkinTokens.rgba(0, 0, 0, .8f),
+            )
         }
+    }
+
+    /**
+     * CFG.primaryEffect/CFG.altEffect ('none'|'glow'|'gradient'|'shimmer'|
+     * 'shift') as Paint operations, for [drawStandardLegend]'s two glyphs
+     * (the main legend and the alt corner symbol) — Canvas has no CSS class
+     * cascade, so this is the direct port of keyboard.html's html.pe-* / ae-*
+     * rules (assets/keyboard.html ~588-617):
+     *
+     *  - "glow": CSS stacks THREE `text-shadow` layers (two glow radii in
+     *    [accentColor] plus the ordinary dark engrave). [android.graphics.Paint]
+     *    supports only one active shadow layer at a time, so this draws the
+     *    glyph TWICE — once with a wide blurred shadow in [accentColor] (the
+     *    halo bleeds past the second pass's edges), once more on top with the
+     *    caller's own ordinary drop-shadow — the closest two-pass
+     *    approximation of that stack.
+     *  - "gradient"/"shimmer": CSS clips a `linear-gradient` to the glyph's
+     *    own text (`background-clip:text`) and explicitly drops the drop-
+     *    shadow first (keyboard.html's own comment: a shadow under a
+     *    transparent-fill clipped gradient paints as a solid dark blur).
+     *    [android.graphics.LinearGradient] shaders reproduce the clipped-fill
+     *    look directly; "shimmer" additionally sweeps the gradient sideways
+     *    over a 3.4s period (CSS's `gshimmer` keyframe), keyed off [nowMs].
+     *  - "shift": CSS re-colours the glyph to the accent and hue-rotates it
+     *    over a 6s loop (`ghue`); the ordinary drop-shadow is untouched (CSS
+     *    never clears it for this class). [hueRotate] does the per-frame HSV
+     *    rotation.
+     *
+     * [gradientFrom]/[gradientSpan] differ between the two call sites because
+     * their CSS rules do: the main legend's gradient runs
+     * [flatColor]→[accentColor] over 115% of the line box (pe-gradient), the
+     * alt corner's runs white→[accentColor] over 120% (ae-gradient) — for the
+     * alt corner [flatColor]==[accentColor] already (both are
+     * `theme.altColor ?: theme.glowColor`, matching `var(--altglyph,var(--v))`),
+     * so passing them separately here just keeps the one function honest
+     * about which CSS rule it is reproducing instead of baking in an
+     * assumption that only happens to hold for one of the two callers.
+     */
+    private fun paintGlyphWithEffect(
+        canvas: Canvas, x: Float, y: Float, text: String, paint: Paint,
+        flatColor: Int, accentColor: Int, gradientFrom: Int, gradientSpan: Float,
+        alphaByte: Int, effect: String, nowMs: Long,
+        shadowRadius: Float, shadowDy: Float, shadowColor: Int,
+    ) {
+        paint.shader = null
+        when (effect) {
+            "glow" -> {
+                paint.color = flatColor
+                paint.alpha = alphaByte
+                paint.setShadowLayer(9f * scale, 0f, 0f, accentColor)
+                canvas.drawText(text, x, y, paint)
+                paint.setShadowLayer(shadowRadius, 0f, shadowDy, shadowColor)
+                canvas.drawText(text, x, y, paint)
+            }
+            "gradient" -> {
+                val fm = paint.fontMetrics
+                val top = y + fm.ascent
+                val lineH = fm.descent - fm.ascent
+                paint.shader = LinearGradient(0f, top, 0f, top + lineH * gradientSpan, gradientFrom, accentColor, Shader.TileMode.CLAMP)
+                paint.color = Color.WHITE
+                paint.alpha = alphaByte
+                canvas.drawText(text, x, y, paint)
+                paint.shader = null
+            }
+            "shimmer" -> {
+                val textW = maxOf(1f, paint.measureText(text))
+                val band = textW * 2.2f
+                val period = 3400f
+                val t = (nowMs % period.toLong()).toFloat() / period
+                val left = x - textW / 2f
+                // CSS sweeps `background-position` 220% -> -220% (right to
+                // left) linearly over the period; `startX` walks the same way.
+                val startX = left + textW - t * (band + textW)
+                paint.shader = LinearGradient(
+                    startX, 0f, startX + band, 0f,
+                    intArrayOf(gradientFrom, Color.WHITE, gradientFrom),
+                    floatArrayOf(0.38f, 0.50f, 0.62f),
+                    Shader.TileMode.CLAMP,
+                )
+                paint.color = Color.WHITE
+                paint.alpha = alphaByte
+                canvas.drawText(text, x, y, paint)
+                paint.shader = null
+            }
+            "shift" -> {
+                paint.color = hueRotate(accentColor, nowMs)
+                paint.alpha = alphaByte
+                paint.setShadowLayer(shadowRadius, 0f, shadowDy, shadowColor)
+                canvas.drawText(text, x, y, paint)
+            }
+            else -> {
+                paint.color = flatColor
+                paint.alpha = alphaByte
+                paint.setShadowLayer(shadowRadius, 0f, shadowDy, shadowColor)
+                canvas.drawText(text, x, y, paint)
+            }
+        }
+        paint.clearShadowLayer()
+    }
+
+    /** CSS `filter:hue-rotate(360deg)` over a 6s linear loop (`ghue` keyframe,
+     *  keyboard.html ~590), applied to a single colour rather than a whole
+     *  rendered layer: rotate [color]'s own hue by the current phase angle,
+     *  keeping its saturation/value/alpha. */
+    private fun hueRotate(color: Int, nowMs: Long): Int {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(color, hsv)
+        val periodMs = 6000L
+        val deg = (nowMs % periodMs).toFloat() / periodMs * 360f
+        hsv[0] = (hsv[0] + deg) % 360f
+        return (Color.alpha(color) shl 24) or (0x00FFFFFF and Color.HSVToColor(hsv))
     }
 
     private fun drawCandyLegend(canvas: Canvas, w: Float, h: Float, legend: String, alt: String?, kind: CapKind, braille: Boolean, stealth: Boolean) {

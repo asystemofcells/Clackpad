@@ -25,6 +25,16 @@ data class SkinTheme(
     val glyphColor: Int = 0xFFF2F2F2.toInt(),   // --glyph default #f2f2f2
     val glyphAlpha: Float = 1f,                 // --glyph-a
     val altColor: Int? = null,                  // per-user override of the alt-glyph colour, if set
+    // CFG.primaryEffect/CFG.altEffect — 'none'|'glow'|'gradient'|'shimmer'|'shift'
+    // (assets/keyboard.html's html.pe-*/ae-* classes, ~588-617). See
+    // [KeycapPainter.paintGlyphWithEffect]'s own doc for why only the
+    // generic/default keycap styles (soft/sharp/angled/jellybean/blocky/holo)
+    // actually show these — candy/jelly/stone each win the real CSS cascade
+    // with their own higher-specificity legend-colour rule regardless of
+    // these classes, so leaving THEM unaffected here matches keyboard.html,
+    // it is not a gap.
+    val primaryEffect: String = "none",
+    val altEffect: String = "none",
     val glowColor: Int = 0xFF8E7BFF.toInt(),    // --v default #8E7BFF (caps-lock LED / accent glow)
     val modTint: Boolean = false,               // CFG.modTint
     val iconGlow: Boolean = true,                // CFG.iconGlow (html.icon-glow)

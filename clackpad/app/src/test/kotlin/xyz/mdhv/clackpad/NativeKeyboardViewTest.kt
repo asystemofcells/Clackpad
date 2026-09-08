@@ -2,12 +2,20 @@ package xyz.mdhv.clackpad
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 
 /**
  * Behavioural (non-render) coverage for [NativeKeyboardView]'s [commit]-path
@@ -16,17 +24,45 @@ import org.robolectric.annotation.Config
  * landport twin. This file is currently just the autospacecomma-not-ported
  * regression; portrait's own commit() otherwise has no behavioural JVM
  * coverage (only the gated skin-parity render tests exercise it visually).
+ *
+ * item3/item6/item14 — `qualifiers = "w1637dp-h3000dp-mdpi"` matches
+ * [NativeKeyboardViewRenderTest]'s own device profile: a real touch-dispatch
+ * test needs [NativeKeyboardView.relayout]'s `scale` to come out to exactly 1
+ * (a tall-enough screen that the ~58%-of-height board-shrink clamp in
+ * `updateGeometry` never kicks in — Robolectric's own default test device is
+ * short enough that it otherwise does, silently breaking the "screen-px ==
+ * DESIGN units" assumption every touch-driven test below relies on).
+ * `@GraphicsMode(NATIVE)` is the same fix [NativeEditOverlayTest] already
+ * needed for the same reason (see that class's own doc): Robolectric's
+ * LEGACY paint shadow doesn't implement real text measurement, which would
+ * make [NativeKeyboardView.suggestionCenterXForTest]'s centring assertions
+ * below pass or fail for the wrong reason.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w1637dp-h3000dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NativeKeyboardViewTest {
 
     private class RecordingListener : NativeKeyboardListener {
         val chars = mutableListOf<String>()
+        var backspaces = 0
+        var fixLoneICalls = 0
+        val finalisedWords = mutableListOf<Pair<String, String>>()
+        val suggestionsPicked = mutableListOf<Pair<String, String>>()
+        // item3/item3b/item3c — records every real glide commit, so a test
+        // can tell a stray alt-char timer fire apart from a genuine decode.
+        val glides = mutableListOf<List<String>>()
         override fun onChar(ch: String) { chars.add(ch) }
-        override fun onBackspace() {}
+        override fun onBackspace() { backspaces++ }
+        // item2/item15 — overridden (rather than left on the interface's
+        // default onBackspace()+onChar("I") composition) so a test can tell
+        // the correction went through this ONE atomic call, never through
+        // [onChar] or [onBackspace] individually — see this class's own
+        // regression test below.
+        override fun onFixLoneI() { fixLoneICalls++ }
         override fun onEnter() {}
-        override fun onSuggestionPicked(word: String, replacing: String) {}
+        override fun onSuggestionPicked(word: String, replacing: String) { suggestionsPicked.add(word to replacing) }
+        override fun onWordFinalised(word: String, breaker: String) { finalisedWords.add(word to breaker) }
         override fun onPrefixChanged(prefix: String) {}
         override fun onFeedback(type: String) {}
         override fun onCursorMove(dx: Int, dy: Int) {}
@@ -46,17 +82,51 @@ class NativeKeyboardViewTest {
         override fun onGesture(action: String) {}
         override fun onGestureContinuous(action: String, dir: Int) {}
         override fun onOneHandChanged(mult: Int, side: String) {}
+        override fun onGlide(visited: List<String>, path: List<GlidePoint>, centers: Map<Char, GlidePoint>, keyWidth: Double, capsOn: Boolean) {
+            glides.add(visited)
+        }
     }
 
-    private fun buildView(): Pair<NativeKeyboardView, RecordingListener> {
+    /** [configurePrefs] lets a test override a default pref (e.g. disabling
+     *  glide) before the view reads it — most callers don't need it. */
+    private fun buildView(configurePrefs: (SharedPreferences.Editor) -> Unit = {}): Pair<NativeKeyboardView, RecordingListener> {
         val context = RuntimeEnvironment.getApplication()
         val prefs: SharedPreferences = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
-        prefs.edit().clear().apply()
+        val editor = prefs.edit().clear()
+        configurePrefs(editor)
+        editor.apply()
         val view = NativeKeyboardView(context)
         view.applyPrefs(prefs)
         val listener = RecordingListener()
         view.listener = listener
         return view to listener
+    }
+
+    /** item3/item3b/item3c — a real [MotionEvent] sequence needs the view's
+     *  own key rects ([NativeKeyboardView.rebuildKeys], gated on `width > 0`
+     *  — see [NativeKeyboardView.relayout]'s own doc), which [buildView]
+     *  alone never triggers. 1637px matches the fixed KBW design canvas
+     *  ([PortraitLayout.KBW]), so `scale` comes out to exactly 1 and
+     *  `xOffset` to 0 (same setup [NativeKeyboardViewRenderTest]'s own
+     *  scrolled-drag capture relies on) — real screen-px MotionEvent
+     *  coordinates then equal this view's DESIGN units directly, so a test
+     *  can target [NativeKeyboardView.letterKeyRectForTest]'s rects with no
+     *  extra conversion. */
+    private fun layoutView(view: View, widthPx: Int = 1637) {
+        val widthSpec = View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY)
+        val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        view.measure(widthSpec, heightSpec)
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+    }
+
+    private fun down(view: View, x: Float, y: Float, t: Long) {
+        view.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
+    }
+    private fun move(view: View, x: Float, y: Float, t: Long) {
+        view.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_MOVE, x, y, 0))
+    }
+    private fun up(view: View, x: Float, y: Float, t: Long) {
+        view.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_UP, x, y, 0))
     }
 
     /** autospacecomma-not-ported: keyboard.html's autoSpaceComma (:9088-9092)
@@ -87,5 +157,482 @@ class NativeKeyboardViewTest {
         view.commitForTest(",", breaksWord = true)
 
         assertEquals(listOf(",", " ", ",", " "), listener.chars)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // item2/item15 — fixLoneI as ONE atomic host call, never a separate
+    // onBackspace()+onChar("I") pair (the old shape that let the very next
+    // keystroke's own edit interleave with it on the real host).
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** A lone "i" closed by a space must go through [NativeKeyboardListener.
+     *  onFixLoneI] exactly once — never through [NativeKeyboardListener.onChar]
+     *  (which would mean the "I" itself, on the real host, could still race
+     *  the very next character's own commit) and never through a bare
+     *  [NativeKeyboardListener.onBackspace] call either. The word mirror
+     *  ([onWordFinalised]'s own [word] argument) must also report the
+     *  corrected "I", not the stale lowercase "i". */
+    @Test
+    fun `a lone i closed by space is fixed via one atomic onFixLoneI call`() {
+        val (view, listener) = buildView()
+        view.commitForTest("i", breaksWord = false)
+        view.commitForTest(" ", breaksWord = true)
+
+        assertEquals(1, listener.fixLoneICalls)
+        assertEquals(0, listener.backspaces)
+        // Only the literal keystrokes go through onChar — "I" is never one of
+        // them, since the correction is [onFixLoneI]'s job now, not onChar's.
+        assertEquals(listOf("i", " "), listener.chars)
+        assertEquals(listOf("I" to " "), listener.finalisedWords)
+    }
+
+    /** Same fix, closed by punctuation instead of a space — every breaksWord
+     *  call site must route through the same atomic path. */
+    @Test
+    fun `a lone i closed by punctuation is also fixed atomically`() {
+        val (view, listener) = buildView()
+        view.commitForTest("i", breaksWord = false)
+        view.commitForTest(".", breaksWord = true)
+
+        assertEquals(1, listener.fixLoneICalls)
+        assertEquals(listOf("I" to "."), listener.finalisedWords)
+    }
+
+    /** A word that merely CONTAINS "i" (not a lone "i" word) must never
+     *  trigger the correction — the existing `prefix != "i"` guard, pinned
+     *  so a future change to the new atomic call site can't accidentally
+     *  widen it. */
+    @Test
+    fun `a word longer than a lone i is never corrected`() {
+        val (view, listener) = buildView()
+        "hi".forEach { view.commitForTest(it.toString(), breaksWord = false) }
+        view.commitForTest(" ", breaksWord = true)
+
+        assertEquals(0, listener.fixLoneICalls)
+        assertEquals(listOf("hi" to " "), listener.finalisedWords)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // item5 — field-focus auto-cap must resync from the REAL field content,
+    // not always assume a blank/sentence-start field.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** A genuinely blank field (or one whose content can't be read — a
+     *  password box, or the default no-arg call) must keep today's
+     *  arm-on-blank default. */
+    @Test
+    fun `field start with no real content arms shift on, same as before`() {
+        val (view, _) = buildView()
+        view.onFieldStart()
+
+        assertTrue(view.shiftArmedForTest)
+    }
+
+    /** A field reused with existing text ending a sentence must still arm
+     *  shift ON — mirrors keyboard.html's own `resetForNewField()` resync. */
+    @Test
+    fun `field start with real content ending a sentence arms shift on`() {
+        val (view, _) = buildView()
+        view.onFieldStart("Hello there. ")
+
+        assertTrue(view.shiftArmedForTest)
+    }
+
+    /** item5's actual regression: a field reused with the cursor mid-sentence
+     *  (resuming a draft, tapping back into an existing comment) must NOT be
+     *  treated as blank and auto-capitalised. */
+    @Test
+    fun `field start with real content mid-sentence leaves shift off`() {
+        val (view, _) = buildView()
+        view.onFieldStart("Hello wor")
+
+        assertFalse(view.shiftArmedForTest)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // item5 — suggestion-accept must rebuild the tail/shift mirrors from the
+    // REAL accepted word, not a hardcoded " "/SHIFT_OFF that discarded it.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** Accepting a suggestion that does NOT end a sentence must leave shift
+     *  off and must commit "$word " (the actual accepted word), matching
+     *  what [NativeKeyboardListener.onSuggestionPicked] tells the host to
+     *  commit verbatim. */
+    @Test
+    fun `accepting a suggestion mid-sentence leaves shift off and reports the real word`() {
+        val (view, listener) = buildView()
+        "wor".forEach { view.commitForTest(it.toString(), breaksWord = false) }
+        view.acceptSuggestionForTest("world")
+
+        assertEquals(listOf("world" to "wor"), listener.suggestionsPicked)
+        assertFalse(view.shiftArmedForTest)
+    }
+
+    /** Accepting a suggestion that itself completes a sentence-ending word
+     *  must arm shift ON for the NEXT word, exactly like typing it out by
+     *  hand followed by ". " would (autoCapFromTail derives this from the
+     *  rebuilt tail, not a hardcoded false). */
+    @Test
+    fun `accepting a suggestion then typing a period arms shift for the next sentence`() {
+        val (view, _) = buildView()
+        "et".forEach { view.commitForTest(it.toString(), breaksWord = false) }
+        view.acceptSuggestionForTest("etc")
+        view.commitForTest(".", breaksWord = true)
+        view.commitForTest(" ", breaksWord = true)
+
+        assertTrue(view.shiftArmedForTest)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // item3/item3b/item3c — glide typing: a stray alt-char timer firing
+    // mid-glide, glide capture leaking into the symbol layer, and a failed
+    // glide attempt typing whatever key the finger happened to release over.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** item3 — the realistic shape of the bug: the alt-hold timer, re-armed
+     *  on the SECOND key of a glide after the finger slides off the first,
+     *  must not fire once the stroke has visibly become a real glide (2+
+     *  distinct letter keys visited — this class's own equivalent of
+     *  keyboard.html's `glideActive`, keyboard.html:14797). Before this
+     *  guard, a glide whose finger crossed into 'w' within [longPressMs] of
+     *  landing on 'q' would still see the re-armed timer fire on 'w' and
+     *  inject its alt digit "2" into the field mid-swipe, on top of
+     *  whatever the glide itself later committed at release.
+     *
+     *  NOTE on coverage: this guard reads [glideVisited] AT FIRE TIME, so it
+     *  only helps once a second key has actually been crossed before the
+     *  pending timer runs — exactly the case exercised here. A stroke that
+     *  holds dead still on the FIRST key for the entire [longPressMs] window
+     *  (zero movement at all until after the timer already fired) is a
+     *  narrower race this one-line, targeted fix does not close — doing so
+     *  would mean restructuring every hold-timer in this class to defer its
+     *  effect to release time like keyboard.html's held/altArm-then-fire()
+     *  does, which is out of scope here (see the investigation's own
+     *  openQuestions). */
+    @Test
+    fun `a glide that has visited 2+ keys suppresses the alt-hold timer instead of typing a stray character`() {
+        val (view, listener) = buildView()
+        layoutView(view)
+        val q = view.letterKeyRectForTest('q')!!
+        val w = view.letterKeyRectForTest('w')!!
+        val e = view.letterKeyRectForTest('e')!!
+        val t0 = 1_000L
+        down(view, q.centerX(), q.centerY(), t0)
+        // Cross into 'w' almost immediately — well before longPressMs — so
+        // the hold timer re-arms on 'w' with glideVisited already ["q","w"].
+        move(view, w.left + 2f, w.centerY(), t0 + 20)
+        // Advance real + Robolectric time past the (re-armed) hold threshold.
+        SystemClock.setCurrentTimeMillis(t0 + 20 + 500)
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+        // Finish the stroke as a real, deliberate glide (3 keys) and release.
+        move(view, e.centerX(), e.centerY(), t0 + 540)
+        up(view, e.centerX(), e.centerY(), t0 + 560)
+
+        assertTrue("expected a real glide commit, got none", listener.glides.isNotEmpty())
+        assertFalse("'w's alt digit must never be typed mid-glide", listener.chars.contains("2"))
+        assertFalse("'q's alt digit must never be typed mid-glide", listener.chars.contains("1"))
+    }
+
+    /** item3's own regression guard: a plain long press that never leaves
+     *  the starting key's bounds (a real tap-and-hold, not a glide) must
+     *  keep working exactly as before this fix — [glideVisited] never
+     *  reaches 2, so the guard never trips and the alt digit still types at
+     *  [longPressMs]. Pins [NativeKeyboardView.armHolds]/[NativeKeyboardView.
+     *  altFor] untouched, per the fix's own "do not touch" scope. */
+    @Test
+    fun `a stationary long press on one key still types its alt character`() {
+        val (view, listener) = buildView()
+        layoutView(view)
+        val q = view.letterKeyRectForTest('q')!!
+        val t0 = 1_000L
+        down(view, q.centerX(), q.centerY(), t0)
+        SystemClock.setCurrentTimeMillis(t0 + 500)
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+        up(view, q.centerX(), q.centerY(), t0 + 500)
+
+        assertTrue("expected 'q's alt digit \"1\" to type on a stationary hold", listener.chars.contains("1"))
+    }
+
+    /** The fixSpec's own second regression case: with glide disabled
+     *  outright, [NativeKeyboardView] never arms `glidePointerId` at all (it
+     *  stays -1 for the whole gesture), so the guard's `id == glidePointerId`
+     *  check is always false regardless of how many keys are crossed — the
+     *  alt digit must still type exactly as it did before this fix existed. */
+    @Test
+    fun `with glide disabled a long press still types its alt character even after crossing keys`() {
+        val (view, listener) = buildView { it.putString("swipe_across", "off") }
+        layoutView(view)
+        val q = view.letterKeyRectForTest('q')!!
+        val w = view.letterKeyRectForTest('w')!!
+        val t0 = 1_000L
+        down(view, q.centerX(), q.centerY(), t0)
+        move(view, w.centerX(), w.centerY(), t0 + 20)
+        SystemClock.setCurrentTimeMillis(t0 + 20 + 500)
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+        up(view, w.centerX(), w.centerY(), t0 + 20 + 500)
+
+        assertTrue("expected 'w's alt digit \"2\" to type", listener.chars.contains("2"))
+        assertTrue(listener.glides.isEmpty())
+    }
+
+    /** item3b — the symbol/number layer reuses the SAME [PortraitKeyPlan.
+     *  Kind.LETTER] slots (only the glyph repaints — [PortraitKeyPlan.plan]
+     *  never conditions `Kind` on which `rows` it was given), so a drag
+     *  across it must never arm the glide: doing so would let it try to
+     *  spell an English word out of digit/symbol taps instead of doing
+     *  nothing, exactly like keyboard.html's own `keyMode==='letters'` gate
+     *  on glide capture (keyboard.html:14784). */
+    @Test
+    fun `gliding across the symbol layer never arms a glide`() {
+        val (view, listener) = buildView()
+        layoutView(view)
+        // Grab row1's first two slot rects while still in letters mode — the
+        // physical grid position is identical in both modes; only the glyph
+        // painted on top (and [NativeKeyboardView] baseChar's label) changes.
+        val slot0 = view.letterKeyRectForTest('q')!!
+        val slot1 = view.letterKeyRectForTest('w')!!
+        view.setSymLayerForTest(true)
+        val t0 = 1_000L
+        down(view, slot0.centerX(), slot0.centerY(), t0)
+        move(view, slot1.centerX(), slot1.centerY(), t0 + 20)
+        up(view, slot1.centerX(), slot1.centerY(), t0 + 40)
+
+        assertTrue("a symbol-layer drag must never decode a glide", listener.glides.isEmpty())
+    }
+
+    /** item3c — a short 2-key glide that fails [NativeKeyboardView]'s OWN
+     *  release-time deliberateness gate (too little travel, exactly 2 keys
+     *  visited — below both `len>=keyW*0.9` and `visited.size>=3`) must type
+     *  NOTHING on release, matching keyboard.html's touchend (the ordinary
+     *  tap path is only ever reached once `glideActive` reads false,
+     *  :10237) — not whatever key the finger happens to be released over. */
+    @Test
+    fun `a short two-key glide that fails the deliberateness gate types nothing`() {
+        val (view, listener) = buildView()
+        layoutView(view)
+        val q = view.letterKeyRectForTest('q')!!
+        val w = view.letterKeyRectForTest('w')!!
+        val t0 = 1_000L
+        down(view, q.centerX(), q.centerY(), t0)
+        // Barely cross into 'w' — just past its left edge, nowhere near a
+        // full key-width of travel, and only 2 keys visited total.
+        move(view, w.left + 2f, q.centerY(), t0 + 20)
+        up(view, w.left + 2f, q.centerY(), t0 + 40)
+
+        assertTrue("no glide should have been decoded", listener.glides.isEmpty())
+        assertTrue("no ordinary key tap should have fired either", listener.chars.isEmpty())
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // item6/item14 — the suggestion strip: centring the primary candidate
+    // (and giving it real room to drag both ways) once content overflows,
+    // plus the new [typed-word-verbatim, best-suggestion, ...] arrangement.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** item14 — the user's own as-typed word is prepended ahead of the real
+     *  best suggestion, and [NativeKeyboardView.primarySuggIndexForTest]
+     *  tracks the REAL best suggestion (index 1), not the verbatim word at
+     *  index 0. Combined with item6's padding fix, that index must land at
+     *  true physical centre — [NativeKeyboardView.suggestionCenterXForTest]
+     *  reads the exact same (scroll-adjusted) coordinate space [suggAt]'s
+     *  own hit-testing uses. */
+    @Test
+    fun `the typed word is prepended verbatim and the real best suggestion centers`() {
+        val (view, _) = buildView()
+        "the".forEach { view.commitForTest(it.toString(), breaksWord = false) }
+        view.setSuggestions(listOf("there", "then", "these"))
+
+        assertEquals(listOf("the", "there", "then", "these"), view.suggestionsForTest)
+        assertEquals(1, view.primarySuggIndexForTest)
+        val center = view.suggestionCenterXForTest(1)!!
+        assertTrue(
+            "expected 'there' centred at ~${PortraitLayout.KBW / 2f}, got $center",
+            kotlin.math.abs(center - PortraitLayout.KBW / 2f) < 1f
+        )
+    }
+
+    /** Showing the identical word twice, adjacent, would be redundant — the
+     *  fixSpec's own resolved openQuestion: when the top suggestion already
+     *  IS the typed word (case-insensitively), skip the prepend and treat
+     *  index 0 as the primary, same as before item14. */
+    @Test
+    fun `a top suggestion matching the typed word is not duplicated`() {
+        val (view, _) = buildView()
+        "the".forEach { view.commitForTest(it.toString(), breaksWord = false) }
+        view.setSuggestions(listOf("the", "then"))
+
+        assertEquals(listOf("the", "then"), view.suggestionsForTest)
+        assertEquals(0, view.primarySuggIndexForTest)
+    }
+
+    /** An unmatched word (no completions at all) still shows the user's own
+     *  typed word, alone, as the primary — never an empty strip. */
+    @Test
+    fun `a typed word with no completions shows the verbatim word alone`() {
+        val (view, _) = buildView()
+        "xyz".forEach { view.commitForTest(it.toString(), breaksWord = false) }
+        view.setSuggestions(emptyList())
+
+        assertEquals(listOf("xyz"), view.suggestionsForTest)
+        assertEquals(0, view.primarySuggIndexForTest)
+    }
+
+    /** The REST state (nothing typed yet) has no typed word to show — the
+     *  starter list must pass through unchanged, primary at index 0 exactly
+     *  like before item14. */
+    @Test
+    fun `the REST state never prepends a verbatim entry`() {
+        val (view, _) = buildView()
+        view.setSuggestions(listOf("i", "the", "a"))
+
+        assertEquals(listOf("i", "the", "a"), view.suggestionsForTest)
+        assertEquals(0, view.primarySuggIndexForTest)
+    }
+
+    /** item6's own regression: before the [updateSuggestionLayout] padding
+     *  fix, the primary candidate was ALWAYS pinned at [stripDragRangeForTest]'s
+     *  own upper bound (0f) — `primaryCenter` (near the very start of the
+     *  unpadded content) demanded a large POSITIVE shift to reach true
+     *  centre, which the clamp always capped at 0 — instead of landing at
+     *  true physical centre. This is the exact repro from the
+     *  investigation's own render capture (12 candidates, "the" first). */
+    @Test
+    fun `the primary suggestion centers instead of pinning at the strip's edge with many candidates`() {
+        val (view, _) = buildView()
+        view.setSuggestions(
+            listOf("the", "there", "then", "these", "those", "them", "their", "they", "think", "thing", "things", "though")
+        )
+
+        assertTrue("expected content to overflow the board (the actual bug only shows once it does)",
+            view.stripDragRangeForTest.start < view.stripDragRangeForTest.endInclusive)
+        val center = view.suggestionCenterXForTest(view.primarySuggIndexForTest)!!
+        assertTrue(
+            "expected the primary candidate centred at ~${PortraitLayout.KBW / 2f}, got $center " +
+                "(rest was pinned at the drag range's own upper bound ${view.stripDragRangeForTest.endInclusive} before the fix)",
+            kotlin.math.abs(center - PortraitLayout.KBW / 2f) < 1f
+        )
+    }
+
+    /** Before item6's fix, rest was already pinned at the drag range's upper
+     *  bound (0f), so dragging RIGHT from rest was a complete no-op (already
+     *  clamped there) — only leftward drags ever moved anything. */
+    @Test
+    fun `the suggestion strip can now be dragged rightward from rest, not just leftward`() {
+        val (view, _) = buildView()
+        layoutView(view)
+        view.setSuggestions(
+            listOf("the", "there", "then", "these", "those", "them", "their", "they", "think", "thing", "things", "though")
+        )
+        val restScroll = view.stripScrollXForTest
+
+        val t0 = 1_000L
+        down(view, 800f, 20f, t0)
+        move(view, 1000f, 20f, t0 + 50)
+        up(view, 1000f, 20f, t0 + 60)
+
+        assertTrue("a rightward drag from rest must move the strip", view.stripScrollXForTest > restScroll)
+    }
+
+    /** The already-working direction, pinned as a regression guard now that
+     *  the layout math changed underneath it. */
+    @Test
+    fun `the suggestion strip can still be dragged leftward to reveal later candidates`() {
+        val (view, _) = buildView()
+        layoutView(view)
+        view.setSuggestions(
+            listOf("the", "there", "then", "these", "those", "them", "their", "they", "think", "thing", "things", "though")
+        )
+        val restScroll = view.stripScrollXForTest
+
+        val t0 = 1_000L
+        down(view, 800f, 20f, t0)
+        move(view, 400f, 20f, t0 + 50)
+        up(view, 400f, 20f, t0 + 60)
+
+        assertTrue("a leftward drag must move the strip further left", view.stripScrollXForTest < restScroll)
+    }
+
+    /** item14's own hit-testing requirement: tapping the position the strip
+     *  now visually centres (the reordered primary — the real best
+     *  suggestion after the verbatim typed word, not whatever used to sit at
+     *  index 0) must select THAT candidate. [suggAt]/[onStripUp] are
+     *  index-based against the SAME (reordered) [suggestions] array
+     *  [setSuggestions] actually built, so there is no separate display-order
+     *  mapping to fall out of sync with. */
+    @Test
+    fun `tapping the visually-centered primary suggestion selects the actual best candidate`() {
+        val (view, listener) = buildView()
+        layoutView(view)
+        "the".forEach { view.commitForTest(it.toString(), breaksWord = false) }
+        view.setSuggestions(listOf("there", "then", "these"))
+
+        assertEquals(listOf("the", "there", "then", "these"), view.suggestionsForTest)
+        assertEquals(1, view.primarySuggIndexForTest)
+
+        val cx = view.suggestionCenterXForTest(view.primarySuggIndexForTest)!!
+        val t0 = 1_000L
+        down(view, cx, 20f, t0)
+        up(view, cx, 20f, t0 + 20)
+
+        assertEquals(listOf("there" to "the"), listener.suggestionsPicked)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Migration-completeness gap 3/8 — "Custom Grid Geometry" was a complete
+    // no-op on the real keyboard: NativeKeyboardView never distinguished a
+    // third geometry at all, so selecting Custom Grid in Settings silently
+    // fell back to plain staggered QWERTY. [PortraitKeyPlanTest] already
+    // pins the pure layout math this exercises; this pins the actual
+    // applyPrefs() -> rebuildKeys() wiring on the real view.
+    // ─────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `layout_geometry=custom actually replaces the letters layer, not a silent no-op`() {
+        val (staggeredView, _) = buildView()
+        layoutView(staggeredView)
+        val staggeredQ = staggeredView.letterKeyRectForTest('Q')!!
+
+        val (customView, _) = buildView {
+            it.putString("layout_geometry", "custom")
+                .putString("custom_grid", """["ABCDEFGHIJKLM","NOPQRSTUVWXYZ"]""")
+        }
+        layoutView(customView)
+        val customA = customView.letterKeyRectForTest('A')!!
+        val customN = customView.letterKeyRectForTest('N')!!
+        val customQ = customView.letterKeyRectForTest('Q')!!
+
+        // 'A' (the grid's own row0/col0 letter) lands exactly where the
+        // custom cell layout's top-left cell sits -- the SAME cell staggered
+        // QWERTY's 'Q' occupies (both are row1's leftmost physical slot on
+        // the shared col0/row1Y anchor), while 'Q' itself (grid row1, col3)
+        // has moved down into row 1's cell band -- proof the whole letters
+        // layer actually came from the grid, not from KeyLayouts.qwerty.
+        assertEquals(staggeredQ.left, customA.left, 0.5f)
+        assertEquals(staggeredQ.top, customA.top, 0.5f)
+        assertTrue(
+            "'Q' must have moved off its staggered position once a custom grid is active",
+            customQ.left != customA.left || customQ.top != customA.top,
+        )
+        // 'N' is the grid's row1/col0 letter -- directly below 'A' (same
+        // left edge, next row down), exactly the row-major cell grid the
+        // custom geometry specifies.
+        assertEquals(customA.left, customN.left, 0.5f)
+        assertTrue(customN.top >= customA.bottom - 0.5f)
+    }
+
+    @Test
+    fun `an invalid custom_grid pref falls back to plain staggered QWERTY, exactly like keyboard's activeGeometry()`() {
+        val (view, _) = buildView {
+            it.putString("layout_geometry", "custom").putString("custom_grid", "not valid json")
+        }
+        layoutView(view)
+        val q = view.letterKeyRectForTest('Q')!!
+
+        val (staggeredView, _) = buildView()
+        layoutView(staggeredView)
+        val staggeredQ = staggeredView.letterKeyRectForTest('Q')!!
+
+        assertEquals(staggeredQ.left, q.left, 0.5f)
+        assertEquals(staggeredQ.top, q.top, 0.5f)
     }
 }

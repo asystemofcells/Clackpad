@@ -10,9 +10,17 @@ package xyz.mdhv.clackpad
  * PARITY IS THE CONTRACT, same discipline as [PortraitGeometry]: every
  * formula here is the JS's, in the JS's order, with a same-line comment
  * naming the JS variable/rule it mirrors. All values are DESIGN UNITS on the
- * fixed `LW=3200` x `LKH=390` canvas — `LKH` MUST equal
- * `HorizKeebService.LANDPORT_CANVAS_H` (see that constant's own doc) and
- * `scaleLandPort()`'s own `s=fit.clientWidth/3200` — a later integration
+ * fixed `LW=3200` x `LKH=390` canvas — `LKH` is the canvas height at the
+ * NEUTRAL `keyH=1.0` baseline and MUST equal `HorizKeebService.
+ * LANDPORT_CANVAS_H` (see that constant's own doc — it feeds only the legacy
+ * `keyboard.html` WebView fallback, which still hardcodes these same row
+ * constants unscaled, so it deliberately stays pinned to the 1.0 baseline)
+ * and `scaleLandPort()`'s own `s=fit.clientWidth/3200`. The NATIVE path's
+ * actual rendered height is [LandportGeometry.kbh], which scales with
+ * [LandportInput.keyH] exactly like [PortraitGeometry]'s own row heights do
+ * (item85 — see that field's doc; this is a deliberate deviation from
+ * `keyboard.html`, which never multiplies these constants by `CFG.keyH`
+ * either — see docs/REMAINING.md's P4.2 follow-up) — a later integration
  * step multiplies every rect here by a single `scale = viewWidthPx / 3200`
  * (with NO height clamp, unlike portrait's 58%-of-screen guard) at draw time.
  *
@@ -79,6 +87,24 @@ data class LandportInput(
     /** The three letter rows (10/9/7 chars, upper-case) — `landscapeLetterRows()`'s
      *  result. [KeyLayouts.Layout.rows] already produces this exact shape. */
     val rows: List<List<String>> = KeyLayouts.forName(KeyLayouts.DEFAULT_LAYOUT).rows().toList(),
+    /** item85 fix — `CFG.keyH` ("Key Height" in Settings, pref `key_h`,
+     *  default 1.2, same read site as [PortraitGeometryInput.keyH]). Scales
+     *  ONLY the three row heights ([LandportLayout.compute]'s `R1HL`/`R2HL`/
+     *  `R3HL`), the exact same convention [PortraitLayout.compute] uses for
+     *  its own `R1H_CUR=Math.round(112*kh)` etc — fret/lip/bezel thickness
+     *  (`FRL`/`LIPL`/`BEZELL`) stay fixed, matching portrait's own `fh`/
+     *  `BEZEL`, which are never multiplied by `kh` there either. Defaults to
+     *  the NEUTRAL `1.0` (not the real pref default of `1.2`) so every
+     *  existing caller/test that omits this field keeps computing the exact
+     *  same design-unit numbers `keyboard.html`'s own literal `R1HL=108`
+     *  etc. always have — [NativeLandscapeKeyboardView.applyPrefs] is the
+     *  one call site that reads the real `key_h` pref and passes its actual
+     *  value (default 1.2) through here. Before item85 this field did not
+     *  exist at all — landscape row height silently ignored "Key Height"
+     *  (docs/REMAINING.md's P4.2 follow-up); this closes that gap for the
+     *  native path only (the legacy `keyboard.html` WebView fallback is
+     *  unchanged — see [LandportLayout.LKH]'s own doc). */
+    val keyH: Float = 1.0f,
 )
 
 /** Every rect the landport board needs to draw + hit-test, in 3200x390 design units. */
@@ -119,33 +145,56 @@ data class LandportGeometry(
 object LandportLayout {
     /** keyboard.html: `const LW=3200` (both build functions). */
     const val LW = 3200
-    /** keyboard.html: `LKH=BEZELY+BEZELL` — MUST equal
-     *  `HorizKeebService.LANDPORT_CANVAS_H`. */
+    /** keyboard.html: `LKH=BEZELY+BEZELL` — the canvas height at the neutral
+     *  `keyH=1.0` baseline, and MUST equal `HorizKeebService.
+     *  LANDPORT_CANVAS_H` (which stays pinned to this baseline — see that
+     *  constant's own doc). item85 — the REAL, keyH-scaled height for the
+     *  native path is [LandportGeometry.kbh] (from [RowGeom.lkh]), NOT this
+     *  constant; [LandportInput.keyH]'s own doc has the full story. */
     const val LKH = 390
 
     // Row geometry — IDENTICAL in both buildLandPort() and
     // buildLandPortLinear(): `LIPL=10, FRL=14, R1HL=108, R2HL=104, R3HL=108,
     // BEZELL=18`, then `LIPY=0, FR1Y=LIPY+LIPL, R1Y=FR1Y+FRL, FR2Y=R1Y+R1HL,
     // R2Y=FR2Y+FRL, FR3Y=R2Y+R2HL, R3Y=FR3Y+FRL, BEZELY=R3Y+R3HL,
-    // LKH=BEZELY+BEZELL` (==390, verified by both functions' own comments).
+    // LKH=BEZELY+BEZELL` (==390 at the neutral keyH=1.0 baseline, verified by
+    // both functions' own comments AND by LandportGeometryTest).
     private const val LIPL = 10f
     private const val FRL = 14f
-    private const val R1HL = 108f
-    private const val R2HL = 104f
-    private const val R3HL = 108f
+    private const val BASE_R1HL = 108f
+    private const val BASE_R2HL = 104f
+    private const val BASE_R3HL = 108f
     private const val BEZELL = 18f
     private const val LIPY = 0f
-    private const val FR1Y = LIPY + LIPL              // 10
-    private const val R1Y = FR1Y + FRL                // 24
-    private const val FR2Y = R1Y + R1HL               // 132
-    private const val R2Y = FR2Y + FRL                // 146
-    private const val FR3Y = R2Y + R2HL               // 250
-    private const val R3Y = FR3Y + FRL                // 264
-    private const val BEZELY = R3Y + R3HL             // 372
-    // LKH = BEZELY + BEZELL == 390, asserted by LandportGeometryTest.
 
-    fun compute(input: LandportInput): LandportGeometry =
-        if (input.landLayout == "linear") computeLinear(input) else computeConsole(input)
+    /** item85 — the [LandportInput.keyH]-scaled twin of the block of `private
+     *  const val`s this replaced (`R1HL`/`R2HL`/`R3HL`/`FR1Y`/`R1Y`/`FR2Y`/
+     *  `R2Y`/`FR3Y`/`R3Y`/`BEZELY`/`LKH`) — those could stay compile-time
+     *  constants only while nothing scaled them; now each [compute] call
+     *  gets its own instance from the real [LandportInput.keyH]. Only the
+     *  three row heights scale (`Math.round(BASE*keyH)`, exactly
+     *  [PortraitLayout.compute]'s own `Math.round(112*kh)` convention) —
+     *  [LIPL]/[FRL]/[BEZELL] stay fixed, same as portrait's `fh`/`BEZEL`. */
+    private class RowGeom(keyH: Float) {
+        val r1hl = Math.round(BASE_R1HL * keyH).toFloat()
+        val r2hl = Math.round(BASE_R2HL * keyH).toFloat()
+        val r3hl = Math.round(BASE_R3HL * keyH).toFloat()
+        val fr1Y = LIPY + LIPL
+        val r1Y = fr1Y + FRL
+        val fr2Y = r1Y + r1hl
+        val r2Y = fr2Y + FRL
+        val fr3Y = r2Y + r2hl
+        val r3Y = fr3Y + FRL
+        val bezelY = r3Y + r3hl
+        /** The real, keyH-scaled canvas height — == [LKH] (390) only at the
+         *  neutral `keyH=1.0`. This is what [LandportGeometry.kbh] carries. */
+        val lkh = Math.round(bezelY + BEZELL)
+    }
+
+    fun compute(input: LandportInput): LandportGeometry {
+        val rg = RowGeom(input.keyH)
+        return if (input.landLayout == "linear") computeLinear(input, rg) else computeConsole(input, rg)
+    }
 
     // ── shared key-row builder — buildLandPort()/buildLandPortLinear() build
     // the SAME 26-letter + bksp + enter + split-space skeleton, differing only
@@ -158,28 +207,28 @@ object LandportLayout {
 
     private fun buildKeys(
         rows: List<List<String>>,
-        lx: (Int) -> Float, rx: (Int) -> Float, keyW: Float,
+        lx: (Int) -> Float, rx: (Int) -> Float, keyW: Float, rg: RowGeom,
     ): List<LandportKey> {
         require(rows.size == 3) { "landport rows must be [r1(10), r2(9), r3(7)]" }
         val r1 = rows[0]; val r2 = rows[1]; val r3 = rows[2]
         val keys = ArrayList<LandportKey>(26 + 2 + 2)
 
         // r1.slice(0,5) / r1.slice(5) — row 1, 5 left + 5 right.
-        for (i in 0 until 5) keys.add(LandportKey(lx(i), R1Y, keyW, R1HL, LandportKey.Kind.LETTER, r1[i], R1_ALT[i], 1, i, false))
-        for (i in 0 until 5) keys.add(LandportKey(rx(i), R1Y, keyW, R1HL, LandportKey.Kind.LETTER, r1[5 + i], R1_ALT[5 + i], 1, 5 + i, true))
+        for (i in 0 until 5) keys.add(LandportKey(lx(i), rg.r1Y, keyW, rg.r1hl, LandportKey.Kind.LETTER, r1[i], R1_ALT[i], 1, i, false))
+        for (i in 0 until 5) keys.add(LandportKey(rx(i), rg.r1Y, keyW, rg.r1hl, LandportKey.Kind.LETTER, r1[5 + i], R1_ALT[5 + i], 1, 5 + i, true))
 
         // r2.slice(0,5) / r2.slice(5) (4 letters) + Bksp at rx(4).
-        for (i in 0 until 5) keys.add(LandportKey(lx(i), R2Y, keyW, R2HL, LandportKey.Kind.LETTER, r2[i], R2_ALT[i], 2, i, false))
-        for (i in 0 until 4) keys.add(LandportKey(rx(i), R2Y, keyW, R2HL, LandportKey.Kind.LETTER, r2[5 + i], R2_ALT[5 + i], 2, 5 + i, true))
-        keys.add(LandportKey(rx(4), R2Y, keyW, R2HL, LandportKey.Kind.BKSP, "", null, -1, null, true))
+        for (i in 0 until 5) keys.add(LandportKey(lx(i), rg.r2Y, keyW, rg.r2hl, LandportKey.Kind.LETTER, r2[i], R2_ALT[i], 2, i, false))
+        for (i in 0 until 4) keys.add(LandportKey(rx(i), rg.r2Y, keyW, rg.r2hl, LandportKey.Kind.LETTER, r2[5 + i], R2_ALT[5 + i], 2, 5 + i, true))
+        keys.add(LandportKey(rx(4), rg.r2Y, keyW, rg.r2hl, LandportKey.Kind.BKSP, "", null, -1, null, true))
 
         // Row3 left: 4 letters (col 0-3) + space (carries col:3).
-        for (i in 0 until 4) keys.add(LandportKey(lx(i), R3Y, keyW, R3HL, LandportKey.Kind.LETTER, r3[i], R3_LEFT_ALT[i], 3, i, false))
-        keys.add(LandportKey(lx(4), R3Y, keyW, R3HL, LandportKey.Kind.SPACE, "", null, -1, 3, false))
+        for (i in 0 until 4) keys.add(LandportKey(lx(i), rg.r3Y, keyW, rg.r3hl, LandportKey.Kind.LETTER, r3[i], R3_LEFT_ALT[i], 3, i, false))
+        keys.add(LandportKey(lx(4), rg.r3Y, keyW, rg.r3hl, LandportKey.Kind.SPACE, "", null, -1, 3, false))
         // Row3 right: space (carries col:6) + 3 letters (col 6-8) + Enter.
-        keys.add(LandportKey(rx(0), R3Y, keyW, R3HL, LandportKey.Kind.SPACE, "", null, -1, 6, true))
-        for (i in 0 until 3) keys.add(LandportKey(rx(1 + i), R3Y, keyW, R3HL, LandportKey.Kind.LETTER, r3[4 + i], R3_RIGHT_ALT[i], 3, 6 + i, true))
-        keys.add(LandportKey(rx(4), R3Y, keyW, R3HL, LandportKey.Kind.ENTER, "", null, -1, null, true))
+        keys.add(LandportKey(rx(0), rg.r3Y, keyW, rg.r3hl, LandportKey.Kind.SPACE, "", null, -1, 6, true))
+        for (i in 0 until 3) keys.add(LandportKey(rx(1 + i), rg.r3Y, keyW, rg.r3hl, LandportKey.Kind.LETTER, r3[4 + i], R3_RIGHT_ALT[i], 3, 6 + i, true))
+        keys.add(LandportKey(rx(4), rg.r3Y, keyW, rg.r3hl, LandportKey.Kind.ENTER, "", null, -1, null, true))
 
         return keys
     }
@@ -187,7 +236,7 @@ object LandportLayout {
     // ─────────────────────────────────────────────────────────────────────
     // CONSOLE — buildLandPort() ~13752
     // ─────────────────────────────────────────────────────────────────────
-    private fun computeConsole(input: LandportInput): LandportGeometry {
+    private fun computeConsole(input: LandportInput, rg: RowGeom): LandportGeometry {
         // const LW=3200, CW=Math.round(1560*Math.max(0.7,Math.min(1.3,CFG.landSplit||1.0))), HW=(LW-CW)/2;
         val split = input.landSplit.coerceIn(0.7f, 1.3f)
         val cw = Math.round(1560f * split).toFloat()
@@ -207,20 +256,20 @@ object LandportLayout {
 
         // [{x:0,w:HW},{x:RX,w:HW}] lips/bezels
         val lipRects = listOf(LRect(0f, LIPY, hw, LIPL), LRect(rx0, LIPY, hw, LIPL))
-        val bezelRects = listOf(LRect(0f, BEZELY, hw, BEZELL), LRect(rx0, BEZELY, hw, BEZELL))
+        val bezelRects = listOf(LRect(0f, rg.bezelY, hw, BEZELL), LRect(rx0, rg.bezelY, hw, BEZELL))
         // [FR1Y,FR2Y,FR3Y] x [{x:0,w:HW},{x:RX,w:HW}] — per-half row frets.
         val fretRects = ArrayList<LRect>(10)
-        for (fy in listOf(FR1Y, FR2Y, FR3Y)) {
+        for (fy in listOf(rg.fr1Y, rg.fr2Y, rg.fr3Y)) {
             fretRects.add(LRect(0f, fy, hw, FRL))
             fretRects.add(LRect(rx0, fy, hw, FRL))
         }
         // div1 at x=HW, div2 at x=RX-2, both full lip-to-bezel-bottom height, width 2 (.lport-div CSS).
-        val dividerH = BEZELY + BEZELL - LIPY
+        val dividerH = rg.bezelY + BEZELL - LIPY
         val dividerRects = listOf(LRect(hw, LIPY, 2f, dividerH), LRect(rx0 - 2f, LIPY, 2f, dividerH))
 
         // const cTop=LIPY+LIPL, cBot=BEZELY, cH=cBot-cTop;
         val cTop = LIPY + LIPL
-        val cBot = BEZELY
+        val cBot = rg.bezelY
         val cH = cBot - cTop
         val centerPanelRect = LRect(cgx, cTop, cw, cH)
         // Console's own chrome frame: 2 horizontal (top/bottom of the panel) + 2 vertical pillars.
@@ -283,10 +332,10 @@ object LandportLayout {
         val clickLeftRect = LRect(clickboxRect.x, clickboxRect.y, clickHalfW, clickboxRect.h)
         val clickRightRect = LRect(clickboxRect.x + clickHalfW, clickboxRect.y, clickboxRect.w - clickHalfW, clickboxRect.h)
 
-        val keys = buildKeys(input.rows, lx, rx, kw5)
+        val keys = buildKeys(input.rows, lx, rx, kw5, rg)
 
         return LandportGeometry(
-            kbw = LW, kbh = LKH, landLayout = "console", keys = keys,
+            kbw = LW, kbh = rg.lkh, landLayout = "console", keys = keys,
             lipRects = lipRects, bezelRects = bezelRects, fretRects = fretRects,
             dividerRects = dividerRects, centerPanelRect = centerPanelRect,
             stripRect = stripRect, trackpad = trackpad,
@@ -298,7 +347,7 @@ object LandportLayout {
     // ─────────────────────────────────────────────────────────────────────
     // LINEAR — buildLandPortLinear() ~13569
     // ─────────────────────────────────────────────────────────────────────
-    private fun computeLinear(input: LandportInput): LandportGeometry {
+    private fun computeLinear(input: LandportInput, rg: RowGeom): LandportGeometry {
         // const PAD=26, GAP=20, KGAP=10, TBW=300, SUGW=470, FRW=338;
         val pad = 26f; val gap = 20f; val kgap = 10f; val tbw = 300f; val sugw = 470f; val frw = 338f
         // const KWL=Math.floor((LW-2*PAD-4*GAP-TBW-SUGW-FRW-8*KGAP)/10);
@@ -317,17 +366,17 @@ object LandportLayout {
 
         // lip.style: left:0,width:LW — single full-width lip; same for bezel.
         val lipRects = listOf(LRect(0f, LIPY, LW.toFloat(), LIPL))
-        val bezelRects = listOf(LRect(0f, BEZELY, LW.toFloat(), BEZELL))
+        val bezelRects = listOf(LRect(0f, rg.bezelY, LW.toFloat(), BEZELL))
         // [FR1Y,FR2Y,FR3Y] x [{x:xL,w:leftW},{x:xR,w:leftW}]
         val fretRects = ArrayList<LRect>(6)
-        for (fy in listOf(FR1Y, FR2Y, FR3Y)) {
+        for (fy in listOf(rg.fr1Y, rg.fr2Y, rg.fr3Y)) {
             fretRects.add(LRect(xL, fy, leftW, FRL))
             fretRects.add(LRect(xR, fy, leftW, FRL))
         }
 
         // const colY=R1Y, colH=BEZELY-R1Y;
-        val colY = R1Y
-        val colH = BEZELY - R1Y
+        val colY = rg.r1Y
+        val colH = rg.bezelY - rg.r1Y
 
         // const cursorOff=(CFG.portCursor||'pad')==='off';
         val cursorOff = input.portCursor == "off"
@@ -370,10 +419,10 @@ object LandportLayout {
         val clickLeftRect = LRect(clickboxRect.x, clickboxRect.y, clickHalfW, clickboxRect.h)
         val clickRightRect = LRect(clickboxRect.x + clickHalfW, clickboxRect.y, clickboxRect.w - clickHalfW, clickboxRect.h)
 
-        val keys = buildKeys(input.rows, lxk, rxk, kwl)
+        val keys = buildKeys(input.rows, lxk, rxk, kwl, rg)
 
         return LandportGeometry(
-            kbw = LW, kbh = LKH, landLayout = "linear", keys = keys,
+            kbw = LW, kbh = rg.lkh, landLayout = "linear", keys = keys,
             lipRects = lipRects, bezelRects = bezelRects, fretRects = fretRects,
             dividerRects = emptyList(), centerPanelRect = null,
             stripRect = stripRect, trackpad = trackpad,

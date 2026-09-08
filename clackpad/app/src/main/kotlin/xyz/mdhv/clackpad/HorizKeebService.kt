@@ -635,6 +635,17 @@ class HorizKeebService : InputMethodService() {
         internal fun shouldProbeSmartChips(smartChipsOn: Boolean, eligible: Boolean): Boolean =
             smartChipsOn && eligible
 
+        /** migration/auto-translate — pure decision extracted out of
+         *  [maybeAutoTranslateBoundary]: whether it's even worth making the
+         *  `getTextBeforeCursor` IPC round trip to look for an auto-translate
+         *  boundary at all. Mirrors `maybeAutoTranslate()`'s own early-out
+         *  order (keyboard.html:9190-9192 — the mode/Pro gate, then the
+         *  private/sensitive-field gate — both BEFORE the JS ever reads
+         *  `typedBuffer`), same discipline [shouldProbeSmartChips] already
+         *  applies for the smart-action-chip probe. */
+        internal fun autoTranslateEligible(proUnlocked: Boolean, mode: String, privateOrSensitive: Boolean): Boolean =
+            proUnlocked && mode != "off" && !privateOrSensitive
+
         /** HEALTH-RECOVERY H1 — how long each rung of the readiness ladder waits.
          *  Chosen against the measured payload: a 935 KB document with a 721 KB
          *  single <script> and a 199 KB <style>, loaded with cacheMode =
@@ -1361,7 +1372,16 @@ class HorizKeebService : InputMethodService() {
         // item6-h — never offer both trailing-strip chips at once (they'd
         // physically overlap: the Complete chip fills the whole strip,
         // [drawProofreadChip] draws unconditionally over whatever's there).
-        nativeView?.setProofreadAvailable(on && hasText && !doAiSupported() && nativeView?.hasPrimaryChip() != true)
+        // gap4/8-landscape-chips — drives BOTH boards now, same "one host
+        // decision, both views told" pattern as [doSetLang2]'s glow refresh:
+        // [refreshCompleteChip] is always called immediately before this at
+        // every call site, so `nativeView`'s own [hasPrimaryChip] already
+        // reflects the just-applied state for both boards (they're always
+        // set to the identical value) and is a safe single source of truth
+        // here rather than reading each view's own copy back.
+        val show = on && hasText && !doAiSupported() && nativeView?.hasPrimaryChip() != true
+        nativeView?.setProofreadAvailable(show)
+        nativeLandscapeView?.setProofreadAvailable(show)
     }
 
     /**
@@ -1386,10 +1406,15 @@ class HorizKeebService : InputMethodService() {
         val on = prefs().getBoolean("ai_complete", false)
         if (!on || currentPrivateMode || isSensitiveField(currentInputEditorInfo)) {
             nativeView?.setPrimaryChip(null)
+            nativeLandscapeView?.setPrimaryChip(null)
             return
         }
         val text = (currentInputConnection?.getTextBeforeCursor(500, 0)?.toString() ?: "").trimEnd()
-        nativeView?.setPrimaryChip(if (text.isNotEmpty() && endsSentenceOrEmoji(text)) "Complete" else null)
+        // gap4/8-landscape-chips — same value pushed to both boards (see
+        // [refreshProofreadChip]'s own doc on why that read-back is safe).
+        val chip = if (text.isNotEmpty() && endsSentenceOrEmoji(text)) "Complete" else null
+        nativeView?.setPrimaryChip(chip)
+        nativeLandscapeView?.setPrimaryChip(chip)
     }
 
     /** See [refreshCompleteChip]'s own doc for why this is a code-point
@@ -1415,6 +1440,7 @@ class HorizKeebService : InputMethodService() {
      */
     private fun doAiCompleteChipTap() {
         nativeView?.setPrimaryChip(null)
+        nativeLandscapeView?.setPrimaryChip(null)
         if (currentPrivateMode) return
         val p = prefs()
         if (!p.getBoolean("pro_unlocked", false)) return
@@ -1847,6 +1873,66 @@ class HorizKeebService : InputMethodService() {
         TranslateEngine.translate(src, target,
             { out -> post("autoTranslate") { applyAutoTranslation(src, out) } },
             { /* silent — see AndroidBridge.autoTranslate's own doc */ })
+    }
+
+    /**
+     * migration/auto-translate — native trigger for keyboard.html's
+     * `maybeAutoTranslate()` (assets/keyboard.html:9189-9211): the boundary
+     * this feature had ZERO native call site for (its two existing entry
+     * points, `AndroidBridge.autoTranslate`/[ToolsHost.autoTranslate], are
+     * only ever reached from the WebView bridge or a manual tools-panel
+     * action — nothing on the typing path ever called either).
+     * [nativeListener]'s [NativeKeyboardListener.onTypingBoundary] fires
+     * this at the exact points [NativeKeyboardView]/[NativeLandscapeKeyboardView]'s
+     * own private `autoCapFromTail` already are — see that hook's own kdoc
+     * for why NOT `onFieldStart`.
+     *
+     * Reads a real field window (bounded like [doProofread]'s own 4000-char
+     * read) rather than keyboard.html's own privileged, unbounded, synchronous
+     * `typedBuffer` — see [computeAutoTranslateSegment]'s own doc for why
+     * that field read is safe immediately after the same edit that closed
+     * the boundary. [doAutoTranslate] itself still re-checks pro_unlocked/
+     * auto_translate/segment-length; wrapped in [runCatching] because this
+     * now runs on every ordinary sentence/paragraph boundary during live
+     * typing — a crash reaching ML Kit here would kill the IME process on
+     * the very next sentence anyone typed, the exact F8b risk
+     * `AndroidBridge.autoTranslate`'s own `runCatching` already guards
+     * against for its one (dead) call site; this hot-path call site needs
+     * the same guard even more.
+     */
+    private fun maybeAutoTranslateBoundary() {
+        val seg = computeAutoTranslateSegment() ?: return
+        atrLast = seg
+        runCatching { doAutoTranslate(seg) }
+            .onFailure { android.util.Log.e("Clackpad", "auto-translate boundary failed", it) }
+    }
+
+    /**
+     * The gating/regex/dedup half of [maybeAutoTranslateBoundary], pulled out
+     * so it can be verified against a REAL field in a test without reaching
+     * into [TranslateEngine]'s on-device ML Kit call — that needs a real
+     * device/Play-Services stack and cannot run under Robolectric (see
+     * HorizKeebServiceAutoTranslateBoundaryTest's own header). Does NOT
+     * update [atrLast] itself (the caller does, right before actually firing
+     * the translate) so calling this more than once without a real boundary
+     * change keeps reporting the same armed segment rather than seeing its
+     * own prior call as already "handled".
+     *
+     * The field read below happens AFTER the very commit that closed the
+     * boundary has already gone through this SAME `InputConnection` — unlike
+     * keyboard.html's WebView-bridge round trip (postMessage into the
+     * embedding app, genuinely async), there is no separate process/thread
+     * hop here for it to race: [HorizKeebService.onPrefixChanged]'s own
+     * smart-chip probe already reads the field straight back this way, right
+     * after every character commits, with no staleness issue.
+     */
+    internal fun computeAutoTranslateSegment(): String? {
+        val p = prefs()
+        val mode = p.getString("auto_translate", "off") ?: "off"
+        val privateOrSensitive = currentPrivateMode || isSensitiveField(currentInputEditorInfo)
+        if (!autoTranslateEligible(p.getBoolean("pro_unlocked", false), mode, privateOrSensitive)) return null
+        val text = currentInputConnection?.getTextBeforeCursor(4000, 0)?.toString() ?: return null
+        return AutoTranslateBoundary.closedSegment(text, mode, atrLast)
     }
 
     /** Shared body of `AndroidBridge.aiComplete`/[ToolsHost.aiComplete]. */
@@ -4533,6 +4619,19 @@ class HorizKeebService : InputMethodService() {
      *  on [onFieldStart] — see that method's own note) — a genuinely NEW
      *  match (a different phone number, a later date) is never suppressed. */
     private var smartChipDismissedText: String = ""
+    /** migration/auto-translate — keyboard.html's module-level `atrLast`
+     *  (:9188): the auto-translate segment already handled, so
+     *  [maybeAutoTranslateBoundary] doesn't keep re-firing while the caret
+     *  sits at a boundary already translated, and doesn't re-submit the
+     *  translated text itself as a fresh segment once [applyAutoTranslation]
+     *  swaps it in (mirrors `window.onAutoTranslated`, :9214 — that JS
+     *  setter is ALSO called from here via [jsCall], but that call is a
+     *  no-op with no WebView docked, see [applyAutoTranslation]'s own note).
+     *  Per-session, per-field-focus (reset on field start alongside
+     *  [smartChipDismissedText] — same reasoning: a segment already handled
+     *  is scoped to the field it happened in, not to the life of the whole
+     *  service). */
+    private var atrLast: String = ""
     private var nativeSuggestExec: java.util.concurrent.ExecutorService? = null
 
     private fun nativeSuggestExecutor(): java.util.concurrent.ExecutorService =
@@ -4755,34 +4854,28 @@ class HorizKeebService : InputMethodService() {
         if (!ledgerFed) clearAuthored()
     }
 
-    /** Commit one character the way [AndroidBridge.typeKey] does: digits and
-     *  letters go out as a real KeyEvent so OTP / PIN boxes that auto-advance on
-     *  keydown actually move on, everything else is a plain commit. Shared with
-     *  the native keyboard so both surfaces behave identically in those fields. */
-    private fun emitCharToField(ch: String) {
-        val ic = currentInputConnection ?: return
-        val c = ch.firstOrNull()
-        val code = when (c) {
-            in '0'..'9' -> KeyEvent.KEYCODE_0 + (c!! - '0')
-            in 'a'..'z' -> KeyEvent.KEYCODE_A + (c!! - 'a')
-            in 'A'..'Z' -> KeyEvent.KEYCODE_A + (c!! - 'A')
-            else -> 0
-        }
-        if (ch.length == 1 && code != 0) {
-            val meta = if (c in 'A'..'Z') KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
-            val t = android.os.SystemClock.uptimeMillis()
-            ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
-            ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
-        } else {
-            ic.commitText(ch, 1)
-        }
+    /** item2/item15 — real text before the cursor for field-focus autocap
+     *  resync (see [NativeKeyboardView.onFieldStart]'s own doc), mirroring
+     *  keyboard.html's own `realBefore(80)` call in `resetForNewField()`.
+     *  "" in a private field or when the field can't be read, which lands
+     *  the view back on its blank-field default (arm shift ON when autocap
+     *  is on — same as today). Same private-mode gate as [EngineHost]'s own
+     *  `textBeforeCursor` (this method's own call sites all run AFTER
+     *  [currentPrivateMode] is recomputed for the incoming field — see
+     *  onStartInput's own P2.1 comment). */
+    private fun realFieldBefore(n: Int = 80): String {
+        if (currentPrivateMode) return ""
+        return currentInputConnection?.getTextBeforeCursor(n, 0)?.toString() ?: ""
     }
 
     // P8.1/RECOVERY-NATIVE — the native keyboard IS keyboard-authored typing,
     // exactly like the WebView/AndroidBridge path, so its ordinary edits now
     // feed the SAME authorship ledger doCommitText/doTypeKey/doDeleteBack do:
-    // onChar authors what it commits (noteAuthored, mirroring doTypeKey — see
-    // that method's own doc), onBackspace reports the loss it just caused
+    // onChar authors what it commits (noteAuthored, mirroring doCommitText —
+    // see that method's own doc; onChar commits via ic.commitText() directly,
+    // matching keyboard.html's own onLetter()/fixLoneI() — see onChar's own
+    // item2/item15 comment below for why this is NOT doTypeKey/emitCharToField
+    // any more), onBackspace reports the loss it just caused
     // (noteSelectionLoss/noteBackwardLoss, the exact body of the shared
     // doDeleteBack), and onSuggestionPicked does both — the replaced prefix is
     // a loss, the picked word is authored — matching what acceptWord() does in
@@ -4814,25 +4907,44 @@ class HorizKeebService : InputMethodService() {
     private val nativeListener = object : NativeKeyboardListener {
         override fun onChar(ch: String) {
             lastSelfEditMs = System.currentTimeMillis()
-            emitCharToField(ch)
+            // item2/item15 — commit directly via ic.commitText(), exactly like
+            // keyboard.html's own onLetter() (`bridge.commitText(out)`,
+            // assets/keyboard.html:9269) and fixLoneI()'s own
+            // `bridge.commitText('I')` (assets/keyboard.html:9257) — NEVER the
+            // sendKeyEvent-based AndroidBridge.typeKey()/doTypeKey() path this
+            // used to route through via the now-removed emitCharToField().
+            // keyboard.html itself reserves that KeyEvent path for two narrow
+            // secondary surfaces only (the emoji-search mini-keyboard's
+            // typeChar() and the number pull-strip's emitChar(), :8864/:5238)
+            // — never the main keyboard's own letter handler, and never
+            // fixLoneI. Mixing sendKeyEvent's asynchronous key-dispatch
+            // delivery with commitText's direct Editable edits on this SAME
+            // hot path used to let the very next keystroke's own edit
+            // interleave with (and reorder or drop) this one — see
+            // [NativeKeyboardListener.onFixLoneI]'s own doc for the concrete
+            // fixLoneI scenario this caused, and NativeTypingEngine.
+            // applyCorrection's own expectSuffix probe for why a dropped/
+            // reordered letter here made autocorrect look like it "just
+            // doesn't fire" (item15): the field no longer held what the
+            // engine believed it had just typed.
+            currentInputConnection?.commitText(ch, 1)
             InputLatencyProbe.onCommit("native")
             clearInlineSuggestions()   // the user typed past whatever autofill offered
-            // P8.1 — see this block's own header comment: emitCharToField()
-            // just committed [ch] into the field, exactly like doTypeKey()'s
-            // own commit, so it is authored the same way.
+            // P8.1 — see this block's own header comment: the commitText call
+            // above just committed [ch] into the field, exactly like
+            // doCommitText()'s own commit, so it is authored the same way.
             noteAuthored(ch)
             // typing-1/item D/RISK 6 — keyboard.html:9266's "typing on closes
             // the pending-choice window", plus the generic epoch bump every
             // edit that isn't the fresh boundary itself needs.
             engine().onCharTyped(ch)
-            // WAVE E / MACROS — emitCharToField() is functionally typeKey()'s own
-            // key-vs-commit logic (see that method's shared doTypeKey doc), so this
-            // is recorded under the SAME "typeKey" hook name. Deliberately NOT a
-            // call to doTypeKey() itself: that function also sends a real
-            // KeyEvent for digits/letters via a slightly different code path,
-            // and macro recording + ledger feeding are independent concerns —
-            // this override records the macro step itself, [noteAuthored]
-            // above feeds the ledger, and neither needs the other's call site.
+            // WAVE E / MACROS — recorded under the SAME "typeKey" hook name as
+            // before this commit-vs-sendKeyEvent fix, even though the edit
+            // itself is now a plain commitText: a macro replays the CHARACTER
+            // typed, not the delivery mechanism that produced it, and
+            // MacroMath.play()'s own "typeKey" step already replays through
+            // ToolsHost.typeKey()/doTypeKey() regardless (a separate, still-
+            // sendKeyEvent-based playback path this fix does not touch).
             MacroRecorder.record("typeKey", ch)
         }
         override fun onBackspace() {
@@ -4858,6 +4970,31 @@ class HorizKeebService : InputMethodService() {
             engine().bumpEpoch()
             engine().onOrdinaryBackspace()   // stage3/item B — 9305's own dblSpaceMark=null
             MacroRecorder.record("deleteBack")   // see onChar's own note
+        }
+        // item2/item15 — [NativeKeyboardView.fixLoneI]'s own correction, as
+        // ONE atomic InputConnection batch (see [NativeKeyboardListener.
+        // onFixLoneI]'s own doc for why the default onBackspace()+onChar("I")
+        // pair this overrides is unsafe here specifically): a bare backspace
+        // then a separate commitText call left a window for the VERY NEXT
+        // keystroke's own edit (the space/punctuation/digit closing this
+        // word, committed a few lines later in [NativeKeyboardView.commit])
+        // to land in between, which is exactly the "I appears after the
+        // space" / "I never appears" symptom. Ledger discipline mirrors
+        // [onSuggestionPicked] just below: the "i" is a loss, the "I" that
+        // replaces it is authored.
+        override fun onFixLoneI() {
+            lastSelfEditMs = System.currentTimeMillis()
+            val ic = currentInputConnection ?: return
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(1, 0)
+            ic.commitText("I", 1)
+            ic.endBatchEdit()
+            noteBackwardLoss(1)
+            noteAuthored("I")
+            InputLatencyProbe.onCommit("native")
+            engine().onCharTyped("I")
+            MacroRecorder.record("deleteBack")
+            MacroRecorder.record("typeKey", "I")
         }
         override fun onEnter() {
             lastSelfEditMs = System.currentTimeMillis()
@@ -4895,6 +5032,10 @@ class HorizKeebService : InputMethodService() {
         // first real implementor.
         override fun onWordFinalised(word: String, breaker: String) {
             engine().onWordFinalised(word, breaker)
+        }
+        // migration/auto-translate — see [maybeAutoTranslateBoundary]'s own doc.
+        override fun onTypingBoundary(tail: String) {
+            maybeAutoTranslateBoundary()
         }
         // typing-1/item I.
         override fun onBackspaceIntercept(): Boolean = engine().onBackspaceIntercept()
@@ -5028,6 +5169,14 @@ class HorizKeebService : InputMethodService() {
             if (ShizukuMouseController.ready) hostPadClick(secondary)
             else if (secondary) hostSelectWord()
         }
+        // item16-g7 — tp_click_mode=="shortcuts": the landscape trackpad's
+        // Left/Right Click buttons send copy/paste instead of a mouse click,
+        // exactly like keyboard.html's own fireTp (keyboard.html:14936)
+        // routes through the SAME bridge.keyCombo the edit overlay's
+        // Copy/Cut/Paste/Undo/Redo row already uses — see hostKeyCombo's own
+        // doc for why that keeps a user's Ctrl Key Combos remap in effect
+        // here too.
+        override fun onCursorClickShortcut(secondary: Boolean) = hostKeyCombo(if (secondary) "v" else "c")
         override fun onSelectWordTap() = hostSelectWord()
         override fun onSelectStart() = hostSelectStart()
         override fun onSelectDrag(granularity: String, direction: Int) = hostExtendSelectionBy(granularity, direction)
@@ -5448,7 +5597,7 @@ class HorizKeebService : InputMethodService() {
                 (it.parent as? ViewGroup)?.removeView(it)
                 it.applyPrefs(prefs(), resolveGlowOverride())
                 it.enterLabel = fieldActionName(currentInputEditorInfo)
-                it.onFieldStart()
+                it.onFieldStart(realFieldBefore())
                 c.addView(it, FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
@@ -5485,7 +5634,7 @@ class HorizKeebService : InputMethodService() {
                 (it.parent as? ViewGroup)?.removeView(it)
                 it.applyPrefs(prefs(), resolveGlowOverride())
                 it.enterLabel = fieldActionName(currentInputEditorInfo)
-                it.onFieldStart()
+                it.onFieldStart(realFieldBefore())
                 c.addView(it, FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
@@ -6452,6 +6601,25 @@ class HorizKeebService : InputMethodService() {
         // it is already in the target language) but a wasted model run per
         // sentence, every sentence.
         jsCall("onAutoTranslated", jsStr(translated))
+        // migration/auto-translate — window.onAutoTranslated's own native
+        // mirror (:9214); see [atrLast]'s own doc for why the jsCall above
+        // alone doesn't reach it in native mode. Set BEFORE [engineHost.
+        // setWordState] just below: that call fires [NativeKeyboardListener.
+        // onTypingBoundary] synchronously (mirrors autoCapFromTail's own
+        // re-evaluation on every resync), and the translated text itself
+        // usually still ends in a sentence/paragraph shape — with [atrLast]
+        // updated first, that immediate re-check sees its OWN output as
+        // already handled instead of arming a second translate of it.
+        atrLast = translated.trim()
+        // migration/auto-translate — the WebView-only call above is a no-op
+        // with no WebView docked (mainView == null in native mode, see
+        // [jsCall]'s own body); NativeKeyboardView/NativeLandscapeKeyboardView
+        // need the SAME re-seed, through the SAME [EngineHost.setWordState]
+        // every other host-driven rewrite (autocorrect, double-space, a
+        // snippet, list-continue/indent, a glide commit) already resyncs
+        // through, or their own `tail` mirrors would keep describing text
+        // that this edit just replaced.
+        engineHost.setWordState("", before)
     }
 
     /** Call a JS global function on the docked keyboard with one pre-encoded arg. */
@@ -7956,6 +8124,10 @@ class HorizKeebService : InputMethodService() {
         // outlive a fresh field (nothing in keyboard.html persists it past a
         // reload either — it's a plain module-level `let`).
         smartChipDismissedText = ""
+        // migration/auto-translate — same reasoning as [smartChipDismissedText]
+        // just above: a segment already handled belongs to the field it
+        // closed in, not to the rest of the service's lifetime.
+        atrLast = ""
         // item5-e — the etched ✱ must reflect THIS field's app from the very
         // first keystroke, same re-push discipline as everything else here.
         refreshSpaceStatusGlyphs()
@@ -8048,8 +8220,8 @@ class HorizKeebService : InputMethodService() {
                 runCatching {
                     val glowOverride = resolveGlowOverride()
                     when (nv) {
-                        is NativeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.enterLabel = fieldActionName(info); nv.onFieldStart() }
-                        is NativeLandscapeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.enterLabel = fieldActionName(info); nv.onFieldStart() }
+                        is NativeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.enterLabel = fieldActionName(info); nv.onFieldStart(realFieldBefore()) }
+                        is NativeLandscapeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.enterLabel = fieldActionName(info); nv.onFieldStart(realFieldBefore()) }
                     }
                 }.onFailure {
                     android.util.Log.e("Clackpad", "native keyboard re-apply failed", it)
