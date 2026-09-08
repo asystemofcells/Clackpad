@@ -175,18 +175,32 @@ enum class PadChrome { PORTRAIT, LANDPORT }
  * TrackpadMathTest against the JS's own `padSensV`/`pStepX`/`pStepY`/
  * `accelGain`), the tap/double-tap/triple-tap streak timing, the
  * long-press-arms-selection / long-press-opens-the-editor pair of timers,
- * and the select-drag granularity escalation. Two things are a deliberate
- * APPROXIMATION rather than a pixel match, because they rely on the JS
- * having other elements (a full-keyboard overlay, CSS transforms) a single
- * self-contained View cannot reach into: the CSS "pop out 2.4×/3.2× outside
- * my own box" engage animation becomes a same-bounds glow/brighten instead
- * of an actual scale-up (which would either overflow this View's own clip
- * rect or need the host to reserve dead space around it at all times), and
- * `pad_bloom`'s "keyboard"-scope dot-grid (which in the JS blooms on an
- * overlay spanning the WHOLE keyboard, owned by the caller building the
- * function row, not this pad) is rendered as the same self-contained bloom
- * as the "pad" scope — a real full-keyboard bloom is the function row
- * builder's job, not this component's.
+ * and the select-drag granularity escalation.
+ *
+ * `pad_bloom` (SettingsActivity's "Precision Bloom" picker, portrait square
+ * pad only — see [padBloomEnlarge]'s own doc for why the orb and
+ * [PadChrome.LANDPORT] never consult it): "keyboard" (default) is
+ * `attachOrb`'s plain `.padbloom` dot-only grid (keyboard.html:2529-2539) —
+ * [drawBloomDots] draws it confined to this View's own bounds rather than a
+ * real overlay spanning the whole keyboard (that full-keyboard SPAN is a
+ * deliberate, same-view APPROXIMATION: a literal cross-view overlay would
+ * need a shared coordinate host above every row, not just this pad — but
+ * the STYLE itself, the actual visual signature a user drags their finger
+ * to see, is exact). "pad" ("Gridlined Pad") is `.cporbpad.padmode` — the
+ * pad itself pops out further (`updateEngageTransform`'s real
+ * `View.scaleX`/`scaleY`, [TrackpadMath.engagedPadScale]) AND swaps to the
+ * denser 9px dot+hairline grid ([drawBloomDots]'s `gridlined` branch) drawn
+ * INSIDE the now-enlarged pad — both real, not approximated, PROVIDED the
+ * host has set `clipChildren=false` up the view tree (see
+ * `updateEngageTransform`'s own doc for exactly which ancestors).
+ *
+ * The baseline "pop out 2.4× outside my own box" engage animation every
+ * OTHER pad state still gets (pad_bloom=='keyboard', discreet holo, the
+ * orb, landport) remains a same-bounds glow/brighten approximation, same as
+ * before — that pre-existing gap is untouched by the pad_bloom work above,
+ * since fixing it would touch every one of those pad styles (discreet holo
+ * included) rather than just the two pad_bloom scopes this class doc is
+ * about.
  */
 class NativeTrackpad @JvmOverloads constructor(
     context: Context
@@ -263,6 +277,10 @@ class NativeTrackpad @JvmOverloads constructor(
      *  own doc); every other pad chrome/colourway combination is unaffected. */
     private var colorway: String = "black"
     private var holoTpadDiscreet = false
+    /** `pad_bloom` — "keyboard" (default) | "pad", coerced by
+     *  [TrackpadMath.normalizePadBloomMode]. See this class's own doc and
+     *  [padBloomEnlarge]/[drawBloomDots] for what each scope actually does. */
+    private var padBloomMode: String = "keyboard"
     /** "onyx" | "pearl" | null — cursor_color's `marble:<kind>` special value
      *  (SettingsActivity's Marble trackball finishes), keyboard.html's own
      *  applyTbFinish()/`.cporb.onyx`/`.cporb.pearl` (~2683-2688). */
@@ -317,7 +335,9 @@ class NativeTrackpad @JvmOverloads constructor(
         keyStyle = p.getString("key_style", "soft") ?: "soft"
         colorway = p.getString("colorway", "black") ?: "black"
         holoTpadDiscreet = p.getBoolean("holo_tpad_discreet", false)
+        padBloomMode = TrackpadMath.normalizePadBloomMode(p.getString("pad_bloom", "keyboard"))
         startOrStopHueLoop()
+        updateEngageTransform()
         invalidate()
     }
 
@@ -463,6 +483,7 @@ class NativeTrackpad @JvmOverloads constructor(
         down = true
         engaged = true
         bloomVisible = true
+        updateEngageTransform()
         downX = x; downY = y; lastX = x; lastY = y
         downTimeMs = System.currentTimeMillis()
         moved = false
@@ -571,6 +592,7 @@ class NativeTrackpad @JvmOverloads constructor(
         down = false
         engaged = false
         bloomVisible = false
+        updateEngageTransform()
 
         if (lpFired) {
             // The long press already opened the overlay — don't also treat
@@ -613,6 +635,7 @@ class NativeTrackpad @JvmOverloads constructor(
         down = false; engaged = false; selecting = false
         lpFired = false; secondDown = false; suppressNextTap = false
         bloomVisible = false
+        updateEngageTransform()
         invalidate()
     }
 
@@ -735,6 +758,47 @@ class NativeTrackpad @JvmOverloads constructor(
      *  Control's "discreet holo trackpad" toggle) — key_style=="holo" AND
      *  holo_tpad_discreet, matching the JS's own AND gate on both classes. */
     private fun discreetHolo(): Boolean = keyStyle == "holo" && holoTpadDiscreet
+
+    /** True for keyboard.html's `.cporbpad.padmode` — pad_bloom=='pad' on
+     *  the square optical pad, portrait only. Both gates matter: `attachOrb`
+     *  only ever runs on the two portrait call sites (keyboard.html:10512,
+     *  10525 — [PadChrome.LANDPORT] has its own, completely separate
+     *  `attachLandPad`, unaffected by `pad_bloom`), and no `.cporb.padmode`
+     *  CSS rule exists at all — the orb keeps the plain "keyboard"-scope
+     *  look no matter what pad_bloom is set to. Independent of
+     *  [discreetHolo] — the reference stacks both as separate, unrelated
+     *  rule sets (compare keyboard.html:296-320 to :2704-2715), so a
+     *  discreet-holo pad with pad_bloom=='pad' still pops out and gets the
+     *  internal gridlined bloom; nothing here reads [discreetHolo] or vice
+     *  versa. */
+    private fun padBloomEnlarge(): Boolean =
+        padChrome == PadChrome.PORTRAIT && portCursor == "pad" && padBloomMode == "pad"
+
+    /**
+     * Applies [TrackpadMath.engagedPadScale] as a real `View.scaleX`/`scaleY`
+     * transform — the ONE place pad_bloom=='pad' gets an actual scale-up
+     * instead of the same-bounds brighten every other engaged pad state
+     * still falls back to (see this class's own doc). Android's default
+     * pivot (width/2, height/2) already matches the CSS's own
+     * `transform-origin:50% 50%`, so no pivot bookkeeping is needed here.
+     *
+     * For this to actually draw OVER neighbouring rows instead of being
+     * clipped at an ancestor's own bounds, [NativeFunctionRow] (this view's
+     * direct parent) and the keyboard root ([NativeKeyboardView]) both set
+     * `clipChildren=false` once, in their own `init` blocks — see those
+     * classes' own comments at that call site. [PadChrome.LANDPORT] never
+     * reaches a non-1f scale ([padBloomEnlarge] is portrait-only), so
+     * [NativeLandscapeKeyboardView] needs no matching change.
+     *
+     * Called on every engage/disengage transition ([handleDown]/[handleUp]/
+     * [handleCancel]) and once from [applyPrefs] so a pad_bloom/port_cursor
+     * change while idle can't leave a stale scale behind.
+     */
+    private fun updateEngageTransform() {
+        val scale = if (engaged && padBloomEnlarge()) TrackpadMath.engagedPadScale(padBloomMode) else 1f
+        scaleX = scale
+        scaleY = scale
+    }
 
     private fun drawPad(canvas: Canvas) {
         val r = padRect
@@ -1168,11 +1232,14 @@ class NativeTrackpad @JvmOverloads constructor(
     }
 
     /** Radial-masked dot grid following the finger — keyboard.html's own
-     *  bloom, which is actually TWO different rules depending on shape:
-     *  `.cporbpad.padmode::after` (pad — a 9px dot grid PLUS 9px hairlines on
-     *  both axes, mask solid to 20% fading out by 56%, opacity .95) and
-     *  `.padbloom` (orb — 15px dots only, mask solid to 8%, a .35-alpha ring
-     *  out to 26%, fading out by 46%, opacity .85). Composited with an actual
+     *  bloom, which is actually TWO different rules, picked by [gridlined]
+     *  (shape AND pad_bloom scope — NOT shape alone; see that val's own
+     *  comment below): `.cporbpad.padmode::after` (a 9px dot grid PLUS 9px
+     *  hairlines on both axes, mask solid to 20% fading out by 56%, opacity
+     *  .95) and `.padbloom` (15px dots only, mask solid to 8%, a .35-alpha
+     *  ring out to 26%, fading out by 46%, opacity .85 — this is what the
+     *  orb ALWAYS gets, and what the square pad gets too under the default
+     *  pad_bloom=='keyboard' scope). Composited with an actual
      *  radial-gradient mask (`saveLayer` + `DST_IN`) rather than a per-dot
      *  distance fade, so the falloff curve matches the CSS mask exactly
      *  instead of eyeballing it — cheap here since the grid itself is bounded
@@ -1184,17 +1251,24 @@ class NativeTrackpad @JvmOverloads constructor(
         val cy = top + bloomFy * h
         val maskR = min(w, h) * 0.5f
         if (maskR <= 0f) return
-        val isPad = portCursor != "orb"
-        val spacing = dp(if (isPad) 9f else 15f)
-        val dotRadius = dp(if (isPad) 1.1f else 1.3f)   // CSS's 1.1px / 1.3px dot radius
-        val maxOpacity = if (isPad) 0.95f else 0.85f
+        // `.cporbpad.padmode::after` only exists for the square pad AND
+        // pad_bloom=='pad' (see [padBloomEnlarge]'s own doc) — the orb has
+        // no matching CSS rule at any pad_bloom setting, and the square pad
+        // itself falls back to the plain `.padbloom` look under the default
+        // "keyboard" scope, exactly like `attachOrb`'s own `tgt()` (always
+        // `padBloomEl`, the plain style, whenever `padMode` is false —
+        // keyboard.html:8265).
+        val gridlined = portCursor != "orb" && padBloomMode == "pad"
+        val spacing = dp(if (gridlined) 9f else 15f)
+        val dotRadius = dp(if (gridlined) 1.1f else 1.3f)   // CSS's 1.1px / 1.3px dot radius
+        val maxOpacity = if (gridlined) 0.95f else 0.85f
         val dotColor = withAlpha(glowColor, maxOpacity)   // currentColor := var(--tb-c,var(--v)) == glow_color here
         val hairlineColor = withAlpha(Color.WHITE, 0.12f * maxOpacity)
 
         val bounds = RectF(left, top, left + w, top + h)
         val layerId = canvas.saveLayer(bounds, null)
 
-        if (isPad) {
+        if (gridlined) {
             linePaint.color = hairlineColor
             var y = top + spacing * 0.5f; var lines = 0
             while (y < top + h && lines < 80) { canvas.drawLine(left, y, left + w, y, linePaint); y += spacing; lines++ }
@@ -1217,7 +1291,7 @@ class NativeTrackpad @JvmOverloads constructor(
         // The CSS `-webkit-mask:radial-gradient(...)` curve, ported as an
         // alpha-only RadialGradient composited with DST_IN — only the grid
         // pixels drawn above survive, faded exactly like the CSS mask.
-        val (positions, alphas) = if (isPad) {
+        val (positions, alphas) = if (gridlined) {
             floatArrayOf(0f, 0.20f, 0.56f) to intArrayOf(255, 255, 0)
         } else {
             floatArrayOf(0f, 0.08f, 0.26f, 0.46f) to intArrayOf(255, 255, (255 * 0.35f).toInt(), 0)

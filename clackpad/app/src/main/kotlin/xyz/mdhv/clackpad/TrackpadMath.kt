@@ -89,4 +89,35 @@ object TrackpadMath {
         }
         return a to steps
     }
+
+    // ── pad_bloom (SettingsActivity's "Precision Bloom" picker) ───────────
+
+    /**
+     * `(CFG.padBloom||'keyboard')==='pad'`'s own coercion (keyboard.html
+     * ~8261) — "pad" is the only value that means anything different; every
+     * other value (unset, a stale/foreign string) behaves like the default
+     * "keyboard" scope. [NativeTrackpad.applyPrefs] is the only caller.
+     */
+    fun normalizePadBloomMode(raw: String?): String = if (raw == "pad") "pad" else "keyboard"
+
+    /**
+     * `.cporbpad.padmode.engaged{transform:scale(3.2)}` — the square pad's
+     * engage-time pop-out factor under pad_bloom=='pad' ("Gridlined Pad"),
+     * bigger than the `.cporbpad.engaged{transform:scale(2.4)}` baseline pop
+     * every OTHER engaged pad state (pad_bloom=='keyboard' included) still
+     * gets, because the internal gridlined bloom
+     * (`.cporbpad.padmode::after`) needs room for a whole fingertip inside
+     * the pad itself. Returns 1f (no scale) for "keyboard" DELIBERATELY —
+     * that baseline 2.4x pop is a separate, pre-existing approximation
+     * ([NativeTrackpad.drawPad]'s same-bounds brighten, shared by every pad
+     * style including discreet holo) this task does not touch; only
+     * pad_bloom=='pad' gets a REAL View.scaleX/scaleY transform (see
+     * [NativeTrackpad]'s own `updateEngageTransform`). Never consulted for
+     * the orb or for [PadChrome.LANDPORT] — see
+     * [NativeTrackpad]'s `padBloomEnlarge()` gate, which is what actually
+     * restricts this to the square portrait pad, matching `attachOrb`'s two
+     * call sites (both portrait, keyboard.html:10512/10525) and the absence
+     * of any `.cporb.padmode`/`.lport-tpad.padmode` CSS rule.
+     */
+    fun engagedPadScale(padBloomMode: String): Float = if (padBloomMode == "pad") 3.2f else 1f
 }

@@ -1,5 +1,6 @@
 package xyz.mdhv.clackpad
 
+import android.view.View.MeasureSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -9,6 +10,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
 
 /**
  * Interaction coverage for [EmojiTabView]'s search — regression for
@@ -19,9 +22,22 @@ import org.robolectric.annotation.Config
  * toggle-click and mini-key-tap code paths through the `internal` seams
  * [EmojiTabView] exposes for exactly this purpose (same convention as
  * [ToolsTabAiTest]/[ToolsTabMacroTest]).
+ *
+ * `@GraphicsMode(NATIVE)`: under Robolectric's default (legacy) graphics
+ * shadow, `Paint.hasGlyph` always returns `false` — even for plain ASCII —
+ * which would make [EmojiCatalog.filterSupported] (every list this view
+ * hands to a cell-building loop goes through it — see [EmojiTabView]'s own
+ * "TOFU/COVERAGE" doc) drop every emoji and leave the grid/results row
+ * permanently empty, regardless of category or query. `NATIVE` (the same
+ * mode [ToolsTabEmojiRenderTest] already needs to rasterise this tab)
+ * routes `hasGlyph` through the real Skia bridge, where it reports `true`
+ * for ordinary text — the search-strip-trackpad-reuse tests below need
+ * actual non-empty grid/results content to assert real geometry against,
+ * not just a query string.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ToolsTabEmojiTest {
 
     private class FakeHost : ToolsHost {
@@ -90,6 +106,19 @@ class ToolsTabEmojiTest {
         host = FakeHost()
         val context = RuntimeEnvironment.getApplication()
         view = EmojiTabView(context, host, FakeEnv(host))
+    }
+
+    /** Measures + lays out [view] at [PortraitLayout]'s default portrait
+     *  canvas (`scale=1f` in [FakeEnv], so design units and px coincide) —
+     *  needed for [View.getHeight]/visibility-driven assertions below,
+     *  same combo [ToolsTabEmojiRenderTest] uses to rasterise this tab. */
+    private fun layoutView() {
+        val g = PortraitLayout.compute(PortraitGeometryInput())
+        view.measure(
+            MeasureSpec.makeMeasureSpec(g.kbw, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(g.kbh, MeasureSpec.EXACTLY),
+        )
+        view.layout(0, 0, g.kbw, g.kbh)
     }
 
     @Test
@@ -162,5 +191,72 @@ class ToolsTabEmojiTest {
         assertFalse(view.searchOpenForTest())
         assertEquals("", view.queryForTest())
         assertEquals("Search emoji", view.searchDisplayTextForTest().toString())
+    }
+
+    // ── search-strip-trackpad-reuse ───────────────────────────────────────
+    // Regression for the redesign in [EmojiTabView]'s own class doc: the
+    // query readout and the live results row must each render at their OWN
+    // named, fixed geometry (the real keyboard's suggestion-strip height and
+    // function/trackpad-row height respectively) — not merely "be visible
+    // somewhere" — and plain, non-search browsing must be untouched by any
+    // of this.
+
+    @Test
+    fun `plain category browsing is unaffected by the redesign`() {
+        layoutView()
+
+        // Regression: no search ever happened, so the grid (not the results
+        // row) is what's showing, exactly like before this redesign.
+        assertTrue(view.gridVisibleForTest())
+        assertFalse(view.resultsRowVisibleForTest())
+        assertTrue("the starting category should have emoji to show", view.visibleEmojiCountForTest() > 0)
+    }
+
+    @Test
+    fun `tapping a grid cell during plain browsing still commits, unaffected by the redesign`() {
+        layoutView()
+        assertTrue(view.visibleEmojiCountForTest() > 0)
+
+        view.tapGridEmojiForTest(0)
+
+        assertEquals(1, host.committed.size)
+    }
+
+    @Test
+    fun `the query readout renders at the suggestion-strip's own fixed geometry`() {
+        view.tapSearchToggleForTest()
+        layoutView()
+
+        assertEquals(EmojiTabView.QUERY_STRIP_H.roundToInt(), view.searchDisplayHeightForTest())
+    }
+
+    @Test
+    fun `a non-blank query renders live results at the trackpad row's own fixed geometry, replacing the grid`() {
+        view.tapSearchToggleForTest()
+        for (ch in "heart") view.tapSearchKeyForTest(ch)
+        layoutView()
+
+        // The RESULTS geometry, not merely "the search UI is visible
+        // somewhere": an exact height match to the trackpad/function row's
+        // own [EmojiTabView.RESULTS_ROW_H], with the grid actually hidden
+        // (not just squeezed) underneath it.
+        assertTrue(view.resultsRowVisibleForTest())
+        assertFalse(view.gridVisibleForTest())
+        assertEquals(EmojiTabView.RESULTS_ROW_H.roundToInt(), view.resultsRowHeightForTest())
+        assertTrue("expected at least one live result for \"heart\"", view.searchResultsCountForTest() > 0)
+    }
+
+    @Test
+    fun `clearing the query back to blank restores plain grid browsing`() {
+        view.tapSearchToggleForTest()
+        for (ch in "heart") view.tapSearchKeyForTest(ch)
+        layoutView()
+        assertTrue(view.resultsRowVisibleForTest())
+
+        repeat(5) { view.tapSearchKeyForTest('\b') }
+        assertEquals("", view.queryForTest())
+
+        assertFalse(view.resultsRowVisibleForTest())
+        assertTrue(view.gridVisibleForTest())
     }
 }

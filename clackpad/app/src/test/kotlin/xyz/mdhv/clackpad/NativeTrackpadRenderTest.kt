@@ -21,8 +21,10 @@ import org.robolectric.annotation.GraphicsMode
  * painter) at a fixed 124px square for every visual state the owner asked to
  * be checked against `keyboard.html`'s `.cporbpad`/`.cporb`: the default pad,
  * the discreet-holo pad (`key_style=holo` + `holo_tpad_discreet`, both plain
- * and engaged), an engaged default pad, the default orb, and the two Marble
- * trackball finishes (`cursor_color="marble:onyx"|"marble:pearl"`).
+ * and engaged), an engaged default pad, the two engaged `pad_bloom` scopes
+ * ("keyboard"'s plain dot grid vs "pad"'s gridlined one — trackpad-bloom-modes),
+ * the default orb, and the two Marble trackball finishes
+ * (`cursor_color="marble:onyx"|"marble:pearl"`).
  *
  * "Engaged" is reproduced by actually dispatching an ACTION_DOWN at the
  * shape's centre and leaving it down (no ACTION_UP) rather than poking a
@@ -129,6 +131,24 @@ class NativeTrackpadRenderTest {
                 .putString("key_style", "holo")
                 .putBoolean("holo_tpad_discreet", true)
                 .apply()
+        }
+        // trackpad-bloom-modes — the two `pad_bloom` scopes, both engaged so
+        // the finger-following dot-grid actually paints. "keyboard" (the
+        // default) must show the plain 15px dot-only `.padbloom` look (NOT
+        // the gridlined one `pad_engaged` above happened to always render
+        // before this fix); "pad" ("Gridlined Pad") keeps the denser 9px
+        // dot+hairline grid. Neither case can show the real `.cporbpad.
+        // padmode.engaged{transform:scale(3.2)}` pop-out itself — this
+        // harness calls `view.draw(canvas)` directly on a parentless view,
+        // which bypasses a View's own scaleX/scaleY (only a PARENT's
+        // drawChild() applies that matrix) — see
+        // [NativeTrackpadBloomModeTest] for the property-level assertions
+        // that DO cover the scale-up.
+        render("pad_bloom_keyboard_engaged", engage = true, outDir) { p ->
+            p.edit().putString("port_cursor", "pad").putString("pad_bloom", "keyboard").apply()
+        }
+        render("pad_bloom_pad_engaged", engage = true, outDir) { p ->
+            p.edit().putString("port_cursor", "pad").putString("pad_bloom", "pad").apply()
         }
         render("orb_default", engage = false, outDir) { p ->
             p.edit().putString("port_cursor", "orb").apply()

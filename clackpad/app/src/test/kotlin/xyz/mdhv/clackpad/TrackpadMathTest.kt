@@ -100,4 +100,25 @@ class TrackpadMathTest {
         // acc still reflects the accelerated delta even though nothing drained.
         assertEquals(1000f * TrackpadMath.accelGain(1000f, 0.5f), acc, 1f)
     }
+
+    // ── pad_bloom scope (SettingsActivity's "Precision Bloom" picker,
+    //    keyboard.html's `(CFG.padBloom||'keyboard')==='pad'`) ─────────────
+    @Test
+    fun `normalizePadBloomMode is 'pad' only for exactly 'pad', 'keyboard' otherwise`() {
+        assertEquals("pad", TrackpadMath.normalizePadBloomMode("pad"))
+        assertEquals("keyboard", TrackpadMath.normalizePadBloomMode("keyboard"))
+        assertEquals("keyboard", TrackpadMath.normalizePadBloomMode(null))
+        assertEquals("keyboard", TrackpadMath.normalizePadBloomMode(""))
+        assertEquals("keyboard", TrackpadMath.normalizePadBloomMode("bogus"))
+    }
+
+    @Test
+    fun `engagedPadScale is 3_2x for 'pad' and 1x (no scale) for 'keyboard'`() {
+        // .cporbpad.padmode.engaged{transform:scale(3.2)} vs the baseline
+        // .cporbpad.engaged{transform:scale(2.4)} every other engaged pad
+        // keeps as a same-bounds brighten (1f — no real scale) instead.
+        assertEquals(3.2f, TrackpadMath.engagedPadScale("pad"), EPS)
+        assertEquals(1.0f, TrackpadMath.engagedPadScale("keyboard"), EPS)
+        assertEquals(1.0f, TrackpadMath.engagedPadScale("anything-else"), EPS)
+    }
 }

@@ -60,12 +60,57 @@ object ToolsTabEmoji {
  * `recordRecentEmoji`. A fresh open starts on Recent once it actually has
  * something in it, else Smileys — mirrors `emojiCat=RECENT_EMOJI.length?0:1`
  * (keyboard.html ~3640).
+ *
+ * search-strip-trackpad-reuse: opening search used to grow a big ad hoc
+ * block — a WRAP_CONTENT readout plus [EmojiMiniKeysView]'s full 5-row
+ * keyboard — stacked in-flow above the grid, which [ToolsTabStickers]' own
+ * "sticker-search-pushes-results-off-screen" doc names the failure mode of
+ * (a multi-row grid stretched into whatever sliver of height is left over
+ * squashes to near-nothing once the search block above it is tall). This
+ * view avoids that failure mode a different way than Stickers' own
+ * shrink-the-keyboard fix: the query readout and the live results now get
+ * their OWN fixed geometry instead of competing with the grid for whatever
+ * height remains — [QUERY_STRIP_H] (106 design units) matches
+ * [PortraitGeometry]'s own suggestion-strip height at its default size
+ * (`suggH = round(62*suggSize)+44`, `PortraitGeometry.kt:104-107`), and
+ * [RESULTS_ROW_H] (138) matches [PortraitGeometry]'s own function/trackpad
+ * row height (`funcH = 138`, `PortraitGeometry.kt:108-109` — the row
+ * `NativeKeyboardView.kt:1285`'s `functionRow.padView = trackpad` mounts the
+ * trackpad into). [NativeToolsPanel] covers the exact same `kbh` canvas
+ * those two rows draw inside on the real keyboard (its own class doc: "Covers
+ * the ENTIRE key area"), so this reuses their familiar, already-tuned row
+ * heights rather than inventing a new one. While a query is non-blank, the
+ * live results replace the grid entirely in a single horizontally-
+ * scrollable row fixed at [RESULTS_ROW_H] tall (never squeezed by leftover
+ * space); the multi-row [grid] itself is still kept in sync in the
+ * background (so [visibleEmojiCountForTest] keeps meaning what it always
+ * has) and reappears once the query is cleared or search closes.
  */
 class EmojiTabView(
     context: Context,
     private val host: ToolsHost,
     private val env: ToolsTabEnv,
 ) : LinearLayout(context) {
+
+    companion object {
+        /** search-strip-trackpad-reuse — the query readout's own fixed
+         *  height; see this class's own doc for the [PortraitGeometry]
+         *  citation. */
+        const val QUERY_STRIP_H = 106f
+
+        /** search-strip-trackpad-reuse — the live-results row's own fixed
+         *  height; see this class's own doc for the [PortraitGeometry]
+         *  citation. */
+        const val RESULTS_ROW_H = 138f
+
+        /** A results-row cell's side length — same target size
+         *  [EmojiGridView.TARGET_CELL] uses for a grid cell, so a glyph
+         *  reads at the same visual weight whether it is showing in the
+         *  grid or in the compact results row. */
+        private const val RESULTS_CELL = 110f
+        private const val RESULTS_GAP = 6f
+        private const val RESULTS_CELL_FONT = 46f
+    }
 
     private val scale get() = env.scale
     private val glow get() = env.theme.glowColor
@@ -87,6 +132,11 @@ class EmojiTabView(
     private lateinit var searchKeysView: EmojiMiniKeysView
     private lateinit var searchToggleView: View
     private val grid: EmojiGridView
+    private lateinit var gridScroll: ScrollView
+    // search-strip-trackpad-reuse — the live single-row results strip; see
+    // this class's own doc.
+    private lateinit var resultsRow: LinearLayout
+    private lateinit var resultsRowScroll: HorizontalScrollView
     private val emptyHint: TextView
     private val hasGlyphPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -118,9 +168,20 @@ class EmojiTabView(
 
         val stack = FrameLayout(context)
         grid = EmojiGridView(context, scale) { emoji -> onEmojiTapped(emoji) }
-        val gridScroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
+        gridScroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
         gridScroll.addView(grid, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         stack.addView(gridScroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        resultsRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        resultsRowScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            contentDescription = "emoji search results"
+            visibility = GONE
+            addView(resultsRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        stack.addView(
+            resultsRowScroll,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (RESULTS_ROW_H * scale).roundToInt(), Gravity.TOP),
+        )
         emptyHint = TextView(context).apply {
             text = "No matching emoji"
             setTextColor(Color.parseColor("#7e7e88"))
@@ -178,6 +239,9 @@ class EmojiTabView(
      * `ToolsTabGif.kt`'s `searchKeys`/`SEARCHKB_ROW_H` and ClipTabView's own
      * twin already use for their in-panel search, and what keyboard.html's
      * own `buildEmojiSearch()` (~8787-8836) does too.
+     *
+     * search-strip-trackpad-reuse: [searchDisplay] is a FIXED [QUERY_STRIP_H]
+     * tall (not WRAP_CONTENT) — see this class's own doc.
      */
     private fun buildSearchArea(): LinearLayout {
         val m = (20f * scale).roundToInt()
@@ -187,14 +251,14 @@ class EmojiTabView(
             setSingleLine(true)
             includeFontPadding = false
             setTextSize(TypedValue.COMPLEX_UNIT_PX, 30f * scale)
+            gravity = Gravity.CENTER_VERTICAL
             val padH = (24f * scale).roundToInt()
-            val padV = (18f * scale).roundToInt()
-            setPadding(padH, padV, padH, padV)
+            setPadding(padH, 0, padH, 0)
             background = GradientDrawable().apply {
                 cornerRadius = 18f * scale
                 setColor(Color.parseColor("#15151c"))
             }
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (QUERY_STRIP_H * scale).roundToInt()).apply {
                 setMargins(m, m, m, 0)
             }
         }
@@ -260,11 +324,45 @@ class EmojiTabView(
     private fun currentCategoryList(): List<String> =
         if (activeCat == 0) EmojiCatalog.recentEmoji(context) else EmojiCatalog.LITERAL_CATEGORIES[activeCat - 1]
 
+    /**
+     * search-strip-trackpad-reuse: [grid] is kept in sync with the current
+     * list REGARDLESS of whether it is the visible surface (so
+     * [visibleEmojiCountForTest] keeps reflecting "how many emoji match
+     * right now" exactly like before this redesign) — but while a query is
+     * non-blank, [resultsRow] (fixed at [RESULTS_ROW_H], see this class's
+     * own doc) is what's actually shown, and [gridScroll] hides rather than
+     * being squeezed into whatever height is left over.
+     */
     private fun rebuildGrid() {
         val raw = if (query.isNotBlank()) EmojiCatalog.search(query) else currentCategoryList()
         val filtered = EmojiCatalog.filterSupported(hasGlyphPaint, raw)
         grid.setEmoji(filtered)
+        val searching = query.isNotBlank()
+        if (searching) {
+            resultsRow.removeAllViews()
+            for (e in filtered) resultsRow.addView(buildResultCell(e))
+        }
+        resultsRowScroll.visibility = if (searching) VISIBLE else GONE
+        gridScroll.visibility = if (searching) GONE else VISIBLE
         emptyHint.visibility = if (filtered.isEmpty()) VISIBLE else GONE
+    }
+
+    /** One cell of [resultsRow] — same tap behaviour as an [EmojiGridView]
+     *  cell (commits via [onEmojiTapped]), sized to [RESULTS_CELL] so a
+     *  glyph reads the same whether it's showing in the grid or here. */
+    private fun buildResultCell(emoji: String): View {
+        val size = (RESULTS_CELL * scale).roundToInt()
+        return TextView(context).apply {
+            text = emoji
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, RESULTS_CELL_FONT * scale)
+            gravity = Gravity.CENTER
+            isClickable = true
+            contentDescription = emoji
+            setOnClickListener { onEmojiTapped(emoji) }
+            layoutParams = LinearLayout.LayoutParams(size, size).apply {
+                marginEnd = (RESULTS_GAP * scale).roundToInt()
+            }
+        }
     }
 
     // ── emoji-search-edittext-unusable — test-only seams ─────────────────
@@ -277,6 +375,14 @@ class EmojiTabView(
     internal fun tapSearchToggleForTest() = searchToggleView.performClick()
     internal fun tapSearchKeyForTest(ch: Char) = searchKeysView.tapKeyForTest(ch)
     internal fun visibleEmojiCountForTest(): Int = grid.childCount
+    internal fun tapGridEmojiForTest(index: Int) = grid.getChildAt(index).performClick()
+
+    // ── search-strip-trackpad-reuse — test-only seams ─────────────────────
+    internal fun searchDisplayHeightForTest(): Int = searchDisplay.height
+    internal fun resultsRowHeightForTest(): Int = resultsRowScroll.height
+    internal fun resultsRowVisibleForTest(): Boolean = resultsRowScroll.visibility == VISIBLE
+    internal fun gridVisibleForTest(): Boolean = gridScroll.visibility == VISIBLE
+    internal fun searchResultsCountForTest(): Int = resultsRow.childCount
 }
 
 /**
@@ -357,6 +463,23 @@ private class EmojiGridView(
  * IME's own input-view window is not focusable, so a real `EditText` here
  * has nothing to type into it with. [onKey] receives the literal character,
  * `' '` for space, or `'\b'` for backspace.
+ *
+ * search-strip-trackpad-reuse: [COLS] is 18 here, not the 9 every other
+ * mini-keys copy (emoji's own former shape, `ToolsTabGif`/`ClipTabView`)
+ * uses — the SAME "sticker-search-pushes-results-off-screen" fix
+ * `StickerMiniKeysView` already applies, for the same reason: at this tab's
+ * own default portrait geometry, [EmojiTabView]'s [EmojiTabView.QUERY_STRIP_H]
+ * readout plus the OLD 5-row (9-col) keyboard (392 design units) left
+ * [ToolsNavLayout.bodyBounds]'s body height with a NEGATIVE remainder for
+ * anything below them — not merely a sliver, literally zero-or-negative
+ * (measured: 650 body height vs. 656 consumed at default geometry) — so
+ * [EmojiTabView]'s own new results row could never actually show no matter
+ * how it was positioned. Packing the 36 letter/digit keys into 2 rows
+ * instead of 4 (3 total rows with the wide space/backspace row, 208 design
+ * units) is what actually frees the room the results row needs, matching
+ * task's own framing: *reuse* the space this keyboard was over-spending,
+ * not add a new block on top of it. [ROW_H] is trimmed from 72 to 64 for
+ * the same reason, exactly like `StickerMiniKeysView`'s own doc.
  */
 private class EmojiMiniKeysView(
     context: Context,
@@ -365,9 +488,9 @@ private class EmojiMiniKeysView(
 ) : View(context) {
 
     private companion object {
-        const val ROW_H = 72f
+        const val ROW_H = 64f
         const val GAP = 8f
-        const val COLS = 9
+        const val COLS = 18
         const val KEY_RADIUS = 10f
         const val KEY_FONT = 24f
         const val WIDE_FONT = 20f
@@ -410,8 +533,13 @@ private class EmojiMiniKeysView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val wPx = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(1)
         layoutKeysDu(toDu(wPx.toFloat()))
-        // 4 rows of letters/digits (36 keys / 9 cols) + 1 wide row (space/backspace).
-        val heightDu = 5 * ROW_H + 4 * GAP
+        // letterRows rows of letters/digits (KEYS.size / COLS, rounded up) + 1
+        // wide row (space/backspace) — derived from [COLS] rather than a
+        // hardcoded row count, same as [StickerMiniKeysView]'s own doc
+        // explains for why (COLS decides row count, not the other way round).
+        val letterRows = (KEYS.size + COLS - 1) / COLS
+        val totalRows = letterRows + 1
+        val heightDu = totalRows * ROW_H + (totalRows - 1) * GAP
         setMeasuredDimension(wPx, (heightDu * scale).roundToInt())
     }
 

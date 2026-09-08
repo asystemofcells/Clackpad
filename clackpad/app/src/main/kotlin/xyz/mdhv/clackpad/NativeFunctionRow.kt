@@ -225,6 +225,11 @@ class NativeFunctionRow(
             "define" to R.drawable.ic_fn_book,
         )
 
+        /** ctrl-caps-feedback item A — the two key styles whose own CSS
+         *  (827-828, 919-920) overrides `.fkey.active` back down to plain
+         *  accent, no white/glow, regardless of icon-glow — see [colorFor]. */
+        private val CANDY_JELLY = setOf("candy", "jelly")
+
         /** `.cpfstrip .fkey{width:110px}` (357). */
         private const val FKW = 110f
         /** `.cpfstrip .fi svg{width:70px;height:70px}` (333). */
@@ -272,6 +277,11 @@ class NativeFunctionRow(
     private var accent = Color.parseColor("#8E7BFF")
     private var iconGlow = true
     private var scale = 1f
+    /** ctrl-caps-feedback item A — `theme.keyStyle`, needed only to special-case
+     *  `.fkey.active`'s candy/jelly override (see [colorFor]'s own doc); every
+     *  other visual this class draws is already keyStyle-agnostic (the colours
+     *  [setSkin] receives are already resolved per-style by [CasePainter]). */
+    private var keyStyle = "holo"
 
     // ── geometry, pushed in by NativeKeyboardView (same colX/keyW the letter
     //    rows use) — defaulted to PortraitLayout's own defaults so this view
@@ -374,11 +384,12 @@ class NativeFunctionRow(
      * reason; this row never draws the strip BACKGROUND itself, only the
      * tokens on top of it — see the class doc).
      */
-    fun setSkin(iconColor: Int, separatorColor: Int, accent: Int, iconGlow: Boolean) {
+    fun setSkin(iconColor: Int, separatorColor: Int, accent: Int, iconGlow: Boolean, keyStyle: String = this.keyStyle) {
         this.iconColor = iconColor
         this.separatorColor = separatorColor
         this.accent = accent
         this.iconGlow = iconGlow
+        this.keyStyle = keyStyle
         invalidate()
     }
 
@@ -505,22 +516,47 @@ class NativeFunctionRow(
 
     /** 0 = normal, 1 = active (violet, or icon-glow white), 2 = caps/lock
      *  (always solid violet — shift's caps-lock LED state, or a filled chip
-     *  for alt's sticky lock) — CSS ~336-352. */
-    private fun visualState(token: String): Int = when (token) {
+     *  for alt's sticky lock) — CSS ~336-352.
+     *
+     *  ctrl-caps-feedback item A — [pressed] previews ctrl's OWN post-toggle
+     *  state instead of its pre-toggle one: keyboard.html's ctrlBtn arms on
+     *  `pointerdown` (`setCtrl(true)` fires in the DOWN handler itself,
+     *  keyboard.html ~10556-10558), so the highlight appears the instant the
+     *  key is touched — never only after release, which is when
+     *  [FunctionRowState.ctrlOn] actually flips here (this class only ever
+     *  learns of a tap on [NativeFunctionRowListener.onToken], fired on UP —
+     *  see the touch-handling doc). Rendering `pressed` as an early state-1
+     *  preview gets the same instant confirmation without moving when the
+     *  real [ctrlOn] toggle commits (a much bigger, chord-support-shaped
+     *  change this fix intentionally leaves alone — see NativeKeyboardView's
+     *  own `handleFunctionToken("ctrl")`). Scoped to ctrl only, matching the
+     *  reported issue; alt shares the identical pointerdown-arms pattern in
+     *  keyboard.html but is left as-is here. */
+    private fun visualState(token: String, pressed: Boolean): Int = when (token) {
         "shift" -> if (state.capsLock) 2 else if (state.shiftOn) 1 else 0
         "sym", "punct" -> if (state.symOn) 1 else 0
-        "ctrl" -> if (state.ctrlOn) 1 else 0
+        "ctrl" -> if (state.ctrlOn || pressed) 1 else 0
         "alt" -> if (state.altLocked) 2 else if (state.altOn) 1 else 0
         "hand" -> if (state.oneHandOn) 1 else 0
         else -> 0
     }
 
-    private fun colorFor(vs: Int): Int = when (vs) {
+    /** ctrl-caps-feedback item A — `.cpkb.candy .cpfstrip .fkey.active{color:
+     *  var(--v);text-shadow:none}` / the identical jelly rule (827-828/919-
+     *  920) UNCONDITIONALLY override the base `.fkey.active{color:#fff;...}`
+     *  (352) for ctrl/alt specifically, on those two key styles ONLY — i.e.
+     *  regardless of icon-glow. There is no matching override for `.fi.active`
+     *  (shift/sym/hand's own icon tokens) on candy/jelly, so those keep
+     *  following the plain icon-glow-driven white/accent choice on every key
+     *  style, ctrl/alt do not. [fkey] is true for "ctrl"/"alt" — the only
+     *  tokens this class ever renders as `.fkey` text instead of a `.fi` icon
+     *  (see [ICON_RES]'s own doc). */
+    private fun colorFor(vs: Int, fkey: Boolean = false): Int = when (vs) {
         // `.fi.active{color:var(--v)}` / icon-glow override to white (the glow
         // halo itself is a live-canvas hardware-acceleration casualty — see
         // the class doc's "still does not match" note); `.fkey.caps` is
         // ALWAYS solid accent, never white, regardless of icon-glow.
-        1 -> if (iconGlow) Color.WHITE else accent
+        1 -> if (fkey && keyStyle in CANDY_JELLY) accent else if (iconGlow) Color.WHITE else accent
         2 -> accent
         else -> iconColor
     }
@@ -528,8 +564,12 @@ class NativeFunctionRow(
     private fun drawTile(canvas: Canvas, tile: Tile, pressed: Boolean) {
         if (tile.token == "blank") return   // deliberately empty — a gap, not a button
         val r = tile.rect
-        val vs = visualState(tile.token)
-        val dropDim = if (pressed) 0.6f else 1f // `.fi:active{filter:brightness(.6)}`
+        val isFkey = tile.token == "ctrl" || tile.token == "alt"
+        val vs = visualState(tile.token, pressed && isFkey)
+        // `.cpfstrip .fi:active{filter:brightness(.6)}` (337) has no `.fkey`
+        // counterpart at all — ctrl/alt never dim on press in keyboard.html,
+        // only the icon (`.fi`) tokens do (shift/sym/emoji/hand/…).
+        val dropDim = if (pressed && !isFkey) 0.6f else 1f // `.fi:active{filter:brightness(.6)}`
 
         // Alt's sticky lock is a FILLED violet chip with white text/icon
         // (`.fkey.lock{color:#fff;background:var(--v)}`, 352) — draw the chip
@@ -539,7 +579,7 @@ class NativeFunctionRow(
             canvas.drawRoundRect(RectF(r.left + 6f * scale, r.top + r.height() * 0.18f, r.right - 6f * scale, r.bottom - r.height() * 0.18f), 8f * scale, 8f * scale, chipPaint)
         }
 
-        val color = dim(colorFor(vs), dropDim)
+        val color = dim(colorFor(vs, isFkey), dropDim)
         val icon = ICON_RES[tile.token]
         if (icon != null) {
             drawIcon(canvas, icon, r.centerX(), r.centerY(), ICON_SIZE * scale, if (tile.token == "alt" && state.altLocked) Color.WHITE else color)
@@ -755,6 +795,17 @@ class NativeFunctionRow(
         isFocusable = false
         contentDescription = "Clackpad function row"
         setWillNotDraw(false)
+        // pad_bloom=='pad' pops [padView] out via a real View.scaleX/scaleY
+        // transform on engage (NativeTrackpad.updateEngageTransform) — a
+        // ViewGroup's default clipChildren=true would otherwise clip that
+        // enlarged pad straight back down to its own pre-scale layout rect.
+        // [padView] is the only child this group ever adds, so disabling
+        // clipping here can't affect anything else this view draws (every
+        // other token is painted directly onto this view's own Canvas in
+        // onDraw, not as a child View). See NativeKeyboardView's own init
+        // for the matching change one level up (the pad can still overflow
+        // into the letter rows above/below THIS row's own bounds otherwise).
+        clipChildren = false
         // Sane defaults even if a caller never pushes prefs; the host
         // re-applies them on every build and every field focus, same as
         // NativeKeyboardView.

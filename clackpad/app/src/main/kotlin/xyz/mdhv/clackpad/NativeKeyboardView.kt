@@ -1056,6 +1056,23 @@ class NativeKeyboardView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
     }
+    // ── ctrl-caps-feedback item B — the "ctrl" held-state pill (`.ctrlpop`,
+    //    keyboard.html ~1362-1371) — see [drawCtrlPopup]. One universal look
+    //    in the CSS (no per-key-style fork), so a flat fill + stroke + centred
+    //    label — the same measureText/drawRoundRect/drawText idiom
+    //    [drawSpaceStatusGlyphs] already uses — is a faithful, minimal port. ──
+    private val ctrlPopupPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ctrlPopupBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+        color = Color.argb(Math.round(0.42f * 255f), 255, 255, 255) // rgba(255,255,255,.42)
+    }
+    private val ctrlPopupTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif-black", Typeface.NORMAL) // font-weight:800
+        color = Color.WHITE
+        letterSpacing = 0.16f
+    }
 
     // ── mounted children ────────────────────────────────────────────────
     private val functionRow = NativeFunctionRow(context)
@@ -1342,7 +1359,7 @@ class NativeKeyboardView @JvmOverloads constructor(
     }
 
     private fun pushFunctionRowSkin() {
-        functionRow.setSkin(casePainter.stripIconColor(), casePainter.stripSeparatorColor(), theme.glowColor, theme.iconGlow)
+        functionRow.setSkin(casePainter.stripIconColor(), casePainter.stripSeparatorColor(), theme.glowColor, theme.iconGlow, theme.keyStyle)
     }
 
     private fun pushFunctionRowGeometry() {
@@ -2108,6 +2125,7 @@ class NativeKeyboardView @JvmOverloads constructor(
 
         for ((i, k) in keys.withIndex()) drawKey(canvas, k, isKeyPressed(i), nowMs)
         popupKey?.let { drawPopup(canvas, it) }
+        drawCtrlPopup(canvas, g)
         drawGlideTrail(canvas)
 
         // Whole-deck key-light overlay (gradient/swirl) + per-key splash rings —
@@ -2122,12 +2140,15 @@ class NativeKeyboardView @JvmOverloads constructor(
             // a brightness multiplier over the whole tab; see [KeyLightFx.capsPulseBrightness].
             val pulse = if (capsMode == "battery") keyLightFx.capsPulseBrightness(nowMs) else 1f
             val tabColor = currentCapsTabColor()
+            // ctrl-caps-feedback item C — [KeycapPainter.drawCapsTab]'s own doc:
+            // the glow's alpha is mode-specific, not a single shared constant.
+            val battery = capsMode == "battery"
             if (pulse != 1f) {
                 val layer = canvas.saveLayer(r, brightnessLayerPaint(pulse))
-                keycapPainter.drawCapsTab(canvas, r, shiftState == SHIFT_LOCKED, tabColor)
+                keycapPainter.drawCapsTab(canvas, r, shiftState == SHIFT_LOCKED, tabColor, battery)
                 canvas.restoreToCount(layer)
             } else {
-                keycapPainter.drawCapsTab(canvas, r, shiftState == SHIFT_LOCKED, tabColor)
+                keycapPainter.drawCapsTab(canvas, r, shiftState == SHIFT_LOCKED, tabColor, battery)
             }
         }
 
@@ -2558,6 +2579,56 @@ class NativeKeyboardView @JvmOverloads constructor(
             val fm = spaceStatusStarPaint.fontMetrics
             canvas.drawText("✱", x, cy - (fm.ascent + fm.descent) / 2f, spaceStatusStarPaint)
         }
+        canvas.restore()
+    }
+
+    /**
+     * ctrl-caps-feedback item B — keyboard.html's `.ctrlpop`/`updateCtrlUi()`
+     * (CSS ~1362-1371, JS ~9496-9516): while ctrl is engaged, a small pill
+     * reading "CTRL" is pinned near the very TOP of the board — deliberately
+     * NOT anchored right over the ctrl key itself, since that is exactly
+     * where the pressing thumb sits (the source comment's own reasoning) —
+     * so the mode can't be forgotten mid-chord. The JS also re-lights every
+     * mapped combo letter key; that is a separate affordance this method
+     * does not touch.
+     *
+     * Reuses the same plain measureText + drawRoundRect + drawText idiom
+     * [drawSpaceStatusGlyphs] already uses for the space bar's own status
+     * pill, rather than routing through [KeycapPainter]'s per-key-style
+     * bubble machinery — the CSS itself gives `.ctrlpop` ONE universal look
+     * (a flat gradient-ish fill + a white-ish border), it never forks by
+     * `keyStyle` the way keycaps/popups do, so there is nothing for that
+     * machinery to add here. Likewise this centres on the board's own width
+     * rather than tracking ctrl's exact column (a JS `offsetLeft` read this
+     * view has no cross-view equivalent for without new plumbing between
+     * [functionRow] and this view) — a faithful, much simpler stand-in for
+     * "near the top, out of the thumb's way", which is the part of the
+     * original behaviour that actually matters.
+     */
+    private fun drawCtrlPopup(canvas: Canvas, g: PortraitGeometry) {
+        if (!ctrlArmed) return
+        canvas.save()
+        canvas.scale(scale, scale)
+
+        val label = "CTRL"
+        ctrlPopupTextPaint.textSize = 34f
+        val padH = 36f
+        val padV = 16f
+        val fm = ctrlPopupTextPaint.fontMetrics
+        val textW = ctrlPopupTextPaint.measureText(label)
+        val w = textW + padH * 2f
+        val h = (fm.descent - fm.ascent) + padV * 2f
+        val cx = g.kbw / 2f
+        val top = 10f
+        val rect = RectF(cx - w / 2f, top, cx + w / 2f, top + h)
+        val rad = h / 2f
+
+        ctrlPopupPaint.shader = null
+        ctrlPopupPaint.color = theme.glowColor or (0xFF shl 24) // linear-gradient(var(--v),#5a49c9) simplified to a flat fill
+        canvas.drawRoundRect(rect, rad, rad, ctrlPopupPaint)
+        canvas.drawRoundRect(rect, rad, rad, ctrlPopupBorderPaint)
+        canvas.drawText(label, rect.centerX(), rect.centerY() - (fm.ascent + fm.descent) / 2f, ctrlPopupTextPaint)
+
         canvas.restore()
     }
 
@@ -4057,6 +4128,16 @@ class NativeKeyboardView @JvmOverloads constructor(
         isFocusable = false
         contentDescription = "Clackpad keyboard"
         setWillNotDraw(false)   // ViewGroup defaults to not drawing itself — we do
+        // pad_bloom=='pad' pops the trackpad out via a real scale transform
+        // (NativeTrackpad.updateEngageTransform) that can exceed
+        // [functionRow]'s own row height — [functionRow] already disables
+        // ITS OWN clipChildren for the same reason (see that class's own
+        // init), but without also disabling it HERE the enlarged pad would
+        // still be clipped back down to functionRow's row bounds by THIS
+        // ViewGroup, one level up. The only other real children ([editOverlay],
+        // [quickPullOverlay]) are already sized to their own full bounds and
+        // never draw outside them, so this can't affect their rendering.
+        clipChildren = false
 
         functionRow.listener = functionRowListener
         functionRow.onRowSwipe = { dir -> handleOneHandSwipe(dir) }

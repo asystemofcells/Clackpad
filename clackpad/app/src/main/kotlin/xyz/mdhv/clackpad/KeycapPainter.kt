@@ -322,7 +322,17 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         for (ch in text) append(BRAILLE_MAP[ch.lowercaseChar()] ?: ch)
     }
 
-    fun drawCapsTab(canvas: Canvas, r: RectF, on: Boolean, capsColor: Int) {
+    /**
+     * ctrl-caps-feedback item C — [battery] selects which of TWO distinct
+     * `--caps-glow` alphas keyboard.html actually computes: the plain "caps"
+     * mode leaves the root-level `--caps-glow: rgba(crgb,.85)` (~9652) in
+     * place, while ONLY the battery-lamp mode (`caps_mode=="battery"`)
+     * overrides it per-element to the much fainter `col+'66'` (~4275, i.e.
+     * 0x66/255 ≈ .4alpha — a deliberately subtler ambient status light, not
+     * a deliberate "on" confirmation). [capsGlow] used to hardcode that
+     * battery-only .4 value for BOTH modes — see its own doc.
+     */
+    fun drawCapsTab(canvas: Canvas, r: RectF, on: Boolean, capsColor: Int, battery: Boolean = false) {
         val w = r.width(); val h = r.height()
         if (w <= 0f || h <= 0f) return
         canvas.save()
@@ -365,7 +375,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         if (on) {
             // 0 0 16px 1px var(--caps-glow) — an outer halo BEHIND the tab body.
             fillPaint.shader = null
-            fillPaint.color = capsGlow(capsColor)
+            fillPaint.color = capsGlow(capsColor, battery)
             fillPaint.maskFilter = blur(16f)
             canvas.drawPath(path, fillPaint)
             fillPaint.maskFilter = null
@@ -431,7 +441,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         fillPaint.shader = null
         if (on) {
             fillPaint.maskFilter = blur(12f)
-            fillPaint.color = capsGlow(capsColor)
+            fillPaint.color = capsGlow(capsColor, battery)
             canvas.drawRoundRect(scratchRect, 6f, 6f, fillPaint)
             fillPaint.maskFilter = null
             fillPaint.color = capsColor
@@ -444,8 +454,20 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         canvas.restore()
     }
 
-    /** `--caps-glow`: capsColor with hex alpha 0x66 (keyboard.html 4275: `col+'66'`). */
-    private fun capsGlow(capsColor: Int): Int = (0x66 shl 24) or (capsColor and 0x00FFFFFF)
+    /**
+     * ctrl-caps-feedback item C — `--caps-glow` is NOT one constant alpha:
+     * the plain "caps" mode's own root-level default is `rgba(crgb,.85)`
+     * (keyboard.html ~9652, ≈0xD9), and ONLY the battery-lamp mode
+     * (`caps_mode=="battery"`) overrides it per-element to the fainter
+     * `col+'66'` (~4275, 0x66 ≈ .4alpha) for its ambient always-on gauge.
+     * This used to hardcode the battery-only 0x66 value for BOTH modes,
+     * so the ordinary caps-lock-is-on glow rendered at under half its
+     * intended opacity — "weak"/hard-to-notice at a glance — regardless of
+     * [KeycapPainter]'s `theme.keyStyle` branch, since every style shares
+     * this same halo code (only the tab BODY differs by style above).
+     */
+    private fun capsGlow(capsColor: Int, battery: Boolean): Int =
+        ((if (battery) 0x66 else 0xD9) shl 24) or (capsColor and 0x00FFFFFF)
 
     fun popupSize(kind: CapKind, w: Float, h: Float): Pair<Float, Float> {
         // showKeyPopup() keys purely off CFG.keyStyle, never the key kind (10022-10036);
