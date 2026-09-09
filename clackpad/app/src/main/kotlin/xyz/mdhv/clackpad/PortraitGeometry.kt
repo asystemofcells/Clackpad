@@ -90,10 +90,51 @@ object PortraitLayout {
     const val COL_GAP = 14     // keyboard.html computeLayout(): const COL_GAP=14
     const val MIN_POP_CLEARANCE = 140   // keyboard.html computeLayout(): const MIN_POP_CLEARANCE=140
 
-    private val NO_FRET_STYLES = setOf("candy", "jelly", "jellybean", "blocky", "holo", "stone")
+    // R8-10: "chalk"/"slate" join this set — their own `.tallkey`/`.gridkey` grids
+    // have plain gaps and no separate fret bar, same shape as candy/jelly/holo/
+    // stone's frameless decks (slate's reference `.gridkeys{gap:8px}` is exactly
+    // the `row_gap` default this set already falls back to below). "katli" joins
+    // for the same reason: [PortraitKeyPlan.planDiamond]'s lattice is its own
+    // bespoke rendering (no row1/2/3 concept at all) — a fret bar drawn at the
+    // ordinary FR1_Y/FR2_Y/FR3_Y positions would just bisect the diamond bed.
+    // Duplicated from KbConfig.NO_FRET_STYLES for the same reason the rest of this
+    // file re-derives JS constants locally rather than importing them — keep both
+    // in sync.
+    private val NO_FRET_STYLES = setOf("candy", "jelly", "jellybean", "blocky", "holo", "stone", "chalk", "slate", "katli")
 
     /** keyboard.html: function fretsOn(){ return ['candy','jelly','jellybean','blocky','holo','stone'].indexOf(CFG.keyStyle)<0; } */
     private fun fretsOn(keyStyle: String) = keyStyle !in NO_FRET_STYLES
+
+    /**
+     * R8-10 — chalk's row 3 must always land Z/X/C/V | SPACE | B/N/M/ENTER (the
+     * space bar under T-G/Y-H, physical columns [0,1,2,3,6,7,8] — see
+     * [PortraitKeyPlan]'s own ROW 3 doc) regardless of the user's stored
+     * `layout_geometry` pref, matching the reference prototype's own `.stagger`
+     * markup (preview/index.html) one-for-one. That is Clackpad's `"staggered"`
+     * row-3 shape, NOT `"ortho"` (`layoutGeometry=="ortho"` instead straightens
+     * row 3 to contiguous columns [0..6] and moves the space bar to the RIGHT,
+     * under columns 8-9 — see [PortraitKeyPlanTest]'s own `ortho geometry...`
+     * test) — so chalk's job here is to force the flag AWAY from "ortho", not
+     * onto it. A user's own `"custom"` grid still wins (this only ever flips
+     * `"ortho"` to `false`; `"custom"`/anything else was already `false`).
+     *
+     * R8-10 — slate's own reference geometry (preview/index.html `.gridkeys`) is
+     * a fully aligned ten-column grid with NO stagger at all, on every row, not
+     * just row 3 — Clackpad's existing `"ortho"` preset already renders exactly
+     * that (row 1/2 are aligned regardless of this flag either way — see
+     * [PortraitKeyPlan]'s own doc — so only row 3 + the space bar actually move).
+     * Slate therefore forces the flag the OPPOSITE way from chalk: ALWAYS
+     * `"ortho"`'s row 3/space-bar shape, regardless of the user's stored
+     * `layout_geometry` pref, same "this keyStyle owns its own geometry"
+     * precedent, just pointed the other direction. A user's own `"custom"` grid
+     * still wins here too — [PortraitKeyPlan.plan]'s `customRows` branch is
+     * checked before this flag is ever consulted for the letters.
+     */
+    fun isOrtho(keyStyle: String, layoutGeometry: String): Boolean = when (keyStyle) {
+        "chalk" -> false
+        "slate" -> true
+        else -> layoutGeometry == "ortho"
+    }
 
     fun compute(i: PortraitGeometryInput): PortraitGeometry {
         // computeLayout(): const fh=fretsOn()?CFG.fretH:Math.max(0,Math.min(60,(CFG.rowGap!=null?CFG.rowGap:8))), kh=CFG.keyH||1.0;
@@ -176,7 +217,7 @@ object PortraitLayout {
         val halfGap = Math.round(COL_GAP * 1.3f)
         val spX: Int
         val spW: Int
-        if (i.layoutGeometry == "ortho") {
+        if (isOrtho(i.keyStyle, i.layoutGeometry)) {
             // computeLayout(): SP_X=COL_X_CUR[7]; SP_W=COL_X_CUR[9]-Math.round(COL_GAP*0.6)-SP_X;
             spX = colX[7]
             spW = colX[9] - Math.round(COL_GAP * 0.6f) - spX
@@ -197,7 +238,23 @@ object PortraitLayout {
         val puncY = fr4Y + (if (i.puncRow) fh else 0)
 
         // computeLayout(): BEZEL_Y = PUNC_Y + PUNC_ROW_H;
-        val bezelY = puncY + puncRowH
+        val bezelYNormal = puncY + puncRowH
+        // R8-10 follow-up — NEW, no keyboard.html equivalent. [PortraitKeyPlan.
+        // planDiamond]'s six-row diamond lattice needs `7*half` of vertical room
+        // below r1Y (half=keyAreaW/20, driven by width, NEVER by CFG.keyH/`kh`
+        // the way r1H/r2H/r3H above are) — the ordinary three-row calc's own
+        // bezelY was sized for `kh`-scaled rows, not the lattice, so it almost
+        // never reserves enough and the lattice's lower rows ran under the
+        // bezel/chin band (planDiamond's own former "KNOWN GAP" doc). Grow
+        // (never shrink) the band to the lattice's own height, mirroring below
+        // r1Y the same `fh` gap already spent above it.
+        val bezelY = if (i.keyStyle == "katli") {
+            val half = keyAreaW / 20f
+            val bezelYKatli = Math.ceil((r1Y + 7f * half + fh).toDouble()).toInt()
+            maxOf(bezelYNormal, bezelYKatli)
+        } else {
+            bezelYNormal
+        }
         // computeLayout(): KBH = BEZEL_Y + BEZEL + (chinShown() ? CFG.chinH : 0);
         val kbh = bezelY + BEZEL + (if (i.chinShown) i.chinH else 0)
 

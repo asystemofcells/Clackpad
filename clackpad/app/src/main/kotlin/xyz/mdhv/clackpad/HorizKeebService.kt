@@ -937,10 +937,15 @@ class HorizKeebService : InputMethodService() {
     private fun hostSyncContext() {
         // Native mode has no `onCursorContext` JS callback to resync (mainView
         // is null while usingNative) — a trackpad drag ending there just needs
-        // the view's own stale "word so far" belief cleared, so a suggestion
-        // tapped right after landing at the new caret position never replaces
+        // the view's own stale "word so far" belief, and (round-8/item4) the
+        // candidates it was showing for it, cleared — so a suggestion tapped
+        // right after landing at the new caret position never replaces
         // characters that aren't actually there any more.
-        if (usingNative) { nativeView?.onCursorMovedExternally(); return }
+        if (usingNative) {
+            val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: ""
+            nativeView?.onCursorMovedExternally(before)
+            return
+        }
         val v = mainView ?: return
         val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
             .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")
@@ -8909,6 +8914,23 @@ class HorizKeebService : InputMethodService() {
         if (recoveryArmed() && System.currentTimeMillis() - lastLedgerEditMs >= 250) clearAuthored()
         if (System.currentTimeMillis() - lastSelfEditMs < 250) return   // our own edit
         selAnchor = -1   // the user moved the caret themselves: drop any drag-select anchor
+        // round-8/item4 — this used to fall straight through to the
+        // WebView-only sync below, a silent no-op in native mode (mainView
+        // is null there): a genuine external caret move (a tap elsewhere in
+        // the field, an arrow key from a hardware keyboard, the host app's
+        // own setSelection) never reached the native view at all, leaving
+        // the strip showing whatever half-typed word/candidates were on
+        // screen before the jump — the round-8 report ("moved to the next
+        // line... it got stuck with showing that half typed word"). The
+        // [lastSelfEditMs] guard just above already keeps this from firing
+        // for our OWN edits (every native commit/backspace/enter/etc. path
+        // stamps it before touching the field), exactly like the WebView
+        // path below already relies on it for its own onCursorContext call.
+        if (usingNative) {
+            val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: ""
+            nativeView?.onCursorMovedExternally(before)
+            return
+        }
         val v = mainView ?: return
         val before = (currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: "")
             .replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "")

@@ -27,7 +27,7 @@ import kotlin.math.roundToInt
  * function key) hang off. Drives which of keyboard.html's per-style CSS
  * selectors is in scope for a given key (see [KeycapPainter.effectiveStyle]).
  */
-enum class CapKind { LETTER, BKSP, ENTER, SPACE, NUMBER, PUNC, FN }
+enum class CapKind { LETTER, BKSP, ENTER, SPACE, NUMBER, PUNC, FN, SYM }
 
 /**
  * CLACKPAD SKIN — everything drawn ON a key, ported number-for-number from
@@ -202,14 +202,24 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
      */
     private fun effectiveStyle(kind: CapKind): String {
         val ks = theme.keyStyle
+        // R8-10: chalk's reference prototype (preview/index.html `.tallkey`) uses
+        // ONE flat cap art for every key on the board — no letterkey/bksp/enter/
+        // space distinction the way soft's shared "soft" fallback still varies by
+        // `right` — so chalk joins every one-look-per-board style's own kind set
+        // below rather than falling through to "soft"/"space-generic". Slate's own
+        // `.gridkey` (same file's black-deck grid) is identically ONE flat look for
+        // every key on the board, so it joins the same sets alongside chalk.
         return when (kind) {
             CapKind.NUMBER -> "numpad"
-            CapKind.SPACE -> if (ks == "holo" || ks == "candy" || ks == "jelly" || ks == "stone") ks else "space-generic"
+            CapKind.SPACE -> if (ks == "holo" || ks == "candy" || ks == "jelly" || ks == "stone" || ks == "chalk" || ks == "slate") ks else "space-generic"
             CapKind.LETTER -> ks
             CapKind.BKSP, CapKind.ENTER ->
-                if (ks == "holo" || ks == "candy" || ks == "jelly" || ks == "stone") ks else "soft"
-            CapKind.PUNC, CapKind.FN ->
-                if (ks == "holo" || ks == "stone") ks else "soft"
+                if (ks == "holo" || ks == "candy" || ks == "jelly" || ks == "stone" || ks == "chalk" || ks == "slate") ks else "soft"
+            // isSym keys (mkCPkey's adaptive/sym-row callers) get neither the
+            // `.letterkey` nor the `.cppunc` class — same untagged bare `.cpk`
+            // selector as PUNC/FN, hence sharing their style rule.
+            CapKind.PUNC, CapKind.FN, CapKind.SYM ->
+                if (ks == "holo" || ks == "stone" || ks == "chalk" || ks == "slate") ks else "soft"
         }
     }
 
@@ -290,6 +300,60 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         canvas.restore()
     }
 
+    private val diamondFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val diamondStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val diamondLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.MONOSPACE
+    }
+    private val diamondPath = Path()
+
+    /**
+     * KATLI (R8-10, NEW — no keyboard.html equivalent). Ported from the
+     * reference prototype's `.diamond`/`.diamond-label` CSS (branch
+     * feature/reference-keyboard-prototypes, commit bebe28d, prototypes/
+     * reference-keyboards/preview/index.html): fill `#f1f2f0` (pressed
+     * `#daddda`), stroke `#aeb2ad` — width `1.5` relative to the reference's
+     * OWN 120-design-unit column pitch on its 1200-wide viewBox, so it is
+     * re-scaled here to THIS board's own pitch (`w`, since [r] is the
+     * diamond's square bounding box) rather than used as a literal `1.5px` —
+     * a board twice the reference's relative key size would otherwise draw a
+     * hairline-thin edge. Label `#666b67` 500-weight monospace, ALT rows
+     * (odd [PortraitKeyPlan.KeySlot.row]) `#e53655` bold — [altRow] is the
+     * caller's `row%2==1`, this method never re-derives it. Entirely bypasses
+     * [draw]'s cap-bitmap/shadow/inset pipeline (a rotated square sharing
+     * none of that CSS) — [NativeKeyboardView.drawKey] calls this INSTEAD of
+     * [draw] whenever `theme.keyStyle=="katli"`.
+     */
+    fun drawDiamond(canvas: Canvas, r: RectF, legend: String, altRow: Boolean, pressed: Boolean) {
+        val w = r.width()
+        val h = r.height()
+        if (w <= 0f || h <= 0f) return
+        canvas.save()
+        canvas.scale(scale, scale)
+        canvas.translate(r.left, r.top)
+        val half = w / 2f
+        diamondPath.reset()
+        diamondPath.moveTo(half, 0f)
+        diamondPath.lineTo(w, half)
+        diamondPath.lineTo(half, h)
+        diamondPath.lineTo(0f, half)
+        diamondPath.close()
+        diamondFillPaint.color = SkinTokens.hex(if (pressed) "#daddda" else "#f1f2f0")
+        canvas.drawPath(diamondPath, diamondFillPaint)
+        diamondStrokePaint.color = SkinTokens.hex("#aeb2ad")
+        diamondStrokePaint.strokeWidth = 1.5f * (w / 120f)
+        canvas.drawPath(diamondPath, diamondStrokePaint)
+        if (legend.isNotEmpty()) {
+            diamondLabelPaint.color = SkinTokens.hex(if (altRow) "#e53655" else "#666b67")
+            diamondLabelPaint.isFakeBoldText = altRow
+            diamondLabelPaint.textSize = w * 0.208f
+            val fm = diamondLabelPaint.fontMetrics
+            canvas.drawText(legend, half, half - (fm.ascent + fm.descent) / 2f, diamondLabelPaint)
+        }
+        canvas.restore()
+    }
+
     /**
      * `filter:brightness()` value each style's `.pressed`/`:active` rule declares on the
      * HOST `.cpk` ELEMENT — distinct from [PRESSED_DIM] (the cap-ART dim baked into the
@@ -309,6 +373,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         style == "jellybean" -> .76f
         style == "blocky" -> .74f
         style == "stone" -> .85f
+        style == "chalk" -> .90f // R8-10: same single element-level dim as the cap art — no divergent pseudo-element like candy/jelly.
         style == "holo" -> 1.35f
         style == "jelly" && (kind == CapKind.LETTER || kind == CapKind.BKSP || kind == CapKind.ENTER) -> .86f
         else -> .72f // generic (618) — includes candy (all kinds) and jelly SPACE.
@@ -608,6 +673,27 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
                 canvas.drawText(legend, w / 2f, centeredBaselineY(h, legendPaint), legendPaint)
                 legendPaint.setShadowLayer(0f, 0f, 0f, 0)
             }
+            // R8-10 (NEW — no keyboard.html equivalent): a light popup bubble to match
+            // the `.tallkey` cap it floats over — the generic dark-slab default below
+            // would read as a jarring dark blot on the light board.
+            "chalk" -> {
+                val popupPath = Path().apply { addRoundRect(rect, 10f, 10f, Path.Direction.CW) }
+                outerShadow(canvas, popupPath, 0f, 3f, 8f, SkinTokens.rgba(0, 0, 0, .28f))
+                fillPaint.shader = null
+                val fill = Fill.Linear(100f, listOf(GradientStop(0f, SkinTokens.hex("#f8f6ef")), GradientStop(1f, SkinTokens.hex("#e9e7e0"))))
+                SkinShaders.paintFor(rect, fill, fillPaint)
+                canvas.drawRoundRect(rect, 10f, 10f, fillPaint)
+                strokePaint.color = SkinTokens.hex("#c9c8c1"); strokePaint.strokeWidth = 1.5f
+                strokePaint.maskFilter = null
+                val (pr, prad) = borderStrokeRect(w, h, 10f, 1.5f)
+                canvas.drawRoundRect(pr, prad, prad, strokePaint)
+                legendPaint.color = SkinTokens.hex("#393b38")
+                legendPaint.alpha = 255
+                legendPaint.textSize = 80f
+                legendPaint.typeface = CHALK_TYPEFACE
+                legendPaint.setShadowLayer(0f, 0f, 0f, 0)
+                canvas.drawText(legend, w / 2f, centeredBaselineY(h, legendPaint), legendPaint)
+            }
             else -> {
                 // .cpk-popup default 1373-1379 (soft/sharp/angled/jellybean/blocky/holo):
                 // box-shadow's two OUTER components first (behind the bubble) — one
@@ -688,6 +774,8 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             "candy" -> renderCandy(c, w, h, pressed, isSpace = kind == CapKind.SPACE)
             "jelly" -> renderJelly(c, w, h, pressed, col, isSpace = kind == CapKind.SPACE)
             "stone" -> renderStone(c, w, h, pressed, isLetterKey = kind == CapKind.LETTER, isSpace = kind == CapKind.SPACE)
+            "chalk" -> renderChalk(c, w, h, pressed)
+            "slate" -> renderSlate(c, w, h, pressed)
             "space-generic" -> renderSpaceGeneric(c, w, h, pressed)
             "numpad" -> renderNumpad(c, w, h, pressed, isFn = kind == CapKind.FN)
         }
@@ -711,6 +799,8 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
 
     private fun pressDropFor(style: String): Float = when (style) {
         "blocky" -> 2f
+        "chalk" -> 1f // R8-10: `.tallkey:active{transform:translateY(1px)}`
+        "slate" -> 2f // R8-10: `.gridkey:active{transform:translateY(2px)}`
         "jelly", "stone" -> 0f // jelly: brightness only, no transform; stone: scale(.96) instead (applied in capBitmap)
         else -> 3f // soft/sharp/angled/jellybean/candy/space-generic/numpad all translateY(3px)
     }
@@ -725,6 +815,8 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
     private val PRESSED_DIM: Map<String, Float> = mapOf(
         "soft" to .72f, "sharp" to .70f, "angled" to .72f, "jellybean" to .76f, "blocky" to .74f,
         "space-generic" to .72f, "numpad" to .72f, "candy" to .90f, "jelly" to .86f, "stone" to .85f,
+        "chalk" to .90f, // R8-10: `.tallkey:active{filter:brightness(.9)}`
+        "slate" to .82f, // R8-10: `.gridkey:active{filter:brightness(.82)}`
     )
 
     /**
@@ -889,6 +981,62 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         fillPaint.maskFilter = null
         fillPaint.color = tint
         c.drawPath(path, fillPaint)
+    }
+
+    // ── CHALK (R8-10, NEW — no keyboard.html equivalent) ─────────────────────
+
+    /**
+     * `.tallkey{border:1px solid #c9c8c1;border-radius:5px;background:
+     * linear-gradient(100deg,#f8f6ef,#e9e7e0);box-shadow:0 2px 2px #b7b6af}`
+     * (preview/index.html, see this class's own doc). Deliberately as simple
+     * as the reference itself — a flat gradient, a thin border, one small drop
+     * shadow — next to soft/candy/jelly's multi-layer glass/plastic builds.
+     */
+    private fun renderChalk(c: Canvas, w: Float, h: Float, pressed: Boolean) {
+        val path = roundRectPath(w, h, 5f)
+        val bounds = RectF(0f, 0f, w, h)
+        if (!pressed) outerShadow(c, path, 0f, 2f, 2f, SkinTokens.hex("#b7b6af"))
+        fill(c, path, Fill.Linear(100f, listOf(stop(0f, "#f8f6ef"), stop(1f, "#e9e7e0"))), bounds)
+        strokePaint.color = SkinTokens.hex("#c9c8c1")
+        strokePaint.maskFilter = null
+        strokePaint.strokeWidth = 1f
+        val (r, rad) = borderStrokeRect(w, h, 5f, 1f)
+        c.drawRoundRect(r, rad, rad, strokePaint)
+    }
+
+    // ── SLATE (R8-10, NEW — no keyboard.html equivalent) ──────────────────────
+
+    /**
+     * `.gridkey{border:2px solid #101110;border-radius:9px;background:
+     * linear-gradient(#313331,#222422);box-shadow:0 5px 7px #0009,inset 0 1px
+     * #ffffff14}` (preview/index.html — see this class's own doc). No
+     * `keyTintOverlay` call, same as [renderChalk]: the deck's own material is
+     * already a fixed near-black gradient, so layering the user's colorway
+     * wash on top would double-darken it exactly like candy/jelly's black-
+     * colorway branches avoid above — this style ignores colorway entirely,
+     * like every other one-look-per-board system.
+     *
+     * `.gridkey:active{transform:translateY(2px);filter:brightness(.82)}`
+     * declares NO box-shadow override — unlike [renderChalk]/[renderSharp]'s
+     * own `:active` rules, the outer shadow and inset highlight below are
+     * drawn UNCONDITIONALLY (never gated on [pressed]): a CSS filter dims the
+     * whole element, shadow included, and [capBitmap]'s shared saveLayer +
+     * brightness pass already reproduces exactly that for whatever this
+     * function draws — gating them on `!pressed` (as most other styles do,
+     * because their OWN `:active` rules replace the shadow with a different
+     * one) would instead make a pressed cap read as flat and shadowless.
+     */
+    private fun renderSlate(c: Canvas, w: Float, h: Float, pressed: Boolean) {
+        val path = roundRectPath(w, h, 9f)
+        val bounds = RectF(0f, 0f, w, h)
+        outerShadow(c, path, 0f, 5f, 7f, SkinTokens.rgba(0, 0, 0, .6f)) // 0 5px 7px #0009
+        fill(c, path, Fill.Linear(180f, listOf(stop(0f, "#313331"), stop(1f, "#222422"))), bounds)
+        insetEdge(c, path, bounds, 0, 0f, 1f, 0f, SkinTokens.rgba(255, 255, 255, .08f)) // inset 0 1px #ffffff14
+        strokePaint.color = SkinTokens.hex("#101110")
+        strokePaint.maskFilter = null
+        strokePaint.strokeWidth = 2f
+        val (sr, srad) = borderStrokeRect(w, h, 9f, 2f)
+        c.drawRoundRect(sr, srad, srad, strokePaint)
     }
 
     // ── SHARP (648-664) ──────────────────────────────────────────────────────
@@ -1378,6 +1526,8 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             "candy" -> drawCandyLegend(canvas, w, h, displayLegend, alt, kind, braille, stealth)
             "jelly" -> drawJellyLegend(canvas, w, h, displayLegend, alt, col, kind, braille, stealth)
             "stone" -> drawStoneLegend(canvas, w, h, displayLegend, alt, right, pressed)
+            "chalk" -> drawChalkLegend(canvas, w, h, displayLegend, alt, kind)
+            "slate" -> drawSlateLegend(canvas, w, h, displayLegend, alt, kind)
             // R5-14 — ctrlHi only ever reaches this branch: NativeKeyboardView
             // only ever sets it true for CapKind.LETTER, and candy/jelly/stone
             // route through their own drawXLegend above regardless of kind,
@@ -1788,6 +1938,67 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         }
     }
 
+    /**
+     * CHALK (R8-10, NEW — no keyboard.html equivalent). `.tallkey{font:650
+     * clamp(8px,1.3vw,16px)/1 ui-monospace,monospace;color:#393b38}` +
+     * `.tallkey>span:first-child{position:absolute;right:7px;bottom:7px}`
+     * (primary, bottom-right) + `.tallkey .alt{position:absolute;top:5px;
+     * left:5px;color:#e96c59;font-size:.68em}` (alt, top-left, 68% of the
+     * primary size) — preview/index.html (see this class's own doc). Fixed
+     * colours/position rather than [theme.glyphColor]/[theme.altColor]
+     * because chalk, like candy/jelly/stone, IS its own visual system: a
+     * `.tallkey` looks the same regardless of the user's Primary/Alt Colour
+     * pickers, matching how the reference has no such knobs either.
+     */
+    private fun drawChalkLegend(canvas: Canvas, w: Float, h: Float, legend: String, alt: String?, kind: CapKind) {
+        legendPaint.typeface = CHALK_TYPEFACE
+        legendPaint.textSize = 52f
+        legendPaint.color = SkinTokens.hex("#393b38")
+        legendPaint.alpha = 255
+        legendPaint.setShadowLayer(0f, 0f, 0f, 0)
+        val tx = w - 7f - legendPaint.measureText(legend) / 2f
+        canvas.drawText(legend, tx, bottomBaselineY(h - 7f, legendPaint.textSize, legendPaint), legendPaint)
+        if (!alt.isNullOrEmpty() && kind == CapKind.LETTER) {
+            altPaint.typeface = CHALK_TYPEFACE
+            altPaint.textSize = 52f * 0.68f
+            altPaint.color = SkinTokens.hex("#e96c59")
+            altPaint.alpha = 255
+            altPaint.setShadowLayer(0f, 0f, 0f, 0)
+            val ax = 5f + altPaint.measureText(alt) / 2f
+            canvas.drawText(alt, ax, topBaselineY(5f, altPaint.textSize, altPaint), altPaint)
+        }
+    }
+
+    /**
+     * SLATE (R8-10, NEW — no keyboard.html equivalent). `.gridkey{color:#e1e3df;
+     * font-size:clamp(10px,1.8vw,25px)}` — main legend CENTRED (no bottom/right
+     * anchor the way chalk's `.tallkey>span:first-child` has) — + `.gridkey
+     * .alt{position:absolute;right:6px;top:3px;font-size:.45em}` (top-right,
+     * 45% of the main size). The CSS declares no colour of its own for `.alt`
+     * (it would inherit `.gridkey`'s own #e1e3df), but the design brief calls
+     * for a dimmer "light grey" there so the corner reads as a secondary glyph
+     * rather than a same-weight second letter — same kind of judgment call
+     * every fixed-hex value below already is for a reference with no formal
+     * design tokens of its own.
+     */
+    private fun drawSlateLegend(canvas: Canvas, w: Float, h: Float, legend: String, alt: String?, kind: CapKind) {
+        legendPaint.typeface = GLYPH_TYPEFACE
+        legendPaint.textSize = 80f
+        legendPaint.color = SkinTokens.hex("#e1e3df")
+        legendPaint.alpha = 255
+        legendPaint.setShadowLayer(0f, 0f, 0f, 0)
+        canvas.drawText(legend, w / 2f, centeredBaselineY(h, legendPaint), legendPaint)
+        if (!alt.isNullOrEmpty() && kind == CapKind.LETTER) {
+            altPaint.typeface = GLYPH_TYPEFACE
+            altPaint.textSize = 80f * 0.45f
+            altPaint.color = SkinTokens.hex("#9a9c98")
+            altPaint.alpha = 255
+            altPaint.setShadowLayer(0f, 0f, 0f, 0)
+            val ax = w - 6f - altPaint.measureText(alt) / 2f
+            canvas.drawText(alt, ax, topBaselineY(3f, altPaint.textSize, altPaint), altPaint)
+        }
+    }
+
     private fun drawHoloSpaceGlyph(canvas: Canvas, w: Float, h: Float) {
         // .cpkb.holo .cpk.cpspace::after (741-744): a 190x34 bracket, 6px stroke, no top edge.
         strokePaint.pathEffect = null
@@ -1880,6 +2091,9 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             style == "jelly" && theme.colorway == "black" -> SkinTokens.hex("#d2d2d8")
             style == "jelly" -> SkinTokens.hex("#444444")
             style == "stone" -> SkinTokens.hex("#dcae9c")
+            // R8-10: dark ink on the light board — the shared #dcdcde default is a
+            // near-white stroke meant for a dark cap and would read as invisible here.
+            style == "chalk" -> SkinTokens.hex("#393b38")
             else -> SkinTokens.hex("#dcdcde")
         }
         // C4 (jelly bksp legend residual): `.toInt()` truncates toward zero rather than
@@ -1965,5 +2179,11 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         val CANDY_TYPEFACE: Typeface =
             runCatching { Typeface.create("sans-serif-black", Typeface.NORMAL) }.getOrNull()
                 ?: Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+
+        /** Chalk legend (R8-10): `font:650 .../ui-monospace,monospace`. `Typeface.create(family,
+         *  weight, italic)` needs API 28+; falls back to plain bold monospace below that. */
+        val CHALK_TYPEFACE: Typeface =
+            runCatching { Typeface.create(Typeface.MONOSPACE, 650, false) }.getOrNull()
+                ?: Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
     }
 }

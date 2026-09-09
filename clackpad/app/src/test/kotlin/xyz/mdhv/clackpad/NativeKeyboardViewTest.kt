@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import android.view.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,7 +65,11 @@ class NativeKeyboardViewTest {
         override fun onEnter() {}
         override fun onSuggestionPicked(word: String, replacing: String) { suggestionsPicked.add(word to replacing) }
         override fun onWordFinalised(word: String, breaker: String) { finalisedWords.add(word to breaker) }
-        override fun onPrefixChanged(prefix: String) {}
+        // round-8/item4 — recorded (not just a no-op) so a test can confirm
+        // a caret-move/Enter reset actually asked the host for fresh
+        // next-word predictions, not merely that [prefix] went blank.
+        val prefixChanges = mutableListOf<String>()
+        override fun onPrefixChanged(prefix: String) { prefixChanges.add(prefix) }
         override fun onFeedback(type: String) {}
         override fun onCursorMove(dx: Int, dy: Int) {}
         override fun onCursorClick(secondary: Boolean) {}
@@ -476,24 +481,25 @@ class NativeKeyboardViewTest {
      *
      *  round-5/item5 UPDATE — what is anchored at the centre CHANGED: it is
      *  now the DIVIDER between the two ("typed word left of the divider,
-     *  most-suggested word right of it"), and the centre is the candidate
-     *  VIEWPORT's, not the whole board's, since the pinned Define/Similar
-     *  actions occupy the left end. This pins that new contract: the divider
-     *  lands on the viewport centre, "the" sits entirely left of it and
-     *  "there" entirely right of it. */
+     *  most-suggested word right of it"). round-8/item3 UPDATE: it lands on
+     *  the BOARD's own true centre ([PortraitLayout.KBW]/2), not the
+     *  candidate viewport's — an earlier round anchored on the viewport
+     *  (narrowed from the left by the pinned Define/Similar block), which
+     *  visibly dragged the divider right of the board's real middle. This
+     *  pins that corrected contract: the divider lands on the board centre,
+     *  "the" sits entirely left of it and "there" entirely right of it. */
     @Test
-    fun `the typed word is prepended verbatim and the divider lands on the viewport centre`() {
+    fun `the typed word is prepended verbatim and the divider lands on the board's true centre`() {
         val (view, _) = buildView()
         "the".forEach { view.commitForTest(it.toString(), breaksWord = false) }
         view.setSuggestions(listOf("there", "then", "these"))
 
         assertEquals(listOf("the", "there", "then", "these"), view.suggestionsForTest)
         assertEquals(1, view.primarySuggIndexForTest)
-        val viewport = view.stripViewportForTest()
         val divider = view.stripDividerXForTest!!
         assertTrue(
-            "expected the divider at the viewport centre ~${viewport.centerX()}, got $divider",
-            kotlin.math.abs(divider - viewport.centerX()) < 1f
+            "expected the divider at the board's true centre ~${PortraitLayout.KBW / 2f}, got $divider",
+            kotlin.math.abs(divider - PortraitLayout.KBW / 2f) < 1f
         )
         val typed = view.suggestionCenterXForTest(0)!!
         val best = view.suggestionCenterXForTest(1)!!
@@ -688,5 +694,127 @@ class NativeKeyboardViewTest {
 
         assertEquals(staggeredQ.left, q.left, 0.5f)
         assertEquals(staggeredQ.top, q.top, 0.5f)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // round-8/item4 — the strip must never keep showing a half-typed word
+    // once the caret has moved somewhere this view didn't cause.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** The report's own repro: mid-word edit, then the caret moves away (a
+     *  tap elsewhere in the field, a hardware arrow key, the host app's own
+     *  `setSelection` — all surfaced here as [NativeKeyboardView.
+     *  onCursorMovedExternally], the native counterpart of
+     *  [HorizKeebService.onUpdateSelection]'s WebView-only sync this round
+     *  wires up for native mode too). The strip must drop "del" and its
+     *  stale completions immediately, and ask for fresh next-word
+     *  predictions for the new spot — never keep showing the old prefix. */
+    @Test
+    fun `onCursorMovedExternally clears the half-typed prefix and asks for fresh predictions`() {
+        val (view, listener) = buildView()
+        "del".forEach { view.commitForTest(it.toString(), breaksWord = false) }
+        view.setSuggestions(listOf("delay", "delete", "delta"))
+        assertEquals("del", view.prefixForTest)
+        assertTrue("sanity: the mid-typed word actually produced candidates", view.suggestionsForTest.isNotEmpty())
+
+        view.onCursorMovedExternally("Second paragraph. ")
+
+        assertEquals("the caret moved away; nothing is being typed any more", "", view.prefixForTest)
+        assertNull("no half-typed word left to draw a divider against", view.stripDividerXForTest)
+        assertTrue(
+            "the stale 'del' candidates must not still be on screen, not merely the prefix that named them",
+            view.suggestionsForTest.isEmpty(),
+        )
+        assertEquals(
+            "must have asked the host for fresh (empty-prefix ⇒ next-word) predictions",
+            "", listener.prefixChanges.last(),
+        )
+        // Simulate the host's async predict reply landing — exactly what
+        // HorizKeebService.onPrefixChanged's engine().candidates(...)
+        // callback does — and confirm the strip is ready to show it rather
+        // than staying stuck on the old word.
+        view.setSuggestions(listOf("the", "a", "I"))
+        assertEquals(listOf("the", "a", "I"), view.suggestionsForTest)
+    }
+
+    /** Even with NOTHING typed, an external caret move must still refresh
+     *  predictions for the new spot — the context (what precedes the caret)
+     *  may have changed completely even though [prefix] was already empty. */
+    @Test
+    fun `onCursorMovedExternally still refreshes predictions when nothing was typed`() {
+        val (view, listener) = buildView()
+        view.setSuggestions(listOf("i", "the", "a"))
+        listener.prefixChanges.clear()
+
+        view.onCursorMovedExternally("Somewhere else entirely. ")
+
+        assertEquals("", view.prefixForTest)
+        assertEquals(listOf(""), listener.prefixChanges)
+    }
+
+    /** R8-6/7/8 — regression guard for the number row having no key plan at
+     *  all ([PortraitKeyPlan] built no [PortraitKeyPlan.Kind.SYM] slots, so
+     *  the reserved band above QWERTY rendered as an unresponsive empty
+     *  strip). A plain tap on the "5" key must commit "5", exactly like
+     *  keyboard.html's isSym branch with `forceUpper` false. */
+    @Test
+    fun `tapping 5 in the number row commits 5`() {
+        val (view, listener) = buildView { it.putBoolean("sym_row", true) }
+        layoutView(view)
+        val five = view.keySlotRectForTest(PortraitKeyPlan.Kind.SYM, "5")
+        assertNotNull("expected a SYM slot for \"5\" when sym_row is on", five)
+        val t0 = 1_000L
+        down(view, five!!.centerX(), five.centerY(), t0)
+        up(view, five.centerX(), five.centerY(), t0 + 40)
+
+        assertEquals(listOf("5"), listener.chars)
+    }
+
+    // ── R8-10 (katli/diamond lattice) — hit-testing ────────────────────────
+
+    private fun buildKatliView(): Pair<NativeKeyboardView, RecordingListener> {
+        val (view, listener) = buildView { it.putString("key_style", "katli") }
+        layoutView(view)
+        return view to listener
+    }
+
+    @Test
+    fun `tapping the centre of 5 on the diamond lattice commits 5`() {
+        val (view, listener) = buildKatliView()
+        val five = view.keySlotRectForTest(PortraitKeyPlan.Kind.PUNC, "5")
+        assertNotNull("expected a PUNC diamond slot for \"5\"", five)
+        val t0 = 1_000L
+        down(view, five!!.centerX(), five.centerY(), t0)
+        up(view, five.centerX(), five.centerY(), t0 + 40)
+
+        assertEquals(listOf("5"), listener.chars)
+    }
+
+    @Test
+    fun `tapping the centre of G on the diamond lattice commits lowercase g`() {
+        val (view, listener) = buildKatliView()
+        val g = view.letterKeyRectForTest('g')!!
+        val t0 = 1_000L
+        down(view, g.centerX(), g.centerY(), t0)
+        up(view, g.centerX(), g.centerY(), t0 + 40)
+
+        assertEquals(listOf("g"), listener.chars)
+    }
+
+    @Test
+    fun `tapping a corner of G's bounding box outside its diamond does not hit G`() {
+        val (view, listener) = buildKatliView()
+        val g = view.letterKeyRectForTest('g')!!
+        // A point just inside the SQUARE bounding box's own corner is well
+        // outside the rotated diamond itself (|dx|+|dy| = ~2*half > half) —
+        // see NativeKeyboardView.keyAt's own doc for why a rect test alone
+        // isn't enough on this lattice.
+        val cornerX = g.left + 2f
+        val cornerY = g.top + 2f
+        val t0 = 1_000L
+        down(view, cornerX, cornerY, t0)
+        up(view, cornerX, cornerY, t0 + 40)
+
+        assertFalse("a bounding-box corner must never hit G's own diamond", listener.chars.contains("g"))
     }
 }

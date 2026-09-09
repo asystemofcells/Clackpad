@@ -75,17 +75,49 @@ object KbConfig {
 
     /** Keycap shapes the picker offers and the keyboard actually renders. Any other
      *  stored value (legacy jellybean/blocky) clamps to soft. Shared by the preview
-     *  and the real IME so both honour the same set. */
-    val KEY_STYLES = setOf("soft", "sharp", "angled", "candy", "jelly", "holo", "stone")
+     *  and the real IME so both honour the same set.
+     *
+     *  "chalk"/"slate"/"katli" (R8-10) are the three NEW visual systems ported from
+     *  the user's own reference prototypes (branch feature/reference-keyboard-
+     *  prototypes, commit bebe28d — "White slab"/"Black deck"/"Diamond lattice").
+     *  They have NO keyboard.html counterpart at all — unlike every style above,
+     *  which ports a real CSS/JS rule, these three are Clackpad-only, so the
+     *  skin-parity harness (SkinParityRenderTest/scripts/skin_parity_diff.py) has no
+     *  reference PNG to diff them against. "chalk" and now "slate" (this stage,
+     *  R8-10) are fully wired; "katli" is only REGISTERED here (clamp/picker) so
+     *  the Settings UI and prefs round-trip correctly — its own case/keycap
+     *  painting is a follow-up and today falls back to the plain default
+     *  ("soft"-shaped) dark-board rendering every unhandled style already falls
+     *  back to. */
+    val KEY_STYLES = setOf("soft", "sharp", "angled", "candy", "jelly", "holo", "stone", "chalk", "slate", "katli")
 
     /** Styles that hide the fret bars (keyboard.html fretsOn()). For these the row
      *  gaps shrink to a fixed 8px instead of the configured fret height, so the
-     *  canvas-height math below must use 8 to stay pixel-identical to the JS. */
-    val NO_FRET_STYLES = setOf("candy", "jelly", "jellybean", "blocky", "holo", "stone")
+     *  canvas-height math below must use 8 to stay pixel-identical to the JS.
+     *  "chalk"/"slate" join this set (R8-10): their reference `.tallkey`/
+     *  `.gridkey` grids have plain gaps (3px/8px) with no separate coloured fret
+     *  bar between rows, same shape as candy/jelly/holo/stone's own frameless
+     *  decks — see [PortraitLayout]'s own (duplicated, for the same JS-mirroring
+     *  reason as here) copy of this set. */
+    val NO_FRET_STYLES = setOf("candy", "jelly", "jellybean", "blocky", "holo", "stone", "chalk", "slate", "katli")
 
     /** The clamped keycap style actually in effect (mirrors the buildConfigJson clamp). */
     fun keyStyle(p: SharedPreferences): String =
         (p.getString("key_style", "soft") ?: "soft").let { if (it in KEY_STYLES) it else "soft" }
+
+    /** R8-10 — the "board tone" a `key_style` implies: LIGHT for chalk/katli's
+     *  white-slab/diamond-lattice systems (dark ink on a pale board), DARK for
+     *  every other style (the original seven, plus slate's own black-deck system).
+     *  Purely a NEW Clackpad concept — keyboard.html has no light-board style at
+     *  all — that the case/skin/strip/popup/quick-pull painters key off so a light
+     *  board stays legible end to end instead of inheriting the dark-board chrome
+     *  those painters have always assumed. See [SkinTokens.caseForStyle]. */
+    enum class BoardTone { DARK, LIGHT }
+
+    val LIGHT_BOARD_STYLES = setOf("chalk", "katli")
+
+    fun boardTone(keyStyle: String): BoardTone =
+        if (keyStyle in LIGHT_BOARD_STYLES) BoardTone.LIGHT else BoardTone.DARK
 
     /** Keycap LEGEND styles — orthogonal to key_style/colorway (see keyboard.html
      *  applyLegendStyle). "printed" is the classic look; the rest are a UI toggle
@@ -129,6 +161,18 @@ object KbConfig {
 
     fun layoutGeometry(p: SharedPreferences): String =
         (p.getString("layout_geometry", "staggered") ?: "staggered").let { if (it in LAYOUT_GEOMETRIES) it else "staggered" }
+
+    /** R8-9 — trackpad/orb pad corner style (SettingsActivity's "Trackpad shape"
+     *  picker, pad_shape), read by [NativeTrackpad.applyPrefs] for every rounded
+     *  rect the pad draws (clip, fill, ring, glow, gridlined pad-mode
+     *  enlargement). NEW beyond keyboard.html — that CSS's `.cporbpad` is a
+     *  fixed `border-radius:16px` (assets/keyboard.html:2690) with no boxy
+     *  variant, so the WebView fallback engine has no equivalent to match.
+     *  Any other stored value clamps to "rounded". */
+    val PAD_SHAPES = setOf("rounded", "boxy")
+
+    fun padShape(p: SharedPreferences): String =
+        (p.getString("pad_shape", "rounded") ?: "rounded").let { if (it in PAD_SHAPES) it else "rounded" }
 
     /**
      * item8-c/typing-1 — the comma-joined dictionary pack list (`dict_tech`,

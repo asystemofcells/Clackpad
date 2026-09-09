@@ -304,6 +304,11 @@ class NativeTrackpad @JvmOverloads constructor(
      *  [TrackpadMath.normalizePadBloomMode]. See this class's own doc and
      *  [padBloomEnlarge]/[drawBloomDots] for what each scope actually does. */
     private var padBloomMode: String = "keyboard"
+    /** R8-9 — `pad_shape`: "rounded" (default, the dp(14f) squircle corner) |
+     *  "boxy" (a tighter dp(4f) corner for a more square-cornered look). See
+     *  [KbConfig.padShape]'s own doc — NEW beyond keyboard.html, whose
+     *  `.cporbpad` corner radius is fixed. [drawPad] is the only reader. */
+    private var padShape: String = "rounded"
     /** "onyx" | "pearl" | null — cursor_color's `marble:<kind>` special value
      *  (SettingsActivity's Marble trackball finishes), keyboard.html's own
      *  applyTbFinish()/`.cporb.onyx`/`.cporb.pearl` (~2683-2688). */
@@ -359,6 +364,7 @@ class NativeTrackpad @JvmOverloads constructor(
         colorway = p.getString("colorway", "black") ?: "black"
         holoTpadDiscreet = p.getBoolean("holo_tpad_discreet", false)
         padBloomMode = TrackpadMath.normalizePadBloomMode(p.getString("pad_bloom", "keyboard"))
+        padShape = KbConfig.padShape(p)
         startOrStopHueLoop()
         updateEngageTransform()
         invalidate()
@@ -382,6 +388,11 @@ class NativeTrackpad @JvmOverloads constructor(
      *  know where to sample the ring without duplicating [onSizeChanged]'s
      *  math. */
     internal val orbRForTest: Float get() = orbR
+
+    /** Test seam only — R8-9: [drawPad]'s own inset pad bounds, so a bitmap
+     *  test can sample a corner pixel (rect.left+2, rect.top+2) without
+     *  duplicating [onSizeChanged]'s inset math. */
+    internal val padRectForTest: RectF get() = padRect
 
     /** Test seam only — the crisp ring's own colour, so a bitmap test can
      *  sample for it without duplicating [trackballChrome]'s resolution. */
@@ -891,8 +902,26 @@ class NativeTrackpad @JvmOverloads constructor(
 
     private fun drawPad(canvas: Canvas) {
         val r = padRect
-        val radius = dp(14f)
+        // R8-9 — "boxy" tightens every rounded-rect this method draws (clip,
+        // fill, ring, glow) to a near-square corner; git history has no earlier
+        // value to restore (dp(14f) is this class's original radius since Wave
+        // C), so dp(4f) is a fresh pick for "reads square-ish".
+        // R8-10 (NEW — no keyboard.html equivalent): slate's own `.track{
+        // border-radius:7px}` (preview/index.html) is this style's fixed chrome,
+        // same "this keyStyle owns its own look" precedent as its case/keycap
+        // painters — it overrides the user's rounded/boxy [padShape] pref the
+        // same way chalk/candy/jelly/holo/stone's own materials already ignore
+        // user prefs their reference has no equivalent knob for. Portrait only —
+        // landport keeps [drawLandportSurface]'s existing chrome untouched (see
+        // [drawSlateSurface]'s own doc for why landscape slate is out of scope
+        // this stage, matching chalk's own landscape gap).
         val landport = padChrome == PadChrome.LANDPORT
+        val radius = when {
+            landport -> if (padShape == "boxy") dp(4f) else dp(14f)
+            keyStyle == "slate" -> dp(7f)
+            padShape == "boxy" -> dp(4f)
+            else -> dp(14f)
+        }
         val discreet = !landport && discreetHolo()
         canvas.save()
         clipPath.reset()
@@ -901,6 +930,7 @@ class NativeTrackpad @JvmOverloads constructor(
 
         when {
             landport -> drawLandportSurface(canvas, r)
+            keyStyle == "slate" -> drawSlateSurface(canvas, r)
             discreet -> {
                 // keyboard.html:296-320 — the pad fades into the case entirely: an
                 // 8px-pitch hairline grid on BOTH axes, no dark base fill, no tint,
@@ -996,6 +1026,38 @@ class NativeTrackpad @JvmOverloads constructor(
         }
 
         if (landport) drawLandportCaption(canvas, r)
+    }
+
+    /**
+     * SLATE (R8-10, NEW — no keyboard.html equivalent). `.track{background:
+     * #292b2a;border-radius:7px;box-shadow:inset 0 -2px #4b4d4b}` (preview/
+     * index.html's `.black-controls` trackpad slot — see this class's own
+     * doc). Flat matte fill, no gradient/scan-line texture, plus a 2px solid
+     * highlight hugging the INNER BOTTOM edge (`inset 0 -2px`, a downward
+     * offset on an inset shadow — read as a highlight sitting just above the
+     * bottom edge, not a shadow past it). [surfaceTint]/[bloomAlpha]/engaged-
+     * brighten are all still driven by the shared caller in [drawPad] — this
+     * function only replaces the IDLE base look, the same scope [drawPad]'s
+     * `discreet` branch already has (it also only supplies the base fill,
+     * everything after the `when` still applies to every branch).
+     *
+     * Portrait only: [NativeLandscapeKeyboardView] has no slate case/keycap
+     * painting of its own yet either (chalk is in the identical position —
+     * neither one-look-per-board R8-10 style has a landscape port this
+     * stage), so landport's own `.lport-tpad` chrome in [drawLandportSurface]
+     * is deliberately left untouched and falls back to its ordinary look.
+     */
+    private fun drawSlateSurface(canvas: Canvas, r: RectF) {
+        fillPaint.shader = null
+        fillPaint.color = Color.parseColor("#292b2a")
+        canvas.drawRect(r, fillPaint)
+        surfaceTint()?.let { tint ->
+            fillPaint.color = withAlpha(tint, 0.30f)
+            canvas.drawRect(r, fillPaint)
+        }
+        // inset 0 -2px #4b4d4b — solid 2px highlight along the inner bottom edge.
+        fillPaint.color = Color.parseColor("#4b4d4b")
+        canvas.drawRect(RectF(r.left, r.bottom - dp(2f), r.right, r.bottom), fillPaint)
     }
 
     /** `.lport-tpad{background:linear-gradient(var(--key-tint),var(--key-tint)),

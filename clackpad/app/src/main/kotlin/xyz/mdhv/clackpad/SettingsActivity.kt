@@ -20,6 +20,7 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -1403,12 +1404,13 @@ class SettingsActivity : Activity() {
             Opt("off","Off", icon = "ic_power", danger = true)
         ), d, "Type a key's alt symbol without the alt key. Long Press is the default; switching to Double-tap or Swipe frees long-press back up for a quick single-letter CAPS instead. Double-tap the alt key itself any time to lock it on for several numbers or symbols in a row."))
 
-        add(intSlider("Long-press hold (ms)", "longpress_ms", 150, 600, 400, d, "How long to hold a key before it fires its alt symbol instead of its letter. Raise this if ordinary taps sometimes misfire as long-presses."))
+        add(intSlider("Long-press hold (ms)", "longpress_ms", 150, 600, 400, d, "How long to hold a key before it fires its alt symbol instead of its letter. Raise this if ordinary taps sometimes misfire as long-presses.", unit = "ms"))
+        add(holdCalibrator("longpress_ms", 150, 600, 400, d))
         // Turtle (right, longer window = slower taps still count) ↔ rabbit (left,
         // shorter window = you must tap fast), so the direction reads at a glance.
         add(intSlider("Double-tap window (ms)", "dbltap_ms", 150, 500, 300, d,
             "Max gap between two taps to count as a double-tap.",
-            startIcon = R.drawable.ic_rabbit, endIcon = R.drawable.ic_turtle))
+            startIcon = R.drawable.ic_rabbit, endIcon = R.drawable.ic_turtle, unit = "ms"))
         add(dblTapCalibrator("dbltap_ms", 150, 500, 300, d))
 
         add(sectionHeader("Landscape Layout", d))
@@ -2122,7 +2124,7 @@ class SettingsActivity : Activity() {
                 Opt("#9BE07B","Lime", swatch = 0xFF9BE07B.toInt()),
                 Opt("#2EC2B0","Teal", swatch = 0xFF2EC2B0.toInt())
             ), d, "Shown at or above the healthy threshold.", caseInsensitive = true, picker = true))
-            add(intSlider("Healthy at or above", "batt_high", 30, 90, 60, d, "Battery % from which the light glows the healthy colour."))
+            add(intSlider("Healthy at or above", "batt_high", 30, 90, 60, d, "Battery % from which the light glows the healthy colour.", unit = "%"))
             add(carSelect("Middling colour", "batt_mid_color", "#FFA43D", listOf(
                 Opt("#FFA43D","Amber", swatch = 0xFFFFA43D.toInt()),
                 Opt("#F0B85A","Gold", swatch = 0xFFF0B85A.toInt()),
@@ -2133,7 +2135,7 @@ class SettingsActivity : Activity() {
                 Opt("#FF6B7A","Coral", swatch = 0xFFFF6B7A.toInt()),
                 Opt("#E0576A","Crimson", swatch = 0xFFE0576A.toInt())
             ), d, "Shown at or below the low threshold.", caseInsensitive = true, picker = true))
-            add(intSlider("Low at or below", "batt_low", 5, 40, 25, d, "Battery % from which the light glows the low colour; it pulses while charging."))
+            add(intSlider("Low at or below", "batt_low", 5, 40, 25, d, "Battery % from which the light glows the low colour; it pulses while charging.", unit = "%"))
         } else {
             add(carSelect(null, "caps_color", "#3DA5FF", listOf(
                 Opt("#3DA5FF","Blue", swatch = 0xFF3DA5FF.toInt()),
@@ -2583,6 +2585,15 @@ class SettingsActivity : Activity() {
                 if (isPro()) add(boolCar("Lively trackball colour", "trackball_lively", false, d,
                     "Continuously cycles the trackball hue instead of a static colour."))
                 else add(proLockedRow("Lively trackball colour", "The lively trackball finish", d))
+            }
+            // R8-9 — corner style only applies to the square optical pad; the
+            // trackball orb is round regardless (no .cporb.padShape CSS rule,
+            // and none needed — see NativeTrackpad.drawPad's own doc).
+            if (!isOrb) {
+                add(carSelect("Trackpad shape", "pad_shape", "rounded", listOf(
+                    Opt("rounded","Rounded", icon = "ic_orb"),
+                    Opt("boxy","Boxy", icon = "ic_shape_sharp")
+                ), d, "Soft rounded corners, or a boxier, more square-cornered pad like the older look."))
             }
             val noun = if (isOrb) "Trackball" else "Optical Pad"
             add(sectionHeader("$noun Colour & Bezel", d, "Swipe LEFT/RIGHT to change the ${if (isOrb) "ball" else "pad"} colour, UP/DOWN to change the bezel. The centred one is your pick."))
@@ -7407,7 +7418,11 @@ class SettingsActivity : Activity() {
         // getIdentifier below returns 0 and the drawn keyCluster() stands in.
         val shapes = listOf(
             "soft" to "Soft", "sharp" to "Sharp", "angled" to "Angled",
-            "candy" to "Candy", "jelly" to "Jelly", "holo" to "Holo", "stone" to "Stone")
+            "candy" to "Candy", "jelly" to "Jelly", "holo" to "Holo", "stone" to "Stone",
+            // R8-10 — chalk/slate/katli have no keycap_*.png snapshot (no tools/
+            // keycap-snapshot render exists for them yet), so every tile below falls
+            // through to the procedural keyCluster()/keycapPreview() fallback.
+            "chalk" to "Chalk", "slate" to "Slate", "katli" to "Katli")
         var cur = prefs.getString("key_style", "soft") ?: "soft"
         // Reset any parked shape so it can't override the colourway on the live keys.
         if (shapes.none { it.first == cur }) { cur = "soft"; prefs.edit().putString("key_style", "soft").apply() }
@@ -7648,14 +7663,23 @@ class SettingsActivity : Activity() {
     private fun keyCluster(shape: String, sel: Boolean, d: Float): View {
         val keyW = (30*d).toInt(); val keyH = (28*d).toInt(); val gap = (4*d).toInt()
         val letters = listOf(listOf("Q", "W"), listOf("A", "S"))
+        // R8-10: chalk/katli are the light-board systems (KbConfig.LIGHT_BOARD_STYLES)
+        // — their swatch is light, so the glyph needs a dark ink regardless of `sel`
+        // (the generic near-white text is settings-CHROME contrast, unrelated to the
+        // keycap swatch's own surface colour).
+        val lightBoard = shape in KbConfig.LIGHT_BOARD_STYLES
         fun key(ch: String): View {
             val fr = android.widget.FrameLayout(this).apply {
                 background = keycapPreview(shape, keyH, d)
                 layoutParams = LinearLayout.LayoutParams(keyW, keyH).apply { rightMargin = gap }
+                // katli (diamond lattice) has no dedicated geometry yet — tilt this
+                // preview 45 degrees as a cheap visual hint of the rotated-square grid
+                // rather than reusing the plain rounded-rect any other unbuilt style gets.
+                if (shape == "katli") rotation = 45f
             }
             fr.addView(TextView(this).apply {
                 text = ch; textSize = 12f
-                setTextColor(if (sel) FG else Color.parseColor("#D8D8E0"))
+                setTextColor(if (lightBoard) Color.parseColor("#393B38") else if (sel) FG else Color.parseColor("#D8D8E0"))
                 setTypeface(null, Typeface.BOLD)
                 layoutParams = android.widget.FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
@@ -7686,18 +7710,30 @@ class SettingsActivity : Activity() {
             "angled"    -> hPx * 0.16f
             "blocky"    -> hPx * 0.09f        // near-square
             "sharp"     -> hPx * 0.06f        // crisp corners
+            "chalk"     -> hPx * 0.08f        // `.tallkey{border-radius:5px}` — small, near-sharp
+            "slate"     -> hPx * 0.14f        // `.gridkey{border-radius:9px}` — the "black deck" grid
+            "katli"     -> hPx * 0.06f        // near-sharp square, rotated 45deg by keyCluster()
             else        -> hPx * 0.26f
         }
-        // Blocky is matte/flat; candy is glossiest; others mid.
+        // Blocky is matte/flat; candy is glossiest; others mid. R8-10: chalk is the
+        // light-board system (KbConfig.LIGHT_BOARD_STYLES) — `.tallkey{background:
+        // linear-gradient(100deg,#f8f6ef,#e9e7e0)}` — everything else here stays dark.
         val body = when (shape) {
             "blocky" -> intArrayOf(0xFF3A3A40.toInt(), 0xFF2A2A30.toInt(), 0xFF1D1D22.toInt())
+            "chalk"  -> intArrayOf(0xFFF8F6EF.toInt(), 0xFFEFEDE6.toInt(), 0xFFE9E7E0.toInt())
+            "slate"  -> intArrayOf(0xFF313331.toInt(), 0xFF272925.toInt(), 0xFF222422.toInt()) // .gridkey
             else     -> intArrayOf(0xFF52525C.toInt(), 0xFF34343C.toInt(), 0xFF1C1C22.toInt())
         }
+        val stroke = if (shape == "chalk") 0xFFC9C8C1.toInt() else 0x2EFFFFFF
         val base = GradientDrawable(GradientDrawable.Orientation.TL_BR, body).apply {
-            cornerRadius = r; setStroke((1*d).toInt(), 0x2EFFFFFF)
+            cornerRadius = r; setStroke((1*d).toInt(), stroke)
         }
-        // top specular gloss - bigger/wetter for candy, faint for blocky
-        val glossTop = when (shape) { "candy" -> 0xCCFFFFFF.toInt(); "jellybean" -> 0x99FFFFFF.toInt(); "blocky" -> 0x22FFFFFF.toInt(); else -> 0x60FFFFFF.toInt() }
+        // top specular gloss - bigger/wetter for candy, faint for blocky/chalk (a flat slab).
+        val glossTop = when (shape) {
+            "candy" -> 0xCCFFFFFF.toInt(); "jellybean" -> 0x99FFFFFF.toInt()
+            "blocky", "chalk" -> 0x22FFFFFF.toInt()
+            else -> 0x60FFFFFF.toInt()
+        }
         val gloss = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(glossTop, 0x00FFFFFF)).apply { cornerRadius = r }
         val layers = android.graphics.drawable.LayerDrawable(arrayOf(base, gloss))
@@ -7913,13 +7949,15 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** Int slider bound to an Int pref. */
+    /** Int slider bound to an Int pref. [unit] ("%", "ms", ...), when given, adds a
+     *  live right-aligned "NN<unit>" readout to the label row that tracks the drag. */
     private fun intSlider(
         label: String, key: String, min: Int, max: Int, def: Int, d: Float, hintText: String?,
-        startIcon: Int? = null, endIcon: Int? = null
+        startIcon: Int? = null, endIcon: Int? = null, unit: String? = null
     ): View {
         val cur = (prefs.getInt(key, def) - min).coerceIn(0, max - min)
-        return sliderRow(label, hintText, max - min, cur, (def - min).coerceIn(0, max - min), d, startIcon, endIcon) { p ->
+        val valueLabel: ((Int) -> String)? = if (unit != null) { p -> "${min + p}$unit" } else null
+        return sliderRow(label, hintText, max - min, cur, (def - min).coerceIn(0, max - min), d, startIcon, endIcon, valueLabel) { p ->
             prefs.edit().putInt(key, min + p).apply(); notifyChanged()
         }
     }
@@ -7971,12 +8009,64 @@ class SettingsActivity : Activity() {
     }
 
     /**
+     * A hold-recorder button: the user presses and holds it, we measure the
+     * ACTION_DOWN → ACTION_UP gap and store it as the long-press hold, so they
+     * never have to guess a millisecond value. Re-renders the section so the
+     * slider snaps to the calibrated value. NEW behaviour beyond keyboard.html —
+     * the legacy WebView engine has no touch-timing recorder like this; it
+     * exists only in native Settings.
+     */
+    private fun holdCalibrator(key: String, min: Int, max: Int, def: Int, d: Float): View {
+        var downAt = 0L
+        val idleText = "Press and hold here to set your hold"
+        val btn = TextView(this).apply {
+            text = idleText; textSize = 15f; isAllCaps = false
+            gravity = Gravity.CENTER; setTextColor(FG)
+            setPadding((16*d).toInt(), (14*d).toInt(), (16*d).toInt(), (14*d).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 14*d; setColor(Color.parseColor("#241F45"))
+                setStroke((1*d).toInt().coerceAtLeast(1), ACCENT)
+            }
+            isClickable = true
+        }
+        btn.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downAt = System.currentTimeMillis()
+                    btn.text = "Keep holding…"
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (downAt != 0L) {
+                        val held = (System.currentTimeMillis() - downAt).toInt().coerceIn(min, max)
+                        prefs.edit().putInt(key, held).apply()
+                        downAt = 0L
+                        notifyChanged(); toast("Set to ${held} ms")
+                        reRenderSection()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> { downAt = 0L; btn.text = idleText; true }
+                else -> false
+            }
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, (8*d).toInt(), 0, 0)
+            addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    /**
      * A slider matching the mockup: thin track, a violet vertical-pill thumb, and
      * a small tick marking the default value. [onSet] receives the 0..[max] step.
+     * [valueLabel], when given, formats the current step into a right-aligned
+     * "NN<unit>" readout inline in the label row that tracks every drag.
      */
     private fun sliderRow(
         label: String, hintText: String?, max: Int, cur: Int, defProg: Int,
-        d: Float, startIcon: Int? = null, endIcon: Int? = null, onSet: (Int) -> Unit
+        d: Float, startIcon: Int? = null, endIcon: Int? = null,
+        valueLabel: ((Int) -> String)? = null, onSet: (Int) -> Unit
     ): View {
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
             setPadding(0, (12*d).toInt(), 0, (6*d).toInt()) }
@@ -7994,6 +8084,17 @@ class SettingsActivity : Activity() {
             setTypeface(null, Typeface.BOLD); letterSpacing = 0.08f
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
+        // Right-aligned live value readout ("60%", "400ms"), pushed to the label
+        // row's end by the label's weight=1 above. Falls back to null (no view)
+        // when the caller doesn't opt in a unit, so unlabelled sliders are unchanged.
+        val valueTv: TextView? = valueLabel?.let { fmt ->
+            TextView(this).apply {
+                text = fmt(cur); textSize = 13f; setTextColor(SUB)
+                setTypeface(null, Typeface.BOLD)
+                tag = "sliderValue"
+            }
+        }
+        if (valueTv != null) labelRow.addView(valueTv)
         // The (i) sits INLINE at the end of the label row (like sectionHeader's
         // hint) so it reads as attached to this control, not floating alone on
         // the next line where it could be misread as belonging to the slider.
@@ -8031,7 +8132,10 @@ class SettingsActivity : Activity() {
             progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#3A3550"))
             thumb = pill; thumbOffset = 0
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) { if (fromUser) onSet(p) }
+                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
+                    valueLabel?.let { valueTv?.text = it(p) }
+                    if (fromUser) onSet(p)
+                }
                 override fun onStartTrackingTouch(sb: SeekBar) {}
                 override fun onStopTrackingTouch(sb: SeekBar) = onSet(sb.progress)
             })

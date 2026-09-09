@@ -194,6 +194,69 @@ object SkinTokens {
     /** Resolves a `[data-cw=…]` name; unknown names fall back to CFG's default colorway, 'black'. */
     fun case(colorway: String): CaseTokens = CASE_MAP[colorway] ?: CASE_BLACK
 
+    // ── CHALK (R8-10, NEW — no keyboard.html equivalent) ─────────────────
+    // Ported from the user's own reference prototype's `.white`/`.tallkey` CSS
+    // (branch feature/reference-keyboard-prototypes, commit bebe28d,
+    // prototypes/reference-keyboards/preview/index.html). Unlike every CASE_MAP
+    // entry above (one look per --cw colorway, all dark), chalk's board is a
+    // FIXED light palette regardless of the user's chosen colorway — the same
+    // "this keyStyle IS its own visual system" precedent candy/jelly/holo/stone
+    // already set for their own materials (see CasePainter.renderCaseBg's
+    // `when`) — so it lives here as one extra token set [caseForStyle] resolves
+    // ahead of the ordinary per-colorway lookup, rather than a CASE_MAP entry
+    // (which would need a --cw name that doesn't exist).
+    private val CASE_CHALK = CaseTokens(
+        // .white{background:linear-gradient(135deg,#f5f3ed,#dddcd6)} — also stands
+        // in for --bezel/--rail-bg (chalk has no separate bezel/rail art of its own).
+        lip = Fill.Linear(135f, stops(0f to "#f5f3ed", 1f to "#dddcd6")),
+        bezel = Fill.Linear(135f, stops(0f to "#f5f3ed", 1f to "#dddcd6")),
+        railBg = Fill.Linear(135f, stops(0f to "#f5f3ed", 1f to "#dddcd6")),
+        toolBg = hex("#f5f3ed"), toolIc = hex("#393b38"), toolChip = rgba(0, 0, 0, .06f),
+        // .brand{color:#60625e} — Clackpad's own chin/brand-label slot ("BALIGA").
+        chinBg = hex("#eeece5"), chinTxt = hex("#60625e"),
+        keyTint = 0x00000000, // chalk has no --key-tint wash of its own.
+        // Quick-pull veil (NativeQuickPullOverlay): a light-board fog/disc keyed
+        // off the same .tallkey palette rather than silver's near-white-on-dark one.
+        qgMat = hex("#e9e7e0"), qgMatInk = hex("#393b38"),
+        qgGlow = hex("#f8f6ef"), qgDeep = hex("#dddcd6"), qgInk = hex("#393b38"),
+    )
+
+    // ── KATLI (R8-10, NEW — no keyboard.html equivalent) ──────────────────
+    // Ported from the same reference prototype's `.diagbed`/`.diamond`/
+    // `.diamond-label` CSS (preview/index.html) as [PortraitKeyPlan.
+    // planDiamond]/[KeycapPainter.drawDiamond] — the flat #eeefed bed colour
+    // behind the lattice, and #666b67 ink for the strip/tool icons that sit
+    // above it in the same light tone (the diamond cells' own fill/stroke/
+    // label colours are painted directly by drawDiamond, not through these
+    // tokens — this set only covers the keyStyle-agnostic case/strip fields
+    // [caseForStyle]'s own doc lists).
+    private val CASE_KATLI = CaseTokens(
+        lip = Fill.Solid(hex("#eeefed")),
+        bezel = Fill.Solid(hex("#eeefed")),
+        railBg = Fill.Solid(hex("#eeefed")),
+        toolBg = hex("#eeefed"), toolIc = hex("#666b67"), toolChip = rgba(0, 0, 0, .06f),
+        chinBg = hex("#eeefed"), chinTxt = hex("#666b67"),
+        keyTint = 0x00000000, // katli has no --key-tint wash of its own.
+        qgMat = hex("#e4e5e2"), qgMatInk = hex("#666b67"),
+        qgGlow = hex("#f6f7f5"), qgDeep = hex("#daddda"), qgInk = hex("#666b67"),
+    )
+
+    /**
+     * Resolves the CASE tokens a `keyStyle` should render with: [CASE_CHALK]'s
+     * fixed light palette for "chalk" ([CASE_KATLI]'s for "katli", same
+     * "own fixed light board" precedent), ignoring [colorway] entirely, else
+     * the ordinary per-colorway [case] lookup every other style already used
+     * directly. Every call site that reads case tokens for a keyStyle-agnostic
+     * field (chin/bezel/rail/tool-strip colours, quick-pull veil, keyTint)
+     * should go through this instead of [case] so chalk/katli's light board
+     * reaches it too — see CasePainter/NativeQuickPullOverlay's own call sites.
+     */
+    fun caseForStyle(keyStyle: String, colorway: String): CaseTokens = when (keyStyle) {
+        "chalk" -> CASE_CHALK
+        "katli" -> CASE_KATLI
+        else -> case(colorway)
+    }
+
     // ── FRET colorways ───────────────────────────────────────────────────
 
     private val FRET_SILVER = FretTokens(

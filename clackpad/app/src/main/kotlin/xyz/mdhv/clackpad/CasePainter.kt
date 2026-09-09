@@ -95,6 +95,22 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
      *  surface rather than the default's separate metal bezel + dark strips. */
     private val ONE_BOARD_STYLES = setOf("candy", "jelly", "holo", "stone")
 
+    /**
+     * R8-6: keyStyles whose case-bg branch in [renderCaseBg]'s `when` paints something
+     * OTHER than the plain per-colorway deck [renderRailBands]'s flush-detection compares
+     * against (`ONE_BOARD_STYLES`' `[data-cw=black]` pitch overrides / stone's slab,
+     * [KbConfig.LIGHT_BOARD_STYLES]' fixed light tokens, slate's own hardcoded gradient —
+     * see each renderCaseBg* fun's doc). Excluded so the flush check never fires against a
+     * deck colour it doesn't actually render behind (e.g. slate's lighter grey deck, where
+     * black's flat rail is already visible with no boost needed).
+     */
+    private val RAIL_FLUSH_EXEMPT_STYLES = ONE_BOARD_STYLES + KbConfig.LIGHT_BOARD_STYLES + setOf("slate")
+
+    /** Corner radius (design units) for the rail contrast band's "round" shoulder — see
+     *  [renderRailBands]'s own doc. Modest relative to [PortraitLayout.RAIL]=62 so the base
+     *  rail fill still reads as a visible margin at the corners, not a full round-rect swap. */
+    private val RAIL_SHOULDER_ROUND_RADIUS = 14f
+
     // ── lifecycle ────────────────────────────────────────────────────────
 
     fun setScale(scale: Float) {
@@ -121,6 +137,14 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
     private fun channel(color: Int, shift: Int) = (color ushr shift) and 0xFF
     private fun withAlpha(color: Int, a: Float): Int =
         (Math.round(a.coerceIn(0f, 1f) * 255f) shl 24) or (color and 0x00FFFFFF)
+
+    /** Blends [color]'s RGB channels toward white by [amount] (0..1), keeping its alpha —
+     *  used only by [renderRailBands]'s R8-6 rail/case contrast boost. */
+    private fun lighten(color: Int, amount: Float): Int {
+        val a = channel(color, 24)
+        fun mix(shift: Int) = channel(color, shift) + ((255 - channel(color, shift)) * amount).toInt()
+        return (a shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
+    }
 
     // ── generic fill/shadow primitives, reused by every style branch below ──
 
@@ -243,6 +267,9 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
             "candy" -> renderCaseBgCandy(c, rect)
             "jelly" -> renderCaseBgJelly(c, rect)
             "stone" -> renderCaseBgStone(c, rect, railed, flatrail)
+            "chalk" -> renderCaseBgChalk(c, rect)
+            "slate" -> renderCaseBgSlate(c, rect)
+            "katli" -> renderCaseBgKatli(c, rect)
             else -> renderCaseBgDefault(c, rect, railed, flatrail)
         }
         // .cpcheek only exists when CFG.rails && !flatRail (buildPortrait ~10368); candy/jelly
@@ -299,6 +326,67 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
         }
         // all 3 variants: inset 0 -40px 50px -30px black.85
         insetEdgeFade(c, rect, rgba(0, 0, 0, .85f), Edge.BOTTOM, 90f)
+    }
+
+    /**
+     * CHALK (R8-10, NEW — no keyboard.html equivalent). `.white{background:
+     * linear-gradient(135deg,#f5f3ed,#dddcd6);border:2px solid #c8c7c0;
+     * border-radius:36px}` (preview/index.html — see [SkinTokens.caseForStyle]'s
+     * own doc for why this is a dedicated fixed palette rather than a per-
+     * colorway branch). The 36px/24px corner radius is cosmetic case
+     * chrome the rest of this file never clips the case bitmap to for ANY
+     * style (every renderCaseBg* variant fills a plain rect) — left square here
+     * too, consistent with the other six.
+     */
+    private fun renderCaseBgChalk(c: Canvas, rect: RectF) {
+        fillOver(c, rect, SkinTokens.caseForStyle("chalk", theme.colorway).lip)
+        val border = hex("#c8c7c0")
+        insetHardLine(c, rect, border, Edge.TOP, 2f)
+        insetHardLine(c, rect, border, Edge.BOTTOM, 2f)
+        insetHardLine(c, rect, border, Edge.LEFT, 2f)
+        insetHardLine(c, rect, border, Edge.RIGHT, 2f)
+    }
+
+    /**
+     * KATLI (R8-10, NEW — no keyboard.html equivalent). `.diagbed{background:
+     * #eeefed;overflow:hidden}` (preview/index.html) — a bare flat fill, no
+     * border: unlike chalk's `.white` device chrome the reference's own
+     * lattice bed has none of its own (the diamond cells supply all the
+     * visible structure — see [KeycapPainter.drawDiamond]). Covers the WHOLE
+     * case rect the same way every other renderCaseBg* variant does, so the
+     * strip/function-row band above the lattice reads the same light fill
+     * too (see [stripSeparatorColor]/[SkinTokens.caseForStyle]'s own doc for
+     * the rest of that "stay in the light tone" wiring).
+     */
+    private fun renderCaseBgKatli(c: Canvas, rect: RectF) {
+        fillOver(c, rect, SkinTokens.caseForStyle("katli", theme.colorway).lip)
+    }
+
+    /**
+     * SLATE (R8-10, NEW — no keyboard.html equivalent). `.black{background:
+     * linear-gradient(145deg,#464846,#242625);border:3px solid #5b5e5b;
+     * border-radius:38-42px}` (preview/index.html — see this class's own
+     * [renderCaseBgChalk] doc for why the corner radius stays square here
+     * too: no renderCaseBg* variant actually clips the case bitmap to a
+     * rounded rect for any style). Unlike [renderCaseBgChalk] this does NOT
+     * route through [SkinTokens.caseForStyle] — chalk's light board needed a
+     * shared token set because it also had to flip the chin/tool-strip/quick-
+     * pull palette dark-on-light everywhere else in the file; slate's board
+     * is dark like the ordinary default already ("no tone change" per the
+     * design brief), so every other renderXxx in this file (chin, function
+     * strip, ribbon, keyTint) is deliberately left reading its normal
+     * per-colorway values — only this one deck-background material is fixed,
+     * the same "one extra hardcoded look" precedent [renderCaseBgHolo]/
+     * [renderCaseBgCandy]/[renderCaseBgJelly]/[renderCaseBgStone] each set
+     * for their own colorway-independent materials below.
+     */
+    private fun renderCaseBgSlate(c: Canvas, rect: RectF) {
+        fillOver(c, rect, Fill.Linear(145f, listOf(GradientStop(0f, hex("#464846")), GradientStop(1f, hex("#242625")))))
+        val border = hex("#5b5e5b")
+        insetHardLine(c, rect, border, Edge.TOP, 3f)
+        insetHardLine(c, rect, border, Edge.BOTTOM, 3f)
+        insetHardLine(c, rect, border, Edge.LEFT, 3f)
+        insetHardLine(c, rect, border, Edge.RIGHT, 3f)
     }
 
     /** `.cpkb.holo .cpcasebg...` (726-730) + `[data-cw=black]` pitch override (974-975). */
@@ -453,15 +541,66 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
         insetHardLine(c, right, rgba(255, 255, 255, .06f), Edge.RIGHT, 2f)
     }
 
-    /** `.cprail` (413, styled via `--rail-bg`), width [PortraitLayout.RAIL], `CASE_TOP..BEZEL_Y+BEZEL`. */
+    /**
+     * `.cprail` (413, styled via `--rail-bg`), width [PortraitLayout.RAIL], `CASE_TOP..BEZEL_Y+BEZEL`.
+     * Both bands use the same rect math regardless of one-hand mode: [PortraitGeometry.kbw]
+     * is the fixed KBW=1637 canvas width (one-hand narrows the KEY area via its own
+     * leftPad/rightPad, not the case), so `kbw - railW` already lands at the true right
+     * edge whether or not a one-hand pad is reserved on either side.
+     *
+     * R8-6 (NEW, no keyboard.html equivalent — the user report this fixes: "side rails
+     * don't appear"): parity-correct is exactly the bug. keyboard.html's own `--rail-bg:#000`
+     * for the black colourway paints a flush rail over [renderCaseBgDefault]'s equally-dark
+     * #0a0a0c deck, so the reserved rail band renders but is visually indistinguishable from
+     * the case around it. Rather than special-case "black", this checks the SAME data
+     * [SkinTokens] already carries: a colourway's rail is "flush" when its `--rail-bg`
+     * equals its own `--bezel` (data-class equality on [Fill]) — of the six CASE_MAP
+     * entries, only CASE_BLACK's are both `Fill.Solid(#000000)` today; every other
+     * colourway's rail gradient has a different angle/stops from its bezel, so this stays a
+     * no-op for them (silver/violet/forest/red/grey are all unchanged). [RAIL_FLUSH_EXEMPT_STYLES]
+     * skips the check for keyStyles whose case-bg branch doesn't render that per-colourway
+     * deck at all (their own doc comments explain each). When it fires, the rail gets a
+     * lightened band plus a 1px inner highlight along the key-area edge, in the same
+     * round/flat "shoulder" [theme.railShape] already picks for the rest of the rail
+     * (SettingsActivity's "Rail Edges": round keeps a curved-looking inset corner, flat
+     * squares it off) — a visible-but-subtle boost, not a colourway restyle.
+     */
     private fun renderRailBands(c: Canvas, g: PortraitGeometry, originY: Float) {
         val top = g.caseTop * scale - originY
         val bottom = (g.bezelY + g.bezel) * scale - originY
         val railW = PortraitLayout.RAIL * scale
         val kbw = g.kbw * scale
-        val fill = SkinTokens.case(theme.colorway).railBg
-        fillOver(c, RectF(0f, top, railW, bottom), fill)
-        fillOver(c, RectF(kbw - railW, top, kbw, bottom), fill)
+        val tokens = SkinTokens.caseForStyle(theme.keyStyle, theme.colorway)
+        val leftRect = RectF(0f, top, railW, bottom)
+        val rightRect = RectF(kbw - railW, top, kbw, bottom)
+        fillOver(c, leftRect, tokens.railBg)
+        fillOver(c, rightRect, tokens.railBg)
+
+        val flushSolid = (tokens.railBg as? Fill.Solid)?.color
+        if (theme.keyStyle !in RAIL_FLUSH_EXEMPT_STYLES && flushSolid != null && tokens.railBg == tokens.bezel) {
+            val round = theme.railShape != "flat"
+            val band = lighten(flushSolid, .08f)
+            val highlight = lighten(flushSolid, .18f)
+            drawRailShoulderBand(c, leftRect, band, round)
+            drawRailShoulderBand(c, rightRect, band, round)
+            insetHardLine(c, leftRect, highlight, Edge.RIGHT, 1f) // key-area-facing edge
+            insetHardLine(c, rightRect, highlight, Edge.LEFT, 1f) // key-area-facing edge
+        }
+    }
+
+    /** R8-6 rail contrast boost only (see [renderRailBands]'s doc): fills [rect] with
+     *  [color], round-rect corners when [round] (the "Rounded" rail_shape) else a plain
+     *  rect (the "Flat" one) — the base band beneath still shows at the round corners,
+     *  reading as an inset highlight patch rather than reshaping the case itself. */
+    private fun drawRailShoulderBand(c: Canvas, rect: RectF, color: Int, round: Boolean) {
+        fillPaint.shader = null
+        fillPaint.color = color
+        if (round) {
+            val r = RAIL_SHOULDER_ROUND_RADIUS * scale
+            c.drawRoundRect(rect, r, r, fillPaint)
+        } else {
+            c.drawRect(rect, fillPaint)
+        }
     }
 
     // ── public: board (cached) ───────────────────────────────────────────
@@ -478,10 +617,17 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
     // paint the `.cprbn.sc`/`.cprbn-sc` scan-lens path instead) — both were
     // dead code with no call site and have been deleted rather than fixed.
 
-    /** `.cprbn` (~2408-2414): fades transparent (top) to dark (bottom), height = SUGG_H. */
+    /** `.cprbn` (~2408-2414): fades transparent (top) to dark (bottom), height = SUGG_H.
+     *  R8-10: chalk (and katli, same [KbConfig.LIGHT_BOARD_STYLES] membership)
+     *  fades to its own light case tone instead of near-black — a dark-fading
+     *  ribbon over a light board would print as a near-opaque dark smear
+     *  behind the suggestion strip's own (now dark-ink) text. */
     fun drawRibbonBg(canvas: Canvas, g: PortraitGeometry) {
         val rect = RectF(0f, 0f, g.kbw * scale, g.suggH * scale)
-        val fill = Fill.Linear(
+        val fill = if (theme.keyStyle in KbConfig.LIGHT_BOARD_STYLES) Fill.Linear(
+            180f,
+            listOf(GradientStop(0f, rgba(245, 243, 237, 0f)), GradientStop(.55f, rgba(245, 243, 237, .35f)), GradientStop(1f, rgba(233, 231, 224, .9f))),
+        ) else Fill.Linear(
             180f,
             listOf(GradientStop(0f, rgba(7, 7, 7, 0f)), GradientStop(.55f, rgba(7, 7, 7, .35f)), GradientStop(1f, rgba(7, 7, 7, .9f))),
         )
@@ -490,15 +636,25 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
 
     // ── public: function-strip backdrop ──────────────────────────────────
 
-    /** `.cpfstrip` (324-326) + the `FUNC_Y>TH` filler (buildPortrait ~10402-10406); none for one-board styles. */
+    /** `.cpfstrip` (324-326) + the `FUNC_Y>TH` filler (buildPortrait ~10402-10406); none for one-board styles.
+     *  R8-10: chalk (and katli — same [KbConfig.LIGHT_BOARD_STYLES] membership)
+     *  restyle this light (see this class's own doc on the light-board
+     *  foundation) — Clackpad's function row stays above the lattice/letters,
+     *  it just needs a backdrop its now-dark icons ([stripIconColor]) stay
+     *  legible on. */
     fun drawFunctionStripBg(canvas: Canvas, g: PortraitGeometry) {
         if (theme.keyStyle in ONE_BOARD_STYLES) return // candy 825 / jelly 917 / holo 738 / stone 1193: background:none
-        val fill = Fill.Linear(180f, listOf(GradientStop(0f, rgba(8, 8, 11, .90f)), GradientStop(1f, rgba(7, 7, 9, .98f))))
+        val chalk = theme.keyStyle in KbConfig.LIGHT_BOARD_STYLES
+        val fill = if (chalk)
+            Fill.Linear(180f, listOf(GradientStop(0f, rgba(245, 243, 237, .95f)), GradientStop(1f, rgba(233, 231, 224, .98f))))
+        else
+            Fill.Linear(180f, listOf(GradientStop(0f, rgba(8, 8, 11, .90f)), GradientStop(1f, rgba(7, 7, 9, .98f))))
+        val topLine = if (chalk) rgba(0, 0, 0, .08f) else rgba(255, 255, 255, .05f)
         fun band(top: Int, height: Int) {
             if (height <= 0) return
             val rect = RectF(0f, top * scale, g.kbw * scale, (top + height) * scale)
             fillOver(canvas, rect, fill)
-            insetHardLine(canvas, rect, rgba(255, 255, 255, .05f), Edge.TOP, 1f)
+            insetHardLine(canvas, rect, topLine, Edge.TOP, 1f)
         }
         if (g.funcY > g.suggH) band(g.suggH, g.funcY - g.suggH) // the pop-clearance gap filler
         band(g.funcY, g.funcH)
@@ -508,13 +664,19 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
     fun stripIconColor(): Int = when (theme.keyStyle) {
         "candy" -> if (theme.colorway == "black") hex("#d6d8dc") else hex("#33383f")
         "jelly" -> if (theme.colorway == "black") hex("#d6d8dc") else hex("#4a4a4c")
-        else -> SkinTokens.case(theme.colorway).toolIc
+        // R8-10: routes through caseForStyle so chalk's dark #393b38 ink (its
+        // toolIc — see SkinTokens.CASE_CHALK) reaches NativeFunctionRow's icons
+        // instead of the light toolIc every dark colorway carries.
+        else -> SkinTokens.caseForStyle(theme.keyStyle, theme.colorway).toolIc
     }
 
-    /** `.fsep` separator colour (334) / per-style overrides (830, 922) / black-pitch (982). */
+    /** `.fsep` separator colour (334) / per-style overrides (830, 922) / black-pitch (982).
+     *  R8-10: chalk gets a dark-on-light hairline — the generic white.16 separator
+     *  would be nearly invisible on its light strip. */
     fun stripSeparatorColor(): Int = when (theme.keyStyle) {
         "candy" -> if (theme.colorway == "black") rgba(255, 255, 255, .22f) else rgba(0, 0, 0, .16f)
         "jelly" -> if (theme.colorway == "black") rgba(255, 255, 255, .22f) else rgba(0, 0, 0, .14f)
+        "chalk", "katli" -> rgba(0, 0, 0, .14f)
         else -> rgba(255, 255, 255, .16f)
     }
 
@@ -565,7 +727,7 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
         val oneBoard = theme.keyStyle in ONE_BOARD_STYLES
         if (!oneBoard) {
             val bezelRect = RectF(0f, g.bezelY * scale, g.kbw * scale, (g.bezelY + g.bezel) * scale)
-            fillOver(canvas, bezelRect, SkinTokens.case(theme.colorway).bezel)
+            fillOver(canvas, bezelRect, SkinTokens.caseForStyle(theme.keyStyle, theme.colorway).bezel)
         }
         val chinTop = g.bezelY + g.bezel
         val chinH = g.kbh - chinTop
@@ -616,9 +778,13 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
             }
             else -> {
                 // default .cpchin{background:var(--chin-bg);border-top:1px solid black.6} — holo/stone/
-                // jellybean/blocky/soft/sharp/angled all fall here; none override the chin.
-                fillSolid(c, rect, SkinTokens.case(theme.colorway).chinBg)
-                insetHardLine(c, rect, rgba(0, 0, 0, .6f), Edge.TOP, 1f)
+                // jellybean/blocky/soft/sharp/angled/chalk all fall here; none override the chin.
+                // R8-10: caseForStyle gives chalk its own light chin (#eeece5) — the
+                // matching #60625e "BALIGA" brand-text colour is [drawChinText]'s own
+                // "chalk" branch below (chinTxt itself is unread by any style, same as
+                // before this change — this file has never wired it to the chin text).
+                fillSolid(c, rect, SkinTokens.caseForStyle(theme.keyStyle, theme.colorway).chinBg)
+                insetHardLine(c, rect, rgba(0, 0, 0, if (theme.keyStyle in KbConfig.LIGHT_BOARD_STYLES) .12f else .6f), Edge.TOP, 1f)
             }
         }
     }
@@ -671,7 +837,7 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
             // CHIN_SKINS entry matches), but needs its own decode+cache path.
             bg.startsWith("url(data:image") -> {
                 chinCustomImageBitmap(bg)?.let { drawChinPhoto(c, rect, it, null) }
-                    ?: fillSolid(c, rect, SkinTokens.case(theme.colorway).chinBg)
+                    ?: fillSolid(c, rect, SkinTokens.caseForStyle(theme.keyStyle, theme.colorway).chinBg)
             }
             else -> {
                 // Raw CSS colour (the shipped "#8f1f14" red preset, SettingsActivity.kt:6936)
@@ -680,7 +846,7 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
                 // the latter, so fall back to the colourway default rather than silently
                 // painting nothing.
                 val parsed = runCatching { Color.parseColor(bg) }.getOrNull()
-                fillSolid(c, rect, parsed ?: SkinTokens.case(theme.colorway).chinBg)
+                fillSolid(c, rect, parsed ?: SkinTokens.caseForStyle(theme.keyStyle, theme.colorway).chinBg)
             }
         }
     }
@@ -733,7 +899,7 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
      *  user-imported photo (applyChinSkin's fallback branch never sets one). */
     private fun drawChinPhoto(c: Canvas, rect: RectF, bmp: Bitmap?, scrim: Fill?) {
         if (bmp == null) {
-            fillSolid(c, rect, SkinTokens.case(theme.colorway).chinBg)
+            fillSolid(c, rect, SkinTokens.caseForStyle(theme.keyStyle, theme.colorway).chinBg)
             return
         }
         val coverScale = kotlin.math.max(rect.width() / bmp.width, rect.height() / bmp.height)
@@ -801,6 +967,11 @@ class CasePainter(private val context: Context, private var theme: SkinTheme) {
                         theme.keyStyle == "candy" -> Triple(rgba(20, 22, 26, .32f), rgba(255, 255, 255, .5f), rgba(0, 0, 0, .18f))
                         theme.keyStyle == "jelly" && black -> Triple(rgba(226, 226, 232, .38f), null, null)
                         theme.keyStyle == "jelly" -> Triple(rgba(20, 22, 26, .30f), rgba(255, 255, 255, .6f), rgba(0, 0, 0, .16f))
+                        // R8-10: `.brand{color:#60625e}` — plain, no engraved shadow pair
+                        // (the generic dark-board formula below fakes an engraved LIGHT
+                        // letterform with a white/black shadow pair, which reads as a dark
+                        // smudge once the colour itself flips dark-on-light for chalk).
+                        theme.keyStyle == "chalk" -> Triple(hex("#60625e"), null, null)
                         else -> Triple(rgba(255, 255, 255, .14f), rgba(255, 255, 255, .08f), rgba(0, 0, 0, .80f))
                     }
                     drawEngravedText(c, label.uppercase(), cx, cy, 30f, Typeface.BOLD, color, .28f, shadowTop, shadowBottom)

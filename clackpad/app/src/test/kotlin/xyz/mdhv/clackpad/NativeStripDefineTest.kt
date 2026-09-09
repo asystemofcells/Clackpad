@@ -141,14 +141,18 @@ class NativeStripDefineTest {
     }
 
     @Test
-    fun `the divider sits at the viewport centre with the typed word left and the best suggestion right`() {
+    fun `the divider sits at the board's true centre with the typed word left and the best suggestion right`() {
         val (view, _) = buildView()
         typeAndSuggest(view, "the", listOf("there", "then", "these"))
 
-        val viewport = view.stripViewportForTest()
+        // round-8/item3 — NOT the candidate viewport's own centre: the
+        // pinned Define/Similar block narrows the viewport from the left,
+        // so anchoring on ITS centre drags the divider visibly right of the
+        // board's real middle (the round-8 report: the trackpad orb marks
+        // the true centre; the divider sat well right of it).
         val divider = view.stripDividerXForTest
         assertNotNull("a typed word means there IS a typed-vs-suggested split to draw", divider)
-        assertEquals(viewport.centerX(), divider!!, 1f)
+        assertEquals(PortraitLayout.KBW / 2f, divider!!, 1f)
 
         val typedRight = view.suggestionCenterXForTest(0)!!
         val bestLeft = view.suggestionCenterXForTest(1)!!
@@ -390,11 +394,15 @@ class NativeStripDefineTest {
     // 4. Magnify scope (item 2)
     // ─────────────────────────────────────────────────────────────────────
 
-    /** item 2 — `applyMag` focuses on the STRIP's own centre. With the pinned
-     *  block eating the left end, "the strip" is the candidate viewport, so
-     *  the focus has to move with it (and land exactly on the divider). */
+    /** item 2 / round-8 item3 — `applyMag` focuses on the STRIP's own centre.
+     *  An earlier round moved that to the candidate viewport's own centre
+     *  (since the pinned block narrows it from the left) — but that is
+     *  exactly what dragged the divider off the board's true middle, so the
+     *  focus now stays pinned to the board's actual centre regardless of the
+     *  pinned block, landing exactly on the divider (which anchors there
+     *  too; see [NativeKeyboardView.stripMagFocusX]). */
     @Test
-    fun `the dock-magnify focus follows the candidate viewport, not the board`() {
+    fun `the dock-magnify focus stays at the board's true centre, matching the divider`() {
         val (view, _) = buildView()
 
         view.setSuggestions(listOf("i", "the", "a"))
@@ -402,10 +410,8 @@ class NativeStripDefineTest {
             PortraitLayout.KBW / 2f, view.stripMagFocusXForTest, 0.01f)
 
         typeAndSuggest(view, "the", listOf("there", "then"))
-        val viewport = view.stripViewportForTest()
-        assertTrue("the pinned block must actually have moved the focus",
-            view.stripMagFocusXForTest > PortraitLayout.KBW / 2f)
-        assertEquals(viewport.centerX(), view.stripMagFocusXForTest, 0.01f)
+        assertEquals("a pinned block must NOT drag the focus off the board's true centre",
+            PortraitLayout.KBW / 2f, view.stripMagFocusXForTest, 0.01f)
         assertEquals("the focus IS the divider at rest",
             view.stripDividerXForTest!!, view.stripMagFocusXForTest, 1f)
     }

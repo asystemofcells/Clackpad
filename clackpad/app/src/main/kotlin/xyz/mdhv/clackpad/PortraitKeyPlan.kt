@@ -44,7 +44,37 @@ object PortraitKeyPlan {
      *  punctuation row in the same left-to-right column order. */
     val PUNC_CHARS: List<String> = listOf(",", ".", "?", "!", "'", ":", ";", "-", "@", "#")
 
-    enum class Kind { LETTER, BKSP, ENTER, SPACE, PUNC }
+    /** keyboard.html ~3869: `const SYM_CHARS=['1'..'0']` — the optional number
+     *  row above QWERTY (`CFG.symRow`). */
+    val SYM_CHARS: List<String> = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+
+    /** keyboard.html ~3870: `const SYM_ALT=['!','@',...]` — each [SYM_CHARS]
+     *  digit's held/shifted twin, same index order. */
+    val SYM_ALT: List<String> = listOf("!", "@", "#", "$", "%", "^", "&", "*", "(", ")")
+
+    /**
+     * keyboard.html ~4171-4179: `adaptiveChars()`'s ADP_PUNC table — the
+     * context-fallback preset (neither a numeric field nor code mode active).
+     * The native input pipeline has no equivalent of CFG.inputMode/codeMode
+     * yet (no EditorInfo-driven context switch is wired to this view), so
+     * this port always renders the same fallback the JS itself falls back to
+     * — see [PortraitKeyPlanTest] and this class's own KDoc for that gap.
+     */
+    val ADAPTIVE_DEFAULT: List<Pair<String, String>> = listOf(
+        "," to ";", "." to ":", "?" to "¿", "!" to "¡", "'" to "\"",
+        "\"" to "'", "-" to "_", "/" to "\\", "@" to "#", "&" to "*",
+    )
+
+    /**
+     * R8-10 (katli) — three additions, [planDiamond]'s own non-letter cells
+     * that have no twin among the six kinds above: TOOLS (the "⌘" cell,
+     * routes to the same `onToken("tools")` the function-row tools tile
+     * already fires), CURSOR_LEFT ("←", one character left) and WORD_LEFT
+     * ("◀" — see [planDiamond]'s own doc for why word-left was picked over
+     * shift). Never produced by [plan]/[planDiamond]'s letters/PUNC/SYM
+     * branches — only [planDiamond] ever emits these three.
+     */
+    enum class Kind { LETTER, BKSP, ENTER, SPACE, PUNC, SYM, ADAPTIVE, TOOLS, CURSOR_LEFT, WORD_LEFT }
 
     /**
      * One laid-out key, design units, `right` mirrors `mkCPkey({right:...})`.
@@ -69,6 +99,10 @@ object PortraitKeyPlan {
         val w: Float,
         val h: Float,
         val label: String,
+        /** The held/shifted twin for [Kind.SYM]/[Kind.ADAPTIVE] slots (`reg.a`
+         *  in keyboard.html's isSym branch) — empty for every other kind,
+         *  which carry no such twin. */
+        val alt: String = "",
     )
 
     /**
@@ -103,6 +137,28 @@ object PortraitKeyPlan {
         customRows: List<String>? = null,
     ): List<KeySlot> {
         val out = ArrayList<KeySlot>(32)
+
+        // buildPortrait() ~10749-10768: the adaptive row (if any) then the
+        // sym/number row (if any) are appended BEFORE the letter rows, each
+        // on its own reserved band ([PortraitGeometry.adpY]/[symY], zero
+        // height — [adpRowH]/[symRowH] — when its flag is off) so neither
+        // overlaps row 1 regardless of which combination is enabled.
+        if (g.adpRowH > 0) {
+            ADAPTIVE_DEFAULT.forEachIndexed { i, (p, a) ->
+                out += KeySlot(
+                    Kind.ADAPTIVE, 0, i, i, i >= 5,
+                    g.colX[i].toFloat(), g.adpY.toFloat(), g.keyW.toFloat(), g.adpRowH.toFloat(), p, a,
+                )
+            }
+        }
+        if (g.symRowH > 0) {
+            SYM_CHARS.forEachIndexed { i, ch ->
+                out += KeySlot(
+                    Kind.SYM, 0, i, i, i >= 5,
+                    g.colX[i].toFloat(), g.symY.toFloat(), g.keyW.toFloat(), g.symRowH.toFloat(), ch, SYM_ALT[i],
+                )
+            }
+        }
 
         if (customRows != null && customRows.isNotEmpty()) {
             val colCount = customRows.maxOf { it.length }
@@ -157,6 +213,108 @@ object PortraitKeyPlan {
             }
         }
 
+        return out
+    }
+
+    /**
+     * R8-10 (katli/diamond lattice) — the six interleaved rows verbatim from
+     * the reference prototype's own `diamondRows` array (branch
+     * feature/reference-keyboard-prototypes, commit bebe28d, prototypes/
+     * reference-keyboards/preview/index.html): letters / alt-symbols /
+     * letters+DEL / alt-symbols+cursor-left / letters+SPACE+TOOLS+ENTER /
+     * alt-symbols+word-left. Row index parity IS "alt row" — every consumer
+     * (this method's own kind mapping, [KeycapPainter.drawDiamond]'s red/bold
+     * legend) derives it from `ri%2`, never a separate flag.
+     */
+    private val DIAMOND_ROWS: List<List<String>> = listOf(
+        listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"),
+        listOf("•", "−", "$", "+", "−", "#", "/", "2", "3", "0"),
+        listOf("A", "S", "D", "F", "G", "H", "J", "K", "L", "DEL"),
+        listOf(":", ";", "'", "*", "/", "=", "4", "5", "6", "←"),
+        listOf("Z", "X", "C", "V", "SPACE", "⌘", "B", "N", "M", "↵"),
+        listOf("(", ")", ",", "?", "·", "0", "7", "8", "9", "◀"),
+    )
+
+    /**
+     * KATLI's own geometry — NEW, no keyboard.html equivalent (see this
+     * class's own file doc: every other [plan] output ports `buildPortrait()`
+     * number-for-number; this one ports the diagonal-grid prototype's own
+     * `diagbed` SVG builder instead). Six rows of ten TRUE SQUARES, each
+     * rotated 45deg, tiling edge-to-edge: `pitch = g.keyAreaW/10f` is this
+     * board's own analogue of the reference's `120`-per-`1200`-wide-viewBox
+     * column spacing, and `half = pitch/2f` is the reference's own `84.86`-
+     * side square's rotated half-diagonal (a 45deg-rotated square's axis-
+     * aligned bounding box is exactly its diagonal — the reference's own
+     * numbers, 84.86*sqrt(2) = 120, ARE that identity, so this stays a
+     * one-input derivation rather than two independent numbers that could
+     * drift out of the "true square" shape the design brief requires).
+     * Vertical rows repeat every `half` (the reference's `60`, exactly half
+     * its own `120` column pitch), odd rows shifted right by `half` (the
+     * reference's `ri%2?60:0`).
+     *
+     * Every [KeySlot]'s (x,y,w,h) is the diamond's OWN axis-aligned bounding
+     * box (w=h=2*half) — never a rotated rect — so every existing rect
+     * consumer (popups, [NativeKeyboardView.letterKeyRectForTest], hold
+     * timers, glide's own nearest-CENTRE search, a11y) reads a plain
+     * rectangle exactly like every other geometry's [KeySlot] and needs no
+     * changes; only [NativeKeyboardView.keyAt] additionally narrows a
+     * bounding-box hit down to the true diamond (`|dx|+|dy|<=half`) for this
+     * one style — see that method's own doc.
+     *
+     * FIXED (was KNOWN GAP): anchored at [PortraitGeometry.r1Y] (the ordinary
+     * 3-row letter block's own top), same as before — but unlike [plan]'s own
+     * `customRows` branch, this method still does NOT re-fit its rows to end
+     * by `g.r3Y+g.r3H`/[PortraitGeometry.kbh]; force-fitting that height
+     * would stop every cell from being a TRUE square (the design brief's own
+     * requirement). Instead [PortraitGeometry.compute] itself now grows
+     * `bezelY`/`kbh` to the lattice's own `7*half` natural height whenever
+     * `keyStyle=="katli"` (see that method's own doc), so the band this
+     * method draws into is guaranteed big enough in the first place — no
+     * rows run under the bezel/chin band at the stock defaults, nor at any
+     * `key_h`/chin combination, since the reserved height never shrinks
+     * below the lattice's own need.
+     *
+     * DEL/↵/SPACE reuse the ordinary [Kind.BKSP]/[Kind.ENTER]/[Kind.SPACE]
+     * handling verbatim (backspace hold-repeat, newline, space-pull gestures
+     * all key off the [KeySlot]'s own rect, never a fixed geometry field, so
+     * they need no special-casing here). The alt rows' digits/symbols reuse
+     * [Kind.PUNC] (commits [KeySlot.label] literally, exactly what a lattice
+     * "2" or "$" cell needs). "⌘"/"←"/"◀" are the three genuinely NEW actions
+     * (see [Kind]'s own doc for why they got their own kinds) —
+     * [NativeKeyboardView.fireKey] wires TOOLS to the same `onToken("tools")`
+     * the function-row tools tile already fires, CURSOR_LEFT to
+     * `onEditCursor(-1,0,false,"char")`, WORD_LEFT to
+     * `onEditCursor(-1,0,false,"word")`. WORD_LEFT (not shift) was picked for
+     * "◀": Shift is already reachable via Clackpad's own function-row tile
+     * (`KbConfig`'s default token row leads with "shift"), which the design
+     * brief says stays visible ABOVE the lattice regardless, so a second
+     * shift key here would be pure duplication — a word-left jump is a
+     * capability nothing else on this board offers.
+     */
+    fun planDiamond(g: PortraitGeometry): List<KeySlot> {
+        val pitch = g.keyAreaW / 10f
+        val half = pitch / 2f
+        val x0 = g.keyAreaL.toFloat()
+        val y0 = g.r1Y.toFloat()
+        val out = ArrayList<KeySlot>(DIAMOND_ROWS.size * 10)
+        DIAMOND_ROWS.forEachIndexed { ri, row ->
+            val altRow = ri % 2 == 1
+            val cy = y0 + half + ri * half
+            row.forEachIndexed { i, key ->
+                val cx = x0 + i * pitch + (if (altRow) half else 0f)
+                val kind = when {
+                    !altRow && key == "DEL" -> Kind.BKSP
+                    !altRow && key == "↵" -> Kind.ENTER
+                    !altRow && key == "SPACE" -> Kind.SPACE
+                    !altRow && key == "⌘" -> Kind.TOOLS
+                    altRow && key == "←" -> Kind.CURSOR_LEFT
+                    altRow && key == "◀" -> Kind.WORD_LEFT
+                    !altRow -> Kind.LETTER
+                    else -> Kind.PUNC
+                }
+                out += KeySlot(kind, ri, i, i, i >= 5, cx - half, cy - half, pitch, pitch, key)
+            }
+        }
         return out
     }
 }

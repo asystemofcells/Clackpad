@@ -4,10 +4,13 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -209,5 +212,42 @@ class NativeTrackpadRenderTest {
         renderJoystick("joystick_reactor", "reactor", outDir)
         renderJoystick("joystick_halo", "halo", outDir)
         renderJoystick("joystick_chrome", "chrome", outDir)
+    }
+
+    // ── R8-9 — pad_shape corner radius ──────────────────────────────────
+    // Not gated behind -Dskinparity: an always-on regression check that
+    // "boxy" actually reads square-ish and "rounded" doesn't, without a
+    // human eyeballing a dumped PNG. At this class's own
+    // w1637dp-h3000dp-mdpi qualifiers (density 1.0, so dp()==px()), a
+    // corner pixel 2px in from each edge sits outside dp(14f)'s (rounded)
+    // quarter-circle arc (distance from the corner's own centre ≈16.97 >
+    // 14, so [NativeTrackpad.drawPad]'s clipPath never paints it — the
+    // pixel stays the bitmap's initial transparent) but inside dp(4f)'s
+    // (boxy, distance ≈2.83 < 4, so it's inside the clip and gets the pad's
+    // fill colour).
+
+    private fun cornerPixelAlpha(shape: String): Int {
+        val prefs = freshPrefs()
+        prefs.edit().putString("port_cursor", "pad").putString("pad_shape", shape).apply()
+        val context = RuntimeEnvironment.getApplication()
+        val view = NativeTrackpad(context)
+        view.applyPrefs(prefs)
+        val spec = View.MeasureSpec.makeMeasureSpec(SIDE_PX, View.MeasureSpec.EXACTLY)
+        view.measure(spec, spec)
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val bmp = Bitmap.createBitmap(view.measuredWidth, view.measuredHeight, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bmp))
+        val r = view.padRectForTest
+        return Color.alpha(bmp.getPixel((r.left + 2).toInt(), (r.top + 2).toInt()))
+    }
+
+    @Test
+    fun `pad_shape rounded leaves the corner pixel unpainted`() {
+        assertEquals(0, cornerPixelAlpha("rounded"))
+    }
+
+    @Test
+    fun `pad_shape boxy paints the corner pixel with the pad fill`() {
+        assertTrue(cornerPixelAlpha("boxy") > 0)
     }
 }

@@ -6,8 +6,10 @@ import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Handler
@@ -286,6 +288,14 @@ class NativeFunctionRow(
 
     private class Tile(val token: String, val rect: RectF)
 
+    /** TEST-ONLY seam — a token's own tile rect in this view's LOCAL pixel
+     *  space (already `*scale`, same convention [computeGeometry] builds it
+     *  in), or null if [token] isn't a drawn tile right now ("pad"/"blank"
+     *  never are — see [computeGeometry]'s own doc). The [NativeKeyboardView]
+     *  twin ([NativeKeyboardView.functionRowTileRectPxForTest]) adds this
+     *  row's own layout offset to land in the BOARD's final pixel space. */
+    internal fun tileRectForTest(token: String): RectF? = tiles.firstOrNull { it.token == token }?.rect
+
     // ── prefs mirror (tokens/pad only — colour/scale come from setSkin) ────
     private var tokens: List<String> = ROW_DEFAULT.split(",")
 
@@ -333,6 +343,13 @@ class NativeFunctionRow(
     }
     private val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val sepPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    // R8-10 (NEW — no keyboard.html equivalent): slate's `.round` function-row
+    // chrome (see [drawSlateRoundBg]'s own doc) — a dedicated paint pair rather
+    // than reusing [chipPaint], since fill and stroke need independent Style/
+    // shader state drawn back-to-back on every tile every frame.
+    private val roundBtnFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val roundBtnStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val iconCache = HashMap<Int, Drawable?>()
 
     // R5-13 — see [haloBitmap]'s own doc: the baked bloom-halo bitmaps behind
@@ -592,6 +609,13 @@ class NativeFunctionRow(
     private fun drawTile(canvas: Canvas, tile: Tile, pressed: Boolean) {
         if (tile.token == "blank") return   // deliberately empty — a gap, not a button
         val r = tile.rect
+        // R8-10 (NEW — no keyboard.html equivalent): the design brief's own
+        // reading of the reference `.black-controls` row — Clackpad keeps its
+        // strip's normal token geometry/behaviour ("the strip band above is
+        // unchanged") but draws each token as one of the reference's own
+        // `.round` buttons instead of the plain flat icon every other style
+        // uses here. Drawn first so the icon/text below still lands on top.
+        if (keyStyle == "slate") drawSlateRoundBg(canvas, r)
         val isFkey = tile.token == "ctrl" || tile.token == "alt"
         val vs = visualState(tile.token, pressed && isFkey)
         // `.cpfstrip .fi:active{filter:brightness(.6)}` (337) has no `.fkey`
@@ -644,6 +668,45 @@ class NativeFunctionRow(
                 }
             }
         }
+    }
+
+    /**
+     * SLATE (R8-10, NEW — no keyboard.html equivalent). `.round{aspect-ratio:1;
+     * border-radius:50%;border:2px solid #080908;background:linear-gradient(
+     * #303130,#202120);box-shadow:0 5px 9px #0009}` (preview/index.html — see
+     * this class's own doc). [tile]'s rect is the full tap-target COLUMN (same
+     * width as a letter key), not the reference's own compact `.round` cell, so
+     * the button is drawn at a fraction of the tile's shorter side rather than
+     * stretched to fill it — big enough to read as a distinct roundel around
+     * the icon/glyph drawn on top of it afterwards, small enough to keep clear
+     * of the neighbouring `.fsep` hairlines this file still draws underneath.
+     * No shader/gradient caching: at most ~9 tiles redraw this per frame, and a
+     * 2-stop `LinearGradient` is cheap next to the bitmap work every OTHER key
+     * style in this codebase already does per frame.
+     */
+    private fun drawSlateRoundBg(canvas: Canvas, r: RectF) {
+        val d = minOf(r.width(), r.height()) * 0.62f
+        val rad = d / 2f
+        val cx = r.centerX()
+        val cy = r.centerY()
+        // box-shadow: 0 5px 9px #0009 (rgba(0,0,0,.6)).
+        roundBtnFillPaint.shader = null
+        roundBtnFillPaint.color = Color.argb(153, 0, 0, 0)
+        roundBtnFillPaint.maskFilter = BlurMaskFilter(9f * scale, BlurMaskFilter.Blur.NORMAL)
+        canvas.drawCircle(cx, cy + 5f * scale, rad, roundBtnFillPaint)
+        roundBtnFillPaint.maskFilter = null
+        // background: linear-gradient(#303130,#202120) — top to bottom.
+        roundBtnFillPaint.shader = LinearGradient(
+            cx, cy - rad, cx, cy + rad,
+            Color.parseColor("#303130"), Color.parseColor("#202120"), Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(cx, cy, rad, roundBtnFillPaint)
+        roundBtnFillPaint.shader = null
+        // border: 2px solid #080908 — centered stroke inset by half its own
+        // width so the OUTER edge lands on the nominal radius (border-box).
+        roundBtnStrokePaint.color = Color.parseColor("#080908")
+        roundBtnStrokePaint.strokeWidth = 2f * scale
+        canvas.drawCircle(cx, cy, (rad - scale).coerceAtLeast(0f), roundBtnStrokePaint)
     }
 
     private fun dim(color: Int, factor: Float): Int {

@@ -110,6 +110,77 @@ class PortraitKeyPlanTest {
         assertEquals((0..6).toList(), orthoCols)
     }
 
+    /**
+     * R8-10 — chalk's reference prototype (preview/index.html `.stagger`/
+     * `.stagger-row` — see KbConfig's KEY_STYLES doc) always lays row 3 out
+     * Z/X/C/V | SPACE(2 cols) | B/N/M/ENTER, space under T-G/Y-H — Clackpad's
+     * own "staggered" (non-ortho) row-3 shape, physical columns [0,1,2,3,6,7,8]
+     * — even when the user's stored `layout_geometry` pref is "ortho" (which
+     * would otherwise straighten row 3 to contiguous columns and move the
+     * space bar to the right — see the test just above). [PortraitLayout.isOrtho]
+     * is what NativeKeyboardView.applyPrefs actually calls to compute the
+     * `ortho` flag it hands [PortraitKeyPlan.plan] — this pins that whole path.
+     */
+    @Test
+    fun `chalk forces the T-G-Y-H space split even when layout_geometry is stored as ortho`() {
+        assertEquals(false, PortraitLayout.isOrtho("chalk", "ortho"))
+        // a user's own custom grid still wins — chalk only ever flips "ortho" itself.
+        assertEquals(false, PortraitLayout.isOrtho("chalk", "custom"))
+        assertEquals(true, PortraitLayout.isOrtho("soft", "ortho"))
+
+        val g = PortraitLayout.compute(PortraitGeometryInput(keyStyle = "chalk", layoutGeometry = "ortho"))
+        val ortho = PortraitLayout.isOrtho("chalk", "ortho")
+        val slots = PortraitKeyPlan.plan(g, qwerty, ortho = ortho)
+
+        val row3Letters = slots.filter { it.row == 2 && it.kind == PortraitKeyPlan.Kind.LETTER }
+        assertEquals(listOf(0, 1, 2, 3, 6, 7, 8), row3Letters.map { it.col }.sorted())
+        // every row-3 letter is exactly one physical column wide (never stretched
+        // to fill the space bar's own gap).
+        row3Letters.forEach { assertEquals(g.keyW.toFloat(), it.w) }
+
+        // SPACE spans exactly the two columns under T-G/Y-H (colX[4]..colX[6]),
+        // not ortho's own colX[7] placement.
+        val space = slots.single { it.kind == PortraitKeyPlan.Kind.SPACE }
+        assertEquals(g.spX.toFloat(), space.x)
+        assertTrue("space should start at/after column 5's left edge", space.x >= g.colX[4].toFloat() - 1f)
+        assertTrue("space should start before column 6's left edge", space.x < g.colX[5].toFloat())
+        assertTrue("space should end at/before column 7's left edge", space.x + space.w <= g.colX[6].toFloat() + 1f)
+        assertTrue("space should end after column 6's left edge", space.x + space.w > g.colX[5].toFloat())
+    }
+
+    /**
+     * R8-10 — slate's reference prototype (preview/index.html `.gridkeys`/
+     * `.gridrow` — see KbConfig's KEY_STYLES doc) is a fully ALIGNED ten-column
+     * grid with no stagger at all: Clackpad's own "ortho" row-3 shape
+     * (contiguous physical columns [0..6], space bar moved to the right under
+     * columns 7-9) — even when the user's stored `layout_geometry` pref is
+     * "staggered" (which would otherwise split row 3 under T-G/Y-H — see the
+     * test above and the `chalk` test just above that, which forces the SAME
+     * flag the OPPOSITE way). [PortraitLayout.isOrtho] is what
+     * NativeKeyboardView.applyPrefs actually calls to compute the `ortho` flag
+     * it hands [PortraitKeyPlan.plan] — this pins that whole path.
+     */
+    @Test
+    fun `slate forces the aligned ortho grid even when layout_geometry is stored as staggered`() {
+        assertEquals(true, PortraitLayout.isOrtho("slate", "staggered"))
+        assertEquals(true, PortraitLayout.isOrtho("slate", "ortho"))
+        // a user's own custom grid still wins — slate only ever flips "ortho" itself.
+        assertEquals(true, PortraitLayout.isOrtho("slate", "custom"))
+        assertEquals(false, PortraitLayout.isOrtho("soft", "staggered"))
+
+        val g = PortraitLayout.compute(PortraitGeometryInput(keyStyle = "slate", layoutGeometry = "staggered"))
+        val ortho = PortraitLayout.isOrtho("slate", "staggered")
+        val slots = PortraitKeyPlan.plan(g, qwerty, ortho = ortho)
+
+        val row3Letters = slots.filter { it.row == 2 && it.kind == PortraitKeyPlan.Kind.LETTER }
+        assertEquals((0..6).toList(), row3Letters.map { it.col }.sorted())
+
+        // SPACE sits at ortho's own colX[7] placement, not the staggered
+        // T-G/Y-H split the stored pref would otherwise select.
+        val space = slots.single { it.kind == PortraitKeyPlan.Kind.SPACE }
+        assertEquals(g.colX[7].toFloat(), space.x)
+    }
+
     @Test
     fun `punc row is empty by default and populated when puncRow is on`() {
         val off = PortraitLayout.compute(PortraitGeometryInput(puncRow = false))
@@ -124,6 +195,60 @@ class PortraitKeyPlanTest {
             assertEquals(on.puncRowH.toFloat(), s.h)
             assertEquals(s.col >= 5, s.right)
         }
+    }
+
+    // ── R8-6/7/8: number row + adaptive row (previously had no key plan at
+    // all — [PortraitGeometry] reserved the band via [PortraitGeometry.symRowH]/
+    // [PortraitGeometry.adpRowH] but no keys were ever emitted into it). ──
+
+    @Test
+    fun `sym row is empty by default and carries digits 1-0 with SYM_ALT when symRow is on`() {
+        val off = PortraitLayout.compute(PortraitGeometryInput(symRow = false))
+        assertTrue(PortraitKeyPlan.plan(off, qwerty).none { it.kind == PortraitKeyPlan.Kind.SYM })
+
+        val on = PortraitLayout.compute(PortraitGeometryInput(symRow = true))
+        val symSlots = PortraitKeyPlan.plan(on, qwerty).filter { it.kind == PortraitKeyPlan.Kind.SYM }
+        assertEquals(PortraitKeyPlan.SYM_CHARS.size, symSlots.size)
+        assertEquals(PortraitKeyPlan.SYM_CHARS, symSlots.sortedBy { it.col }.map { it.label })
+        for (s in symSlots) {
+            assertEquals(on.colX[s.col].toFloat(), s.x)
+            assertEquals(on.symY.toFloat(), s.y)
+            assertEquals(on.keyW.toFloat(), s.w)
+            assertEquals(on.symRowH.toFloat(), s.h)
+            assertEquals(s.col >= 5, s.right)
+            assertEquals(PortraitKeyPlan.SYM_ALT[s.col], s.alt)
+        }
+    }
+
+    @Test
+    fun `adaptive row is empty by default and populated with its default preset when adaptiveRow is on`() {
+        val off = PortraitLayout.compute(PortraitGeometryInput(adaptiveRow = false))
+        assertTrue(PortraitKeyPlan.plan(off, qwerty).none { it.kind == PortraitKeyPlan.Kind.ADAPTIVE })
+
+        val on = PortraitLayout.compute(PortraitGeometryInput(adaptiveRow = true))
+        val adpSlots = PortraitKeyPlan.plan(on, qwerty).filter { it.kind == PortraitKeyPlan.Kind.ADAPTIVE }
+        assertEquals(PortraitKeyPlan.ADAPTIVE_DEFAULT.size, adpSlots.size)
+        val byCol = adpSlots.sortedBy { it.col }
+        assertEquals(PortraitKeyPlan.ADAPTIVE_DEFAULT.map { it.first }, byCol.map { it.label })
+        assertEquals(PortraitKeyPlan.ADAPTIVE_DEFAULT.map { it.second }, byCol.map { it.alt })
+        for (s in adpSlots) {
+            assertEquals(on.colX[s.col].toFloat(), s.x)
+            assertEquals(on.adpY.toFloat(), s.y)
+            assertEquals(on.adpRowH.toFloat(), s.h)
+            assertEquals(s.col >= 5, s.right)
+        }
+    }
+
+    @Test
+    fun `sym and adaptive rows coexist with letters and punc when all four flags are on`() {
+        val g = PortraitLayout.compute(
+            PortraitGeometryInput(adaptiveRow = true, symRow = true, puncRow = true)
+        )
+        val slots = PortraitKeyPlan.plan(g, qwerty)
+        assertEquals(10 + 9 + 7, slots.count { it.kind == PortraitKeyPlan.Kind.LETTER })
+        assertEquals(PortraitKeyPlan.SYM_CHARS.size, slots.count { it.kind == PortraitKeyPlan.Kind.SYM })
+        assertEquals(PortraitKeyPlan.ADAPTIVE_DEFAULT.size, slots.count { it.kind == PortraitKeyPlan.Kind.ADAPTIVE })
+        assertEquals(PortraitKeyPlan.PUNC_CHARS.size, slots.count { it.kind == PortraitKeyPlan.Kind.PUNC })
     }
 
     private fun assertFalse_(b: Boolean) = assertTrue(!b)
@@ -223,5 +348,99 @@ class PortraitKeyPlanTest {
         val letters = slots.filter { it.kind == PortraitKeyPlan.Kind.LETTER }
         assertEquals(10 + 9 + 7, letters.size)
         assertEquals("Q", letters.single { it.row == 0 && it.col == 0 }.label)
+    }
+
+    // ── R8-10 (katli/diamond lattice) — PortraitKeyPlan.planDiamond ────────
+
+    private val diamondGeometry = PortraitLayout.compute(PortraitGeometryInput(keyStyle = "katli"))
+
+    @Test
+    fun `planDiamond produces six rows of ten cells each`() {
+        val slots = PortraitKeyPlan.planDiamond(diamondGeometry)
+        assertEquals(60, slots.size)
+        for (ri in 0..5) assertEquals(10, slots.count { it.row == ri })
+    }
+
+    @Test
+    fun `odd rows are offset by half the column pitch`() {
+        val slots = PortraitKeyPlan.planDiamond(diamondGeometry)
+        val pitch = diamondGeometry.keyAreaW / 10f
+        val row0 = slots.filter { it.row == 0 }.sortedBy { it.col }
+        val row1 = slots.filter { it.row == 1 }.sortedBy { it.col }
+        // Same-column centre-x delta between an even and an odd row is exactly
+        // half a pitch — the reference's own `ri%2?60:0` on a 120 pitch.
+        val cx0 = row0[0].x + row0[0].w / 2f
+        val cx1 = row1[0].x + row1[0].w / 2f
+        assertEquals(pitch / 2f, cx1 - cx0, 0.01f)
+        // Consecutive columns within ONE row are a full pitch apart.
+        for (i in 0 until 9) {
+            val a = row0[i].x + row0[i].w / 2f
+            val b = row0[i + 1].x + row0[i + 1].w / 2f
+            assertEquals(pitch, b - a, 0.01f)
+        }
+    }
+
+    @Test
+    fun `every cell's bounding box is a true square sized to the column pitch`() {
+        val slots = PortraitKeyPlan.planDiamond(diamondGeometry)
+        val pitch = diamondGeometry.keyAreaW / 10f
+        for (s in slots) {
+            assertEquals("cell (${s.row},${s.col}) not square", s.w, s.h, 0.001f)
+            assertEquals(pitch, s.w, 0.01f)
+        }
+    }
+
+    @Test
+    fun `letters and alt rows appear in the documented order`() {
+        val slots = PortraitKeyPlan.planDiamond(diamondGeometry)
+        fun rowLabels(ri: Int) = slots.filter { it.row == ri }.sortedBy { it.col }.map { it.label }
+        assertEquals(listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"), rowLabels(0))
+        assertEquals(listOf("•", "−", "$", "+", "−", "#", "/", "2", "3", "0"), rowLabels(1))
+        assertEquals(listOf("A", "S", "D", "F", "G", "H", "J", "K", "L", "DEL"), rowLabels(2))
+        assertEquals(listOf(":", ";", "'", "*", "/", "=", "4", "5", "6", "←"), rowLabels(3))
+        assertEquals(listOf("Z", "X", "C", "V", "SPACE", "⌘", "B", "N", "M", "↵"), rowLabels(4))
+        assertEquals(listOf("(", ")", ",", "?", "·", "0", "7", "8", "9", "◀"), rowLabels(5))
+
+        // Kind mapping for the row-2/row-4 function cells and the alt-row
+        // cursor keys (see PortraitKeyPlan.Kind's own doc).
+        assertEquals(PortraitKeyPlan.Kind.BKSP, slots.single { it.row == 2 && it.label == "DEL" }.kind)
+        assertEquals(PortraitKeyPlan.Kind.SPACE, slots.single { it.row == 4 && it.label == "SPACE" }.kind)
+        assertEquals(PortraitKeyPlan.Kind.ENTER, slots.single { it.row == 4 && it.label == "↵" }.kind)
+        assertEquals(PortraitKeyPlan.Kind.TOOLS, slots.single { it.row == 4 && it.label == "⌘" }.kind)
+        assertEquals(PortraitKeyPlan.Kind.CURSOR_LEFT, slots.single { it.row == 3 && it.label == "←" }.kind)
+        assertEquals(PortraitKeyPlan.Kind.WORD_LEFT, slots.single { it.row == 5 && it.label == "◀" }.kind)
+        assertTrue(slots.filter { it.row == 1 || it.row == 3 || it.row == 5 }
+            .filterNot { it.kind == PortraitKeyPlan.Kind.CURSOR_LEFT || it.kind == PortraitKeyPlan.Kind.WORD_LEFT }
+            .all { it.kind == PortraitKeyPlan.Kind.PUNC })
+        assertTrue(slots.filter { it.row == 0 }.all { it.kind == PortraitKeyPlan.Kind.LETTER })
+    }
+
+    // R8-10 follow-up — [PortraitGeometry.compute]'s katli-only bezelY grow
+    // ([PortraitGeometry.kt]'s own doc) must keep every diamond's bounding
+    // box inside the key band [r1Y, bezelY] at the stock defaults and across
+    // key_h/chin variations, so no row ever runs under the bezel/chin band
+    // (nor above the strip band r1Y sits below).
+    @Test
+    fun `every katli slot's bounding box stays within r1Y and bezelY`() {
+        val cases = listOf(
+            PortraitGeometryInput(keyStyle = "katli"),
+            PortraitGeometryInput(keyStyle = "katli", keyH = 1.0f),
+            PortraitGeometryInput(keyStyle = "katli", keyH = 1.4f),
+            PortraitGeometryInput(keyStyle = "katli", keyH = 1.0f, chinShown = false),
+            PortraitGeometryInput(keyStyle = "katli", keyH = 1.4f, chinShown = false),
+        )
+        for (g in cases.map { PortraitLayout.compute(it) }) {
+            val slots = PortraitKeyPlan.planDiamond(g)
+            for (s in slots) {
+                assertTrue(
+                    "row ${s.row} col ${s.col} top ${s.y} < r1Y ${g.r1Y}",
+                    s.y >= g.r1Y - 0.01f
+                )
+                assertTrue(
+                    "row ${s.row} col ${s.col} bottom ${s.y + s.h} > bezelY ${g.bezelY}",
+                    s.y + s.h <= g.bezelY + 0.01f
+                )
+            }
+        }
     }
 }

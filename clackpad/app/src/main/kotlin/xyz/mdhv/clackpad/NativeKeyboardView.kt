@@ -1054,6 +1054,12 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  class's PRIVATE companion and stay that way. */
     internal val shiftArmedForTest: Boolean get() = shiftState != SHIFT_OFF
 
+    /** Test seam only — round-8/item4: the word this view believes is
+     *  currently being typed, without a test needing to reach into private
+     *  state. Empty in the REST state (nothing typed, or the caret just
+     *  moved somewhere this view didn't cause — see [onCursorMovedExternally]). */
+    internal val prefixForTest: String get() = prefix
+
     /** Test seam only — item6/item14: the live suggestion list in DISPLAY
      *  order (verbatim-typed-word prepend already applied, if any — see
      *  [setSuggestions]'s own doc), without a test needing to reach into
@@ -1514,12 +1520,16 @@ class NativeKeyboardView @JvmOverloads constructor(
         keycapPainter.setTheme(theme)
         // item4 — quick-pull's veil colour (fog follows the colourway; glow/
         // smoke/material are resolved inside setSkin itself).
-        quickPullOverlay.setSkin(SkinTokens.case(colorway), KbConfig.quickPullFx(p))
+        // R8-10: caseForStyle gives chalk its own light qgMat/qgGlow/qgInk veil
+        // tokens instead of the dark-board defaults every colorway carries.
+        quickPullOverlay.setSkin(SkinTokens.caseForStyle(keyStyle, colorway), KbConfig.quickPullFx(p))
 
         layoutName = (p.getString(KeyLayouts.PREF_KEY, KeyLayouts.DEFAULT_LAYOUT) ?: KeyLayouts.DEFAULT_LAYOUT)
             .let { if (KeyLayouts.LAYOUTS.containsKey(it)) it else KeyLayouts.DEFAULT_LAYOUT }
         val layoutGeometryName = KbConfig.layoutGeometry(p)
-        ortho = layoutGeometryName == "ortho"
+        // R8-10 — chalk always uses the "space under T-G/Y-H" row-3 split
+        // regardless of a stored "ortho" pref; see PortraitLayout.isOrtho's own doc.
+        ortho = PortraitLayout.isOrtho(keyStyle, layoutGeometryName)
         // Phase 4 gap fix — mirrors keyboard.html's activeCustomGrid(): only
         // resolved when layoutGeometry=="custom", and KbConfig.customGridRows
         // already returns empty for a blank/invalid/unvalidated grid, so an
@@ -1909,24 +1919,51 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     fun smartChip(): SmartActionDetector.Match? = smartChip
 
+    /**
+     * round-8/item4 — [suggestions]/[selectedWord]/[primarySuggIndex] are
+     * this view's own belief about what candidates belong on screen, exactly
+     * as much as [prefix] is its belief about what word is being typed. Every
+     * site that drops [prefix] out from under a stale display ([setWordState],
+     * the Enter key, [onCursorMovedExternally]) must drop these in the same
+     * synchronous breath — otherwise the OLD typed word (and its divider)
+     * sits on screen until, IF EVER, the next async next-word predict happens
+     * to land (the round-8 report: corrected a word mid-flight, moved to a
+     * new line, and the half-typed word + its suggestions never went away).
+     * A no-op when there is nothing stale to drop, so a plain per-keystroke
+     * [setWordState] call — the overwhelmingly common case, where the fresh
+     * [setSuggestions] that follows moments later would repaint the exact
+     * same rects anyway — does not force an extra relayout.
+     */
+    private fun clearStaleCandidates() {
+        if (suggestions.isEmpty() && selectedWord.isEmpty() && primarySuggIndex == 0) return
+        suggestions = emptyList()
+        selectedWord = ""
+        primarySuggIndex = 0
+        updateSuggestionLayout()
+    }
+
     /** typing-1/item A — re-seed the word/tail mirror after the HOST edited
      *  the field (autocorrect apply, revert, and — stage3 — double-space,
      *  a snippet, list-continue/auto-indent, inline calc, or a glide commit).
-     *  Unlike [onFieldStart] this does NOT reset the symbol layer, pointers
-     *  or the strip — it only replaces what this view believes precedes the
-     *  caret, THEN re-derives auto-cap from that fresh tail exactly like an
-     *  ordinary [commit] would (stage3: several of the host-driven rewrites
-     *  above change whether the field now ends in a sentence boundary — a
+     *  Unlike [onFieldStart] this does NOT reset the symbol layer or pointers
+     *  — it only replaces what this view believes precedes the caret PLUS
+     *  (round-8/item4 — see [clearStaleCandidates]) whatever candidates it
+     *  was showing for the word that just got rewritten out from under it,
+     *  THEN re-derives auto-cap from that fresh tail exactly like an ordinary
+     *  [commit] would (stage3: several of the host-driven rewrites above
+     *  change whether the field now ends in a sentence boundary — a
      *  double-space's "word " -> "word. " is the clearest example — so this
      *  can no longer skip that step the way stage 1/2's own two callers,
      *  whose trailing breaker is never rewritten, happened not to need).
      *  Fires [NativeKeyboardListener.onPrefixChanged] exactly once, with
-     *  [prefix]. */
+     *  [prefix] — which promptly re-populates real candidates for whatever
+     *  word (if any) [prefix] now names. */
     fun setWordState(prefix: String, tail: String) {
         this.prefix = prefix
         this.prefixLeadCap = false
         this.tail = tail.takeLast(TAIL_MAX)
         if (prefix.isNotEmpty()) lastWord = prefix
+        clearStaleCandidates()
         listener?.onTypingBoundary(this.tail)
         autoCapFromTail()
         listener?.onPrefixChanged(prefix)
@@ -2072,6 +2109,14 @@ class NativeKeyboardView @JvmOverloads constructor(
         it.kind == PortraitKeyPlan.Kind.LETTER && baseChar(it).equals(letter.toString(), ignoreCase = true)
     }?.let { RectF(it.x, it.y, it.x + it.w, it.y + it.h) }
 
+    /** TEST-ONLY: the DESIGN-unit rect of the live [kind] slot whose
+     *  [PortraitKeyPlan.KeySlot.label] is [label] — e.g. the number row's "5"
+     *  or the adaptive row's ",". Unlike [letterKeyRectForTest], [kind] must
+     *  be given: SYM/PUNC/ADAPTIVE labels are not unique across rows. */
+    internal fun keySlotRectForTest(kind: PortraitKeyPlan.Kind, label: String): RectF? =
+        keys.firstOrNull { it.kind == kind && it.label == label }
+            ?.let { RectF(it.x, it.y, it.x + it.w, it.y + it.h) }
+
     /** TEST-ONLY: the first live key of [kind]'s DESIGN-unit rect — the
      *  [letterKeyRectForTest] twin for the keys that have no letter to name
      *  them by (backspace/enter). Same units, same "drive a real
@@ -2096,13 +2141,33 @@ class NativeKeyboardView @JvmOverloads constructor(
     }
 
     /**
-     * The caret moved somewhere this view didn't cause (a trackpad drag just
-     * ended). Clears the stale "word so far" belief so a suggestion tapped
-     * right after never replaces characters that aren't at the new caret
-     * position — see HorizKeebService.hostSyncContext()'s own doc.
+     * The caret moved somewhere this view didn't cause: a trackpad drag just
+     * ended ([HorizKeebService.hostSyncContext]), or — round-8/item4 — the
+     * SYSTEM reported a genuine external move (a tap elsewhere in the field,
+     * an arrow key from a hardware keyboard, the host app's own
+     * `setSelection`; [HorizKeebService.onUpdateSelection]). That wiring used
+     * to exist for the WebView engine only — this method's native
+     * equivalent was never called from there at all, so an external caret
+     * move left both the stale "word so far" belief AND whatever candidates
+     * were on screen for it untouched (the round-8 report: edited a word,
+     * moved to a new line, the half-typed word never went away).
+     *
+     * Unconditionally drops [prefix] (there is no reliable way to know
+     * whether the new spot is mid-word without re-deriving it, and the
+     * report is explicit: the strip must show NEXT-WORD predictions for the
+     * new position, never resume completing whatever was being typed before
+     * the jump) and [clearStaleCandidates] the display it had produced, then
+     * re-seeds [tail] from [before] — the real text preceding the NEW caret
+     * — so auto-cap and the next predict reflect where the caret actually is
+     * now, not where it used to be.
      */
-    fun onCursorMovedExternally() {
-        if (prefix.isNotEmpty()) { prefix = ""; prefixLeadCap = false; listener?.onPrefixChanged("") }
+    fun onCursorMovedExternally(before: String) {
+        prefix = ""
+        prefixLeadCap = false
+        tail = before.takeLast(TAIL_MAX)
+        clearStaleCandidates()
+        autoCapFromTail()
+        listener?.onPrefixChanged("")
         invalidate()
     }
 
@@ -2205,7 +2270,19 @@ class NativeKeyboardView @JvmOverloads constructor(
         // (see KbConfig.flattenCustomGridForLandscape's doc).
         val activeCustomRows = if (!symLayer) customGridRows.takeIf { it.isNotEmpty() } else null
         usingCustomGrid = activeCustomRows != null
-        keys = PortraitKeyPlan.plan(geometry, rows, ortho, activeCustomRows)
+        keys = if (theme.keyStyle == "katli") {
+            // R8-10 — the diamond lattice replaces the ENTIRE letter block
+            // with its own fixed six-row layout (see [PortraitKeyPlan.
+            // planDiamond]'s own doc), never [KeyLayouts]/`?123`/a custom
+            // grid. Reuses [usingCustomGrid]'s existing "no positional alt
+            // corner-glyph mapping" meaning ([altFor]'s own gate) — the
+            // lattice's own alt ROWS are the katli equivalent, not a
+            // per-letter corner hint.
+            usingCustomGrid = true
+            PortraitKeyPlan.planDiamond(geometry)
+        } else {
+            PortraitKeyPlan.plan(geometry, rows, ortho, activeCustomRows)
+        }
 
         numRects.clear()
         if (geometry.suggH > 0 && symLayer) {
@@ -2384,6 +2461,16 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  function/trackpad row occupies when there is no search. */
     internal fun searchResultsBandForTest(): RectF = searchResultsBand()
     internal fun functionRowVisibleForTest(): Boolean = functionRow.visibility == VISIBLE
+
+    /** TEST-ONLY: a function-row token's rect in this view's own FINAL PIXEL
+     *  space — [functionRow]'s own tile rect ([NativeFunctionRow.tileRectForTest],
+     *  already `*scale`) plus this row's own `layout()` offset within the
+     *  board. The [letterKeyRectForTest] twin for the function strip: that one
+     *  returns raw DESIGN units instead because [keys] stores them unscaled,
+     *  but [NativeFunctionRow] computes its own tiles pre-scaled. */
+    internal fun functionRowTileRectPxForTest(token: String): RectF? = functionRow.tileRectForTest(token)?.let {
+        RectF(it.left + functionRow.left, it.top + functionRow.top, it.right + functionRow.left, it.bottom + functionRow.top)
+    }
 
     private fun resetSearchPress() {
         searchPointerId = -1
@@ -2580,14 +2667,17 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /**
      * item 2 (magnify audit) — the dock-magnify FOCAL POINT, and the centre
-     * of the ribbon-background lens that tracks it. `applyMag` focuses on the
-     * strip's own centre (`strip.clientWidth/2`, ~4928); with the pinned
-     * actions eating the left end, "the strip" is now the candidate viewport,
-     * not the whole board, so the focus (and the bulge under it) has to move
-     * with it — otherwise the biggest, brightest candidate is one parked
-     * off-centre from the divider it is supposed to sit next to.
+     * of the ribbon-background lens that tracks it.
+     *
+     * round-8/item3 — THIS USED TO BE `stripViewport().centerX()`: the
+     * candidate viewport's own centre, which the pinned Define/Similar block
+     * drags rightward off the board's true centre (exactly the "divider is
+     * off-centre" bug). The focus must land where [updateSuggestionLayout]
+     * now anchors the divider — [g.kbw]/2, the board's actual centre,
+     * regardless of how wide the pinned block is — so the lens bulge always
+     * sits under the divider it is meant to flank, never off to its side.
      */
-    private fun stripMagFocusX(): Float = stripViewport().centerX()
+    private fun stripMagFocusX(): Float = geometry.kbw / 2f
 
     /** `applyMag`'s falloff radius (~4928: `Math.max(160, clientWidth*0.46)`)
      *  — against the VIEWPORT's width, for the same reason as
@@ -2621,8 +2711,26 @@ class NativeKeyboardView @JvmOverloads constructor(
      *   * a typed word with no completions: the divider still sits right of
      *     it, with empty space on the right. That reads as "nothing
      *     suggested", which is the truth.
-     * And the centre is the CANDIDATE VIEWPORT's centre, not the board's —
-     * see [stripViewport].
+     * round-8/item3 — the centre THE DIVIDER ANCHORS TO is [PortraitGeometry.
+     * kbw]/2, the board's own true centre — NOT the candidate viewport's own
+     * centre ([stripViewport]) as an earlier round had it. The viewport is
+     * narrower than the board (the pinned Define/Similar block eats its left
+     * end), so centring on the viewport instead of the board dragged the
+     * divider visibly right of the board's real middle — the round-8 report
+     * (the trackpad orb marks the true centre; the divider sat well right of
+     * it). The viewport still matters for two things that are NOT this
+     * anchor: the [canvas.clipRect] candidates are drawn/hit-tested against
+     * (so a candidate can never slide over "Define"), and the magnify
+     * radius's falloff width ([stripMagRadius]) — but the point everything
+     * centres ON is the board's middle, full stop.
+     *
+     * When the typed word is wider than the gap between the pinned block and
+     * that fixed centre point, it does not push the centre rightward to make
+     * room — it simply runs left, out of the viewport, and the existing
+     * [canvas.clipRect] to [stripViewport] crops it there (the same clip
+     * that already keeps a dragged candidate off "Define"). The divider
+     * itself never moves for this; only how much of the typed word is
+     * visible does.
      *
      * item6 — ports keyboard.html's `padStripEnds()` (:4976-4982): a leading
      * AND trailing spacer, each roughly half the viewport's own width, wrap
@@ -2699,7 +2807,11 @@ class NativeKeyboardView @JvmOverloads constructor(
             anchor = lefts[0] + widths[0] + padHalf + SUGG_SEP_W / 2f
             stripDividerX = anchor
         }
-        val shift = viewport.left + vw / 2f - anchor
+        // round-8/item3 — target the BOARD's centre, not the viewport's (see
+        // this function's own doc above); [stripDragRange]/this same clamp
+        // still bound how far a drag may reveal past the real content's own
+        // edges, which is unrelated to which point the REST position aims for.
+        val shift = geometry.kbw / 2f - anchor
         stripScrollX = if (stripTotalWidth > vw) shift.coerceIn(viewport.left + vw - stripTotalWidth, viewport.left) else shift
     }
 
@@ -2859,6 +2971,12 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  positional alt table on letters, SYM_VAR's twin on symbols; PUNC/BKSP/
      *  ENTER/SPACE carry none. */
     private fun altFor(k: PortraitKeyPlan.KeySlot): String? {
+        // keyboard.html's isSym branch (`(forceUpper&&reg.a)?reg.a:reg.p`) —
+        // the adaptive/sym rows carry their own fixed alt per slot ([KeySlot.alt],
+        // e.g. SYM_ALT/ADP_PUNC), never STYLE_ALTS/SYM_VAR.
+        if (k.kind == PortraitKeyPlan.Kind.SYM || k.kind == PortraitKeyPlan.Kind.ADAPTIVE) {
+            return k.alt.ifEmpty { null }
+        }
         if (k.kind != PortraitKeyPlan.Kind.LETTER) return null
         // Phase 4 gap fix — see [usingCustomGrid]'s own doc: a hand-authored
         // grid has no row-position -> digit/punct mapping the way QWERTY's
@@ -2874,6 +2992,18 @@ class NativeKeyboardView @JvmOverloads constructor(
         PortraitKeyPlan.Kind.ENTER -> CapKind.ENTER
         PortraitKeyPlan.Kind.SPACE -> CapKind.SPACE
         PortraitKeyPlan.Kind.PUNC -> CapKind.PUNC
+        // keyboard.html's mkCPkey(): isSym keys (both the adaptive row and the
+        // sym/number row) never get the `.letterkey`/`.cppunc` classes either
+        // — same untagged `.cpk` shape/size rule as PUNC, hence sharing
+        // CapKind.SYM's [KeycapPainter.effectiveStyle] branch with PUNC/FN.
+        PortraitKeyPlan.Kind.SYM, PortraitKeyPlan.Kind.ADAPTIVE -> CapKind.SYM
+        // R8-10 (katli) — never actually reach [KeycapPainter.draw]: [drawKey]
+        // short-circuits to [KeycapPainter.drawDiamond] for every katli key
+        // before this mapping is consulted. Mapped to FN purely so this
+        // exhaustive `when` compiles for [PortraitKeyPlan.Kind]'s three new
+        // cases; only [popupSize] could theoretically reach this for one of
+        // them, and none of the three ever arm a popup (see [armHolds]'s gate).
+        PortraitKeyPlan.Kind.TOOLS, PortraitKeyPlan.Kind.CURSOR_LEFT, PortraitKeyPlan.Kind.WORD_LEFT -> CapKind.FN
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -3028,10 +3158,25 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     private fun drawKey(canvas: Canvas, k: PortraitKeyPlan.KeySlot, pressed: Boolean, nowMs: Long) {
         val r = RectF(k.x, k.y, k.x + k.w, k.y + k.h)
+        // R8-10 (katli) — the diamond lattice shares none of [KeycapPainter.
+        // draw]'s cap-bitmap/shadow pipeline (a rotated square, not a rect
+        // keycap), so this bypasses it entirely rather than routing through
+        // [capKindOf]/[effectiveStyle]. [k.row]'s own parity (never a
+        // separate flag — see [PortraitKeyPlan.planDiamond]'s own doc) is the
+        // ALT-row red/bold rule; the literal [k.label] is the legend for
+        // every non-letter kind (DEL/↵/SPACE/⌘/←/◀ all show their own literal
+        // glyph, exactly like the reference prototype's own `<text>` nodes),
+        // [displayChar] (shift-aware case) for letters, same as every other
+        // style.
+        if (theme.keyStyle == "katli") {
+            val legend = if (k.kind == PortraitKeyPlan.Kind.LETTER) displayChar(k) else k.label
+            keycapPainter.drawDiamond(canvas, r, legend, k.row % 2 == 1, pressed)
+            return
+        }
         val kind = capKindOf(k.kind)
         val legend = when (k.kind) {
             PortraitKeyPlan.Kind.LETTER -> displayChar(k)
-            PortraitKeyPlan.Kind.PUNC -> k.label
+            PortraitKeyPlan.Kind.PUNC, PortraitKeyPlan.Kind.SYM, PortraitKeyPlan.Kind.ADAPTIVE -> k.label
             else -> null
         }
         val alt = if (showAltGlyphs) altFor(k) else null
@@ -3910,6 +4055,27 @@ class NativeKeyboardView @JvmOverloads constructor(
     private fun toDesignY(px: Float): Float = px / scale
 
     private fun keyAt(xd: Float, yd: Float): Int {
+        // R8-10 (katli) — every [PortraitKeyPlan.KeySlot] rect here is a
+        // DIAMOND's bounding box, not its true shape, and (being a true-
+        // square lattice tiled edge-to-edge — see [PortraitKeyPlan.
+        // planDiamond]'s own doc) neighbouring diamonds' bounding boxes
+        // overlap at every corner. A plain rect test would therefore award a
+        // corner tap to whichever key happens to come first in [keys],
+        // regardless of which diamond the point is actually inside — so this
+        // style narrows a rect hit (still checked first, as a cheap
+        // pre-filter) down to the real rotated-square test, `|dx|+|dy|<=
+        // half` measured from the cell's own centre.
+        if (theme.keyStyle == "katli") {
+            for (i in keys.indices) {
+                val k = keys[i]
+                if (xd < k.x || xd > k.x + k.w || yd < k.y || yd > k.y + k.h) continue
+                val half = k.w / 2f
+                val dx = kotlin.math.abs(xd - (k.x + half))
+                val dy = kotlin.math.abs(yd - (k.y + half))
+                if (dx + dy <= half) return i
+            }
+            return -1
+        }
         for (i in keys.indices) {
             val k = keys[i]
             if (xd >= k.x && xd <= k.x + k.w && yd >= k.y && yd <= k.y + k.h) return i
@@ -4815,13 +4981,14 @@ class NativeKeyboardView @JvmOverloads constructor(
         handler.removeCallbacks(longPressRunnable)
         longPressPointer = -1
         consumedPointers.delete(pointerId)
-        if (popupOn && (k.kind == PortraitKeyPlan.Kind.LETTER || k.kind == PortraitKeyPlan.Kind.PUNC)) {
+        val isSymSlot = k.kind == PortraitKeyPlan.Kind.SYM || k.kind == PortraitKeyPlan.Kind.ADAPTIVE
+        if (popupOn && (k.kind == PortraitKeyPlan.Kind.LETTER || k.kind == PortraitKeyPlan.Kind.PUNC || isSymSlot)) {
             popupKey = k
-            popupText = if (k.kind == PortraitKeyPlan.Kind.PUNC) k.label else outputChar(k)
+            popupText = if (k.kind == PortraitKeyPlan.Kind.PUNC || isSymSlot) k.label else outputChar(k)
         }
         if (k.kind == PortraitKeyPlan.Kind.BKSP && !delActive) startDelRepeat()
         val alt = altFor(k)
-        if (k.kind == PortraitKeyPlan.Kind.LETTER && alt != null) {
+        if ((k.kind == PortraitKeyPlan.Kind.LETTER || isSymSlot) && alt != null) {
             // item16-g6 — [altFor] returns TWO different things depending on
             // mode: the letters-mode alt CORNER glyph (governed by
             // CFG.altGesture), or the ?123 layer's own SYM_VAR long-press
@@ -4840,7 +5007,13 @@ class NativeKeyboardView @JvmOverloads constructor(
             // the fix's own report); changing it here risked no more than a
             // duration tweak while widening this change's blast radius across
             // every existing longPressMs-timed alt-hold test.
-            if (!symLayer && altGesture != "hold") return
+            //
+            // The adaptive/sym ROWS (portrait's optional CFG.adaptiveRow/
+            // symRow keys, as opposed to symLayer's own ?123 overlay) are
+            // `reg.isSym` in the JS too, and that branch's `forceUpper` read
+            // is unconditional — never gated by CFG.altGesture at all — so
+            // [isSymSlot] skips this letters-only gate outright.
+            if (!isSymSlot && !symLayer && altGesture != "hold") return
             longPressPointer = pointerId
             handler.postDelayed(longPressRunnable, longPressMs.toLong())
         }
@@ -5086,6 +5259,12 @@ class NativeKeyboardView @JvmOverloads constructor(
                     listener?.onWordFinalised(prefix, "\n")   // item8-e
                 }
                 prefix = ""; prefixLeadCap = false; tail = "\n"
+                // round-8/item4 — this branch reseeds prefix/tail itself
+                // rather than going through [setWordState] (it already had
+                // the fresh tail in hand), so it must also drop the stale
+                // candidates [setWordState] would otherwise have dropped —
+                // see [clearStaleCandidates]'s own doc.
+                clearStaleCandidates()
                 // migration/auto-translate — checkAutoCap()'s OTHER half,
                 // see onTypingBoundary's own doc; JS's own ENTER branch
                 // calls checkAutoCap() too, :9431.
@@ -5133,6 +5312,31 @@ class NativeKeyboardView @JvmOverloads constructor(
                 }
                 syncFunctionRowState()
             }
+            // The adaptive/sym rows' hold-alt lives entirely in [armHolds]/
+            // [longPressRunnable] (which marks the pointer CONSUMED on fire —
+            // see this method's own caller), so a tap that reaches here never
+            // held long enough to reveal [KeySlot.alt]: always the primary
+            // digit/punctuation mark, matching keyboard.html's plain
+            // `(forceUpper&&reg.a)?reg.a:reg.p` with forceUpper false. No
+            // [altArmed]/ctrl interaction either — isSym keys have neither in
+            // the JS.
+            PortraitKeyPlan.Kind.SYM, PortraitKeyPlan.Kind.ADAPTIVE -> {
+                val ch = k.label
+                commit(ch, breaksWord = !ch[0].isLetterOrDigit(), digit = ch[0].isDigit())
+            }
+            // R8-10 (katli) — the lattice's three genuinely new actions (see
+            // [PortraitKeyPlan.Kind]'s own doc). TOOLS reuses the exact path
+            // the function-row "tools" tile already fires ([handleFunctionToken]'s
+            // `else -> listener?.onToken(token)` branch), rather than calling
+            // `listener?.onToken` directly, so any FUTURE special-case added
+            // to that method for "tools" covers this cell too. CURSOR_LEFT/
+            // WORD_LEFT reuse [NativeEditOverlayListener.onCursor]'s own
+            // channel (`onEditCursor`) — a plain non-selecting one-unit
+            // caret move, exactly what the edit overlay's own arrow cluster
+            // sends for the same gesture.
+            PortraitKeyPlan.Kind.TOOLS -> handleFunctionToken("tools")
+            PortraitKeyPlan.Kind.CURSOR_LEFT -> listener?.onEditCursor(-1, 0, false, "char")
+            PortraitKeyPlan.Kind.WORD_LEFT -> listener?.onEditCursor(-1, 0, false, "word")
         }
     }
 

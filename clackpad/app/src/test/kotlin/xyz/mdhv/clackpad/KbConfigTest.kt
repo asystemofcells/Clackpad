@@ -74,6 +74,34 @@ class KbConfigTest {
         assertEquals(1200, KbConfig.longPressMs(p))
     }
 
+    // ── keyStyle/boardTone — R8-10's three new visual systems ──────────
+
+    @Test
+    fun `keyStyle accepts the three new R8-10 style names`() {
+        listOf("chalk", "slate", "katli").forEach { style ->
+            val p = newPrefs()
+            p.edit().putString("key_style", style).commit()
+            assertEquals(style, KbConfig.keyStyle(p))
+            assertTrue(style in KbConfig.KEY_STYLES)
+        }
+    }
+
+    @Test
+    fun `keyStyle still clamps an unknown value to soft`() {
+        val p = newPrefs()
+        p.edit().putString("key_style", "not-a-real-style").commit()
+        assertEquals("soft", KbConfig.keyStyle(p))
+    }
+
+    @Test
+    fun `boardTone is LIGHT for chalk and katli, DARK for every other style`() {
+        assertEquals(KbConfig.BoardTone.LIGHT, KbConfig.boardTone("chalk"))
+        assertEquals(KbConfig.BoardTone.LIGHT, KbConfig.boardTone("katli"))
+        (KbConfig.KEY_STYLES - KbConfig.LIGHT_BOARD_STYLES).forEach { style ->
+            assertEquals("$style should be a DARK board", KbConfig.BoardTone.DARK, KbConfig.boardTone(style))
+        }
+    }
+
     // ── quickPullFx — item4's NativeQuickPullOverlay reads the SAME default/
     // clamp buildPreviewJson's own inline copy already used ─────────────
 
@@ -99,6 +127,27 @@ class KbConfigTest {
         val p = newPrefs()
         p.edit().putString("colorway", "black").putString("quick_pull_fx", "nonsense").commit()
         assertEquals("fog", KbConfig.quickPullFx(p))
+    }
+
+    // ── padShape — R8-9's Trackpad shape picker, read by NativeTrackpad ────
+
+    @Test
+    fun `padShape defaults to rounded when never set`() {
+        assertEquals("rounded", KbConfig.padShape(newPrefs()))
+    }
+
+    @Test
+    fun `padShape honours an explicit boxy`() {
+        val p = newPrefs()
+        p.edit().putString("pad_shape", "boxy").commit()
+        assertEquals("boxy", KbConfig.padShape(p))
+    }
+
+    @Test
+    fun `padShape clamps an unknown stored value to rounded`() {
+        val p = newPrefs()
+        p.edit().putString("pad_shape", "nonsense").commit()
+        assertEquals("rounded", KbConfig.padShape(p))
     }
 
     // ── customGridRows / flattenCustomGridForLandscape — migration-gap 3/8:
