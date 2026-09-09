@@ -62,12 +62,43 @@ const BASE_CFG = {
   padBloom: 'keyboard',
 };
 
-// { stem, selector, cfg overrides, engage }
+// { stem, selector, cfg overrides, engage, bloom:{fx,fy} }
+//
+// R7-2 fix — `pad_engaged`/`pad_holo_discreet_engaged` used to force
+// `padBloom:'pad'` (the "Gridlined Pad" scope) onto stems whose NATIVE
+// twins (NativeTrackpadRenderTest, same stem names) never touch `pad_bloom`
+// at all — a freshly-cleared SharedPreferences defaults it to "keyboard" —
+// so these two were silently diffing a gridlined 9px/scaled-3.2x reference
+// against a plain 15px/unscaled native render: two different scopes, not a
+// native defect. Fixed by dropping the override so both stems inherit
+// BASE_CFG's own 'keyboard' default, matching native. The two scopes now
+// get their OWN explicitly-named stems below (`pad_bloom_keyboard_engaged`,
+// `pad_bloom_pad_engaged`) instead of being smuggled into these two.
 const STATES = [
   { stem: 'pad_default', selector: '.cporbpad', engage: false, cfg: {} },
-  { stem: 'pad_engaged', selector: '.cporbpad', engage: true, cfg: { padBloom: 'pad' } },
+  { stem: 'pad_engaged', selector: '.cporbpad', engage: true, cfg: {} },
   { stem: 'pad_holo_discreet', selector: '.cporbpad', engage: false, cfg: { keyStyle: 'holo', holoTpadDiscreet: true } },
-  { stem: 'pad_holo_discreet_engaged', selector: '.cporbpad', engage: true, cfg: { keyStyle: 'holo', holoTpadDiscreet: true, padBloom: 'pad' } },
+  { stem: 'pad_holo_discreet_engaged', selector: '.cporbpad', engage: true, cfg: { keyStyle: 'holo', holoTpadDiscreet: true } },
+  // trackpad-bloom-modes, item R7-2 — the default 'keyboard' scope's plain
+  // dot-only `.padbloom` grid (keyboard.html:2529-2539) while engaged, at
+  // the pad centre and at an off-centre finger point, for both the plain
+  // pad and the discreet-holo pad (`pad_bloom_keyboard_engaged` duplicates
+  // `pad_engaged`'s cfg on purpose — same scene, but named to line up with
+  // NativeTrackpadRenderTest's own stem of the same name rather than
+  // relying on `pad_engaged` never drifting away from cfg:{}).
+  { stem: 'pad_bloom_keyboard_engaged', selector: '.cporbpad', engage: true, cfg: { padBloom: 'keyboard' } },
+  { stem: 'pad_bloom_keyboard_engaged_offcenter', selector: '.cporbpad', engage: true, cfg: { padBloom: 'keyboard' }, bloom: { fx: 0.22, fy: 0.28 } },
+  { stem: 'pad_holo_bloom_keyboard_engaged', selector: '.cporbpad', engage: true, cfg: { keyStyle: 'holo', holoTpadDiscreet: true, padBloom: 'keyboard' } },
+  { stem: 'pad_holo_bloom_keyboard_engaged_offcenter', selector: '.cporbpad', engage: true, cfg: { keyStyle: 'holo', holoTpadDiscreet: true, padBloom: 'keyboard' }, bloom: { fx: 0.22, fy: 0.28 } },
+  // The 'pad' ("Gridlined Pad") scope, matching NativeTrackpadRenderTest's
+  // own `pad_bloom_pad_engaged`. Its `.cporbpad.padmode.engaged` 3.2x
+  // pop-out transform is neutralised for the screenshot (see the
+  // padMode branch below) for the same reason that render test's own doc
+  // gives for never exercising the scale-up itself: a parentless
+  // `view.draw(canvas)` on the native side can't show it either, so
+  // comparing it applied on only one side would score a resize artifact,
+  // not the dot-grid/mask fidelity this stem exists to check.
+  { stem: 'pad_bloom_pad_engaged', selector: '.cporbpad', engage: true, cfg: { padBloom: 'pad' } },
   { stem: 'orb_default', selector: '.cporb', engage: false, cfg: { portCursor: 'orb' } },
   { stem: 'orb_onyx', selector: '.cporb', engage: false, cfg: { portCursor: 'orb', cursorColor: 'marble:onyx' } },
   { stem: 'orb_pearl', selector: '.cporb', engage: false, cfg: { portCursor: 'orb', cursorColor: 'marble:pearl' } },
@@ -116,9 +147,11 @@ async function main() {
 
       // Force the fixed comparison size, then one settle frame so the
       // transform:translate(-50%,-50%) recentre + any CSS transition (the
-      // engage box-shadow, the .padmode::after grid opacity) has resolved.
+      // engage box-shadow, the .padmode::after / .padbloom grid opacity) has
+      // resolved.
+      const bloomPoint = state.bloom || { fx: 0.5, fy: 0.5 };
       await page.evaluate(
-        ({ sel, side, engage }) => {
+        ({ sel, side, engage, padBloom, fx, fy }) => {
           const el = document.querySelector(sel);
           el.style.width = side + 'px';
           el.style.height = side + 'px';
@@ -128,12 +161,53 @@ async function main() {
             // instead of racing an in-flight animation frame.
             el.style.transition = 'none';
             el.classList.add('engaged');
-            // -webkit-mask/mask's --mx/--my (the grid bloom's own touch-point
-            // centre) default to 50%/50% via the CSS var fallback, i.e.
-            // dead-centre — matching NativeTrackpadRenderTest's centre-tap.
+            // Neutralise BOTH engage pop-out transforms — the baseline
+            // `.cporbpad.engaged{scale(2.4)}` every engaged pad gets, and
+            // the higher-specificity `.cporbpad.padmode.engaged{scale(3.2)}`
+            // pad-scope adds on top — for the screenshot. Comparing either
+            // pop-out scale against native would just be comparing a resize
+            // artifact: NativeTrackpadRenderTest's own `view.draw(canvas)`
+            // on a parentless view bypasses View.scaleX/scaleY entirely (see
+            // that test's own doc), so its 124x124 output never reflects
+            // ANY engage scale-up either. Only the base translate(-50%,-50%)
+            // recentre (present on .cporbpad unconditionally) is kept, so
+            // the element doesn't jump off-centre.
+            el.style.transform = 'translate(-50%,-50%)';
+            const padMode = padBloom === 'pad' && el.classList.contains('padmode');
+            if (padMode) {
+              // padMode's bloom target is the pad itself (attachOrb's own
+              // `tgt()`) — --mx/--my are percentages of THIS element's own
+              // box, so the touch fraction can be set directly.
+              el.style.setProperty('--mx', (fx * 100).toFixed(1) + '%');
+              el.style.setProperty('--my', (fy * 100).toFixed(1) + '%');
+            } else {
+              // keyboard-scope bloom lives on the separate full-keyboard
+              // `.padbloom` overlay (attachOrb's own `tgt()` when NOT
+              // padMode) — it needs its own 'show' class (opacity is 0
+              // otherwise, `.padbloom{opacity:0}.padbloom.show{opacity:.85}`)
+              // and --mx/--my expressed as a fraction of ITS OWN (whole
+              // keyboard) box, not the pad's — recompute the touch's page
+              // position from the pad's own rect (so `fx`/`fy` stay
+              // pad-local like NativeTrackpadRenderTest's touch point), then
+              // re-express that page position as a fraction of the
+              // `.padbloom` element's rect, exactly like the real
+              // `bloom(cx,cy)` handler does for a real pointer event.
+              const padBloomEl = document.querySelector('.padbloom');
+              if (padBloomEl) {
+                padBloomEl.classList.add('show');
+                const padRect = el.getBoundingClientRect();
+                const pageX = padRect.left + fx * padRect.width;
+                const pageY = padRect.top + fy * padRect.height;
+                const kbRect = padBloomEl.getBoundingClientRect();
+                const mx = ((pageX - kbRect.left) / kbRect.width) * 100;
+                const my = ((pageY - kbRect.top) / kbRect.height) * 100;
+                padBloomEl.style.setProperty('--mx', mx.toFixed(1) + '%');
+                padBloomEl.style.setProperty('--my', my.toFixed(1) + '%');
+              }
+            }
           }
         },
-        { sel: state.selector, side: SIDE_PX, engage: state.engage }
+        { sel: state.selector, side: SIDE_PX, engage: state.engage, padBloom: cfg.padBloom, fx: bloomPoint.fx, fy: bloomPoint.fy }
       );
       await page.evaluate(
         () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))

@@ -68,13 +68,25 @@ object ToolsTabStickerEditor {
  * class doc for the full derivation. This class only turns
  * [StickerEditorMath.Layer]s into Canvas draw calls and touch handling.
  *
- * TEXT ENTRY mirrors [ClipTabView]'s own on-canvas mini keyboard (the same
- * reasoning: this panel IS the keyboard) INSTEAD of the JS's real
- * `<input>` — `renderStickerEditorTab()`'s own comment explains why that
- * input exists at all in the WebView (`window.prompt()` silently no-ops
- * with no `WebChromeClient`); no such constraint applies to a native tab
- * with no WebView underneath it, and using [ClipFlowMath.CLIP_SEARCH_KEYS]
- * keeps every text-entry surface in this panel behaving identically.
+ * TEXT ENTRY IS NOT AN ON-CANVAS MINI KEYBOARD ANY MORE (round-7/item4). It
+ * used to mirror [ClipTabView]'s own mini keyboard INSTEAD of the JS's real
+ * `<input>` (`renderStickerEditorTab()`'s own comment explains why that
+ * input exists at all in the WebView — `window.prompt()` silently no-ops
+ * with no `WebChromeClient`). The "T" tool now instead calls
+ * [ToolsHost.openKeyboardSearch] with [KeyboardSearchKind.TEXT] and hands
+ * this view over as the [ToolsHost.KeyboardSearchCallback]: the REAL
+ * keyboard captures the text in its strip band and offers a "Done" chip
+ * where the trackpad row normally is (see [onQueryChanged]/[onDone]) —
+ * tapping Done (or Enter) adds the text layer immediately, the same
+ * one-shot commit the old ✓ button did. [StickerEditorState] is what lets
+ * the WHOLE in-progress edit (every placed layer, every ink stroke, the
+ * base sticker bitmap) survive the tab view's own rebuild on the way back
+ * — see that object's own doc; without it, a keyboard round trip would
+ * silently throw away everything drawn so far, not just the text buffer.
+ * NEW behaviour beyond `keyboard.html`, which never offered anything but a
+ * real `<input>` here; generalises the same handoff
+ * [KeyboardSearchKind.EMOJI]/[KeyboardSearchKind.DICT] already established
+ * (round-5/item1).
  *
  * EMOJI STRIP: `EMOJI_CATS[0].list.concat(EMOJI_CATS[1].list,EMOJI_CATS[7].list)`
  * — Recently-used (index 0) + Smileys (index 1) + Objects (index 7). This
@@ -84,11 +96,57 @@ object ToolsTabStickerEditor {
  * documented, not silently dropped; a future wave wiring native emoji
  * recency can populate it without touching anything else in this file.
  */
+
+/**
+ * round-7/item4 — the WHOLE in-progress edit, kept across a
+ * [StickerEditorTabView] rebuild. [NativeToolsPanel] builds a brand-new
+ * [StickerEditorTabView] every time this tab is opened (see
+ * [ToolsTabFactory]'s own doc), including the reopen
+ * [ToolsHost.openKeyboardSearch] causes on return — without this object, a
+ * keyboard round trip to add ONE text layer would come back to a FRESH
+ * view whose `init` reloads the base sticker from scratch and starts with
+ * an EMPTY layer/stroke list, discarding every layer and every ink stroke
+ * placed before the "T" tool was tapped. [initialized] distinguishes that
+ * from a genuinely NEW editing session (the "+"/pencil entry points, which
+ * both go through [ToolsTabEnv.switchTab] — see [resetForNewSession]).
+ */
+private object StickerEditorState {
+    var initialized = false
+    var mode = "select"
+    val layers = ArrayList<StickerEditorMath.Layer>()
+    var selectedId: String? = null
+    val strokes = ArrayList<StickerEditorTabView.Stroke>()
+    var baseBitmap: Bitmap? = null
+    var emojiStripOpen = false
+    var textEntryBuffer = ""
+
+    /** Called on every path that leaves this tab for a NEW session (the X
+     *  button, a successful Save) — see [StickerEditorTabView]'s own call
+     *  sites. NOT called on a keyboard-search round trip, which is the
+     *  entire point of this object. */
+    fun resetForNewSession() {
+        initialized = false
+        mode = "select"
+        layers.clear()
+        selectedId = null
+        strokes.clear()
+        baseBitmap = null
+        emojiStripOpen = false
+        textEntryBuffer = ""
+    }
+}
+
+/** Test-only: resets [StickerEditorState] to its defaults — see that
+ *  object's own doc for why this state deliberately outlives any one
+ *  [StickerEditorTabView]. `internal` so a test in this module can call it
+ *  without [StickerEditorState] itself being exposed. */
+internal fun resetStickerEditorStateForTest() = StickerEditorState.resetForNewSession()
+
 class StickerEditorTabView(
     context: Context,
     private val host: ToolsHost,
     private val env: ToolsTabEnv,
-) : View(context) {
+) : View(context), ToolsHost.KeyboardSearchCallback {
 
     private companion object {
         // ── top bar (.cpstked-top / .cpstked-tool, ~1816-1822) ──
@@ -112,21 +170,13 @@ class StickerEditorTabView(
         const val STRIP_CELL = 96f
         const val STRIP_EMOJI_FONT = 62f
 
-        // ── text entry (.cpstked-textentry, ~1852-1860) — restructured per
-        // this file's own class doc: a preview bar + add button (same row
-        // shape as the JS) followed by ToolsTabClip's mini keyboard instead
-        // of a real <input>. ──
-        const val ENTRY_PAD = 24f
-        const val ENTRY_GAP = 16f
-        const val ENTRY_ROW_H = 76f
-        const val ENTRY_RADIUS = 16f
-        const val ENTRY_FONT = 30f
-        const val SEARCHKB_ROW_H = 72f
-        const val SEARCHKB_GAP = 8f
-        const val SEARCHKB_COLS = 9
-        const val SEARCHKB_KEY_RADIUS = 10f
-        const val SEARCHKB_KEY_FONT = 24f
-        const val SEARCHKB_WIDE_FONT = 20f
+        // round-7/item4 — text entry (.cpstked-textentry, ~1852-1860) no
+        // longer draws an in-panel preview bar/add button/mini keyboard —
+        // the "T" tool hands off to the REAL keyboard instead (see the
+        // class doc's own "TEXT ENTRY IS NOT AN ON-CANVAS MINI KEYBOARD ANY
+        // MORE"). [ENTRY_NOTE_TOP] is all that is left to lay out here, for
+        // the one-line note a refused handoff (landscape) shows.
+        const val ENTRY_NOTE_TOP = 160f
 
         // ── save button (.cpstked-save, ~1844-1846) ──
         const val SAVE_MARGIN = 36f
@@ -154,12 +204,8 @@ class StickerEditorTabView(
         const val COL_DEL_BG = 0xFFE0454F.toInt()
         const val COL_SEL_OUTLINE = 0x99FFFFFF.toInt() // rgba(255,255,255,.6)
         const val COL_STRIP_BG = 0xD90A0A0E.toInt() // rgba(10,10,14,.85)
-        const val COL_ENTRY_BG = 0xEB0A0A0E.toInt() // rgba(10,10,14,.92)
         const val COL_HINT = 0x8CFFFFFF.toInt() // rgba(255,255,255,.55)
-        const val COL_SEARCHKEY_BG = 0xFF1C1C24.toInt()
-        const val COL_SEARCHKEY_BORDER = 0x12FFFFFF
-        const val COL_SEARCHKEY_TEXT = 0xFFE6E6EE.toInt()
-        const val COL_SEARCHKEY_WIDE = 0xFFB7B3CC.toInt()
+        const val COL_NOTE = 0xFFB7B3CC.toInt()
 
         const val OUT_SIZE = 512f
 
@@ -178,8 +224,12 @@ class StickerEditorTabView(
         val EMOJI_STRIP: List<String> = RECENT_EMOJI + EMOJI_SMILEYS + EMOJI_OBJECTS
     }
 
-    private data class PointDu(val x: Float, val y: Float)
-    private class Stroke(val points: MutableList<PointDu> = ArrayList())
+    // `internal`, not `private` — round-7/item4's own [StickerEditorState]
+    // (a top-level object, declared just above this class) holds a
+    // [MutableList] of these across a keyboard-search round trip, so it
+    // needs to see the type.
+    internal data class PointDu(val x: Float, val y: Float)
+    internal class Stroke(val points: MutableList<PointDu> = ArrayList())
 
     private val d = resources.displayMetrics.density
     private fun toDuX(px: Float): Float = px / env.scale
@@ -191,26 +241,56 @@ class StickerEditorTabView(
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val boldTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
 
-    // ── state ──
-    private var mode = "select" // "select" | "draw"
-    private val layers = ArrayList<StickerEditorMath.Layer>()
-    private var selectedId: String? = null
-    private val strokes = ArrayList<Stroke>()
-    private var baseBitmap: Bitmap? = null
-    private var emojiStripOpen = false
-    private var textEntryOpen = false
-    private var textEntryBuffer = ""
+    // ── state ── round-7/item4: backed by [StickerEditorState] so the WHOLE
+    // edit survives the rebuild [ToolsHost.openKeyboardSearch] causes on
+    // return; delegation keeps every read/write site in this class (and
+    // [seedLayersForTest]) compiling unchanged. [layers]/[strokes] are
+    // never REASSIGNED (only mutated in place), so a `val` returning the
+    // shared list reference is enough — no setter needed.
+    private var mode: String // "select" | "draw"
+        get() = StickerEditorState.mode
+        set(value) { StickerEditorState.mode = value }
+    private val layers: MutableList<StickerEditorMath.Layer> get() = StickerEditorState.layers
+    private var selectedId: String?
+        get() = StickerEditorState.selectedId
+        set(value) { StickerEditorState.selectedId = value }
+    private val strokes: MutableList<Stroke> get() = StickerEditorState.strokes
+    private var baseBitmap: Bitmap?
+        get() = StickerEditorState.baseBitmap
+        set(value) { StickerEditorState.baseBitmap = value }
+    private var emojiStripOpen: Boolean
+        get() = StickerEditorState.emojiStripOpen
+        set(value) { StickerEditorState.emojiStripOpen = value }
+    /** round-7/item4 — seeds the NEXT "T" tap (see [openTextEntrySearch]) so
+     *  reopening after an X/Back exit (no Done) resumes rather than starting
+     *  blank; no longer paired with an in-panel `textEntryOpen` toggle, since
+     *  there is no more in-panel entry UI for such a flag to show or hide. */
+    private var textEntryBuffer: String
+        get() = StickerEditorState.textEntryBuffer
+        set(value) { StickerEditorState.textEntryBuffer = value }
+    /** round-7/item4 — true only while [ToolsHost.openKeyboardSearch]
+     *  refused the text-entry handoff (landscape today). Plain instance
+     *  field, not [StickerEditorState]: a refusal never closes the panel,
+     *  so this view is never rebuilt while it matters. */
+    private var textEntryHandoffRefused = false
     private var emojiScrollX = 0f
     private var emojiMaxScrollX = 0f
 
     init {
         isClickable = true
         contentDescription = "Sticker editor"
-        val name = ToolsTabStickerEditor.pendingBaseName
-        if (name != null) {
-            baseBitmap = runCatching {
-                BitmapFactory.decodeFile(File(File(context.filesDir, "stickers"), name).path)
-            }.getOrNull()
+        // round-7/item4 — only load the base bitmap for a genuinely NEW
+        // session; a rebuild caused by a keyboard search round trip must
+        // NOT re-decode (and thereby silently keep) the on-disk file while
+        // discarding whatever [StickerEditorState] already holds in memory.
+        if (!StickerEditorState.initialized) {
+            StickerEditorState.initialized = true
+            val name = ToolsTabStickerEditor.pendingBaseName
+            if (name != null) {
+                baseBitmap = runCatching {
+                    BitmapFactory.decodeFile(File(File(context.filesDir, "stickers"), name).path)
+                }.getOrNull()
+            }
         }
     }
 
@@ -233,7 +313,6 @@ class StickerEditorTabView(
         val duW: Float, val duH: Float,
         val xRect: RectF, val emojiToolRect: RectF, val textToolRect: RectF, val pencilToolRect: RectF,
         val stripCells: List<Pair<String, RectF>>, val stripRect: RectF?,
-        val entryPreviewRect: RectF?, val entryAddRect: RectF?, val entryKeys: List<Pair<Char, RectF>>, val entryRect: RectF?,
         val saveRect: RectF,
     )
 
@@ -258,38 +337,14 @@ class StickerEditorTabView(
             }
         }
 
-        var entryRect: RectF? = null
-        var entryPreviewRect: RectF? = null
-        var entryAddRect: RectF? = null
-        val entryKeys = ArrayList<Pair<Char, RectF>>()
-        if (textEntryOpen) {
-            val kbRows = (ClipFlowMath.CLIP_SEARCH_KEYS.size + SEARCHKB_COLS - 1) / SEARCHKB_COLS
-            val kbH = kbRows * SEARCHKB_ROW_H + kbRows * SEARCHKB_GAP + SEARCHKB_ROW_H
-            val totalH = ENTRY_PAD * 2 + ENTRY_ROW_H + ENTRY_GAP + kbH
-            entryRect = RectF(0f, duH - totalH, duW, duH)
-            entryPreviewRect = RectF(entryRect.left + ENTRY_PAD, entryRect.top + ENTRY_PAD, entryRect.right - ENTRY_PAD - TOOL_SIZE - ENTRY_GAP, entryRect.top + ENTRY_PAD + ENTRY_ROW_H)
-            entryAddRect = RectF(entryRect.right - ENTRY_PAD - TOOL_SIZE, entryPreviewRect.top, entryRect.right - ENTRY_PAD, entryPreviewRect.bottom)
-            var ky = entryPreviewRect.bottom + ENTRY_GAP
-            val colW = (duW - (SEARCHKB_COLS - 1) * SEARCHKB_GAP) / SEARCHKB_COLS
-            var col = 0
-            var row = 0
-            for (ch in ClipFlowMath.CLIP_SEARCH_KEYS) {
-                val x = col * (colW + SEARCHKB_GAP)
-                val ry = ky + row * (SEARCHKB_ROW_H + SEARCHKB_GAP)
-                entryKeys += ch to RectF(x, ry, x + colW, ry + SEARCHKB_ROW_H)
-                col++
-                if (col >= SEARCHKB_COLS) { col = 0; row++ }
-            }
-            val wideW = colW * 4 + SEARCHKB_GAP * 3
-            val wy = ky + row * (SEARCHKB_ROW_H + SEARCHKB_GAP)
-            entryKeys += ' ' to RectF(0f, wy, wideW, wy + SEARCHKB_ROW_H)
-            entryKeys += '\b' to RectF(duW - wideW, wy, duW, wy + SEARCHKB_ROW_H)
-        }
+        // round-7/item4 — the in-panel text-entry box (preview + add button
+        // + mini keyboard) is GONE: the "T" tool hands off to the REAL
+        // keyboard instead (see [openTextEntrySearch]).
 
         val saveW = boldTextPaint.let { p -> p.textSize = SAVE_FONT; p.measureText("Save") } + 2 * SAVE_PAD_H + 50f
         val saveRect = RectF(duW - SAVE_MARGIN - saveW, duH - SAVE_MARGIN - (SAVE_PAD_V * 2 + SAVE_FONT), duW - SAVE_MARGIN, duH - SAVE_MARGIN)
 
-        return Regions(duW, duH, xRect, emojiRect, textRect, pencilRect, stripCells, stripRect, entryPreviewRect, entryAddRect, entryKeys, entryRect, saveRect)
+        return Regions(duW, duH, xRect, emojiRect, textRect, pencilRect, stripCells, stripRect, saveRect)
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -321,7 +376,7 @@ class StickerEditorTabView(
         drawHint(canvas, r)
         drawTopBar(canvas, r)
         if (r.stripRect != null) drawEmojiStrip(canvas, r)
-        if (r.entryRect != null) drawTextEntry(canvas, r)
+        if (textEntryHandoffRefused) drawTextEntryRefusedNote(canvas, r)
         drawSave(canvas, r)
         canvas.restore()
     }
@@ -463,41 +518,17 @@ class StickerEditorTabView(
         emojiMaxScrollX = max(0f, maxX - r.duW + STRIP_PAD)
     }
 
-    private fun drawTextEntry(canvas: Canvas, r: Regions) {
-        val entry = r.entryRect ?: return
-        fillPaint.color = COL_ENTRY_BG
-        canvas.drawRect(entry, fillPaint)
-        r.entryPreviewRect?.let { pv ->
-            fillPaint.color = COL_SEARCHKEY_BG
-            canvas.drawRoundRect(pv, ENTRY_RADIUS, ENTRY_RADIUS, fillPaint)
-            textPaint.textSize = ENTRY_FONT
-            textPaint.textAlign = Paint.Align.LEFT
-            textPaint.color = if (textEntryBuffer.isEmpty()) COL_SEARCHKEY_WIDE else Color.WHITE
-            val label = textEntryBuffer.ifEmpty { "Sticker text" }
-            drawBaselineCentered(canvas, label, pv.left + 20f, pv.centerY(), textPaint)
-        }
-        r.entryAddRect?.let { add ->
-            fillPaint.color = env.theme.glowColor
-            canvas.drawOval(add, fillPaint)
-            textPaint.textSize = 34f
-            textPaint.textAlign = Paint.Align.CENTER
-            textPaint.color = Color.WHITE
-            drawBaselineCentered(canvas, "✓", add.centerX(), add.centerY(), textPaint)
-        }
-        for ((ch, rect) in r.entryKeys) {
-            fillPaint.color = COL_SEARCHKEY_BG
-            canvas.drawRoundRect(rect, SEARCHKB_KEY_RADIUS, SEARCHKB_KEY_RADIUS, fillPaint)
-            strokePaint.style = Paint.Style.STROKE
-            strokePaint.strokeWidth = 1f
-            strokePaint.color = COL_SEARCHKEY_BORDER
-            canvas.drawRoundRect(rect, SEARCHKB_KEY_RADIUS, SEARCHKB_KEY_RADIUS, strokePaint)
-            val label = when (ch) { ' ' -> "space"; '\b' -> "⌫"; else -> ch.toString() }
-            val wide = ch == ' ' || ch == '\b'
-            textPaint.textSize = if (wide) SEARCHKB_WIDE_FONT else SEARCHKB_KEY_FONT
-            textPaint.textAlign = Paint.Align.CENTER
-            textPaint.color = if (wide) COL_SEARCHKEY_WIDE else COL_SEARCHKEY_TEXT
-            drawBaselineCentered(canvas, label, rect.centerX(), rect.centerY(), textPaint)
-        }
+    /** round-7/item4 — shown only while [ToolsHost.openKeyboardSearch]
+     *  refused the text-entry handoff (landscape today), so a tapped "T" is
+     *  never a silent dead end. Mirrors [EmojiTabView]'s own `searchNote`. */
+    private fun drawTextEntryRefusedNote(canvas: Canvas, r: Regions) {
+        textPaint.textSize = HINT_FONT
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.color = COL_NOTE
+        drawBaselineCentered(
+            canvas, "Sticker text needs the portrait keyboard — rotate to add text.",
+            r.duW / 2f, ENTRY_NOTE_TOP, textPaint,
+        )
     }
 
     private fun drawSave(canvas: Canvas, r: Regions) {
@@ -599,7 +630,6 @@ class StickerEditorTabView(
     private fun resolveDown(duX: Float, duY: Float): String {
         val r = computeRegions()
         if (r.stripRect?.contains(duX, duY) == true) return "scrollEmoji"
-        if (r.entryRect?.contains(duX, duY) == true) return "" // handled on UP by handleTap
         if (r.xRect.contains(duX, duY) || r.emojiToolRect.contains(duX, duY) || r.textToolRect.contains(duX, duY) || r.pencilToolRect.contains(duX, duY)) return ""
         if (r.saveRect.contains(duX, duY)) return ""
         // `.cpstked-top` (~1816) is a full-width flex row, not just its
@@ -648,17 +678,19 @@ class StickerEditorTabView(
 
     private fun handleTap(duX: Float, duY: Float) {
         val r = computeRegions()
-        if (r.xRect.contains(duX, duY)) { env.switchTab("sticker"); return }
+        if (r.xRect.contains(duX, duY)) {
+            StickerEditorState.resetForNewSession() // leaving for a NEW session — see that method's own doc
+            env.switchTab("sticker")
+            return
+        }
         if (r.emojiToolRect.contains(duX, duY)) {
-            textEntryOpen = false
             emojiStripOpen = !emojiStripOpen
             invalidate()
             return
         }
         if (r.textToolRect.contains(duX, duY)) {
             emojiStripOpen = false
-            textEntryOpen = !textEntryOpen
-            invalidate()
+            openTextEntrySearch()
             return
         }
         if (r.pencilToolRect.contains(duX, duY)) {
@@ -673,19 +705,6 @@ class StickerEditorTabView(
                 if (rect.contains(duX, duY)) {
                     addLayer(StickerEditorMath.TYPE_EMOJI, e)
                     emojiStripOpen = false
-                    invalidate()
-                    return
-                }
-            }
-            return
-        }
-        if (r.entryRect?.contains(duX, duY) == true) {
-            r.entryAddRect?.let { add ->
-                if (add.contains(duX, duY)) { commitTextEntry(); return }
-            }
-            for ((ch, rect) in r.entryKeys) {
-                if (rect.contains(duX, duY)) {
-                    textEntryBuffer = if (ch == '\b') textEntryBuffer.dropLast(1) else textEntryBuffer + ch
                     invalidate()
                     return
                 }
@@ -714,13 +733,44 @@ class StickerEditorTabView(
         if (selectedId != null) { selectedId = null; invalidate() }
     }
 
-    private fun commitTextEntry() {
-        val t = textEntryBuffer.trim()
-        if (t.isNotEmpty()) addLayer(StickerEditorMath.TYPE_TEXT, t)
-        textEntryBuffer = ""
-        textEntryOpen = false
+    /** round-7/item4 — hands the text-entry query to the REAL keyboard (see
+     *  the class doc's own "TEXT ENTRY IS NOT AN ON-CANVAS MINI KEYBOARD ANY
+     *  MORE"). Seeded with whatever [textEntryBuffer] already holds, so
+     *  retrying after a refused handoff (or reopening the "T" tool to keep
+     *  typing) resumes rather than starting blank. */
+    private fun openTextEntrySearch() {
+        host.vibrate("key")
+        val handed = host.openKeyboardSearch(KeyboardSearchKind.TEXT, ToolsTabStickerEditor.ID, "Sticker text", textEntryBuffer, this)
+        textEntryHandoffRefused = !handed
         invalidate()
     }
+
+    /** Adds the layer immediately — the same one-shot commit the old ✓
+     *  button did — and clears the buffer so the NEXT "T" tap starts blank. */
+    private fun commitTextEntry(text: String) {
+        val t = text.trim()
+        if (t.isNotEmpty()) addLayer(StickerEditorMath.TYPE_TEXT, t)
+        textEntryBuffer = ""
+        invalidate()
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // round-7/item4 — [ToolsHost.KeyboardSearchCallback]: the "T" tool hands
+    // off to the real keyboard (see [openTextEntrySearch]); this tab is
+    // invisible but still mounted (and, once the panel closes and reopens,
+    // rebuilt — see [StickerEditorState]) while that runs.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** A keystroke on the real board — kept only to seed the NEXT reopen
+     *  (see [openTextEntrySearch]); there is no more in-panel preview for it
+     *  to update live. */
+    override fun onQueryChanged(query: String) {
+        textEntryBuffer = query
+    }
+
+    /** Enter, or the results row's "Done" chip — adds the text layer
+     *  immediately, exactly like tapping the old in-panel ✓ button did. */
+    override fun onDone(query: String) = commitTextEntry(query)
 
     private fun addLayer(type: String, content: String) {
         val duW = toDuX(width.toFloat())
@@ -801,6 +851,7 @@ class StickerEditorTabView(
         out.recycle()
         host.saveStickerPng(bytes)
         host.vibrate("action")
+        StickerEditorState.resetForNewSession() // leaving for a NEW session — see that method's own doc
         env.switchTab("sticker")
     }
 }

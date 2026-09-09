@@ -1,5 +1,6 @@
 package xyz.mdhv.clackpad
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Canvas
@@ -443,9 +444,28 @@ class NativeTrackpad @JvmOverloads constructor(
     private var tapStreak = 0
 
     private var engaged = false
-    private var bloomVisible = false
     private var bloomFx = 0.5f
     private var bloomFy = 0.5f
+    /** R7-2 — replaces a hard true/false toggle: `.padbloom`/`.padmode::after`
+     *  both carry `transition:opacity .14s` in keyboard.html, so a real
+     *  finger down/up FADES the grid in/out over 140ms rather than popping
+     *  it. [bloomAlpha] is the live 0..1 fade progress (drawn whenever >0,
+     *  not just while a finger is actually down, so the fade-OUT still
+     *  paints after release) and [animateBloomAlpha] is what drives it. */
+    private var bloomAlpha = 0f
+    private var bloomFadeAnimator: ValueAnimator? = null
+    /** Test seam ONLY — [NativeTrackpadRenderTest] sets this to 0 before
+     *  dispatching its touch so its single, immediate `view.draw(canvas)`
+     *  call captures the fully-settled bloom for skin-parity screenshots,
+     *  the same way scripts/trackpad_ref.mjs's own harness sets
+     *  `el.style.transition = 'none'` before ITS screenshot — neither
+     *  side's harness is trying to capture a MID-fade frame. Real callers
+     *  (the live keyboard) never touch this; it stays at the CSS-matching
+     *  140ms default. Needed because Robolectric's paused Choreographer
+     *  never ticks a real [ValueAnimator] forward without an explicit
+     *  shadow-looper `idle()` this test harness doesn't perform — see
+     *  [animateBloomAlpha]'s own doc. */
+    internal var bloomFadeMs: Long = 140L
 
     private val armSelectRunnable = Runnable {
         if (down && !moved && !selecting) armSelect()
@@ -517,7 +537,7 @@ class NativeTrackpad @JvmOverloads constructor(
         val x = e.x; val y = e.y
         down = true
         engaged = true
-        bloomVisible = true
+        animateBloomAlpha(1f)
         updateEngageTransform()
         downX = x; downY = y; lastX = x; lastY = y
         downTimeMs = System.currentTimeMillis()
@@ -626,7 +646,7 @@ class NativeTrackpad @JvmOverloads constructor(
         if (!down) return
         down = false
         engaged = false
-        bloomVisible = false
+        animateBloomAlpha(0f)
         updateEngageTransform()
 
         if (lpFired) {
@@ -669,9 +689,43 @@ class NativeTrackpad @JvmOverloads constructor(
         handler.removeCallbacks(openEditRunnable)
         down = false; engaged = false; selecting = false
         lpFired = false; secondDown = false; suppressNextTap = false
-        bloomVisible = false
+        animateBloomAlpha(0f)
         updateEngageTransform()
         invalidate()
+    }
+
+    /**
+     * R7-2 — drives [bloomAlpha] toward [target] over [bloomFadeMs] (the CSS
+     * `transition:opacity .14s` both `.padbloom` and `.cporbpad.padmode::after`
+     * carry), replacing what used to be a hard `bloomVisible=true/false`
+     * toggle. Cancels any fade already in flight so a quick re-tap doesn't
+     * queue up a stale animator racing the new one — matches how a CSS
+     * transition just retargets from wherever the opacity currently sits.
+     *
+     * [bloomFadeMs] `<= 0` (the render-test seam) or animations disabled
+     * system-wide both skip the animator entirely and jump straight to
+     * [target] — the latter mirrors keyboard.html's own `reducedMotion`
+     * handling elsewhere in this codebase (an instant snap, not a stuck
+     * mid-fade frame) and is also what keeps this safe under Robolectric,
+     * whose paused Choreographer never advances a running [ValueAnimator]
+     * without an explicit shadow-looper `idle()` — a real device's
+     * Choreographer ticks it every frame like any other property animation.
+     */
+    private fun animateBloomAlpha(target: Float) {
+        bloomFadeAnimator?.cancel()
+        if (bloomFadeMs <= 0L || !ValueAnimator.areAnimatorsEnabled()) {
+            bloomAlpha = target
+            invalidate()
+            return
+        }
+        bloomFadeAnimator = ValueAnimator.ofFloat(bloomAlpha, target).apply {
+            duration = bloomFadeMs
+            addUpdateListener {
+                bloomAlpha = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
     }
 
     private fun updateBloom(x: Float, y: Float) {
@@ -885,7 +939,7 @@ class NativeTrackpad @JvmOverloads constructor(
             }
         }
 
-        if (bloomVisible) drawBloomDots(canvas, r.left, r.top, r.width(), r.height())
+        if (bloomAlpha > 0f) drawBloomDots(canvas, r.left, r.top, r.width(), r.height(), bloomAlpha)
 
         // Engaged state: keyboard.html pops the pad out 2.4×/3.2×; a
         // same-bounds View approximates that with a brighter fill + glow ring
@@ -1157,7 +1211,7 @@ class NativeTrackpad @JvmOverloads constructor(
             fillPaint.shader = null
         }
 
-        if (bloomVisible) drawBloomDots(canvas, orbCx - orbR, orbCy - orbR, orbR * 2f, orbR * 2f)
+        if (bloomAlpha > 0f) drawBloomDots(canvas, orbCx - orbR, orbCy - orbR, orbR * 2f, orbR * 2f, bloomAlpha)
         canvas.restore()
 
         if (finish != null) {
@@ -1280,12 +1334,56 @@ class NativeTrackpad @JvmOverloads constructor(
      *  instead of eyeballing it — cheap here since the grid itself is bounded
      *  to this shape's own bounds (a handful of dots/lines, not a
      *  keyboard-spanning field) regardless of pad size. */
-    private fun drawBloomDots(canvas: Canvas, left: Float, top: Float, w: Float, h: Float) {
+    /**
+     * R7-2 — the mask's falloff radius, factored out of [drawBloomDots] so
+     * [NativeTrackpadBloomModeTest] can pin the exact geometry without
+     * rendering a bitmap.
+     *
+     * It is NOT the same fraction of the shape in both scopes, even though
+     * both reuse [drawBloomDots]. `padmode`'s `::after` (gridlined, `pad`
+     * scope) masks against ITS OWN (already-enlarged-3.2x) box — genuinely
+     * shape-local, so CSS's default (no explicit size keyword) sizing,
+     * "farthest-corner", applies: the distance from the gradient's own
+     * centre to the FARTHEST CORNER of the box, `hypot(w/2,h/2)` for a
+     * centred point — NOT half the box's side (`min(w,h)*0.5`, this
+     * function's own original, wrong value: a circle's radius to a SIDE
+     * midpoint, not a corner). Confirmed by sampling
+     * scripts/trackpad_ref.mjs's own `pad_bloom_pad_engaged.png` pixel-by-pixel
+     * along the centre row: brightness only starts dropping at r≈18px and
+     * hits ~12% by r≈45px — solvable for maskR against the CSS stops
+     * (0%/20% solid, 56% transparent) gives maskR≈85-86px, matching
+     * `hypot(60.5,60.5)≈85.6` (this test's own padRect half-width, 60.5px)
+     * almost exactly; `min(w,h)*0.5=60.5` (the old value) instead put the
+     * 56%-transparent stop at r≈34, fading the grid out roughly 2.5x too
+     * fast — a small, clearly-bounded blob rather than a grid that reaches
+     * most of the pad. `.padbloom`'s mask (plain, default `keyboard`
+     * scope), by contrast, sizes against the WHOLE-KEYBOARD overlay it
+     * actually lives on (keyboard.html:2529) — its 46% falloff stop is 46%
+     * of THAT overlay's own farthest-corner distance, which dwarfs this
+     * shape's own footprint: measured against a real board via
+     * scripts/trackpad_ref.mjs (KBW=1637/KBH=864), a centred pad's own
+     * farthest keyboard corner sits ~1049 design units out — ~8x this
+     * shape's full width. So from inside just this shape's own bounds the
+     * falloff never visibly starts: the grid reads as flat/uniform right to
+     * the shape's own edge, not vignetted like the pad-scope grid. 1000dp
+     * is a representative stand-in for that "whole keyboard" distance —
+     * real boards vary (one-handed offset, chin, height), so this can't be
+     * exact without this View knowing its keyboard's actual layout — chosen
+     * to keep the same near-flat look across this shape's own bounds
+     * regardless of shape size.
+     */
+    internal fun bloomMaskRadiusPx(w: Float, h: Float, gridlined: Boolean): Float =
+        if (gridlined) kotlin.math.hypot(w / 2f, h / 2f) else dp(1000f)
+
+    /** Dot-grid pitch — CSS's `background-size:9px 9px` (gridlined/"pad"
+     *  scope) vs `15px 15px` (plain/"keyboard" scope). Factored out for the
+     *  same reason as [bloomMaskRadiusPx]. */
+    internal fun bloomSpacingPx(gridlined: Boolean): Float = dp(if (gridlined) 9f else 15f)
+
+    private fun drawBloomDots(canvas: Canvas, left: Float, top: Float, w: Float, h: Float, fadeAlpha: Float) {
         if (w <= 0f || h <= 0f) return
         val cx = left + bloomFx * w
         val cy = top + bloomFy * h
-        val maskR = min(w, h) * 0.5f
-        if (maskR <= 0f) return
         // `.cporbpad.padmode::after` only exists for the square pad AND
         // pad_bloom=='pad' (see [padBloomEnlarge]'s own doc) — the orb has
         // no matching CSS rule at any pad_bloom setting, and the square pad
@@ -1294,28 +1392,53 @@ class NativeTrackpad @JvmOverloads constructor(
         // `padBloomEl`, the plain style, whenever `padMode` is false —
         // keyboard.html:8265).
         val gridlined = portCursor != "orb" && padBloomMode == "pad"
-        val spacing = dp(if (gridlined) 9f else 15f)
+        val maskR = bloomMaskRadiusPx(w, h, gridlined)
+        if (maskR <= 0f) return
+        val spacing = bloomSpacingPx(gridlined)
         val dotRadius = dp(if (gridlined) 1.1f else 1.3f)   // CSS's 1.1px / 1.3px dot radius
-        val maxOpacity = if (gridlined) 0.95f else 0.85f
+        // [fadeAlpha] — the `.14s` opacity transition (both stems' own CSS
+        // rule sets `transition:opacity .14s`) — multiplies straight onto the
+        // element-level opacity CSS itself modulates (.95/.85), matching how
+        // a CSS opacity transition scales every layer under it uniformly.
+        val maxOpacity = (if (gridlined) 0.95f else 0.85f) * fadeAlpha
         val dotColor = withAlpha(glowColor, maxOpacity)   // currentColor := var(--tb-c,var(--v)) == glow_color here
         val hairlineColor = withAlpha(Color.WHITE, 0.12f * maxOpacity)
 
         val bounds = RectF(left, top, left + w, top + h)
         val layerId = canvas.saveLayer(bounds, null)
 
+        // R7-2 — CSS's `background-position:center` (both the dot grid AND,
+        // for the gridlined scope, its two hairline `repeating-linear-gradient`
+        // layers share that one position value) puts a TILE CENTRE at the
+        // box's own centre, not half a pitch in from an edge. The old
+        // `top + spacing*0.5` start only coincidentally lined up with the
+        // box centre when the box happened to measure an even multiple of
+        // the spacing; measured against scripts/trackpad_ref.mjs's own
+        // `pad_bloom_pad_engaged` reference render it was consistently ~3-4px
+        // out of phase. [gridStart] walks back from the true centre by whole
+        // spacings to the first line at or before the shape's own edge, so
+        // the drawn grid always includes a line through (centerX,centerY)
+        // exactly, matching the CSS anchor regardless of box size.
+        fun gridStart(edgeStart: Float, center: Float): Float {
+            val n = kotlin.math.ceil((edgeStart - center) / spacing)
+            return center + n * spacing
+        }
+        val centerX = left + w / 2f
+        val centerY = top + h / 2f
+
         if (gridlined) {
             linePaint.color = hairlineColor
-            var y = top + spacing * 0.5f; var lines = 0
+            var y = gridStart(top, centerY); var lines = 0
             while (y < top + h && lines < 80) { canvas.drawLine(left, y, left + w, y, linePaint); y += spacing; lines++ }
-            var x = left + spacing * 0.5f; lines = 0
+            var x = gridStart(left, centerX); lines = 0
             while (x < left + w && lines < 80) { canvas.drawLine(x, top, x, top + h, linePaint); x += spacing; lines++ }
         }
 
         fillPaint.shader = null
         fillPaint.color = dotColor
-        var gy = top + spacing * 0.5f; var rows = 0
+        var gy = gridStart(top, centerY); var rows = 0
         while (gy < top + h && rows < 80) {
-            var gx = left + spacing * 0.5f; var cols = 0
+            var gx = gridStart(left, centerX); var cols = 0
             while (gx < left + w && cols < 80) {
                 canvas.drawCircle(gx, gy, dotRadius, fillPaint)
                 gx += spacing; cols++

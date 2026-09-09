@@ -503,14 +503,65 @@ interface ToolsHost {
      *  saved-language store needs to override it. */
     fun dictLang(): String = "en"
 
-    // ── round-5/item1 — HAND A SEARCH OVER TO THE REAL KEYBOARD ───────────
+    // ── round-5/item1 (generalised round-7/item4) — HAND A SEARCH OVER TO
+    //    THE REAL KEYBOARD ───────────────────────────────────────────────
+
+    /**
+     * round-7/item4 — what a tab hands [openKeyboardSearch] for the four
+     * kinds that keep their OWN data/loaders rather than the host running
+     * the search ([KeyboardSearchKind.CLIP]/[KeyboardSearchKind.STICKERS]/
+     * [KeyboardSearchKind.GIF]/[KeyboardSearchKind.TEXT] — see that enum's
+     * own doc for the EMOJI/DICT vs. these four split). The host does no
+     * more than relay the board's three query-mode events here; every real
+     * decision (what matches, what a tap does, what "done" means) stays in
+     * the tab that opened the search, exactly as it did when that logic
+     * lived behind an in-panel mini keyboard.
+     *
+     * Default-bodied (all three) so a fake host, or a tab that only cares
+     * about one of the three, never has to implement all of them.
+     */
+    interface KeyboardSearchCallback {
+        /** The query buffer changed (a keystroke, a backspace, or the empty
+         *  seed [openKeyboardSearch] itself fires). Recompute matches and
+         *  push them back with [setKeyboardSearchResults]. */
+        fun onQueryChanged(query: String) {}
+        /** The result at [index] into the list last pushed to
+         *  [setKeyboardSearchResults] was tapped — apply it (paste the clip,
+         *  send the sticker/GIF) THROUGH THE NORMAL PATH for that action,
+         *  same as a tap on the tab's own grid does today. The host exits
+         *  query mode right after this returns (these four kinds are all
+         *  one-shot picks, unlike [KeyboardSearchKind.EMOJI]'s "stay open for
+         *  another"). */
+        fun onResultTap(index: Int) {}
+        /** Enter, or [KeyboardSearchKind.TEXT]'s own results-row "Done" chip
+         *  — the query is FINAL; hand it back to the field it belongs to.
+         *  The host exits query mode right after this returns. */
+        fun onDone(query: String) {}
+    }
 
     /**
      * Close this panel and put the REAL keyboard into query mode for [kind]
-     * (`"emoji"` or `"dict"`) — the board keeps its own keys, layout and skin
-     * and simply routes them into a query buffer, showing the query where the
-     * suggestions normally are and the results where the trackpad row
-     * normally is (see [NativeKeyboardView.openSearch]).
+     * — the board keeps its own keys, layout and skin and simply routes them
+     * into a query buffer, showing the query where the suggestions normally
+     * are and the results where the trackpad row normally is (see
+     * [NativeKeyboardView.openSearch]).
+     *
+     * [tabId] is the calling tab's own id (its [NativeToolsPanel]
+     * registration id, e.g. `ToolsTabClip.ID`) — round-7/item4's own
+     * addition, since [KeyboardSearchKind.TEXT] is opened by more than one
+     * tab (the Macro tab's naming field, the sticker editor's caption) and
+     * the host needs to know which one to hand a bare "done" back to.
+     * [placeholder] is shown in the strip while the query is empty (a tab
+     * knows its own copy — "Search clips" vs. "Type a macro name" — better
+     * than a shared table would; [SearchModeMath.placeholder] remains this
+     * method's own default so the ORIGINAL two callers below don't need to
+     * pass one). [initialQuery] seeds the buffer from whatever the tab's own
+     * field/search box already held, so reopening the same search resumes it
+     * rather than starting blank. [callback] is required for
+     * [KeyboardSearchKind.CLIP]/[KeyboardSearchKind.STICKERS]/
+     * [KeyboardSearchKind.GIF]/[KeyboardSearchKind.TEXT] (ignored for
+     * [KeyboardSearchKind.EMOJI]/[KeyboardSearchKind.DICT], which the host
+     * still runs itself end to end).
      *
      * Returns TRUE if that actually happened. A host that cannot host query
      * mode on its currently docked board must return false rather than close
@@ -524,7 +575,27 @@ interface ToolsHost {
      * has no keyboard to hand a search to, and "no" is the truthful answer
      * there.
      */
-    fun openKeyboardSearch(kind: String): Boolean = false
+    fun openKeyboardSearch(
+        kind: KeyboardSearchKind,
+        tabId: String,
+        placeholder: String = SearchModeMath.placeholder(kind),
+        initialQuery: String = "",
+        callback: KeyboardSearchCallback? = null,
+    ): Boolean = false
+
+    /**
+     * round-7/item4 — push the current match list for the search
+     * [openKeyboardSearch] handed to [KeyboardSearchCallback]. [labels] are
+     * shown as text pills ([KeyboardSearchKind.CLIP]/[KeyboardSearchKind.TEXT])
+     * or glyphs ([KeyboardSearchKind.EMOJI]-style); [thumbs] (same index,
+     * optional, shorter-or-omitted is fine) draws an image cell instead for
+     * [KeyboardSearchKind.STICKERS]/[KeyboardSearchKind.GIF] — see
+     * [NativeKeyboardView.setSearchResults]'s own doc, which this delegates
+     * to. A no-op once the board has left query mode or moved on to a
+     * different one (the board itself guards this — see that method).
+     * Default-bodied no-op for the same reason [openKeyboardSearch] is.
+     */
+    fun setKeyboardSearchResults(labels: List<String>, thumbs: List<android.graphics.drawable.Drawable?> = emptyList()) {}
 
     /** The last non-"off" second-language code, for a toggle-back control.
      *  Mirrors `AndroidBridge.lastLang2()` (HorizKeebService.kt ~2576);

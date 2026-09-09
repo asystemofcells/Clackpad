@@ -148,6 +148,7 @@ class ToolsTabMacroRenderTest {
         val host = fakeHost()
 
         MacroRecorder.discard()
+        resetMacroNamingStateForTest()
 
         // macro — idle, no saved macros.
         run {
@@ -189,6 +190,7 @@ class ToolsTabMacroRenderTest {
             save(panel, g.kbw, g.kbh, "tab_macro-naming.png", outDir)
         }
         MacroRecorder.discard()
+        resetMacroNamingStateForTest()
 
         // macro-list — two saved macros.
         run {

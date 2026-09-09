@@ -67,10 +67,21 @@ class HorizKeebServiceSearchModeTest {
         m.invoke(service, kind, value)
     }
 
-    private fun openKeyboardSearch(service: HorizKeebService, kind: String): Boolean {
-        val m = HorizKeebService::class.java.getDeclaredMethod("doOpenKeyboardSearch", String::class.java)
+    private fun openKeyboardSearch(
+        service: HorizKeebService,
+        kind: KeyboardSearchKind,
+        tabId: String = "test",
+        placeholder: String = "",
+        initialQuery: String = "",
+        callback: ToolsHost.KeyboardSearchCallback? = null,
+    ): Boolean {
+        val m = HorizKeebService::class.java.getDeclaredMethod(
+            "doOpenKeyboardSearch",
+            KeyboardSearchKind::class.java, String::class.java, String::class.java, String::class.java,
+            ToolsHost.KeyboardSearchCallback::class.java,
+        )
         m.isAccessible = true
-        return m.invoke(service, kind) as Boolean
+        return m.invoke(service, kind, tabId, placeholder, initialQuery, callback) as Boolean
     }
 
     private fun defineSheet(service: HorizKeebService): NativeDefineSheet? {
@@ -89,6 +100,42 @@ class HorizKeebServiceSearchModeTest {
         val f = HorizKeebService::class.java.getDeclaredField("rootContainer")
         f.isAccessible = true
         f.set(service, android.widget.FrameLayout(service))
+    }
+
+    /** round-7/item4 — a real, laid-out [NativeKeyboardView], installed as
+     *  the service's own `nativeView` field, for the tests below that need
+     *  [HorizKeebService.doSearchResultTap]'s real index-resolution against
+     *  `nativeView.searchResults()` (there is otherwise no board at all in
+     *  this fixture — see this class's own doc). */
+    private fun installNativeView(service: HorizKeebService): NativeKeyboardView {
+        val view = NativeKeyboardView(service)
+        view.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(1637, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED),
+        )
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val f = HorizKeebService::class.java.getDeclaredField("nativeView")
+        f.isAccessible = true
+        f.set(service, view)
+        return view
+    }
+
+    /** round-7/item4 — sets the private `activeSearchCallback` directly,
+     *  same "reach the glue, not the plumbing" shortcut as
+     *  [installRootContainer]: [doSearchQuery]/[doSearchResultTap] read this
+     *  field regardless of whether [doOpenKeyboardSearch] itself succeeded
+     *  (which needs a mounted [NativeKeyboardView] this fixture doesn't
+     *  always build), so tests that only care about the RELAY don't need one. */
+    private fun setActiveSearchCallback(service: HorizKeebService, callback: ToolsHost.KeyboardSearchCallback) {
+        val f = HorizKeebService::class.java.getDeclaredField("activeSearchCallback")
+        f.isAccessible = true
+        f.set(service, callback)
+    }
+
+    private fun searchQuery(service: HorizKeebService, kind: KeyboardSearchKind, query: String) {
+        val m = HorizKeebService::class.java.getDeclaredMethod("doSearchQuery", KeyboardSearchKind::class.java, String::class.java)
+        m.isAccessible = true
+        m.invoke(service, kind, query)
     }
 
     // ── emoji ────────────────────────────────────────────────────────────
@@ -135,23 +182,85 @@ class HorizKeebServiceSearchModeTest {
         assertEquals("happy", sheet?.currentWord())
     }
 
-    // ── the handoff itself ───────────────────────────────────────────────
+    // ── round-7/item4 — CLIP/STICKERS/GIF/TEXT relay to the tab's own callback ──
 
-    /** An unrecognised kind is refused rather than guessed at — the calling
-     *  tab needs a truthful answer to decide what to show. */
-    @Test
-    fun `an unknown search kind is refused`() {
-        val service = newService()
-        assertFalse(openKeyboardSearch(service, "stickers"))
+    private class RecordingCallback : ToolsHost.KeyboardSearchCallback {
+        val queries = mutableListOf<String>()
+        val resultTaps = mutableListOf<Int>()
+        val dones = mutableListOf<String>()
+        override fun onQueryChanged(query: String) { queries += query }
+        override fun onResultTap(index: Int) { resultTaps += index }
+        override fun onDone(query: String) { dones += query }
     }
+
+    /** The four new kinds run NO search of their own on the host — every
+     *  keystroke relays straight to the tab's own callback, EMPTY query
+     *  included (unlike EMOJI/DICT, which blank the row on an empty query —
+     *  see [HorizKeebService.doSearchQuery]'s own doc: "browse everything" is
+     *  a real query for these four). */
+    @Test
+    fun `a query for the four tab-owned kinds relays straight to the callback, empty included`() {
+        val service = newService()
+        val cb = RecordingCallback()
+        setActiveSearchCallback(service, cb)
+
+        searchQuery(service, KeyboardSearchKind.CLIP, "cat")
+        searchQuery(service, KeyboardSearchKind.STICKERS, "")
+
+        assertEquals(listOf("cat", ""), cb.queries)
+    }
+
+    /** A tapped result is resolved to its INDEX in the board's own
+     *  last-pushed list and handed to the callback, not the raw label — the
+     *  tab never has to reverse-parse what it just showed — and the search
+     *  exits right after, same as a tap on the tab's own grid always did. */
+    @Test
+    fun `tapping a tab-owned result reports its index to the callback, then exits`() {
+        val service = newService()
+        installRootContainer(service)
+        val view = installNativeView(service)
+        val cb = RecordingCallback()
+        setActiveSearchCallback(service, cb)
+        view.openSearch(KeyboardSearchKind.STICKERS)
+        view.setSearchResults(listOf("cat.png", "dog.png", "fox.png"))
+
+        resultTap(service, KeyboardSearchKind.STICKERS, "dog.png")
+
+        assertEquals(listOf(1), cb.resultTaps)
+        assertFalse("a one-shot pick must leave query mode", view.searchActive)
+    }
+
+    /** TEXT's one result IS "done" — tapping it hands back the live buffer,
+     *  not the chip's own label. */
+    @Test
+    fun `tapping TEXT's Done chip hands back the live query, not the chip label`() {
+        val service = newService()
+        installRootContainer(service)
+        val view = installNativeView(service)
+        val cb = RecordingCallback()
+        setActiveSearchCallback(service, cb)
+        view.openSearch(KeyboardSearchKind.TEXT, seed = "my macro")
+        view.setSearchResults(listOf("Done ✓"))
+
+        resultTap(service, KeyboardSearchKind.TEXT, "Done ✓")
+
+        assertEquals(listOf("my macro"), cb.dones)
+    }
+
+    // ── the handoff itself ───────────────────────────────────────────────
 
     /** No native board mounted (this fixture never calls `onCreateInputView`)
      *  means nothing to hand the query to — the honest answer is "no", not a
-     *  closed panel over a keyboard that isn't searching. */
+     *  closed panel over a keyboard that isn't searching — for every kind,
+     *  tab-owned ones included. */
     @Test
     fun `a handoff with no board to hand it to is refused`() {
         val service = newService()
-        assertFalse(openKeyboardSearch(service, "emoji"))
-        assertFalse(openKeyboardSearch(service, "dict"))
+        assertFalse(openKeyboardSearch(service, KeyboardSearchKind.EMOJI))
+        assertFalse(openKeyboardSearch(service, KeyboardSearchKind.DICT))
+        assertFalse(openKeyboardSearch(service, KeyboardSearchKind.CLIP, tabId = "clip"))
+        assertFalse(openKeyboardSearch(service, KeyboardSearchKind.STICKERS, tabId = "sticker"))
+        assertFalse(openKeyboardSearch(service, KeyboardSearchKind.GIF, tabId = "gif"))
+        assertFalse(openKeyboardSearch(service, KeyboardSearchKind.TEXT, tabId = "macro"))
     }
 }

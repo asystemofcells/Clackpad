@@ -134,4 +134,62 @@ class NativeSuggestTest {
     fun `max of 0 or less always returns empty`() {
         assertTrue(NativeSuggest.suggest(ctx, "th", 0).isEmpty())
     }
+
+    // ── round7/item1 — the shipped bigram model (assets/bigrams_en.txt,
+    // scripts/build_bigrams.py) driving the REST-state / prefix ranking ────
+
+    @Test
+    fun `empty prefix after thank offers you first with the shipped model`() {
+        val bigramLeads = NativeSuggest.bigramFollowers(ctx, "thank")
+        assertTrue("expected the shipped model to know a follower of 'thank', got $bigramLeads",
+            bigramLeads.isNotEmpty())
+        val out = NativeSuggest.suggest(ctx, "", 8, NativeSuggest.Inputs(bigramLeads = bigramLeads, rest = true))
+        assertEquals("you", out[0])
+    }
+
+    @Test
+    fun `a learned pair outranks the bigram follower in the REST branch`() {
+        // Synthetic: [pairContinuationsRest] output ("morning", the LEARNED
+        // "good morning" follower) must lead [bigramFollowers] output
+        // ("thing", a stand-in bigram guess) even though both are offered.
+        val out = NativeSuggest.suggest(
+            ctx, "", 8,
+            NativeSuggest.Inputs(pairLeads = listOf("morning"), bigramLeads = listOf("thing"), rest = true),
+        )
+        assertEquals(listOf("morning", "thing"), out.take(2))
+    }
+
+    @Test
+    fun `prefix y after thank ranks you first via the bigram lead`() {
+        val bigramLeads = NativeSuggest.bigramFollowers(ctx, "thank")
+        val out = NativeSuggest.suggest(ctx, "y", 6, NativeSuggest.Inputs(bigramLeads = bigramLeads))
+        assertEquals("you", out[0])
+    }
+
+    @Test
+    fun `REST still appears when nothing is known about the previous word`() {
+        val bigramLeads = NativeSuggest.bigramFollowers(ctx, "zibblequonk")   // not a real word — no model entry
+        assertTrue(bigramLeads.isEmpty())
+        val out = NativeSuggest.suggest(ctx, "", 8, NativeSuggest.Inputs(bigramLeads = bigramLeads, rest = true))
+        assertEquals(NativeSuggest.REST, out)
+    }
+
+    @Test
+    fun `the shipped bigram asset parses and every head has at most 6 followers`() {
+        val text = ctx.assets.open("bigrams_en.txt").use { it.readBytes().toString(Charsets.UTF_8) }
+        val lines = text.trim().split('\n')
+        assertTrue("expected a non-trivial model, got ${lines.size} lines", lines.size > 1000)
+        val heads = LinkedHashSet<String>()
+        for (line in lines) {
+            val parts = line.split('\t')
+            assertEquals("malformed line: $line", 2, parts.size)
+            val (head, tail) = parts
+            assertTrue("empty head word", head.isNotEmpty())
+            assertTrue("head '$head' must be lowercase letters only", head.all { it in 'a'..'z' })
+            assertTrue("duplicate head '$head'", heads.add(head))
+            val followers = tail.split(' ')
+            assertTrue("'$head' has ${followers.size} followers, expected <= 6", followers.size <= 6)
+            for (f in followers) assertTrue("follower '$f' of '$head' must be lowercase letters only", f.all { it in 'a'..'z' })
+        }
+    }
 }

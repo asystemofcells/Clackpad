@@ -1251,9 +1251,26 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  [searchQuery] instead of the field. */
     private var searchKind: KeyboardSearchKind? = null
     private var searchQuery = ""
+    /** round-7/item4 — the placeholder shown while [searchQuery] is empty,
+     *  set once by [openSearch]. Was a fixed per-[KeyboardSearchKind] lookup
+     *  ([SearchModeMath.placeholder]); now the CALLER supplies it (a tab
+     *  knows its own copy — "Search clips" vs "Type a macro name" — better
+     *  than a shared table would), with [SearchModeMath.placeholder] kept on
+     *  as [openSearch]'s own default for [KeyboardSearchKind.EMOJI]/
+     *  [KeyboardSearchKind.DICT]'s existing call sites. */
+    private var searchPlaceholder = ""
     /** Whatever the host last pushed with [setSearchResults] — glyphs for
-     *  [KeyboardSearchKind.EMOJI], headwords for [KeyboardSearchKind.DICT]. */
+     *  [KeyboardSearchKind.EMOJI], headwords for [KeyboardSearchKind.DICT],
+     *  or a tab-owned label for round-7/item4's [KeyboardSearchKind.CLIP]/
+     *  [KeyboardSearchKind.STICKERS]/[KeyboardSearchKind.GIF]/
+     *  [KeyboardSearchKind.TEXT]. */
     private var searchResults: List<String> = emptyList()
+    /** round-7/item4 — an optional image per [searchResults] entry (same
+     *  index), for [KeyboardSearchKind.STICKERS]/[KeyboardSearchKind.GIF]:
+     *  drawn instead of [value]'s text when non-null. Always empty for the
+     *  text-only kinds — [setSearchResults]'s own default keeps every
+     *  existing caller (which only ever passed labels) compiling unchanged. */
+    private var searchThumbs: List<android.graphics.drawable.Drawable?> = emptyList()
     /** [searchResults]' laid-out boxes, ABSOLUTE design units (i.e. already
      *  offset down into the function/trackpad row band) but UNSHIFTED by
      *  [searchScrollX] — same "lay out once, translate at draw/hit-test time"
@@ -2272,11 +2289,19 @@ class NativeKeyboardView @JvmOverloads constructor(
      * touch stream for the duration, which is what "the results appear where
      * the trackpad row normally is" has to mean.
      *
-     * Fires [NativeKeyboardListener.onSearchQueryChanged] once with an empty
-     * query, so a host can put a starter list (recents, say) in the row
-     * before a single key is pressed.
+     * Fires [NativeKeyboardListener.onSearchQueryChanged] once with [seed]
+     * (empty by default), so a host can put a starter list (recents, say) in
+     * the row before a single key is pressed — or, round-7/item4's own
+     * addition, resume a tab's own in-flight query/text field exactly where
+     * it was left ("the tab must not lose its state while hidden").
+     *
+     * [placeholder] is drawn in the strip while [seed] (and everything typed
+     * after) is empty — defaults to [SearchModeMath.placeholder] so the two
+     * ORIGINAL callers ([KeyboardSearchKind.EMOJI]/[KeyboardSearchKind.DICT],
+     * neither of which passes one) are unaffected; round-7/item4's four new
+     * kinds each pass their own tab-specific copy.
      */
-    fun openSearch(kind: KeyboardSearchKind) {
+    fun openSearch(kind: KeyboardSearchKind, placeholder: String = SearchModeMath.placeholder(kind), seed: String = "") {
         cancelAllHolds()
         pointerKeys.clear()
         popupKey = null
@@ -2287,15 +2312,17 @@ class NativeKeyboardView @JvmOverloads constructor(
         glidePath.clear()
         setGlideTrail(null)
         searchKind = kind
-        searchQuery = ""
+        searchPlaceholder = placeholder
+        searchQuery = seed
         searchResults = emptyList()
+        searchThumbs = emptyList()
         searchScrollX = 0f
         resetSearchPress()
         functionRow.visibility = GONE
         updateSuggestionLayout()   // the pinned Define/Similar actions must vacate
         updateSearchLayout()
         invalidate()
-        listener?.onSearchQueryChanged(kind, "")
+        listener?.onSearchQueryChanged(kind, seed)
     }
 
     /**
@@ -2310,7 +2337,9 @@ class NativeKeyboardView @JvmOverloads constructor(
         if (searchKind == null) return
         searchKind = null
         searchQuery = ""
+        searchPlaceholder = ""
         searchResults = emptyList()
+        searchThumbs = emptyList()
         searchResultRects.clear()
         searchScrollX = 0f
         searchTotalW = 0f
@@ -2320,12 +2349,24 @@ class NativeKeyboardView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** Push the hits for the CURRENT query. Ignored outright when query mode
-     *  is not engaged, so a late callback from a search the user has already
-     *  left can never repopulate a row that is no longer showing. */
-    fun setSearchResults(results: List<String>) {
+    /**
+     * Push the hits for the CURRENT query. Ignored outright when query mode
+     * is not engaged, so a late callback from a search the user has already
+     * left can never repopulate a row that is no longer showing.
+     *
+     * [results] are labels, shown as text for [KeyboardSearchKind.EMOJI]/
+     * [KeyboardSearchKind.DICT]/[KeyboardSearchKind.CLIP]/
+     * [KeyboardSearchKind.TEXT]. [thumbs] (round-7/item4) is an optional,
+     * same-index image per label for [KeyboardSearchKind.STICKERS]/
+     * [KeyboardSearchKind.GIF] — a null entry (or a shorter/omitted list)
+     * falls back to the label text, e.g. while a thumbnail is still loading.
+     * Left empty by default so every EMOJI/DICT call site (which only ever
+     * pushed labels) keeps compiling unchanged.
+     */
+    fun setSearchResults(results: List<String>, thumbs: List<android.graphics.drawable.Drawable?> = emptyList()) {
         if (searchKind == null) return
         searchResults = results.toList()
+        searchThumbs = thumbs
         searchScrollX = 0f
         pressedSearchResult = -1
         updateSearchLayout()
@@ -2425,8 +2466,9 @@ class NativeKeyboardView @JvmOverloads constructor(
         searchResultPaint.textSize = SEARCH_PILL_FONT
         val widths = searchResults.map { r ->
             when (kind) {
-                KeyboardSearchKind.EMOJI -> cellH
-                KeyboardSearchKind.DICT -> searchResultPaint.measureText(r) + 2 * SEARCH_PILL_PAD_X
+                KeyboardSearchKind.EMOJI, KeyboardSearchKind.STICKERS, KeyboardSearchKind.GIF -> cellH
+                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT ->
+                    searchResultPaint.measureText(r) + 2 * SEARCH_PILL_PAD_X
             }
         }
         val lefts = SearchModeMath.lefts(widths)
@@ -3294,7 +3336,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         // the caret's own sliver so a full-width query never draws under it.
         val textRight = (closeR?.left ?: band.right) - SEARCH_PAD_X - SEARCH_CARET_W * 3
         val avail = (textRight - textLeft).coerceAtLeast(1f)
-        val label = if (typed) searchQuery else SearchModeMath.placeholder(kind)
+        val label = if (typed) searchQuery else searchPlaceholder
         // A long query keeps its TAIL visible (that is where the caret is and
         // where the next keystroke lands), unlike the head-anchored
         // [ellipsize] every fixed label in this band uses.
@@ -3370,13 +3412,44 @@ class NativeKeyboardView @JvmOverloads constructor(
                     searchResultPaint.clearShadowLayer()
                     drawCenteredDesign(canvas, value, box, searchResultPaint)
                 }
-                KeyboardSearchKind.DICT -> {
+                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT -> {
                     ribbonFillPaint.color = if (pressed) Color.argb(40, 255, 255, 255) else Color.argb(15, 255, 255, 255)
                     canvas.drawRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, ribbonFillPaint)
                     searchResultPaint.color = Color.parseColor("#E4E4EC")
                     searchResultPaint.textSize = SEARCH_PILL_FONT
                     searchResultPaint.clearShadowLayer()
                     drawCenteredDesign(canvas, value, box, searchResultPaint)
+                }
+                // round-7/item4 — image cells. A thumbnail still loading (or
+                // one the loader could never produce — an online GIF hit,
+                // whose pixels this device never fetches, see
+                // [ToolsHost.setKeyboardSearchResults]'s own doc) falls back
+                // to the SAME pill treatment DICT/CLIP use, so the cell is
+                // never a blank box — [value] carries a legible label either
+                // way.
+                KeyboardSearchKind.STICKERS, KeyboardSearchKind.GIF -> {
+                    val thumb = searchThumbs.getOrNull(i)
+                    if (thumb != null) {
+                        if (pressed) {
+                            ribbonFillPaint.color = Color.argb(60, 255, 255, 255)
+                            canvas.drawRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, ribbonFillPaint)
+                        }
+                        canvas.save()
+                        val clip = android.graphics.Path().apply {
+                            addRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, android.graphics.Path.Direction.CW)
+                        }
+                        canvas.clipPath(clip)
+                        thumb.setBounds(Math.round(box.left), Math.round(box.top), Math.round(box.right), Math.round(box.bottom))
+                        thumb.draw(canvas)
+                        canvas.restore()
+                    } else {
+                        ribbonFillPaint.color = if (pressed) Color.argb(40, 255, 255, 255) else Color.argb(15, 255, 255, 255)
+                        canvas.drawRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, ribbonFillPaint)
+                        searchResultPaint.color = Color.parseColor("#E4E4EC")
+                        searchResultPaint.textSize = SEARCH_HINT_FONT
+                        searchResultPaint.clearShadowLayer()
+                        drawCenteredDesign(canvas, tailEllipsize(value, box.width() - 2 * SEARCH_CELL_INSET, searchResultPaint), box, searchResultPaint)
+                    }
                 }
             }
         }

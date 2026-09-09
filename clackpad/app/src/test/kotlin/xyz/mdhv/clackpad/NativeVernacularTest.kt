@@ -97,6 +97,42 @@ class NativeVernacularTest {
         assertTrue(vern.attested("different different"))
     }
 
+    // ── round7/item1 — [pairContinuationsRest], the REST-state (empty
+    // prefix) lead: same PAIR_PROMOTE gate as [pairContinuations], but
+    // app-bucket followers before language-bucket ones instead of one
+    // blended score. ────────────────────────────────────────────────────
+
+    /** Alternates observe(a)/observe(b) [times] times so pair "a b" lands at
+     *  count exactly [times] (observe(a) once first to seed the chain). */
+    private fun formPair(a: String, b: String, times: Int) {
+        vern.observe(a)
+        repeat(times) { vern.observe(b); vern.observe(a) }
+    }
+
+    @Test
+    fun `pairContinuationsRest is empty for the first word of a session`() {
+        vern.observe("different")
+        assertTrue(vern.pairContinuationsRest("different").isEmpty())
+    }
+
+    @Test
+    fun `pairContinuationsRest promotes a follower after PAIR_PROMOTE sightings`() {
+        formPair("good", "morning", NativeVernacular.PAIR_PROMOTE - 1)
+        assertTrue("one sighting short of promotion", vern.pairContinuationsRest("good").isEmpty())
+        vern.observe("morning"); vern.observe("good")   // the PAIR_PROMOTE-th "good morning" sighting
+        assertEquals(listOf("morning"), vern.pairContinuationsRest("good"))
+    }
+
+    @Test
+    fun `pairContinuationsRest lists app-bucket followers before language-bucket ones`() {
+        // "good zzzlang" learned with NO app bound — language bucket only.
+        formPair("good", "zzzlang", NativeVernacular.PAIR_PROMOTE)
+        // "good zzzapp" learned WITH an app bound — lands in both buckets.
+        vern.app = "com.example.a"
+        formPair("good", "zzzapp", NativeVernacular.PAIR_PROMOTE)
+        assertEquals(listOf("zzzapp", "zzzlang"), vern.pairContinuationsRest("good"))
+    }
+
     @Test
     fun `vernAttested answers both single-word and pair lookups`() {
         repeat(NativeVernacular.PAIR_PROMOTE + 1) { vern.observe("different") }

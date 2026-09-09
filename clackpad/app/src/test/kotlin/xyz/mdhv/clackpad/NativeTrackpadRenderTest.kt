@@ -29,8 +29,11 @@ import org.robolectric.annotation.GraphicsMode
  * "Engaged" is reproduced by actually dispatching an ACTION_DOWN at the
  * shape's centre and leaving it down (no ACTION_UP) rather than poking a
  * private field — [NativeTrackpad.handleDown] is what flips `engaged`/
- * `bloomVisible` in the real gesture path, so this exercises the same code a
- * real touch would.
+ * kicks off the bloom fade-in in the real gesture path, so this exercises
+ * the same code a real touch would. [NativeTrackpad.bloomFadeMs] is forced to
+ * 0 below so that fade settles to its endpoint synchronously — see that
+ * field's own doc for why a real (frame-driven) fade can't be captured by
+ * this harness's single, immediate `view.draw(canvas)` call.
  *
  * SKIPPED BY DEFAULT: gated on `-Dskinparity=<anything>`, exactly like
  * [SkinParityRenderTest] and [NativeKeyboardViewRenderTest] — see
@@ -57,11 +60,31 @@ class NativeTrackpadRenderTest {
         return prefs
     }
 
-    private fun render(stem: String, engage: Boolean, outDir: File, configure: (SharedPreferences) -> Unit) {
+    /** [fx]/[fy] — the touch point as a fraction (0..1) of the view's own
+     *  box, default dead-centre. Matches [scripts/trackpad_ref.mjs]'s own
+     *  `bloom:{fx,fy}` pad-local fraction on its off-centre bloom stems —
+     *  both sides feed the SAME fraction through their own
+     *  fraction-to-touch-point math ([NativeTrackpad.updateBloom] here,
+     *  `bloom(cx,cy)` re-expressed against `.padbloom`'s own rect there),
+     *  so an off-centre finger lands on the same relative spot in both
+     *  renders even though the JS side's bloom target is a full-keyboard
+     *  overlay with different absolute geometry. */
+    private fun render(
+        stem: String,
+        engage: Boolean,
+        outDir: File,
+        fx: Float = 0.5f,
+        fy: Float = 0.5f,
+        configure: (SharedPreferences) -> Unit
+    ) {
         val prefs = freshPrefs()
         configure(prefs)
         val context = RuntimeEnvironment.getApplication()
         val view = NativeTrackpad(context)
+        // See NativeTrackpad.bloomFadeMs's own doc — settles the bloom fade
+        // synchronously so the single view.draw(canvas) below captures the
+        // fully-bloomed state rather than frame zero of a 140ms fade.
+        view.bloomFadeMs = 0L
         view.applyPrefs(prefs)
 
         val spec = View.MeasureSpec.makeMeasureSpec(SIDE_PX, View.MeasureSpec.EXACTLY)
@@ -69,12 +92,13 @@ class NativeTrackpadRenderTest {
         view.layout(0, 0, view.measuredWidth, view.measuredHeight)
 
         if (engage) {
-            // A real ACTION_DOWN at centre, left down (no ACTION_UP) — drives
-            // handleDown's own engaged=true/bloomVisible=true, exactly like a
-            // finger actually resting on the pad/orb.
+            // A real ACTION_DOWN at the given fraction of the view (default
+            // centre), left down (no ACTION_UP) — drives handleDown's own
+            // engaged=true + the (synchronously-settled) bloom fade-in,
+            // exactly like a finger actually resting on the pad/orb.
             val now = SystemClock.uptimeMillis()
-            val cx = view.measuredWidth / 2f
-            val cy = view.measuredHeight / 2f
+            val cx = view.measuredWidth * fx
+            val cy = view.measuredHeight * fy
             val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, cx, cy, 0)
             try {
                 view.dispatchTouchEvent(down)
@@ -146,6 +170,23 @@ class NativeTrackpadRenderTest {
         // that DO cover the scale-up.
         render("pad_bloom_keyboard_engaged", engage = true, outDir) { p ->
             p.edit().putString("port_cursor", "pad").putString("pad_bloom", "keyboard").apply()
+        }
+        // Off-centre finger point, same 'keyboard' scope — scripts/trackpad_ref.mjs's
+        // own `pad_bloom_keyboard_engaged_offcenter` uses the same {fx:0.22,fy:0.28}.
+        render("pad_bloom_keyboard_engaged_offcenter", engage = true, outDir, fx = 0.22f, fy = 0.28f) { p ->
+            p.edit().putString("port_cursor", "pad").putString("pad_bloom", "keyboard").apply()
+        }
+        // Discreet-holo pad, 'keyboard' scope, centre + off-centre — the holo
+        // chrome only changes the pad's own surface paint ([discreetHolo] in
+        // NativeTrackpad), not the bloom draw itself, but the harness checks
+        // it explicitly since it's a distinct combination a user can pick.
+        render("pad_holo_bloom_keyboard_engaged", engage = true, outDir) { p ->
+            p.edit().putString("port_cursor", "pad").putString("pad_bloom", "keyboard")
+                .putString("key_style", "holo").putBoolean("holo_tpad_discreet", true).apply()
+        }
+        render("pad_holo_bloom_keyboard_engaged_offcenter", engage = true, outDir, fx = 0.22f, fy = 0.28f) { p ->
+            p.edit().putString("port_cursor", "pad").putString("pad_bloom", "keyboard")
+                .putString("key_style", "holo").putBoolean("holo_tpad_discreet", true).apply()
         }
         render("pad_bloom_pad_engaged", engage = true, outDir) { p ->
             p.edit().putString("port_cursor", "pad").putString("pad_bloom", "pad").apply()

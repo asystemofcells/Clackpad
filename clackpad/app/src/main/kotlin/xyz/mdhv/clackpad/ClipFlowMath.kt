@@ -125,14 +125,13 @@ object ClipFlowMath {
         if (query.isEmpty()) clips else clips.filter { it.text.lowercase().contains(query.lowercase()) }
 
     // ─────────────────────────────────────────────────────────────────────
-    // P2.3 in-panel search "keyboard" — the exact key vocabulary
-    // buildClipSearchKeys() draws (~12252): a-z, 0-9, then a wide "space"
-    // and a wide "⌫" key, deliberately no punctuation/shift.
-    // ─────────────────────────────────────────────────────────────────────
-
-    /** `CLIP_SEARCH_KEYS` (~12252): the 36 single-character keys, in order. */
-    val CLIP_SEARCH_KEYS: List<Char> = "abcdefghijklmnopqrstuvwxyz0123456789".toList()
-
+    // round-7/item4 — `CLIP_SEARCH_KEYS` (the a-z0-9 in-panel search
+    // "keyboard" every tab's own search/text-entry used to draw, mirroring
+    // `buildClipSearchKeys()` ~12252) is DELETED: every one of those mini
+    // keyboards now hands off to the REAL keyboard instead (see
+    // [ToolsHost.openKeyboardSearch] and [KeyboardSearchKind]'s own doc for
+    // the full list — CLIP/STICKERS/GIF/TEXT), and nothing in this module
+    // draws an on-canvas key grid any more.
     // ─────────────────────────────────────────────────────────────────────
     // Empty-state SAMPLES fallback — the exact five (header, tip) pairs
     // renderClipTab() shows when clipHistory() has never returned anything

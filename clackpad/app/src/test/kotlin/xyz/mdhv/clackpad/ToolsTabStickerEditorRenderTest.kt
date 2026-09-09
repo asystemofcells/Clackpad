@@ -106,6 +106,7 @@ class ToolsTabStickerEditorRenderTest {
     }
 
     private fun openPanel(): Pair<NativeToolsPanel, StickerEditorTabView> {
+        resetStickerEditorStateForTest() // round-7/item4 — see that fun's own doc
         ToolsTabStickerEditor.pendingBaseName = null
         ToolsTabStickerEditor.register()
 

@@ -138,12 +138,10 @@ class ClipFlowMathTest {
         assertEquals("Find fast", ClipFlowMath.SAMPLES.last().first)
     }
 
-    @Test
-    fun `CLIP_SEARCH_KEYS is a-z then 0-9, 36 keys`() {
-        assertEquals(36, ClipFlowMath.CLIP_SEARCH_KEYS.size)
-        assertEquals('a', ClipFlowMath.CLIP_SEARCH_KEYS.first())
-        assertEquals('9', ClipFlowMath.CLIP_SEARCH_KEYS.last())
-    }
+    // round-7/item4 — `CLIP_SEARCH_KEYS is a-z then 0-9, 36 keys` deleted
+    // along with `ClipFlowMath.CLIP_SEARCH_KEYS` itself: every mini keyboard
+    // that vocabulary served now hands off to the real keyboard instead
+    // (see [KeyboardSearchKind]'s own doc).
 
     // ── looping / render-count / start index ───────────────────────────
 

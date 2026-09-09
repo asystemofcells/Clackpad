@@ -27,8 +27,23 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class ToolsTabMacroTest {
 
-    private class FakeHost : ToolsHost {
+    private class FakeHost(private val acceptSearch: Boolean = true) : ToolsHost {
         val calls = mutableListOf<String>()
+        /** round-7/item4 — the callback the naming field last handed to
+         *  [openKeyboardSearch], so a test can drive it exactly like the
+         *  real keyboard would (`onQueryChanged`/`onDone`). */
+        var searchCallback: ToolsHost.KeyboardSearchCallback? = null
+        override fun openKeyboardSearch(
+            kind: KeyboardSearchKind,
+            tabId: String,
+            placeholder: String,
+            initialQuery: String,
+            callback: ToolsHost.KeyboardSearchCallback?,
+        ): Boolean {
+            calls += "openKeyboardSearch($kind,$tabId,$placeholder,$initialQuery)"
+            searchCallback = callback
+            return acceptSearch
+        }
         override fun commitText(text: String) { calls += "commitText($text)" }
         override fun commitPastedText(text: String) { calls += "commitPastedText($text)" }
         override fun vibrate(type: String) { calls += "vibrate($type)" }
@@ -101,6 +116,7 @@ class ToolsTabMacroTest {
     fun setUp() {
         MacroRecorder.discard()
         MacroRecorder.listener = null
+        resetMacroNamingStateForTest()
         host = FakeHost()
         env = FakeEnv(host)
     }
@@ -109,6 +125,7 @@ class ToolsTabMacroTest {
     fun tearDown() {
         MacroRecorder.discard()
         MacroRecorder.listener = null
+        resetMacroNamingStateForTest()
     }
 
     private fun newView(): MacroTabView {
@@ -194,22 +211,53 @@ class ToolsTabMacroTest {
         assertNull(view.store.get("Should not be saved"))
     }
 
+    /** round-7/item4 — the naming mini-keyboard is gone; "Stop" now hands the
+     *  query to the REAL keyboard ([ToolsHost.openKeyboardSearch] with
+     *  [KeyboardSearchKind.TEXT]), and [MacroTabView] receives its
+     *  keystrokes/Done back through [ToolsHost.KeyboardSearchCallback] —
+     *  exactly the interface [FakeHost.searchCallback] captures here. */
     @Test
-    fun `the naming mini-keyboard appends and backspaces characters into nameText`() {
+    fun `tapping Stop hands the name to the real keyboard, which fills nameText live`() {
         val view = newView()
         tapRect(view, "record")
         MacroRecorder.record("deleteBack")
         tapRect(view, "stop")
         assertEquals("", view.nameText)
+        assertTrue(
+            "Stop must hand the naming query to the keyboard",
+            host.calls.any { it.startsWith("openKeyboardSearch(TEXT,${ToolsTabMacro.ID},") },
+        )
 
-        val keys = view.computeLayout().keyRects
-        val aKey = keys.first { it.ch == 'a' }.rect
-        tap(view, aKey.centerX() + 30f, aKey.centerY())
+        val cb = requireNotNull(host.searchCallback) { "openKeyboardSearch must pass a callback" }
+        cb.onQueryChanged("a")
         assertEquals("a", view.nameText)
-
-        val bs = keys.first { it.ch == '\b' }.rect
-        tap(view, bs.centerX() + 30f, bs.centerY())
+        cb.onQueryChanged("ab")
+        assertEquals("ab", view.nameText)
+        cb.onQueryChanged("")
         assertEquals("", view.nameText)
+    }
+
+    /** Enter (or the results row's "Done" chip) is the AUTHORITATIVE final
+     *  write — see [MacroTabView.onDone]'s own doc for why it doesn't just
+     *  rely on the last [onQueryChanged]. It fills the field; it does not
+     *  save by itself — the tab, visible again, still needs its own "Save"
+     *  tapped. */
+    @Test
+    fun `Done fills nameText but does not save by itself`() {
+        val view = newView()
+        tapRect(view, "record")
+        MacroRecorder.record("commitText", "Best,\nAlex")
+        tapRect(view, "stop")
+        val cb = requireNotNull(host.searchCallback)
+
+        cb.onDone("Sign-off")
+
+        assertEquals("Sign-off", view.nameText)
+        assertEquals("nothing is saved until Save is tapped", MacroTabView.UiState.NAMING, view.uiState)
+        assertTrue(view.store.list().isEmpty())
+
+        tapRect(view, "save")
+        assertEquals(listOf(MacroMath.MacroStep("commitText", listOf("Best,\nAlex"))), view.store.get("Sign-off")?.steps)
     }
 
     @Test

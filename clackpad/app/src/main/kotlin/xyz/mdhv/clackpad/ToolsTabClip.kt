@@ -30,6 +30,19 @@ object ToolsTabClip {
     }
 }
 
+/** round-7/item4 — the search query, kept across a [ClipTabView] rebuild.
+ *  [NativeToolsPanel] builds a brand-new [ClipTabView] every time this tab
+ *  is opened (see [ToolsTabFactory]'s own doc), including the reopen at the
+ *  end of a keyboard search ([ToolsHost.openKeyboardSearch] hands the query
+ *  to the REAL board, which means this view is invisible, not gone, but
+ *  [NativeToolsPanel.open] still reconstructs it) — so a plain instance
+ *  field would silently lose whatever was typed. Same pattern (and same
+ *  reason) as [ToolsTabGif]'s own `GifTabState`/[ToolsTabStickers]'s own
+ *  `StickerTabState`. */
+private object ClipSearchState {
+    var query: String = ""
+}
+
 /**
  * Native port of `assets/keyboard.html`'s `renderClipTab()` and everything
  * it calls: `buildClipSearchBar`/`buildClipSearchKeys`/
@@ -53,6 +66,21 @@ object ToolsTabClip {
  * `scripts/tools_panel_ref.mjs --tab clip`) — this class only turns
  * [ClipFlowMath.CardFrame]s into Canvas draw calls and touch handling.
  *
+ * SEARCH IS NOT AN ON-CANVAS MINI KEYBOARD ANY MORE (round-7/item4). The
+ * search box now calls [ToolsHost.openKeyboardSearch] with
+ * [KeyboardSearchKind.CLIP] and hands this view over as the
+ * [ToolsHost.KeyboardSearchCallback]: the REAL keyboard captures the query
+ * (strip band) and shows matching clips as text chips (trackpad-row band —
+ * see [onQueryChanged]/[clipResultLabel]); tapping one pastes it through
+ * [onResultTap], the exact [ToolsHost.commitPastedText] path a coverflow-card
+ * tap always used. `ClipFlowMath.CLIP_SEARCH_KEYS` and the mini-key draw/
+ * hit-test code this view used to carry are DELETED — see [ClipSearchState]
+ * for how the query survives the tab-view rebuild a keyboard search causes.
+ * This generalises the same handoff [KeyboardSearchKind.EMOJI]/
+ * [KeyboardSearchKind.DICT] already established (round-5/item1); NEW
+ * behaviour beyond `keyboard.html`, which never offered anything but the
+ * in-panel mini keyboard here.
+ *
  * ONE DELIBERATE DEPARTURE FROM THE REAL RENDER: `renderClipTab()`
  * accidentally appends its search bar/category chips to the OUTER
  * `.cpclip` element instead of `.cpclip-body`
@@ -73,12 +101,18 @@ object ToolsTabClip {
  * — confirmed via `getComputedStyle` in the same reference run — NO border
  * actually renders in the real browser for either state; this view matches
  * that and draws no border ring for masked/pinned cards either.)
+ *
+ * ANOTHER DELIBERATE DEPARTURE (round-7/item3): `.cpclip-chips` (~2130) is a
+ * horizontal row under the search box in keyboard.html. Per user feedback on
+ * that exact layout, the category chips here are instead ONE vertical
+ * column pinned to the body's left edge, each chip [ToolsNavLayout.BACK_W]
+ * wide — see [computeRegions]'s own doc.
  */
 class ClipTabView(
     context: Context,
     private val host: ToolsHost,
     private val env: ToolsTabEnv,
-) : View(context) {
+) : View(context), ToolsHost.KeyboardSearchCallback {
 
     private companion object {
         // ── search bar / chips — measured off scripts/tools_panel_ref.mjs
@@ -94,16 +128,14 @@ class ClipTabView(
         const val SEARCH_TEXT_SIZE = 28f
         const val SEARCH_CLEAR_SIZE = 34f
 
-        const val SEARCHKB_ROW_H = 72f // calc(60px*var(--keyh,1)) at KEYH_DEFAULT
-        const val SEARCHKB_GAP = 8f
-        const val SEARCHKB_COLS = 9
-        const val SEARCHKB_KEY_RADIUS = 10f
-        const val SEARCHKB_KEY_FONT = 24f
-        const val SEARCHKB_WIDE_FONT = 20f
-
         const val CHIPS_H = 56f
+        // round-7/item3 — CHIPS_GAP is now BOTH the vertical gap between
+        // stacked chips (was horizontal) and the "10 design-unit gaps"
+        // this stage's own spec calls for; CHIP_PAD_H (the old
+        // measureText()-based horizontal padding that used to size each
+        // chip individually) is gone now that every chip is a fixed
+        // [ToolsNavLayout.BACK_W] wide regardless of its label.
         const val CHIPS_GAP = 10f
-        const val CHIP_PAD_H = 26f
         const val CHIP_RADIUS = 16f
         const val CHIP_FONT = 26f
 
@@ -146,15 +178,10 @@ class ClipTabView(
         const val COL_PIN_BG_ON = 0x29FFB020.toInt() // rgba(255,176,32,.16)
         const val COL_SEARCH_BG = 0xFF15151C.toInt()
         const val COL_SEARCH_BORDER = 0x17FFFFFF // rgba(255,255,255,.09)
-        const val COL_SEARCH_BORDER_OPEN = 0x808E7BFF.toInt() // rgba(142,123,255,.5)
         const val COL_SEARCH_TEXT = 0xFFE6E6EE.toInt()
         const val COL_SEARCH_PH = 0xFF6D6885.toInt()
         const val COL_SEARCH_ICON = 0xFF8A84A8.toInt()
         const val COL_SEARCH_CLEAR = 0xFF8A84A8.toInt()
-        const val COL_SEARCHKEY_BG = 0xFF1C1C24.toInt()
-        const val COL_SEARCHKEY_BORDER = 0x12FFFFFF // rgba(255,255,255,.07)
-        const val COL_SEARCHKEY_TEXT = 0xFFE6E6EE.toInt()
-        const val COL_SEARCHKEY_WIDE = 0xFFB7B3CC.toInt()
         const val COL_CHIP_BG = 0xFF15151C.toInt()
         const val COL_CHIP_ON_BG = 0x338E7BFF.toInt() // rgba(142,123,255,.20)
         const val COL_CHIP_OFF_TEXT = 0xFF8A84A8.toInt()
@@ -181,8 +208,17 @@ class ClipTabView(
     private val revealedIds = HashSet<String>()
     private var armedId: String? = null
     private var categoryFilter = "all"
-    private var searchQuery = ""
-    private var searchKbOpen = false
+    /** round-7/item4 — backed by [ClipSearchState] so it survives the
+     *  rebuild [NativeToolsPanel.open] does when this tab is reopened after
+     *  a keyboard search. */
+    private var searchQuery: String
+        get() = ClipSearchState.query
+        set(value) { ClipSearchState.query = value }
+    /** round-7/item4 — true only while [openKeyboardSearch] refused the
+     *  handoff (landscape today — see that method's own doc), so a tapped
+     *  search box is never a silent no-op. Mirrors [EmojiTabView]'s own
+     *  `searchNote`. */
+    private var searchHandoffRefused = false
 
     /** Index (into the current FLAT render list) the coverflow is centred
      *  on right now — reset to [ClipFlowMath.startIndex] whenever the
@@ -242,7 +278,6 @@ class ClipTabView(
     // ─────────────────────────────────────────────────────────────────────
 
     private data class ChipRect(val id: String, val label: String, val rect: RectF)
-    private data class KeyRect(val ch: Char, val wide: Boolean, val rect: RectF)
 
     private class Regions(
         val duW: Float,
@@ -250,7 +285,6 @@ class ClipTabView(
         val hasHistory: Boolean,
         val searchBoxRect: RectF?,
         val searchClearRect: RectF?,
-        val searchKeys: List<KeyRect>,
         val chips: List<ChipRect>,
         val flowRect: RectF,
     )
@@ -259,47 +293,58 @@ class ClipTabView(
         val duW = toDuX(width.toFloat())
         val duH = toDuY(height.toFloat())
         if (allClips.isEmpty()) {
-            return Regions(duW, duH, false, null, null, emptyList(), emptyList(), RectF(0f, 0f, duW, duH))
+            return Regions(duW, duH, false, null, null, emptyList(), RectF(0f, 0f, duW, duH))
         }
+        // round-7/item3 — the category chips are now ONE vertical column
+        // pinned to the LEFT EDGE of the body, each chip exactly
+        // [ToolsNavLayout.BACK_W] wide (the same width as the nav bar's own
+        // Back pill, at the same [ToolsNavLayout.BACK_MARGIN_LEFT] left
+        // margin) so the column reads as an extension of that pill rather
+        // than an unrelated control. NEW behaviour beyond keyboard.html,
+        // whose `.cpclip-chips` (~2130) is a horizontal row under the
+        // search box (see the class doc's other NEW-behaviour departures).
+        // This column is laid out FIRST and independently of the search
+        // box/coverflow column below — its height never depends on theirs
+        // (5 fixed-height chips always fit well inside the body) — so it
+        // can never push the search box or flow down the way the old
+        // horizontal row used to.
+        val chips = ArrayList<ChipRect>()
+        run {
+            var chipY = 0f
+            for ((id, label) in ClipFlowMath.CLIP_CATS) {
+                chips += ChipRect(
+                    id, label,
+                    RectF(ToolsNavLayout.BACK_MARGIN_LEFT, chipY, ToolsNavLayout.BACK_MARGIN_LEFT + ToolsNavLayout.BACK_W, chipY + CHIPS_H),
+                )
+                chipY += CHIPS_H + CHIPS_GAP
+            }
+        }
+        // The search box and coverflow take whatever width is left to the
+        // right of the chip column, with the same gap the bottom nav bar
+        // uses between its own Back pill and the tab row right after it
+        // ([ToolsNavLayout.BACK_MARGIN_RIGHT]) — [ClipFlowMath] itself needs
+        // no change for this: [liveFrames]/[drawCard] already resolve every
+        // card position relative to `flowRect.left` + the rect's own width,
+        // so a narrower, right-shifted [flowRect] centres the coverflow
+        // within exactly this remaining area for free.
+        val contentX = ToolsNavLayout.BACK_MARGIN_LEFT + ToolsNavLayout.BACK_W + ToolsNavLayout.BACK_MARGIN_RIGHT
+        val contentW = (duW - contentX).coerceAtLeast(0f)
         var y = 0f
-        val searchBoxRect = RectF(0f, y, duW, y + SEARCH_BOX_H)
+        val searchBoxRect = RectF(contentX, y, contentX + contentW, y + SEARCH_BOX_H)
         val searchClearRect = if (searchQuery.isNotEmpty()) {
             RectF(searchBoxRect.right - SEARCH_BOX_PAD_H - SEARCH_CLEAR_SIZE, searchBoxRect.top, searchBoxRect.right - SEARCH_BOX_PAD_H, searchBoxRect.bottom)
         } else null
         y += SEARCH_BOX_H
-        val searchKeys = ArrayList<KeyRect>()
-        if (searchKbOpen) {
-            y += SEARCH_WRAP_GAP
-            val colW = (duW - (SEARCHKB_COLS - 1) * SEARCHKB_GAP) / SEARCHKB_COLS
-            var col = 0
-            var row = 0
-            for (ch in ClipFlowMath.CLIP_SEARCH_KEYS) {
-                val x = col * (colW + SEARCHKB_GAP)
-                val ky = y + row * (SEARCHKB_ROW_H + SEARCHKB_GAP)
-                searchKeys += KeyRect(ch, false, RectF(x, ky, x + colW, ky + SEARCHKB_ROW_H))
-                col++
-                if (col >= SEARCHKB_COLS) { col = 0; row++ }
-            }
-            // space + backspace: two wide (span-4) keys sharing the next row.
-            val wideW = colW * 4 + SEARCHKB_GAP * 3
-            val wy = y + row * (SEARCHKB_ROW_H + SEARCHKB_GAP)
-            searchKeys += KeyRect(' ', true, RectF(0f, wy, wideW, wy + SEARCHKB_ROW_H))
-            searchKeys += KeyRect('\b', true, RectF(duW - wideW, wy, duW, wy + SEARCHKB_ROW_H))
-            y = wy + SEARCHKB_ROW_H
-        }
+        // round-7/item4 — the on-canvas a-z0-9 mini keyboard that used to
+        // grow the search bar downward from here is GONE: tapping the box
+        // now hands the query to the REAL keyboard (see [handleTap]), so
+        // nothing else needs room here any more — the coverflow (and, while
+        // a handoff was refused, [searchHandoffRefused]'s one-line note)
+        // sits directly under the box, same gap as before.
         y += SEARCH_WRAP_GAP
-        val chips = ArrayList<ChipRect>()
-        run {
-            var x = 0f
-            for ((id, label) in ClipFlowMath.CLIP_CATS) {
-                val w = boldTextPaint.let { p -> p.textSize = CHIP_FONT; p.measureText(label) } + 2 * CHIP_PAD_H
-                chips += ChipRect(id, label, RectF(x, y, x + w, y + CHIPS_H))
-                x += w + CHIPS_GAP
-            }
-        }
-        y += CHIPS_H
-        val flowRect = RectF(0f, y, duW, max(y, duH))
-        return Regions(duW, duH, true, searchBoxRect, searchClearRect, searchKeys, chips, flowRect)
+        if (searchHandoffRefused) y += SEARCH_TEXT_SIZE + SEARCH_WRAP_GAP
+        val flowRect = RectF(contentX, y, contentX + contentW, max(y, duH))
+        return Regions(duW, duH, true, searchBoxRect, searchClearRect, chips, flowRect)
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -334,7 +379,7 @@ class ClipTabView(
         fillPaint.color = COL_SEARCH_BG
         canvas.drawRoundRect(box, SEARCH_BOX_RADIUS, SEARCH_BOX_RADIUS, fillPaint)
         strokePaint.strokeWidth = 1f
-        strokePaint.color = if (searchKbOpen) COL_SEARCH_BORDER_OPEN else COL_SEARCH_BORDER
+        strokePaint.color = COL_SEARCH_BORDER
         canvas.drawRoundRect(box, SEARCH_BOX_RADIUS, SEARCH_BOX_RADIUS, strokePaint)
 
         val iconLeft = box.left + SEARCH_BOX_PAD_H
@@ -356,20 +401,17 @@ class ClipTabView(
             drawBaselineCentered(canvas, "×", clr.centerX(), clr.centerY(), textPaint, Paint.Align.CENTER)
         }
 
-        for (key in r.searchKeys) {
-            fillPaint.color = COL_SEARCHKEY_BG
-            canvas.drawRoundRect(key.rect, SEARCHKB_KEY_RADIUS, SEARCHKB_KEY_RADIUS, fillPaint)
-            strokePaint.strokeWidth = 1f
-            strokePaint.color = COL_SEARCHKEY_BORDER
-            canvas.drawRoundRect(key.rect, SEARCHKB_KEY_RADIUS, SEARCHKB_KEY_RADIUS, strokePaint)
-            val label2 = when (key.ch) {
-                ' ' -> "space"
-                '\b' -> "⌫"
-                else -> key.ch.toString()
-            }
-            textPaint.color = if (key.wide) COL_SEARCHKEY_WIDE else COL_SEARCHKEY_TEXT
-            textPaint.textSize = if (key.wide) SEARCHKB_WIDE_FONT else SEARCHKB_KEY_FONT
-            drawBaselineCentered(canvas, label2, key.rect.centerX(), key.rect.centerY(), textPaint, Paint.Align.CENTER)
+        // round-7/item4 — the box now HANDS THE SEARCH OVER to the real
+        // keyboard (see [handleTap]); the a-z0-9 mini keyboard that used to
+        // grow out of this bar is gone. The only thing left to say here is
+        // when that handoff was refused (landscape today).
+        if (searchHandoffRefused) {
+            textPaint.color = COL_SEARCH_PH
+            textPaint.textSize = SEARCH_TEXT_SIZE
+            drawBaselineCentered(
+                canvas, "Clip search needs the portrait keyboard — rotate to search.",
+                box.left, box.bottom + SEARCH_WRAP_GAP + SEARCH_TEXT_SIZE / 2f, textPaint, Paint.Align.LEFT,
+            )
         }
     }
 
@@ -910,7 +952,19 @@ class ClipTabView(
         if (r.hasHistory) {
             r.searchBoxRect?.let { box ->
                 if (box.contains(duX, duY) && r.searchClearRect?.contains(duX, duY) != true) {
-                    searchKbOpen = !searchKbOpen
+                    // round-7/item4 — hand the search over to the REAL
+                    // keyboard instead of opening an on-canvas mini
+                    // keyboard: the query strip takes the suggestion band,
+                    // matching clips (text chips) take the trackpad-row
+                    // band, and this tab stays mounted (just invisible)
+                    // underneath, so [onQueryChanged] can keep filtering the
+                    // grid live for when the search closes.
+                    host.vibrate("key")
+                    val handed = host.openKeyboardSearch(
+                        KeyboardSearchKind.CLIP, ToolsTabClip.ID,
+                        SearchModeMath.placeholder(KeyboardSearchKind.CLIP), searchQuery, this,
+                    )
+                    searchHandoffRefused = !handed
                     invalidate()
                     return
                 }
@@ -918,13 +972,6 @@ class ClipTabView(
             r.searchClearRect?.let { clr ->
                 if (clr.contains(duX, duY)) {
                     searchQuery = ""
-                    onClipsFilterChanged()
-                    return
-                }
-            }
-            for (key in r.searchKeys) {
-                if (key.rect.contains(duX, duY)) {
-                    searchQuery = if (key.ch == '\b') searchQuery.dropLast(1) else searchQuery + key.ch
                     onClipsFilterChanged()
                     return
                 }
@@ -1029,6 +1076,48 @@ class ClipTabView(
         invalidate()
     }
 
+    // ─────────────────────────────────────────────────────────────────────
+    // round-7/item4 — [ToolsHost.KeyboardSearchCallback]: this tab's search
+    // now runs on the REAL keyboard (see [handleTap]'s search-box branch).
+    // These three methods are the entire surface — the tab is otherwise
+    // unaware it is hidden while a search is in flight.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** A keystroke on the real board. Applied to the SAME [searchQuery] the
+     *  in-panel bar always used (so the grid is already filtered correctly
+     *  the instant the search closes and this tab becomes visible again —
+     *  "the tab must not lose its state while hidden"), then pushed to the
+     *  keyboard's results row as matching-clip text chips. */
+    override fun onQueryChanged(query: String) {
+        searchQuery = query
+        onClipsFilterChanged()
+        val matches = filteredClips()
+        host.setKeyboardSearchResults(matches.map { clipResultLabel(it.text) })
+    }
+
+    /** A chip in the results row was tapped — paste it through the exact
+     *  same path a coverflow-card tap uses ([ToolsHost.commitPastedText],
+     *  never [ToolsHost.commitText] — see this class's own doc). The host
+     *  exits query mode right after this returns. */
+    override fun onResultTap(index: Int) {
+        val item = filteredClips().getOrNull(index) ?: return
+        host.commitPastedText(item.text)
+        host.vibrate("suggest")
+    }
+
+    /** CLIP has no "done" affordance of its own — Enter with no matches, or
+     *  a stray call, is simply ignored. */
+    override fun onDone(query: String) {}
+
+    /** A clip's text, single-line and short enough for a results-row chip —
+     *  the exact same truncation a coverflow card's own [drawCardText] would
+     *  eventually wrap/ellipsize to, just flattened to one line since a chip
+     *  has no card height to wrap into. */
+    private fun clipResultLabel(text: String): String {
+        val oneLine = text.replace('\n', ' ').trim()
+        return if (oneLine.length > 40) oneLine.take(39) + "…" else oneLine.ifEmpty { "(empty clip)" }
+    }
+
     /** Delete confirmation: the armed card's own delete icon. Exposed for
      *  the (rare) case a caller wants to trigger it programmatically;
      *  ordinary use is a tap that lands on [Regions] flow rect while
@@ -1048,6 +1137,19 @@ class ClipTabView(
      *  accessors. Lets a test drive a real multi-event drag via
      *  [onTouchEvent] and assert where the coverflow actually lands. */
     internal fun centerIndexForTest(): Int = centerIndex
+
+    /** Test-only seam: the chip column's rects (design units), in
+     *  [ClipFlowMath.CLIP_CATS] order — same rects [drawChips] draws and
+     *  [handleTap] hit-tests. Empty while there's no clip history at all
+     *  (see [computeRegions]'s early return). */
+    internal fun chipRectsForTest(): List<RectF> = computeRegions().chips.map { it.rect }
+
+    /** Test-only seam: the coverflow's own rect (design units) — the area
+     *  [chipRectsForTest] must never overlap. */
+    internal fun flowRectForTest(): RectF = computeRegions().flowRect
+
+    /** Test-only seam onto the active category filter chip id. */
+    internal fun categoryFilterForTest(): String = categoryFilter
 
     /** Test-only seam onto the LIVE sub-pitch finger offset ([dragAccumDu]),
      *  in design units. Non-zero mid-drag proves the flow follows the finger

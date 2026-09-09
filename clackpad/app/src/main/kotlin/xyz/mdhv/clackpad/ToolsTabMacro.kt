@@ -41,17 +41,24 @@ object ToolsTabMacro {
  * playback dispatch are [MacroMath] (both Android-free where possible, unit
  * tested).
  *
- * NAMING INPUT — NO REAL TEXT FIELD: `renderMacroTab()`'s naming state
- * creates a real HTML `<input>` (`.cpmacro-nameinput`) and lets the
- * WebView's own on-screen/hardware keyboard type into it. A native View has
- * no such thing to hand off to — THIS tab's own View instance is as close
- * to "the keyboard" as it gets while the tools panel is open, so (mirroring
- * [ToolsTabEnv]'s brief pointing here at [ClipTabView]'s own search box)
- * naming draws its OWN small on-screen keyboard below the input box: the
- * same 36-key `a-z0-9` grid + wide space/backspace keys as
- * [ClipTabView]'s search keyboard (`CLIP_SEARCH_KEYS`/`SEARCHKB_*`),
- * reproduced here rather than shared, since [ClipFlowMath] is Clip-tab-
- * scoped and this wave may not edit it.
+ * NAMING INPUT IS NOT AN ON-CANVAS MINI KEYBOARD ANY MORE (round-7/item4).
+ * `renderMacroTab()`'s naming state creates a real HTML `<input>`
+ * (`.cpmacro-nameinput`) and lets the WebView's own on-screen/hardware
+ * keyboard type into it; this native port used to fake that with its own
+ * 36-key `a-z0-9` mini keyboard below the input box (mirroring
+ * [ClipTabView]'s own search keyboard, since a native View has no real text
+ * field to hand off to). Tapping "Stop" now instead calls
+ * [ToolsHost.openKeyboardSearch] with [KeyboardSearchKind.TEXT] and hands
+ * this view over as the [ToolsHost.KeyboardSearchCallback]: the REAL
+ * keyboard captures the name in its strip band and offers a "Done" chip
+ * where the trackpad row normally is (see [onQueryChanged]/[onDone]);
+ * tapping Done — or Enter — returns to this tab with [nameText] filled in,
+ * ready for "Save". [MacroNamingState] is what lets that survive the tab
+ * view's own rebuild on the way back (see that object's own doc). NEW
+ * behaviour beyond `keyboard.html`, which never offered anything but a
+ * real `<input>` here; generalises the same handoff
+ * [KeyboardSearchKind.EMOJI]/[KeyboardSearchKind.DICT] already established
+ * (round-5/item1).
  *
  * RECORDING SURVIVES THIS VIEW BEING TORN DOWN: tapping "Record new macro"
  * calls [ToolsTabEnv.closePanel] immediately, exactly like
@@ -71,11 +78,39 @@ object ToolsTabMacro {
  * the rest of this wave's tabs use for anything CSS leaves to the browser's
  * own engine.
  */
+
+/**
+ * round-7/item4 — the naming-in-progress state, kept across a
+ * [MacroTabView] rebuild. [NativeToolsPanel] builds a brand-new
+ * [MacroTabView] every time this tab is opened (see [ToolsTabFactory]'s own
+ * doc), including the reopen [ToolsHost.openKeyboardSearch] causes on
+ * return — without this object, tapping "Stop", typing a name on the real
+ * keyboard, then tapping Done would come back to a FRESH view stuck at
+ * [MacroTabView.UiState.IDLE], with the just-recorded steps and the name
+ * the user just typed both gone. Same pattern (and same reason) as
+ * [ToolsTabGif]'s own `GifTabState`/[ToolsTabStickers]' own `StickerTabState`.
+ */
+private object MacroNamingState {
+    var uiState: MacroTabView.UiState = MacroTabView.UiState.IDLE
+    var nameText: String = ""
+    var recordedSteps: List<MacroMath.MacroStep> = emptyList()
+}
+
+/** Test-only: resets [MacroNamingState] to its defaults — see that object's
+ *  own doc for why this state deliberately outlives any one [MacroTabView].
+ *  `internal` so [ToolsTabMacroTest] (same module, same package) can call it
+ *  without [MacroNamingState] itself being exposed. */
+internal fun resetMacroNamingStateForTest() {
+    MacroNamingState.uiState = MacroTabView.UiState.IDLE
+    MacroNamingState.nameText = ""
+    MacroNamingState.recordedSteps = emptyList()
+}
+
 class MacroTabView(
     context: Context,
     private val host: ToolsHost,
     private val env: ToolsTabEnv,
-) : View(context) {
+) : View(context), ToolsHost.KeyboardSearchCallback {
 
     private companion object {
         // ── .cpxform-wrap (CSS ~1711) ──
@@ -150,21 +185,12 @@ class MacroTabView(
         const val EMPTY_FONT = 24f
         const val COL_EMPTY = 0xFF6B6878.toInt()
 
-        // ── naming mini-keyboard — same geometry as ClipTabView's search
-        // keyboard (SEARCHKB_*, KEYH_DEFAULT), reproduced here per this
-        // class's own "NAMING INPUT" doc note. ──
-        const val KEYH_DEFAULT = 1.2f
-        const val KB_ROW_H = 60f * KEYH_DEFAULT
-        const val KB_GAP = 8f
-        const val KB_COLS = 9
-        const val KB_KEY_RADIUS = 10f
-        const val KB_KEY_FONT = 24f
-        const val KB_WIDE_FONT = 20f
-        const val COL_KEY_BG = 0xFF1C1C24.toInt()
-        const val COL_KEY_BORDER = 0x12FFFFFF
-        const val COL_KEY_TEXT = 0xFFE6E6EE.toInt()
-        const val COL_KEY_WIDE = 0xFFB7B3CC.toInt()
-        val NAME_KEYS: List<Char> = "abcdefghijklmnopqrstuvwxyz0123456789".toList()
+        // round-7/item4 — the naming mini-keyboard's own geometry/colour
+        // consts (KB_*, COL_KEY_*, NAME_KEYS) are DELETED along with the
+        // mini keyboard itself; [NAME_REFUSED_NOTE_H] is all that is left
+        // to lay out here, for the one-line note a refused handoff
+        // (landscape) shows where those keys used to be.
+        const val NAME_REFUSED_NOTE_H = 40f
     }
 
     /** `internal`, not `private` — [ToolsTabMacroTest] (same module, same
@@ -176,11 +202,26 @@ class MacroTabView(
      *  is visible there with no reflection or extra Gradle wiring. */
     internal enum class UiState { IDLE, RECORDING, NAMING }
 
-    internal var uiState = UiState.IDLE
-    internal var nameText = ""
-    private var recordedSteps: List<MacroMath.MacroStep> = emptyList()
+    // round-7/item4 — backed by [MacroNamingState] so naming survives the
+    // rebuild [ToolsHost.openKeyboardSearch] causes on return; delegation
+    // keeps every existing `internal` read/write site (this class's own
+    // code, [ToolsTabMacroTest]) compiling unchanged.
+    internal var uiState: UiState
+        get() = MacroNamingState.uiState
+        set(value) { MacroNamingState.uiState = value }
+    internal var nameText: String
+        get() = MacroNamingState.nameText
+        set(value) { MacroNamingState.nameText = value }
+    private var recordedSteps: List<MacroMath.MacroStep>
+        get() = MacroNamingState.recordedSteps
+        set(value) { MacroNamingState.recordedSteps = value }
     private var macros: List<MacroMath.Macro> = emptyList()
     internal val store = MacroStore(context)
+    /** round-7/item4 — true only while [ToolsHost.openKeyboardSearch]
+     *  refused the naming handoff (landscape today). Plain instance field,
+     *  not [MacroNamingState]: a refusal never closes the panel, so this
+     *  view is never rebuilt while it matters. */
+    private var namingHandoffRefused = false
 
     private var scrollY = 0f
 
@@ -217,7 +258,6 @@ class MacroTabView(
     // ─────────────────────────────────────────────────────────────────────
 
     internal data class Rect2(val id: String, val rect: RectF)
-    internal data class KeyRect(val ch: Char, val wide: Boolean, val rect: RectF)
     internal data class RowRects(val macro: MacroMath.Macro, val nameRect: RectF, val playRect: RectF, val delRect: RectF)
 
     internal class Layout(
@@ -225,7 +265,6 @@ class MacroTabView(
         val contentH: Float,
         val recRects: List<Rect2>,
         val nameInputRect: RectF?,
-        val keyRects: List<KeyRect>,
         val rows: List<RowRects>,
         val howtoStartY: Float,
         val hdr2Y: Float,
@@ -238,7 +277,6 @@ class MacroTabView(
 
         val recRects = ArrayList<Rect2>()
         var nameInputRect: RectF? = null
-        val keyRects = ArrayList<KeyRect>()
         val pillH = PILL_PAD_V * 2 + PILL_FONT
 
         when (uiState) {
@@ -256,23 +294,15 @@ class MacroTabView(
                 recRects += Rect2("save", RectF(inputW + RECROW_GAP, y, inputW + RECROW_GAP + saveW, y + pillH))
                 recRects += Rect2("discard", RectF(inputW + RECROW_GAP + saveW + RECROW_GAP, y, inputW + RECROW_GAP + saveW + RECROW_GAP + discardW, y + pillH))
                 y += pillH
-                y += RECROW_GAP
-                // Naming mini-keyboard (see class doc).
-                val colW = (innerW - (KB_COLS - 1) * KB_GAP) / KB_COLS
-                var col = 0
-                var row = 0
-                for (ch in NAME_KEYS) {
-                    val x = col * (colW + KB_GAP)
-                    val ky = y + row * (KB_ROW_H + KB_GAP)
-                    keyRects += KeyRect(ch, false, RectF(x, ky, x + colW, ky + KB_ROW_H))
-                    col++
-                    if (col >= KB_COLS) { col = 0; row++ }
+                // round-7/item4 — the naming mini-keyboard that used to grow
+                // out of this row is GONE (see the class doc's own "NAMING
+                // INPUT IS NOT AN ON-CANVAS MINI KEYBOARD ANY MORE"); a
+                // refused handoff (landscape) is the only thing that still
+                // needs room here.
+                if (namingHandoffRefused) {
+                    y += RECROW_GAP
+                    y += NAME_REFUSED_NOTE_H
                 }
-                val wideW = colW * 4 + KB_GAP * 3
-                val wy = y + row * (KB_ROW_H + KB_GAP)
-                keyRects += KeyRect(' ', true, RectF(0f, wy, wideW, wy + KB_ROW_H))
-                keyRects += KeyRect('\b', true, RectF(innerW - wideW, wy, innerW, wy + KB_ROW_H))
-                y = wy + KB_ROW_H
             }
             UiState.IDLE -> {
                 val label = "● Record new macro"
@@ -321,7 +351,7 @@ class MacroTabView(
         }
         y += WRAP_PAD_BOTTOM
 
-        return Layout(duW, y, recRects, nameInputRect, keyRects, rows, howtoStartY, hdr2Y)
+        return Layout(duW, y, recRects, nameInputRect, rows, howtoStartY, hdr2Y)
     }
 
     private fun recordedStepsLive(): List<MacroMath.MacroStep> = MacroRecorder.steps
@@ -345,7 +375,7 @@ class MacroTabView(
         drawHeader(canvas, "Record", WRAP_PAD_TOP + HDR_MARGIN_TOP_FIRST)
         for (r in l.recRects) drawRecControl(canvas, r)
         l.nameInputRect?.let { drawNameInput(canvas, it) }
-        for (k in l.keyRects) drawKey(canvas, k)
+        if (namingHandoffRefused) drawNamingRefusedNote(canvas, l)
         drawHowto(canvas, l)
         drawHeader(canvas, "Saved Macros", l.hdr2Y)
         drawList(canvas, l)
@@ -394,16 +424,18 @@ class MacroTabView(
         drawBaselineCentered(canvas, ellipsized.toString(), box.left + NAMEINPUT_PAD_H, box.centerY(), textPaint, Paint.Align.LEFT)
     }
 
-    private fun drawKey(canvas: Canvas, k: KeyRect) {
-        fillPaint.color = COL_KEY_BG
-        canvas.drawRoundRect(k.rect, KB_KEY_RADIUS, KB_KEY_RADIUS, fillPaint)
-        strokePaint.strokeWidth = 1f
-        strokePaint.color = COL_KEY_BORDER
-        canvas.drawRoundRect(k.rect, KB_KEY_RADIUS, KB_KEY_RADIUS, strokePaint)
-        val label = when (k.ch) { ' ' -> "space"; '\b' -> "⌫"; else -> k.ch.toString() }
-        textPaint.color = if (k.wide) COL_KEY_WIDE else COL_KEY_TEXT
-        textPaint.textSize = if (k.wide) KB_WIDE_FONT else KB_KEY_FONT
-        drawBaselineCentered(canvas, label, k.rect.centerX(), k.rect.centerY(), textPaint, Paint.Align.CENTER)
+    /** round-7/item4 — shown only while [ToolsHost.openKeyboardSearch]
+     *  refused the naming handoff (landscape today), so a tapped "Stop" is
+     *  never a silent dead end. Mirrors [EmojiTabView]'s own `searchNote`. */
+    private fun drawNamingRefusedNote(canvas: Canvas, l: Layout) {
+        val box = l.nameInputRect ?: return
+        textPaint.color = COL_HDR
+        textPaint.textSize = STEP_FONT
+        textPaint.textAlign = Paint.Align.LEFT
+        drawBaselineCentered(
+            canvas, "Macro naming needs the portrait keyboard — rotate, then tap the name field.",
+            box.left, box.bottom + RECROW_GAP + NAME_REFUSED_NOTE_H / 2f, textPaint, Paint.Align.LEFT,
+        )
     }
 
     private fun drawHowto(canvas: Canvas, l: Layout) {
@@ -536,7 +568,7 @@ class MacroTabView(
                         recordedSteps = MacroRecorder.stop()
                         nameText = ""
                         uiState = UiState.NAMING
-                        invalidate()
+                        openNamingSearch()
                     }
                     "save" -> {
                         val name = nameText.trim()
@@ -544,22 +576,26 @@ class MacroTabView(
                         MacroRecorder.discard()
                         recordedSteps = emptyList()
                         uiState = UiState.IDLE
+                        namingHandoffRefused = false
                         refresh()
                     }
                     "discard" -> {
                         MacroRecorder.discard()
                         recordedSteps = emptyList()
                         uiState = UiState.IDLE
+                        namingHandoffRefused = false
                         refresh()
                     }
                 }
                 return
             }
         }
-        for (k in l.keyRects) {
-            if (k.rect.contains(localX, contentY)) {
-                nameText = if (k.ch == '\b') nameText.dropLast(1) else if (nameText.length < NAME_MAX_LEN) nameText + k.ch else nameText
-                invalidate()
+        // round-7/item4 — tapping the name field (re)opens the naming
+        // search: the normal way in (right after "Stop" auto-opens it), and
+        // the recovery path if a handoff was refused (rotate, then tap it).
+        l.nameInputRect?.let { box ->
+            if (box.contains(localX, contentY)) {
+                openNamingSearch()
                 return
             }
         }
@@ -575,5 +611,43 @@ class MacroTabView(
                 return
             }
         }
+    }
+
+    /** round-7/item4 — hands the naming query to the REAL keyboard (see the
+     *  class doc's own "NAMING INPUT IS NOT AN ON-CANVAS MINI KEYBOARD ANY
+     *  MORE"). Seeded with whatever [nameText] already holds, so retrying
+     *  after a refused handoff (or reopening the name field to edit it)
+     *  resumes rather than starting blank. */
+    private fun openNamingSearch() {
+        host.vibrate("key")
+        val handed = host.openKeyboardSearch(KeyboardSearchKind.TEXT, ToolsTabMacro.ID, "Macro name", nameText, this)
+        namingHandoffRefused = !handed
+        invalidate()
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // round-7/item4 — [ToolsHost.KeyboardSearchCallback]: the naming field
+    // hands off to the real keyboard (see [openNamingSearch]); this tab is
+    // invisible but still mounted (and, once the panel closes and reopens,
+    // rebuilt — see [MacroNamingState]) while that runs.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** A keystroke on the real board — applied to the SAME [nameText] the
+     *  in-panel input always used, so "Save" sees exactly what was typed
+     *  the instant the search closes and this tab becomes visible again. */
+    override fun onQueryChanged(query: String) {
+        nameText = query.take(NAME_MAX_LEN)
+        invalidate()
+    }
+
+    /** Enter, or the results row's "Done" chip — the name is FINAL; hand it
+     *  back to [nameText] (already true via [onQueryChanged] on every
+     *  keystroke, but Enter can arrive without a matching query-changed
+     *  round trip in principle, so this is the authoritative write). This
+     *  does NOT save by itself — the user still taps "Save" back on this
+     *  tab, now visible again with the name filled in — "returns to the
+     *  originating tab with ... the field filled", not "saves for you". */
+    override fun onDone(query: String) {
+        nameText = query.take(NAME_MAX_LEN)
     }
 }

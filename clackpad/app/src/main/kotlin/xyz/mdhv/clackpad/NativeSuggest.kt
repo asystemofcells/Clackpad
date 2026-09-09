@@ -30,6 +30,10 @@ object NativeSuggest {
     private const val ASSET = "dict_full_en.txt"
     private const val NL = '\n'.code.toByte()
     private const val CR = '\r'.code.toByte()
+    /** round7/item1 — scripts/build_bigrams.py's own output: `head\tf1 f2 ...`,
+     *  up to 6 space-separated followers per head, strongest first. See
+     *  [ensureBigramsLoaded]/[bigramFollowers]. */
+    private const val BIGRAM_ASSET = "bigrams_en.txt"
 
     @Volatile private var data: ByteArray? = null
     @Volatile private var starts: IntArray? = null
@@ -44,6 +48,15 @@ object NativeSuggest {
     /** Set once a load has been attempted, so a missing/corrupt asset degrades to
      *  "no suggestions" instead of re-reading a megabyte on every keystroke. */
     @Volatile private var attempted = false
+    /** round7/item1 — head -> up to-6 followers, strongest first; the WHOLE
+     *  file loaded into one small Map (~120KB parsed, negligible next to
+     *  [wordsList]) rather than the byte-index scheme above, since the model
+     *  is deliberately capped at ~4000 heads for exactly this reason (see
+     *  scripts/build_bigrams.py's own header). Same lazy-once pattern as
+     *  [data]/[wordsList]: null until [ensureBigramsLoaded] runs, dropped by
+     *  [release]. */
+    @Volatile private var bigrams: Map<String, List<String>>? = null
+    @Volatile private var bigramsAttempted = false
     private val lock = Any()
 
     /** True once the corpus is in memory (i.e. [suggest] can return dictionary hits). */
@@ -83,9 +96,23 @@ object NativeSuggest {
         /** fatFingerFix(w) — non-destructive, prepended if not already
          *  present (:5087-5090). Caller computes it (needs [Autocorrect]). */
         val closest: String? = null,
-        /** True selects the REST-state branch (empty prefix): [promoted]
-         *  (top 2) followed by [REST], deduped, no dictionary scan at all. */
+        /** True selects the REST-state branch (empty prefix): [pairLeads],
+         *  then [bigramLeads], then [promoted] (top 2), then [REST], deduped,
+         *  no dictionary scan at all. */
         val rest: Boolean = false,
+        /** round7/item1 — [bigramFollowers] of the previous word, already
+         *  selected by the caller: GOES BEYOND keyboard.html on purpose (its
+         *  own REST branch, refreshSugg :5081-5086, wires in NEITHER
+         *  VERN_PAIRS nor any bigram signal — [promoted] then [REST] is all
+         *  it ever shows). The whole point of a next-word predictor is
+         *  useless if it only ever fires after dozens of learned repeats, so
+         *  for an empty [prefix] this sits right after [pairLeads] (the
+         *  user's OWN learned phrasing still wins when it exists); for a
+         *  non-empty [prefix], prefix-matching entries here rank above the
+         *  plain frequency scan, same idea as [pairLeads] but one notch
+         *  weaker since this is a fixed corpus prior, not something the
+         *  user actually typed. */
+        val bigramLeads: List<String> = emptyList(),
     )
 
     /**
@@ -141,6 +168,7 @@ object NativeSuggest {
         synchronized(lock) {
             data = null; starts = null; ends = null; count = 0; attempted = false
             wordsList = null
+            bigrams = null; bigramsAttempted = false
         }
     }
 
@@ -175,14 +203,69 @@ object NativeSuggest {
         if (e > s && b[e - 1] == CR) e - 1 else e
 
     /**
+     * round7/item1 — lazily parses [BIGRAM_ASSET] (scripts/build_bigrams.py's
+     * output, ~120KB for ~3650 heads) into one `Map<head, followers>`, same
+     * lazy-once-then-cache shape as [ensureLoaded] above; a missing/corrupt
+     * asset just means [bigramFollowers] always returns empty, same
+     * degrade-gracefully contract as the main dictionary. Blocking (a single
+     * small-file read); background thread only, like everything else here.
+     */
+    private fun ensureBigramsLoaded(ctx: Context): Boolean {
+        if (bigrams != null) return true
+        synchronized(lock) {
+            bigrams?.let { return true }
+            if (bigramsAttempted) return false
+            bigramsAttempted = true
+            return runCatching {
+                val map = LinkedHashMap<String, List<String>>()
+                ctx.applicationContext.assets.open(BIGRAM_ASSET).bufferedReader(Charsets.UTF_8).use { r ->
+                    r.forEachLine { line ->
+                        val tab = line.indexOf('\t')
+                        if (tab <= 0) return@forEachLine
+                        val head = line.substring(0, tab)
+                        val followers = line.substring(tab + 1).split(' ').filter { it.isNotEmpty() }
+                        if (followers.isNotEmpty()) map[head] = followers
+                    }
+                }
+                bigrams = map
+                true
+            }.getOrElse { bigrams = null; false }
+        }
+    }
+
+    /**
+     * round7/item1 — up to [max] followers of [prevWord] from the shipped
+     * bigram model, strongest-first (the file's own order — see
+     * scripts/build_bigrams.py). This is a fixed CORPUS prior, not a
+     * personal signal like [NativeVernacular.pairContinuations]/
+     * [NativeVernacular.pairContinuationsRest] — it is what makes next-word
+     * prediction work on a FRESH INSTALL, before the user has typed enough
+     * for anything to be learned. [prevWord] must already be lower-cased,
+     * letters-only (the caller derives it from the real field text — see
+     * [NativeTypingEngine.candidates]'s own doc for why). Blocking;
+     * background thread only.
+     */
+    fun bigramFollowers(ctx: Context, prevWord: String, max: Int = 6): List<String> {
+        if (prevWord.isEmpty() || max <= 0) return emptyList()
+        if (!ensureBigramsLoaded(ctx)) return emptyList()
+        val followers = bigrams?.get(prevWord) ?: return emptyList()
+        return followers.take(max)
+    }
+
+    /**
      * typing-2/item F — up to [max] candidates for [prefix], assembled in
      * keyboard.html's own order (refreshSugg :5082-5100 / suggestWords
-     * :5306-5344): [Inputs.pairLeads] first, then [Inputs.promoted], then the
+     * :5306-5344), EXTENDED with [Inputs.bigramLeads] (round7/item1 — see
+     * that field's own doc for why this deliberately goes beyond
+     * keyboard.html): [Inputs.pairLeads] first, then [Inputs.promoted], then
+     * [Inputs.userWords], then [Inputs.bigramLeads], then the
      * frequency-ordered base dictionary scan, then a [Inputs.lang2]
      * alternating interleave when present; [Inputs.closest] is prepended
      * last, non-destructively, exactly like refreshSugg's own fat-finger
      * chip. Empty [prefix] returns the REST-state branch when [Inputs.rest]
-     * is set (see [Inputs.rest]'s own doc), else empty.
+     * is set — [Inputs.pairLeads], then [Inputs.bigramLeads], then
+     * [Inputs.promoted], then [REST] (see [Inputs.rest]'s own doc) — else
+     * empty.
      *
      * [matchCase] re-cases base-scan hits against [prefix] AS PASSED IN —
      * item8-d: [prefix] from either native board's own typing state is
@@ -195,6 +278,8 @@ object NativeSuggest {
         if (prefix.isEmpty()) {
             if (!inputs.rest) return emptyList()
             val out = LinkedHashSet<String>()
+            out.addAll(inputs.pairLeads)
+            out.addAll(inputs.bigramLeads)
             out.addAll(inputs.promoted)
             for (r in REST) out.add(r)
             return out.take(max)
@@ -211,6 +296,14 @@ object NativeSuggest {
             base.add(matchCase(prefix, w))
         }
         for (w in inputs.userWords) {
+            if (lead.size + base.size >= max) break
+            if (w.length > lower.length && w.lowercase().startsWith(lower)) offerBase(w)
+        }
+        // round7/item1 — bigram-model completions matching the typed prefix
+        // rank ABOVE the plain frequency scan below (a corpus-backed guess
+        // at what comes after the previous word beats a word that's merely
+        // common in general), but still behind pairLeads/promoted/userWords.
+        for (w in inputs.bigramLeads) {
             if (lead.size + base.size >= max) break
             if (w.length > lower.length && w.lowercase().startsWith(lower)) offerBase(w)
         }

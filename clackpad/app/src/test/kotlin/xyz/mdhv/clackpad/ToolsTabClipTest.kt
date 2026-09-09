@@ -3,6 +3,7 @@ package xyz.mdhv.clackpad
 import android.view.MotionEvent
 import android.view.View
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -204,5 +205,47 @@ class ToolsTabClipTest {
         drag(totalDeltaDu = -1f * ClipFlowMath.PITCH)
         drag(totalDeltaDu = -1f * ClipFlowMath.PITCH)
         assertEquals(start + 3, view.centerIndexForTest())
+    }
+
+    // ── round-7/item3: chips are a vertical column, same width as Back ────
+
+    private fun tap(xDu: Float, yDu: Float) {
+        val t0 = 0L
+        view.dispatchTouchEvent(motionEvent(MotionEvent.ACTION_DOWN, xDu, yDu, t0, t0))
+        view.dispatchTouchEvent(motionEvent(MotionEvent.ACTION_UP, xDu, yDu, t0, t0 + 10))
+    }
+
+    @Test
+    fun `chip column is one left-pinned vertical stack, each chip exactly BACK_W wide`() {
+        // CHIPS_GAP (10du, per the spec) is private to ClipTabView — derived
+        // here from consecutive chip tops instead of hard-coding it twice.
+        val chips = view.chipRectsForTest()
+        assertEquals(ClipFlowMath.CLIP_CATS.size, chips.size)
+        for (rect in chips) {
+            assertEquals(ToolsNavLayout.BACK_MARGIN_LEFT, rect.left, 0.01f)
+            assertEquals(ToolsNavLayout.BACK_W, rect.width(), 0.01f)
+        }
+        assertEquals(0f, chips.first().top, 0.01f)
+        for (i in 1 until chips.size) {
+            val gap = chips[i].top - chips[i - 1].bottom
+            assertEquals(10f, gap, 0.01f)
+        }
+    }
+
+    @Test
+    fun `chip column never overlaps the coverflow rect`() {
+        val chips = view.chipRectsForTest()
+        val flow = view.flowRectForTest()
+        for (rect in chips) {
+            assertTrue("chip $rect must sit strictly left of the flow rect $flow", rect.right <= flow.left)
+        }
+    }
+
+    @Test
+    fun `tapping the third chip filters by that category`() {
+        val chips = view.chipRectsForTest()
+        val third = chips[2]
+        tap(third.centerX(), third.centerY())
+        assertEquals(ClipFlowMath.CLIP_CATS[2].first, view.categoryFilterForTest())
     }
 }

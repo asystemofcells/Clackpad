@@ -209,6 +209,13 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     var inlineCalcOn: Boolean = true; private set
     var listContinueOn: Boolean = true; private set
     var autoIndentOn: Boolean = true; private set
+    // round7/items5-6 — NEW behaviour, no keyboard.html equivalent (see
+    // CasingRules' own doc). Both are independent of [autocorrectOn]: a
+    // user who has turned typo-autocorrect off entirely may still want
+    // "usa"->"USA" and "microsoft"->"Microslop", so each gets its own pref
+    // rather than being folded under autocorrect_on.
+    var fixCasingOn: Boolean = true; private set
+    var microslopOn: Boolean = true; private set
     private var snippets: List<Snippet> = emptyList()
 
     private var currentPkg: String = ""
@@ -220,6 +227,29 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
 
     /** The one [Autocorrect] instance for the IME's lifetime — see the class doc. */
     val autocorrect: Autocorrect = Autocorrect()
+
+    /** round7/item5 — the one [CasingRules] table for the IME's lifetime;
+     *  assets/casing_en.txt is a static bundled asset like [Autocorrect
+     *  .baseWords], so it is read once (lazily, off whichever thread first
+     *  touches a word — always [EngineHost.background] in practice, same as
+     *  every other dictionary-shaped asset this engine owns) and never
+     *  invalidated. `by lazy` defaults to SYNCHRONIZED, which is the only
+     *  reason this is safe to leave un-guarded by [dictLock]. */
+    private val casingRules: CasingRules by lazy {
+        val text = runCatching {
+            ctx.assets.open("casing_en.txt").use { it.readBytes().toString(Charsets.UTF_8) }
+        }.getOrDefault("")
+        CasingRules(CasingRules.parseTable(text))
+    }
+
+    /** round7/item5 — "the previous committed word is itself a casing-table
+     *  entry" (see [CasingRules]' own doc on why THIS is the only context
+     *  signal implemented). Mutated only from [EngineHost.background]
+     *  (single daemon thread — see the class doc's threading contract), so
+     *  it stays in commit order even though [applyCorrection] that actually
+     *  APPLIES a context fix runs later, on the main thread. Reset on
+     *  [onFieldStart]: a new field starts no proper-noun run. */
+    @Volatile private var casingPrevSignal: Boolean = false
 
     /** typing-2 — the one [NativeVernacular] instance for the IME's lifetime,
      *  bound to the SAME `clackpad_prefs` file [doLearnedWords]/
@@ -353,6 +383,10 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         inlineCalcOn = p.getBoolean("inline_calc", true)
         listContinueOn = p.getBoolean("list_continue", true)
         autoIndentOn = p.getBoolean("auto_indent", true)
+        // round7/items5-6 — own prefs, deliberately not gated by
+        // autocorrect_on (see the field declarations' own doc).
+        fixCasingOn = p.getBoolean("fix_casing", true)
+        microslopOn = p.getBoolean("microslop", true)
         snippets = parseSnippets(p.getString("snippets", "") ?: "")
         prefsRef = p
         // applydict-rebuild-every-field — applyPrefs runs on EVERY field
@@ -376,6 +410,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         privateMode = priv
         lastAc = null
         dblSpaceMark = null   // keyboard.html:9828's own field-reset
+        casingPrevSignal = false   // round7/item5 — a new field starts no proper-noun run
         invalidateInFlight()
         // typing-2/item D — vernLang()/setFieldApp/setFieldSensitive
         // (:6733/6739/6941): scoped to NEVER-LEARN, not private mode alone
@@ -667,12 +702,46 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // acObserveBoundary(vw) still calls vernObserve(vw) — keyboard.html
         // ~7156-7157/9381-9383). Only the ATTEMPT is gated below.
         val eligibleForCorrection = autocorrectOn && word.length >= 2 && SIMPLE_LOWER.matches(word)
+        // round7/items5-6 — NEW behaviour, independent of [autocorrectOn]
+        // (own prefs; see the field declarations' own doc). Only the CHEAP
+        // shape gate lives out here (matches [eligibleForCorrection] exactly
+        // — no dictionary/set reads on the calling thread; see the class
+        // doc's threading contract). The never-correct honouring
+        // [Autocorrect.correctionFor] gives typo fixes at its own top is
+        // reproduced below, INSIDE [host.background], once [ensureEngine]
+        // has run (RISK: without it, reverting "USA" once would do nothing
+        // — the chip-revert path adds the ORIGINAL typed text to these exact
+        // sets, see [revertChoice]).
+        val eligibleForCasing = word.length >= 2 && SIMPLE_LOWER.matches(word)
         val myEpoch = epoch
         val expectSuffix = word + breaker
         host.background {
             ensureEngine()
             var fix: String? = null
-            if (eligibleForCorrection) {
+            var kind = FixKind.TYPO
+            val casingBlocked = eligibleForCasing &&
+                (autocorrect.noCorrectWords().contains(word) || autocorrect.sessionNoCorrect.contains(word))
+            val casingOk = eligibleForCasing && !casingBlocked
+            // round7/item6 — Microslop checked first: it has no eligibility
+            // gate at all ("in any casing"), so nothing else should get a
+            // chance to touch "microsoft" first.
+            if (casingOk && microslopOn) {
+                casingRules.microslopFor(word)?.let { fix = it; kind = FixKind.MICROSLOP }
+            }
+            // round7/item5 — casing table, checked BEFORE the typo-fix path
+            // below: a curated acronym/proper noun must never fall through
+            // to edit-distance correction instead (e.g. "claude" is one
+            // adjacent-key edit from the real dictionary word "clause" —
+            // without this ordering, ordinary typo autocorrect would win
+            // and mangle it before this code ever saw it).
+            if (fix == null && casingOk && fixCasingOn) {
+                casingRules.casingFixFor(word, casingPrevSignal)?.let { fix = it; kind = FixKind.CASING }
+            }
+            // Feeds the NEXT word's context check — lexical table membership
+            // only (see [CasingRules]' own doc on why), so this is safe to
+            // compute regardless of whether a fix actually applied above.
+            if (casingOk) casingPrevSignal = casingRules.isCasingEntry(word)
+            if (fix == null && eligibleForCorrection) {
                 fix = runCatching { autocorrect.correctionFor(word) }.getOrNull()
                 if (fix == word) fix = null
             }
@@ -682,9 +751,18 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
                 applyVernPromotion(vern.observe(word))
                 return@background
             }
-            host.main { applyCorrection(myEpoch, word, breaker, expectSuffix, fix) }
+            host.main { applyCorrection(myEpoch, word, breaker, expectSuffix, fix!!, kind) }
         }
     }
+
+    /** round7/items5-6 — which of the three independent replace paths
+     *  produced [applyCorrection]'s `fix`, since each re-cases the result
+     *  differently: TYPO re-derives allCap/leadCap from what the user
+     *  actually typed (existing behaviour); CASING applies the canonical
+     *  text verbatim but ONLY when the typed shape is eligible (see
+     *  [CasingRules.isEligibleShape]) — a deliberately-cased word is left
+     *  alone entirely; MICROSLOP applies verbatim with no shape gate at all. */
+    private enum class FixKind { TYPO, CASING, MICROSLOP }
 
     /**
      * Main thread, item F. Guarded by BOTH [epoch] and a re-read of
@@ -698,7 +776,7 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
      * for the staleness guard and reflects the WHOLE word's case, not just
      * its first character.
      */
-    private fun applyCorrection(myEpoch: Int, word: String, breaker: String, expectSuffix: String, fix: String) {
+    private fun applyCorrection(myEpoch: Int, word: String, breaker: String, expectSuffix: String, fix: String, kind: FixKind = FixKind.TYPO) {
         // Either guard below can decide the correction must NOT be applied
         // (a stale epoch, or the field no longer holding the expected
         // suffix — the user backspaced or the host edited underneath us).
@@ -713,12 +791,28 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         val probe = host.textBeforeCursor(expectSuffix.length)
         if (!probe.equals(expectSuffix, ignoreCase = true)) return
         val orig = probe.substring(0, probe.length - breaker.length)
+        // round7/item5 — "never when they cased it deliberately": this is
+        // the one gate that needs the REAL typed case, so it can only be
+        // checked here, after the re-read above, never back in
+        // [onWordFinalised] (background thread, [word] already lowercased).
+        // A candidate CASING fix that fails this shape check is dropped
+        // entirely — no re-derivation, no partial apply — matching item5's
+        // "keeps the sentence capital" rule: leave a deliberately-cased or
+        // ALL-CAPS word exactly as the user typed it.
+        if (kind == FixKind.CASING && !CasingRules.isEligibleShape(orig)) return
         val allCap = orig.length > 1 && orig == orig.uppercase()
         val leadCap = orig.isNotEmpty() && orig[0].isUpperCase()
-        val out = when {
-            allCap -> fix.uppercase()
-            leadCap -> fix.replaceFirstChar { it.uppercase() }
-            else -> fix
+        val out = when (kind) {
+            // round7/items5-6 — the canonical text IS the desired output
+            // verbatim (e.g. "Wi-Fi", "iPhone", "Microslop"); re-deriving
+            // allCap/leadCap the way a TYPO fix does would corrupt it
+            // ("USA".uppercase() is harmless but "iPhone".uppercase() is not).
+            FixKind.CASING, FixKind.MICROSLOP -> fix
+            FixKind.TYPO -> when {
+                allCap -> fix.uppercase()
+                leadCap -> fix.replaceFirstChar { it.uppercase() }
+                else -> fix
+            }
         }
         // glide-wipes-recovery-ledger — expectSuffix (typo+breaker) is a
         // loss, out+breaker is the corrected keyboard-authored text; see
@@ -1159,9 +1253,20 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         // already applies to a correction attempt.
         val aiOn = (p?.getBoolean("ai_predict", true) ?: true) &&
             prefix.isEmpty() && !privateMode && !neverLearnField
+        // round7/item1 — the previous word for pair/bigram prediction must
+        // come from the REAL field text, not [vern.lastWord]'s own tracked
+        // state: that field only updates on a SURVIVED word boundary
+        // ([NativeVernacular.observe]'s own trackPair path), so it goes
+        // stale the moment autocorrect rewrites the last word or the user
+        // simply moves the caret somewhere it never saw. Read HERE, on
+        // whatever thread called [candidates] (main, per
+        // [EngineHost.textBeforeCursor]'s own "main thread only" contract —
+        // exactly like the [host.main] wrapped [EngineHost.aiPredict] call
+        // below already has to), BEFORE handing off to [host.background].
+        val prevWord = prevWordFromField(host.textBeforeCursor(POST_EDIT_TAIL_READ))
         host.background {
             ensureEngine()
-            val out = runCatching { buildCandidates(prefix.lowercase(), p) }.getOrDefault(emptyList())
+            val out = runCatching { buildCandidates(prefix.lowercase(), p, prevWord) }.getOrDefault(emptyList())
             val cased = recase(out, leadCap)
             // The base list is ALWAYS posted first and immediately — an AI
             // lookup (on-device inference, or a network round trip through
@@ -1200,19 +1305,31 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
     private fun recase(out: List<String>, leadCap: Boolean): List<String> =
         if (leadCap) out.map { it.replaceFirstChar { c -> c.uppercaseChar() } } else out
 
-    private fun buildCandidates(w: String, p: SharedPreferences?): List<String> {
+    private fun buildCandidates(w: String, p: SharedPreferences?, prevWord: String): List<String> {
         if (w.isEmpty()) {
-            // refreshSugg's REST branch (:5081-5086) — the user's own top-2
-            // promoted words lead the fixed starter list, own private/
+            // refreshSugg's REST branch (:5081-5086) EXTENDED (round7/item1
+            // — see NativeSuggest.Inputs.bigramLeads' own doc for why): the
+            // user's own learned phrasing leads, then the shipped bigram
+            // model's guess, then their top-2 promoted words, own private/
             // sensitive gate already applied by the caller before this is
             // even dispatched (item F's own note).
             val own = if (vern.appOff()) emptyList() else vern.promoted().take(2)
-            return NativeSuggest.suggest(ctx, "", 8, NativeSuggest.Inputs(promoted = own, rest = true))
+            val pairLeads = vern.pairContinuationsRest(prevWord)
+            val bigramLeads = NativeSuggest.bigramFollowers(ctx, prevWord)
+            return NativeSuggest.suggest(
+                ctx, "", 8,
+                NativeSuggest.Inputs(pairLeads = pairLeads, bigramLeads = bigramLeads, promoted = own, rest = true),
+            )
         }
         val userWordsList = p?.let { NativeSuggest.userWords(it) } ?: emptyList()
-        // Layer 2 (:5327-5338) — continuations of the word the PREVIOUS
-        // boundary observed (vern.lastWord), top 2, ahead of everything.
-        val pairLeads = vern.pairContinuations(vern.lastWord, w, 2)
+        // Layer 2 (:5327-5338) — continuations of the REAL previous word
+        // (see [candidates]' own doc for why this is [prevWord], not
+        // [vern.lastWord]), top 2, ahead of everything.
+        val pairLeads = vern.pairContinuations(prevWord, w, 2)
+        // round7/item1 — bigram-model followers of [prevWord] that also
+        // match [w]; ranked above the plain frequency scan, below pairLeads/
+        // promoted/userWords (see NativeSuggest.suggest's own doc).
+        val bigramLeads = NativeSuggest.bigramFollowers(ctx, prevWord)
         // vernPromoted() prefix matches (:5311-5317), top 3, next.
         val promotedMatches = if (vern.appOff()) emptyList() else
             vern.promoted().asSequence().filter { it != w && it.startsWith(w) }.take(3).toList()
@@ -1229,8 +1346,27 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
             lang2 = lang2Words,   // typing-4/item B — the second consumer [syncLang2] feeds
             closest = closest,
             rest = false,
+            bigramLeads = bigramLeads,
         )
         return NativeSuggest.suggest(ctx, w, 12, inputs)
+    }
+
+    /**
+     * round7/item1 — the last run of ASCII letters in [before] (real field
+     * text up to the caret), lower-cased: the previous WORD for pair/bigram
+     * prediction, trimming off whatever breaker/space/punctuation sits
+     * between it and the caret (exactly what's there right after a
+     * committed word + space). Empty when there's no letter run at all
+     * (start of a field, or the caret sits right after punctuation/digits
+     * only within the read window).
+     */
+    private fun prevWordFromField(before: String): String {
+        fun isAsciiLetter(c: Char) = c in 'a'..'z' || c in 'A'..'Z'
+        var end = before.length
+        while (end > 0 && !isAsciiLetter(before[end - 1])) end--
+        var start = end
+        while (start > 0 && isAsciiLetter(before[start - 1])) start--
+        return if (end > start) before.substring(start, end).lowercase() else ""
     }
 
     // ─────────────────────────────────────────────────────────────────────

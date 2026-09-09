@@ -68,7 +68,9 @@ object ToolsTabDefine {
  * [NativeDefineSheet] over the keys.
  *
  * It used to open a 36-key a-z0-9 grid drawn INSIDE this panel (the same
- * [ClipFlowMath.CLIP_SEARCH_KEYS] mini keyboard [ClipTabView] still uses),
+ * `ClipFlowMath.CLIP_SEARCH_KEYS` mini keyboard every other tab's own
+ * search/text-entry used before round-7/item4 generalised this same
+ * handoff to CLIP/STICKERS/GIF/TEXT and deleted every one of them),
  * because the IME's own input-view window is not focusable and a real
  * `EditText` here can never be typed into. The owner rejected that shape
  * outright — *"the actual keyboard does not engage in ... the in-keyboard
@@ -694,7 +696,7 @@ internal class DefineContentView(
             // panel closes; the board takes over with the query in the strip
             // band and matching headwords where the trackpad row normally is.
             host.vibrate("key")
-            handoffRefused = !host.openKeyboardSearch("dict")
+            handoffRefused = !host.openKeyboardSearch(KeyboardSearchKind.DICT, ToolsTabDefine.ID, SearchModeMath.placeholder(KeyboardSearchKind.DICT))
             invalidate(); requestLayout()
             return
         }

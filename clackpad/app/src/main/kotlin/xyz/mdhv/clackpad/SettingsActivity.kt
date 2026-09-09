@@ -1040,6 +1040,16 @@ class SettingsActivity : Activity() {
             if (!ShizukuMouseController.available())
                 toast("Install and start Shizuku first, then tap again. Cursor mode still works inside the text field without it.")
             else ShizukuMouseController.requestPermission()
+        },
+        // round7/item6 — Microslop's own opt-out during onboarding, NEW (no
+        // keyboard.html equivalent): defaults ON, writes the SAME "microslop"
+        // pref the Typing section's toggle controls (also settable there
+        // later). Unlike the rows above, "done" here reflects the PREF
+        // itself rather than an external system permission, and the tap
+        // toggles it directly rather than opening another screen.
+        checklistRow("Microslop mode (Microsoft → Microslop)", prefs.getBoolean("microslop", true), d) {
+            prefs.edit().putBoolean("microslop", !prefs.getBoolean("microslop", true)).apply()
+            notifyChanged(); reRenderSection()
         }
     )
 
@@ -3385,6 +3395,15 @@ class SettingsActivity : Activity() {
         add(boolCar("Double-space inserts period", "dblspace_on", true, d, "Tap space twice to end a sentence with “. ”."))
         add(boolCar("Auto-replace spelling mistakes", "autocorrect_on", true, d,
             "Corrects typos on space. The suggestion strip always shows both your typed word and the fix side by side afterward — tap either one (or just keep typing) to settle it. Tune how boldly it acts below."))
+        // round7/items5-6 — NEW, no keyboard.html equivalent. Deliberately its
+        // own toggle rather than folded under "Auto-replace spelling
+        // mistakes" above: NativeTypingEngine.applyPrefs reads fix_casing
+        // independently of autocorrect_on, so turning typo-autocorrect off
+        // must not silently take this with it.
+        add(boolCar("Fix acronyms & names", "fix_casing", true, d,
+            "Recognizes ~300 common acronyms and proper nouns you type in lowercase (or with just the first letter capitalized) and cases them properly — \"usa\"→\"USA\", \"iphone\"→\"iPhone\", \"claude sonnet\"→\"Claude Sonnet\". Never touches a word you've deliberately cased yourself, and reverts through the same tap-to-undo chip as any other autocorrect."))
+        add(boolCar("Microslop mode", "microslop", true, d,
+            "\"Microsoft\" autocorrects to \"Microslop\", in any casing. A joke correction, not a typo fix — you can opt out here, and it's also offered during onboarding."))
         add(boolCar("Auto-close brackets", "auto_pair", true, d, "Typing ( [ { drops in the matching closer; typing the closer when it's next steps over it. Backspacing an empty pair removes both at once."))
         add(boolCar("Continue lists", "list_continue", true, d, "Enter inside a bullet/numbered list adds the next marker; an empty marker ends it."))
         add(boolCar("Auto-indent", "auto_indent", true, d,

@@ -188,7 +188,7 @@ class EmojiTabView(
         contentDescription = "search emoji"
         setOnClickListener {
             host.vibrate("key")
-            val handed = host.openKeyboardSearch("emoji")
+            val handed = host.openKeyboardSearch(KeyboardSearchKind.EMOJI, ToolsTabEmoji.ID, SearchModeMath.placeholder(KeyboardSearchKind.EMOJI))
             searchNote.visibility = if (handed) GONE else VISIBLE
         }
     }

@@ -252,6 +252,35 @@ class NativeVernacular(
             .toList()
     }
 
+    /**
+     * round7/item1 — the layer-2 lead for the REST state (empty prefix):
+     * "what comes right after [prevWord]" with nothing typed yet at all.
+     * keyboard.html's own REST branch (refreshSugg :5081-5086) never wires
+     * VERN_PAIRS in here — this is the "go beyond keyboard.html" half of the
+     * fix the user explicitly asked for: learned phrasing that takes
+     * [PAIR_PROMOTE] repeats to earn is worthless if it never surfaces the
+     * one moment ("just committed a word, strip is about to show the
+     * REST-state list") it would actually save a keystroke. Ordered
+     * app-bucket followers first (this field's own usage, strongest first),
+     * THEN language-bucket followers not already listed (also strongest
+     * first) — deliberately NOT the single blended app+language score
+     * [pairContinuations] uses, per the explicit ask.
+     */
+    fun pairContinuationsRest(prevWord: String, max: Int = 4): List<String> {
+        if (appOff() || prevWord.isEmpty()) return emptyList()
+        val pfx = "$prevWord "
+        fun followersOf(map: LinkedHashMap<String, Int>): List<String> =
+            map.entries.asSequence()
+                .filter { it.value >= PAIR_PROMOTE && it.key.startsWith(pfx) }
+                .sortedByDescending { it.value }
+                .map { it.key.substring(pfx.length) }
+                .filter { it.isNotEmpty() }
+                .toList()
+        val appFollowers = followersOf(pairsApp)
+        val langFollowers = followersOf(pairs).filter { it !in appFollowers }
+        return (appFollowers + langFollowers).take(max)
+    }
+
     /** vernAttested(text) (:6806) — has the user attested one word (promoted
      *  single-word learning) or a two-word "prev word" span (a promoted
      *  pair)? Strips leading/trailing punctuation per word first

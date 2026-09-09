@@ -1,5 +1,6 @@
 package xyz.mdhv.clackpad
 
+import android.content.SharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -197,6 +198,104 @@ class NativeTypingEngineTest {
         host.field.append("hello ")
         engine.onWordFinalised("hello", " ")
         assertEquals(listOf("hello"), host.speaks)
+    }
+
+    // ── round7/items5-6 — acronym/proper-noun casing + Microslop (NEW, no
+    // keyboard.html equivalent). autocorrect_on is forced OFF in every test
+    // below that isn't specifically about it, per the design's own "casing
+    // runs independently of autocorrect_on" requirement — this also makes
+    // these tests independent of whatever the real bundled dictionary does
+    // or doesn't contain, matching this file's own header note that TYPO-map
+    // cases don't depend on the corpus loading, only here for a different
+    // reason (the typo path is skipped entirely, not merely short-circuited).
+
+    private fun prefsOff(name: String, vararg keys: String): SharedPreferences {
+        val p = RuntimeEnvironment.getApplication().getSharedPreferences(name, 0)
+        val e = p.edit().putBoolean("autocorrect_on", false)
+        for (k in keys) e.putBoolean(k, false)
+        e.apply()
+        return p
+    }
+
+    @Test
+    fun `usa commits as USA through the same replace path as a typo fix`() {
+        engine.applyPrefs(prefsOff("r7_usa"))
+        host.field.append("usa ")
+        engine.onWordFinalised("usa", " ")
+        assertEquals("USA ", host.field.toString())
+        assertEquals(NativeKeyboardView.PendingChoice("usa", "USA"), engine.pendingChoice)
+        assertEquals("autocorrect", host.feedbacks.last())
+    }
+
+    @Test
+    fun `microsoft commits as Microslop`() {
+        engine.applyPrefs(prefsOff("r7_microslop"))
+        host.field.append("microsoft ")
+        engine.onWordFinalised("microsoft", " ")
+        assertEquals("Microslop ", host.field.toString())
+        assertEquals(NativeKeyboardView.PendingChoice("microsoft", "Microslop"), engine.pendingChoice)
+    }
+
+    @Test
+    fun `backspace right after a casing fix reverts via the same fast path as a typo`() {
+        engine.applyPrefs(prefsOff("r7_backspace"))
+        host.field.append("usa ")
+        engine.onWordFinalised("usa", " ")
+        val handled = engine.onBackspaceIntercept()
+        assertTrue(handled)
+        assertEquals("usa ", host.field.toString())
+        assertTrue("reverting must feed the SAME never-correct set a typo revert does",
+            engine.autocorrect.sessionNoCorrect.contains("usa"))
+    }
+
+    @Test
+    fun `fix_casing off leaves acronyms untouched`() {
+        engine.applyPrefs(prefsOff("r7_casing_off", "fix_casing"))
+        host.field.append("usa ")
+        engine.onWordFinalised("usa", " ")
+        assertTrue(host.appliedOps.isEmpty())
+        assertEquals("usa ", host.field.toString())
+    }
+
+    @Test
+    fun `microslop off leaves Microsoft untouched`() {
+        engine.applyPrefs(prefsOff("r7_microslop_off", "microslop"))
+        host.field.append("microsoft ")
+        engine.onWordFinalised("microsoft", " ")
+        assertTrue(host.appliedOps.isEmpty())
+        assertEquals("microsoft ", host.field.toString())
+    }
+
+    @Test
+    fun `a fable stays lowercase - context entry with no preceding signal`() {
+        engine.applyPrefs(prefsOff("r7_a_fable"))
+        host.field.append("a ")
+        engine.onWordFinalised("a", " ")
+        host.field.append("fable ")
+        engine.onWordFinalised("fable", " ")
+        assertTrue(host.appliedOps.isEmpty())
+        assertEquals("a fable ", host.field.toString())
+    }
+
+    @Test
+    fun `claude sonnet - context entry rides the preceding always entry`() {
+        engine.applyPrefs(prefsOff("r7_claude_sonnet"))
+        host.field.append("claude ")
+        engine.onWordFinalised("claude", " ")
+        host.field.append("sonnet ")
+        engine.onWordFinalised("sonnet", " ")
+        assertEquals("Claude Sonnet ", host.field.toString())
+    }
+
+    @Test
+    fun `deliberately cased acronym is left exactly as typed`() {
+        // "UsA" is neither all-lowercase nor lead-cap-only — item5's own
+        // "never when they cased it deliberately" gate.
+        engine.applyPrefs(prefsOff("r7_deliberate"))
+        host.field.append("UsA ")
+        engine.onWordFinalised("usa", " ")
+        assertTrue(host.appliedOps.isEmpty())
+        assertEquals("UsA ", host.field.toString())
     }
 
     // ── RISK 6 — staleness guards ────────────────────────────────────────
@@ -534,6 +633,19 @@ class NativeTypingEngineTest {
         var result: List<String>? = null
         engine.candidates("", leadCap = false) { result = it }
         assertEquals("zibblequonk", result?.first())
+    }
+
+    @Test
+    fun `the REST-state list leads with a bigram follower of the REAL field text, not vern lastWord`() {
+        // vern.lastWord is deliberately left "" (onWordFinalised never
+        // called) — the previous word must still come from host.field via
+        // textBeforeCursor (round7/item1), so this proves the fix, not just
+        // the shipped-model content NativeSuggestTest already covers.
+        host.field.append("thank ")
+        assertEquals("", engine.vern.lastWord)
+        var result: List<String>? = null
+        engine.candidates("", leadCap = false) { result = it }
+        assertEquals("you", result?.first())
     }
 
     // ── 5a — AI next-word augmentation (EngineHost.aiPredict) ───────────────

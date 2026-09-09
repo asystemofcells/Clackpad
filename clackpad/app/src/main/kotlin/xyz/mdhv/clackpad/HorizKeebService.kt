@@ -3962,11 +3962,23 @@ class HorizKeebService : InputMethodService() {
         override fun setDictLang(v: String) { doSetDictLang(v) }
         override fun dictLang(): String = doDictLang()
 
-        // round-5/item1 — the Emoji tab's 🔍 and the Dictionary tab's search
-        // box hand their query to the REAL keyboard through here. Synchronous
-        // (not post()ed) because the caller needs the answer NOW to decide
-        // whether to show its own "can't search here" note.
-        override fun openKeyboardSearch(kind: String): Boolean = doOpenKeyboardSearch(kind)
+        // round-5/item1 (generalised round-7/item4) — the Emoji tab's 🔍, the
+        // Dictionary tab's search box, and now Clip/Stickers/GIF's own 🔍 and
+        // Macro/the sticker editor's text fields all hand their query to the
+        // REAL keyboard through here. Synchronous (not post()ed) because the
+        // caller needs the answer NOW to decide whether to show its own
+        // "can't search here" note.
+        override fun openKeyboardSearch(
+            kind: KeyboardSearchKind,
+            tabId: String,
+            placeholder: String,
+            initialQuery: String,
+            callback: ToolsHost.KeyboardSearchCallback?,
+        ): Boolean = doOpenKeyboardSearch(kind, tabId, placeholder, initialQuery, callback)
+
+        override fun setKeyboardSearchResults(labels: List<String>, thumbs: List<android.graphics.drawable.Drawable?>) {
+            doSetKeyboardSearchResults(labels, thumbs)
+        }
 
         override fun lastLang2(): String = doLastLang2()
         override fun setLang2(v: String) { doSetLang2(v) }
@@ -5645,6 +5657,19 @@ class HorizKeebService : InputMethodService() {
      *  how much work is worth doing per keystroke, not about how much fits. */
     private val searchMaxResults = 24
 
+    /** round-7/item4 — the one and only label [KeyboardSearchKind.TEXT]'s
+     *  results row ever shows. */
+    private val textDoneLabel = "Done ✓"
+
+    /** round-7/item4 — the tab-supplied callback for whichever of
+     *  [KeyboardSearchKind.CLIP]/[KeyboardSearchKind.STICKERS]/
+     *  [KeyboardSearchKind.GIF]/[KeyboardSearchKind.TEXT] is currently
+     *  searching; null for [KeyboardSearchKind.EMOJI]/[KeyboardSearchKind.DICT]
+     *  (host-owned, see [doSearchQuery]) and whenever nothing is searching.
+     *  Cleared by [closeKeyboardSearch] alongside the board's own state, so
+     *  it can never outlive the search it belongs to. */
+    private var activeSearchCallback: ToolsHost.KeyboardSearchCallback? = null
+
     /**
      * [ToolsHost.openKeyboardSearch]'s body. Closes whatever panel/sheet is
      * covering the board and puts the PORTRAIT keyboard into query mode.
@@ -5656,17 +5681,28 @@ class HorizKeebService : InputMethodService() {
      * calling tab shows its own note; see [ToolsHost.openKeyboardSearch]'s
      * doc and this task's report.
      */
-    private fun doOpenKeyboardSearch(kind: String): Boolean {
-        val k = when (kind) {
-            "emoji" -> KeyboardSearchKind.EMOJI
-            "dict" -> KeyboardSearchKind.DICT
-            else -> return false
-        }
+    private fun doOpenKeyboardSearch(
+        kind: KeyboardSearchKind,
+        tabId: String,
+        placeholder: String,
+        initialQuery: String,
+        callback: ToolsHost.KeyboardSearchCallback?,
+    ): Boolean {
         if (isLandscape()) return false
         val v = nativeView ?: return false
         closeDefineSheet()
         toolsPanel?.close()
-        v.openSearch(k)
+        // round-7/item4 — CLIP/STICKERS/GIF/TEXT keep their search in the
+        // tab; EMOJI/DICT leave this null (doSearchQuery/doSearchResultTap
+        // run their own logic for those two and never consult it).
+        activeSearchCallback = if (kind == KeyboardSearchKind.EMOJI || kind == KeyboardSearchKind.DICT) null else callback
+        v.openSearch(kind, placeholder, initialQuery)
+        // round-7/item4 — TEXT's results row is always the SAME single
+        // "Done" chip, regardless of which tab opened it (the Macro tab's
+        // naming field, the sticker editor's caption) — pushed once here,
+        // centrally, rather than asking every TEXT-owning tab to remember
+        // to push it themselves.
+        if (kind == KeyboardSearchKind.TEXT) v.setSearchResults(listOf(textDoneLabel))
         return true
     }
 
@@ -5675,7 +5711,22 @@ class HorizKeebService : InputMethodService() {
      *  serves, for the same reason. */
     private fun closeKeyboardSearch() {
         searchGen++
+        activeSearchCallback = null
         nativeView?.closeSearch()
+    }
+
+    /** round-7/item4 — [ToolsHost.setKeyboardSearchResults]'s body: hand the
+     *  tab's own match list straight to the board. The board itself is the
+     *  ONLY staleness guard needed (`setSearchResults` no-ops once query mode
+     *  has ended — see that method) — a late GIF-online response landing
+     *  after the user moved to a DIFFERENT tab's search is still describing
+     *  something the board is no longer showing, so painting it would be
+     *  wrong regardless of which search it was; nothing here can tell "my
+     *  search closed" from "a different search is now open" more cheaply
+     *  than the board already does by simply refusing anything once
+     *  `searchKind` no longer matches what asked. */
+    private fun doSetKeyboardSearchResults(labels: List<String>, thumbs: List<android.graphics.drawable.Drawable?>) {
+        nativeView?.setSearchResults(labels, thumbs)
     }
 
     /** Leave query mode AND restore the tools panel it displaced — the
@@ -5707,6 +5758,18 @@ class HorizKeebService : InputMethodService() {
      * cached `defs/<letter>.txt` shard for the whole list.
      */
     private fun doSearchQuery(kind: KeyboardSearchKind, query: String) {
+        // round-7/item4 — CLIP/STICKERS/GIF/TEXT run their OWN search (the
+        // tab's own loaders/state, not an on-device corpus this host knows
+        // how to read) — just relay to whichever tab is currently searching
+        // and stop; unlike EMOJI/DICT below, an EMPTY query is a real query
+        // here too ("browse everything" / "the field starts empty"), not a
+        // reason to blank the row.
+        if (kind == KeyboardSearchKind.CLIP || kind == KeyboardSearchKind.STICKERS ||
+            kind == KeyboardSearchKind.GIF || kind == KeyboardSearchKind.TEXT
+        ) {
+            activeSearchCallback?.onQueryChanged(query)
+            return
+        }
         val gen = ++searchGen
         val q = query.trim()
         if (q.isEmpty()) { nativeView?.setSearchResults(emptyList()); return }
@@ -5717,6 +5780,7 @@ class HorizKeebService : InputMethodService() {
                         EmojiCatalog.filterSupported(android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), EmojiCatalog.search(q))
                     }.getOrDefault(emptyList())
                     KeyboardSearchKind.DICT -> runCatching { dictHeadwords(q) }.getOrDefault(emptyList())
+                    else -> emptyList() // unreachable — handled above
                 }.take(searchMaxResults)
                 handler.post { if (gen == searchGen) nativeView?.setSearchResults(hits) }
             }
@@ -5746,6 +5810,18 @@ class HorizKeebService : InputMethodService() {
      * query for each would be absurd); a headword opens [NativeDefineSheet]
      * over the keys, which is where a definition belongs — the sheet's own ✕
      * puts the still-open search back on screen underneath it.
+     *
+     * round-7/item4 — CLIP/STICKERS/GIF/TEXT hand the tap straight to the
+     * tab that opened the search (its own loaders/paste-or-send path is the
+     * ONLY place that action lives — see [ToolsHost.KeyboardSearchCallback]'s
+     * own doc) and then EXIT: unlike EMOJI, these four are one-shot picks
+     * that already closed the panel entirely when tapped from the tab's own
+     * grid, and this puts the board back exactly where that left it. [value]
+     * is resolved back to an index by simple identity against the board's
+     * own last-pushed list — the same list [ToolsHost.setKeyboardSearchResults]
+     * built, so the index a tap reports is the one a duplicate-free tab
+     * (every real one: unique clip ids/sticker names/GIF names, and TEXT
+     * only ever pushes its one "Done" chip) always tapped.
      */
     private fun doSearchResultTap(kind: KeyboardSearchKind, value: String) {
         when (kind) {
@@ -5761,20 +5837,39 @@ class HorizKeebService : InputMethodService() {
                 runCatching { EmojiCatalog.recordRecent(this, value, currentPrivateMode) }
             }
             KeyboardSearchKind.DICT -> doOpenDefineSheet(value, similar = false)
+            KeyboardSearchKind.CLIP, KeyboardSearchKind.STICKERS, KeyboardSearchKind.GIF -> {
+                val index = nativeView?.searchResults()?.indexOf(value) ?: -1
+                activeSearchCallback?.onResultTap(index)
+                exitSearchToPanel()
+            }
+            KeyboardSearchKind.TEXT -> {
+                // TEXT's results row is a single "Done" chip — the tap IS
+                // "done", with the live buffer (not the chip's own "Done ✓"
+                // label) as the text handed back.
+                activeSearchCallback?.onDone(nativeView?.searchQuery().orEmpty())
+                exitSearchToPanel()
+            }
         }
     }
 
     /** Enter. Emoji inserts the top hit (the row is already ordered by how
      *  well it matched); the dictionary defines the top headword, falling
      *  back to the raw query so a word the prefix scan missed is still
-     *  looked up rather than silently ignored. */
+     *  looked up rather than silently ignored. round-7/item4's four kinds:
+     *  CLIP/STICKERS/GIF pick the top hit exactly like EMOJI (Enter as a
+     *  shortcut for "the best match"); TEXT is always Done. */
     private fun doSearchSubmit(kind: KeyboardSearchKind, query: String) {
         val top = nativeView?.searchResults()?.firstOrNull()
         when (kind) {
-            KeyboardSearchKind.EMOJI -> top?.let { doSearchResultTap(kind, it) }
+            KeyboardSearchKind.EMOJI, KeyboardSearchKind.CLIP, KeyboardSearchKind.STICKERS, KeyboardSearchKind.GIF ->
+                top?.let { doSearchResultTap(kind, it) }
             KeyboardSearchKind.DICT -> {
                 val word = top ?: query.trim()
                 if (word.isNotEmpty()) doOpenDefineSheet(word, similar = false)
+            }
+            KeyboardSearchKind.TEXT -> {
+                activeSearchCallback?.onDone(query)
+                exitSearchToPanel()
             }
         }
     }

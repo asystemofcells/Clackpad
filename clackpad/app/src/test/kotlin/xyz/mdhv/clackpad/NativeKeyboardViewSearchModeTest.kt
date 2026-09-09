@@ -428,6 +428,75 @@ class NativeKeyboardViewSearchModeTest {
         }
     }
 
+    // ─────────────────────────────────────────────────────────────────────
+    // round-7/item4 — CLIP/STICKERS/GIF/TEXT generalise the same mechanism.
+    // The board neither knows nor cares which of these is active beyond
+    // [KeyboardSearchKind] itself — see [SearchModeMath]'s own doc — so
+    // these tests pin exactly what's NEW: a caller-supplied placeholder/
+    // seed, image-cell results (with and without a thumbnail), and that all
+    // six kinds draw without throwing.
+    // ─────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `openSearch takes a caller-supplied placeholder and seed, unlike EMOJI-DICT's shared defaults`() {
+        val (view, listener) = buildView()
+        view.openSearch(KeyboardSearchKind.CLIP, placeholder = "Search clips", seed = "hello")
+
+        assertEquals("hello", view.searchQuery())
+        assertEquals(listOf(KeyboardSearchKind.CLIP to "hello"), listener.queries)
+    }
+
+    @Test
+    fun `TEXT seeds from whatever the tab already held, so a reopen resumes`() {
+        val (view, listener) = buildView()
+        view.openSearch(KeyboardSearchKind.TEXT, placeholder = "Macro name", seed = "my ma")
+        typeQuery(view, "cro")
+
+        assertEquals("my macro", view.searchQuery())
+        assertEquals(
+            listOf("my ma", "my mac", "my macr", "my macro").map { KeyboardSearchKind.TEXT to it },
+            listener.queries,
+        )
+    }
+
+    @Test
+    fun `an image-cell result with a thumbnail draws without throwing`() {
+        val (view, _) = buildView()
+        view.openSearch(KeyboardSearchKind.STICKERS)
+        val thumb = android.graphics.drawable.ColorDrawable(android.graphics.Color.RED)
+        view.setSearchResults(listOf("cat.png", "dog.png"), listOf(thumb, null))
+
+        val rects = view.searchResultRectsForTest()
+        assertEquals(2, rects.size)
+        drawOnce(view)
+    }
+
+    @Test
+    fun `an image-cell result with no thumbnail falls back to its label, never a blank cell`() {
+        val (view, listener) = buildView()
+        view.openSearch(KeyboardSearchKind.GIF)
+        view.setSearchResults(listOf("funny.gif"))
+
+        tapRect(view, view.searchResultRectsForTest()[0])
+
+        assertEquals(listOf(KeyboardSearchKind.GIF to "funny.gif"), listener.resultTaps)
+    }
+
+    @Test
+    fun `all six query kinds draw without throwing, empty and populated`() {
+        val (view, _) = buildView()
+        for (kind in KeyboardSearchKind.values()) {
+            view.openSearch(kind)
+            drawOnce(view)
+            typeQuery(view, "ca")
+            drawOnce(view)
+            val thumb = android.graphics.drawable.ColorDrawable(android.graphics.Color.BLUE)
+            view.setSearchResults(listOf("one", "two"), listOf(thumb, null))
+            drawOnce(view)
+            view.closeSearch()
+        }
+    }
+
     private fun drawOnce(view: View) {
         val bmp = android.graphics.Bitmap.createBitmap(
             view.measuredWidth.coerceAtLeast(1), view.measuredHeight.coerceAtLeast(1),

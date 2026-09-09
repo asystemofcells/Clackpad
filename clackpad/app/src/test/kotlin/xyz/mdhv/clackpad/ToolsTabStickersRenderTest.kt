@@ -264,19 +264,19 @@ class ToolsTabStickersRenderTest {
     }
 
     /**
-     * sticker-search-edittext-unusable — renders the tab with search OPENED
-     * and a query already typed through [StickerTabView.tapSearchKeyForTest]
-     * (the real [StickerMiniKeysView] tap path, not a shortcut into
-     * [StickerTabState] directly), so the fix (a non-editable readout plus a
-     * canvas-drawn mini keyboard, replacing the old unreachable `EditText`)
-     * is visible in a rendered frame, not just asserted by
-     * [ToolsTabStickersTest]. Same `panel.measure/layout` — mutate via
-     * `getChildAt(0)` — `panel.measure/layout` again shape
-     * [ToolsTabGifRenderTest]'s own search-state renders already use, since
-     * opening search changes which children are `VISIBLE`.
+     * round-7/item4 — renders the tab with a query already narrowed through
+     * [StickerTabView.onQueryChanged], the exact [ToolsHost.KeyboardSearchCallback]
+     * method the REAL keyboard now calls (see [StickerTabView]'s own class
+     * doc) rather than the deleted in-panel mini keyboard. There is no more
+     * in-panel search block to render OVER the grid — the grid simply
+     * occupies the tab's full body, as it does with no query at all — so
+     * this only pins that a narrowed grid still renders (a matching tile
+     * sits inside the tab body) and produces a frame for visual review, not
+     * the now-inapplicable "does the search block push the grid down"
+     * geometry the old mini-keyboard version needed.
      */
     @Test
-    fun `render the sticker tab grid with search open`() {
+    fun `render the sticker tab grid narrowed by a keyboard search query`() {
         Assume.assumeTrue(System.getProperty("skinparity") != null)
 
         val outDir = File(OUTPUT_DIR)
@@ -302,8 +302,7 @@ class ToolsTabStickersRenderTest {
             panel.layout(0, 0, g.kbw, g.kbh)
 
             val stickerView = panel.getChildAt(0) as StickerTabView
-            stickerView.tapSearchToggleForTest()
-            for (ch in "cat") stickerView.tapSearchKeyForTest(ch)
+            stickerView.onQueryChanged("cat")
 
             panel.measure(
                 android.view.View.MeasureSpec.makeMeasureSpec(g.kbw, android.view.View.MeasureSpec.EXACTLY),
@@ -320,26 +319,12 @@ class ToolsTabStickersRenderTest {
                 bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
 
-            // sticker-search-pushes-results-off-screen — SECOND iteration
-            // (see [StickerTabView]'s own init doc for the full history: a
-            // stack-above squeeze, then a cover-from-above overlay, neither
-            // of which left a full tile row visible while searching). The
-            // fix lays the search block IN-FLOW so it pushes the grid down
-            // instead of covering it — asserted here geometrically (a tile
-            // row rect sits fully below the search block AND fully inside
-            // the tab's own body), not just by eyeballing the PNG above.
-            assertTrue("expected the search block to be open/measured", stickerView.searchBlockRectForTest() != null)
-            val searchRect = stickerView.searchBlockRectForTest()!!
             val tileRect = stickerView.firstStickerTileRectForTest()
             assertTrue("expected a visible sticker tile while searching \"cat\"", tileRect != null)
             val bodyBounds = android.graphics.RectF(0f, 0f, stickerView.width.toFloat(), stickerView.height.toFloat())
             assertTrue(
-                "expected the tile row ($tileRect) to sit fully below the search block ($searchRect)",
-                tileRect!!.top >= searchRect.bottom,
-            )
-            assertTrue(
                 "expected the tile row ($tileRect) to lie fully inside the tab body ($bodyBounds)",
-                bodyBounds.contains(tileRect),
+                bodyBounds.contains(tileRect!!),
             )
         } finally {
             NativeToolsPanel.unregisterTab(ToolsTabStickers.ID)

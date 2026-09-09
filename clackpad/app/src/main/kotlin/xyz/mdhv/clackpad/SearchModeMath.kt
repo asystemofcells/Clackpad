@@ -1,17 +1,27 @@
 package xyz.mdhv.clackpad
 
 /**
- * ROUND 5 / item 1 — WHICH IN-KEYBOARD QUERY THE BOARD IS CAPTURING FOR.
+ * ROUND 5 / item 1 (extended ROUND 7 / item 4) — WHICH IN-KEYBOARD QUERY THE
+ * BOARD IS CAPTURING FOR.
  *
- * The real keyboard has exactly two query modes, and this is the whole
- * vocabulary of them: the emoji picker's search and the in-keyboard
- * dictionary. Both behave identically as far as [NativeKeyboardView] is
- * concerned (every key routes into a query buffer instead of the field, the
- * strip band shows the query, the trackpad-row band shows the results); the
- * ONLY differences are what a result looks like and what tapping one does,
- * and both of those are decided by the host, not by the board.
+ * Every kind behaves identically as far as [NativeKeyboardView] is concerned
+ * (every key routes into a query buffer instead of the field, the strip band
+ * shows the query, the trackpad-row band shows the results); the ONLY
+ * differences are what a result looks like and what tapping one does, and
+ * both of those are decided by the host/tab, not by the board.
+ *
+ * [EMOJI] and [DICT] are fully HOST-owned (see [ToolsHost.openKeyboardSearch]
+ * — the host itself runs the search and applies the result). [CLIP],
+ * [STICKERS], [GIF] and [TEXT] are round-7/item4's own addition: these keep
+ * their existing data/loaders in the TAB that opened them (the clip
+ * coverflow, the sticker grid, the GIF masonry, a plain text field), so the
+ * host does no more than relay the board's events to a
+ * [ToolsHost.KeyboardSearchCallback] the tab hands over when it calls
+ * [ToolsHost.openKeyboardSearch] — see that method's own doc for the split.
+ * [TEXT] is the generic "type into this field" kind used by more than one
+ * tab (the Macro tab's naming field, the sticker editor's caption field).
  */
-enum class KeyboardSearchKind { EMOJI, DICT }
+enum class KeyboardSearchKind { EMOJI, DICT, CLIP, STICKERS, GIF, TEXT }
 
 /**
  * ROUND 5 / item 1 — the pure arithmetic behind the in-keyboard query mode,
@@ -57,17 +67,33 @@ object SearchModeMath {
     fun placeholder(kind: KeyboardSearchKind): String = when (kind) {
         KeyboardSearchKind.EMOJI -> "Search emoji"
         KeyboardSearchKind.DICT -> "Look up a word"
+        KeyboardSearchKind.CLIP -> "Search clips"
+        KeyboardSearchKind.STICKERS -> "Search stickers"
+        KeyboardSearchKind.GIF -> "Search GIFs"
+        KeyboardSearchKind.TEXT -> "Type"
     }
 
-    /** The line drawn in the results band before anything has been typed. */
+    /** The line drawn in the results band before anything has been typed.
+     *  Never actually shown for [KeyboardSearchKind.TEXT] (its results list
+     *  always holds at least the "Done" chip — see [NativeKeyboardView]'s own
+     *  `drawSearchResults`), but a real branch is kept here anyway so this
+     *  `when` stays exhaustive without an `else`. */
     fun emptyHint(kind: KeyboardSearchKind, query: String): String = when {
         query.isBlank() -> when (kind) {
             KeyboardSearchKind.EMOJI -> "Type to search emoji"
             KeyboardSearchKind.DICT -> "Type a word to look it up"
+            KeyboardSearchKind.CLIP -> "Type to search your clips"
+            KeyboardSearchKind.STICKERS -> "Type to search stickers"
+            KeyboardSearchKind.GIF -> "Type to search GIFs"
+            KeyboardSearchKind.TEXT -> ""
         }
         else -> when (kind) {
             KeyboardSearchKind.EMOJI -> "No matching emoji"
             KeyboardSearchKind.DICT -> "No matching words"
+            KeyboardSearchKind.CLIP -> "No clips match \"$query\""
+            KeyboardSearchKind.STICKERS -> "No matching stickers"
+            KeyboardSearchKind.GIF -> "No matching GIFs"
+            KeyboardSearchKind.TEXT -> ""
         }
     }
 

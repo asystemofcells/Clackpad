@@ -181,4 +181,47 @@ class NativeTrackpadBloomModeTest {
         assertEquals(1f, pad.scaleX, 0f)
         assertEquals(1f, pad.scaleY, 0f)
     }
+
+    /**
+     * R7-2 — [NativeTrackpad.bloomMaskRadiusPx]/[bloomSpacingPx] at a known
+     * geometry, pinned as plain arithmetic rather than a bitmap render (the
+     * dot-grid pixels themselves are still covered by
+     * [NativeTrackpadRenderTest]'s `pad_bloom_keyboard_engaged`/
+     * `pad_bloom_pad_engaged` skin-parity screenshots, which need the
+     * `-Dskinparity` flag and a Chromium reference render to mean anything;
+     * this test needs neither, so it runs in the normal suite unconditionally).
+     *
+     * The two scopes deliberately use DIFFERENT radius math — see
+     * [NativeTrackpad.bloomMaskRadiusPx]'s own doc for the full derivation —
+     * so this pins both, at the same 120x120 square [layOut] already uses
+     * for every other test in this file, rather than re-deriving the numbers
+     * inline here.
+     */
+    @Test
+    fun `bloom mask radius and dot pitch match the two pad_bloom scopes`() {
+        val pad = newTrackpad { p -> p.edit().putString("port_cursor", "pad").apply() }
+        val density = pad.resources.displayMetrics.density
+
+        // 'pad' (gridlined) — shape-local: CSS's default (no explicit size
+        // keyword) "farthest-corner" sizing, i.e. the distance from a
+        // centred gradient origin to an actual CORNER of the (square) box —
+        // hypot(w/2,h/2) — not half the box's side (a circle's distance to
+        // a SIDE MIDPOINT, the pre-fix bug this pins against regressing).
+        val expected120 = kotlin.math.hypot(60.0, 60.0).toFloat() * density
+        assertEquals(expected120, pad.bloomMaskRadiusPx(120f, 120f, gridlined = true), 0.01f)
+        // 'keyboard' (plain) — the 1000dp whole-keyboard stand-in (see
+        // bloomMaskRadiusPx's own doc), utterly independent of the shape's
+        // own 120x120 size — that independence IS the fix (the pre-fix
+        // bug tied this to the shape's own tiny box instead).
+        assertEquals(1000f * density, pad.bloomMaskRadiusPx(120f, 120f, gridlined = false), 0.01f)
+        // A bigger shape must not change the 'keyboard' radius at all, but
+        // DOES scale the 'pad' radius (still shape-local).
+        assertEquals(1000f * density, pad.bloomMaskRadiusPx(400f, 400f, gridlined = false), 0.01f)
+        val expected400 = kotlin.math.hypot(200.0, 200.0).toFloat() * density
+        assertEquals(expected400, pad.bloomMaskRadiusPx(400f, 400f, gridlined = true), 0.01f)
+
+        // Dot pitch — CSS's 9px (gridlined) vs 15px (plain) `background-size`.
+        assertEquals(9f * density, pad.bloomSpacingPx(gridlined = true), 0.01f)
+        assertEquals(15f * density, pad.bloomSpacingPx(gridlined = false), 0.01f)
+    }
 }

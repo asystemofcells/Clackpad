@@ -82,8 +82,14 @@ class ToolsTabEmojiTest {
         override fun setFloatPreset(i: Int) {}
         override fun setOneHand(mult: Int, side: String) {}
         override fun setDictLang(v: String) {}
-        override fun openKeyboardSearch(kind: String): Boolean {
-            searchRequests += kind
+        override fun openKeyboardSearch(
+            kind: KeyboardSearchKind,
+            tabId: String,
+            placeholder: String,
+            initialQuery: String,
+            callback: ToolsHost.KeyboardSearchCallback?,
+        ): Boolean {
+            searchRequests += kind.name.lowercase()
             return acceptSearch
         }
         override fun lastLang2(): String = ""

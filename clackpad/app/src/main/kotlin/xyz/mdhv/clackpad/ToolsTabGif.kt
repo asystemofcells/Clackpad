@@ -42,11 +42,23 @@ import org.json.JSONArray
  * `onFav:on=>{gifFavOnly=on;buildGrid();}` — the icon glyph and its filter
  * are simply named differently, and this view keeps that exact mismatch
  * rather than "fixing" a filter the JS doesn't actually offer), the search
- * box + its on-panel mini keyboard (there is no way to summon a REAL
- * Android soft keyboard from inside the IME's own window — see
- * [ClipTabView]'s class doc for the full reasoning this file follows
- * verbatim), and the horizontal masonry of GIF cells
- * ([GifMasonryMath]).
+ * box, and the horizontal masonry of GIF cells ([GifMasonryMath]).
+ *
+ * SEARCH IS NOT AN ON-CANVAS MINI KEYBOARD ANY MORE (round-7/item4). It used
+ * to be: a canvas-drawn a-z0-9 mini keyboard under the search box, because
+ * the IME's own input-view window is not focusable and a real `EditText`
+ * here can never be typed into (see [ClipTabView]'s class doc for the full
+ * reasoning this file used to follow verbatim). The 🔍 rail icon now HANDS
+ * THE SEARCH OVER: [ToolsHost.openKeyboardSearch] closes this panel and
+ * puts the real board into query mode, matching-GIF thumbnails land where
+ * the trackpad row normally is, and this tab hands over
+ * [KeyboardSearchCallback] to keep running its OWN local-file filtering and
+ * [ToolsHost.gifSearchOnline] online search exactly as before (see
+ * [GifTabView.onQueryChanged]/`pushGifSearchResults`) — no new network code.
+ * Generalises the same handoff [KeyboardSearchKind.EMOJI]/
+ * [KeyboardSearchKind.DICT] already established (round-5/item1); NEW
+ * behaviour beyond `keyboard.html`, which never offered anything but the
+ * in-panel mini keyboard here.
  */
 object ToolsTabGif {
     const val ID = "gif"
@@ -100,14 +112,14 @@ private object GifFavorites {
 
 /** Remembered UI selection, kept across tab switches (a fresh [GifTabView]
  *  is built every time this tab is opened — see [ToolsTabFactory]'s own
- *  doc) — this native port's equivalent of `keyboard.html`'s module-level
- *  `gifSearchQ`/`gifFavOnly` globals (keyboard.html ~12210) plus the
- *  mini-keyboard-open flag [ClipTabView] keeps per-instance for its own
- *  search box. */
+ *  doc, including the rebuild [ToolsHost.openKeyboardSearch] causes on
+ *  return) — this native port's equivalent of `keyboard.html`'s
+ *  module-level `gifSearchQ`/`gifFavOnly` globals (keyboard.html ~12210).
+ *  round-7/item4 dropped `searchOpen`/`searchKbOpen`: the search box + mini
+ *  keyboard they gated are gone (search hands off to the REAL keyboard
+ *  now), so there is no more in-panel "is search open" state to remember. */
 private object GifTabState {
     var query: String = ""
-    var searchOpen: Boolean = false
-    var searchKbOpen: Boolean = false
     var favOnly: Boolean = false
 }
 
@@ -191,7 +203,7 @@ class GifTabView(
     context: Context,
     private val host: ToolsHost,
     private val env: ToolsTabEnv,
-) : View(context), ToolsHostCallbacks, Drawable.Callback {
+) : View(context), ToolsHostCallbacks, Drawable.Callback, ToolsHost.KeyboardSearchCallback {
 
     private companion object {
         // ── rail (.cpmediarail, CSS ~1642-1649 — shared with Stickers) ──
@@ -200,31 +212,14 @@ class GifTabView(
         const val RAIL_ICON_SIZE = 66f
         const val RAIL_GAP = 44f
 
-        // ── search box (.cpmedia-search, CSS ~1651-1654) ──
-        // margin:0 24px 24px -> top 0, right/left 24, bottom 24.
+        // ── search — round-7/item4: the box + mini keyboard this used to
+        // lay out are GONE (search hands off to the REAL keyboard now — see
+        // the class doc's own "SEARCH IS NOT AN ON-CANVAS MINI KEYBOARD ANY
+        // MORE"); only the refused-handoff note's own geometry survives. ──
         const val SEARCH_MARGIN_SIDE = 24f
         const val SEARCH_MARGIN_BOTTOM = 24f
-        const val SEARCH_PAD_V = 22f
-        const val SEARCH_PAD_H = 26f
-        const val SEARCH_RADIUS = 20f
         const val SEARCH_FONT = 34f
-        const val SEARCH_CLEAR_SIZE = 34f
-        // Measured off scripts/tools_panel_ref_media.mjs --tab gif's own
-        // tab_gif_search.json (`.cpmedia-search`'s real rendered box: padding
-        // 22px top/bottom + a 34px line at normal line-height, browser-
-        // rounded) — same "measured, not re-derived from a CSS calc()"
-        // discipline as ClipTabView's own SEARCH_BOX_H.
         const val SEARCH_BOX_H = 84f
-
-        // Mini search keyboard — same geometry/behaviour as ClipTabView's
-        // own buildClipSearchKeys() port (there is no separate CSS for this;
-        // it is this native port's OWN affordance, not a `.cpgif-*` rule).
-        const val SEARCHKB_ROW_H = 72f
-        const val SEARCHKB_GAP = 8f
-        const val SEARCHKB_COLS = 9
-        const val SEARCHKB_KEY_RADIUS = 10f
-        const val SEARCHKB_KEY_FONT = 24f
-        const val SEARCHKB_WIDE_FONT = 20f
 
         // ── masonry (.cpgif-cell / .cpgif-onlinetag / .cpgif-nomatch) ──
         const val ONLINETAG_PAD_H = 14f
@@ -243,8 +238,6 @@ class GifTabView(
         const val EMPTY_PAD_H = 60f
 
         const val TAP_SLOP_DP = 8f
-
-        val CLIP_SEARCH_KEYS = "abcdefghijklmnopqrstuvwxyz0123456789".toCharArray()
     }
 
     private val d = resources.displayMetrics.density
@@ -253,6 +246,10 @@ class GifTabView(
 
     private var names: List<String> = emptyList()
     private var onlineHits: List<GifOnlineHit>? = null
+    /** round-7/item4 — true only while [ToolsHost.openKeyboardSearch]
+     *  refused the handoff (landscape today), so a tapped 🔍 is never a
+     *  silent no-op. Mirrors [EmojiTabView]'s own `searchNote`. */
+    private var searchHandoffRefused = false
     private var onlineSearchInFlight = false
     private val loader = GifThumbnailLoader(context)
 
@@ -351,13 +348,97 @@ class GifTabView(
     override fun onGifSearchResults(json: String) {
         onlineSearchInFlight = false
         onlineHits = GifOnlineHit.parseList(json)
+        pushGifSearchResults()
         invalidate()
     }
 
     override fun onGifSearchError(message: String) {
         onlineSearchInFlight = false
         onlineHits = emptyList()
+        pushGifSearchResults()
         invalidate()
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // round-7/item4 — [ToolsHost.KeyboardSearchCallback]: the search rail
+    // icon hands the query to the REAL keyboard (see [handleTap]'s rail
+    // branch); this tab is invisible but still mounted while that runs.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** A keystroke on the real board — applied to the SAME [GifTabState
+     *  .query] the in-panel search box always used, kicks off the SAME
+     *  online search [handleTap]'s old mini keyboard did (reusing this
+     *  tab's own [ToolsHost.gifSearchOnline] plumbing — no new network
+     *  code), and pushes local + (once they land) online results to the
+     *  keyboard's results row. */
+    override fun onQueryChanged(query: String) {
+        GifTabState.query = query
+        onlineHits = null
+        if (onlineAllowedNow() && query.isNotEmpty()) {
+            onlineSearchInFlight = true
+            host.gifSearchOnline(query)
+        }
+        pushGifSearchResults()
+        invalidate()
+    }
+
+    /** A thumbnail in the results row was tapped — send it through the
+     *  EXACT same path a masonry cell's own tap uses: [ToolsHost.insertGif]
+     *  for a local file, [ToolsHost.insertGifOnline] for an online hit.
+     *  Index space matches [pushGifSearchResults]: local first, then
+     *  online. The host exits query mode right after this returns. */
+    override fun onResultTap(index: Int) {
+        val local = filteredLocal()
+        if (index < local.size) {
+            host.insertGif(local[index])
+            host.vibrate("suggest")
+        } else {
+            visibleOnlineHits().getOrNull(index - local.size)?.let { hit ->
+                host.insertGifOnline(hit.full)
+                host.vibrate("suggest")
+            }
+        }
+    }
+
+    /** GIF has no "done" affordance of its own. */
+    override fun onDone(query: String) {}
+
+    /** Bumped on every push, so a thumbnail that finishes loading after a
+     *  LATER keystroke already pushed a different match list skips
+     *  repainting over it — same guard [ToolsTabStickers]' own
+     *  `searchResultGen` gives its own results row. KNOWN GAP: if a name's
+     *  thumbnail is already loading because the GRID (not this row) asked
+     *  for it first, [GifThumbnailLoader.load] only ever calls the FIRST
+     *  registered callback (see that class's own `inflight` guard) — this
+     *  row then shows the label/placeholder until the NEXT keystroke
+     *  re-requests it, rather than picking up that in-flight load. */
+    private var gifSearchResultGen = 0
+
+    /** Pushes the current match list to the keyboard: local GIFs as
+     *  thumbnails (the SAME [cellDrawables] cache/[loader] the masonry grid
+     *  itself uses — a hit already scrolled past is already cached), then
+     *  online hits as text pills (there is no "give me the bytes" method for
+     *  an online thumbnail — see [drawOnlineCell]'s own doc for this exact,
+     *  already-documented residual; a label distinct per hit, not a shared
+     *  "GIF" placeholder, so a tap resolves to the RIGHT one even when two
+     *  hits would otherwise look identical). */
+    private fun pushGifSearchResults() {
+        val gen = ++gifSearchResultGen
+        val local = filteredLocal()
+        val online = visibleOnlineHits()
+        val labels = local + online.map { "GIF ${it.id}" }
+        val thumbs = (local.map { cellDrawables[it] } + List(online.size) { null }).toMutableList()
+        host.setKeyboardSearchResults(labels, thumbs)
+        for ((i, name) in local.withIndex()) {
+            if (cellDrawables.containsKey(name)) continue // already cached, or already in flight for the grid
+            cellDrawables[name] = null
+            loader.load(name) { drawable ->
+                cellDrawables[name] = drawable
+                if (gen != gifSearchResultGen) return@load
+                thumbs[i] = drawable
+                host.setKeyboardSearchResults(labels, thumbs)
+            }
+        }
     }
 
     // ── Drawable.Callback (animated GIF frames invalidate via this) ──────
@@ -396,13 +477,12 @@ class GifTabView(
 
     private data class RailIconRect(val kind: RailIconKind, val rect: RectF)
     private enum class RailIconKind { SEARCH, RECENTS }
-    private data class KeyRect(val ch: Char, val wide: Boolean, val rect: RectF)
 
     private class Regions(
         val duW: Float, val duH: Float,
         val railIcons: List<RailIconRect>,
         val bodyLeft: Float,
-        val searchBoxRect: RectF?, val searchClearRect: RectF?, val searchKeys: List<KeyRect>,
+        val noteRect: RectF?,
         val scrollRect: RectF,
     )
 
@@ -428,46 +508,20 @@ class GifTabView(
         val bodyLeft = RAIL_W
         val bodyW = (duW - bodyLeft).coerceAtLeast(0f)
 
+        // round-7/item4 — the in-panel search box + mini keyboard that used
+        // to grow out of the rail's 🔍 are GONE: tapping it now hands the
+        // query straight to the REAL keyboard (see [handleTap]'s rail
+        // branch). The only thing left to lay out here is
+        // [searchHandoffRefused]'s one-line note, when a handoff was
+        // refused (landscape today).
         var y = 0f
-        var searchBoxRect: RectF? = null
-        var searchClearRect: RectF? = null
-        val searchKeys = ArrayList<KeyRect>()
-        if (GifTabState.searchOpen) {
-            val boxLeft = bodyLeft + SEARCH_MARGIN_SIDE
-            val boxRight = bodyLeft + bodyW - SEARCH_MARGIN_SIDE
-            val boxH = SEARCH_BOX_H
-            searchBoxRect = RectF(boxLeft, y, boxRight, y + boxH)
-            if (GifTabState.query.isNotEmpty()) {
-                searchClearRect = RectF(
-                    boxRight - SEARCH_PAD_H - SEARCH_CLEAR_SIZE, searchBoxRect.top,
-                    boxRight - SEARCH_PAD_H, searchBoxRect.bottom,
-                )
-            }
-            y += boxH
-            if (GifTabState.searchKbOpen) {
-                val kbLeft = boxLeft
-                val kbRight = boxRight
-                val kbW = kbRight - kbLeft
-                val colW = (kbW - (SEARCHKB_COLS - 1) * SEARCHKB_GAP) / SEARCHKB_COLS
-                var col = 0
-                var row = 0
-                for (ch in CLIP_SEARCH_KEYS) {
-                    val x = kbLeft + col * (colW + SEARCHKB_GAP)
-                    val ky = y + row * (SEARCHKB_ROW_H + SEARCHKB_GAP)
-                    searchKeys += KeyRect(ch, false, RectF(x, ky, x + colW, ky + SEARCHKB_ROW_H))
-                    col++
-                    if (col >= SEARCHKB_COLS) { col = 0; row++ }
-                }
-                val wideW = colW * 4 + SEARCHKB_GAP * 3
-                val wy = y + row * (SEARCHKB_ROW_H + SEARCHKB_GAP)
-                searchKeys += KeyRect(' ', true, RectF(kbLeft, wy, kbLeft + wideW, wy + SEARCHKB_ROW_H))
-                searchKeys += KeyRect('\b', true, RectF(kbRight - wideW, wy, kbRight, wy + SEARCHKB_ROW_H))
-                y = wy + SEARCHKB_ROW_H
-            }
-            y += SEARCH_MARGIN_BOTTOM
+        var noteRect: RectF? = null
+        if (searchHandoffRefused) {
+            noteRect = RectF(bodyLeft + SEARCH_MARGIN_SIDE, y, bodyLeft + bodyW - SEARCH_MARGIN_SIDE, y + SEARCH_BOX_H)
+            y += SEARCH_BOX_H + SEARCH_MARGIN_BOTTOM
         }
         val scrollRect = RectF(bodyLeft, y, bodyLeft + bodyW, max(y, duH))
-        return Regions(duW, duH, railIcons, bodyLeft, searchBoxRect, searchClearRect, searchKeys, scrollRect)
+        return Regions(duW, duH, railIcons, bodyLeft, noteRect, scrollRect)
     }
 
     // ── drawing ───────────────────────────────────────────────────────────
@@ -573,8 +627,11 @@ class GifTabView(
 
     private fun drawRail(canvas: Canvas, r: Regions) {
         for (ri in r.railIcons) {
+            // round-7/item4 — SEARCH has no lasting "on" state any more (a
+            // successful handoff hides this whole tab); only RECENTS is a
+            // real persistent toggle.
             val on = when (ri.kind) {
-                RailIconKind.SEARCH -> GifTabState.searchOpen
+                RailIconKind.SEARCH -> false
                 RailIconKind.RECENTS -> GifTabState.favOnly
             }
             val color = if (on) env.theme.glowColor else Color.parseColor("#8B8B93")
@@ -586,37 +643,18 @@ class GifTabView(
         }
     }
 
+    /** round-7/item4 — all that is left to draw here: a refused-handoff
+     *  note (the box + mini keyboard this used to draw are gone — see the
+     *  class doc's own "SEARCH IS NOT AN ON-CANVAS MINI KEYBOARD ANY MORE"). */
     private fun drawSearch(canvas: Canvas, r: Regions) {
-        val box = r.searchBoxRect ?: return
-        fillPaint.color = Color.argb(18, 255, 255, 255) // rgba(255,255,255,.07)
-        canvas.drawRoundRect(box, SEARCH_RADIUS, SEARCH_RADIUS, fillPaint)
-
-        val query = GifTabState.query
-        textPaint.color = if (query.isEmpty()) Color.parseColor("#7A7A82") else Color.parseColor("#F2F2F4")
-        textPaint.textSize = SEARCH_FONT
+        val box = r.noteRect ?: return
+        textPaint.color = Color.parseColor("#B7B3CC")
+        textPaint.textSize = SEARCH_FONT * 0.7f
         textPaint.textAlign = Paint.Align.LEFT
-        val label = query.ifEmpty { if (onlineAllowedNow()) "Search GIFs (local + online)" else "Search GIFs by name" }
-        val textRight = r.searchClearRect?.left?.minus(12f) ?: (box.right - SEARCH_PAD_H)
-        val ellipsized = android.text.TextUtils.ellipsize(label, textPaint, (textRight - (box.left + SEARCH_PAD_H)).coerceAtLeast(0f), android.text.TextUtils.TruncateAt.END)
-        drawBaselineCentered(canvas, ellipsized.toString(), box.left + SEARCH_PAD_H, box.centerY(), textPaint, Paint.Align.LEFT)
-
-        r.searchClearRect?.let { clr ->
-            textPaint.color = Color.parseColor("#8A84A8")
-            textPaint.textSize = SEARCH_CLEAR_SIZE
-            drawBaselineCentered(canvas, "×", clr.centerX(), clr.centerY(), textPaint, Paint.Align.CENTER)
-        }
-
-        for (key in r.searchKeys) {
-            fillPaint.color = Color.parseColor("#1C1C24")
-            canvas.drawRoundRect(key.rect, SEARCHKB_KEY_RADIUS, SEARCHKB_KEY_RADIUS, fillPaint)
-            strokePaint.strokeWidth = 1f
-            strokePaint.color = Color.argb(18, 255, 255, 255)
-            canvas.drawRoundRect(key.rect, SEARCHKB_KEY_RADIUS, SEARCHKB_KEY_RADIUS, strokePaint)
-            val label2 = when (key.ch) { ' ' -> "space"; '\b' -> "⌫"; else -> key.ch.toString() }
-            textPaint.color = if (key.wide) Color.parseColor("#B7B3CC") else Color.parseColor("#E6E6EE")
-            textPaint.textSize = if (key.wide) SEARCHKB_WIDE_FONT else SEARCHKB_KEY_FONT
-            drawBaselineCentered(canvas, label2, key.rect.centerX(), key.rect.centerY(), textPaint, Paint.Align.CENTER)
-        }
+        drawBaselineCentered(
+            canvas, "GIF search needs the portrait keyboard — rotate to search.",
+            box.left, box.centerY(), textPaint, Paint.Align.LEFT,
+        )
     }
 
     /**
@@ -827,39 +865,23 @@ class GifTabView(
         for (ri in r.railIcons) {
             if (ri.rect.contains(duX, duY)) {
                 when (ri.kind) {
+                    // round-7/item4 — hand the search over to the REAL
+                    // keyboard instead of opening an in-panel box + mini
+                    // keyboard (see the class doc's own "SEARCH IS NOT AN
+                    // ON-CANVAS MINI KEYBOARD ANY MORE"). A refused handoff
+                    // (landscape) shows [searchHandoffRefused]'s one-line
+                    // note where the box used to be.
                     RailIconKind.SEARCH -> {
-                        GifTabState.searchOpen = !GifTabState.searchOpen
-                        if (!GifTabState.searchOpen) {
-                            GifTabState.query = ""
-                            GifTabState.searchKbOpen = false
-                            onlineHits = null
-                        }
+                        host.vibrate("key")
+                        val handed = host.openKeyboardSearch(
+                            KeyboardSearchKind.GIF, ToolsTabGif.ID,
+                            SearchModeMath.placeholder(KeyboardSearchKind.GIF), GifTabState.query, this,
+                        )
+                        searchHandoffRefused = !handed
                     }
                     RailIconKind.RECENTS -> GifTabState.favOnly = !GifTabState.favOnly
                 }
                 invalidate()
-                return
-            }
-        }
-        r.searchBoxRect?.let { box ->
-            if (box.contains(duX, duY) && r.searchClearRect?.contains(duX, duY) != true) {
-                GifTabState.searchKbOpen = !GifTabState.searchKbOpen
-                invalidate()
-                return
-            }
-        }
-        r.searchClearRect?.let { clr ->
-            if (clr.contains(duX, duY)) {
-                GifTabState.query = ""
-                onlineHits = null
-                invalidate()
-                return
-            }
-        }
-        for (key in r.searchKeys) {
-            if (key.rect.contains(duX, duY)) {
-                GifTabState.query = if (key.ch == '\b') GifTabState.query.dropLast(1) else GifTabState.query + key.ch
-                onQueryChanged()
                 return
             }
         }
@@ -887,12 +909,4 @@ class GifTabView(
         }
     }
 
-    private fun onQueryChanged() {
-        onlineHits = null
-        if (onlineAllowedNow() && GifTabState.query.isNotEmpty()) {
-            onlineSearchInFlight = true
-            host.gifSearchOnline(GifTabState.query)
-        }
-        invalidate()
-    }
 }
