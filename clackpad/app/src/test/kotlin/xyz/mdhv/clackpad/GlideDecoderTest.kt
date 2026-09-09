@@ -547,4 +547,79 @@ class GlideDecoderTest {
         )
         assertEquals(listOf("the"), d.decode(listOf("t", "h", "e"), stroke))
     }
+
+    // ── glide-candidate-hygiene ─────────────────────────────────────────
+    // The two accuracy rules layered on top of the JS port, and the promise
+    // that neither of them fires unless the caller opts in by supplying the
+    // corpus rank map. See GlideDecoder's own class doc.
+
+    @Test
+    fun `a rank map is a word to its zero-based first position`() {
+        val rank = GlideGeometry.buildWordRank(listOf("the", "and", "you", "the"))
+        assertEquals(0, rank["the"])
+        assertEquals(1, rank["and"])
+        assertEquals(2, rank["you"])
+        assertEquals("a repeated word is one entry, at its BEST rank", 3, rank.size)
+    }
+
+    /** With no [GlideDecoder.wordRank] the decoder is keyboard.html, exactly —
+     *  including its willingness to commit a two-letter corpus token. Every
+     *  parity vector above depends on this. */
+    @Test
+    fun `without a rank map short junk is still a candidate, as in the JavaScript`() {
+        dec.activeWords = listOf("ac", "abc")
+        val scored = dec.scoreCandidates(visited('a', 'c'), strokeThrough(listOf('a', 'c')))
+        assertTrue("expected the 2-letter token to score", scored.any { it.word == "ac" })
+    }
+
+    /** With one, "ac" is what it is in the real corpus: noise. */
+    @Test
+    fun `with a rank map a two-letter non-word is dropped`() {
+        dec.activeWords = listOf("ac", "abc")
+        dec.wordRank = GlideGeometry.buildWordRank(dec.activeWords)
+        val scored = dec.scoreCandidates(visited('a', 'c'), strokeThrough(listOf('a', 'c')))
+        assertTrue("\"ac\" is not an English word and must not be glideable", scored.none { it.word == "ac" })
+    }
+
+    /** ...but a real two-letter word on the allow-list still is. */
+    @Test
+    fun `with a rank map a real two-letter word survives`() {
+        dec.activeWords = listOf("ab", "am")
+        dec.wordRank = GlideGeometry.buildWordRank(dec.activeWords)
+        val scored = dec.scoreCandidates(visited('a', 'm'), strokeThrough(listOf('a', 'm')))
+        assertTrue("\"am\" must stay glideable", scored.any { it.word == "am" })
+    }
+
+    /** A three-letter candidate ranked past [GlideDecoder.SHORT3_MAX_RANK] in
+     *  the corpus is an initialism, not a word. Simulated here by padding the
+     *  rank map rather than shipping a 20,000-word fixture. */
+    @Test
+    fun `with a rank map a deeply ranked three-letter token is dropped`() {
+        dec.activeWords = listOf("abc")
+        dec.wordRank = mapOf("abc" to GlideDecoder.SHORT3_MAX_RANK)
+        assertTrue(
+            dec.scoreCandidates(visited('a', 'b', 'c'), strokeThrough(listOf('a', 'b', 'c'))).isEmpty(),
+        )
+        dec.wordRank = mapOf("abc" to GlideDecoder.SHORT3_MAX_RANK - 1)
+        assertTrue(
+            dec.scoreCandidates(visited('a', 'b', 'c'), strokeThrough(listOf('a', 'b', 'c'))).isNotEmpty(),
+        )
+    }
+
+    /** The rank-aware prior is monotone: of two otherwise identical
+     *  candidates, the one the corpus says is commoner must score lower
+     *  (better). Without it both got the flat [GlideDecoder.NEUTRAL_FREQ] and
+     *  the tie fell to dictionary order, which is how "hg" beat "hello". */
+    @Test
+    fun `the rank-aware prior prefers the commoner of two equal-shaped words`() {
+        // "abcd" and "abce" have near-identical ideal paths on the fixture row.
+        dec.activeWords = listOf("abce", "abcd")
+        dec.wordRank = mapOf("abcd" to 10, "abce" to 90_000)
+        val stroke = strokeThrough(listOf('a', 'b', 'c', 'd'))
+        val scored = dec.scoreCandidates(visited('a', 'b', 'c', 'd'), stroke)
+        assertEquals("abcd", scored.first().word)
+        val common = scored.first { it.word == "abcd" }.score
+        val rare = scored.firstOrNull { it.word == "abce" }
+        if (rare != null) assertTrue("the rare word must score worse", rare.score > common)
+    }
 }

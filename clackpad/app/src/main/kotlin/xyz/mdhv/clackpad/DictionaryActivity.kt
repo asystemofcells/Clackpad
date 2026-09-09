@@ -768,15 +768,18 @@ class DictionaryActivity : Activity() {
         val arr = Wordbook.rows(this)
         wordOfDayCard(d)?.let { resultsHolder.addView(it) }
         resultsHolder.addView(statsStrip(d))
-        // item11: an opaque card, same as every other real-content row on
-        // this screen -- previously unbacked, so the ambient backdrop could
-        // show straight through the gap around "WORDBOOK"/"Clear all".
+        // R5-6: WORDBOOK is a plain label now, not a card. item11 boxed this
+        // row (and every row below it) purely to stop the ambient word field
+        // bleeding through the gaps around them; the user's own report on
+        // the reference app (feedback5/v1_sheet.png -- no boxes anywhere,
+        // words drift straight behind the content) asks for exactly that
+        // bleed-through, so every one of those boxes comes off this screen,
+        // not just this one.
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply { setColor(CARD); cornerRadius = 14*d; setStroke((1*d).toInt(), BORDER) }
-            setPadding((14*d).toInt(), (8*d).toInt(), (14*d).toInt(), (8*d).toInt())
+            setPadding(0, (4*d).toInt(), 0, (8*d).toInt())
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { bottomMargin = (10*d).toInt() }
+                .apply { bottomMargin = (6*d).toInt() }
         }
         headerRow.addView(TextView(this).apply {
             text = "WORDBOOK"; textSize = 13f; setTextColor(FG)
@@ -796,60 +799,44 @@ class DictionaryActivity : Activity() {
         }
         // item12: the field is replaying the user's OWN saved lookups only
         // once configureDriftView() actually turned that on -- said plainly,
-        // right above the list it's drawn from (in its own opaque card, same
-        // item11 treatment as every other row here), rather than left silent.
-        if (driftIsPersonalized) resultsHolder.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(CARD); cornerRadius = 14*d; setStroke((1*d).toInt(), BORDER) }
-            setPadding((14*d).toInt(), (10*d).toInt(), (14*d).toInt(), (10*d).toInt())
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { bottomMargin = (10*d).toInt() }
-            addView(driftSourceNote(personalized = true))
+        // right above the list it's drawn from. R5-6: no longer boxed --
+        // still genuine information, just not walled off from the backdrop
+        // it's describing.
+        if (driftIsPersonalized) resultsHolder.addView(driftSourceNote(personalized = true).apply {
+            setPadding(0, 0, 0, (10*d).toInt())
         })
+        // R5-6: a hairline BETWEEN rows (LinearLayout's own divider, not a
+        // bounding box around the list) replaces each row's individual
+        // opaque card -- see historyRow(), which no longer paints one.
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+            dividerDrawable = GradientDrawable().apply { setColor(BORDER); setSize(1, (1*d).toInt().coerceAtLeast(1)) }
+        }
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val w = o.optString("w")
             if (w.isBlank()) continue
-            resultsHolder.addView(historyRow(w, o.optLong("t"), d))
+            list.addView(historyRow(w, o.optLong("t"), d))
         }
+        resultsHolder.addView(list)
         updateDriftDim(landing = false)
     }
 
-    /** item1-c: the invitation copy -- the ambient word field is now a
+    /** item1-c: the invitation copy -- the ambient word field is a
      *  screen-level backdrop (see [configureDriftView]/[updateDriftDim]),
-     *  not something this empty state creates or owns. item11: wrapped in
-     *  the same opaque card treatment as every other real-content block on
-     *  this screen (senseCard/historyRow/statsStrip/headerRow), so the
-     *  backdrop can never bleed through the gap around the illustration.
-     *  item12: also carries the honest one-line caption for whichever pool
-     *  the field is actually drawing from (see [driftSourceNote]) -- this is
-     *  the one state the ticket's own screenshots show, and (per
-     *  [configureDriftView]'s >=8-entry threshold) the ONLY state where the
-     *  field can still be sourced from WORD_POOL, since a personalized
-     *  Wordbook-backed field requires >=8 saved entries, which this empty
-     *  state by definition never has. */
-    private fun emptyWordbookState(d: Float): View {
-        val wrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            background = GradientDrawable().apply { setColor(CARD); cornerRadius = 14*d; setStroke((1*d).toInt(), BORDER) }
-            setPadding((14*d).toInt(), (32*d).toInt(), (14*d).toInt(), (22*d).toInt())
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-        val imgId = resources.getIdentifier("empty_bowl", "drawable", packageName)
-        if (imgId != 0) wrap.addView(ImageView(this).apply {
-            setImageResource(imgId); scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true
-            layoutParams = LinearLayout.LayoutParams((160*d).toInt(), (160*d).toInt()).apply { bottomMargin = (12*d).toInt() }
-        })
-        wrap.addView(TextView(this).apply {
-            text = "Nothing looked up yet — search any English word above."
-            textSize = 14f; setTextColor(SUB); gravity = Gravity.CENTER
-        })
-        if (wordDriftView?.visibility == View.VISIBLE) {
-            wrap.addView(driftSourceNote(personalized = driftIsPersonalized).apply {
-                setPadding(0, (10*d).toInt(), 0, 0)
-            })
-        }
-        return wrap
+     *  not something this empty state creates or owns. R5-6: this used to be
+     *  an illustrated card (a bowl image plus two lines of copy, boxed in
+     *  an opaque background) -- the reference app (feedback5/v1_sheet.png)
+     *  has no illustration and no boxes anywhere, so per the user's own
+     *  report this is now exactly one dim line of text with nothing behind
+     *  it, letting the drifting words read straight through the empty
+     *  Wordbook state like they do everywhere else on this screen now. */
+    private fun emptyWordbookState(d: Float): View = TextView(this).apply {
+        text = "Nothing looked up yet — search any English word above."
+        textSize = 14f; setTextColor(SUB); gravity = Gravity.CENTER
+        setPadding(0, (28*d).toInt(), 0, (28*d).toInt())
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     /** item12: an honest one-line caption for the ambient word backdrop,
@@ -929,10 +916,12 @@ class DictionaryActivity : Activity() {
         landingContentView = avoidTarget
         if (avoidTarget == null) view.avoidRect = null
         if (view.visibility != View.VISIBLE) return
-        // item11: was 1f -- the landing state is now the MOST content-dense
-        // state on the whole screen (word-of-day card + stats + WORDBOOK
-        // header + illustration), so it should read as a calm backdrop, not
-        // the loudest state anywhere on screen.
+        // item11: was 1f -- the landing state is still the most content-dense
+        // state on this screen (word-of-day + stats + WORDBOOK + the list or
+        // its one-line empty state), so it reads as a calm backdrop rather
+        // than the loudest state anywhere on screen. R5-6 removed the boxes
+        // that used to sit between this field and that content, not the
+        // dimming itself.
         view.animate().alpha(if (landing) 0.55f else 0.35f).setDuration(180L).start()
         avoidTarget?.post { assignAvoidRect(avoidTarget) }
     }
@@ -957,12 +946,13 @@ class DictionaryActivity : Activity() {
     }
 
     private fun historyRow(word: String, ts: Long, d: Float): View {
+        // R5-6: no card -- the hairline BETWEEN rows (the list this is
+        // added to in renderHistory has SHOW_DIVIDER_MIDDLE set) separates
+        // entries now, not a per-row opaque box.
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply { setColor(CARD); cornerRadius = 14*d; setStroke((1*d).toInt(), BORDER) }
-            setPadding((14*d).toInt(), (12*d).toInt(), (14*d).toInt(), (12*d).toInt())
+            setPadding(0, (12*d).toInt(), 0, (12*d).toInt())
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { bottomMargin = (8*d).toInt() }
             isClickable = true
             setOnClickListener { navigateTo(word, pushTrailEntry = true) }
             setOnLongClickListener { copyToClipboard(word); true }
@@ -1069,13 +1059,14 @@ class DictionaryActivity : Activity() {
                 }
             }.start()
         }
-        if (cached == null) return null   // nothing to show yet, and no card at all if pick() ever resolves null
+        if (cached == null) return null   // nothing to show yet, and nothing at all if pick() ever resolves null
+        // R5-6: plain text block, no card -- see the file-wide note on this
+        // change in renderHistory().
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(CARD); cornerRadius = 14*d; setStroke((1*d).toInt(), BORDER) }
-            setPadding((14*d).toInt(), (12*d).toInt(), (14*d).toInt(), (12*d).toInt())
+            setPadding(0, 0, 0, (4*d).toInt())
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { bottomMargin = (14*d).toInt() }
+                .apply { bottomMargin = (18*d).toInt() }
             isClickable = true
             setOnClickListener { navigateTo(cached.word, pushTrailEntry = false) }
         }
@@ -1097,15 +1088,24 @@ class DictionaryActivity : Activity() {
 
     // ── item2-e: stats strip ─────────────────────────────────────────────────
     private fun statsStrip(d: Float): View {
-        // item11: an opaque card, same treatment as senseCard/historyRow --
-        // previously plain-on-BG, so the ambient backdrop showed straight
-        // through this row (and everything below it) on the landing state.
+        // R5-6: three plain columns with a 1px vertical rule between them,
+        // no bounding box -- item11's opaque full-row card is exactly what
+        // the reference app (feedback5/v1_sheet.png) and the user's own
+        // report ask to remove from this row ("with line separators and no
+        // bounding box").
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = GradientDrawable().apply { setColor(CARD); cornerRadius = 14*d; setStroke((1*d).toInt(), BORDER) }
-            setPadding((10*d).toInt(), (12*d).toInt(), (10*d).toInt(), (12*d).toInt())
+            setPadding(0, (12*d).toInt(), 0, (12*d).toInt())
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { bottomMargin = (14*d).toInt() }
+            // LinearLayout's own divider mechanism draws each rule at this
+            // row's real final height -- an ordinary child View here with
+            // layout_height=MATCH_PARENT would instead measure to 0, since
+            // this row's own height is WRAP_CONTENT inside a ScrollView
+            // (an UNSPECIFIED height spec resolves MATCH_PARENT to 0; see
+            // DictionaryLandingTest for the regression this avoids).
+            showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+            dividerDrawable = GradientDrawable().apply { setColor(BORDER); setSize((1*d).toInt().coerceAtLeast(1), 1) }
         }
         fun col(value: String, caption: String, onClick: (() -> Unit)? = null): View =
             LinearLayout(this).apply {
@@ -1120,8 +1120,7 @@ class DictionaryActivity : Activity() {
                     gravity = Gravity.CENTER
                 })
             }
-        // Placeholder zeros immediately (now on the card set up above,
-        // rather than plain-on-BG) -- filled in off the main thread below.
+        // Placeholder zeros immediately -- filled in off the main thread below.
         val learnedCol = col("0", "LEARNED")
         val wordbookCol = col("0", "IN WORDBOOK")
         val dueCol = col("0", "DUE") { startActivity(Intent(this, ReviewActivity::class.java)) }
@@ -1271,6 +1270,7 @@ class DictionaryActivity : Activity() {
 
     // ── test-only seams ──────────────────────────────────────────────────
     internal fun wordDriftViewForTest(): WordDriftView? = wordDriftView
+    internal fun resultsHolderForTest(): LinearLayout = resultsHolder
 }
 
 /**

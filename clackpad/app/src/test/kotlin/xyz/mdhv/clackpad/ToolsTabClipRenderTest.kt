@@ -141,4 +141,65 @@ class ToolsTabClipRenderTest {
 
         File(outDir, "tab_clip.png").outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
     }
+
+    /**
+     * The EMPTY-clipboard ([ClipFlowMath.SAMPLES]) state — the first-run
+     * surface every user meets, and the one the item-11 freeze lived in —
+     * rendered twice: at rest, and mid-drag one pitch along. The browser
+     * wires this flow exactly like the real one
+     * (`wireLoopingCoverflow(flow, sampleSlots, SAMPLES.length)`,
+     * keyboard.html:12017), so both PNGs are directly comparable with
+     * `scripts/tools_panel_ref.mjs --tab clip` scrolled the same amount.
+     * Same `-Dskinparity` gate as the case above.
+     */
+    @Test
+    fun `render the empty-clipboard coverflow at rest and dragged one pitch`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+
+        val outDir = File(OUTPUT_DIR)
+        outDir.mkdirs()
+
+        ToolsTabClip.register()
+
+        val g = PortraitLayout.compute(PortraitGeometryInput())
+        val emptyHost = object : ToolsHost by fakeHost() {
+            override fun clipHistory(): String = "[]"
+        }
+        val panel = NativeToolsPanel(RuntimeEnvironment.getApplication(), emptyHost)
+        panel.setGeometry(kbw = g.kbw, kbh = g.kbh, scale = 1f)
+        panel.setNav("hfixed", "both", NativeToolsPanel.DEFAULT_FIXED_TABS)
+        panel.setTheme(SkinTheme())
+        panel.open("clip")
+        panel.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(g.kbw, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(g.kbh, android.view.View.MeasureSpec.EXACTLY),
+        )
+        panel.layout(0, 0, g.kbw, g.kbh)
+
+        fun shoot(name: String) {
+            val b = Bitmap.createBitmap(g.kbw, g.kbh, Bitmap.Config.ARGB_8888)
+            panel.draw(Canvas(b))
+            File(outDir, name).outputStream().use { out -> b.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        }
+        shoot("tab_clip_empty.png")
+
+        // One pitch of finger travel, dispatched through the real panel.
+        val clip = panel.getChildAt(0)
+        val y = (clip.top + clip.height / 2).toFloat()
+        val x0 = 900f
+        var t = 0L
+        fun ev(action: Int, x: Float) {
+            val e = android.view.MotionEvent.obtain(0L, t, action, x, y, 0)
+            panel.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        ev(android.view.MotionEvent.ACTION_DOWN, x0)
+        for (i in 1..8) {
+            t += 8
+            ev(android.view.MotionEvent.ACTION_MOVE, x0 - ClipFlowMath.PITCH * i / 8f)
+        }
+        t += 8
+        ev(android.view.MotionEvent.ACTION_UP, x0 - ClipFlowMath.PITCH)
+        shoot("tab_clip_empty_dragged.png")
+    }
 }

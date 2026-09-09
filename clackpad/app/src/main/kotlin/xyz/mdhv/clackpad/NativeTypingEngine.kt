@@ -1264,15 +1264,52 @@ class NativeTypingEngine(private val ctx: Context, private val host: EngineHost)
         host.background {
             ensureEngine()
             val active = autocorrect.activeWords()
+            val tables = glideTablesFor(active)
             val decoder = GlideDecoder(GlideKeyCenters { centers })
             decoder.keyWidth = keyWidth
             decoder.activeWords = active
             decoder.baseWords = active
-            decoder.wordIndex = GlideGeometry.buildEndFirstLastIndex(active)
+            decoder.wordIndex = tables.index
+            decoder.wordRank = tables.rank
             val cands = runCatching { decoder.decode(visited, path) }.getOrDefault(emptyList())
             val best = cands.firstOrNull() ?: return@background
             host.main { commitGlide(myEpoch, best, capsOn, cands) }
         }
+    }
+
+    /** glide-candidate-hygiene — the two whole-dictionary tables
+     *  [GlideDecoder] needs: `firstChar+lastChar` buckets ([GlideGeometry.
+     *  buildEndFirstLastIndex]) and the corpus frequency rank
+     *  ([GlideGeometry.buildWordRank]). */
+    private class GlideTables(val index: Map<String, List<String>>, val rank: Map<String, Int>)
+
+    /** The [GlideTables] built for [glideTablesForList], or null. */
+    @Volatile private var glideTables: GlideTables? = null
+
+    /** Identity of the word list [glideTables] was built from. Reference
+     *  identity, not equality: [Autocorrect.rebuildActive] hands out a NEW
+     *  list object whenever the dictionary actually changes (user words,
+     *  vernacular), and comparing 118k strings for equality on every stroke
+     *  would cost more than the rebuild it is meant to avoid. */
+    @Volatile private var glideTablesForList: List<String>? = null
+
+    /**
+     * Background thread. Both tables are one full pass over ~118,708 words —
+     * tens of milliseconds and ~10 MB of transient allocation — and the old
+     * code rebuilt the bucket index on EVERY stroke, so a user swiping a
+     * sentence paid it once per word. Cached against the dictionary's own
+     * identity and rebuilt only when [Autocorrect] actually replaces the list.
+     */
+    private fun glideTablesFor(active: List<String>): GlideTables {
+        val cached = glideTables
+        if (cached != null && glideTablesForList === active) return cached
+        val built = GlideTables(
+            GlideGeometry.buildEndFirstLastIndex(active),
+            GlideGeometry.buildWordRank(active),
+        )
+        glideTables = built
+        glideTablesForList = active
+        return built
     }
 
     /** Main thread. keyboard.html:14856/14638-14647's own cap+commit rule,

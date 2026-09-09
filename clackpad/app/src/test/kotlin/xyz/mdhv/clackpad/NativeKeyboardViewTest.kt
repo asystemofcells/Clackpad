@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import android.view.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -432,23 +433,33 @@ class NativeKeyboardViewTest {
     /** item14 — the user's own as-typed word is prepended ahead of the real
      *  best suggestion, and [NativeKeyboardView.primarySuggIndexForTest]
      *  tracks the REAL best suggestion (index 1), not the verbatim word at
-     *  index 0. Combined with item6's padding fix, that index must land at
-     *  true physical centre — [NativeKeyboardView.suggestionCenterXForTest]
-     *  reads the exact same (scroll-adjusted) coordinate space [suggAt]'s
-     *  own hit-testing uses. */
+     *  index 0.
+     *
+     *  round-5/item5 UPDATE — what is anchored at the centre CHANGED: it is
+     *  now the DIVIDER between the two ("typed word left of the divider,
+     *  most-suggested word right of it"), and the centre is the candidate
+     *  VIEWPORT's, not the whole board's, since the pinned Define/Similar
+     *  actions occupy the left end. This pins that new contract: the divider
+     *  lands on the viewport centre, "the" sits entirely left of it and
+     *  "there" entirely right of it. */
     @Test
-    fun `the typed word is prepended verbatim and the real best suggestion centers`() {
+    fun `the typed word is prepended verbatim and the divider lands on the viewport centre`() {
         val (view, _) = buildView()
         "the".forEach { view.commitForTest(it.toString(), breaksWord = false) }
         view.setSuggestions(listOf("there", "then", "these"))
 
         assertEquals(listOf("the", "there", "then", "these"), view.suggestionsForTest)
         assertEquals(1, view.primarySuggIndexForTest)
-        val center = view.suggestionCenterXForTest(1)!!
+        val viewport = view.stripViewportForTest()
+        val divider = view.stripDividerXForTest!!
         assertTrue(
-            "expected 'there' centred at ~${PortraitLayout.KBW / 2f}, got $center",
-            kotlin.math.abs(center - PortraitLayout.KBW / 2f) < 1f
+            "expected the divider at the viewport centre ~${viewport.centerX()}, got $divider",
+            kotlin.math.abs(divider - viewport.centerX()) < 1f
         )
+        val typed = view.suggestionCenterXForTest(0)!!
+        val best = view.suggestionCenterXForTest(1)!!
+        assertTrue("the typed word must sit LEFT of the divider (got $typed vs $divider)", typed < divider)
+        assertTrue("the best suggestion must sit RIGHT of the divider (got $best vs $divider)", best > divider)
     }
 
     /** Showing the identical word twice, adjacent, would be redundant — the
@@ -505,6 +516,10 @@ class NativeKeyboardViewTest {
 
         assertTrue("expected content to overflow the board (the actual bug only shows once it does)",
             view.stripDragRangeForTest.start < view.stripDragRangeForTest.endInclusive)
+        // round-5/item5 — nothing was TYPED here, so there is no typed word to
+        // put left of a divider and the strip must not draw one; the anchor
+        // falls back to the best candidate's own centre, exactly as before.
+        assertNull("the REST state must not claim a typed-vs-suggested split", view.stripDividerXForTest)
         val center = view.suggestionCenterXForTest(view.primarySuggIndexForTest)!!
         assertTrue(
             "expected the primary candidate centred at ~${PortraitLayout.KBW / 2f}, got $center " +

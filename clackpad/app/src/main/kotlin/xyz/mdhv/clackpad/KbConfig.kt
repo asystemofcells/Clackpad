@@ -25,7 +25,7 @@ object KbConfig {
      *  system animations on). Any other stored value clamps to the default. */
     val DICT_LANDING_FX = setOf("matrix", "matrix_green", "drift", "off")
     fun dictLandingFx(p: SharedPreferences): String =
-        (p.getString("dict_landing_fx", "matrix") ?: "matrix").let { if (it in DICT_LANDING_FX) it else "matrix" }
+        (p.getString("dict_landing_fx", "drift") ?: "drift").let { if (it in DICT_LANDING_FX) it else "drift" }
 
     /** The four quick-pull reveal styles that actually have CSS/paint code
      *  (`.cpqg.fx-*` in keyboard.html, [NativeQuickPullOverlay] on native) —

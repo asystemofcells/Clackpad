@@ -326,7 +326,19 @@ class NativeLandscapeKeyboardViewTest {
      *  math: the midpoint of two adjacent same-row key CENTERS lands exactly
      *  at the midpoint of the gap between them under LandportGeometry's
      *  lx(col)=LP+col*(kw+KGAP) spacing) and a second sample over the centre
-     *  suggestion strip (no key there at all) before continuing on to W/E. */
+     *  suggestion strip (no key there at all) before continuing on to W/E.
+     *
+     *  glide-capture-robust — this used to assert the visited list was
+     *  EXACTLY [q,w,e]. It no longer can, and the reason is the point of the
+     *  newer fix: [NativeLandscapeKeyboardView.glideSample] now walks the
+     *  segment BETWEEN two consecutive samples in sub-key steps, so a finger
+     *  route really is followed rather than only sampled. This test teleports
+     *  the pointer to the middle of the board and back, which as a physical
+     *  finger movement genuinely crosses E/R/T on the way out and again on the
+     *  way home — so those keys are now (correctly) recorded. What the
+     *  regression is actually about is unchanged and still asserted: the
+     *  stroke must survive the gap and the console, fire, and carry Q, W and E
+     *  in that order. */
     @Test
     fun `a glide crossing the inter-key gap and the centre console still fires`() {
         val (view, listener) = buildView()
@@ -344,7 +356,12 @@ class NativeLandscapeKeyboardViewTest {
         move(view, e.x, e.y, t0 + 40)
         up(view, e.x, e.y, t0 + 60)
 
-        assertEquals(listOf(listOf("q", "w", "e")), listener.glides)
+        assertEquals("exactly one glide should have fired", 1, listener.glides.size)
+        val visited = listener.glides.single()
+        assertEquals("the stroke must start on the key it started on", "q", visited.first())
+        var i = 0
+        for (s in visited) if (i < 3 && s == listOf("q", "w", "e")[i]) i++
+        assertEquals("expected q,w,e in order somewhere in $visited", 3, i)
     }
 
     /** A tap-and-release on a single key (never crosses a second key) never

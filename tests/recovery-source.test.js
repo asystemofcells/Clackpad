@@ -201,6 +201,7 @@ test('P8.1: every noteAuthored() call site is an AUTHORSHIP site, enumerated her
     'applyEngineOps',       // native keyboard, autocorrect fix / glide commit / glide-alt swap — see the note above
     'commitVoiceText',      // dictation THROUGH this keyboard is authored by it
     'doCommitText',         // the ordinary typing path (bridge + native panel)
+    'doDefineSheetReplace', // native strip Define/Similar sheet: a tapped synonym replaces the typed word (deleted prefix = backward loss, inserted word = authored), same rule as the Dictionary tab's synonym tap
     'doTypeKey',            // digits/letters sent as real KeyEvents (bridge + native panel)
     'onChar',               // native keyboard, per-character commit — see the note above
     'onFixLoneI',           // native keyboard, lone-i auto-cap correction — see the note above

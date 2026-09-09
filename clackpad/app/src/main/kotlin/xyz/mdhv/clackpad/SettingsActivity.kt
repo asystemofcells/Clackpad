@@ -5572,7 +5572,13 @@ class SettingsActivity : Activity() {
         // -- "off" is required here, not optional: a full-screen animated
         // backdrop on a resident screen needs a battery/taste escape hatch,
         // and there was previously no way to turn this effect off at all.
-        add(carSelect("Dictionary landing effect", "dict_landing_fx", "matrix", listOf(
+        // R5-6: default flipped from "matrix" to "drift" -- sparse individual
+        // floating words, not vertical falling columns -- to match
+        // KbConfig.dictLandingFx's own new default (see that file); this
+        // literal is only this screen's fallback for an unset pref, so it
+        // must agree with KbConfig or Settings would show "Matrix" selected
+        // on a fresh install that's actually running "Drift".
+        add(carSelect("Dictionary landing effect", "dict_landing_fx", "drift", listOf(
             Opt("matrix", "Matrix", seg = "Mtx"),
             Opt("matrix_green", "Matrix (green)", seg = "Grn"),
             Opt("drift", "Drift", seg = "Drf"),

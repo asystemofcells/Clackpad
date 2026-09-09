@@ -1,0 +1,450 @@
+package xyz.mdhv.clackpad
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.view.MotionEvent
+import android.view.View
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * ROUND 5 / item 5 + item 2 — THE REDESIGNED SUGGESTION STRIP.
+ *
+ * Covers the four things the redesign actually promises, none of which the
+ * pre-existing [NativeKeyboardViewTest] strip block could express:
+ *
+ *  1. LAYOUT GEOMETRY — pinned "Define"/"Similar" at the leading end, the
+ *     candidate viewport starting after them, the divider parked at that
+ *     viewport's centre with the typed word left of it and the best
+ *     suggestion right of it.
+ *  2. HIGHLIGHT TRUTH — the accent marks the word that is IN THE FIELD, not
+ *     the one the dictionary likes best. This is the actual user complaint:
+ *     the strip used to accent a word you had not typed and were not about
+ *     to get unless you tapped it.
+ *  3. HIT-TESTS — a tap on a pinned action fires [NativeKeyboardListener.
+ *     onDefineRequest] and never commits a suggestion, including when a
+ *     candidate has been scrolled underneath that action.
+ *  4. MAGNIFY SCOPE (item 2) — the dock-magnify focus follows the candidate
+ *     viewport rather than the board, and the pinned actions sit outside the
+ *     scrolled/magnified group entirely.
+ *
+ * Same Robolectric device profile and `@GraphicsMode(NATIVE)` rationale as
+ * [NativeKeyboardViewTest]: `w1637dp` makes `scale` exactly 1 so screen-px
+ * MotionEvent coordinates equal DESIGN units, and NATIVE graphics gives real
+ * text measurement (every rect below is measured from real glyph widths).
+ *
+ * NOT COVERABLE HERE: how any of this FEELS — real touch latency, whether a
+ * thumb can reach the pinned actions one-handed, whether the magnify curve
+ * reads well in motion. A JVM/Robolectric test can only pin geometry and
+ * routing; the visual half is the gated render capture in
+ * [NativeKeyboardViewRenderTest], and the ergonomic half needs a device.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w1637dp-h3000dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class NativeStripDefineTest {
+
+    private class Listener : NativeKeyboardListener {
+        val defineRequests = mutableListOf<Pair<String, Boolean>>()
+        val suggestionsPicked = mutableListOf<Pair<String, String>>()
+        override fun onChar(ch: String) {}
+        override fun onBackspace() {}
+        override fun onEnter() {}
+        override fun onSuggestionPicked(word: String, replacing: String) { suggestionsPicked.add(word to replacing) }
+        override fun onPrefixChanged(prefix: String) {}
+        override fun onFeedback(type: String) {}
+        override fun onCursorMove(dx: Int, dy: Int) {}
+        override fun onCursorClick(secondary: Boolean) {}
+        override fun onSelectWordTap() {}
+        override fun onSelectStart() {}
+        override fun onSelectDrag(granularity: String, direction: Int) {}
+        override fun onSelectionDragEnd() {}
+        override fun onEditCursor(dx: Int, dy: Int, selecting: Boolean, unit: String) {}
+        override fun onEditHome(selecting: Boolean) {}
+        override fun onEditEnd(selecting: Boolean) {}
+        override fun onEditPageUp(selecting: Boolean) {}
+        override fun onEditPageDown(selecting: Boolean) {}
+        override fun onEditSelectAll() {}
+        override fun onToken(token: String) {}
+        override fun onCtrlCombo(letter: String) {}
+        override fun onGesture(action: String) {}
+        override fun onGestureContinuous(action: String, dir: Int) {}
+        override fun onOneHandChanged(mult: Int, side: String) {}
+        override fun onDefineRequest(word: String, similar: Boolean) { defineRequests.add(word to similar) }
+    }
+
+    private fun buildView(configurePrefs: (SharedPreferences.Editor) -> Unit = {}): Pair<NativeKeyboardView, Listener> {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs: SharedPreferences = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        val editor = prefs.edit().clear()
+        configurePrefs(editor)
+        editor.apply()
+        val view = NativeKeyboardView(context)
+        view.applyPrefs(prefs)
+        val listener = Listener()
+        view.listener = listener
+        layoutView(view)
+        return view to listener
+    }
+
+    private fun layoutView(view: View, widthPx: Int = PortraitLayout.KBW) {
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+    }
+
+    private fun down(v: View, x: Float, y: Float, t: Long) =
+        v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
+    private fun move(v: View, x: Float, y: Float, t: Long) =
+        v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_MOVE, x, y, 0))
+    private fun up(v: View, x: Float, y: Float, t: Long) =
+        v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_UP, x, y, 0))
+
+    /** Types [word] one character at a time, then pushes [cands] as the
+     *  host would. */
+    private fun typeAndSuggest(view: NativeKeyboardView, word: String, cands: List<String>) {
+        word.forEach { view.commitForTest(it.toString(), breaksWord = false) }
+        view.setSuggestions(cands)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // 1. Layout geometry
+    // ─────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `Define and Similar are pinned at the leading end and shrink the candidate viewport`() {
+        val (view, _) = buildView()
+        typeAndSuggest(view, "the", listOf("there", "then", "these"))
+
+        val actions = view.stripActionsForTest()
+        assertEquals(listOf("Define", "Similar"), actions.map { it.first })
+        assertEquals("the first action must start at the band's very left edge", 0f, actions[0].second.left, 0.01f)
+        assertTrue("the two actions must not overlap", actions[0].second.right <= actions[1].second.left)
+
+        val viewport = view.stripViewportForTest()
+        assertTrue(
+            "the candidate viewport must start after the pinned block (viewport ${viewport.left} vs actions end ${actions[1].second.right})",
+            viewport.left >= actions[1].second.right,
+        )
+        assertEquals("the viewport still runs to the board's right edge",
+            PortraitLayout.KBW.toFloat(), viewport.right, 0.01f)
+    }
+
+    @Test
+    fun `the divider sits at the viewport centre with the typed word left and the best suggestion right`() {
+        val (view, _) = buildView()
+        typeAndSuggest(view, "the", listOf("there", "then", "these"))
+
+        val viewport = view.stripViewportForTest()
+        val divider = view.stripDividerXForTest
+        assertNotNull("a typed word means there IS a typed-vs-suggested split to draw", divider)
+        assertEquals(viewport.centerX(), divider!!, 1f)
+
+        val typedRight = view.suggestionCenterXForTest(0)!!
+        val bestLeft = view.suggestionCenterXForTest(1)!!
+        assertTrue("'the' (what was typed) belongs left of the divider", typedRight < divider)
+        assertTrue("'there' (the best suggestion) belongs right of the divider", bestLeft > divider)
+        // ...and everything after it trails off further right, in likelihood order.
+        assertTrue(view.suggestionCenterXForTest(2)!! > bestLeft)
+        assertTrue(view.suggestionCenterXForTest(3)!! > view.suggestionCenterXForTest(2)!!)
+    }
+
+    @Test
+    fun `with nothing typed there is nothing to define, so the whole band is candidates`() {
+        val (view, _) = buildView()
+        view.setSuggestions(listOf("i", "the", "a"))
+
+        assertEquals(emptyList<String>(), view.stripActionsForTest().map { it.first })
+        assertNull("no typed word means no divider", view.stripDividerXForTest)
+        val viewport = view.stripViewportForTest()
+        assertEquals(0f, viewport.left, 0.01f)
+        assertEquals(PortraitLayout.KBW.toFloat(), viewport.right, 0.01f)
+    }
+
+    @Test
+    fun `a typed word with no completions still gets a divider, with empty space to its right`() {
+        val (view, _) = buildView()
+        typeAndSuggest(view, "xyzzy", emptyList())
+
+        assertEquals(listOf("xyzzy"), view.suggestionsForTest)
+        val divider = view.stripDividerXForTest
+        assertNotNull(divider)
+        assertTrue("the lone typed word sits left of the divider",
+            view.suggestionCenterXForTest(0)!! < divider!!)
+    }
+
+    /** Every strip mode that owns the whole band ([NativeKeyboardView.
+     *  setPendingChoice] and friends) must reclaim the pinned block too —
+     *  otherwise "Define" sits on top of the autocorrect pills. */
+    @Test
+    fun `a mode that owns the whole band hides the pinned actions`() {
+        val (view, _) = buildView()
+        typeAndSuggest(view, "teh", listOf("the"))
+        assertEquals(2, view.stripActionsForTest().size)
+
+        view.setPendingChoice(NativeKeyboardView.PendingChoice("teh", "the"))
+        assertEquals(emptyList<String>(), view.stripActionsForTest().map { it.first })
+        assertEquals(0f, view.stripViewportForTest().left, 0.01f)
+
+        view.setPendingChoice(null)
+        assertEquals(2, view.stripActionsForTest().size)
+
+        view.setPrimaryChip("Complete")
+        assertEquals(emptyList<String>(), view.stripActionsForTest().map { it.first })
+        view.setPrimaryChip(null)
+
+        view.setSmartChip(SmartActionDetector.Match("Phone", "555-0100", "phone"))
+        assertEquals(emptyList<String>(), view.stripActionsForTest().map { it.first })
+        view.setSmartChip(null)
+
+        view.setGlideAlternatives(NativeKeyboardView.GlideAlternatives(listOf("the", "then"), cap = false))
+        assertEquals(emptyList<String>(), view.stripActionsForTest().map { it.first })
+        view.setGlideAlternatives(null)
+
+        view.flash("paused")
+        assertEquals(emptyList<String>(), view.stripActionsForTest().map { it.first })
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // 2. Highlight truth
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** THE regression this redesign exists for: the accent used to land on
+     *  [NativeKeyboardView.primarySuggIndexForTest] (the best suggestion),
+     *  claiming a word the user had never typed was somehow the current one. */
+    @Test
+    fun `the accent marks the typed word, not the best suggestion`() {
+        val (view, _) = buildView()
+        typeAndSuggest(view, "the", listOf("there", "then", "these"))
+
+        assertEquals("the best suggestion is still index 1 — that is POSITION, not highlight",
+            1, view.primarySuggIndexForTest)
+        assertEquals("but the highlight belongs to what is actually in the field",
+            0, view.selectedSuggIndexForTest)
+        assertEquals("the", view.suggestionsForTest[view.selectedSuggIndexForTest])
+    }
+
+    @Test
+    fun `tapping a suggestion moves the highlight onto the word that is now in the field`() {
+        val (view, listener) = buildView()
+        typeAndSuggest(view, "the", listOf("there", "then", "these"))
+
+        val cx = view.suggestionCenterXForTest(1)!!
+        down(view, cx, 20f, 1_000L)
+        up(view, cx, 20f, 1_020L)
+
+        assertEquals(listOf("there" to "the"), listener.suggestionsPicked)
+        assertEquals("the tapped word is what the field now holds, so it is what is accented",
+            1, view.selectedSuggIndexForTest)
+    }
+
+    @Test
+    fun `nothing is accented when nothing on the strip is in the field`() {
+        val (view, _) = buildView()
+        view.setSuggestions(listOf("i", "the", "a"))
+        assertEquals(-1, view.selectedSuggIndexForTest)
+    }
+
+    /** [NativeKeyboardView.setSuggestions] re-cases the verbatim entry with
+     *  the lead-cap flag while [prefix] itself stays lowercase — the match
+     *  has to survive that. */
+    @Test
+    fun `the highlight survives the strip re-casing the typed word`() {
+        val (view, _) = buildView()
+        view.commitForTest("L", breaksWord = false)
+        "ond".forEach { view.commitForTest(it.toString(), breaksWord = false) }
+        view.setSuggestions(listOf("London", "londoner"))
+
+        assertEquals("Lond", view.suggestionsForTest[0])
+        assertEquals(0, view.selectedSuggIndexForTest)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // 3. Hit-tests
+    // ─────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `tapping Define asks for a definition, tapping Similar asks for synonyms`() {
+        val (view, listener) = buildView()
+        typeAndSuggest(view, "happy", listOf("happier", "happiness"))
+        val actions = view.stripActionsForTest()
+
+        val d = actions[0].second
+        down(view, d.centerX(), d.centerY(), 1_000L)
+        up(view, d.centerX(), d.centerY(), 1_020L)
+        assertEquals(listOf("happy" to false), listener.defineRequests)
+
+        val s = actions[1].second
+        down(view, s.centerX(), s.centerY(), 2_000L)
+        up(view, s.centerX(), s.centerY(), 2_020L)
+        assertEquals(listOf("happy" to false, "happy" to true), listener.defineRequests)
+        assertTrue("a Define/Similar tap must never also commit a word", listener.suggestionsPicked.isEmpty())
+    }
+
+    @Test
+    fun `a press on Define that slides off before release fires nothing`() {
+        val (view, listener) = buildView()
+        typeAndSuggest(view, "happy", listOf("happier"))
+        val d = view.stripActionsForTest()[0].second
+
+        down(view, d.centerX(), d.centerY(), 1_000L)
+        move(view, PortraitLayout.KBW - 40f, d.centerY(), 1_030L)
+        up(view, PortraitLayout.KBW - 40f, d.centerY(), 1_060L)
+
+        assertTrue(listener.defineRequests.isEmpty())
+        assertTrue(listener.suggestionsPicked.isEmpty())
+    }
+
+    /** The pinned block draws OVER the clipped candidate group, so anything
+     *  scrolled under it is invisible — and an invisible hit target is
+     *  exactly the "tapped Define, got a random word" bug. */
+    @Test
+    fun `a candidate scrolled under the pinned actions is not tappable there`() {
+        val (view, listener) = buildView()
+        typeAndSuggest(
+            view, "the",
+            listOf("there", "then", "these", "those", "them", "their", "they", "think", "thing", "things", "though"),
+        )
+        // Drag hard left so later candidates run off past the pinned block.
+        down(view, 1_200f, 20f, 1_000L)
+        move(view, 200f, 20f, 1_050L)
+        up(view, 200f, 20f, 1_060L)
+
+        val d = view.stripActionsForTest()[0].second
+        down(view, d.centerX(), d.centerY(), 2_000L)
+        up(view, d.centerX(), d.centerY(), 2_020L)
+
+        assertEquals(listOf("the" to false), listener.defineRequests)
+        assertTrue("no candidate hiding under the pinned block may be committed", listener.suggestionsPicked.isEmpty())
+    }
+
+    /** The actions stay useful for the word you just finished — otherwise
+     *  they blink out the instant you press space, which is exactly when you
+     *  are most likely to want to check the word. */
+    @Test
+    fun `after a space the actions target the word that was just finished`() {
+        val (view, _) = buildView()
+        typeAndSuggest(view, "onomatopoeia", emptyList())
+        view.commitForTest(" ", breaksWord = true)
+        view.setSuggestions(emptyList())
+
+        assertEquals("onomatopoeia", view.defineTargetForTest)
+        assertEquals(2, view.stripActionsForTest().size)
+    }
+
+    @Test
+    fun `a fresh field has nothing to look up, so no actions are offered`() {
+        val (view, _) = buildView()
+        view.onFieldStart("")
+        assertEquals("", view.defineTargetForTest)
+        assertEquals(emptyList<String>(), view.stripActionsForTest().map { it.first })
+    }
+
+    /**
+     * A one-handed LEFT rail swallows every touch at its own x before the
+     * suggestion band is consulted at all, so a pinned action parked at x=0
+     * under it would be a button that never responds. The band starts clear
+     * of the rail instead.
+     */
+    @Test
+    fun `the pinned actions clear a one-handed left rail so they stay tappable`() {
+        val (view, listener) = buildView {
+            it.putInt("one_hand_mult", 3).putString("one_hand_side", "left")
+        }
+        typeAndSuggest(view, "happy", listOf("happier"))
+
+        val define = view.stripActionsForTest()[0].second
+        assertTrue("the actions must start clear of the rail", define.left > 0f)
+
+        down(view, define.centerX(), define.centerY(), 1_000L)
+        up(view, define.centerX(), define.centerY(), 1_020L)
+        assertEquals(listOf("happy" to false), listener.defineRequests)
+    }
+
+    /** The mirror case: a RIGHT rail must not swallow the trailing end of the
+     *  candidate viewport either. */
+    @Test
+    fun `the candidate viewport stops before a one-handed right rail`() {
+        val (view, _) = buildView {
+            it.putInt("one_hand_mult", 3).putString("one_hand_side", "right")
+        }
+        typeAndSuggest(view, "happy", listOf("happier"))
+
+        assertTrue(
+            "the viewport must end before the right rail (got ${view.stripViewportForTest().right})",
+            view.stripViewportForTest().right < PortraitLayout.KBW.toFloat(),
+        )
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // 4. Magnify scope (item 2)
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** item 2 — `applyMag` focuses on the STRIP's own centre. With the pinned
+     *  block eating the left end, "the strip" is the candidate viewport, so
+     *  the focus has to move with it (and land exactly on the divider). */
+    @Test
+    fun `the dock-magnify focus follows the candidate viewport, not the board`() {
+        val (view, _) = buildView()
+
+        view.setSuggestions(listOf("i", "the", "a"))
+        assertEquals("no pinned block ⇒ the focus is the board's own centre",
+            PortraitLayout.KBW / 2f, view.stripMagFocusXForTest, 0.01f)
+
+        typeAndSuggest(view, "the", listOf("there", "then"))
+        val viewport = view.stripViewportForTest()
+        assertTrue("the pinned block must actually have moved the focus",
+            view.stripMagFocusXForTest > PortraitLayout.KBW / 2f)
+        assertEquals(viewport.centerX(), view.stripMagFocusXForTest, 0.01f)
+        assertEquals("the focus IS the divider at rest",
+            view.stripDividerXForTest!!, view.stripMagFocusXForTest, 1f)
+    }
+
+    /** "Pinned" has to mean pinned: a drag that moves every candidate must
+     *  leave the actions exactly where they were — which is also what keeps
+     *  them out of the per-item magnify transform. */
+    @Test
+    fun `the pinned actions do not move when the candidate strip is dragged`() {
+        val (view, _) = buildView()
+        typeAndSuggest(
+            view, "the",
+            listOf("there", "then", "these", "those", "them", "their", "they", "think", "thing", "things", "though"),
+        )
+        val before = view.stripActionsForTest().map { it.second }
+        val scrollBefore = view.stripScrollXForTest
+
+        down(view, 1_200f, 20f, 1_000L)
+        move(view, 700f, 20f, 1_050L)
+        up(view, 700f, 20f, 1_060L)
+
+        assertTrue("the candidates must actually have scrolled", view.stripScrollXForTest < scrollBefore)
+        val after = view.stripActionsForTest().map { it.second }
+        assertEquals(before, after)
+    }
+
+    /** `sugg_mag=0` is the documented "flat, no dock effect" end of the
+     *  slider; it must not change WHERE anything is, only how it is painted. */
+    @Test
+    fun `sugg_mag does not move the layout, only the paint`() {
+        val (flat, _) = buildView { it.putFloat("sugg_mag", 0f) }
+        val (curved, _) = buildView { it.putFloat("sugg_mag", 1.6f) }
+        typeAndSuggest(flat, "the", listOf("there", "then", "these"))
+        typeAndSuggest(curved, "the", listOf("there", "then", "these"))
+
+        assertEquals(flat.stripDividerXForTest!!, curved.stripDividerXForTest!!, 0.01f)
+        assertEquals(flat.stripMagFocusXForTest, curved.stripMagFocusXForTest, 0.01f)
+        for (i in 0 until 4) {
+            assertEquals(flat.suggestionCenterXForTest(i)!!, curved.suggestionCenterXForTest(i)!!, 0.01f)
+        }
+    }
+}

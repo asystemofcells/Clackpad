@@ -11,9 +11,11 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.AnimationUtils
 import androidx.core.content.ContextCompat
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -164,6 +166,12 @@ class ClipTabView(
 
         const val TAP_SLOP_DP = 8f
         const val VSWIPE_DU = 40f // JS's literal `Math.abs(dy)>40` (design units, not dp)
+
+        /** How long the residual finger offset takes to settle onto the
+         *  snapped slot after ACTION_UP — the native stand-in for
+         *  `.cpclip-flow{scroll-snap-type:x mandatory}`'s own snap
+         *  animation (keyboard.html ~1580). */
+        const val SETTLE_MS = 160f
     }
 
     // ── state (mirrors renderClipTab()'s module-level globals, but scoped
@@ -209,6 +217,10 @@ class ClipTabView(
         val setLen = displayedSetLength()
         if (resetScroll) centerIndex = ClipFlowMath.startIndex(setLen)
         else centerIndex = centerIndex.coerceIn(0, max(0, ClipFlowMath.renderCount(setLen) - 1))
+        // The list changed shape under the flow, so any half-finished finger
+        // offset (or settle in flight) no longer refers to anything.
+        settling = false
+        dragAccumDu = 0f
         invalidate()
     }
 
@@ -386,34 +398,102 @@ class ClipTabView(
             textAlign = Paint.Align.CENTER
         }
         val availW = (rect.width() - 2 * padH).coerceAtLeast(1f).roundToInt()
+        val add = cssLeading(tp, EMPTY_LINE_MULT)
         val layout = StaticLayout.Builder.obtain(message, 0, message.length, tp, availW)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setLineSpacing(0f, EMPTY_LINE_MULT)
+            .setLineSpacing(add, 1f)
+            .setIncludePad(false)
             .build()
         val top = rect.top + ((rect.height() - 2 * padV - layout.height) / 2f).coerceAtLeast(padV)
         canvas.save()
-        canvas.translate(rect.left + padH, top)
+        canvas.translate(rect.left + padH, top + add / 2f)
         layout.draw(canvas)
         canvas.restore()
     }
 
-    /** The coverflow: [ClipFlowMath.cardFramesAtRest] gives every visible
-     *  card's frame; each is drawn by rendering its FULL content at native
-     *  (CARD_W-wide) size into a translated+scaled canvas layer — exactly
-     *  mirroring CSS `transform:scale()` on `.cpclip-card`, which shrinks
-     *  the whole box (background, text, padding, font size) uniformly
-     *  rather than reflowing a smaller layout. */
+    /**
+     * CSS `line-height:<mult>` is `mult x FONT SIZE`; Android's
+     * `StaticLayout.setLineSpacing(add, mult)` multiplies the FONT's OWN
+     * line height (`descent-ascent`, ~1.172 em for the platform sans), so
+     * `setLineSpacing(0f, cssMult)` — what every one of these call sites
+     * used to do — renders every line box **17.19 % taller** than the
+     * browser's. That is the measurable half of the user's "spacing wrong"
+     * (item 11): the sample-tip baselines measured 43 px apart on device
+     * (57.9 du at that frame's 0.743 scale) where `.cpclip-stip`'s
+     * `font-size:35px; line-height:1.4` (keyboard.html:1632) wants 49 du.
+     *
+     * Returns the `spacingAdd` that makes the line box exactly
+     * `textSize * cssMult`. Deliberately measured off [Paint.getFontMetricsInt]
+     * (not the float metrics) because that is what `StaticLayout` itself
+     * uses for line heights, so the resulting line advance is exactly
+     * `round(textSize * cssMult)` — font-independent and deterministic.
+     *
+     * Callers pair it with `setIncludePad(false)` and a `+add/2` translate:
+     * CSS splits its leading half above / half below the text, Android puts
+     * all of `spacingAdd` BELOW each line, so the whole block otherwise
+     * sits half a leading too high.
+     */
+    private fun cssLeading(p: TextPaint, cssMult: Float): Float {
+        val fm = p.fontMetricsInt
+        return p.textSize * cssMult - (fm.descent - fm.ascent)
+    }
+
+    /**
+     * THE frames actually on screen right now — the ONE source of truth for
+     * both [drawCoverflow] and every hit-test ([resolveTouchedCard],
+     * [isOverPinBadge], [isOverDeleteIcon]), so a touch rect can never
+     * disagree with the pixels under the finger.
+     *
+     * It is [centerIndex]'s snapped base PLUS whatever the finger has
+     * dragged since ([dragAccumDu]), exactly mirroring the browser: the
+     * `.cpclip-flow` is a REAL scroller (`overflow-x:auto`,
+     * keyboard.html:1580) whose `scrollLeft` follows the finger 1:1, with
+     * `applyFlowMag` re-running on every scroll tick
+     * (`wireLoopingCoverflow`, keyboard.html ~13439) and `scroll-snap-type:
+     * x mandatory` only settling it on release.
+     *
+     * REGRESSION THIS FIXES (item 11, third attempt): the SAMPLES
+     * (empty-clipboard) branch used to draw
+     * `cardFramesAtRest(..., ClipFlowMath.startIndex(setLen))` — a constant
+     * — so on a first-run/empty clipboard, which is what 100% of users see
+     * first, the coverflow was a STATIC PICTURE: touch was delivered,
+     * `centerIndex` really did move and `invalidate()` really did fire, and
+     * `onDraw` then re-rendered the identical frame. Both branches now read
+     * the live state, and both read `dragAccumDu`, so there is no
+     * half-a-pitch (165 px on device) dead zone before anything visibly
+     * moves either.
+     */
+    private fun liveFrames(flowRect: RectF, setLen: Int): List<ClipFlowMath.CardFrame> {
+        val total = ClipFlowMath.renderCount(setLen)
+        if (total <= 0 || flowRect.width() <= 0f) return emptyList()
+        val idx = centerIndex.coerceIn(0, total - 1)
+        val scrollLeft = ClipFlowMath.scrollLeftForCenteredIndex(idx, flowRect.width()) + dragAccumDu
+        return ClipFlowMath.computeCardFrames(total, flowRect.width(), flowRect.height(), scrollLeft)
+    }
+
+    /** The coverflow: [liveFrames] gives every card's frame; each is drawn
+     *  by rendering its FULL content at native (CARD_W-wide) size into a
+     *  translated+scaled canvas layer — exactly mirroring CSS
+     *  `transform:scale()` on `.cpclip-card`, which shrinks the whole box
+     *  (background, text, padding, font size) uniformly rather than
+     *  reflowing a smaller layout. */
     private fun drawCoverflow(canvas: Canvas, flowRect: RectF, setLen: Int, isSamples: Boolean, items: List<ClipFlowMath.ClipItem>) {
         if (setLen <= 0) return
         canvas.save()
         canvas.clipRect(flowRect)
-        val total = ClipFlowMath.renderCount(setLen)
-        val start = ClipFlowMath.startIndex(setLen)
-        val idx = if (isSamples) start else centerIndex.coerceIn(0, total - 1)
-        val frames = ClipFlowMath.cardFramesAtRest(total, flowRect.width(), flowRect.height(), idx)
+        val frames = liveFrames(flowRect, setLen)
         // Farthest-first so nearer (overlapping) cards paint on top — mirrors
         // applyFlowMag's z-index rule (200-round(dist*10): smaller distance wins).
         for (f in frames.sortedByDescending { it.distance }) {
+            // Cull anything entirely outside the clip rect BEFORE building its
+            // text layout. The flat render list is three copies of the set
+            // (up to 3x20 = 60 cards for a full clip history) and every
+            // drawn card builds a StaticLayout; without this the drag paid
+            // for ~60 text layouts per frame to show the ~7 that are
+            // actually visible. The browser never does this work at all —
+            // applyFlowMag only re-transforms already-laid-out DOM nodes.
+            val halfW = f.width / 2f
+            if (f.centerX + halfW < 0f || f.centerX - halfW > flowRect.width()) continue
             val itemIndex = f.index % setLen
             if (isSamples) {
                 val sample = ClipFlowMath.SAMPLES.getOrNull(itemIndex) ?: continue
@@ -485,19 +565,32 @@ class ClipTabView(
         boldTextPaint.color = withAlpha(env.theme.glowColor, alphaMul)
         boldTextPaint.textSize = SHDR_FONT
         boldTextPaint.textAlign = Paint.Align.LEFT
-        canvas.drawText(header.uppercase(), box.left + CARD_PAD_H, y + SHDR_FONT, boldTextPaint)
-        y += SHDR_FONT + SHDR_MARGIN_B
+        // .cpclip-shdr{letter-spacing:.05em} (keyboard.html:1630) — Android's
+        // Paint.letterSpacing is already in em, same unit as the CSS. Reset
+        // to 0 immediately after: boldTextPaint is shared with drawChips AND
+        // with computeRegions()'s own chip-width measureText().
+        boldTextPaint.letterSpacing = 0.05f
+        val shdrFm = boldTextPaint.fontMetrics
+        // `.cpclip-shdr` sets no line-height, so it inherits `normal` — the
+        // font's own line box (descent-ascent), NOT the font size. Baseline
+        // sits `-ascent` below the box top; the block then advances that box
+        // plus `margin-bottom:18px` (~48.5 du), not `26+18 = 44`.
+        canvas.drawText(header.uppercase(), box.left + CARD_PAD_H, y - shdrFm.ascent, boldTextPaint)
+        boldTextPaint.letterSpacing = 0f
+        y += (shdrFm.descent - shdrFm.ascent) + SHDR_MARGIN_B
 
         textPaint.color = withAlpha(COL_STIP, alphaMul)
         textPaint.textSize = STIP_FONT
         val tp = TextPaint(textPaint)
         val availW = (box.width() - 2 * CARD_PAD_H).coerceAtLeast(1f).roundToInt()
+        val add = cssLeading(tp, STIP_LINE_MULT)
         val layout = StaticLayout.Builder.obtain(tip, 0, tip.length, tp, availW)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(0f, STIP_LINE_MULT)
+            .setLineSpacing(add, 1f)
+            .setIncludePad(false)
             .build()
         canvas.save()
-        canvas.translate(box.left + CARD_PAD_H, y)
+        canvas.translate(box.left + CARD_PAD_H, y + add / 2f)
         layout.draw(canvas)
         canvas.restore()
     }
@@ -511,12 +604,14 @@ class ClipTabView(
             if (masked) letterSpacing = 0.2f
         }
         val availW = (box.width() - 2 * CARD_PAD_H).coerceAtLeast(1f).roundToInt()
+        val add = cssLeading(tp, CTEXT_LINE_MULT)
         val layout = StaticLayout.Builder.obtain(text, 0, text.length, tp, availW)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(0f, CTEXT_LINE_MULT)
+            .setLineSpacing(add, 1f)
+            .setIncludePad(false)
             .build()
         canvas.save()
-        canvas.translate(box.left + CARD_PAD_H, box.top + CARD_PAD_V)
+        canvas.translate(box.left + CARD_PAD_H, box.top + CARD_PAD_V + add / 2f)
         layout.draw(canvas)
         canvas.restore()
 
@@ -588,9 +683,19 @@ class ClipTabView(
     private var horizontalDrag = false
     private var verticalCandidate = false
     private var moved = false
+    /** Live offset from [centerIndex]'s snapped rest position, in design
+     *  units — the native equivalent of `.cpclip-flow`'s own `scrollLeft`
+     *  delta while a finger is on the glass. Consumed by [liveFrames], so
+     *  the cards follow the finger 1:1 instead of teleporting a whole card
+     *  once half a pitch has gone by. */
     private var dragAccumDu = 0f
     private var touchedCardId: String? = null // real clip id under the DOWN point, if any
     private var downOnDeleteIcon = false
+
+    // ── release settle (the native stand-in for scroll-snap-type:x mandatory) ──
+    private var settling = false
+    private var settleFromDu = 0f
+    private var settleStartMs = 0L
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
@@ -602,7 +707,17 @@ class ClipTabView(
                 horizontalDrag = false
                 verticalCandidate = false
                 moved = false
-                dragAccumDu = 0f
+                // Grab the flow wherever it currently IS: cancel any settle
+                // in flight but KEEP its residual offset, exactly like
+                // catching a still-snapping browser scroller. Zeroing
+                // dragAccumDu here would teleport the cards under the finger.
+                settling = false
+                // Defensive: this View is a raw canvas child of a bare
+                // NativeToolsPanel ViewGroup that overrides nothing, so
+                // nothing intercepts today — but a future scrolling ancestor
+                // (or a host embedding the panel) must not be able to steal
+                // this horizontal drag mid-gesture.
+                parent?.requestDisallowInterceptTouchEvent(true)
                 val duX = toDuX(downXpx)
                 val duY = toDuY(downYpx)
                 val armed = armedId
@@ -670,8 +785,7 @@ class ClipTabView(
         val setLen = displayedSetLength()
         val total = ClipFlowMath.renderCount(setLen)
         if (total <= 0) return
-        val scrollLeft = ClipFlowMath.scrollLeftForCenteredIndex(centerIndex, r.flowRect.width()) + dragAccumDu
-        val frames = ClipFlowMath.computeCardFrames(total, r.flowRect.width(), r.flowRect.height(), scrollLeft)
+        val frames = liveFrames(r.flowRect, setLen)
         val newCenterIndex = frames.indexOfFirst { it.isCenter }
         if (newCenterIndex >= 0 && newCenterIndex != centerIndex) {
             // scrollLeftForCenteredIndex is linear in the index with slope
@@ -683,18 +797,87 @@ class ClipTabView(
             dragAccumDu -= (newCenterIndex - centerIndex) * ClipFlowMath.PITCH
             centerIndex = newCenterIndex
         }
+        // ...and wrap the 3-copy looping list DURING the drag, not only on
+        // release: `wireLoopingCoverflow` re-checks this on every scroll tick
+        // (keyboard.html ~13439-13465), and without it a long continuous drag
+        // walks off the end of the tripled list, `indexOfFirst{isCenter}`
+        // pins at `total-1`, and the flow dies mid-gesture. Each wrap shifts
+        // the base by exactly one copy and leaves dragAccumDu alone, so it is
+        // invisible — index i and i+setLen are the same underlying item.
+        wrapCenterIndex(r.flowRect.width(), setLen)
         invalidate()
+    }
+
+    /** Re-base [centerIndex] into the middle copy of the 3-copy render list,
+     *  by the SAME rule [ClipFlowMath.wrappedScrollLeft] applies to a
+     *  scroll position (that function is the single tested definition of the
+     *  wrap; this only converts its answer back into an index, which is
+     *  exact because `scrollLeftForCenteredIndex` is linear with slope
+     *  [ClipFlowMath.PITCH]). */
+    private fun wrapCenterIndex(flowWidth: Float, setLen: Int) {
+        if (flowWidth <= 0f) return
+        val base = ClipFlowMath.scrollLeftForCenteredIndex(centerIndex, flowWidth)
+        val wrapped = ClipFlowMath.wrappedScrollLeft(base, flowWidth, setLen)
+        if (wrapped != base) centerIndex += ((wrapped - base) / ClipFlowMath.PITCH).roundToInt()
     }
 
     private fun snapAfterDrag() {
         val r = computeRegions()
         val setLen = displayedSetLength()
-        var scrollLeft = ClipFlowMath.scrollLeftForCenteredIndex(centerIndex, r.flowRect.width())
-        scrollLeft = ClipFlowMath.wrappedScrollLeft(scrollLeft, r.flowRect.width(), setLen)
-        val total = ClipFlowMath.renderCount(setLen)
-        val frames = ClipFlowMath.computeCardFrames(total, r.flowRect.width(), r.flowRect.height(), scrollLeft)
-        centerIndex = frames.indexOfFirst { it.isCenter }.let { if (it < 0) 0 else it }
+        // Fold whatever the finger left on the accumulator onto the nearest
+        // slot — that is exactly what `scroll-snap-type:x mandatory` picks —
+        // then wrap, then animate the (now sub-pitch) residual away instead
+        // of teleporting it to zero.
+        applyDragScroll()
+        wrapCenterIndex(r.flowRect.width(), setLen)
+        startSettle()
+    }
+
+    /** Animate [dragAccumDu] to 0 over [SETTLE_MS], ease-out — the visible
+     *  half of the browser's snap. Runs synchronously when this View has no
+     *  window (a detached/unit-test View never gets an animation callback at
+     *  all, so anything else would leave the flow permanently un-snapped). */
+    private fun startSettle() {
+        if (abs(dragAccumDu) < 0.5f || !isAttachedToWindow) {
+            settling = false
+            dragAccumDu = 0f
+            invalidate()
+            return
+        }
+        settleFromDu = dragAccumDu
+        settleStartMs = AnimationUtils.currentAnimationTimeMillis()
+        if (!settling) {
+            settling = true
+            postOnAnimation(settleTick)
+        }
+    }
+
+    private val settleTick = object : Runnable {
+        override fun run() {
+            if (!settling) return
+            val t = ((AnimationUtils.currentAnimationTimeMillis() - settleStartMs).toFloat() / SETTLE_MS).coerceIn(0f, 1f)
+            val eased = 1f - (1f - t).pow(3) // ease-out cubic
+            dragAccumDu = settleFromDu * (1f - eased)
+            if (t >= 1f) {
+                settling = false
+                dragAccumDu = 0f
+            } else {
+                postOnAnimation(this)
+            }
+            invalidate()
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // liveFrames() recomputes everything from the CURRENT flow rect, so a
+        // resize needs no re-centring — just a repaint at the new width.
         invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        settling = false
+        super.onDetachedFromWindow()
     }
 
     /** Which card (flat index → real clip id, or sample index) sits under
@@ -707,9 +890,8 @@ class ClipTabView(
         val r = computeRegions()
         if (!r.flowRect.contains(duX, duY)) return
         val setLen = displayedSetLength()
-        val total = ClipFlowMath.renderCount(setLen)
-        if (total <= 0) return
-        val frames = ClipFlowMath.cardFramesAtRest(total, r.flowRect.width(), r.flowRect.height(), centerIndex)
+        val frames = liveFrames(r.flowRect, setLen)
+        if (frames.isEmpty()) return
         // Nearest-to-viewer wins ties (mirrors z-index: smaller distance on top).
         val hit = frames.filter { f ->
             val left = r.flowRect.left + f.centerX - f.width / 2f
@@ -783,8 +965,7 @@ class ClipTabView(
     private fun isOverPinBadge(duX: Float, duY: Float, item: ClipFlowMath.ClipItem): Boolean {
         val r = computeRegions()
         val setLen = displayedSetLength()
-        val total = ClipFlowMath.renderCount(setLen)
-        val frames = ClipFlowMath.cardFramesAtRest(total, r.flowRect.width(), r.flowRect.height(), centerIndex)
+        val frames = liveFrames(r.flowRect, setLen)
         val filtered = filteredClips()
         val f = frames.firstOrNull { filtered.getOrNull(it.index % setLen)?.id == item.id } ?: return false
         // Same local→screen mapping drawCard's own canvas.translate(cx,cy);
@@ -813,9 +994,8 @@ class ClipTabView(
         if (allClips.isEmpty()) return false
         val r = computeRegions()
         val setLen = displayedSetLength()
-        val total = ClipFlowMath.renderCount(setLen)
-        if (total <= 0) return false
-        val frames = ClipFlowMath.cardFramesAtRest(total, r.flowRect.width(), r.flowRect.height(), centerIndex)
+        val frames = liveFrames(r.flowRect, setLen)
+        if (frames.isEmpty()) return false
         val filtered = filteredClips()
         val f = frames.firstOrNull { filtered.getOrNull(it.index % setLen)?.id == armedItemId } ?: return false
         val cx = r.flowRect.left + f.centerX
@@ -844,6 +1024,8 @@ class ClipTabView(
 
     private fun onClipsFilterChanged() {
         centerIndex = ClipFlowMath.startIndex(displayedSetLength())
+        settling = false
+        dragAccumDu = 0f
         invalidate()
     }
 
@@ -866,4 +1048,47 @@ class ClipTabView(
      *  accessors. Lets a test drive a real multi-event drag via
      *  [onTouchEvent] and assert where the coverflow actually lands. */
     internal fun centerIndexForTest(): Int = centerIndex
+
+    /** Test-only seam onto the LIVE sub-pitch finger offset ([dragAccumDu]),
+     *  in design units. Non-zero mid-drag proves the flow follows the finger
+     *  1:1 rather than waiting for half a pitch and teleporting. */
+    internal fun flowOffsetForTest(): Float = dragAccumDu
+
+    /** Test-only seam onto the DRAWN geometry: the flow-local x (design
+     *  units) of whichever card [liveFrames] currently puts nearest the
+     *  centre — i.e. what [drawCoverflow] actually paints, not what
+     *  [centerIndex] alone would imply. This is the seam that catches the
+     *  item-11 freeze: the render used to ignore both [centerIndex] and
+     *  [dragAccumDu] in the SAMPLES state, so this value never moved. */
+    internal fun centeredCardCenterXForTest(): Float {
+        val r = computeRegions()
+        val f = liveFrames(r.flowRect, displayedSetLength()).minByOrNull { it.distance } ?: return -1f
+        return r.flowRect.left + f.centerX
+    }
+
+    /** Test-only seam: how many cards [drawCoverflow] would actually paint
+     *  (i.e. survive the off-screen cull) for the current state. */
+    internal fun drawnCardCountForTest(): Int {
+        val r = computeRegions()
+        return liveFrames(r.flowRect, displayedSetLength()).count { f ->
+            f.centerX + f.width / 2f >= 0f && f.centerX - f.width / 2f <= r.flowRect.width()
+        }
+    }
+
+    /** Test-only seam: build the same [StaticLayout] [drawSampleCard] /
+     *  [drawClipContent] / [drawEmptyMessage] build, so a test can assert
+     *  the CSS line box directly (see [cssLeading]). */
+    internal fun lineHeightForTest(fontSize: Float, cssMult: Float): Int {
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.SANS_SERIF
+            textSize = fontSize
+        }
+        val text = "one two three four five six seven eight nine ten eleven twelve"
+        val layout = StaticLayout.Builder.obtain(text, 0, text.length, tp, 200)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setLineSpacing(cssLeading(tp, cssMult), 1f)
+            .setIncludePad(false)
+            .build()
+        return layout.getLineTop(2) - layout.getLineTop(1)
+    }
 }

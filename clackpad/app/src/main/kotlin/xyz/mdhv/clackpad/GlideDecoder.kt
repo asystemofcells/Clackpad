@@ -16,8 +16,20 @@ package xyz.mdhv.clackpad
  * every threshold, every weight, every short-circuit and every order of
  * floating-point operations is the JavaScript's, in the JavaScript's order.
  * `GlideDecoderTest` asserts the resulting scores against numbers captured
- * from the real `keyboard.html` source. Notes on the JS→Kotlin hazards that
- * actually bite here:
+ * from the real `keyboard.html` source.
+ *
+ * TWO DELIBERATE, DOCUMENTED DIVERGENCES sit on top of that port, both of them
+ * ACCURACY fixes for bugs keyboard.html shares and that real users hit:
+ *
+ *   - glide-double-letter-coverage — the coverage walk collapses the WORD's own
+ *     consecutive repeats, because the visited-key sequence already collapses
+ *     them ("screenshots", "coffee"). See [GlideDecoder.scoreCandidates].
+ *   - glide-candidate-hygiene — a rank-aware frequency prior ([wordRank]) and a
+ *     short-token gate ([SHORT_WORDS_2], [SHORT3_MAX_RANK]). BOTH are keyed off
+ *     the caller supplying [wordRank]: with no rank map this class behaves
+ *     exactly like the JS, which is what the parity vectors below assert.
+ *
+ * Notes on the JS→Kotlin hazards that actually bite here:
  *
  *   - `Math.hypot` is *implementation-approximated* in ECMAScript and V8's
  *     version (scaled Kahan-compensated sum, see [jsHypot]) is NOT the same
@@ -194,6 +206,20 @@ object GlideGeometry {
         }
         return idx
     }
+
+    /**
+     * glide-candidate-hygiene — word -> its 0-based position in [words].
+     * [words] is the corpus in DESCENDING FREQUENCY order, so the position IS
+     * the frequency rank; the FIRST occurrence wins (a word appearing twice is
+     * as common as its best rank, not its worst). Feed the result to
+     * [GlideDecoder.wordRank]; it is one pass over ~118k strings, so build it
+     * ONCE per dictionary and cache it — never per stroke.
+     */
+    fun buildWordRank(words: List<String>): Map<String, Int> {
+        val m = HashMap<String, Int>(words.size * 2)
+        for (i in words.indices) m.putIfAbsent(words[i], i)
+        return m
+    }
 }
 
 /**
@@ -228,6 +254,25 @@ class GlideDecoder(private val keyCenters: GlideKeyCenters) {
      * in the JS.
      */
     var wordIndex: Map<String, List<String>>? = null
+
+    /**
+     * glide-candidate-hygiene — word -> its 0-based index in [activeWords],
+     * i.e. its rank in the bundled corpus's own DESCENDING FREQUENCY order
+     * (`dict_full_en.txt`, see [NativeSuggest]'s own doc). Optional: `null`
+     * keeps the JS's exact behaviour.
+     *
+     * DELIBERATE DIVERGENCE from keyboard.html, and the reason it exists:
+     * `decodeGlide`'s frequency prior only knows the 150 curated [FREQ_WORDS]
+     * and hands EVERY other word the same [NEUTRAL_FREQ] 0.5 — so "hello"
+     * (corpus rank 1,907) and "hg" (rank 21,322) were priced identically, and
+     * the corpus carries ~500 two- and three-letter abbreviation/noise tokens
+     * ("hg", "fh", "yt", "tg", "hj", "dg", "yu", "hui", …) that a truncated or
+     * merely sloppy stroke matches perfectly. This map lets an unlisted word's
+     * prior come from its REAL rank instead of a flat guess. Build it with
+     * [GlideGeometry.buildWordRank]; cache it (it is one pass over 118k words),
+     * never rebuild it per stroke.
+     */
+    var wordRank: Map<String, Int>? = null
 
     /**
      * Port of `decodeGlide(visited)`.
@@ -290,9 +335,36 @@ class GlideDecoder(private val keyCenters: GlideKeyCenters) {
         // four returned slots.
         val seenW = HashSet<String>()
 
+        val ranks = wordRank
+
         fun scoreWord(w: String) {
             if (!seenW.add(w)) return
             if (w.length < 2 || w.length > visited.size + 4) return
+            // glide-candidate-hygiene — SHORT-TOKEN GATE. See [SHORT_WORDS_2]
+            // and [SHORT3_MAX_RANK]: the bundled corpus is a raw web-frequency
+            // list, so ~500 of its entries are two-letter and ~3,000 are
+            // three-letter abbreviations, initialisms and plain noise ("hg",
+            // "fh", "yt", "tg", "hj", "dg", "yu", "hui", "plz", "aol"). Each of
+            // those is a PERFECT shape+coverage match for some short stretch of
+            // an ordinary stroke, which is exactly the junk the user was shown
+            // ("Yu hg hui fh"). A glide is the one input path with no typed
+            // evidence to fall back on, so it — and only it — refuses short
+            // candidates that are not real, reasonably common words. Tapping,
+            // the suggestion strip and autocorrect are untouched.
+            //
+            // Keyed off [wordRank] being supplied — i.e. off "the caller gave
+            // me the real corpus, so I know what a junk token looks like". A
+            // caller that injects a small hand-built word list (GlideDecoderTest's
+            // 5-word a..z fixture, the JS parity vectors) gets keyboard.html's
+            // exact behaviour, unchanged.
+            if (ranks != null && w.length <= 3 && !FREQ_RANK.containsKey(w)) {
+                if (w.length == 2) {
+                    if (w !in SHORT_WORDS_2) return
+                } else {
+                    val r = ranks[w]
+                    if (r == null || r >= SHORT3_MAX_RANK) return
+                }
+            }
             val f = w[0].toString()
             val l = w[w.length - 1].toString()
             if (f != start && !near(f, start)) return
@@ -376,8 +448,33 @@ class GlideDecoder(private val keyCenters: GlideKeyCenters) {
             if (cost > MAX_SHAPE_COST) return                 // shape nothing like the word
 
             // real prior; neutral for unlisted
-            val rank = FREQ_RANK[w]
-            val freq = if (rank != null) rank.toDouble() / FREQ_RANK.size else NEUTRAL_FREQ
+            //
+            // glide-candidate-hygiene — RANK-AWARE PRIOR. keyboard.html hands
+            // every word outside the 150 curated [FREQ_WORDS] the same flat
+            // [NEUTRAL_FREQ], which prices "hello" (corpus rank 1,907) exactly
+            // like "hg" (21,322). When [wordRank] is supplied, an unlisted word
+            // instead gets a prior interpolated from its real corpus rank on a
+            // LOG scale (rank is Zipf-distributed, so a linear map would make
+            // everything past the first thousand words indistinguishable) —
+            // [DICT_FREQ_FLOOR] at rank 0 up to 1.0 at [DICT_RANK_HORIZON] and
+            // beyond. The floor is BELOW NEUTRAL_FREQ on purpose: a genuinely
+            // common dictionary word should out-rank a word the decoder knows
+            // nothing about, which is what the flat 0.5 used to mean.
+            // Deliberate divergence from keyboard.html; degrades to the exact
+            // JS behaviour when [wordRank] is null.
+            val curated = FREQ_RANK[w]
+            val freq = when {
+                curated != null -> curated.toDouble() / FREQ_RANK.size
+                ranks == null -> NEUTRAL_FREQ
+                else -> {
+                    val r = ranks[w]
+                    if (r == null) NEUTRAL_FREQ
+                    else {
+                        val t = StrictMath.log(1.0 + r) / StrictMath.log(1.0 + DICT_RANK_HORIZON)
+                        DICT_FREQ_FLOOR + (1.0 - DICT_FREQ_FLOOR) * t.coerceIn(0.0, 1.0)
+                    }
+                }
+            }
             // Strongly prefer words whose first/last letter EXACTLY match where
             // the stroke began/ended over ones that merely start/end on an
             // adjacent key — otherwise a common word ("get") steals a stroke
@@ -435,8 +532,53 @@ class GlideDecoder(private val keyCenters: GlideKeyCenters) {
         /** Above this mean key-width distance the shape is nothing like the word. */
         const val MAX_SHAPE_COST = 2.2
 
-        /** Prior for a word absent from [FREQ_RANK] — neutral, not "rare". */
+        /** Prior for a word absent from [FREQ_RANK] AND from [GlideDecoder.
+         *  wordRank] — neutral, not "rare". */
         const val NEUTRAL_FREQ = 0.5
+
+        /** glide-candidate-hygiene — prior given to the single most frequent
+         *  word in the corpus when [GlideDecoder.wordRank] is supplied. Below
+         *  [NEUTRAL_FREQ] so a known-common word beats an unknown one. */
+        const val DICT_FREQ_FLOOR = 0.35
+
+        /** glide-candidate-hygiene — corpus rank at which the rank-derived
+         *  prior saturates at 1.0 (the corpus itself is 118,708 words, so this
+         *  keeps the useful half of it inside the ramp). */
+        const val DICT_RANK_HORIZON = 60_000.0
+
+        /** glide-candidate-hygiene — a three-letter candidate outside
+         *  [FREQ_RANK] must rank better than this in the corpus to be glideable
+         *  at all. Chosen from the data: the corpus holds 3,976 three-letter
+         *  entries, only 969 of them inside the first 20,000 lines, and past
+         *  that point they are overwhelmingly initialisms and noise ("bts",
+         *  "faq", "plz", "aol", "gmo", "icu", "hui"). Everything a user is
+         *  plausibly gliding survives — "hug" 6,091, "zip" 8,683, "rug"
+         *  10,855, "phi" 13,879, "hue" 15,073. */
+        const val SHORT3_MAX_RANK = 20_000
+
+        /**
+         * glide-candidate-hygiene — the ONLY two-letter words a glide may
+         * commit. `dict_full_en.txt` contains 616 two-letter entries, almost
+         * all of them junk for this purpose (unit symbols, file extensions,
+         * state codes, stray initials: "hg", "fh", "yt", "tg", "hj", "dg",
+         * "yu", "gf", "xd", "qb"…), and a two-letter word is a perfect shape
+         * match for the first inch of practically any stroke — which is how a
+         * user ended up with "Yu hg hui fh" on screen.
+         *
+         * A rank cut-off cannot separate these (junk like "de"/"co"/"st" ranks
+         * ABOVE real words like "ox"/"ay"), so this is an explicit list: every
+         * standard English two-letter word, plus the handful of abbreviations
+         * ("mr", "dr", "ms", "tv", "pm", "am", "uk", "us") common enough that
+         * someone really might swipe them. Words are checked here only when
+         * they are not already in [FREQ_RANK].
+         */
+        @JvmStatic
+        val SHORT_WORDS_2: Set<String> = (
+            "ad ah ai am an as at aw ax ay be bi by de do eh el em en er es ex fa go ha he hi ho id " +
+                "if in is it la lo ma me mi mm mu my na ne no nu od of oh oi ok om on op or os ow ox " +
+                "oy pa pe pi re sh si so ta ti to uh um un up us ut we xi ya ye yo za " +
+                "mr dr ms mt st tv uk pm ie eg vs"
+            ).split(' ').filter { it.isNotEmpty() }.toSet()
 
         /** Per-end penalty for starting/ending merely on an ADJACENT key. */
         const val ENDS_PENALTY = 0.9

@@ -262,4 +262,57 @@ class ToolsTabStickersTest {
         assertEquals("", view.queryForTest())
         assertEquals("Search stickers", view.searchDisplayTextForTest().toString())
     }
+
+    /** R5-9/10 ("Stickers section tabs too tiny") — at a `scale` small enough
+     *  that a literal `.cpstk-chip` port (26px*scale) would be illegibly
+     *  small on a real device, the chip's actual rendered text must be
+     *  floored above that literal size — see [StickerTabView]'s own
+     *  `MIN_CHIP_FONT_DP` doc for the measured evidence this floor exists
+     *  to fix. */
+    @Test
+    fun `chip text floors above a legibility threshold when the design-unit scale is tiny`() {
+        val host = FakeHost(sampleNames)
+        val context = RuntimeEnvironment.getApplication()
+        context.resources.displayMetrics.density = 3f // e.g. a real ~480dpi phone
+        val tinyScaleEnv = object : ToolsTabEnv {
+            override val host: ToolsHost = host
+            override val theme: SkinTheme = SkinTheme()
+            override val scale: Float = 0.25f
+            override fun closePanel() {}
+            override fun switchTab(id: String) {}
+        }
+        val tinyView = StickerTabView(context, host, tinyScaleEnv)
+
+        val literalPx = 26f * 0.25f // a bit-for-bit .cpstk-chip port at this scale
+        val flooredPx = tinyView.chipTextSizePxForTest()
+
+        assertTrue(
+            "expected the chip font ($flooredPx px) to be floored above the literal " +
+                "$literalPx px port",
+            flooredPx > literalPx,
+        )
+        // MIN_CHIP_FONT_DP(14) * density(3) == 42 raw px.
+        assertEquals(42f, flooredPx, 0.01f)
+    }
+
+    /** The floor in [StickerTabView.chipTextSizePxForTest] is a MINIMUM, not
+     *  an unconditional bump: once `26px*scale` is already at or above it,
+     *  the chip must render at EXACTLY keyboard.html's own `.cpstk-chip`
+     *  size — no departure from parity where none is needed. */
+    @Test
+    fun `chip text stays at literal keyboard-html parity once the design-unit scale is already legible`() {
+        val host = FakeHost(sampleNames)
+        val context = RuntimeEnvironment.getApplication()
+        context.resources.displayMetrics.density = 1f
+        val roomyEnv = object : ToolsTabEnv {
+            override val host: ToolsHost = host
+            override val theme: SkinTheme = SkinTheme()
+            override val scale: Float = 1f
+            override fun closePanel() {}
+            override fun switchTab(id: String) {}
+        }
+        val roomyView = StickerTabView(context, host, roomyEnv)
+
+        assertEquals(26f, roomyView.chipTextSizePxForTest(), 0.01f)
+    }
 }

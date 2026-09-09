@@ -6,8 +6,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.os.Handler
-import android.os.Looper
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -62,11 +60,26 @@ object ToolsTabDefine {
  * callers rely on while still getting a live, correctly-paused/resumed
  * drift animation for free instead of a hand-rolled duplicate of it.
  *
- * SEARCH FIELD: mirrors [ClipTabView]'s own on-canvas mini keyboard
- * (tap the search box to open a 36-key a-z0-9 grid, [ClipFlowMath.CLIP_SEARCH_KEYS]
- * reused verbatim) rather than a real `EditText` — exactly for the reason
- * that class's own kdoc gives: this panel IS the keyboard, so summoning a
- * second, real IME on top of it makes no sense.
+ * SEARCH FIELD (round-5/item1): tapping it HANDS THE LOOKUP TO THE REAL
+ * KEYBOARD — [ToolsHost.openKeyboardSearch] closes this panel and puts the
+ * board into query mode, with the query where the suggestions normally are
+ * and matching headwords where the trackpad row normally is (see
+ * [NativeKeyboardView.openSearch]); tapping a headword there opens
+ * [NativeDefineSheet] over the keys.
+ *
+ * It used to open a 36-key a-z0-9 grid drawn INSIDE this panel (the same
+ * [ClipFlowMath.CLIP_SEARCH_KEYS] mini keyboard [ClipTabView] still uses),
+ * because the IME's own input-view window is not focusable and a real
+ * `EditText` here can never be typed into. The owner rejected that shape
+ * outright — *"the actual keyboard does not engage in ... the in-keyboard
+ * dictionary — that's not correct"* — so the grid, its per-language accent
+ * rows and its "no on-canvas keyboard for this script" note are all gone.
+ * The script-coverage problem they existed to paper over goes with them: the
+ * real board types whatever the user's own layout types.
+ *
+ * When the handoff is refused (today: landscape, whose board has no trackpad
+ * ROW to put results in — see [ToolsHost.openKeyboardSearch]), the field says
+ * so rather than doing nothing; the seeded lookup below still works there.
  *
  * KNOWN GAPS (documented rather than silently skipped):
  *  - No stroke-order diagram (`renderStrokes`/[MultiLangDict.strokes]) for
@@ -185,14 +198,14 @@ internal class DefineContentView(
         const val SEARCH_RADIUS = 20f
         const val SEARCH_FONT = 34f
 
-        // ── mini keyboard — mirrors ToolsTabClip's own SEARCHKB_* constants
-        // exactly (same component, same panel, same keys: ClipFlowMath.CLIP_SEARCH_KEYS). ──
-        const val SEARCHKB_ROW_H = 72f
-        const val SEARCHKB_GAP = 8f
-        const val SEARCHKB_COLS = 9
-        const val SEARCHKB_KEY_RADIUS = 10f
-        const val SEARCHKB_KEY_FONT = 24f
-        const val SEARCHKB_WIDE_FONT = 20f
+        // round-5/item1 — the SEARCHKB_* mini-keyboard constants that used to
+        // sit here are gone with the grid they sized; the real board is the
+        // query keyboard now. See this file's own header.
+
+        /** round-5/item1 — the note drawn under the search field when
+         *  [ToolsHost.openKeyboardSearch] refuses the handoff. */
+        const val NOTE_FONT = 24f
+        const val NOTE_PAD_TOP = 10f
 
         // ── .cpdef-langs / .cpdef-lang (~1962-1966) ──
         const val LANGS_PAD_TOP = 2f
@@ -244,10 +257,7 @@ internal class DefineContentView(
         const val COL_SEARCH_BG = 0x12FFFFFF // rgba(255,255,255,.07)
         const val COL_SEARCH_TEXT = 0xFFF2F2F4.toInt()
         const val COL_SEARCH_PH = 0xFF7A7A82.toInt()
-        const val COL_SEARCHKEY_BG = 0xFF1C1C24.toInt()
-        const val COL_SEARCHKEY_BORDER = 0x12FFFFFF
-        const val COL_SEARCHKEY_TEXT = 0xFFE6E6EE.toInt()
-        const val COL_SEARCHKEY_WIDE = 0xFFB7B3CC.toInt()
+        const val COL_NOTE = 0xFFB7B3CC.toInt()
         const val COL_LANG_BG = 0x0FFFFFFF // rgba(255,255,255,.06)
         const val COL_LANG_TEXT = 0xFFB9B4C6.toInt()
         const val COL_LANG_ON_BG = 0xFF5B53D6.toInt()
@@ -265,12 +275,6 @@ internal class DefineContentView(
         const val COL_ATTRIB = 0xFF6E6A7C.toInt()
         const val COL_DRIFTCOPY = 0xE6E8D5B7.toInt() // rgba(232,213,183,.90)
 
-        const val DEBOUNCE_MS = 180L
-
-        // item9-x1: no finite Latin-accent set covers these scripts, and
-        // Arabic additionally needs RTL-correct shaping the left-aligned
-        // per-key drawText grid can't give it.
-        val NO_KEYBOARD_LANGS = setOf("ja", "ko", "zh", "ar")
     }
 
     private val d = resources.displayMetrics.density
@@ -283,7 +287,12 @@ internal class DefineContentView(
     private val boldTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
 
     // ── state ──
-    private var query: String = DefineMath.lastWordToken(runCatching { host.textBeforeCursor(64) }.getOrDefault(""))
+    // round-5/item1 — a `val` now, not a `var`: this tab no longer types into
+    // its own query at all (the mini keyboard that used to is gone — see the
+    // file header), so the word it shows is the one seeded from the field
+    // when the tab opened, start to finish. Editing a lookup means handing it
+    // to the real keyboard, which is what tapping the search box does.
+    private val query: String = DefineMath.lastWordToken(runCatching { host.textBeforeCursor(64) }.getOrDefault(""))
     // item9-d: the ORIGINAL seed, captured once and never mutated -- used to
     // decide whether a synonym tap may safely delete-and-replace the word
     // still sitting in the text field, vs. falling back to a plain insert.
@@ -291,14 +300,15 @@ internal class DefineContentView(
     // item9-c: reopen on whatever language the user left the tab on last
     // time, instead of always defaulting to English.
     private var lang: String = host.dictLang()
-    private var searchKbOpen = false
+    /** round-5/item1 — set when [ToolsHost.openKeyboardSearch] refuses the
+     *  handoff, so a tapped search field explains itself instead of doing
+     *  nothing. Cleared by any other interaction with the tab. */
+    private var handoffRefused = false
     private var result: DefineLookup.Query? = null
     private var epoch = 0
     private var scrollY = 0f
     private var maxScrollY = 0f
 
-    private val main = Handler(Looper.getMainLooper())
-    private val debounce = Runnable { runQuery() }
 
     init {
         isClickable = true
@@ -319,47 +329,23 @@ internal class DefineContentView(
 
     private fun computeTopY(): Float {
         var y = SEARCH_MARGIN_B + SEARCH_PAD_V * 2 + SEARCH_FONT * 1.15f
-        if (searchKbOpen) y += keyboardHeight() + SEARCH_MARGIN_B
+        if (handoffRefused) y += NOTE_PAD_TOP + NOTE_FONT * 1.4f
         y += LANGS_PAD_TOP + LANG_PAD_V * 2 + LANG_FONT * 1.15f + LANGS_PAD_B
         return y
     }
 
-    private fun keyboardHeight(): Float {
-        if (noOnCanvasKeyboard(lang)) return SEARCHKB_ROW_H * 2 + SEARCHKB_GAP
-        val rows = (searchKeysFor(lang).size + SEARCHKB_COLS - 1) / SEARCHKB_COLS
-        return rows * SEARCHKB_ROW_H + (rows - 1) * SEARCHKB_GAP + SEARCHKB_GAP + SEARCHKB_ROW_H
-    }
-
-    /** item9-x1: the a-z0-9 grid has no accented letters and, for these
-     *  scripts, no coverage at all -- explained instead of silently absent. */
-    private fun noOnCanvasKeyboard(lang: String): Boolean = lang in NO_KEYBOARD_LANGS
-
-    /** The base a-z0-9 grid plus this language's accented letters, where the
-     *  set is finite. CJK/Arabic get no grid at all (see [noOnCanvasKeyboard]) --
-     *  a legible seeded-word lookup beats a column of tofu or an
-     *  unshapeable RTL row. */
-    private fun searchKeysFor(lang: String): List<Char> {
-        val extra = when (lang) {
-            "de" -> "äöüß"
-            "fr" -> "àâçéèêëîïôùûü"
-            "es" -> "áéíóúüñ"
-            "it" -> "àèéìòù"
-            else -> ""
-        }
-        return if (extra.isEmpty()) ClipFlowMath.CLIP_SEARCH_KEYS else ClipFlowMath.CLIP_SEARCH_KEYS + extra.toList()
-    }
+    /** round-5/item1 — the honest line under the field when the board cannot
+     *  host query mode. Deliberately NOT a fallback mini keyboard: bringing
+     *  one back for a single orientation would reintroduce exactly the shape
+     *  the owner rejected (see this file's own header). */
+    private val handoffNote: String
+        get() = "Word search needs the portrait keyboard — rotate to search."
 
     // ─────────────────────────────────────────────────────────────────────
     // Query orchestration
     // ─────────────────────────────────────────────────────────────────────
 
     private fun runQueryImmediate() {
-        epoch++
-        val myEpoch = epoch
-        DefineLookup.lookup(context, query, lang, myEpoch) { r -> onResult(myEpoch, r) }
-    }
-
-    private fun runQuery() {
         epoch++
         val myEpoch = epoch
         DefineLookup.lookup(context, query, lang, myEpoch) { r -> onResult(myEpoch, r) }
@@ -379,22 +365,16 @@ internal class DefineContentView(
         invalidate()
     }
 
-    private fun scheduleQuery() {
-        main.removeCallbacks(debounce)
-        main.postDelayed(debounce, DEBOUNCE_MS)
-    }
-
     // ─────────────────────────────────────────────────────────────────────
     // Regions (design units)
     // ─────────────────────────────────────────────────────────────────────
 
-    private data class KeyRect(val ch: Char, val wide: Boolean, val rect: RectF)
     private data class LangRect(val code: String, val label: String, val ariaEnglish: String, val rect: RectF)
 
     private class Regions(
         val duW: Float, val duH: Float,
         val searchRect: RectF,
-        val searchKeys: List<KeyRect>,
+        val noteRect: RectF?,
         val langs: List<LangRect>,
         val outRect: RectF,
     )
@@ -405,27 +385,14 @@ internal class DefineContentView(
         var y = 0f
         val searchRect = RectF(SEARCH_MARGIN_H, y, duW - SEARCH_MARGIN_H, y + SEARCH_PAD_V * 2 + SEARCH_FONT * 1.15f)
         y = searchRect.bottom + SEARCH_MARGIN_B
-        val keys = ArrayList<KeyRect>()
-        if (searchKbOpen && noOnCanvasKeyboard(lang)) {
-            // item9-x1: no grid for this script -- just the explanatory
-            // strip drawSearchBox paints, sized the same as keyboardHeight().
-            y += keyboardHeight() + SEARCH_MARGIN_B
-        } else if (searchKbOpen) {
-            val colW = (duW - (SEARCHKB_COLS - 1) * SEARCHKB_GAP) / SEARCHKB_COLS
-            var col = 0
-            var row = 0
-            for (ch in searchKeysFor(lang)) {
-                val x = col * (colW + SEARCHKB_GAP)
-                val ky = y + row * (SEARCHKB_ROW_H + SEARCHKB_GAP)
-                keys += KeyRect(ch, false, RectF(x, ky, x + colW, ky + SEARCHKB_ROW_H))
-                col++
-                if (col >= SEARCHKB_COLS) { col = 0; row++ }
-            }
-            val wideW = colW * 4 + SEARCHKB_GAP * 3
-            val wy = y + row * (SEARCHKB_ROW_H + SEARCHKB_GAP)
-            keys += KeyRect(' ', true, RectF(0f, wy, wideW, wy + SEARCHKB_ROW_H))
-            keys += KeyRect('\b', true, RectF(duW - wideW, wy, duW, wy + SEARCHKB_ROW_H))
-            y = wy + SEARCHKB_ROW_H + SEARCH_MARGIN_B
+        // round-5/item1 — where the mini keyboard used to expand. Nothing is
+        // reserved here unless the handoff was refused and there is a line to
+        // explain that.
+        var noteRect: RectF? = null
+        if (handoffRefused) {
+            val h = NOTE_FONT * 1.4f
+            noteRect = RectF(SEARCH_MARGIN_H, y + NOTE_PAD_TOP, duW - SEARCH_MARGIN_H, y + NOTE_PAD_TOP + h)
+            y += NOTE_PAD_TOP + h
         }
         y += LANGS_PAD_TOP
         val langs = ArrayList<LangRect>()
@@ -439,7 +406,7 @@ internal class DefineContentView(
         }
         y += LANG_PAD_V * 2 + LANG_FONT * 1.15f + LANGS_PAD_B
         val outRect = RectF(0f, y, duW, max(y, duH))
-        return Regions(duW, duH, searchRect, keys, langs, outRect)
+        return Regions(duW, duH, searchRect, noteRect, langs, outRect)
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -473,29 +440,15 @@ internal class DefineContentView(
         val ellipsized = android.text.TextUtils.ellipsize(label, textPaint, availW, android.text.TextUtils.TruncateAt.END)
         drawBaselineCentered(canvas, ellipsized.toString(), r.searchRect.left + SEARCH_PAD_H, r.searchRect.centerY(), textPaint, Paint.Align.LEFT)
 
-        for (key in r.searchKeys) {
-            fillPaint.color = COL_SEARCHKEY_BG
-            canvas.drawRoundRect(key.rect, SEARCHKB_KEY_RADIUS, SEARCHKB_KEY_RADIUS, fillPaint)
-            strokePaint.strokeWidth = 1f
-            strokePaint.color = COL_SEARCHKEY_BORDER
-            canvas.drawRoundRect(key.rect, SEARCHKB_KEY_RADIUS, SEARCHKB_KEY_RADIUS, strokePaint)
-            val label2 = when (key.ch) { ' ' -> "space"; '\b' -> "⌫"; else -> key.ch.toString() }
-            textPaint.color = if (key.wide) COL_SEARCHKEY_WIDE else COL_SEARCHKEY_TEXT
-            textPaint.textSize = if (key.wide) SEARCHKB_WIDE_FONT else SEARCHKB_KEY_FONT
-            drawBaselineCentered(canvas, label2, key.rect.centerX(), key.rect.centerY(), textPaint, Paint.Align.CENTER)
-        }
-        // item9-x1: this script has no on-canvas grid at all -- say so
-        // rather than leaving a silent gap where the keys would be.
-        if (searchKbOpen && noOnCanvasKeyboard(lang)) {
-            val top = r.searchRect.bottom + SEARCH_MARGIN_B
-            val noKbRect = RectF(SEARCH_MARGIN_H, top, r.duW - SEARCH_MARGIN_H, top + keyboardHeight())
-            textPaint.color = COL_SEARCHKEY_WIDE
-            textPaint.textSize = SEARCHKB_WIDE_FONT
+        // round-5/item1 — the handoff was refused (landscape today): say so,
+        // in the space the mini keyboard used to open into.
+        r.noteRect?.let { noteRect ->
+            textPaint.color = COL_NOTE
+            textPaint.textSize = NOTE_FONT
             val tp = TextPaint(textPaint)
-            val text = "No on-canvas keyboard for this script yet — type the word in the field first, then reopen this tab."
-            val layout = StaticLayout.Builder.obtain(text, 0, text.length, tp, noKbRect.width().roundToInt())
+            val layout = StaticLayout.Builder.obtain(handoffNote, 0, handoffNote.length, tp, noteRect.width().roundToInt().coerceAtLeast(1))
                 .setAlignment(Layout.Alignment.ALIGN_CENTER).setLineSpacing(0f, 1.3f).build()
-            canvas.save(); canvas.translate(noKbRect.left, noKbRect.centerY() - layout.height / 2f); layout.draw(canvas); canvas.restore()
+            canvas.save(); canvas.translate(noteRect.left, noteRect.top); layout.draw(canvas); canvas.restore()
         }
     }
 
@@ -737,25 +690,22 @@ internal class DefineContentView(
     private fun handleTap(duX: Float, duY: Float) {
         val r = computeRegions()
         if (r.searchRect.contains(duX, duY)) {
-            searchKbOpen = !searchKbOpen
+            // round-5/item1 — hand the lookup to the real keyboard. This
+            // panel closes; the board takes over with the query in the strip
+            // band and matching headwords where the trackpad row normally is.
+            host.vibrate("key")
+            handoffRefused = !host.openKeyboardSearch("dict")
             invalidate(); requestLayout()
             return
-        }
-        for (key in r.searchKeys) {
-            if (key.rect.contains(duX, duY)) {
-                query = if (key.ch == '\b') query.dropLast(1) else query + key.ch
-                scheduleQuery()
-                invalidate()
-                return
-            }
         }
         for (lr in r.langs) {
             if (lr.rect.contains(duX, duY)) {
                 if (lr.code == lang) return
                 lang = lr.code
+                handoffRefused = false
                 host.setDictLang(lang)
                 runQueryImmediate()
-                invalidate()
+                invalidate(); requestLayout()
                 return
             }
         }

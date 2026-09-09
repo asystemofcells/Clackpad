@@ -196,4 +196,32 @@ class WordDriftTest {
         view.speedMultiplier = 1.5f
         assertEquals(1.5f, view.speedMultiplier)
     }
+
+    // ── R5-6: sparse, slow DRIFT tuned to the reference ─────────────────────
+
+    @Test
+    fun `DRIFT's default pool is sparse -- a handful of items, not a crowd`() {
+        // "default to sparse, slow, individual drifting words tuned to the
+        // reference (no Matrix columns by default)" -- the user's own words,
+        // against feedback5/v1_sheet.png (a handful of individual words
+        // adrift across the whole screen at once, never a crowd).
+        val ctx = RuntimeEnvironment.getApplication()
+        val view = WordDriftView(ctx)
+        assertEquals(WordDriftView.Mode.DRIFT, view.mode)
+        assertTrue("expected a sparse default pool (<= 6 concurrent items)", view.pool <= 6)
+        attachAndLayout(view)
+        assertEquals("itemCountForTest() must match the sparse pool size", view.pool, view.itemCountForTest())
+    }
+
+    @Test
+    fun `DRIFT's default speed band is slower than the pre-R5-6 numbers`() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val view = WordDriftView(ctx)
+        // Pre-R5-6 this was 4.5f/12f (itself already halved once, from the
+        // original 9f/24f) -- R5-6 halves it again per the user's own
+        // "slow" ask, tuned against the reference stills.
+        assertTrue("expected spdMin below the pre-R5-6 4.5f floor", view.spdMin < 4.5f)
+        assertTrue("expected spdMax below the pre-R5-6 12f ceiling", view.spdMax < 12f)
+        assertTrue("spdMin must stay positive -- words must still drift, not freeze", view.spdMin > 0f)
+    }
 }

@@ -163,7 +163,15 @@ class ToolsTabGifRenderTest {
             tap(view, 420f, 141f) // first mini-key row, roughly 'p'
         }
 
-        renderOne("tab_gif_empty", emptyList(), onlineAllowed = false, outDir = outDir)
+        // R5-9/10 — the real `img/empty_bowl.jpg` illustration decodes off
+        // the UI thread (see GifTabView.ensureEmptyBowlLoading's own doc), so
+        // a plain render here would only ever capture the "decode hasn't
+        // landed yet" placeholder-disc frame; loadEmptyBowlSyncForTest
+        // forces that SAME decode to run synchronously first so this PNG
+        // shows the fixed steady state, not a race-dependent first frame.
+        renderOne("tab_gif_empty", emptyList(), onlineAllowed = false, outDir = outDir) { view ->
+            view.loadEmptyBowlSyncForTest()
+        }
     }
 
     /** Dispatches a synthetic tap at design-unit ([duX],[duY]) — `scale=1f`

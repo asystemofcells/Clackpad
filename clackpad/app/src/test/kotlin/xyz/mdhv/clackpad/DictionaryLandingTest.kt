@@ -3,9 +3,14 @@ package xyz.mdhv.clackpad
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,12 +20,19 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
 /**
- * item11 — the empty-Wordbook landing state must stay on TOP of the ambient
- * word backdrop (z-order was already correct; see DictionaryActivity.kt's
- * own onCreate comments) AND must actually read clearly over it: every real-
- * content row gets an opaque card background, and wordDriftView.avoidRect
- * reserves the illustration/caption's own band so neither DRIFT nor MATRIX
- * seeds or draws a word on top of it.
+ * R5-6 — cleaning up the Dictionary app's Word tab per the user's own report
+ * (feedback5 item 6 + item 5's first sentence, referencing feedback5/v1_sheet.png,
+ * the reference Japanese-vocab app): every card/box on the landing screen comes
+ * off (stats, the WORDBOOK header, the empty-Wordbook illustration card), the
+ * ambient word field defaults to sparse individual DRIFT rather than MATRIX
+ * columns, and the drifting words are visible straight through the landing
+ * content instead of being walled off behind opaque per-row backgrounds.
+ *
+ * This supersedes the item11 version of this file, which asserted the exact
+ * opposite (that these rows DID sit on opaque cards) -- that was the correct
+ * fix for the bug on file at the time (the ambient field bleeding through
+ * gaps around unbacked rows); the user's later report asks for that
+ * bleed-through instead, hence the reversal here.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -84,49 +96,72 @@ class DictionaryLandingTest {
     }
 
     @Test
-    fun `the WORDBOOK header row has an opaque card background`() {
+    fun `the Dictionary landing defaults to DRIFT, not MATRIX columns`() {
+        // R5-6: "default to sparse, slow, individual drifting words tuned to
+        // the reference (no Matrix columns by default)" -- KbConfig's own
+        // dictLandingFx() default flipped from "matrix" to "drift"; this
+        // locks in the end-to-end result on a fresh install (no stored pref).
+        val activity = buildLaidOutActivity()
+        val driftView = activity.wordDriftViewForTest()!!
+        assertEquals(WordDriftView.Mode.DRIFT, driftView.mode)
+    }
+
+    @Test
+    fun `the WORDBOOK header row has no card background`() {
         val activity = buildLaidOutActivity()
         val header = findAll(activity.window.decorView)
             .filterIsInstance<TextView>()
             .firstOrNull { it.text.toString() == "WORDBOOK" }
         assertNotNull("expected a WORDBOOK header label", header)
-        assertTrue("expected the WORDBOOK header row to sit on an opaque card, not bare background",
+        assertFalse("WORDBOOK is a plain label now -- no bounding box behind it",
             hasCardAncestor(header!!))
     }
 
     @Test
-    fun `the empty-Wordbook illustration card has an opaque background`() {
+    fun `the empty-Wordbook state is one dim line -- no card and no illustration`() {
         val activity = buildLaidOutActivity()
         val caption = findAll(activity.window.decorView)
             .filterIsInstance<TextView>()
             .firstOrNull { it.text.toString().startsWith("Nothing looked up yet") }
         assertNotNull("expected the empty-Wordbook invitation copy", caption)
-        assertTrue("expected the empty-state wrap to sit on an opaque card, not bare background",
+        assertFalse("the empty state must not sit on an opaque card",
             hasCardAncestor(caption!!))
+        assertTrue("the empty state must be a bare TextView, not a wrapping container",
+            caption.parent === activity.resultsHolderForTest())
+        val illustrations = findAll(activity.resultsHolderForTest()).filterIsInstance<ImageView>()
+        assertTrue("expected no illustration anywhere in the landing content", illustrations.isEmpty())
     }
 
     @Test
-    fun `the stats strip has an opaque card background`() {
+    fun `the empty-Wordbook state no longer carries a second decorative-caption line`() {
+        // R5-6: "empty state as one dim line" -- the old second line
+        // explaining the field is decorative is gone along with the card
+        // that used to hold it; the fix to the underlying MATRIX rendering
+        // bug (default now DRIFT) is what actually addressed the user's
+        // confusion, not this caption.
+        val activity = buildLaidOutActivity()
+        val note = findAll(activity.window.decorView)
+            .filterIsInstance<TextView>()
+            .firstOrNull { it.text.toString().contains("drifting behind this screen") }
+        assertNull("expected no second caption line in the empty-Wordbook state", note)
+    }
+
+    @Test
+    fun `the stats strip has no bounding box but does separate its three columns with a rule`() {
         val activity = buildLaidOutActivity()
         val learned = findAll(activity.window.decorView)
             .filterIsInstance<TextView>()
             .firstOrNull { it.text.toString() == "LEARNED" }
         assertNotNull("expected a LEARNED stat label", learned)
-        assertTrue("expected the stats strip to sit on an opaque card, not bare background",
+        assertFalse("the stats strip must not sit on an opaque card",
             hasCardAncestor(learned!!))
-    }
 
-    @Test
-    fun `the landing-state caption names what the drifting words actually are`() {
-        val activity = buildLaidOutActivity()
-        val note = findAll(activity.window.decorView)
-            .filterIsInstance<TextView>()
-            .firstOrNull { it.text.toString().contains("drifting behind this screen") }
-        assertNotNull("expected an honest caption for the ambient word backdrop", note)
-        // A fresh Wordbook has zero saved lookups, so this can only ever be
-        // the WORD_POOL (decorative) phrasing -- see configureDriftView()'s
-        // >=8-entry threshold for the personalized variant.
-        assertTrue("expected the decorative phrasing for a fresh/empty Wordbook",
-            note!!.text.toString().contains("decorative"))
+        // TextView -> column (LinearLayout) -> row (the stats strip itself).
+        val row = learned.parent?.parent as? LinearLayout
+        assertNotNull("expected the LEARNED label's grandparent to be the stats row", row)
+        assertEquals("expected exactly three plain columns (LEARNED / IN WORDBOOK / DUE)", 3, row!!.childCount)
+        assertEquals("expected a vertical rule between columns, not a bounding box",
+            LinearLayout.SHOW_DIVIDER_MIDDLE, row.showDividers)
+        assertNotNull("expected a divider drawable backing the vertical rules", row.dividerDrawable)
     }
 }

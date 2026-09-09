@@ -33,6 +33,32 @@ import kotlin.math.hypot
  *  other's private companion object. */
 val PAIR_TRIGGER_CHARS: Set<Char> = setOf('(', ')', '[', ']', '{', '}', '"')
 
+// ── glide-capture-robust — the constants BOTH boards' glide capture shares.
+// File-level for exactly the reason [PAIR_TRIGGER_CHARS] just above is: the
+// portrait and landport views each have their own private companion object and
+// neither may reach into the other's. See [NativeKeyboardView.glideSample] and
+// [NativeKeyboardView.nearestGlideLetter] for what each one does and why.
+
+/** keyboard.html `nearestKeyAt`'s own `bestD < KEY_W_CUR*1.1` gate (:14472) —
+ *  how far from a key's CENTRE a finger sample may be and still count as
+ *  having crossed that key. Comfortably covers both the 14-design-unit
+ *  [PortraitLayout.COL_GAP] and the fret gap between rows, which a strict rect
+ *  hit-test treated as "no key at all". */
+const val GLIDE_SNAP_RADIUS = 1.1f
+
+/** Sub-key step, as a fraction of key width, for walking the segment between
+ *  two consecutive finger samples. A third of a key means no key on the
+ *  segment can be stepped over by a fast flick. */
+const val GLIDE_INTERP_STEP = 0.33f
+
+/** Hard clamp on that walk, so a pointer that jumps the whole board (a
+ *  synthesised event, a resumed session) costs a bounded loop. */
+const val GLIDE_MAX_INTERP = 64
+
+/** Hard clamp on stroke length. 24 resample points is all [GlideDecoder] ever
+ *  reads, and a stroke this long is already many seconds of dragging. */
+const val GLIDE_MAX_SAMPLES = 2048
+
 /**
  * Output contract for [NativeKeyboardView] — the same shape, and the same rule,
  * as [FallbackKeyboardListener]: the view NEVER touches an InputConnection, an
@@ -199,6 +225,51 @@ interface NativeKeyboardListener {
      * for the same reason as [onProofread]/[onTokenLongPress].
      */
     fun onPrimaryChipTap() {}
+    /**
+     * round-5/item5 — one of the two PINNED actions at the leading (left)
+     * end of the suggestion strip was tapped: "Define" ([similar] false) or
+     * "Similar" ([similar] true). [word] is whatever the strip currently has
+     * to offer — the word being typed, or, once a word has been finished,
+     * the last one that was ([NativeKeyboardView.defineTarget]) — never
+     * blank (the actions are simply not drawn when there is nothing to look
+     * up). The host should open [NativeDefineSheet] over the key area on
+     * that word; this view neither owns nor knows about the sheet.
+     * Default-bodied for the same reason as [onProofread]/[onPrimaryChipTap]:
+     * existing hosts/tests compiled before this method existed (including
+     * SettingsActivity's live preview) keep working unchanged.
+     */
+    fun onDefineRequest(word: String, similar: Boolean) {}
+
+    // ── round-5/item1 — THE IN-KEYBOARD QUERY MODE ───────────────────────
+    // While [NativeKeyboardView.openSearch] is in effect the board keeps its
+    // normal look and its normal keys, but every character it produces goes
+    // into a query buffer instead of the field: the host sees NONE of
+    // [onChar]/[onPrefixChanged]/[onWordFinalised]/[onTypingBoundary]/
+    // [onSpaceKey]/[onEnterKey]/[onGlide] for those keystrokes, so
+    // autocorrect, learning, the P8.1 authored-text ledger and macro
+    // recording are all bypassed for free rather than by a flag each. The
+    // four methods below are the ENTIRE query-mode surface. All
+    // default-bodied for the same reason as [onDefineRequest] above.
+
+    /** The query buffer changed (a key, a backspace, or [openSearch]'s own
+     *  initial empty state). The host should run the search for [kind] —
+     *  off the main thread — and push the hits back with
+     *  [NativeKeyboardView.setSearchResults]. */
+    fun onSearchQueryChanged(kind: KeyboardSearchKind, query: String) {}
+    /** A result in the trackpad-row band was tapped. [value] is the exact
+     *  string the host pushed ([KeyboardSearchKind.EMOJI]: the glyph to
+     *  insert; [KeyboardSearchKind.DICT]: the headword to define). The board
+     *  neither inserts nor defines anything itself — same "view reports, host
+     *  owns every side effect" split as every other method here. */
+    fun onSearchResultTap(kind: KeyboardSearchKind, value: String) {}
+    /** Enter was pressed while a query was in flight. */
+    fun onSearchSubmit(kind: KeyboardSearchKind, query: String) {}
+    /** Query mode was left FROM THE BOARD — the ✕ in the strip, or a
+     *  backspace on an already-empty query. NOT fired by
+     *  [NativeKeyboardView.closeSearch] (that IS the host closing it, and a
+     *  callback there would just be an echo). */
+    fun onSearchClosed(kind: KeyboardSearchKind) {}
+
     /** The function row's 'ctrl' modifier was armed and the next character key
      *  was tapped: [letter] is that key's lowercase letter. The host resolves
      *  it through the SAME ctrl_combos pref / built-in default table
@@ -545,9 +616,73 @@ class NativeKeyboardView @JvmOverloads constructor(
         const val STRIP_DRAG_SLOP = 16f
         /** keyboard.html:5085 — `suggestWords(w).slice(0,12)`. */
         const val MAX_CANDIDATES = 12
+
+        // ── round-5/item5 — the redesigned strip: two PINNED actions on the
+        // left, then a scrolling candidate viewport whose CENTRE carries a
+        // divider with the typed word on its left and the best suggestion on
+        // its right. NEW BEHAVIOUR (keyboard.html has no strip-level
+        // dictionary affordance at all — see [drawStripActions]); the
+        // candidate half below the divider is the same `.cprbn-sc` port it
+        // always was, only re-anchored. ──────────────────────────────────
+        /** The pinned "Define"/"Similar" labels' glyph size. Deliberately
+         *  smaller than [SUGG_FONT_PX]: they are chrome, not candidates, and
+         *  must never out-shout the word the user is typing. */
+        const val STRIP_ACTION_FONT_PX = 30f
+        /** Horizontal padding inside each pinned action's hit/draw box. */
+        const val STRIP_ACTION_PAD_X = 18f
+        /** Gap between the two pinned actions. */
+        const val STRIP_ACTION_GAP = 6f
+        /** Gap between the pinned action block and the first candidate — the
+         *  scrolling viewport starts here, and candidates are CLIPPED to it
+         *  so a dragged candidate can never slide over "Define". */
+        const val STRIP_ACTION_EDGE = 14f
+        /** The centre divider's width, matching `.cprbn-sep` (1px) doubled so
+         *  it reads as a deliberate separator rather than one more of the
+         *  hairlines already sitting between every adjacent candidate. */
+        const val STRIP_DIVIDER_W = 2f
+        /** How far the divider is inset from the ribbon's top/bottom edges —
+         *  same 10 design units `.cprbn-sep{margin:10px 0}` uses. */
+        const val STRIP_DIVIDER_INSET = 10f
         /** item5-x2 — the ✓ proofread glyph's own drawn width (design units),
          *  used only to size [NativeKeyboardView.proofreadRect]'s hit/draw box. */
         const val PROOFREAD_GLYPH_W = 40f
+
+        // ── round-5/item1 — the in-keyboard query mode's own metrics. The
+        // BANDS are not new geometry: the query readout fills the existing
+        // suggestion strip (`geometry.suggH`) and the results row fills the
+        // existing function/trackpad row (`geometry.funcY`/`funcH`) — that is
+        // the whole point of the owner's ask ("the query appearing in place
+        // of the suggestions and the results appearing where the trackpad row
+        // normally is"). Only the paddings/fonts INSIDE them are new. ──
+        /** The 🔍 lead glyph's own box at the leading end of the query strip. */
+        const val SEARCH_ICON_W = 56f
+        /** Padding either side of the query readout's text run. */
+        const val SEARCH_PAD_X = 22f
+        /** The query text's own size, scaled by `sugg_size` like every other
+         *  glyph in this band so the strip stays visually uniform. */
+        const val SEARCH_QUERY_FONT_PX = 40f
+        /** The caret's drawn width, and its inset from the band's top/bottom
+         *  — same 10 design units the strip's own dividers use. */
+        const val SEARCH_CARET_W = 3f
+        const val SEARCH_CARET_INSET = 22f
+        /** The ✕ that leaves query mode — a square hit box at the trailing
+         *  end of the band, sized like [NativeDefineSheet]'s own close box so
+         *  the two "get me out of here" targets feel identical. */
+        const val SEARCH_CLOSE_BOX = 72f
+        const val SEARCH_CLOSE_FONT = 38f
+        /** How far the results row's cells are inset from the band's own
+         *  top/bottom edge. */
+        const val SEARCH_CELL_INSET = 14f
+        /** A dictionary result pill's horizontal padding and text size. */
+        const val SEARCH_PILL_PAD_X = 26f
+        const val SEARCH_PILL_RADIUS = 18f
+        const val SEARCH_PILL_FONT = 34f
+        /** An emoji result cell is square (the band's own inset height) and
+         *  its glyph is sized off that, so a hit reads at roughly the same
+         *  weight the emoji picker's own grid gives it. */
+        const val SEARCH_EMOJI_FONT_FRAC = 0.62f
+        /** The "type to search"/"no matches" line in the results band. */
+        const val SEARCH_HINT_FONT = 30f
         /** typing-1/item G — `.cprbn.nomag.punctrow{padding:0 18px}`, read off
          *  the live `renderPendingChoice()` DOM via acchoice_ref.mjs (see the
          *  stage's own verify step) rather than guessed from the brief's CSS
@@ -632,13 +767,31 @@ class NativeKeyboardView @JvmOverloads constructor(
     private var shiftState = SHIFT_OFF
     private var lastShiftTapMs = 0L
     private var suggestions: List<String> = emptyList()
-    /** item14 — index into [suggestions] of "the best suggestion": the item
-     *  [updateSuggestionLayout] centres and [drawSuggestionStrip] paints in
-     *  the accent colour. Usually 0 (also 0 in the REST/empty-prefix state,
-     *  which has no typed word to show), but 1 whenever [setSuggestions] has
-     *  prepended the user's own as-typed word ahead of the real candidates —
-     *  see that method's own doc. */
+    /** item14 — index into [suggestions] of "the best suggestion". Usually 0
+     *  (also 0 in the REST/empty-prefix state, which has no typed word to
+     *  show), but 1 whenever [setSuggestions] has prepended the user's own
+     *  as-typed word ahead of the real candidates — see that method's own doc.
+     *
+     *  round-5/item5 — this NO LONGER decides the accent colour. It used to
+     *  ("the primary item"), which was a lie the user called out: the accented
+     *  word was the one the keyboard would LIKE you to pick, while the word
+     *  actually sitting in your text field was the un-accented one right next
+     *  to it. The accent now follows [selectedSuggIndex] (what IS in the
+     *  field); this index only decides POSITION — it is the candidate parked
+     *  immediately to the right of the centre divider. */
     private var primarySuggIndex = 0
+    /**
+     * round-5/item5 — THE TRUTHFUL HIGHLIGHT. The word this view believes is
+     * literally in the text field right now for the word being typed: the
+     * user's own keystrokes while typing ([setSuggestions] re-derives it from
+     * [prefix]/[prefixLeadCap], exactly as it derives the verbatim entry it
+     * prepends), or whichever candidate was last TAPPED ([acceptSuggestion]
+     * sets it before the commit clears [prefix]). Empty means "nothing of the
+     * strip is in the field", which is the honest state in the REST/no-typing
+     * case — and then nothing is accented at all rather than something being
+     * accented falsely.
+     */
+    private var selectedWord = ""
     /** item5-d — the currently-displayed [flash] message, if any; drawn by
      *  [drawSuggestionStrip] IN PLACE of the suggestions, mirroring
      *  keyboard.html's `flashMsg()` (assets/keyboard.html ~14458-14466),
@@ -877,6 +1030,31 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  [i] is out of range. */
     internal fun suggestionCenterXForTest(i: Int): Float? = suggRects.getOrNull(i)?.let { it.centerX() + stripScrollX }
 
+    // ── round-5/item5 test seams ─────────────────────────────────────────
+    /** Test seam only — which index of [suggestionsForTest] is ACCENTED (the
+     *  word this view believes is really in the field), or -1 for "nothing
+     *  is, honestly". See [selectedWord]. */
+    internal val selectedSuggIndexForTest: Int get() = selectedSuggIndex()
+    /** Test seam only — the divider's live on-screen x (design units, scroll
+     *  folded in), or null in the REST state where there is no typed word to
+     *  put on its left. */
+    internal val stripDividerXForTest: Float? get() = stripDividerX?.let { it + stripScrollX }
+    /** Test seam only — the pinned actions' hit boxes, label-first:
+     *  `[("Define", rect), ("Similar", rect)]`, or empty when they are not
+     *  showing. These are PINNED, so their coordinates are already on-screen
+     *  (no [stripScrollX] to fold in — that is the whole point of them). */
+    internal fun stripActionsForTest(): List<Pair<String, RectF>> =
+        stripActionLabels().indices.mapNotNull { i ->
+            stripActionRects.getOrNull(i)?.let { stripActionLabels()[i] to RectF(it) }
+        }
+    /** Test seam only — the scrolling candidate viewport (design units). */
+    internal fun stripViewportForTest(): RectF = RectF(stripViewport())
+    /** Test seam only — the dock-magnify focal x the strip and its background
+     *  lens both use. See [stripMagFocusX]. */
+    internal val stripMagFocusXForTest: Float get() = stripMagFocusX()
+    /** Test seam only — the word [onDefineRequest] would be fired with. */
+    internal val defineTargetForTest: String get() = defineTarget()
+
     /**
      * item10-f — keyboard.html:4265-4272's colour pick: in battery mode the
      * lamp's colour follows the charge level (hi/mid/lo thresholds against
@@ -990,24 +1168,79 @@ class NativeKeyboardView @JvmOverloads constructor(
     private var stripScrollX = 0f
     /** Total laid-out width of [suggRects] (design units) — set by
      *  [updateSuggestionLayout]; dragging is only possible once this exceeds
-     *  `geometry.kbw` (matching the CSS `overflow-x:auto` strip, which simply
-     *  cannot scroll when its content already fits). */
+     *  the candidate VIEWPORT's width ([stripViewport], which is narrower
+     *  than `geometry.kbw` whenever the pinned Define/Similar actions show),
+     *  matching the CSS `overflow-x:auto` strip, which simply cannot scroll
+     *  when its content already fits. */
     private var stripTotalWidth = 0f
     private var stripDragStartX = 0f
     private var stripDragStartScrollX = 0f
+    /** round-5/item5 — the two PINNED actions' hit/draw boxes, design units:
+     *  [0] "Define", [1] "Similar". Empty whenever they are not showing (a
+     *  strip mode that owns the whole band, the sym layer, or simply nothing
+     *  to look up — see [stripActionLabels]/[defineTarget]). Laid out by
+     *  [updateSuggestionLayout] alongside [suggRects] because they SHRINK the
+     *  candidate viewport those rects are anchored in. */
+    private val stripActionRects = ArrayList<RectF>(2)
+    /** Mirrors [pressedSugg]'s "was the DOWN over this target" bookkeeping
+     *  for [stripActionRects]: -1 none, 0 Define, 1 Similar. */
+    private var pressedStripAction = -1
+    /** round-5/item5 — the boundary between "the word you typed" and "the
+     *  best suggestion", in the SAME unshifted layout space as [suggRects]
+     *  (add [stripScrollX] for a screen coordinate). Null when there is no
+     *  typed word to put on its left — the REST state, where the strip is
+     *  just a starter list and a divider would be claiming a split that
+     *  isn't there. */
+    private var stripDividerX: Float? = null
     /** True once an in-progress strip touch has moved past [STRIP_DRAG_SLOP]
      *  — mirrors the existing `si != pressedSugg` press-cancel just below,
      *  but for "this is a scroll, not a tap" instead of "slid onto another
      *  chip". Reset on every ACTION_DOWN/UP/CANCEL. */
     private var stripDragging = false
 
-    // ── ribbon background "lens" bitmap cache — see [ribbonLensBitmap];
-    //    keyed by (widthPx, suggHPx, mag) exactly, since the bulge is always
-    //    centred on the strip's own centre (the primary item is always
-    //    re-centred there — see [layoutSuggestionItems]), never on which
-    //    word is showing. ────────────────────────────────────────────────
+    // ── round-5/item1 — the in-keyboard query mode's own state ────────────
+    // See [openSearch] for the whole design. Everything here is inert (and
+    // costs nothing to draw or hit-test) while [searchKind] is null, which is
+    // the ordinary typing state.
+    /** Non-null ⇒ query mode is engaged: every character key feeds
+     *  [searchQuery] instead of the field. */
+    private var searchKind: KeyboardSearchKind? = null
+    private var searchQuery = ""
+    /** Whatever the host last pushed with [setSearchResults] — glyphs for
+     *  [KeyboardSearchKind.EMOJI], headwords for [KeyboardSearchKind.DICT]. */
+    private var searchResults: List<String> = emptyList()
+    /** [searchResults]' laid-out boxes, ABSOLUTE design units (i.e. already
+     *  offset down into the function/trackpad row band) but UNSHIFTED by
+     *  [searchScrollX] — same "lay out once, translate at draw/hit-test time"
+     *  discipline [suggRects]/[stripScrollX] use for the candidate strip. */
+    private val searchResultRects = ArrayList<RectF>(24)
+    private var searchScrollX = 0f
+    private var searchTotalW = 0f
+    /** The pointer that owns the in-flight query-mode touch (strip or results
+     *  row), or -1. Query mode never needs multi-touch, so exactly one
+     *  pointer at a time is tracked, the same way [railPointerId] does. */
+    private var searchPointerId = -1
+    /** True when [searchPointerId]'s DOWN landed in the RESULTS band rather
+     *  than in the query strip — decides which UP resolution runs. */
+    private var searchDownInResults = false
+    private var pressedSearchResult = -1
+    private var pressedSearchClose = false
+    private var searchDragStartX = 0f
+    private var searchDragStartScrollX = 0f
+    private var searchDragging = false
+
+    // ── ribbon background "lens" bitmap cache — see [ribbonLensBitmap].
+    //    The bulge sits under the dock-magnify FOCUS, never under whichever
+    //    word happens to be showing, so the key needs no word in it — but
+    //    round-5/item5 moved that focus off the board's own centre onto the
+    //    candidate viewport's centre ([stripMagFocusX]), which slides
+    //    whenever the pinned Define/Similar actions appear or disappear.
+    //    That focus is therefore part of the key now; without it the first
+    //    keystroke of a word (actions off -> on) kept painting the previous
+    //    frame's centred lens. ────────────────────────────────────────────
     private var ribbonLensBitmap: Bitmap? = null
-    private var ribbonLensKey: Triple<Int, Int, Float>? = null
+    private data class RibbonLensKey(val widthPx: Int, val suggHPx: Int, val mag: Float, val focusPx: Int, val radiusPx: Float)
+    private var ribbonLensKey: RibbonLensKey? = null
 
     // ── paints (sizes set in design units; the canvas's own scale does the
     //    px conversion — see onDraw) ───────────────────────────────────────
@@ -1015,6 +1248,32 @@ class NativeKeyboardView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
     }
     private val ribbonFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** round-5/item5 — the pinned "Define"/"Similar" labels. Same legend
+     *  colour/weight as the strip's own non-selected candidates so they read
+     *  as PART of the ribbon rather than a foreign toolbar, exactly like
+     *  [proofreadPaint] at the other end of the band. */
+    private val stripActionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        color = Color.parseColor("#cfcdda")
+    }
+    // ── round-5/item1 — the in-keyboard query mode's paints. Deliberately
+    //    the SAME family the strip already uses (bold sans, `#cfcdda` legend
+    //    grey, `#7a7a82` placeholder) so the query readout reads as the
+    //    suggestion band doing something else, not as a foreign search bar
+    //    bolted over it. ──
+    private val searchQueryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.LEFT
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    }
+    private val searchIconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = Color.parseColor("#B7B3CC")
+    }
+    private val searchResultPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    }
     /** typing-1/item G — the pending typed-vs-fixed chip pair's text paint;
      *  see [drawPendingChoice]. */
     private val pendingChoicePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1409,6 +1668,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         tail = realBefore.takeLast(TAIL_MAX)
         suggestions = emptyList()
         primarySuggIndex = 0
+        selectedWord = ""
         symLayer = false
         shiftState = if (autocap && WordPrefixRules.sentenceStartArmed(tail)) SHIFT_ON else SHIFT_OFF
         stopDelRepeat()
@@ -1422,6 +1682,11 @@ class NativeKeyboardView @JvmOverloads constructor(
         if (spacePointerId >= 0) { spaceBarFx.onRelease(); spacePointerId = -1 }
         glidePointerId = -1
         glideVisited.clear(); glidePath.clear(); setGlideTrail(null)
+        // round-5/item1 — a query belongs to the field it was opened over: the
+        // emoji it would insert, or the word it would define, is about that
+        // field's text. A new field invalidates it outright, exactly like the
+        // prefix/tail/suggestions this method already drops.
+        closeSearch()
         hideEditOverlay()
         listener?.onPrefixChanged("")
         relayout()
@@ -1444,7 +1709,14 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  right after it. Skipped when [prefix] is empty (the REST state has no
      *  typed word) or when the top suggestion already IS the typed word
      *  (case-insensitively) — showing the same word twice, adjacent, would
-     *  be redundant. */
+     *  be redundant.
+     *
+     *  round-5/item5 — this also re-establishes the truthful highlight:
+     *  every push of new completions happens BECAUSE the typed word changed,
+     *  so the word in the field is once again the user's own keystrokes
+     *  ([selectedWord] = the same `verbatim` string prepended above, or ""
+     *  in the REST state). A suggestion tap overwrites it for the instant
+     *  between the tap and the host's next push — see [acceptSuggestion]. */
     fun setSuggestions(words: List<String>) {
         val capped = words.take(MAX_CANDIDATES)
         val verbatim = if (prefix.isEmpty()) null
@@ -1452,6 +1724,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         val prepend = verbatim != null && capped.firstOrNull()?.equals(verbatim, ignoreCase = true) != true
         suggestions = if (prepend) (listOf(verbatim!!) + capped).take(MAX_CANDIDATES) else capped
         primarySuggIndex = if (prepend && suggestions.size > 1) 1 else 0
+        selectedWord = verbatim.orEmpty()
         updateSuggestionLayout()
         invalidate()
     }
@@ -1495,6 +1768,11 @@ class NativeKeyboardView @JvmOverloads constructor(
     fun setPrimaryChip(text: String?) {
         if (primaryChip == text) return
         primaryChip = text
+        // round-5/item5 — a mode that owns the whole band hides the pinned
+        // Define/Similar actions, which changes the candidate viewport the
+        // strip is anchored in; re-anchor now so the band is already correct
+        // the moment this mode clears again.
+        updateSuggestionLayout()
         invalidate()
     }
 
@@ -1517,6 +1795,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         if (pendingChoice == c) return
         pendingChoice = c
         updatePendingChoiceLayout()
+        updateSuggestionLayout()   // round-5/item5 — see [setPrimaryChip]
         invalidate()
     }
 
@@ -1532,6 +1811,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         if (glideAlternatives == g) return
         glideAlternatives = g
         updateGlideAltLayout()
+        updateSuggestionLayout()   // round-5/item5 — see [setPrimaryChip]
         invalidate()
     }
 
@@ -1546,6 +1826,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         if (smartChip == m) return
         smartChip = m
         updateSmartChipLayout()
+        updateSuggestionLayout()   // round-5/item5 — see [setPrimaryChip]
         invalidate()
     }
 
@@ -1603,9 +1884,10 @@ class NativeKeyboardView @JvmOverloads constructor(
     fun flash(text: String, ms: Long = 1800) {
         flashText = text
         flashRunnable?.let { flashHandler.removeCallbacks(it) }
-        val r = Runnable { flashText = null; invalidate() }
+        val r = Runnable { flashText = null; updateSuggestionLayout(); invalidate() }
         flashRunnable = r
         flashHandler.postDelayed(r, ms)
+        updateSuggestionLayout()   // round-5/item5 — see [setPrimaryChip]
         invalidate()
     }
 
@@ -1703,6 +1985,13 @@ class NativeKeyboardView @JvmOverloads constructor(
     fun letterKeyRectForTest(letter: Char): RectF? = keys.firstOrNull {
         it.kind == PortraitKeyPlan.Kind.LETTER && baseChar(it).equals(letter.toString(), ignoreCase = true)
     }?.let { RectF(it.x, it.y, it.x + it.w, it.y + it.h) }
+
+    /** TEST-ONLY: the first live key of [kind]'s DESIGN-unit rect — the
+     *  [letterKeyRectForTest] twin for the keys that have no letter to name
+     *  them by (backspace/enter). Same units, same "drive a real
+     *  MotionEvent at it" purpose. */
+    internal fun keyRectOfKindForTest(kind: PortraitKeyPlan.Kind): RectF? =
+        keys.firstOrNull { it.kind == kind }?.let { RectF(it.x, it.y, it.x + it.w, it.y + it.h) }
 
     /** TEST-ONLY: the chin band's rect in VIEW PX (scale + xOffset already
      *  applied) — for cropping a full-board render down to just the chin, the
@@ -1808,6 +2097,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         pressedPendingChoice = -1
         pressedGlideAlt = -1
         pressedSmartChip = -1
+        pressedStripAction = -1
         stripDragging = false
         popupKey = null
 
@@ -1831,7 +2121,360 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
         updateSuggestionLayout()
         updatePendingChoiceLayout()
+        updateSearchLayout()
     }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // round-5/item1 — THE IN-KEYBOARD QUERY MODE
+    //
+    //   ┌───────────────────────────────────────────────────────────────┐
+    //   │ 🔍  smil|                                                  ✕  │  ← geometry.suggH
+    //   ├───────────────────────────────────────────────────────────────┤
+    //   │  😀   😃   😄   😁   😆   😅   🤣   😂   🙂   🙃   …          │  ← geometry.funcY/funcH
+    //   ├───────────────────────────────────────────────────────────────┤
+    //   │  q  w  e  r  t  y  u  i  o  p        ← THE REAL KEYBOARD,     │
+    //   │   a  s  d  f  g  h  j  k  l            unchanged, still the   │
+    //   │  ⇧  z  x  c  v  b  n  m  ⌫            user's own layout/skin  │
+    //   └───────────────────────────────────────────────────────────────┘
+    //
+    // THE OWNER'S ASK, VERBATIM: "The actual keyboard does not engage in the
+    // emoji search, or the in-keyboard dictionary — that's not correct. In
+    // emoji search, I expect the keyboard to remain as if it were the regular
+    // keyboard, with the query appearing in place of the suggestions and the
+    // results appearing where the trackpad row normally is."
+    //
+    // WHAT THIS REPLACES: both surfaces used to build their OWN miniature
+    // a-z0-9 keyboard inside the tools panel (`EmojiMiniKeysView`, and
+    // `DefineContentView`'s own `searchKeys` grid) because the IME's
+    // input-view window is not focusable and an `EditText` there can never be
+    // typed into. That was a faithful port of keyboard.html's own
+    // `buildEmojiSearch()` (~8787-8836) and was rejected outright. Both are
+    // gone; the board itself is the query keyboard now.
+    //
+    // WHAT IS BYPASSED, AND HOW: every character key still runs its ordinary
+    // path right up to [commit], which is the ONE choke point every character
+    // this view can produce passes through (ordinary taps, the alt long
+    // press, the alt swipe/double-tap gesture, the sym layer's number strip,
+    // a space-pull comma/period). [commit] hands the character to
+    // [searchAppend] and returns before it ever reaches [NativeKeyboardListener.
+    // onChar], so autocorrect, the pending-choice window, `onPrefixChanged`/
+    // `onWordFinalised` learning, `onTypingBoundary` auto-translate, the
+    // host's P8.1 authored-text ledger and macro recording are ALL skipped —
+    // not by a flag threaded through each of them, but because none of them
+    // is ever called. Backspace and Enter are re-pointed at their own query
+    // meanings in [fireKey]/[delRunnable], and glide is refused outright at
+    // [tryFireGlide] (a swipe across the keys during a search must never
+    // commit a decoded word into the field behind the results).
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** True while the board is capturing a query rather than typing into the
+     *  field. */
+    val searchActive: Boolean get() = searchKind != null
+
+    /** Which query mode is engaged, or null. */
+    fun searchKind(): KeyboardSearchKind? = searchKind
+
+    /** The live query buffer ("" when nothing has been typed yet). */
+    fun searchQuery(): String = searchQuery
+
+    /** Whatever the host last pushed with [setSearchResults], in the order
+     *  the row shows them. Read by the host to resolve an Enter submit
+     *  against the same list the user is looking at. */
+    fun searchResults(): List<String> = searchResults
+
+    /**
+     * Enter query mode for [kind]. The board keeps its layout, skin, shift
+     * state, popups and haptics exactly as they are — the ONLY things that
+     * change are where characters go and what the two top bands show. Safe to
+     * call while already searching (it re-targets and clears the buffer).
+     *
+     * The function/trackpad row is hidden ([functionRow] goes GONE) rather
+     * than drawn over: it is a real mounted child View, so a results row
+     * merely PAINTED at its coordinates would sit underneath it and take no
+     * touches. Hiding it also takes the mounted trackpad/joystick out of the
+     * touch stream for the duration, which is what "the results appear where
+     * the trackpad row normally is" has to mean.
+     *
+     * Fires [NativeKeyboardListener.onSearchQueryChanged] once with an empty
+     * query, so a host can put a starter list (recents, say) in the row
+     * before a single key is pressed.
+     */
+    fun openSearch(kind: KeyboardSearchKind) {
+        cancelAllHolds()
+        pointerKeys.clear()
+        popupKey = null
+        // A stroke already in flight must not decode into the field once the
+        // finger lifts inside a search — same reset ACTION_CANCEL does.
+        glidePointerId = -1
+        glideVisited.clear()
+        glidePath.clear()
+        setGlideTrail(null)
+        searchKind = kind
+        searchQuery = ""
+        searchResults = emptyList()
+        searchScrollX = 0f
+        resetSearchPress()
+        functionRow.visibility = GONE
+        updateSuggestionLayout()   // the pinned Define/Similar actions must vacate
+        updateSearchLayout()
+        invalidate()
+        listener?.onSearchQueryChanged(kind, "")
+    }
+
+    /**
+     * Leave query mode and give the board back to ordinary typing. Idempotent,
+     * and deliberately SILENT — this is the host closing the mode (a new
+     * field, the tools panel taking the board over, the keyboard going away),
+     * so [NativeKeyboardListener.onSearchClosed] would only be an echo of a
+     * decision the host already made. The board's own exits (the ✕, and a
+     * backspace on an empty query) go through [exitSearchFromBoard] instead.
+     */
+    fun closeSearch() {
+        if (searchKind == null) return
+        searchKind = null
+        searchQuery = ""
+        searchResults = emptyList()
+        searchResultRects.clear()
+        searchScrollX = 0f
+        searchTotalW = 0f
+        resetSearchPress()
+        functionRow.visibility = VISIBLE
+        updateSuggestionLayout()
+        invalidate()
+    }
+
+    /** Push the hits for the CURRENT query. Ignored outright when query mode
+     *  is not engaged, so a late callback from a search the user has already
+     *  left can never repopulate a row that is no longer showing. */
+    fun setSearchResults(results: List<String>) {
+        if (searchKind == null) return
+        searchResults = results.toList()
+        searchScrollX = 0f
+        pressedSearchResult = -1
+        updateSearchLayout()
+        invalidate()
+    }
+
+    // ── test seams ───────────────────────────────────────────────────────
+    /** [searchResults]' laid-out boxes, ABSOLUTE design units with the live
+     *  scroll folded in — i.e. exactly what a finger would have to hit. */
+    internal fun searchResultRectsForTest(): List<RectF> =
+        searchResultRects.map { RectF(it.left + searchScrollX, it.top, it.right + searchScrollX, it.bottom) }
+    /** The ✕'s hit box, design units — null when query mode is not engaged. */
+    internal fun searchCloseRectForTest(): RectF? = searchCloseRect()?.let { RectF(it) }
+    /** The band the results row occupies, design units — the SAME band the
+     *  function/trackpad row occupies when there is no search. */
+    internal fun searchResultsBandForTest(): RectF = searchResultsBand()
+    internal fun functionRowVisibleForTest(): Boolean = functionRow.visibility == VISIBLE
+
+    private fun resetSearchPress() {
+        searchPointerId = -1
+        searchDownInResults = false
+        pressedSearchResult = -1
+        pressedSearchClose = false
+        searchDragging = false
+    }
+
+    /** The board's OWN exit from query mode (the ✕, or a backspace on an
+     *  already-empty query) — closes the mode and tells the host, so it can
+     *  drop any in-flight lookup. */
+    private fun exitSearchFromBoard() {
+        val kind = searchKind ?: return
+        closeSearch()
+        listener?.onSearchClosed(kind)
+    }
+
+    /** Every character the board produces while searching lands here instead
+     *  of in the field — see this section's own header for the full list of
+     *  paths that funnel through [commit] to get here. */
+    private fun searchAppend(ch: String) {
+        val kind = searchKind ?: return
+        val next = SearchModeMath.append(searchQuery, ch)
+        if (next == searchQuery) { invalidate(); return }
+        searchQuery = next
+        invalidate()
+        listener?.onSearchQueryChanged(kind, searchQuery)
+    }
+
+    /** Backspace while searching. An empty buffer means there is nothing left
+     *  to delete, so the SECOND meaning of the key takes over: leave query
+     *  mode. That is the standard behaviour of every emoji-search keyboard,
+     *  and it gives the mode an exit that doesn't need the user to find the
+     *  ✕ — which is still there, and still the explicit one. */
+    private fun searchBackspace() {
+        val kind = searchKind ?: return
+        if (searchQuery.isEmpty()) { exitSearchFromBoard(); return }
+        searchQuery = SearchModeMath.backspace(searchQuery)
+        invalidate()
+        listener?.onSearchQueryChanged(kind, searchQuery)
+    }
+
+    /** The query strip's reachable band — the SAME [stripBandLeft]/
+     *  [stripBandRight] one-handed-rail clamp the suggestion strip uses, for
+     *  the identical reason (a control parked under a rail never responds). */
+    private fun searchStripBand(): RectF =
+        RectF(stripBandLeft(), 0f, stripBandRight(), geometry.suggH.toFloat())
+
+    /** The ✕'s square hit/draw box at the trailing end of the query strip. */
+    private fun searchCloseRect(): RectF? {
+        if (searchKind == null || geometry.suggH <= 0) return null
+        val band = searchStripBand()
+        val cy = band.centerY()
+        val half = minOf(SEARCH_CLOSE_BOX, band.height()) / 2f
+        return RectF(band.right - SEARCH_PAD_X - SEARCH_CLOSE_BOX, cy - half, band.right - SEARCH_PAD_X, cy + half)
+    }
+
+    /** The results row's band — the function/trackpad row's own rect, minus
+     *  whichever one-handed rail is up (same clamp as the strip above). */
+    private fun searchResultsBand(): RectF = RectF(
+        stripBandLeft(), geometry.funcY.toFloat(),
+        stripBandRight(), (geometry.funcY + geometry.funcH).toFloat(),
+    )
+
+    /**
+     * Lay [searchResults] out across the results band. Emoji hits get square
+     * cells (the band's own inset height); dictionary hits get text-width
+     * pills. Rects are ABSOLUTE and UNSHIFTED — [searchScrollX] is applied
+     * once at draw and once at hit-test, exactly like the candidate strip's
+     * own [stripScrollX].
+     */
+    private fun updateSearchLayout() {
+        searchResultRects.clear()
+        searchTotalW = 0f
+        val kind = searchKind ?: return
+        if (geometry.funcH <= 0 || searchResults.isEmpty()) { searchScrollX = 0f; return }
+        val band = searchResultsBand()
+        val cellH = (band.height() - 2 * SEARCH_CELL_INSET).coerceAtLeast(1f)
+        searchResultPaint.textSize = SEARCH_PILL_FONT
+        val widths = searchResults.map { r ->
+            when (kind) {
+                KeyboardSearchKind.EMOJI -> cellH
+                KeyboardSearchKind.DICT -> searchResultPaint.measureText(r) + 2 * SEARCH_PILL_PAD_X
+            }
+        }
+        val lefts = SearchModeMath.lefts(widths)
+        val top = band.top + SEARCH_CELL_INSET
+        for (i in widths.indices) {
+            val x = band.left + lefts[i]
+            searchResultRects.add(RectF(x, top, x + widths[i], top + cellH))
+        }
+        searchTotalW = SearchModeMath.totalWidth(widths)
+        searchScrollX = SearchModeMath.clampScroll(searchScrollX, searchTotalW, band.width())
+    }
+
+    /** Which result box contains this point (scroll folded in), or -1. */
+    private fun searchResultAt(xd: Float, yd: Float): Int {
+        for (i in searchResultRects.indices) {
+            val r = searchResultRects[i]
+            if (yd >= r.top && yd <= r.bottom && xd >= r.left + searchScrollX && xd <= r.right + searchScrollX) return i
+        }
+        return -1
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // round-5/item5 — THE REDESIGNED SUGGESTION STRIP
+    //
+    //   ┌───────────────────────────────────────────────────────────────┐
+    //   │ Define  Similar │  …spacer  the │ there · then · these …   ✓  │
+    //   └───────────────────────────────────────────────────────────────┘
+    //     └─ pinned, never scrolls    └─ divider, parked at the viewport's
+    //                                   centre: typed word on its LEFT, the
+    //                                   best suggestion on its RIGHT, the
+    //                                   rest trailing off in likelihood order
+    //
+    // The candidate half is the SAME `.cprbn-sc` port it always was (item
+    // widths, 1px separators, dock-magnify, drag-to-scroll); what changed is
+    // (a) it now lives inside a VIEWPORT that the pinned actions shrink, and
+    // (b) it is anchored on the DIVIDER instead of on the best suggestion.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** The two pinned actions' labels, in draw order — empty when they must
+     *  not show at all. A single dictionary entry point was the alternative
+     *  the round-5 brief allowed ("or ... a single dictionary option"); two
+     *  are kept because they land on genuinely different content (a gloss vs
+     *  a synonym list) and a second tap inside the sheet to switch is one
+     *  more tap than the strip itself has to cost. */
+    private fun stripActionLabels(): List<String> =
+        if (stripCandidateMode() && defineTarget().isNotEmpty()) listOf("Define", "Similar") else emptyList()
+
+    /** True while the strip is showing ORDINARY CANDIDATES — i.e. no other
+     *  mode has taken the whole band over. Every one of these
+     *  ([flashText]/[pendingChoice]/[glideAlternatives]/[smartChip]/
+     *  [primaryChip], plus the sym layer's number row) is drawn edge-to-edge,
+     *  so the pinned actions must vacate for them; the list is the SAME
+     *  early-return chain, in the SAME order, [drawSuggestionStrip] runs. */
+    private fun stripCandidateMode(): Boolean =
+        !symLayer && !searchActive && flashText == null && pendingChoice == null &&
+            glideAlternatives == null && smartChip == null && primaryChip == null
+
+    /**
+     * The word "Define"/"Similar" would look up. The word being typed while
+     * one is in flight, otherwise the last one that was finished ([lastWord],
+     * the same state the chin's `word` mode reads) — so the actions stay
+     * useful for the word you JUST typed instead of blinking out the instant
+     * you hit space. Empty (⇒ no actions drawn at all) only in a genuinely
+     * fresh field, where there is nothing to look up and a live-looking
+     * button that can't do anything would be a lie.
+     */
+    private fun defineTarget(): String =
+        selectedWord.ifEmpty { prefix.ifEmpty { lastWord } }
+
+    /**
+     * The reachable extent of the suggestion band, design units. Normally the
+     * whole board, but a one-handed RAIL swallows every touch at its own x
+     * BEFORE the band is even consulted ([onTouchEvent]'s `inLeftRail`/
+     * `inRightRail` check, which is x-only and so applies at ribbon height
+     * even though [drawOneHandRail] paints nothing above `caseTop`). Ordinary
+     * candidates could always live under that dead zone and merely be
+     * un-tappable there; a PINNED control cannot — an action parked at x=0
+     * with a left rail on top of it is a button that never responds. So the
+     * band starts and ends clear of whichever rail is up.
+     *
+     * NOT a fix for that rail hit-test overreach itself (a tap in the ribbon
+     * band, at the rail's x, still toggles one-handed mode rather than doing
+     * nothing) — that predates this change and belongs with the one-hand
+     * work, not here.
+     */
+    private fun stripBandLeft(): Float = if (inLeftRail(0f)) geometry.ohW.toFloat() else 0f
+    private fun stripBandRight(): Float =
+        if (oneHandMult > 0 && oneHandSide == "right" && geometry.ohW > 0) (geometry.kbw - geometry.ohW).toFloat()
+        else geometry.kbw.toFloat()
+
+    /**
+     * The scrolling candidate area, design units — the reachable band minus
+     * the pinned action block on the left. The trailing ✓ chip ([proofreadRect])
+     * is deliberately NOT subtracted, exactly as before: it toggles with the
+     * field's text rather than with the word being typed, and folding it in
+     * would re-anchor the divider every time it appeared.
+     *
+     * Derived from the LAID-OUT [stripActionRects] rather than re-measuring
+     * [stripActionLabels] on the spot, so the viewport and the pinned block
+     * can never disagree: this is read on every touch-move (via [suggAt]) and
+     * every frame (via [drawSuggestionStrip]), and a re-measure there would
+     * be both wasted work and a second source of truth able to drift from the
+     * rects actually drawn.
+     */
+    private fun stripViewport(): RectF {
+        val left = if (stripActionRects.isEmpty()) stripBandLeft() else stripActionRects.last().right + STRIP_ACTION_EDGE
+        return RectF(left, 0f, stripBandRight(), geometry.suggH.toFloat())
+    }
+
+    /**
+     * item 2 (magnify audit) — the dock-magnify FOCAL POINT, and the centre
+     * of the ribbon-background lens that tracks it. `applyMag` focuses on the
+     * strip's own centre (`strip.clientWidth/2`, ~4928); with the pinned
+     * actions eating the left end, "the strip" is now the candidate viewport,
+     * not the whole board, so the focus (and the bulge under it) has to move
+     * with it — otherwise the biggest, brightest candidate is one parked
+     * off-centre from the divider it is supposed to sit next to.
+     */
+    private fun stripMagFocusX(): Float = stripViewport().centerX()
+
+    /** `applyMag`'s falloff radius (~4928: `Math.max(160, clientWidth*0.46)`)
+     *  — against the VIEWPORT's width, for the same reason as
+     *  [stripMagFocusX]. */
+    private fun stripMagRadius(): Float =
+        maxOf(SUGG_MAG_R_FLOOR, SUGG_MAG_R_FRAC * stripViewport().width())
 
     /**
      * keyboard.html's word-suggestion ribbon (`refreshSugg`'s default `cands`
@@ -1840,34 +2483,63 @@ class NativeKeyboardView @JvmOverloads constructor(
      * chips like the password generator or "Complete"). Items are sized to
      * their OWN text (`.cprbn-sc{padding:0 22px 26px}` — 22px each side),
      * separated by 1px dividers (`.cprbn-sep`), laid out left-to-right in
-     * candidate order, then the WHOLE row is shifted so the primary
-     * candidate ([primarySuggIndex] — always the single best match, see the
-     * comment at ~5117 for why NOT "whatever lands in the visual middle")
-     * lands centred in the strip — exactly what
-     * `strip.scrollLeft = primary.offsetLeft + primary.offsetWidth/2 -
-     * strip.clientWidth/2` (`centerStripOn`, ~4993) produces in the browser.
-     * Populates [suggRects] with these FINAL (already shifted, NOT
+     * candidate order. Populates [suggRects] with these (UNSHIFTED, NOT
      * magnified) boxes — [drawSuggestionStrip] paints a per-item
      * `canvas.scale` on top for the dock-magnify effect, but hit-testing
      * ([suggAt]) deliberately stays on these laid-out rects, exactly as
      * asked (a CSS `transform:scale` doesn't move a click target here).
      *
+     * round-5/item5 — WHAT IS ANCHORED AT THE CENTRE CHANGED. It used to be
+     * the best suggestion ([primarySuggIndex], `centerStripOn`'s own
+     * `primary.offsetLeft + primary.offsetWidth/2 - strip.clientWidth/2`).
+     * It is now the DIVIDER between the typed word and that best suggestion
+     * ([stripDividerX]) — the "divider in the middle, typed word left of it,
+     * most-suggested word right of it" the owner asked to keep. The two
+     * degenerate cases stay honest rather than faked:
+     *   * REST (nothing typed): there is no typed word to sit left of a
+     *     divider, so there is no divider — the starter list is anchored on
+     *     item 0's own centre, exactly as before.
+     *   * a typed word with no completions: the divider still sits right of
+     *     it, with empty space on the right. That reads as "nothing
+     *     suggested", which is the truth.
+     * And the centre is the CANDIDATE VIEWPORT's centre, not the board's —
+     * see [stripViewport].
+     *
      * item6 — ports keyboard.html's `padStripEnds()` (:4976-4982): a leading
-     * AND trailing spacer, each roughly half the strip's own width, wrap the
-     * real items before centring. Without this, centring an item near the
-     * START of the content (index 0, or [primarySuggIndex]==0) demands a
-     * POSITIVE scroll shift once the content overflows [geometry.kbw] — but
-     * the drag range's own upper bound is 0 (nothing to the left of the
-     * first pixel of real content ever needs to scroll INTO view), so that
-     * shift always got clamped to 0, pinning the primary item at the strip's
-     * extreme left edge instead of true centre, and leaving no room to drag
-     * rightward from rest. The spacers reserve exactly the "phantom" room a
-     * true centre-anchor needs on either side, exactly like the JS.
+     * AND trailing spacer, each roughly half the viewport's own width, wrap
+     * the real items before anchoring. Without this, anchoring near the
+     * START of the content demands a POSITIVE scroll shift once the content
+     * overflows — but the drag range's own upper bound is 0 (nothing to the
+     * left of the first pixel of real content ever needs to scroll INTO
+     * view), so that shift always got clamped to 0, pinning the anchor at the
+     * strip's extreme left edge instead of true centre, and leaving no room
+     * to drag rightward from rest. The spacers reserve exactly the "phantom"
+     * room a true centre-anchor needs on either side, exactly like the JS.
      */
     private fun updateSuggestionLayout() {
         suggRects.clear()
+        stripActionRects.clear()
+        stripDividerX = null
         stripTotalWidth = 0f
-        if (geometry.suggH <= 0 || symLayer || suggestions.isEmpty()) { stripScrollX = 0f; return }
+        if (geometry.suggH <= 0) { stripScrollX = 0f; return }
+
+        // ── the pinned block first: it decides the viewport everything else
+        //    is measured against. ──
+        val labels = stripActionLabels()
+        if (labels.isNotEmpty()) {
+            stripActionPaint.textSize = STRIP_ACTION_FONT_PX * suggSizeVal
+            var x = stripBandLeft()
+            for (label in labels) {
+                val w = stripActionPaint.measureText(label) + 2 * STRIP_ACTION_PAD_X
+                stripActionRects.add(RectF(x, 0f, x + w, geometry.suggH.toFloat()))
+                x += w + STRIP_ACTION_GAP
+            }
+        }
+
+        if (symLayer || suggestions.isEmpty()) { stripScrollX = 0f; return }
+        val viewport = stripViewport()
+        val vw = viewport.width().coerceAtLeast(1f)
+
         ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
         ribbonPaint.textSize = SUGG_FONT_PX * suggSizeVal
         val n = suggestions.size
@@ -1881,31 +2553,50 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
         // item6 — keyboard.html's own `Math.max(0,Math.round(strip.
         // clientWidth/2)-40)` (:4977), same units (this codebase's DESIGN
-        // units already equal the JS's CSS px — see SUGG_PAD_X's own doc).
-        val padHalf = maxOf(0f, geometry.kbw / 2f - 40f)
+        // units already equal the JS's CSS px — see SUGG_PAD_X's own doc),
+        // against the viewport's own width now that it is the strip.
+        val padHalf = maxOf(0f, vw / 2f - 40f)
         // typing-2/item G — rects are laid out UNSHIFTED here (padded by
         // [padHalf] so their coordinates already account for the leading
         // spacer, matching `strip.insertBefore(spacer,strip.firstChild)`
         // shifting every real child's own offsetLeft); [stripScrollX]
-        // (initialised below to the same centring shift `centerStripOn`
-        // always produced) is applied uniformly at draw/hit-test time
-        // instead, so a drag can move it without re-laying-out every rect.
+        // (initialised below to the anchoring shift) is applied uniformly at
+        // draw/hit-test time instead, so a drag can move it without
+        // re-laying-out every rect.
         for (i in 0 until n) {
             suggRects.add(RectF(lefts[i] + padHalf, 0f, lefts[i] + widths[i] + padHalf, geometry.suggH.toFloat()))
         }
         stripTotalWidth = pen + 2 * padHalf
-        val pIdx = primarySuggIndex.coerceIn(0, n - 1)
-        val primaryCenter = lefts[pIdx] + widths[pIdx] / 2f + padHalf
-        val shift = geometry.kbw / 2f - primaryCenter
-        stripScrollX = if (stripTotalWidth > geometry.kbw) shift.coerceIn(geometry.kbw - stripTotalWidth, 0f) else shift
+
+        // The divider sits in the gap between the typed word (index 0, always
+        // — [setSuggestions] either prepends it or the top candidate already
+        // IS it) and everything the dictionary offered. Nothing typed ⇒ no
+        // typed word ⇒ no divider.
+        val anchor: Float
+        if (prefix.isEmpty()) {
+            val pIdx = primarySuggIndex.coerceIn(0, n - 1)
+            anchor = lefts[pIdx] + widths[pIdx] / 2f + padHalf
+        } else {
+            anchor = lefts[0] + widths[0] + padHalf + SUGG_SEP_W / 2f
+            stripDividerX = anchor
+        }
+        val shift = viewport.left + vw / 2f - anchor
+        stripScrollX = if (stripTotalWidth > vw) shift.coerceIn(viewport.left + vw - stripTotalWidth, viewport.left) else shift
     }
 
-    /** [pen > kbw] ? `[kbw-pen, 0]` : a single-point range pinned at the
-     *  current (centred) [stripScrollX] — i.e. nothing to drag when the
-     *  strip's content already fits, exactly like a CSS `overflow-x:auto`
-     *  container with no overflow. */
-    private fun stripDragRange(): ClosedFloatingPointRange<Float> =
-        if (stripTotalWidth > geometry.kbw) (geometry.kbw - stripTotalWidth)..0f else stripScrollX..stripScrollX
+    /** Content wider than the viewport ⇒ `[viewportLeft + vw - total,
+     *  viewportLeft]`; otherwise a single-point range pinned at the current
+     *  (anchored) [stripScrollX] — nothing to drag when the strip's content
+     *  already fits, exactly like a CSS `overflow-x:auto` container with no
+     *  overflow. NOTE the upper bound is the VIEWPORT's left edge, not 0: the
+     *  layout space's origin is the board's left edge, but the strip starts
+     *  where the pinned actions end. */
+    private fun stripDragRange(): ClosedFloatingPointRange<Float> {
+        val viewport = stripViewport()
+        val vw = viewport.width().coerceAtLeast(1f)
+        return if (stripTotalWidth > vw) (viewport.left + vw - stripTotalWidth)..viewport.left
+        else stripScrollX..stripScrollX
+    }
 
     /**
      * typing-1/item G — lays out the two pending-choice pills exactly like
@@ -2092,7 +2783,11 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
 
         casePainter.drawBoard(canvas, g)
-        if (!symLayer && (suggestions.isNotEmpty() || flashText != null) && g.suggH > 0) drawSuggestionRibbonBg(canvas, g) else casePainter.drawRibbonBg(canvas, g)
+        // round-5/item1 — a live query owns the ribbon exactly the way a live
+        // suggestion list does, so it takes the same lit backdrop rather than
+        // the empty-strip one; without this the query readout would sit on
+        // the "nothing here" background and read as disabled.
+        if (!symLayer && (searchActive || suggestions.isNotEmpty() || flashText != null) && g.suggH > 0) drawSuggestionRibbonBg(canvas, g) else casePainter.drawRibbonBg(canvas, g)
         casePainter.drawFunctionStripBg(canvas, g)
         casePainter.drawFrets(canvas, g)
         // A dot-matrix chin mode replaces the engraved-text chin outright (and,
@@ -2119,9 +2814,23 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
 
         if (g.suggH > 0) {
-            if (symLayer) drawNumberStrip(canvas, g) else drawSuggestionStrip(canvas, g)
-            if (!symLayer) drawProofreadChip(canvas)
+            // round-5/item1 — the query readout outranks BOTH ordinary
+            // candidates and the sym layer's number strip: while a search is
+            // running there is nothing else this band could honestly show
+            // (the suggestions belong to a word nobody is typing, and the
+            // digits type into the query through the key rows anyway).
+            when {
+                searchActive -> drawSearchStrip(canvas, g)
+                symLayer -> drawNumberStrip(canvas, g)
+                else -> drawSuggestionStrip(canvas, g)
+            }
+            if (!symLayer && !searchActive) drawProofreadChip(canvas)
         }
+        // round-5/item1 — the results row, in the band the function/trackpad
+        // row occupies when there is no search (that child is GONE for the
+        // duration — see [openSearch]). Drawn here, above the case/fret
+        // backdrops and below the keys, which the band never overlaps.
+        if (searchActive) drawSearchResults(canvas, g)
 
         for ((i, k) in keys.withIndex()) drawKey(canvas, k, isKeyPressed(i), nowMs)
         popupKey?.let { drawPopup(canvas, it) }
@@ -2292,24 +3001,51 @@ class NativeKeyboardView @JvmOverloads constructor(
         // detectSmartAction() call site, refreshSugg :5074-5075).
         smartChip?.let { drawSmartChip(canvas); return }
         primaryChip?.let { text -> drawPrimaryChip(canvas, g, text); return }
+
+        // round-5/item5 — the PINNED half. Drawn before (and outside) the
+        // scrolled/clipped candidate group below, so it never moves, never
+        // magnifies, and can never be covered by a dragged candidate.
+        drawStripActions(canvas)
+
         if (suggestions.isEmpty() || suggRects.isEmpty()) return
+        val viewport = stripViewport()
+        val selected = selectedSuggIndex()
         canvas.save()
         canvas.scale(scale, scale)
+        // round-5/item5 — candidates live INSIDE the viewport and nowhere
+        // else: without this clip a leftward drag slides "these" straight
+        // over the pinned "Define".
+        canvas.clipRect(viewport)
         // typing-2/item G — [suggRects] are laid out UNSHIFTED; translating
         // here (in DESIGN units, applied BEFORE the scale above takes
         // effect) shifts every subsequent draw call by the live scroll
         // offset without needing to re-lay-out a single rect.
         canvas.translate(stripScrollX, 0f)
 
-        val stripCenterX = g.kbw / 2f
-        val r = maxOf(SUGG_MAG_R_FLOOR, SUGG_MAG_R_FRAC * g.kbw)
+        // item 2 (magnify audit) — focus/radius follow the VIEWPORT now, not
+        // the whole board; see [stripMagFocusX].
+        val stripCenterX = stripMagFocusX()
+        val r = stripMagRadius()
 
         // .cprbn-sep{width:1px;background:rgba(255,255,255,.07);margin:10px 0}
-        // — one between each adjacent pair of laid-out items.
+        // — one between each adjacent pair of laid-out items. The typed-word
+        // boundary gets the heavier [STRIP_DIVIDER_W] divider instead, drawn
+        // after this loop so it wins where the two coincide.
         for (i in 1 until suggRects.size) {
             val x = suggRects[i].left - SUGG_SEP_W
             ribbonFillPaint.color = Color.argb(18, 255, 255, 255) // rgba(255,255,255,.07)
             canvas.drawRect(x, 10f, x + SUGG_SEP_W, g.suggH - 10f, ribbonFillPaint)
+        }
+        // round-5/item5 — THE divider: everything left of it is what the user
+        // typed, everything right of it is what the dictionary offered, best
+        // first.
+        stripDividerX?.let { dx ->
+            ribbonFillPaint.color = Color.argb(64, 255, 255, 255)
+            canvas.drawRect(
+                dx - STRIP_DIVIDER_W / 2f, STRIP_DIVIDER_INSET,
+                dx + STRIP_DIVIDER_W / 2f, g.suggH - STRIP_DIVIDER_INSET,
+                ribbonFillPaint,
+            )
         }
 
         ribbonPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -2317,15 +3053,18 @@ class NativeKeyboardView @JvmOverloads constructor(
         for (i in suggRects.indices) {
             val word = suggestions.getOrNull(i) ?: continue
             val box = suggRects[i]
-            // item14 — the accent-coloured/heavier-shadow "primary" item is
-            // whichever index [setSuggestions] flagged as the best
-            // suggestion, not always index 0 (index 0 is now often the
-            // user's own verbatim typed word instead — see its own doc).
-            val primary = i == primarySuggIndex
+            // round-5/item5 — THE TRUTHFUL HIGHLIGHT. The accent marks the
+            // word that is actually IN THE FIELD ([selectedWord]), not the
+            // one the dictionary likes best; "the best suggestion" is now
+            // said with POSITION (first thing right of the divider) and a
+            // slightly brighter legend colour, never by pretending it is
+            // already what you typed. See [primarySuggIndex]'s own doc.
+            val isSelected = i == selected
+            val isBest = i == bestSuggIndex() && i != selected
             val cx = box.centerX()
             val cy = g.suggH / 2f
-            // The magnify focal point is the STRIP's centre on real screen —
-            // box.centerX() is in the pre-translate layout space, so the
+            // The magnify focal point is the VIEWPORT's centre on real screen
+            // — box.centerX() is in the pre-translate layout space, so the
             // live scroll offset has to be added back in for this distance
             // to mean anything once the strip has been dragged off-centre.
             val d = kotlin.math.abs((cx + stripScrollX) - stripCenterX)
@@ -2334,12 +3073,16 @@ class NativeKeyboardView @JvmOverloads constructor(
             val opacity = magOpacity(f)
 
             // .cprbn-sc{color:#cfcdda} / .cprbn-sc.pri{color:var(--v)} — the
-            // primary item takes the theme's own accent/glow colour, not a
+            // selected item takes the theme's own accent/glow colour, not a
             // fixed violet, so it follows `--v`/`glow_color` like the CSS var.
-            ribbonPaint.color = if (primary) (theme.glowColor or (0xFF shl 24)) else Color.parseColor("#cfcdda")
+            ribbonPaint.color = when {
+                isSelected -> theme.glowColor or (0xFF shl 24)
+                isBest -> Color.parseColor("#eceaf6")
+                else -> Color.parseColor("#cfcdda")
+            }
             ribbonPaint.alpha = Math.round(opacity.coerceIn(0f, 1f) * 255f)
-            val shadow = if (primary) Color.argb(217, 0, 0, 0) else Color.argb(179, 0, 0, 0) // .pri: 0 0 0/.85; base: 0 0 0/.7
-            ribbonPaint.setShadowLayer(if (primary) 10f else 6f, 0f, if (primary) 3f else 2f, shadow)
+            val shadow = if (isSelected) Color.argb(217, 0, 0, 0) else Color.argb(179, 0, 0, 0) // .pri: 0 0 0/.85; base: 0 0 0/.7
+            ribbonPaint.setShadowLayer(if (isSelected) 10f else 6f, 0f, if (isSelected) 3f else 2f, shadow)
 
             // transform-origin:center — scale the glyph from the item box's
             // own geometric centre, matching CSS's `transform:scale(sc)`.
@@ -2350,6 +3093,207 @@ class NativeKeyboardView @JvmOverloads constructor(
         }
         ribbonPaint.clearShadowLayer()
         canvas.restore()
+    }
+
+    /**
+     * round-5/item5 — which candidate carries the accent, or -1 for "none of
+     * them, honestly". Matched case-INSENSITIVELY against [selectedWord]
+     * because the strip re-cases entries for display ([prefixLeadCap]) while
+     * the field itself may hold either casing; the first match wins, which
+     * for the `[typed, best, ...]` arrangement is always the typed word when
+     * the typed word is what is in the field.
+     */
+    /**
+     * round-5/item5 — "the most-suggested word", i.e. the FIRST candidate to
+     * the RIGHT of the divider. That is always index 1 whenever there is a
+     * typed word at all: [setSuggestions] either prepends the verbatim typed
+     * word at index 0, or index 0 already IS it. With no typed word (REST)
+     * there is no divider and no "typed vs suggested" split, so the anchor
+     * index [primarySuggIndex] is the only meaningful "best" there.
+     *
+     * Deliberately NOT [primarySuggIndex] in the typed case: that field is
+     * 0 whenever the top candidate happened to equal the typed word, which
+     * would put the "best" marker back on the word the user typed — the very
+     * conflation this redesign exists to end.
+     */
+    private fun bestSuggIndex(): Int = if (prefix.isEmpty()) primarySuggIndex else 1
+
+    private fun selectedSuggIndex(): Int {
+        if (selectedWord.isEmpty()) return -1
+        for (i in suggestions.indices) if (suggestions[i].equals(selectedWord, ignoreCase = true)) return i
+        return -1
+    }
+
+    /**
+     * round-5/item5 — the two PINNED "Define"/"Similar" actions at the
+     * leading end of the band. NEW BEHAVIOUR, not a port: keyboard.html's
+     * ribbon has no dictionary affordance at all (its Define surface is the
+     * tools-panel tab, `renderDefineTab()`), and the owner asked for one
+     * reachable without leaving the keyboard. Styled as plain labels in the
+     * strip's own legend colour rather than as pills — the band already
+     * carries enough boxes, and chrome here must not compete with the word
+     * the user is typing. Never drawn when another mode owns the band or
+     * there is nothing to look up (see [stripActionLabels]).
+     */
+    private fun drawStripActions(canvas: Canvas) {
+        val labels = stripActionLabels()
+        if (labels.isEmpty() || stripActionRects.isEmpty()) return
+        canvas.save()
+        canvas.scale(scale, scale)
+        stripActionPaint.textSize = STRIP_ACTION_FONT_PX * suggSizeVal
+        for (i in labels.indices) {
+            val box = stripActionRects.getOrNull(i) ?: continue
+            if (pressedStripAction == i) {
+                ribbonFillPaint.color = Color.argb(30, 255, 255, 255)
+                canvas.drawRoundRect(
+                    RectF(box.left, STRIP_DIVIDER_INSET, box.right, box.bottom - STRIP_DIVIDER_INSET),
+                    14f, 14f, ribbonFillPaint,
+                )
+            }
+            stripActionPaint.color = Color.parseColor("#cfcdda")
+            stripActionPaint.alpha = if (pressedStripAction == i) 255 else 216
+            val fm = stripActionPaint.fontMetrics
+            canvas.drawText(labels[i], box.centerX(), box.centerY() - (fm.ascent + fm.descent) / 2f, stripActionPaint)
+        }
+        stripActionPaint.alpha = 255
+        // A hairline closing the pinned block off from the scrolling half,
+        // so the two never read as one run of words.
+        val edge = stripActionRects.last().right + STRIP_ACTION_GAP
+        ribbonFillPaint.color = Color.argb(18, 255, 255, 255)
+        canvas.drawRect(edge, STRIP_DIVIDER_INSET, edge + SUGG_SEP_W, geometry.suggH - STRIP_DIVIDER_INSET, ribbonFillPaint)
+        canvas.restore()
+    }
+
+    /**
+     * round-5/item1 — THE QUERY READOUT, in place of the suggestions. A lead
+     * 🔍, then the live query (or its placeholder), then a caret, then the ✕
+     * that leaves query mode — all inside the SAME band, at the same font
+     * family/colours as the suggestion strip it replaces, so the ribbon reads
+     * as itself doing a different job rather than as a foreign search bar.
+     *
+     * THE CARET DOES NOT BLINK. A blinking caret needs a repeating
+     * invalidate, i.e. a timer running for as long as a search is open, on a
+     * surface whose whole design goal is to cost nothing when nothing is
+     * happening — and it would make every render test frame-dependent. A
+     * solid accent-coloured bar says "this is where your typing is going"
+     * just as well.
+     */
+    private fun drawSearchStrip(canvas: Canvas, g: PortraitGeometry) {
+        val kind = searchKind ?: return
+        canvas.save()
+        canvas.scale(scale, scale)
+        val band = searchStripBand()
+        val closeR = searchCloseRect()
+
+        searchIconPaint.textSize = SEARCH_QUERY_FONT_PX * suggSizeVal
+        val iconCx = band.left + SEARCH_PAD_X + SEARCH_ICON_W / 2f
+        val fmIcon = searchIconPaint.fontMetrics
+        canvas.drawText("🔍", iconCx, band.centerY() - (fmIcon.ascent + fmIcon.descent) / 2f, searchIconPaint)
+
+        searchQueryPaint.textSize = SEARCH_QUERY_FONT_PX * suggSizeVal
+        val typed = searchQuery.isNotEmpty()
+        searchQueryPaint.color = if (typed) Color.parseColor("#F2F2F4") else Color.parseColor("#7A7A82")
+        val textLeft = band.left + SEARCH_PAD_X + SEARCH_ICON_W + SEARCH_PAD_X
+        // Room for the text run: everything between the icon and the ✕, less
+        // the caret's own sliver so a full-width query never draws under it.
+        val textRight = (closeR?.left ?: band.right) - SEARCH_PAD_X - SEARCH_CARET_W * 3
+        val avail = (textRight - textLeft).coerceAtLeast(1f)
+        val label = if (typed) searchQuery else SearchModeMath.placeholder(kind)
+        // A long query keeps its TAIL visible (that is where the caret is and
+        // where the next keystroke lands), unlike the head-anchored
+        // [ellipsize] every fixed label in this band uses.
+        val shown = tailEllipsize(label, avail, searchQueryPaint)
+        val fm = searchQueryPaint.fontMetrics
+        val baseline = band.centerY() - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(shown, textLeft, baseline, searchQueryPaint)
+
+        val caretX = (textLeft + searchQueryPaint.measureText(shown) + SEARCH_CARET_W * 2).coerceAtMost(textRight)
+        ribbonFillPaint.color = theme.glowColor or (0xFF shl 24)
+        canvas.drawRect(
+            caretX, SEARCH_CARET_INSET, caretX + SEARCH_CARET_W, g.suggH - SEARCH_CARET_INSET,
+            ribbonFillPaint,
+        )
+
+        if (closeR != null) {
+            if (pressedSearchClose) {
+                ribbonFillPaint.color = Color.argb(30, 255, 255, 255)
+                canvas.drawRoundRect(closeR, 16f, 16f, ribbonFillPaint)
+            }
+            searchIconPaint.textSize = SEARCH_CLOSE_FONT
+            searchIconPaint.alpha = if (pressedSearchClose) 255 else 216
+            val fmC = searchIconPaint.fontMetrics
+            canvas.drawText("✕", closeR.centerX(), closeR.centerY() - (fmC.ascent + fmC.descent) / 2f, searchIconPaint)
+            searchIconPaint.alpha = 255
+        }
+        canvas.restore()
+    }
+
+    /**
+     * round-5/item1 — THE RESULTS ROW, where the trackpad row normally is.
+     * Emoji hits are square glyph cells; dictionary hits are text pills whose
+     * tap opens [NativeDefineSheet] (the host's job — see
+     * [NativeKeyboardListener.onSearchResultTap]). Horizontally scrollable by
+     * drag, with the same [STRIP_DRAG_SLOP] tap-vs-scroll rule the candidate
+     * strip uses, so the two rows feel the same under a thumb.
+     */
+    private fun drawSearchResults(canvas: Canvas, g: PortraitGeometry) {
+        val kind = searchKind ?: return
+        if (g.funcH <= 0) return
+        val band = searchResultsBand()
+        canvas.save()
+        canvas.scale(scale, scale)
+
+        if (searchResultRects.isEmpty()) {
+            // Nothing to scroll and nothing to hit — just say why.
+            searchResultPaint.textSize = SEARCH_HINT_FONT
+            searchResultPaint.color = Color.parseColor("#7E7A8C")
+            searchResultPaint.clearShadowLayer()
+            val fm = searchResultPaint.fontMetrics
+            canvas.drawText(
+                SearchModeMath.emptyHint(kind, searchQuery),
+                band.centerX(), band.centerY() - (fm.ascent + fm.descent) / 2f, searchResultPaint,
+            )
+            canvas.restore()
+            return
+        }
+
+        canvas.clipRect(band)
+        canvas.translate(searchScrollX, 0f)
+        for (i in searchResultRects.indices) {
+            val box = searchResultRects[i]
+            val value = searchResults.getOrNull(i) ?: continue
+            val pressed = i == pressedSearchResult
+            when (kind) {
+                KeyboardSearchKind.EMOJI -> {
+                    if (pressed) {
+                        ribbonFillPaint.color = Color.argb(30, 255, 255, 255)
+                        canvas.drawRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, ribbonFillPaint)
+                    }
+                    searchResultPaint.color = Color.WHITE
+                    searchResultPaint.textSize = box.height() * SEARCH_EMOJI_FONT_FRAC
+                    searchResultPaint.clearShadowLayer()
+                    drawCenteredDesign(canvas, value, box, searchResultPaint)
+                }
+                KeyboardSearchKind.DICT -> {
+                    ribbonFillPaint.color = if (pressed) Color.argb(40, 255, 255, 255) else Color.argb(15, 255, 255, 255)
+                    canvas.drawRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, ribbonFillPaint)
+                    searchResultPaint.color = Color.parseColor("#E4E4EC")
+                    searchResultPaint.textSize = SEARCH_PILL_FONT
+                    searchResultPaint.clearShadowLayer()
+                    drawCenteredDesign(canvas, value, box, searchResultPaint)
+                }
+            }
+        }
+        canvas.restore()
+    }
+
+    /** [ellipsize]'s twin for a live query: keeps the END of the string (what
+     *  was just typed, and where the caret sits) rather than the beginning. */
+    private fun tailEllipsize(s: String, maxW: Float, p: Paint): String {
+        if (p.measureText(s) <= maxW) return s
+        var out = s
+        while (out.length > 1 && p.measureText("…$out") > maxW) out = out.substring(1)
+        return "…$out"
     }
 
     /** item5-d — one left-aligned line replacing the whole strip, per
@@ -2685,12 +3629,18 @@ class NativeKeyboardView @JvmOverloads constructor(
     private fun drawSuggestionRibbonBg(canvas: Canvas, g: PortraitGeometry) {
         val widthPx = Math.round(g.kbw * scale).coerceAtLeast(1)
         val suggHPx = Math.round(g.suggH * scale).coerceAtLeast(1)
-        val bmp = ribbonLensBitmap(widthPx, suggHPx, suggMag)
+        // item 2 (magnify audit) — the bulge has to sit under the SAME focal
+        // point AND the same falloff radius the per-item dock curve uses,
+        // which round-5/item5 moved off the board's centre onto the candidate
+        // viewport's ([stripMagFocusX]/[stripMagRadius]).
+        val focusPx = Math.round(stripMagFocusX() * scale).coerceIn(0, widthPx)
+        val radiusPx = (stripMagRadius() * scale).coerceAtLeast(1f)
+        val bmp = ribbonLensBitmap(widthPx, suggHPx, suggMag, focusPx, radiusPx)
         canvas.drawBitmap(bmp, 0f, 0f, null)
     }
 
-    private fun ribbonLensBitmap(widthPx: Int, suggHPx: Int, mag: Float): Bitmap {
-        val key = Triple(widthPx, suggHPx, mag)
+    private fun ribbonLensBitmap(widthPx: Int, suggHPx: Int, mag: Float, focusPx: Int, radiusPx: Float): Bitmap {
+        val key = RibbonLensKey(widthPx, suggHPx, mag, focusPx, radiusPx)
         ribbonLensBitmap?.let { if (ribbonLensKey == key) return it }
         val bmp = Bitmap.createBitmap(widthPx, suggHPx, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -2709,8 +3659,8 @@ class NativeKeyboardView @JvmOverloads constructor(
         // floor both need that same `scale` to land back in this bitmap's
         // own pixel space.
         val stripWpx = (SUGG_LENS_STRIP_W * scale).coerceAtLeast(1f)
-        val cx = widthPx / 2f
-        val r = maxOf(SUGG_MAG_R_FLOOR * scale, SUGG_MAG_R_FRAC * widthPx)
+        val cx = focusPx.toFloat()
+        val r = radiusPx
         val top = Color.argb(0, 7, 7, 7)
         val mid = Color.argb(89, 7, 7, 7) // rgba(7,7,7,.35)
         val bot = Color.argb(230, 7, 7, 7) // rgba(7,7,7,.9)
@@ -2798,12 +3748,118 @@ class NativeKeyboardView @JvmOverloads constructor(
         return -1
     }
 
+    /**
+     * glide-capture-robust — port of keyboard.html's `nearestKeyAt(cx,cy)`
+     * (:14464-14473), which the glide capture there uses INSTEAD of a rect
+     * hit-test: the nearest key CENTRE, accepted when it is within
+     * `KEY_W_CUR*1.1`. The native port had been using [keyAt] — a strict
+     * rect test — so every one of the 14-design-unit [PortraitLayout.COL_GAP]
+     * column gaps and every inter-row fret gap read as "no key", which is
+     * half of why glide decoded from a handful of keys.
+     *
+     * Two deliberate narrowings of the JS, both in the same direction (record
+     * less, never more):
+     *  - only [PortraitKeyPlan.Kind.LETTER] slots are candidates. The JS
+     *    searches every non-punc/non-sym `keyReg` entry and then reads
+     *    `.p.toLowerCase()` off the winner, which for the `fn:`-built
+     *    SPACE/BKSP/ENTER keys (no `p` at all — see `mkCPkey`'s callers at
+     *    :10825-10833) is a latent TypeError; this port's `visited` is a
+     *    `List<String>` of letter labels, so a non-letter simply contributes
+     *    nothing. The staggered space bar's own centre is more than
+     *    `keyW*1.1` from either flanking letter anyway, so the observable
+     *    behaviour matches.
+     *  - the winner must ALSO be within the radius measured to its centre,
+     *    exactly as the JS gate does — a finger that has wandered off the key
+     *    block entirely records nothing rather than snapping to the edge.
+     *
+     * @return the lower-case label of the letter key the point belongs to, or
+     *   null when it belongs to no letter key.
+     */
+    private fun nearestGlideLetter(xd: Float, yd: Float): String? {
+        var best = -1
+        var bestD = Float.MAX_VALUE
+        for (i in keys.indices) {
+            val k = keys[i]
+            if (k.kind != PortraitKeyPlan.Kind.LETTER) continue
+            val cx = k.x + k.w / 2f
+            val cy = k.y + k.h / 2f
+            val d = hypot((xd - cx).toDouble(), (yd - cy).toDouble()).toFloat()
+            if (d < bestD) { bestD = d; best = i }
+        }
+        if (best < 0 || bestD >= geometry.keyW * GLIDE_SNAP_RADIUS) return null
+        return baseChar(keys[best])
+    }
+
+    /**
+     * glide-capture-robust — record ONE finger sample into the live stroke.
+     *
+     * Two things happen per sample. The raw point is appended to [glidePath]
+     * verbatim (the decoder's shape cost needs the real stroke, so nothing
+     * synthetic is ever added there). Separately, the letter keys the finger
+     * crossed between the PREVIOUS sample and this one are appended to
+     * [glideVisited] by walking the segment in sub-key steps.
+     *
+     * That interpolation has no keyboard.html counterpart because it does not
+     * need one: the browser hands the JS a touchmove per compositor frame with
+     * a finger that has moved a few pixels, whereas Android delivers batched
+     * samples and a genuinely fast flick can put two consecutive samples two
+     * or three keycaps apart. Without the walk, a fast "hello" registers
+     * h-l-o and decodes to whatever junk fits three keys — which is the
+     * user-visible bug. Stepping at a third of a key width is fine enough that
+     * no key on the segment can be missed, and the step count is clamped so a
+     * pathological jump (a pointer teleporting across the board) can never
+     * turn into an unbounded loop.
+     */
+    private fun glideSample(xd: Float, yd: Float) {
+        val prev = glidePath.lastOrNull()
+        if (glidePath.size < GLIDE_MAX_SAMPLES) glidePath.add(GlidePoint(xd.toDouble(), yd.toDouble()))
+        if (prev == null) { noteGlideVisit(xd, yd); return }
+        val dx = xd - prev.x.toFloat()
+        val dy = yd - prev.y.toFloat()
+        val dist = hypot(dx.toDouble(), dy.toDouble())
+        val step = (geometry.keyW * GLIDE_INTERP_STEP).toDouble().coerceAtLeast(1.0)
+        val steps = Math.ceil(dist / step).toInt().coerceIn(1, GLIDE_MAX_INTERP)
+        for (s in 1..steps) {
+            val f = s.toFloat() / steps
+            noteGlideVisit(prev.x.toFloat() + dx * f, prev.y.toFloat() + dy * f)
+        }
+    }
+
+    /** glide-capture-robust — keyboard.html:14794-14798's own append rule: a
+     *  new visited entry only when the resolved key's label differs from the
+     *  last one recorded (so dwelling on one key never repeats it, which is
+     *  what [GlideDecoder]'s coverage walk assumes), inside the key case only
+     *  (the JS's own `cy3 > CASE_TOP` gate, :14790). Without that gate the
+     *  tolerance [nearestGlideLetter] adds would let a stroke that overshoots
+     *  up into the ribbon keep re-registering row-1 letters; the raw sample is
+     *  still kept in [glidePath] either way, so the stroke's SHAPE stays
+     *  intact — a small, deliberate improvement on the JS, which drops the
+     *  sample entirely and puts a hole in its own polyline. */
+    private fun noteGlideVisit(xd: Float, yd: Float) {
+        if (yd <= geometry.caseTop) return
+        val label = nearestGlideLetter(xd, yd) ?: return
+        if (glideVisited.isEmpty() || glideVisited.last() != label) glideVisited.add(label)
+    }
+
     /** typing-2/item G — [suggRects] are stored UNSHIFTED (see
      *  [updateSuggestionLayout]); subtract [stripScrollX] to translate a
      *  real touch point back into that same layout space before hit-testing. */
     private fun suggAt(xd: Float, yd: Float): Int {
+        // round-5/item5 — candidates are CLIPPED to the viewport when drawn
+        // ([drawSuggestionStrip]), so a point over the pinned actions must
+        // not hit a candidate scrolled underneath them either: an invisible
+        // hit target is exactly the "tapped Define, got 'these'" bug. Only
+        // the LEFT edge needs checking — the viewport's other three sides are
+        // the band's own, which every caller has already hit-tested.
+        if (xd < stripViewport().left) return -1
         val txd = xd - stripScrollX
         for (i in suggRects.indices) if (suggRects[i].contains(txd, yd)) return i
+        return -1
+    }
+
+    /** round-5/item5 — which pinned action contains this point, or -1. */
+    private fun stripActionAt(xd: Float, yd: Float): Int {
+        for (i in stripActionRects.indices) if (stripActionRects[i].contains(xd, yd)) return i
         return -1
     }
 
@@ -2867,15 +3923,74 @@ class NativeKeyboardView @JvmOverloads constructor(
                 val xd = toDesignX(event.getX(pi)); val yd = toDesignY(event.getY(pi))
                 if (inLeftRail(xd) || inRightRail(xd)) { onRailDown(id); return true }
                 if (multiTouchActive) return true
+                // round-5/item1 — the two query-mode bands are checked before
+                // anything else on the board: the query strip owns the ribbon
+                // outright (so no candidate/number/Define hit-test may run
+                // there), and the results row owns the function/trackpad band
+                // (whose own child View is GONE for the duration, which is
+                // why this event reaches us at all).
+                if (searchActive) {
+                    if (yd < geometry.suggH) { onSearchStripDown(id, xd, yd); return true }
+                    if (searchResultsBand().contains(xd, yd)) { onSearchResultsDown(id, xd, yd); return true }
+                }
                 if (yd < geometry.suggH) { onStripDown(xd, yd); return true }
                 val ki = keyAt(xd, yd)
-                if (ki < 0) return true
+                // glide-capture-robust — a touch-down that lands in a column
+                // gap or on a fret hits no key rect, so the branch below never
+                // ran and the whole stroke was thrown away. keyboard.html hit
+                // exactly this and fixed it the same way ("if the finger
+                // started on a gap/fret the start key was null and the whole
+                // gesture used to be skipped", :14780-14783) — latch the
+                // nearest letter and let the stroke count. Nothing else about
+                // a gap-down changes: no key is pressed, so no tap can fire on
+                // release, exactly as before.
+                if (ki < 0) { armGlideFromGapDown(id, xd, yd); return true }
                 pointerKeys.put(id, ki)
                 onKeyDown(keys[ki], id, xd, yd)
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
                 var changed = false
+                // round-5/item1 — a query-mode touch owns its pointer outright
+                // (press-cancel + results-row drag), and never falls through
+                // into the glide/key/strip tracking below.
+                if (searchPointerId >= 0) {
+                    val spi = event.findPointerIndex(searchPointerId)
+                    if (spi >= 0) onSearchMove(toDesignX(event.getX(spi)), toDesignY(event.getY(spi)))
+                    return true
+                }
+                // glide-capture-robust — the glide stroke is accumulated FIRST
+                // and INDEPENDENTLY of [pointerKeys]. It used to live inside
+                // the per-pointer loop below, behind that loop's
+                // `pointerKeys.get(id) < 0 -> continue` guard, which made a
+                // 14-design-unit column gap ([PortraitLayout.COL_GAP]) fatal:
+                // one sample landing between two keycaps deleted the pointer's
+                // key entry, and from then on EVERY further move for that
+                // pointer was skipped, so the path and the visited-key list
+                // simply stopped growing mid-swipe. A horizontal glide crosses
+                // a gap within its first few samples essentially always, which
+                // is why every stroke decoded from 2-3 keys and committed junk
+                // ("Yu hg hui fh"). See [glideSample].
+                if (glidePointerId >= 0) {
+                    val gpi = event.findPointerIndex(glidePointerId)
+                    if (gpi >= 0) {
+                        // ANDROID-ONLY, no keyboard.html equivalent: the
+                        // browser delivers one touchmove per sample, Android
+                        // BATCHES them and exposes the skipped ones only
+                        // through getHistorical*. Reading just getX/getY drops
+                        // most of a fast stroke on the floor — on a 120 Hz
+                        // digitiser feeding a 60 Hz view, half of it.
+                        for (h in 0 until event.historySize) {
+                            glideSample(
+                                toDesignX(event.getHistoricalX(gpi, h)),
+                                toDesignY(event.getHistoricalY(gpi, h)),
+                            )
+                        }
+                        glideSample(toDesignX(event.getX(gpi)), toDesignY(event.getY(gpi)))
+                        if (!reducedMotion) setGlideTrail(glidePath.map { PointF(it.x.toFloat(), it.y.toFloat()) })
+                        changed = true
+                    }
+                }
                 for (pi in 0 until event.pointerCount) {
                     val id = event.getPointerId(pi)
                     val cur = pointerKeys.get(id, -1)
@@ -2901,31 +4016,24 @@ class NativeKeyboardView @JvmOverloads constructor(
                         spaceBarFx.onDrag(dx, dy, spaceWellGlyph(dx, dy), SpaceBarFxMath.isArmed(dx, dy))
                         changed = true
                     }
-                    // stage3/item C — accumulate the stroke while it stays on
-                    // this pointer, matching keyboard.html's own touchmove
-                    // (push a raw sample every move; append a NEW visited key
-                    // only when the crossed key's label differs from the last
-                    // one recorded, ~14793-14799).
-                    if (id == glidePointerId) {
-                        glidePath.add(GlidePoint(xd.toDouble(), yd.toDouble()))
-                        if (ki >= 0 && keys[ki].kind == PortraitKeyPlan.Kind.LETTER) {
-                            val label = baseChar(keys[ki])
-                            if (glideVisited.isEmpty() || glideVisited.last() != label) glideVisited.add(label)
-                        }
-                        if (!reducedMotion) setGlideTrail(glidePath.map { PointF(it.x.toFloat(), it.y.toFloat()) })
-                    }
                 }
                 if (pressedSugg >= 0 && event.pointerCount > 0) {
                     val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
                     val si = suggAt(xd, yd)
                     if (si != pressedSugg) { pressedSugg = -1; changed = true }
                 }
+                // round-5/item5 — same press-cancel rule for the pinned actions.
+                if (pressedStripAction >= 0 && event.pointerCount > 0) {
+                    val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
+                    if (stripActionAt(xd, yd) != pressedStripAction) { pressedStripAction = -1; changed = true }
+                }
                 // typing-2/item G — the scrolling strip: once past
                 // STRIP_DRAG_SLOP this becomes a scroll, cancelling any
                 // pending tap exactly like sliding onto another chip does
                 // just above, then tracks the finger 1:1 within the clamped
                 // drag range for as long as the gesture continues.
-                if (stripTotalWidth > 0f && !symLayer && pendingChoice == null && event.pointerCount > 0) {
+                if (stripTotalWidth > 0f && !symLayer && pendingChoice == null &&
+                    pressedStripAction < 0 && event.pointerCount > 0) {
                     val xd = toDesignX(event.getX(0)); val yd = toDesignY(event.getY(0))
                     if (yd < geometry.suggH) {
                         val dx = xd - stripDragStartX
@@ -2960,8 +4068,11 @@ class NativeKeyboardView @JvmOverloads constructor(
                 val id = event.getPointerId(pi)
                 val uxd = toDesignX(event.getX(pi)); val uyd = toDesignY(event.getY(pi))
                 if (id == railPointerId) { onRailUp(); return true }
+                // round-5/item1 — same "this pointer belongs to query mode"
+                // early-out as the ACTION_MOVE branch above.
+                if (id == searchPointerId) { onSearchUp(uxd, uyd); return true }
                 if ((pressedSugg >= 0 || pressedPrimaryChip || pressedPendingChoice >= 0 ||
-                        pressedGlideAlt >= 0 || pressedSmartChip >= 0) &&
+                        pressedGlideAlt >= 0 || pressedSmartChip >= 0 || pressedStripAction >= 0) &&
                     event.actionMasked == MotionEvent.ACTION_UP
                 ) {
                     onStripUp(uxd, uyd)
@@ -2973,6 +4084,14 @@ class NativeKeyboardView @JvmOverloads constructor(
                 // see [spacePointerId]'s own field doc.
                 if (id == spacePointerId) { spaceBarFx.onRelease(); spacePointerId = -1 }
                 stripDragging = false
+                // glide-capture-robust — the RELEASE point is a real finger
+                // sample and the last one there is: Android does not guarantee
+                // an ACTION_MOVE at the position the finger lifted from, and on
+                // a fast flick the gap between the final move and the release
+                // is exactly where the word's last letter lives. Recorded
+                // before [hadRealGlide] is read so both the deliberateness gate
+                // and the decode see the same, complete stroke.
+                if (id == glidePointerId) glideSample(uxd, uyd)
                 // item3c — captured BEFORE tryFireGlide() (which unconditionally
                 // clears [glideVisited]): whether this pointer's stroke ever
                 // became a "real" glide attempt (2+ distinct letter keys
@@ -3035,7 +4154,13 @@ class NativeKeyboardView @JvmOverloads constructor(
                 pressedPendingChoice = -1
                 pressedGlideAlt = -1
                 pressedSmartChip = -1
+                pressedStripAction = -1
                 stripDragging = false
+                // round-5/item1 — a cancelled query-mode touch drops its press
+                // and its drag, exactly like every other pressed* above; the
+                // MODE itself survives (a cancel is the system taking the
+                // gesture away, never the user asking to stop searching).
+                resetSearchPress()
                 popupKey = null
                 if (railPointerId >= 0) { handler.removeCallbacks(railLongPressRunnable); railPointerId = -1 }
                 invalidate()
@@ -3054,6 +4179,76 @@ class NativeKeyboardView @JvmOverloads constructor(
     private fun spaceWellGlyph(dx: Double, dy: Double): String? {
         if (hypot(dx, dy) < SpaceBarFxMath.DEAD_ZONE) return null
         return if (abs(dx) > abs(dy)) (if (dx > 0) "," else ".") else (if (dy > 0) "EN" else "✱")
+    }
+
+    // ── round-5/item1 — query-mode touch. Two bands, one pointer, the SAME
+    //    press/drag/cancel discipline the suggestion strip uses: a press is
+    //    only honoured if the UP lands back on the very target the DOWN
+    //    armed, and a drag past [STRIP_DRAG_SLOP] cancels the press and
+    //    becomes a scroll instead. ──
+
+    private fun onSearchStripDown(pointerId: Int, xd: Float, yd: Float) {
+        resetSearchPress()
+        searchPointerId = pointerId
+        searchDownInResults = false
+        pressedSearchClose = searchCloseRect()?.contains(xd, yd) == true
+        invalidate()
+    }
+
+    private fun onSearchResultsDown(pointerId: Int, xd: Float, yd: Float) {
+        resetSearchPress()
+        searchPointerId = pointerId
+        searchDownInResults = true
+        pressedSearchResult = searchResultAt(xd, yd)
+        searchDragStartX = xd
+        searchDragStartScrollX = searchScrollX
+        if (pressedSearchResult >= 0) listener?.onFeedback("key")
+        invalidate()
+    }
+
+    private fun onSearchMove(xd: Float, yd: Float) {
+        if (!searchDownInResults) {
+            // The ✕ does not scroll; sliding off it is a mis-press to cancel.
+            val stillOn = searchCloseRect()?.contains(xd, yd) == true
+            if (pressedSearchClose != stillOn) { pressedSearchClose = stillOn; invalidate() }
+            return
+        }
+        val dx = xd - searchDragStartX
+        if (!searchDragging && abs(dx) > STRIP_DRAG_SLOP) {
+            searchDragging = true
+            pressedSearchResult = -1
+        }
+        if (searchDragging) {
+            val band = searchResultsBand()
+            val next = SearchModeMath.clampScroll(searchDragStartScrollX + dx, searchTotalW, band.width())
+            if (next != searchScrollX) { searchScrollX = next; invalidate() }
+        } else if (pressedSearchResult >= 0 && searchResultAt(xd, yd) != pressedSearchResult) {
+            pressedSearchResult = -1
+            invalidate()
+        }
+    }
+
+    private fun onSearchUp(xd: Float, yd: Float) {
+        val kind = searchKind
+        val wasResults = searchDownInResults
+        val closePressed = pressedSearchClose
+        val resultPressed = pressedSearchResult
+        val dragged = searchDragging
+        resetSearchPress()
+        if (kind == null) { invalidate(); return }
+        if (!wasResults) {
+            if (closePressed && searchCloseRect()?.contains(xd, yd) == true) {
+                listener?.onFeedback("action")
+                exitSearchFromBoard()
+                return
+            }
+        } else if (!dragged && resultPressed >= 0 && searchResultAt(xd, yd) == resultPressed) {
+            searchResults.getOrNull(resultPressed)?.let { value ->
+                listener?.onFeedback("suggest")
+                listener?.onSearchResultTap(kind, value)
+            }
+        }
+        invalidate()
     }
 
     private fun onStripDown(xd: Float, yd: Float) {
@@ -3085,6 +4280,11 @@ class NativeKeyboardView @JvmOverloads constructor(
             return
         }
         if (primaryChipRect()?.contains(xd, yd) == true) { pressedPrimaryChip = true; return }
+        // round-5/item5 — the pinned actions are checked BEFORE candidates
+        // and never arm a scroll: they do not move, so a drag starting on
+        // one is a mis-press to cancel, not a fling.
+        val ai = stripActionAt(xd, yd)
+        if (ai >= 0) { pressedStripAction = ai; invalidate(); return }
         val si = suggAt(xd, yd)
         if (si >= 0 && suggestions.getOrNull(si) != null) { pressedSugg = si }
         // typing-2/item G — arm drag tracking whenever the strip has
@@ -3166,6 +4366,24 @@ class NativeKeyboardView @JvmOverloads constructor(
                 if (box.contains(xd, yd)) { listener?.onFeedback("suggest"); listener?.onPrimaryChipTap(); return }
             }
         }
+        // round-5/item5 — the pinned Define/Similar actions, same
+        // "was the DOWN over this exact target" discipline as every other
+        // strip chip above. The word is resolved HERE, at release, so a
+        // keystroke landing between press and release can never open the
+        // sheet on a word that is no longer the one under the caret.
+        if (pressedStripAction >= 0) {
+            val idx = pressedStripAction
+            pressedStripAction = -1
+            if (stripActionAt(xd, yd) == idx) {
+                val target = defineTarget()
+                if (target.isNotEmpty()) {
+                    listener?.onFeedback("suggest")
+                    listener?.onDefineRequest(target, similar = idx == 1)
+                }
+            }
+            invalidate()
+            return
+        }
         proofreadRect()?.let { box ->
             if (box.contains(xd, yd)) { listener?.onFeedback("suggest"); listener?.onProofread(); return }
         }
@@ -3183,6 +4401,15 @@ class NativeKeyboardView @JvmOverloads constructor(
     private fun acceptSuggestion(word: String) {
         listener?.onFeedback("suggest")
         listener?.onSuggestionPicked(word, prefix)
+        // round-5/item5 — the truthful highlight follows the field: from this
+        // instant the tapped word IS what is in the text, so it (not the
+        // user's now-replaced keystrokes) is what carries the accent, and it
+        // is what Define/Similar would look up. Overwritten again by the
+        // host's next [setSuggestions] push, which is itself the truth by
+        // then. Set BEFORE [prefix] is cleared below — [defineTarget] falls
+        // back through prefix/lastWord and would otherwise briefly report the
+        // word the user actually replaced.
+        selectedWord = word
         if (prefix.isNotEmpty()) lastWord = prefix
         // item5 — rebuild [tail] to end in the word actually accepted +
         // committed (mirrors keyboard.html's acceptWord(), :8637:
@@ -3261,12 +4488,39 @@ class NativeKeyboardView @JvmOverloads constructor(
         // branch), so without this a drag across the number/symbol row would
         // still arm the glide off each key's underlying letter identity and
         // could silently decode/commit an English word.
-        if (glideEnabled && k.kind == PortraitKeyPlan.Kind.LETTER && !multiTouchActive && !symLayer) {
+        // round-5/item1 — `!searchActive` joins that gate for the same reason
+        // `!symLayer` is in it: a glide can only ever produce a decoded WORD
+        // committed to the field, and a query capture has no use for one.
+        // Refusing to ARM (rather than only refusing to fire) also means no
+        // trail is painted across the keys mid-search, which would read as a
+        // gesture that is about to do something.
+        if (glideEnabled && k.kind == PortraitKeyPlan.Kind.LETTER && !multiTouchActive && !symLayer && !searchActive) {
             glidePointerId = pointerId
             glideVisited.clear(); glideVisited.add(baseChar(k))
             glidePath.clear(); glidePath.add(GlidePoint(x.toDouble(), y.toDouble()))
             if (!reducedMotion) setGlideTrail(listOf(PointF(x, y)))
         }
+    }
+
+    /**
+     * glide-capture-robust — the twin of the block at the end of [onKeyDown],
+     * for a touch-down that landed on NO key rect at all: a
+     * [PortraitLayout.COL_GAP] column gap or the fret between two rows. Ported
+     * from keyboard.html's own fix for the same bug (:14780-14783). Same gates
+     * as the [onKeyDown] arm plus a "still inside the key case" check
+     * ([PortraitGeometry.caseTop], the JS's `cy3>CASE_TOP`), and [glidePointerId]
+     * is never stolen from a stroke already in flight.
+     */
+    private fun armGlideFromGapDown(pointerId: Int, x: Float, y: Float) {
+        // round-5/item1 — see the twin gate at the end of [onKeyDown].
+        if (!glideEnabled || symLayer || multiTouchActive || searchActive) return
+        if (glidePointerId >= 0) return
+        if (y < geometry.caseTop) return
+        val label = nearestGlideLetter(x, y) ?: return
+        glidePointerId = pointerId
+        glideVisited.clear(); glideVisited.add(label)
+        glidePath.clear(); glidePath.add(GlidePoint(x.toDouble(), y.toDouble()))
+        if (!reducedMotion) setGlideTrail(listOf(PointF(x, y)))
     }
 
     /** Arm the per-key hold behaviours: the alt-character long press on
@@ -3435,6 +4689,21 @@ class NativeKeyboardView @JvmOverloads constructor(
     private val delRunnable = object : Runnable {
         override fun run() {
             if (!delActive) return
+            // round-5/item1 — a HELD backspace repeats into the query buffer,
+            // never into the field. [fireKey]'s own BKSP branch covers the
+            // tap; this covers every tick after it. Stops the repeat outright
+            // once the buffer empties (which also leaves query mode — see
+            // [searchBackspace]), so a long hold can't run on past the exit
+            // and start eating the user's actual text.
+            if (searchActive) {
+                searchBackspace()
+                if (!searchActive) { stopDelRepeat(); return }
+                delRepeated = true
+                delCount++
+                if (delCount >= DEL_MAX) { stopDelRepeat(); return }
+                handler.postDelayed(this, maxOf(DEL_FLOOR_MS, DEL_START_MS - delCount * DEL_STEP_MS))
+                return
+            }
             // typing-1/item I — a fresh autocorrect/revert window intercepts
             // exactly the FIRST backspace it applies to; once consumed, the
             // hold's later ticks fall through to ordinary deletion again.
@@ -3476,6 +4745,32 @@ class NativeKeyboardView @JvmOverloads constructor(
     // ─────────────────────────────────────────────────────────────────────
 
     private fun fireKey(k: PortraitKeyPlan.KeySlot, ux: Float = 0f, uy: Float = 0f) {
+        // round-5/item1 — the three NON-character keys need their own query
+        // meanings; every other key still runs its ordinary path and is caught
+        // at [commit]'s own intercept (see that method's doc for why that is
+        // the right choke point rather than a second branch here).
+        if (searchActive) {
+            when (k.kind) {
+                PortraitKeyPlan.Kind.BKSP -> { searchBackspace(); stopDelRepeat(); return }
+                PortraitKeyPlan.Kind.ENTER -> {
+                    searchKind?.let { kind -> listener?.onSearchSubmit(kind, searchQuery) }
+                    return
+                }
+                PortraitKeyPlan.Kind.SPACE -> {
+                    // The pull gestures are still CONSUMED (so the detector's
+                    // own state resets and the cap's slide-reveal ends) but
+                    // never acted on: a search has no second language to
+                    // toggle and no vernacular to pause, and a pull-comma in
+                    // the middle of "grinning face" is noise. A plain tap is
+                    // a literal space, which emoji keyword search needs.
+                    if (spacePull.onUp(ux.toDouble(), uy.toDouble()) == PullOutcome.Tap) {
+                        searchAppend(" ")
+                    }
+                    return
+                }
+                else -> {}
+            }
+        }
         when (k.kind) {
             PortraitKeyPlan.Kind.BKSP -> {
                 // Only reached for a TAP — a hold that already auto-repeated is
@@ -3589,6 +4884,14 @@ class NativeKeyboardView @JvmOverloads constructor(
         glidePointerId = -1
         glideVisited.clear()
         glidePath.clear()
+        // round-5/item1 — belt-and-braces with the arm-site gate in
+        // [onKeyDown]/[armGlideFromGapDown]: a glide has exactly one outcome
+        // (commit a decoded word into the FIELD) and that is forbidden while
+        // a search is running. Reached only for a stroke armed before
+        // [openSearch] — which clears the capture state itself, so in
+        // practice never; kept because "a decode can still fire" is not a
+        // thing worth leaving to the ordering of two other functions.
+        if (searchActive) return false
         if (visited.size < 2 || path.size < 2) return false
         var len = 0.0
         for (i in 1 until path.size) len += hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y)
@@ -3639,6 +4942,28 @@ class NativeKeyboardView @JvmOverloads constructor(
 
     /** Emit one character and keep the word/auto-cap bookkeeping honest. */
     private fun commit(ch: String, breaksWord: Boolean, digit: Boolean = false) {
+        // round-5/item1 — THE ONE INTERCEPT that makes query mode work, and
+        // the reason it lives HERE rather than in [fireKey]: every character
+        // this view can produce funnels through this method (an ordinary tap,
+        // the alt long press, the alt swipe/double-tap gesture, the sym
+        // layer's number strip, a space-pull comma/period), so re-pointing
+        // this ONE line re-points all of them at once — and, just as
+        // importantly, everything BELOW this line is skipped: fixLoneI, the
+        // AutoPair veto, [NativeKeyboardListener.onChar] (with the host's own
+        // P8.1 authored-text ledger and macro recording hanging off it),
+        // autoSpaceComma, the prefix/tail bookkeeping that drives autocorrect
+        // and learning, onWordFinalised, onTypingBoundary and the "=" calc
+        // trigger. A search must not teach the dictionary anything, must not
+        // autocorrect, and must not put a single character in the field.
+        if (searchActive) {
+            searchAppend(ch)
+            // A one-shot shift is still SPENT by the character it produced —
+            // otherwise the whole rest of the query would come out capitalised
+            // after one shift tap, which is not what shift means anywhere else
+            // on this board.
+            if (shiftState == SHIFT_ON) { shiftState = SHIFT_OFF; syncFunctionRowState() }
+            return
+        }
         // keyboard.html calls fixLoneI() BEFORE committing the char that closes
         // the word (~8964/8977/9104/9384) — the field still has the "i" as the
         // last-committed char at this point, which is what makes a single

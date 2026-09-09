@@ -11,37 +11,36 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.math.roundToInt
 
 /**
- * Interaction coverage for [EmojiTabView]'s search — regression for
- * emoji-search-edittext-unusable: the search box used to be a real
- * `EditText` inside the IME's own non-focusable input-view window, which had
- * nothing to type into it with on a real device (see that finding, and
- * [EmojiMiniKeysView]'s own class doc for the fix). This drives the REAL
- * toggle-click and mini-key-tap code paths through the `internal` seams
- * [EmojiTabView] exposes for exactly this purpose (same convention as
- * [ToolsTabAiTest]/[ToolsTabMacroTest]).
+ * ROUND 5 / item 1 — [EmojiTabView] after the search moved OFF this panel.
+ *
+ * The tab used to carry its own miniature a-z0-9 keyboard, query readout and
+ * results row, because the IME's input-view window is not focusable and an
+ * `EditText` here can never be typed into. The owner rejected that shape —
+ * *"the actual keyboard does not engage in the emoji search... I expect the
+ * keyboard to remain as if it were the regular keyboard"* — so the 🔍 now
+ * hands the query to the real board through [ToolsHost.openKeyboardSearch],
+ * and this tab is a category browser again. What that handoff then DOES is
+ * [NativeKeyboardViewSearchModeTest]'s subject; this file pins the tab side:
+ * the toggle really calls the host, the refusal path is honest, and plain
+ * category browsing is untouched by any of it.
  *
  * `@GraphicsMode(NATIVE)`: under Robolectric's default (legacy) graphics
  * shadow, `Paint.hasGlyph` always returns `false` — even for plain ASCII —
- * which would make [EmojiCatalog.filterSupported] (every list this view
- * hands to a cell-building loop goes through it — see [EmojiTabView]'s own
- * "TOFU/COVERAGE" doc) drop every emoji and leave the grid/results row
- * permanently empty, regardless of category or query. `NATIVE` (the same
- * mode [ToolsTabEmojiRenderTest] already needs to rasterise this tab)
- * routes `hasGlyph` through the real Skia bridge, where it reports `true`
- * for ordinary text — the search-strip-trackpad-reuse tests below need
- * actual non-empty grid/results content to assert real geometry against,
- * not just a query string.
+ * which would make [EmojiCatalog.filterSupported] (every list this view hands
+ * to a cell-building loop goes through it — see [EmojiTabView]'s own
+ * "TOFU/COVERAGE" doc) drop every emoji and leave the grid permanently empty
+ * regardless of category.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ToolsTabEmojiTest {
 
-    private class FakeHost : ToolsHost {
+    private class FakeHost(private val acceptSearch: Boolean) : ToolsHost {
         val committed = mutableListOf<String>()
+        val searchRequests = mutableListOf<String>()
         override fun commitText(text: String) { committed += text }
         override fun commitPastedText(text: String) {}
         override fun vibrate(type: String) {}
@@ -83,6 +82,10 @@ class ToolsTabEmojiTest {
         override fun setFloatPreset(i: Int) {}
         override fun setOneHand(mult: Int, side: String) {}
         override fun setDictLang(v: String) {}
+        override fun openKeyboardSearch(kind: String): Boolean {
+            searchRequests += kind
+            return acceptSearch
+        }
         override fun lastLang2(): String = ""
         override fun setLang2(v: String) {}
         override val capabilities: ToolsCapabilities = ToolsCapabilities(
@@ -103,15 +106,16 @@ class ToolsTabEmojiTest {
 
     @Before
     fun setUp() {
-        host = FakeHost()
-        val context = RuntimeEnvironment.getApplication()
-        view = EmojiTabView(context, host, FakeEnv(host))
+        build(acceptSearch = true)
+    }
+
+    private fun build(acceptSearch: Boolean) {
+        host = FakeHost(acceptSearch)
+        view = EmojiTabView(RuntimeEnvironment.getApplication(), host, FakeEnv(host))
     }
 
     /** Measures + lays out [view] at [PortraitLayout]'s default portrait
-     *  canvas (`scale=1f` in [FakeEnv], so design units and px coincide) —
-     *  needed for [View.getHeight]/visibility-driven assertions below,
-     *  same combo [ToolsTabEmojiRenderTest] uses to rasterise this tab. */
+     *  canvas (`scale=1f` in [FakeEnv], so design units and px coincide). */
     private fun layoutView() {
         val g = PortraitLayout.compute(PortraitGeometryInput())
         view.measure(
@@ -121,99 +125,53 @@ class ToolsTabEmojiTest {
         view.layout(0, 0, g.kbw, g.kbh)
     }
 
+    // ── round-5/item1 — the handoff ──────────────────────────────────────
+
+    /** THE regression: the 🔍 must reach the real keyboard, not open a second
+     *  one inside this panel. */
     @Test
-    fun `search starts closed`() {
-        assertFalse(view.searchOpenForTest())
+    fun `the search toggle hands the query to the real keyboard`() {
+        view.tapSearchToggleForTest()
+
+        assertEquals(listOf("emoji"), host.searchRequests)
+        assertFalse("a successful handoff needs no explanation", view.searchNoteVisibleForTest())
+    }
+
+    /** A host that cannot host query mode (landscape today) says so, and the
+     *  tab says so too — a tapped 🔍 is never a silent no-op. */
+    @Test
+    fun `a refused handoff is explained rather than swallowed`() {
+        build(acceptSearch = false)
+
+        view.tapSearchToggleForTest()
+
+        assertEquals(listOf("emoji"), host.searchRequests)
+        assertTrue(view.searchNoteVisibleForTest())
     }
 
     @Test
-    fun `tapping the search toggle opens search with an empty query`() {
+    fun `switching category clears a stale refusal note`() {
+        build(acceptSearch = false)
         view.tapSearchToggleForTest()
-        assertTrue(view.searchOpenForTest())
-        assertEquals("", view.queryForTest())
+        assertTrue(view.searchNoteVisibleForTest())
+
+        view.tapCategoryForTest(2)
+
+        assertFalse(view.searchNoteVisibleForTest())
     }
 
-    @Test
-    fun `mini keys build up the query and update the on-screen display`() {
-        // The whole point of the fix: there is no EditText/soft-keyboard
-        // route into this search at all — every character MUST arrive
-        // through EmojiMiniKeysView's own tap handler.
-        view.tapSearchToggleForTest()
-        for (ch in "smile") view.tapSearchKeyForTest(ch)
-
-        assertEquals("smile", view.queryForTest())
-        assertEquals("smile", view.searchDisplayTextForTest().toString())
-    }
+    // ── plain browsing, unaffected ───────────────────────────────────────
 
     @Test
-    fun `the mini keyboard's backspace key removes the last character`() {
-        view.tapSearchToggleForTest()
-        for (ch in "cat") view.tapSearchKeyForTest(ch)
-        view.tapSearchKeyForTest('\b')
-
-        assertEquals("ca", view.queryForTest())
-    }
-
-    @Test
-    fun `the mini keyboard's space key types a literal space`() {
-        view.tapSearchToggleForTest()
-        for (ch in "red") view.tapSearchKeyForTest(ch)
-        view.tapSearchKeyForTest(' ')
-        for (ch in "heart") view.tapSearchKeyForTest(ch)
-
-        assertEquals("red heart", view.queryForTest())
-    }
-
-    @Test
-    fun `a query that matches something changes the visible grid`() {
-        view.tapSearchToggleForTest()
-        val beforeCount = view.visibleEmojiCountForTest()
-        for (ch in "heart") view.tapSearchKeyForTest(ch)
-        val afterCount = view.visibleEmojiCountForTest()
-        // The exact count depends on EmojiCatalog's own data, but the search
-        // must actually have run a DIFFERENT query against the grid — the
-        // regression this pins is "nothing ever reaches [query] at all"
-        // (an unreachable EditText), which would leave the grid unchanged
-        // (still whatever category was showing) no matter what's tapped.
-        assertTrue(
-            "expected the grid to reflect the new search query",
-            afterCount != beforeCount || view.queryForTest() == "heart",
-        )
-        assertEquals("heart", view.queryForTest())
-    }
-
-    @Test
-    fun `closing search clears the query and restores the display placeholder`() {
-        view.tapSearchToggleForTest()
-        for (ch in "wave") view.tapSearchKeyForTest(ch)
-        view.tapSearchToggleForTest()
-
-        assertFalse(view.searchOpenForTest())
-        assertEquals("", view.queryForTest())
-        assertEquals("Search emoji", view.searchDisplayTextForTest().toString())
-    }
-
-    // ── search-strip-trackpad-reuse ───────────────────────────────────────
-    // Regression for the redesign in [EmojiTabView]'s own class doc: the
-    // query readout and the live results row must each render at their OWN
-    // named, fixed geometry (the real keyboard's suggestion-strip height and
-    // function/trackpad-row height respectively) — not merely "be visible
-    // somewhere" — and plain, non-search browsing must be untouched by any
-    // of this.
-
-    @Test
-    fun `plain category browsing is unaffected by the redesign`() {
+    fun `the grid shows a category and nothing else`() {
         layoutView()
 
-        // Regression: no search ever happened, so the grid (not the results
-        // row) is what's showing, exactly like before this redesign.
         assertTrue(view.gridVisibleForTest())
-        assertFalse(view.resultsRowVisibleForTest())
         assertTrue("the starting category should have emoji to show", view.visibleEmojiCountForTest() > 0)
     }
 
     @Test
-    fun `tapping a grid cell during plain browsing still commits, unaffected by the redesign`() {
+    fun `tapping a grid cell commits it`() {
         layoutView()
         assertTrue(view.visibleEmojiCountForTest() > 0)
 
@@ -223,40 +181,12 @@ class ToolsTabEmojiTest {
     }
 
     @Test
-    fun `the query readout renders at the suggestion-strip's own fixed geometry`() {
-        view.tapSearchToggleForTest()
+    fun `switching category repaints the grid`() {
+        layoutView()
+        view.tapCategoryForTest(3)
         layoutView()
 
-        assertEquals(EmojiTabView.QUERY_STRIP_H.roundToInt(), view.searchDisplayHeightForTest())
-    }
-
-    @Test
-    fun `a non-blank query renders live results at the trackpad row's own fixed geometry, replacing the grid`() {
-        view.tapSearchToggleForTest()
-        for (ch in "heart") view.tapSearchKeyForTest(ch)
-        layoutView()
-
-        // The RESULTS geometry, not merely "the search UI is visible
-        // somewhere": an exact height match to the trackpad/function row's
-        // own [EmojiTabView.RESULTS_ROW_H], with the grid actually hidden
-        // (not just squeezed) underneath it.
-        assertTrue(view.resultsRowVisibleForTest())
-        assertFalse(view.gridVisibleForTest())
-        assertEquals(EmojiTabView.RESULTS_ROW_H.roundToInt(), view.resultsRowHeightForTest())
-        assertTrue("expected at least one live result for \"heart\"", view.searchResultsCountForTest() > 0)
-    }
-
-    @Test
-    fun `clearing the query back to blank restores plain grid browsing`() {
-        view.tapSearchToggleForTest()
-        for (ch in "heart") view.tapSearchKeyForTest(ch)
-        layoutView()
-        assertTrue(view.resultsRowVisibleForTest())
-
-        repeat(5) { view.tapSearchKeyForTest('\b') }
-        assertEquals("", view.queryForTest())
-
-        assertFalse(view.resultsRowVisibleForTest())
+        assertTrue(view.visibleEmojiCountForTest() > 0)
         assertTrue(view.gridVisibleForTest())
     }
 }

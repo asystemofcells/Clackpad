@@ -2,6 +2,8 @@ package xyz.mdhv.clackpad
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
@@ -258,8 +260,72 @@ class GifTabView(
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.SANS_SERIF }
     private val boldTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
+    private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val iconCache = HashMap<Int, Drawable?>()
     private val cellDrawables = HashMap<String, Drawable?>()
+
+    // R5-9/10 ("GIFs section messed up; empty-state illustration not
+    // visible") — `.cpempty img` (keyboard.html:1762) is `img/empty_bowl.jpg`,
+    // a real bundled asset (assets/img/empty_bowl.jpg, 640x714 — see
+    // renderMediaEmpty()'s own "DEBLOAT D3" comment, keyboard.html ~12152-
+    // 12155: the SAME illustration DictionaryActivity/ReviewActivity/
+    // SettingsActivity already show for their own empty states); this tab
+    // previously drew a flat `rgba(255,255,255,.12)` disc in its place
+    // (see [drawEmptyState]'s pre-fix doc, still true of the fallback path
+    // below) — on the tab's actual black background that disc is next to
+    // imperceptible, which is exactly the "illustration not visible"
+    // report. Decoded off the UI thread (asset I/O), once per [GifTabView]
+    // instance (a fresh view is built each time this tab opens — see
+    // [ToolsTabFactory]'s own doc — so this is not a process-lifetime
+    // cache), cached, then [invalidate]d; `null` until that decode
+    // completes (or if it fails) — [drawEmptyState] falls back to the
+    // placeholder disc meanwhile, same "never crash, just degrade"
+    // convention as [GifThumbnailLoader]/`StickerThumbnailLoader`.
+    private var emptyBowlBitmap: Bitmap? = null
+    private var emptyBowlLoadStarted = false
+
+    private fun ensureEmptyBowlLoading() {
+        if (emptyBowlLoadStarted) return
+        emptyBowlLoadStarted = true
+        val assets = context.assets
+        Thread({
+            val bmp = runCatching {
+                assets.open("img/empty_bowl.jpg").use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()
+            callbackHandler.post {
+                emptyBowlBitmap = bmp
+                invalidate()
+            }
+        }, "gif-empty-bowl").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
+    }
+
+    /** R5-9/10 test-only seam: performs [ensureEmptyBowlLoading]'s decode
+     *  SYNCHRONOUSLY on the calling thread instead of a background [Thread],
+     *  so a test doesn't need to sleep/poll for a real thread to finish
+     *  before asserting on [emptyBowlBitmapForTest] — the real production
+     *  path is exercised by [ToolsTabGifRenderTest]'s async render instead.
+     *  Returns the decoded [Bitmap] (or `null` on a failed decode). */
+    internal fun loadEmptyBowlSyncForTest(): Bitmap? {
+        emptyBowlLoadStarted = true
+        val bmp = runCatching {
+            context.assets.open("img/empty_bowl.jpg").use { BitmapFactory.decodeStream(it) }
+        }.getOrNull()
+        emptyBowlBitmap = bmp
+        return bmp
+    }
+
+    internal fun emptyBowlBitmapForTest(): Bitmap? = emptyBowlBitmap
+
+    /** R5-9/10 test-only seam: freezes [emptyBowlBitmap] at "load already
+     *  attempted, nothing decoded yet" — the state a real device is briefly
+     *  in between opening the tab and the background decode landing — WITHOUT
+     *  spinning [ensureEmptyBowlLoading]'s real background [Thread] (whose
+     *  [Handler] post a plain unit test has no reason to also wait out). Lets
+     *  a test deterministically render the "still falling back to the
+     *  placeholder disc" frame for comparison. */
+    internal fun freezeEmptyBowlAsNotYetLoadedForTest() {
+        emptyBowlLoadStarted = true
+    }
 
     init {
         isClickable = true
@@ -427,19 +493,35 @@ class GifTabView(
         canvas.restore()
     }
 
-    private fun drawEmptyState(canvas: Canvas, duW: Float, duH: Float) {
-        // .cpempty: centred column, dim message, 220-wide illustration —
-        // the illustration itself (img/empty_bowl.jpg) has no native
-        // equivalent bundled for this tab, so this draws a simple placeholder
-        // disc in its place rather than omitting the empty-state affordance
-        // outright; the MESSAGE (the part users actually read) matches
-        // verbatim. Tapping anywhere opens Settings' GIFs import section,
-        // same as the JS's `wrap.addEventListener('click', ...)`.
+    /** [drawEmptyState]'s own layout — factored out so a test can sample
+     *  [imgRect] directly rather than guessing where the illustration landed
+     *  (the text baseline colour is much brighter than either the real photo
+     *  or the placeholder disc, so a test scanning the WHOLE canvas for
+     *  "lit" pixels would mostly be measuring the — unchanged — message,
+     *  not this fix). */
+    private class EmptyStateLayout(val imgRect: RectF, val textLeft: Float, val textTop: Float, val textLayout: StaticLayout)
+
+    /**
+     * `.cpempty{flex:1;flex-direction:column;align-items:center;
+     * justify-content:center;gap:22px;padding:20px 60px}` — a column of
+     * [image, message] CENTRED AS A WHOLE within the (vertically-padded)
+     * body, using each piece's ACTUAL measured height (the message wraps to
+     * 2 lines at typical panel widths — reading `layout.height` here rather
+     * than assuming a single `EMPTY_MSG_FONT`-tall line previously threw the
+     * whole block noticeably off-centre).
+     */
+    private fun computeEmptyStateLayout(duW: Float, duH: Float): EmptyStateLayout {
+        ensureEmptyBowlLoading()
+        val bmp = emptyBowlBitmap
         val cx = duW / 2f
-        var y = duH / 2f - (EMPTY_IMG_W / 2f + EMPTY_GAP + EMPTY_MSG_FONT)
-        fillPaint.color = Color.argb(30, 255, 255, 255)
-        canvas.drawCircle(cx, y + EMPTY_IMG_W / 2f, EMPTY_IMG_W / 2f, fillPaint)
-        y += EMPTY_IMG_W + EMPTY_GAP
+
+        // .cpempty img{width:220px;height:auto} — the browser sizes the
+        // illustration to its OWN aspect ratio at a fixed width, it doesn't
+        // stretch/crop it; do the same once the real bitmap is in (640x714
+        // — see [ensureEmptyBowlLoading]'s own doc), and fall back to a
+        // simple square placeholder disc (the pre-fix behaviour) for the
+        // one frame or two before that decode lands, or if it ever fails.
+        val imgH = if (bmp != null && bmp.width > 0) EMPTY_IMG_W * bmp.height / bmp.width else EMPTY_IMG_W
 
         val msg = "No GIFs added yet. Tap to add some from your gallery."
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -455,12 +537,39 @@ class GifTabView(
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setLineSpacing(0f, EMPTY_MSG_LINE_MULT)
             .build()
+
+        val contentH = imgH + EMPTY_GAP + layout.height
+        val availH = (duH - 2 * EMPTY_PAD_V).coerceAtLeast(contentH)
+        val y = EMPTY_PAD_V + (availH - contentH) / 2f
+        val imgRect = RectF(cx - EMPTY_IMG_W / 2f, y, cx + EMPTY_IMG_W / 2f, y + imgH)
+        return EmptyStateLayout(imgRect, cx - availW / 2f, y + imgH + EMPTY_GAP, layout)
+    }
+
+    private fun drawEmptyState(canvas: Canvas, duW: Float, duH: Float) {
+        // Tapping anywhere opens Settings' GIFs import section, same as the
+        // JS's `wrap.addEventListener('click', ...)`.
+        val l = computeEmptyStateLayout(duW, duH)
+        val bmp = emptyBowlBitmap
+        if (bmp != null) {
+            canvas.drawBitmap(bmp, null, l.imgRect, bitmapPaint)
+        } else {
+            fillPaint.color = Color.argb(30, 255, 255, 255)
+            canvas.drawCircle(l.imgRect.centerX(), l.imgRect.centerY(), l.imgRect.width() / 2f, fillPaint)
+        }
+
         canvas.save()
-        canvas.translate(cx, y)
-        canvas.translate(-availW / 2f, 0f)
-        layout.draw(canvas)
+        canvas.translate(l.textLeft, l.textTop)
+        l.textLayout.draw(canvas)
         canvas.restore()
     }
+
+    /** R5-9/10 test-only seam: the illustration's own drawn rect (design
+     *  units, this view's own coordinate space) for the CURRENT [width]/
+     *  [height] — lets a test sample exactly where [drawEmptyState] paints
+     *  the image, without duplicating its centring math or getting thrown
+     *  off by the (unchanged, much brighter) message text nearby. */
+    internal fun emptyStateImageRectForTest(): RectF =
+        computeEmptyStateLayout(toDu(width.toFloat()), toDu(height.toFloat())).imgRect
 
     private fun drawRail(canvas: Canvas, r: Regions) {
         for (ri in r.railIcons) {

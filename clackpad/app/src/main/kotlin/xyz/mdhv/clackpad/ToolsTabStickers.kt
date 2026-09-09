@@ -625,9 +625,59 @@ private class StickerGridView(context: Context, private val scale: Float) : View
 class StickerTabView(context: Context, private val host: ToolsHost, private val env: ToolsTabEnv) :
     LinearLayout(context) {
 
+    private companion object {
+        /** `.cpstk-chip{font-size:calc(26px*var(--sugg,1))}` (keyboard.html:1808)
+         *  — the literal design value [chipScale] is derived from. */
+        const val CHIP_FONT_DESIGN = 26f
+
+        /**
+         * R5-9/10 ("Stickers section tabs too tiny") — floor for [chipScale].
+         * `.cpstk-chip`'s own 26px font, ported bit-for-bit via the same
+         * `scale = viewWidthPx / KBW` every other design-unit dimension in
+         * this panel uses, measures out to ~19px (~7dp cap height) at a
+         * typical phone's real `scale` (~0.74) — confirmed against the
+         * user's own screenshot (feedback5/shots/r5_9.jpg: the "All" chip's
+         * pill is ~43px tall there, matching `(12+12)px padding + a ~19px
+         * line` at that scale to within measurement error). This is NOT a
+         * porting-fidelity bug: keyboard.html's `.cpkb` is itself
+         * `transform:scale(viewportWidth/KBW)`-ed as a whole (scalePortrait(),
+         * keyboard.html ~11082-11107), so its `.cpstk-chip` renders at the
+         * IDENTICAL physical size on the same device — this genuinely is
+         * the source CSS's own raw numbers, faithfully reproduced. The user
+         * report is an explicit ask to depart from bit-for-bit parity for
+         * legibility (house-rule "unless the task explicitly asks for
+         * something new"), so [chipScale] floors the EFFECTIVE font size at
+         * this many dp and re-derives every other `.cpstk-chip` dimension
+         * (padding, radius, stroke, inter-chip gap, the row's own bottom
+         * padding) from that SAME effective scale — never touching [scale]
+         * itself (grid cells, the rail, everything else stay bit-for-bit
+         * `keyboard.html`-scaled) — so the chip keeps `.cpstk-chip`'s exact
+         * proportions at whatever size it ends up, and is a total no-op
+         * (chipScale == scale, i.e. still exactly 26px*scale) on any device
+         * where the literal port is already legible.
+         *
+         * 14dp — Material Design's own default `Chip` label text size —
+         * rather than an arbitrary bump: floored this way, the resulting
+         * pill height lands close to Material's own 32dp default chip
+         * height, and stays clearly SMALLER than a key legend's own real
+         * on-screen size (`.cpk span{font-size:63px}`, [KeycapPainter]) at
+         * the same device scale — a comfortably legible secondary control,
+         * not a competitor to the primary key glyphs.
+         */
+        const val MIN_CHIP_FONT_DP = 14f
+    }
+
     private val scale get() = env.scale
     private val glow get() = env.theme.glowColor
     private val loader = StickerThumbnailLoader(context)
+
+    /** See [MIN_CHIP_FONT_DP]'s own doc. Only ever `>= scale`. */
+    private val chipScale: Float
+        get() {
+            val density = context.resources.displayMetrics.density
+            val minScale = (MIN_CHIP_FONT_DP * density) / CHIP_FONT_DESIGN
+            return maxOf(scale, minScale)
+        }
 
     // sticker-search-edittext-unusable — a real EditText inside the IME's
     // own non-focusable input-view window gets a caret at best and no key
@@ -698,7 +748,7 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
         column.addView(
             chipsScroll,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = (18f * scale).roundToInt() // .cpstk-chips{padding-bottom:18px}
+                bottomMargin = (18f * chipScale).roundToInt() // .cpstk-chips{padding-bottom:18px}
             },
         )
 
@@ -851,7 +901,7 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
             chipsRow.addView(
                 view,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    if (i > 0) leftMargin = (10f * scale).roundToInt() // .cpstk-chips{gap:10px}
+                    if (i > 0) leftMargin = (10f * chipScale).roundToInt() // .cpstk-chips{gap:10px}
                 },
             )
         }
@@ -862,19 +912,19 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
         gravity = Gravity.CENTER
         includeFontPadding = false
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) // font-weight:600
-        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 26f * scale)
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, CHIP_FONT_DESIGN * chipScale)
         setTextColor(if (on) Color.parseColor("#E6E6EE") else Color.parseColor("#8A84A8"))
-        val padH = (26f * scale).roundToInt()
-        val padV = (12f * scale).roundToInt()
+        val padH = (26f * chipScale).roundToInt()
+        val padV = (12f * chipScale).roundToInt()
         setPadding(padH, padV, padH, padV)
         background = GradientDrawable().apply {
-            cornerRadius = 16f * scale
+            cornerRadius = 16f * chipScale
             if (on) {
                 setColor(Color.argb(51, 142, 123, 255)) // rgba(142,123,255,.20)
-                setStroke((1.5f * scale).roundToInt().coerceAtLeast(1), glow)
+                setStroke((1.5f * chipScale).roundToInt().coerceAtLeast(1), glow)
             } else {
                 setColor(Color.parseColor("#15151C"))
-                setStroke((1f * scale).roundToInt().coerceAtLeast(1), Color.argb(18, 255, 255, 255))
+                setStroke((1f * chipScale).roundToInt().coerceAtLeast(1), Color.argb(18, 255, 255, 255))
             }
         }
         isClickable = true
@@ -977,6 +1027,11 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
         return searchKeysView.width to searchKeysView.height
     }
     internal fun visibleStickerCountForTest(): Int = gridView.childCount
+
+    /** R5-9/10 — the FIRST category chip's actual rendered text size in px,
+     *  for a test to assert [chipScale]'s floor kicks in exactly (and only)
+     *  when the literal `.cpstk-chip` port would be illegibly small. */
+    internal fun chipTextSizePxForTest(): Float = (chipsRow.getChildAt(0) as? android.widget.TextView)?.textSize ?: 0f
 
     /** sticker-search-pushes-results-off-screen regression seam — the first
      *  visible sticker tile's rect in THIS view's own coordinate space,

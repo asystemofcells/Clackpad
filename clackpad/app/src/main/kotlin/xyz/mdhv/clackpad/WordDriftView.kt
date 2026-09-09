@@ -70,14 +70,19 @@ class WordDriftView @JvmOverloads constructor(
     private class Column(var x: Float, var headY: Float, var speed: Float, val words: Array<String>)
 
     companion object {
-        private const val POOL = 9              // reused nodes; nothing allocated per frame
+        // R5-6: cut from 9 to 6 -- the reference Japanese-vocab app (see
+        // feedback5/v1_sheet.png) shows a handful of individual words adrift
+        // across the whole screen at once, never a crowd; with DOT_EVERY
+        // below that's 1 speck + 5 words live at a time, matched against the
+        // reference stills rather than the previous, denser DRIFT default.
+        private const val POOL = 6              // reused nodes; nothing allocated per frame
         private const val SZ_MIN = 13f; private const val SZ_MAX = 30f     // sp, scaled by unitScale below
-        // item13: halved from the original 9f/24f -- DictionaryActivity's own
-        // ToolsTabDefine sibling already tunes MATRIX noticeably slower than
-        // these class defaults (see MATRIX_SPD_MIN/MAX below), and the
-        // investigation confirmed the raw defaults read as too fast for a
-        // resident "just sitting there" screen.
-        private const val SPD_MIN = 4.5f; private const val SPD_MAX = 12f    // dp/sec
+        // item13 halved this from the original 9f/24f; R5-6 halves it again
+        // ("sparse, slow, individual drifting words tuned to the reference"
+        // -- the user's own words) -- this is DictionaryActivity's DRIFT
+        // default now (see KbConfig.dictLandingFx), so it is the pace people
+        // actually see on the Word tab landing screen.
+        private const val SPD_MIN = 3f; private const val SPD_MAX = 7f    // dp/sec
         private const val OP_MIN = 0.16f; private const val OP_MAX = 0.55f
         // Every Nth pool slot is a plain speck rather than a word -- pinned to
         // the slot (not rolled per respawn) so the composition stays fixed:

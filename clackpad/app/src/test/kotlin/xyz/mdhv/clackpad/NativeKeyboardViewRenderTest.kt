@@ -193,6 +193,32 @@ class NativeKeyboardViewRenderTest {
         renderToFile(view, NARROW_WIDTH_PX, "soft_black_silver__glidealt_3.png")
     }
 
+    /** round-5/item5 — the REDESIGNED strip while a word is being typed:
+     *  pinned "Define"/"Similar" at the leading end, the divider parked at
+     *  the candidate viewport's centre with the typed word ("the") left of
+     *  it and the best suggestion ("there") right of it, and the accent on
+     *  the TYPED word — the word that is actually in the field — rather than
+     *  on the suggestion. This is the frame the round-5 report's own
+     *  before/after comparison is read off. */
+    @Test
+    fun `render the redesigned strip with pinned Define-Similar and the centre divider`() {
+        Assume.assumeTrue(System.getProperty("skinparity") != null)
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear()
+            .putString("colorway", "black")
+            .putString("fret_colorway", "silver")
+            .putString("key_style", "soft")
+            .apply()
+
+        val view = NativeKeyboardView(context)
+        view.applyPrefs(prefs)
+        "the".forEach { view.commitForTest(it.toString(), breaksWord = false) }
+        view.setSuggestions(listOf("there", "then", "these", "those", "them", "their"))
+
+        renderToFile(view, NARROW_WIDTH_PX, "soft_black_silver__strip_define.png")
+    }
+
     private fun renderRibbon(suggMag: Float, fileName: String) {
         val context = RuntimeEnvironment.getApplication()
         val prefs = context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE)

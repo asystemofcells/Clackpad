@@ -3961,6 +3961,13 @@ class HorizKeebService : InputMethodService() {
 
         override fun setDictLang(v: String) { doSetDictLang(v) }
         override fun dictLang(): String = doDictLang()
+
+        // round-5/item1 — the Emoji tab's 🔍 and the Dictionary tab's search
+        // box hand their query to the REAL keyboard through here. Synchronous
+        // (not post()ed) because the caller needs the answer NOW to decide
+        // whether to show its own "can't search here" note.
+        override fun openKeyboardSearch(kind: String): Boolean = doOpenKeyboardSearch(kind)
+
         override fun lastLang2(): String = doLastLang2()
         override fun setLang2(v: String) { doSetLang2(v) }
 
@@ -5152,6 +5159,16 @@ class HorizKeebService : InputMethodService() {
         override fun onFeedback(type: String) = doVibrate(type)
         override fun onProofread() { doProofread() }
         override fun onPrimaryChipTap() { doAiCompleteChipTap() }
+        // round-5/item5 — the strip's pinned Define/Similar actions.
+        override fun onDefineRequest(word: String, similar: Boolean) = doOpenDefineSheet(word, similar)
+
+        // round-5/item1 — the in-keyboard query mode. The board owns the
+        // query buffer and both bands; this side owns the SEARCH (off the
+        // main thread) and what a hit does.
+        override fun onSearchQueryChanged(kind: KeyboardSearchKind, query: String) = doSearchQuery(kind, query)
+        override fun onSearchResultTap(kind: KeyboardSearchKind, value: String) = doSearchResultTap(kind, value)
+        override fun onSearchSubmit(kind: KeyboardSearchKind, query: String) = doSearchSubmit(kind, query)
+        override fun onSearchClosed(kind: KeyboardSearchKind) { searchGen++ }
 
         // ── Wave C — trackpad / edit overlay / gestures / tokens / one-hand ──
         // Every one of these routes onto the SAME shared host operations the
@@ -5264,6 +5281,7 @@ class HorizKeebService : InputMethodService() {
         val scale = vw.toFloat() / kbw
         val kbh = if (scale > 0f) Math.round(v.height / scale) else 0
         panel.setGeometry(kbw, kbh, scale)
+        defineSheet?.setGeometry(kbw, kbh, scale)
     }
 
     /** Push the user's nav-bar layout/label-mode/fixed-tabs picks — the same
@@ -5293,7 +5311,9 @@ class HorizKeebService : InputMethodService() {
     }.getOrDefault(Color.parseColor("#8E7BFF"))
 
     private fun pushToolsTheme() {
-        toolsPanel?.setTheme(SkinTheme(glowColor = toolsGlowColor()))
+        val t = SkinTheme(glowColor = toolsGlowColor())
+        toolsPanel?.setTheme(t)
+        defineSheet?.setTheme(t)
     }
 
     /** Backing store for [toolsHost]'s `capabilities` — see that property's
@@ -5473,6 +5493,263 @@ class HorizKeebService : InputMethodService() {
         return panel
     }
 
+    /**
+     * round-5/item5 — create (once) or reparent [NativeDefineSheet] into
+     * container [c], sized exactly like [ensureToolsPanel]'s panel
+     * (`MATCH_PARENT × MATCH_PARENT`, hidden until [NativeDefineSheet.open]).
+     * Added AFTER the tools panel so that, on the rare occasion both are up,
+     * the sheet is the one on top — it is the more recent, more specific
+     * thing the user asked for.
+     *
+     * WHY IT COVERS THE WHOLE BOARD, RIBBON INCLUDED: the round-5 brief asks
+     * for "the keypad replaced ... overlay with an X". Leaving the ribbon
+     * visible underneath would mean two live surfaces (strip + sheet) both
+     * showing the same word with two different Define/Similar switches, so
+     * the sheet carries that switch in its own header instead and owns the
+     * whole area — the same call [NativeToolsPanel] already makes.
+     */
+    private fun ensureDefineSheet(c: FrameLayout): NativeDefineSheet {
+        defineSheet?.let { sheet ->
+            if (sheet.parent !== c) {
+                (sheet.parent as? ViewGroup)?.removeView(sheet)
+                c.addView(sheet, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
+            return sheet
+        }
+        val sheet = NativeDefineSheet(this)
+        sheet.onFeedback = { type -> doVibrate(type) }
+        sheet.onSynonymTap = { replacement -> doDefineSheetReplace(replacement) }
+        defineSheet = sheet
+        c.addView(sheet, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        return sheet
+    }
+
+    /** round-5/item5 — open the definition sheet on [word]. The dictionary
+     *  language is the SAME `dictLang()` the tools-panel Dictionary tab
+     *  reopens on, so the two surfaces never disagree about which corpus a
+     *  word is being resolved against. In Private Mode the lookup still
+     *  happens (it is an on-device asset read, no network, no logging) but is
+     *  NOT recorded into the Wordbook — [NativeDefineSheet] never records at
+     *  all, unlike [ToolsTabDefine], precisely so this stays true without a
+     *  capability check inside the view. */
+    private fun doOpenDefineSheet(word: String, similar: Boolean) {
+        val c = rootContainer ?: return
+        val sheet = ensureDefineSheet(c)
+        syncDefineSheetGeometry()
+        sheet.setTheme(SkinTheme(glowColor = toolsGlowColor()))
+        sheet.open(word, if (similar) NativeDefineSheet.Mode.SIMILAR else NativeDefineSheet.Mode.DEFINE, toolsHost.dictLang())
+    }
+
+    /**
+     * round-5/item5 — a synonym chip in the sheet was tapped. Reuses
+     * [DefineMath.swapPlan], the SAME rule the Dictionary tab's own synonym
+     * tap uses: replace only while the word the sheet is showing is still the
+     * last thing before the caret (the user may have typed on since opening
+     * it), otherwise fall back to a plain insert rather than eating whatever
+     * happens to sit there now. P8.1: the deleted prefix is a backward loss,
+     * the inserted word is authored keyboard text.
+     */
+    private fun doDefineSheetReplace(replacement: String) {
+        val sheet = defineSheet ?: return
+        val expect = sheet.currentWord()
+        lastSelfEditMs = System.currentTimeMillis()
+        val ic = currentInputConnection ?: return
+        val before = runCatching { ic.getTextBeforeCursor(64, 0)?.toString() ?: "" }.getOrDefault("")
+        val plan = DefineMath.swapPlan(before, expect, replacement)
+        ic.beginBatchEdit()
+        if (plan != null) {
+            val (deleteBack, text) = plan
+            ic.deleteSurroundingText(deleteBack, 0)
+            noteBackwardLoss(deleteBack)
+            ic.commitText(text, 1)
+            noteAuthored(text)
+        } else {
+            ic.commitText(replacement, 1)
+            noteAuthored(replacement)
+        }
+        ic.endBatchEdit()
+        // The board's own word mirror is now stale — re-seed it from the real
+        // field, exactly like every other host-driven rewrite does. The
+        // replacement lands with NO trailing space, so it is still the word
+        // in flight and goes in as the prefix (same shape as
+        // NativeTypingEngine's own `setWordState(if (hadSpace) "" else w, …)`);
+        // a multi-word synonym ("in high spirits") has no single-word prefix
+        // to be, so that case re-seeds as "no word in flight". Lowercased
+        // because [WordPrefixRules.append] keeps every prefix lowercase — the
+        // display casing is re-derived by the strip, not carried here.
+        val committed = plan?.second ?: replacement
+        val newPrefix = if (committed.contains(' ')) "" else committed.lowercase()
+        val after = realFieldBefore()
+        nativeView?.setWordState(newPrefix, after)
+        nativeLandscapeView?.setWordState(newPrefix, after)
+        sheet.close()
+    }
+
+    /** round-5/item5 — same derivation as [syncToolsPanelGeometry]; kept a
+     *  separate call so a surface that is not mounted yet never forces the
+     *  other to be. */
+    private fun syncDefineSheetGeometry() {
+        val sheet = defineSheet ?: return
+        val v = activeBoardView() ?: return
+        val vw = v.width
+        if (vw <= 0) return
+        val kbw = toolsKbw()
+        val scale = vw.toFloat() / kbw
+        val kbh = if (scale > 0f) Math.round(v.height / scale) else 0
+        sheet.setGeometry(kbw, kbh, scale)
+    }
+
+    /** round-5/item5 — hide the sheet if it is up. Called wherever the thing
+     *  it is showing has gone stale: a new field, the tools panel taking the
+     *  board over, or the keyboard going away. No-op when it was never
+     *  opened. */
+    private fun closeDefineSheet() { defineSheet?.close() }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // round-5/item1 — THE IN-KEYBOARD QUERY MODE, host half
+    //
+    // [NativeKeyboardView] owns the query buffer and both bands; everything
+    // below is what it CANNOT do for itself: run the search (off the main
+    // thread), and turn a tapped hit into a real effect (an emoji committed
+    // into the field, or [NativeDefineSheet] opened on a headword).
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** Bumped on every query and every close, so a background search that
+     *  lands late can tell it is answering a question nobody is asking any
+     *  more — the same guard [nativeSuggestGen] gives the suggestion
+     *  pipeline. */
+    private var searchGen = 0
+
+    /** How many hits either mode shows. The row scrolls, so this is about
+     *  how much work is worth doing per keystroke, not about how much fits. */
+    private val searchMaxResults = 24
+
+    /**
+     * [ToolsHost.openKeyboardSearch]'s body. Closes whatever panel/sheet is
+     * covering the board and puts the PORTRAIT keyboard into query mode.
+     *
+     * Landscape is refused rather than faked: [NativeLandscapeKeyboardView]'s
+     * strip is a small pill inside `LandportGeometry.stripRect` and its
+     * trackpad is a side RECT, not a row across the board, so "query in the
+     * strip band, results in the trackpad row" has nowhere to land there. The
+     * calling tab shows its own note; see [ToolsHost.openKeyboardSearch]'s
+     * doc and this task's report.
+     */
+    private fun doOpenKeyboardSearch(kind: String): Boolean {
+        val k = when (kind) {
+            "emoji" -> KeyboardSearchKind.EMOJI
+            "dict" -> KeyboardSearchKind.DICT
+            else -> return false
+        }
+        if (isLandscape()) return false
+        val v = nativeView ?: return false
+        closeDefineSheet()
+        toolsPanel?.close()
+        v.openSearch(k)
+        return true
+    }
+
+    /** Leave query mode if it is engaged. Called wherever what it is
+     *  searching for has gone stale — the same call sites [closeDefineSheet]
+     *  serves, for the same reason. */
+    private fun closeKeyboardSearch() {
+        searchGen++
+        nativeView?.closeSearch()
+    }
+
+    /**
+     * Run the search for [query] and push the hits back to the board. Both
+     * corpora are on-device asset reads with no network of any kind, but both
+     * are file/parse work, so both run on [nativeSuggestExecutor] — the same
+     * background thread ordinary completions already use — and post back.
+     *
+     * EMOJI: [EmojiCatalog.search] (keyboard.html's own `emojiSearch`), then
+     * [EmojiCatalog.filterSupported] so a glyph this device's font cannot
+     * shape is dropped rather than shown as a tofu box — the exact same
+     * treatment the Emoji tab's own grid gives every list it shows.
+     *
+     * DICT: [NativeSuggest]'s frequency-ordered prefix scan gives the
+     * candidates, then each is kept only if [Dict] actually has an entry for
+     * it. That second pass is what makes these HEADWORDS rather than merely
+     * words: every hit shown is one the sheet can really define. It is cheap
+     * — every candidate shares the query's first letter, so it is one already
+     * cached `defs/<letter>.txt` shard for the whole list.
+     */
+    private fun doSearchQuery(kind: KeyboardSearchKind, query: String) {
+        val gen = ++searchGen
+        val q = query.trim()
+        if (q.isEmpty()) { nativeView?.setSearchResults(emptyList()); return }
+        runCatching {
+            nativeSuggestExecutor().execute {
+                val hits = when (kind) {
+                    KeyboardSearchKind.EMOJI -> runCatching {
+                        EmojiCatalog.filterSupported(android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), EmojiCatalog.search(q))
+                    }.getOrDefault(emptyList())
+                    KeyboardSearchKind.DICT -> runCatching { dictHeadwords(q) }.getOrDefault(emptyList())
+                }.take(searchMaxResults)
+                handler.post { if (gen == searchGen) nativeView?.setSearchResults(hits) }
+            }
+        }
+    }
+
+    /** Prefix matches that are real dictionary headwords — see
+     *  [doSearchQuery]'s own doc. Background thread only (asset I/O). */
+    private fun dictHeadwords(q: String): List<String> {
+        val lower = q.lowercase()
+        val out = ArrayList<String>(searchMaxResults)
+        // The query itself first when it defines: a user who typed the whole
+        // word wants THAT word at the front, not its longer completions.
+        if (Dict.lookup(this, lower) != null) out.add(lower)
+        for (w in NativeSuggest.suggest(this, lower, searchMaxResults * 2)) {
+            if (out.size >= searchMaxResults) break
+            val cand = w.lowercase()
+            if (cand in out) continue
+            if (Dict.lookup(this, cand) != null) out.add(cand)
+        }
+        return out
+    }
+
+    /**
+     * A hit in the results row was tapped. Emoji INSERT and leave the search
+     * open (picking several in a row is the normal case, and re-typing the
+     * query for each would be absurd); a headword opens [NativeDefineSheet]
+     * over the keys, which is where a definition belongs — the sheet's own ✕
+     * puts the still-open search back on screen underneath it.
+     */
+    private fun doSearchResultTap(kind: KeyboardSearchKind, value: String) {
+        when (kind) {
+            KeyboardSearchKind.EMOJI -> {
+                lastSelfEditMs = System.currentTimeMillis()
+                // measureLatency=false for the same reason [toolsHost]'s own
+                // commitText passes it: there is no matching onTouchDown in
+                // InputLatencyProbe's "native" buffer for a results-row tap.
+                doCommitText(value, measureLatency = false)
+                // Same recents tray, same Private-Mode gate, as the Emoji
+                // tab's own grid — a search hit and a browsed one are the
+                // same choice as far as "what did I use recently" goes.
+                runCatching { EmojiCatalog.recordRecent(this, value, currentPrivateMode) }
+            }
+            KeyboardSearchKind.DICT -> doOpenDefineSheet(value, similar = false)
+        }
+    }
+
+    /** Enter. Emoji inserts the top hit (the row is already ordered by how
+     *  well it matched); the dictionary defines the top headword, falling
+     *  back to the raw query so a word the prefix scan missed is still
+     *  looked up rather than silently ignored. */
+    private fun doSearchSubmit(kind: KeyboardSearchKind, query: String) {
+        val top = nativeView?.searchResults()?.firstOrNull()
+        when (kind) {
+            KeyboardSearchKind.EMOJI -> top?.let { doSearchResultTap(kind, it) }
+            KeyboardSearchKind.DICT -> {
+                val word = top ?: query.trim()
+                if (word.isNotEmpty()) doOpenDefineSheet(word, similar = false)
+            }
+        }
+    }
+
     /** Create (once) or reparent the "Recording macro… tap to stop" badge —
      *  mirrors `.cpmacrorec-badge` (assets/keyboard.html ~2786-2792, built at
      *  ~7385-7391): a full-width band pinned to the very top of the key area,
@@ -5539,6 +5816,12 @@ class HorizKeebService : InputMethodService() {
         // (a bounded background write, not worth blocking a panel open on) —
         // no-op if nothing was ever learned this session.
         runCatching { nativeSuggestExecutor().execute { typingEngine?.flushAndSave() } }
+        // round-5/item5 — a tools tab and the definition sheet both own the
+        // whole board; the newer request wins, so this one closes that.
+        closeDefineSheet()
+        // round-5/item1 — same rule for a running query: the panel is about
+        // to cover the very bands the query and its results live in.
+        closeKeyboardSearch()
         if (token == "tools") { panel.open(lastToolsTab); return }
         if (token == "landport_mode_prev") { nativeComingSoon(); return }
         if (token == "landport_mode_next") { panel.open(ToolsTabEmoji.ID); return }
@@ -5668,6 +5951,13 @@ class HorizKeebService : InputMethodService() {
         // created once and reparented on later rebuilds, same pattern as
         // [inlineSuggestionStrip] just above.
         ensureToolsPanel(c)
+        // round-5/item5 — the sheet instance survives a board rebuild, so an
+        // open one would reappear over a freshly-built keyboard still showing
+        // a word from before the rebuild. Close it as part of the rebuild.
+        ensureDefineSheet(c).close()
+        // round-5/item1 — same reasoning for a running query: the board this
+        // rebuild just replaced is the one that owned it.
+        closeKeyboardSearch()
         ensureMacroBadge(c)
         pushToolsNav()
         pushToolsTheme()
@@ -6646,6 +6936,10 @@ class HorizKeebService : InputMethodService() {
     // the panel simply not built yet) is a plain no-op on the native side —
     // [toolsPanel] is null then and every wrapper below already null-checks.
     private var toolsPanel: NativeToolsPanel? = null
+    /** round-5/item5 — the strip-launched definition/synonyms overlay. Null
+     *  until the first [ensureDefineSheet]; same create-once/reparent
+     *  lifecycle as [toolsPanel]. */
+    private var defineSheet: NativeDefineSheet? = null
 
     private fun pushGifSearchResults(json: String) { jsCall("onGifSearchResults", json); toolsPanel?.onGifSearchResults(json) }
     private fun pushGifSearchError(message: String) { jsCall("onGifSearchError", org.json.JSONObject.quote(message)); toolsPanel?.onGifSearchError(message) }
@@ -8074,6 +8368,10 @@ class HorizKeebService : InputMethodService() {
         // onInlineSuggestionsResponse round trip for this field will repopulate
         // the strip if this field also gets an offer.
         clearInlineSuggestions()
+        // round-5/item5 — likewise for the definition sheet: it is showing a
+        // word from the field being left, and a lookup that no longer matches
+        // anything on screen is exactly the "stuck overlay" class of bug.
+        closeDefineSheet()
         // A fresh field focus means the user is back to typing — any earlier
         // manual collapse no longer applies.
         userCollapsedKeyboard = false
@@ -8538,6 +8836,7 @@ class HorizKeebService : InputMethodService() {
         stopAmbientGlyph()
         maybeReassertPerpetual()
         clearInlineSuggestions()
+        closeDefineSheet()   // round-5/item5 — see onStartInputView
         runCatching { InputLatencyProbe.persist(prefs()) }
         // typing-2/item C — flush the debounced vernacular write now rather
         // than let up to SAVE_DEBOUNCE_MS of learning sit unpersisted while

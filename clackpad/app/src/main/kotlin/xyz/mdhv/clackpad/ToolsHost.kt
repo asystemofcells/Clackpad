@@ -503,6 +503,29 @@ interface ToolsHost {
      *  saved-language store needs to override it. */
     fun dictLang(): String = "en"
 
+    // ── round-5/item1 — HAND A SEARCH OVER TO THE REAL KEYBOARD ───────────
+
+    /**
+     * Close this panel and put the REAL keyboard into query mode for [kind]
+     * (`"emoji"` or `"dict"`) — the board keeps its own keys, layout and skin
+     * and simply routes them into a query buffer, showing the query where the
+     * suggestions normally are and the results where the trackpad row
+     * normally is (see [NativeKeyboardView.openSearch]).
+     *
+     * Returns TRUE if that actually happened. A host that cannot host query
+     * mode on its currently docked board must return false rather than close
+     * the panel and leave the user staring at a keyboard that isn't
+     * searching — the calling tab then keeps its own UI up and says so. The
+     * only such case today is the LANDSCAPE (landport) board, whose strip is
+     * a small pill and which has no trackpad ROW to put results in at all:
+     * see [NativeLandscapeKeyboardView]'s own geometry.
+     *
+     * Default-bodied `false` — every test fake and the Settings live preview
+     * has no keyboard to hand a search to, and "no" is the truthful answer
+     * there.
+     */
+    fun openKeyboardSearch(kind: String): Boolean = false
+
     /** The last non-"off" second-language code, for a toggle-back control.
      *  Mirrors `AndroidBridge.lastLang2()` (HorizKeebService.kt ~2576);
      *  `""` if never set. */

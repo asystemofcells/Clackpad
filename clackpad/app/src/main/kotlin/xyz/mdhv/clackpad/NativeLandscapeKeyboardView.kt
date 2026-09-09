@@ -1805,6 +1805,54 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         return -1
     }
 
+    /** glide-capture-robust — landport twin of
+     *  [NativeKeyboardView.nearestGlideLetter] (keyboard.html's `nearestKeyAt`,
+     *  :14464-14473): nearest LETTER key centre, accepted within
+     *  `keyW * GLIDE_SNAP_RADIUS`. The radius keeps the ~1560-unit centre
+     *  console between the two halves key-less, exactly as a rect test did. */
+    private fun nearestGlideLetter(xd: Float, yd: Float): String? {
+        var best = -1
+        var bestD = Float.MAX_VALUE
+        for (i in keys.indices) {
+            val k = keys[i]
+            if (k.kind != LandportKey.Kind.LETTER) continue
+            val d = hypot((xd - (k.x + k.w / 2f)).toDouble(), (yd - (k.y + k.h / 2f)).toDouble()).toFloat()
+            if (d < bestD) { bestD = d; best = i }
+        }
+        if (best < 0) return null
+        val keyW = keys[best].w
+        if (bestD >= keyW * GLIDE_SNAP_RADIUS) return null
+        return keys[best].label.lowercase()
+    }
+
+    /** glide-capture-robust — landport twin of
+     *  [NativeKeyboardView.glideSample]: raw sample into [glidePath], plus a
+     *  sub-key walk of the segment since the previous sample so a fast flick
+     *  cannot step over the keys in between. */
+    private fun glideSample(xd: Float, yd: Float) {
+        val prev = glidePath.lastOrNull()
+        if (glidePath.size < GLIDE_MAX_SAMPLES) {
+            glidePath.add(GlidePoint(xd.toDouble(), yd.toDouble()))
+        }
+        if (prev == null) { noteGlideVisit(xd, yd); return }
+        val dx = xd - prev.x.toFloat()
+        val dy = yd - prev.y.toFloat()
+        val dist = hypot(dx.toDouble(), dy.toDouble())
+        val keyW = (keys.firstOrNull { it.kind == LandportKey.Kind.LETTER }?.w ?: 1f)
+        val step = (keyW * GLIDE_INTERP_STEP).toDouble().coerceAtLeast(1.0)
+        val steps = Math.ceil(dist / step).toInt().coerceIn(1, GLIDE_MAX_INTERP)
+        for (s in 1..steps) {
+            val f = s.toFloat() / steps
+            noteGlideVisit(prev.x.toFloat() + dx * f, prev.y.toFloat() + dy * f)
+        }
+    }
+
+    /** glide-capture-robust — keyboard.html:14794-14798's append rule. */
+    private fun noteGlideVisit(xd: Float, yd: Float) {
+        val label = nearestGlideLetter(xd, yd) ?: return
+        if (glideVisited.isEmpty() || glideVisited.last() != label) glideVisited.add(label)
+    }
+
     private fun suggAt(xd: Float, yd: Float): Int {
         for (i in suggRects.indices) if (suggRects[i].contains(xd, yd)) return i
         return -1
@@ -1865,39 +1913,51 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                         }
                     }
                 }
+                // glide-capture-robust — the landport twin of
+                // [NativeKeyboardView]'s own ACTION_MOVE glide block. The
+                // "accumulate independently of [pointerKeys]" half of this was
+                // already fixed here (landport-glide-dies-on-first-off-key-
+                // sample, see the removed comment below); what was still
+                // missing on BOTH boards is the other half — Android's BATCHED
+                // historical samples, the sub-key walk between two consecutive
+                // samples, and a tolerance around each key instead of an exact
+                // rect test. See [NativeKeyboardView.glideSample] for the full
+                // reasoning; this is the same code against landport geometry.
+                if (glidePointerId >= 0) {
+                    val gpi = event.findPointerIndex(glidePointerId)
+                    if (gpi >= 0) {
+                        for (h in 0 until event.historySize) {
+                            glideSample(
+                                toDesignX(event.getHistoricalX(gpi, h)),
+                                toDesignY(event.getHistoricalY(gpi, h)),
+                            )
+                        }
+                        glideSample(toDesignX(event.getX(gpi)), toDesignY(event.getY(gpi)))
+                        if (!reducedMotion) setGlideTrail(glidePath.map { PointF(it.x.toFloat(), it.y.toFloat()) })
+                        changed = true
+                    }
+                }
                 for (pi in 0 until event.pointerCount) {
                     val id = event.getPointerId(pi)
                     val xd = toDesignX(event.getX(pi)); val yd = toDesignY(event.getY(pi))
                     val ki = keyAt(xd, yd)
-                    // landport-glide-dies-on-first-off-key-sample — accumulate
-                    // the glide stroke BEFORE the `cur < 0` guard below, and
-                    // independently of [pointerKeys] entirely: [keyAt] is an
-                    // exact-rect hit-test with no tolerance, and
+                    // landport-glide-dies-on-first-off-key-sample — the glide
+                    // stroke is accumulated BEFORE this loop and independently
+                    // of [pointerKeys] entirely (see the block above the loop):
+                    // [keyAt] is an exact-rect hit-test with no tolerance, and
                     // LandportGeometry's own kgap/row gaps — plus the ~1560-
                     // unit centre console between the two halves, which has
                     // no keys at all — mean an ordinary glide stroke crosses
-                    // key-less territory constantly. The OLD code below this
-                    // comment deletes [id] from [pointerKeys] the moment a
-                    // sample lands off a key (`ki != cur` -> `pointerKeys
-                    // .delete(id)`), and the very next move's `cur < 0`
-                    // continues past this block entirely — permanently
-                    // dropping every later sample for the same stroke, even
-                    // ones back on a letter key, so a glide crossing a gap or
-                    // the centre console fired NOTHING and even left the
-                    // pointer's own key untyped on release (consumedPointers
-                    // never got a chance either). Matches NativeKeyboardView's
-                    // own ACTION_MOVE glide capture (and keyboard.html's
-                    // touchmove, ~14793-14799): push a raw sample every move;
-                    // append a NEW visited key only when the crossed key's
-                    // label differs from the last one.
-                    if (id == glidePointerId) {
-                        glidePath.add(GlidePoint(xd.toDouble(), yd.toDouble()))
-                        if (ki >= 0 && keys[ki].kind == LandportKey.Kind.LETTER) {
-                            val label = keys[ki].label.lowercase()
-                            if (glideVisited.isEmpty() || glideVisited.last() != label) glideVisited.add(label)
-                        }
-                        if (!reducedMotion) setGlideTrail(glidePath.map { PointF(it.x.toFloat(), it.y.toFloat()) })
-                    }
+                    // key-less territory constantly. The code just below
+                    // deletes [id] from [pointerKeys] the moment a sample
+                    // lands off a key (`ki != cur` -> `pointerKeys.delete(id)`),
+                    // and the very next move's `cur < 0` continues past the
+                    // rest of this loop body entirely — which used to
+                    // permanently drop every later sample for the same
+                    // stroke, even ones back on a letter key, so a glide
+                    // crossing a gap or the centre console fired NOTHING and
+                    // even left the pointer's own key untyped on release
+                    // (consumedPointers never got a chance either).
                     val cur = pointerKeys.get(id, -1)
                     if (cur < 0) continue
                     if (ki != cur) {
@@ -1954,6 +2014,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                         pressedPrimaryChip || pressedProofread) &&
                     event.actionMasked == MotionEvent.ACTION_UP
                 ) onStripUp(uxd, uyd)
+                // glide-capture-robust — the release point is a real finger
+                // sample and Android does not promise an ACTION_MOVE at it;
+                // see [NativeKeyboardView]'s own ACTION_UP note.
+                if (id == glidePointerId) glideSample(uxd, uyd)
                 // Landscape typing parity — deliberateness gate + decode
                 // dispatch (mirrors NativeKeyboardView's own ACTION_UP glide
                 // handling): ALWAYS resets glide state either way, so a

@@ -87,13 +87,13 @@ class DictionaryDriftGestureTest {
     fun `a fast deliberate swipe in the field's own direction speeds it up, clamped`() {
         val (activity, stage) = buildStage()
         val driftView = activity.wordDriftViewForTest()!!
-        // Default dict_landing_fx is "matrix" (KbConfig.dictLandingFx), whose
-        // fall direction is downward -- so a fast downward swipe is "with
-        // the flow" and should speed the field up.
-        assertEquals(WordDriftView.Mode.MATRIX, driftView.mode)
+        // R5-6: default dict_landing_fx is now "drift" (KbConfig.dictLandingFx),
+        // whose travel direction is right-to-left -- so a fast leftward swipe
+        // (dx negative) is "with the flow" and should speed the field up.
+        assertEquals(WordDriftView.Mode.DRIFT, driftView.mode)
         assertEquals(1f, driftView.speedMultiplier)
 
-        dispatchSwipe(stage, dx = 0f, dy = 5000f, durationMs = 40L)
+        dispatchSwipe(stage, dx = -5000f, dy = 0f, durationMs = 40L)
 
         assertTrue("expected the swipe to speed the field up", driftView.speedMultiplier > 1f)
         assertEquals("a huge swipe must still clamp to the documented max",
@@ -104,9 +104,9 @@ class DictionaryDriftGestureTest {
     fun `a fast deliberate swipe against the field's own direction slows it down, clamped`() {
         val (activity, stage) = buildStage()
         val driftView = activity.wordDriftViewForTest()!!
-        assertEquals(WordDriftView.Mode.MATRIX, driftView.mode)
+        assertEquals(WordDriftView.Mode.DRIFT, driftView.mode)
 
-        dispatchSwipe(stage, dx = 0f, dy = -5000f, durationMs = 40L)
+        dispatchSwipe(stage, dx = 5000f, dy = 0f, durationMs = 40L)
 
         assertTrue("expected the swipe to slow the field down", driftView.speedMultiplier < 1f)
         assertEquals("a huge reverse swipe must still clamp to the documented min",
@@ -136,6 +136,22 @@ class DictionaryDriftGestureTest {
         // DRIFT travels right-to-left, so a fast swipe with dx negative
         // (finger moving left, matching that flow) should speed it up.
         dispatchSwipe(stage, dx = -5000f, dy = 0f, durationMs = 40L)
+
+        assertEquals(WordDriftView.SPEED_MULT_MAX, driftView.speedMultiplier)
+    }
+
+    @Test
+    fun `MATRIX mode reads the vertical axis instead`() {
+        // R5-6 flipped the DEFAULT to DRIFT, so this explicitly re-selects
+        // MATRIX to keep the vertical-axis gesture path covered even though
+        // no production host hits it by default any more.
+        val (activity, stage) = buildStage()
+        val driftView = activity.wordDriftViewForTest()!!
+        driftView.mode = WordDriftView.Mode.MATRIX
+
+        // MATRIX falls top-to-bottom, so a fast downward swipe (dy positive)
+        // matches that flow and should speed it up.
+        dispatchSwipe(stage, dx = 0f, dy = 5000f, durationMs = 40L)
 
         assertEquals(WordDriftView.SPEED_MULT_MAX, driftView.speedMultiplier)
     }
