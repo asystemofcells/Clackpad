@@ -40,12 +40,17 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class KeycapPainterGlyphEffectTest {
 
+    // R5-14 added a trailing `ctrlHi: Boolean = false` parameter to
+    // drawStandardLegend (see NativeKeyboardView's own ctrlhi doc) -- a
+    // private method's default parameter does not generate a JVM overload,
+    // so this reflection lookup must include it too.
     private val drawStandardLegendMethod = KeycapPainter::class.java.getDeclaredMethod(
         "drawStandardLegend",
         Canvas::class.java, String::class.java, CapKind::class.java,
         Float::class.javaPrimitiveType, Float::class.javaPrimitiveType, Boolean::class.javaPrimitiveType,
         String::class.java, String::class.java,
         Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, Long::class.javaPrimitiveType,
+        Boolean::class.javaPrimitiveType,
     ).apply { isAccessible = true }
 
     private fun renderGlyph(
@@ -55,7 +60,7 @@ class KeycapPainterGlyphEffectTest {
         val context = RuntimeEnvironment.getApplication()
         val painter = KeycapPainter(context, theme).apply { setScale(1f) }
         val bmp = Bitmap.createBitmap(150, 150, Bitmap.Config.ARGB_8888)
-        drawStandardLegendMethod.invoke(painter, Canvas(bmp), style, kind, 150f, 150f, false, legend, alt, false, false, nowMs)
+        drawStandardLegendMethod.invoke(painter, Canvas(bmp), style, kind, 150f, 150f, false, legend, alt, false, false, nowMs, false)
         return bmp
     }
 

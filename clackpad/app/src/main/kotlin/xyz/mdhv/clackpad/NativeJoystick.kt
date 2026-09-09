@@ -2,6 +2,8 @@ package xyz.mdhv.clackpad
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
@@ -45,10 +47,18 @@ import kotlin.math.pow
  * markup is never actually instantiated in a real browser DOM; the six
  * `jstyle` skins in [JoystickSkins] ARE the real, always-live visual
  * reference. This draws ONE generic zone/nub/four-chevron layout recoloured
- * per skin from that CSS's own gradient stops, not each skin's exact
- * layered art (metal's rivet dots, reactor's inner "well" ring, halo's four
- * concentric rings, chrome's conic-gradient knurling) — see [JoystickSkins]'s
- * own doc.
+ * per skin from that CSS's own gradient stops, PLUS a generic top/bottom
+ * bevel on the zone and nub ([drawBevel] — round6 item2, approximating the
+ * inset-highlight/inset-shadow box-shadow pair every real `.js-*` rule
+ * carries, which the flat 3-stop gradients alone don't sell) and, for
+ * reactor only, its own bottom-lit "well" glow ([JoystickSkin.wellGlow]).
+ * Still NOT each skin's exact layered art (metal's rivet dots, halo's outer
+ * white/inner black rings, chrome's conic-gradient knurling) — see
+ * [JoystickSkins]'s own doc. [drawStalk] is NEW, not ported: none of the
+ * `.js-*` CSS defines a shaft between the zone and the nub (verified against
+ * every skin's own rule block) — added because a deflected nub with nothing
+ * joining it to the socket read, per the R6 report, as a stick missing its
+ * stick.
  */
 class NativeJoystick @JvmOverloads constructor(
     context: Context
@@ -221,6 +231,14 @@ class NativeJoystick @JvmOverloads constructor(
     private val nubPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val chevPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val chevPath = Path()
+    private val bevelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND
+    }
+    private val stalkPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stalkPath = Path()
+
+    private fun withAlpha(color: Int, alpha: Float) =
+        Color.argb((alpha * 255).toInt(), Color.red(color), Color.green(color), Color.blue(color))
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
@@ -236,6 +254,7 @@ class NativeJoystick @JvmOverloads constructor(
             floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP
         )
         canvas.drawCircle(cx, cy, zoneR, zonePaint)
+        drawBevel(canvas, cx, cy, zoneR, 1f)
 
         drawChevrons(canvas, cx, cy, zoneR)
 
@@ -253,8 +272,28 @@ class NativeJoystick @JvmOverloads constructor(
         }
         zonePaint.shader = null
 
+        // round6 item2 — `.js-reactor .well`'s own bottom-lit highlight
+        // (`radial-gradient(62% 64% at 50% 96%, rgba(255,248,236,.95)…)`),
+        // the warm "glow" that's the single most recognisable thing about
+        // this skin's thumbnail and was missing entirely (the innermost
+        // [ring]'s 3-stop model above has no room for a SECOND, off-centre
+        // gradient). Only [JoystickSkin.wellGlow]-bearing skins (reactor)
+        // pay for this extra layer.
+        skin.wellGlow?.let { glow ->
+            val ringR = zoneR * (skin.rings.firstOrNull()?.radiusRatio ?: 0.6f)
+            val gcy = cy + ringR * 0.55f
+            zonePaint.shader = RadialGradient(
+                cx, gcy, ringR * 0.85f,
+                intArrayOf(withAlpha(glow, 0.95f), withAlpha(glow, 0.35f), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(cx, cy, ringR, zonePaint)
+            zonePaint.shader = null
+        }
+
         val nubR = zoneR * skin.nubRatio
         val ncx = cx + nubDx; val ncy = cy + nubDy
+        drawStalk(canvas, cx, cy, nubR)
         nubPaint.shader = RadialGradient(
             ncx - nubR * 0.15f, ncy - nubR * 0.35f, nubR * 1.3f,
             intArrayOf(skin.nubHi, skin.nubMid, skin.nubLo),
@@ -262,6 +301,7 @@ class NativeJoystick @JvmOverloads constructor(
         )
         canvas.drawCircle(ncx, ncy, nubR, nubPaint)
         nubPaint.shader = null
+        drawBevel(canvas, ncx, ncy, nubR, 0.8f)
     }
 
     private fun drawChevrons(canvas: Canvas, cx: Float, cy: Float, zoneR: Float) {
@@ -283,6 +323,61 @@ class NativeJoystick @JvmOverloads constructor(
         tri(chevDown, cx, cy + zoneR + gap, cx - half, cy + zoneR + gap - len, cx + half, cy + zoneR + gap - len)
         tri(chevLeft, cx - zoneR - gap, cy, cx - zoneR - gap + len, cy - half, cx - zoneR - gap + len, cy + half)
         tri(chevRight, cx + zoneR + gap, cy, cx + zoneR + gap - len, cy - half, cx + zoneR + gap - len, cy + half)
+    }
+
+    /** round6 item2 — every `.js-zone`/`.js-nub` in keyboard.html carries an
+     *  inset highlight-then-shadow box-shadow pair (e.g. metal's `inset 0 2px
+     *  3px rgba(255,255,255,.9), inset 0 -6px 12px rgba(0,0,0,.13)`), the
+     *  "glossy dome" cue a flat 3-stop radial fill alone doesn't sell — it's
+     *  the biggest reason the plain generic layout reads as flatter/cheaper
+     *  than its thumbnail. Approximated the same way [NativeTrackpad]'s own
+     *  glow does — a couple of soft, partially-transparent strokes rather
+     *  than a real blur — as a bright arc hugging the top-inside edge and a
+     *  dark one hugging the bottom-inside edge. [strength] lets the nub's
+     *  own (smaller, less prominent) bevel differ from the zone's. */
+    private fun drawBevel(canvas: Canvas, cx: Float, cy: Float, r: Float, strength: Float) {
+        val sw = r * 0.14f
+        val inset = r - sw / 2f
+        bevelPaint.strokeWidth = sw
+        bevelPaint.color = withAlpha(Color.WHITE, 0.28f * strength)
+        canvas.drawArc(cx - inset, cy - inset, cx + inset, cy + inset, 200f, 140f, false, bevelPaint)
+        bevelPaint.color = withAlpha(Color.BLACK, 0.30f * strength)
+        canvas.drawArc(cx - inset, cy - inset, cx + inset, cy + inset, 20f, 140f, false, bevelPaint)
+    }
+
+    /** NEW BEHAVIOUR — not ported from keyboard.html: none of its `.js-metal`/
+     *  `.js-reactor`/`.js-analog`/`.js-halo`/`.js-chrome` rules define a
+     *  shaft/stalk element between the zone and the nub (checked against
+     *  every one of those blocks, ~2586-2674 — each defines only a zone, 0+
+     *  rings, and a nub). Added because a nub that floats away from centre
+     *  with nothing joining it back read, per the R6 report, as "the stick
+     *  is missing its stick". A short tapered trapezoid from a fixed socket
+     *  circle at the zone's own centre out to the nub's own footprint,
+     *  leaning the same way the nub's [nubDx]/[nubDy] does, tinted off the
+     *  nub's own mid/lo stops so it reads as part of the stick rather than a
+     *  new layer. At rest (centred) its tip and base coincide and it sits
+     *  entirely under the nub's own larger radius — it only becomes visible
+     *  once the nub deflects, which is also what a bitmap test can assert. */
+    private fun drawStalk(canvas: Canvas, cx: Float, cy: Float, nubR: Float) {
+        val baseR = nubR * 0.55f
+        val tipR = nubR * 0.32f
+        val ncx = cx + nubDx; val ncy = cy + nubDy
+        val dist = hypot(nubDx, nubDy)
+        val ux: Float; val uy: Float
+        if (dist > 0.5f) { ux = nubDx / dist; uy = nubDy / dist } else { ux = 0f; uy = -1f }
+        val px = -uy; val py = ux
+        stalkPath.reset()
+        stalkPath.moveTo(cx + px * baseR, cy + py * baseR)
+        stalkPath.lineTo(ncx + px * tipR, ncy + py * tipR)
+        stalkPath.lineTo(ncx - px * tipR, ncy - py * tipR)
+        stalkPath.lineTo(cx - px * baseR, cy - py * baseR)
+        stalkPath.close()
+        stalkPaint.shader = LinearGradient(
+            cx, cy, ncx, ncy,
+            intArrayOf(skin.nubLo, skin.nubMid), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
+        )
+        canvas.drawPath(stalkPath, stalkPaint)
+        stalkPaint.shader = null
     }
 
     init {

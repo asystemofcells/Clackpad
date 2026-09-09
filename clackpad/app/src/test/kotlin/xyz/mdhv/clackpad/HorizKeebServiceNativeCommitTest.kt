@@ -214,4 +214,43 @@ class HorizKeebServiceNativeCommitTest {
         assertTrue("expected no sendKeyEvent calls anywhere in this sequence, got ${ic.calls}",
             ic.calls.none { it.startsWith("sendKeyEvent") })
     }
+
+    /**
+     * bug(4) repro — [HorizKeebService.applyEngineOps]'s MoveCursor branch
+     * (~:4840) used to send the AutoPair "step inside the pair" DPAD_LEFT
+     * event INSIDE the same ic.beginBatchEdit()/endBatchEdit() window as the
+     * preceding commitText("()"), unlike keyboard.html's own autoPairHandle,
+     * which issues bridge.commitText() and bridge.moveCursor() as two
+     * entirely separate, unbatched bridge calls (doCommitText/hostMoveCursor,
+     * neither of which ever opens a batch edit). A real, laid-out EditText's
+     * DPAD_LEFT handling resolves against its CURRENT Layout, which a batch
+     * edit defers rebuilding until endBatchEdit() — so a key event sent
+     * while still batched can act on the stale (pre-commit) layout and clamp
+     * past the closing bracket instead of stepping back into it. This is a
+     * real-device timing/layout dependency [RecordingInputConnection]'s
+     * unattached, never-measured EditText fixture cannot faithfully
+     * reproduce (no Layout ever exists for it — see this file's own header
+     * on JVM/Robolectric's touch/IME timing limits), so this test pins the
+     * actual code-level fix instead: the pair's commit must be fully
+     * batched-and-flushed (endBatchEdit already called) BEFORE the caret-move
+     * key events go out, exactly matching keyboard.html's own call order.
+     */
+    @Test
+    fun `auto-pair's step-into-the-pair cursor move is never sent while the pair's own commit is still batched`() {
+        val service = newService()
+        val (editText, ic) = attachRecordingField(service)
+        val listener = nativeListenerOf(service)
+
+        val consumed = listener.onAutoPairKey('(', "")
+
+        assertTrue("expected the auto-pair path to fully handle '('", consumed)
+        assertEquals("()", editText.text.toString())
+        val endBatchIdx = ic.calls.indexOf("endBatchEdit")
+        val firstSendKeyIdx = ic.calls.indexOfFirst { it.startsWith("sendKeyEvent") }
+        assertTrue("expected a DPAD move for the auto-pair step-into-the-pair", firstSendKeyIdx >= 0)
+        assertTrue(
+            "endBatchEdit must land before the first sendKeyEvent, got ${ic.calls}",
+            endBatchIdx in 0 until firstSendKeyIdx
+        )
+    }
 }

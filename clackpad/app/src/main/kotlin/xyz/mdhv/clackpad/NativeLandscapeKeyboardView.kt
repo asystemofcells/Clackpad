@@ -688,6 +688,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // NativeTrackpad.landportCaptionSizePx's own doc for why this view
         // (the one that actually knows [scale]) computes it, not the pad.
         trackpad.landportCaptionSizePx = 24f * scale
+        // round6 item1 — same board-scale-not-device-dp fix as the portrait
+        // view; see NativeTrackpad.designScale's own doc.
+        trackpad.designScale = scale
     }
 
     /** item5 — [realBefore] is the REAL text before the cursor (host-supplied,

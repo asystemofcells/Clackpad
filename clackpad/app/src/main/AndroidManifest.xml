@@ -63,6 +63,21 @@
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:theme="@style/Theme.HorizKeeb.Config" />
 
+        <!-- VOICE-PERMISSION TRAMPOLINE (R5 items 7/8) — an InputMethodService
+             cannot call requestPermissions() itself; this transparent Activity
+             is launched from HorizKeebService.beginVoice() when RECORD_AUDIO
+             isn't granted, so tapping/holding the mic opens the real OS
+             permission screen instead of a dead-end Toast. Not exported: only
+             ever launched by this app's own IME process, same shape as
+             FarewellActivity above. -->
+        <activity
+            android:name=".VoicePermissionActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="" />
+
         <!-- Dictionary & thesaurus (WordNet 3.0), native views, no WebView. Reachable
              from Settings and from its own launcher icon (the alias below) so it works
              as a standalone reference tool, not just a keyboard feature. -->

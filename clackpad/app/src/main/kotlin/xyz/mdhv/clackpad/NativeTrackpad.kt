@@ -237,8 +237,30 @@ class NativeTrackpad @JvmOverloads constructor(
     var landportCaptionSizePx: Float = 24f
         set(value) { field = value; invalidate() }
 
+    /** Design-canvas px → real device px — `boardWidthPx / 1637`
+     *  ([NativeKeyboardView]) or `viewWidthPx / 3200`
+     *  ([NativeLandscapeKeyboardView]), same idea as [landportCaptionSizePx]
+     *  but pushed as a raw MULTIPLIER rather than one already-scaled size,
+     *  because [drawOrb] applies it to more than one constant (the
+     *  `--tb-chrome-shadow` ring's 7px spread AND the soft-glow ring
+     *  loop's own spacing). round6 item1 fix: those were both `dp(...)`
+     *  (device density) before, so on any board narrower/wider than the
+     *  density-implied 1:1 ratio the chrome ring rendered at a fixed
+     *  device-px width instead of shrinking/growing with the orb itself —
+     *  the reported "rim is too thick" (it's a FIXED ~7 real dp ring around
+     *  an orb that itself is drawn at boardScale, so on a typical phone
+     *  where boardScale « 1 the ring reads as disproportionately wide).
+     *  Defaults to [d] (plain device density) so a caller that never pushes
+     *  a board scale — a stray preview/test — still draws the OLD
+     *  device-dp-sized ring rather than a zero-width one. */
+    var designScale: Float = 0f
+        set(value) { field = value; invalidate() }
+
     private val d = resources.displayMetrics.density
     private fun dp(v: Float): Float = v * d
+    /** [designScale] if the embedding view has pushed one in, else [d] —
+     *  see [designScale]'s own doc for why that's the safe fallback. */
+    private fun boardPx(v: Float): Float = v * (if (designScale > 0f) designScale else d)
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -350,6 +372,19 @@ class NativeTrackpad @JvmOverloads constructor(
      *  [drawOrb] uses (see that method's own comment), exposed without a
      *  render+pixel-sample round trip. */
     internal val orbTintForTest: Int get() = surfaceTint() ?: trackballColor ?: glowColor
+
+    /** Test seam only — round6 item1: the crisp `--tb-chrome-shadow` ring's
+     *  drawn width in real px, [drawOrb]'s own `chromeWidth` formula. */
+    internal val chromeWidthForTest: Float get() = boardPx(7f)
+
+    /** Test seam only — the orb's own drawn radius, for a bitmap test to
+     *  know where to sample the ring without duplicating [onSizeChanged]'s
+     *  math. */
+    internal val orbRForTest: Float get() = orbR
+
+    /** Test seam only — the crisp ring's own colour, so a bitmap test can
+     *  sample for it without duplicating [trackballChrome]'s resolution. */
+    internal val chromeColorForTest: Int get() = trackballChromeColor()
 
     private fun parseColorOrNull(s: String?): Int? =
         if (s.isNullOrBlank()) null else runCatching { Color.parseColor(s) }.getOrNull()
@@ -1139,7 +1174,7 @@ class NativeTrackpad @JvmOverloads constructor(
         val fallbackGlow = rotateHue(surfaceTint() ?: trackballColor ?: glowColor, hue)
         val glow = if (cursorRing != null || padTint != null) ringColor() else fallbackGlow
         val glowRings = if (engaged) 5 else 3
-        val glowSpread = dp(if (engaged) 5f else 2.5f)
+        val glowSpread = boardPx(if (engaged) 5f else 2.5f)
         val baseAlpha = if (engaged) 0.16f else 0.09f
         for (i in 1..glowRings) {
             strokePaint.shader = null
@@ -1156,7 +1191,7 @@ class NativeTrackpad @JvmOverloads constructor(
         // own 8px/.85-alpha ring (baked into the glow loop above via `glow`) stands
         // in for it, matching the precedence the square pad's border already follows.
         if (cursorRing == null && padTint == null) {
-            val chromeWidth = dp(7f)
+            val chromeWidth = boardPx(7f)
             strokePaint.shader = null
             strokePaint.strokeWidth = chromeWidth
             strokePaint.color = trackballChromeColor()

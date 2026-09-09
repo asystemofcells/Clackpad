@@ -4805,6 +4805,7 @@ class HorizKeebService : InputMethodService() {
         val ic = currentInputConnection ?: return
         lastSelfEditMs = System.currentTimeMillis()
         ic.beginBatchEdit()
+        var batchOpen = true
         // glide-wipes-recovery-ledger — true the moment any op in this batch
         // opts into ledger provenance (see EditOp.Replace/Commit's own
         // docs); only then is the unconditional clearAuthored() below
@@ -4838,11 +4839,24 @@ class HorizKeebService : InputMethodService() {
                     repeat(op.after) { MacroRecorder.record("deleteForward") }
                 }
                 is EditOp.MoveCursor -> {
-                    // stage3 — AutoPair's "step inside the new pair"/"step
-                    // over an existing closer" and a snippet's {cursor}
-                    // marker (item A/E). Same DPAD idiom as hostMoveCursor's
-                    // own body, kept IN this batch (no separate begin/end)
-                    // so the whole edit — text + caret — lands atomically.
+                    // stage3/bug(4) — AutoPair's "step inside the new pair"/
+                    // "step over an existing closer" and a snippet's
+                    // {cursor} marker (item A/E). This DPAD idiom resolves
+                    // against the target field's CURRENT Layout, which a
+                    // still-open batch edit has NOT rebuilt yet for the
+                    // commit that just landed a few lines above — so a
+                    // DPAD_LEFT sent while still batched can clamp to the
+                    // stale (pre-commit) layout and land at the END of the
+                    // just-inserted text instead of stepping back into it
+                    // (repro: HorizKeebServiceNativeCommitTest "typing an
+                    // opening bracket..."). keyboard.html never has this
+                    // problem because bridge.commitText()/bridge.moveCursor()
+                    // are two entirely separate, unbatched bridge calls (see
+                    // doCommitText/hostMoveCursor, neither of which opens a
+                    // batch edit) — so end OUR batch first, matching that:
+                    // the commit is fully landed and laid out before the key
+                    // event goes out.
+                    if (batchOpen) { ic.endBatchEdit(); batchOpen = false }
                     if (op.by != 0) {
                         val code = if (op.by >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
                         repeat(kotlin.math.min(kotlin.math.abs(op.by), 50)) {
@@ -4854,7 +4868,7 @@ class HorizKeebService : InputMethodService() {
                 }
             }
         }
-        ic.endBatchEdit()
+        if (batchOpen) ic.endBatchEdit()
         // RISK 1 — every op that did NOT opt into provenance above (auto-pair
         // both-halves-delete, a chip revert) still falls back to wiping the
         // ledger outright; see this method's own doc header.
@@ -5168,7 +5182,12 @@ class HorizKeebService : InputMethodService() {
         override fun onSearchQueryChanged(kind: KeyboardSearchKind, query: String) = doSearchQuery(kind, query)
         override fun onSearchResultTap(kind: KeyboardSearchKind, value: String) = doSearchResultTap(kind, value)
         override fun onSearchSubmit(kind: KeyboardSearchKind, query: String) = doSearchSubmit(kind, query)
-        override fun onSearchClosed(kind: KeyboardSearchKind) { searchGen++ }
+        // The board exited on its own (✕, or backspace on an empty query) —
+        // give back what [doOpenKeyboardSearch] took away: the tools panel,
+        // on the tab the user was searching from ([lastToolsTab] still holds
+        // it, since entering search only ever closed that panel, never
+        // switched its tab). Mirrors the Back-key exit in [onKeyDown].
+        override fun onSearchClosed(kind: KeyboardSearchKind) = exitSearchToPanel()
 
         // ── Wave C — trackpad / edit overlay / gestures / tokens / one-hand ──
         // Every one of these routes onto the SAME shared host operations the
@@ -5657,6 +5676,16 @@ class HorizKeebService : InputMethodService() {
     private fun closeKeyboardSearch() {
         searchGen++
         nativeView?.closeSearch()
+    }
+
+    /** Leave query mode AND restore the tools panel it displaced — the
+     *  board's own exits (✕, empty-buffer backspace) and a hardware Back
+     *  press ([onKeyDown]) both land here. Silent by the same rule
+     *  [closeKeyboardSearch] documents: nothing left to tell the board,
+     *  since either it already closed itself or is about to be told to. */
+    private fun exitSearchToPanel() {
+        closeKeyboardSearch()
+        toolsPanel?.open(lastToolsTab)
     }
 
     /**
@@ -8154,6 +8183,26 @@ class HorizKeebService : InputMethodService() {
     private fun hasMic() = androidx.core.content.ContextCompat.checkSelfPermission(
         this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
+    /** [android.speech.RecognitionListener.onError] code → user-facing Toast
+     *  text, or null for the two codes that mean "no speech heard" rather than
+     *  an actual failure (those stay silent, matching the pre-existing —
+     *  correct — behavior for a normal timeout). `internal` so
+     *  [HorizKeebServiceVoiceTest] can pin the mapping directly. */
+    internal fun voiceErrorToast(error: Int): String? = when (error) {
+        android.speech.SpeechRecognizer.ERROR_NO_MATCH,
+        android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> null
+        android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+            "Turn on the microphone for voice typing in Clackpad Config → Voice."
+        android.speech.SpeechRecognizer.ERROR_NETWORK,
+        android.speech.SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+            "Voice typing needs a network connection."
+        android.speech.SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
+            "Voice recognizer is busy — try again."
+        android.speech.SpeechRecognizer.ERROR_AUDIO ->
+            "Couldn’t access the microphone."
+        else -> "Voice recognition failed — try again."
+    }
+
     private fun toggleVoice() {
         if (listening) { stopVoice(); return }
         beginVoice()
@@ -8164,17 +8213,34 @@ class HorizKeebService : InputMethodService() {
     private fun beginVoice() {
         if (listening) return
         if (!hasMic()) {
-            Toast.makeText(this, "Turn on the microphone for voice typing in Clackpad Config → Voice.", Toast.LENGTH_LONG).show()
+            // R5 items 7/8 — a Service can't call requestPermissions() itself, so
+            // this launches the transparent VoicePermissionActivity trampoline to
+            // put the real OS permission dialog on screen. No retry callback: the
+            // dialog is modal over the keyboard, so the next tap/hold (once it's
+            // dismissed) naturally re-enters beginVoice() with hasMic() now true.
+            runCatching {
+                startActivity(
+                    Intent(this, VoicePermissionActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
             pushVoiceState("error")
             return
         }
         if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
             Toast.makeText(this, "Voice recognition isn’t available on this device.", Toast.LENGTH_SHORT).show()
+            pushVoiceState("error")
             return
         }
         runCatching {
             speech?.destroy()
-            speech = android.speech.SpeechRecognizer.createSpeechRecognizer(this).apply {
+            val onDevice = Build.VERSION.SDK_INT >= 31 &&
+                android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+            speech = if (onDevice) {
+                android.speech.SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            } else {
+                android.speech.SpeechRecognizer.createSpeechRecognizer(this)
+            }.apply {
                 setRecognitionListener(voiceListener)
             }
             val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -8223,7 +8289,21 @@ class HorizKeebService : InputMethodService() {
         override fun onRmsChanged(rms: Float) { pushVoiceRms(rms) }
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
-        override fun onError(error: Int) { stopVoice() }
+        // R5 item 7 secondary gap — this used to just stopVoice() unconditionally,
+        // so ANY failure (no network, recognizer busy, no mic audio, insufficient
+        // permission mid-session, ...) silently dropped back to the idle "Tap the
+        // mic to speak" text with zero explanation, identical-looking to a normal
+        // stop. ERROR_NO_MATCH/ERROR_SPEECH_TIMEOUT stay silent (no speech heard —
+        // expected, not a failure); every other code now surfaces a specific Toast
+        // and persists "error" state (stopVoice() below always ends in "off", so
+        // "error" is pushed AFTER it to win).
+        override fun onError(error: Int) {
+            stopVoice()
+            voiceErrorToast(error)?.let {
+                pushVoiceState("error")
+                Toast.makeText(this@HorizKeebService, it, Toast.LENGTH_SHORT).show()
+            }
+        }
         override fun onPartialResults(bundle: Bundle?) {
             val t = bundle?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
             pushVoicePartial(t)
@@ -8812,11 +8892,35 @@ class HorizKeebService : InputMethodService() {
         }
     }
 
+    /**
+     * round-5/item1 — a hardware/gesture Back press while the board is in
+     * query mode exits the mode instead of dismissing the keyboard (or
+     * whatever Back would otherwise do). Scoped tight to that one case —
+     * [searchActive] false falls straight through to `super`, so the
+     * platform's ordinary Back handling (hide the IME, etc.) is completely
+     * untouched everywhere else. No other KEYCODE_BACK/onKeyDown handling
+     * exists anywhere in this IME; this is the first, and it must stay this
+     * narrow.
+     */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && nativeView?.searchActive == true) {
+            exitSearchToPanel()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         // WAVE E — the tools panel overlays the keyboard, so it must not be left
         // open over whatever field/app comes next.
         toolsPanel?.close()
+        // round-5/item1 — nor may a query mode: without this the NEXT field's
+        // board comes up still showing this field's dead search strip/results
+        // (the panel-close two lines up doesn't touch it — query mode isn't
+        // the panel). No panel to restore here, unlike [exitSearchToPanel] —
+        // the field itself is leaving.
+        closeKeyboardSearch()
         // HEALTH-RECOVERY H1 — the keyboard is going away; a page that never got
         // the chance to report must not be condemned for it.
         cancelReadyWatchdog()
@@ -8883,6 +8987,9 @@ class HorizKeebService : InputMethodService() {
         // this method's own doc above) — close the tools panel here too, not
         // only in onFinishInputView, so it doesn't survive into the next field.
         toolsPanel?.close()
+        // round-5/item1 — ditto a running query; see the twin call in
+        // onFinishInputView.
+        closeKeyboardSearch()
     }
 
     override fun onDestroy() {

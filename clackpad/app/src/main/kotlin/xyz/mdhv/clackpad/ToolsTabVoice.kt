@@ -85,12 +85,18 @@ class VoiceTabView(
 
         const val MODEBTN_TOP = 26f
         const val MODEBTN_RIGHT = 26f
-        const val MODEBTN_PAD_V = 14f
-        const val MODEBTN_PAD_H = 22f
+        // R5 item 7 "too tiny" — bumped from keyboard.html's literal 14/22/30/26
+        // for legibility (placement/shape unchanged, only size). The drawn pill
+        // was ~14.6dp tall at that original size on a representative phone —
+        // a third of Android's 48dp minimum touch target, matching the user's
+        // screenshot. See modeBtnHitRect() below for the separate, load-bearing
+        // 48dp hit-area guarantee (that one is not a visual/legibility call).
+        const val MODEBTN_PAD_V = 20f
+        const val MODEBTN_PAD_H = 26f
         const val MODEBTN_RADIUS = 999f
-        const val MODEBTN_ICON = 30f
+        const val MODEBTN_ICON = 34f
         const val MODEBTN_GAP = 10f
-        const val MODEBTN_FONT = 26f
+        const val MODEBTN_FONT = 30f
 
         const val STATUS_BOTTOM = 34f
         const val STATUS_FONT = 28f
@@ -299,16 +305,55 @@ class VoiceTabView(
 
     private var modeBtnRectCache: android.graphics.RectF? = null
 
-    private fun drawStatus(canvas: Canvas, panelW: Float, panelH: Float) {
-        val text = when {
-            privateMode -> "Voice dictation is off for private/incognito fields"
-            voiceState == "on" -> if (holdMode) "Listening — release to stop" else "Listening, tap to stop"
-            voiceState == "error" -> "Enable the mic in Clackpad Config under Voice"
-            else -> if (holdMode) "Hold the mic to speak" else "Tap the mic to speak"
+    /** R5 item 7's ">=48dp hit area" ask, computed at runtime for whatever
+     *  device/density this actually renders on rather than a hardcoded
+     *  worst-case design-unit constant. Used ONLY for the touch test — the
+     *  drawn pill (drawModeBtn) is unaffected, so this can grow the tappable
+     *  region well past the visible pixel without the pill itself looking
+     *  oversized. Clamped against the top/left/right panel edges only:
+     *  nothing else occupies this tab's top-right region, and the mic/ring
+     *  cluster below has generous clearance at any height this tab renders.
+     *
+     *  A plain symmetric pad can still land short of 48dp when clamping
+     *  eats into one side more than the other (MODEBTN_TOP=26 is a small
+     *  margin — on a large-scale panel a high-density 48dp needs more
+     *  headroom above the pill than that margin has), so any shortfall left
+     *  by a clamp is pushed onto the OTHER edge (which was proven to have
+     *  room, or it would have clamped too) rather than silently shipping an
+     *  under-48dp target. */
+    internal fun modeBtnHitRect(): android.graphics.RectF? {
+        val r = modeBtnRectCache ?: return null
+        val minSide = toDu(dp(48f))
+        val duW = toDu(width.toFloat())
+
+        val padX = ((minSide - r.width()) / 2f).coerceAtLeast(0f)
+        var left = (r.left - padX).coerceAtLeast(0f)
+        var right = (r.right + padX).coerceAtMost(duW)
+        if (right - left < minSide) {
+            if (left <= 0f) right = (left + minSide).coerceAtMost(duW) else left = (right - minSide).coerceAtLeast(0f)
         }
+
+        val padY = ((minSide - r.height()) / 2f).coerceAtLeast(0f)
+        val top = (r.top - padY).coerceAtLeast(0f)
+        var bottom = r.bottom + padY // no bottom clamp needed (see doc above)
+        if (bottom - top < minSide) bottom = top + minSide
+
+        return android.graphics.RectF(left, top, right, bottom)
+    }
+
+    /** Pulled out of [drawStatus] so [statusText] is directly unit-testable
+     *  without rendering a bitmap. */
+    internal fun statusText(): String = when {
+        privateMode -> "Voice dictation is off for private/incognito fields"
+        voiceState == "on" -> if (holdMode) "Listening — release to stop" else "Listening, tap to stop"
+        voiceState == "error" -> "Enable the mic in Clackpad Config under Voice"
+        else -> if (holdMode) "Hold the mic to speak" else "Tap the mic to speak"
+    }
+
+    private fun drawStatus(canvas: Canvas, panelW: Float, panelH: Float) {
         textPaint.color = COL_STATUS
         textPaint.textSize = STATUS_FONT
-        drawBaselineCentered(canvas, text, panelW / 2f, panelH - STATUS_BOTTOM - STATUS_FONT / 2f, textPaint, Paint.Align.CENTER)
+        drawBaselineCentered(canvas, statusText(), panelW / 2f, panelH - STATUS_BOTTOM - STATUS_FONT / 2f, textPaint, Paint.Align.CENTER)
     }
 
     private fun drawPartial(canvas: Canvas, panelW: Float) {
@@ -377,7 +422,7 @@ class VoiceTabView(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downXpx = event.x; downYpx = event.y; moved = false
-                downOnModeBtn = modeBtnRectCache?.contains(duX, duY) == true
+                downOnModeBtn = modeBtnHitRect()?.contains(duX, duY) == true
                 downOnMic = !downOnModeBtn && micRect().contains(duX, duY)
                 if (downOnMic && holdMode && !privateMode) {
                     host.holdVoiceStart()

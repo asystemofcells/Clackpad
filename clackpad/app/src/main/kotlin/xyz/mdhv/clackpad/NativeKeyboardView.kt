@@ -744,6 +744,15 @@ class NativeKeyboardView @JvmOverloads constructor(
         const val SHIFT_ON = 1
         const val SHIFT_LOCKED = 2
 
+        /** R5-14 — item 14's own explicit ask BEYOND keyboard.html: the JS's
+         *  `.ctrlhi` only ever LIGHTS combo letters (`filter:brightness(1.22)`,
+         *  assets/keyboard.html:1344); it never dims everyone else. This is
+         *  the brightness factor the OTHER 20 (non-combo) letter keys get
+         *  while ctrl is armed, so the lit combo keys read as clearly more
+         *  prominent — see [drawKey]'s own doc for the full design and why
+         *  it's scoped to LETTER keys only. */
+        const val CTRL_DIM_FACTOR = 0.45f
+
         /** keyboard.html `const LIP=20` (~4494) — the metallic top-lip band's
          *  thickness, design units; `showKeyPopup`'s own floor is
          *  `CASE_TOP+LIP` (~10029). */
@@ -766,6 +775,27 @@ class NativeKeyboardView @JvmOverloads constructor(
     private var symLayer = false
     private var shiftState = SHIFT_OFF
     private var lastShiftTapMs = 0L
+    /** R6-3/6 — true for as long as a real finger is physically down on the
+     *  shift key (set by [shiftDown], cleared by [shiftUp]) — the native twin
+     *  of keyboard.html's own `shiftHeld` (assets/keyboard.html :2997). Every
+     *  one-shot-shift-spend site below is gated `&& !shiftHeld` (mirroring the
+     *  JS's `if(shiftOn&&!capsLock&&!shiftHeld) setShift(false)`), which is
+     *  what lets a SECOND finger type multiple capitals while shift stays
+     *  held: without this, [commit]'s existing one-shot spend fires after the
+     *  very first chorded letter and every letter after it comes out lower. */
+    private var shiftHeld = false
+    /** Whether shift was already ON/LOCKED at the moment THIS hold began —
+     *  keyboard.html's `wasOn` (:10417). Lets [shiftUp] tell "tapped shift
+     *  again to cancel a pending one-shot" (quick release, was already on)
+     *  apart from "a fresh hold that never got used" (quick release, was
+     *  off) — only the former must toggle off on a quick release. */
+    private var shiftDownWasOn = false
+    /** Whether any character was actually produced while this hold was in
+     *  progress — keyboard.html's `shiftUsed` (:2997), set in [commit] (the
+     *  one choke point every character funnels through). A hold that DID
+     *  type something must end on release even if the whole press-type-
+     *  release cycle was fast enough to otherwise read as "quick". */
+    private var shiftUsedDuringHold = false
     private var suggestions: List<String> = emptyList()
     /** item14 — index into [suggestions] of "the best suggestion". Usually 0
      *  (also 0 in the REST/empty-prefix state, which has no typed word to
@@ -901,15 +931,30 @@ class NativeKeyboardView @JvmOverloads constructor(
     // ── function-row modifiers (armed for exactly the next char) ──────────
     private var ctrlArmed = false
     private var altArmed = false
+    /** R5-14 — the lowercase letters [KbConfig.ctrlCombosJson] currently maps
+     *  to an action, read fresh in [applyPrefs] (falls back to the built-in
+     *  6-letter default on a parse failure, matching that function's own
+     *  fallback). [drawKey] uses this set to decide `.ctrlhi` per LETTER key
+     *  while [ctrlArmed] — this view previously never held this map at all
+     *  (round #105's `drawCtrlPopup` only ever showed a flat "CTRL" pill, no
+     *  per-letter highlighting; see that method's own "does not touch" doc). */
+    private var ctrlComboLetters: Set<Char> = setOf('a', 'c', 'v', 'x', 'z', 'y')
 
     // ── multi-finger gestures + spacebar pull ────────────────────────────
     private val gestureAdapter = GestureAdapter()
     private val spacePull = SpacebarPullDetector()
-    /** True from the moment a 2nd finger lands until every finger lifts —
-     *  suppresses new key registration and cancels whatever was pressed, so a
-     *  multi-finger gesture never also "ghost types" whatever key(s) the
-     *  extra fingers happened to land on. */
+    /** True from the moment a 2nd finger lands until every finger lifts.
+     *  R6-3/6 — no longer suppresses new key registration (chorded typing —
+     *  see [onKeyDown]'s ACTION_DOWN/POINTER_DOWN branch); it still gates
+     *  GLIDE-arming only ([onKeyDown]/[armGlideFromGapDown]'s own
+     *  `!multiTouchActive` checks), matching keyboard.html's own 2+-finger
+     *  `multi` flag (assets/keyboard.html :14707-14709), which likewise never
+     *  cancels a key element's own in-flight touch, only the glide path. */
     private var multiTouchActive = false
+    /** R6-3/6 — see [dispatchTouchEvent]'s own doc: the pointer id
+     *  [functionRow] currently legitimately owns (its DOWN landed inside the
+     *  row's own rect), or -1 once released. */
+    private var functionRowPointerId = -1
 
     // ── stage3/item C — glide typing (keyboard.html's touchstart/touchmove/
     // touchend block, ~14780-14865). Gated on [glideEnabled] (swipe_across
@@ -1547,6 +1592,15 @@ class NativeKeyboardView @JvmOverloads constructor(
             gest3up = gest("gest_3up", "none"), gest3down = gest("gest_3down", "none")
         )
 
+        // R5-14 — reuses the already-correct, already-tested
+        // KbConfig.ctrlCombosJson (same JSON the JS-config builders send the
+        // WebView fallback) rather than inventing a second parser; falls back
+        // to that function's own built-in default on any parse failure.
+        ctrlComboLetters = runCatching {
+            val o = org.json.JSONObject(KbConfig.ctrlCombosJson(p))
+            o.keys().asSequence().mapNotNull { it.firstOrNull() }.toSet()
+        }.getOrDefault(setOf('a', 'c', 'v', 'x', 'z', 'y'))
+
         functionRow.applyPrefs(p)
         trackpad.applyPrefs(p, glowOverride)
         // item9 — port_cursor=="joystick" swaps the function row's 'pad' slot
@@ -1602,6 +1656,11 @@ class NativeKeyboardView @JvmOverloads constructor(
         xOffset = paddingLeft + (cw - g.kbw * s) / 2f
         casePainter.setScale(s)
         keycapPainter.setScale(s)
+        // round6 item1 — the trackball orb's chrome-ring/glow width was a
+        // fixed device-dp size regardless of board scale; NativeTrackpad.
+        // designScale's own doc explains why this needs pushing in, same as
+        // [landportCaptionSizePx] below.
+        trackpad.designScale = s
         pushFunctionRowSkin()
         pushFunctionRowGeometry()
     }
@@ -1671,6 +1730,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         selectedWord = ""
         symLayer = false
         shiftState = if (autocap && WordPrefixRules.sentenceStartArmed(tail)) SHIFT_ON else SHIFT_OFF
+        shiftHeld = false
         stopDelRepeat()
         pointerKeys.clear()
         popupKey = null
@@ -1950,6 +2010,15 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  [commit] path without simulating a full touch sequence. */
     internal fun commitForTest(ch: String, breaksWord: Boolean, digit: Boolean = false) = commit(ch, breaksWord, digit)
 
+    /** TEST-ONLY: same seam-by-convention as [commitForTest] — drives the
+     *  REAL ordinary-backspace bookkeeping ([noteBackspace], which shrinks
+     *  [tail]/[prefix] and re-arms auto-cap) exactly like fireKey's BKSP
+     *  branch does once [NativeKeyboardListener.onBackspaceIntercept] has
+     *  already said "no correction to undo here" — that intercept call
+     *  itself is a host/engine concern already covered by
+     *  HorizKeebServiceNativeCommitTest, not this view. */
+    internal fun backspaceForTest() { listener?.onBackspace(); noteBackspace() }
+
     /** TEST-ONLY: pings [chinDotMatrix]'s `meter` mode and [keyLightFx]'s
      *  `splash` effect exactly like [onKeyDown] does for a real press at [rect]
      *  (DESIGN units), without driving a real [MotionEvent] through
@@ -1992,6 +2061,14 @@ class NativeKeyboardView @JvmOverloads constructor(
      *  MotionEvent at it" purpose. */
     internal fun keyRectOfKindForTest(kind: PortraitKeyPlan.Kind): RectF? =
         keys.firstOrNull { it.kind == kind }?.let { RectF(it.x, it.y, it.x + it.w, it.y + it.h) }
+
+    /** TEST-ONLY (R5-12) — whichever key's press-preview popup is currently
+     *  armed, or `null` if none is. A space pull dragging onto a neighbouring
+     *  key must never arm THAT key's own popup (see the ACTION_MOVE
+     *  retargeting guard's own doc, just above [spacePointerId]'s use there):
+     *  this is the seam for asserting that directly, rather than only
+     *  inferring it from what got typed. */
+    internal fun popupKeyLabelForTest(): String? = popupKey?.label
 
     /** TEST-ONLY: the chin band's rect in VIEW PX (scale + xOffset already
      *  applied) — for cropping a full-board render down to just the chin, the
@@ -2919,7 +2996,26 @@ class NativeKeyboardView @JvmOverloads constructor(
         val iconRes = if (k.kind == PortraitKeyPlan.Kind.ENTER) ENTER_ICONS[enterLabel] else null
         // `html.kl-modtint .cpk:not(.letterkey):not(.cpspace)` — every key except
         // letters and the space bar.
-        val modTintFilter = if (kind != CapKind.LETTER && kind != CapKind.SPACE) keyLightFx.modTintFilter else null
+        var extraFilter = if (kind != CapKind.LETTER && kind != CapKind.SPACE) keyLightFx.modTintFilter else null
+
+        // R5-14 (item 14: "Ctrl should highlight combo keys; non-combo keys
+        // [should] not have backlight") — keyboard.html's own `.ctrlhi` only
+        // ever LIGHTS the combo letters (updateCtrlUi, assets/keyboard.html
+        // ~9498-9504) and leaves every other key untouched; this native board
+        // goes one step further, per the user's explicit ask beyond
+        // keyboard.html parity: every OTHER letter key DIMS
+        // ([CTRL_DIM_FACTOR]) while ctrl is armed, so the lit combo keys read
+        // as clearly more prominent. Scoped to LETTER keys only (the only
+        // kind the `ctrlCombos` schema can ever target — space/enter/
+        // backspace/punctuation/numbers keep their normal brightness so the
+        // rest of the board stays usable while ctrl is held) — a
+        // one-line widen of this guard if that scoping turns out to be wrong.
+        var ctrlHi = false
+        if (ctrlArmed && kind == CapKind.LETTER) {
+            val base = baseChar(k)
+            ctrlHi = base.length == 1 && ctrlComboLetters.contains(base[0])
+            extraFilter = keycapPainter.brightnessFilterForCtrl(if (ctrlHi) 1.22f else CTRL_DIM_FACTOR)
+        }
 
         if (k.kind == PortraitKeyPlan.Kind.SPACE) {
             val offset = spaceBarFx.capOffset(nowMs)
@@ -2932,13 +3028,13 @@ class NativeKeyboardView @JvmOverloads constructor(
             spaceBarFx.drawBehind(canvas, r, scale, nowMs)
             canvas.save()
             canvas.translate(offset.x * scale, offset.y * scale)
-            keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, modTintFilter, nowMs)
+            keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, extraFilter, nowMs, ctrlHi)
             spaceBarFx.drawOver(canvas, r, scale, nowMs)
             if (stateGlyphsOn) drawSpaceStatusGlyphs(canvas, r)
             canvas.restore()
             return
         }
-        keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, modTintFilter, nowMs)
+        keycapPainter.draw(canvas, r, kind, k.col, k.right, pressed, legend, alt, iconRes, shiftState != SHIFT_OFF, extraFilter, nowMs, ctrlHi)
     }
 
     /** The press preview bubble above a key (popup_on) — keyboard.html's
@@ -3887,25 +3983,103 @@ class NativeKeyboardView @JvmOverloads constructor(
         // overlay's scrim/sheet — cancel any gesture already in flight the
         // moment the overlay opens, and don't feed it any more events while
         // it's up (mirrors the JS scrim's own event.stopPropagation()).
-        if (editOverlayVisible) {
+        // round-5/item1 — same rule as the edit overlay just below: a
+        // 2/3-finger swipe bound to emoji/tools/paste/etc. must not fire
+        // THROUGH a running query either, or it would yank the board out
+        // from under an in-progress search (or worse, re-open the very
+        // panel [openSearch] just closed).
+        if (editOverlayVisible || searchActive) {
             gestureAdapter.reset()
         } else {
             val result = gestureAdapter.onTouchEvent(ev) { _, _ -> false }
             dispatchGestureEvents(result.gestures)
         }
         when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> multiTouchActive = false
-            MotionEvent.ACTION_POINTER_DOWN -> if (ev.pointerCount >= 2 && !multiTouchActive) {
-                multiTouchActive = true
-                cancelAllHolds()
-                pointerKeys.clear()
-                popupKey = null
-                invalidate()
+            MotionEvent.ACTION_DOWN -> {
+                multiTouchActive = false
+                functionRowPointerId = if (isOverFunctionRow(ev.getX(0), ev.getY(0))) ev.getPointerId(0) else -1
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> multiTouchActive = false
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (ev.pointerCount >= 2 && !multiTouchActive) {
+                    multiTouchActive = true
+                    // R6-3/6 — used to also do `pointerKeys.clear()` here, which
+                    // wiped out the FIRST finger's already-pressed key (e.g. "a")
+                    // the instant a second finger touched down anywhere, so even
+                    // that first key could never fire on its own later release.
+                    // keyboard.html has no equivalent wipe — a second touch
+                    // starting elsewhere never touches the first key element's own
+                    // in-flight state at all (assets/keyboard.html :14707-14709).
+                    // [cancelAllHolds] still runs (only one hold/long-press timer
+                    // is ever tracked at a time — see [armHolds] — so a second
+                    // key's own hold arm would immediately steal it regardless;
+                    // this only stops it from ALSO discarding the first key's
+                    // plain tap).
+                    cancelAllHolds()
+                    popupKey = null
+                    invalidate()
+                }
+                val pi = ev.actionIndex
+                val id = ev.getPointerId(pi)
+                val x = ev.getX(pi); val y = ev.getY(pi)
+                if (functionRowPointerId < 0 && isOverFunctionRow(x, y)) {
+                    functionRowPointerId = id
+                } else if (functionRowPointerId >= 0 && id != functionRowPointerId && !isOverFunctionRow(x, y)) {
+                    // R6-3/6 — Android's own ViewGroup touch-target algorithm,
+                    // once [functionRow] has legitimately claimed ONE pointer
+                    // (shift's own), silently reassigns any LATER pointer that
+                    // lands over NO child at all — the key-grid area included,
+                    // since it isn't a real child View — onto that SAME
+                    // existing target instead of this ViewGroup itself. That
+                    // pointer's ACTION_POINTER_DOWN/UP would then only ever
+                    // reach [NativeFunctionRow.onTouchEvent], which has no case
+                    // for either action and silently drops it — a "hold shift +
+                    // tap a letter" chord's letter never registers at all.
+                    // [onTouchEvent] is fed the untouched event directly here
+                    // instead of trusting `super.dispatchTouchEvent` to route
+                    // it there; harmless if Android ALSO (mis)delivers a copy
+                    // to [functionRow] afterward, since it ignores it.
+                    onTouchEvent(ev)
+                }
+            }
+            MotionEvent.ACTION_MOVE -> if (functionRowPointerId >= 0 && ev.pointerCount >= 2) {
+                // Same reasoning as the ACTION_POINTER_DOWN branch above, for
+                // every move sample thereafter: once [functionRow] owns a
+                // pointer, self never receives ANY further event through
+                // normal dispatch again for the rest of this gesture.
+                // [onTouchEvent]'s own per-pointer loop already ignores any id
+                // it doesn't track in [pointerKeys], so feeding it the whole
+                // event here is safe even though [functionRowPointerId]'s own
+                // pointer rides along in it.
+                onTouchEvent(ev)
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                val pi = ev.actionIndex
+                val id = ev.getPointerId(pi)
+                val x = ev.getX(pi); val y = ev.getY(pi)
+                if (functionRowPointerId >= 0 && id != functionRowPointerId && !isOverFunctionRow(x, y)) {
+                    onTouchEvent(ev)
+                }
+                if (id == functionRowPointerId) functionRowPointerId = -1
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                multiTouchActive = false
+                functionRowPointerId = -1
+            }
         }
         return super.dispatchTouchEvent(ev)
     }
+
+    /** R6-3/6 — see [dispatchTouchEvent]'s own doc: whether ([x],[y]) — in
+     *  this ViewGroup's local coordinate space, exactly what a raw
+     *  [MotionEvent]'s own getX/getY report — falls inside [functionRow]'s
+     *  current laid-out rect. `false` whenever the row is hidden (search
+     *  mode, landscape, etc. — see [functionRowVisibleForTest]), so the
+     *  workaround never engages against stale coordinates from a row that
+     *  isn't actually receiving touches. */
+    private fun isOverFunctionRow(x: Float, y: Float): Boolean =
+        functionRow.visibility == VISIBLE &&
+            x >= functionRow.left && x < functionRow.right &&
+            y >= functionRow.top && y < functionRow.bottom
 
     private fun dispatchGestureEvents(events: List<GestureEvent>) {
         for (e in events) when (e) {
@@ -3922,7 +4096,30 @@ class NativeKeyboardView @JvmOverloads constructor(
                 val id = event.getPointerId(pi)
                 val xd = toDesignX(event.getX(pi)); val yd = toDesignY(event.getY(pi))
                 if (inLeftRail(xd) || inRightRail(xd)) { onRailDown(id); return true }
-                if (multiTouchActive) return true
+                // R6-3/6 — a second (or third) finger used to be dropped
+                // outright here ("if (multiTouchActive) return true" with
+                // NOTHING else run for it), so its key never went into
+                // [pointerKeys] and its own ACTION_UP/POINTER_UP later found
+                // nothing to fire — chorded typing and "hold shift + tap a
+                // letter" were both silently broken. keyboard.html has no such
+                // gate: every key div tracks its OWN touch identifier
+                // independently (attachKeyTouch's per-element closures), so a
+                // second finger's key element presses and releases exactly
+                // like the first one's — only the STRIP/ribbon and glide-arm
+                // ([onKeyDown]/[armGlideFromGapDown]'s own `!multiTouchActive`
+                // checks, left untouched) stay single-pointer, matching the
+                // `kb` container's own 2+-finger gesture flag (which sets
+                // `multi` without ever cancelling the key element's already
+                // in-flight touchstart — assets/keyboard.html :14707-14709).
+                if (multiTouchActive) {
+                    if (yd < geometry.suggH) return true
+                    val ki2 = keyAt(xd, yd)
+                    if (ki2 < 0) return true
+                    pointerKeys.put(id, ki2)
+                    onKeyDown(keys[ki2], id, xd, yd)
+                    invalidate()
+                    return true
+                }
                 // round-5/item1 — the two query-mode bands are checked before
                 // anything else on the board: the query strip owns the ribbon
                 // outright (so no candidate/number/Define hit-test may run
@@ -3997,7 +4194,19 @@ class NativeKeyboardView @JvmOverloads constructor(
                     if (cur < 0) continue
                     val xd = toDesignX(event.getX(pi)); val yd = toDesignY(event.getY(pi))
                     val ki = keyAt(xd, yd)
-                    if (ki != cur) {
+                    // R5-12 fix — the space pointer must NEVER be retargeted here:
+                    // a pull travels well past the space key's own narrow rect by
+                    // design (±0.45*capW / ±1.05*capH), so without this guard it
+                    // routinely drifted onto a neighbouring key mid-drag, silently
+                    // reassigning pointerKeys[id] to that neighbour (arming ITS
+                    // popup/long-press — the stray glyph box the R5-12 screenshots
+                    // actually showed) and, at ACTION_UP below, dispatching to that
+                    // neighbour's fireKey instead of SPACE's — so the pull's own
+                    // comma/period/lang-toggle/vernacular-pause action silently
+                    // never fired. [SpacebarPullDetector] only ever needs the true
+                    // down/up points (its own class doc), so pinning pointerKeys to
+                    // the space slot for the whole gesture loses nothing.
+                    if (id != spacePointerId && ki != cur) {
                         // Slid off: cancel anything that key had armed, and adopt
                         // the new one so sliding between letters still types.
                         cancelHolds(id)
@@ -4008,9 +4217,11 @@ class NativeKeyboardView @JvmOverloads constructor(
                     // The space cap's visual slide-reveal tracks every move of ITS
                     // OWN pointer regardless of which key the coordinates now hit —
                     // attachSpaceSlide's `move()` does the same (see [SpaceBarFx]'s
-                    // class doc): the gesture's OUTCOME is still decided at release
-                    // by [SpacebarPullDetector] against the original down-point,
-                    // this only drives the live visual.
+                    // class doc). ACTION_UP below dispatches from pointerKeys[id],
+                    // which the guard above now keeps pinned to the space slot for
+                    // this pointer's whole gesture, so the OUTCOME really is decided
+                    // there by [SpacebarPullDetector] against the original down-point
+                    // as intended — this block only drives the live visual.
                     if (id == spacePointerId) {
                         val dx = xd - spaceStartX; val dy = yd - spaceStartY
                         spaceBarFx.onDrag(dx, dy, spaceWellGlyph(dx, dy), SpaceBarFxMath.isArmed(dx, dy))
@@ -4323,7 +4534,7 @@ class NativeKeyboardView @JvmOverloads constructor(
             if (glideAltAt(xd, yd) == idx) {
                 glideAltOrder.getOrNull(idx)?.let { word ->
                     listener?.onGlideAlternativeTap(word)
-                    if (shiftState == SHIFT_ON) { shiftState = SHIFT_OFF; syncFunctionRowState() }
+                    spendOneShotShift()
                 }
             }
             invalidate()
@@ -4908,7 +5119,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         // ANY character this produces" note, just above its own identical
         // line) — a glide bypasses [commit] entirely, so without this the
         // NEXT typed letter would come out capitalised.
-        if (shiftState == SHIFT_ON) { shiftState = SHIFT_OFF; syncFunctionRowState() }
+        spendOneShotShift()
         return true
     }
 
@@ -4940,6 +5151,85 @@ class NativeKeyboardView @JvmOverloads constructor(
         invalidate()
     }
 
+    /**
+     * R6-3/6 — a real finger going down on the shift key: keyboard.html's
+     * shiftBtn `down` handler (assets/keyboard.html ~10416-10420). Fired from
+     * [functionRowListener]'s `onTokenDown("shift")`, itself wired from
+     * [NativeFunctionRow]'s own ACTION_DOWN — NOT through [handleFunctionToken]/
+     * [tapShift], which stays the plain-tap fallback for callers that only
+     * ever see a resolved tap token (existing tests included).
+     *
+     * A double-tap within [dblTapMs] locks caps immediately, exactly like
+     * [tapShift]'s own double-tap branch. Otherwise shift turns ON right away
+     * if it wasn't already — so a SECOND finger's very next letter is
+     * capitalised without waiting for this finger to lift — and [shiftHeld]
+     * latches on for the duration, which is what keeps EVERY letter typed
+     * during the hold capitalised (see [spendOneShotShift]'s `!shiftHeld`
+     * guard).
+     */
+    private fun shiftDown() {
+        val now = System.currentTimeMillis()
+        if (shiftState != SHIFT_LOCKED && now - lastShiftTapMs < dblTapMs) {
+            lastShiftTapMs = 0L
+            shiftState = SHIFT_LOCKED
+            shiftHeld = true
+            syncFunctionRowState()
+            invalidate()
+            return
+        }
+        lastShiftTapMs = now
+        shiftDownWasOn = shiftState != SHIFT_OFF
+        shiftHeld = true
+        shiftUsedDuringHold = false
+        if (shiftState == SHIFT_OFF) {
+            shiftState = SHIFT_ON
+            syncFunctionRowState()
+            invalidate()
+        }
+    }
+
+    /**
+     * The release half of [shiftDown] — keyboard.html's shiftBtn `up` handler
+     * (~10419-10430). Caps-lock (armed by a double-tap in [shiftDown]) latches
+     * on regardless of how this release looks. Otherwise: tapping shift again
+     * while it was already on, then releasing quickly, cancels the pending
+     * one-shot (toggles off); any REAL hold — whether or not it typed a
+     * letter — ends here too, via [shiftUsedDuringHold] (set by [commit] for
+     * any character produced while [shiftHeld] was true, so a hold that types
+     * fast enough to still look "quick" still ends on release).
+     */
+    private fun shiftUp() {
+        shiftHeld = false
+        if (shiftState == SHIFT_LOCKED) return
+        val quick = System.currentTimeMillis() - lastShiftTapMs < 280L
+        if (shiftDownWasOn && quick) {
+            shiftState = SHIFT_OFF
+            syncFunctionRowState()
+            invalidate()
+            return
+        }
+        if (!quick || shiftUsedDuringHold) {
+            shiftState = SHIFT_OFF
+            syncFunctionRowState()
+            invalidate()
+        }
+    }
+
+    /** Every character this view produces spends a pending one-shot
+     *  [SHIFT_ON] — but NOT while the shift finger is still physically down
+     *  ([shiftHeld]): keyboard.html's own guard is
+     *  `if(shiftOn&&!capsLock&&!shiftHeld) setShift(false)`, run only after
+     *  unconditionally marking `shiftUsed=true`. [SHIFT_LOCKED] is never
+     *  touched here, matching keyboard.html's own `!capsLock` half of that
+     *  same guard. */
+    private fun spendOneShotShift() {
+        if (shiftHeld) shiftUsedDuringHold = true
+        if (shiftState == SHIFT_ON && !shiftHeld) {
+            shiftState = SHIFT_OFF
+            syncFunctionRowState()
+        }
+    }
+
     /** Emit one character and keep the word/auto-cap bookkeeping honest. */
     private fun commit(ch: String, breaksWord: Boolean, digit: Boolean = false) {
         // round-5/item1 — THE ONE INTERCEPT that makes query mode work, and
@@ -4961,7 +5251,7 @@ class NativeKeyboardView @JvmOverloads constructor(
             // otherwise the whole rest of the query would come out capitalised
             // after one shift tap, which is not what shift means anywhere else
             // on this board.
-            if (shiftState == SHIFT_ON) { shiftState = SHIFT_OFF; syncFunctionRowState() }
+            spendOneShotShift()
             return
         }
         // keyboard.html calls fixLoneI() BEFORE committing the char that closes
@@ -4990,7 +5280,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         // A one-shot shift is spent by ANY character this produces — including
         // one a long press produced, which is why this lives here and not in
         // fireKey's tap path.
-        if (shiftState == SHIFT_ON) { shiftState = SHIFT_OFF; syncFunctionRowState() }
+        spendOneShotShift()
         tail = (tail + ch).takeLast(TAIL_MAX)
         // autospacecomma-not-ported — keyboard.html's autoSpaceComma
         // (:9088-9092), called right after the comma itself commits (the
@@ -5054,6 +5344,16 @@ class NativeKeyboardView @JvmOverloads constructor(
             listener?.onPrefixChanged(prefix)
         }
         if (tail.isNotEmpty()) tail = tail.dropLast(1)
+        // bug(5) — keyboard.html's own doDeleteBack (9308-9314) re-arms
+        // auto-cap right after every ordinary backspace ("after deleting
+        // back to a sentence start / empty field, the next letter should
+        // capitalise again"); this call site never did, so the tail mirror
+        // shrank back to "" (or to right after a ". ") with [shiftState]
+        // left wherever it was — SHIFT_OFF after the first typed letter —
+        // and the next character committed lowercase. autoCapFromTail()
+        // already no-ops under SHIFT_LOCKED, matching the JS's own
+        // `if(!shiftOn) setShift(true)` (never touches caps-lock).
+        autoCapFromTail()
     }
 
     /**
@@ -5323,6 +5623,13 @@ class NativeKeyboardView @JvmOverloads constructor(
     private val functionRowListener = object : NativeFunctionRowListener {
         override fun onToken(token: String) = handleFunctionToken(token)
         override fun onTokenLongPress(token: String) = handleFunctionTokenLongPress(token)
+        // R6-3/6 — shift owns its OWN press logic (mirrors QUICK_PULL_TOKENS'
+        // own exception in [NativeFunctionRow]): [shiftDown]/[shiftUp] fire
+        // from the real finger going down/up on the tile, entirely separate
+        // from the plain-tap [onToken] dispatch above (which [NativeFunctionRow]
+        // skips for "shift" so the two paths never both fire for one press).
+        override fun onTokenDown(token: String) { if (token == "shift") shiftDown() }
+        override fun onTokenUp(token: String) { if (token == "shift") shiftUp() }
 
         override fun onTokenPullEngaged(token: String): List<String> {
             when (token) {

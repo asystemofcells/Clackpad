@@ -8,6 +8,10 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
 import android.view.View
 import kotlin.math.max
 import kotlin.math.min
@@ -32,10 +36,46 @@ import kotlin.math.min
  * glow/deep wash, and plain `fx-fog` uses the colourway's own
  * `--qg-glow`/`--qg-deep`/`--qg-ink` — all four resolved once in [setSkin],
  * never re-read per frame.
+ *
+ * R5-15 ("quick-select shows a box behind emojis/symbols — remove it"):
+ * keyboard.html's `.cpqg-pill.big` (CSS ~2232) keeps the SAME filled pill as
+ * every other pull, only bumping `.cpqg-text`'s font-size — so the emoji/
+ * sym/punct glyph sits on a solid `.cpqg-pill` box there too. That's a
+ * deliberate deviation FROM keyboard.html, not a porting gap: [onDraw] skips
+ * the pill fill whenever [bigText] is set (emoji/sym/punct — see [setState]'s
+ * own doc), leaving a bare glyph over the veil, while the clip/hand text pill
+ * (`bigText=false`) keeps its box unchanged, matching `.cpqg-pill` faithfully.
+ *
+ * R6-7 (long clipboard content): the clip/hand pill's label used a single
+ * `drawText`, which just ran text off the pill for a long clip. [onDraw] now
+ * lays that label out with a [StaticLayout] — wrapped to `MAX_LABEL_WIDTH_PCT`
+ * of the board width, capped at [MAX_LABEL_LINES] lines with a trailing
+ * ellipsis, and the source string is hard-truncated to [MAX_LABEL_CHARS]
+ * before layout so an enormous paste can't grow the layout pass unbounded.
+ * The emoji/sym/punct glyph is always one short codepoint, so it keeps the
+ * plain single-line `drawText` path untouched.
  */
 class NativeQuickPullOverlay @JvmOverloads constructor(
     context: Context
 ) : View(context) {
+
+    companion object {
+        /** R6-7 — hard cap on the clip/hand label's SOURCE length, applied
+         *  before layout so a huge paste can't make [StaticLayout] itself do
+         *  unbounded work; the ellipsis below almost always fires first. */
+        private const val MAX_LABEL_CHARS = 140
+        private const val MAX_LABEL_LINES = 3
+        /** Wrap ceiling for the clip/hand label, as a fraction of this
+         *  overlay's own width (i.e. the board width). keyboard.html's own
+         *  `.cpqg-text{-webkit-line-clamp:2;overflow-wrap:anywhere}` (CSS
+         *  ~2214-2216) already wraps/clamps a long clip, at its `.cpqg-pill`
+         *  width cap of 78% — R6-7 asks natively for a slightly larger cap
+         *  (80%) and one more line (3, below) plus a hard char cap on the
+         *  source string, which keyboard.html doesn't need (a DOM node has
+         *  no equivalent unbounded-layout cost), so this is a deliberate,
+         *  requested native-only widening rather than a keyboard.html port. */
+        private const val MAX_LABEL_WIDTH_PCT = 0.80f
+    }
 
     private val d = resources.displayMetrics.density
     private fun dp(v: Float) = v * d
@@ -119,6 +159,14 @@ class NativeQuickPullOverlay @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
     }
+    // R6-7 — the clip/hand pill's label, laid out with StaticLayout so a long
+    // clip wraps/truncates (see [onDraw]). Deliberately left at Align.LEFT
+    // (the default): StaticLayout does its own per-line centering via
+    // Layout.Alignment.ALIGN_CENTER, and combining that with a Paint whose
+    // own textAlign is CENTER double-centers/misplaces the glyphs.
+    private val clipTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+    }
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val counterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -128,6 +176,29 @@ class NativeQuickPullOverlay @JvmOverloads constructor(
 
     private fun withAlpha(color: Int, a: Float): Int =
         Color.argb((a * 255f).toInt().coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
+
+    /**
+     * R6-7 — the clip/hand pill label's wrap/truncate/ellipsize pass, pulled
+     * out of [onDraw] so it's independently testable (same reasoning as
+     * [QuickPullMath]'s pure functions): hard-truncates [text] to
+     * [MAX_LABEL_CHARS] then lays it out at [maxWidthPx], centred, capped at
+     * [MAX_LABEL_LINES] lines with a trailing ellipsis.
+     */
+    private fun buildClipLayout(text: String, maxWidthPx: Int): StaticLayout {
+        clipTextPaint.textSize = dp(15f)
+        val truncated = if (text.length > MAX_LABEL_CHARS) text.take(MAX_LABEL_CHARS) else text
+        return StaticLayout.Builder.obtain(truncated, 0, truncated.length, clipTextPaint, maxWidthPx)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setMaxLines(MAX_LABEL_LINES)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .setIncludePad(false)
+            .build()
+    }
+
+    /** Test-only window onto [buildClipLayout] — lets a test assert
+     *  line-count/width bounds directly instead of sampling rendered pixels. */
+    internal fun buildClipLayoutForTest(text: String, maxWidthPx: Int): StaticLayout =
+        buildClipLayout(text, maxWidthPx)
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
@@ -153,24 +224,44 @@ class NativeQuickPullOverlay @JvmOverloads constructor(
 
         // .cpqg-pill (margin-top:96px, padding:26px 46px, radius:44px).
         val textColor = if (dim) withAlpha(qgInk, 0.55f) else qgInk
-        textPaint.color = textColor
-        // .cpqg-pill.big .cpqg-text{font-size:78px} vs the plain .cpqg-text's
-        // 34px — a 78/34 ratio applied to this view's own base size.
-        textPaint.textSize = if (bigText) dp(15f) * (78f / 34f) else dp(15f)
-        val textW = min(w * 0.78f - dp(46f) * 2, textPaint.measureText(itemLabel))
-        val pillW = min(w * 0.78f, textW + dp(46f) * 2).coerceAtLeast(dp(80f))
         val pillTop = dp(48f)
-        val pillH = dp(26f) * 2 + textPaint.textSize * 1.3f
         val pillCx = w / 2f
-        val pillRect = RectF(pillCx - pillW / 2f, pillTop, pillCx + pillW / 2f, pillTop + pillH)
-        pillPaint.color = withAlpha(qgGlow, 0.95f)
-        canvas.drawRoundRect(pillRect, dp(22f), dp(22f), pillPaint)
-        val fm = textPaint.fontMetrics
-        canvas.drawText(
-            itemLabel, pillCx,
-            pillRect.centerY() - (fm.ascent + fm.descent) / 2f,
-            textPaint,
-        )
+        val pillRect: RectF
+
+        if (bigText) {
+            // Emoji/sym/punct glyph — .cpqg-pill.big .cpqg-text{font-size:78px}
+            // vs the plain .cpqg-text's 34px (a 78/34 ratio on this view's own
+            // base size). R5-15: bare glyph, no pill fill behind it — see the
+            // class doc for why this deliberately departs from keyboard.html.
+            textPaint.color = textColor
+            textPaint.textSize = dp(15f) * (78f / 34f)
+            val textW = min(w * 0.78f - dp(46f) * 2, textPaint.measureText(itemLabel))
+            val pillW = min(w * 0.78f, textW + dp(46f) * 2).coerceAtLeast(dp(80f))
+            val pillH = dp(26f) * 2 + textPaint.textSize * 1.3f
+            pillRect = RectF(pillCx - pillW / 2f, pillTop, pillCx + pillW / 2f, pillTop + pillH)
+            val fm = textPaint.fontMetrics
+            canvas.drawText(
+                itemLabel, pillCx,
+                pillRect.centerY() - (fm.ascent + fm.descent) / 2f,
+                textPaint,
+            )
+        } else {
+            // Clip/hand text — R6-7: wrap instead of overflowing, cap lines
+            // and hard-truncate the source so a huge paste stays bounded.
+            clipTextPaint.color = textColor
+            val maxTextW = (w * MAX_LABEL_WIDTH_PCT - dp(46f) * 2).toInt().coerceAtLeast(dp(40f).toInt())
+            val layout = buildClipLayout(itemLabel, maxTextW)
+            val actualTextW = (0 until layout.lineCount).maxOf { layout.getLineWidth(it) }
+            val pillW = min(w * MAX_LABEL_WIDTH_PCT, actualTextW + dp(46f) * 2).coerceAtLeast(dp(80f))
+            val pillH = dp(26f) * 2 + layout.height.toFloat()
+            pillRect = RectF(pillCx - pillW / 2f, pillTop, pillCx + pillW / 2f, pillTop + pillH)
+            pillPaint.color = withAlpha(qgGlow, 0.95f)
+            canvas.drawRoundRect(pillRect, dp(22f), dp(22f), pillPaint)
+            canvas.save()
+            canvas.translate(pillCx - layout.width / 2f, pillRect.centerY() - layout.height / 2f)
+            layout.draw(canvas)
+            canvas.restore()
+        }
 
         var y = pillRect.bottom + dp(24f)
         if (counterText.isNotEmpty()) {

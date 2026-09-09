@@ -43,6 +43,13 @@ data class JoystickSkin(
     val accent: Int,
     /** `--chev-rest` — the chevron's undeflected/inactive colour. */
     val chevRest: Int,
+    /** round6 item2 — the innermost ring's own SECOND, off-centre
+     *  radial-gradient layer (`.js-reactor .well`'s bottom-lit warm glow,
+     *  `radial-gradient(62% 64% at 50% 96%, rgba(255,248,236,.95)…)`), null
+     *  for every skin whose ring(s) are a single centred gradient. This is
+     *  the one thing [NativeJoystick]'s generic per-ring 3-stop model can't
+     *  express on its own — see that class's own doc. */
+    val wellGlow: Int? = null,
 )
 
 object JoystickSkins {
@@ -72,7 +79,10 @@ object JoystickSkins {
     )
 
     /** `.js-reactor` (~2611-2621): dark gunmetal zone, a warm dark "well"
-     *  ring (~2615, 126÷160), gunmetal nub, warm amber-glow accent. */
+     *  ring (~2615, 126÷160) with its own bottom-lit `rgba(255,248,236,.95)`
+     *  glow ([wellGlow] — round6 item2, this skin's single most recognisable
+     *  feature and the biggest gap in the old flat-ring render), gunmetal
+     *  nub, warm amber-glow accent. */
     val REACTOR = JoystickSkin(
         "reactor",
         zoneHi = c("#33363f"), zoneMid = c("#2a2d36"), zoneLo = c("#191c24"),
@@ -80,6 +90,7 @@ object JoystickSkins {
         nubHi = c("#4b4e58"), nubMid = c("#33363f"), nubLo = c("#14161b"),
         nubRatio = 70f / 160f,
         accent = c("#f2c463"), chevRest = c("#9c7f3e"),
+        wellGlow = c("#fff8ec"),
     )
 
     /** `.js-analog` (~2623-2635) — the DEFAULT (`joy_style`'s own fallback):

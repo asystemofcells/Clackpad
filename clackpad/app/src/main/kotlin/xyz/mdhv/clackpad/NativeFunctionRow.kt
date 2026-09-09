@@ -2,6 +2,8 @@ package xyz.mdhv.clackpad
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -10,6 +12,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
+import android.util.LruCache
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -33,6 +36,21 @@ fun interface NativeFunctionRowListener {
      *  about taps, and so this addition can't break any host or test that
      *  already implements the interface. */
     fun onTokenLongPress(token: String) {}
+
+    /** R6-3/6 — a real finger just went down on this tile (ACTION_DOWN, or
+     *  the pointer's own ACTION_POINTER_DOWN if it's a later finger — see
+     *  [NativeFunctionRow.onTouchEvent]). Fired for every tile, not just
+     *  shift, but only shift's own [NativeKeyboardView] wiring does anything
+     *  with it today — see that class's `functionRowListener`. Default-
+     *  bodied for the same SAM/back-compat reason as [onTokenLongPress]. */
+    fun onTokenDown(token: String) {}
+
+    /** The matching release for [onTokenDown] — fired on ACTION_UP or
+     *  ACTION_CANCEL for whichever tile [onTokenDown] most recently fired for,
+     *  REGARDLESS of whether the release also resolves into a tap ([onToken]),
+     *  a long-press, or a swipe: shift needs to know the finger left the key
+     *  even when nothing else about the gesture "counts". */
+    fun onTokenUp(token: String) {}
 
     // ── item4 — Quick-pull (keyboard.html's attachQuickPull, ~11189-11297):
     // hold a token in [NativeFunctionRow.QUICK_PULL_TOKENS] and pull DOWN
@@ -317,6 +335,14 @@ class NativeFunctionRow(
     private val sepPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val iconCache = HashMap<Int, Drawable?>()
 
+    // R5-13 — see [haloBitmap]'s own doc: the baked bloom-halo bitmaps behind
+    // an armed `.fi` icon, keyed by "$resId:$sizePx:$accentColor". Evicted on
+    // [setSkin] (accent can change) and [setGeometry] (scale changes sizePx),
+    // same invalidation pattern KeycapPainter.setTheme/setScale use for their
+    // own bitmap caches.
+    private val haloCache = LruCache<String, Bitmap>(8)
+    private val haloBlitPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
     // ── touch ────────────────────────────────────────────────────────────
     private var trackingPointerId = -1
     private var downX = 0f
@@ -390,6 +416,7 @@ class NativeFunctionRow(
         this.accent = accent
         this.iconGlow = iconGlow
         this.keyStyle = keyStyle
+        haloCache.evictAll() // R5-13 — cache key includes accent; a skin swap can change it
         invalidate()
     }
 
@@ -405,6 +432,7 @@ class NativeFunctionRow(
         geomKeyW = keyW
         geomFuncH = funcH
         this.scale = scale
+        haloCache.evictAll() // R5-13 — cache key includes sizePx (== ICON_SIZE*scale)
         requestLayout()
         invalidate()
     }
@@ -582,6 +610,14 @@ class NativeFunctionRow(
         val color = dim(colorFor(vs, isFkey), dropDim)
         val icon = ICON_RES[tile.token]
         if (icon != null) {
+            // R5-13 (item 13: "shift key glow still not visible") — keyboard.html's
+            // `html.icon-glow .cpfstrip .fi.active{filter:drop-shadow(...)}` (340-341)
+            // is a real bloom HALO, not the flat white/accent recolour [colorFor]
+            // alone produces (see colorFor's own "still does not match" doc). A
+            // blanket rule for ANY `.fi` icon at vs==1 (armed) — covers shift AND
+            // hand, not shift-specifically — see [drawIconHalo]'s own doc for why
+            // vs==2 (caps-locked) intentionally gets no halo here.
+            if (vs == 1 && iconGlow) drawIconHalo(canvas, icon, r.centerX(), r.centerY(), ICON_SIZE * scale, accent)
             drawIcon(canvas, icon, r.centerX(), r.centerY(), ICON_SIZE * scale, if (tile.token == "alt" && state.altLocked) Color.WHITE else color)
             return
         }
@@ -626,6 +662,79 @@ class NativeFunctionRow(
         dw.setTint(color)
         dw.setBounds((cx - half).toInt(), (cy - half).toInt(), (cx + half).toInt(), (cy + half).toInt())
         dw.draw(canvas)
+    }
+
+    /**
+     * R5-13 — the armed-icon bloom halo keyboard.html's `html.icon-glow
+     * .cpfstrip .fi.active{filter:drop-shadow(0 0 6px #fff) drop-shadow(0 0
+     * 14px var(--v)) drop-shadow(0 0 26px var(--v))}` (keyboard.html 340-341)
+     * actually paints, versus [colorFor]'s flat white/accent recolour alone
+     * (a ~9% RGB channel change on #cfcfcf -> #ffffff — essentially
+     * imperceptible, which is exactly why the user still couldn't see it).
+     *
+     * [Drawable.draw] never looks at [Paint.setShadowLayer] (that only
+     * affects `drawText`), and [Paint.setMaskFilter] has NO effect on
+     * [Canvas.drawBitmap] at all, on ANY canvas (a separate, better-known
+     * Skia limitation than the hardware-acceleration one [KeycapPainter]'s
+     * own `capBitmap` doc describes: MaskFilter only rasterises for drawn
+     * PRIMITIVES — paths/text/rects/ovals — never a blitted bitmap, software
+     * canvas or not). [Bitmap.extractAlpha] is the correct primitive here:
+     * it re-derives a bitmap's alpha channel as a fresh mask and DOES apply
+     * the given [Paint]'s own maskFilter to that mask (returning a new,
+     * blur-padded, alpha-only bitmap) — the standard Android idiom for "a
+     * blurred colored shadow behind a bitmap", same category of workaround
+     * as [KeycapPainter]'s own bake-to-bitmap cache for its cap-shape blurs.
+     * Drawing that alpha-only result via `canvas.drawBitmap(..., paint)`
+     * then fills it with `paint.color`, exactly like any other alpha mask
+     * (a text glyph, say).
+     *
+     * Two extractAlpha passes approximate CSS's three stacked drop-shadows —
+     * a wide pass tinted [accentColor] (standing in for the 14px+26px violet
+     * layers) then a narrower pass in white (the 6px white layer), composited
+     * onto one cached bitmap — the same "draw twice, wide-then-narrow" idiom
+     * [KeycapPainter]'s own "glow" glyph effect already uses for text
+     * shadows. Both passes are drawn BEHIND the real (unblurred) icon
+     * [drawIcon] draws right after, exactly like a CSS drop-shadow sits
+     * behind its un-blurred source element.
+     */
+    private fun haloBitmap(resId: Int, sizePx: Float, accentColor: Int): Bitmap? {
+        val key = "$resId:${sizePx.toInt()}:$accentColor"
+        haloCache.get(key)?.let { return it }
+        val dw = iconCache.getOrPut(resId) { ContextCompat.getDrawable(context, resId) } ?: return null
+        val iconSize = sizePx.toInt().coerceAtLeast(1)
+        val silhouette = Bitmap.createBitmap(iconSize, iconSize, Bitmap.Config.ARGB_8888)
+        dw.setTint(Color.WHITE)
+        dw.setBounds(0, 0, iconSize, iconSize)
+        dw.draw(Canvas(silhouette))
+
+        val widePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        widePaint.maskFilter = BlurMaskFilter((20f * scale).coerceAtLeast(0.5f), BlurMaskFilter.Blur.NORMAL) // ~14+26px CSS layers, combined
+        val wideAlpha = silhouette.extractAlpha(widePaint, null)
+        val narrowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        narrowPaint.maskFilter = BlurMaskFilter((7f * scale).coerceAtLeast(0.5f), BlurMaskFilter.Blur.NORMAL) // ~6px CSS white layer
+        val narrowAlpha = silhouette.extractAlpha(narrowPaint, null)
+
+        // extractAlpha pads its own result by however much the blur needs
+        // (undocumented exact formula) -- rather than trust that padding is
+        // symmetric via its offsetXY out-param, just size the cache bitmap to
+        // the largest of the two results and centre both on it directly: the
+        // source silhouette fills its own square edge-to-edge (setBounds(0,0,
+        // iconSize,iconSize)), so its blurred alpha stays centred too.
+        val size = maxOf(wideAlpha.width, wideAlpha.height, narrowAlpha.width, narrowAlpha.height)
+        val halo = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val hc = Canvas(halo)
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        fillPaint.color = accentColor
+        hc.drawBitmap(wideAlpha, (size - wideAlpha.width) / 2f, (size - wideAlpha.height) / 2f, fillPaint)
+        fillPaint.color = Color.WHITE
+        hc.drawBitmap(narrowAlpha, (size - narrowAlpha.width) / 2f, (size - narrowAlpha.height) / 2f, fillPaint)
+        haloCache.put(key, halo)
+        return halo
+    }
+
+    private fun drawIconHalo(canvas: Canvas, resId: Int, cx: Float, cy: Float, sizePx: Float, accentColor: Int) {
+        val halo = haloBitmap(resId, sizePx, accentColor) ?: return
+        canvas.drawBitmap(halo, cx - halo.width / 2f, cy - halo.height / 2f, haloBlitPaint)
     }
 
     /** Before the host wires a real trackpad view in — or with the trackpad
@@ -688,7 +797,10 @@ class NativeFunctionRow(
                 pullEngaged = false
                 pullIdx = QuickPullMath.IDX_EMPTY
                 handler.removeCallbacks(longPressRunnable)
-                if (downTile >= 0) handler.postDelayed(longPressRunnable, longPressMs.toLong())
+                if (downTile >= 0) {
+                    handler.postDelayed(longPressRunnable, longPressMs.toLong())
+                    listener?.onTokenDown(tiles[downTile].token)
+                }
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
@@ -741,6 +853,13 @@ class NativeFunctionRow(
             }
             MotionEvent.ACTION_UP -> {
                 handler.removeCallbacks(longPressRunnable)
+                // R6-3/6 — fired unconditionally for whichever tile [onTokenDown]
+                // most recently fired for, BEFORE any of the tap/swipe/pull
+                // branches below decide what this release "means": shift needs
+                // to know its finger left the key even on a pull-engaged or
+                // long-pressed release, which the tap-only [onToken] below
+                // would otherwise never report for.
+                downTile.takeIf { it in tiles.indices }?.let { listener?.onTokenUp(tiles[it].token) }
                 if (pullEngaged) {
                     val token = pullToken
                     val committable = pullIdx >= 0 &&
@@ -766,11 +885,19 @@ class NativeFunctionRow(
                     onRowSwipe?.invoke(if (dx > 0) "right" else "left")
                 } else if (abs(dx) < slop && abs(dy) < slop) {
                     val ti = tileAt(x, y)
-                    if (ti >= 0 && ti == downTile) listener?.onToken(tiles[ti].token)
+                    // "shift" keeps its own press logic (onTokenDown/onTokenUp,
+                    // just above) — same exception QUICK_PULL_TOKENS already
+                    // gets a few lines up — so a plain tap never ALSO fires the
+                    // toggle [NativeKeyboardView.handleFunctionToken] would run.
+                    if (ti >= 0 && ti == downTile && tiles[ti].token != "shift") listener?.onToken(tiles[ti].token)
                 }
                 reset()
             }
             MotionEvent.ACTION_CANCEL -> {
+                // Same "the finger left the key" notification as ACTION_UP
+                // above — a parent intercepting this gesture must not leave
+                // shift latched on forever.
+                downTile.takeIf { it in tiles.indices }?.let { listener?.onTokenUp(tiles[it].token) }
                 if (pullEngaged) pullToken?.let { listener?.onTokenPullCancel(it) }
                 reset()
             }

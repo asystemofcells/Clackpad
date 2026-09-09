@@ -165,6 +165,16 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         return ColorMatrixColorFilter(m)
     }
 
+    /** R5-14 — exposes [brightnessFilter] to [NativeKeyboardView] for its own
+     *  ctrl-armed combo-letter highlight: keyboard.html's `.cpk.letterkey
+     *  .ctrlhi{filter:brightness(1.22)}` (assets/keyboard.html:1344) for
+     *  combo letters, plus a new (non-keyboard.html) dim for every OTHER
+     *  letter while ctrl is armed -- see NativeKeyboardView.drawKey's own
+     *  doc for the full ctrlhi design. A thin wrapper rather than widening
+     *  [brightnessFilter] itself to `internal`, so this file's own call
+     *  sites keep resolving the private overload unambiguously. */
+    internal fun brightnessFilterForCtrl(factor: Float): ColorMatrixColorFilter = brightnessFilter(factor)
+
     /** `html.kl-modtint .cpk:not(.letterkey):not(.cpspace){filter:brightness(1.1) contrast(1.08)}` (647). */
     private val modTintFilter: ColorMatrixColorFilter by lazy {
         // CSS filters compose left-to-right: brightness(1.1) then contrast(1.08) with a
@@ -225,6 +235,12 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         // (landscape, tests) keeps compiling untouched; those effects simply
         // render at their t=0 frame wherever nowMs is never threaded through.
         nowMs: Long = 0L,
+        // R5-14 — true for a LETTER key that is one of ctrl's combo letters
+        // while ctrl is armed (NativeKeyboardView's own ctrlComboLetters
+        // check); see [drawStandardLegend]'s doc for the CSS this ports
+        // (`.ctrlhi`). Defaulted so every pre-existing call site (landscape,
+        // tests, every non-letter key) keeps compiling untouched.
+        ctrlHi: Boolean = false,
     ) {
         val style = effectiveStyle(kind)
         val w = r.width()
@@ -268,7 +284,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             glyphLayerPaint.colorFilter = brightnessFilter(elementDim(style, kind))
             canvas.saveLayer(-p, -p, w + p, h + p, glyphLayerPaint)
         } else -1
-        drawGlyphOrIcon(canvas, style, kind, w, h, right, col, legend, alt, iconRes, pressed, shiftLegendOn, nowMs)
+        drawGlyphOrIcon(canvas, style, kind, w, h, right, col, legend, alt, iconRes, pressed, shiftLegendOn, nowMs, ctrlHi)
         if (glyphLayer >= 0) canvas.restoreToCount(glyphLayer)
         if (layer >= 0) canvas.restoreToCount(layer)
         canvas.restore()
@@ -1318,7 +1334,7 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
     private fun drawGlyphOrIcon(
         canvas: Canvas, style: String, kind: CapKind, w: Float, h: Float, right: Boolean, col: Int?,
         legend: String?, alt: String?, iconRes: Int?, pressed: Boolean, @Suppress("UNUSED_PARAMETER") shiftLegendOn: Boolean,
-        nowMs: Long,
+        nowMs: Long, ctrlHi: Boolean = false,
     ) {
         val blank = theme.legendStyle == "blank"
         val braille = theme.legendStyle == "braille"
@@ -1362,13 +1378,31 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
             "candy" -> drawCandyLegend(canvas, w, h, displayLegend, alt, kind, braille, stealth)
             "jelly" -> drawJellyLegend(canvas, w, h, displayLegend, alt, col, kind, braille, stealth)
             "stone" -> drawStoneLegend(canvas, w, h, displayLegend, alt, right, pressed)
-            else -> drawStandardLegend(canvas, style, kind, w, h, right, displayLegend, alt, braille, stealth, nowMs)
+            // R5-14 — ctrlHi only ever reaches this branch: NativeKeyboardView
+            // only ever sets it true for CapKind.LETTER, and candy/jelly/stone
+            // route through their own drawXLegend above regardless of kind,
+            // so threading it further than here would be a no-op anyway (see
+            // this class's own doc on candy/jelly/stone owning their legend
+            // colour outright).
+            else -> drawStandardLegend(canvas, style, kind, w, h, right, displayLegend, alt, braille, stealth, nowMs, ctrlHi)
         }
     }
 
+    /**
+     * R5-14 (item 14: "Ctrl should highlight combo keys") — [ctrlHi] ports
+     * keyboard.html's `.cpk.letterkey.ctrlhi span{color:var(--v)!important;
+     * text-shadow:0 0 18px var(--vs),0 0 5px var(--vs)}` (assets/keyboard.html
+     * 1345-1346, `--vs` = the accent at ~0.22 alpha) — the LEGEND-colour half
+     * of `.ctrlhi`; the sibling whole-key `filter:brightness(1.22)` (1344)
+     * is applied by the CALLER via `draw()`'s existing [extraColorFilter]
+     * saveLayer (NativeKeyboardView.drawKey), not here, since that filter
+     * already wraps cap art + legend together in one pass. Only ever true
+     * for [CapKind.LETTER] (the caller's own guard) — see [paintGlyphWithEffect]'s
+     * "ctrlhi" branch for the actual shadow-layer numbers.
+     */
     private fun drawStandardLegend(
         canvas: Canvas, style: String, kind: CapKind, w: Float, h: Float, right: Boolean,
-        legend: String, alt: String?, braille: Boolean, stealth: Boolean, nowMs: Long,
+        legend: String, alt: String?, braille: Boolean, stealth: Boolean, nowMs: Long, ctrlHi: Boolean = false,
     ) {
         // .cpk span (576) base metrics; sharp/angled/jellybean/blocky override transform
         // only for LETTER keys (see effectiveStyle — non-letter kinds never reach those
@@ -1389,8 +1423,13 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         // grey wins the cascade over any primaryEffect for LETTER keys; "none"
         // here reproduces that (see [paintGlyphWithEffect]'s own doc).
         val stealthLetter = stealth && kind == CapKind.LETTER
-        val (color, a) = if (stealthLetter) SkinTokens.hex("#5c5c5c") to .9f
-        else theme.glyphColor to (Color.alpha(theme.glyphColor) / 255f * theme.glyphAlpha)
+        val (color, a) = when {
+            // `.ctrlhi span{color:var(--v)!important}` -- wins over stealth's
+            // own flat grey too, matching the `!important` in the CSS.
+            ctrlHi && kind == CapKind.LETTER -> theme.glowColor to 1f
+            stealthLetter -> SkinTokens.hex("#5c5c5c") to .9f
+            else -> theme.glyphColor to (Color.alpha(theme.glyphColor) / 255f * theme.glyphAlpha)
+        }
         val alphaByte = (255 * a).roundToInt().coerceIn(0, 255)
 
         // Round 5/B: a CSS `transform: translateX(N%)` percentage resolves against
@@ -1408,7 +1447,9 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
         paintGlyphWithEffect(
             canvas, tx, ty, legend, legendPaint,
             flatColor = color, accentColor = theme.glowColor, gradientFrom = color, gradientSpan = 1.15f,
-            alphaByte = alphaByte, effect = if (stealthLetter) "none" else theme.primaryEffect, nowMs = nowMs,
+            alphaByte = alphaByte,
+            effect = if (ctrlHi && kind == CapKind.LETTER) "ctrlhi" else if (stealthLetter) "none" else theme.primaryEffect,
+            nowMs = nowMs,
             shadowRadius = 3f * scale, shadowDy = 2f, shadowColor = SkinTokens.rgba(0, 0, 0, .92f),
         )
 
@@ -1516,6 +1557,23 @@ class KeycapPainter(private val context: Context, private var theme: SkinTheme) 
                 paint.color = hueRotate(accentColor, nowMs)
                 paint.alpha = alphaByte
                 paint.setShadowLayer(shadowRadius, 0f, shadowDy, shadowColor)
+                canvas.drawText(text, x, y, paint)
+            }
+            // R5-14 — `.cpk.letterkey.ctrlhi span{text-shadow:0 0 18px var(--vs),
+            // 0 0 5px var(--vs)}` (assets/keyboard.html:1345-1346); `--vs` is the
+            // accent at 0x38/255 (~.22) alpha (keyboard.html's own `--vs` token).
+            // Two flat-color shadow passes (wide-then-narrow, same radii as the
+            // CSS's own two layers) rather than "glow"'s branch above, which
+            // uses different radii (9px accent + the caller's own drop-shadow)
+            // for a DIFFERENT CSS rule (`pe-glow`) — these are genuinely
+            // different numbers, not a shared special case.
+            "ctrlhi" -> {
+                paint.color = flatColor
+                paint.alpha = alphaByte
+                val vs = (0x38 shl 24) or (accentColor and 0x00FFFFFF)
+                paint.setShadowLayer(18f * scale, 0f, 0f, vs)
+                canvas.drawText(text, x, y, paint)
+                paint.setShadowLayer(5f * scale, 0f, 0f, vs)
                 canvas.drawText(text, x, y, paint)
             }
             else -> {

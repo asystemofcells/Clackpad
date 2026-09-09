@@ -251,6 +251,45 @@ class NativeKeyboardViewTest {
     }
 
     // ─────────────────────────────────────────────────────────────────────
+    // bug(5) — an ordinary backspace must re-arm auto-cap from the
+    // shrunken tail, exactly like keyboard.html's own doDeleteBack
+    // (assets/keyboard.html:9308-9314) does after every delete, not just
+    // after a field-focus resync.
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** The user's own repro: type "Hey" (arms shift on first, so "H" lands
+     *  capitalised), delete all the way back to an empty field, then type
+     *  again — the next letter must capitalise, not commit lowercase. */
+    @Test
+    fun `deleting back to an empty field re-arms auto-cap for the next letter`() {
+        val (view, listener) = buildView()
+        view.onFieldStart()
+        "Hey".forEach { view.commitForTest(it.toString(), breaksWord = false) }
+        assertFalse("mid-word must leave shift off", view.shiftArmedForTest)
+
+        repeat(3) { view.backspaceForTest() }
+
+        assertEquals(3, listener.backspaces)
+        assertTrue("an empty field must re-arm shift", view.shiftArmedForTest)
+    }
+
+    /** Deleting back to a live sentence-end ("Hi. |" -> "Hi.|") must also
+     *  re-arm shift, not just the empty-field case. */
+    @Test
+    fun `deleting back to right after sentence punctuation also re-arms auto-cap`() {
+        val (view, _) = buildView()
+        view.onFieldStart()
+        "Hi. ".forEach { view.commitForTest(it.toString(), breaksWord = it == ' ') }
+        assertTrue(view.shiftArmedForTest)
+        view.commitForTest("a", breaksWord = false)
+        assertFalse("typing the next letter must spend the armed shift", view.shiftArmedForTest)
+
+        view.backspaceForTest()
+
+        assertTrue("back to right after \"Hi. \" must re-arm shift", view.shiftArmedForTest)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
     // item5 — suggestion-accept must rebuild the tail/shift mirrors from the
     // REAL accepted word, not a hardcoded " "/SHIFT_OFF that discarded it.
     // ─────────────────────────────────────────────────────────────────────
