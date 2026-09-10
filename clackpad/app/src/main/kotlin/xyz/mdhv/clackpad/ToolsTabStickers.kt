@@ -698,7 +698,7 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
     // to the REAL keyboard instead, so the canvas-drawn mini key strip this
     // tab used to carry ([StickerMiniKeysView]) and its readout are GONE;
     // [searchNote] is all that is left here, shown only on a refused
-    // handoff (landscape today), same as [EmojiTabView]'s own `searchNote`.
+    // handoff (no board mounted), same as [EmojiTabView]'s own `searchNote`.
     private lateinit var searchNote: TextView
     private lateinit var searchIcon: RailIconView
     private val chipsRow: LinearLayout
@@ -732,7 +732,7 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
         )
 
         searchNote = TextView(context).apply {
-            text = "Sticker search needs the portrait keyboard — rotate to search."
+            text = "Sticker search is unavailable right now."
             setTextColor(Color.parseColor("#B7B3CC"))
             setTextSize(TypedValue.COMPLEX_UNIT_PX, 26f * scale)
             visibility = GONE
@@ -786,7 +786,7 @@ class StickerTabView(context: Context, private val host: ToolsHost, private val 
             // KEYBOARD ANY MORE") instead of toggling an in-panel block.
             // The icon itself has no lasting "on" state any more — a
             // successful handoff hides this whole tab anyway — so a refused
-            // one (landscape) just flips it back off and says why.
+            // one (no board mounted) just flips it back off and says why.
             onToggle = { isOn ->
                 if (isOn) {
                     host.vibrate("key")

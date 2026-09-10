@@ -13,6 +13,8 @@ import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.Rect
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -20,8 +22,12 @@ import android.util.SparseIntArray
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /** stage3/item A — AutoPair.PAIRS keys+values plus AutoPair.QUOTES: the ONLY
  *  characters [NativeKeyboardView.commit]/[NativeLandscapeKeyboardView]'s own
@@ -1126,6 +1132,11 @@ class NativeKeyboardView @JvmOverloads constructor(
     }
     private var geomInput = PortraitGeometryInput()
     private var geometry: PortraitGeometry = PortraitLayout.compute(geomInput)
+    /** [PortraitKeyPlan.plan]'s `adaptiveMode` — `"numeric"`/`"code"`/`"letters"`,
+     *  pushed by [HorizKeebService.onStartInputView] on every field focus (see
+     *  [setInputMode]'s own doc). Read by [rebuildKeys]; has no effect unless
+     *  [geomInput]'s `adaptiveRow` flag is also on. */
+    private var inputMode: String = "letters"
     private val casePainter = CasePainter(context, theme).apply {
         // Perf: a user-imported custom chin photo decodes its base64 payload
         // off the main thread now (see [CasePainter.onCustomChinImageReady]'s
@@ -1747,6 +1758,27 @@ class NativeKeyboardView @JvmOverloads constructor(
      * can't see into) falls back to today's SHIFT_ON-when-blank default,
      * since [WordPrefixRules.sentenceStartArmed] answers true for "".
      */
+    /**
+     * Pushed by [HorizKeebService.onStartInputView] on every field focus —
+     * the native equivalent of keyboard.html's `CFG.inputMode`/`CFG.codeMode`
+     * pair driving `adaptiveChars()`. [mode] is `"numeric"` (a number/phone
+     * field), `"code"` (a known code app) or `"letters"` (everything else,
+     * the punctuation fallback) — see [PortraitKeyPlan.adaptiveChars]. Only
+     * the adaptive row's own preset is affected; the rest of the key set
+     * (including whether QWERTY vs. a numpad renders at all) is untouched,
+     * exactly like keyboard.html's own inputMode no longer swapping the
+     * whole layout (see [HorizKeebService.onStartInputView]'s own doc).
+     * A no-op unless [mode] actually changed. Rebuilds the key set
+     * immediately when the adaptive row is currently on ([geomInput]'s
+     * `adaptiveRow`); otherwise just remembers [mode] for the next rebuild
+     * a later `adaptive_row` toggle or rotation triggers.
+     */
+    fun setInputMode(mode: String) {
+        if (inputMode == mode) return
+        inputMode = mode
+        if (geomInput.adaptiveRow) relayout()
+    }
+
     fun onFieldStart(realBefore: String = "") {
         prefix = ""
         prefixLeadCap = false
@@ -2281,7 +2313,7 @@ class NativeKeyboardView @JvmOverloads constructor(
             usingCustomGrid = true
             PortraitKeyPlan.planDiamond(geometry)
         } else {
-            PortraitKeyPlan.plan(geometry, rows, ortho, activeCustomRows)
+            PortraitKeyPlan.plan(geometry, rows, ortho, activeCustomRows, inputMode)
         }
 
         numRects.clear()
@@ -2293,6 +2325,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         updateSuggestionLayout()
         updatePendingChoiceLayout()
         updateSearchLayout()
+        notifyA11yKeysChanged()
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -5426,6 +5459,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         lastShiftTapMs = now
         syncFunctionRowState()
         invalidate()
+        notifyA11yKeysChanged()
     }
 
     /**
@@ -5504,6 +5538,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         if (shiftState == SHIFT_ON && !shiftHeld) {
             shiftState = SHIFT_OFF
             syncFunctionRowState()
+            notifyA11yKeysChanged()
         }
     }
 
@@ -5680,7 +5715,7 @@ class NativeKeyboardView @JvmOverloads constructor(
         if (!autocap || shiftState == SHIFT_LOCKED) return
         val armed = WordPrefixRules.sentenceStartArmed(tail)
         val want = if (armed) SHIFT_ON else SHIFT_OFF
-        if (want != shiftState) { shiftState = want; syncFunctionRowState(); invalidate() }
+        if (want != shiftState) { shiftState = want; syncFunctionRowState(); invalidate(); notifyA11yKeysChanged() }
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -6065,5 +6100,173 @@ class NativeKeyboardView @JvmOverloads constructor(
         // Sane defaults even if a caller never pushes prefs; the host re-applies
         // them on every build and every field focus.
         applyPrefs(context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE))
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Accessibility — one virtual node per key SLOT (letters, digits/
+    // punctuation, SPACE/BKSP/ENTER/SYM/ADAPTIVE/TOOLS/CURSOR_LEFT/WORD_LEFT
+    // — every [PortraitKeyPlan.Kind] this view's [keys] list can carry,
+    // katli's alt rows and lattice included, since those reuse the exact
+    // same [PortraitKeyPlan.KeySlot] shape). Same technique as
+    // [NativeToolsPanel]'s own `ToolsPanelNodeProvider` (this view draws
+    // every key straight onto a Canvas with no per-key child View to hang a
+    // real contentDescription off) — virtual ids here are simply the key's
+    // own index into [keys], which [rebuildKeys] already treats as
+    // ephemeral (every in-flight gesture is abandoned across a rebuild, see
+    // that method's own doc), so a stale index from before a relayout/layer
+    // switch/shift toggle can only ever miss (index out of range / label
+    // read fresh off the CURRENT [keys]+[shiftState]), never point at the
+    // wrong key.
+    //
+    // SHIFT itself is not a [PortraitKeyPlan.KeySlot] — it lives on
+    // [functionRow] ([NativeFunctionRow]), a sibling View drawn separately
+    // (its own tiles, including shift, are exposed only via that view's
+    // single whole-row `contentDescription`, with no per-tile virtual nodes
+    // of its own yet) — out of scope for a provider hung off THIS view.
+    // ─────────────────────────────────────────────────────────────────────
+
+    private var keyNodeProvider: KeyGridNodeProvider? = null
+    private var hoveredKeyIndex = -1
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider =
+        keyNodeProvider ?: KeyGridNodeProvider().also { keyNodeProvider = it }
+
+    /** Spoken label for one key slot: letters read as [outputChar] — upper-
+     *  case exactly when shift is armed ([shiftState]`!=`[SHIFT_OFF]),
+     *  lower-case otherwise — DELIBERATELY not [displayChar] (the keycap's
+     *  own PRINTED case, which under the default `caps_on_keys=true` reads
+     *  uppercase regardless of shift): a spoken label following the
+     *  keycap's cosmetic default would say "cap A" for an unshifted "a" tap,
+     *  which is what the key actually types, matching the "uppercase when
+     *  shift is armed" requirement AND what a click here actually commits.
+     *  Digits/punctuation/symbols speak as their literal character, and
+     *  every icon-only kind gets a plain descriptive word. Never empty —
+     *  every kind below produces something, matching the "non-empty
+     *  descriptions" test requirement. */
+    private fun a11yLabelFor(k: PortraitKeyPlan.KeySlot): String = when (k.kind) {
+        PortraitKeyPlan.Kind.LETTER -> outputChar(k)
+        PortraitKeyPlan.Kind.PUNC, PortraitKeyPlan.Kind.SYM, PortraitKeyPlan.Kind.ADAPTIVE -> k.label
+        PortraitKeyPlan.Kind.SPACE -> "Space"
+        PortraitKeyPlan.Kind.BKSP -> "Backspace"
+        PortraitKeyPlan.Kind.ENTER -> enterLabel.replaceFirstChar { it.uppercase() }
+        PortraitKeyPlan.Kind.TOOLS -> "Tools"
+        PortraitKeyPlan.Kind.CURSOR_LEFT -> "Cursor left"
+        PortraitKeyPlan.Kind.WORD_LEFT -> "Word left"
+    }
+
+    /** [k]'s own design-unit rect converted to this view's px space — the
+     *  exact [toDesignX]/[toDesignY] inverse ([keyAt]'s own transform,
+     *  applied forward here instead of back), matching [spaceKeyRectPxForTest]'s
+     *  established `*scale (+xOffset on X only)` convention. */
+    private fun keyRectPx(k: PortraitKeyPlan.KeySlot): RectF =
+        RectF(k.x * scale + xOffset, k.y * scale, (k.x + k.w) * scale + xOffset, (k.y + k.h) * scale)
+
+    /** Fires [k] exactly like a real tap, without the rest of [onKeyDown]'s
+     *  gesture-arming side effects (hold/glide/alt-gesture pointer tracking
+     *  — meaningless for a click with no matching move/up stream). SPACE is
+     *  the one kind [fireKey] can't drive alone: its own branch reads
+     *  [spacePull]'s pending gesture, which needs a matching `onDown` first
+     *  (an untouched detector reports `Cancelled`, not `Tap` — see
+     *  [SpacebarPullDetector.onUp]'s own doc) — a plain synthetic
+     *  down-then-up at the key's own centre, same point ACTION_CLICK itself
+     *  carries no coordinates for anyway. */
+    private fun performVirtualKeyClick(k: PortraitKeyPlan.KeySlot) {
+        val cx = k.x + k.w / 2f
+        val cy = k.y + k.h / 2f
+        if (k.kind == PortraitKeyPlan.Kind.SPACE) spacePull.onDown(cx.toDouble(), cy.toDouble())
+        fireKey(k, cx, cy)
+    }
+
+    /** Dispatches an [AccessibilityEvent] "from" one virtual key node —
+     *  [AccessibilityNodeProvider] carries no `sendAccessibilityEventForVirtualView`
+     *  of its own (that helper lives on `ExploreByTouchHelper`, which this
+     *  view doesn't use); [AccessibilityEvent.setSource]'s own
+     *  `(host, virtualDescendantId)` overload plus a plain
+     *  `requestSendAccessibilityEvent` up through the parent is the
+     *  lower-level equivalent every hand-rolled provider falls back to. */
+    private fun sendA11yEventForVirtualKey(virtualViewId: Int, eventType: Int) {
+        val event = AccessibilityEvent.obtain(eventType)
+        event.setSource(this, virtualViewId)
+        event.packageName = context.packageName
+        parent?.requestSendAccessibilityEvent(this, event)
+    }
+
+    /** Notifies TalkBack this view's virtual key nodes may have changed —
+     *  [rebuildKeys] (layer switch, relayout, custom-grid change) replaces
+     *  [keys] outright, and [tapShift] changes every LETTER label's case —
+     *  both need the framework to re-query rather than serve a stale cache. */
+    private fun notifyA11yKeysChanged() {
+        if (keyNodeProvider != null) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+    }
+
+    /** TEST-ONLY: the virtual id [onHoverEvent] currently considers "under
+     *  the finger", or -1 when nothing is hovered — the seam
+     *  [NativeKeyboardViewA11yTest]'s explore-by-touch test reads instead of
+     *  driving a real TalkBack touch-exploration session (unavailable under
+     *  Robolectric). */
+    internal fun hoveredKeyIndexForTest(): Int = hoveredKeyIndex
+
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        // Lazily stands up the SAME provider [getAccessibilityNodeProvider]
+        // would — a hover can arrive before the framework ever asks for one
+        // (real touch-exploration always asks first, but a test driving
+        // [onHoverEvent] directly, or a first hover racing that lookup,
+        // should not silently do nothing).
+        val provider = keyNodeProvider ?: KeyGridNodeProvider().also { keyNodeProvider = it }
+        val idx = when (event.action) {
+            MotionEvent.ACTION_HOVER_EXIT -> -1
+            else -> keyAt(toDesignX(event.x), toDesignY(event.y))
+        }
+        if (idx != hoveredKeyIndex) {
+            if (hoveredKeyIndex in keys.indices) {
+                sendA11yEventForVirtualKey(hoveredKeyIndex, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
+            }
+            hoveredKeyIndex = idx
+            if (idx in keys.indices) {
+                sendA11yEventForVirtualKey(idx, AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
+            }
+        }
+        return super.onHoverEvent(event)
+    }
+
+    private inner class KeyGridNodeProvider : AccessibilityNodeProvider() {
+        override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
+            if (virtualViewId == View.NO_ID) {
+                val info = AccessibilityNodeInfo.obtain(this@NativeKeyboardView)
+                for (i in keys.indices) info.addChild(this@NativeKeyboardView, i)
+                return info
+            }
+            val k = keys.getOrNull(virtualViewId) ?: return null
+            val rectPx = keyRectPx(k)
+            val info = AccessibilityNodeInfo.obtain(this@NativeKeyboardView, virtualViewId)
+            info.contentDescription = a11yLabelFor(k)
+            info.className = "android.widget.Button"
+            info.isClickable = true
+            info.isEnabled = true
+            info.isVisibleToUser = true
+            val boundsInParent = Rect(
+                rectPx.left.roundToInt(), rectPx.top.roundToInt(),
+                rectPx.right.roundToInt(), rectPx.bottom.roundToInt(),
+            )
+            info.setBoundsInParent(boundsInParent)
+            val loc = IntArray(2)
+            this@NativeKeyboardView.getLocationOnScreen(loc)
+            info.setBoundsInScreen(
+                Rect(
+                    loc[0] + boundsInParent.left, loc[1] + boundsInParent.top,
+                    loc[0] + boundsInParent.right, loc[1] + boundsInParent.bottom,
+                ),
+            )
+            info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
+            return info
+        }
+
+        override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
+            if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
+            val k = keys.getOrNull(virtualViewId) ?: return false
+            performVirtualKeyClick(k)
+            sendA11yEventForVirtualKey(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
+            return true
+        }
     }
 }

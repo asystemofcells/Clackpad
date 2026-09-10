@@ -911,14 +911,16 @@ class NativeTrackpad @JvmOverloads constructor(
         // same "this keyStyle owns its own look" precedent as its case/keycap
         // painters — it overrides the user's rounded/boxy [padShape] pref the
         // same way chalk/candy/jelly/holo/stone's own materials already ignore
-        // user prefs their reference has no equivalent knob for. Portrait only —
-        // landport keeps [drawLandportSurface]'s existing chrome untouched (see
-        // [drawSlateSurface]'s own doc for why landscape slate is out of scope
-        // this stage, matching chalk's own landscape gap).
+        // user prefs their reference has no equivalent knob for. Landport now
+        // shares this fixed radius too (see [drawLandportSurface]'s own doc
+        // for the flat-track material this pairs with — chalk's own landscape
+        // gap is unaffected: chalk has no fixed pad-radius of its own either
+        // in portrait, so it still falls through to the ordinary landport
+        // radius above).
         val landport = padChrome == PadChrome.LANDPORT
         val radius = when {
-            landport -> if (padShape == "boxy") dp(4f) else dp(14f)
             keyStyle == "slate" -> dp(7f)
+            landport -> if (padShape == "boxy") dp(4f) else dp(14f)
             padShape == "boxy" -> dp(4f)
             else -> dp(14f)
         }
@@ -1010,6 +1012,12 @@ class NativeTrackpad @JvmOverloads constructor(
                 strokePaint.color = when (keyStyle) {
                     "candy" -> Color.argb(56, 0, 0, 0)
                     "jelly" -> Color.argb(46, 0, 0, 0)
+                    // R8-10 — [NativeLandscapeKeyboardView.styledWidgetBorder]'s
+                    // own light-board/slate borders, ported here so the pad's
+                    // own border reads consistently with every other console
+                    // widget on these three boards.
+                    "chalk", "katli" -> Color.argb(36, 0, 0, 0)
+                    "slate" -> SkinTokens.hex("#080908")
                     else -> withAlpha(Color.WHITE, 0.16f)
                 }
             } else {
@@ -1041,11 +1049,10 @@ class NativeTrackpad @JvmOverloads constructor(
      * `discreet` branch already has (it also only supplies the base fill,
      * everything after the `when` still applies to every branch).
      *
-     * Portrait only: [NativeLandscapeKeyboardView] has no slate case/keycap
-     * painting of its own yet either (chalk is in the identical position —
-     * neither one-look-per-board R8-10 style has a landscape port this
-     * stage), so landport's own `.lport-tpad` chrome in [drawLandportSurface]
-     * is deliberately left untouched and falls back to its ordinary look.
+     * Portrait's own copy — [drawLandportSurface]'s `"slate"` branch now
+     * ports this same idle look to the landport pad/trackball card (chalk
+     * and slate both have full landscape ports now — see
+     * [NativeLandscapeKeyboardView]'s own katli/chalk/slate port doc).
      */
     private fun drawSlateSurface(canvas: Canvas, r: RectF) {
         fillPaint.shader = null
@@ -1087,6 +1094,41 @@ class NativeTrackpad @JvmOverloads constructor(
     private fun drawLandportSurface(canvas: Canvas, r: RectF) {
         val black = colorway == "black"
         when (keyStyle) {
+            // R8-10 (landscape port) — chalk/katli's own FIXED light board
+            // ([SkinTokens.caseForStyle]'s own doc) — this pad sits in the
+            // middle of [NativeLandscapeKeyboardView]'s own light console
+            // (its `candyJellyDeckFill`), so the generic near-black
+            // `#1e1e28`/`#0c0c14` card below would read as a large dark hole
+            // in an otherwise light board. Ignores [colorway]/`--key-tint`
+            // entirely, same as [SkinTokens.caseForStyle]'s own tokens do
+            // everywhere else on this board.
+            "chalk", "katli" -> {
+                fillPaint.shader = null
+                fillPaint.color = SkinTokens.caseForStyle(keyStyle, colorway).qgMat
+                canvas.drawRect(r, fillPaint)
+                return
+            }
+            // R8-10 (landscape port) — [drawSlateSurface]'s own flat matte
+            // `.track{background:#292b2a;box-shadow:inset 0 -2px #4b4d4b}`,
+            // reused verbatim for the landport pad/trackball card. Ignores
+            // [colorway] and `--key-tint` entirely, unlike every OTHER
+            // landport surface below (including candy/jelly's own black
+            // short-circuits, which still tint under every OTHER colourway)
+            // — slate is colourway-independent everywhere else in this
+            // codebase (case/keycap/function-row chip), so its landport pad
+            // stays that way too.
+            "slate" -> {
+                fillPaint.shader = null
+                fillPaint.color = Color.parseColor("#292b2a")
+                canvas.drawRect(r, fillPaint)
+                surfaceTint()?.let { tint ->
+                    fillPaint.color = withAlpha(tint, 0.30f)
+                    canvas.drawRect(r, fillPaint)
+                }
+                fillPaint.color = Color.parseColor("#4b4d4b")
+                canvas.drawRect(RectF(r.left, r.bottom - dp(2f), r.right, r.bottom), fillPaint)
+                return
+            }
             "candy" -> {
                 if (black) {
                     fillPaint.shader = null

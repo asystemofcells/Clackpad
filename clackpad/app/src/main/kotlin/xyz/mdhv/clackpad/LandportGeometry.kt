@@ -431,3 +431,94 @@ object LandportLayout {
         )
     }
 }
+
+/**
+ * KATLI landport port (R8-10 follow-up — no keyboard.html equivalent, same
+ * "Clackpad-only" status as [PortraitKeyPlan.planDiamond], which this
+ * mirrors). Portrait's lattice is ONE 10-column band across the full board
+ * width; landport's own row is physically split into a LEFT cluster (5
+ * columns, `right==false`) and a RIGHT cluster (5 columns, `right==true`)
+ * flanking the console/trackpad column (or, in the linear layout, the
+ * trackpad+suggestion-strip gap) — so this builds ONE independent 5-wide
+ * lattice per cluster instead of portrait's single 10-wide one, reusing
+ * [PortraitKeyPlan.diamondCell]'s own 10-column table split at column 5
+ * (left cluster reads columns 0-4, right cluster columns 5-9 — this is
+ * exactly the same 5/5 split the ordinary [LandportLayout.buildKeys] letter
+ * rows already use, e.g. row1 "QWERT"/"YUIOP", so the diamond content lines
+ * up with the plain-key layout it replaces).
+ *
+ * Six interleaved rows (portrait's own row count) need a band `7*half` tall
+ * ([PortraitKeyPlan.planDiamond]'s own doc) — at landport's much shorter
+ * ~348-unit key band (see [LandportLayout.RowGeom]) that would force growing
+ * the board by roughly 60%, a much heavier cost here than in portrait (a
+ * landscape keyboard already claims a deliberately thin slice of a much
+ * shorter screen). So this ALWAYS takes the fallback the design brief
+ * describes: only the three LETTER rows (table rows 0/2/4 — every action key
+ * a normal board needs, DEL/SPACE/⌘/↵ included, already lives on one of
+ * these three per [PortraitKeyPlan.DIAMOND_ROWS]'s own layout) are drawn as
+ * diamonds; the alt rows (1/3/5 — digits/symbols/←/◀) are carried as each
+ * kept cell's own [LandportKey.alt] instead, reachable through the SAME
+ * long-press gesture an ordinary letter's row1/2/3 alt already uses
+ * ([NativeLandscapeKeyboardView.armHolds]) — no lattice geometry needed for
+ * them at all, so no fit-then-grow attempt happens first.
+ *
+ * Kept rows 0/2/4 are all "even" ([PortraitKeyPlan.planDiamond]'s own
+ * `altRow=ri%2==1` test), so none of them carries the odd-row horizontal
+ * half-pitch offset — they stack as a plain, non-staggered 5-column grid,
+ * `pitch` apart vertically (`2*half`, skipping the dropped odd row's own
+ * `half` step) instead of portrait's interleaved `half`-per-row cadence.
+ * `pitch` is picked to fit the ACTUAL band this cluster's own ordinary keys
+ * already occupy — `min(bandWidth/5, bandHeight/3)` — rather than portrait's
+ * fixed `keyAreaW/10`, so it fills whichever dimension is tighter without
+ * needing [LandportGeometry]/[LandportLayout.RowGeom] to grow at all; the
+ * band itself is read directly off the existing per-cluster keys (`right`
+ * partitions them) rather than adding new fields to [LandportGeometry],
+ * since it is already exactly the bounding box those keys occupy.
+ */
+object LandportKatli {
+    /** The three kept (letters-only) [PortraitKeyPlan.DIAMOND_ROWS] indices —
+     *  see this object's own class doc for why 1/3/5 are dropped instead. */
+    private val KEPT_ROWS = intArrayOf(0, 2, 4)
+
+    fun diamondKeys(g: LandportGeometry): List<LandportKey> {
+        val left = g.keys.filter { !it.right }
+        val right = g.keys.filter { it.right }
+        val out = ArrayList<LandportKey>(30)
+        out += clusterDiamonds(left, colOffset = 0, right = false)
+        out += clusterDiamonds(right, colOffset = 5, right = true)
+        return out
+    }
+
+    private fun clusterDiamonds(clusterKeys: List<LandportKey>, colOffset: Int, right: Boolean): List<LandportKey> {
+        if (clusterKeys.isEmpty()) return emptyList()
+        val x0 = clusterKeys.minOf { it.x }
+        val x1 = clusterKeys.maxOf { it.x + it.w }
+        val y0 = clusterKeys.minOf { it.y }
+        val y1 = clusterKeys.maxOf { it.y + it.h }
+        val bandW = x1 - x0
+        val bandH = y1 - y0
+        val pitch = minOf(bandW / 5f, bandH / 3f)
+        val half = pitch / 2f
+        val out = ArrayList<LandportKey>(15)
+        for (r in KEPT_ROWS) {
+            val cy = y0 + half + r * half
+            for (i in 0 until 5) {
+                val col = colOffset + i
+                val cellText = PortraitKeyPlan.diamondCell(r, col)
+                // Row 1/3/5 (the dropped alt rows) at this SAME column — the
+                // long-press alt this cell's own [LandportKey.alt] carries
+                // (see this object's own class doc).
+                val altText = PortraitKeyPlan.diamondCell(r + 1, col)
+                val kind = when {
+                    r == 2 && cellText == "DEL" -> LandportKey.Kind.BKSP
+                    r == 4 && cellText == "↵" -> LandportKey.Kind.ENTER
+                    r == 4 && cellText == "SPACE" -> LandportKey.Kind.SPACE
+                    else -> LandportKey.Kind.LETTER // includes the "⌘" TOOLS cell — see NativeLandscapeKeyboardView.fireKey's own katli doc.
+                }
+                val cx = x0 + i * pitch + half
+                out += LandportKey(cx - half, cy - half, pitch, pitch, kind, cellText, altText, r, col, right)
+            }
+        }
+        return out
+    }
+}

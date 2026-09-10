@@ -626,4 +626,46 @@ class NativeLandscapeKeyboardViewTest {
         assertEquals(listOf(false), listener.cursorClicks)
         assertTrue(listener.cursorClickShortcuts.isEmpty())
     }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // round-8/item4 twin — landport never wired an
+    // [NativeLandscapeKeyboardView.onCursorMovedExternally] equivalent at
+    // all, so an external caret move (or ENTER) left the old prefix belief
+    // absorbing keystrokes and stale candidates on the strip. See
+    // NativeKeyboardViewTest's own `onCursorMovedExternally` coverage for
+    // the portrait twin of both tests below.
+    // ─────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `onCursorMovedExternally clears the stale prefix and strip`() {
+        val (view, _) = buildView()
+        "del".forEach { view.commitForTest(it.toString(), false) }
+        view.setSuggestions(listOf("delay", "delete"))
+        assertEquals("sanity: real taps produced a 'del' prefix", "del", view.currentPrefix())
+        assertTrue("sanity: the mid-typed word produced candidates", view.suggestionsForTest.isNotEmpty())
+
+        view.onCursorMovedExternally("new text before caret ")
+
+        assertEquals("", view.currentPrefix())
+        assertTrue(
+            "the stale 'del' candidates must not still be on screen after an external caret move",
+            view.suggestionsForTest.isEmpty(),
+        )
+    }
+
+    @Test
+    fun `ENTER clears stale candidates left on the strip`() {
+        val (view, _) = buildView()
+        "del".forEach { view.commitForTest(it.toString(), false) }
+        view.setSuggestions(listOf("delay", "delete"))
+
+        view.fireEnterForTest()
+
+        assertEquals("", view.currentPrefix())
+        assertTrue(
+            "ENTER must drop stale candidates the same way setWordState/" +
+                "onCursorMovedExternally do",
+            view.suggestionsForTest.isEmpty(),
+        )
+    }
 }

@@ -50,6 +50,14 @@ data class JoystickSkin(
      *  the one thing [NativeJoystick]'s generic per-ring 3-stop model can't
      *  express on its own — see that class's own doc. */
     val wellGlow: Int? = null,
+    /** item9 audit follow-up — `.js-reactor .well`'s own
+     *  `repeating-linear-gradient(90deg,…0px,…2px,…4px,…6px)` grille (vertical
+     *  hairlines every 6 kit-px across the well), true for reactor only. */
+    val grille: Boolean = false,
+    /** item9 audit follow-up — `.js-metal .dot.d-t/.d-b/.d-l/.d-r`, the four
+     *  small rivet dots on the metal skins' nub (top/bottom/left/right at
+     *  27%/73% of the nub box), true for metal_amber/metal_green only. */
+    val rivets: Boolean = false,
 )
 
 object JoystickSkins {
@@ -64,6 +72,7 @@ object JoystickSkins {
         nubHi = c("#ffffff"), nubMid = c("#f0f2f4"), nubLo = c("#c6c9cd"),
         nubRatio = 62f / 158f,
         accent = c("#f6a53c"), chevRest = c("#b0b4b8"),
+        rivets = true,
     )
 
     /** `.js-metal-green` (~2589-2609/2594): same brushed-silver family, but
@@ -76,6 +85,7 @@ object JoystickSkins {
         nubHi = c("#ffffff"), nubMid = c("#f7f7f7"), nubLo = c("#d7d7d7"),
         nubRatio = 62f / 158f,
         accent = c("#a3cf2f"), chevRest = c("#bfbfbf"),
+        rivets = true,
     )
 
     /** `.js-reactor` (~2611-2621): dark gunmetal zone, a warm dark "well"
@@ -91,6 +101,7 @@ object JoystickSkins {
         nubRatio = 70f / 160f,
         accent = c("#f2c463"), chevRest = c("#9c7f3e"),
         wellGlow = c("#fff8ec"),
+        grille = true,
     )
 
     /** `.js-analog` (~2623-2635) — the DEFAULT (`joy_style`'s own fallback):

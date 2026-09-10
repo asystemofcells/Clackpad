@@ -76,11 +76,12 @@ object ToolsTabEmoji {
  * is a category browser again, which is all it needs to be once the search
  * lives on the keyboard.
  *
- * WHEN THE HANDOFF IS REFUSED (today: landscape, whose board has no trackpad
- * ROW to put results in — see [ToolsHost.openKeyboardSearch]'s own doc), the
- * toggle says so in [searchNote] instead of silently doing nothing. That is
- * an honest gap, not a fallback: bringing the mini keyboard back for one
- * orientation would reintroduce exactly what was rejected.
+ * WHEN THE HANDOFF IS REFUSED (no board is mounted to hand the search to —
+ * see [ToolsHost.openKeyboardSearch]'s own doc), the toggle says so in
+ * [searchNote] instead of silently doing nothing. That is an honest gap, not
+ * a fallback: bringing the mini keyboard back would reintroduce exactly what
+ * was rejected. Both the portrait and landscape boards can host the search
+ * today; this note exists only for the case neither is up yet.
  */
 class EmojiTabView(
     context: Context,
@@ -96,7 +97,7 @@ class EmojiTabView(
     private val catRow: LinearLayout
     private lateinit var searchToggleView: View
     /** round-5/item1 — shown only when [ToolsHost.openKeyboardSearch] refuses
-     *  the handoff (landscape today), so a tapped 🔍 is never a no-op. */
+     *  the handoff (no board mounted), so a tapped 🔍 is never a no-op. */
     private lateinit var searchNote: TextView
     private val grid: EmojiGridView
     private lateinit var gridScroll: ScrollView
@@ -127,7 +128,7 @@ class EmojiTabView(
         addView(topBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         searchNote = TextView(context).apply {
-            text = "Emoji search needs the portrait keyboard — rotate to search."
+            text = "Emoji search is unavailable right now."
             setTextColor(Color.parseColor("#B7B3CC"))
             setTextSize(TypedValue.COMPLEX_UNIT_PX, 28f * scale)
             gravity = Gravity.CENTER

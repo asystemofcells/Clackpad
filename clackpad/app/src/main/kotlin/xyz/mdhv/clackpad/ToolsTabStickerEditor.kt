@@ -175,7 +175,7 @@ class StickerEditorTabView(
         // the "T" tool hands off to the REAL keyboard instead (see the
         // class doc's own "TEXT ENTRY IS NOT AN ON-CANVAS MINI KEYBOARD ANY
         // MORE"). [ENTRY_NOTE_TOP] is all that is left to lay out here, for
-        // the one-line note a refused handoff (landscape) shows.
+        // the one-line note a refused handoff (no board mounted) shows.
         const val ENTRY_NOTE_TOP = 160f
 
         // ── save button (.cpstked-save, ~1844-1846) ──
@@ -269,7 +269,7 @@ class StickerEditorTabView(
         get() = StickerEditorState.textEntryBuffer
         set(value) { StickerEditorState.textEntryBuffer = value }
     /** round-7/item4 — true only while [ToolsHost.openKeyboardSearch]
-     *  refused the text-entry handoff (landscape today). Plain instance
+     *  refused the text-entry handoff (no board mounted). Plain instance
      *  field, not [StickerEditorState]: a refusal never closes the panel,
      *  so this view is never rebuilt while it matters. */
     private var textEntryHandoffRefused = false
@@ -519,14 +519,14 @@ class StickerEditorTabView(
     }
 
     /** round-7/item4 — shown only while [ToolsHost.openKeyboardSearch]
-     *  refused the text-entry handoff (landscape today), so a tapped "T" is
+     *  refused the text-entry handoff (no board mounted), so a tapped "T" is
      *  never a silent dead end. Mirrors [EmojiTabView]'s own `searchNote`. */
     private fun drawTextEntryRefusedNote(canvas: Canvas, r: Regions) {
         textPaint.textSize = HINT_FONT
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.color = COL_NOTE
         drawBaselineCentered(
-            canvas, "Sticker text needs the portrait keyboard — rotate to add text.",
+            canvas, "Sticker text entry is unavailable right now.",
             r.duW / 2f, ENTRY_NOTE_TOP, textPaint,
         )
     }

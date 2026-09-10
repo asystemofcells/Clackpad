@@ -215,7 +215,7 @@ class ClipTabView(
         get() = ClipSearchState.query
         set(value) { ClipSearchState.query = value }
     /** round-7/item4 — true only while [openKeyboardSearch] refused the
-     *  handoff (landscape today — see that method's own doc), so a tapped
+     *  handoff (no board mounted — see that method's own doc), so a tapped
      *  search box is never a silent no-op. Mirrors [EmojiTabView]'s own
      *  `searchNote`. */
     private var searchHandoffRefused = false
@@ -404,12 +404,12 @@ class ClipTabView(
         // round-7/item4 — the box now HANDS THE SEARCH OVER to the real
         // keyboard (see [handleTap]); the a-z0-9 mini keyboard that used to
         // grow out of this bar is gone. The only thing left to say here is
-        // when that handoff was refused (landscape today).
+        // when that handoff was refused (no board mounted).
         if (searchHandoffRefused) {
             textPaint.color = COL_SEARCH_PH
             textPaint.textSize = SEARCH_TEXT_SIZE
             drawBaselineCentered(
-                canvas, "Clip search needs the portrait keyboard — rotate to search.",
+                canvas, "Clip search is unavailable right now.",
                 box.left, box.bottom + SEARCH_WRAP_GAP + SEARCH_TEXT_SIZE / 2f, textPaint, Paint.Align.LEFT,
             )
         }

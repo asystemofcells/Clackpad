@@ -324,6 +324,14 @@ class HorizKeebService : InputMethodService() {
     // Input mode detected from the focused field's inputType.
     private var currentInputMode = "letters"
     private var currentCodeMode = false
+    /** [NativeKeyboardView.setInputMode]'s adaptive-row mode string
+     *  ("numeric"/"code"/"letters"), recomputed every field focus by
+     *  [computeAdaptiveInputMode] — see that function's own doc. Unlike
+     *  [currentInputMode] (frozen at "letters" — the numpad-layout switch
+     *  this was for was removed), this actually varies per field: it only
+     *  ever feeds the native adaptive punctuation row, never the letters/
+     *  numpad layout choice. */
+    private var currentAdaptiveMode = "letters"
     // Perpetual keyboard-on (R54-2): set only by the user's own manual collapse
     // (AndroidBridge.hideKeyboard), cleared on the next field focus. Lets
     // onFinishInputView/onWindowHidden tell "the user dismissed us" apart from
@@ -619,6 +627,28 @@ class HorizKeebService : InputMethodService() {
          *  pendingChoice/glide-alternatives row already owns it. */
         internal fun smartChipEligible(codeMode: Boolean, pendingChoiceActive: Boolean, glideAlternativesActive: Boolean): Boolean =
             !codeMode && !pendingChoiceActive && !glideAlternativesActive
+
+        /** adaptive-row-punctuation-preset — pure decision extracted out of
+         *  [onStartInputView] for unit testability: the
+         *  [xyz.mdhv.clackpad.NativeKeyboardView.setInputMode] /
+         *  [PortraitKeyPlan.adaptiveChars] mode string for a focused field,
+         *  mirroring keyboard.html's `adaptiveChars()` precedence (`CFG.
+         *  inputMode==='num'` first, then `CFG.codeMode`, else the
+         *  punctuation fallback) — a number/phone field always wins
+         *  "numeric" even in a code app. [inputType] is the raw
+         *  `EditorInfo.inputType` bitmask (0 for no focused field);
+         *  [isCodeApp] is the same per-package gate [currentCodeMode]
+         *  already uses. */
+        internal fun computeAdaptiveInputMode(inputType: Int, isCodeApp: Boolean): String {
+            val cls = inputType and android.text.InputType.TYPE_MASK_CLASS
+            val isNumeric = cls == android.text.InputType.TYPE_CLASS_NUMBER ||
+                cls == android.text.InputType.TYPE_CLASS_PHONE
+            return when {
+                isNumeric -> "numeric"
+                isCodeApp -> "code"
+                else -> "letters"
+            }
+        }
 
         /** per-keystroke-ipc-smart-chip-probe — pure decision extracted out of
          *  [nativeListener]'s `onPrefixChanged`: whether it's even worth
@@ -943,7 +973,8 @@ class HorizKeebService : InputMethodService() {
         // characters that aren't actually there any more.
         if (usingNative) {
             val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: ""
-            nativeView?.onCursorMovedExternally(before)
+            if (isLandscape()) nativeLandscapeView?.onCursorMovedExternally(before)
+            else nativeView?.onCursorMovedExternally(before)
             return
         }
         val v = mainView ?: return
@@ -1167,7 +1198,7 @@ class HorizKeebService : InputMethodService() {
             // Emoji tab a plain tap on the function-row emoji key opens
             // (handleNativeToolsToken already knows that token).
             "emoji" -> handleNativeToolsToken("emoji")
-            "tools" -> nativeComingSoon()
+            "tools" -> handleNativeToolsToken("tools")
             // Space-pull's two non-punctuation outcomes route through this
             // same "named action" channel — see NativeKeyboardListener.onGesture's
             // doc. typing-4/item E — real port of langSwitch (keyboard.html:
@@ -1264,7 +1295,8 @@ class HorizKeebService : InputMethodService() {
                                 // field-focus case) would race the debounced
                                 // save [togglePauseHere] just scheduled and
                                 // could show the state ONE toggle behind.
-                                nativeView?.setVernacularPaused(nowPaused)
+                                if (isLandscape()) nativeLandscapeView?.setVernacularPaused(nowPaused)
+                                else nativeView?.setVernacularPaused(nowPaused)
                                 val msg = if (nowPaused) "Vernacular paused in this app" else "Vernacular ON in this app"
                                 // item5-d's flash() only exists on the portrait
                                 // board so far; landscape and the pre-flash
@@ -1315,14 +1347,15 @@ class HorizKeebService : InputMethodService() {
     }
 
     /** item5-e — pushes the FOCUSED app's current pause state into the
-     *  portrait board's etched ✱ ([NativeKeyboardView.setVernacularPaused]).
-     *  Called on every field start (so the glyph is right from the first
-     *  keystroke in a field) and after every item5-c pause/resume gesture.
-     *  Landscape has no status-glyph rendering yet (out of this pass's
-     *  scope — see docs/ARCHITECTURE_NOTES.md §13.7). */
+     *  live board's etched ✱ ([NativeKeyboardView.setVernacularPaused] /
+     *  [NativeLandscapeKeyboardView.setVernacularPaused]). Called on every
+     *  field start (so the glyph is right from the first keystroke in a
+     *  field) and after every item5-c pause/resume gesture. */
     private fun refreshSpaceStatusGlyphs() {
         val pkg = currentInputEditorInfo?.packageName ?: ""
-        nativeView?.setVernacularPaused(pkg.isNotEmpty() && VernacularStore.isPaused(prefs(), pkg))
+        val paused = pkg.isNotEmpty() && VernacularStore.isPaused(prefs(), pkg)
+        if (isLandscape()) nativeLandscapeView?.setVernacularPaused(paused)
+        else nativeView?.setVernacularPaused(paused)
     }
 
     /**
@@ -5677,14 +5710,18 @@ class HorizKeebService : InputMethodService() {
 
     /**
      * [ToolsHost.openKeyboardSearch]'s body. Closes whatever panel/sheet is
-     * covering the board and puts the PORTRAIT keyboard into query mode.
+     * covering the board and puts the LIVE board — portrait or landscape,
+     * whichever [activeBoardView] says is docked — into query mode.
      *
-     * Landscape is refused rather than faked: [NativeLandscapeKeyboardView]'s
-     * strip is a small pill inside `LandportGeometry.stripRect` and its
-     * trackpad is a side RECT, not a row across the board, so "query in the
-     * strip band, results in the trackpad row" has nowhere to land there. The
-     * calling tab shows its own note; see [ToolsHost.openKeyboardSearch]'s
-     * doc and this task's report.
+     * Both boards can host a search today: [NativeLandscapeKeyboardView]'s
+     * own `openSearch`/`closeSearch`/`setSearchResults` mirror
+     * [NativeKeyboardView]'s (see that view's own doc for the shared design)
+     * — the query readout takes over its suggestion strip and the results
+     * row takes over the band its trackpad/mode/ctrl/alt/clickbox tokens
+     * occupy. The two views share no common supertype for these methods
+     * (see [nativeLandscapeView]'s own doc), so this and every other search
+     * method below branches on [isLandscape] explicitly rather than going
+     * through [activeBoardView].
      */
     private fun doOpenKeyboardSearch(
         kind: KeyboardSearchKind,
@@ -5693,31 +5730,39 @@ class HorizKeebService : InputMethodService() {
         initialQuery: String,
         callback: ToolsHost.KeyboardSearchCallback?,
     ): Boolean {
-        if (isLandscape()) return false
-        val v = nativeView ?: return false
+        activeBoardView() ?: return false
         closeDefineSheet()
         toolsPanel?.close()
         // round-7/item4 — CLIP/STICKERS/GIF/TEXT keep their search in the
         // tab; EMOJI/DICT leave this null (doSearchQuery/doSearchResultTap
         // run their own logic for those two and never consult it).
         activeSearchCallback = if (kind == KeyboardSearchKind.EMOJI || kind == KeyboardSearchKind.DICT) null else callback
-        v.openSearch(kind, placeholder, initialQuery)
+        if (isLandscape()) nativeLandscapeView?.openSearch(kind, placeholder, initialQuery)
+        else nativeView?.openSearch(kind, placeholder, initialQuery)
         // round-7/item4 — TEXT's results row is always the SAME single
         // "Done" chip, regardless of which tab opened it (the Macro tab's
         // naming field, the sticker editor's caption) — pushed once here,
         // centrally, rather than asking every TEXT-owning tab to remember
         // to push it themselves.
-        if (kind == KeyboardSearchKind.TEXT) v.setSearchResults(listOf(textDoneLabel))
+        if (kind == KeyboardSearchKind.TEXT) {
+            if (isLandscape()) nativeLandscapeView?.setSearchResults(listOf(textDoneLabel))
+            else nativeView?.setSearchResults(listOf(textDoneLabel))
+        }
         return true
     }
 
     /** Leave query mode if it is engaged. Called wherever what it is
      *  searching for has gone stale — the same call sites [closeDefineSheet]
-     *  serves, for the same reason. */
+     *  serves, for the same reason. Pushed to BOTH boards unconditionally
+     *  (harmless — each board's own `closeSearch` no-ops once it isn't
+     *  searching), the same "push shared state to both, only one is docked"
+     *  convention every other dual-board host method already uses (see
+     *  e.g. [ToolsHost.setWordState]'s own body). */
     private fun closeKeyboardSearch() {
         searchGen++
         activeSearchCallback = null
         nativeView?.closeSearch()
+        nativeLandscapeView?.closeSearch()
     }
 
     /** round-7/item4 — [ToolsHost.setKeyboardSearchResults]'s body: hand the
@@ -5729,10 +5774,22 @@ class HorizKeebService : InputMethodService() {
      *  wrong regardless of which search it was; nothing here can tell "my
      *  search closed" from "a different search is now open" more cheaply
      *  than the board already does by simply refusing anything once
-     *  `searchKind` no longer matches what asked. */
+     *  `searchKind` no longer matches what asked. Pushed to both boards for
+     *  the same reason [closeKeyboardSearch] does. */
     private fun doSetKeyboardSearchResults(labels: List<String>, thumbs: List<android.graphics.drawable.Drawable?>) {
         nativeView?.setSearchResults(labels, thumbs)
+        nativeLandscapeView?.setSearchResults(labels, thumbs)
     }
+
+    /** The board actually running the search right now, for the reads
+     *  ([doSearchQuery]/[doSearchResultTap]/[doSearchSubmit]) that need the
+     *  ONE live query/results list rather than a push every board accepts
+     *  harmlessly. */
+    private fun activeSearchQuery(): String =
+        if (isLandscape()) nativeLandscapeView?.searchQuery().orEmpty() else nativeView?.searchQuery().orEmpty()
+
+    private fun activeSearchResults(): List<String> =
+        if (isLandscape()) nativeLandscapeView?.searchResults().orEmpty() else nativeView?.searchResults().orEmpty()
 
     /** Leave query mode AND restore the tools panel it displaced — the
      *  board's own exits (✕, empty-buffer backspace) and a hardware Back
@@ -5777,7 +5834,7 @@ class HorizKeebService : InputMethodService() {
         }
         val gen = ++searchGen
         val q = query.trim()
-        if (q.isEmpty()) { nativeView?.setSearchResults(emptyList()); return }
+        if (q.isEmpty()) { doSetKeyboardSearchResults(emptyList(), emptyList()); return }
         runCatching {
             nativeSuggestExecutor().execute {
                 val hits = when (kind) {
@@ -5787,7 +5844,7 @@ class HorizKeebService : InputMethodService() {
                     KeyboardSearchKind.DICT -> runCatching { dictHeadwords(q) }.getOrDefault(emptyList())
                     else -> emptyList() // unreachable — handled above
                 }.take(searchMaxResults)
-                handler.post { if (gen == searchGen) nativeView?.setSearchResults(hits) }
+                handler.post { if (gen == searchGen) doSetKeyboardSearchResults(hits, emptyList()) }
             }
         }
     }
@@ -5843,7 +5900,7 @@ class HorizKeebService : InputMethodService() {
             }
             KeyboardSearchKind.DICT -> doOpenDefineSheet(value, similar = false)
             KeyboardSearchKind.CLIP, KeyboardSearchKind.STICKERS, KeyboardSearchKind.GIF -> {
-                val index = nativeView?.searchResults()?.indexOf(value) ?: -1
+                val index = activeSearchResults().indexOf(value)
                 activeSearchCallback?.onResultTap(index)
                 exitSearchToPanel()
             }
@@ -5851,7 +5908,7 @@ class HorizKeebService : InputMethodService() {
                 // TEXT's results row is a single "Done" chip — the tap IS
                 // "done", with the live buffer (not the chip's own "Done ✓"
                 // label) as the text handed back.
-                activeSearchCallback?.onDone(nativeView?.searchQuery().orEmpty())
+                activeSearchCallback?.onDone(activeSearchQuery())
                 exitSearchToPanel()
             }
         }
@@ -5864,7 +5921,7 @@ class HorizKeebService : InputMethodService() {
      *  CLIP/STICKERS/GIF pick the top hit exactly like EMOJI (Enter as a
      *  shortcut for "the best match"); TEXT is always Done. */
     private fun doSearchSubmit(kind: KeyboardSearchKind, query: String) {
-        val top = nativeView?.searchResults()?.firstOrNull()
+        val top = activeSearchResults().firstOrNull()
         when (kind) {
             KeyboardSearchKind.EMOJI, KeyboardSearchKind.CLIP, KeyboardSearchKind.STICKERS, KeyboardSearchKind.GIF ->
                 top?.let { doSearchResultTap(kind, it) }
@@ -6045,6 +6102,7 @@ class HorizKeebService : InputMethodService() {
             }).also {
                 (it.parent as? ViewGroup)?.removeView(it)
                 it.applyPrefs(prefs(), resolveGlowOverride())
+                it.setInputMode(currentAdaptiveMode)
                 it.enterLabel = fieldActionName(currentInputEditorInfo)
                 it.onFieldStart(realFieldBefore())
                 c.addView(it, FrameLayout.LayoutParams(
@@ -8582,6 +8640,10 @@ class HorizKeebService : InputMethodService() {
         val pkg = info?.packageName ?: ""
         currentCodeMode = isCodeApp(pkg)
         currentPkg = pkg.lowercase()
+        // Native adaptive-row preset (see [currentAdaptiveMode]'s own doc) —
+        // recomputed here so it is ready before either the rebuild or reuse
+        // branch below pushes it into the native view.
+        currentAdaptiveMode = computeAdaptiveInputMode(info?.inputType ?: 0, currentCodeMode)
         // P2.1 — recompute the privacy gate on every field focus change.
         currentPrivateMode = computePrivateMode(info)
         // item5-x1 — recompute the (broader) learning gate once per field
@@ -8698,7 +8760,7 @@ class HorizKeebService : InputMethodService() {
                 runCatching {
                     val glowOverride = resolveGlowOverride()
                     when (nv) {
-                        is NativeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.enterLabel = fieldActionName(info); nv.onFieldStart(realFieldBefore()) }
+                        is NativeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.setInputMode(currentAdaptiveMode); nv.enterLabel = fieldActionName(info); nv.onFieldStart(realFieldBefore()) }
                         is NativeLandscapeKeyboardView -> { nv.applyPrefs(prefs(), glowOverride); nv.enterLabel = fieldActionName(info); nv.onFieldStart(realFieldBefore()) }
                     }
                 }.onFailure {
@@ -8928,7 +8990,8 @@ class HorizKeebService : InputMethodService() {
         // path below already relies on it for its own onCursorContext call.
         if (usingNative) {
             val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: ""
-            nativeView?.onCursorMovedExternally(before)
+            if (isLandscape()) nativeLandscapeView?.onCursorMovedExternally(before)
+            else nativeView?.onCursorMovedExternally(before)
             return
         }
         val v = mainView ?: return

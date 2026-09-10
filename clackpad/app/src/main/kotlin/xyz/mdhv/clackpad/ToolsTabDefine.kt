@@ -79,9 +79,9 @@ object ToolsTabDefine {
  * The script-coverage problem they existed to paper over goes with them: the
  * real board types whatever the user's own layout types.
  *
- * When the handoff is refused (today: landscape, whose board has no trackpad
- * ROW to put results in — see [ToolsHost.openKeyboardSearch]), the field says
- * so rather than doing nothing; the seeded lookup below still works there.
+ * When the handoff is refused (no board is mounted to hand the search to —
+ * see [ToolsHost.openKeyboardSearch]), the field says so rather than doing
+ * nothing.
  *
  * KNOWN GAPS (documented rather than silently skipped):
  *  - No stroke-order diagram (`renderStrokes`/[MultiLangDict.strokes]) for
@@ -338,10 +338,10 @@ internal class DefineContentView(
 
     /** round-5/item1 — the honest line under the field when the board cannot
      *  host query mode. Deliberately NOT a fallback mini keyboard: bringing
-     *  one back for a single orientation would reintroduce exactly the shape
-     *  the owner rejected (see this file's own header). */
+     *  one back would reintroduce exactly the shape the owner rejected (see
+     *  this file's own header). */
     private val handoffNote: String
-        get() = "Word search needs the portrait keyboard — rotate to search."
+        get() = "Word search is unavailable right now."
 
     // ─────────────────────────────────────────────────────────────────────
     // Query orchestration
@@ -442,8 +442,8 @@ internal class DefineContentView(
         val ellipsized = android.text.TextUtils.ellipsize(label, textPaint, availW, android.text.TextUtils.TruncateAt.END)
         drawBaselineCentered(canvas, ellipsized.toString(), r.searchRect.left + SEARCH_PAD_H, r.searchRect.centerY(), textPaint, Paint.Align.LEFT)
 
-        // round-5/item1 — the handoff was refused (landscape today): say so,
-        // in the space the mini keyboard used to open into.
+        // round-5/item1 — the handoff was refused (no board mounted): say
+        // so, in the space the mini keyboard used to open into.
         r.noteRect?.let { noteRect ->
             textPaint.color = COL_NOTE
             textPaint.textSize = NOTE_FONT

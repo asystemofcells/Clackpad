@@ -566,10 +566,10 @@ interface ToolsHost {
      * Returns TRUE if that actually happened. A host that cannot host query
      * mode on its currently docked board must return false rather than close
      * the panel and leave the user staring at a keyboard that isn't
-     * searching — the calling tab then keeps its own UI up and says so. The
-     * only such case today is the LANDSCAPE (landport) board, whose strip is
-     * a small pill and which has no trackpad ROW to put results in at all:
-     * see [NativeLandscapeKeyboardView]'s own geometry.
+     * searching — the calling tab then keeps its own UI up and says so. Both
+     * the portrait ([NativeKeyboardView]) and landscape
+     * ([NativeLandscapeKeyboardView]) boards can host a search; the only
+     * refusal case left is no board being mounted at all.
      *
      * Default-bodied `false` — every test fake and the Settings live preview
      * has no keyboard to hand a search to, and "no" is the truthful answer

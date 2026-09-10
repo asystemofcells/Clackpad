@@ -272,6 +272,16 @@ class NativeJoystick @JvmOverloads constructor(
         }
         zonePaint.shader = null
 
+        // item9 audit follow-up — `.js-reactor .well`'s own
+        // `repeating-linear-gradient(90deg,…0px,…2px,…4px,…6px)` grille,
+        // painted UNDER the well's bottom-lit glow (CSS background layers
+        // paint first-listed-on-top; the glow radial-gradient is listed
+        // before the repeating one) so the glow still washes over it.
+        if (skin.grille) {
+            val ringR = zoneR * (skin.rings.firstOrNull()?.radiusRatio ?: 0.6f)
+            drawGrille(canvas, cx, cy, ringR)
+        }
+
         // round6 item2 — `.js-reactor .well`'s own bottom-lit highlight
         // (`radial-gradient(62% 64% at 50% 96%, rgba(255,248,236,.95)…)`),
         // the warm "glow" that's the single most recognisable thing about
@@ -302,6 +312,61 @@ class NativeJoystick @JvmOverloads constructor(
         canvas.drawCircle(ncx, ncy, nubR, nubPaint)
         nubPaint.shader = null
         drawBevel(canvas, ncx, ncy, nubR, 0.8f)
+        // item9 audit follow-up — `.js-metal .dot.d-t/.d-b/.d-l/.d-r`, four
+        // small rivets on the metal skins' nub, drawn last (CSS: children of
+        // `.js-nub`, so painted on top of it) and translating WITH the nub
+        // (ncx/ncy already carry the deflection, same as the CSS's dots
+        // which are literal DOM children of `.js-nub`).
+        if (skin.rivets) drawRivets(canvas, ncx, ncy, nubR)
+    }
+
+    private val grillePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val grilleClip = Path()
+
+    /** `.js-reactor .well`'s `repeating-linear-gradient(90deg,
+     *  rgba(150,96,50,0) 0px, rgba(158,102,54,.6) 2px,
+     *  rgba(70,44,24,.28) 4px, rgba(158,102,54,0) 6px)` — a 6kit-px-period
+     *  vertical hairline pattern (a 90deg CSS gradient runs left-to-right, so
+     *  its bands read as vertical stripes) clipped to the well's own circle.
+     *  Approximated as two thin vertical strokes per period (one at each of
+     *  the gradient's two non-transparent stops) rather than resampling the
+     *  4-stop ramp pixel-by-pixel — cheap, and the two colours are what the
+     *  eye actually picks out as the "grille" look. */
+    private fun drawGrille(canvas: Canvas, cx: Float, cy: Float, ringR: Float) {
+        if (ringR <= 0f) return
+        val pitch = ringR * 2f * (6f / 126f)
+        if (pitch <= 0f) return
+        grillePaint.strokeWidth = pitch * 0.32f
+        canvas.save()
+        grilleClip.reset()
+        grilleClip.addCircle(cx, cy, ringR, Path.Direction.CW)
+        canvas.clipPath(grilleClip)
+        val orange = withAlpha(Color.rgb(0x9e, 0x66, 0x36), 0.6f)
+        val dark = withAlpha(Color.rgb(0x46, 0x2c, 0x18), 0.28f)
+        var x = cx - ringR - pitch
+        val xEnd = cx + ringR + pitch
+        while (x < xEnd) {
+            grillePaint.color = orange
+            canvas.drawLine(x + pitch * 2f / 6f, cy - ringR, x + pitch * 2f / 6f, cy + ringR, grillePaint)
+            grillePaint.color = dark
+            canvas.drawLine(x + pitch * 4f / 6f, cy - ringR, x + pitch * 4f / 6f, cy + ringR, grillePaint)
+            x += pitch
+        }
+        canvas.restore()
+    }
+
+    private val rivetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0xcd, 0xd0, 0xd4) }
+
+    /** `.js-metal .dot.d-t/.d-b/.d-l/.d-r` — four 7px rivets at
+     *  top/bottom/left/right of the 62px nub box (27%/73% of it, i.e. 23% of
+     *  the nub's diameter off-centre each way). */
+    private fun drawRivets(canvas: Canvas, ncx: Float, ncy: Float, nubR: Float) {
+        val offset = nubR * (0.46f) // (73-50)% of the nub DIAMETER = 0.23*2*nubR
+        val dotR = nubR * (3.5f / 31f) // 7px dot on a 62px(=2*31) nub, in kit px
+        canvas.drawCircle(ncx, ncy - offset, dotR, rivetPaint)
+        canvas.drawCircle(ncx, ncy + offset, dotR, rivetPaint)
+        canvas.drawCircle(ncx - offset, ncy, dotR, rivetPaint)
+        canvas.drawCircle(ncx + offset, ncy, dotR, rivetPaint)
     }
 
     private fun drawChevrons(canvas: Canvas, cx: Float, cy: Float, zoneR: Float) {

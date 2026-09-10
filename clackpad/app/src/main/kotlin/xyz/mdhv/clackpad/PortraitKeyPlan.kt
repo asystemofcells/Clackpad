@@ -53,17 +53,46 @@ object PortraitKeyPlan {
     val SYM_ALT: List<String> = listOf("!", "@", "#", "$", "%", "^", "&", "*", "(", ")")
 
     /**
-     * keyboard.html ~4171-4179: `adaptiveChars()`'s ADP_PUNC table — the
-     * context-fallback preset (neither a numeric field nor code mode active).
-     * The native input pipeline has no equivalent of CFG.inputMode/codeMode
-     * yet (no EditorInfo-driven context switch is wired to this view), so
-     * this port always renders the same fallback the JS itself falls back to
-     * — see [PortraitKeyPlanTest] and this class's own KDoc for that gap.
+     * keyboard.html ~4171-4179: `adaptiveChars()`'s three ADP_* tables —
+     * the adaptive row's context-picked preset. [HorizKeebService] derives
+     * the same `"numeric"`/`"code"`/`"letters"` mode string the JS's
+     * `CFG.inputMode`/`CFG.codeMode` pair drives `adaptiveChars()` from
+     * (EditorInfo.inputType for numeric/phone fields, [CodeMode]'s own
+     * per-app gate for code) and pushes it through
+     * [xyz.mdhv.clackpad.NativeKeyboardView.setInputMode]; [plan]'s
+     * `adaptiveMode` param reads [adaptiveChars] to pick the table below,
+     * same precedence order as the JS (`num` first, then `codeMode`, else
+     * the punctuation fallback). [ADAPTIVE_DEFAULT] is `ADP_PUNC` and stays
+     * the fallback for an unrecognised/default mode string.
      */
+    val ADAPTIVE_NUM: List<Pair<String, String>> = listOf(
+        "1" to "!", "2" to "@", "3" to "#", "4" to "$", "5" to "%",
+        "6" to "^", "7" to "&", "8" to "*", "9" to "(", "0" to ")",
+    )
+
+    /** keyboard.html ~4172: `adaptiveChars()`'s ADP_CODE table (code-aware mode). */
+    val ADAPTIVE_CODE: List<Pair<String, String>> = listOf(
+        "(" to ")", ")" to "(", "{" to "}", "}" to "{", "[" to "]",
+        "]" to "[", "<" to ">", ">" to "<", ";" to ":", "/" to "\\",
+    )
+
+    /** keyboard.html ~4173: `adaptiveChars()`'s ADP_PUNC table — the
+     *  context-fallback preset (neither a numeric field nor code mode active). */
     val ADAPTIVE_DEFAULT: List<Pair<String, String>> = listOf(
         "," to ";", "." to ":", "?" to "¿", "!" to "¡", "'" to "\"",
         "\"" to "'", "-" to "_", "/" to "\\", "@" to "#", "&" to "*",
     )
+
+    /**
+     * keyboard.html ~4174-4179: `adaptiveChars()` itself — picks which
+     * table above the adaptive row renders for [adaptiveMode] (see [plan]'s
+     * own doc for where that string comes from).
+     */
+    fun adaptiveChars(adaptiveMode: String): List<Pair<String, String>> = when (adaptiveMode) {
+        "numeric" -> ADAPTIVE_NUM
+        "code" -> ADAPTIVE_CODE
+        else -> ADAPTIVE_DEFAULT
+    }
 
     /**
      * R8-10 (katli) — three additions, [planDiamond]'s own non-letter cells
@@ -135,6 +164,7 @@ object PortraitKeyPlan {
         rows: Array<List<String>>,
         ortho: Boolean = false,
         customRows: List<String>? = null,
+        adaptiveMode: String = "letters",
     ): List<KeySlot> {
         val out = ArrayList<KeySlot>(32)
 
@@ -144,7 +174,7 @@ object PortraitKeyPlan {
         // height — [adpRowH]/[symRowH] — when its flag is off) so neither
         // overlaps row 1 regardless of which combination is enabled.
         if (g.adpRowH > 0) {
-            ADAPTIVE_DEFAULT.forEachIndexed { i, (p, a) ->
+            adaptiveChars(adaptiveMode).forEachIndexed { i, (p, a) ->
                 out += KeySlot(
                     Kind.ADAPTIVE, 0, i, i, i >= 5,
                     g.colX[i].toFloat(), g.adpY.toFloat(), g.keyW.toFloat(), g.adpRowH.toFloat(), p, a,
@@ -234,6 +264,12 @@ object PortraitKeyPlan {
         listOf("Z", "X", "C", "V", "SPACE", "⌘", "B", "N", "M", "↵"),
         listOf("(", ")", ",", "?", "·", "0", "7", "8", "9", "◀"),
     )
+
+    /** Landscape katli port (see [LandportKatli.diamondKeys]) — that geometry
+     *  reuses this same [DIAMOND_ROWS] table (private) rather than keeping a
+     *  second copy, so it needs one read-only accessor instead of a widened
+     *  visibility modifier on the whole table. */
+    fun diamondCell(row: Int, col: Int): String = DIAMOND_ROWS[row][col]
 
     /**
      * KATLI's own geometry — NEW, no keyboard.html equivalent (see this

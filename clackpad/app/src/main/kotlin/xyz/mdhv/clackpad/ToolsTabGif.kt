@@ -247,7 +247,7 @@ class GifTabView(
     private var names: List<String> = emptyList()
     private var onlineHits: List<GifOnlineHit>? = null
     /** round-7/item4 — true only while [ToolsHost.openKeyboardSearch]
-     *  refused the handoff (landscape today), so a tapped 🔍 is never a
+     *  refused the handoff (no board mounted), so a tapped 🔍 is never a
      *  silent no-op. Mirrors [EmojiTabView]'s own `searchNote`. */
     private var searchHandoffRefused = false
     private var onlineSearchInFlight = false
@@ -513,7 +513,7 @@ class GifTabView(
         // query straight to the REAL keyboard (see [handleTap]'s rail
         // branch). The only thing left to lay out here is
         // [searchHandoffRefused]'s one-line note, when a handoff was
-        // refused (landscape today).
+        // refused (no board mounted).
         var y = 0f
         var noteRect: RectF? = null
         if (searchHandoffRefused) {
@@ -652,7 +652,7 @@ class GifTabView(
         textPaint.textSize = SEARCH_FONT * 0.7f
         textPaint.textAlign = Paint.Align.LEFT
         drawBaselineCentered(
-            canvas, "GIF search needs the portrait keyboard — rotate to search.",
+            canvas, "GIF search is unavailable right now.",
             box.left, box.centerY(), textPaint, Paint.Align.LEFT,
         )
     }
@@ -869,8 +869,8 @@ class GifTabView(
                     // keyboard instead of opening an in-panel box + mini
                     // keyboard (see the class doc's own "SEARCH IS NOT AN
                     // ON-CANVAS MINI KEYBOARD ANY MORE"). A refused handoff
-                    // (landscape) shows [searchHandoffRefused]'s one-line
-                    // note where the box used to be.
+                    // (no board mounted) shows [searchHandoffRefused]'s
+                    // one-line note where the box used to be.
                     RailIconKind.SEARCH -> {
                         host.vibrate("key")
                         val handed = host.openKeyboardSearch(

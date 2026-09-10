@@ -188,8 +188,8 @@ class MacroTabView(
         // round-7/item4 — the naming mini-keyboard's own geometry/colour
         // consts (KB_*, COL_KEY_*, NAME_KEYS) are DELETED along with the
         // mini keyboard itself; [NAME_REFUSED_NOTE_H] is all that is left
-        // to lay out here, for the one-line note a refused handoff
-        // (landscape) shows where those keys used to be.
+        // to lay out here, for the one-line note a refused handoff (no
+        // board mounted) shows where those keys used to be.
         const val NAME_REFUSED_NOTE_H = 40f
     }
 
@@ -218,7 +218,7 @@ class MacroTabView(
     private var macros: List<MacroMath.Macro> = emptyList()
     internal val store = MacroStore(context)
     /** round-7/item4 — true only while [ToolsHost.openKeyboardSearch]
-     *  refused the naming handoff (landscape today). Plain instance field,
+     *  refused the naming handoff (no board mounted). Plain instance field,
      *  not [MacroNamingState]: a refusal never closes the panel, so this
      *  view is never rebuilt while it matters. */
     private var namingHandoffRefused = false
@@ -297,8 +297,8 @@ class MacroTabView(
                 // round-7/item4 — the naming mini-keyboard that used to grow
                 // out of this row is GONE (see the class doc's own "NAMING
                 // INPUT IS NOT AN ON-CANVAS MINI KEYBOARD ANY MORE"); a
-                // refused handoff (landscape) is the only thing that still
-                // needs room here.
+                // refused handoff (no board mounted) is the only thing that
+                // still needs room here.
                 if (namingHandoffRefused) {
                     y += RECROW_GAP
                     y += NAME_REFUSED_NOTE_H
@@ -425,7 +425,7 @@ class MacroTabView(
     }
 
     /** round-7/item4 — shown only while [ToolsHost.openKeyboardSearch]
-     *  refused the naming handoff (landscape today), so a tapped "Stop" is
+     *  refused the naming handoff (no board mounted), so a tapped "Stop" is
      *  never a silent dead end. Mirrors [EmojiTabView]'s own `searchNote`. */
     private fun drawNamingRefusedNote(canvas: Canvas, l: Layout) {
         val box = l.nameInputRect ?: return
@@ -433,7 +433,7 @@ class MacroTabView(
         textPaint.textSize = STEP_FONT
         textPaint.textAlign = Paint.Align.LEFT
         drawBaselineCentered(
-            canvas, "Macro naming needs the portrait keyboard — rotate, then tap the name field.",
+            canvas, "Macro naming is unavailable right now.",
             box.left, box.bottom + RECROW_GAP + NAME_REFUSED_NOTE_H / 2f, textPaint, Paint.Align.LEFT,
         )
     }

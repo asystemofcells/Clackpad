@@ -11,9 +11,11 @@ import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -21,7 +23,12 @@ import android.util.SparseIntArray
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
+import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /**
  * THE CLACKPAD LANDSCAPE ("landport") KEYBOARD — a pure Kotlin/Canvas port of
@@ -147,6 +154,30 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
          *  them at the old 3-char bound. */
         const val TAIL_MAX = 16
 
+        // ── the in-keyboard query mode's own geometry constants — landport
+        // twin of [NativeKeyboardView]'s own SEARCH_* constants, sized up a
+        // little for this board's own larger 3200-wide design canvas. ──
+        const val SEARCH_ICON_W = 64f
+        const val SEARCH_PAD_X = 24f
+        const val SEARCH_QUERY_FONT_PX = 44f
+        const val SEARCH_CARET_W = 4f
+        const val SEARCH_CARET_INSET = 26f
+        const val SEARCH_CLOSE_BOX = 80f
+        const val SEARCH_CLOSE_FONT = 40f
+        const val SEARCH_CELL_INSET = 16f
+        /** Caps an EMOJI/STICKERS/GIF cell's square side — see
+         *  [updateSearchLayout]'s own doc for why the token band's raw
+         *  height is too tall to size a cell off directly. */
+        const val SEARCH_CELL_MAX_H = 220f
+        const val SEARCH_PILL_PAD_X = 28f
+        const val SEARCH_PILL_RADIUS = 18f
+        const val SEARCH_PILL_FONT = 36f
+        const val SEARCH_EMOJI_FONT_FRAC = 0.6f
+        const val SEARCH_HINT_FONT = 32f
+        /** Minimal local copy of [NativeKeyboardView]'s own `STRIP_DRAG_SLOP`
+         *  (house rules forbid editing that file to share the constant). */
+        const val STRIP_DRAG_SLOP = 16f
+
         // landport-wrap-fudge-tuned-to-harness-font — a WRAP_WIDTH_FUDGE
         // constant used to live here, added to every suggestion's measured
         // WRAP-DECISION width to compensate for headless Chromium's fallback
@@ -227,6 +258,14 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 GradientStop(1f, 0xFFDBDBDB.toInt()),
             ),
         )
+
+        /** R8-10 (landscape port) — [CasePainter.renderCaseBgSlate]'s own
+         *  `.black{background:linear-gradient(145deg,#464846,#242625)}`, ported
+         *  verbatim for landport's own deck/centre-panel/widget material —
+         *  see [candyJellyDeckFill]'s own doc for why this ignores colourway
+         *  (like candy/jelly's material) but NOT board tone (unlike chalk/
+         *  katli's light case). */
+        val DECK_FILL_SLATE = Fill.Linear(145f, listOf(GradientStop(0f, 0xFF464846.toInt()), GradientStop(1f, 0xFF242625.toInt())))
 
         // landport-candy-keycap-not-an-oval — `.lport-cv.candy .lport-key::before`
         // (assets/keyboard.html ~996-1008) is a LANDPORT-ONLY per-KEYCAP rule
@@ -310,6 +349,20 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private var suggestions: List<String> = emptyList()
     private var prefix = ""
     private var tail = ""
+    /** item5-e twin — see [NativeKeyboardView.applyPrefs]'s own doc for the
+     *  content rules ("EN·<CODE>" when lang2 is LIVE, bare "EN" when only a
+     *  REMEMBERED lang2_last exists, null otherwise). Landport has no
+     *  keyboard.html reference for this (its own spacebar DOM element,
+     *  `.lport-key.spc`, never gained a `.cpsp-status` twin — see the class
+     *  doc's KNOWN GAPS) so this etches the SAME glyphs portrait's native
+     *  board does, at portrait's own size/position, rather than a pixel
+     *  port of a non-existent WebView reference. */
+    private var stateGlyphsOn = false
+    private var vernacularOnPref = true
+    private var spaceLangPillText: String? = null
+    /** item5-e/item5-c twin — see [NativeKeyboardView.setVernacularPaused]'s
+     *  own doc. */
+    private var vernacularPausedHere = false
     /** typing-1/RISK 9 — landport has no `flash()`/pending-choice surface of
      *  its own yet; this mirrors [NativeKeyboardView.flash]/`.PendingChoice`
      *  exactly so the engine (which knows nothing about which board is
@@ -477,10 +530,22 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val g = geometry.stripRect
         return RectF(g.x * scale, g.y * scale, g.right * scale, g.bottom * scale)
     }
+    /** item5-e regression seam — same convention as [modeTogRectPxForTest],
+     *  keyed off the real SPACE key's own laid-out rect (not [geometry]
+     *  directly, since the space cap comes from [keys]/[LandportKey] like
+     *  every other key) so a render test can sample pixels over the exact
+     *  box [drawSpaceStatusGlyphs] paints into. */
+    internal fun spaceKeyRectPxForTest(): RectF? = keys.firstOrNull { it.kind == LandportKey.Kind.SPACE }?.let {
+        RectF(it.x * scale, it.y * scale, (it.x + it.w) * scale, (it.y + it.h) * scale)
+    }
     /** item8-e: drives the private word-tracking [commit] path directly —
      *  the same seam-by-convention as [scaleForTest]/[modeTogRectPxForTest]
      *  above, rather than simulating real key taps this test doesn't need. */
     internal fun commitForTest(ch: String, breaksWord: Boolean) { commit(ch, breaksWord) }
+    /** Test seam only — same seam-by-convention as
+     *  [NativeKeyboardView.suggestionsForTest]: lets a test assert the strip
+     *  was actually cleared rather than merely relying on [currentPrefix]. */
+    internal val suggestionsForTest: List<String> get() = suggestions
     /** item5 — same seam-by-convention as [NativeKeyboardView.shiftStateForTest]:
      *  [shiftOn] itself, so a test can assert auto-cap armed/disarmed
      *  correctly without simulating a real key press. */
@@ -526,6 +591,16 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         return PointF((k.x + k.w / 2) * scale, (k.y + k.h / 2) * scale)
     }
 
+    /** R8-10 (chalk/slate/katli landscape port) regression seam — the pixel-space
+     *  RECT twin of [letterKeyCenterPxForTest], for style render tests that need
+     *  more than just the centre (chalk's bottom-right glyph anchor, katli's own
+     *  diamond bounding box). Same case-insensitive LETTER lookup. */
+    internal fun letterKeyRectPxForTest(label: Char): RectF? {
+        val k = keys.firstOrNull { it.kind == LandportKey.Kind.LETTER && it.label.equals(label.toString(), ignoreCase = true) }
+            ?: return null
+        return RectF(k.x * scale, k.y * scale, (k.x + k.w) * scale, (k.y + k.h) * scale)
+    }
+
     // ── suggestion strip (design units) ────────────────────────────────
     private val suggRects = ArrayList<RectF>(3)
     private var pressedSugg = -1
@@ -559,6 +634,59 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
         color = SkinTokens.DIM
     }
+    // ── item5-e's etched spacebar status glyphs — twins of
+    //    [NativeKeyboardView.spaceStatusPillPaint]/`.spaceStatusStarPaint`,
+    //    same size/weight/colour so the two boards read as one system. ──
+    private val spaceStatusPillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.LEFT
+        textSize = 30f
+        letterSpacing = 0.10f
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        color = Color.argb(Math.round(0.34f * 255f), 235, 235, 245)
+    }
+    private val spaceStatusStarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.LEFT
+        textSize = 34f
+    }
+
+    // ── the in-keyboard query mode's own state — landscape twin of
+    // [NativeKeyboardView]'s own `searchKind`/`openSearch`/`closeSearch`
+    // block (see that class's doc for the whole design). The query readout
+    // takes over [LandportGeometry.stripRect] (the SAME band the ordinary
+    // suggestion strip already occupies) and the results row takes over the
+    // band the trackpad/mode-toggle/ctrl/alt/clickbox TOKENS occupy — see
+    // [searchResultsBand]'s own doc for why that one bounding box works for
+    // both the console layout (tokens flank the strip) and the linear
+    // layout (tokens+strip already read as one row). ─────────────────────
+    private var searchKind: KeyboardSearchKind? = null
+    private var searchQuery = ""
+    private var searchPlaceholder = ""
+    private var searchResults: List<String> = emptyList()
+    private var searchThumbs: List<android.graphics.drawable.Drawable?> = emptyList()
+    /** [searchResults]' laid-out boxes, ABSOLUTE design units, UNSHIFTED by
+     *  [searchScrollX] — same "lay out once, translate at draw/hit-test
+     *  time" discipline as [suggRects]. */
+    private val searchResultRects = ArrayList<RectF>(24)
+    private var searchScrollX = 0f
+    private var searchTotalW = 0f
+    private var searchPointerId = -1
+    private var searchDownInResults = false
+    private var pressedSearchResult = -1
+    private var pressedSearchClose = false
+    private var searchDragStartX = 0f
+    private var searchDragStartScrollX = 0f
+    private var searchDragging = false
+
+    private val searchQueryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.LEFT
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    }
+    private val searchIconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = Color.parseColor("#B7B3CC")
+    }
+    private val searchResultPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+
     // ── mounted child: the pad/orb (see the class doc's KNOWN GAPS) ───────
     private val trackpad = NativeTrackpad(context)
     /** Test seam only — item10-b's App Profiles override must be visible on
@@ -623,6 +751,20 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // as [NativeKeyboardView.applyPrefs]'s own glideEnabled/glideColor read.
         glideEnabled = (p.getString("swipe_across", "glide") ?: "glide") == "glide"
         glideColor = parseColorOr(p.getString("glide_color", "#8E7BFF"), Color.parseColor("#8E7BFF"))
+
+        // item5-e twin — see [NativeKeyboardView.applyPrefs]'s own doc; same
+        // pref names/defaults/content rules, ported to this board's own
+        // spacebar (see [stateGlyphsOn]'s own field doc for why keyboard.html
+        // has no reference to match here).
+        stateGlyphsOn = p.getBoolean("state_glyphs", false)
+        vernacularOnPref = p.getBoolean("vernacular_on", true)
+        val lang2 = p.getString("lang2", "off") ?: "off"
+        val lang2Last = p.getString("lang2_last", "off") ?: "off"
+        spaceLangPillText = when {
+            lang2 != "off" -> "EN·${lang2.uppercase()}"
+            lang2Last != "off" -> "EN"
+            else -> null
+        }
 
         val landLayout = (p.getString("land_layout", "console") ?: "console").let { if (it == "linear") "linear" else "console" }
         val landSplit = p.getFloat("land_split", 1.0f).coerceIn(0.7f, 1.3f)
@@ -787,10 +929,24 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      *  from ever being offered at once, on THIS board too. */
     fun hasPrimaryChip(): Boolean = primaryChip != null
 
+    /** round-8/item4 twin — see [NativeKeyboardView.clearStaleCandidates]'s
+     *  own doc. Landport has no dock-magnify surface ([selectedWord]/
+     *  [primarySuggIndex] don't exist here — see the class's KNOWN GAPS), so
+     *  this only has [suggestions] itself to drop, but the same rule
+     *  applies: every site that drops [prefix] out from under a stale strip
+     *  ([setWordState], the ENTER key, [onCursorMovedExternally]) must drop
+     *  it in the same synchronous breath. */
+    private fun clearStaleCandidates() {
+        if (suggestions.isEmpty()) return
+        suggestions = emptyList()
+        updateSuggestionLayout()
+    }
+
     /** typing-1/item A — see [NativeKeyboardView.setWordState]'s own doc. */
     fun setWordState(prefix: String, tail: String) {
         this.prefix = prefix
         this.tail = tail.takeLast(TAIL_MAX)
+        clearStaleCandidates()
         // migration/auto-translate — see [NativeKeyboardListener.onTypingBoundary]'s own doc.
         listener?.onTypingBoundary(this.tail)
         autoCapFromTail()
@@ -798,10 +954,34 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         invalidate()
     }
 
+    /** round-8/item4 twin — see [NativeKeyboardView.onCursorMovedExternally]'s
+     *  own doc for the full rationale. Landport never wired an equivalent at
+     *  all, so an external caret move (a tap elsewhere in the field, an
+     *  arrow key, [HorizKeebService.hostSyncContext]'s trackpad-drag sync)
+     *  left the old prefix belief absorbing keystrokes and stale candidates
+     *  on the strip. Drops [prefix]/candidates unconditionally and re-seeds
+     *  [tail] from [before] — the real text preceding the NEW caret. */
+    fun onCursorMovedExternally(before: String) {
+        prefix = ""
+        tail = before.takeLast(TAIL_MAX)
+        clearStaleCandidates()
+        autoCapFromTail()
+        listener?.onPrefixChanged("")
+        invalidate()
+    }
+
     /** typing-1/RISK 9 — see [NativeKeyboardView.flash]'s own doc; same
      *  1800ms default, same "restores whatever setSuggestions last held"
      *  contract. Drawn over [LandportGeometry.stripRect] by
      *  [drawSuggestionStrip]. */
+    /** item5-e/item5-c twin — see [NativeKeyboardView.setVernacularPaused]'s
+     *  own doc. */
+    fun setVernacularPaused(paused: Boolean) {
+        if (vernacularPausedHere == paused) return
+        vernacularPausedHere = paused
+        invalidate()
+    }
+
     fun flash(text: String, ms: Long = 1800) {
         flashText = text
         flashRunnable?.let { flashHandler.removeCallbacks(it) }
@@ -810,6 +990,415 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         flashHandler.postDelayed(r, ms)
         invalidate()
     }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // The in-keyboard query mode — landscape twin of
+    // [NativeKeyboardView.openSearch]/[closeSearch]/[setSearchResults]. Same
+    // contract: every character the board would otherwise send to the field
+    // instead lands in [searchQuery] (see [fireKey]/[commit]'s own search
+    // branches), the query readout takes over [LandportGeometry.stripRect]
+    // (the ordinary suggestion strip's own band) and the results row takes
+    // over [searchResultsBand] — the trackpad/mode-toggle/ctrl/alt/clickbox
+    // TOKENS' own band, which vacates (the trackpad's real mounted child
+    // View goes GONE, the token chrome stops drawing/hit-testing) exactly
+    // like portrait's function/trackpad row does for [NativeKeyboardView].
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** True while the board is capturing a query rather than typing into the
+     *  field. */
+    val searchActive: Boolean get() = searchKind != null
+
+    /** Which query mode is engaged, or null. */
+    fun searchKind(): KeyboardSearchKind? = searchKind
+
+    /** The live query buffer ("" when nothing has been typed yet). */
+    fun searchQuery(): String = searchQuery
+
+    /** Whatever the host last pushed with [setSearchResults], in the order
+     *  the row shows them. */
+    fun searchResults(): List<String> = searchResults
+
+    /** Enter query mode for [kind] — see [NativeKeyboardView.openSearch]'s
+     *  own doc for the full design; this is its landscape twin. */
+    fun openSearch(kind: KeyboardSearchKind, placeholder: String = SearchModeMath.placeholder(kind), seed: String = "") {
+        cancelAllHolds()
+        pointerKeys.clear()
+        glidePointerId = -1
+        glideVisited.clear()
+        glidePath.clear()
+        setGlideTrail(null)
+        searchKind = kind
+        searchPlaceholder = placeholder
+        searchQuery = seed
+        searchResults = emptyList()
+        searchThumbs = emptyList()
+        searchScrollX = 0f
+        resetSearchPress()
+        // The trackpad is a real mounted child View — hiding it (rather than
+        // drawing over it) also takes it out of the touch stream for the
+        // duration, the same reason [NativeKeyboardView.openSearch] hides
+        // [NativeKeyboardView]'s own function row.
+        trackpad.visibility = View.GONE
+        updateSearchLayout()
+        invalidate()
+        listener?.onSearchQueryChanged(kind, seed)
+    }
+
+    /** Leave query mode. Idempotent and silent — see
+     *  [NativeKeyboardView.closeSearch]'s own doc for why. */
+    fun closeSearch() {
+        if (searchKind == null) return
+        searchKind = null
+        searchQuery = ""
+        searchPlaceholder = ""
+        searchResults = emptyList()
+        searchThumbs = emptyList()
+        searchResultRects.clear()
+        searchScrollX = 0f
+        searchTotalW = 0f
+        resetSearchPress()
+        trackpad.visibility = if (geometry.trackpad != null) View.VISIBLE else View.GONE
+        invalidate()
+    }
+
+    /** Push the hits for the CURRENT query — see
+     *  [NativeKeyboardView.setSearchResults]'s own doc. */
+    fun setSearchResults(results: List<String>, thumbs: List<android.graphics.drawable.Drawable?> = emptyList()) {
+        if (searchKind == null) return
+        searchResults = results.toList()
+        searchThumbs = thumbs
+        searchScrollX = 0f
+        pressedSearchResult = -1
+        updateSearchLayout()
+        invalidate()
+    }
+
+    private fun resetSearchPress() {
+        searchPointerId = -1
+        searchDownInResults = false
+        pressedSearchResult = -1
+        pressedSearchClose = false
+        searchDragging = false
+    }
+
+    /** The board's OWN exit from query mode (the ✕, or a backspace on an
+     *  already-empty query). */
+    private fun exitSearchFromBoard() {
+        val kind = searchKind ?: return
+        closeSearch()
+        listener?.onSearchClosed(kind)
+    }
+
+    private fun searchAppend(ch: String) {
+        val kind = searchKind ?: return
+        val next = SearchModeMath.append(searchQuery, ch)
+        if (next == searchQuery) { invalidate(); return }
+        searchQuery = next
+        invalidate()
+        listener?.onSearchQueryChanged(kind, searchQuery)
+    }
+
+    private fun searchBackspace() {
+        val kind = searchKind ?: return
+        if (searchQuery.isEmpty()) { exitSearchFromBoard(); return }
+        searchQuery = SearchModeMath.backspace(searchQuery)
+        invalidate()
+        listener?.onSearchQueryChanged(kind, searchQuery)
+    }
+
+    /** The query readout's band — the SAME rect the ordinary suggestion
+     *  strip occupies (landport has no one-handed rail to clamp around). */
+    private fun searchStripBand(): RectF {
+        val s = geometry.stripRect
+        return RectF(s.x, s.y, s.right, s.bottom)
+    }
+
+    private fun searchCloseRect(): RectF? {
+        if (searchKind == null) return null
+        val band = searchStripBand()
+        val cy = band.centerY()
+        val half = minOf(SEARCH_CLOSE_BOX, band.height()) / 2f
+        return RectF(band.right - SEARCH_PAD_X - SEARCH_CLOSE_BOX, cy - half, band.right - SEARCH_PAD_X, cy + half)
+    }
+
+    /**
+     * The results row's band — the bounding box of the mode-toggle/ctrl/alt/
+     * clickbox TOKENS, deliberately EXCLUDING the trackpad/trackball. Works
+     * for BOTH landport layouts without a dedicated geometry field, and
+     * without ever underlapping [searchStripBand] (which the query readout
+     * paints OVER, unmasked, every frame — a results cell drawn underneath
+     * it would be invisible AND untappable, since the strip band is checked
+     * first in the touch-down dispatch): in the CONSOLE layout these four
+     * tokens sit together in [LandportGeometry.stripRect]'s own gap-guarded
+     * column on the RIGHT of the strip (the trackpad's own column is on the
+     * left — "the console layout groups the trackpad in the middle" of the
+     * three), and in the LINEAR layout they sit in the column at the far
+     * right of the row, past the strip and the right-hand key block — "the
+     * linear layout is one row" with the same left-to-right order. Either
+     * way this bounding box's own y-range always matches
+     * [LandportGeometry.stripRect]'s (by construction — see
+     * [LandportGeometry]'s own layout math), so the query readout and the
+     * results row read as one band with the query on top, exactly like
+     * portrait's suggestion-strip/function-row split. The trackpad's own
+     * child View still vacates during a search (see [openSearch]) even
+     * though its column takes no part in the results row — a dead pad with
+     * no strip/results row of its own to feed would be a confusing thing to
+     * leave live.
+     */
+    private fun searchResultsBand(): RectF {
+        val g = geometry
+        val tokens = listOfNotNull(g.modeTogRect, g.ctrlRect, g.altRect, g.clickboxRect)
+        if (tokens.isEmpty()) return searchStripBand()
+        val left = tokens.minOf { it.x }
+        val top = tokens.minOf { it.y }
+        val right = tokens.maxOf { it.right }
+        val bottom = tokens.maxOf { it.bottom }
+        return RectF(left, top, right, bottom)
+    }
+
+    /** Lay [searchResults] out across the results band — same maths as
+     *  [NativeKeyboardView.updateSearchLayout]. */
+    private fun updateSearchLayout() {
+        searchResultRects.clear()
+        searchTotalW = 0f
+        val kind = searchKind ?: return
+        if (searchResults.isEmpty()) { searchScrollX = 0f; return }
+        val band = searchResultsBand()
+        // The token band is much TALLER than portrait's own function row (it
+        // spans the full three-key-row height), so a square emoji/thumbnail
+        // cell sized to fill it outright would dwarf the band's own WIDTH —
+        // exactly what happened before this cap: a 3-cell row couldn't fit
+        // inside the band's own resting (unscrolled) viewport at all, so the
+        // very first tap ever reachable landed outside it. Capped at the
+        // same order of magnitude as [SEARCH_PILL_FONT]'s own row of pills,
+        // then centred vertically in whatever extra height the band has.
+        val cellH = (band.height() - 2 * SEARCH_CELL_INSET).coerceAtLeast(1f).coerceAtMost(SEARCH_CELL_MAX_H)
+        searchResultPaint.textSize = SEARCH_PILL_FONT
+        val widths = searchResults.map { r ->
+            when (kind) {
+                KeyboardSearchKind.EMOJI, KeyboardSearchKind.STICKERS, KeyboardSearchKind.GIF -> cellH
+                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT ->
+                    searchResultPaint.measureText(r) + 2 * SEARCH_PILL_PAD_X
+            }
+        }
+        val lefts = SearchModeMath.lefts(widths)
+        val top = band.top + (band.height() - cellH) / 2f
+        for (i in widths.indices) {
+            val x = band.left + lefts[i]
+            searchResultRects.add(RectF(x, top, x + widths[i], top + cellH))
+        }
+        searchTotalW = SearchModeMath.totalWidth(widths)
+        searchScrollX = SearchModeMath.clampScroll(searchScrollX, searchTotalW, band.width())
+    }
+
+    private fun searchResultAt(xd: Float, yd: Float): Int {
+        for (i in searchResultRects.indices) {
+            val r = searchResultRects[i]
+            if (yd >= r.top && yd <= r.bottom && xd >= r.left + searchScrollX && xd <= r.right + searchScrollX) return i
+        }
+        return -1
+    }
+
+    private fun onSearchStripDown(pointerId: Int, xd: Float, yd: Float) {
+        resetSearchPress()
+        searchPointerId = pointerId
+        searchDownInResults = false
+        pressedSearchClose = searchCloseRect()?.contains(xd, yd) == true
+        invalidate()
+    }
+
+    private fun onSearchResultsDown(pointerId: Int, xd: Float, yd: Float) {
+        resetSearchPress()
+        searchPointerId = pointerId
+        searchDownInResults = true
+        pressedSearchResult = searchResultAt(xd, yd)
+        searchDragStartX = xd
+        searchDragStartScrollX = searchScrollX
+        if (pressedSearchResult >= 0) listener?.onFeedback("key")
+        invalidate()
+    }
+
+    private fun onSearchMove(xd: Float, yd: Float) {
+        if (!searchDownInResults) {
+            val stillOn = searchCloseRect()?.contains(xd, yd) == true
+            if (pressedSearchClose != stillOn) { pressedSearchClose = stillOn; invalidate() }
+            return
+        }
+        val dx = xd - searchDragStartX
+        if (!searchDragging && abs(dx) > STRIP_DRAG_SLOP) {
+            searchDragging = true
+            pressedSearchResult = -1
+        }
+        if (searchDragging) {
+            val band = searchResultsBand()
+            val next = SearchModeMath.clampScroll(searchDragStartScrollX + dx, searchTotalW, band.width())
+            if (next != searchScrollX) { searchScrollX = next; invalidate() }
+        } else if (pressedSearchResult >= 0 && searchResultAt(xd, yd) != pressedSearchResult) {
+            pressedSearchResult = -1
+            invalidate()
+        }
+    }
+
+    private fun onSearchUp(xd: Float, yd: Float) {
+        val kind = searchKind
+        val wasResults = searchDownInResults
+        val closePressed = pressedSearchClose
+        val resultPressed = pressedSearchResult
+        val dragged = searchDragging
+        resetSearchPress()
+        if (kind == null) { invalidate(); return }
+        if (!wasResults) {
+            if (closePressed && searchCloseRect()?.contains(xd, yd) == true) {
+                listener?.onFeedback("action")
+                exitSearchFromBoard()
+                return
+            }
+        } else if (!dragged && resultPressed >= 0 && searchResultAt(xd, yd) == resultPressed) {
+            searchResults.getOrNull(resultPressed)?.let { value ->
+                listener?.onFeedback("suggest")
+                listener?.onSearchResultTap(kind, value)
+            }
+        }
+        invalidate()
+    }
+
+    /** Draws the query readout into [searchStripBand] — landscape twin of
+     *  [NativeKeyboardView.drawSearchStrip]. */
+    private fun drawSearchStripContent(canvas: Canvas, band: RectF) {
+        val closeR = searchCloseRect()
+
+        searchIconPaint.textSize = SEARCH_QUERY_FONT_PX
+        val iconCx = band.left + SEARCH_PAD_X + SEARCH_ICON_W / 2f
+        val fmIcon = searchIconPaint.fontMetrics
+        canvas.drawText("🔍", iconCx, band.centerY() - (fmIcon.ascent + fmIcon.descent) / 2f, searchIconPaint)
+
+        searchQueryPaint.textSize = SEARCH_QUERY_FONT_PX
+        val typed = searchQuery.isNotEmpty()
+        searchQueryPaint.color = if (typed) Color.parseColor("#F2F2F4") else Color.parseColor("#7A7A82")
+        val textLeft = band.left + SEARCH_PAD_X + SEARCH_ICON_W + SEARCH_PAD_X
+        val textRight = (closeR?.left ?: band.right) - SEARCH_PAD_X - SEARCH_CARET_W * 3
+        val avail = (textRight - textLeft).coerceAtLeast(1f)
+        val label = if (typed) searchQuery else searchPlaceholder
+        val shown = tailEllipsizeSearch(label, avail, searchQueryPaint)
+        val fm = searchQueryPaint.fontMetrics
+        val baseline = band.centerY() - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(shown, textLeft, baseline, searchQueryPaint)
+
+        val caretX = (textLeft + searchQueryPaint.measureText(shown) + SEARCH_CARET_W * 2).coerceAtMost(textRight)
+        fillPaint.shader = null
+        fillPaint.color = theme.glowColor or (0xFF shl 24)
+        canvas.drawRect(caretX, band.top + SEARCH_CARET_INSET, caretX + SEARCH_CARET_W, band.bottom - SEARCH_CARET_INSET, fillPaint)
+
+        if (closeR != null) {
+            if (pressedSearchClose) {
+                fillPaint.color = Color.argb(30, 255, 255, 255)
+                canvas.drawRoundRect(closeR, 16f, 16f, fillPaint)
+            }
+            searchIconPaint.textSize = SEARCH_CLOSE_FONT
+            searchIconPaint.alpha = if (pressedSearchClose) 255 else 216
+            val fmC = searchIconPaint.fontMetrics
+            canvas.drawText("✕", closeR.centerX(), closeR.centerY() - (fmC.ascent + fmC.descent) / 2f, searchIconPaint)
+            searchIconPaint.alpha = 255
+        }
+    }
+
+    /** The results row — landscape twin of
+     *  [NativeKeyboardView.drawSearchResults]. */
+    private fun drawSearchResults(canvas: Canvas, g: LandportGeometry) {
+        val kind = searchKind ?: return
+        val band = searchResultsBand()
+
+        if (searchResultRects.isEmpty()) {
+            searchResultPaint.textSize = SEARCH_HINT_FONT
+            searchResultPaint.color = Color.parseColor("#7E7A8C")
+            searchResultPaint.clearShadowLayer()
+            val fm = searchResultPaint.fontMetrics
+            canvas.drawText(
+                SearchModeMath.emptyHint(kind, searchQuery),
+                band.centerX(), band.centerY() - (fm.ascent + fm.descent) / 2f, searchResultPaint,
+            )
+            return
+        }
+
+        canvas.save()
+        canvas.clipRect(band)
+        canvas.translate(searchScrollX, 0f)
+        for (i in searchResultRects.indices) {
+            val box = searchResultRects[i]
+            val value = searchResults.getOrNull(i) ?: continue
+            val pressed = i == pressedSearchResult
+            when (kind) {
+                KeyboardSearchKind.EMOJI -> {
+                    if (pressed) {
+                        fillPaint.shader = null
+                        fillPaint.color = Color.argb(30, 255, 255, 255)
+                        canvas.drawRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, fillPaint)
+                    }
+                    searchResultPaint.color = Color.WHITE
+                    searchResultPaint.textSize = box.height() * SEARCH_EMOJI_FONT_FRAC
+                    searchResultPaint.clearShadowLayer()
+                    drawCentered(canvas, value, box, searchResultPaint)
+                }
+                KeyboardSearchKind.DICT, KeyboardSearchKind.CLIP, KeyboardSearchKind.TEXT -> {
+                    fillPaint.shader = null
+                    fillPaint.color = if (pressed) Color.argb(40, 255, 255, 255) else Color.argb(15, 255, 255, 255)
+                    canvas.drawRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, fillPaint)
+                    searchResultPaint.color = Color.parseColor("#E4E4EC")
+                    searchResultPaint.textSize = SEARCH_PILL_FONT
+                    searchResultPaint.clearShadowLayer()
+                    drawCentered(canvas, value, box, searchResultPaint)
+                }
+                KeyboardSearchKind.STICKERS, KeyboardSearchKind.GIF -> {
+                    val thumb = searchThumbs.getOrNull(i)
+                    if (thumb != null) {
+                        if (pressed) {
+                            fillPaint.shader = null
+                            fillPaint.color = Color.argb(60, 255, 255, 255)
+                            canvas.drawRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, fillPaint)
+                        }
+                        canvas.save()
+                        val clip = android.graphics.Path().apply {
+                            addRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, android.graphics.Path.Direction.CW)
+                        }
+                        canvas.clipPath(clip)
+                        thumb.setBounds(Math.round(box.left), Math.round(box.top), Math.round(box.right), Math.round(box.bottom))
+                        thumb.draw(canvas)
+                        canvas.restore()
+                    } else {
+                        fillPaint.shader = null
+                        fillPaint.color = if (pressed) Color.argb(40, 255, 255, 255) else Color.argb(15, 255, 255, 255)
+                        canvas.drawRoundRect(box, SEARCH_PILL_RADIUS, SEARCH_PILL_RADIUS, fillPaint)
+                        searchResultPaint.color = Color.parseColor("#E4E4EC")
+                        searchResultPaint.textSize = SEARCH_HINT_FONT
+                        searchResultPaint.clearShadowLayer()
+                        val shown = headEllipsizeSearch(value, box.width() - 2 * SEARCH_CELL_INSET, searchResultPaint)
+                        drawCentered(canvas, shown, box, searchResultPaint)
+                    }
+                }
+            }
+        }
+        canvas.restore()
+    }
+
+    // ── test seams ───────────────────────────────────────────────────────
+    internal fun searchStripBandPxForTest(): RectF {
+        val r = searchStripBand()
+        return RectF(r.left * scale, r.top * scale, r.right * scale, r.bottom * scale)
+    }
+    internal fun searchResultsBandPxForTest(): RectF {
+        val r = searchResultsBand()
+        return RectF(r.left * scale, r.top * scale, r.right * scale, r.bottom * scale)
+    }
+    internal fun searchResultRectsPxForTest(): List<RectF> = searchResultRects.map {
+        RectF(
+            (it.left + searchScrollX) * scale, it.top * scale,
+            (it.right + searchScrollX) * scale, it.bottom * scale,
+        )
+    }
+    internal fun searchCloseRectPxForTest(): RectF? = searchCloseRect()?.let {
+        RectF(it.left * scale, it.top * scale, it.right * scale, it.bottom * scale)
+    }
+    internal fun trackpadVisibleForTest(): Boolean = trackpad.visibility == View.VISIBLE
 
     // ─────────────────────────────────────────────────────────────────────
 
@@ -852,7 +1441,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             trackpad.visibility = View.GONE
             return
         }
-        trackpad.visibility = View.VISIBLE
+        // round-9/item1 — a layout pass mid-search (a rotation/measure churn
+        // while [openSearch] has already hidden the trackpad) must not bring
+        // it back; [openSearch]/[closeSearch] are the only places that flip
+        // this otherwise.
+        trackpad.visibility = if (searchActive) View.GONE else View.VISIBLE
         val left = Math.round(tp.rest.x * scale)
         val top = Math.round(tp.rest.y * scale)
         trackpad.layout(left, top, left + trackpad.measuredWidth, top + trackpad.measuredHeight)
@@ -865,12 +1458,17 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         pressedPendingChoice = -1
         pressedGlideAlt = -1
         pressedSmartChip = -1
-        keys = geometry.keys
+        // R8-10 (katli, landscape port) — replaces the ordinary 26-key plan
+        // with the diamond lattice, same "one keyStyle owns the whole plan"
+        // precedent [NativeKeyboardView]'s own katli branch already set for
+        // portrait (see [LandportKatli.diamondKeys]'s own doc).
+        keys = if (theme.keyStyle == "katli") LandportKatli.diamondKeys(geometry) else geometry.keys
         updateSuggestionLayout()
         updatePendingChoiceLayout()
         updateGlideAltLayout()
         updateSmartChipLayout()
         if (trackpad.parent == null) addView(trackpad)
+        notifyA11yKeysChanged()
     }
 
     /** typing-1/item G — two pill chips centred, side by side, inside
@@ -1103,6 +1701,22 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun candyJellyDeckFill(): Fill? = when (theme.keyStyle) {
         "candy" -> if (theme.colorway == "black") Fill.Solid(Color.BLACK) else DECK_FILL_CANDY
         "jelly" -> if (theme.colorway == "black") Fill.Solid(Color.BLACK) else DECK_FILL_JELLY
+        // R8-10 (landscape port) — chalk/katli's own FIXED light board
+        // ([SkinTokens.caseForStyle]'s own doc — same tokens
+        // [CasePainter.renderCaseBgChalk]/[renderCaseBgKatli] paint portrait's
+        // case with), ignoring [theme.colorway] entirely like candy/jelly's
+        // black-colourway branches above do for their own material — every
+        // colourway renders identically for these three styles.
+        "chalk" -> SkinTokens.caseForStyle("chalk", theme.colorway).lip
+        "katli" -> SkinTokens.caseForStyle("katli", theme.colorway).lip
+        // Slate's own dark deck gradient ([CasePainter.renderCaseBgSlate]'s
+        // `.black{background:linear-gradient(145deg,#464846,#242625)}`) —
+        // unlike chalk/katli this does NOT lighten the board (slate's own
+        // portrait doc: "no tone change... dark like the ordinary default
+        // already"), it only fixes the deck's OWN material regardless of
+        // colourway, same "one extra hardcoded look" precedent every style
+        // here already sets for itself.
+        "slate" -> DECK_FILL_SLATE
         else -> null
     }
 
@@ -1114,6 +1728,18 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun styledWidgetBorder(defaultColor: Int): Int = when (theme.keyStyle) {
         "candy" -> Color.argb(56, 0, 0, 0) // .22 * 255
         "jelly" -> Color.argb(46, 0, 0, 0) // .18 * 255
+        // R8-10 (landscape port) — [CasePainter]'s own LIGHT_BOARD_STYLES
+        // divider/fret tint (rgba(0,0,0,.14), see that file's own
+        // `"chalk", "katli" -> rgba(0, 0, 0, .14f)` branch): the default
+        // white-translucent border every other style uses would nearly
+        // vanish against chalk/katli's light board.
+        "chalk", "katli" -> Color.argb(36, 0, 0, 0) // .14 * 255
+        // [NativeFunctionRow.drawSlateRoundBg]'s own `.round{border:2px
+        // solid #080908}` — the round-token border colour, reused here for
+        // the ordinary rounded-rect chip borders this view already draws
+        // (landscape has no per-key round-token art of its own — see this
+        // class doc's own katli/chalk/slate port note).
+        "slate" -> SkinTokens.hex("#080908")
         else -> defaultColor
     }
 
@@ -1122,6 +1748,8 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun styledClickboxBorder(): Int = when (theme.keyStyle) {
         "candy" -> Color.argb(41, 0, 0, 0) // .16 * 255
         "jelly" -> Color.argb(36, 0, 0, 0) // .14 * 255
+        "chalk", "katli" -> Color.argb(36, 0, 0, 0) // .14 * 255 — see [styledWidgetBorder]'s own doc.
+        "slate" -> SkinTokens.hex("#080908")
         else -> CLICKBOX_BORDER
     }
 
@@ -1132,7 +1760,26 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun styledWidgetText(defaultColor: Int): Int = when (theme.keyStyle) {
         "candy" -> if (theme.colorway == "black") SkinTokens.hex("#e9e9ed") else SkinTokens.hex("#33383f")
         "jelly" -> if (theme.colorway == "black") SkinTokens.hex("#e7e7eb") else SkinTokens.hex("#3a3a3c")
+        // R8-10 (landscape port) — chalk/katli's own dark ink
+        // ([SkinTokens.caseForStyle]'s `toolIc` field, the same colour
+        // [CasePainter]'s tool-strip/chin text already uses on this light
+        // board) so the widget labels stay legible against the light deck.
+        "chalk" -> SkinTokens.caseForStyle("chalk", theme.colorway).toolIc
+        "katli" -> SkinTokens.caseForStyle("katli", theme.colorway).toolIc
+        // [KeycapPainter.drawSlateLegend]'s own `#e1e3df` main-legend ink —
+        // slate ignores colourway for its own material, so the widget text
+        // does too, rather than the ordinary per-colourway [defaultColor].
+        "slate" -> SkinTokens.hex("#e1e3df")
         else -> defaultColor
+    }
+
+    /** [DIVIDER_COLOR]'s own style-specific twin — see [styledWidgetBorder]'s
+     *  own doc for why chalk/katli's light board needs a dark divider
+     *  instead of the generic white-translucent hairline. Slate stays dark
+     *  like the ordinary default board, so its dividers need no override. */
+    private fun dividerColor(): Int = when (theme.keyStyle) {
+        "chalk", "katli" -> Color.argb(36, 0, 0, 0) // .14 * 255
+        else -> DIVIDER_COLOR
     }
 
     /**
@@ -1153,6 +1800,14 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
      */
     private fun tintOverDeck(canvas: Canvas, rect: RectF, radius: Float = 16f) {
         if (theme.colorway == "black") return
+        // R8-10 (landscape port) — chalk/katli/slate all ignore [theme.colorway]
+        // entirely for their own fixed material ([candyJellyDeckFill]'s own
+        // doc); chalk/katli's tokens already carry `keyTint=0` (the `tint==0`
+        // check below already no-ops for them), but slate's ordinary
+        // per-colourway [SkinTokens.case] tint is NOT zero, so it needs this
+        // explicit early-out to stay colourway-independent like candy/jelly's
+        // own black-colourway short-circuit above.
+        if (theme.keyStyle == "slate") return
         val tint = SkinTokens.case(theme.colorway).keyTint
         if ((tint ushr 24) == 0) return
         fillPaint.shader = null
@@ -1210,12 +1865,23 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
         canvas.save()
         canvas.scale(scale, scale)
-        drawModetogAndClusters(canvas, g)
-        drawSuggestionStrip(canvas, g)
-        // item5-x2 — unconditional, same "draws over whatever the strip just
-        // painted" z-order as portrait's own onDraw call site; [proofreadRect]
-        // itself returns null whenever there is nothing to show.
-        drawProofreadChip(canvas)
+        // round-9/item1 — while a search is running, the token chrome
+        // (trackpad/mode-toggle/ctrl/alt/clickbox) and the ordinary strip
+        // both give way to the query mode's own two bands: see
+        // [searchStripBand]/[searchResultsBand]'s own doc for why one
+        // bounding box covers the tokens in both landport layouts.
+        if (searchActive) {
+            drawSearchResults(canvas, g)
+            drawSuggestionStrip(canvas, g)
+        } else {
+            drawModetogAndClusters(canvas, g)
+            drawSuggestionStrip(canvas, g)
+            // item5-x2 — unconditional, same "draws over whatever the strip
+            // just painted" z-order as portrait's own onDraw call site;
+            // [proofreadRect] itself returns null whenever there is nothing
+            // to show.
+            drawProofreadChip(canvas)
+        }
         canvas.restore()
     }
 
@@ -1237,7 +1903,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // block never overlap the centre panel's x-range, so moving them
         // earlier/later relative to the panel changes nothing for them.
         fillPaint.shader = null
-        fillPaint.color = DIVIDER_COLOR
+        fillPaint.color = dividerColor()
         for (r in g.dividerRects) canvas.drawRect(r.x, r.y, r.right, r.bottom, fillPaint)
 
         g.centerPanelRect?.let {
@@ -1279,6 +1945,20 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
 
     private fun drawKey(canvas: Canvas, k: LandportKey, pressed: Boolean) {
         val r = RectF(k.x, k.y, k.x + k.w, k.y + k.h)
+        // R8-10 (katli, landscape port) — bypasses KeycapPainter's own
+        // cap-bitmap pipeline entirely, same as [NativeKeyboardView.drawKey]'s
+        // own katli branch: a rotated-square diamond shares none of that
+        // shape, and [k.label] already carries the literal glyph for every
+        // kind here (letters AND the DEL/SPACE/⌘/↵ action cells — see
+        // [LandportKatli.diamondKeys]'s own doc), so only LETTER needs the
+        // shift/caps-aware [displayChar] on top of it. Kept rows are never
+        // an alt/red row (see that same doc), so `altRow` is always false.
+        if (theme.keyStyle == "katli") {
+            val legend = if (k.kind == LandportKey.Kind.LETTER) displayChar(k) else k.label
+            keycapPainter.drawDiamond(canvas, r, legend, altRow = false, pressed)
+            if (k.kind == LandportKey.Kind.SPACE && stateGlyphsOn) drawSpaceStatusGlyphs(canvas, r)
+            return
+        }
         val kind = capKindOf(k.kind)
         // SHAPE ONLY here — legend=null skips KeycapPainter's own text draw
         // (KeycapPainter.drawGlyphOrIcon: `if (legend.isNullOrEmpty()...)
@@ -1313,6 +1993,36 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             keycapPainter.draw(canvas, r, kind, k.col ?: 9, k.right, pressed, null, null, iconRes, shiftOn)
         }
         if (k.kind == LandportKey.Kind.LETTER) drawLetterGlyph(canvas, k)
+        if (k.kind == LandportKey.Kind.SPACE && stateGlyphsOn) drawSpaceStatusGlyphs(canvas, r)
+    }
+
+    /** item5-e twin — see [NativeKeyboardView.drawSpaceStatusGlyphs]'s own
+     *  doc for the full rationale; same content/paint rules, drawn centred
+     *  over this board's own space cap [r] (DESIGN units) instead. */
+    private fun drawSpaceStatusGlyphs(canvas: Canvas, r: RectF) {
+        val pillText = spaceLangPillText
+        if (pillText == null && !vernacularOnPref) return
+        canvas.save()
+        canvas.scale(scale, scale)
+
+        spaceStatusStarPaint.color = theme.glowColor or (0xFF shl 24)
+        spaceStatusStarPaint.alpha = Math.round((if (vernacularPausedHere) 0.28f else 0.8f) * 255f)
+
+        val pillW = if (pillText != null) spaceStatusPillPaint.measureText(pillText) else 0f
+        val starW = if (vernacularOnPref) spaceStatusStarPaint.measureText("✱") else 0f
+        val gap = if (pillText != null && vernacularOnPref) 30f else 0f
+        var x = r.centerX() - (pillW + gap + starW) / 2f
+        val cy = r.centerY()
+        if (pillText != null) {
+            val fm = spaceStatusPillPaint.fontMetrics
+            canvas.drawText(pillText, x, cy - (fm.ascent + fm.descent) / 2f, spaceStatusPillPaint)
+            x += pillW + gap
+        }
+        if (vernacularOnPref) {
+            val fm = spaceStatusStarPaint.fontMetrics
+            canvas.drawText("✱", x, cy - (fm.ascent + fm.descent) / 2f, spaceStatusStarPaint)
+        }
+        canvas.restore()
     }
 
     /** `.lport-cv.candy .lport-key::before{content:"";position:absolute;
@@ -1426,9 +2136,48 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         when (theme.keyStyle) {
             "candy" -> drawCandyLandportGlyph(canvas, k, legend)
             "jelly" -> drawJellyLandportGlyph(canvas, k, legend)
+            "chalk" -> drawChalkLandportGlyph(canvas, k, legend)
+            "slate" -> drawSlateLandportGlyph(canvas, k, legend)
             else -> drawDefaultLandportGlyph(canvas, k, legend)
         }
         canvas.restore()
+    }
+
+    /**
+     * CHALK (R8-10, landscape port). [KeycapPainter.drawChalkLegend]'s own
+     * fixed `#393b38` ink/`CHALK_TYPEFACE`/bottom-right anchor (7px inset on
+     * both edges) — no alt-corner glyph here, matching every OTHER style's
+     * landport legend (see [drawKey]'s own doc: `mkLPKey` never renders a
+     * second span at all). Size is portrait's own 52px scaled by the same
+     * ~0.76 ratio candy (54->40) and jelly (48->38) already use going from
+     * their own portrait legend size to landport's shorter key band, rather
+     * than a fresh guess — 52*0.76≈40, matching the same "one flat look"
+     * scale drop as those two styles' own landport glyphs.
+     */
+    private fun drawChalkLandportGlyph(canvas: Canvas, k: LandportKey, legend: String) {
+        glyphPaint.typeface = KeycapPainter.CHALK_TYPEFACE
+        glyphPaint.textSize = 40f
+        glyphPaint.color = SkinTokens.hex("#393b38")
+        glyphPaint.alpha = 255
+        glyphPaint.clearShadowLayer()
+        val fm = glyphPaint.fontMetrics
+        canvas.drawText(legend, k.x + k.w - 7f - glyphPaint.measureText(legend) / 2f, k.y + k.h - 7f - fm.descent, glyphPaint)
+    }
+
+    /**
+     * SLATE (R8-10, landscape port). [KeycapPainter.drawSlateLegend]'s own
+     * fixed `#e1e3df` ink/[KeycapPainter.GLYPH_TYPEFACE]/centred anchor — no
+     * alt-corner glyph here, same reasoning as [drawChalkLandportGlyph]'s
+     * own doc. Size is portrait's 80px scaled by that same ~0.76 ratio
+     * (80*0.76≈61 -> 60, a round number in the same neighbourhood).
+     */
+    private fun drawSlateLandportGlyph(canvas: Canvas, k: LandportKey, legend: String) {
+        glyphPaint.typeface = KeycapPainter.GLYPH_TYPEFACE
+        glyphPaint.textSize = 60f
+        glyphPaint.color = SkinTokens.hex("#e1e3df")
+        glyphPaint.alpha = 255
+        glyphPaint.clearShadowLayer()
+        drawCentered(canvas, legend, RectF(k.x, k.y, k.x + k.w, k.y + k.h), glyphPaint)
     }
 
     /** `.lport-key span{color:var(--glyph);font-size:46px;font-weight:500;
@@ -1588,7 +2337,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         strokePaint.color = styledClickboxBorder()
         canvas.drawRoundRect(cbRect, 16f, 16f, strokePaint)
         fillPaint.shader = null
-        fillPaint.color = DIVIDER_COLOR
+        fillPaint.color = dividerColor()
         canvas.drawRect(g.clickLeftRect.right - 1f, cb.y, g.clickLeftRect.right + 1f, cb.bottom, fillPaint)
         textPaint.color = styledWidgetText(CLICKBTN_TEXT)
         textPaint.textSize = 22f
@@ -1648,6 +2397,10 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         canvas.restoreToCount(layerId)
         strokePaint.color = STRIP_BORDER
         canvas.drawRoundRect(rect, 16f, 16f, strokePaint)
+        // round-9/item1 — the query readout takes the WHOLE strip, same top
+        // priority [NativeKeyboardView.drawSuggestionStrip] gives its own
+        // `searchActive -> drawSearchStrip` branch.
+        if (searchActive) { drawSearchStripContent(canvas, rect); return }
         // typing-1 — flash (RISK 9) then the pending typed-vs-fixed choice
         // (item G) take over the WHOLE strip, same priority order as portrait's.
         flashText?.let { msg -> drawCentered(canvas, msg, rect, suggPaint.apply { textSize = 28f; color = SkinTokens.DIM; alpha = 115 }); return }
@@ -1690,6 +2443,27 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         val fm = p.fontMetrics
         val y = r.centerY() - (fm.ascent + fm.descent) / 2f
         canvas.drawText(text, centeredTextX(r.centerX(), p), y, p)
+    }
+
+    /** [NativeKeyboardView.tailEllipsize]'s landport twin — keeps the END of
+     *  a live query (what was just typed, where the caret sits) rather than
+     *  the beginning. Plain [Paint], not `TextPaint` — [android.text.TextUtils.ellipsize]
+     *  demands the latter, and copying every call's [Paint] into one is more
+     *  code than this manual trim. */
+    private fun tailEllipsizeSearch(s: String, maxW: Float, p: Paint): String {
+        if (p.measureText(s) <= maxW) return s
+        var out = s
+        while (out.length > 1 && p.measureText("…$out") > maxW) out = out.substring(1)
+        return "…$out"
+    }
+
+    /** Head-anchored twin of [tailEllipsizeSearch], for a fixed result label
+     *  (a filename, a sticker/GIF name) rather than a live-typed query. */
+    private fun headEllipsizeSearch(s: String, maxW: Float, p: Paint): String {
+        if (p.measureText(s) <= maxW) return s
+        var out = s
+        while (out.length > 1 && p.measureText("$out…") > maxW) out = out.dropLast(1)
+        return "$out…"
     }
 
     /** item6-h twin of [NativeKeyboardView.drawPrimaryChip] — a full-strip
@@ -1803,7 +2577,19 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private fun keyAt(xd: Float, yd: Float): Int {
         for (i in keys.indices) {
             val k = keys[i]
-            if (xd >= k.x && xd <= k.x + k.w && yd >= k.y && yd <= k.y + k.h) return i
+            if (xd < k.x || xd > k.x + k.w || yd < k.y || yd > k.y + k.h) continue
+            // R8-10 (katli) — [LandportKatli.diamondKeys]'s own rect is the
+            // diamond's axis-aligned bounding box (see that class doc), same
+            // "narrow a bounding-box hit down to the true diamond" step
+            // [NativeKeyboardView.keyAt]'s own katli branch already does for
+            // portrait: `|dx|+|dy|<=half`.
+            if (theme.keyStyle == "katli") {
+                val half = k.w / 2f
+                val dx = xd - (k.x + half)
+                val dy = yd - (k.y + half)
+                if (kotlin.math.abs(dx) + kotlin.math.abs(dy) > half) continue
+            }
+            return i
         }
         return -1
     }
@@ -1870,6 +2656,16 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 val id = event.getPointerId(pi)
                 val xd = toDesignX(event.getX(pi)); val yd = toDesignY(event.getY(pi))
                 val g = geometry
+                // round-9/item1 — the two query-mode bands are checked
+                // before anything else, same top priority as
+                // [NativeKeyboardView]'s own `searchActive` gate: the query
+                // strip owns the WHOLE ordinary strip band, and the results
+                // row owns the whole token band (whose real controls —
+                // trackpad included — are inert for the duration).
+                if (searchActive) {
+                    if (searchStripBand().contains(xd, yd)) { onSearchStripDown(id, xd, yd); return true }
+                    if (searchResultsBand().contains(xd, yd)) { onSearchResultsDown(id, xd, yd); return true }
+                }
                 if (inRect(g.ctrlRect, xd, yd)) { onCtrlTap(); return true }
                 if (inRect(g.altRect, xd, yd)) { onAltTap(); return true }
                 if (inRect(g.clickLeftRect, xd, yd)) {
@@ -1905,6 +2701,14 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_MOVE -> {
                 var changed = false
+                // round-9/item1 — a query-mode touch owns its pointer
+                // outright (press-cancel + results-row drag), same early-out
+                // as [NativeKeyboardView]'s own ACTION_MOVE handling.
+                if (searchPointerId >= 0) {
+                    val spi = event.findPointerIndex(searchPointerId)
+                    if (spi >= 0) onSearchMove(toDesignX(event.getX(spi)), toDesignY(event.getY(spi)))
+                    return true
+                }
                 if (modeTogPointerId >= 0) {
                     val mpi = event.findPointerIndex(modeTogPointerId)
                     if (mpi >= 0) {
@@ -2001,6 +2805,9 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 val pi = event.actionIndex
                 val id = event.getPointerId(pi)
                 val uxd = toDesignX(event.getX(pi)); val uyd = toDesignY(event.getY(pi))
+                // round-9/item1 — same "this pointer belongs to query mode"
+                // early-out as the ACTION_MOVE branch above.
+                if (id == searchPointerId) { onSearchUp(uxd, uyd); return true }
                 if (id == modeTogPointerId) {
                     // item9-x2: UP before longPressMs (and never dragged
                     // off) still does the old prev/next; the hold already
@@ -2039,6 +2846,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_CANCEL -> {
                 cancelAllHolds()
+                resetSearchPress()
                 handler.removeCallbacks(modeTogHoldRunnable)
                 modeTogPointerId = -1
                 modeTogPendingDir = null
@@ -2196,7 +3004,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         // the landport twin of NativeKeyboardView's own `!multiTouchActive`
         // guard (this board has no multi-finger gesture recognizer to ask
         // instead — see the class doc).
-        if (glideEnabled && k.kind == LandportKey.Kind.LETTER && pointerKeys.size() == 1) {
+        // round-9/item1 — `!searchActive` joins this gate for the same
+        // reason [NativeKeyboardView.onKeyDown]'s own twin does: a glide can
+        // only ever commit a decoded WORD into the field, which a query
+        // capture has no use for — refusing to ARM (not merely to fire)
+        // also keeps no trail painting across the keys mid-search.
+        if (glideEnabled && k.kind == LandportKey.Kind.LETTER && pointerKeys.size() == 1 && !searchActive) {
             glidePointerId = pointerId
             val label = k.label.lowercase()
             glideVisited.clear(); glideVisited.add(label)
@@ -2233,6 +3046,12 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         glidePointerId = -1
         glideVisited.clear()
         glidePath.clear()
+        // round-9/item1 — belt-and-braces with the arm-site gate in
+        // [onKeyDown]: reached only for a stroke armed before [openSearch]
+        // (which clears the capture state itself), so in practice never —
+        // kept for the same reason [NativeKeyboardView.tryFireGlide]'s own
+        // twin check is.
+        if (searchActive) return false
         if (visited.size < 2 || path.size < 2) return false
         var len = 0.0
         for (i in 1 until path.size) len += hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y)
@@ -2331,6 +3150,20 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     private val delRunnable = object : Runnable {
         override fun run() {
             if (!delActive) return
+            // round-9/item1 — a HELD backspace repeats into the query
+            // buffer, never into the field; stops the repeat outright once
+            // the buffer empties (which also leaves query mode — see
+            // [searchBackspace]). Same rule as [NativeKeyboardView]'s own
+            // delRunnable.
+            if (searchActive) {
+                searchBackspace()
+                if (!searchActive) { stopDelRepeat(); return }
+                delRepeated = true
+                delCount++
+                if (delCount >= DEL_MAX) { stopDelRepeat(); return }
+                handler.postDelayed(this, maxOf(DEL_FLOOR_MS, DEL_START_MS - delCount * DEL_STEP_MS))
+                return
+            }
             // typing-1/item I — see NativeKeyboardView's own delRunnable note.
             if (listener?.onBackspaceIntercept() != true) {
                 listener?.onBackspace()
@@ -2372,6 +3205,27 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     // ─────────────────────────────────────────────────────────────────────
 
     private fun fireKey(k: LandportKey) {
+        // round-9/item1 — the three NON-character keys need their own query
+        // meanings; a plain LETTER tap always types its BASE letter into the
+        // query (no ctrl/alt combo, no case beyond whatever [outputChar]
+        // already applies) — see [NativeKeyboardView.fireKey]'s own doc for
+        // why this is the right choke point. [commit] carries its own
+        // belt-and-braces intercept for the other paths that reach it
+        // (the alt long-press's [longPressRunnable]).
+        if (searchActive) {
+            when (k.kind) {
+                LandportKey.Kind.BKSP -> { searchBackspace(); stopDelRepeat() }
+                LandportKey.Kind.ENTER -> searchKind?.let { kind -> listener?.onSearchSubmit(kind, searchQuery) }
+                // Landport space has no pull gesture (see the class doc) —
+                // every SPACE press during a search is a plain literal space,
+                // never [NativeKeyboardListener.onSpaceKey]'s snippet-expansion
+                // hook.
+                LandportKey.Kind.SPACE -> searchAppend(" ")
+                LandportKey.Kind.LETTER -> commit(outputChar(k), breaksWord = false, digit = false)
+            }
+            invalidate()
+            return
+        }
         when (k.kind) {
             LandportKey.Kind.BKSP -> {
                 if (listener?.onBackspaceIntercept() != true) {
@@ -2401,6 +3255,11 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 // autocorrects or learns the word Enter just closed.
                 if (prefix.isNotEmpty()) listener?.onWordFinalised(prefix, "\n")
                 prefix = ""; tail = "\n"
+                // round-8/item4 — this branch reseeds prefix/tail itself
+                // rather than going through [setWordState], so it must also
+                // drop the stale candidates [setWordState] would otherwise
+                // have dropped — see [clearStaleCandidates]'s own doc.
+                clearStaleCandidates()
                 // migration/auto-translate — see [NativeKeyboardListener.onTypingBoundary]'s own doc.
                 listener?.onTypingBoundary(tail)
                 autoCapFromTail()
@@ -2421,6 +3280,15 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
                 }
             }
             LandportKey.Kind.LETTER -> {
+                // R8-10 (katli) — the lattice's one genuinely new action:
+                // [LandportKatli.diamondKeys] keeps "⌘" as an ordinary
+                // Kind.LETTER cell (see that class's own doc — no dedicated
+                // Kind exists for it here, unlike portrait's
+                // [PortraitKeyPlan.Kind.TOOLS]), so it is caught here before
+                // the ordinary ctrl-combo/alt/commit dispatch below, routed
+                // to the SAME `onToken("tools")` the mode-toggle arrows
+                // above and the function-row tools tile already fire.
+                if (k.label == "⌘") { listener?.onToken("tools"); return }
                 val base = k.label.lowercase()
                 val ch0 = base.firstOrNull()
                 when {
@@ -2441,6 +3309,13 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
     }
 
     private fun commit(ch: String, breaksWord: Boolean, digit: Boolean = false) {
+        // round-9/item1 — belt-and-braces choke point: EVERY path that can
+        // still reach [commit] during a search (the alt long-press's
+        // [longPressRunnable], chiefly — [fireKey]'s own LETTER/SPACE/BKSP/
+        // ENTER branches never call this while searching) lands the
+        // character in the query buffer instead, same as
+        // [NativeKeyboardView.commit]'s own top-of-function intercept.
+        if (searchActive) { searchAppend(ch); return }
         // stage3/item A (RISK 9 — landscape must not silently miss a stage's
         // correction) — same veto point as NativeKeyboardView.commit's own,
         // reusing its PAIR_TRIGGER_CHARS set so the two boards can never
@@ -2505,7 +3380,7 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         if (!autocap) return
         val armed = tail.isEmpty() || tail.endsWith("\n") ||
             tail.endsWith(". ") || tail.endsWith("! ") || tail.endsWith("? ")
-        if (armed != shiftOn) { shiftOn = armed; invalidate() }
+        if (armed != shiftOn) { shiftOn = armed; invalidate(); notifyA11yKeysChanged() }
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -2561,5 +3436,88 @@ class NativeLandscapeKeyboardView @JvmOverloads constructor(
         addView(trackpad)
 
         applyPrefs(context.getSharedPreferences("clackpad_prefs", Context.MODE_PRIVATE))
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // Accessibility — the minimal pieces of [NativeKeyboardView]'s own
+    // `KeyGridNodeProvider`, copied rather than shared (house rules forbid
+    // editing that file — same convention this class's own outputChar/
+    // displayChar copy already follows, see that section's own doc): one
+    // virtual node per [LandportKey] ([keys], LETTER/BKSP/ENTER/SPACE only —
+    // this view has no PUNC/SYM/ADAPTIVE/TOOLS/CURSOR kinds of its own, see
+    // [LandportKey.Kind]'s own doc; katli's "⌘" TOOLS cell is a plain
+    // Kind.LETTER here — [fireKey]'s own katli doc — so it's special-cased
+    // by label below). Landport's own px transform has no `xOffset` term
+    // (see [toDesignX]/[toDesignY]: `px/scale` only), one simplification
+    // over portrait's copy.
+    // ─────────────────────────────────────────────────────────────────────
+
+    private var keyNodeProvider: KeyGridNodeProvider? = null
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider =
+        keyNodeProvider ?: KeyGridNodeProvider().also { keyNodeProvider = it }
+
+    /** Spoken label for one [LandportKey] — [outputChar] (shift-aware,
+     *  DELIBERATELY not [displayChar]'s cosmetic caps-on-keys default; same
+     *  reasoning as [NativeKeyboardView.a11yLabelFor]'s own doc) for an
+     *  ordinary letter, "Tools" for katli's "⌘" cell (a plain Kind.LETTER
+     *  here — see this section's own doc), and a descriptive word for every
+     *  icon-only kind. */
+    private fun a11yLabelFor(k: LandportKey): String = when {
+        k.kind == LandportKey.Kind.LETTER && k.label == "⌘" -> "Tools"
+        k.kind == LandportKey.Kind.LETTER -> outputChar(k)
+        k.kind == LandportKey.Kind.BKSP -> "Backspace"
+        k.kind == LandportKey.Kind.ENTER -> enterLabel.replaceFirstChar { it.uppercase() }
+        else -> "Space"
+    }
+
+    private fun keyRectPx(k: LandportKey): RectF =
+        RectF(k.x * scale, k.y * scale, (k.x + k.w) * scale, (k.y + k.h) * scale)
+
+    /** Notifies TalkBack this view's virtual key nodes may have changed —
+     *  [rebuildKeys] (relayout, katli toggle) replaces [keys] outright, and
+     *  [autoCapFromTail]/[onFieldStart] change every LETTER label's case. */
+    private fun notifyA11yKeysChanged() {
+        if (keyNodeProvider != null) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+    }
+
+    private inner class KeyGridNodeProvider : AccessibilityNodeProvider() {
+        override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
+            if (virtualViewId == View.NO_ID) {
+                val info = AccessibilityNodeInfo.obtain(this@NativeLandscapeKeyboardView)
+                for (i in keys.indices) info.addChild(this@NativeLandscapeKeyboardView, i)
+                return info
+            }
+            val k = keys.getOrNull(virtualViewId) ?: return null
+            val rectPx = keyRectPx(k)
+            val info = AccessibilityNodeInfo.obtain(this@NativeLandscapeKeyboardView, virtualViewId)
+            info.contentDescription = a11yLabelFor(k)
+            info.className = "android.widget.Button"
+            info.isClickable = true
+            info.isEnabled = true
+            info.isVisibleToUser = true
+            val boundsInParent = Rect(
+                rectPx.left.roundToInt(), rectPx.top.roundToInt(),
+                rectPx.right.roundToInt(), rectPx.bottom.roundToInt(),
+            )
+            info.setBoundsInParent(boundsInParent)
+            val loc = IntArray(2)
+            this@NativeLandscapeKeyboardView.getLocationOnScreen(loc)
+            info.setBoundsInScreen(
+                Rect(
+                    loc[0] + boundsInParent.left, loc[1] + boundsInParent.top,
+                    loc[0] + boundsInParent.right, loc[1] + boundsInParent.bottom,
+                ),
+            )
+            info.addAction(AccessibilityNodeInfo.ACTION_CLICK)
+            return info
+        }
+
+        override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
+            if (action != AccessibilityNodeInfo.ACTION_CLICK) return false
+            val k = keys.getOrNull(virtualViewId) ?: return false
+            fireKey(k)
+            return true
+        }
     }
 }

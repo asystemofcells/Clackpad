@@ -10,6 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import android.view.View
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -138,6 +139,28 @@ class HorizKeebServiceSearchModeTest {
         m.invoke(service, kind, query)
     }
 
+    private fun setPrivateField(service: HorizKeebService, name: String, value: Any?) {
+        val f = HorizKeebService::class.java.getDeclaredField(name)
+        f.isAccessible = true
+        f.set(service, value)
+    }
+
+    /** round-9/item1 — a real, laid-out [NativeLandscapeKeyboardView],
+     *  installed as the service's own `nativeLandscapeView` field, the same
+     *  "reach the glue, not the plumbing" shortcut [installNativeView] takes
+     *  for portrait — driving [HorizKeebService]'s ROUTING (which board a
+     *  search's reads/writes land on), not the mounting. */
+    private fun installLandscapeView(service: HorizKeebService): NativeLandscapeKeyboardView {
+        val view = NativeLandscapeKeyboardView(service)
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        setPrivateField(service, "nativeLandscapeView", view)
+        return view
+    }
+
     // ── emoji ────────────────────────────────────────────────────────────
 
     @Test
@@ -245,6 +268,35 @@ class HorizKeebServiceSearchModeTest {
         resultTap(service, KeyboardSearchKind.TEXT, "Done ✓")
 
         assertEquals(listOf("my macro"), cb.dones)
+    }
+
+    // ── round-9/item1 — the LANDSCAPE board can host the search too ───────
+
+    /** The landscape twin of `tapping a tab-owned result reports its index
+     *  to the callback, then exits`: the same routing, but through
+     *  [HorizKeebService.activeBoardView]'s landscape branch — pins that
+     *  [HorizKeebService] reads/writes the LIVE board's own search state
+     *  ([NativeLandscapeKeyboardView.searchResults]/`searchQuery`), not
+     *  always portrait's `nativeView`, once the refusal is gone. */
+    @Test
+    @Config(sdk = [34], qualifiers = "w1600dp-h700dp-mdpi")
+    fun `a landscape board hosts the search and routes a tapped result to the callback`() {
+        val service = newService()
+        installRootContainer(service)
+        val view = installLandscapeView(service)
+        val cb = RecordingCallback()
+
+        val opened = openKeyboardSearch(service, KeyboardSearchKind.STICKERS, tabId = "sticker", callback = cb)
+        assertTrue("the landscape board must accept the handoff", opened)
+        assertTrue(view.searchActive)
+
+        setActiveSearchCallback(service, cb)
+        view.setSearchResults(listOf("cat.png", "dog.png", "fox.png"))
+
+        resultTap(service, KeyboardSearchKind.STICKERS, "dog.png")
+
+        assertEquals(listOf(1), cb.resultTaps)
+        assertFalse("a one-shot pick must leave query mode", view.searchActive)
     }
 
     // ── the handoff itself ───────────────────────────────────────────────

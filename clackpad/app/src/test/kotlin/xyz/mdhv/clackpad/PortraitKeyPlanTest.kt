@@ -239,6 +239,39 @@ class PortraitKeyPlanTest {
         }
     }
 
+    /** R? — the native adaptive row must show the SAME context-picked preset
+     *  keyboard.html's `adaptiveChars()` does, not just the punctuation
+     *  fallback: `"numeric"` selects ADP_NUM, `"code"` selects ADP_CODE, and
+     *  anything else (including the default `"letters"`) falls back to
+     *  ADP_PUNC/[PortraitKeyPlan.ADAPTIVE_DEFAULT] — same precedence order
+     *  [xyz.mdhv.clackpad.HorizKeebService.computeAdaptiveInputMode] computes. */
+    @Test
+    fun `adaptive row preset follows the adaptiveMode string, in order, per mode`() {
+        val g = PortraitLayout.compute(PortraitGeometryInput(adaptiveRow = true))
+
+        fun adpSlotsFor(mode: String) =
+            PortraitKeyPlan.plan(g, qwerty, adaptiveMode = mode)
+                .filter { it.kind == PortraitKeyPlan.Kind.ADAPTIVE }
+                .sortedBy { it.col }
+
+        val numeric = adpSlotsFor("numeric")
+        assertEquals(PortraitKeyPlan.ADAPTIVE_NUM.map { it.first }, numeric.map { it.label })
+        assertEquals(PortraitKeyPlan.ADAPTIVE_NUM.map { it.second }, numeric.map { it.alt })
+
+        val code = adpSlotsFor("code")
+        assertEquals(PortraitKeyPlan.ADAPTIVE_CODE.map { it.first }, code.map { it.label })
+        assertEquals(PortraitKeyPlan.ADAPTIVE_CODE.map { it.second }, code.map { it.alt })
+
+        val letters = adpSlotsFor("letters")
+        assertEquals(PortraitKeyPlan.ADAPTIVE_DEFAULT.map { it.first }, letters.map { it.label })
+        assertEquals(PortraitKeyPlan.ADAPTIVE_DEFAULT.map { it.second }, letters.map { it.alt })
+
+        // Unknown/unset mode falls back to the punctuation preset too, same as
+        // the default parameter value ("letters") already does.
+        val unknown = adpSlotsFor("bogus")
+        assertEquals(PortraitKeyPlan.ADAPTIVE_DEFAULT.map { it.first }, unknown.map { it.label })
+    }
+
     @Test
     fun `sym and adaptive rows coexist with letters and punc when all four flags are on`() {
         val g = PortraitLayout.compute(

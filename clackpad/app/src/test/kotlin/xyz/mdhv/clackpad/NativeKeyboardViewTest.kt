@@ -770,6 +770,30 @@ class NativeKeyboardViewTest {
         assertEquals(listOf("5"), listener.chars)
     }
 
+    /** adaptive-row-punctuation-preset — [NativeKeyboardView.setInputMode]
+     *  must rebuild the key set when the adaptive row is on, and the row
+     *  must show the "numeric" preset's own characters (ADP_NUM's first
+     *  entry, "1"), not the punctuation fallback — same commit path
+     *  [tapping 5 in the number row commits 5] already exercises for SYM. */
+    @Test
+    fun `setInputMode numeric rebuilds the adaptive row and tapping its first key commits 1`() {
+        val (view, listener) = buildView { it.putBoolean("adaptive_row", true) }
+        layoutView(view)
+        // Before setInputMode: default mode ("letters") shows the punctuation
+        // fallback, whose first entry is "," not "1".
+        val before = view.keySlotRectForTest(PortraitKeyPlan.Kind.ADAPTIVE, "1")
+        assertNull("\"1\" should not be on the adaptive row before setInputMode(\"numeric\")", before)
+
+        view.setInputMode("numeric")
+        val one = view.keySlotRectForTest(PortraitKeyPlan.Kind.ADAPTIVE, "1")
+        assertNotNull("expected an ADAPTIVE slot for \"1\" after setInputMode(\"numeric\")", one)
+        val t0 = 1_000L
+        down(view, one!!.centerX(), one.centerY(), t0)
+        up(view, one.centerX(), one.centerY(), t0 + 40)
+
+        assertEquals(listOf("1"), listener.chars)
+    }
+
     // ── R8-10 (katli/diamond lattice) — hit-testing ────────────────────────
 
     private fun buildKatliView(): Pair<NativeKeyboardView, RecordingListener> {
